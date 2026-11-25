@@ -87,7 +87,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **HOM 11.2** Entering, leaving and hosting the realm (M8): HOM-15
 - [ ] **HOM 11.7** Companions, animals and the teapot spirit (M8): HOM-92
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-23
-- [ ] **GCG 12.5** The duel table link (M8): GCG-30
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **GCG 12.13** Card behaviour (authored scripts) (M8): GCG-80
 - [ ] **WLD 2.5** Entity ids and the scene entity (M1): WLD-44
@@ -525,6 +524,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (031 open question 3): ACC-252
 - [ ] human decision (033 Q1), human decision (033 Q2): HOM-14
 - [ ] human decision (035 open question: keep the grant guard on `create_account`): PLT-203
+- [ ] human decision (037 open question 2: what discover refresh and change-character-index do): GCG-30
 - [ ] human decision (039 open question 2, keep the pick until evidence shows a tag dropped): WLD-99
 - [ ] human decision (039 open question 3, a margin around the polygon): WLD-76
 - [ ] human decision (040 open question 1): WLD-63

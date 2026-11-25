@@ -734,8 +734,11 @@ pub enum WireError {
 ```
 
 Hidden information is decided by the engine's per-viewer view (076); `wire.rs` only maps fields.
-`GCGOperationVehicle`, `Discover`, `DiscoverRefresh` and `ChangeCharacterIndex` are
-`WireError::Unsupported` until 076 implements them.
+`GCGOperationVehicle` is the engine's `Operation::Attack` with its skill and dice, as 076 uses a
+Technique through `Attack`; its target list is dropped, since no Technique script reads
+`Selected` (agent). `Discover` is `Operation::Discover`. `DiscoverRefresh` and
+`ChangeCharacterIndex` stay `WireError::Unsupported`: official 3.4 has neither operation and no
+plan defines what they do.
 
 Subjects (lines for 011's catalogue, all `Q` except pushes; `{part}` is 036's partition token,
 rendered `p<n>` by 011's grammar: `p0` for `mp` and `match`, `of_key(duel_id)` for a duel, `of_uid`
@@ -1047,6 +1050,10 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
    directory drops any update older than the last one seen for that uid, also after the logout.
    The counter survives a move between games by leading with node's login epoch; see the
    co-op directory design.
+2. What do the client's `GCGOperationDiscoverRefresh` and `GCGOperationChangeCharacterIndex`
+   (`new_character_index_list`) do, and in which phases are they allowed? Official 3.4 has
+   neither operation, and neither 076 nor this plan defines them, so the wire refuses both as
+   unsupported (GCG-30).
 
 ## Progress
 
