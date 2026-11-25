@@ -316,13 +316,21 @@ pub(crate) fn notify_all_suites(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
+/// Official `sendAllUnlockedBgmIdListNotify`: every bgm row unlocked by default or by item.
 pub(crate) fn notify_all_bgms(world: &mut World, player: Entity) {
-    let unlock = unlocks(world, player);
     let notify = HomeAllUnlockedBgmIdListNotify {
-        all_unlocked_bgm_id_list: unlock.bgms.into_iter().collect(),
+        all_unlocked_bgm_id_list: all_unlocked_bgms(world, player),
         ..HomeAllUnlockedBgmIdListNotify::default()
     };
     send_to(world, player, notify);
+}
+
+fn all_unlocked_bgms(world: &World, player: Entity) -> Vec<u32> {
+    let data = world.resource::<GameData>().0.clone();
+    let unlocked = unlocks(world, player).bgms;
+    let rows = data.home().bgms.iter();
+    let rows = rows.filter(|row| row.is_default_unlock || unlocked.contains(&row.bgm_id));
+    rows.map(|row| row.bgm_id).collect()
 }
 
 /// No response type exists; official answers with the notify alone.
@@ -532,6 +540,23 @@ mod tests {
         assert_eq!(unlock.formulas, BTreeSet::from([CHAIR]));
         assert_eq!(unlock.suites, BTreeSet::from([SUITE]));
         assert_eq!(unlock.bgms, BTreeSet::from([BGM]));
+    }
+
+    #[test]
+    fn the_all_unlocked_bgm_list_adds_every_default_row_and_drops_unknown_ids() {
+        let mut harness = Harness::new();
+        use_item(&mut harness, BGM_SCROLL);
+        let mut unlock = harness.world.get_mut::<HomeUnlock>(harness.player).unwrap();
+        unlock.bgms.insert(999);
+        harness.sent();
+
+        notify_all_bgms(&mut harness.world, harness.player);
+
+        let [notify] = harness
+            .sent_of::<HomeAllUnlockedBgmIdListNotify>()
+            .try_into()
+            .unwrap();
+        assert_eq!(notify.all_unlocked_bgm_id_list, [BGM, DEFAULT_BGM]);
     }
 
     #[test]

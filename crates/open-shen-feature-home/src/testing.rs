@@ -13,10 +13,10 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarRow, AvatarTables, ConstValueRow, ConstValues, DropTables, FetterLevelRow,
-    FurnitureMakeRow, FurnitureRow, HomeAnimalRow, HomeBlueprintSlotRow, HomeComfortLevelRow,
-    HomeEventRow, HomeEventType, HomeFurnitureRow, HomeFurnitureTypeRow, HomeLevelRow,
-    HomeModuleRow, HomeNpcRow, HomeTables, HomeWoodRow, ItemTables, ItemUse, ItemUseOp,
-    MaterialRow, OpenStateRow, ProudSkillRow, ResourcePack, RewardRow, Table, WeaponRow,
+    FurnitureMakeRow, FurnitureRow, HomeAnimalRow, HomeBgmRow, HomeBlueprintSlotRow,
+    HomeComfortLevelRow, HomeEventRow, HomeEventType, HomeFurnitureRow, HomeFurnitureTypeRow,
+    HomeLevelRow, HomeModuleRow, HomeNpcRow, HomeTables, HomeWoodRow, ItemTables, ItemUse,
+    ItemUseOp, MaterialRow, OpenStateRow, ProudSkillRow, ResourcePack, RewardRow, Table, WeaponRow,
     WeaponTables, WoodMaterial,
 };
 use open_shen_types::{AvatarId, ItemCount, ItemId, ItemType, RewardId, SceneId, Uid, UnixMillis};
@@ -61,6 +61,9 @@ pub(crate) const ROOM: SceneId = SceneId(2201);
 pub(crate) const SUITE: u32 = 31;
 pub(crate) const SUITE_GUID: u32 = 4411;
 pub(crate) const BGM: u32 = 101;
+/// Unlocked for everyone by its row.
+pub(crate) const DEFAULT_BGM: u32 = 105;
+pub(crate) const LOCKED_BGM: u32 = 102;
 
 pub(crate) const CHAIR_MAKE: u32 = 38;
 pub(crate) const TABLE_MAKE: u32 = 39;
@@ -302,7 +305,23 @@ fn home_tables() -> HomeTables {
         blueprint_slots: Table::from_rows("blueprint slots", blueprint_slots.collect()).unwrap(),
         furniture_types: Table::from_rows("types", vec![furniture_type]).unwrap(),
         woods: Table::from_rows("woods", vec![wood]).unwrap(),
+        bgms: Table::from_rows(
+            "bgms",
+            vec![
+                bgm(BGM, false),
+                bgm(LOCKED_BGM, false),
+                bgm(DEFAULT_BGM, true),
+            ],
+        )
+        .unwrap(),
         ..HomeTables::default()
+    }
+}
+
+fn bgm(bgm_id: u32, is_default_unlock: bool) -> HomeBgmRow {
+    HomeBgmRow {
+        bgm_id,
+        is_default_unlock,
     }
 }
 
