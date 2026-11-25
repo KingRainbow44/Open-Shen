@@ -206,6 +206,22 @@ pub fn change_companion_costume(world: &mut World, avatar: AvatarId, costume_id:
     send_mark_points(world, Recipient::World { except: None });
 }
 
+/// Official `modifyHomeAvatarCostume` over a map: the current module's companions, no notify.
+pub fn dress_companions(world: &mut World, worn: &BTreeMap<AvatarId, u32>) {
+    let root = home_root(world);
+    let Some(mut modules) = root.and_then(|root| world.get_mut::<HomeModules>(root)) else {
+        return;
+    };
+    let current = modules.current;
+    let Some(module) = current.and_then(|current| modules.modules.get_mut(&current)) else {
+        return;
+    };
+
+    for (&avatar, &costume_id) in worn {
+        module.wear_costume(avatar, costume_id);
+    }
+}
+
 /// 075's `HomeCreated`: the first module, with its scenes made live.
 pub fn choose_first_module(world: &mut World, module_id: u32) -> Result<(), HomeError> {
     let root = home_root(world).ok_or(HomeError::NotHome)?;
@@ -609,6 +625,24 @@ mod tests {
 
         let expected = [(COMPANION, 7), (SECOND_COMPANION, 3), (COMPANION, 7)];
         assert_eq!(costumes(&module), expected);
+    }
+
+    #[test]
+    fn dressing_the_companions_sets_each_listed_avatars_costume_and_sends_nothing() {
+        let mut world = world();
+        choose_first_module(&mut world, 1).unwrap();
+        let root = home_root(&world).unwrap();
+        let mut modules = world.get_mut::<HomeModules>(root).unwrap();
+        let module = modules.modules.get_mut(&1).unwrap();
+        place(module, EXTERIOR, COMPANION, 0);
+        place(module, ROOM, SECOND_COMPANION, 3);
+        world.resource_mut::<Outbox>().take();
+
+        dress_companions(&mut world, &BTreeMap::from([(COMPANION, 7)]));
+
+        let expected = [(COMPANION, 7), (SECOND_COMPANION, 3)];
+        assert_eq!(costumes(current_module(&world).unwrap()), expected);
+        assert!(world.resource::<Outbox>().is_empty());
     }
 
     #[test]
