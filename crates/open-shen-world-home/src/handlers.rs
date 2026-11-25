@@ -6,7 +6,8 @@ use open_shen_proto::game::{
     HomeEnterEditModeFinishReq, HomeEnterEditModeFinishRsp, HomeGetArrangementInfoReq,
     HomeGetArrangementInfoRsp, HomeGetGroupRecordReq, HomeGetGroupRecordRsp, HomeKickPlayerReq,
     HomeKickPlayerRsp, HomePictureFrameInfoNotify, HomePlantFieldNotify, HomePlantInfoNotify,
-    HomePlantWeedReq, HomePlantWeedRsp, HomeSceneJumpReq, HomeSceneJumpRsp, HomeTransferReq,
+    HomePlantWeedReq, HomePlantWeedRsp, HomeSaveArrangementNoChangeReq,
+    HomeSaveArrangementNoChangeRsp, HomeSceneJumpReq, HomeSceneJumpRsp, HomeTransferReq,
     HomeTransferRsp, HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
 };
 use open_shen_types::{GroupId, Retcode, SceneId, Uid};
@@ -63,6 +64,19 @@ pub(crate) fn on_get_arrangement(
     HomeGetArrangementInfoRsp {
         scene_arrangement_info_list: list,
         ..HomeGetArrangementInfoRsp::default()
+    }
+}
+
+/// Official answers the retcode alone; the 7.2 editor stays on "Saving" until it comes.
+pub(crate) fn on_save_no_change(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeSaveArrangementNoChangeReq,
+) -> HomeSaveArrangementNoChangeRsp {
+    let result = crate::edit::save_no_change(world, ctx.uid, SceneId(req.scene_id));
+    HomeSaveArrangementNoChangeRsp {
+        retcode: retcode(result),
+        ..HomeSaveArrangementNoChangeRsp::default()
     }
 }
 

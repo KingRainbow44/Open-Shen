@@ -56,9 +56,11 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   - [ ] **In-game:** on a fresh realm, enter it, open edit mode and place one owned courtyard
     wall (371201), save; the save is accepted (no 9721) and the furnishing inventory lists the
     main house piece as owned and placed.
-- `src/edit.rs`: `EditState`, `change_edit_mode` (the pre-change notify to every player in the
-  home, the basic and comfort notifies to the owner), `enter_finish`,
-  `check_update` (cooldowns from `CONST_VALUE_HOME_CD_LIMIT`, then `validate`).
+- `src/edit.rs`: `EditState` (with the edit scene), `change_edit_mode` (the pre-change notify to
+  every player in the home, the basic and comfort notifies to the owner), `enter_finish`,
+  `check_update` (cooldowns from `CONST_VALUE_HOME_CD_LIMIT`, then `validate`), `save_no_change`
+  (official `onHomeSaveArrangementNoChangeReq`: edit mode, cooldown, edit scene, then the cooldown
+  restarts).
   - [x] **In-game:** enter edit mode, place a furniture piece from inventory, save and leave edit
     mode; the piece stays after leaving and re-entering the realm, and the trust rank screen
     shows the new adeptal energy.
@@ -109,9 +111,9 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     no gallery board stands at the realm's default gallery spot.
   - [ ] **In-game:** enter a realm with no gallery piece placed; no gallery board or balloon
     area (gadgets 77307xxx) appears anywhere in the realm.
-- `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
-  frame requests, the group record get and clear (no record kept yet; the get answers the group's
-  record type),
+- `src/handlers.rs`: The edit mode, arrangement, no change save, scene jump, transfer, kick, weed
+  and picture frame requests, the group record get and clear (no record kept yet; the get
+  answers the group's record type),
   `notify_after_init` (plant, pond fish, scene point fish, custom furniture, then picture frame
   notify) and
   `notify_field`.
@@ -119,6 +121,9 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     racing track or the balloon range); the board opens empty, with no error.
   - [x] **In-game:** in your realm, enter edit mode (7.2 `HomeEnterEditModeFinishReq`, 7167),
     move a furnishing and save; the save is accepted and the furnishing stays moved after a relog.
+  - [ ] **In-game:** in your realm, enter edit mode and press Save with nothing changed; the
+    editor leaves "Saving" at once, pieces stay selectable, and a change saved after the cooldown
+    is accepted.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
   numbered module wide, `change_room`, the room the main house opens on creation and
