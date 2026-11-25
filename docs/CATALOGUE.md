@@ -3777,14 +3777,20 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
   - [ ] **In-game:** in co-op, with the guest at the host's world level, clear the ley line blossom
     of group 133001375 (scene 3); each player opens the chest once, and 10 s after the first claim
     the chest fades for both.
-- [x] **WLD-238** A blossom chest comes back with its claims and life timer after its group reloads.
-  - unit-tested: world-gadget `a_reloaded_group_brings_its_blossom_chest_back_with_its_claims`
+- [x] **WLD-238** A blossom chest comes back with its claims and life timer after its group reloads,
+  also after the clock was set back during its life (`BlossomChestInfoNotify` resent).
+  - unit-tested: world-gadget `a_reloaded_group_brings_its_blossom_chest_back_with_its_claims`,
+    `a_clock_set_back_keeps_a_claimed_chest_its_remaining_life_and_resends_it`
   - [ ] **In-game:** in co-op, clear a ley line blossom and have only the host open its chest, then
     the host walks away until the camp's group unloads and returns within the 10 s; the chest is
     still there, the host's second claim is refused as taken and the guest can still claim it.
+  - [ ] **In-game:** in co-op, type `time shift +1d` on stdin, clear a ley line blossom, have only
+    the host open its chest and type `time reset` at once; the host walks away until the camp's
+    group unloads and returns; the chest is gone 10 s after the claim, not a day later.
 - [x] **WLD-239** A world boss's chest outside dungeons activates on the boss's death (or waits up
   to 300 scene seconds for it), opens for the drop owners and the scene owner with the script's
-  resin and weekly take count, rolls at the boss's level, and goes unclaimed at its life time.
+  resin and weekly take count, rolls at the boss's level, and goes unclaimed at its life time, which
+  a clock set back keeps across a reload.
   - unit-tested: world-gadget
     `a_chest_made_after_its_boss_died_takes_the_death_and_shows_it_on_appear`,
     `a_death_older_than_five_scene_minutes_leaves_the_chest_locked`,
@@ -3793,7 +3799,8 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `a_claim_rolls_the_drop_tag_at_the_bosss_level_not_the_chests`,
     `each_claim_leaves_the_chest_opened_and_the_last_one_destroys_it`,
     `an_unclaimed_chest_goes_at_its_life_time`,
-    `a_reloaded_group_brings_its_boss_chest_back_with_its_claims_and_timer`
+    `a_reloaded_group_brings_its_boss_chest_back_with_its_claims_and_timer`,
+    `a_clock_set_back_keeps_a_boss_chest_its_remaining_life_across_a_reload`
   - blocked: server data (079 "Boss and blossom chests")
   - [ ] **In-game:** with at least 40 Original Resin, defeat the Electro Hypostasis (scene 3, group
     133001313); its chest (config 3279) appears, opens for 40 resin, the rewards reach the bag once
@@ -3802,6 +3809,9 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     fades unclaimed.
   - [ ] **In-game:** defeat the Electro Hypostasis, log out before claiming and log back in within
     ten minutes; the chest is still there and opens.
+  - [ ] **In-game:** type `time shift +1d` on stdin, defeat the Electro Hypostasis, type `time
+    reset`, relog and leave the chest unclaimed; it fades ten minutes after the defeat, not a day
+    later.
   - [ ] **In-game:** with less than 40 Original Resin, touch the Electro Hypostasis's chest (scene
     3, group 133001313); the resin shortage message shows and the chest stays.
 - [x] **WLD-240** Weekly bosses show the weekly discount (half resin) in the chest dialog for the
@@ -3883,8 +3893,10 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
   - [ ] **In-game:** in co-op, the guest tries to pick a plant the host's world marks as forbidden
     to guests; the guest's pick is refused and the plant stays for the host.
 - [x] **WLD-246** Picked plants respawn after `respawn_after`, also at group load when due; picked
-  extra-suite points stay gone.
+  extra-suite points stay gone; setting the clock back keeps a loaded group's picks their time to
+  respawn.
   - unit-tested: world-gadget `a_gather_point_respawns_after_its_refresh_period`,
+    `a_clock_set_back_keeps_a_picked_point_its_time_to_respawn`,
     `a_due_gather_point_is_back_as_soon_as_its_group_loads`,
     `a_dead_gather_point_without_a_refresh_record_is_back_when_its_group_loads`,
     `a_due_one_off_point_whose_record_expires_with_the_version_is_back_at_load`,
@@ -3892,6 +3904,9 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `a_broken_gather_gadget_waits_for_its_refresh`
   - [x] **In-game:** pick a plant, leave until its group unloads, wait past `respawn_after` and
     return; the plant is there as soon as the group loads.
+  - [ ] **In-game:** type `time shift +1d` on stdin, pick a plant, type `time reset` and stay near
+    it, then type `time shift +2d` (the default 48 h `respawn_after`); the plant is back within a
+    minute (it stays gone when the pick kept the later clock).
 - [ ] **WLD-247** Gather points respawn by their save type (interval or day begin) as official.
   - partial: a flat `respawn_after` / save type slots unrecovered (048 task)
   - blocked: server data (079 "Gather respawn and gather point lists")
@@ -6398,10 +6413,14 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - [ ] **In-game:** play a main quest whose data writes a quest var at index 5 or above; the write lands, the client's quest var notify carries it and the step it gates advances.
 - [x] **QST-23** Quest global vars read their row default until set; a write sends `QuestGlobalVarNotify` and re-runs the accepts and contents of that key.
   - unit-tested: player-quest `an_unset_global_var_reads_its_row_default`, `a_global_var_write_moves_its_contents`, `global_var_conds_compare_signed_against_the_row_default`
-- [x] **QST-24** Quest time vars (`INIT_TIME_VAR` keys 0 to 9, `CLEAR_TIME_VAR`, the `TIME_VAR_GT_EQ` hours and `TIME_VAR_PASS_DAY` reset-day conds and contents) move on a 300 s check timer, started by the exec or at login with a first check at once, and reach the client inside `ParentQuest.time_var_map`.
-  - unit-tested: player-quest `init_time_var_marks_now_on_the_exec_s_parent_and_sends_the_whole_map`, `init_time_var_refuses_a_key_past_nine_and_a_parent_never_accepted`, `clear_time_var_reads_parent_0_as_its_own_and_notifies_only_a_cleared_key`, `clear_time_var_clears_another_parent_s_key`, `time_var_gt_eq_holds_once_the_hours_pass_and_never_while_unset`, `time_var_pass_day_counts_daily_reset_boundaries_not_24_hours`, `a_time_var_content_moves_on_the_check_timer_and_not_on_start`, `the_check_timer_accepts_quests_waiting_on_a_time_var_cond`, `starting_the_check_timer_checks_at_once_without_a_timer_firing`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`, `a_time_var_content_with_an_unreadable_param_str_matches_as_official`, `a_parent_carries_its_time_vars_to_the_client`
+- [x] **QST-24** Quest time vars (`INIT_TIME_VAR` keys 0 to 9, `CLEAR_TIME_VAR`, the `TIME_VAR_GT_EQ` hours and `TIME_VAR_PASS_DAY` reset-day conds and contents) move on a 300 s check timer, started by the exec or at login with a first check at once, and reach the client inside `ParentQuest.time_var_map`; setting the clock back keeps each time var the age it had.
+  - unit-tested: player-quest `a_clock_set_back_keeps_a_time_var_its_age_and_resends_the_map`, `init_time_var_marks_now_on_the_exec_s_parent_and_sends_the_whole_map`, `init_time_var_refuses_a_key_past_nine_and_a_parent_never_accepted`, `clear_time_var_reads_parent_0_as_its_own_and_notifies_only_a_cleared_key`, `clear_time_var_clears_another_parent_s_key`, `time_var_gt_eq_holds_once_the_hours_pass_and_never_while_unset`, `time_var_pass_day_counts_daily_reset_boundaries_not_24_hours`, `a_time_var_content_moves_on_the_check_timer_and_not_on_start`, `the_check_timer_accepts_quests_waiting_on_a_time_var_cond`, `starting_the_check_timer_checks_at_once_without_a_timer_firing`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`, `a_time_var_content_with_an_unreadable_param_str_matches_as_official`, `a_parent_carries_its_time_vars_to_the_client`
   - partial: time vars ride `ParentQuest` / `QuestUpdateQuestTimeVarNotify` has no 7.2 cmd id and is dropped at the gate
   - [x] **In-game:** `quest accept 7080401 --force` and `quest finish 7080401` (its exec `INIT_TIME_VAR` key 0 of parent 70804), then `quest accept 7080201 --force` (`TIME_VAR_PASS_DAY` on 70804 key 0, one day); it stays open; `time shift +1d` past the daily reset; within five minutes 7080201 finishes without a relog.
+  - [ ] **In-game:** type `time shift +1d` on stdin, `quest accept 7080401 --force` and `quest finish
+    7080401`, then type `time reset` while staying logged in and `quest accept 7080201 --force`;
+    type `time shift +1d`; within five minutes 7080201 finishes without a relog (it stays open when
+    the time var kept the later clock).
 - [x] **QST-25** Quest chapters: a chapter's state moves with its quests (`ChapterStateNotify`, sent once per state and for begun chapters only), its level gate holds back its first quest.
   - unit-tested: player-quest `a_chapter_moving_back_takes_the_new_state_and_is_told_again`, `a_chapter_already_told_its_state_is_not_told_again`, `begin_chapter_notifies_are_sent_once_at_login`, `an_unsent_chapter_that_is_not_begun_stays_silent_at_login`
   - partial: states are sent / `need_player_level` and `need_begin_time` have no 7.2 field number, so a locked chapter shows no requirement
@@ -8537,11 +8556,14 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     it after a relog.
   - [ ] **In-game:** run `openstate all` on an account in the opening quests; the gate trace shows
     each `GetWidgetQuickSlotListReq` answered and the burst stops short of the rate limit.
-- [x] **FEA-184** Cooldown groups (official `checkWidgetGroupCoolDown`, 60 s and 5 s defaults; an `isUnderTimeScale` group counts the player's game time): a group's cooldown blocks every widget of it, a failed detection uses the fail cooldown, and a use stamped on a clock later rewound is clamped at login; `widget clearcd` clears them all.
-  - unit-tested: feature-widget `a_group_cooldown_blocks_every_widget_of_the_group`, `a_failed_detection_uses_the_fail_cooldown`, `a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group`, `settling_keeps_a_use_stamped_before_now`, `settling_a_player_keeps_the_clamped_uses`, `a_relog_after_a_rewind_restarts_a_later_stamped_use_at_now`, `a_wall_stamped_use_of_a_game_time_group_restarts_at_the_game_time`, `a_relog_settles_a_game_time_group_on_the_player_time`, `clearing_drops_every_cooldown_and_sends_each_group_ready`, `a_group_without_a_config_row_is_not_found`, `stock_is_checked_before_the_group_cooldown`
+- [x] **FEA-184** Cooldown groups (official `checkWidgetGroupCoolDown`, 60 s and 5 s defaults; an `isUnderTimeScale` group counts the player's game time): a group's cooldown blocks every widget of it, a failed detection uses the fail cooldown, and a use stamped on a clock later rewound is clamped at login; setting the clock back while online keeps every wall clock group the cooldown it had left and resends it (`WidgetCoolDownNotify`); `widget clearcd` clears them all.
+  - unit-tested: feature-widget `a_clock_set_back_keeps_a_wall_group_its_remaining_cooldown_and_resends_it`, `a_group_cooldown_blocks_every_widget_of_the_group`, `a_failed_detection_uses_the_fail_cooldown`, `a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group`, `settling_keeps_a_use_stamped_before_now`, `settling_a_player_keeps_the_clamped_uses`, `a_relog_after_a_rewind_restarts_a_later_stamped_use_at_now`, `a_wall_stamped_use_of_a_game_time_group_restarts_at_the_game_time`, `a_relog_settles_a_game_time_group_on_the_player_time`, `clearing_drops_every_cooldown_and_sends_each_group_ready`, `a_group_without_a_config_row_is_not_found`, `stock_is_checked_before_the_group_cooldown`
   - see also: ACC-242
-  - [x] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then `time
+  - [ ] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then `time
     reset` and relog; the widget's cooldown ring shows at most its own length, not 8 h more.
+  - [ ] **In-game:** type `time shift +1d` on stdin, quick-use the widget in slot (e.g. 220027) and
+    type `time reset` while staying logged in; without a relog the cooldown ring shows at most the
+    widget's own length, not a day more, and the widget can be used again once it ends.
   - [x] **In-game:** on an account whose capture net E button showed a huge number, relog, slot
     220043 and press Z; E shows no ring or at most 10 s, then shoots and sends its extra CD.
   - [x] **In-game:** `give 220017 2`, slot the gadget builder 220017 in quick use and use it twice
@@ -8592,8 +8614,8 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     instead of dying.
   - [x] **In-game:** place a bonfire, `spawn monster 21010101 1` within 40 m of it and attack; when
     the character enters combat the bonfire vanishes.
-- [x] **FEA-191** Portable waypoints: placed at the avatar in the own world (capped, behind their own cooldown), teleported to from the map (`AnchorPointOpReq`), removed with their gadget, respawned on scene entry, and expired on a timer at their lasting time (`AnchorPointDataNotify`); setting the clock back keeps each the time it had left and resends them.
-  - unit-tested: feature-widget `a_clock_set_back_keeps_an_anchor_its_remaining_time_and_resends_it`, `placing_past_the_anchor_cap_is_refused`, `an_expired_anchor_no_longer_counts_toward_the_cap`, `placing_again_waits_for_the_anchor_cooldown`, `expired_anchors_are_dropped_at_login`, `using_an_anchor_returns_a_transfer_effect`, `the_expiry_timer_waits_for_the_earliest_live_end`, `the_expiry_timer_drops_the_anchor_at_its_end_and_tells_the_client`, `a_bag_use_places_the_anchor_point_at_the_avatar_whatever_the_request_says`, `an_anchor_point_outside_the_players_own_world_is_refused`, `an_anchor_point_needs_no_location_and_skips_the_group_cooldown`, `an_expired_anchor_point_makes_room_for_the_next`
+- [x] **FEA-191** Portable waypoints: placed at the avatar in the own world (capped, behind their own cooldown), teleported to from the map (`AnchorPointOpReq`), removed with their gadget, respawned on scene entry, and expired on a timer at their lasting time (`AnchorPointDataNotify`); setting the clock back keeps each, and the placing cooldown, the time it had left and resends them.
+  - unit-tested: feature-widget `a_clock_set_back_keeps_an_anchor_its_remaining_time_and_resends_it`, `a_clock_set_back_keeps_the_anchor_cooldown_its_remaining_time_and_resends_it`, `placing_past_the_anchor_cap_is_refused`, `an_expired_anchor_no_longer_counts_toward_the_cap`, `placing_again_waits_for_the_anchor_cooldown`, `expired_anchors_are_dropped_at_login`, `using_an_anchor_returns_a_transfer_effect`, `the_expiry_timer_waits_for_the_earliest_live_end`, `the_expiry_timer_drops_the_anchor_at_its_end_and_tells_the_client`, `a_bag_use_places_the_anchor_point_at_the_avatar_whatever_the_request_says`, `an_anchor_point_outside_the_players_own_world_is_refused`, `an_anchor_point_needs_no_location_and_skips_the_group_cooldown`, `an_expired_anchor_point_makes_room_for_the_next`
   - partial: `AnchorPointDataNotify` is partly mapped on 7.2
   - see also: PRO-104
   - [x] **In-game:** place a portable waypoint, walk
@@ -8607,6 +8629,9 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     leave it; the waypoint gadget stands again where it was placed.
   - [ ] **In-game:** type `time shift +1d` on stdin, place a portable waypoint, note its time left
     on the map, wait a minute and type `time reset`; the map shows about a minute less than noted,
+    not a day more.
+  - [ ] **In-game:** type `time shift +1d` on stdin, place a portable waypoint and type `time reset`
+    at once; the portable waypoint's cooldown ring in the gadget bag shows at most its own length,
     not a day more.
 - [x] **FEA-192** Ability group generators in the attach-avatar slot (the seelie) add their group, follow the active character, come back at login and are replaced by a second one; feathers and attach ability triggers carry their group in quick use, also after a relog.
   - unit-tested: feature-widget `a_second_attach_avatar_widget_replaces_the_first_and_its_other_slot`, `the_attach_avatar_slot_adds_and_removes_its_ability_group`, `a_slotted_generator_gets_its_group_back_when_the_player_spawns`, `a_slotted_feather_gets_its_group_back_with_the_seelie_when_the_player_spawns`, `a_feather_or_trigger_carries_its_ability_group_in_quick_use`, `a_feather_or_trigger_quick_use_starts_its_group_and_asks_for_nothing`, `a_team_row_adds_its_ability_group_to_the_team`

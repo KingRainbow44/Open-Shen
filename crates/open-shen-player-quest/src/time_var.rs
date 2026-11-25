@@ -116,6 +116,35 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     }
 }
 
+/// Every time var keeps the age it had; each moved parent's map is sent as `init_time_var` does.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let back = rewound.back_secs();
+    if back == 0 {
+        return;
+    }
+
+    let mut books = world.query::<(Entity, &mut QuestBook)>();
+    let mut moved = Vec::new();
+    for (player, mut book) in books.iter_mut(world) {
+        if book.parents().all(|parent| parent.time_vars.is_empty()) {
+            continue;
+        }
+        for parent in book.parents.values_mut() {
+            if parent.time_vars.is_empty() {
+                continue;
+            }
+            for set in parent.time_vars.values_mut() {
+                *set = set.saturating_sub(back);
+            }
+            moved.push((player, parent.id));
+        }
+    }
+
+    for (player, main) in moved {
+        send_time_vars(world, player, main);
+    }
+}
+
 /// Official `isParamMatch`: an unreadable `param_str` matches, a blank one is 0.
 fn timed_content(
     cx: &ContentCx,
@@ -400,6 +429,24 @@ mod tests {
         );
 
         assert_eq!((unset, early, due, ahead), (false, false, true, false));
+    }
+
+    #[test]
+    fn a_clock_set_back_keeps_a_time_var_its_age_and_resends_the_map() {
+        let mut harness = timed();
+        mark(&mut harness, 0, NOW);
+        set_clock(&mut harness, after(2));
+        let two_hours = time_cond(QuestCondType::TimeVarGtEq, 2);
+
+        rewind_wall_clock(&mut harness.world, after(1));
+        harness.settle();
+
+        let moved = harness.now_secs() - 3600;
+        assert_eq!(time_vars(&harness), BTreeMap::from([(0, moved)]));
+        let sent: Vec<wire::QuestUpdateQuestTimeVarNotify> = of(&harness.sent());
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].time_var_map, BTreeMap::from([(0, moved)]));
+        assert!(cond_holds(&harness, &two_hours, time_var_gt_eq_cond));
     }
 
     #[test]

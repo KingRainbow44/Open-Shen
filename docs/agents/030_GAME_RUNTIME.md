@@ -1232,3 +1232,6 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   realm jar and furniture crafts (075), crops (052) and seal battles (051) move back by the
   rewind's `back` on `WallClockRewound` (020), keeping the time they had left, and resend what the
   client shows. A save or a world that was not running keeps the later clock as before.
+- [11-25-2026] (18:27:37) on `fix/game-clock-rewind-stamps`: widget cooldowns and the anchor and bonfire uses
+  (072), a loaded group's gather picks and timed boss and blossom chests (048) and quest time vars
+  (059) also move back on `WallClockRewound`, so none stays a day ahead until the next login.

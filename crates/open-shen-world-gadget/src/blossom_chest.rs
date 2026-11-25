@@ -284,6 +284,28 @@ pub(crate) fn start(world: &mut World, gadget: Entity) {
     }
 }
 
+/// A claimed chest keeps the life it had left, resent, so a reload's `start` adds no rewind.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let back = rewound.back_secs();
+    if back == 0 {
+        return;
+    }
+
+    let mut chests = world.query::<(Entity, &mut BlossomChest)>();
+    let mut timed = Vec::new();
+    for (gadget, mut chest) in chests.iter_mut(world) {
+        if chest.dead_time != 0 {
+            chest.dead_time = chest.dead_time.saturating_sub(back);
+            timed.push((gadget, chest.dead_time));
+        }
+    }
+
+    for (gadget, dead_time) in timed {
+        start_life_timer(world, gadget, dead_time);
+        notify_info(world, gadget);
+    }
+}
+
 /// Official `startLifeTimer`; a timer of an older `dead_time` finds another and does nothing.
 fn start_life_timer(world: &mut World, gadget: Entity, dead_time: u32) {
     let life = dead_time.saturating_sub(now_s(world)).max(1);
@@ -702,6 +724,39 @@ mod tests {
         let gadget_id = harness.world.get::<Gadget>(back).unwrap().gadget_id;
         assert_eq!(gadget_id, BLOSSOM_CHEST_GADGET);
         assert_eq!(harness.world.get::<BlossomChest>(back), Some(&expected));
+        harness.advance(Duration::from_secs(10));
+        assert!(harness.world.get::<InScene>(back).is_none());
+    }
+
+    #[test]
+    fn a_clock_set_back_keeps_a_claimed_chest_its_remaining_life_and_resends_it() {
+        let (mut harness, gadget) = created(&[OWNER, GUEST], BLOSSOM_CHEST);
+        set_mode(&mut harness.world, WorldMode::Multi);
+        let planned = try_plan(&harness, OWNER, gadget, ResinCostType::NORMAL).unwrap();
+        apply(&mut harness.world, &planned);
+        harness.settle();
+        harness.sent_kinds();
+        let dead_time = harness.world.get::<BlossomChest>(gadget).unwrap().dead_time;
+        let scene = harness.world.get::<InScene>(gadget).unwrap().scene;
+        let group = harness.group(scene, 7).unwrap();
+        let now = harness.world.resource::<WallClock>().now();
+
+        rewind_wall_clock(
+            &mut harness.world,
+            now.saturating_sub(Duration::from_secs(3600)),
+        );
+        harness.settle();
+        let resent = harness.sent::<BlossomChestInfoNotify>();
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        let group = harness.load(scene, 7);
+
+        let moved = dead_time - 3600;
+        let info = resent[0].1.blossom_chest_info.clone().unwrap();
+        assert_eq!((resent.len(), info.dead_time), (1, moved));
+        let back = harness.gadget(group, 1).unwrap();
+        let held = harness.world.get::<BlossomChest>(back).unwrap();
+        assert_eq!(held.dead_time, moved);
         harness.advance(Duration::from_secs(10));
         assert!(harness.world.get::<InScene>(back).is_none());
     }

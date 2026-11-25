@@ -289,6 +289,19 @@ fn clear_due(
     respawn
 }
 
+/// Picked points keep the time they had left to respawn; an unloaded group keeps its stamps.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let mut groups = world.query::<&mut GroupRecords>();
+    for mut records in groups.iter_mut(world) {
+        if records.gather_refresh.is_empty() {
+            continue;
+        }
+        for picked in records.gather_refresh.values_mut() {
+            *picked = picked.saturating_sub(rewound.back);
+        }
+    }
+}
+
 pub(crate) fn schedule_respawns(world: &mut World) {
     let every = world.resource::<GatherConfig>().check_every;
     let spec = TimerSpec {
@@ -603,5 +616,26 @@ mod tests {
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.gather_refresh.is_empty());
         assert!(!records.dead.contains(&(MemberKind::Gadget, ConfigId(1))));
+    }
+
+    #[test]
+    fn a_clock_set_back_keeps_a_picked_point_its_time_to_respawn() {
+        let (mut harness, group, flower) = harness(1001);
+        harness.world.insert_resource(GatherConfig {
+            respawn_after: Duration::from_secs(90),
+            check_every: Duration::from_secs(60),
+        });
+        pick(&mut harness, OWNER, flower).unwrap();
+        harness.advance(Duration::from_secs(60));
+        let now = harness.world.resource::<WallClock>().now();
+
+        rewind_wall_clock(
+            &mut harness.world,
+            now.saturating_sub(Duration::from_secs(3600)),
+        );
+        harness.settle();
+        harness.advance(Duration::from_secs(60));
+
+        assert!(harness.gadget(group, 1).is_some());
     }
 }

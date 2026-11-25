@@ -227,17 +227,20 @@ pub(crate) fn arm_expiry(world: &mut World, player: Entity) {
     }
 }
 
-/// Every anchor point keeps the time it had left and the client is sent the new ends.
+/// Every anchor point and the placing cooldown keep the time they had left, resent.
 pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     let mut states = world.query::<(Entity, &mut WidgetState)>();
     let mut moved = Vec::new();
     for (player, mut state) in states.iter_mut(world) {
-        if state.anchors.is_empty() {
+        if state.anchors.is_empty() && state.last_anchor_use.is_none() {
             continue;
         }
         for anchor in &mut state.anchors {
             anchor.end = anchor.end.saturating_sub(rewound.back);
         }
+        state.last_anchor_use = state
+            .last_anchor_use
+            .map(|at| at.saturating_sub(rewound.back));
         moved.push(player);
     }
 
@@ -393,6 +396,28 @@ mod tests {
         assert_eq!(resent[0].anchor_point_list[0].end_time, seconds(moved));
         assert!(harness.state().anchors.is_empty());
         assert_eq!(harness.expired_anchors(), [UID]);
+    }
+
+    #[test]
+    fn a_clock_set_back_keeps_the_anchor_cooldown_its_remaining_time_and_resends_it() {
+        let mut harness = Harness::new();
+        let state = WidgetState {
+            last_anchor_use: Some(NOW),
+            ..WidgetState::default()
+        };
+        harness.world.entity_mut(harness.player).insert(state);
+        harness.spawned();
+        harness.sent();
+        let moved = NOW.saturating_sub(Duration::from_secs(3600));
+
+        rewind_wall_clock(&mut harness.world, moved);
+        harness.settle();
+
+        assert_eq!(harness.state().last_anchor_use, Some(moved));
+        let resent = harness.sent_of::<AnchorPointDataNotify>();
+        let ready = UnixMillis(moved.0 + config().cooldown.as_millis() as u64);
+        assert_eq!(resent.len(), 1);
+        assert_eq!(resent[0].next_usable_time, seconds(ready));
     }
 
     #[test]
