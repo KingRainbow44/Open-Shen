@@ -3331,3 +3331,80 @@ None.
   Official reads its missing `failCondComb` as `LOGIC_AND` too, so the evaluation stays; the
   comb is server data (`079#quest-accept-data`). The delivery's in-game check passes only on a
   pack whose 4112102 row carries `LOGIC_OR`.
+- [11-25-2026] (01:26:06) Delivery talk 4112101 never finished in game (no `FINISH_PLOT` from the
+  client, no Mondstadt Hash Brown). Two gaps, on `fix/activity-delivery-hash-brown`:
+  - Code: the day's take-order talks (4112101, 4114101 and the rest) end on dialog `actionAfter`
+    `UI/open_activity_fooddelivery_page`, whose 7.2 interaction opens the
+    `ActivityFoodDeliveryDialog`; official `toClient` always fills `DeliveryActivityDetailInfo`
+    and ours sent none. The kind's `detail` now carries the day index (official
+    `refreshDayIndexByCurrentTime`: from 1, 0 past `dailyConfigIdList`), so the "Not built" list
+    under "Delivery failed watchers" loses `DeliveryActivityDetailInfo`'s day index; the finished
+    quest indexes and `is_taken_reward` stay empty. That the page needs it is read from the 7.2
+    client data, not confirmed in game. Test seen failing on a `todo!()` stub, then passing;
+    in-game check unticked, not run.
+  - Data: official grants a talk step's item through its quest row's `quest_item_id_list` on
+    finish (`Quest::finish`, before the finish execs) and clears a stale one with a `beginExec`
+    `DEL_PACK_ITEM`; most delivery steps register their customer's group with a `beginExec`
+    `REGISTER_DYNAMIC_GROUP`. The pack's rows for the 21 talk steps carry neither, nor do 14 of
+    the delivery steps' (`079#quest-accept-data`).
+- [11-25-2026] (04:27:11) The day index alone did not fix the delivery talk in game:
+  `GetActivityInfoRsp` carried `delivery_info {day_index: 1}`, yet talks 4112101 and 4115801
+  still reported nothing and the delivery page never opened. In the 7.2 client a quest's
+  `FINISH_PLOT` is not sent at talk end: the quest module reports it by quest id (content 4, or 8
+  for a failed `NOT_FINISH_PLOT`, param the step's own cond param), called from the quest's Lua
+  actor through `ActorUtils.FinishQuestID` or `QuestActor.TryFinishCurrQuestID`. So 4112101 waits
+  on `Actor/Quest/EQ41121`, which likely owns hidden step 4112104's `FINISH_PLOT` too; the tester
+  finished 4112104 by command, so whether that Lua ever ran is unseen. The Lua is client-only and
+  not in reach; what it checks before reporting is open and needs a client trace. The day index
+  stays, as official sends it.
+- [11-25-2026] (04:44:02) A client trace on day 7 (chain 41158) settled it: the talk's `UI_TRIGGER`
+  asks the 7.2 client's UI context dispatcher to open `ActivityFoodDeliveryDialog`, and the
+  dispatcher returns false, so the quest Lua never finishes the step. The dispatcher is a C#
+  string switch (FNV-1a hash of the name, then an equality test); the hash of
+  `ActivityFoodDeliveryDialog`, 0xFD54C8E8, is compared nowhere in the binary, while
+  `GivenDialog`'s, 0x4FF3DA36, is, in the same dispatcher. The 7.2 client has no case for the page,
+  so no server data opens it and no talk step's `FINISH_PLOT` can arrive from the client; the
+  start step 4115804 never reported in four minutes either. Only a server stand-in finishing
+  those steps itself can carry activity 5006 on 7.2; which steps, on what event, and whether it
+  is on by default is undecided and not built.
+- [11-25-2026] (04:55:13) Delivery plot stand-in, a 7.2-client compatibility stand-in looser than
+  official (orchestrator decision, banked as q129 for the human), on
+  `fix/activity-delivery-hash-brown`:
+  - Switch: `[game.activity] delivery_plot_stand_in`, on by default, as feature-activity's
+    `ActivityRules`; nothing else makes 5006 playable on 7.2.
+  - Data: 017's `DeliveryQuest` reads `talkQuestId` and `startQuestId`; `DeliveryTables::day`
+    (the row of a day, from 1) and `days_of` (the schedule's rows in order).
+  - Talk: on `TalkFinished`, while the delivery is opening, a talk whose id is a listed day's
+    `talkQuestId` (all 21 equal their step's `FINISH_PLOT` param) finishes that step if it runs.
+  - Start: today's `startQuestId` steps finish when running, checked on each `QuestStateChanged`
+    to running and at the kind's login; today's row stands for their `DAYS` activity cond.
+  - Both go through player-quest's `force_finish`, so `gainItems`, finish execs and the next
+    step's accept run as on a reported plot; only the finish progress stays 0.
+  - Tests: the table's day lookup; the talk step of any listed day only while running; today's
+    running start steps only; nothing with the switch off or the activity closed; the config's
+    default and its off value. Seen failing on `todo!()` stubs, then passing. In-game checks
+    unticked, not run.
+  - A general form would be a list of retired-UI plot steps (talks ending on a `UI_TRIGGER`
+    whose context the 7.2 dispatcher lacks); not built, 5006 only.
+- [11-25-2026] (06:30:37) Retired-page stand-in, generalizing the delivery one (still 7.2-client
+  compatibility, looser than official), on `fix/activity-delivery-hash-brown`:
+  - Switch renamed `[game.activity] retired_page_stand_in`, on by default; the old
+    `delivery_plot_stand_in` key is read as an alias.
+  - Evidence: every 7.2 BinOutput `UI_TRIGGER` `contextName`, FNV-1a hashed over UTF-16, checked
+    against the compare constants of the client's UI-context dispatcher (`IEJAPGDJKID`); 51 names
+    have no case. On a miss the client completes the action, so the talk ends and COMPLETE_TALK
+    contents move server-side (`talk::on_talk`), but the page's `FINISH_PLOT` is never sent.
+  - Covered: the 29 `FINISH_PLOT` steps whose talk opens such a page; every one waits on its
+    talk id. 21 are delivery's (talks from its daily table), 8 a static list in
+    `retired_page.rs`: FungusFighterCultivate 4009501, IrodoriChessEntryPage 7268501,
+    IrodoriMasterDifficultyDialog 7269801/7269901/7272001/7272101, TheatreMechanicusEntryPage
+    4000002 (also needs its COMPLETE_TALK and ENTER_DUNGEON), VintageCampChallengePage 7368201.
+  - Not covered: the 18 COMPLETE_TALK-only steps (the server already moves them) and 40095's
+    `NOT_FINISH_PLOT` fail cond on 4009502. The pages' own gameplay stays lost.
+  - Path: player-quest's new `trigger::finish_plot` queues the content update an
+    `AddQuestContentProgressReq` would, so the step's other conds still count; delivery's start
+    steps now use it too instead of `force_finish`.
+  - Tests: the static and delivery talks name their page, nothing with the switch off or the
+    delivery closed, `lists_talk`, a plot finishes only the step waiting on it, and the config
+    reads both keys. Seen failing on `todo!()` stubs (the plot test by swapping its kind), then
+    passing. In-game checks unticked, not run.

@@ -79,6 +79,8 @@ pub struct WorldPreset {
     gcg_match: open_shen_feature_gcg::matching::MatchRules,
     #[cfg(feature = "feature-activity")]
     activity_kinds: open_shen_feature_activity::ActivityKinds,
+    #[cfg(feature = "feature-activity")]
+    activity_rules: open_shen_feature_activity::ActivityRules,
     #[cfg(feature = "feature-shop")]
     shop: open_shen_feature_shop::ShopRules,
     #[cfg(feature = "feature-social")]
@@ -188,6 +190,10 @@ impl WorldPreset {
             },
             #[cfg(feature = "feature-activity")]
             activity_kinds: Default::default(),
+            #[cfg(feature = "feature-activity")]
+            activity_rules: open_shen_feature_activity::ActivityRules {
+                retired_page_stand_in: game.activity.retired_page_stand_in,
+            },
             #[cfg(feature = "feature-shop")]
             shop: open_shen_feature_shop::ShopRules {
                 rotate_anchor: game.shop.rotate_anchor,
@@ -287,6 +293,8 @@ impl WorldPreset {
         world.insert_resource(self.gcg_match.clone());
         #[cfg(feature = "feature-activity")]
         world.insert_resource(self.activity_kinds.clone());
+        #[cfg(feature = "feature-activity")]
+        world.insert_resource(self.activity_rules);
         #[cfg(feature = "feature-shop")]
         world.insert_resource(self.shop);
         #[cfg(feature = "feature-social")]

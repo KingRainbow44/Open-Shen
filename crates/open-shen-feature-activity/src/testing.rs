@@ -312,6 +312,11 @@ pub(crate) const DELIVERY_SCHEDULE: u32 = 5_006_001;
 pub(crate) const DELIVERY_WATCHERS: [u32; 2] = [5_006_002, 5_006_003];
 pub(crate) const DELIVERY_QUESTS: [QuestId; 3] =
     [QuestId(4_112_102), QuestId(4_114_102), QuestId(4_114_302)];
+/// Each delivery quest's talk step, which is also its talk's id.
+pub(crate) const DELIVERY_TALKS: [QuestId; 3] =
+    [QuestId(4_112_101), QuestId(4_114_101), QuestId(4_114_301)];
+pub(crate) const DELIVERY_STARTS: [QuestId; 3] =
+    [QuestId(4_112_104), QuestId(4_114_104), QuestId(4_114_304)];
 /// A `SUMMER_TIME` with three float signals on `SIGNAL_GROUPS`, the first group twice.
 pub(crate) const SUMMER_TIME: u32 = 2005;
 pub(crate) const SIGNAL_GROUPS: [GroupId; 2] = [GroupId(144_004_071), GroupId(144_004_072)];
@@ -790,9 +795,17 @@ fn delivery_tables() -> DeliveryTables {
         schedule_id: DELIVERY_SCHEDULE,
         daily_config_id_list: vec![1, 2],
     };
-    let quest = |delivery_quest_id, watcher_id| DeliveryQuest {
-        delivery_quest_id,
-        watcher_id,
+    let quest = |delivery_quest_id: QuestId, watcher_id| {
+        let index = DELIVERY_QUESTS
+            .iter()
+            .position(|&quest| quest == delivery_quest_id)
+            .expect("a fixture delivery quest");
+        DeliveryQuest {
+            delivery_quest_id,
+            start_quest_id: DELIVERY_STARTS[index],
+            talk_quest_id: DELIVERY_TALKS[index],
+            watcher_id,
+        }
     };
     let day = |daily_config_id, delivery_quest_config| DeliveryDayRow {
         daily_config_id,
