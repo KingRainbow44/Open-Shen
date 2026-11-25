@@ -423,7 +423,8 @@ Pipeline, in order:
    statuses it creates) run after this hit's `SkillResult`, as official
    `GCGSkill::onElementReaction` queues the skill and `GCGSkill::doAllEffects` runs
    `doElementReaction` once the effect that reacted is done (`skill/gcg_skill.cpp`). The client
-   sees the hit's `SkillResult`, then `ReactionBegin`, the reaction skill's effects and
+   sees the target's HP `TokenChange` (official `subToken` with `EFFECT_DAMAGE`, sent even when
+   the HP did not move), the hit's `SkillResult`, then `ReactionBegin`, the reaction skill's effects and
    `ReactionEnd`: official `doDamage` sends `GCGMsgSkillResult` before `onElementReaction`, and
    `doElementReaction` sends `ReactionBegin` as it runs the queued skill. The engine queues
    `ReactionBegin` just before the reaction skill, after the hit's used-up modifiers (agent); an
@@ -1283,8 +1284,12 @@ opponent's, as official `toClient` fills it only for its own controller. Statica
 client files these costs by kind (use skill, use card, switch) and looks a skill or switch up
 there; with none sent, every skill showed "This character cannot use this Skill now" and the
 switch button stayed dim. 7.2 dropped the cost maps official 3.4 filled; wire sends the pair lists,
-leaving out zero counts except a switch's unaligned count. Not sent yet: card costs and the
-playable hand cards, whose 7.2 fields are not mapped. Multi follows the pack with
+leaving out zero counts except a switch's unaligned count. It also lists each hand card's revised
+cost by guid, the playable card ids (official `can_use_hand_card_id_vec`, lenient: any card the
+catalog can play), the usable skill ids (the checks `attack` makes, short of the dice) and the
+face each hand card tunes to. 7.2 refuses a skill or card missing from those id lists as
+"Prerequisite(s) not met" and shows a no-entry tuning target for a card with no face; official 3.4
+had neither the skill list nor the faces. Multi follows the pack with
 `GCGSkillPreviewNotify` to the side whose turn opened, carrying only that side and its active
 character, as official `doSkillPreview` does with previews switched off. `GCGDuel` carries the
 viewer's `CostRevise` too.
