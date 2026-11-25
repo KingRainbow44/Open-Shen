@@ -9567,7 +9567,7 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - [x] **In-game:** cancel a running craft; every material returns to the bag and the slot is free.
 - [x] **HOM-95** Only the first make of a furniture item grants trust exp.
   - unit-tested: feature-home `only_the_first_make_of_an_item_grants_trust_exp`
-  - [ ] **In-game:** with your realm entered within the last ten minutes, collect the first make of a furniture item; the trust rank exp in the Tubby menu rises by the item's exp, and a second make adds none.
+  - [x] **In-game:** with your realm entered within the last ten minutes, collect the first make of a furniture item; the trust rank exp in the Tubby menu rises by the item's exp, and a second make adds none.
 - [x] **HOM-96** A companion with the return talent gives half the materials back on matching furniture.
   - unit-tested: feature-home `a_returner_gets_half_the_materials_back_on_matching_furniture`
 - [x] **HOM-103** Claiming every finished craft at once (7.2 `TakeFurnitureMakeAllReq`) runs each take from the last slot down; a refusal stops the rest and keeps the takes before it.
