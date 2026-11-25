@@ -711,7 +711,17 @@ Registered by this crate in 039's `InfoHooks`: `entity` (appear info and, throug
 `refresh_authority`, `EntityAuthorityInfo.ability_info`), `team_enter` (the team entity's
 `AbilityControlBlock`), `avatar_enter` and `team_avatar` (`ability_control_block` per avatar and
 weapon in `AvatarEnterSceneInfo` and `SceneTeamUpdateNotify`).
-A remote client learns a peer avatar's instances from these, never from the invoke stream.
+A remote client learns a peer avatar's instances from these, never from the invoke stream. The
+`entity` and `team_avatar` hooks send an avatar's state with `is_inited` false, where official
+sends `is_client_inited_`: the 7.2 client builds a peer's avatar from its `ability_control_block`
+only when that state arrives not inited, and it cannot rebuild abilities from the hash-named
+lists, since it resolves no hashed `AbilityString` (client trace, L6-4).
+So a joiner learns peers' live modifiers another way: on `TransferFinished`, `sync.rs` sends the
+arriving player one `AbilityInvocationsNotify` of `MODIFIER_CHANGE` adds for every other player's
+avatar and team entity in its scene, in the form the owner's client sends live (own ability:
+config local id in the head; ability on another entity: `target_id` and the ability's name as a
+string). Server-buff and `is_mute_remote` modifiers are left out, as no peer holds them live.
+Official sends nothing of the kind; a 3.4 client read them from the inited sync state.
 
 ### Ability groups (`group.rs`)
 
@@ -1754,3 +1764,28 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   avatar: every applied ability and modifier carried an empty `AbilityString` override, which
   official leaves out and the 7.2 client never writes. It now is left out. Whether the 7.2
   client failed to rebuild the host's abilities from that is a client value not recovered.
+- [11-25-2026] (02:36:01) On `fix/world-ability-local-entity-forward` (L6-4 fourth pass, the
+  `Default` override fix did not change the result). The two `ClientAbilityInitFinishNotify`s the
+  host sends after the burst (0xA83003F1 and 0xA83003F2) name client-allocated regions: category
+  21 is the client bit 31 over `Region` 5, peer 1, index 0x3F1 and 0x3F2. Every 7.2 client inits
+  the same ten (indexes 0x3ED to 0x3F6, under its own peer) at each login, so they exist before
+  any cast and are no meteor or shield entity. Official `onClientAbilityInitFinishNotify` finds no
+  creature for such an id and neither dispatches nor forwards it, as ours does; forwarding would
+  also land on the guest's own regions of the same id. The host sends no `EvtCreateGadgetNotify`
+  for the burst: the meteor is the `FireEffect` of `GeoOrder_Start` on Zhongli, which reaches the
+  guest. The guest client trace then showed the host's avatars with no abilities at all on the
+  guest: the 7.2 client builds a peer's avatar from its `ability_control_block` only when the
+  avatar's `AbilitySyncStateInfo` is not inited at component init, and an inited one is applied
+  as a diff by name, which this client resolves to "" for every hashed `AbilityString`. The
+  `entity` and `team_avatar` hooks now send an avatar's state with `is_inited` false (tests
+  `an_avatar_appears_not_inited_with_its_sync_state` and
+  `only_an_avatar_is_synced_to_peers_as_not_inited`, seen failing first). A late joiner still
+  gets no restored modifiers from those lists; the client has no way to read them.
+- [11-25-2026] (06:15:38) On `fix/world-ability-remote-avatar-init` (L6-17). A guest joining while
+  the host's Jade Shield is up saw the stele but no shell: the not-inited sync of the host's avatar
+  makes the 7.2 client build it from the embryos, which carry no modifiers. Official 3.4 sends the
+  applied modifiers in the inited sync state, which the 7.2 client cannot apply. The joiner now
+  gets peers' live modifiers replayed as the owners' own `MODIFIER_CHANGE` adds once its transfer
+  finishes (test `a_joiner_gets_each_peers_live_modifiers_as_their_adds`, seen failing first).
+  `AppliedModifier` keeps `is_mute_remote` so muted adds stay out. A replayed modifier starts its
+  duration again on the joiner's client.
