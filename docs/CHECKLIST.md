@@ -295,7 +295,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.17** Matching and drafts (4 tests): FEA-218
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (1 test): FEA-254
-- [ ] **FEA 10.22** Open-world activities (5 tests): FEA-257, FEA-265, FEA-348
+- [ ] **FEA 10.22** Open-world activities (6 tests): FEA-257, FEA-265, FEA-348
 - [ ] **HOM 11.3** Realm layouts, rooms and scenes (1 test): HOM-20
 - [ ] **HOM 11.6** Furniture crafting (4 tests): HOM-93, HOM-94, HOM-103, HOM-104
 - [ ] **HOM 11.8** Gardening (2 tests): HOM-46, HOM-50
