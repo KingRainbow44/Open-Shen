@@ -24,7 +24,7 @@ use open_shen_proto::game::{
     HomeUpdateScenePointFishFarmingInfoReq, HomeUpdateScenePointFishFarmingInfoRsp, Retcode,
 };
 use open_shen_resources::WatcherTriggerType;
-use open_shen_types::{ItemCount, ItemId, QuestId, SceneId, Uid};
+use open_shen_types::{AvatarId, ItemCount, ItemId, QuestId, SceneId, Uid};
 use open_shen_world_home::arrangement::{self, SceneArrangement};
 use open_shen_world_home::defaults::default_grant;
 use open_shen_world_home::edit::{EditMode, EditState, check_update};
@@ -154,6 +154,35 @@ fn companion_costume_changed(world: &mut World, event: &PlayerEvent) {
     } else {
         snapshot::on_companion_costume(world, player, avatar_id, costume_id);
     }
+}
+
+/// Official `updateAllHomeAvatarCostumeInfo`: the current module's companions dressed as worn.
+fn dress_companions(world: &mut World, player: Entity) {
+    let Some(module) = current_module(world) else {
+        return;
+    };
+    let placed = module.placed_avatars();
+    let worn = worn_costumes(world, player, placed);
+    open_shen_world_home::module::dress_companions(world, &worn);
+}
+
+/// Each avatar's worn costume, 0 for none; avatars `player` lacks are left out, as official.
+fn worn_costumes(
+    world: &World,
+    player: Entity,
+    avatars: impl IntoIterator<Item = AvatarId>,
+) -> BTreeMap<AvatarId, u32> {
+    let mut worn = BTreeMap::new();
+    for avatar_id in avatars {
+        let Some(avatar) = avatar::by_id(world, player, avatar_id) else {
+            continue;
+        };
+        let fashion = world.get::<avatar::AvatarFashion>(avatar);
+        let costume = fashion.and_then(|fashion| fashion.costume);
+        worn.insert(avatar_id, costume.map_or(0, |costume| costume.0));
+    }
+
+    worn
 }
 
 /// Official `onEnterSelfHomeScene`: the owner's every entry grants what the scene still owes.
@@ -371,6 +400,7 @@ pub(crate) fn update_arrangement(
         if let Err(error) = arrangement::apply(world, proposed) {
             return warn!("checked home arrangement of {uid} not applied: {error}");
         }
+        dress_companions(world, player);
 
         let change = LayoutChange::Arranged { suites };
         emit(world, LayoutSaved { uid, change });
@@ -409,6 +439,7 @@ fn on_change_module(
 ) -> HomeChangeModuleRsp {
     let result = change_module(world, ctx.uid, req.target_module_id);
     if result.is_ok() {
+        dress_companions(world, ctx.player);
         let change = LayoutChange::ModuleChanged;
         emit(
             world,
@@ -557,6 +588,7 @@ fn on_scene_init_finish(
         };
     }
     if world.resource::<WorldOwner>().uid == ctx.uid {
+        dress_companions(world, ctx.player);
         companion::notify_event_data(world, ctx.player);
     }
     notify_after_init(world, ctx.uid);
@@ -700,7 +732,7 @@ mod tests {
         Area, ConstValueRow, ConstValues, HomeLimitShopRow, HomeTables, ItemTables, MaterialRow,
         PackDir, ResourcePack, ResourcesConfig, Table, TypeName,
     };
-    use open_shen_types::{AvatarId, ItemType, UnixMillis};
+    use open_shen_types::{ItemType, UnixMillis};
     use open_shen_world_home::edit::EditState;
     use open_shen_world_home::shop::HomeLimitedShop;
 
@@ -1205,6 +1237,16 @@ mod tests {
             snapshot::mark_points(&world, players[1]),
             hero_marks(HERO_COSTUME)
         );
+    }
+
+    #[test]
+    fn the_worn_costumes_leave_out_an_avatar_the_owner_lacks() {
+        let (mut world, players) = home(fixture_pack(), MONDAY, &[OWNER]);
+        dressed_hero(&mut world, OWNER, players[0], true);
+
+        let worn = worn_costumes(&world, players[0], [AvatarId(HERO), AvatarId(10_000_099)]);
+
+        assert_eq!(worn, BTreeMap::from([(AvatarId(HERO), HERO_COSTUME)]));
     }
 
     #[test]
