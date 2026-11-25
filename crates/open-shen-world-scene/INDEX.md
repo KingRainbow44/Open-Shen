@@ -56,7 +56,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** walk from Mondstadt city gate to Windrise and back; trees, chests and
     monsters appear ahead and vanish behind, nothing pops in at arm's length, and the server log
     shows no `update_sight` slow-tick warning.
-  - [ ] **In-game:** glide off Starfell Valley's highest cliff toward the lake; entities ahead
+  - [x] **In-game:** glide off Starfell Valley's highest cliff toward the lake; entities ahead
     load before landing, and no disconnect happens.
   - [x] **In-game:** in co-op, walk the two players 300 m apart; each still sees the other's
     avatar, while the monsters near the other player disappear.
