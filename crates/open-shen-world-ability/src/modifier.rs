@@ -75,6 +75,8 @@ pub struct AppliedModifier {
     pub apply_entity_id: u32,
     pub attached: Option<AbilityAttachedModifier>,
     pub is_attached_parent_ability: bool,
+    /// The add went to the server alone, so no peer's client holds it.
+    pub is_mute_remote: bool,
     pub durability: Option<Durability>,
     pub is_durability_zero: bool,
     pub server_buff_uid: u32,

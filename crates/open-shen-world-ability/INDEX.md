@@ -363,7 +363,15 @@ authorities read.
   official), `send_ability_change` (to the entity's
   owner only, a team entity's included),
   `PoseParameters` (replayed in `name_id` order in `pose_para_list`), and the entity, avatar enter,
-  team avatar, team enter and mp level enter info hooks.
+  team avatar, team enter and mp level enter info hooks (the entity and team avatar ones send an
+  avatar's state not inited, so a peer's 7.2 client builds it from the embryos), and
+  `on_transfer_finished` (to an arriving player, peers' override maps by name, then their live
+  modifiers as their owners' adds).
+  - [ ] **In-game:** in co-op, the host's Zhongli at constellation 2 uses his burst within 40 m of
+    the guest; the guest sees the meteor fall, the Jade Shield shell on its own avatar and its
+    shield bar.
+  - [ ] **In-game:** in co-op, the host uses Beidou's elemental skill near the guest; the guest
+    still sees the skill's lightning arc on the host's Beidou.
   - [ ] **In-game:** in co-op, the host puts up a shield (Zhongli or Noelle skill), then the guest
     joins; the guest sees the shield on the host's avatar.
   - [ ] **In-game:** in co-op, the host accepts a join and holds Zhongli's E before the guest's
@@ -383,7 +391,8 @@ authorities read.
     runs `SLC_MistTrial_TryStartChallenge` on group 247201001, and the challenge timer and gallery
     31001 start.
 - `src/testing.rs`: Test harness with a small ability pack.
-- `src/values.rs`: `OverrideMap`, `GlobalValues`, `ServerGlobalValues`, `key_of`,
+- `src/values.rs`: `OverrideMap`, `KeyNames` (override keys by the names clients sent them),
+  `GlobalValues`, `ServerGlobalValues`, `key_of`,
   `set_global_value` (client writes to `SGV_` keys are ignored, a 7.2 entry without a float
   is 0), `set_server_global_value`
   (`SGV_` keys only, sent to every player in the scene), `seed_server_global_values` (the same

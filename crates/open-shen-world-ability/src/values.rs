@@ -18,6 +18,22 @@ use crate::modifier::AbilitySwitches;
 /// Official `isServerGlobalValueKey`: the client never writes these.
 const SERVER_GLOBAL_PREFIX: &str = "SGV_";
 
+/// Override keys under the names clients sent them; the 7.2 client reads no hashed key.
+#[derive(Resource, Default)]
+pub(crate) struct KeyNames(BTreeMap<AbilityKey, String>);
+
+impl KeyNames {
+    pub(crate) fn get(&self, key: AbilityKey) -> Option<&str> {
+        self.0.get(&key).map(String::as_str)
+    }
+
+    pub(crate) fn remember(&mut self, key: AbilityKey, name: Option<&str>) {
+        if let Some(name) = name {
+            self.0.entry(key).or_insert_with(|| name.to_owned());
+        }
+    }
+}
+
 /// Per instance: what the client and talents set over the config's specials.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OverrideMap(BTreeMap<AbilityKey, f32>);

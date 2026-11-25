@@ -518,6 +518,7 @@ pub(crate) fn modifier(owner: Entity, parent: InstancedAbilityId, id: u32) -> Ap
         apply_entity_id: 0,
         attached: None,
         is_attached_parent_ability: false,
+        is_mute_remote: false,
         durability: None,
         is_durability_zero: false,
         server_buff_uid: 0,
