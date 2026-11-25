@@ -9439,8 +9439,8 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - [ ] **In-game:** in edit mode place a teleport waypoint (373501) in the realm's exterior, save and leave edit mode, walk away and teleport to it from the realm map; the avatar lands two metres in front of the waypoint, not inside it, turned 45 degrees from it.
 - [x] **HOM-22** The realm map marks (`HomeMarkPointNotify`): companions, fields, suites, teleport points, the main house and the safe point per scene, with the teapot spirit's position.
   - blocked: server data (079 "Home block auto-gen configs")
-  - [ ] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
-  - [ ] **In-game:** enter your realm and open the map; the teapot spirit, placed companions and the
+  - [x] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
+  - [x] **In-game:** enter your realm and open the map; the teapot spirit, placed companions and the
     safe point show as marks, and the map's safe point teleport lands at the exterior's spawn.
   - [ ] **In-game:** in edit mode place a teleport waypoint furnishing (373501) and a Paimon piece
     (368134), save and leave edit mode; both show on the realm map at their spots, without leaving
