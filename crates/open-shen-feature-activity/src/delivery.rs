@@ -2,25 +2,28 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::api::state;
+use open_shen_player_quest::event::QuestStateChanged;
 use open_shen_player_quest::state::QuestState;
+use open_shen_player_quest::trigger::finish_plot;
 use open_shen_player_watcher::{
     self as watcher, WatcherConfig, WatcherId, WatcherKind, WatcherProgressed,
 };
 use open_shen_proto::game::DeliveryActivityDetailInfo;
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_resources::NewActivityType;
-use open_shen_types::QuestId;
+use open_shen_types::{QuestId, TalkId};
 
+use crate::ActivityRules;
 use crate::calendar::schedule_day_index;
 use crate::dungeon_context::opening_of_type;
 use crate::event::ActivityTriggerFailed;
-use crate::ids::ActivityId;
+use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::kind::ActivityKind;
 use crate::record::Activities;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start: add_watchers,
-    on_login: add_watchers,
+    on_login: login,
     on_settle: remove_watchers,
     detail,
     ..ActivityKind::base(NewActivityType::Delivery)
@@ -40,6 +43,11 @@ fn add_watchers(world: &mut World, player: Entity, _: ActivityId) {
     }
 }
 
+fn login(world: &mut World, player: Entity, activity: ActivityId) {
+    add_watchers(world, player, activity);
+    finish_start_steps(world, player);
+}
+
 /// Official `delDeliveryWatchers`.
 fn remove_watchers(world: &mut World, player: Entity, _: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
@@ -55,9 +63,82 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
-    let unfinished =
-        |world: &World, player, quest| state(world, player, quest) == QuestState::Unfinished;
-    raise_failed(world, player, event.watcher_id.id, unfinished);
+    raise_failed(world, player, event.watcher_id.id, running);
+}
+
+fn running(world: &World, player: Entity, quest: QuestId) -> bool {
+    state(world, player, quest) == QuestState::Unfinished
+}
+
+/// A start step its day's cond just accepted finishes at once under the stand-in.
+pub(crate) fn on_quest_state_changed(world: &mut World, event: &QuestStateChanged) {
+    if event.state != QuestState::Unfinished {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    finish_start_steps(world, player);
+}
+
+/// Each start step's `FINISH_PLOT` waits on its own id.
+fn finish_start_steps(world: &mut World, player: Entity) {
+    for quest in start_steps(world, player, running) {
+        finish_plot(world, player, quest.0);
+    }
+}
+
+/// Whether any day of the opening delivery lists `talk` as a `talkQuestId`.
+pub(crate) fn lists_talk(world: &World, player: Entity, talk: TalkId) -> bool {
+    let Some((_, schedule)) = opening_of_type(world, player, NewActivityType::Delivery) else {
+        return false;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let mut listed = data.activity().delivery.days_of(schedule.0);
+
+    listed.any(|day| {
+        let mut quests = day.delivery_quest_config.iter();
+        quests.any(|quest| quest.talk_quest_id.0 == talk.0)
+    })
+}
+
+/// Today's running `startQuestId` steps while the stand-in is on; today's row stands for their cond.
+fn start_steps(
+    world: &World,
+    player: Entity,
+    running: fn(&World, Entity, QuestId) -> bool,
+) -> Vec<QuestId> {
+    let Some(schedule) = stand_in_schedule(world, player) else {
+        return Vec::new();
+    };
+    let day = schedule_day_index(world, schedule).unwrap_or(0);
+
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.activity().delivery.day(schedule.0, day) else {
+        return Vec::new();
+    };
+    let starts = row
+        .delivery_quest_config
+        .iter()
+        .map(|quest| quest.start_quest_id);
+
+    starts
+        .filter(|&step| running(world, player, step))
+        .collect()
+}
+
+/// The opening delivery's schedule, while the stand-in is switched on.
+fn stand_in_schedule(world: &World, player: Entity) -> Option<ActivityScheduleId> {
+    let rules = world
+        .get_resource::<ActivityRules>()
+        .copied()
+        .unwrap_or_default();
+    if !rules.retired_page_stand_in {
+        return None;
+    }
+    let (_, schedule) = opening_of_type(world, player, NewActivityType::Delivery)?;
+
+    Some(schedule)
 }
 
 /// Official `onWatcherProgressUpdate`: one event per unfinished quest of the day listing it.
@@ -210,6 +291,54 @@ mod tests {
         assert_eq!(day_index(&harness), 2);
         harness.advance_to(UnixMillis(BEGIN.0 + 2 * DAY_MS + 3_600_000));
         assert_eq!(day_index(&harness), 0);
+    }
+
+    fn talk(id: QuestId) -> TalkId {
+        TalkId(id.0)
+    }
+
+    #[test]
+    fn the_open_delivery_lists_the_talk_of_any_day() {
+        let mut harness = open_delivery();
+        let lists = |harness: &Harness, id| lists_talk(&harness.world, harness.player, talk(id));
+
+        assert!(lists(&harness, DELIVERY_TALKS[0]));
+        assert!(lists(&harness, DELIVERY_TALKS[2]));
+        assert!(!lists(&harness, QuestId(4_112_103)));
+        harness.apply_next(Vec::new());
+        assert!(!lists(&harness, DELIVERY_TALKS[0]));
+    }
+
+    #[test]
+    fn the_stand_in_finishes_only_today_s_running_start_steps() {
+        let mut harness = open_delivery();
+        let player = harness.player;
+        let [first, second, late] = DELIVERY_STARTS;
+        let every = |_: &World, _, _| true;
+        let only_first = |_: &World, _, quest| quest == DELIVERY_STARTS[0];
+
+        assert_eq!(start_steps(&harness.world, player, every), [first, second]);
+        assert_eq!(start_steps(&harness.world, player, only_first), [first]);
+        harness.advance_to(UnixMillis(BEGIN.0 + DAY_MS + 3_600_000));
+        assert_eq!(start_steps(&harness.world, player, every), [late]);
+        harness.advance_to(UnixMillis(BEGIN.0 + 2 * DAY_MS + 3_600_000));
+        assert!(start_steps(&harness.world, player, every).is_empty());
+    }
+
+    #[test]
+    fn no_start_step_finishes_when_switched_off_or_with_the_activity_closed() {
+        let mut harness = open_delivery();
+        let player = harness.player;
+        let every = |_: &World, _, _| true;
+
+        harness.world.insert_resource(ActivityRules {
+            retired_page_stand_in: false,
+        });
+        assert!(start_steps(&harness.world, player, every).is_empty());
+
+        harness.world.insert_resource(ActivityRules::default());
+        harness.apply_next(Vec::new());
+        assert!(start_steps(&harness.world, player, every).is_empty());
     }
 
     #[test]

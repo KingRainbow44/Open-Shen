@@ -31,6 +31,7 @@ pub mod proto;
 pub mod push_tips;
 pub mod quest_content;
 pub mod record;
+mod retired_page;
 mod save;
 pub mod score;
 mod stubs;
@@ -48,7 +49,7 @@ pub mod winter_camp;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::event::PlayerEvent;
-use open_shen_player_quest::event::{QuestGlobalVarChanged, QuestStateChanged};
+use open_shen_player_quest::event::{QuestGlobalVarChanged, QuestStateChanged, TalkFinished};
 use open_shen_proto::Command;
 
 pub use calendar::{
@@ -67,6 +68,22 @@ pub use record::CondActive;
 pub use save::ACTIVITIES;
 
 use crate::index::ActivityIndex;
+
+/// `[game.activity]`, inserted by the game; a world without it runs the default.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActivityRules {
+    /// 7.2 compatibility, looser than official: the server reports plots behind retired pages.
+    pub retired_page_stand_in: bool,
+}
+
+/// On: the 7.2 client cannot open those pages, so their quests stall without the stand-in.
+impl Default for ActivityRules {
+    fn default() -> Self {
+        Self {
+            retired_page_stand_in: true,
+        }
+    }
+}
 
 pub const PLUGIN: Plugin = Plugin {
     name: "feature-activity",
@@ -90,6 +107,8 @@ fn build(r: &mut Registrar) {
     r.on_event::<QuestGlobalVarChanged>(lifecycle::on_quest_global_var_changed);
     r.on_event(watcher::on_progressed);
     r.on_event(delivery::on_progressed);
+    r.on_event::<TalkFinished>(retired_page::on_talk_finished);
+    r.on_event::<QuestStateChanged>(delivery::on_quest_state_changed);
     r.on_request(handlers::on_get_activity_info);
     r.on_request(handlers::on_take_watcher_reward);
     r.on_request(handlers::on_take_watcher_reward_batch);

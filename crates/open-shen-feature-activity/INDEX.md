@@ -90,13 +90,24 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   table added on start and login and removed at settle; a progress of one raises
   `ActivityTriggerFailed` for each unfinished quest of the current day listing it. The detail
   carries the day index (0 past the last daily row); no finished quests, daily reward or day
-  storage.
+  storage. `lists_talk` tells `retired_page.rs` which talks open the retired delivery page.
+  The 7.2 stand-in (`ActivityRules`, looser than official) reports today's running
+  `startQuestId` steps' `FINISH_PLOT` once they are accepted or at login.
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5006001 5006
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, take the first day's delivery 4112102 from its
     talk, then glide; the delivery fails and rolls back to its talk quest 4112101.
   - [ ] **In-game:** in activity 5006, on the day whose delivery 4114102 lists watcher 5006005,
     take 4114102 from its talk, then get hit by a Cryo Slime until the Cryo aura shows; watcher
     5006005 progresses and the delivery fails and rolls back to its talk quest 4114101.
+  - [ ] **In-game:** with activity 5006 scheduled as above and a pack whose 4112101 accept row
+    carries `gainItems` 100646, on its first day talk to Sara (npc 1419) and pick "I'll deliver it
+    right now."; 4112101 finishes, Mondstadt Hash Brown (100646) is granted and 4112102 is
+    accepted. The delivery page does not open on 7.2; the stand-in reports the plot.
+  - [ ] **In-game:** with activity 5006 on its first day, run `quest clear 41121`; hidden start
+    step 4112104 is accepted and finished by the stand-in's plot at once, and 4112101 ("Talk to
+    Sara") is accepted.
+  - [ ] **In-game:** with `[game.activity] retired_page_stand_in = false`, repeat the Sara talk;
+    4112101 stays running, as on a 7.2 client with official behaviour.
 - `src/dig.rs`: `DigTargets` (official `DigActivity`'s searching targets by group link bundle,
   runtime only), `set_target` and `opening_dig` for 053.
 - `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene; the
@@ -247,7 +258,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     `2026-11-22T05:00:00Z`), log in, then `quest accept 4003912 --force` and `quest finish
     4003912`; the gate trace shows `GroupLinkChangeNotify` for bundles 20104101 to 20104103 and
     20104201 to 20104205, and none for 20104301.
-- `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations and the burst rank pin.
+- `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin and
+  `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against
   the calendar and the open conds once the first calendar arrived, watchers added on open and spawn,
   refresh on login, level up, daily refresh, quest and quest global var changes; settled infos go
@@ -316,6 +328,14 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   check), and its phase, cond, anim, banner and override states, recorded push tips and quest
   contents;
   `read_detail` and `write_detail` for a kind's detail message.
+- `src/retired_page.rs`: The 7.2 stand-in (`ActivityRules`, looser than official): a finished
+  talk that opens a page the 7.2 client's UI dispatcher lacks gets the `FINISH_PLOT` the client
+  drops, through player-quest's plot path. Delivery's talks come from its daily table; the other
+  pages and their plot talks are a static list.
+  - [ ] **In-game:** with activity 2012 scheduled, take quest 72685 and talk to npc 30064 for
+    talk 7268501; the chess page does not open on 7.2, and step 7268501 finishes.
+  - [ ] **In-game:** with activity 2016 scheduled, take quest 73682 and play talk 7368201; the
+    camp challenge page does not open on 7.2, and step 7368201 finishes.
 - `src/save.rs`: The `feature-activity/activities` save part; a record of an activity missing
   from the pack is kept as written.
 - `src/score.rs`: `add_score` (no limit applied), `take_score_reward` and
