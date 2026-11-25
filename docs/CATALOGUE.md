@@ -6036,7 +6036,7 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
   - unit-tested: world-dungeon `a_co_op_restart_asks_everyone_and_waits_with_the_owner_agreed`, `the_run_restarts_once_every_player_agreed`, `a_no_ends_the_invite_without_a_restart`, `a_player_leaving_ends_the_invite`, `a_late_or_the_owners_own_reply_is_refused`
   - [x] **In-game:** with two 7.2 clients, clear a daily domain in co-op, both claim, the host presses Continue challenge; the guest sees the invite with a countdown, accepts, and both load into a fresh run.
   - [ ] **In-game:** as above, the guest declines; both see the restart refused and stay on the result screen, and the quit countdown still takes them out.
-  - [ ] **In-game:** as above, the guest leaves the domain instead of answering; the host sees the restart refused and no run starts.
+  - [ ] **In-game:** as above, the guest's client disconnects while the invite is open (7.2's invite panel is modal, so a guest cannot leave through the UI); the host sees the restart refused and no run starts.
   - [ ] **In-game:** in co-op, after the claim, challenging again unlocks after the client's delay; every player is asked, the domain restarts only once all accept, and one decline or one player leaving cancels it.
 
 ### 8.8 Dungeon instances, levels and pass rules
