@@ -53,6 +53,9 @@ pub(crate) fn on_blossom_progress_finished(world: &mut World, event: &BlossomPro
     let kind = WatcherTriggerType::FinishSpecifedTypeBlossomClimateMeter;
     let finish = meter_at_finish(world, player, event);
     report_with(world, player, kind, &finish, finish_blossom_climate_meter);
+
+    let kind = WatcherTriggerType::FinishBlossomGroupVariableGt;
+    report_with(world, player, kind, event, finish_blossom_group_variable);
 }
 
 /// The player's climate meter when a blossom finished, as the seam mirrors it into 054's props.
@@ -216,8 +219,24 @@ fn finish_blossom_climate_meter(config: &WatcherConfig, finish: &MeterAtFinish) 
     (!filling || finish.meter_hundredths < limit).then_some(Step::Add(1))
 }
 
+/// Official `FinishBlossomGroupVariableGTWatcher`: refresh type, variable, least value.
+fn finish_blossom_group_variable(
+    config: &WatcherConfig,
+    event: &BlossomProgressFinished,
+) -> Option<Step> {
+    if config.param(0) != Some(event.refresh_type) {
+        return None;
+    }
+    let value = *event.group_variables.get(config.params[1].as_ref())?;
+    let least: i64 = config.params[2].trim().parse().ok()?;
+
+    (least <= value).then_some(Step::Add(1))
+}
+
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use open_shen_player_core::basic::set_prop;
     use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_resources::TypeName;
@@ -276,6 +295,7 @@ mod tests {
             uid: UID,
             refresh_id,
             refresh_type,
+            group_variables: BTreeMap::new(),
         }
     }
 
@@ -510,5 +530,59 @@ mod tests {
             Some(Step::Add(1))
         );
         assert_eq!(finish_blossom_type(&watcher, &blossom(1, 7)), None);
+    }
+
+    #[test]
+    fn a_group_variable_watcher_needs_its_refresh_type_and_the_variable_at_least_its_value() {
+        let watcher = WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::FinishBlossomGroupVariableGt),
+            params: ["10", "BombTypeB", "3", "", ""].map(Box::from),
+            progress: 2,
+        };
+        let finished = |refresh_type, bombs: Option<i64>| BlossomProgressFinished {
+            group_variables: bombs
+                .map(|count| ("BombTypeB".to_owned(), count))
+                .into_iter()
+                .collect(),
+            ..blossom(1, refresh_type)
+        };
+
+        let at = finish_blossom_group_variable(&watcher, &finished(10, Some(3)));
+        assert_eq!(at, Some(Step::Add(1)));
+        let above = finish_blossom_group_variable(&watcher, &finished(10, Some(4)));
+        assert_eq!(above, Some(Step::Add(1)));
+        assert_eq!(
+            finish_blossom_group_variable(&watcher, &finished(10, Some(2))),
+            None
+        );
+        assert_eq!(
+            finish_blossom_group_variable(&watcher, &finished(6, Some(3))),
+            None
+        );
+        assert_eq!(
+            finish_blossom_group_variable(&watcher, &finished(10, None)),
+            None
+        );
+    }
+
+    #[test]
+    fn a_finished_blossom_moves_its_group_variable_watcher() {
+        let mut harness = Harness::new();
+        let watcher = WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::FinishBlossomGroupVariableGt),
+            params: ["6", "remainingHeat", "3", "", ""].map(Box::from),
+            progress: 5,
+        };
+        add(&mut harness, ACHIEVEMENT, &watcher);
+
+        let finished = BlossomProgressFinished {
+            uid: crate::testing::UID,
+            group_variables: BTreeMap::from([("remainingHeat".to_owned(), 3)]),
+            ..blossom(1, 6)
+        };
+        on_blossom_progress_finished(&mut harness.world, &finished);
+        harness.settle();
+
+        assert_eq!(cur(&harness, ACHIEVEMENT), 1);
     }
 }

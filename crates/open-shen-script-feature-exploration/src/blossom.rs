@@ -11,6 +11,7 @@ use open_shen_world_gadget::blossom_chest::{self, BlossomChest};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::GroupViewers;
+use open_shen_world_group::variable::Variables;
 
 use crate::owner::scene_owner;
 
@@ -66,7 +67,13 @@ fn set_schedule_state(
     (group_id, state): (u32, u32),
 ) -> Result<i64, ScriptError> {
     let (group, id, owner) = camp_group(cx, group_id)?;
-    blossom::set_schedule_state(cx.world, owner, id, state).map_err(|code| refused(id, code))?;
+    let variables = cx
+        .world
+        .get::<Variables>(group)
+        .map(Variables::to_map)
+        .unwrap_or_default();
+    blossom::set_schedule_state(cx.world, owner, id, state, &variables)
+        .map_err(|code| refused(id, code))?;
     send_schedule(cx.world, group, owner, id);
     Ok(0)
 }

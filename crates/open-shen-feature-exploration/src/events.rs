@@ -1,5 +1,7 @@
 //! What this crate tells the rest of the server, and asks the world to do.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_types::{GroupId, ItemCount, SceneId, Uid};
 
@@ -49,12 +51,14 @@ pub struct OfferingLevelChanged {
 impl Event for OfferingLevelChanged {}
 
 /// Official `FinishBlossomProgressEvent`, once per player in the camp owner's world.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BlossomProgressFinished {
     pub uid: Uid,
     pub refresh_id: u32,
     /// A `BlossomRefreshType::code`.
     pub refresh_type: u32,
+    /// The camp group's variables when the script set the reward state, as official reads them.
+    pub group_variables: BTreeMap<String, i64>,
 }
 
 impl Event for BlossomProgressFinished {}
