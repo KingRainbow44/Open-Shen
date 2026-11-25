@@ -5908,7 +5908,7 @@ Crates: world-group (`challenge/mod.rs`, `kind.rs`). Plans: 047. Milestones: M2,
   - [x] **In-game:** start a challenge and teleport away; the challenge fails and its banner goes.
   - [ ] **In-game:** in co-op, start a challenge with both players near it, then the guest walks out of range; the guest's banner goes while the host's challenge keeps counting.
   - [ ] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group; the guest's banner appears with the current kill count and time, and goes again on leaving.
-  - [ ] **In-game:** in co-op, the host starts a challenge with the guest near it, then the guest leaves the world from the co-op menu; the guest's own world shows no challenge banner while the host's challenge keeps counting.
+  - [x] **In-game:** in co-op, the host starts a challenge with the guest near it, then the guest leaves the world from the co-op menu; the guest's own world shows no challenge banner while the host's challenge keeps counting.
 - [ ] **DUN-5** `DungeonInterruptChallengeReq` interrupts a running challenge from the client (official `finishChallengeByClient`, no success or fail event).
   - partial: the finish reason exists / no handler
   - [ ] **In-game:** start a challenge whose row shows an interrupt button (`interruptButtonType` set) and press it; the challenge ends with no success or fail event and its start device offers it again.
@@ -10542,6 +10542,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `a_kicked_guest_arrives_in_its_own_world_as_team_kick`, `coop_reason_maps_joins_to_team_join_kicks_to_team_kick_and_returns_to_team_back`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
   - [ ] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into A's own world.
     - FAIL 2026-11-25 L10-7: on MAIN14 A loaded home but showed "World host has disconnected", not a kick line; `PlayerQuitFromMpNotify` `KICK_BY_HOST` went out before `SceneKickPlayerNotify`.
+    - FAIL 2026-11-25 L10-7: rerun on MAIN18, A still shows "World host has disconnected", then "Co-Op team has been changed, returning to your own world..."; A arrives home as `TEAM_KICK` (51) and the challenge banner is gone, but no kick line shows.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
   - [x] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
