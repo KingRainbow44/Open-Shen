@@ -15,7 +15,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1201 rows over 1134 distinct messages: 934 mapped, 53 partial, 147 missing for 7.2, counting the rows the seventh and later client batches added or changed.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1201 rows over 1134 distinct messages: 935 mapped, 53 partial, 146 missing for 7.2, counting the rows the seventh and later client batches added or changed.
 
 ## How to use
 
@@ -1719,7 +1719,7 @@ Folder `crates/open-shen-feature-shop`. Shops, the battle pass and recharge.
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `BatchBuyGoodsReq` | C->S | none | shop_type*, buy_goods_list* | missing | no 7.2 type paired with this name; the handler is registered but unreachable (plan 064); its Rsp is mapped (1773) | `src/shop/handlers.rs` `on_batch_buy_goods` |
+| `BatchBuyGoodsReq` | C->S | 1447 | shop_type, buy_goods_list | mapped | id and fields: client (009, 11-25; plan 064) | `src/shop/handlers.rs` `on_batch_buy_goods` |
 | `BatchBuyGoodsRsp` | S->C | 1773 | goods_list, buy_goods_list, retcode, shop_type | mapped | id and fields: dump name | `src/shop/handlers.rs` `on_batch_buy_goods` |
 | `BattlePassAllDataNotify` | S->C | 8477 | mission_list, cur_schedule, have_cur_schedule, battle_pass_plan | mapped | id: dump name; fields: dump name (mission_list, cur_schedule); AstaPS (have_cur_schedule, battle_pass_plan) | `src/battle_pass/handlers.rs` `notify_all` |
 | `BattlePassBuySuccNotify` | S->C | 23496 | schedule_id | mapped | id and fields: dump name | `src/battle_pass/handlers.rs` `unlock_paid` |
@@ -1961,7 +1961,7 @@ Missing or partial messages across every component, the ones a player hits in no
 55. `DraftInviteResultNotify`, `DraftTwiceConfirmResultNotify` (feature-match): `is_all_agree` is unmapped, so every result reads as a refusal. The guest replies were recovered in the seventh client batch (base commands 1783 and 1784, 7.2 2104 and 23440) and are registered.
 56. `PlayerMatchInfoNotify`, `PlayerStartMatchReq`, `PlayerStartMatchRsp` (feature-match): no begin time or cost estimate; no `mechanicus_difficult_level` (that mode is refused anyway).
 57. `PlayerGetForceQuitBanInfoReq` (feature-match): no 7.2 id, two candidate classes in the dump (079 "Match punish daily recover").
-58. `BatchBuyGoodsReq`, `GetActivityShopSheetInfoReq` (feature-shop): no 7.2 id: no batch buy, no activity shop sheet. `GetBattlePassProductReq` (21283) and `BuyBattlePassLevelReq` (4815) were recovered in the sixth client batch; the product reply maps `product_id` (4) and `price_tier` (9), which the server leaves empty, and the schedule's product info maps only the normal and upgrade ids (064).
+58. `GetActivityShopSheetInfoReq` (feature-shop): no 7.2 id: no activity shop sheet. `GetBattlePassProductReq` (21283) and `BuyBattlePassLevelReq` (4815) were recovered in the sixth client batch; the product reply maps `product_id` (4) and `price_tier` (9), which the server leaves empty, and the schedule's product info maps only the normal and upgrade ids (064).
 59. `RechargeReq`, `OrderFinishNotify` (feature-shop): every purchase, the battle pass one included, is refused with `FEATURE_CLOSED` by design; `add_mcoin` is unmapped.
 60. `AnchorPointDataNotify`, `AllWidgetDataNotify` (feature-widget, game): the anchor notify maps no field and the login notify lacks `next_anchor_point_usable_time` and `EHHHNEBOJIL`: portable waypoints update only at login.
 61. `QuickUseWidgetReq`, `WidgetReportReq` (feature-widget): `is_force_ignore_cd` and the three report flags are unmapped: collectors, hint clears and sky crystal clears cannot be reported.

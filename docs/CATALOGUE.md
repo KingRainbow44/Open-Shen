@@ -7197,8 +7197,13 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
   - [ ] **In-game:** catch an animal with the capture net, then open its Living Beings entry; the captured count reads 1.
 - [x] **QST-191** A new animal entry reports `UNLOCK_SPECIFIC_ANIMAL_CODEX` with its count type, so fish and animal achievements count.
   - unit-tested: feature-achievement `a_new_animal_entry_moves_only_its_count_type_watcher`, `the_animal_watcher_matches_the_count_type_code`
-  - [ ] **In-game:** once caught fish unlock their Archive entries, catch a fish kind the Archive lacks; achievement 81140 (20 fish kinds) counts one more.
-    - blocked: prerequisite (caught fish unlocking their Archive entries)
+  - see also: QST-244
+  - [ ] **In-game:** catch a fish kind the Archive lacks; achievement 81140 (20 fish kinds) counts one more.
+- [x] **QST-244** A caught fish unlocks its Living Beings entry through the fish row's `monsterId` (official `onFishingSucc`), and a capture widget catch unlocks the captured animal's when the widget's `isEnterCodex` is set (official `onCaptureSuccEvent`); a new entry notifies and moves `UNLOCK_SPECIFIC_ANIMAL_CODEX` as a kill's does. The fish and capture counts are QST-241.
+  - unit-tested: resources `a_capture_widget_reads_its_capture_tags`
+  - see also: QST-191, QST-241, FEA-194, FEA-320
+  - [ ] **In-game:** at fish pool 1002 (`tp 1850 196 -1271 3`), catch a fish whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the fish.
+  - [ ] **In-game:** `give 220043 1` (its row has `isEnterCodex`), slot it and catch a crab whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the crab.
 - [x] **QST-192** Viewing entries (`ViewCodexReq`) clears their new-entry dot for unlocked, unviewed ids only, and keeps it cleared over a relog.
   - unit-tested: feature-achievement `viewing_marks_only_unlocked_unviewed_ids`
   - [x] **In-game:** open the Archive's Living Beings page on an entry already unlocked; the defeated count shows and the new-entry dot clears and stays cleared after a relog.
@@ -7461,9 +7466,9 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
 - [x] **FEA-37** The Recommended tab lists the goods and mall products of every `ShopmallRecommendRow` whose conditions hold, and buys through the goods' own shop.
   - unit-tested: feature-shop `the_recommend_tab_lists_the_goods_and_products_of_rows_whose_conds_hold`, `a_recommend_tab_buy_goes_through_the_goods_own_shop`, `the_7_2_recommend_tab_lists_the_welkin_card_from_level_1`
   - [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
-- [ ] **FEA-38** `BatchBuyGoodsReq` buys several card shop goods at once, stopping at the first refusal.
-  - partial: the handler and its checks are built / the 7.2 request is not mapped in the protocol
+- [x] **FEA-38** `BatchBuyGoodsReq` buys several card shop goods at once, stopping at the first refusal; any other shop is refused (`SHOP_BATCH_BUY_SHOP_LIMIT`), the 7.2 Beyond exchange shop's coin buy (shop 103000) among them, as official.
   - unit-tested: feature-shop `a_batch_stops_at_its_first_bad_entry`, `a_batch_outside_the_card_shop_or_past_the_limit_is_refused`
+  - see also: PRO-297
   - [ ] **In-game:** in the card game shop, select several card goods and buy them together; each count drops and the cards arrive.
 - [x] **FEA-39** A purchase moves the shop watchers (`TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID`, `_AND`), so buying achievements and handbook targets finish.
   - unit-tested: feature-shop `buy_shop_goods_counts_one_per_purchase_in_a_listed_shop_type`, `buy_shop_goods_count_adds_the_goods_bought`, `buy_shop_item_id_needs_the_shop_type_and_the_item`, `buy_shop_goods_and_adds_one_once_every_listed_goods_was_bought`, `a_buy_moves_the_shop_watchers`
@@ -9636,12 +9641,12 @@ Crates: world-home (`spawn.rs`), feature-home (`companion.rs`). Plans: 052, 075.
   - [ ] **In-game:** place a companion in a suite named by one of their events; the reward icon appears and claiming grants it once.
   - [ ] **In-game:** with a reward icon showing, move its suite and save; the icon shows on the moved suite.
 - [ ] **HOM-92** A placed companion's summon event (`HOME_AVATAR_SUMMON_EVENT`) runs in the realm and is recorded when it finishes (`HomeSummonFinished`).
-- [x] **HOM-106** A placed companion's costume change (official `HomeAvatar::notifyHomeAvatarCostumeChange`): in the owner's own realm every placed copy wears it, and `HomeAvatarCostumeChangeNotify` (7.2 25647) then the realm map go to everyone in the home; in another player's realm the owner's kept realm map is dressed and sent to the owner; outside any realm nothing is sent, as official.
-  - unit-tested: world-home `wearing_a_costume_dresses_every_placed_copy_of_that_avatar_only`, `a_companion_costume_change_tells_the_home_then_resends_the_map_to_everyone`; feature-home `a_companion_costume_change_dresses_the_kept_map_and_sends_it`; game `a_placed_companions_costume_reaches_the_owners_home_and_a_visitors_kept_map`, `a_costume_change_of_an_avatar_not_placed_in_the_realm_sends_nothing`
-  - partial: the change inside a realm / official `updateAllHomeAvatarCostumeInfo` (the owner's entry dressing every companion in its avatar's worn outfit) is not built, so an outfit changed outside any realm reaches the companion only with a save
+- [x] **HOM-106** A placed companion's costume change (official `HomeAvatar::notifyHomeAvatarCostumeChange`): in the owner's own realm every placed copy wears it, and `HomeAvatarCostumeChangeNotify` (7.2 25647) then the realm map go to everyone in the home; in another player's realm the owner's kept realm map is dressed and sent to the owner; outside any realm nothing is sent, as official. The owner's entry (`HomeSceneInitFinishReq`), an applied save and a realm change dress every companion of the current realm in its avatar's worn outfit (official `updateAllHomeAvatarCostumeInfo`), so an outfit changed outside any realm shows on the next entry.
+  - unit-tested: world-home `wearing_a_costume_dresses_every_placed_copy_of_that_avatar_only`, `a_companion_costume_change_tells_the_home_then_resends_the_map_to_everyone`, `dressing_the_companions_sets_each_listed_avatars_costume_and_sends_nothing`; feature-home `a_companion_costume_change_dresses_the_kept_map_and_sends_it`; game `a_placed_companions_costume_reaches_the_owners_home_and_a_visitors_kept_map`, `a_costume_change_of_an_avatar_not_placed_in_the_realm_sends_nothing`, `the_worn_costumes_leave_out_an_avatar_the_owner_lacks`
   - see also: HOM-22
   - [ ] **In-game:** in your realm with a companion placed whose character owns a second outfit, change that character's outfit from the character screen and close it; the placed companion wears the new outfit without leaving the realm, and a friend visiting at the time sees it too.
   - [ ] **In-game:** visit a friend's realm, then change the outfit of a character placed as a companion in your own realm; the client gets `HomeMarkPointNotify` with that companion's `costume_id` set to the new outfit, and the friend gets no `HomeAvatarCostumeChangeNotify`.
+  - [ ] **In-game:** in Teyvat, change the outfit of a character placed as a companion in your realm, then enter the realm through the Serenitea Pot; the companion stands in the new outfit and the `HomeMarkPointNotify` after `HomeSceneInitFinishReq` carries its new `costume_id`.
 
 ### 11.8 Gardening
 Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
@@ -12383,11 +12388,15 @@ Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
 
 - [x] **PRO-120** The shops decode: `GetShopmallDataReq` (27698) with `Rsp` (23106), `GetShopReq` (8825, shop type 12) with `Rsp` (6040), and `ShopGoods` with the limits the client checks (`buy_limit` 11) and the Primogem, Genesis Crystal and Mora prices (`hcoin` 2, `mcoin` 9, `scoin` 10).
   - unit-tested: proto-v72 `v72_get_shopmall_data_req_is_27698`, `v72_get_shop_req_reads_the_shop_type_at_12`, `v72_shop_goods_reads_the_limits_the_client_checks`, `v72_shop_goods_reads_the_primogem_crystal_and_mora_prices_at_2_9_and_10`
-  - partial: `secondary_sheet_id`, `discount_id` and the 7.2-only uint32 at 1473 are unmapped; `BatchBuyGoodsReq` and `GetActivityShopSheetInfoReq` have no 7.2 type (no batch buy, no activity shop sheet)
+  - partial: `secondary_sheet_id`, `discount_id` and the 7.2-only uint32 at 1473 are unmapped; `GetActivityShopSheetInfoReq` has no 7.2 type (no activity shop sheet)
+  - see also: PRO-297
   - [x] **In-game:** open the Paimon menu's shop, then a city souvenir shop; the gate trace shows `GetShopmallDataReq` on 27698 answered by `GetShopmallDataRsp` on 23106, then `GetShopReq` on 8825 with the shop type at 12 answered by `GetShopRsp` on 6040, and the shop lists its goods.
   - [x] **In-game:** open a city souvenir shop and pick goods with a purchase limit; it shows the limit minus what was bought, and once bought up to the limit it shows sold out, which needs `ShopGoods.buy_limit` at 11.
   - [x] **In-game:** open Blanche's General Goods (shop 1004) and pick a Mora-priced good; the purchase dialog's Cost row shows the Mora price, and Purchase sends `BuyGoodsReq` and the Mora drops, which needs `ShopGoods.scoin` at 10 (`mcoin` at 9, `hcoin` at 2).
   - [ ] **In-game:** on an account with hidden quest 35901 finished (the prologue finishes it at sub quest 30904; otherwise `quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the gate trace shows `NpcTalkReq` 40192 then 41707, and the souvenir shop opens (`GetShopReq` with shop type 1002).
+- [x] **PRO-297** `BatchBuyGoodsReq` decodes on 1447 with the goods list at 11 and the shop type at 13, as the 7.2 shop module's batch buy and the Beyond exchange shop's coin buy send it; the uint32 at 9 neither sender sets stays unmapped. Behaviour: FEA-38.
+  - unit-tested: proto-v72 `v72_batch_buy_goods_req_is_1447_with_the_list_at_11_and_the_shop_type_at_13`
+  - [ ] **In-game:** in the card game shop, select several card goods and buy them together; the gate trace shows `BatchBuyGoodsReq` on 1447 with the shop type at 13 and one entry per goods at 11, never undecodable, answered by `BatchBuyGoodsRsp` on 1773.
 - [x] **PRO-121** Wishes decode: `GetGachaInfoReq` (1481, empty) with `Rsp` (1508, retcode 12), `GachaInfo.is_new_wish` at 1859, `GachaOpenWishNotify` (6518, schedule 6, type 8), `GachaWishReq` (24302, schedule 9, item 11, type 3) and `DoGachaRsp.make_win_50_50` at 462.
   - unit-tested: proto-v72 `v72_get_gacha_info_req_is_the_empty_class_at_1481`, `v72_gacha_info_reads_is_new_wish_at_1859`, `v72_gacha_open_wish_notify_is_6518_with_the_type_at_8`, `v72_gacha_wish_req_is_24302_with_the_schedule_at_9`, `v72_do_gacha_rsp_reads_make_win_50_50_at_462`
   - [x] **In-game:** with no wish banner open, open the wish menu; the gate trace shows `GetGachaInfoReq` on 1481, not undecodable, answered by `GetGachaInfoRsp` on 1508 with retcode 1401 at 12, and the client shows its wish-unavailable result and stays responsive.
