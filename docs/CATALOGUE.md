@@ -12516,7 +12516,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [ ] **In-game:** in your realm with realm currency stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeHomeCoinReq` on 3464 decoded, never undecodable, answered by `HomeResourceTakeHomeCoinRsp` on 3653 with the emptied jar at 10, the stored amount drops to 0 and the bag gains the currency.
 - [x] **PRO-156** Taking the companion trust has a 7.2 command: `HomeResourceTakeFetterExpReq` (1980, empty) and `HomeResourceTakeFetterExpRsp` (1322: `fetter_exp` 9, `retcode` 11). Behaviour: HOM-39.
   - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_captured_empty_bodies`, `v72_home_resource_take_fetter_exp_rsp_reads_the_exp_at_9_and_retcode_at_11`
-  - [ ] **In-game:** in your realm with companionship exp stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeFetterExpReq` on 1980 decoded, never undecodable, answered by `HomeResourceTakeFetterExpRsp` on 1322 with the emptied store at 9, and the stored exp drops to 0.
+  - [x] **In-game:** in your realm with companionship exp stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeFetterExpReq` on 1980 decoded, never undecodable, answered by `HomeResourceTakeFetterExpRsp` on 1322 with the emptied store at 9, and the stored exp drops to 0.
 - [x] **PRO-157** Changing the realm music has a 7.2 command: `HomeChangeBgmReq`. Behaviour: HOM-34.
   - [x] **In-game:** in your realm, pick another tune on the realm music page; the gate trace shows `HomeChangeBgmReq` decoded, never undecodable, and the music changes.
   - [ ] **In-game:** in your realm, open the realm music page and pick another track; the gate trace
