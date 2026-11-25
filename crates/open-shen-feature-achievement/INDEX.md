@@ -74,7 +74,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
     tutorial opened. Relog again; the dots stay gone and nothing more is paid.
   - [x] **In-game:** pick up a material never held before; it appears in the Archive's materials
     page with the new-entry dot.
-  - [ ] **In-game:** finish a main quest chapter; its entry appears in the Archive's story page.
+  - [x] **In-game:** finish a main quest chapter; its entry appears in the Archive's story page.
   - [x] **In-game:** kill a monster type never killed before; the Archive's living beings page
     shows it with a kill count of 1.
   - [x] **In-game:** in co-op, let one player hit a monster and another land the kill; both

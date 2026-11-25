@@ -198,7 +198,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
   counts nothing, as resources keeps no material type codes.
   - [x] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to
     516005) once; hidden achievement 81230 shows as finished.
-  - [ ] **In-game:** with Adventurer Handbook target 60050 listed and quest 35901 finished, buy
+  - [x] **In-game:** with Adventurer Handbook target 60050 listed and quest 35901 finished, buy
     any goods from Marjorie's souvenir shop (shop 201, the one `SHOP_TYPE_CITY` shop); the target
     finishes.
 - `src/testing.rs`: Test-only shop, battle pass and product tables over made-up items, and a
