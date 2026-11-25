@@ -77,7 +77,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/fall.rs`: `FallHurt` (`CONST_VALUE_FALL_HURT`), `FallingDamageRatio` and the `ENTITY_MOVE`
   fall damage handler, which hurts on every `LAND_SPEED` entry with no repeat check, as official,
   and emits `AvatarFellHurt` for a hurt above `f32::EPSILON`.
-  - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
+  - [x] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies (fall death type), the party bar
     greys it out.
   - [ ] **In-game:** with a shield or invincibility up, land from the same height; no HP is lost.
