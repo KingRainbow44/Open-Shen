@@ -9458,8 +9458,12 @@ Crates: world-home (`edit.rs`, `arrangement.rs`, `validate.rs`, `defaults.rs`, `
   - [x] **In-game:** with a friend visiting, try to enter edit mode; the client reports that a guest is present and edit mode does not start.
 - [x] **HOM-25** A saved layout (`HomeUpdateArrangementInfoReq`) is checked in official `checkArrangementData` order: persistent pieces against the default save, the main house once, doors and stairs, ids and guids, poses, block load, owned counts over the live scenes, arrange limits, fields, groups, suites, companions and animals; the first failing check decides the retcode and nothing changes.
   - unit-tested: world-home `the_current_arrangement_passes`, `the_first_failing_check_decides_the_retcode`, `using_more_furniture_than_owned_across_the_module_is_refused`, `more_copies_than_the_arrange_limit_across_the_live_scenes_are_refused`, `the_main_house_must_be_deployed_exactly_once`, `every_default_arrangement_passes_validation`
-  - [ ] **In-game:** try to place more of one piece than owned; the client shows the shortage and the server refuses the save without changing the realm.
-  - [ ] **In-game:** place a second copy of a furnishing limited to one per realm; the server refuses the save.
+  - [x] **In-game:** with every owned courtyard wall (371201) placed, open edit mode's Courtyard tab;
+    the 7.2 client offers no wall ('No Furnishings'), so no save asks for more than owned; give two
+    more and the tab lists them x2.
+  - [x] **In-game:** with a field's realm limit placed (Jade Field 372501, two per realm) and one more
+    owned, pick it in edit mode; the 7.2 client refuses it ('Placement limit reached') and sends no
+    save.
   - [x] **In-game:** in your realm, enter edit mode, place an owned furnishing, save; the save succeeds, and placing one more than owned is refused.
 - [x] **HOM-101** A save with nothing changed (`HomeSaveArrangementNoChangeReq`) is answered at
   once, so the editor leaves "Saving".
