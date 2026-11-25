@@ -547,8 +547,8 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   chest_drop_id: Option<DropId>, drop_tag: Option<String> }` by scene, group and config id, with
   `get`; a chest twice, or a row with neither drop field, fails the load.
 - `MaterialRow`: `gadget_id` (`gadgetId`, the drop's model, 0 when absent), `is_split_drop`
-  (`isSplitDrop`, 287 rows in 7.2), `material_type` (`MaterialType`: `FakeAbsorbate`, `Wood`,
-  `Other`) and `auto_enter_bag` (`autoEnterBag`, the 3.4 name; no 7.2 key carries it until 018's
+  (`isSplitDrop`, 287 rows in 7.2), `material_type` (`MaterialType`: every 3.4 name, with
+  `code` giving its 3.4 code for watcher params; a later name is `Other`) and `auto_enter_bag` (`autoEnterBag`, the 3.4 name; no 7.2 key carries it until 018's
   map locates it, so it reads false unless the optional `Server/DropMaterial.json` row's
   `autoPick` sets it; an overlay item without a material row, or listed twice, fails the load)
   (048). `ReliquaryRow`: `gadget_id` (048).
@@ -1728,3 +1728,6 @@ In-game checks:
   `rewardId`, every one in `RewardExcelConfigData`) as `DropTables.mails`, keyed by `id` with
   `reward_id`, for 065's template mail rewards (`fix/feature-mail-template-rewards`). Required in
   the `Drop` area; `pack-minimal` gains two made-up rows.
+- [11-25-2026] (14:54:27) `MaterialType` reads every 3.4 `MATERIAL_*` name, and `code` gives the
+  3.4 code (064's shop watcher rows naming material types, FEA-40). A post-3.4 name reads as
+  `Other` with no code. Test seen failing on a `todo!()` stub first.

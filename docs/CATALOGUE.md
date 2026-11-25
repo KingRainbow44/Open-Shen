@@ -7485,8 +7485,11 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [x] **In-game:** with Adventurer Handbook target 60050 listed and quest 35901 finished, buy any goods from Marjorie's souvenir shop (shop 201, the one `SHOP_TYPE_CITY` shop); the target finishes.
   - [x] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the souvenir shop opens (`GetShopReq` shop type 1002). Before 35901 finishes she answers that the shop is under renovation (talk 6143501) and no `GetShopReq` is sent.
 - [ ] **FEA-40** Shop watcher rows naming material types count purchases of those types.
-  - partial: the other four leaves count / a row naming material types counts nothing, as resources keeps no material type codes
-  - unit-tested: feature-shop `a_row_naming_a_material_type_counts_nothing`
+  - partial: rows naming 3.4 codes (33 fishing rods, 42 card game cards) count / rows naming 53 and 57 count nothing until the 7.2 client's codes for the post-3.4 material types are recovered
+  - unit-tested: feature-shop `a_row_naming_material_types_counts_only_a_material_of_a_listed_type`, `a_post_3_4_material_type_matches_no_listed_type`; resources `a_material_type_carries_its_3_4_code_and_a_later_name_none`
+  - [ ] **In-game:** with achievement 81138 open, buy a fishing rod (item 200901, goods 215004)
+    from a fishing association shop (shop type 1064); the achievement finishes. Buying the
+    shop's other goods first leaves it open.
 - [ ] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
   - partial: the request answers an empty list / the sheets belong to each activity's plan, and the 7.2 request is not mapped
 - [x] **FEA-42** Shop records (bought counts and their cycles) are saved in the `feature-shop/shop` save part (relog check: FEA-36's limited item).
