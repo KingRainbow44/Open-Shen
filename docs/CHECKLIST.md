@@ -24,9 +24,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **L10-4** Activity conds never run their meet execs (accept quest, load dynamic group), so
   the retired-page NPCs 30064 and 30249 never spawn. Tests: FEA-348.
-- [ ] **L10-3** blocked: world card NPCs not spawned. No world card game NPC appears, so no
-  world duel can start. Tests: GCG-16, GCG-19, GCG-20, GCG-21, GCG-24, GCG-25, GCG-26, GCG-34,
-  GCG-35, GCG-36, GCG-85, GCG-86, GCG-90, PRO-76, PRO-142, PRO-144, PRO-150, PRO-286.
 - [ ] **L10-2** A lone re-entry into the tavern keeps the same seating instead of reseating.
   Tests: GCG-37.
 - [ ] **L10-1** After a card duel win the challenge list shows the finished challenges only after a
