@@ -7345,7 +7345,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
   - unit-tested: feature-gacha `a_lost_50_50_turns_into_radiance_when_the_radiance_draw_is_low`, `radiance_resets_the_streak_and_a_loss_raises_it`, `a_banner_without_radiance_never_radiates`, `the_seeded_radiance_table_gives_the_fitted_promotional_share`, `a_radiance_pull_sets_make_win_50_50`
   - partial: the rule and the 7.2 wire field are built / the `chanceByStreak` values are fan-made
   - blocked: server data (079 "Gacha banners and pools")
-  - [ ] **In-game:** on Ballad in Goblets, pull until a lost 50/50 turns into a win; the client
+  - [x] **In-game:** on Ballad in Goblets, pull until a lost 50/50 turns into a win; the client
     plays the Capturing Radiance animation for that pull.
 - [x] **FEA-19** Pulls are granted with duplicate conversion: a repeat character gives its constellation item and starglitter, copies count toward six across the ten-pull, the bag and unlocked constellations, and past six a five-star gives Masterless Stella Fortuna (a four-star only token items); a new character reaches the client before the response.
   - unit-tested: feature-gacha `copies_of_one_avatar_in_a_ten_pull_stop_at_six_constellation_items`, `constellation_items_in_the_bag_count_toward_six`, `a_five_star_duplicate_at_six_constellations_gives_a_masterless_stella_fortuna`, `a_four_star_duplicate_at_six_constellations_gives_only_token_items`, `a_new_avatar_reaches_the_client_before_the_response`
