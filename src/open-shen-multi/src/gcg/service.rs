@@ -312,17 +312,22 @@ impl Shard {
         self.after_change(id, deliveries).await;
     }
 
-    pub(super) fn ask(&self, request: &GcgAskDuelReq) -> GcgAskDuelRsp {
-        let room = key(request.duel_id)
-            .and_then(|id| self.rooms.get(&id))
-            .filter(|room| room.verify.0 == request.verify_code);
-        let Some(snapshot) = room.and_then(|room| room.ask(Uid(request.uid), &self.shared.catalog))
-        else {
+    pub(super) async fn ask(&mut self, request: &GcgAskDuelReq) -> GcgAskDuelRsp {
+        let catalog = &self.shared.catalog;
+        let uid = Uid(request.uid);
+        let asked =
+            verified(&mut self.rooms, request.duel_id, request.verify_code).and_then(|room| {
+                let started = room.start_on_ask(uid, catalog, now());
+                room.ask(uid, catalog)
+                    .map(|snapshot| (room.id, started, snapshot))
+            });
+        let Some((id, started, snapshot)) = asked else {
             return GcgAskDuelRsp {
                 retcode: Retcode::GCG_BACK_DUEL_NO_GAME.0,
                 ..GcgAskDuelRsp::default()
             };
         };
+        self.after_change(id, started).await;
 
         GcgAskDuelRsp {
             duel: Some(GamePayload::from_packet(&Packet::from(snapshot))),

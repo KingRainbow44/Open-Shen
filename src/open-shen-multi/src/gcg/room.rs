@@ -192,7 +192,7 @@ impl Room {
         })
     }
 
-    /// `Duel::start` once every player seat finished loading.
+    /// Marks the seat ready; `Duel::start` once every player seat is, unless an ask started it.
     pub(crate) fn init_finished(
         &mut self,
         uid: Uid,
@@ -210,7 +210,29 @@ impl Room {
             .seats
             .iter()
             .any(|seat| matches!(seat, Seat::Player { link, .. } if *link != Link::Ready));
-        if loading || !matches!(self.state, RoomState::WaitingInit { .. }) {
+        if loading {
+            return Vec::new();
+        }
+
+        self.start(catalog, now)
+    }
+
+    /// The 7.2 client leaves `START` while loading only through an asked snapshot.
+    pub(crate) fn start_on_ask(
+        &mut self,
+        uid: Uid,
+        catalog: &CardCatalog,
+        now: Instant,
+    ) -> Vec<Delivery> {
+        if self.controller_of(uid).is_none() {
+            return Vec::new();
+        }
+
+        self.start(catalog, now)
+    }
+
+    fn start(&mut self, catalog: &CardCatalog, now: Instant) -> Vec<Delivery> {
+        if !matches!(self.state, RoomState::WaitingInit { .. }) {
             return Vec::new();
         }
 
@@ -826,6 +848,56 @@ pub(crate) mod tests {
             .unwrap();
 
         assert_eq!(phase.allow_controller_map, BTreeMap::from([(1, 1)]));
+    }
+
+    #[test]
+    fn the_first_ask_starts_the_duel_so_its_snapshot_is_past_start() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = Room::create(
+            new_room([player(1), Seat::Ai { deck: DeckId(7) }]),
+            &catalog,
+            now,
+        )
+        .unwrap();
+
+        let started = room.start_on_ask(Uid(1), &catalog, now);
+        let duel = room.ask(Uid(1), &catalog).unwrap().duel.unwrap();
+
+        assert!(
+            started.is_empty(),
+            "a loading seat gets the snapshot, not the packs"
+        );
+        assert_eq!(duel.phase.unwrap().phase_type, GCGPhaseType::REDRAW);
+        assert_eq!(duel.server_seq, 1);
+    }
+
+    #[test]
+    fn the_init_after_an_asked_start_starts_nothing_again() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = Room::create(
+            new_room([player(1), Seat::Ai { deck: DeckId(7) }]),
+            &catalog,
+            now,
+        )
+        .unwrap();
+        room.start_on_ask(Uid(1), &catalog, now);
+
+        assert!(room.start_on_ask(Uid(1), &catalog, now).is_empty());
+        assert!(room.init_finished(Uid(1), &catalog, now).is_empty());
+        assert_eq!(room.duel.phase(), Phase::Redraw);
+        assert_eq!(room.server_seq, [1, 0]);
+    }
+
+    #[test]
+    fn an_ask_from_a_uid_not_seated_starts_nothing() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = Room::create(new_room([player(1), player(2)]), &catalog, now).unwrap();
+
+        assert!(room.start_on_ask(Uid(9), &catalog, now).is_empty());
+        assert_eq!(room.duel.phase(), Phase::Start);
     }
 
     #[test]
