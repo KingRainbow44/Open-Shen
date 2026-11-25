@@ -2280,3 +2280,24 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Golden tests seen failing first; regenerating also reorders unrelated fields, drops the
     `GCGPhaseDetail` oneof and adds `MirrorAvatarDataUpdateNotify` and `DungeonEntryInfoReq`;
     only the overrides' lines were kept.
+- [11-25-2026] (06:25:32) `fix/proto-v72-home-bgm-make-help-world-level`, from static analysis of
+  the 7.2 client (catalogue gaps: handlers Open Shen has that no 7.2 id reached):
+  - `HomeChangeBgmReq` 28560 with `bgm_id` 4: the realm music page's row sends it (0.5 s
+    debounce) with the music id at the field that carries `HomeChangeBgmNotify.bgm_id`'s
+    obfuscated name; `HomeChangeBgmRsp` 25773 with `retcode` 13, the only command the page
+    handles. `HomeChangeBgmNotify` was already mapped.
+  - `AdjustWorldLevelReq` 4101: the world level dialog's confirm sends `cur_world_level` 15 (the
+    player's prop 10019) and `expect_world_level` 1 (current level minus or plus the step), from
+    the page's lower and raise buttons. `AdjustWorldLevelRsp` was already mapped. With its
+    restore flag set the dialog sends a different, empty request instead; left unmapped.
+  - `HomeMarkPointSceneData.safe_point_pos` 13 and `teapot_spirit_pos` 9: the realm map draws 13
+    only on the module's exterior (official sets the safe point only for `SCENE_HOME_WORLD`) and 9
+    on every scene. 052 now sends the notify (`marks.rs`).
+  - Not recovered: `FurnitureMakeHelpReq` and `FurnitureMakeHelpRsp`. The home module's handler
+    for the help data stores the list (retcodes 9756 to 9760), but no empty sender of the home
+    pages could be tied to the request; the base message also has no command, and Open Shen has
+    no handler for it (075's `apply_help` is the offline op only).
+  - Golden tests seen failing first. Regenerating also reorders unrelated fields (the shield
+    fields in `cmd_ability.proto` among others), moves `MistTrialSelectAvatarAndEnterDungeonReq`
+    and `Rsp` and `IrodoriMasterStartGalleryReq` and drops the nested `SelectAvatarIndex` oneof;
+    only the overrides' lines were kept.

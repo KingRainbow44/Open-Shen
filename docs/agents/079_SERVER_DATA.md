@@ -2689,6 +2689,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   pose their pieces through it; every exterior centre is the origin. `HomeMarkPointNotify` stays
   unbuilt, and whether 7.2 room positions are already absolute is still open
   (`fix/world-home-furniture-groups`).
+- [11-25-2026] Settled: 7.2 room positions are block relative (the 2201 default save keeps every
+  room piece at its block's origin while the room centres are nonzero), so the pack's centres
+  apply as official. 052's `marks.rs` sends `HomeMarkPointNotify` with them
+  (`fix/proto-v72-home-bgm-make-help-world-level`).
 
 ### GCG tavern refresh interval
 
