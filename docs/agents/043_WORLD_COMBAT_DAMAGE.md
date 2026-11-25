@@ -902,7 +902,8 @@ Published (world-side subscribers register directly; player-side ones through 03
   nothing on a die animation's end.
 
 Consumed: `LeftScene` (039) for leave-scene buffs, `SceneTeamChanged` (041) for team buffs.
-Player-core's `AddServerBuff` and `DelServerBuff` intents have no executor yet (buff.rs).
+Player-core's `AddServerBuff` and `DelServerBuff` intents run in the game seam's executors (032),
+through the exported `add_avatar_buff` and `del_avatar_buff` (buff.rs).
 
 ## Packets
 
