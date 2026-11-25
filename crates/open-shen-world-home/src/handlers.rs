@@ -9,7 +9,7 @@ use open_shen_proto::game::{
     HomePlantWeedReq, HomePlantWeedRsp, HomeSceneJumpReq, HomeSceneJumpRsp, HomeTransferReq,
     HomeTransferRsp, HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
 };
-use open_shen_types::{Retcode, SceneId, Uid};
+use open_shen_types::{GroupId, Retcode, SceneId, Uid};
 
 use crate::comfort::scene_comfort;
 use crate::module::current_module;
@@ -161,17 +161,24 @@ pub(crate) fn on_update_picture_frame(
     }
 }
 
-/// Official `onHomeGetGroupRecordReq` with no record kept yet; the type of every group is 0.
+/// Official `onHomeGetGroupRecordReq` with no record kept yet: the group's type only.
 pub(crate) fn on_get_group_record(
     world: &mut World,
     _: &HandlerCtx,
-    _: HomeGetGroupRecordReq,
+    req: HomeGetGroupRecordReq,
 ) -> HomeGetGroupRecordRsp {
-    let result = home_root(world)
-        .map(|_| ())
-        .ok_or(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD);
+    if home_root(world).is_none() {
+        return HomeGetGroupRecordRsp {
+            retcode: Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD.0,
+            ..HomeGetGroupRecordRsp::default()
+        };
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let record_type = crate::groups::record_type(data.home(), GroupId(req.group_id));
+
     HomeGetGroupRecordRsp {
-        retcode: retcode(result),
+        record_type: record_type as u32,
         ..HomeGetGroupRecordRsp::default()
     }
 }
