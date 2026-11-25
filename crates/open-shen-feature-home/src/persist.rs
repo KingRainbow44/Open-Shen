@@ -13,13 +13,14 @@ use crate::make::{FurnitureMaking, HelpRecord, MakeSlot};
 use crate::proto::{
     AccrualBin, BlueprintSlotBin, CompanionBin, DjinnSpotBin, HelpRecordBin, HomeCompBin,
     HomeSnapshotBin, LimitedShopInfoBin, MakeSlotBin, PlayerHomeSceneBin, RewardEventBin,
-    SceneSuitesBin, SuiteBin,
+    SceneSuitesBin, SuiteBin, WoodExchangeBin,
 };
 use crate::resource::{Accrual, RealmResources};
 use crate::shop::{DjinnSpot, LimitedShopInfo};
 use crate::snapshot::HomeSnapshot;
 use crate::trust::TrustRewards;
 use crate::unlock::{HomeModuleId, HomeUnlock};
+use crate::wood::{WoodExchanges, WoodRecord};
 
 pub const HOME: PersistEntry = PersistEntry {
     tag: "feature-home/home",
@@ -35,6 +36,7 @@ pub const HOME: PersistEntry = PersistEntry {
             || changed_on_root::<Companions>(cx)
             || changed_on_root::<HomeSnapshot>(cx)
             || changed_on_root::<Blueprints>(cx)
+            || changed_on_root::<WoodExchanges>(cx)
     },
     save,
     load,
@@ -51,6 +53,7 @@ struct HomeParts {
     companions: Companions,
     snapshot: HomeSnapshot,
     blueprints: Blueprints,
+    woods: WoodExchanges,
 }
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -64,6 +67,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         companions: root.get::<Companions>().cloned().unwrap_or_default(),
         snapshot: root.get::<HomeSnapshot>().cloned().unwrap_or_default(),
         blueprints: root.get::<Blueprints>().cloned().unwrap_or_default(),
+        woods: root.get::<WoodExchanges>().cloned().unwrap_or_default(),
     };
     to_bin(&parts).encode(out);
     Ok(())
@@ -81,6 +85,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         parts.companions,
         parts.snapshot,
         parts.blueprints,
+        parts.woods,
     ));
     Ok(())
 }
@@ -121,6 +126,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         companions,
         snapshot,
         blueprints,
+        woods,
     } = parts;
     let make_slots = making.slots.iter().map(|slot| MakeSlotBin {
         make_id: slot.make_id,
@@ -238,6 +244,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         snapshot: Some(snapshot_bin),
         entered_scenes: unlock.scenes.iter().map(scene_bin).collect(),
         blueprint_slots: blueprints.slots.iter().map(blueprint_bin).collect(),
+        wood_exchanges: woods.0.iter().map(wood_bin).collect(),
         ..HomeCompBin::default()
     }
 }
@@ -264,6 +271,23 @@ fn blueprint_bin((slot, filled): (&BlueprintSlotId, &BlueprintSlot)) -> Blueprin
         deny_copy: !filled.copy.allowed(),
         ..BlueprintSlotBin::default()
     }
+}
+
+fn wood_bin((wood, record): (&ItemId, &WoodRecord)) -> WoodExchangeBin {
+    WoodExchangeBin {
+        wood_id: wood.0,
+        exchanged: record.exchanged,
+        last_refresh_secs: record.last_refresh_secs,
+        ..WoodExchangeBin::default()
+    }
+}
+
+fn wood_entry(bin: WoodExchangeBin) -> (ItemId, WoodRecord) {
+    let record = WoodRecord {
+        exchanged: bin.exchanged,
+        last_refresh_secs: bin.last_refresh_secs,
+    };
+    (ItemId(bin.wood_id), record)
 }
 
 fn blueprint_entry(bin: BlueprintSlotBin) -> (BlueprintSlotId, BlueprintSlot) {
@@ -397,6 +421,7 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
                 .map(blueprint_entry)
                 .collect(),
         },
+        woods: WoodExchanges(bin.wood_exchanges.into_iter().map(wood_entry).collect()),
     }
 }
 
@@ -449,6 +474,10 @@ mod tests {
             guid: 4411,
         };
         let companion = AvatarId(10000003);
+        let wood = WoodRecord {
+            exchanged: 12,
+            last_refresh_secs: 1_795_000_300,
+        };
         let blueprint = BlueprintSlot {
             share_code: "0000000042".to_owned(),
             placement: Placement {
@@ -504,6 +533,7 @@ mod tests {
             blueprints: Blueprints {
                 slots: BTreeMap::from([(BlueprintSlotId(3), blueprint)]),
             },
+            woods: WoodExchanges(BTreeMap::from([(ItemId(101301), wood)])),
         }
     }
 

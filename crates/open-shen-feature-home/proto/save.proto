@@ -24,6 +24,14 @@ message HomeCompBin {
   HomeSnapshotBin snapshot = 17;
   repeated BlueprintSlotBin blueprint_slots = 18;
   repeated PlayerHomeSceneBin entered_scenes = 19;
+  repeated WoodExchangeBin wood_exchanges = 20;
+}
+
+// One wood's count this week, after official `HomeWorldWoodExchangeDataBin`.
+message WoodExchangeBin {
+  uint32 wood_id = 1;
+  uint32 exchanged = 2;
+  fixed32 last_refresh_secs = 3;
 }
 
 // A filled blueprint slot with its brief, which officially multiserver holds.
