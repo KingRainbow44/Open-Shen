@@ -22,15 +22,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **B-29** After the host `tp`s within the scene, the guest never draws the host's avatar again
-  (the miss, the appear and the moves all arrive). Fixed for rerun: the scene team update shows a
-  goto's mover off scene from its ready to its done, as official `isOnScene`. Tests: WLD-14,
-  ACC-154.
-- [ ] **L10-7** A kicked guest sees "World host has disconnected" instead of a kick line. Not a
-  server bug, check reworded for rerun: the 7.2 client toasts that text
-  (`UI_STC_KickedBySquadLeader`) when `SceneKickPlayerNotify.target_uid` is its own uid, and
-  `KICK_BY_HOST` picks "Co-Op team has been changed" for the load screen; packets and order match
-  official 3.4. Tests: MP-28.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2.
@@ -128,7 +119,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (221 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-68, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, ACC-238, WLD-14, WLD-24, WLD-27, WLD-29, WLD-60, WLD-73, WLD-78, WLD-89, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-262, WLD-264, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-293, WLD-308, WLD-309, WLD-316, WLD-320, CMB-6, CMB-22, CMB-73, CMB-76, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-202, QST-84, QST-129, QST-130, QST-133, QST-168, FEA-47, FEA-81, FEA-84, FEA-85, FEA-86, FEA-87, FEA-88, FEA-89, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-24, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, MP-1, MP-2, MP-4, MP-5, MP-6, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-27, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-41, MP-42, MP-53, MP-56, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-75, PRO-220, PRO-224, PRO-77, PRO-79, PRO-225, PRO-226, PRO-191, PRO-107, PRO-109, PRO-111, PRO-258, PRO-261, PRO-262, PRO-172, PRO-278, PRO-145, PRO-288, MP-29, MP-30, PRO-296, HOM-106, ACC-154
+- [ ] **Batch 1** Co-op / second client (218 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-68, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, ACC-238, WLD-24, WLD-27, WLD-29, WLD-60, WLD-73, WLD-78, WLD-89, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-262, WLD-264, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-293, WLD-308, WLD-309, WLD-316, WLD-320, CMB-6, CMB-22, CMB-73, CMB-76, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-202, QST-84, QST-129, QST-130, QST-133, QST-168, FEA-47, FEA-81, FEA-84, FEA-85, FEA-86, FEA-87, FEA-88, FEA-89, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-24, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, MP-1, MP-2, MP-4, MP-5, MP-6, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-27, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-41, MP-42, MP-53, MP-56, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-75, PRO-220, PRO-224, PRO-77, PRO-79, PRO-225, PRO-226, PRO-191, PRO-107, PRO-109, PRO-111, PRO-258, PRO-261, PRO-262, PRO-172, PRO-278, PRO-145, PRO-288, MP-29, MP-30, PRO-296, HOM-106
 - [ ] **Batch 2** Fresh account (41 tests): ACC-22, ACC-25, ACC-47, ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, ACC-229, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-116, FEA-141, HOM-27, PLT-16, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161
 - [ ] **Batch 3** Needs a pack edit (14 tests): WLD-357, WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162
 - [ ] **Batch 4** Needs time shift / reset (36 tests): ACC-163, ACC-240, WLD-173, WLD-177, WLD-178, WLD-391, DUN-59, QST-113, QST-126, FEA-57, FEA-113, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-41, HOM-47, HOM-60, HOM-62, PRO-270, GCG-42, PRO-294
@@ -166,7 +157,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.22** Talents and constellations (3 tests): ACC-137, ACC-138
 - [ ] **ACC 1.23** Equipping weapons and artifacts (1 test): ACC-141
 - [ ] **ACC 1.24** Character stats and the character screen (1 test): ACC-142
-- [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (5 tests): ACC-151, ACC-153, ACC-154, ACC-155, ACC-266, ACC-157
+- [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (4 tests): ACC-151, ACC-153, ACC-155, ACC-266, ACC-157
 - [ ] **ACC 1.27** Friendship (1 test): ACC-160
 - [ ] **ACC 1.28** Expeditions (10 tests): ACC-162, ACC-163, ACC-164, ACC-165, ACC-267, ACC-166, ACC-167, ACC-268, ACC-269
 - [ ] **ACC 1.29** Trial and mirror characters (2 tests): ACC-169, ACC-171

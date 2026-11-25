@@ -757,7 +757,7 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
 - [x] **ACC-154** Wind gliders: a glider item gains its glider (`AvatarGainFlycloakNotify`), the default 140001 is owned from the start, the owned list rides in the login data and the save, and `AvatarWearFlycloakReq` puts an owned glider on each avatar of the 7.2 guid list (all or none), telling the world once per avatar whose glider changed (`AvatarFlycloakChangeNotify`).
   - unit-tested: player-core `unlocking_a_flycloak_owns_it_and_notifies_once`, `a_flycloak_goes_only_on_found_avatars_from_the_owned_ones`, `wearing_a_flycloak_shows_in_the_info_and_the_scene_and_tells_the_world_once`, `a_flycloak_request_without_a_list_reads_the_single_guid`, `owned_and_worn_flycloaks_round_trip`, `a_flycloak_item_unlocks_its_glider_on_gain_and_is_not_stored`; proto-v72 `v72_flycloak_messages_carry_the_avatar_guid_list`
   - [x] **In-game:** grant the Starlit glider item 140002 by command; the glider unlock popup shows and the glider page lists it as owned, also after a relog.
-  - [ ] **In-game:** on the glider page wear the Starlit glider on the current avatar (and on several at once if the 7.2 page offers it); the page shows it worn, gliding in the open world shows it, a co-op partner sees it, and it is still worn after a relog. Wear the default glider again; it changes back. Record whether the 7.2 client needs the response's second guid list (field 14, unmapped).
+  - [x] **In-game:** on the glider page wear the Starlit glider on the current avatar (and on several at once if the 7.2 page offers it); the page shows it worn, gliding in the open world shows it, a co-op partner sees it, and it is still worn after a relog. Wear the default glider again; it changes back. Record whether the 7.2 client needs the response's second guid list (field 14, unmapped).
 - [ ] **ACC-285** A platform-exclusive glider is refused (169) and taken off at login on another platform, as official `ExclusiveRuleExcelConfig` rules them.
   - blocked: server data (079 "Platform exclusive gliders")
 - [x] **ACC-155** Weapon skins are owned: a skin item unlocks its skins, with `AvatarWeaponSkinDataNotify` on unlock and in the burst.
@@ -1355,10 +1355,10 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
     `a_same_scene_transfer_emits_neither_left_nor_entered_scene`,
     `every_finished_transfer_emits_transfer_finished`,
     `a_peer_sees_a_same_scene_mover_missed_off_scene_then_transported`
-  - [ ] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
+  - [x] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
     host's avatar shows at the waypoint once, switching characters still works, and no duplicate of
     the old avatar stays behind (ids kept, short burst).
-  - [ ] **In-game:** in co-op with the guest beside the host, the host runs `tp` to a spot in the
+  - [x] **In-game:** in co-op with the guest beside the host, the host runs `tp` to a spot in the
     same scene 30 m straight up and glides down, then does it again; on the guest's client the
     host's avatar and glider show at the new spot each time and stay drawn after landing (B-29).
 - [x] **WLD-15** Walking up to a locked waypoint unlocks it (`UnlockTransPointReq`): own world only,
@@ -10582,11 +10582,9 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
     `ChangeWorldToSingleModeReq` (6686) from A.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
   - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `a_kicked_guest_arrives_in_its_own_world_as_team_kick`, `coop_reason_maps_joins_to_team_join_kicks_to_team_kick_and_returns_to_team_back`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
-  - [ ] **In-game:** as B, kick A from the co-op menu; A's client toasts "World host has
+  - [x] **In-game:** as B, kick A from the co-op menu; A's client toasts "World host has
     disconnected" (the 7.2 kick toast), then loads into A's own world behind "Co-Op team has been
     changed, returning to your own world...".
-    - FAIL 2026-11-25 L10-7: on MAIN14 A loaded home but showed "World host has disconnected", not a kick line; `PlayerQuitFromMpNotify` `KICK_BY_HOST` went out before `SceneKickPlayerNotify`.
-    - FAIL 2026-11-25 L10-7: rerun on MAIN18, A still shows "World host has disconnected", then "Co-Op team has been changed, returning to your own world..."; A arrives home as `TEAM_KICK` (51) and the challenge banner is gone, but no kick line shows.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
   - [x] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
