@@ -176,7 +176,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     party bar greys it out and a co-op partner sees the death animation.
   - [x] **In-game:** in co-op, kill a monster with one hit; the partner sees the hit effect before
     the death.
-  - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
+  - [x] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
     dish's HP and can be switched in.
 - `src/mist_trial.rs`: `MistTrialStats` on a mist trial dungeon's scene entity (official
   `MistTrialDungeonStatProxy`): per-player stat values keyed from the level's statistics rows,
