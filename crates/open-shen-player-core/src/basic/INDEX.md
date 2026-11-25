@@ -47,6 +47,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
     adventure rank and world level.
   - [ ] **In-game:** set `[game] region_id = 1` and log in with an existing account; the login
     completes and the paimon menu opens as it does with 0.
+  - [ ] **In-game:** teleport between two waypoints after login; no Adventure Rank banner appears.
 - `open_state.rs`: `OpenStateId`, `OpenStates`, `OpenStateRules`, `set` (one-entry change notify),
   `set_many` (stored silently, one update notify of every stored state, as official GM), `recheck`, `recheck_all`, the cond kind mapping and `SetOpenStateReq`.
   - [x] **In-game:** log in with a fresh account; the paimon menu and the menus opened by default
