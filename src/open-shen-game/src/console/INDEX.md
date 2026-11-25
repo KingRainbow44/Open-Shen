@@ -18,7 +18,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   messages, at most 10), `contact_profile`, `ChatFrontend`.
 - `combat.rs`: Custom `killall` (`KillScope`, `kill_monsters`: the monsters in the player's view,
   or in a dungeon, with `all` or a group id the scene's or that group's, partners spared, through
-  world-combat's `kill`, or world-gadget's `kill_monster` for one without HP) and `energy` (field
+  world-combat's `kill`, under `SUB_KILL_SELF` past limbo with `force`, or world-gadget's
+  `kill_monster` for one without HP) and `energy` (field
   team full, special energy gauges included).
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`,

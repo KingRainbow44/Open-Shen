@@ -15,7 +15,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1200 rows over 1133 distinct messages: 933 mapped, 53 partial, 147 missing for 7.2, counting the rows the seventh and later client batches added or changed.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1201 rows over 1134 distinct messages: 934 mapped, 53 partial, 147 missing for 7.2, counting the rows the seventh and later client batches added or changed.
 
 ## How to use
 
@@ -84,22 +84,22 @@ Recovering the next message mechanically:
 | [open-shen-world-combat](#open-shen-world-combat) | 38 | 37 | 1 | 0 |
 | [open-shen-world-dungeon](#open-shen-world-dungeon) | 36 | 33 | 2 | 1 |
 | [open-shen-world-play](#open-shen-world-play) | 21 | 13 | 1 | 7 |
-| [open-shen-world-home](#open-shen-world-home) | 26 | 25 | 1 | 0 |
+| [open-shen-world-home](#open-shen-world-home) | 27 | 26 | 1 | 0 |
 | [open-shen-feature-home](#open-shen-feature-home) | 44 | 39 | 3 | 2 |
 | [open-shen-feature-tower](#open-shen-feature-tower) | 17 | 17 | 0 | 0 |
 | [open-shen-feature-exploration](#open-shen-feature-exploration) | 69 | 66 | 3 | 0 |
 | [open-shen-feature-craft](#open-shen-feature-craft) | 33 | 32 | 1 | 0 |
 | [open-shen-feature-achievement](#open-shen-feature-achievement) | 14 | 12 | 2 | 0 |
 | [open-shen-feature-gacha](#open-shen-feature-gacha) | 10 | 9 | 1 | 0 |
-| [open-shen-feature-gcg](#open-shen-feature-gcg) | 45 | 32 | 10 | 3 |
+| [open-shen-feature-gcg](#open-shen-feature-gcg) | 47 | 34 | 10 | 3 |
 | [open-shen-feature-mail](#open-shen-feature-mail) | 12 | 10 | 1 | 1 |
 | [open-shen-feature-match](#open-shen-feature-match) | 25 | 19 | 5 | 1 |
 | [open-shen-feature-shop](#open-shen-feature-shop) | 34 | 31 | 1 | 2 |
 | [open-shen-feature-social](#open-shen-feature-social) | 46 | 46 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 30 | 4 | 0 |
-| **All rows** | 1191 | 978 | 66 | 147 |
-| **Distinct messages** | 1124 | 922 | 56 | 146 |
+| **All rows** | 1194 | 981 | 66 | 147 |
+| **Distinct messages** | 1127 | 925 | 56 | 146 |
 
 ## open-shen-game
 
@@ -1311,6 +1311,7 @@ Folder `crates/open-shen-world-home`. The home world: arrangement, comfort, plan
 | `HomeEnterEditModeFinishRsp` | S->C | 7570 | retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_enter_edit_mode_finish` |
 | `HomeGetArrangementInfoReq` | C->S | 28756 | scene_id_list | mapped | id: cmd id getter, logged packets; fields: list codec tag (scene_id_list 3) | `src/handlers.rs` `on_get_arrangement` |
 | `HomeGetArrangementInfoRsp` | S->C | 8885 | scene_arrangement_info_list, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_get_arrangement` |
+| `HomeGetBasicInfoReq` | C->S | 28172 | none | mapped | id: cmd id getter, logged packets (an empty class sent by the `HomeBasicInfoNotify` and `HomeGetArrangementInfoRsp` handlers) (009, 11-25-2026) | `src/handlers.rs` `on_get_basic_info` |
 | `HomeSceneJumpReq` | C->S | 25477 | is_enter_room_scene | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS, field shape (is_enter_room_scene) | `src/handlers.rs` `on_scene_jump` |
 | `HomeSceneJumpRsp` | S->C | 6728 | is_enter_room_scene, retcode | mapped | id: cmd id getter; fields: dump name (retcode), field shape (is_enter_room_scene, the obfuscated name of the Req's) | `src/handlers.rs` `on_scene_jump` |
 | `HomeTransferReq` | C->S | 20057 | guid, is_transfer_to_main_house, is_transfer_to_safe_point | mapped | id: cmd id getter; fields: dump name, writer tags (guid); writer tags, sender match against an older client (is_transfer_to_main_house, is_transfer_to_safe_point: the 6.7 map's no-argument and mark senders) | `src/handlers.rs` `on_transfer` |
@@ -1325,7 +1326,7 @@ Folder `crates/open-shen-world-home`. The home world: arrangement, comfort, plan
 | `HomeUpdatePictureFrameInfoRsp` | S->C | 685 | picture_frame_info, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_update_picture_frame` |
 | `HomePictureFrameInfoNotify` | S->C | 3761 | picture_frame_info_list | mapped | id and fields: dump name | `src/handlers.rs` `on_update_picture_frame`, `notify_after_init`; the list from `src/frames.rs` `frame_list` |
 | `HomeCustomFurnitureInfoNotify` | S->C | 22966 | custom_furniture_info_list, used_sub_furniture_count_map, delete_custom_furniture_list | mapped | id and fields: dump name | `src/handlers.rs` `notify_after_init`; built by `src/frames.rs` `custom_info`, `notify_custom_change` |
-| `HomeBasicInfoNotify` | S->C | 27499 | basic_info | mapped | id and fields: dump name | `src/root.rs` `notify_basic_info` (from `src/edit.rs` `change_edit_mode`) |
+| `HomeBasicInfoNotify` | S->C | 27499 | basic_info | mapped | id and fields: dump name | `src/root.rs` `notify_basic_info` (from `src/edit.rs` `change_edit_mode`, `src/handlers.rs` `on_get_basic_info`) |
 | `HomeComfortInfoNotify` | S->C | 24226 | module_info_list | mapped | id and fields: dump name | `src/edit.rs` `change_edit_mode`; built by `src/comfort.rs` `info_notify` |
 | `HomeLimitedShopInfoChangeNotify` | S->C | 1122 | goods_list | mapped | id and fields: dump name | `src/shop.rs` `apply_buy` |
 | `OtherPlayerEnterHomeNotify` | S->C | 6557 | nickname, reason | mapped | id and fields: dump name | `src/visitors.rs` `tell_owner` |
@@ -1636,6 +1637,7 @@ Folder `crates/open-shen-feature-gcg`. The card game: decks, levels, challenges 
 | `GCGInviteBattleNotify` | S->C | 9200 | confirm_end_time | mapped | id and fields: dump name | `src/invite.rs` `invite` |
 | `GCGInviteGuestBattleReq` | C->S | 8032 | uid | mapped | id: cmd id getter, AstaPS (likely); fields: field shape (uid) (009, 11-24-2026) | `src/invite.rs` `on_invite_guest` |
 | `GCGInviteGuestBattleRsp` | S->C | 27960 | uid, confirm_end_time, retcode | mapped | id and fields: dump name | `src/invite.rs` `on_invite_guest` |
+| `GCGLevelChallengeDeleteNotify` | S->C | 4888 | level_id_list | mapped | id: cmd id getter, field shape (the GCG dispatch's handler empties each listed level's finished challenges); fields: reader tags (level_id_list 6) (009, 11-25-2026) | `src/week.rs` `delete_notify`, `drop_finished_levels` |
 | `GCGLevelChallengeNotify` | S->C | 20732 | unlock_boss_challenge_list, level_list, unlock_world_challenge_list | mapped | id and fields: dump name | `src/login.rs` `level_challenge_notify` |
 | `GCGOperationReq` | C->S | 21496 | op_seq* | partial | id: dump name; not mapped: op_seq; the op queue keys on 0 | `src/duel.rs` `on_operation`, `src/intent.rs` `ForwardDuelOperation` (`op` and `redirect_uid` ride along to multi, unread here) |
 | `GCGSettleNotify` | S->C | 2722 | forbid_finish_challenge_list, finished_challenge_id_list, reward_item_list, win_controller_id, reason, game_id, business_type, is_win | mapped | id: cmd id getter, AstaPS; fields: writer tags, dump name (forbid_finish_challenge_list, finished_challenge_id_list, game_id); writer tags, field shape (reward_item_list, is_win); writer tags (win_controller_id, reason, business_type) | `src/duel.rs` `end_duel` |
@@ -1647,6 +1649,7 @@ Folder `crates/open-shen-feature-gcg`. The card game: decks, levels, challenges 
 | `GCGStartChallengeRsp` | S->C | 20162 | level_type, level_id, retcode, config_id | mapped | id and fields: dump name | `src/duel.rs` `answer_start` |
 | `GCGTCTavernChallengeDataNotify` | S->C | 22616 | tavern_challenge_list | mapped | id and fields: dump name | `src/login.rs` `tavern_notify` |
 | `GCGWeekChallengeInfoNotify` | S->C | 9792 | challenge_info_list, next_refresh_time, is_notify_npc_change | mapped | id and fields: dump name | `src/week.rs` `info_notify`, `send_info` |
+| `GCGWorldChallengeUnlockNotify` | S->C | 5231 | unlock_id_list | mapped | id: cmd id getter, field shape (the GCG dispatch's handler merges it into the world challenge list); fields: writer tags (unlock_id_list) (009, 11-25-2026) | `src/unlock.rs` `notify_worlds` |
 
 Named here, catalogued elsewhere:
 
@@ -2420,6 +2423,7 @@ Message, then every component that has it (row, or "(named)" only).
 - `GCGInviteBattleNotify`: feature-gcg
 - `GCGInviteGuestBattleReq`: feature-gcg
 - `GCGInviteGuestBattleRsp`: feature-gcg
+- `GCGLevelChallengeDeleteNotify`: feature-gcg
 - `GCGLevelChallengeNotify`: feature-gcg
 - `GCGMessagePackNotify`: multi
 - `GCGOperationReq`: multi, feature-gcg, game (named)
@@ -2433,6 +2437,7 @@ Message, then every component that has it (row, or "(named)" only).
 - `GCGStartChallengeRsp`: feature-gcg
 - `GCGTCTavernChallengeDataNotify`: feature-gcg
 - `GCGWeekChallengeInfoNotify`: feature-gcg
+- `GCGWorldChallengeUnlockNotify`: feature-gcg
 - `GearActivityFinishPlayPictureReq`: feature-activity
 - `GearActivityFinishPlayPictureRsp`: feature-activity
 - `GetActivityInfoReq`: feature-activity
@@ -2570,6 +2575,7 @@ Message, then every component that has it (row, or "(named)" only).
 - `HomeExchangeWoodRsp`: feature-home
 - `HomeGetArrangementInfoReq`: world-home
 - `HomeGetArrangementInfoRsp`: world-home
+- `HomeGetBasicInfoReq`: world-home
 - `HomeKickPlayerReq`: world-home
 - `HomeKickPlayerRsp`: world-home
 - `HomeLimitedShopBuyGoodsReq`: game

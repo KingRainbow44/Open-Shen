@@ -33,7 +33,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   quest rows, one bounty with its monster, region and two groups, one
   Aranara collection row, one routine type and one routine row, and one handbook chapter, target and enemy,
   one card game character, skill and rule row with the other card game tables empty, the four
-  `CONST_VALUE_GCG_*` limits, the shop, battle pass and product tables empty, two statue level
+  `CONST_VALUE_GCG_*` limits, the shop, battle pass and product tables empty, two mail rows (one with a reward), two statue level
   rows, one offering's level, version and open state rows, and one blossom refresh with two
   camps, its open, section order, chest and revise level rows; no copied game
   data.

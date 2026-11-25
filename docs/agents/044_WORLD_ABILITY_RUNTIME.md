@@ -522,7 +522,9 @@ for 053's `GetTeamServerGlobalValue` and ability value getters.
 For 053's global value update calls, `send_global_value_update(world, entity, to, key,
 GlobalValueUpdate::Add(delta) | Set(value)) -> bool` sends `ServerUpdateGlobalValueNotify` with the
 entity's id to `to` and stores nothing, as official: the client applies it and reports its value
-back. It is false, sending nothing, for an entity outside a scene.
+back. It is false, sending nothing, for an entity outside a scene. The 7.2 client still handles
+it (plan 009, 11-25-2026): 26688 reaches an entity handler that applies the update to the
+entity's global values.
 
 ```rust
 #[derive(Clone, Debug, Default)]
@@ -1826,3 +1828,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `a_joiner_gets_each_peer_team_entitys_abilities_as_the_owners_adds_first`, seen failing first).
   The guest's missing shield bar after a constellation 2 burst is not this: its own shield mixin
   holds 1389.09 bound to its avatar (client read), so the bar reads another source, not recovered.
+- [11-25-2026] (11:49:00) On `fix/proto-v72-gcg-unlock-and-make-help`, checked that the 7.2 client
+  still handles `ServerUpdateGlobalValueNotify`: its cmd id getter returns 26688 and the entity
+  message dispatch routes it to a handler that finds the entity by `entity_id` and applies
+  `key_hash`, `value`, `delta` and `update_type`. Nothing built.
+

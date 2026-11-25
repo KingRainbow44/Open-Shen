@@ -595,6 +595,8 @@ pub fn mark_points(
 ) -> HomeMarkPointNotify;
 /// The current module's notify to `to`; nothing outside a home or before a first module.
 pub fn send_mark_points(world: &mut World, to: Recipient);
+/// The current module's notify; none outside a home or before a first module.
+pub fn current_mark_points(world: &World) -> Option<HomeMarkPointNotify>;
 ```
 
 - Each scene of the module in scene id order, `module_id` and `scene_id` set. Its
@@ -618,10 +620,21 @@ pub fn send_mark_points(world: &mut World, to: Recipient);
   notifies, official `notifyHomeDataAftereSceneInitFinish`) and to the saving player after an
   applied `HomeUpdateArrangementInfoReq` (the seam, official `onHomeUpdateArrangementInfoReq`
   after the comfort notify).
-- Not built: official `PlayerHomeComp::sendHomeMarkPointNotify`, the same notify from the
-  player's home snapshot when outside the home (login's `notifyAllData`, the owner leaving the
-  home) and official `HomeAvatar::notifyHomeAvatarCostumeChange`'s resend. Both need the
-  arrangement in 032's snapshot.
+- Outside the home, official `PlayerHomeComp::sendHomeMarkPointNotify` sends the notify kept
+  in the owner's snapshot: the seam's leave hook keeps `current_mark_points` (empty before a
+  first module) in 075's snapshot and sends it as the owner leaves (official
+  `Home::onOwnerPlayerLeave`), and the login burst outside a home sends the kept one before
+  `HomeBasicInfoNotify` (official `notifyAllData`). The kept notify reuses this builder, so its
+  entry order is the in-home one, not official `toSnapshotBin`'s (agent; the client keys marks
+  by scene and furniture).
+- Not built: official `HomeAvatar::notifyHomeAvatarCostumeChange`'s resend. It is the tail of
+  official `HomeAvatar`'s costume change handler (the avatar placed as a companion, the player in
+  a home world): in the owner's loaded home, `HomeModuleData::modifyHomeAvatarCostume`,
+  `HomeAvatarCostumeChangeNotify` (7.2 25647) to the home, then the mark points to everyone in
+  it; otherwise the snapshot's costume and the kept mark points to the player. Open Shen has none
+  of that path: player-core's `CostumeChanged` reaches only the seam's skill info, and a placed
+  companion's `costume_id` changes only with a saved arrangement, so a resend would repeat the
+  old marks. It waits on the companion costume change itself.
 - Tests: the builder's order, positions, types and the safe point only on the exterior;
   017's offset parse. In-game: the realm map shows the marks.
 
@@ -1189,7 +1202,9 @@ Transactions run by 032 with this crate's check and apply: `HomeUpdateArrangemen
 Handled here: `HomeChangeEditModeReq`, `HomeEnterEditModeFinishReq`, `HomeGetArrangementInfoReq`,
 `HomeSaveArrangementNoChangeReq` (7.2 21325, 009), `HomeSceneJumpReq`, `HomeTransferReq`,
 `HomeKickPlayerReq`, `HomeChangeBgmReq`, `HomePlantWeedReq`, `HomeGetFishFarmingInfoReq`,
-`HomeUpdatePictureFrameInfoReq`.
+`HomeUpdatePictureFrameInfoReq`, `HomeGetBasicInfoReq` (7.2 28172, 009: official
+`onHomeGetBasicInfoReq`, no reply, `HomeBasicInfoNotify` to the asker in a home world and
+nothing outside one).
 `HomeEditCustomFurnitureReq` (2609) is the seam's, with the owner's item counts. `HomePlantInfoReq`
 is not in the maintainer-supplied 7.2 version
 dump (only its response is) and was not found in the 7.2 client, so it has no command id to
@@ -1574,9 +1589,11 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] The safe point transfer: the exterior's scene script born pose, as official.
 - [x] `HomeMarkPointNotify` in the home (`marks.rs`): after `HomeSceneInitFinishReq` and an
   applied save, deployed pieces moved by the block centre, teleport points by their offset.
-- [ ] `HomeMarkPointNotify` outside the home (official `PlayerHomeComp::sendHomeMarkPointNotify`
-  on login and when the owner leaves) and on a companion's costume change: needs the
-  arrangement in 032's snapshot.
+- [x] `HomeMarkPointNotify` outside the home (official `PlayerHomeComp::sendHomeMarkPointNotify`
+  on login and when the owner leaves), from the notify kept in 075's snapshot.
+- [ ] `HomeMarkPointNotify` to everyone in the home on a companion's costume change: waits on the
+  companion costume change path (`HomeAvatarCostumeChangeNotify`), not built.
+- [x] `HomeGetBasicInfoReq` (28172) answered with `HomeBasicInfoNotify` to the asker; test first.
 - [x] `HomeChangeBgmReq` handler (`bgm.rs`): official's checks, the scene's `bgm_id` stored,
   `HomeChangeBgmNotify` to the scene's players; tests first.
 - [ ] The music's room and exterior usability (9795): client recovery of the two 7.2 keys.
@@ -2047,3 +2064,19 @@ None.
   The 7.2 waypoint's pad sits 2 m ahead of its anchor, so the avatar stands on the pad, inside
   the waypoint's frame. HOM-102's check is reworded to the pad and the trace values, and a pack
   test pins the 373501 offset row. No code change.
+- [11-25-2026] (11:49:00) On `fix/proto-v72-gcg-unlock-and-make-help`: `HomeMarkPointNotify`
+  outside the home ("Mark points"). Official 3.4 sends it from `PlayerHomeComp` when the player
+  is not in the home world: in `notifyAllData` at login, before the basic and comfort info, and
+  from `Home::onOwnerPlayerLeave` after `toSnapshotBin` keeps the realm's marks. `marks.rs` gained
+  `current_mark_points`; the seam keeps and sends it in a `PlayerPhase::Leaving` hook (an event
+  would run after extraction) and sends the kept notify in the login burst outside a home. Tests
+  `only_the_owner_leaving_its_home_keeps_and_sends_the_realm_map` and the login burst order, seen
+  failing first. In-game check under HOM-22, not run. Still not built: the costume change resend.
+- [11-25-2026] (12:51:30) On `fix/proto-v72-gcg-delete-and-home-basic`: `HomeGetBasicInfoReq`
+  recovered as 7.2 28172 (009), which the 7.2 client sends once per home entry and after the
+  current scene's arrangement reply. `handlers::on_get_basic_info` answers it as official
+  `onHomeGetBasicInfoReq`: `notify_basic_info` to the asker, nothing outside a home world. Test
+  `a_basic_info_request_is_answered_to_the_asker_in_a_home_only`, seen failing first. In-game
+  checks under HOM-105 and PRO-295, not run. The costume change resend stays unbuilt: official
+  runs it from `HomeAvatar`'s companion costume change, which Open Shen does not have ("Mark
+  points").

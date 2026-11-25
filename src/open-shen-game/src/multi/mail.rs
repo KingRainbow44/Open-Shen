@@ -7,7 +7,7 @@ use open_shen_common::proto::{
     MailText, mail_body,
 };
 use open_shen_data::{DataVersion, OfflineOpRow, OfflineOpSeq};
-use open_shen_ecs::prelude::{Component, PlayerIndex, Registrar, World};
+use open_shen_ecs::prelude::{Component, GameData, PlayerIndex, Registrar, World};
 use open_shen_feature_mail::cache::MailboxCache;
 use open_shen_feature_mail::system::{MailSettings, overflow_mails};
 use open_shen_player_core::intent::{
@@ -15,12 +15,14 @@ use open_shen_player_core::intent::{
 };
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
+use open_shen_resources::ResourcePack;
+use open_shen_resources::formula::reward::{self, RewardError};
 use open_shen_transport::catalogue::{dbgate, multi};
 use open_shen_transport::proto::{
     AppendOfflineOpReq, AppendResult, OfflineOp, SendMail as SendMailOp, SendMailReq, offline_op,
 };
 use open_shen_transport::{BrokerError, Context, FailStatus};
-use open_shen_types::{ItemCount, ItemId, Retcode, Uid};
+use open_shen_types::{ItemCount, ItemId, Retcode, RewardId, Uid};
 use tracing::{debug, error, warn};
 
 use super::{ServerCalls, calls};
@@ -56,7 +58,12 @@ pub(crate) fn register(r: &mut Registrar) {
 #[derive(Component, Default)]
 struct UnsavedMails(u64);
 
-fn send_mail(world: &mut World, intent: SendMail) {
+fn send_mail(world: &mut World, mut intent: SendMail) {
+    let data = world.resource::<GameData>().0.clone();
+    if let Err(error) = attach_template_reward(&data, &mut intent.mail) {
+        return warn!("template mail to {} dropped: {error}", intent.to);
+    }
+
     let mail = mail_body(&intent.mail);
     let op = send_mail_op(mail.clone());
     if let Some(request_id) = unsaved_request(world, intent.to, &op) {
@@ -123,6 +130,31 @@ async fn send_now(env: RuntimeEnv, calls: ServerCalls, to: Uid, mail: MailBody) 
     {
         warn!("mailbox refetch of {to} dropped: {error}");
     }
+}
+
+/// Official `addExcelMailAndTryAttachRewardWhenAvailable`; a missing reward row refuses the mail.
+fn attach_template_reward(data: &ResourcePack, mail: &mut OutgoingMail) -> Result<(), RewardError> {
+    let MailContent::Template { config_id, .. } = mail.content else {
+        return Ok(());
+    };
+    let row = data.drops().mails.get(config_id);
+    let reward = row.map_or(RewardId(0), |row| row.reward_id);
+    if !mail.items.is_empty() || reward == RewardId(0) {
+        return Ok(());
+    }
+
+    let items = reward::items(data, reward)?;
+    mail.items = items
+        .into_iter()
+        .map(|line| MailAttachment {
+            item: line.item,
+            count: line.count,
+            level: 0,
+            promote_level: 0,
+        })
+        .collect();
+
+    Ok(())
 }
 
 fn send_mail_op(mail: MailBody) -> OfflineOp {
@@ -404,6 +436,7 @@ fn retcode_name(retcode: Retcode) -> String {
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::{Plugin, Registry, request};
+    use open_shen_resources::{DropTables, MailRow, RewardRow, Table};
     use open_shen_transport::proto::{AppendOfflineOpRsp, SendMailRsp};
 
     use super::*;
@@ -829,5 +862,87 @@ mod tests {
             template(1001)
         );
         assert_eq!(settings.overflow, MailSettings::default().overflow);
+    }
+
+    fn reward_pack(mails: &[(u32, u32)], rewards: &[(u32, &[(u32, u32)])]) -> ResourcePack {
+        let mails = mails.iter().map(|&(id, reward)| MailRow {
+            id,
+            reward_id: RewardId(reward),
+        });
+        let rewards = rewards.iter().map(|&(id, lines)| RewardRow {
+            reward_id: RewardId(id),
+            reward_item_list: lines
+                .iter()
+                .map(|&(item, count)| ItemCount {
+                    item: ItemId(item),
+                    count,
+                })
+                .collect(),
+        });
+
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_drops(DropTables {
+            mails: Table::from_rows("mails", mails.collect()).unwrap(),
+            rewards: Table::from_rows("rewards", rewards.collect()).unwrap(),
+            ..DropTables::default()
+        });
+        pack
+    }
+
+    fn templated(config_id: u32, items: &[(u32, u32)]) -> OutgoingMail {
+        OutgoingMail {
+            content: template(config_id),
+            ..outgoing(items)
+        }
+    }
+
+    fn counted(mail: &OutgoingMail) -> Vec<(u32, u32)> {
+        mail.items
+            .iter()
+            .map(|item| (item.item.0, item.count))
+            .collect()
+    }
+
+    #[test]
+    fn an_item_less_template_mail_takes_its_rows_reward() {
+        let pack = reward_pack(&[(84, 240_003)], &[(240_003, &[(202, 1000), (104_001, 2)])]);
+        let mut mail = templated(84, &[]);
+
+        attach_template_reward(&pack, &mut mail).unwrap();
+
+        assert_eq!(counted(&mail), [(202, 1000), (104_001, 2)]);
+    }
+
+    #[test]
+    fn a_template_without_a_reward_or_a_row_stays_empty() {
+        let pack = reward_pack(&[(1, 0)], &[]);
+        let mut rewardless = templated(1, &[]);
+        let mut unknown = templated(2, &[]);
+
+        attach_template_reward(&pack, &mut rewardless).unwrap();
+        attach_template_reward(&pack, &mut unknown).unwrap();
+
+        assert!(rewardless.items.is_empty());
+        assert!(unknown.items.is_empty());
+    }
+
+    #[test]
+    fn a_template_mail_sent_with_items_keeps_them_over_the_reward() {
+        let pack = reward_pack(&[(84, 240_003)], &[(240_003, &[(202, 1000)])]);
+        let mut mail = templated(84, &[(201, 60)]);
+
+        attach_template_reward(&pack, &mut mail).unwrap();
+
+        assert_eq!(counted(&mail), [(201, 60)]);
+    }
+
+    #[test]
+    fn a_template_reward_without_its_reward_row_refuses_the_mail() {
+        let pack = reward_pack(&[(84, 240_003)], &[]);
+        let mut mail = templated(84, &[]);
+
+        let refused = attach_template_reward(&pack, &mut mail);
+
+        assert_eq!(refused, Err(RewardError::Unknown(RewardId(240_003))));
     }
 }

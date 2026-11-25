@@ -115,7 +115,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `tryUnlockBossLevel` over the world and boss level rows' `unlockCond` (`NONE`, `LEVEL`,
   `QUEST`) and the levels' `condList`: run at login, on a level-up, when 3307 or 3306 opens, when
   an unlock quest finishes, and after a win of a level a `FINISH_LEVEL_CHALLENGE` names;
-  `GCGBossChallengeUpdateNotify` mid-session (world unlocks have no notify command).
+  `GCGBossChallengeUpdateNotify` and `GCGWorldChallengeUnlockNotify` mid-session.
 - `src/watchers.rs`: The card game's leaf watchers: refreshes recounting owned cards, golden
   faces, proficient characters, valid decks, world challenge stars, hard character and boss
   levels (unlocked and won), the reports from items, decks, proficiency and the settle, and the
@@ -124,7 +124,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   are not raised, as official.
 - `src/week.rs`: Weekly guests (official `GCGWeekChallenge`, open state 3308): the weekly roll,
   the day each guest unlocks and at which level, the append on a level up, the refresh on a new
-  week (dropping the finished guests' level challenges), `GCGWeekChallengeInfoNotify` with each
+  week (dropping the finished guests' level challenges, then `GCGLevelChallengeDeleteNotify` with
+  their levels, `delete_notify`), `GCGWeekChallengeInfoNotify` with each
   guest's finish, the week duel's start gate and params (official `startWeekLevel`) and its
   settle (official `onSettle`: this week's guest finishes once every challenge of its level is
   done, a past week's settle grants once and drops the level's challenges). Each change seats

@@ -214,6 +214,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         block_comfort: snapshot.block_comfort.clone(),
         room_comfort: snapshot.room_comfort,
         arranged_suites: snapshot.arranged_suites.iter().copied().collect(),
+        mark_points: snapshot.mark_points.clone(),
         ..HomeSnapshotBin::default()
     };
     HomeCompBin {
@@ -402,6 +403,7 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
         block_comfort: snapshot_bin.block_comfort,
         room_comfort: snapshot_bin.room_comfort,
         arranged_suites: snapshot_bin.arranged_suites.into_iter().collect(),
+        mark_points: snapshot_bin.mark_points,
     };
     HomeParts {
         unlock,
@@ -532,6 +534,7 @@ mod tests {
                 block_comfort: vec![1100, 0, 40],
                 room_comfort: 60,
                 arranged_suites: BTreeSet::from([31, 32]),
+                mark_points: vec![0x2A, 0x00],
             },
             blueprints: Blueprints {
                 slots: BTreeMap::from([(BlueprintSlotId(3), blueprint)]),

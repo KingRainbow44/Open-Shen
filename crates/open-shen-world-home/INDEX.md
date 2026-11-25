@@ -65,7 +65,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `record_type` (official `getRecordTypeByGroupId`).
 - `src/handlers.rs`: The music change, edit mode, arrangement, no change save, scene jump,
   transfer, kick, weed and picture frame requests, the group record get and clear (no record kept yet; the get
-  answers the group's record type),
+  answers the group's record type), the basic info get (`HomeBasicInfoNotify` to the asker, none
+  outside a home),
   `notify_after_init` (plant, pond fish, scene point fish, mark point, custom furniture, then
   picture frame notify) and
   `notify_field`.
@@ -73,8 +74,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/marks.rs`: `mark_points` (official `fillHomeMarkPointNotify`: per scene of the module its
   companions, fields and suites, the open blocks' teleport points by guid at their transfer
   point, the main house, the Paimon pieces, deployed pieces moved by the block centre; the
-  teapot spirit, and the safe point on the exterior) and `send_mark_points`
-  (`HomeMarkPointNotify`).
+  teapot spirit, and the safe point on the exterior), `current_mark_points` and
+  `send_mark_points` (`HomeMarkPointNotify`).
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
   numbered module wide, `change_room`, the room the main house opens on creation and
   `follow_house` for a realm stored with another), `choose_first_module`, `change_module` (old

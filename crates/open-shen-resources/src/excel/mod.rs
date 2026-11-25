@@ -30,6 +30,7 @@ pub(crate) mod home;
 pub(crate) mod hunting;
 pub(crate) mod inference;
 pub(crate) mod item;
+pub(crate) mod mail;
 pub(crate) mod matching;
 pub(crate) mod monster;
 pub(crate) mod npc;

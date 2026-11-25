@@ -8,7 +8,9 @@ use open_shen_player_core::basic::is_open;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_quest::api;
 use open_shen_player_quest::state::QuestState;
-use open_shen_proto::game::{GCGWeekChallengeInfo, GCGWeekChallengeInfoNotify};
+use open_shen_proto::game::{
+    GCGLevelChallengeDeleteNotify, GCGWeekChallengeInfo, GCGWeekChallengeInfoNotify,
+};
 use open_shen_resources::{GcgTables, GcgWeekLevelRow, GcgWeekNpcType, GcgWeekRefreshRow};
 use open_shen_types::{QuestId, Uid, UnixMillis};
 
@@ -364,6 +366,22 @@ pub fn finished_levels(week: &WeekState) -> Vec<GameId> {
     finished.map(|guest| guest.level_id).collect()
 }
 
+/// Official `notifyChallengeDelete` for a refresh; `None` when no guest finished.
+pub fn delete_notify(week: &WeekState) -> Option<GCGLevelChallengeDeleteNotify> {
+    let levels: BTreeSet<u32> = finished_levels(week)
+        .into_iter()
+        .map(|level| level.0)
+        .collect();
+    if levels.is_empty() {
+        return None;
+    }
+
+    Some(GCGLevelChallengeDeleteNotify {
+        level_id_list: levels.into_iter().collect(),
+        ..GCGLevelChallengeDeleteNotify::default()
+    })
+}
+
 /// Official `getRefreshDays` with the week starting on Monday.
 fn refresh_days(row: &GcgWeekRefreshRow) -> u32 {
     row.refresh_days.min(DAYS_PER_WEEK)
@@ -510,7 +528,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity, uid: Uid) {
         return;
     }
 
-    let refreshed = update(world, player, |week, inputs, rng| {
+    let refreshed = update(world, player, uid, |week, inputs, rng| {
         let refreshed = needs_refresh(week, inputs.clock) && refresh(week, inputs, rng);
         try_unlock(&mut week.guests, inputs);
         refreshed
@@ -520,7 +538,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity, uid: Uid) {
 
 /// Official `onOpenStateChange`: the first week rolls when 3308 opens.
 pub(crate) fn on_opened(world: &mut World, player: Entity, uid: Uid) {
-    if update(world, player, refresh) {
+    if update(world, player, uid, refresh) {
         send_info(world, player, uid, true);
         scene::broadcast(world, player, uid);
     }
@@ -532,7 +550,7 @@ pub(crate) fn on_daily_refresh(world: &mut World, player: Entity, uid: Uid) {
         return;
     }
 
-    let changed = update(world, player, |week, inputs, rng| {
+    let changed = update(world, player, uid, |week, inputs, rng| {
         let refreshed = needs_refresh(week, inputs.clock) && refresh(week, inputs, rng);
         let unlocked = try_unlock(&mut week.guests, inputs);
         refreshed || unlocked
@@ -545,7 +563,7 @@ pub(crate) fn on_daily_refresh(world: &mut World, player: Entity, uid: Uid) {
 
 /// Official `onLevelUp`, after the level rose.
 pub(crate) fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
-    if is_open(world, player, WEEK_OPEN_STATE) && update(world, player, level_up) {
+    if is_open(world, player, WEEK_OPEN_STATE) && update(world, player, uid, level_up) {
         send_info(world, player, uid, true);
         scene::broadcast(world, player, uid);
     }
@@ -555,6 +573,7 @@ pub(crate) fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
 fn update<R>(
     world: &mut World,
     player: Entity,
+    uid: Uid,
     step: impl FnOnce(&mut WeekState, &WeekInputs<'_>, &mut WorldRng) -> R,
 ) -> R {
     let data = world.resource::<GameData>().0.clone();
@@ -583,7 +602,7 @@ fn update<R>(
     });
 
     if week.refreshed_at != before.refreshed_at {
-        drop_finished_levels(world, player, &before);
+        drop_finished_levels(world, player, uid, &before);
     }
     if week != before {
         let mut entity = world.entity_mut(player);
@@ -594,13 +613,17 @@ fn update<R>(
 }
 
 /// Official `refreshNpcInfo` forgets the finished guests' level challenges before the roll.
-fn drop_finished_levels(world: &mut World, player: Entity, before: &WeekState) {
-    let Some(mut ch) = world.get_mut::<GcgChallenges>(player) else {
+fn drop_finished_levels(world: &mut World, player: Entity, uid: Uid, before: &WeekState) {
+    let Some(notify) = delete_notify(before) else {
         return;
     };
-    for level in finished_levels(before) {
-        ch.finished.remove(&level);
+
+    if let Some(mut ch) = world.get_mut::<GcgChallenges>(player) {
+        for level in finished_levels(before) {
+            ch.finished.remove(&level);
+        }
     }
+    send(world, Recipient::Player(uid), notify);
 }
 
 pub(crate) fn send_info(world: &mut World, player: Entity, uid: Uid, npc_change: bool) {
@@ -1163,6 +1186,23 @@ mod tests {
         week.guests[1].finished_at = clock().now;
 
         assert_eq!(finished_levels(&week), [GameId(1011)]);
+    }
+
+    #[test]
+    fn a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one() {
+        let mut week = this_week();
+        assert_eq!(delete_notify(&week), None);
+
+        week.guests.push(WeekGuest {
+            level_id: GameId(1011),
+            ..WeekGuest::new(102)
+        });
+        for guest in &mut week.guests {
+            guest.finished_at = clock().now;
+        }
+        let notify = delete_notify(&week).expect("two guests finished");
+
+        assert_eq!(notify.level_id_list, [1011, 2011]);
     }
 
     #[test]
