@@ -10,17 +10,47 @@ use crate::table::{MultiTable, Row, Table};
 pub enum NewActivityActionType {
     UnlockFleurFairDungeon,
     FleurFairOpenDungeonSection,
+    AcceptQuest,
+    CancelQuest,
+    LoadDynamicGroup,
+    UnloadDynamicGroup,
+    DelayUnloadDynamicGroup,
+    UnlockPoint,
+    LockPoint,
+    AddSceneTag,
+    DelSceneTag,
+    OpenWeatherArea,
+    CloseWeatherArea,
+    RegisterGroupBundle,
+    ForbidGroup,
+    ActiveGroup,
 }
 
 impl TypeNamed for NewActivityActionType {
     fn from_excel_name(name: &str) -> Option<Self> {
-        match name {
-            "NEW_ACTIVITY_ACTION_UNLOCK_FLEUR_FAIR_DUNGEON" => Some(Self::UnlockFleurFairDungeon),
+        let action = match name {
+            "NEW_ACTIVITY_ACTION_UNLOCK_FLEUR_FAIR_DUNGEON" => Self::UnlockFleurFairDungeon,
             "NEW_ACTIVITY_ACTION_FLEUR_FAIR_OPEN_DUNGEON_SECTION" => {
-                Some(Self::FleurFairOpenDungeonSection)
+                Self::FleurFairOpenDungeonSection
             }
-            _ => None,
-        }
+            "NEW_ACTIVITY_ACTION_ACCEPT_QUEST" => Self::AcceptQuest,
+            "NEW_ACTIVITY_ACTION_CANCEL_QUEST" => Self::CancelQuest,
+            "NEW_ACTIVITY_ACTION_LOAD_DYNAMIC_GROUP" => Self::LoadDynamicGroup,
+            "NEW_ACTIVITY_ACTION_UNLOAD_DYNAMIC_GROUP" => Self::UnloadDynamicGroup,
+            "NEW_ACTIVITY_ACTION_DELAY_UNLOAD_DYNAMIC_GROUP" => Self::DelayUnloadDynamicGroup,
+            "NEW_ACTIVITY_ACTION_UNLOCK_POINT" => Self::UnlockPoint,
+            "NEW_ACTIVITY_ACTION_LOCK_POINT" => Self::LockPoint,
+            "NEW_ACTIVITY_ACTION_ADD_SCENE_TAG" => Self::AddSceneTag,
+            "NEW_ACTIVITY_ACTION_DEL_SCENE_TAG" => Self::DelSceneTag,
+            "NEW_ACTIVITY_ACTION_OPEN_WEATHER_AREA" => Self::OpenWeatherArea,
+            "NEW_ACTIVITY_ACTION_CLOSE_WEATHER_AREA" => Self::CloseWeatherArea,
+            "NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE" => Self::RegisterGroupBundle,
+            "NEW_ACTIVITY_ACTION_FORBID_GROUP" => Self::ForbidGroup,
+            "NEW_ACTIVITY_ACTION_ACTIVE_GROUP" => Self::ActiveGroup,
+            _ => return None,
+        };
+
+        Some(action)
     }
 }
 
@@ -106,6 +136,21 @@ mod tests {
             TypeName::Known(NewActivityActionType::UnlockFleurFairDungeon)
         );
         assert_eq!(rows[1], open);
+    }
+
+    #[test]
+    fn the_cond_exec_names_read_as_their_actions() {
+        let read = |name: &str| NewActivityActionType::from_excel_name(name);
+
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_ACCEPT_QUEST"),
+            Some(NewActivityActionType::AcceptQuest)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_DELAY_UNLOAD_DYNAMIC_GROUP"),
+            Some(NewActivityActionType::DelayUnloadDynamicGroup)
+        );
+        assert_eq!(read("NEW_ACTIVITY_ACTION_ACTIVATE_SALE"), None);
     }
 
     #[test]
