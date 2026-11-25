@@ -9401,8 +9401,12 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
   - [ ] **In-game:** on an account past the Serenitea Pot quest (`quest accept 1100801 --force`, then its talks with Tubby up to the realm choice; sub quest 1100811 opens state 1502), use the Serenitea Pot; the loading screen clears in the chosen realm's exterior at its born point, with Tubby and the realm's default furnishings in place.
 - [x] **HOM-9** Leaving the realm through Tubby (`BackMyWorldReq`) quits the home (`PlayerQuitFromHomeNotify` `BACK_TO_MY_WORLD`) and lands where the pot was used.
   - unit-tested: game `everyone_in_a_home_quits_it_with_back_my_world_the_owner_too`
+  - see also: PRO-296
   - [ ] **In-game:** use the pot in Teyvat, then leave the realm through Tubby's leave option (`BackMyWorldReq`); Teyvat loads and the avatar stands where it used the pot.
-  - [ ] **In-game:** in your realm, leave it with the realm's own leave option (`BackMyWorldReq`); Teyvat loads where the avatar entered the realm from (`TeamBack` 53, `ENTER_JUMP`, as official `backMyWorld`).
+  - [ ] **In-game:** in your realm, place the Serenitea Pot (Bag > Gadget > Serenitea Pot > Place),
+    walk to it and pick "Leave the Serenitea Pot"; after the cloud effect the gate trace shows
+    `BackMyWorldReq` on 28289 answered on 606, none undecodable, and Teyvat loads where the avatar
+    entered the realm from (`TeamBack` 53, `ENTER_JUMP`, as official `backMyWorld`).
 - [x] **HOM-10** Teleporting from the realm's map to a Teyvat waypoint (`CrossWorldTransfer`) unloads the realm and loads Teyvat; only the own big world is reachable.
   - unit-tested: game `a_cross_world_transfer_into_a_strangers_world_is_refused`
   - see also: WLD-19
@@ -10447,25 +10451,26 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
 ### 13.4 Leaving, kicking and the dissolve
 Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031. Milestone: M6.
 
-- [x] **MP-27** A guest returns to its own world (`BackMyWorldReq`, `TEAM_BACK`) where it stood before joining, its own world as it left it; the host sees the leave line, its party bar grows back, and the world stays multiplayer until the host asks for single mode.
-  - unit-tested: game `a_guest_returns_to_its_own_world_as_team_back`, `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`, `back_my_world_responds_before_the_quit_notify`, `a_guest_goes_back_and_a_host_of_a_multiplayer_world_goes_single`
-  - [x] **In-game:** as A in B's world, choose to return to your own world; A's client shows the quit, loads into A's world where A stood before joining, and B's world shows A gone.
-  - [x] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
-  - [x] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to B's preset members.
+- [x] **MP-27** A guest returns to its own world (the 7.2 co-op menu's `ChangeWorldToSingleModeReq`, or `BackMyWorldReq`; `TEAM_BACK`) where it stood before joining, its own world as it left it; the host sees the leave line, its party bar grows back, and the world stays multiplayer until the host asks for single mode.
+  - unit-tested: game `a_guest_returns_to_its_own_world_as_team_back`, `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`, `back_my_world_responds_before_the_quit_notify`, `a_guest_goes_back_and_a_host_of_a_multiplayer_world_goes_single`, `a_guests_single_mode_request_sends_it_home_after_the_response`
+  - see also: PRO-296
+  - [ ] **In-game:** as A in B's world, choose to return to your own world; A's client shows the quit, loads into A's world where A stood before joining, and B's world shows A gone.
+  - [ ] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
+  - [ ] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to B's preset members.
   - [ ] **In-game:** A in B's world presses "return to my world"; A loads into A's own world at the spot A left from, and a chest A had opened there is still opened.
   - [ ] **In-game:** with A in B's world, A opens the co-op menu, browses it and closes it without
-    pressing a leave button; A stays in B's world and the gate trace shows no `BackMyWorldReq`
-    (6686) from A.
+    pressing a leave button; A stays in B's world and the gate trace shows no
+    `ChangeWorldToSingleModeReq` (6686) from A.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
   - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
   - [x] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into A's own world.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
-  - [x] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
+  - [ ] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
   - [x] **In-game:** after A has left B's world, B logs out and straight back in; B's co-op screen shows the search page, not the co-op player list.
 - [x] **MP-30** "Return to Single-Player" with guests kicks every guest first (host-left message) and ends the quit with the last one out.
-  - unit-tested: game `a_host_with_guests_kicks_them_and_goes_single_once_the_last_has_left`, `the_hosts_back_my_world_kicks_the_guest_then_turns_the_world_single`, `a_guest_that_cannot_be_kicked_keeps_the_world_multi`
-  - [x] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with the host-left message, then B reconnects into single-player as above.
+  - unit-tested: game `a_host_with_guests_kicks_them_and_goes_single_once_the_last_has_left`, `the_hosts_back_my_world_kicks_the_guest_then_turns_the_world_single`, `a_guest_that_cannot_be_kicked_keeps_the_world_multi`, `the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single`
+  - [ ] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with the host-left message, then B reconnects into single-player as above.
 - [x] **MP-31** A host that logs out dissolves its world: every guest is sent home with the host-left message before the host leaves, with no host migration.
   - unit-tested: game `dissolve_sends_every_guest_home_before_the_host_leaves`, `the_host_leaving_raises_nothing`
   - see also: ACC-29
@@ -12030,23 +12035,26 @@ Crates: proto, game (co-op), multi, feature-match. Plans: 009, 033, 037. Milesto
   - [x] **In-game:** with two 7.2 clients, B accepts A's join request; the gate trace shows `PlayerApplyEnterMpResultReq` on 4544 with A's uid at 10 and `is_agreed` at 14, answered on 9447, and A loads into B's world.
   - [x] **In-game:** with two 7.2 clients, A requests to join B's world again and B declines; the gate trace shows 4544 with A's uid at 10 and nothing at 14, and A is told the request was refused.
   - [x] **In-game:** with two 7.2 clients, B accepts A's join request; after A's client shows the acceptance, the gate trace shows `JoinPlayerSceneReq` on 5840 with B's uid at 1, not undecodable.
-- [x] **PRO-79** Leaving a world decodes: `BackMyWorldReq` (6686, empty) and `SceneKickPlayerReq` (21380, target 4).
-  - unit-tested: proto-v72 `v72_back_my_world_req_is_the_empty_6686`, `v72_scene_kick_player_req_is_21380_with_the_target_at_4`
-  - [x] **In-game:** as the guest in B's world, A returns to their own world from the co-op menu; the gate trace shows `BackMyWorldReq` on 6686 decoded and A loads into their own world.
+- [x] **PRO-79** Leaving a world decodes: the co-op menu's `ChangeWorldToSingleModeReq` (6686, empty; PRO-296) and `SceneKickPlayerReq` (21380, target 4).
+  - unit-tested: proto-v72 `v72_change_world_to_single_mode_req_is_the_empty_6686`, `v72_scene_kick_player_req_is_21380_with_the_target_at_4`
+  - [ ] **In-game:** as the guest in B's world, A returns to their own world from the co-op menu; the gate trace shows `ChangeWorldToSingleModeReq` on 6686 answered on 20525 and A loads into their own world.
   - [ ] **In-game:** with A in B's world, B kicks A from the co-op menu and confirms; the gate trace shows `SceneKickPlayerReq` on 21380 with A's uid at 4 and A returns to their own world.
 - [x] **PRO-80** `ScenePlayOwnerCheckReq` (21411) and `ScenePlayOwnerStartInviteReq` (22320) carry the scene play id and its skip-match flag.
   - unit-tested: proto-v72 `v72_scene_play_owner_check_and_start_invite_carry_the_play_and_skip_match`
   - [ ] **In-game:** as the world owner, start a scene play from its gadget; the gate trace shows `ScenePlayOwnerCheckReq` on 21411 and, after a successful 1868, `ScenePlayOwnerStartInviteReq` on 22320, both with the play id.
-- [ ] **PRO-81** The co-op requests no handler takes yet have 7.2 commands: `ChangeWorldToSingleModeReq`, `PSPlayerApplyEnterMpReq`, `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq`, `MpPlayOwnerStartInviteReq`.
-  - partial: their replies `ChangeWorldToSingleModeRsp`, `MpPlayOwnerCheckRsp` and `MpPlayOwnerStartInviteRsp` are mapped / none of the five requests is
+- [ ] **PRO-81** The co-op requests no handler takes yet have 7.2 commands: `PSPlayerApplyEnterMpReq`, `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq`, `MpPlayOwnerStartInviteReq`.
+  - partial: the replies `MpPlayOwnerCheckRsp` and `MpPlayOwnerStartInviteRsp` are mapped / none of the four requests is
   - blocked: human decision (009 q5)
-  - [ ] **In-game:** as the host with a guest in the world, switch back to single-player from the co-op menu; the gate trace shows `ChangeWorldToSingleModeReq` decoded, never undecodable, and the guest returns to their own world.
 - [x] **PRO-225** The co-op screen replies and online info decode on their 7.2 ids: `GetWorldMpInfoRsp` (5681), `GetOnlinePlayerListRsp` (24184), `GetOnlinePlayerInfoReq` (22360), `GetOnlinePlayerInfoRsp` (8094), `GetPlayerMpModeAvailabilityRsp` (21234), `ScenePlayInfoListNotify` (27732). Behaviour: MP-3, MP-4, FEA-217.
   - [ ] **In-game:** open the co-op screen and look up a player by uid; the gate trace shows `GetWorldMpInfoRsp` (5681), `GetOnlinePlayerListRsp` (24184) and `GetOnlinePlayerInfoReq` (22360) answered on 8094, none undecodable, and the player's card shows.
 - [x] **PRO-226** The join replies and notifies decode on their 7.2 ids: `PlayerApplyEnterMpRsp` (28177), `PlayerApplyEnterMpNotify` (5948), `PlayerApplyEnterMpResultNotify` (806), `PlayerPreEnterMpNotify` (25817), `JoinPlayerSceneRsp` (5538), `JoinPlayerFailNotify` (5129). Behaviour: MP-15, MP-13, ACC-250, MP-14.
   - [ ] **In-game:** with two clients, A asks to join B and B accepts; the gate trace shows `PlayerApplyEnterMpRsp` (28177), `PlayerApplyEnterMpNotify` (5948), `PlayerApplyEnterMpResultNotify` (806), `PlayerPreEnterMpNotify` (25817) and `JoinPlayerSceneRsp` (5538), none undecodable.
 - [x] **PRO-227** Leaving and kicking replies decode on their 7.2 ids: `BackMyWorldRsp` (606), `SceneKickPlayerRsp` (7699), `SceneKickPlayerNotify` (9299), `PlayerQuitFromMpNotify` (6906). Behaviour: MP-29.
   - [ ] **In-game:** with A in B's world, A leaves, then rejoins and B kicks A; the gate trace shows `BackMyWorldRsp` (606), `PlayerQuitFromMpNotify` (6906), `SceneKickPlayerRsp` (7699) and `SceneKickPlayerNotify` (9299), none undecodable.
+- [x] **PRO-296** The 7.2 leave requests decode on their own ids: `BackMyWorldReq` on 28289 (the realm's own leave) and `ChangeWorldToSingleModeReq` on 6686 (the co-op menu's leave and "Return to Single-Player", answered on 20525), both empty. Behaviour: HOM-9, MP-27, MP-30.
+  - unit-tested: proto-v72 `v72_back_my_world_req_is_the_empty_28289`, `v72_change_world_to_single_mode_req_is_the_empty_6686`; game `a_guests_single_mode_request_sends_it_home_after_the_response`, `the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single`
+  - [ ] **In-game:** in your realm, place the Serenitea Pot and pick "Leave the Serenitea Pot"; the gate trace decodes `BackMyWorldReq` on 28289, never undecodable, answered on 606.
+  - [ ] **In-game:** as the host with a guest in the world, switch back to single-player from the co-op menu; the gate trace shows `ChangeWorldToSingleModeReq` on 6686 answered on 20525 with retcode 0, and the guest returns to their own world.
 
 ### 15.12 Quests, talks, watchers and the codex
 Crates: proto, player-quest, player-watcher, feature-achievement, game (quest seam). Plans: 009, 058-061, 067. Milestones: M5, M8.
