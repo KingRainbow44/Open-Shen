@@ -8,11 +8,11 @@ use open_shen_resources::{
     AbilityTables, AvatarTables, ConstValueRow, ConstValues, CustomConfigRow, CustomSlotRow,
     DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, DropTables, DungeonTables,
     FishpondConfig, FishpondPoint, GadgetConfigs, GadgetRow, GadgetTables, GatherBundlePoint,
-    GatherBundleRow, GatherRow, HomeAnimalRow, HomeAreaComfortRow, HomeBgmRow, HomeFarmFieldRow,
-    HomeFurnitureRow, HomeGather, HomeGroupConfig, HomeLeastShopRow, HomeLevelRow,
-    HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables, ItemTables,
-    LimitShopCond, MonsterTables, MultiTable, NpcTables, RaiseFishRow, ResourcePack, SceneRow,
-    SceneTables, Table, WeaponTables,
+    GatherBundleRow, GatherRow, HomeAnimalRow, HomeAreaComfortRow, HomeBgmRow, HomeEventRow,
+    HomeEventType, HomeFarmFieldRow, HomeFurnitureRow, HomeGather, HomeGroupConfig,
+    HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow,
+    HomeTables, ItemTables, LimitShopCond, MonsterTables, MultiTable, NpcTables, RaiseFishRow,
+    ResourcePack, SceneRow, SceneTables, Table, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, GadgetId, GroupId, ItemCount, ItemId, MonsterId, NpcId, SceneId, SceneType, Uid,
@@ -96,6 +96,13 @@ pub(crate) const COMPANION: AvatarId = AvatarId(10000047);
 /// `COMPANION`'s furniture, special type `NPC`, which nobody owns as an item.
 pub(crate) const COMPANION_FURNITURE: ItemId = ItemId(368101);
 pub(crate) const SECOND_COMPANION: AvatarId = AvatarId(10000048);
+/// Both companions have a summon row on this suite; `COMPANION` has one on the other too.
+pub(crate) const SUMMON_SUITE: u32 = 31;
+pub(crate) const OTHER_SUMMON_SUITE: u32 = 33;
+pub(crate) const SUMMON_EVENT: u32 = 5;
+pub(crate) const SECOND_SUMMON_EVENT: u32 = 7;
+pub(crate) const OTHER_SUMMON_EVENT: u32 = 1011;
+pub(crate) const SUMMON_SECS: u32 = 300;
 /// A Monday 00:00 UTC.
 pub(crate) const MONDAY: UnixMillis = UnixMillis(1_700_438_400_000);
 
@@ -412,8 +419,36 @@ pub(crate) fn tables() -> HomeTables {
         ]),
         bgms: Table::from_rows("bgms", vec![bgm(DEFAULT_BGM, true), bgm(LOCKED_BGM, false)])
             .unwrap(),
+        events: Table::from_rows("events", events()).unwrap(),
         ..HomeTables::default()
     }
+}
+
+/// Three summon rows and a reward row on the summon suite, which must never start.
+fn events() -> Vec<HomeEventRow> {
+    let summon = |event_id, avatar_id, suite_id| HomeEventRow {
+        event_id,
+        event_type: HomeEventType::Summon,
+        avatar_id,
+        suite_id,
+        duration_secs: SUMMON_SECS,
+        ..HomeEventRow::default()
+    };
+    let reward = HomeEventRow {
+        event_id: 1,
+        event_type: HomeEventType::Reward,
+        avatar_id: COMPANION,
+        suite_id: SUMMON_SUITE,
+        order: 1,
+        ..HomeEventRow::default()
+    };
+
+    vec![
+        reward,
+        summon(SUMMON_EVENT, COMPANION, SUMMON_SUITE),
+        summon(SECOND_SUMMON_EVENT, SECOND_COMPANION, SUMMON_SUITE),
+        summon(OTHER_SUMMON_EVENT, COMPANION, OTHER_SUMMON_SUITE),
+    ]
 }
 
 fn bgm(bgm_id: u32, is_default_unlock: bool) -> HomeBgmRow {

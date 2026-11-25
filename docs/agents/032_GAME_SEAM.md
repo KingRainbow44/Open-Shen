@@ -108,9 +108,9 @@ side, which this plan only calls (the world, player and feature plans named per 
   reason) -> LevelChange`, the limited shop's `shop::{check_refresh, check_open, goods_list,
   check_buy, apply_buy, BuyPlan}` (052 owns the stock), events
   `HomeLevelChanged { owner, level, exp }`, `HomeShopRefreshed { owner, refresh, djinn }`,
-  `HomeVisitorKicked`, `HomeArrangementChanged`, `HomeComfortChanged`, `HomeSummonFinished`
+  `HomeVisitorKicked`, `HomeArrangementChanged`, `HomeComfortChanged`
   (052); 075's `snapshot::{on_arrangement, on_comfort, on_level, ArrangementFacts}`,
-  `shop::{on_refreshed, LimitedShopInfo}`, `companion::on_summon_finished`, intents `AddHomeExp {
+  `shop::{on_refreshed, LimitedShopInfo}`, intents `AddHomeExp {
   owner, exp, reason }` and `BlueprintCall`.
 - 033_GAME_COOP_TRANSFER: events `PlayerJoinedWorld`, `PlayerLeftWorld`.
 - 054 to 057 player-core: `PlayerEvent { uid, kind: PlayerEventKind }`; shared intents
@@ -354,7 +354,6 @@ event that crosses and is not here is a defect, and a new one is added here with
   the facts copied out field by field (`placed_avatars`, `suites_with_avatar`,
   `unlocked_blocks`), so 075 never names 052's type. `HomeComfortChanged { owner, modules }`
   (052): `snapshot::on_comfort(world, owner, module, comfort)` for the current realm's entry.
-  `HomeSummonFinished { owner, avatar, event }` (052): `companion::on_summon_finished`.
 - `WorldSceneListSent { owner, list }` (039, from a big world): `home::scene_list_sent` sends the
   list to every player in the owner's loaded home through `in_home`, skipped quietly when none is
   loaded (official `broadcastPlayerWorldSceneInfoListNotify`'s `getMyHomeWorld` step). Each list

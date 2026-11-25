@@ -22,6 +22,7 @@ pub mod root;
 pub mod scenes;
 pub mod shop;
 pub mod spawn;
+pub mod summon;
 pub mod validate;
 pub mod visitors;
 
@@ -64,6 +65,8 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_plant_weed);
     r.on_request(handlers::on_save_no_change);
     r.on_request(handlers::on_scene_jump);
+    r.on_request(handlers::on_summon_event);
+    r.on_request(handlers::on_summon_finish);
     r.on_request(handlers::on_transfer);
     r.on_request(handlers::on_update_picture_frame);
     r.on_notify(handlers::on_get_basic_info);

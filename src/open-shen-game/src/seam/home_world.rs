@@ -35,6 +35,7 @@ use open_shen_world_home::module::{
 };
 use open_shen_world_home::root::{HomeLevel, HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{self, BuyPlan};
+use open_shen_world_home::summon;
 use open_shen_world_home::validate::furniture_needed;
 use open_shen_world_home::{
     HomeLevelChanged, HomePlantGathered, comfort, fish, home_root, notify_after_init,
@@ -401,6 +402,7 @@ pub(crate) fn update_arrangement(
             return warn!("checked home arrangement of {uid} not applied: {error}");
         }
         dress_companions(world, player);
+        summon::clear_all(world);
 
         let change = LayoutChange::Arranged { suites };
         emit(world, LayoutSaved { uid, change });
@@ -440,6 +442,7 @@ fn on_change_module(
     let result = change_module(world, ctx.uid, req.target_module_id);
     if result.is_ok() {
         dress_companions(world, ctx.player);
+        summon::clear_all(world);
         let change = LayoutChange::ModuleChanged;
         emit(
             world,

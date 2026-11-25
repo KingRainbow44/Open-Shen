@@ -190,6 +190,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/quest-coop-graph`).
 - [11-25-2026] (13:51:04) The codex capture and fish counts entry (067,
   `feat/world-script-variable-bindings`).
+- [11-25-2026] (16:36:09) A dated line under the home reward event conditions entry: the summon
+  rows' check (052, `feat/world-home-companion-summon`).
 
 ## Entries
 
@@ -1680,6 +1682,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   condition and its parameter; one recording per event per threshold crossed.
 - **Recoverable:** partial (the condition kinds stay a guess until a threshold is seen).
 - **Recorded:** `[11-21-2026]` plan 075, `feat/feature-home`.
+- `[11-25-2026]` 052 (`feat/world-home-companion-summon`): official
+  `HomeAvatar::isEventCanSummon` checks the same four columns on a companion's summon row
+  (`HOME_AVATAR_SUMMON_EVENT`) before `HomeAvatarSummonEventReq` (up, 25293) may start it, so they
+  are not checked there either. Record `HomeAvatarSummonEventRsp` (down, 449) for summons of
+  companions at several friendship and avatar levels: a refused summon answers -1 with no
+  `event_id`, a started one the row's id.
 
 ### Home wood exchange limit
 

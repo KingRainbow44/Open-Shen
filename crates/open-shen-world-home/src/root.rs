@@ -96,6 +96,7 @@ pub fn spawn_root(world: &mut World, owner: Uid) -> Entity {
             HomeCustomFurniture::default(),
             EditState::default(),
             crate::crops::HomeCrops::default(),
+            crate::summon::HomeSummons::default(),
         ))
         .id();
     world.insert_resource(HomeRootEntity(root));
