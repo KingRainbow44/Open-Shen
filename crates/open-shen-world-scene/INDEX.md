@@ -44,7 +44,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/aoi/sight.rs`: `SceneSight` (a grid per vision level, or rooms), `Eye`, `Slot`,
   `Placement`, `candidates`, `LOBBY_ROOM` (official `lobby_room_id`: room 0 is room 1),
   `SceneSight::room` (official `getRoomId`), `SpawnRoom` (the room a spawning entity is placed in).
-  - [ ] **In-game:** enter a room scene (a house interior reached through its door); everything
+  - [x] **In-game:** enter a room scene (a house interior reached through its door); everything
     in the room is present at once, and leaving restores the outside world.
 - `src/aoi/system.rs`: `update_sight` (10 Hz), `viewers_of`, `activate_view`, `reset_view` (one
   `VISION_MISS` disappear of the whole view, then the exit hooks), `set_visibility`, `move_room`,
