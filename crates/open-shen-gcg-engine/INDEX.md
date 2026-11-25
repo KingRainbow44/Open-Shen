@@ -54,8 +54,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `on_use`, fails the load.
 - `src/damage.rs`: `DamageElement` and `Duel::deal`: element modifiers, reaction with its
   skill's `DamageRevise` bonus, damage modifiers, shields (combat statuses for the active
-  character only), HP, then `SkillResult`, the reaction (`ReactionBegin`, its skill,
-  `ReactionEnd`) and the damage events.
+  character only), HP and its `TokenChange` (official `subToken`), then `SkillResult`, the
+  reaction (`ReactionBegin`, its skill, `ReactionEnd`) and the damage events.
+  - [ ] **In-game:** in a tavern card duel, hit the opposing active character, and let the NPC
+    hit yours; the HP on the table drops on both sides by the damage shown.
 - `src/dice.rs`: `Element`, `DieFace` (`GCGDiceSideType` values), `Dice` with `roll`, the display
   `sort` and `remove`; `Cost`, `CostKind` (`GCGCostType` values), `pay` (exact cover only) and
   `Payment`.
@@ -158,10 +160,15 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   shared wait (redraw, opening character, reroll, defeat replacement) sends who is still allowed,
   as official `notifyControllerDone`; the change to `Dice` allows both sides. Each Main wait
   sends both sides' `CostRevise` in a `NotifyCost` pack (official `notifyCost`), which the 7.2
-  client needs before it lets a skill or switch through.
+  client needs before it lets a skill or switch through: costs, the usable skill ids, each hand
+  card's cost, the playable card ids and the face each hand card tunes to.
   - [ ] **In-game:** challenge a tavern NPC and, on your turn with the dice for it, use a Normal
     Attack, then an Elemental Skill, then switch characters; each is sent and resolves instead of
-    "This character cannot use this Skill now" or a dim switch button.
+    "This character cannot use this Skill now", "Prerequisite(s) not met" or a dim switch button.
+  - [ ] **In-game:** in a tavern card duel, on your turn with the dice for it, play an event card
+    from your hand; it is sent and resolves instead of being refused.
+  - [ ] **In-game:** in a tavern card duel, tune a hand card onto a die; the tuning target shows
+    your active character's element instead of a no-entry sign, and the dice column changes.
   - [ ] **In-game:** start a world NPC duel fresh and press Confirm on Switch Hand without
     picking a card; the client leaves Switch Hand and asks for the active character.
   - [ ] **In-game:** in a duel, reroll dice and Confirm; the reroll goes through and the action
