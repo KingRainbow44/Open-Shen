@@ -135,7 +135,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     one usage left, and the next Normal Attack deals 1 more and 1 Anemo after it.
   - [ ] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the
     selected dice disappear and the rest keep their order.
-  - [ ] **In-game:** both sides choose their opening characters; the client shows round 1 before
+  - [x] **In-game:** both sides choose their opening characters; the client shows round 1 before
     the dice roll.
   - [ ] **In-game:** play an event card while the opponent watches; its face shows on their
     client before it leaves the hand.
