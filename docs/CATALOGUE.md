@@ -9247,8 +9247,10 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     4112101 stays running, as on a 7.2 client with official behaviour.
   - [ ] **In-game:** with activity 2012 scheduled, take quest 72685 and talk to npc 30064 for talk
     7268501; the chess page does not open on 7.2, and step 7268501 finishes.
+    - FAIL 2026-11-25 L10-4: npc 30064 never spawns; its dynamic group 133209077 is loaded only by the activity cond's meet exec, which never runs
   - [ ] **In-game:** with activity 2016 scheduled, take quest 73682 and play talk 7368201; the camp
     challenge page does not open on 7.2, and step 7368201 finishes.
+    - FAIL 2026-11-25 L10-4: npc 30249 never spawns; its dynamic group 133002165 is loaded only by the activity cond's meet exec, which never runs
 - [x] **FEA-275** Hide and seek (5111): the GM `hideandseek start` checks the opening activity, the world owner, a big world scene and two to four players (the lowest uid hunts), then starts 051's play; `GetHideAndSeekPlayIndex` reads the play counter and `GetHideAndSeekPlayerSkillList` the camp's gallery indexes.
   - unit-tested: feature-activity `the_counter_counts_each_play_and_refuses_while_one_runs`, `a_new_schedule_starts_the_counter_over`, `the_indexes_follow_each_slot_default_and_none_without_one`; script-feature-activity `the_play_index_reads_the_owners_activity_counter`, `the_skill_list_is_empty_without_the_activity_play_or_camp`, `the_skill_list_answers_the_camps_indexes_and_empty_without_one`
   - blocked: server data (079 "Hide and seek skill gallery indexes")
