@@ -4314,3 +4314,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `open-shen-script-world-ability` test binary crashes were zeroed executable pages from a
   filesystem writeback error on the build machine, not a ScriptLib or Lua runtime bug; the
   evidence and what was ruled out are in 019's progress.
+- [11-24-2026] (21:35:29) Design on `fix/script-dump-pack-globals`: the next pack's
+  `V2_4/PotionStage` calls `GetPotionDungeonAffixParams`, which settles the Lua name `registerLib`
+  binds it under, so it joins the catalogue as `Official`, class activity, provider feature-activity,
+  M8, fallback `EmptyTable` (466 names, 455 official), superseding the "not catalogued" note above.
+  Official returns `{difficulty_level, dungeon_up_level}` from the scene's `PotionDungeonContext` and
+  `ActivityPotionDifficultyExcelConfig`, and an empty table when the scene is no dungeon, holds no
+  potion context or the difficulty has no row. Nothing builds the potion activity or its dungeon
+  context, so every call takes the empty path and the stub returns exactly that; the difficulty
+  excel is client data, so no 079 entry. Test: the catalogue count test.

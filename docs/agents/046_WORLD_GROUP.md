@@ -2530,3 +2530,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `a_home_world_registers_no_big_world_group` and
   `a_home_world_login_keeps_the_owners_big_world_dynamic_saves` seen failing first. In-game
   check on `dynamic.rs`, not run.
+- [11-24-2026] (21:35:29) Design on `fix/script-dump-pack-globals`: the next pack's `Common/`
+  scripts read three globals the sandbox lacks. `MechanicusChallenge` is official 3.4
+  `registerLib`'s binding of `proto::InBattleMechanicusCardChallengeState` (`None` 0, `OnGoing` 1,
+  `Fail` 2, `Success` 3), read by `TowerDefense_Challenge` for `SetMechanicusChallengeState`;
+  `consts.rs` gains `MECHANICUS_CHALLENGE` in `SANDBOX_TABLES`, pinned by the added tables test.
+  `PlotRoom` (a `local` of each group requiring `V2_2/RogueDungeon_BOSS`) and `Rogue_Cell` (the
+  `local` of `V2_7/Rogue_Cell`, inlined just before `V2_7/Rogue_Terrain_2` in every group requiring
+  it) are script-side, so the pack sweep lists them in `SCRIPT_TABLES`. No in-game check: the only
+  reader passes the value to a stubbed function.
