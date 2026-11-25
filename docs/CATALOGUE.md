@@ -8152,7 +8152,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - partial: `MarkTargetInvestigationMonsterNotify` is partly mapped on 7.2
   - [x] **In-game:** open the handbook's Enemies tab; the list shows, and tracking an enemy marks it
     on the map.
-  - [ ] **In-game:** in the handbook's Enemies tab, track a Hilichurl camp's enemy and kill the
+  - [x] **In-game:** in the handbook's Enemies tab, track a Hilichurl camp's enemy and kill the
     marked monster; the map marker moves to the next live place of that enemy, or goes away.
 - [x] **FEA-305** Explore points and handbook chapters are saved in the `feature-exploration/explore` and `/investigation` save parts (relog check: FEA-148's waypoint item).
   - unit-tested: feature-exploration `area_points_round_trip`, `investigations_round_trip`
