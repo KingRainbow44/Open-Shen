@@ -238,7 +238,7 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
 
 - [x] **ACC-41** Each world runs on its own task: 10 ticks a second while players are present and timers fired between ticks; an empty world neither ticks nor fires timers.
   - unit-tested: game `a_world_with_players_ticks_ten_times_per_second`, `a_world_without_players_neither_ticks_nor_fires_timers`, `a_due_timer_fires_between_ticks_at_its_deadline`
-  - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no rubber-banding, and the ping display stays steady.
+  - [x] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no rubber-banding, and the ping display stays steady.
   - [x] **In-game:** World task across repeated scene entries: teleport between two unlocked waypoints ten times in a row; each loading screen clears and the avatar lands on the chosen waypoint every time.
 - [x] **ACC-255** An empty world is unloaded after its delay (a home world after 600 s); a player held for reconnect keeps it running.
   - unit-tested: game `an_empty_world_stops_after_the_unload_delay`, `an_empty_home_world_runs_until_600_seconds_without_a_player`, `a_player_held_for_reconnect_keeps_the_world_running`
@@ -3139,7 +3139,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
   unfreeze a group's point limit (`UnfreezeGroupLimit`).
   - unit-tested: script `point_calls_act_for_the_owner_on_the_frames_scene`,
     `lock_cur_scene_point_locks_only_a_portal`
-  - [ ] **In-game:** walk into region 101 of group 133001112 (scene 3, near x 1340, z -1861) and
+  - [x] **In-game:** walk into region 101 of group 133001112 (scene 3, near x 1340, z -1861) and
     defeat the monster it spawns; its die trigger calls `UnlockScenePoint(context, 40)` and point 40
     shows unlocked on the map, also after a relog.
   - [ ] **In-game:** in group 133004088 (scene 3, near x 2258, z -260), turn gadget 342 to
