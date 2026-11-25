@@ -308,7 +308,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `stopTimer`) until it enters a scene again.
   - [x] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.
-  - [ ] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
+  - [x] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
     swimming and refills on land.
   - [ ] **In-game:** glide for 10 s; the wheel drains while gliding and refills after landing.
   - [x] **In-game:** sprint until the wheel is half empty, stop, and log out within a second; after
