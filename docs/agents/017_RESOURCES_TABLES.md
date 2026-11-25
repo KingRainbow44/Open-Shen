@@ -1720,3 +1720,7 @@ In-game checks:
 - [11-24-2026] (23:55:52) `Server/HomeworldSceneAutoGen/` read as `HomeTables::block_centers` and the furniture
   row's `groupRecordType` for 052's home groups (`fix/world-home-furniture-groups`). Test seen failing on a `todo!()` stub
   first.
+- [11-25-2026] (12:15:42) `MailRow` loads `MailExcelConfigData` (333 rows in 7.2, 264 with a
+  `rewardId`, every one in `RewardExcelConfigData`) as `DropTables.mails`, keyed by `id` with
+  `reward_id`, for 065's template mail rewards (`fix/feature-mail-template-rewards`). Required in
+  the `Drop` area; `pack-minimal` gains two made-up rows.
