@@ -807,6 +807,21 @@ impl Duel {
         });
     }
 
+    /// The face tuning `card` gives: Omni when empowered, else the active character's element.
+    pub(crate) fn tune_face(&self, who: Controller, card: CardGuid) -> Option<DieFace> {
+        let marks = &self.cards[&card].marks;
+        if marks.contains_key(&CardMark::Untunable) {
+            return None;
+        }
+        match marks.contains_key(&CardMark::Empowerment) {
+            true => Some(DieFace::Omni),
+            false => self
+                .active(who)
+                .and_then(|active| self.character_element(active))
+                .map(DieFace::Of),
+        }
+    }
+
     fn tune(
         &mut self,
         catalog: &CardCatalog,
@@ -824,18 +839,10 @@ impl Duel {
         {
             return Err(OpError::BadDie(die));
         }
-        let marks = &self.cards[&card].marks;
-        if marks.contains_key(&CardMark::Untunable) {
+        if self.cards[&card].marks.contains_key(&CardMark::Untunable) {
             return Err(OpError::BadCard(card));
         }
-        let face = match marks.contains_key(&CardMark::Empowerment) {
-            true => DieFace::Omni,
-            false => self
-                .active(who)
-                .and_then(|active| self.character_element(active))
-                .map(DieFace::Of)
-                .ok_or(OpError::BadTarget)?,
-        };
+        let face = self.tune_face(who, card).ok_or(OpError::BadTarget)?;
 
         self.open_pack(ActionKind::Reboot, Some(who));
         self.fields[who.index()].round_vars.tunes += 1;

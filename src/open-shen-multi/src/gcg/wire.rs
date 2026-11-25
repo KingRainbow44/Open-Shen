@@ -814,7 +814,11 @@ mod tests {
         let revise = CostRevise {
             can_attack: true,
             skills: vec![(SkillId(13011), cost(CostKind::Element(Element::Pyro), 1))],
+            usable_skills: Vec::new(),
             switches: vec![(guid(2), cost(CostKind::Unaligned, 1))],
+            cards: Vec::new(),
+            usable_cards: Vec::new(),
+            tunes: Vec::new(),
         };
         let owner = Msg::CostRevise {
             controller: Controller::A,

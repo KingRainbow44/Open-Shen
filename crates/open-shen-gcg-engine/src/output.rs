@@ -304,6 +304,14 @@ pub enum Msg {
 pub struct CostRevise {
     pub can_attack: bool,
     pub skills: Vec<(SkillId, Cost)>,
+    /// 7.2 refuses a skill missing here as "Prerequisite(s) not met"; official 3.4 had no list.
+    pub usable_skills: Vec<SkillId>,
     /// Each living standby character and the switch to it.
     pub switches: Vec<(CardGuid, Cost)>,
+    /// Each hand card and its revised play cost; 7.2 keys them by guid, official 3.4 by id.
+    pub cards: Vec<(CardGuid, Cost)>,
+    /// Each playable hand card's id once, as official `can_use_hand_card_id_vec`.
+    pub usable_cards: Vec<CardId>,
+    /// The face tuning each hand card gives; an untunable card is left out.
+    pub tunes: Vec<(CardGuid, DieFace)>,
 }
