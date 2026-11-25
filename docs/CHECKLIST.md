@@ -54,9 +54,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   build). The button is 7.2 client behaviour; the page close is a new check to rerun. Tests: FEA-56.
 - [ ] **L6-19** The 7.2 `EvtAvatarEnterFocusNotify` carries an unmapped field 1 (-1); the guest
   still sees the aim. Tests: PRO-49.
-- [ ] **B-26** The realm currency jar on the Trust Rank page shows the companionship exp store with
-  its value and limit swapped, so a take never shows the jar emptied. Tests: HOM-38, PRO-155.
-  Fixed for rerun: the 7.2 store fields and the two take replies are remapped.
 - [ ] **B-27** The realm's own leave option (a pot placed inside the realm) sends 28289, which the
   gate cannot decode, so the player never leaves. Tests: HOM-9.
 ## 2. Unbuilt work
