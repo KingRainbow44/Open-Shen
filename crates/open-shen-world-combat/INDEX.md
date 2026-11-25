@@ -310,7 +310,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.
   - [x] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
     swimming and refills on land.
-  - [ ] **In-game:** glide for 10 s; the wheel drains while gliding and refills after landing.
+  - [x] **In-game:** glide for 10 s; the wheel drains while gliding and refills after landing.
   - [x] **In-game:** sprint until the wheel is half empty, stop, and log out within a second; after
     logging back in the wheel starts at or above the logout value and below full, never reset to
     full.
