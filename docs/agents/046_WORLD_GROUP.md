@@ -1220,6 +1220,37 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
   in), and official's `position` and `revise_level` arguments (`setPositionRevise`,
   `setReviseLevel`), which this signature leaves out.
 
+### Home scene groups (`home.rs`)
+
+Official `SceneHomeBlockGroupComp`: a home exterior or room loads no block group around its
+players (`onPlayerEyePosChange` and `getLoadGroupsWithinSight` do nothing), registers no dynamic
+group (`registerGroups` refused) and finds only loaded groups (`findGroup`). It loads the set
+052 hands it, each group with official `overrideGroupParam` poses:
+
+```rust
+/// Official `GroupOverrideParam` from a home arrangement.
+pub struct GroupOverride {
+    /// The group piece's pose; nonzero moves every unlisted member by `center - entry.pos`.
+    pub center: Vec3,
+    /// Member config id to its pose (position, rotation).
+    pub members: BTreeMap<ConfigId, (Vec3, Vec3)>,
+}
+/// On the scene entity: official `group_override_param_map_`, also the scene's group set.
+#[derive(Component)]
+pub struct HomeGroups(pub BTreeMap<GroupId, GroupOverride>);
+/// Official `reloadGroups`: stores the set, unloads every loaded group, loads the set.
+pub fn reload_home_groups(world: &mut World, scene: Entity, set: BTreeMap<GroupId, GroupOverride>);
+/// The script a home group loads from: listed members posed, the rest moved by the centre.
+pub(crate) fn overridden(script: &GroupScript, entry_pos: Vec3, over: &GroupOverride) -> GroupScript;
+```
+
+A home scene's reload takes `HomeGroups`' keys as its wanted groups instead of the load mesh
+(official home `isGroupValid` passes every group, and nothing replaces one); a group loading
+there with an entry in `HomeGroups` loads from `overridden`. A listed member takes both pose
+parts; an unlisted monster, NPC, gadget or region keeps its rotation. Points, garbage gadgets and
+suite disks are left as the script has them, as official. `find_or_load_group` loads nothing in
+a home scene. Official `pos_follow_config_id_map` is not built (052 "Home block groups").
+
 ### Ability executor (`ability.rs`)
 
 `init_world` registers `ServerLuaTriggerEvent` in 045's `Executors`: the executor calls `raise`
@@ -1541,6 +1572,12 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `every_event_name_used_by_the_pack_scripts_has_a_code` (fixture list of 81 names),
   `an_unknown_event_code_never_matches_a_trigger`, `quest_state_values_match_the_official_table`,
   `the_added_tables_hold_the_official_values_and_are_installed`.
+- `home.rs`: `a_listed_member_takes_its_override_pose`,
+  `a_nonzero_centre_moves_unlisted_members_by_their_offset_from_the_entry`,
+  `a_zero_centre_leaves_unlisted_members_as_the_script_has_them`,
+  `a_home_scene_loads_no_block_group_around_its_players`,
+  `reloading_home_groups_loads_the_set_with_its_poses`,
+  `a_reload_moves_a_kept_group_and_drops_one_left_out`.
 - `trigger.rs`: `an_empty_region_source_matches_only_avatars`,
   `a_zero_region_source_matches_any_entity_type`,
   `a_numeric_region_source_matches_that_entity_type`,
@@ -2539,3 +2576,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `local` of `V2_7/Rogue_Cell`, inlined just before `V2_7/Rogue_Terrain_2` in every group requiring
   it) are script-side, so the pack sweep lists them in `SCRIPT_TABLES`. No in-game check: the only
   reader passes the value to a stubbed function.
+- [11-24-2026] (23:55:52) Home scene groups built on `fix/world-home-furniture-groups` for 052's B-7 (a placed balloon
+  gallery never appeared): a home scene's reload loads only `HomeGroups` (official
+  `SceneHomeBlockGroupComp`), `reload_home_groups` unloads the scene's groups and loads the set,
+  each from `overridden` (official `overrideGroupParam`), and `find_or_load_group` loads nothing
+  there. Before this the realm loaded all eight gallery groups of the 2001 block at their script
+  spots. `pos_follow_config_id_map` not built (its Lua key is not in the 3.4 sources). Tests
+  seen failing on `todo!()` stubs first.

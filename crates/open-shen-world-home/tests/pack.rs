@@ -1,7 +1,8 @@
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
-use open_shen_types::{ItemId, SceneId};
+use open_shen_types::{GroupId, ItemId, SceneId};
 use open_shen_world_home::ArrangementFacts;
 use open_shen_world_home::arrangement::SceneArrangement;
+use open_shen_world_home::groups::{GroupRecordType, record_type};
 use open_shen_world_home::module::ModuleState;
 use open_shen_world_home::validate::{furniture_needed, validate};
 
@@ -103,4 +104,19 @@ fn every_default_arrangement_passes_validation() {
             assert_eq!(result, Ok(()), "{at:?}");
         }
     }
+}
+
+#[test]
+fn the_balloon_gallery_names_its_exterior_groups_and_record_type() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let home = data.home();
+
+    let config = &home.furniture_groups[&ItemId(376151)];
+    assert_eq!(config.scene_groups[&SceneId(2001)], GroupId(420010006));
+    assert_eq!(config.units[&ItemId(376152)], 6001);
+    let record = record_type(home, GroupId(420010006));
+    assert_eq!(record, GroupRecordType::Balloon);
+    assert_eq!(home.block_centers.len(), 9);
 }

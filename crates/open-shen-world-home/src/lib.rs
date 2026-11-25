@@ -10,6 +10,7 @@ pub mod error;
 pub mod events;
 pub mod fish;
 pub mod frames;
+pub mod groups;
 mod handlers;
 pub mod module;
 pub mod persist;

@@ -21,7 +21,7 @@ and the save parts.
   - [ ] **In-game:** at group 133301278 (scene 3, near x -1067, z 3990) pick the worktop option
     and charge the device; the server log shows the group's `ChargePhase01` `LUA_NOTIFY` trigger.
 - `src/api.rs`: `find_group` (block groups, then pattern groups), `find_active_group` (official
-  `getActiveGroup`), `find_or_load_group` (overlay groups too; `GROUP_LOAD` runs before it returns
+  `getActiveGroup`), `find_or_load_group` (overlay groups too, nothing in a home scene; `GROUP_LOAD` runs before it returns
   outside a Lua call; a copy still unloading is finished, its pending will-unload first, and
   loaded afresh unless its own Lua runs), `member`, `spawn_by_config`, `refresh_all_monsters`
   (official `refreshAllMonsterInGroup`: full HP, the first dead suite monster back, the monsters
@@ -71,6 +71,11 @@ and the save parts.
   `FromGroup`, `GroupMembers`,
   `GroupViewers` counted through 040's `ViewHooks`, and `lua_member`, 045's
   `LuaCallHooks::group_member` (a member's group and config id from `FromGroup`).
+- `src/home.rs`: Home scene groups (official `SceneHomeBlockGroupComp`): `GroupOverride`,
+  `HomeGroups` on the scene (its whole group set), `reload_home_groups` (official
+  `reloadGroups`: every loaded group unloads, the set loads), `overridden` (official
+  `overrideGroupParam`: listed members posed, the rest moved by the centre). A home scene's
+  reload reads its set, never the load mesh.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-group`; its build adds
   world-ability's plugin first, and its init installs `LuaCallHooks::group_member` and the
   `ServerLuaTriggerEvent` executor into world-ability's `Executors`).

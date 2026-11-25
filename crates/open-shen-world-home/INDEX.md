@@ -94,8 +94,21 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   - [ ] **In-game:** fill a pot's slots with flowers so that every owned copy of one flower is
     used, then try to put that flower in a second pot; the client or the server refuses it, and
     the first pot keeps its flowers.
+- `src/groups.rs`: `home_groups` (official `updateSceneGroups` and `updateHomeGroupData`: each
+  group piece's scene group from 017's `furniture_groups`, centred on the root, its virtual pieces
+  posing their member config ids, poses moved by the block's `block_centers`), `reload` (046's
+  `reload_home_groups` for a live scene, from `spawn::respawn`), `GroupRecordType` and
+  `record_type` (official `getRecordTypeByGroupId`).
+  - [ ] **In-game:** place the 'On the Pulse' gallery piece, save, leave edit mode; the piece
+    stands in the realm and its record board opens.
+  - [ ] **In-game:** with the 'On the Pulse' piece placed, enter edit mode, move it elsewhere and
+    turn it, save and leave edit mode; the board and the balloon area stand at the new spot, and
+    no gallery board stands at the realm's default gallery spot.
+  - [ ] **In-game:** enter a realm with no gallery piece placed; no gallery board or balloon
+    area (gadgets 77307xxx) appears anywhere in the realm.
 - `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
-  frame requests, the group record get and clear (no record kept yet, type 0),
+  frame requests, the group record get and clear (no record kept yet; the get answers the group's
+  record type),
   `notify_after_init` (plant, pond fish, scene point fish, custom furniture, then picture frame
   notify) and
   `notify_field`.
@@ -165,8 +178,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     appears without leaving the realm, and is gone after the Monday 04:00 close.
   - [ ] **In-game:** on a Saturday, enter the realm for the first time that week, then change
     the realm layout; the merchant stands in the realm both times.
-- `src/spawn.rs`: `HomeSpawned`, `respawn` (companions, animals, pond and scene point fish,
-  teapot spirit, merchant, then the scene's crops).
+- `src/spawn.rs`: `HomeSpawned`, `respawn` (the scene's home groups, companions, animals, pond
+  and scene point fish, teapot spirit, merchant, then the scene's crops).
   - [ ] **In-game:** place a companion in the realm and an animal; both appear at their positions
     for the owner and for a visiting friend.
 - `src/testing.rs`: Home tables, arrangements, a bare home world, and a live one

@@ -1635,6 +1635,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-24-2026] In-game: a balloon gallery (376151, `HomeworldGroup_0006`) placed and saved stands
   in edit mode only; no gadget or record board appears in the realm (052, B-7). One recording of
   each group piece placed is enough to see its group id in `GroupSuiteNotify`.
+- [11-24-2026] The pack carries `Server/HomeworldGroup/HomeworldGroup_0001` to `_0008` with
+  `sceneGroupMap` (scenes 2001 to 2005) and every unit's `groupConfigID`, and the exterior group
+  Lua `scene<N>_group4200N000<k>` for those eight. 052's `groups.rs` loads each placed piece's
+  group from them and the group record answers the naming piece's `groupRecordType`
+  (`fix/world-home-furniture-groups`). Still missing: `HomeworldGroup_0009` (376191, the
+  explosion record) and `_0010` (376201) and their groups; a placed one names no group, as before.
 
 ### Home reward event conditions
 
@@ -2677,6 +2683,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full, or nothing to recover if every block's center is the origin (the two
   positions then agree).
 - **Recorded:** `[11-24-2026]` plan 052, `feat/m8-recovery-r5`.
+- [11-24-2026] The pack carries `Server/HomeworldSceneAutoGen/<scene>.json` for 2001 to 2005 and
+  2201 to 2204 (official `ConfigHomeSceneAutoGen`: `sceneId`, `blockList` of `blockId`,
+  `centerPos`, `centerRot`). 017 reads it as `HomeTables::block_centers` and 052's home groups
+  pose their pieces through it; every exterior centre is the origin. `HomeMarkPointNotify` stays
+  unbuilt, and whether 7.2 room positions are already absolute is still open
+  (`fix/world-home-furniture-groups`).
 
 ### GCG tavern refresh interval
 

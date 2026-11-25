@@ -7,6 +7,7 @@ pub mod dynamic;
 pub mod error;
 pub mod event;
 pub mod group;
+pub mod home;
 pub mod load;
 pub mod oneoff_gather;
 pub mod origin;
@@ -48,6 +49,7 @@ pub use dynamic::{
     unregister_daily_task_groups, unregister_dynamic_group,
 };
 pub use error::GroupError;
+pub use home::{GroupOverride, HomeGroups, reload_home_groups};
 pub use persist::{GroupSeeds, load_instance_groups, reset_instance_groups, snapshot_groups};
 pub use records::group_cleared;
 pub use suite::{

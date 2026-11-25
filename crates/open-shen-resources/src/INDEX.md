@@ -290,7 +290,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   make, event (`HomeEventType`), wood (`WoodMaterial` triples, the exchange limit from
   `server/home_wood.rs`) and blueprint slot rows for 075; furniture gadget
   ids, `CustomSlotRow` (the 7.2 part list names swapped back) and `CustomConfigRow` for custom
-  furniture; the furniture `jsonName` and `furniture_groups` (`server/home_group.rs`);
+  furniture; the furniture `jsonName`, `groupRecordType`, `furniture_groups`
+  (`server/home_group.rs`) and `block_centers` (`server/home_auto_gen.rs`);
   `RaiseFishRow` (the 7.2 pond types and the fish types each takes, obfuscated keys) and
   `FishpondConfig`, each pond's `maxFishCount` and `fishBornPosList` (`HomeCommonPos`, the 7.2
   position named `eulerAngles`) from the optional `BinOutput/HomeFurniture/Fishpond/Fishpond.json`
@@ -494,6 +495,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   - [ ] **In-game:** on a pack whose overlay sets `isDefaultActivate` true for a bundle an open
     activity registers, log in and reach that activity's area; the bundle shows active on the map
     at once, with no group script activating it first.
+- `server/home_auto_gen.rs`: `HomeBlockCenter`, official `ConfigHomeBlockAutoGen` (`centerPos`,
+  `centerRot`) by scene and block, from the optional `Server/HomeworldSceneAutoGen/<scene>.json`;
+  an unknown key fails the load.
 - `server/home_group.rs`: `HomeGroupConfig`, official `ConfigHomeworldGroup` read from the
   optional `Server/HomeworldGroup/<jsonName>.json` of each `GroupFurnitrue` piece (`radius` and
   `height` optional, `sceneGroupMap`, `groupUnits`); a size of 0 or below, a unit that is not

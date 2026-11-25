@@ -3951,6 +3951,7 @@ dependencies = [
  "open-shen-resources",
  "open-shen-types",
  "open-shen-world-gadget",
+ "open-shen-world-group",
  "open-shen-world-play",
  "open-shen-world-scene",
  "thiserror",

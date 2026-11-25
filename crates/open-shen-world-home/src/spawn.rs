@@ -1,4 +1,4 @@
-//! Entities an arrangement implies in a live scene: companions, animals and the teapot spirits.
+//! Entities an arrangement implies in a live scene: companions, animals, spirits and groups.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{GadgetBornType, MonsterBornType, VisionType};
@@ -36,6 +36,7 @@ pub fn respawn(world: &mut World, scene_id: SceneId) {
         return;
     };
     despawn_home_spawned(world, scene_id);
+    crate::groups::reload(world, scene_id);
     let Some(arrangement) = current_module(world).and_then(|module| module.scenes.get(&scene_id))
     else {
         return;
