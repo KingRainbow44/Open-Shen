@@ -19,7 +19,8 @@ free behind `[game.shop] free_recharge` or granted by admin.
   nothing was taken), `TakeBattlePassRewardReq` (each option on its own, from the plans the
   schedule's options are drawn with, a level's track from one plan's list at most; the taken list
   marks every other plan's reward of a taken level's track taken),
-  `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to every tier the
+  `SetBattlePassViewedReq` (both notifies' own `is_viewed` follows the schedule's),
+  `BattlePassSetRewardPlanReq` (the plan goes to every tier the
   schedule offers, an option's 1-based position; the reply listing them, then the schedule
   notify),
   `GetBattlePassProductReq` (official `checkCanBuyBattlePass` first, a refusal's retcode with no
@@ -36,8 +37,9 @@ free behind `[game.shop] free_recharge` or granted by admin.
   - [x] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
     level page; the reward track shows each level's rewards with a grade label instead of the
     `00 Grade` placeholder, the mission tab opens, and close and Escape still work.
-  - [x] **In-game:** open the Battle Pass, close it and open it again; the second time skips the
-    season intro page, and the gate log shows no undecodable cmd 21064.
+  - [ ] **In-game:** open the Battle Pass of a fresh season and watch the cutscene, close it,
+    relog and open it again; it opens on the level page with no cutscene or intro page, and the
+    gate log shows no undecodable cmd 21064.
   - [x] **In-game:** with a `battle-pass` calendar entry and enough primogems, press "Purchase
     Level" on the level page and buy one level; the gate log shows no undecodable cmd 4815, the
     level rises by one and the schedule's level price in primogems is taken.
@@ -69,9 +71,9 @@ free behind `[game.shop] free_recharge` or granted by admin.
     "Unlock Gnostic Hymn" page; the Gnostic Hymn card shows $9.99 (`Tier_10`) and the Gnostic
     Chorus card $19.99 (`Tier_20`) instead of hourglasses, which needs all five products of the
     schedule's `product_info` priced.
-  - [ ] **In-game:** with the Gnostic Hymn bought, press "Unlock Gnostic Hymn" if the client still
-    offers it; `GetBattlePassProductRsp` answers 1542 with no product id, and no payment page or
-    `RechargeReq` follows. Record what the client shows for 1542.
+  - [ ] **In-game:** with the Gnostic Hymn bought, press "Unlock Gnostic Hymn" (the 7.2 client
+    keeps it) and then the Hymn card; the card reads "Purchase complete" and the gate trace shows
+    no `GetBattlePassProductReq` for it, so the 7.2 client never reaches the 1542 refusal.
   - [x] **In-game:** with a `battle-pass` calendar entry and `free_recharge` on, buy the Gnostic
     Hymn; the gate trace shows `BattlePassCurScheduleUpdateNotify`, then `BattlePassBuySuccNotify`
     with `product_play_type` 1, and the client's purchase popup names the Gnostic Hymn.
@@ -91,9 +93,12 @@ free behind `[game.shop] free_recharge` or granted by admin.
   Gnostic Hymn's paid track; the Chorus and the upgrade add the extra points and reward).
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin and `[game.shop]
     free_recharge` on, buy the Gnostic Hymn on the purchase page; the gate trace shows
-    `BattlePassBuySuccNotify` on 23496 with play type 1 at 2, the purchase page closes, the level
-    page no longer offers "Unlock Gnostic Hymn" (the schedule's `paid_platform_flags` 2 at 7)
-    without a relog, and a reached level's paid reward can be claimed.
+    `BattlePassBuySuccNotify` on 23496 with play type 1 at 2, the Hymn card reads "Purchase
+    complete", the Chorus card offers the upgrade, and without a relog the Hymn badge on the level
+    page loses its lock (the schedule's `paid_platform_flags` 2 at 7) while "Unlock Gnostic Hymn"
+    stays, and a reached level's paid reward can be claimed.
+  - [ ] **In-game:** buy the Gnostic Hymn as above; a purchase result dialog opens, and closing it
+    closes the purchase page. Record what shows if no dialog opens and the page stays.
   - [x] **In-game:** on a fresh `battle-pass` season with `free_recharge` on, buy the Gnostic
     Chorus; the paid track unlocks, the pass rises 10 levels and the season's Chorus reward
     (schedule 7200: reward 1000072) arrives.
