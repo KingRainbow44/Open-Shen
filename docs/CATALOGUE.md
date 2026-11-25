@@ -7501,10 +7501,11 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
 - [x] **FEA-37** The Recommended tab lists the goods and mall products of every `ShopmallRecommendRow` whose conditions hold, and buys through the goods' own shop.
   - unit-tested: feature-shop `the_recommend_tab_lists_the_goods_and_products_of_rows_whose_conds_hold`, `a_recommend_tab_buy_goes_through_the_goods_own_shop`, `the_7_2_recommend_tab_lists_the_welkin_card_from_level_1`
   - [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
-- [x] **FEA-38** `BatchBuyGoodsReq` buys several card shop goods at once, stopping at the first refusal; any other shop is refused (`SHOP_BATCH_BUY_SHOP_LIMIT`), the 7.2 Beyond exchange shop's coin buy (shop 103000) among them, as official.
-  - unit-tested: feature-shop `a_batch_stops_at_its_first_bad_entry`, `a_batch_outside_the_card_shop_or_past_the_limit_is_refused`
+- [x] **FEA-38** `BatchBuyGoodsReq` buys several card shop goods at once, stopping at the first refusal; the 7.2 Beyond exchange shop's coin buy (shop 103000) is let through too, and any other shop is refused (`SHOP_BATCH_BUY_SHOP_LIMIT`).
+  - unit-tested: feature-shop `a_batch_stops_at_its_first_bad_entry`, `a_batch_outside_the_card_shop_or_past_the_limit_is_refused`, `the_beyond_exchange_shop_may_batch_buy_its_coins`
   - see also: PRO-297
   - [ ] **In-game:** in the card game shop, select several card goods and buy them together; each count drops and the cards arrive.
+  - [ ] **In-game:** in the Beyond exchange shop (103000), buy coins; `BatchBuyGoodsRsp` answers retcode 0 with shop type 103000, the coins arrive and the price is taken.
 - [x] **FEA-39** A purchase moves the shop watchers (`TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID`, `_AND`), so buying achievements and handbook targets finish.
   - unit-tested: feature-shop `buy_shop_goods_counts_one_per_purchase_in_a_listed_shop_type`, `buy_shop_goods_count_adds_the_goods_bought`, `buy_shop_item_id_needs_the_shop_type_and_the_item`, `buy_shop_goods_and_adds_one_once_every_listed_goods_was_bought`, `a_buy_moves_the_shop_watchers`
   - [x] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to
@@ -7761,11 +7762,12 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - [ ] **In-game:** with a material at its bag cap, receive more of it from a quest or chest reward; the overflow arrives as a mail carrying the items that did not fit.
   - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag overflow mail arrives carrying the weapon.
   - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again; within a minute the overflow mail arrives once, carrying the weapon.
-- [x] **FEA-350** A template mail sent without items carries its `MailExcelConfigData` row's reward, as official `addExcelMailAndTryAttachRewardWhenAvailable`; a reward id with no reward row drops the mail.
-  - unit-tested: game `an_item_less_template_mail_takes_its_rows_reward`, `a_template_without_a_reward_or_a_row_stays_empty`, `a_template_mail_sent_with_items_keeps_them_over_the_reward`, `a_template_reward_without_its_reward_row_refuses_the_mail`
+- [x] **FEA-350** A template mail sent without items carries its `MailExcelConfigData` row's reward, as official `addExcelMailAndTryAttachRewardWhenAvailable`; a reward id with no reward row drops the mail. Sent without `expire_days`, it lives the row's `expireDays`, and a row with `isStar` stars it (official `addExcelMail`). Its `MailData` always carries `mail_text_content`, empty for a template, as official `MailData::toClient`.
+  - unit-tested: game `an_item_less_template_mail_takes_its_rows_reward`, `a_template_without_a_reward_or_a_row_stays_empty`, `a_template_mail_sent_with_items_keeps_them_over_the_reward`, `a_template_reward_without_its_reward_row_refuses_the_mail`, `a_template_mail_takes_its_rows_expiry_and_star`, `a_named_expiry_or_an_unknown_template_keeps_what_was_sent`, `a_mail_bin_becomes_the_client_mail_data`; resources `the_scrambled_star_flag_reads_as_is_star`
   - partial: the reward is attached / official's item output limit check (`checkAndRecordBeforeReward`) is not built
   - [ ] **In-game:** configure one first-login mail with `template = 84` and no items, create a new account; mail 84 carries 1000 Mora, and claiming it adds them.
     - FAIL 2026-11-25 B-28: mail 84 arrives with 1000 Mora and the mail icon badge, but the mailbox hangs on "Receiving Mail" while it holds template mails (no `mail_text_content` on them).
+  - [ ] **In-game:** with the first-login mail above, open the mailbox; the list loads (no endless "Receiving Mail"), mail 84 shows its title and sender, and it expires 3 days after it was sent.
 - [ ] **FEA-77** Mails sent by reason with the official templates and attachments (level-up rewards, birthday, compensation...).
   - blocked: server data (079 "Mail by reason")
 ### 10.6 Friends, profiles and private chat
