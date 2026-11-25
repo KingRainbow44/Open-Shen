@@ -75,6 +75,8 @@ pub struct Gathered {
     pub item: ItemId,
     /// The gather row's area, official `triggerMpAreaGatherTimes`'s.
     pub area_id: u32,
+    /// The gather row's key, official `WorldGatherEvent`'s.
+    pub point_type: u32,
 }
 
 impl Event for Gathered {}
@@ -121,10 +123,10 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retco
 
 /// Official `GatherComp` order: drop hint, refresh record, death (`ANY_GADGET_DIE`), `GATHER`.
 pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid) {
-    let (Some((item, area_id)), Some(gadget_id)) = (
+    let (Some((item, area_id, point_type)), Some(gadget_id)) = (
         world
             .get::<Gather>(gadget)
-            .map(|gather| (gather.item, gather.area_id)),
+            .map(|gather| (gather.item, gather.area_id, gather.point_type)),
         world.get::<Gadget>(gadget).map(|held| held.gadget_id),
     ) else {
         return;
@@ -158,6 +160,7 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid) {
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
         item,
         area_id,
+        point_type,
     };
     emit(world, gathered);
 }
@@ -413,6 +416,7 @@ mod tests {
         assert_eq!(gathered.len(), 1);
         assert_eq!((gathered[0].uid, gathered[0].item), (OWNER, FLOWER_ITEM));
         assert_eq!(gathered[0].config_id, ConfigId(1));
+        assert_eq!(gathered[0].point_type, 1001);
     }
 
     #[test]

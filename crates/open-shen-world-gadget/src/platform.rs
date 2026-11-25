@@ -9,7 +9,7 @@ use open_shen_proto::game::{
     PlatformStartRouteNotify, PlatformStopRouteNotify, Route, RoutePoint, route_point,
 };
 use open_shen_resources::{PlatformPoint, ResourcePack, SceneRouteType};
-use open_shen_types::{SceneId, Uid, Vec3};
+use open_shen_types::{GadgetId, SceneId, Uid, Vec3};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::group::FromGroup;
@@ -21,6 +21,7 @@ use tracing::{debug, warn};
 
 use crate::consts::GadgetType;
 use crate::error::GadgetError;
+use crate::gadget::Gadget;
 use crate::route::{Pose, SimRoute, Simulated, next_check_ms, simulate, temp_delay_ms};
 
 /// Official `PlatformRoute::MAX_ROUTE_POINT_NUM`.
@@ -40,6 +41,15 @@ pub enum PlatformRun {
     Stopped,
     Running,
 }
+
+/// Official `PlatformStartMoveEvent`: a `StartPlatform` call that set a stopped platform moving.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlatformStarted {
+    pub gadget: Entity,
+    pub gadget_id: GadgetId,
+}
+
+impl Event for PlatformStarted {}
 
 /// The `RouteType` Lua table and `Route.route_type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -287,7 +297,7 @@ pub(crate) fn last_point(world: &World, scene: Entity, platform: &mut Platform) 
     Some(at)
 }
 
-/// Official `startMove`: a platform first travels to its current point.
+/// Official `startMove` by `ScriptLib`: a platform first travels to its current point.
 pub fn start(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     let route = route(world, gadget)?;
     let Some(platform) = world.get::<Platform>(gadget) else {
@@ -298,6 +308,9 @@ pub fn start(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     }
 
     begin(world, gadget, &route, true);
+    if let Some(gadget_id) = world.get::<Gadget>(gadget).map(|held| held.gadget_id) {
+        emit(world, PlatformStarted { gadget, gadget_id });
+    }
     Ok(())
 }
 
@@ -1187,6 +1200,21 @@ mod tests {
         assert!(info.is_started && info.is_active);
         assert_eq!(info.moving_platform_type, MovingPlatformType::USE_CONFIG);
         assert!(info.route.is_none());
+    }
+
+    #[test]
+    fn a_started_platform_tells_the_watchers_once() {
+        let (mut harness, gadget) = watched(&config_platform(false));
+
+        start(&mut harness.world, gadget).unwrap();
+        start(&mut harness.world, gadget).unwrap();
+        harness.settle();
+
+        let started = PlatformStarted {
+            gadget,
+            gadget_id: PLATFORM,
+        };
+        assert_eq!(harness.events::<PlatformStarted>(), [started]);
     }
 
     #[test]
