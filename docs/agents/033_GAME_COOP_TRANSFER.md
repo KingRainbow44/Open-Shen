@@ -2128,3 +2128,11 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   two notifies in the same order (quit first, then `Scene::kickPlayer`'s notify and the `TEAM_KICK`
   jump), so the guest's screen in the rerun is the 7.2 kick. MP-28's check is reworded to those
   texts, not run.
+- [11-25-2026] (17:39:53) Checked on `fix/game-coop-lone-host-reconnect`: a host left alone in
+  co-op stays multiplayer through a held relog (a console `relog` included), as official 3.4.
+  Official clears `is_in_mp_mode_` only in `internalQuitMpMode` (the host's own quit, or a pending
+  quit finishing in `onWorldPlayerChangeEvent`); a login inside `time_wait_reconnect`
+  (`disconnectClientAndLogin`, `Player::login` with `is_relogin`) reuses the `PlayerWorld`;
+  `onLogout` destroys it and `WorldBin` holds no mode, so a login after the hold starts single.
+  Ours already does both, so no code changed: new unit test
+  `a_lone_hosts_held_relogin_keeps_the_world_multiplayer` and MP-71's checks.
