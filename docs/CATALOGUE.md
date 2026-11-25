@@ -10458,7 +10458,8 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
     (6686) from A.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
   - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
-  - [x] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into A's own world.
+  - [ ] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into A's own world.
+    - FAIL 2026-11-25 L10-7: on MAIN14 A loaded home but showed "World host has disconnected", not a kick line; `PlayerQuitFromMpNotify` `KICK_BY_HOST` went out before `SceneKickPlayerNotify`.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
   - [x] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
@@ -12033,7 +12034,7 @@ Crates: proto, game (co-op), multi, feature-match. Plans: 009, 033, 037. Milesto
 - [x] **PRO-79** Leaving a world decodes: `BackMyWorldReq` (6686, empty) and `SceneKickPlayerReq` (21380, target 4).
   - unit-tested: proto-v72 `v72_back_my_world_req_is_the_empty_6686`, `v72_scene_kick_player_req_is_21380_with_the_target_at_4`
   - [x] **In-game:** as the guest in B's world, A returns to their own world from the co-op menu; the gate trace shows `BackMyWorldReq` on 6686 decoded and A loads into their own world.
-  - [ ] **In-game:** with A in B's world, B kicks A from the co-op menu and confirms; the gate trace shows `SceneKickPlayerReq` on 21380 with A's uid at 4 and A returns to their own world.
+  - [x] **In-game:** with A in B's world, B kicks A from the co-op menu and confirms; the gate trace shows `SceneKickPlayerReq` on 21380 with A's uid at 4 and A returns to their own world.
 - [x] **PRO-80** `ScenePlayOwnerCheckReq` (21411) and `ScenePlayOwnerStartInviteReq` (22320) carry the scene play id and its skip-match flag.
   - unit-tested: proto-v72 `v72_scene_play_owner_check_and_start_invite_carry_the_play_and_skip_match`
   - [ ] **In-game:** as the world owner, start a scene play from its gadget; the gate trace shows `ScenePlayOwnerCheckReq` on 21411 and, after a successful 1868, `ScenePlayOwnerStartInviteReq` on 22320, both with the play id.
