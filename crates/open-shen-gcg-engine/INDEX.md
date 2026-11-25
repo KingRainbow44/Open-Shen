@@ -59,8 +59,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   - [ ] **In-game:** in a tavern card duel, hit the opposing active character, and let the NPC
     hit yours; the HP on the table drops on both sides by the damage shown.
 - `src/dice.rs`: `Element`, `DieFace` (`GCGDiceSideType` values), `Dice` with `roll`, the display
-  `sort` and `remove`; `Cost`, `CostKind` (`GCGCostType` values), `pay` (exact cover only) and
-  `Payment`.
+  `sort`, `remove`, `set`, `push` and each die's client slot (kept through costs, as official);
+  `Cost`, `CostKind` (`GCGCostType` values), `pay` (exact cover only) and `Payment`.
+  - [ ] **In-game:** in a tavern card duel, pay a skill with dice picked from the middle of the
+    column, then tune a die further down; the tune goes through and that die turns to your element.
 - `src/effect.rs`: The `Effect` interpreter (`Duel::run_effect`), `Target` resolution, cards
   entering play (`CreateCard`, starting `LIFE` and `SHIELD`) and leaving it, `set_token` and
   `consume`; an `AttachElement` that reacts sends `NoDamageSkillResult` first, and its reaction's
