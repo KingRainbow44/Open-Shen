@@ -9420,7 +9420,7 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - [x] **In-game:** in your realm, place a companion and save, then change the realm layout from the Tubby menu; achievement 81079 (`HOME_AVATAR_IN_COUNT`) completes on the save, and the change is answered with the new realm loading.
 - [x] **HOM-19** The main house door jumps into its interior room (`HomeSceneJumpReq`, entered as `TransferReason::HomeSceneJump`), and walking out lands at the exterior's born point (the arrangement born pose, as official); the room named in `HomeBasicInfoNotify` follows the main house.
   - unit-tested: world-home `every_move_inside_the_home_enters_as_a_home_scene_jump`, `a_new_module_starts_in_the_room_its_main_house_opens`, `a_stored_room_other_than_the_main_houses_follows_the_house`
-  - [ ] **In-game:** in a Floating Abode realm (house 3750102), walk into the main house door; `HomeBasicInfoNotify` names room 2202, the client sends `HomeSceneJumpReq` and the house's interior (scene 2202) loads.
+  - [x] **In-game:** in a Floating Abode realm (house 3750102), walk into the main house door; `HomeBasicInfoNotify` names room 2202, the client sends `HomeSceneJumpReq` and the house's interior (scene 2202) loads.
   - [x] **In-game:** walk through the main house door; the interior loads, and walking out lands at the exterior's born point (the arrangement born pose).
   - [x] **In-game:** in a Floating Abode realm, walk into the main house door; the gate trace shows `PlayerEnterSceneNotify` for scene 2202 with `enter_reason` 68, and the room's walls and floor draw instead of the starfield.
   - [x] **In-game:** in a fresh Floating Abode realm, walk through the main house door; the interior's walls, floor and default furniture draw (no starfield) and the gate trace shows `HomeGetArrangementInfoReq` for 2202 after the jump; leave through the entrance and the exterior keeps its furniture.
@@ -9464,7 +9464,7 @@ Crates: world-home (`edit.rs`, `arrangement.rs`, `validate.rs`, `defaults.rs`, `
 - [x] **HOM-101** A save with nothing changed (`HomeSaveArrangementNoChangeReq`) is answered at
   once, so the editor leaves "Saving".
   - see also: PRO-289
-  - [ ] **In-game:** in your realm, enter edit mode and press Save with nothing changed; the editor
+  - [x] **In-game:** in your realm, enter edit mode and press Save with nothing changed; the editor
     leaves "Saving" at once, pieces stay selectable, and a change saved after the cooldown is
     accepted.
 - [x] **HOM-88** A block's load is checked against the 7.2 area high load limit (16000), before the furniture counts.
@@ -9487,14 +9487,14 @@ Crates: world-home (`edit.rs`, `arrangement.rs`, `validate.rs`, `defaults.rs`, `
   - [x] **In-game:** enter the realm; the trust rank, realm and adeptal energy on the realm screen match the server's.
 - [x] **HOM-30** Saves and edit mode changes have the cooldowns of `CONST_VALUE_HOME_CD_LIMIT`, and a save outside edit mode is refused.
   - unit-tested: world-home `cooldowns_come_from_the_home_cd_constant`, `a_second_update_inside_the_cooldown_is_refused`, `an_update_outside_edit_mode_is_refused`
-  - [ ] **In-game:** in edit mode, save a layout, move a piece and save again within the save cooldown from `CONST_VALUE_HOME_CD_LIMIT`; the second save is refused and the realm keeps the first.
+  - [x] **In-game:** in edit mode, save a layout, move a piece and save again within the save cooldown from `CONST_VALUE_HOME_CD_LIMIT`; the second save is refused and the realm keeps the first.
 - [x] **HOM-31** The realm's placed furniture counts reach the furnishing inventory (`FurnitureCurModuleArrangeCountNotify`, also the answer to `GetFurnitureCurModuleArrangeCountReq` 498), inside the home and from the snapshot outside it.
   - unit-tested: feature-home `arrangement_facts_send_the_realms_furniture_counts`
   - [x] **In-game:** enter your realm; the gate trace shows `GetFurnitureCurModuleArrangeCountReq` (498) answered by `FurnitureCurModuleArrangeCountNotify` listing the realm's placed furnishings, and the server log shows no unhandled 498.
   - [x] **In-game:** with home hosting (033), place a furnishing in the realm and save, then log in again outside the home; the furnishing inventory shows that piece as placed.
 - [x] **HOM-32** Outside the home the realm screens read the owner's snapshot: trust rank, current realm and adeptal energy as last saved, never trust rank 1 for a levelled home.
   - unit-tested: feature-home `the_basic_info_outside_the_home_comes_from_the_snapshot`, `the_comfort_info_outside_the_home_names_only_the_current_realm`, `a_home_never_levelled_shows_trust_rank_one`
-  - [ ] **In-game:** enter your realm, place a furnishing and save, note the trust rank and adeptal energy on the Tubby menu, leave, then relog in Teyvat (`tp 2683 200 -1642 3`, scene 3, Mondstadt); without entering the realm, the login's `HomeBasicInfoNotify` carries that trust rank and realm and `HomeComfortInfoNotify` that adeptal energy, not trust rank 1 with none.
+  - [x] **In-game:** enter your realm, place a furnishing and save, note the trust rank and adeptal energy on the Tubby menu, leave, then relog in Teyvat (`tp 2683 200 -1642 3`, scene 3, Mondstadt); without entering the realm, the login's `HomeBasicInfoNotify` carries that trust rank and realm and `HomeComfortInfoNotify` that adeptal energy, not trust rank 1 with none.
 - [x] **HOM-33** The weekend djinn spots stay on the server: a weekday arrangement carries no `weekend_djinn_info_list` and only one Tubby stands.
   - unit-tested: world-home `weekend_djinn_spots_never_cross_the_wire`, `applying_a_client_arrangement_keeps_the_configs_weekend_djinn_spots`
   - [x] **In-game:** in your own realm on a weekday, only one Tubby stands at the djinn spot; `HomeGetArrangementInfoRsp` carries no `weekend_djinn_info_list`.
@@ -9588,7 +9588,7 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
 
 - [x] **HOM-46** Sowing a field (`HomePlantSeedReq`) takes the seeds as a cost; a seed for another field type or a sown sub field is refused; visitors cannot sow.
   - unit-tested: world-home `sowing_fills_the_gathers_of_the_picked_crop`, `sowing_a_non_empty_sub_field_is_refused`, `a_seed_for_another_field_type_is_refused`, `visitors_may_not_edit_or_sow`
-  - [ ] **In-game:** in your realm, press F at a field and sow seed 130002; the seed count drops by the cost and the slot shows the seed (`HomePlantFieldNotify`).
+  - [x] **In-game:** in your realm, press F at a field and sow seed 130002; the seed count drops by the cost and the slot shows the seed (`HomePlantFieldNotify`).
   - [ ] **In-game:** try to sow a seed of another field type in that field; it is refused and the seeds stay in the bag. A visiting friend gets no sow option.
 - [x] **HOM-89** A save that places a new field sends the owner `HomePlantInfoNotify` at once, so the field can be sown without leaving the realm.
   - unit-tested: world-home `a_field_placed_by_a_save_reaches_the_owner_in_a_plant_notify`
@@ -9607,7 +9607,7 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
   - [ ] **In-game:** with a ripe crop, leave the realm and come back; the crop stands where it was and can still be harvested.
 - [x] **HOM-50** Weeding a sown sub field (`HomePlantWeedReq`) clears it and its crop.
   - unit-tested: world-home `weeding_clears_a_sown_sub_field`, `weeding_takes_the_crop_away`
-  - [ ] **In-game:** sow a field, then remove the seedling from the field's menu; the slot shows empty at once and can be sown again.
+  - [x] **In-game:** sow a field, then remove the seedling from the field's menu; the slot shows empty at once and can be sown again.
 - [ ] **HOM-51** The client asks for the plant data (`HomePlantInfoReq`).
   - partial: `HomePlantInfoNotify` is sent after init / the request has no 7.2 id
   - blocked: client recovery (`HomePlantInfoReq` command id)
@@ -12458,7 +12458,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - unit-tested: proto-v72 `v72_try_enter_home_req_takes_1084_with_the_uid_at_10_and_the_point_at_8`, `v72_try_enter_home_req_reads_the_safe_point_at_2_and_the_main_house_at_14`, `v72_home_basic_info_carries_the_realm_at_3_and_the_owner_at_13`, `v72_player_home_comp_info_carries_the_realms_at_2_and_the_taken_levels_at_15`
   - [x] **In-game:** use the Serenitea Pot on an account that owns a realm; the gate trace shows `TryEnterHomeReq` on 1084 with the own uid at 10, and the realm loads.
   - [x] **In-game:** on an account with the Serenitea Pot and no realm, place the pot and press F; the realm choice page opens instead of a `TryEnterHomeReq`, which needs `HomeBasicInfo`'s `cur_module_id` read at 3 (0) and the owner's uid at 13.
-  - [ ] **In-game:** pick a realm and relog; the gate trace shows `PlayerHomeCompInfoNotify` on 25564 with the realm at 2, and the pot then loads into it with no choice page.
+  - [x] **In-game:** pick a realm and relog; the gate trace shows `PlayerHomeCompInfoNotify` on 25564 with the realm at 2, and the pot then loads into it with no choice page.
   - [ ] **In-game:** enter the realm through the main house option of the teapot menu; the gate trace shows `TryEnterHomeReq` on 1084 with the main house flag at 14.
     - blocked: client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly)
   - [ ] **In-game:** with a companion's trust rank reward claimed in the realm, relog and open the trust rank page; the claimed rank shows taken, from `PlayerHomeCompInfo`'s taken levels at 15.
@@ -12468,8 +12468,8 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-134** Moving inside the realm decodes: `HomeSceneInitFinishReq` (9118, empty) answered by `HomePlantInfoNotify` and `Rsp` (2648), `HomeSceneJumpReq` (25477, room flag 9) with `Rsp` (6728, room flag 7, retcode 11), and `HomeTransferReq` (20057, guid 11, main house 9, safe point 2) with `Rsp` (860).
   - unit-tested: proto-v72 `v72_home_scene_init_finish_req_is_the_empty_class_at_9118`, `v72_home_scene_jump_req_takes_25477_with_the_room_flag_at_9`, `v72_home_scene_jump_rsp_is_6728_with_the_room_flag_at_7_and_the_retcode_at_11`, `v72_home_transfer_req_is_20057_with_the_guid_at_11`, `v72_home_transfer_req_reads_the_safe_point_at_2_and_the_main_house_at_9`
   - [x] **In-game:** enter your realm; the gate trace shows the empty `HomeSceneInitFinishReq` on 9118 after the home `SceneInitFinishReq`, answered by `HomePlantInfoNotify` on 5720 and `HomeSceneInitFinishRsp` on 2648.
-  - [ ] **In-game:** inside the realm, walk through the main house door; the gate trace shows `HomeSceneJumpReq` on 25477 with `is_enter_room_scene` at 9 set, and the interior loads.
-  - [ ] **In-game:** in the realm, enter the main house and go back out; `HomeSceneJumpRsp` on 6728 answers each jump with the room flag at 7 and retcode 0, and the loading finishes.
+  - [x] **In-game:** inside the realm, walk through the main house door; the gate trace shows `HomeSceneJumpReq` on 25477 with `is_enter_room_scene` at 9 set, and the interior loads.
+  - [x] **In-game:** in the realm, enter the main house and go back out; `HomeSceneJumpRsp` on 6728 answers each jump with the room flag at 7 and retcode 0, and the loading finishes.
   - [ ] **In-game:** teleport to a placed teleport waypoint furniture from the realm map; the gate trace shows `HomeTransferReq` on 20057 with the guid at 11, answered by `HomeTransferRsp` on 860, and the avatar lands at the piece.
     - blocked: server data (079 "Home block auto-gen configs")
   - [ ] **In-game:** in the realm, teleport to the main house from the map; the gate trace shows `HomeTransferReq` on 20057 with the main house flag at 9 and the avatar lands at the house. Teleport to the realm's safe point; the flag at 2 is set.
@@ -12483,25 +12483,25 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** in the realm, open home edit mode; the gate trace shows `HomeGetArrangementInfoReq` on 28756 with the scene ids packed at 3, answered on 8885, and the edit mode opens.
   - [x] **In-game:** enter the home's edit mode, move a furniture piece and save; the gate trace shows `HomeEnterEditModeFinishReq` on 7167 answered by `HomeEnterEditModeFinishRsp` on 7570, and the save is accepted instead of refused as not in edit mode.
   - [x] **In-game:** in the realm's edit mode, place a piece and save; the gate trace shows `HomeUpdateArrangementInfoReq` on 26470 with the piece in the block's `deploy_furniture_list` at 1 and `is_set_born_pos` at 4, with no unknown field left there.
-  - [ ] **In-game:** in a Floating Abode realm, walk into the mansion (scene 2202); the gate trace shows `HomeGetArrangementInfoRsp` with the room's five doors at 10 and its stair at 8. Then place a furnishing in the room in edit mode and save; `HomeUpdateArrangementInfoReq` on 26470 carries the doors at 10 and the stair at 8, and the save is accepted.
+  - [x] **In-game:** in a Floating Abode realm, walk into the mansion (scene 2202); the gate trace shows `HomeGetArrangementInfoRsp` with the room's five doors at 10 and its stair at 8. Then place a furnishing in the room in edit mode and save; `HomeUpdateArrangementInfoReq` on 26470 carries the doors at 10 and the stair at 8, and the save is accepted.
   - [ ] **In-game:** in the realm's edit mode, place the 'On the Pulse' gallery piece and save; the
     gate trace shows `HomeUpdateArrangementInfoReq` on 26470 with the group's units in
     `virtual_furniture_list` at 11 and each `block_place_pos_list` entry's `block_id` at 3, with no
     unknown field left in either.
 - [x] **PRO-289** A save with nothing changed decodes: `HomeSaveArrangementNoChangeReq` (21325,
   scene 12) answered by `HomeSaveArrangementNoChangeRsp` (20008). Behaviour: HOM-101.
-  - [ ] **In-game:** in the realm's edit mode, press Save with nothing changed; the gate trace shows
+  - [x] **In-game:** in the realm's edit mode, press Save with nothing changed; the gate trace shows
     `HomeSaveArrangementNoChangeReq` on 21325 with the scene at 12, answered by
     `HomeSaveArrangementNoChangeRsp` on 20008.
 - [x] **PRO-290** `HomeMarkPointNotify` (5234) decodes with the exterior's safe point at 13 and the
   teapot spirit at 9. Behaviour: HOM-22.
-  - [ ] **In-game:** enter your realm; the gate trace decodes `HomeMarkPointNotify` on 5234 with the
+  - [x] **In-game:** enter your realm; the gate trace decodes `HomeMarkPointNotify` on 5234 with the
     exterior's safe point at 13 and the teapot spirit at 9 on every scene.
 - [x] **PRO-136** Fields decode: `HomePlantSeedReq` (20900, seeds 10, index 3, field 9) with `Rsp` (25392, retcode 10) and `HomePlantSubFieldData` (gather 5, seed 15).
   - unit-tested: proto-v72 `v72_home_plant_seed_req_is_20900_with_the_seeds_at_10_the_index_at_3_and_the_field_at_9`, `v72_home_plant_seed_rsp_is_25392_with_the_retcode_at_10`, `v72_home_plant_sub_field_reads_the_gather_at_5_and_the_seed_at_15`
   - [x] **In-game:** plant a seed in a home field; the gate trace shows `HomePlantSeedReq` on 20900 with the seeds at 10, the index at 3 and the field at 9.
-  - [ ] **In-game:** plant a seed in a home field; the dialog closes on `HomePlantSeedRsp` on 25392 with retcode 0 at 10, and the seed shows planted.
-  - [ ] **In-game:** sow a seed in a realm field and open the field; it shows the sown crop, which the client reads from `HomePlantSubFieldData.seed_id` at 15 (gather at 5).
+  - [x] **In-game:** plant a seed in a home field; the dialog closes on `HomePlantSeedRsp` on 25392 with retcode 0 at 10, and the seed shows planted.
+  - [x] **In-game:** sow a seed in a realm field and open the field; it shows the sown crop, which the client reads from `HomePlantSubFieldData.seed_id` at 15 (gather at 5).
 - [x] **PRO-137** Furniture crafting decodes: `FurnitureMakeStartReq` (23474, make 5, avatar 3) and `TakeFurnitureMakeReq` (22440, make 10, index 4), answered on 7946 and 27476 (output 1, return 7).
   - unit-tested: proto-v72 `v72_furniture_make_start_and_take_reqs_are_23474_and_22440`, `v72_take_furniture_make_rsp_carries_the_output_at_1_and_the_return_at_7`
   - [x] **In-game:** start a furniture craft and collect it; the gate trace shows `FurnitureMakeStartReq` on 23474 (make at 5, avatar at 3) and `TakeFurnitureMakeReq` on 22440 (make at 10, index at 4), answered on 7946 and 27476.
@@ -12558,7 +12558,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-282** Realm resources and unlocked music decode on their 7.2 ids: `HomeResourceNotify` (26107), `HomeNewUnlockedBgmIdListNotify` (2838), `HomeAllUnlockedBgmIdListNotify` (6736). Behaviour: HOM-37.
   - [x] **In-game:** log in with a realm and open Tubby's Trust Rank page; the gate trace shows `HomeResourceNotify` (26107) and `HomeAllUnlockedBgmIdListNotify` (6736), none undecodable, and the stored currency shows.
 - [x] **PRO-283** The rest of the field messages decode on their 7.2 ids: `HomePlantFieldNotify` (6600), `HomePlantWeedReq` (25383), `HomePlantWeedRsp` (26934). Behaviour: HOM-46, HOM-47, HOM-50.
-  - [ ] **In-game:** pull weeds from a realm field; the gate trace shows `HomePlantWeedReq` (25383) answered on 26934 and `HomePlantFieldNotify` (6600), none undecodable.
+  - [x] **In-game:** pull weeds from a realm field; the gate trace shows `HomePlantWeedReq` (25383) answered on 26934 and `HomePlantFieldNotify` (6600), none undecodable.
 - [x] **PRO-284** Buying from the realm limited shop decodes on their 7.2 ids: `HomeLimitedShopBuyGoodsReq` (9309), `HomeLimitedShopBuyGoodsRsp` (20349), `HomeLimitedShopInfoChangeNotify` (1122).
   - [ ] **In-game:** buy a good from the realm limited shop (shop 1049); the gate trace shows `HomeLimitedShopBuyGoodsReq` (9309) answered on 20349, never undecodable.
 
