@@ -307,6 +307,9 @@ monster weapons and the monster death pipeline.
   monster target goes to `monster/env_animal.rs`, a gadget env animal to `env_animal.rs`, and a
   trifle plans its pickup (`PickItem`) with no distance check; a quest gadget (`QuestGadget`) dies on a `Finish`, out of its group, and its
   `GadgetInteracted` drives 059's `INTERACT_GADGET`; a viewpoint (`View`) goes to `view.rs`.
+  A gadget only its interact row drives (`Consume`) answers `CONSUME`, as official.
+  - [ ] **In-game:** `give 107006 1`, `tp 1586 280 -1507` and open the Shrine of Depths of group
+    133001328 (config 328001, gadget 70360041) with its key; the key is used and the shrine opens.
 - `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
   after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
   with its `kill_self_type`, then the target leaves with `VISION_DIE`, at once or, when the HP

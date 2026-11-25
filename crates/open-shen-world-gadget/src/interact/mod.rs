@@ -59,7 +59,8 @@ pub enum InteractKind {
 impl InteractKind {
     pub const fn code(self) -> InteractType {
         match self {
-            Self::Consume | Self::EnvAnimal => InteractType::NONE,
+            Self::EnvAnimal => InteractType::NONE,
+            Self::Consume => InteractType::CONSUME,
             Self::Gather => InteractType::GATHER,
             Self::OpenChest => InteractType::OPEN_CHEST,
             Self::GadgetEnvAnimal => InteractType::ENV_ANIMAL,
@@ -553,6 +554,14 @@ mod tests {
         assert_eq!(interacted.len(), 1);
         assert_eq!(interacted[0].config_id, ConfigId(2));
         assert_eq!(interacted[0].interact_id, Some(1));
+    }
+
+    #[test]
+    fn an_interact_row_gadget_answers_start_as_consume() {
+        let fixture = fixture();
+        let started = fixture.plan(2, InteractOp::Start).unwrap();
+        assert_eq!(started.kind.code(), InteractType::CONSUME);
+        assert_eq!(started.effect, InteractEffect::None);
     }
 
     #[test]
