@@ -25,6 +25,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2.
+- [ ] **L10-6** A guest that leaves a world during the host's challenge keeps its HUD ("Opponents
+  Defeated") in its own world; the leaver gets no challenge stop. Tests: none yet (seen on MP-27).
+- [ ] **L10-7** A kicked guest sees "World host has disconnected", not a kick message:
+  `PlayerQuitFromMpNotify` goes out before `SceneKickPlayerNotify`. Tests: MP-28.
 - [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, QST-171. Blocks QST-53.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
