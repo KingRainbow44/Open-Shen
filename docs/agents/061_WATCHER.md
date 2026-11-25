@@ -431,7 +431,8 @@ pub fn motion_changed(world: &mut World, player: Entity, avatar: Entity, step: M
 - `motion_changed` (official `Avatar::setMotionState`, `setIsInDash`, `setIsInFly`,
   `tryTriggerFlyAndDashWatcher`): an accepted `DASH_BEFORE_SHAKE` marks a dash; a kept state that
   changed to `CLIMB` or `CLIMB_JUMP` marks a climb; the dash flag turning on marks a dash and
-  starts the dash clock, turning off raises the dash record by the time since; `FLY` starting
+  starts the dash clock, turning off raises the dash record by the time since; a glide state
+  (`FLY`, or the 7.2 client's `FLY_IDLE`, `FLY_SLOW`, `FLY_FAST`: ecs's `is_gliding`) starting
   marks a fly and keeps the start time and position, ending raises the fly records by the time
   and straight distance since. On every accepted change, a running dash or fly older than 2 s
   since its last record raises the record by its time so far.
@@ -1812,3 +1813,11 @@ None.
   seam's `watcher.rs`, not run.
 - [11-24-2026] (19:59:15) Tasks, human, 11-24-2026: tick the handler groups task, since only
   `ELEMENT_REACTION` remains and it is out of scope; `ELEMENT_REACTION` is now its own open task.
+- [11-24-2026] (22:45:00) Glide states on `fix/world-glide-and-detector`: the 7.2 client glides
+  in `FLY_IDLE`, `FLY_SLOW` and `FLY_FAST` and never sends `FLY` (seen in-game). Official 3.4 tests
+  only `MOTION_FLY` in `setIsInFly`, `procStaminaInTimer` and `checkMoveSpeed`, so the three 7.2
+  states count as `FLY` through one classifier, `open_shen_ecs::motion::is_gliding`, used by
+  player-watcher's `MotionTimes`, world-combat's `tick_kind` and world-scene's `speed_step`. Unit
+  tests on the classifier and each caller, written failing first; in-game: a 10 s glide raises
+  81020/81021 and drains stamina (player-watcher's `stats.rs`, world-combat's `stamina.rs`), not
+  run.

@@ -96,7 +96,8 @@ and fireworks.
   weather wizard shield up to `shieldMax`),
   `on_gather_hint`, `on_gather_collected` (untouched state when no hint points at the point),
   `detector_data` (official `fillClientData`), the detector, sky crystal and collector client data,
-  `collector_data` for a collector's quick use Rsp.
+  `collector_data` for a collector's quick use Rsp, `notify_detectors` (official
+  `notifyAllOneoffGatherPointDetectorData`).
   - [ ] **In-game:** (stage 2) use an ore detector near a one-off gather point; the hint circle
     appears, and collecting the point clears it.
   - [ ] **In-game:** (stage 2) with a wind-catcher style collector in the quick-use slot, collect

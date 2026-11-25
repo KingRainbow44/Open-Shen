@@ -544,7 +544,7 @@ impl MotionTimes {
         let in_fly = if step.from == step.to {
             self.in_fly
         } else {
-            step.to == MotionState::FLY
+            is_gliding(step.to)
         };
         if in_fly != self.in_fly {
             self.in_fly = in_fly;
@@ -984,6 +984,45 @@ mod tests {
         };
 
         assert_eq!(times.step(&take_off), [MotionEffect::Mark(Activity::Fly)]);
+        assert_eq!(
+            times.step(&land),
+            [MotionEffect::Fly {
+                ms: 1_500,
+                distance: 50.0
+            }]
+        );
+    }
+
+    #[test]
+    fn a_glide_in_the_7_2_split_states_raises_the_fly_records_once_it_lands() {
+        let mut times = MotionTimes::default();
+        let take_off = MotionStep {
+            pos: Vec3::new(0.0, 300.0, 0.0),
+            ..step(
+                MotionState::FLY_SLOW,
+                MotionState::DROP,
+                MotionState::FLY_SLOW,
+                1_000,
+            )
+        };
+        let speed_up = step(
+            MotionState::FLY_FAST,
+            MotionState::FLY_SLOW,
+            MotionState::FLY_FAST,
+            1_500,
+        );
+        let land = MotionStep {
+            pos: Vec3::new(30.0, 300.0, 40.0),
+            ..step(
+                MotionState::LAND_SPEED,
+                MotionState::FLY_FAST,
+                MotionState::DROP,
+                2_500,
+            )
+        };
+
+        assert_eq!(times.step(&take_off), [MotionEffect::Mark(Activity::Fly)]);
+        assert!(times.step(&speed_up).is_empty());
         assert_eq!(
             times.step(&land),
             [MotionEffect::Fly {

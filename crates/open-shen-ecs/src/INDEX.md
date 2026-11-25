@@ -15,6 +15,8 @@ are for the tick and react schedules only.
 - `ids.rs`: `PlayerUid` and `ObjectGuid` immutable components, `PlayerIndex` and `GuidIndex` kept
   by hooks, `spawn_player`, `spawn_object`, `owner_of`, `IdError`.
 - `lib.rs`: Module list.
+- `motion.rs`: `is_gliding`, official `FLY` plus the 7.2 client's `FLY_IDLE`, `FLY_SLOW` and
+  `FLY_FAST`.
 - `outbox.rs`: `Outbox`, `Outbound`, `Recipient`, `send`, `respond`, `truncate`.
 - `persist/`: Persistence registry, dirty tracking, restore and moves, indexed in `persist/INDEX.md`.
 - `plugin.rs`: `PLUGIN_API`, `Plugin`, `Registrar`, `Registry` (`new_world`, schedules, handlers,

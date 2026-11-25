@@ -1001,7 +1001,8 @@ and info hooks, and the moderation callout.
   needs the own world; the `ApplyWidgetEffect` executor (a team server global value goes on the
   player's team entity in their scene); a player's widget gadgets go with `LeftScene`;
   `AvatarSwitched` takes a quick-use attach ability group off, so do `VehicleEntered` and
-  `TransferFinished`, which also refreshes a slotted weather wizard; a collector's quick use
+  `TransferFinished`, which also refreshes a slotted weather wizard and sends
+  `OneoffGatherPointDetectorDataNotify` with every held hint; a collector's quick use
   answers its `client_collector_data`. A bag or quick use that went through raises the quest's `UseWidget`
   with its material. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A
   one-off gather point detector, a camera scan and the treasure map detector go to
@@ -1048,6 +1049,8 @@ and info hooks, and the moderation callout.
     and leave it; the waypoint gadget stands again where it was placed.
   - [ ] **In-game:** `give 220027 1`, slot it in quick use and use it, then summon and board a
     Waverider at waypoint 1003 (`tp 4887 440 4703 3`); the serve ability comes off on boarding.
+  - [ ] **In-game:** with a Geoculus Resonance Stone hint up, teleport to a waypoint; the gate
+    trace shows `OneoffGatherPointDetectorDataNotify` carrying the hint after the scene entry.
 - `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`): the
   feature's `check_capture`, the scene, the armed skill (`ITEM_IN_COOLDOWN`), the target
   (`WIDGET_CAPTURE_ANIMAL_NOT_EXIST`, no avatar `FAIL` and past the default check distance
@@ -1070,5 +1073,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** `give 220002 2`, slot the detector near Liyue Harbor and use it; a hint
     circle appears on the map. Use it again after the cooldown; it is refused and the same circle
     stays.
+  - [ ] **In-game:** use the Geoculus Resonance Stone; a hint circle appears on the map and
+    minimap around the nearest uncollected Geoculus.
   - [ ] **In-game:** gather the point the hint circle marks; the circle clears.
   - [ ] **In-game:** scan a scannable gadget with the camera 220036; the scan quest step completes.

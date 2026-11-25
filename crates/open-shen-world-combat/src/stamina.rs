@@ -393,7 +393,7 @@ pub(crate) enum TickKind {
 
 pub(crate) fn tick_kind(state: MotionState) -> TickKind {
     match state {
-        MotionState::FLY => TickKind::Fly,
+        _ if is_gliding(state) => TickKind::Fly,
         MotionState::SWIM_DASH => TickKind::SwimDash,
         MotionState::DASH
         | MotionState::CLIMB
@@ -1077,6 +1077,17 @@ mod tests {
         tick(&mut scene);
 
         assert_eq!(current(&scene), stamina(5_000 - 60, 0));
+    }
+
+    #[test]
+    fn the_7_2_split_glide_states_tick_as_flying() {
+        for state in [
+            MotionState::FLY_IDLE,
+            MotionState::FLY_SLOW,
+            MotionState::FLY_FAST,
+        ] {
+            assert_eq!(tick_kind(state), TickKind::Fly, "{state:?}");
+        }
     }
 
     #[test]
