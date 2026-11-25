@@ -10,7 +10,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 
 - `api.rs`: `accept`, `force_accept` with `Gate`, `force_finish`, `force_fail`, `cancel_parent`,
   `clear_parent` (official GM `QUEST CLEAR FATHER`), `rollback_parent`, `check_state`, `state`, `parent_state`, `is_quest_finished`, and the
-  player-core evaluators for `QuestFinished` and `MainQuestFinished`.
+  player-core evaluators for `QuestFinished` and `MainQuestFinished`. A `force_finish` that ends
+  its main runs the `SET_IS_FLYABLE` finish exec of each step it skipped (35604 of main 356).
+  - [ ] **In-game:** on a fresh account, skip the opening with `quest accept 35606 --force` and
+    `quest finish 35606`; with the starting glider equipped, jump off a ledge and glide, and the
+    glider opens.
 - `bargain.rs`: Bargains after official `Bargain`, runtime only: `Bargains`, `start` (expected price
   and mood drawn from the row, `BargainStartNotify`), `stop`, pure `offer` (official `offerPrice`),
   `BargainOfferPriceReq` (404, 405, the item paid on a win, content `BARGAIN_SUCC` or
@@ -515,6 +519,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   quest's finish, a take-back gadget giving, quest 398's progress counter shape (a counter live
   before its three producers, one accepted after them), stand-in feature-activity and
   feature-exploration plugins for the gate, the world intents and gadget giving changes it logs,
+  main 356's glider shape (a middle step setting the glider flag, a last step ending the parent),
   and `run_exec`.
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the

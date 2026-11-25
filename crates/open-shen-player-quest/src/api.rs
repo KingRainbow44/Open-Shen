@@ -1,10 +1,12 @@
 //! What other crates call: accepts, GM paths and state reads.
 
 use open_shen_ecs::prelude::*;
+use open_shen_resources::{QuestExec, QuestExecType};
 use open_shen_types::{MainQuestId, QuestId, Retcode};
 use tracing::warn;
 
 use crate::error::QuestError;
+use crate::exec::run_execs;
 use crate::gate::{Gate, Startability, startability_with};
 use crate::handler::Handlers;
 use crate::lifecycle::{accept_by_cond, check_accept, children_of};
@@ -63,10 +65,41 @@ pub fn force_accept(
     Ok(())
 }
 
+/// The GM finish; one that ends its main also sets the glider flag of the steps it skipped.
 pub fn force_finish(world: &mut World, player: Entity, quest: QuestId) -> Result<(), Retcode> {
     live(world, player, quest)?;
     push(world, player, QuestOp::Finish { quest });
+
+    // A live step's parent is open, so a finished one now was ended by this finish.
+    if let Some(row) = tables(world).quest().subs.get(quest)
+        && parent_state(world, player, row.main) == Some(ParentQuestState::Finished)
+    {
+        set_skipped_flyable(world, player, row.main);
+    }
+
     Ok(())
+}
+
+/// Official 3.4 sets `PROP_IS_FLYABLE` only in 35604's finish, which a GM jump to 35606 skips.
+fn set_skipped_flyable(world: &mut World, player: Entity, main: MainQuestId) {
+    let data = tables(world);
+    let quests = data.quest();
+    for &step in quests.subs_of(main) {
+        let Some(row) = quests.subs.get(step) else {
+            continue;
+        };
+        if state(world, player, step) == QuestState::Finished {
+            continue;
+        }
+
+        let flyable: Vec<QuestExec> = row
+            .finish_exec
+            .iter()
+            .filter(|exec| exec.kind.known() == Some(QuestExecType::SetIsFlyable))
+            .cloned()
+            .collect();
+        run_execs(world, player, step, main, &flyable);
+    }
 }
 
 pub fn force_fail(world: &mut World, player: Entity, quest: QuestId) -> Result<(), Retcode> {
@@ -176,4 +209,34 @@ pub(crate) fn quest_finished_cond(world: &World, player: Entity, params: [u32; 2
 
 pub(crate) fn main_quest_finished_cond(world: &World, player: Entity, params: [u32; 2]) -> bool {
     parent_state(world, player, MainQuestId(params[0])) == Some(ParentQuestState::Finished)
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_player_core::basic::props::{PlayerProp, prop};
+
+    use super::*;
+    use crate::testing::{GLIDER_LAST, GLIDER_MAIN, GLIDER_STEP, Harness};
+
+    #[test]
+    fn a_gm_finish_that_ends_a_main_runs_the_glider_flag_of_the_step_it_skipped() {
+        let mut harness = Harness::new();
+        let handlers = Handlers {
+            execs: Handlers::BUILT.execs,
+            ..Handlers::of(&harness.world)
+        };
+        harness.world.insert_resource(handlers);
+        let player = harness.player;
+
+        force_accept(&mut harness.world, player, GLIDER_LAST, Gate::Skip).unwrap();
+        harness.settle();
+        force_finish(&mut harness.world, player, GLIDER_LAST).unwrap();
+        harness.settle();
+
+        let world = &harness.world;
+        let main = parent_state(world, player, GLIDER_MAIN);
+        assert_eq!(main, Some(ParentQuestState::Finished));
+        assert_eq!(state(world, player, GLIDER_STEP), QuestState::None);
+        assert_eq!(prop(world, player, PlayerProp::IsFlyable), 1);
+    }
 }

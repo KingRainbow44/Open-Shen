@@ -208,6 +208,13 @@ const RENAME_MAIN: MainQuestId = MainQuestId(950);
 pub(crate) const RENAME: u32 = 1;
 pub(crate) const WANDERER: AvatarId = AvatarId(10_000_075);
 
+/// Main 356's shape: the middle step sets the glider flag, the last finishes the parent.
+pub(crate) const GLIDER_MAIN: MainQuestId = MainQuestId(953);
+/// GM-only.
+pub(crate) const GLIDER_FIRST: QuestId = QuestId(95301);
+pub(crate) const GLIDER_STEP: QuestId = QuestId(95302);
+pub(crate) const GLIDER_LAST: QuestId = QuestId(95303);
+
 /// A closed map area of scene 3.
 pub(crate) const MAP_AREA: u32 = 7;
 
@@ -554,6 +561,7 @@ pub(crate) fn test_tables() -> QuestTables {
         &[i64::from(RENAME), 0],
     )];
     subs.push(rename);
+    subs.extend(glider_subs(&state));
 
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
     repeat.repeatable = true;
@@ -603,6 +611,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(FAN_AFTER_MAIN, PlayMode::All),
         main_row(COUNTER_MAIN, PlayMode::All),
         main_row(RENAME_MAIN, PlayMode::All),
+        main_row(GLIDER_MAIN, PlayMode::All),
         MainQuestRow {
             series: 94,
             ..main_row(COOP_MAIN, PlayMode::All)
@@ -1395,6 +1404,32 @@ fn counter_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<Su
     subs.extend([counter, next, late]);
 
     subs
+}
+
+fn glider_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let gm_only = state(QuestId(4242), QuestState::Finished);
+    let first = sub(GLIDER_FIRST, GLIDER_MAIN, 1, gm_only);
+
+    let mut glider = sub(
+        GLIDER_STEP,
+        GLIDER_MAIN,
+        2,
+        state(GLIDER_FIRST, QuestState::Finished),
+    );
+    glider.finish_exec = vec![QuestExec {
+        kind: TypeName::Known(QuestExecType::SetIsFlyable),
+        params: vec!["1".into()],
+    }];
+
+    let mut last = sub(
+        GLIDER_LAST,
+        GLIDER_MAIN,
+        3,
+        state(GLIDER_STEP, QuestState::Finished),
+    );
+    last.finish_parent = true;
+
+    vec![first, glider, last]
 }
 
 /// A waypoint of scene 3, the one point the test pack's scene config has.

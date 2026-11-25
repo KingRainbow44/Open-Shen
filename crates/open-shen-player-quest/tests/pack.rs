@@ -3,7 +3,7 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::basic::level::add_exp;
-use open_shen_player_core::basic::props::{PlayerProp, level};
+use open_shen_player_core::basic::props::{PlayerProp, level, prop};
 use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
@@ -394,6 +394,50 @@ fn quest_398_s_counters_finish_once_its_three_talk_steps_have() {
     assert_eq!(state(39805), Some(QuestState::Finished));
     assert_eq!(state(39806), Some(QuestState::Finished));
     assert_eq!(state(39807), Some(QuestState::Unfinished));
+}
+
+/// Main 356, Act I's glider main; official 3.4 sets the glider flag only in its step 35604.
+const GLIDER_MAIN: MainQuestId = MainQuestId(356);
+const GLIDER_STEP: QuestId = QuestId(35604);
+
+#[test]
+fn a_gm_finish_of_the_glider_step_makes_the_player_flyable() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+
+    force_accept(&mut world, player, GLIDER_STEP, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    force_finish(&mut world, player, GLIDER_STEP).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    assert_eq!(prop(&world, player, PlayerProp::IsFlyable), 1);
+}
+
+#[test]
+fn a_gm_finish_that_ends_the_glider_main_past_its_glider_step_makes_the_player_flyable() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let last = *data.quest().subs_of(GLIDER_MAIN).last().unwrap();
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+
+    force_accept(&mut world, player, last, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    force_finish(&mut world, player, last).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let parent = book.parent(GLIDER_MAIN).map(|parent| parent.state);
+    assert_eq!(parent, Some(ParentQuestState::Finished));
+    assert_eq!(prop(&world, player, PlayerProp::IsFlyable), 1);
 }
 
 fn server(data: Arc<ResourcePack>) -> (Arc<Registry>, World, Schedule) {
