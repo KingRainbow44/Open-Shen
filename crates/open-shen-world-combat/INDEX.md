@@ -59,7 +59,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   particle, item or `ReviveElemEnergy` reaches).
   - [x] **In-game:** use Kaeya's skill on a hilichurl and pick up its Cryo particles; each fills
     his on-field burst ring by 3 energy, so three fill about a third of it.
-  - [ ] **In-game:** pick up Cryo particles with Kaeya on the field, then switch to an off-field
+  - [x] **In-game:** pick up Cryo particles with Kaeya on the field, then switch to an off-field
     Electro avatar; its burst bar rose about a fifth as much per particle as Kaeya's.
   - [x] **In-game:** eat a dish that restores energy to the whole team, once with a high energy
     recharge avatar on the field; the on-field bar rises more than the off-field ones and the
