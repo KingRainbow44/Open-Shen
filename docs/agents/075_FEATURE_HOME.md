@@ -207,7 +207,9 @@ spawn.
 
 - `HomeResourceTakeHomeCoinReq` (official `onTakeHomeCoin`): the whole store or nothing, as
   `checkAddItem` refuses a partial grant; an empty store is `FAIL`, and so is a take from outside
-  every home world (official `isInHomeWorld`, a friend's home included). Watcher `HOME_COIN` counts
+  every home world (official `isInHomeWorld`, a friend's home included). Not official: each
+  successful take (coin and fetter exp) sends `HomeResourceNotify` before its reply, because the
+  7.2 Trust Rank page ignores the reply's resource and redraws from the last notify it stored. Watcher `HOME_COIN` counts
   every realm currency obtained, from any grant.
 - The realm currency wallet cap is official (human ruling, 11-21-2026): 3.4
   `PlayerItemComp::checkAddHomeCoin` refuses only a `u32` overflow (`HOME_COIN_EXCEED_LIMIT`), and
@@ -1231,3 +1233,10 @@ marked blocked in the crate's `INDEX.md`.
   seen failing first). Both takes now refuse a player outside every home world with `FAIL`, as
   official `isInHomeWorld`; `taking_either_store_outside_a_home_world_is_refused` was seen failing
   on a `todo!()` first. In-game checks under HOM-38, HOM-39, PRO-155 and PRO-156, not run.
+- [11-25-2026] (10:16:14) In-game failure B-24 on `fix/feature-home-coin-take-refresh`: the jar take
+  granted 300 and the 3653 reply carried the emptied jar, but the page kept "Already full". In the
+  7.2 client the page's 3653 handler only checks `retcode` and redraws from the home module's
+  stored `HomeResourceNotify`, which only the 26107 handler replaces; the reply's resource is never
+  read. Both takes now send `HomeResourceNotify` before the reply (official 3.4 sends none). Test
+  `each_take_resends_the_emptied_store_in_a_resource_notify`, seen failing first. In-game check
+  under HOM-38 reworded, not run.
