@@ -4512,10 +4512,10 @@ Crates: world-gadget (`view.rs`). Plans: 048, 069. Milestones: M8.
     `a_viewpoint_the_overlay_lists_stays_gone_after_a_suite_refresh_and_a_reload`,
     `a_viewpoint_shows_its_gadget_id_as_its_interact_id`
   - see also: QST-200
-  - [ ] **In-game:** `tp 2495 245 -1413 3` to the Starfell Lake viewpoint (scene 3, group 133003635,
+  - [x] **In-game:** `tp 2495 245 -1413 3` to the Starfell Lake viewpoint (scene 3, group 133003635,
     config 635001, at 2498 242 -1416), walk into the floating marker and use its prompt; the camera
     pans and the marker vanishes.
-  - [ ] **In-game:** after viewing the Starfell Lake viewpoint (`tp 2495 245 -1413 3`, group
+  - [x] **In-game:** after viewing the Starfell Lake viewpoint (`tp 2495 245 -1413 3`, group
     133003635), log out and back in, then return to it (one-off in its script); the marker is gone.
   - [ ] **In-game:** on a pack carrying `Server/ViewpointOneoff.json`, `tp 2426 246 4903 3` to the
     viewpoint of group 133403728 (config 728001, no `isOneoff` in its script, at 2429 243 4906) and
