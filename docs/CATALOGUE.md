@@ -8123,7 +8123,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
     nothing new leaves it there.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
     exploration progress rose.
-  - [ ] **In-game:** `tp 1589 280 -1510 3` and interact with the temple gadget there (group
+  - [x] **In-game:** `tp 1589 280 -1510 3` and interact with the temple gadget there (group
     133001328, config 328001, interact 2); Mondstadt's exploration progress rises once, and a relog
     then a second interact adds nothing.
   - [ ] **In-game:** enter dungeon 1003 (the one 7.2 `DungeonMapAreaExcelConfigData` row) and run
