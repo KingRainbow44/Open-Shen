@@ -1,5 +1,5 @@
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
-use open_shen_types::{GroupId, ItemId, SceneId};
+use open_shen_types::{GroupId, ItemId, SceneId, Vec3};
 use open_shen_world_home::ArrangementFacts;
 use open_shen_world_home::arrangement::SceneArrangement;
 use open_shen_world_home::groups::{GroupRecordType, record_type};
@@ -119,4 +119,16 @@ fn the_balloon_gallery_names_its_exterior_groups_and_record_type() {
     let record = record_type(home, GroupId(420010006));
     assert_eq!(record, GroupRecordType::Balloon);
     assert_eq!(home.block_centers.len(), 9);
+}
+
+#[test]
+fn the_sub_space_waypoint_sends_two_metres_ahead_turned_45_degrees() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let offset = data.home().transfer_offsets[&ItemId(373501)];
+
+    assert_eq!(offset.pos, Vec3::new(0.0, 0.0, 2.0));
+    assert_eq!(offset.yaw, 45.0);
 }
