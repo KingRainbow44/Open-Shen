@@ -11918,8 +11918,8 @@ Crates: proto, player-core, game. Plans: 009, 054, 057. Milestones: M1, M4.
   - unit-tested: proto-v72 `v72_take_player_level_reward_req_reads_the_level_at_9`
   - [x] **In-game:** claim an Adventure Rank level reward; the gate trace shows `TakePlayerLevelRewardReq` on 8154 with the level at 9.
 - [x] **PRO-71** `AdjustWorldLevelReq` has a 7.2 command, so the world level button reaches its handler. Behaviour: ACC-78, MP-58.
-  - [ ] **In-game:** at a World Level limit of 3 or more, lower the World Level from the Adventure Rank page; the gate trace shows `AdjustWorldLevelReq` decoded, never undecodable, and the World Level drops by one.
-  - [ ] **In-game:** on the world level page lower the world level, then raise it back; the gate
+  - [x] **In-game:** at a World Level limit of 3 or more, lower the World Level from the Adventure Rank page; the gate trace shows `AdjustWorldLevelReq` decoded, never undecodable, and the World Level drops by one.
+  - [x] **In-game:** on the world level page lower the world level, then raise it back; the gate
     trace shows `AdjustWorldLevelReq` on 4101 with the expected level at 1 and the current one at
     15, and the page shows the new level each time.
 - [x] **PRO-217** Player props, pause and language decode on their 7.2 ids: `PlayerPropNotify` (22660), `PlayerPropChangeReasonNotify` (27727), `SetPlayerPropReq` (8505), `SetPlayerPropRsp` (8100), `OpenStateChangeNotify` (22263), `PlayerSetPauseReq` (28734), `PlayerSetPauseRsp` (24681), `PlayerSetLanguageReq` (9823), `PlayerSetLanguageRsp` (5892), `PlayerLevelRewardUpdateNotify` (26146), `TakePlayerLevelRewardRsp` (24429). Behaviour: ACC-65, WLD-363, ACC-67, ACC-68, ACC-85, WLD-93.
