@@ -4,6 +4,7 @@ pub mod calendar;
 mod channeller_slab;
 pub mod char_amusement;
 pub mod cond;
+mod cond_exec;
 mod delivery;
 pub mod dig;
 pub mod dungeon_context;

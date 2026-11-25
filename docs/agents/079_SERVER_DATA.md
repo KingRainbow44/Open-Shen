@@ -1171,6 +1171,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   3,063 7.2 conds, written onto `ActivityCondRow` (017) and read by 062's `eval_group` and
   `next_state` (`feat/resources-extracted-overlays`). Conds without a row keep the stand-in above.
   The execs are loaded but not run yet (062's progress line).
+- `[11-25-2026]` The base runs the cond execs now (062 "Cond execs"): quest accepts and cancels,
+  dynamic groups, points, scene tags, weather areas and group bundles; the other types are logged
+  and not run. A cond without a server row still runs nothing, so an activity-gated step or NPC
+  group of such a cond stays missing; an `ActivityCondStateChangeNotify` naming the cond followed
+  by `QuestListUpdateNotify` and `SceneEntityAppearNotify` for the group's entities gives its
+  `meetExec`.
 
 ### Sign-in, bonus and op activity schedules
 

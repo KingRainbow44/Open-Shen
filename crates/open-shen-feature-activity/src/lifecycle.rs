@@ -11,6 +11,7 @@ use open_shen_types::{GadgetId, GroupId, Uid, UnixMillis};
 
 use crate::calendar::{ActivityCalendar, ActivityEntry};
 use crate::cond::{Notify, eval_item, update_conds, update_record_conds, with_ctx};
+use crate::cond_exec;
 use crate::event::{ActivitySettled, ActivityStarted};
 use crate::ids::ActivityId;
 use crate::info::{activity_info, schedule_list};
@@ -198,8 +199,9 @@ pub fn refresh_all(world: &mut World, first: bool) {
 
     for player in players {
         let refreshed = refresh(world, player, now, Sends::Schedule);
-        // A record this calendar opened already ran its start.
+        // A record this calendar opened already ran its start and its conds' execs.
         if first {
+            replay_cond_execs(world, player, &refreshed.opened);
             run_opening_hooks(world, player, &refreshed.opened, |kind| kind.on_login);
         }
     }
@@ -352,8 +354,16 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     }
 
     let now = world.resource::<WallClock>().now();
-    refresh(world, player, now, Sends::Nothing);
+    let refreshed = refresh(world, player, now, Sends::Nothing);
+    replay_cond_execs(world, player, &refreshed.opened);
     run_opening_hooks(world, player, &[], |kind| kind.on_login);
+}
+
+/// Dynamic groups are runtime only, so each opening record but `except`'s loads its own again.
+fn replay_cond_execs(world: &mut World, player: Entity, except: &[ActivityId]) {
+    for (activity, _) in opening_kinds(world, player, except) {
+        cond_exec::replay(world, player, activity);
+    }
 }
 
 /// Level and day changes move conds, and an entry's open conds with them.

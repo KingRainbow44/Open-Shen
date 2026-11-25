@@ -383,13 +383,74 @@ State transitions, as the official `BaseActivity::updateCond`:
   and emits `ActivityCondChanged`; an `Expired` cond that holds again returns to `Met`.
 - The group does not hold: a `Met` cond becomes `Expired`, runs the row's `expireExec` and emits
   `ActivityCondChanged`. An `Unmet` cond stays `Unmet`; a cond is only `Expired` after it was
-  `Met`. With no `meetExec` or `expireExec` in 7.2 rows, nothing runs on either change.
+  `Met`. The execs come from the pack's server cond rows; "Cond execs" below runs them.
 
 `update_conds` runs on `QuestStateChanged`, `QuestGlobalVarChanged` (official
 `onQuestGlobalVarUpdateEvent`), `LevelUp`, `WatcherProgressed` for an activity watcher, score
 changes, `set_cond_state` and the daily refresh. `ActivityCondChanged` is written by the seam into
 `QuestFacts.activity_conds` (032 mechanism 6), since player-quest sits below this crate and cannot
 subscribe.
+
+### Cond execs (`cond_exec.rs`, agent, L10-4 fix)
+
+Official `BaseActivity::updateCond` runs `execActionVec(meet_exec)` when a cond enters the met set
+(from `Unmet` or back from `Expired`) and `execActionVec(expire_exec)` when it leaves it; nothing
+runs while the state stands, so the persisted `conds` map keeps a relog from running them again,
+and a new schedule's fresh record runs them afresh. `update_record_conds` writes the new states
+and emits `ActivityCondChanged`, then runs each change's list in row order, then sends the notify.
+The quest's `ACTIVITY_COND` accept cond reads the record directly, so an `ACCEPT_QUEST` whose step
+waits on the very cond passes.
+
+```rust
+pub(crate) enum CondAction {
+    AcceptQuests(Vec<QuestId>),              // ACCEPT_QUEST: acceptQuest(id, not forced)
+    CancelQuests(Vec<MainQuestId>),          // CANCEL_QUEST: cancelParentQuest
+    LoadGroups(Vec<GroupId>),                // LOAD_DYNAMIC_GROUP: revise 0, suite kept
+    UnloadGroups(Vec<GroupId>, GroupUnload), // UNLOAD_ (Now) and DELAY_UNLOAD_ (WhenOutOfRange)
+    Point { scene: SceneId, point: PointId, lock: PointLock }, // UNLOCK_/LOCK_POINT, scene 3
+    SceneTag { scene: SceneId, tag: u32, op: TagOp },          // ADD_/DEL_SCENE_TAG
+    WeatherArea { area: u32, state: AreaState },               // OPEN_/CLOSE_WEATHER_AREA
+    RegisterBundles(Vec<u32>),               // REGISTER_GROUP_BUNDLE under the activity
+    Nothing,                                 // FORBID_GROUP, ACTIVE_GROUP: official only logs
+}
+
+pub(crate) enum ExecError { Unsupported, BadParams }
+pub(crate) enum Pass { Change, Refresh }
+
+pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError>;
+/// The actions `state` runs: Met the meet list, Expired the expire list; Refresh keeps groups only.
+pub(crate) fn planned(row: &ActivityCondRow, state: CondState, pass: Pass) -> Vec<CondAction>;
+```
+
+The base runs those through the paths already here: player-quest's `api::accept` (source
+`Exec`) and `api::cancel_parent`, `vintage::register` and `vintage::unregister` (the
+`RegisterDynamicGroup`/`UnregisterDynamicGroup` intents), player-core's `unlock_point` and
+`lock_point`, the `SetSceneTag` and `SetWeatherArea` intents, and `group_bundle::register`. A
+refused accept or cancel is logged at `debug!` and the list carries on, as official logs and
+continues. Any other type is logged once per type at `debug!`, a param a type cannot read at
+`warn!`; neither stops the list.
+
+Dynamic groups are runtime only (046), so official `onRefresh` replays the `refreshAction` types
+(`LOAD_`, `UNLOAD_` and `DELAY_UNLOAD_DYNAMIC_GROUP` here) of every met cond, then every expired
+one, on each `processIsOngoingActivity`. Here the login does it for each opening record after its
+refresh, and the first calendar for the records it did not just open; the quest accepts and every
+other type stay done.
+
+Not run, logged and left to their plans: `ACTIVATE_SALE` and `DEACTIVATE_SALE` (the sale set, its
+`ActivitySaleChangeNotify`, the `activated_sale_id_list` fields and the weapon upgrade ratio the
+sale changes are not built), `SEND_MAIL` (the per-activity sent flag and the schedule end in the
+mail), `MODIFY_ACTIVITY_COND_DEFAULT` (its second param is a Chinese enum name, `否` in every 7.2
+row, whose mapping official reads through `enumStrToVal`), `HIDE_`/`SHOW_SCENE_POINT`,
+`UNREGISTER_`/`UNLOAD_`/`UNREGISTER_ALL_GROUP_BUNDLE`, the game time and business-info group
+types, the transfer point interaction pair, `SET_SCORE_LIMIT`, `ACTIVITY_BANNER_NOTIFY` and every
+kind's own `OPEN_*`/`CLOSE_*` type (each kind stands in for its own, see the kinds above).
+
+Tests: `parse` for each supported type and its refusals, `planned` over a 2016020-shaped row
+(meet, expire, unmet, refresh), the 2012011-shaped cond meeting only from day 3 with 4005610
+finished, and a harness cond whose meet loads a group and adds a scene tag once, a relog loading
+the group again without the tag, and its expiry unloading the group. In-game: FEA-348's checks
+and its relog check; the two talk checks need the step's accept conds, quest 4005610 (or 4007813)
+finished and, for 2012011, day 3 of the schedule.
 
 ### Watchers
 
@@ -3418,3 +3479,11 @@ None.
   `begin` is after the record's end; a removal's future end and an extended window behave as
   before. Unit test `a_begin_moved_past_now_reopens_the_record_when_it_arrives`; the online case
   is an in-game check in the crate index.
+- [11-25-2026] Cond execs (L10-4), on `fix/feature-activity-cond-meet-exec`, designed under "Cond
+  execs": a cond entering or leaving the met set runs its server `meetExec` or `expireExec`, and
+  the login replays the dynamic group ones. The L10-4 run never met 2012011 and 2016020 because
+  their items did not hold (day 3 and quest 4005610, quest 4007813), not because evaluation was
+  missing; with the items holding, nothing accepted the steps or loaded the groups. Agent pick:
+  official reruns the meet list when an expired cond meets again, so this does too, rather than
+  once per schedule. Sales, mails, cond default edits and the other types listed there are logged
+  and not run.

@@ -9,12 +9,12 @@ use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::item;
-use open_shen_player_quest::intent::{RegisterDynamicGroup, UnregisterDynamicGroup};
+use open_shen_player_quest::intent::{RegisterDynamicGroup, SetSceneTag, UnregisterDynamicGroup};
 use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    ActivityCondGroupRow, ActivityCondItem, ActivityCondRow, ActivityDayExec,
+    ActivityCondExec, ActivityCondGroupRow, ActivityCondItem, ActivityCondRow, ActivityDayExec,
     ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables,
     ActivityWatcherRow, AvatarTables, BlossomRefreshCond, BlossomRefreshCondType,
     BlossomRefreshRow, BonusTreasureSolutionRow, ChallengeDifficulty, CharAmusementLevelRow,
@@ -107,9 +107,12 @@ pub(crate) const COND_WATCHER: u32 = 5_072_002;
 pub(crate) const COND_EARLY: u32 = 5_072_003;
 /// Day 1 onward; outside `SUMMER`'s cond group, only blossom refresh 17 pairs it with `SUMMER`.
 pub(crate) const COND_ISLAND: u32 = 2_014_041;
-/// `OTHER`'s: quest global var `VAR_KEY` equals 2.
+/// `OTHER`'s: quest global var `VAR_KEY` equals 2; meeting loads `VAR_GROUP` and adds `VAR_TAG`.
 pub(crate) const COND_VAR: u32 = 5_073_001;
 pub(crate) const VAR_KEY: u32 = 9;
+pub(crate) const VAR_GROUP: GroupId = GroupId(133_209_077);
+/// Scene 3's tag 119.
+pub(crate) const VAR_TAG: u32 = 119;
 pub(crate) const DUNGEON: DungeonId = DungeonId(4_501);
 pub(crate) const SCORE_100: u32 = 5_072_101;
 pub(crate) const SCORE_200: u32 = 5_072_102;
@@ -334,6 +337,14 @@ fn cond_item(cond_type: NewActivityCondType, params: &[&str]) -> ActivityCondIte
     }
 }
 
+fn cond_exec(action: NewActivityActionType, first: u32, second: Option<u32>) -> ActivityCondExec {
+    let params = [Some(first), second].into_iter().flatten();
+    ActivityCondExec {
+        exec_type: TypeName::Known(action),
+        param: params.map(|param| param.to_string()).collect(),
+    }
+}
+
 fn watcher_row(id: u32, param: &str, is_auto_grant: bool) -> ActivityWatcherRow {
     let mut params: [Box<str>; 5] = Default::default();
     params[0] = param.into();
@@ -422,13 +433,24 @@ pub(crate) fn activity_tables() -> ActivityTables {
             COND_ISLAND,
             vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
         ),
-        cond(
-            COND_VAR,
-            vec![cond_item(
-                NewActivityCondType::QuestGlobalVarEqual,
-                &[&VAR_KEY.to_string(), "2"],
+        ActivityCondRow {
+            meet_exec: vec![
+                cond_exec(NewActivityActionType::LoadDynamicGroup, VAR_GROUP.0, None),
+                cond_exec(NewActivityActionType::AddSceneTag, 3, Some(VAR_TAG)),
+            ],
+            expire_exec: vec![cond_exec(
+                NewActivityActionType::UnloadDynamicGroup,
+                VAR_GROUP.0,
+                None,
             )],
-        ),
+            ..cond(
+                COND_VAR,
+                vec![cond_item(
+                    NewActivityCondType::QuestGlobalVarEqual,
+                    &[&VAR_KEY.to_string(), "2"],
+                )],
+            )
+        },
         cond(
             COND_SEEK,
             vec![cond_item(
@@ -1394,6 +1416,7 @@ pub(crate) struct Caught {
     pub trigger_failures: Vec<ActivityTriggerFailed>,
     pub registered: Vec<RegisterDynamicGroup>,
     pub unregistered: Vec<UnregisterDynamicGroup>,
+    pub scene_tags: Vec<SetSceneTag>,
     pub bundles: Vec<RegisterGroupBundle>,
     /// What `GroupBundleReads` answers, standing in for 069's records.
     pub held: BTreeSet<u32>,
@@ -1441,6 +1464,9 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_intent(|world, intent: UnregisterDynamicGroup| {
             world.resource_mut::<Caught>().unregistered.push(intent)
+        });
+        r.on_intent(|world, intent: SetSceneTag| {
+            world.resource_mut::<Caught>().scene_tags.push(intent)
         });
         r.on_intent(|world, intent: RegisterGroupBundle| {
             let mut caught = world.resource_mut::<Caught>();
