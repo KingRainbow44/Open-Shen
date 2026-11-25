@@ -196,8 +196,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   walk over one reward row), `findScoreConfig` and `findGroupReviseLevel`, plus the encounter
   point `attendance` config and the common pool's `pool` rows.
 - `excel/delivery.rs`: 062's `DeliveryTables` (`ActivityDeliveryExcelConfigData`, the daily rows
-  with each delivery quest's failing watchers, the delivery watcher rows) and
-  `quests_failed_by` (official `daily_delivery_watcher_quest_map` over the day's quests).
+  with each delivery quest's failing watchers, talk step and start step, the delivery watcher
+  rows), `day` and `days_of`, and `quests_failed_by` (official
+  `daily_delivery_watcher_quest_map` over the day's quests).
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
   `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, `is_story` for the
