@@ -3487,3 +3487,12 @@ None.
   official reruns the meet list when an expired cond meets again, so this does too, rather than
   once per schedule. Sales, mails, cond default edits and the other types listed there are logged
   and not run.
+- [11-25-2026] (12:26:28) L10-5, npc 30249 (talk 7368201) not drawn, on
+  `fix/feature-activity-camp-npc-visible`: no server-side cause. Our `SceneNpcInfo` carries what
+  official `Npc::toClient` sets (npc id, room 0, parent quest 0, block id), the same as npc 30064,
+  which the 7.2 client draws; cond 2016020 loads group 133002165 as official's
+  `LOAD_DYNAMIC_GROUP` does, and the group, its suite and its born point match hk4e-sources. The
+  7.2 client draws no server-sent NPC of block 3002 (30249, 1250, 1251), with or without the
+  Vintage scene tags 152 and 153, while monsters of the same appear batch draw. Client recovery:
+  the 7.2 client's rule for showing a server-sent NPC (its `NpcActor` binding). The FEA-348 check
+  is reworded to the packets; talk 7368201 stays unplayable on 7.2.
