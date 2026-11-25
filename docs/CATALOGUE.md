@@ -8053,8 +8053,13 @@ Crates: feature-exploration (`city.rs`), script-feature-exploration (`owner.rs`)
   - [ ] **In-game:** raise the Mondstadt statue from level 1 to 2 while standing at it; nothing
     around it disappears or flickers, and the server log's debug line for the `CityActionRequested`
     names 0 gadgets of the old id (no 7.2 script places 70220012).
-- [ ] **FEA-124** A group gadget of excel type `AmberWind` in a group with an area spawns as the id its city's reached level names (official `getModifiedCreateGadgetId`).
+- [x] **FEA-124** A group gadget of excel type `AmberWind` in a group with an area spawns as the id its city's reached level names (official `getModifiedCreateGadgetId`); 7.2's one action names an id no 7.2 script places, so 7.2's winds keep their id.
+  - crates: world-gadget (`amber_wind.rs`), game (`seam/exploration.rs`)
   - plan: 069 (task "World-gadget and the seam: `getModifiedCreateGadgetId`")
+  - unit-tested: world-gadget `a_reached_level_names_the_new_gadget_and_a_lower_one_keeps_the_old`, `the_lowest_matching_level_wins_and_ids_are_not_chained`, `an_action_naming_more_than_one_id_or_another_kind_is_skipped`; game `a_wind_below_the_level_naming_a_new_id_keeps_its_own`, `a_city_action_remakes_the_wind_as_the_owners_level_names`, `a_wind_loaded_after_the_level_spawns_as_the_new_id`, `a_guests_city_level_does_not_change_the_wind`
+  - [ ] **In-game:** with the Mondstadt statue at level 2 or more, teleport to scene 3 near
+    (2033, 238, -674), group 133002223; its wind current (config 2081, gadget 70220011, excel
+    type `AmberWind`) still appears above the two slimes and lifts a glider.
 - [x] **FEA-125** Statue level watchers (`TRIGGER_CITY_LEVEL_UP`) count levels reached, also before the watcher existed, and finish the handbook's statue targets.
   - unit-tested: feature-exploration `a_city_watcher_added_after_its_level_counts_it_at_once`, `a_city_level_up_moves_a_live_city_watcher`, `a_city_watcher_steps_only_on_the_level_it_names`, `a_city_level_up_finishes_the_handbook_target_of_that_level`, `a_city_target_already_met_finishes_when_its_watcher_is_added`
   - [x] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
