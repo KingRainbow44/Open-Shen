@@ -238,10 +238,10 @@ and info hooks, and the moderation callout.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`), `TransferPlayer` (`map_dest`,
   `map_reason`, then world-scene's `begin_transfer`), and on an avatar by guid world-combat's
-  `heal`, `add_energy`, `revive` and `add_avatar_buff` for `HealAvatar`, `AddAvatarEnergy`,
-  `ReviveAvatar` and `AddServerBuff`; player-core's `check_cost` and `pay` for
-  `UseItemFromAbility` (at most the held count, `ACTION_REASON_ABILITY`); `DelServerBuff` has
-  none yet.
+  `heal`, `add_energy`, `revive`, `add_avatar_buff` and `del_avatar_buff` for `HealAvatar`,
+  `AddAvatarEnergy`, `ReviveAvatar`, `AddServerBuff` and `DelServerBuff`; player-core's
+  `check_cost` and `pay` for `UseItemFromAbility` (at most the held count,
+  `ACTION_REASON_ABILITY`).
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,
   player-core's `check_cost` (all a `Start` does, as official `interactCheck`), the reward rolled with `drop::roll` at the player's level, a chest
   roll split and landed by world-gadget's `split_drops`, then `check_loose` for a chest or

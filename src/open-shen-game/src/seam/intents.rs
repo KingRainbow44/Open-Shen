@@ -5,16 +5,16 @@ use open_shen_ecs::seam::Avatar;
 use open_shen_player_core::basic::audit::{AuditKind, AuditState, ContentAudits};
 use open_shen_player_core::basic::profile::Profile;
 use open_shen_player_core::intent::{
-    AddAvatarEnergy, AddServerBuff, HealAmount, HealAvatar, ReviveAvatar, SubmitAudit,
-    TransferPlayer,
+    AddAvatarEnergy, AddServerBuff, DelServerBuff, HealAmount, HealAvatar, ReviveAvatar,
+    SubmitAudit, TransferPlayer,
 };
 use open_shen_player_core::item::{self, Cost, check_cost, pay};
 use open_shen_proto::game::{ActionReasonType, PropChangeReason};
 use open_shen_types::{AccountId, Guid, ItemCount};
 use open_shen_world_ability::UseItemFromAbility;
 use open_shen_world_combat::{
-    self as combat, BuffId, EnergyGain, HpReason, ReviveHp, add_avatar_buff, add_energy, heal,
-    revive,
+    self as combat, BuffId, EnergyGain, HpReason, ReviveHp, add_avatar_buff, add_energy,
+    del_avatar_buff, heal, revive,
 };
 use open_shen_world_scene::enter::begin_transfer;
 use tracing::{debug, warn};
@@ -32,6 +32,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(add_avatar_energy);
     r.on_intent(revive_avatar);
     r.on_intent(add_server_buff);
+    r.on_intent(del_server_buff);
     r.on_intent(use_item_from_ability);
 }
 
@@ -87,6 +88,13 @@ fn add_server_buff(world: &mut World, intent: AddServerBuff) {
     if let Err(error) = add_avatar_buff(world, avatar, BuffId(intent.buff_id), duration_ms) {
         debug!("{intent:?} added no buff: {error}");
     }
+}
+
+fn del_server_buff(world: &mut World, intent: DelServerBuff) {
+    let Some(avatar) = avatar_of(world, intent.avatar) else {
+        return;
+    };
+    del_avatar_buff(world, avatar, BuffId(intent.buff_id));
 }
 
 /// Official `useItemHandler`'s `subItem`: at most what the bag holds, a refusal only logs.
@@ -343,6 +351,7 @@ mod tests {
             without_one_executor::<core::AddAvatarEnergy>,
             without_one_executor::<core::ReviveAvatar>,
             without_one_executor::<core::AddServerBuff>,
+            without_one_executor::<core::DelServerBuff>,
             without_one_executor::<core::RequestSave>,
             without_one_executor::<core::SubmitAudit>,
             without_one_executor::<core::SendMail>,
@@ -415,9 +424,6 @@ mod tests {
         ];
         let missing: Vec<_> = checks.iter().filter_map(|check| check()).collect();
         assert!(missing.is_empty(), "not exactly one executor: {missing:?}");
-
-        // Unexecuted until 043 exports `del_avatar_buff`; move it into the list then.
-        assert!(without_one_executor::<core::DelServerBuff>().is_some());
     }
 
     const BERRY: ItemId = ItemId(100_084);
