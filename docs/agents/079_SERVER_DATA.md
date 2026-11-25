@@ -908,6 +908,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   35104, "param2": 0, "param3": 0}]}`. `type` is a 3.4 `CONDITION_*` name, the comb a `LOGIC_*`
   one; a row left out, or with weight 0, is never drawn. `taskCycleRefreshTimes` and the finish
   actions are not in it.
+- [11-24-2026] Finish actions and cycle counts filled: the pack carries
+  `Server/DailyTaskFinishExec.json`, a server-only overlay table (source label `Extracted`), one
+  row per daily task id with `cycleCount` and the optional `finishExec` list (3.4's
+  `DailyTaskAction`: `condType`, `condParam`, `type`, `param`), read into
+  `DailyTaskTables::finish_execs` and run by 060's finish step and pools
+  (`feat/resources-extracted-overlays`). Quest tasks without a row have no cycle limit.
 
 ### Challenge settle and counting
 
