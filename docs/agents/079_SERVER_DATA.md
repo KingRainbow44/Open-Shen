@@ -810,6 +810,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   has. Recoverable: `QuestListUpdateNotify` (down, 24303) starting 4008206 in dungeon 8111,
   followed by `SceneEntityAppearNotify` (down) with the picked fungus monsters and no action
   between.
+- [11-24-2026] plan 062: official `CommonMiscs::evaluateLogicComb` reads an absent or
+  `LOGIC_NONE` comb as `LOGIC_AND` (its `default` branch), as `LogicType::eval` does, so a step
+  whose fail conds are alternatives never fails without its `failCondComb`. Delivery 5006's
+  4112102 fails on `NOT_FINISH_PLOT` 4112102, `ITEM_LESS_THAN` 100646 or
+  `ACTIVITY_TRIGGER_FAILED` 5006; official `onActivityTriggerQuestEvent` only sets the third
+  counter, so only `LOGIC_OR` lets a glide fail it and run its `DEL_PACK_ITEM` and
+  `ROLLBACK_QUEST` 4112101. Neither the 7.2 binout, the 7.2 excel nor the pack's
+  `Server/QuestAccept.json` row carries it, so the server keeps official's default and the
+  delivery waits on all three.
+  Recoverable from one glide per delivery step: the `QuestProgressUpdateNotify` (down, 4955)
+  setting one fail counter, then a `QuestListUpdateNotify` (down, 24303) with the step failed in
+  the same burst, means `LOGIC_OR`.
 
 ### Post-3.4 quest, talk and watcher server types
 
