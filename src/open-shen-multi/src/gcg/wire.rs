@@ -68,7 +68,7 @@ pub(crate) fn pack_notify(packs: &[Pack], epoch_ms: u64, server_seq: u32) -> GCG
     }
 }
 
-fn message_pack(pack: &Pack, epoch_ms: u64) -> GCGMessagePack {
+pub(crate) fn message_pack(pack: &Pack, epoch_ms: u64) -> GCGMessagePack {
     GCGMessagePack {
         msg_list: pack
             .msgs
@@ -553,7 +553,7 @@ pub(crate) fn brief(
     }
 }
 
-/// The client's operation as the engine's; vehicle and discover operations are not built.
+/// The client's operation as the engine's; a Technique is used through the engine's attack.
 pub(crate) fn operation_from(op: &GCGOperation) -> Result<Operation, WireError> {
     use gcg_operation::Op;
 
@@ -585,7 +585,10 @@ pub(crate) fn operation_from(op: &GCGOperation) -> Result<Operation, WireError> 
         },
         Op::OpReboot(reboot) => tune(&reboot.cost_card_guid_list, &reboot.dice_index_list)?,
         Op::OpSurrender(_) => Operation::Surrender,
-        Op::OpVehicle(_) => return Err(WireError::Unsupported("vehicle")),
+        Op::OpVehicle(vehicle) => Operation::Attack {
+            skill: SkillId(vehicle.skill_id),
+            dice: vehicle.cost_dice_index_list.clone(),
+        },
         Op::OpDiscover(discover) => Operation::Discover {
             card: card_guid(discover.card_guid)?,
         },
@@ -638,7 +641,7 @@ fn bare_card(card: &CardSnapshot) -> GCGCard {
 }
 
 /// A shown card lists its skills, as official `GCGCard::toClient` does for the snapshot.
-fn card_with_skills(card: &CardSnapshot, catalog: &CardCatalog) -> GCGCard {
+pub(crate) fn card_with_skills(card: &CardSnapshot, catalog: &CardCatalog) -> GCGCard {
     let skills = catalog
         .character(card.id)
         .map(|character| character.skills.as_slice())
@@ -793,8 +796,8 @@ mod tests {
     use open_shen_gcg_engine::{ActionKind, CardId, CostItem, Element, Reason, TokenKey};
     use open_shen_proto::Version;
     use open_shen_proto::game::{
-        GCGOperationAttack, GCGOperationDiscover, GCGOperationPlayCard, GCGOperationReboot,
-        GCGOperationVehicle,
+        GCGOperationAttack, GCGOperationDiscover, GCGOperationDiscoverRefresh,
+        GCGOperationPlayCard, GCGOperationReboot, GCGOperationVehicle,
     };
     use open_shen_protobuf::Message;
 
@@ -1074,7 +1077,7 @@ mod tests {
     }
 
     #[test]
-    fn operations_map_onto_the_engines_and_vehicles_are_unsupported() {
+    fn operations_map_onto_the_engines_and_a_technique_is_an_attack() {
         let attack = GCGOperationAttack {
             cost_dice_index_list: vec![0, 2],
             skill_id: 11011,
@@ -1123,10 +1126,23 @@ mod tests {
             operation_from(&operation(gcg_operation::Op::OpDiscover(discover))),
             Ok(Operation::Discover { card: guid(7) })
         );
-        let vehicle = gcg_operation::Op::OpVehicle(GCGOperationVehicle::default());
+        let vehicle = GCGOperationVehicle {
+            cost_dice_index_list: vec![1, 3],
+            target_card_guid_list: vec![5],
+            skill_id: 3130031,
+            ..GCGOperationVehicle::default()
+        };
         assert_eq!(
-            operation_from(&operation(vehicle)),
-            Err(WireError::Unsupported("vehicle"))
+            operation_from(&operation(gcg_operation::Op::OpVehicle(vehicle))),
+            Ok(Operation::Attack {
+                skill: SkillId(3130031),
+                dice: vec![1, 3],
+            })
+        );
+        let refresh = gcg_operation::Op::OpDiscoverRefresh(GCGOperationDiscoverRefresh::default());
+        assert_eq!(
+            operation_from(&operation(refresh)),
+            Err(WireError::Unsupported("discover refresh"))
         );
         assert_eq!(
             operation_from(&GCGOperation::default()),

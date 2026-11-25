@@ -2075,3 +2075,16 @@ None.
   (10 from, 4 to) and the card face (6) are mapped too. Test
   `an_update_controller_reaches_the_7_2_client_as_its_allowed_list`, seen failing first. In-game
   check on multi's `INDEX.md`, not run.
+- [11-25-2026] (15:23:12) Stage 5 on `feat/gcg-engine-client-operations` (GCG-30, GCG-68):
+  - Techniques from the client: multi's wire maps `GCGOperationVehicle` onto `Operation::Attack`
+    (037), so the engine path above runs them. Test
+    `operations_map_onto_the_engines_and_a_technique_is_an_attack`, seen failing first.
+  - Reconnect history lives in multi's room, not the engine, so the AI's duel clones stay cheap;
+    037 step 4 has the design.
+  - Not built: Discover refresh and change-character-index (official 3.4 has neither operation
+    and nothing here defines them; a human decision); skill preview results (official
+    `GCGSkillLogic::doSpecificControllerSkillPreview` runs each skill, switch and hand card in
+    preview mode and reports HP, reactions, tokens, card adds and removes and onstage changes;
+    the engine has no preview mode yet); PvE intentions (official 3.4's controller factory makes
+    only player and AI controllers, so `PVEIntentionMgr` never runs, and its adventure rule
+    table and the deck's rule column are not in the 7.2 client).

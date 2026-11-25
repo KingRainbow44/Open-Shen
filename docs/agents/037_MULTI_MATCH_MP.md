@@ -617,7 +617,13 @@ Room life:
    player back: the seat turns `Ready`, re-bound to the notify's `game` when it names one (agent).
 4. **Ask** and **back** (rpc): the snapshot for that viewer (`GCGAskDuelRsp` or
    `GCGBackToDuelRsp`), taken after every pack already pushed. `back` also re-binds the seat's
-   game to the envelope sender, since a reconnect may land on another game server.
+   game to the envelope sender, since a reconnect may land on another game server. As official
+   `fillDuelInfo`, the snapshot carries the history: every pack sent since the start, rendered
+   for the viewer (`history_msg_pack_list`, official `history_msg_pack_vec_`), and the cards the
+   viewer saw once the duel started (`history_card_list`, official `recordHistoryCard`, which
+   keeps the cards not hidden then). The room holds both in memory and a replay rebuilds them. A
+   seat still loading, so the ask that starts the duel, gets no history: official has sent it
+   nothing before its init finish (agent).
 5. **Tick**: `Room::tick` calls `Duel::tick`, which runs the default operation of each expired
    timer (076 decides it) and returns every `(Controller, Operation, packs)` it ran; each pair is
    appended to the operation log before its packs go out. An AI seat whose turn it is acts when
@@ -734,8 +740,11 @@ pub enum WireError {
 ```
 
 Hidden information is decided by the engine's per-viewer view (076); `wire.rs` only maps fields.
-`GCGOperationVehicle`, `Discover`, `DiscoverRefresh` and `ChangeCharacterIndex` are
-`WireError::Unsupported` until 076 implements them.
+`GCGOperationVehicle` is the engine's `Operation::Attack` with its skill and dice, as 076 uses a
+Technique through `Attack`; its target list is dropped, since no Technique script reads
+`Selected` (agent). `Discover` is `Operation::Discover`. `DiscoverRefresh` and
+`ChangeCharacterIndex` stay `WireError::Unsupported`: official 3.4 has neither operation and no
+plan defines what they do.
 
 Subjects (lines for 011's catalogue, all `Q` except pushes; `{part}` is 036's partition token,
 rendered `p<n>` by 011's grammar: `p0` for `mp` and `match`, `of_key(duel_id)` for a duel, `of_uid`
@@ -1047,6 +1056,14 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
    directory drops any update older than the last one seen for that uid, also after the logout.
    The counter survives a move between games by leading with node's login epoch; see the
    co-op directory design.
+2. What do the client's `GCGOperationDiscoverRefresh` and `GCGOperationChangeCharacterIndex`
+   (`new_character_index_list`) do, and in which phases are they allowed? Official 3.4 has
+   neither operation, and neither 076 nor this plan defines them, so the wire refuses both as
+   unsupported (GCG-30).
+3. Build PvE intentions anyway? Official 3.4's `PVEIntentionMgr` runs only for a
+   `GCGMonsterController`, which its controller factory never creates (it makes player and AI
+   controllers only), and it needs the deck's adventure rule and the adventure rule table, which
+   the 7.2 client does not carry (GCG-68).
 
 ## Progress
 
@@ -1258,3 +1275,11 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
     is a think time. Recorded on
     `079#gcg-ai-trees-and-timing`; `gcg.ai_think_ms` stays.
   - In-game check on `src/open-shen-multi/INDEX.md` (`src/limits.rs`), not run.
+- [11-25-2026] (15:23:12) On `feat/gcg-engine-client-operations`: `GCGOperationVehicle` is the
+  engine's attack, and a seat past its init gets the official history on its snapshot (step 4,
+  the wire paragraph). Tests `operations_map_onto_the_engines_and_a_technique_is_an_attack` and
+  `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, seen failing
+  first; `the_ask_that_starts_the_duel_carries_no_history` passed before the change and pins the
+  loading seat's rule against filling history for every ask. In-game checks on GCG-30
+  and GCG-68 in the catalogue, not run; GCG-26's go-back check is unticked, since the snapshot
+  it loads now carries the history.
