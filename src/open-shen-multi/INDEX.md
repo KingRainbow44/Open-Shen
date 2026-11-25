@@ -23,7 +23,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `activity.calendar.remove` on partition 0.
 - `src/activity/service.rs`: `ActivityService`: the stored operator calendar (`CalendarBin`),
   loaded on first use, write-through saves and the `R.game.activity.changed` notice.
-  - [ ] **In-game:** set an `Activity` calendar entry through admin for an activity whose type
+  - [x] **In-game:** set an `Activity` calendar entry through admin for an activity whose type
     has a client code, open from now for a day; without relogging the activity shows in the
     events list, and once the entry is removed it is gone.
 - `src/blobs.rs`: `BlobStore`, the typed client for dbgate's `R.dbgate.multi.*` (load, load all,
