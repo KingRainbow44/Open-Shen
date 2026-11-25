@@ -69,6 +69,8 @@ pub struct WidgetConfig {
     pub shield_max: u32,
     pub gadget_chain: Option<u32>,
     pub level_sgv_key: Option<String>,
+    /// Official `isEnterCodex`: a capture widget's catch unlocks its Archive entry.
+    pub enters_codex: bool,
 }
 
 impl WidgetConfig {
@@ -119,6 +121,7 @@ impl WidgetConfig {
             shield_max: row.shield_max,
             gadget_chain: (row.gadget_chain_id != 0).then_some(row.gadget_chain_id),
             level_sgv_key: named(&row.level_sgv_key),
+            enters_codex: row.is_enter_codex,
         }
     }
 
