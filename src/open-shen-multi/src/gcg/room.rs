@@ -1078,6 +1078,48 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn against_the_ai_the_player_gets_a_skill_preview_when_their_turn_opens() {
+        let catalog = CardCatalog::for_tests().build();
+        let start = Instant::now();
+        let seats = [player(1), Seat::Ai { deck: DeckId(7) }];
+        let mut room = Room::create(new_room(seats), &catalog, start).unwrap();
+        let mut sent = room.init_finished(Uid(1), &catalog, start);
+        sent.extend(room.operate(Uid(1), 1, &redraw(), &catalog, start));
+        let card_guid = room.duel.field(Controller::A).characters[0].get();
+        let select = op(gcg_operation::Op::OpSelectOnStage(
+            GCGOperationOnStageSelect {
+                card_guid,
+                ..GCGOperationOnStageSelect::default()
+            },
+        ));
+        let reroll = op(gcg_operation::Op::OpReroll(GCGOperationReroll::default()));
+        let pass = op(gcg_operation::Op::OpPass(GCGOperationPass::default()));
+        let mut previews = 0;
+        for step in 1..60 {
+            let now = start + Duration::from_secs(step);
+            sent.extend(room.tick(&catalog, now));
+            sent.extend(room.operate(Uid(1), 2, &select, &catalog, now));
+            sent.extend(room.operate(Uid(1), 3, &reroll, &catalog, now));
+            let turns = sent
+                .iter()
+                .filter(|delivery| delivery.uid == Uid(1))
+                .flat_map(|delivery| &delivery.packets)
+                .filter(|packet| matches!(packet, Packet::GCGSkillPreviewNotify(_)))
+                .count();
+            previews += turns;
+            sent.clear();
+            if turns > 0 {
+                sent.extend(room.operate(Uid(1), 4, &pass, &catalog, now));
+            }
+            if previews >= 2 {
+                break;
+            }
+        }
+
+        assert!(previews >= 2, "{previews} previews");
+    }
+
+    #[test]
     fn an_ai_seat_acts_once_its_think_time_passes() {
         let catalog = CardCatalog::for_tests().build();
         let now = Instant::now();

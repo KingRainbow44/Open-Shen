@@ -17,7 +17,7 @@ use open_shen_proto::game::{
     GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards, GCGMsgSelectOnStage,
     GCGMsgSkillResult, GCGMsgTokenChange, GCGMsgUpdateController, GCGMsgUseSkill,
     GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase, GCGPhaseDetail, GCGPhaseType,
-    GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGSelectOnStageCostInfo,
+    GCGPlayCardCostInfo, GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGSelectOnStageCostInfo,
     GCGToken, GCGZone, GCGZoneType, ProfilePicture, Uint32Pair, gcg_message, gcg_operation,
     gcg_phase_detail,
 };
@@ -365,6 +365,26 @@ fn cost_revise(revise: &CostRevise) -> GCGCostReviseInfo {
             })
             .collect(),
         is_can_attack: revise.can_attack,
+        can_use_hand_card_id_list: revise.usable_cards.iter().map(|card| card.0).collect(),
+        play_card_cost_list: revise
+            .cards
+            .iter()
+            .map(|(card, cost)| GCGPlayCardCostInfo {
+                cost_list: cost_pairs(cost),
+                card_guid: card.get(),
+                ..GCGPlayCardCostInfo::default()
+            })
+            .collect(),
+        can_use_skill_id_list: revise.usable_skills.iter().map(|skill| skill.0).collect(),
+        reboot_dice_side_list: revise
+            .tunes
+            .iter()
+            .map(|(card, face)| Uint32Pair {
+                key: card.get(),
+                value: face.wire(),
+                ..Uint32Pair::default()
+            })
+            .collect(),
         ..GCGCostReviseInfo::default()
     }
 }
@@ -809,16 +829,16 @@ mod tests {
     }
 
     #[test]
-    fn a_cost_revise_lists_each_skill_and_switch_with_its_cost_pairs() {
+    fn a_cost_revise_lists_skills_switches_hand_cards_and_tuning_faces() {
         let cost = |kind, count| Cost(vec![CostItem { kind, count }]);
         let revise = CostRevise {
             can_attack: true,
             skills: vec![(SkillId(13011), cost(CostKind::Element(Element::Pyro), 1))],
-            usable_skills: Vec::new(),
+            usable_skills: vec![SkillId(13011)],
             switches: vec![(guid(2), cost(CostKind::Unaligned, 1))],
-            cards: Vec::new(),
-            usable_cards: Vec::new(),
-            tunes: Vec::new(),
+            cards: vec![(guid(30), cost(CostKind::Unaligned, 2))],
+            usable_cards: vec![CardId(332_011)],
+            tunes: vec![(guid(30), DieFace::Of(Element::Pyro))],
         };
         let owner = Msg::CostRevise {
             controller: Controller::A,
@@ -846,6 +866,14 @@ mod tests {
                 ..GCGAttackCostInfo::default()
             }],
             is_can_attack: true,
+            can_use_hand_card_id_list: vec![332_011],
+            play_card_cost_list: vec![GCGPlayCardCostInfo {
+                cost_list: vec![pair(10, 2)],
+                card_guid: 30,
+                ..GCGPlayCardCostInfo::default()
+            }],
+            can_use_skill_id_list: vec![13011],
+            reboot_dice_side_list: vec![pair(30, 3)],
             ..GCGCostReviseInfo::default()
         };
         let expected = |controller_id, cost_revise| {
