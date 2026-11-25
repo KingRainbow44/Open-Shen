@@ -77,7 +77,8 @@ and info hooks, and the moderation callout.
   `entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own
   quests, its roster leg from player-core's `dungeon_records::roster_dungeons`), `enter_by_gm`
   (the console's `dungeon`: the same entry without that check, point 0) and the `EnterDungeon`
-  intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
+  intent executor (into the dungeon the player is already in, world-dungeon's `restart` with
+  `Reenter`, as a card game restart enters a fresh duel table; otherwise player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
   on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's
   candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
   candidate team whole and then disbanded, each member on its way in locked to its
