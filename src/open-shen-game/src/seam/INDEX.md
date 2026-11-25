@@ -899,7 +899,7 @@ and info hooks, and the moderation callout.
   then the type's `TreeDropExcelConfigData` drop rolled once by `monster_drop.rs` at `drop_pos`
   under `HIT_TREE_DROP`; landed items add the type to `ObtainedWoodTypes` and, with
   feature-home, report `watchers::wood_obtained` with the `MATERIAL_WOOD` count.
-  - [ ] **In-game:** attack a birch or pine tree near Mondstadt in the open world; one wood log
+  - [x] **In-game:** attack a birch or pine tree near Mondstadt in the open world; one wood log
     drops at the tree and goes to the bag, and a second hit within half a second drops nothing.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
