@@ -46,7 +46,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
   the batched `PlayerPropNotify` react system and its per-player flush, and `SetPlayerPropReq`
   (co-op permission and the spring props only).
 - `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen` (a deadline over one regen ahead,
-  left by a clock since set back, waits one regen from now), `on_changed` and `send_change`
+  left by a clock since set back, waits one regen from now), `on_clock_rewound` (every player's
+  deadline capped, rescheduled and resent on `WallClockRewound`), `on_changed` and `send_change`
   with `ResinChangeNotify` (also sent in 055's login burst), the wall regen timer and the
   `Spawned` catch-up, `OPEN_STATE_RESIN` (no regen while it is closed, the regen cap granted when
   it opens, written silently for a player on the born screen), `purchase_price` and
