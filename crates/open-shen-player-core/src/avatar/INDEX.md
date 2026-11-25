@@ -122,7 +122,9 @@ the avatar save part and the avatar login notifies.
   refused `AVATAR_ID_ERROR` (official 3.4 with no recommendation config).
 - `rename.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not),
   `renamed_by_quest`, `rename_by_quest` (the trimmed name), `notify_renames`
-  (`AvatarRenameInfoNotify` of every rename), `rename_list`; no item rename, no audit.
+  (`AvatarRenameInfoNotify` of every rename), `rename_list`, and the `ItemRenameAvatarReq`
+  handler with `check_item_rename` and `rename_with_item` (official order, one rename item paid,
+  the item rename audit closed); no audit, cooldown or reset.
 - `skill.rs`: `DepotState` (skill levels, unlocked talents, inherent proud skills), `ProudSkillId`,
   `TalentId`, `open_depot` (the skills and inherent proud skills a depot opens, official
   `checkOpenSkillDepot`), `check_skill_upgrade` and `upgrade_skill` (which rebuilds `Talent`)

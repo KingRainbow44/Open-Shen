@@ -170,6 +170,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(recommend::on_batch_get_gameplay_recommendation);
     registrar.on_request(recommend::on_get_avatar_recommendation);
     registrar.on_request(recommend::on_get_reliquary_recommendation);
+    registrar.on_request(rename::on_item_rename);
     registrar.on_request(skin::on_avatar_change_trace_effect);
     registrar.on_request(skin::on_avatar_change_weapon_skin);
     registrar.react(|schedule| {
