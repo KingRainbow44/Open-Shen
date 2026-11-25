@@ -1,9 +1,14 @@
 //! Weapon and artifact triggers; their refreshes read the bag or the upgrade counters.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::item::Weapon;
+use open_shen_player_core::equip::EquipChange;
+use open_shen_player_core::item::{Reliquary, Weapon};
+use open_shen_resources::ResourcePack;
 use open_shen_types::ItemId;
 
+use super::avatar::count_avatars;
 use super::{Cx, crossed};
 use crate::api::Step;
 use crate::counters::UpgradeCounters;
@@ -136,6 +141,116 @@ pub(super) fn any_relic_upgrade(_: &Cx, _: &WatcherConfig, event: &WatcherEvent)
     matches!(event, WatcherEvent::RelicUpgraded { .. }).then_some(Step::Add(1))
 }
 
+/// Official `WearReliquaryWatcher`: p0 the artifacts one avatar wears.
+pub(super) fn wear_reliquary(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    let WatcherEvent::RelicChanged { change, relics, .. } = event else {
+        return None;
+    };
+    let wanted = config.param(0)?;
+    let worn = u32::try_from(relics.len()).ok()?;
+    match change {
+        EquipChange::Worn => (worn == wanted).then_some(Step::Add(1)),
+        EquipChange::TakenOff => (worn + 1 == wanted).then_some(Step::Sub(1)),
+    }
+}
+
+/// Official `tryCorrectProgress` to the formal avatars wearing p0 artifacts or more.
+pub(super) fn wear_reliquary_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let wanted = usize::try_from(config.param(0)?).ok()?;
+    let count = count_avatars(cx, |avatar, _| {
+        avatar_relics(cx.world, avatar).len() >= wanted
+    });
+    Some(Step::Set(count))
+}
+
+/// Official `ReliquarySetNumWatcher`: p0 the lowest rank, p1 the same-set count.
+pub(super) fn reliquary_set_num(
+    cx: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::RelicChanged {
+        item_id,
+        change,
+        relics,
+    } = event
+    else {
+        return None;
+    };
+    let rule = SetRule::of(config)?;
+    let data = &cx.world.resource::<GameData>().0;
+
+    let mut before = relics.clone();
+    match change {
+        EquipChange::Worn => before.retain(|relic| relic != item_id),
+        EquipChange::TakenOff => before.push(*item_id),
+    }
+
+    match (rule.holds(data, &before), rule.holds(data, relics)) {
+        (false, true) => Some(Step::Add(1)),
+        (true, false) => Some(Step::Sub(1)),
+        _ => None,
+    }
+}
+
+pub(super) fn reliquary_set_num_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let rule = SetRule::of(config)?;
+    let data = &cx.world.resource::<GameData>().0;
+    let count = count_avatars(cx, |avatar, _| {
+        rule.holds(data, &avatar_relics(cx.world, avatar))
+    });
+    Some(Step::Set(count))
+}
+
+/// Official `ReliquarySetNumWatcherParam`.
+struct SetRule {
+    min_rank: u32,
+    same_set: u32,
+}
+
+impl SetRule {
+    /// The 7.2 rows leave the same-set count empty and read "4-piece set".
+    const DEFAULT_SAME_SET: u32 = 4;
+
+    fn of(config: &WatcherConfig) -> Option<Self> {
+        Some(Self {
+            min_rank: config.param(0)?,
+            same_set: config.param(1).unwrap_or(Self::DEFAULT_SAME_SET),
+        })
+    }
+
+    /// Official `isAvatarSatisfyCondition`; set 0 counts as a set like any other.
+    fn holds(&self, data: &ResourcePack, relics: &[ItemId]) -> bool {
+        let mut sets: BTreeMap<u32, u32> = BTreeMap::new();
+        for relic in relics {
+            let Some(row) = data.item().reliquaries.get(*relic) else {
+                continue;
+            };
+            if row.rank_level >= self.min_rank {
+                *sets.entry(row.set_id).or_default() += 1;
+            }
+        }
+
+        sets.values().any(|count| *count >= self.same_set)
+    }
+}
+
+fn avatar_relics(world: &World, avatar: Entity) -> Vec<ItemId> {
+    world
+        .get::<Equipment>(avatar)
+        .map_or_else(Vec::new, |equipment| worn_relics(world, equipment))
+}
+
+pub(crate) fn worn_relics(world: &World, equipment: &Equipment) -> Vec<ItemId> {
+    equipment
+        .relics
+        .iter()
+        .flatten()
+        .filter_map(|relic| world.get::<Reliquary>(*relic))
+        .map(|relic| relic.item_id)
+        .collect()
+}
+
 pub(super) fn counters<'w>(cx: &Cx<'w>) -> Option<&'w UpgradeCounters> {
     Some(&cx.world.get::<Watchers>(cx.player)?.counters)
 }
@@ -163,12 +278,17 @@ fn held_weapons<'w>(cx: &Cx<'w>, item_id: ItemId) -> impl Iterator<Item = &'w We
 
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::prelude::*;
+    use open_shen_player_core::equip::EquipSlot;
     use open_shen_player_core::event::PlayerEventKind;
     use open_shen_resources::WatcherTriggerType;
-    use open_shen_types::Guid;
+    use open_shen_types::{AvatarId, Guid, ItemId};
 
-    use crate::state::{WatcherId, WatcherKind};
-    use crate::testing::{BLADE, Harness, OTHER_BLADE, RELIC_RANK_4, RELIC_RANK_5, config};
+    use crate::state::{WatcherConfig, WatcherId, WatcherKind};
+    use crate::testing::{
+        BLADE, BOWMAN, Harness, OTHER_BLADE, OTHER_SET_CIRCLET, RELIC_RANK_4, RELIC_RANK_5,
+        SET_RELICS, SWORDSMAN, config,
+    };
 
     const ID: WatcherId = WatcherId::new(WatcherKind::Investigation, 1);
 
@@ -435,6 +555,136 @@ mod tests {
                 2,
             ),
         );
+
+        assert_eq!(cur(&harness), 1);
+    }
+
+    fn armed(relics: &[ItemId]) -> (Harness, Vec<Guid>) {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(BOWMAN);
+        let guids = relics
+            .iter()
+            .map(|relic| harness.grant_relic(*relic))
+            .collect();
+        (harness, guids)
+    }
+
+    fn wear_all(harness: &mut Harness, avatar: AvatarId, guids: &[Guid]) {
+        for guid in guids {
+            harness.wear(avatar, *guid);
+        }
+    }
+
+    fn wear_reliquary() -> WatcherConfig {
+        config(WatcherTriggerType::WearReliquary, ["4", "", "", "", ""], 1)
+    }
+
+    #[test]
+    fn wear_reliquary_adds_at_the_count_and_takes_back_below_it() {
+        let (mut harness, guids) = armed(&SET_RELICS);
+        harness.add(ID, &wear_reliquary());
+
+        wear_all(&mut harness, BOWMAN, &guids[..3]);
+        assert_eq!(cur(&harness), 0);
+        harness.wear(BOWMAN, guids[3]);
+        assert_eq!(cur(&harness), 1);
+        harness.wear(BOWMAN, guids[4]);
+        harness.take_off(BOWMAN, EquipSlot::Bracer);
+        assert_eq!(cur(&harness), 1);
+        harness.take_off(BOWMAN, EquipSlot::Necklace);
+        assert_eq!(cur(&harness), 0);
+    }
+
+    #[test]
+    fn wear_reliquary_follows_a_swap_between_two_avatars() {
+        let (mut harness, guids) = armed(&[SET_RELICS, SET_RELICS].concat());
+        harness.obtain_avatar(SWORDSMAN);
+        wear_all(&mut harness, BOWMAN, &guids[..4]);
+        wear_all(&mut harness, SWORDSMAN, &guids[5..8]);
+        harness.add(
+            ID,
+            &config(WatcherTriggerType::WearReliquary, ["4", "", "", "", ""], 2),
+        );
+        assert_eq!(cur(&harness), 1);
+
+        harness.wear(SWORDSMAN, guids[3]);
+
+        assert_eq!(cur(&harness), 1);
+        let ring = harness
+            .world
+            .get::<Equipment>(harness.avatar(SWORDSMAN))
+            .unwrap()
+            .relics[3];
+        assert!(ring.is_some());
+    }
+
+    #[test]
+    fn wear_reliquary_refresh_counts_avatars_wearing_enough() {
+        let (mut harness, guids) = armed(&SET_RELICS);
+        wear_all(&mut harness, BOWMAN, &guids[..4]);
+
+        harness.add(ID, &wear_reliquary());
+
+        assert_eq!(cur(&harness), 1);
+    }
+
+    fn set_num(rank: &str) -> WatcherConfig {
+        config(
+            WatcherTriggerType::ReliquarySetNum,
+            [rank, "", "", "", ""],
+            2,
+        )
+    }
+
+    #[test]
+    fn reliquary_set_num_counts_an_avatar_reaching_four_of_one_set() {
+        let (mut harness, guids) = armed(&SET_RELICS);
+        let other = harness.grant_relic(OTHER_SET_CIRCLET);
+        harness.add(ID, &set_num("4"));
+
+        wear_all(&mut harness, BOWMAN, &guids[..3]);
+        harness.wear(BOWMAN, other);
+        assert_eq!(cur(&harness), 0);
+        harness.wear(BOWMAN, guids[4]);
+        assert_eq!(cur(&harness), 1);
+        harness.wear(BOWMAN, guids[3]);
+        harness.take_off(BOWMAN, EquipSlot::Bracer);
+        assert_eq!(cur(&harness), 1);
+        harness.wear(BOWMAN, other);
+        assert_eq!(cur(&harness), 0);
+    }
+
+    #[test]
+    fn reliquary_set_num_skips_artifacts_below_its_rank() {
+        let (mut harness, guids) = armed(&SET_RELICS);
+        harness.add(ID, &set_num("5"));
+
+        wear_all(&mut harness, BOWMAN, &guids);
+
+        assert_eq!(cur(&harness), 0);
+    }
+
+    #[test]
+    fn reliquary_set_num_reads_its_same_set_count_when_given() {
+        let (mut harness, guids) = armed(&SET_RELICS);
+        let two_piece = config(
+            WatcherTriggerType::ReliquarySetNum,
+            ["4", "2", "", "", ""],
+            1,
+        );
+        harness.add(ID, &two_piece);
+
+        wear_all(&mut harness, BOWMAN, &guids[..2]);
+
+        assert_eq!(cur(&harness), 1);
+    }
+
+    #[test]
+    fn reliquary_set_num_refresh_counts_avatars_with_the_set() {
+        let (mut harness, guids) = armed(&SET_RELICS);
+        wear_all(&mut harness, BOWMAN, &guids[..4]);
+
+        harness.add(ID, &set_num("4"));
 
         assert_eq!(cur(&harness), 1);
     }

@@ -6455,8 +6455,7 @@ Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 
   - [ ] **In-game:** at Invokation level 2 with its exp full and main 70666 past 7066602, win one more Tavern duel; 7066604 (`GCG_EXP_OVERFLOW` 2) is accepted and shows in the quest log.
 - [x] **QST-247** The region cond `PLAYER_ENTER_REGION`: holds while the current avatar stands in the named region of the group active in the player's scene; an avatar entering a region some accept cond names accepts the quests waiting on it.
   - unit-tested: player-quest `player_enter_region_asks_for_its_group_and_region_and_needs_both`, `entering_a_region_an_accept_cond_names_accepts_quests_standing_in_it`
-  - [ ] **In-game:** on an account that never ran world quest 71098, `tp 936 213 334 3` and take a step inside region 830010 of group 133104830 (30 m around x 936, z 334); 7109801 shows in the quest log at once.
-    - FAIL 2026-11-25 L11-3: on MAIN18 the server accepts and starts 7109801 on arrival (then 7109802), but the quest log lists no "Garcia's Paean", also after a relog; 71098 may be hidden on 7.2.
+  - [x] **In-game:** on an account that never ran world quest 71098, `tp 936 213 334 3` and take a step inside region 830010 of group 133104830 (30 m around x 936, z 334); `QuestListUpdateNotify` accepts 7109801 at once and Garcia gets a blue "!" (7109801 and 7109802 are `QUEST_HIDDEN`, so the log lists "Garcia's Paean" only from 7109803, after talking to him).
 - [ ] **QST-38** The 3.4 element conds `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL` and `AVATAR_ELEMENT_NOT_EQUAL`.
   - partial: recovered from official 3.4 on paper / not built while no 7.2 accept row uses them (only 13 talk begin conds do, which the 7.2 client evaluates)
 - [ ] **QST-39** The post-3.4 conds the 7.2 data uses (97 types, only `PRESENT_AT_SPECIFIC_SCENE` recovered): `QUEST_GLOBAL_VAR_NOT_EQUAL`, `IN_VEHICLE_BY_FEATURETAG`, `QUEST_STATE_NOT_EQUAL`, `STATE_INTERVAL`, `PACK_HAVE_ANY_ITEM`, `PLAYER_CURRENT_AVATAR`, `GROUP_GADGET_STATE_EQUALS` and the rest; each blocks its main quests until recovered.
@@ -6514,10 +6513,11 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
     - blocked: server data (079 "Quest accept data")
 - [x] **QST-49** Quest objectives: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`, `QUEST_GLOBAL_VAR_*` and `ADD_QUEST_PROGRESS` (its exec's count on the matching id).
   - unit-tested: player-quest `quest_state_equal_completes_when_the_named_quest_finishes`, `add_quest_progress_adds_its_count_to_the_matching_id`, `a_global_var_write_moves_its_contents`
-- [x] **QST-50** Region objectives: a step's scene range registers with world-scene on start; walking into it or out of it (`LEAVE_SCENE_RANGE`, centred on the 7.2 `param_str` point or a named dummy point) moves the step, and a step that fails on leaving rolls back to its checkpoint.
-  - unit-tested: player-quest `a_scene_range_reads_its_centre_from_param_str`, `a_named_scene_range_centres_on_the_scenes_dummy_point`, `a_leave_scene_range_on_a_named_point_is_startable`; game `the_dummy_point_read_finds_the_scenes_named_point`
+- [x] **QST-50** Region objectives: a step's scene range registers with world-scene on start and again on every scene entry; walking into it or out of it (`LEAVE_SCENE_RANGE`, centred on the 7.2 `param_str` point or a named dummy point) moves the step, and a step that fails on leaving rolls back to its checkpoint.
+  - unit-tested: player-quest `a_scene_range_reads_its_centre_from_param_str`, `a_named_scene_range_centres_on_the_scenes_dummy_point`, `a_leave_scene_range_on_a_named_point_is_startable`, `a_running_plain_or_room_range_quest_is_one_to_arm_again`; game `the_dummy_point_read_finds_the_scenes_named_point`
   - [ ] **In-game:** accept a quest that asks to enter a region and walk into it; the objective ticks and the next step starts.
   - [ ] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and rolls back to its checkpoint marker.
+  - [ ] **In-game:** in Archon quest 1022, once step 102205 runs, log out and back in, then walk more than 50 m from the `Q102204Lily` point; the step fails and the quest rolls back to 102204.
 - [x] **QST-51** Scene objectives: `LEAVE_SCENE`, `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM` and `SCENE_LEVEL_TAG_EQ`, in the owner's own world or room.
   - unit-tested: player-quest `leave_scene_sets_on_entering_any_other_scene`, `enter_my_world_counts_only_the_owners_own_world`, `enter_my_world_scene_needs_its_scene_in_the_owners_world`, `enter_room_needs_its_scene_as_the_owners_room`; game `only_the_owners_own_big_world_or_room_is_their_world`
 - [x] **QST-212** The teleport objective `ANY_MANUAL_TRANSPORT` counts each teleport the player starts.
@@ -6977,10 +6977,19 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - partial: the quest, `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened` and vehicle routes are built / the rest of 061's catalog rows wait
   - plan: 061 (task "032 routes into `feed`")
 - [ ] **QST-234** The 3.4 avatar and equipment kinds with no entry on main never move their watchers: `RELIQUARY_SET_NUM` (3 7.2 rows), `WEAR_RELIQUARY` (1), `FULL_SATIATION_TEAM_AVATAR_NUM` (1), `SHIELD_SOURCE_NUM` (1), `START_AVATAR_EXPEDITION` and `OBTAIN_AVATAR` (0 each).
+  - partial: `RELIQUARY_SET_NUM` and `WEAR_RELIQUARY` are built (QST-250) / the four others wait
   - plan: 061 (task "032 routes into `feed`")
+- [x] **QST-250** The 3.4 artifact kinds move their watchers as official, through player-core's `EquipChanged` (one per official `internalWearEquip` or `internalTakeOffEquip`, a swap's take-offs first): `WEAR_RELIQUARY` (a formal avatar's wear leaving it at exactly p0 artifacts adds one, a take-off leaving it one below takes one back; the refresh counts avatars wearing p0 or more) and `RELIQUARY_SET_NUM` (an avatar starting or stopping to wear the same-set count, empty read as 4, of one set at rank p0 or above adds or takes back one; the refresh counts such avatars).
+  - unit-tested: player-core `wear_updates_equipment_equipped_by_and_the_equip_prop_source`, `a_swap_raises_the_take_offs_then_the_wears_in_official_order`, `taking_off_an_artifact_empties_its_slot_and_its_props`; player-watcher `sub_stops_at_zero`, `wear_reliquary_adds_at_the_count_and_takes_back_below_it`, `wear_reliquary_follows_a_swap_between_two_avatars`, `wear_reliquary_refresh_counts_avatars_wearing_enough`, `reliquary_set_num_counts_an_avatar_reaching_four_of_one_set`, `reliquary_set_num_skips_artifacts_below_its_rank`, `reliquary_set_num_reads_its_same_set_count_when_given`, `reliquary_set_num_refresh_counts_avatars_with_the_set`
+  - [ ] **In-game:** with Adventurer Handbook target 60011 (`WEAR_RELIQUARY` 4) open, put a fourth artifact on one character; 60011 completes.
+  - [ ] **In-game:** with target 60070 (`RELIQUARY_SET_NUM` rank 4, 2 characters) open, give one character four 4-star artifacts of one set; 60070 shows 1/2. Take one of them off; it drops back to 0/2.
+  - [ ] **In-game:** on an account where one character already wears four 3-star or better artifacts of one set, open target 60046 (`RELIQUARY_SET_NUM` rank 3); it shows complete at once.
 - [ ] **QST-235** The 3.4 world and map kinds with no entry on main never move their watchers: `TELEPORT_WITH_CERTAIN_PORTAL`, `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 row each).
-  - partial: `WORLD_GATHER`, `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA` and `TALK_NUM` are built (QST-246) / the three above wait
+  - partial: `WORLD_GATHER`, `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA` and `TALK_NUM` are built (QST-246), `TELEPORT_WITH_CERTAIN_PORTAL` too (QST-252) / `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` wait
   - plan: 061 (task "032 routes into `feed`")
+- [x] **QST-252** `TELEPORT_WITH_CERTAIN_PORTAL` moves its watcher as official `jumpToScene`: a transfer to scene point p0 of the main world scene (3) adds one when it starts.
+  - unit-tested: world-scene `a_transfer_to_a_point_tells_who_jumped_where`; player-watcher `teleport_with_certain_portal_counts_its_point_in_the_main_scene_only`
+  - [ ] **In-game:** with hidden achievement 81004 (`TELEPORT_WITH_CERTAIN_PORTAL` 25) open, walk into the portal of scene 3 point 25 (gadget 70110003, area 1); 81004 completes.
 - [x] **QST-246** The 3.4 world and map kinds move their watchers as official: `WORLD_GATHER` (a gather in a listed group or of a listed point type, to the world owner), `UNLOCK_SCENE_POINT` (a listed domain entry of the scene; the refresh counts scene 3's unlocked ones), `ENTER_CLIMATE_AREA` (the area's climate type turning to a listed one, behind `[game.world] climate_meter`) and `TALK_NUM` (every finished talk).
   - unit-tested: player-watcher `world_gather_counts_a_listed_group_or_a_listed_point_type`, `unlock_scene_point_counts_a_listed_domain_entry_of_its_scene`, `unlock_scene_point_refreshes_from_the_main_world_s_unlocked_entries`, `enter_climate_area_counts_a_listed_climate_type`, `talk_num_counts_every_finished_talk`; world-gadget `gathering_records_the_time_and_despawns_the_point`; world-scene `only_a_move_into_another_nonzero_climate_type_emits_an_area_entry`
   - [ ] **In-game:** with achievement 81023 (`TALK_NUM`, 10000) open, note its count, then finish one talk with any NPC; the count rises by one.
@@ -6996,7 +7005,11 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - [ ] **In-game:** on an account whose push tip 1100 (global watcher 1100, `PLATFORM_START_MOVE` 70720214) is not yet shown, start a platform of gadget 70720214 through its group script; tip 1100 enters the tips list.
   - [ ] **In-game:** with achievement 81222 (`INTERACT_GADGET_WITH_INTERACT_ID` 87, 88, 89) open, finish an interact of row 87 (regional play var 2600, widget 220048 on); 81222 completes.
 - [ ] **QST-237** The 3.4 domain and challenge kinds with no entry on main never move their watchers: `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3 rows), `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` and `DUNGEON_ENTRY_TO_BE_EXPLORED` (1 each), `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (0).
+  - partial: `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` is built (QST-251) / the three others wait
   - plan: 061 (task "032 routes into `feed`")
+- [x] **QST-251** `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` moves its watcher as official `onDungeonSucceed`: a won domain adds one when p0 or more of the player's own field avatars share a current element (the depot's energy skill element).
+  - unit-tested: player-watcher `a_domain_won_with_enough_avatars_of_one_element_counts`
+  - [ ] **In-game:** with hidden achievement 82052 (`DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` 4) open, clear any domain with four characters of one element; 82052 completes. Clearing one with three of an element leaves it open.
 
 ### 9.19 Client-reported watchers
 Crates: player-watcher (`client.rs`, `stage.rs`). Plans: 061. Milestones: M5, M8.

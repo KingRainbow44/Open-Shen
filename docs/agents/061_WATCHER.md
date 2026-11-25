@@ -1126,12 +1126,14 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [x] M8 watcher kinds batch (Progress, 11-25): `WORLD_GATHER`, `FINISH_BLOSSOM_GROUP_VARIABLE_GT`,
   `PLATFORM_START_MOVE`, `INTERACT_GADGET_WITH_INTERACT_ID`, `UNLOCK_SCENE_POINT`, `TALK_NUM` and
   `ENTER_CLIMATE_AREA`, with their producers; tests first.
+- [x] M8 watcher kinds batch 2 (Progress, 11-25): `RELIQUARY_SET_NUM`, `WEAR_RELIQUARY`,
+  `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` and `TELEPORT_WITH_CERTAIN_PORTAL`, with their
+  producers; tests first.
 - [ ] The 3.4 kinds the 7.2 rows use that still have no entry, most used first:
-  `RELIQUARY_SET_NUM` (3, the same-set count's default), `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`
-  (3), `WEAR_RELIQUARY`, `FULL_SATIATION_TEAM_AVATAR_NUM`, `SHIELD_SOURCE_NUM`,
-  `TELEPORT_WITH_CERTAIN_PORTAL`, `SIT_DOWN_IN_POINT`, `CAPTURE_ENV_ANIMAL_REACH_NUM`,
-  `GADGET_INTERACTABLE`, `KILL_GADGETS_BY_SPECIFIC_SKILL`, `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS`
-  and `DUNGEON_ENTRY_TO_BE_EXPLORED` (1 each). `START_AVATAR_EXPEDITION`, `OBTAIN_AVATAR` and
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3), `FULL_SATIATION_TEAM_AVATAR_NUM`,
+  `SHIELD_SOURCE_NUM`, `SIT_DOWN_IN_POINT`, `CAPTURE_ENV_ANIMAL_REACH_NUM`,
+  `GADGET_INTERACTABLE`, `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` (1
+  each). `START_AVATAR_EXPEDITION`, `OBTAIN_AVATAR` and
   `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` have no 7.2 row and stay out.
 
 ## Open questions
@@ -1904,3 +1906,64 @@ None.
   gadget interactable), `DUNGEON_ENTRY_TO_BE_EXPLORED`, `FULL_SATIATION_TEAM_AVATAR_NUM`,
   `SHIELD_SOURCE_NUM`, `SIT_DOWN_IN_POINT`, `CAPTURE_ENV_ANIMAL_REACH_NUM` and
   `KILL_GADGETS_BY_SPECIFIC_SKILL`.
+- [11-25-2026] (15:17:31) Design, watcher kinds batch 2 (`feat/player-watcher-equip-kinds`), each
+  official 3.4 (`player/watcher/watcher.cpp`, the fire sites named). Human answers, 11-25-2026:
+  an empty same-set count means 4 (the rows say "4-piece set"); `WEAR_RELIQUARY` follows official
+  and subtracts on a take-off.
+  - Player-core's `EquipChanged` becomes official `WearOrTakeOffEquipEvent`: one event per
+    `internalWearEquip` or `internalTakeOffEquip`, carrying the item id and `EquipChange::Worn`
+    or `TakenOff`, in official `wearEquip` order (the other wearer takes the item off, the avatar
+    takes its old one off, wears the item, then the other wearer wears the old one).
+  - The watcher's `WatcherEvent::RelicChanged { item_id, change, relics }` is that event for a
+    formal avatar's artifact (weapons and trial avatars are dropped, as both watchers ignore
+    them); `relics` are the artifacts the avatar wears once that step is done, read from its
+    `Equipment` with the event's slot set to the item (worn) or emptied (taken off), so a swap's
+    first steps see the state official saw. `Step::Sub` is official `subProgress`, floored at 0.
+  - `WEAR_RELIQUARY` (1 investigation row, p0 the artifact count): a wear leaving the avatar at
+    exactly p0 adds 1, a take-off leaving it one below p0 subtracts 1. Refresh: progress set to
+    the formal avatars wearing at least p0 (official `tryCorrectProgress`, which can lower it).
+  - `RELIQUARY_SET_NUM` (3 investigation rows, p0 the lowest rank, p1 the same-set count, empty
+    read as 4): an avatar qualifies when one set id (0 included, as official) has at least p1
+    worn artifacts of rank p0 or above. A step compares the avatar before (the worn item left
+    out, or the taken-off one put back) with after, adding 1 when it starts to qualify and
+    subtracting 1 when it stops. Refresh: progress set to the qualifying formal avatars.
+  - `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` (1 achievement, p0 the count): official
+    `onDungeonSucceed` counts the player's scene team avatars by `getCurElementType` (the
+    current depot's energy skill element, 0 without one) after `FinishDungeonEvent`. The
+    watcher feeds `WatcherEvent::DungeonTeamDone { most_of_one_element }` right after a
+    `DungeonFinished`, from player-core's `FieldAvatars` owned by the player; adds 1 when that
+    count is p0 or more.
+  - `TELEPORT_WITH_CERTAIN_PORTAL` (1 achievement, p0 the point): official `jumpToScene` raises
+    it for every jump to a scene point (the point overload sets the reason's point id) into the
+    player's own world's main scene. World-scene's `begin_transfer` emits the new
+    `PointJumpStarted { uid, scene_id, point_id }` when it starts a `TransferDest::Point`
+    transfer in this world; the seam feeds it as `WatcherEvent::PointJumped { scene_id,
+    point_id }`. Adds 1 when the scene is the main world scene (3, as every big world's) and the
+    point is p0.
+  - Tests first, each against a `todo!()`: player-core's event order on a swap and a take-off,
+    the watcher's translation, every step and refresh against the harness, world-scene's jump
+    event. In-game: the four kinds, each on its 7.2 row.
+- [11-25-2026] (15:34:07) Built the 15:17 design on `feat/player-watcher-equip-kinds`; every test
+  was seen failing on its `todo!()` stub first. Player-core's `EquipChanged` carries the item and
+  `EquipChange` and is raised once per official take-off or wear (its only reader is this
+  crate). In-game checks under QST-250, QST-251 and QST-252 in `docs/CATALOGUE.md`, not run.
+  Still out, each needing a producer this batch did not build:
+  - `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`: official reads `ArenaChallengeActivity`'s
+    schedule and level watchers (`watcher_for_activity.cpp`); feature-activity has no arena
+    challenge activity yet.
+  - `FULL_SATIATION_TEAM_AVATAR_NUM`: official `Avatar` raises `FullSatiationEvent` when its
+    satiation turns full and the watcher sets progress to `foreachMyAvatarInSceneTeam`'s full
+    avatars; world-combat's satiation raises no event and this crate cannot read it, so it needs
+    a combat event and a seam-installed leaf refresh.
+  - `SHIELD_SOURCE_NUM`: the shield source count official keeps per avatar has no counterpart in
+    world-ability.
+  - `SIT_DOWN_IN_POINT`: p1 names a scene dummy point (`SitPointOnStatue_ForAchievement`), which
+    the param parser turns into a position; no dummy point table is loaded for watchers.
+  - `CAPTURE_ENV_ANIMAL_REACH_NUM`: official `EnvAnimalEvent` comes from the gadget and monster
+    env animal comps' catch; world-gadget raises no such catch.
+  - `GADGET_INTERACTABLE`: official `Gadget::setEnableInteract` raises it to the gadget's owner;
+    its guard and owner read were not transcribed this batch.
+  - `KILL_GADGETS_BY_SPECIFIC_SKILL`: needs the killing ability's name on a gadget death, which
+    043's hit path does not fill.
+  - `DUNGEON_ENTRY_TO_BE_EXPLORED`: official `Scene` raises it with `DungeonEntryToBeExploreNotify`
+    when a dungeon entry joins its not-explored set; no such state exists on main.

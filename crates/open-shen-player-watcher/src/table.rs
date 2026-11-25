@@ -11,7 +11,8 @@ mod scene;
 mod stats;
 mod world;
 
-pub(crate) use avatar::non_main_element;
+pub(crate) use avatar::{cur_element, non_main_element};
+pub(crate) use equip::worn_relics;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::WatcherTriggerType;
@@ -175,6 +176,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         avatar::element_type_change,
         None,
     ),
+    server(
+        T::TeleportWithCertainPortal,
+        On::PointJumped,
+        scene::teleport_with_certain_portal,
+        None,
+    ),
     server(T::WorldGather, On::WorldGathered, world::world_gather, None),
     server(
         T::BattleForMonsterDieOr,
@@ -267,12 +274,24 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         Some(equip::relic_upgrade_refresh),
     ),
     server(
+        T::WearReliquary,
+        On::RelicChanged,
+        equip::wear_reliquary,
+        Some(equip::wear_reliquary_refresh),
+    ),
+    server(
         T::UpgradeTalent,
         On::SkillUpgraded,
         avatar::upgrade_talent,
         Some(avatar::upgrade_talent_refresh),
     ),
     leaf(T::UnlockRecipe),
+    server(
+        T::ReliquarySetNum,
+        On::RelicChanged,
+        equip::reliquary_set_num,
+        Some(equip::reliquary_set_num_refresh),
+    ),
     server(
         T::ObtainMaterialNum,
         On::ItemsObtained,
@@ -374,6 +393,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         T::StealFoodTimes,
         On::MpAreaGathered,
         world::steal_food_times,
+        None,
+    ),
+    server(
+        T::DoneDungeonWithSameElementAvatars,
+        On::DungeonTeamDone,
+        dungeon::done_dungeon_with_same_element_avatars,
         None,
     ),
     leaf(T::TowerStarsNum),

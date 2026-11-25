@@ -36,8 +36,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L11-1** After `time shift +1d` and `time reset`, resin waits out a lost interval: the stale
   regen timer fires with no add, and no notify follows the reset. Fixed for rerun: a clock set back
   caps the deadline to one interval and resends `ResinChangeNotify`. Tests: ACC-48.
-- [ ] **L11-3** Region accept of world quest 71098 runs on the server, but the 7.2 quest log never
-  lists "Garcia's Paean" (maybe a hidden series). Tests: QST-247.
 - [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, QST-171. Blocks QST-53.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
@@ -143,7 +141,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (12 tests): WLD-259, WLD-289, FEA-179, FEA-180, PLT-187, PRO-151, PRO-119, PRO-267, QST-191, QST-244
 - [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (18 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241
 - [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (19 tests): WLD-185, QST-156, QST-158, QST-167, QST-172, QST-175, QST-190, FEA-123, FEA-125, FEA-131, FEA-142, FEA-144, FEA-148, FEA-152, FEA-154, PRO-95, PRO-98
-- [ ] **Batch 11** Achievements and watchers (open world) (29 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-163, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, FEA-252, FEA-282, PRO-82, PRO-129
+- [ ] **Batch 11** Achievements and watchers (open world) (34 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-163, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-251, QST-252, FEA-252, FEA-282, PRO-82, PRO-129
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (10 tests): WLD-170, WLD-173, WLD-181, WLD-184, WLD-327, WLD-339, WLD-382, QST-148, FEA-222, PRO-115
 - [ ] **Batch 13** Gadgets and widgets (21 tests): WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-180, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-187, FEA-194, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244
 - [ ] **Batch 14** Shop, gacha, battle pass (5 tests): FEA-10, FEA-38, FEA-40, PRO-120, PRO-140
@@ -267,8 +265,8 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (5 tests): DUN-69, DUN-70, DUN-72
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (15 tests): QST-3, QST-201, QST-203, QST-4, QST-5, QST-6, QST-7, QST-8, QST-206, QST-10, QST-13
 - [ ] **QST 9.2** The quest log, variables and quest notifies (3 tests): QST-22, QST-27, QST-29
-- [ ] **QST 9.3** Accept conditions (2 tests): QST-32, QST-247
-- [ ] **QST 9.4** Quest objectives (contents) (11 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-249
+- [ ] **QST 9.3** Accept conditions (1 test): QST-32
+- [ ] **QST 9.4** Quest objectives (contents) (12 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-249
 - [ ] **QST 9.5** Quest effects (execs) (22 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75
 - [ ] **QST 9.6** Quest entities, quest teleports and world routes (5 tests): QST-79, QST-81, QST-84
 - [ ] **QST 9.7** The startability gate and quest accept data (1 test): QST-85

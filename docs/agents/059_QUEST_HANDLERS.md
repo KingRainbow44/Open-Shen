@@ -438,7 +438,9 @@ pub struct OpenBored { pub uid: Uid, pub bored_id: u32 }
 Scene ranges are the `LEAVE_SCENE_RANGE` contents' own params: scene id, radius, and a `param_str`
 such as `[3_14832:2449.336,194.600,-2011.861]` holding the centre, which 210 uses follow with
 a rotation that is ignored (`[3_13678:2384.473,204.613,-1142.478,0.000,106.232,0.000]`);
-registered on start, dropped on finish, fail and remove (official `SceneRangeHelper`). A
+registered on start, dropped on finish, fail and remove (official `SceneRangeHelper`), and
+registered again on every scene entry while the quest runs, since world-scene drops a range once
+left and a relog drops them all (official keeps the helper on the in-memory player). A
 `param_str` naming a scene dummy point (`Q10101BookRoute2`, 237 of the 1,004 uses, the only form
 official 3.4 reads) is that point's `pos` in the content's scene, found through `WorldReads`'
 `dummy_point`, which the game seam installs over 039's `SceneDummyPoints` (official
@@ -2311,3 +2313,14 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   on the 7.2 pack: 1557 of 4543 mains startable, among them 75 of the 78 region mains (73000,
   73023 and 73064 still lack finish rows), 3008 to 3016 and 407.
   In-game checks recorded on QST-247, QST-248 and QST-249, not run.
+- [11-25-2026] (18:30:00) Design: plain `LEAVE_SCENE_RANGE` ranges come back on scene entry too.
+  Official 3.4 fills `SceneRangeHelper` only in `Quest::onStart` and never saves it; the helper
+  lives on the in-memory player, so it outlives scene changes and a relog, and a cold login sets
+  an already left content through `refreshAllQuestProgress` (`isNotInSceneRange`). world-scene
+  drops a range once left and holds none after a relog, so `rearm_room_ranges` becomes
+  `rearm_scene_ranges` and registers, on every `EnterScene`, the ranges of each running quest
+  holding either content, through the start's `register_scene_ranges`. The list is a plain
+  `ranged_quests(&QuestTables, &QuestBook)`; test: a running plain or room range quest is listed,
+  a running one without a range and a failed one are not. In-game: QST-50's relog fail of 102205.
+- [11-25-2026] (18:30:00) Built as designed; the new test was seen failing on a `todo!()` stub
+  first. In-game check recorded on QST-50, not run.

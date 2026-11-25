@@ -204,7 +204,7 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
             accept_by_cond(world, player, QuestCondType::SceneLevelTagEq, None);
         }
         QuestTrigger::EnterScene { .. } => {
-            lifecycle::rearm_room_ranges(world, player);
+            lifecycle::rearm_scene_ranges(world, player);
             set_unsettled(world, player, None);
             accept_by_cond(world, player, QuestCondType::PresentAtSpecificScene, None);
         }

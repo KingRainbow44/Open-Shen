@@ -1,10 +1,15 @@
 //! The facts that move server watchers, built from `PlayerEvent` here and by the game's routes.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::dungeon_records::{FirstPass, RunMode, WeeklyBossRules};
+use open_shen_player_core::equip::{EquipChange, EquipSlot};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{Reliquary, Weapon};
+use open_shen_player_core::team::facts::FieldAvatars;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_types::{
     ConfigId, DungeonId, GadgetId, GroupId, Guid, ItemCount, ItemId, MainQuestId, MonsterId,
@@ -15,7 +20,7 @@ use crate::api::{Step, apply};
 use crate::global;
 use crate::state::{WatcherIndex, WatcherState, Watchers};
 use crate::stats::{Activity, Record};
-use crate::table::{Cx, HANDLERS, TriggerMode, non_main_element};
+use crate::table::{Cx, HANDLERS, TriggerMode, cur_element, non_main_element, worn_relics};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum WatcherEvent {
@@ -105,6 +110,12 @@ pub enum WatcherEvent {
         weapon_id: ItemId,
         refinement: u32,
     },
+    /// Official `WearOrTakeOffEquipEvent` for a formal avatar's artifact; `relics` are worn after.
+    RelicChanged {
+        item_id: ItemId,
+        change: EquipChange,
+        relics: Vec<ItemId>,
+    },
     /// Official `ReliquaryLevelupEvent`; levels start at 1, shown as +0.
     RelicUpgraded {
         rank: u32,
@@ -158,6 +169,15 @@ pub enum WatcherEvent {
         dungeon_id: DungeonId,
         first_pass: FirstPass,
         mode: RunMode,
+    },
+    /// Official `DoneDungeonWithSameElementAvatarsEvent`: the most team avatars of one element.
+    DungeonTeamDone {
+        most_of_one_element: u32,
+    },
+    /// Official `TeleportWithCertainPortalEvent`: a transfer to a scene point started.
+    PointJumped {
+        scene_id: SceneId,
+        point_id: PointId,
     },
     /// Official `DailyTaskRewardEvent`.
     DailyTaskFinished,
@@ -267,6 +287,7 @@ pub enum EventKind {
     WeaponUpgraded,
     WeaponPromoted,
     WeaponRefined,
+    RelicChanged,
     RelicUpgraded,
     ChallengeSucceeded,
     ChestOpened,
@@ -279,6 +300,8 @@ pub enum EventKind {
     VehicleExited,
     GroupActionMarked,
     DungeonFinished,
+    DungeonTeamDone,
+    PointJumped,
     DailyTaskFinished,
     MonsterDied,
     MpAreaGathered,
@@ -320,6 +343,7 @@ impl WatcherEvent {
             Self::WeaponUpgraded { .. } => EventKind::WeaponUpgraded,
             Self::WeaponPromoted { .. } => EventKind::WeaponPromoted,
             Self::WeaponRefined { .. } => EventKind::WeaponRefined,
+            Self::RelicChanged { .. } => EventKind::RelicChanged,
             Self::RelicUpgraded { .. } => EventKind::RelicUpgraded,
             Self::ChallengeSucceeded(_) => EventKind::ChallengeSucceeded,
             Self::ChestOpened { .. } => EventKind::ChestOpened,
@@ -332,6 +356,8 @@ impl WatcherEvent {
             Self::VehicleExited { .. } => EventKind::VehicleExited,
             Self::GroupActionMarked { .. } => EventKind::GroupActionMarked,
             Self::DungeonFinished { .. } => EventKind::DungeonFinished,
+            Self::DungeonTeamDone { .. } => EventKind::DungeonTeamDone,
+            Self::PointJumped { .. } => EventKind::PointJumped,
             Self::DailyTaskFinished => EventKind::DailyTaskFinished,
             Self::MonsterDied { .. } => EventKind::MonsterDied,
             Self::MpAreaGathered { .. } => EventKind::MpAreaGathered,
@@ -414,12 +440,31 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         return;
     };
     feed(world, event.player, &input);
+    if matches!(input, WatcherEvent::DungeonFinished { .. }) {
+        let team = dungeon_team_done(world, event.player);
+        feed(world, event.player, &team);
+    }
     if is_weekly_boss_run(world, &input) {
         feed(
             world,
             event.player,
             &WatcherEvent::WeeklyBossKilled(WeeklyBoss::Dungeon),
         );
+    }
+}
+
+/// Official `countPlayerAvatarsByElementType` over the player's own field avatars.
+fn dungeon_team_done(world: &World, player: Entity) -> WatcherEvent {
+    let mut elements: BTreeMap<u32, u32> = BTreeMap::new();
+    let field = world.get_resource::<FieldAvatars>();
+    for avatar in field.iter().flat_map(|field| field.0.iter()) {
+        if owner_of(world, *avatar).map(|(owner, _)| owner) == Some(player) {
+            *elements.entry(cur_element(world, *avatar)).or_default() += 1;
+        }
+    }
+
+    WatcherEvent::DungeonTeamDone {
+        most_of_one_element: elements.into_values().max().unwrap_or(0),
     }
 }
 
@@ -568,7 +613,43 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
             mode: *mode,
         },
         PlayerEventKind::BossChestTaken => WatcherEvent::BossChestTaken,
+        PlayerEventKind::EquipChanged {
+            avatar,
+            slot,
+            item,
+            change,
+        } => relic_changed(world, *avatar, *slot, *item, *change)?,
         _ => return None,
+    })
+}
+
+/// Weapons and trial avatars are dropped: both artifact watchers ignore them.
+fn relic_changed(
+    world: &World,
+    avatar_guid: Guid,
+    slot: EquipSlot,
+    item_id: ItemId,
+    change: EquipChange,
+) -> Option<WatcherEvent> {
+    let index = slot.relic_index()?;
+    let entity = world.get_resource::<GuidIndex>()?.get(avatar_guid)?;
+    let (owner, _) = owner_of(world, entity)?;
+    let avatar_id = world.get::<Avatar>(entity)?.avatar_id;
+    if avatar::by_id(world, owner, avatar_id) != Some(entity) {
+        return None;
+    }
+
+    let mut equipment = world.get::<Equipment>(entity).copied().unwrap_or_default();
+    equipment.relics[index] = None;
+    let mut relics = worn_relics(world, &equipment);
+    if change == EquipChange::Worn {
+        relics.push(item_id);
+    }
+
+    Some(WatcherEvent::RelicChanged {
+        item_id,
+        change,
+        relics,
     })
 }
 

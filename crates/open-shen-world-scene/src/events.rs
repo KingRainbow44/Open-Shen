@@ -187,6 +187,16 @@ pub struct TransferFinished {
 
 impl Event for TransferFinished {}
 
+/// Official `jumpToScene` to a scene point: a `TransferDest::Point` transfer in this world began.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PointJumpStarted {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub point_id: PointId,
+}
+
+impl Event for PointJumpStarted {}
+
 /// The game moves the player to the other world and calls `begin_arrival` there.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CrossWorldTransfer {
