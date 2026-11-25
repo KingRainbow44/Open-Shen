@@ -12588,7 +12588,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** in your realm with companionship exp stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeFetterExpReq` on 1980 decoded, never undecodable, answered by `HomeResourceTakeFetterExpRsp` on 3653 with the emptied store at 10, and the stored exp drops to 0.
 - [x] **PRO-157** Changing the realm music has a 7.2 command: `HomeChangeBgmReq`. Behaviour: HOM-34.
   - [x] **In-game:** in your realm, pick another tune on the realm music page; the gate trace shows `HomeChangeBgmReq` decoded, never undecodable, and the music changes.
-  - [ ] **In-game:** in your realm, open the realm music page and pick another track; the gate trace
+  - [x] **In-game:** in your realm, open the realm music page and pick another track; the gate trace
     shows `HomeChangeBgmReq` on 28560 with the track at 4, answered by `HomeChangeBgmRsp` on 25773,
     and the realm plays the new track.
 - [ ] **PRO-158** Helping a friend's furniture craft has a 7.2 command: `FurnitureMakeHelpReq` and `Rsp`.
