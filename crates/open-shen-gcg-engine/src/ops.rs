@@ -366,9 +366,7 @@ impl Duel {
             dice.set(*die as usize, *face);
         }
         dice.sort(&priority);
-        let faces = dice.faces().to_vec();
-        // The reroll sends every face, so the client indexes them afresh from 0.
-        *dice = crate::dice::Dice::new(faces.clone());
+        let faces = dice.slot_faces();
         self.emit(Msg::DiceReroll {
             controller: who,
             selected: slots,

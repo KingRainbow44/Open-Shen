@@ -15,7 +15,8 @@ pub struct FieldView {
     pub combat_statuses: Vec<CardGuid>,
     pub summons: Vec<CardGuid>,
     pub supports: Vec<CardGuid>,
-    pub dice: Vec<DieFace>,
+    /// Each die's client slot and face.
+    pub dice: Vec<(u32, DieFace)>,
     pub dice_count: usize,
     pub passed: bool,
     pub card_back: u32,
@@ -79,7 +80,7 @@ impl Duel {
         let field = &self.fields[controller.index()];
         let seat = &self.seats[controller.index()];
         let dice = if controller == viewer {
-            field.dice.faces().to_vec()
+            field.dice.slot_faces()
         } else {
             Vec::new()
         };

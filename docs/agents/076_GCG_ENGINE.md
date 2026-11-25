@@ -236,8 +236,10 @@ impl Dice {
 
 The client indexes dice by slot, as official `GCGDiceZone`: a cost empties its slots without
 moving the rest (`costDice`), an added die takes the first empty slot (`addDice`), a tune keeps
-its slot (`setDice`), and a roll numbers every die afresh from 0 (`roll` clears the zone). The
-engine also renumbers after a reroll, whose message lists every face (agent). `Dice` keeps each die's
+its slot (`setDice`), a reroll keeps each die's slot (`reroll`), and a roll numbers every die
+afresh from 0 (`roll` clears the zone). The reroll message and the `GCGDuel` snapshot list the
+dice by slot with `INVALID` in each emptied one (official `getDiceVec`), so a client that
+reconnects or asks for the duel mid-round indexes them as before. `Dice` keeps each die's
 slot through `remove`, `sort`, `set` and `push`; engine operations still name dice by position,
 and multi turns the client's slots into positions (`Operation::map_dice`, `Dice::positions`)
 before `apply`. `CostDice` and `DiceReroll` name slots; `AddDice` carries each die's slot and face,
@@ -1264,7 +1266,7 @@ pub enum Msg {                                  // GCGMessage oneof, same names
     CardUpdate { card: CardSnapshot },
     SelectOnStage { controller: Controller, card: CardGuid, reason: Reason },
     DiceRoll { controller: Controller, faces: Vec<DieFace>, count: u32 },
-    DiceReroll { controller: Controller, selected: Vec<u32>, faces: Vec<DieFace> },
+    DiceReroll { controller: Controller, selected: Vec<u32>, faces: Vec<(u32, DieFace)> },
     CostDice { controller: Controller, selected: Vec<u32>, reason: Reason },
     AddDice { controller: Controller, before: Vec<DieFace>, after: Vec<DieFace>, reason: Reason },
     TokenChange { card: CardGuid, token: TokenKey, before: i32, after: i32, reason: Reason },
