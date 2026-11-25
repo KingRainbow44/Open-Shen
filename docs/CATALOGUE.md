@@ -12673,8 +12673,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
     - blocked: bug L6-18
   - [x] **In-game:** in a duel, confirm the redraw, then the starting character; the gate trace shows each `GCGOperationReq` on 21496 with its op seq at 15 and a `GCGOperationRsp` on 27313 echoing it, and the table moves on without a 15 s wait.
   - [x] **In-game:** mid-duel, leave the table and decline the return prompt; the gate trace shows `GCGBackToDuelReq` on 1562 with `is_back` at 10 and its reply on 25883 (retcode at 1).
-  - [ ] **In-game:** press Exit on a duel's settle page; the gate trace shows `GCGSettleOptionReq` on 27669 with the option at 2, answered on 25780 (option at 9).
-    - blocked: bug L6-18
+  - [x] **In-game:** press Exit on a duel's settle page; the gate trace shows `GCGSettleOptionReq` on 27669 with the option at 2, answered on 25780 (option at 9).
 - [x] **PRO-150** Duel board updates carry the controller update, card moves and card faces: `GCGMsgUpdateController` (1662, allowed sides at 15), `GCGMsgMoveCard` (from zone 10, to zone 4) and `GCGCard.face_type` at 6. Behaviour: GCG-86.
   - unit-tested: proto-v72 `v72_gcg_update_controller_lists_the_allowed_sides_at_15`, `v72_gcg_move_card_reads_its_from_zone_at_10_and_its_to_zone_at_4`, `v72_gcg_new_card_reads_the_card_face_at_6`
   - [ ] **In-game:** in a world NPC duel, switch two cards and press Confirm on Switch Hand; the two leave the hand for the deck, from `GCGMsgMoveCard`'s zones at 10 (from) and 4 (to), and the active character choice stays open after the AI picks, from `GCGMsgUpdateController` at 1662 listing the allowed sides at 15.
