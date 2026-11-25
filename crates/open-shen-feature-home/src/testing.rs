@@ -220,6 +220,7 @@ fn home_tables() -> HomeTables {
         suite_id: SUITE,
         order,
         reward_id: EVENT_REWARD,
+        ..HomeEventRow::default()
     };
     let npc = HomeNpcRow {
         avatar_id: COMPANION,
