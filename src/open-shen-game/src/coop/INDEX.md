@@ -200,6 +200,9 @@ and the world chat channel.
     quit, loads into A's world where A stood before joining, and B's world shows A gone.
   - [x] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into
     A's own world.
+  - [ ] **In-game:** with A in B's world, A opens the co-op menu, browses it and closes it without
+    pressing a leave button; A stays in B's world and the gate trace shows no `BackMyWorldReq`
+    (6686) from A.
   - [ ] **In-game:** with A in B's world, close B's client and wait two minutes; A stays in B's
     world for those two minutes, then sees the host-logout quit and loads into A's own world.
   - [x] **In-game:** with A in B's world, B logs out; A sees the host-left message and loads into
