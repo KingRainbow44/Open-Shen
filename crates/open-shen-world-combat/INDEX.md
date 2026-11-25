@@ -80,7 +80,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies (fall death type), the party bar
     greys it out.
-  - [ ] **In-game:** with a shield or invincibility up, land from the same height; no HP is lost.
+  - [ ] **In-game:** with a shield up (Zhongli's Jade Shield), land from the same height; HP
+    drops by as much as without it, as official, whose fall hurt never consults a shield.
+  - [ ] **In-game:** with `godmode` on, land from the same height; no HP is lost.
   - [ ] **In-game:** jump off the same cliff with Shikanoin Heizou and use his burst in the air
     before landing; no HP is lost on landing, while the same fall without the burst hurts.
 - `src/forward.rs`: The combat notifies official only forwards (`EvtFaceToDirNotify`, bullets,

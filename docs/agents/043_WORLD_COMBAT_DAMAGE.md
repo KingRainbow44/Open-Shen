@@ -1089,7 +1089,9 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - `fall.rs`:
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies with the fall death type.
-  - [ ] **In-game:** with a shield or invincibility up, land from the same height; no HP is lost.
+  - [ ] **In-game:** with a shield up (Zhongli's Jade Shield), land from the same height; HP
+    drops by as much as without it, as official, whose fall hurt never consults a shield.
+  - [ ] **In-game:** with `godmode` on, land from the same height; no HP is lost.
   - [ ] **In-game:** jump off the same cliff with Shikanoin Heizou and use his burst in the air
     before landing; no HP is lost on landing, while the same fall without the burst hurts.
 - `buff.rs`:
@@ -1694,3 +1696,10 @@ None.
   client sends no `EvtBeingHit` for a landing; the server computes it, as official. `fall.rs`
   itself is unchanged. With no seq on the landing, a fall death carries the previous move's seq
   plus 50 (`die_info`).
+- [11-25-2026] (12:00:00) L6-12 on `fix/game-city-shop-and-fall-shield`: a fall under Zhongli's
+  Jade Shield lost the same HP as one without it. Official 3.4 `Avatar::setMotionState`
+  (`LAND_SPEED`) skips the hurt only under the `Invincible` or `LockHP` pile, then calls
+  `changeCurHp(SUB_FALL)`, which skips only the GM global invincibility; no shield is consulted
+  (shields absorb on the client, before a hit is reported). `fall.rs` already matches, so no code
+  changed; its in-game check is split into the shield half (HP lost as without one) and the
+  godmode half (no HP lost).
