@@ -49,7 +49,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   runs, a character start needs the tavern invite, a const start its seated regular),
   `enter_deck`, `on_created` (answers the start request with its own reply; any duel but a
   tavern one dismisses the invite), `on_match_formed`
-  (a formed random match's duel, game 10), `GCGOperationReq` forwarding, `on_push` (the pushed
+  (a formed random match's duel, game 10), `brief_running_duel` (the relog brief, sent on each
+  scene entry outside the duel dungeon), `GCGOperationReq` forwarding, `on_push` (the pushed
   packets, then multi's answer as the request's `GCGOperationRsp`, as official), `apply_settle`
   (a week duel settles through its guest; notifies the challenges forbidden at the start, which
   multi carries back, and the winner's controller and ends only the matching duel, then reports
@@ -99,6 +100,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     client closes the prompt and stays in the world, and a new duel can be started.
   - [ ] **In-game:** leave a running duel by relogging, then accept the prompt to go back; the
     duel table loads again with the duel as it was.
+  - [ ] **In-game:** start a world NPC duel and get past "Preparing..." (the client sends
+    `GCGInitFinishReq` 28305), relog at the table, then relog again in the open world; after each
+    loading screen the "unfinished round" prompt shows, and the gate trace has
+    `GCGGameBriefDataNotify` 8691 after `PostEnterSceneReq`, not in the login burst.
   - [ ] **In-game:** start one duel of each kind (world, character, boss); each loads dungeon 2162
     at point 0 with the right table art.
   - [ ] **In-game:** challenge a tavern NPC; the card table loads and the first turn plays.
@@ -148,7 +153,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/login.rs`: The login burst at rank 6800, after the open checks, slot unlocks and tavern
   character unlocks: basic,
   level challenge, deck system (the default back and field, id 0, listed after the owned ones,
-  as official), tavern, weekly guests, and the brief of an active duel.
+  as official), tavern and weekly guests; no duel brief, as official.
   - [ ] **In-game:** log in fresh and watch the data burst; the collection, level and challenge
     screens show correct data without any client error.
   - [ ] **In-game:** unlock a golden card face, relog; the collection shows the face as unlocked.

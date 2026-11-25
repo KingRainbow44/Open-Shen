@@ -4,13 +4,13 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    GCGBossChallengeData, GCGDSCardData, GCGDSDataNotify, GCGDSDeckData, GCGGameBriefData,
-    GCGGameBriefDataNotify, GCGLevelChallengeNotify, GCGLevelData, GCGTCTavernChallengeDataNotify,
+    GCGBossChallengeData, GCGDSCardData, GCGDSDataNotify, GCGDSDeckData, GCGLevelChallengeNotify,
+    GCGLevelData, GCGTCTavernChallengeDataNotify,
 };
 use open_shen_resources::GcgTables;
 
 use crate::deck::{self, DeckLimits};
-use crate::model::{GameId, GcgActiveDuel, GcgChallenges, GcgDeckSystem, GcgProgress, GcgTavern};
+use crate::model::{GameId, GcgChallenges, GcgDeckSystem, GcgProgress, GcgTavern};
 use crate::{progress, tavern, unlock};
 
 /// The official GCG component's slot, after the open state notify.
@@ -35,7 +35,6 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let ch = entity.get::<GcgChallenges>().cloned().unwrap_or_default();
     let sys = entity.get::<GcgDeckSystem>().cloned().unwrap_or_default();
     let tavern = entity.get::<GcgTavern>().cloned().unwrap_or_default();
-    let active = entity.get::<GcgActiveDuel>().cloned();
 
     let to = || Recipient::Player(uid);
     send(world, to(), progress::basic_notify(&progress));
@@ -43,9 +42,6 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send(world, to(), ds_data_notify(&sys, data.gcg(), &limits));
     send(world, to(), tavern_notify(&tavern));
     crate::week::on_login(world, player, uid);
-    if let Some(active) = active {
-        send(world, to(), brief_notify(&active));
-    }
 }
 
 fn level_challenge_notify(ch: &GcgChallenges) -> GCGLevelChallengeNotify {
@@ -128,27 +124,14 @@ fn tavern_notify(tavern: &GcgTavern) -> GCGTCTavernChallengeDataNotify {
     }
 }
 
-/// A relog mid-duel; multi fills the player briefs once the client asks to go back.
-fn brief_notify(active: &GcgActiveDuel) -> GCGGameBriefDataNotify {
-    let brief = GCGGameBriefData {
-        game_uid: active.duel_id,
-        verify_code: active.verify_code,
-        business_type: active.business.wire(),
-        game_id: active.game_id.0,
-        ..GCGGameBriefData::default()
-    };
-
-    GCGGameBriefDataNotify {
-        gcg_brief_data: Some(brief),
-        is_new_game: false,
-        ..GCGGameBriefDataNotify::default()
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::GCGGameBriefDataNotify;
+
     use super::*;
     use crate::deck::tests::{limits, tables};
+    use crate::model::{BusinessType, GcgActiveDuel};
+    use crate::testing::Harness;
 
     #[test]
     fn the_deck_system_notify_lists_the_default_back_and_field_after_the_owned_ones() {
@@ -162,5 +145,23 @@ mod tests {
 
         assert_eq!(notify.unlock_card_back_id_list, [2, 0]);
         assert_eq!(notify.unlock_field_id_list, [3, 0]);
+    }
+
+    #[test]
+    fn the_login_burst_leaves_the_duel_brief_to_the_scene_entry() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let active = GcgActiveDuel {
+            duel_id: 5,
+            verify_code: 7,
+            business: BusinessType::WorldChallenge,
+            game_id: GameId(1),
+            custom_params: Vec::new(),
+        };
+        harness.world.entity_mut(player).insert(active);
+
+        notify_all(&mut harness.world, player);
+
+        assert!(harness.sent_of::<GCGGameBriefDataNotify>().is_empty());
     }
 }
