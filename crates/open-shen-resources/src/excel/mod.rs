@@ -1,6 +1,7 @@
 pub(crate) mod ability_prop;
 pub(crate) mod achievement;
 pub(crate) mod activity;
+pub(crate) mod activity_sale;
 pub(crate) mod aranara;
 pub(crate) mod avatar;
 pub(crate) mod bargain;
