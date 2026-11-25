@@ -1722,3 +1722,21 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   at the cast sees the shell (the ticked `invoke.rs` co-op check), so what the 7.2 client needs
   to draw a restored shell is a client value not recovered; nothing is built. The gate now logs
   fan-out bodies under `log_packets`, and a runtime trace is requested for the in-game lead.
+- [11-24-2026] (23:37:17) On `fix/world-ability-team-shield` (L6-4 second pass: the runtime trace
+  shows the guest never takes the shell effect out of its pool, present at the cast or not, and
+  the host's shell follows the local avatar). The premise "a peer present at the cast sees the
+  shell" in the entry above does not hold. Checked the relay against hk4e-sources:
+  `getForwardSendPlayerUidVec` sends a team or mp level entity's invokes to every player, and
+  `onClientAbilityChangeNotify` forwards the whole notify to the others; ours does both. The
+  captured cast confirms it: the host's main modifier on its own team entity
+  (`UNIQUE_Zhongli_RockShield_NoHeal`, local id 11), `ShieldBornEffect` with its effect action
+  and the child shield on Zhongli all reach the guest within 10 ms. The one entry withheld is the
+  `Blank` step of the main modifier's `AttachModifierToSelfGlobalValueMixin`, which the 7.2
+  client itself marks `is_mute_remote` and sends `ONLY_SERVER`. The config (3.4 and 7.2 alike)
+  attaches the plain skill shield with `target: Team`, the caster's team entity only; only the
+  constellation 2 burst path (`_ABILITY_Zhongli_GeoOrderASMaxShield_Mark` 1) uses `AllTeams`
+  within 40 m. So the plain Jade Shield is not team-wide across players in official either, and
+  a guest's own avatar never holds it. Whether the 7.2 client draws another team's main shield
+  at all is a client value not recovered; nothing is built, and a client trace is requested. An
+  in-game check for the constellation 2 path (the guest's own avatar shielded) is added to
+  `invoke.rs`.
