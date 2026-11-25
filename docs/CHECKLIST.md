@@ -26,10 +26,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2.
 - [ ] **L10-2** A lone re-entry into the tavern keeps the same seating instead of reseating.
-  Tests: GCG-37. Fixed for rerun: the duel mark now lasts one tavern entry only.
-- [ ] **L10-1** After a card duel win the challenge list shows the finished challenges only after a
-  relog; nothing is pushed after the settle. Tests: GCG-33, GCG-34. Fixed for rerun:
-  `GCGLevelChallengeFinishNotify` (7313) goes out after a settle that finishes challenges.
 - [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, QST-171. Blocks QST-53.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
