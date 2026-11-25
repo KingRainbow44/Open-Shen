@@ -1249,3 +1249,13 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `TransferFinished`. The circle itself likely needs the three 7.2 data fields with no mapping,
   recorded as client recovery under Open questions. Wiring only, so no new unit test; the
   in-game checks on the seam's `widget.rs` and `widget/detect.rs` entries, not run.
+- [11-24-2026] (23:17:11) Client recovery on `fix/proto-v72-gcg-update-controller` (009), for the
+  Geoculus hint (B-9): base `OneoffGatherPointDetectorData` gains `scene_id` (8) and
+  `map_layer_id` (9), which 7.2 reads at 4 and 7. 4 is named in the 7.2 version dump; 7 carries
+  the obfuscated name of `GroupLinkBundle`'s map layer id. Field 1 (a uint32 that also sits in
+  two other 7.2-only hint-like messages) stays unrecovered, and so does what the client does with
+  any of the three before it draws the circle, so the scene filter is still a guess. The hint
+  keeps no scene or map layer, so `report::detector_data` leaves both unset; filling the scene
+  needs the hint to record the scene it was found in. `WidgetReportReq`'s three 7.2 bools (8,
+  11 and 2, base `is_client_collect`, `is_clear_sky_crystal_hint` and `is_clear_hint`) share no
+  obfuscated name with a mapped field and were not read in the client; still unmapped.

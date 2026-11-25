@@ -2248,3 +2248,35 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   the 6.5 and 6.6 numberings (1, charges 3), so a cooldown lost after a relog is not a numbering
   gap; a golden test pins it. Shop golden test
   seen failing first.
+- [11-24-2026] (22:50:47) `fix/proto-v72-gcg-update-controller`, client recovery for the card
+  game opening (074, 076; in-game L6-7), the modifier change (L6-4) and the gather detector data
+  (072, B-9), from static analysis of the 7.2 client and the dump:
+  - `GCGMsgUpdateController.allow_controller_list` is 15: the reader's only tag (0x7A) fills a
+    `Uint32Pair` list, and the message handler, on oneof case 1662, writes each pair into the
+    seat allow map (key 1, value 2: the wire shape of 3.4's `allow_controller_map`). The dump
+    gives 15 the obfuscated name of `GCGMsgPhaseChange.allow_controller_list` (9). Until now the
+    update reached 7.2 empty, which the client reads as no side allowed.
+  - `GCGMsgMoveCard.from` 10 and `to` 4: the move step's apply takes each card out of the zone
+    at 10 and puts the cards not in `fail_guid_list` into the zone at 4.
+  - `GCGCard.face_type` 6, by the obfuscated name it shares with `GCGDSCardData.face_type`.
+  - Checked, nothing to map: the other members the opening sends (phase change, add cards,
+    select on stage, dice roll and reroll, op timer, duel data change, client perform, new card)
+    have every base field the engine fills. Left unmapped (action phase): `GCGMsgTokenChange`
+    `before`, `after` and `token_type` (7.2 uint32s 13, 14 and 1, which is which unread),
+    `GCGMsgAddDice` `before_dice_map` and `dice_map` (7.2 maps 11 and 2), most of
+    `GCGMsgSkillResult` (eight 7.2 uint32s), `GCGMsgSkillLimitsChange.card_limits_change_map`,
+    `GCGLimitsInfo`, `GCGCostReviseInfo`'s lists and `Discover.is_can_refresh`.
+  - `AbilityMetaModifierChange.is_durability_zero` 3 and `is_mute_remote` 13 (in-game L6-4):
+    the modifier added sender sets 3 when the modifier's durability is 0 (the float at 2, with no
+    base field, is that durability over its maximum) and 13 when the modifier config's MP
+    behaviour is `MuteRemoteAuthorityOnly`. The uint64 at 4 is copied from an owner object; its
+    meaning and base field are unknown, so it stays unmapped. Neither 4 nor 13 has a slot in 7.2's
+    `AbilityAppliedModifier`, which the join burst replays, and official 3.4 stores
+    `is_mute_remote` without reading it, so neither explains the late joiner's missing shield.
+  - Base `OneoffGatherPointDetectorData` gains `scene_id` (8) and `map_layer_id` (9), 7.2 4 (named
+    in the dump) and 7 (the obfuscated name of `GroupLinkBundle`'s map layer id, its only uint32
+    left once the 7.0-named fields are placed); lock blessed. 7.2's uint32 at 1 and
+    `WidgetReportReq`'s three bools (8, 11, 2) stay unmapped (072, in-game B-9).
+  - Golden tests seen failing first; regenerating also reorders unrelated fields, drops the
+    `GCGPhaseDetail` oneof and adds `MirrorAvatarDataUpdateNotify` and `DungeonEntryInfoReq`;
+    only the overrides' lines were kept.

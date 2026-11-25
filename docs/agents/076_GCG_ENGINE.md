@@ -2018,3 +2018,11 @@ None.
   `each_kept_opening_hand_updates_the_allowed_controllers_before_on_stage`, seen failing first;
   the golden pack count and multi's sequence tests moved with it. In-game check on the engine
   `INDEX.md`, not run.
+- [11-24-2026] (22:50:47) On `fix/proto-v72-gcg-update-controller` (in-game L6-7): after Switch
+  Hand the AI's pick sent `UpdateController` {1:1}, but the 7.2 field was unmapped, so the client
+  got an empty update, cleared its allow map and never offered the active character choice. 7.2
+  reads the update's allowed sides as a pair list at 15 (009); multi's wire now fills
+  `allow_controller_list` beside the map, as for the phase change. The redraw's `MoveCard` zones
+  (10 from, 4 to) and the card face (6) are mapped too. Test
+  `an_update_controller_reaches_the_7_2_client_as_its_allowed_list`, seen failing first. In-game
+  check on multi's `INDEX.md`, not run.
