@@ -49,7 +49,7 @@ pub use use_item::{
 };
 pub use weapon::{
     FoodWeapon, PromotePlan as WeaponPromotePlan, UpgradePlan as WeaponUpgradePlan,
-    on_calc_return_items, on_weapon_promote, on_weapon_upgrade,
+    WeaponSaleRatio, on_calc_return_items, on_weapon_promote, on_weapon_upgrade,
 };
 
 /// Official `ActionReason`, the fields this crate reads; a refused bag check shows by default.
