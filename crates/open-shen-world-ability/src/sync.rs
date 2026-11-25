@@ -186,9 +186,18 @@ fn entity_id(world: &World, entity: Entity) -> u32 {
         .map_or(0, |in_scene| in_scene.id.raw())
 }
 
+/// The 7.2 client builds a peer's avatar from its embryos only when its state is not inited.
+fn shared_sync_state(world: &World, entity: Entity) -> AbilitySyncStateInfo {
+    let mut info = ability_sync_state(world, entity);
+    if world.get::<Avatar>(entity).is_some() {
+        info.is_inited = false;
+    }
+    info
+}
+
 pub(crate) fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let authority = info.entity_authority_info.get_or_insert_default();
-    authority.ability_info = Some(ability_sync_state(world, entity));
+    authority.ability_info = Some(shared_sync_state(world, entity));
     if let Some(poses) = world.get::<PoseParameters>(entity) {
         authority.pose_para_list = poses.0.values().cloned().collect();
     }
@@ -200,7 +209,7 @@ pub(crate) fn avatar_enter(world: &World, avatar: Entity, info: &mut AvatarEnter
 
 pub(crate) fn team_avatar(world: &World, avatar: Entity, info: &mut SceneTeamAvatar) {
     info.ability_control_block = Some(ability_control_block(world, avatar));
-    info.avatar_ability_info = Some(ability_sync_state(world, avatar));
+    info.avatar_ability_info = Some(shared_sync_state(world, avatar));
 }
 
 pub(crate) fn mp_level_enter(world: &World, level: Entity, info: &mut MPLevelEntityInfo) {
@@ -597,7 +606,7 @@ mod tests {
     }
 
     #[test]
-    fn an_avatar_appears_with_its_sync_state() {
+    fn an_avatar_appears_not_inited_with_its_sync_state() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
@@ -606,7 +615,38 @@ mod tests {
         let info = open_shen_world_scene::info::build_entity_info(&harness.world, avatar);
 
         let ability_info = info.entity_authority_info.unwrap().ability_info.unwrap();
-        assert!(ability_info.is_inited);
+        assert!(!ability_info.is_inited);
         assert!(!ability_info.applied_abilities.is_empty());
+    }
+
+    #[test]
+    fn only_an_avatar_is_synced_to_peers_as_not_inited() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let gadget = harness.world.spawn_empty().id();
+        add_ability(
+            &mut harness.world,
+            gadget,
+            SWORD,
+            DEFAULT_OVERRIDE,
+            Origin::Config,
+        )
+        .unwrap();
+        for entity in [avatar, gadget] {
+            harness.world.get_mut::<Abilities>(entity).unwrap().init = InitState::Finished;
+        }
+
+        let mut team = SceneTeamAvatar::default();
+        team_avatar(&harness.world, avatar, &mut team);
+        let mut appear = SceneEntityInfo::default();
+        entity_info(&harness.world, gadget, &mut appear);
+
+        let team_state = team.avatar_ability_info.unwrap();
+        assert!(!team_state.is_inited);
+        assert!(!team_state.applied_abilities.is_empty());
+        assert!(team.ability_control_block.is_some());
+        let gadget_state = appear.entity_authority_info.unwrap().ability_info.unwrap();
+        assert!(gadget_state.is_inited);
     }
 }

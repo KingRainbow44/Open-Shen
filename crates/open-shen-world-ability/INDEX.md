@@ -363,7 +363,13 @@ authorities read.
   official), `send_ability_change` (to the entity's
   owner only, a team entity's included),
   `PoseParameters` (replayed in `name_id` order in `pose_para_list`), and the entity, avatar enter,
-  team avatar, team enter and mp level enter info hooks.
+  team avatar, team enter and mp level enter info hooks (the entity and team avatar ones send an
+  avatar's state not inited, so a peer's 7.2 client builds it from the embryos).
+  - [ ] **In-game:** in co-op, the host's Zhongli at constellation 2 uses his burst within 40 m of
+    the guest; the guest sees the meteor fall, the Jade Shield shell on its own avatar and its
+    shield bar.
+  - [ ] **In-game:** in co-op, the host uses Beidou's elemental skill near the guest; the guest
+    still sees the skill's lightning arc on the host's Beidou.
   - [ ] **In-game:** in co-op, the host puts up a shield (Zhongli or Noelle skill), then the guest
     joins; the guest sees the shield on the host's avatar.
   - [ ] **In-game:** in co-op, the host accepts a join and holds Zhongli's E before the guest's
