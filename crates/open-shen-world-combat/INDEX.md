@@ -290,7 +290,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   writes a satiation back once it has decayed.
   - [ ] **In-game:** eat healing dishes until the client says the character is full; the next dish
     is refused, and after about thirty seconds plus the decay time eating works again.
-  - [ ] **In-game:** eat healing dishes until full, log out and back in at once; the next dish is
+  - [x] **In-game:** eat healing dishes until full, log out and back in at once; the next dish is
     still refused, and eating works again once the rest of the penalty and decay has run.
 - `src/share_cd.rs`: Official `PlayerShareCDComp` with 7.2's `maxChargeNum`: `ShareCooldowns`
   (charges per id on the player), `check_share_cd` (each cooldown plus `ShareCdBuffer`,
