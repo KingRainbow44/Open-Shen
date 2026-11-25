@@ -57,7 +57,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   snapshot; before any start, `START` allows each player seat still loading, as official), back,
   `rejoin` (a seat away since a restore), give up, disconnects, the AI seat (the engine's
   `default` AI tree after the think time), heartbeats, settles and the operation log; the side
-  whose turn opens gets a bare `GCGSkillPreviewNotify` after its packs.
+  whose turn opens gets a bare `GCGSkillPreviewNotify` after its packs. An operation's die
+  indices are client slots, turned into engine positions before `apply`.
   - [x] **In-game:** start a world NPC duel fresh (no relog); the first `GCGAskDuelRsp` shows
     `REDRAW`, the VS screen clears, the client sends `GCGAskDuelReq` 21866 and
     `GCGInitFinishReq` 28305, and the table shows both sides' characters and the opening hand
