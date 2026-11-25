@@ -1268,11 +1268,26 @@ pub enum Msg {                                  // GCGMessage oneof, same names
     CharDie { card: CardGuid },
     OpTimer { controller: Controller, phase: Phase, begin: DuelTime, deadline: DuelTime },
     GameOver { winner: Option<Controller>, reason: EndReason },
+    CostRevise { controller: Controller, revise: Option<CostRevise> },
 }
 ```
 
 `Reason` mirrors `GCGReason`. Stage 1 emits every variant above; `PVEIntention*`,
-`SkillLimitsChange`, `CostRevise` and `WaitingListChange` come with stage 5.
+`SkillLimitsChange` and `WaitingListChange` come with stage 5.
+
+`CostRevise` is official `notifyCost`: each time a Main turn waits (`hand_turn`, after a fast
+action too) a `NotifyCost` pack carries one per side, `can_attack` (`GCGUtils::isCanAttack`), the
+revised cost of each skill of the active character (and of an attached Technique) and of the
+switch to each living standby character, as `GCGField::getCostRevise`; `render` empties the
+opponent's, as official `toClient` fills it only for its own controller. Statically, the 7.2
+client files these costs by kind (use skill, use card, switch) and looks a skill or switch up
+there; with none sent, every skill showed "This character cannot use this Skill now" and the
+switch button stayed dim. 7.2 dropped the cost maps official 3.4 filled; wire sends the pair lists,
+leaving out zero counts except a switch's unaligned count. Not sent yet: card costs and the
+playable hand cards, whose 7.2 fields are not mapped. Multi follows the pack with
+`GCGSkillPreviewNotify` to the side whose turn opened, carrying only that side and its active
+character, as official `doSkillPreview` does with previews switched off. `GCGDuel` carries the
+viewer's `CostRevise` too.
 
 Redaction in `render` (agent, checked in-game): a card in the opponent's hand or deck appears in
 `NewCard`, `CardUpdate` and `AddCards` with id 0 and `is_show` false; the opponent's rolled and
