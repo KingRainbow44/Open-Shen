@@ -264,6 +264,8 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
   - see also: PLT-138
   - [x] **In-game:** with two players online in one world, run `time shift +169h`; neither session drops (no `ServerDisconnectClientNotify` 10, no `PingTimeout` in the gate log).
   - [ ] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
+    - FAIL 2026-11-25 L11-1: on MAIN15 no resin notify came at the reset; the stale timer fired 7.5 min later
+      adding nothing, so the first rise came at 15.5 min and the second at 23.5 min.
 
 ### 1.5 Game server startup and configuration
 Crates: game (`lib.rs`, `builder.rs`, `config.rs`, `preset.rs`, `main.rs`). Plans: 022, 030, 031. Milestones: M1, M8.
@@ -756,7 +758,7 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
   - [ ] **In-game:** open the outfit page of an avatar not in the field team and wear an owned outfit; the dressing room does not hang, the preview model changes, and after putting the avatar in the team the field model wears it.
 - [x] **ACC-154** Wind gliders: a glider item gains its glider (`AvatarGainFlycloakNotify`), the default 140001 is owned from the start, the owned list rides in the login data and the save, and `AvatarWearFlycloakReq` puts an owned glider on each avatar of the 7.2 guid list (all or none), telling the world once per avatar whose glider changed (`AvatarFlycloakChangeNotify`).
   - unit-tested: player-core `unlocking_a_flycloak_owns_it_and_notifies_once`, `a_flycloak_goes_only_on_found_avatars_from_the_owned_ones`, `wearing_a_flycloak_shows_in_the_info_and_the_scene_and_tells_the_world_once`, `a_flycloak_request_without_a_list_reads_the_single_guid`, `owned_and_worn_flycloaks_round_trip`, `a_flycloak_item_unlocks_its_glider_on_gain_and_is_not_stored`; proto-v72 `v72_flycloak_messages_carry_the_avatar_guid_list`
-  - [ ] **In-game:** grant the Starlit glider item 140002 by command; the glider unlock popup shows and the glider page lists it as owned, also after a relog.
+  - [x] **In-game:** grant the Starlit glider item 140002 by command; the glider unlock popup shows and the glider page lists it as owned, also after a relog.
   - [ ] **In-game:** on the glider page wear the Starlit glider on the current avatar (and on several at once if the 7.2 page offers it); the page shows it worn, gliding in the open world shows it, a co-op partner sees it, and it is still worn after a relog. Wear the default glider again; it changes back. Record whether the 7.2 client needs the response's second guid list (field 14, unmapped).
 - [ ] **ACC-285** A platform-exclusive glider is refused (169) and taken off at login on another platform, as official `ExclusiveRuleExcelConfig` rules them.
   - blocked: server data (079 "Platform exclusive gliders")
@@ -789,8 +791,8 @@ Crates: player-core (`avatar/fetter.rs`). Plans: 056, 075. Milestones: M4, M8.
   - [ ] **In-game:** after that claim, the avatar's name card shows in the name card list.
 - [x] **ACC-161** Friendship entries refresh on quest, point and ascension changes: a finished quest or parent quest, an unlocked waypoint, a level up or an ascension resends the entries (`AvatarFetterDataNotify`, one per avatar) of the avatars whose entries changed since the client last got them.
   - unit-tested: player-core `a_finished_quest_refreshes_only_the_avatars_whose_entries_name_it`, `a_promotion_refreshes_the_avatar_s_entries_and_a_level_up_only_when_one_moved`, `unlocking_a_named_point_refreshes_its_entries`
-  - [ ] **In-game:** ascend Lisa, Kaeya or Amber to ascension 1 at level 20; their profile entry waiting on ascension 1 (Lisa's 5139, Kaeya's 7140, Amber's 10141) shows unlocked at once, without a relog.
-  - [ ] **In-game:** on an account where scene 3's waypoint 10 is still locked, unlock it; the traveler's profile entries 1002 to 1004 show unlocked at once, without a relog.
+  - [x] **In-game:** ascend Lisa, Kaeya or Amber to ascension 1 at level 20; their profile entry waiting on ascension 1 (Lisa's 5139, Kaeya's 7140, Amber's 10141) shows unlocked at once, without a relog.
+  - [x] **In-game:** on an account where scene 3's waypoint 10 is still locked, unlock it; the traveler's profile entries 1002 to 1004 show unlocked at once, without a relog.
 
 ### 1.28 Expeditions
 Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
