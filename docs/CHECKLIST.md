@@ -26,14 +26,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   (the miss, the appear and the moves all arrive). Fixed for rerun: the scene team update shows a
   goto's mover off scene from its ready to its done, as official `isOnScene`. Tests: WLD-14,
   ACC-154.
-- [ ] **L10-7** A kicked guest sees "World host has disconnected" instead of a kick line. The
-  `TEAM_KICK` arrival shipped, but the MAIN18 rerun still shows "World host has disconnected", then
-  "Co-Op team has been changed"; no kick line. Tests: MP-28.
+- [ ] **L10-7** A kicked guest sees "World host has disconnected" instead of a kick line. Not a
+  server bug, check reworded for rerun: the 7.2 client toasts that text
+  (`UI_STC_KickedBySquadLeader`) when `SceneKickPlayerNotify.target_uid` is its own uid, and
+  `KICK_BY_HOST` picks "Co-Op team has been changed" for the load screen; packets and order match
+  official 3.4. Tests: MP-28.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2.
-- [ ] **L10-7** A kicked guest sees "World host has disconnected", not a kick message:
-  `PlayerQuitFromMpNotify` goes out before `SceneKickPlayerNotify`. Tests: MP-28.
 - [ ] **L11-4** The cricket objective of quest 40702 never moves on an obtained cricket; at the next
   login the step is finished with its plot content still 0. Tests: QST-249.
 - [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, QST-171. Blocks QST-53.
