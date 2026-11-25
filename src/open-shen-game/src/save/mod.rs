@@ -519,8 +519,8 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_ecs::prelude::{
-        Outbox, PartError, PersistEntry, PersistScope, PlayerPhase, Registrar, Registry,
-        SchemaVersion, changed_on_root,
+        PartError, PersistEntry, PersistScope, PlayerPhase, Registrar, Registry, SchemaVersion,
+        changed_on_root,
     };
     use open_shen_proto::game::DungeonCandidateTeamDismissReason;
     use open_shen_proto::{MessageKind, Packet};
@@ -847,15 +847,14 @@ mod tests {
         assert!(harness.env.login.waits.is_empty());
     }
 
-    fn dismiss_reasons(world: &mut World) -> Vec<DungeonCandidateTeamDismissReason> {
-        let outbox = world.resource_mut::<Outbox>().take();
-        outbox
-            .into_iter()
-            .filter_map(|outbound| match outbound.packet {
-                Packet::DungeonCandidateTeamDismissNotify(notify) => Some(notify.reason),
-                _ => None,
-            })
-            .collect()
+    /// The leave flushes the dismiss straight to the leaver's session.
+    async fn dismiss_reason(harness: &mut Harness) -> DungeonCandidateTeamDismissReason {
+        let last = MessageKind::DungeonCandidateTeamDismissNotify;
+        let (_, packet, _) = harness.gate.kinds_until(7, last).await;
+        let Packet::DungeonCandidateTeamDismissNotify(notify) = packet else {
+            unreachable!()
+        };
+        notify.reason
     }
 
     #[tokio::test(start_paused = true)]
@@ -890,13 +889,12 @@ mod tests {
             cx.world.insert_resource(team);
             let reason = LeaveReason::Disconnect(CloseReason::ClientClose);
             leave_world(cx, Uid(UID), reason);
-            dismiss_reasons(cx.world)
         };
-        let reasons = harness.world(UID).run(disconnect).await.unwrap();
+        harness.world(UID).run(disconnect).await.unwrap();
 
         assert_eq!(
-            reasons,
-            [DungeonCandidateTeamDismissReason::TPDR_DISCONNECT]
+            dismiss_reason(&mut harness).await,
+            DungeonCandidateTeamDismissReason::TPDR_DISCONNECT
         );
     }
 
@@ -927,13 +925,12 @@ mod tests {
             };
             cx.world.insert_resource(team);
             force_exit(cx, Uid(UID));
-            dismiss_reasons(cx.world)
         };
-        let reasons = harness.world(UID).run(exit).await.unwrap();
+        harness.world(UID).run(exit).await.unwrap();
 
         assert_eq!(
-            reasons,
-            [DungeonCandidateTeamDismissReason::TPDR_DISCONNECT]
+            dismiss_reason(&mut harness).await,
+            DungeonCandidateTeamDismissReason::TPDR_DISCONNECT
         );
     }
 
