@@ -593,6 +593,7 @@ fn action_cond_holds(world: &World, player: Entity, action: &DailyTaskAction) ->
     let index = action.cond_param(1).cast_unsigned();
     let value = action.cond_param(2);
     let held = || var(world, player, task, index);
+
     match action.cond_type {
         DailyTaskCondType::None => true,
         DailyTaskCondType::VarEq => held() == value,
@@ -652,6 +653,7 @@ fn add_to_possible_pool(
         .possible_pools
         .resize(pool_num as usize, BTreeSet::new());
     tasks.possible_pools[next_days as usize].insert(task);
+
     Ok(())
 }
 
