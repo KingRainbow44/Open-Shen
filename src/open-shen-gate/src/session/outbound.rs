@@ -74,11 +74,19 @@ impl<'s> Outbound<'s> {
         let head_seq = self.queue(version, cmd_id, body, client_seq, flush, key);
         if self.session.shared.log_packets {
             let dir = Direction::Outbound.label();
+            let decoded = version.decode(cmd_id, body);
             let (cmd_id, len, head_seq) = (cmd_id.0, body.len(), head_seq.0);
-            debug!(
-                dir,
-                cmd_id, len, head_seq, "server packet, encoded elsewhere"
-            );
+
+            match decoded {
+                Ok(packet) => {
+                    let kind = packet.kind();
+                    debug!(dir, kind = ?kind, cmd_id, len, head_seq, body = packet.to_json(), "server packet");
+                }
+                Err(error) => debug!(
+                    dir,
+                    cmd_id, len, head_seq, "server packet, encoded elsewhere, undecodable: {error}"
+                ),
+            }
         }
         Ok(())
     }
