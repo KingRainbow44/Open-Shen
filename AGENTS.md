@@ -59,8 +59,9 @@ Several agents may be working in this repository at the same time.
   whoever assigned the task, not made.
 - A diff you didn't make belongs to another agent. Never revert, reformat or "fix" it; report it
   if it blocks you.
-- Shared files (the root `Cargo.toml`, `Cargo.lock`, every `INDEX.md`, this file, `.claude/`):
-  add your own lines in sorted position and touch nothing else in them.
+- Shared files (the root `Cargo.toml`, `Cargo.lock`, every `INDEX.md`, `docs/CATALOGUE.md`,
+  `docs/CHECKLIST.md`, this file, `.claude/`): add your own lines in sorted position and touch
+  nothing else in them.
 - Never edit `.claude/rules/`, `.claude/skills/` or this file as a side effect of another task.
   If a rule is wrong or missing, say so in your report.
 - If two instructions conflict, or one doesn't cover your case, stop and ask. Don't pick silently.

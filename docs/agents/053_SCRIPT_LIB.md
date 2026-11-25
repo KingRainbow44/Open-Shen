@@ -3210,9 +3210,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `GetPlayerItemNum`, `ShowCommonPlayerTips`, `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState`, `IsPlayerTransmittable`,
   `GetSceneTimeSeconds`, `GetTimeOffsetSec`, and the `KeepRotType` global.
-- [ ] Run the look by position check in `crates/open-shen-script/INDEX.md` (009 maps the 7.2
+- [ ] Run the look by position check in `docs/CATALOGUE.md` (009 maps the 7.2
   `BeginCameraSceneLookNotify` `look_pos` 4, `is_force` 5 and `follow_pos` 3).
-- [ ] Run the scene 1032 `unlock_input` check in `crates/open-shen-script/INDEX.md` (050's
+- [ ] Run the scene 1032 `unlock_input` check in `docs/CATALOGUE.md` (050's
   `revive.rs` raises `EVENT_DUNGEON_REVIVE`).
 - [x] Pass `INVOLVE_ONLY_SINGLE` dungeons in `GetHostQuestState` once 050's dungeon def reaches
   the scene, and flip the `Dungeon` case in

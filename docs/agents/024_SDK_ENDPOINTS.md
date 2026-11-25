@@ -1076,7 +1076,7 @@ files:
   with `MaterialRow.rank_level` and the history page's tabs and columns.
 - [x] `lib.rs`: `start` building `HttpService` (router plus the sweep task from 023) and `run`.
 - [x] `price_tier.rs`, `[sdk] pack_path` and the `{{price_tiers}}` placeholder, tests first.
-- [ ] Record the in-game checks in `src/open-shen-sdk/INDEX.md`; run the endpoint sweep first and
+- [ ] Record the in-game checks in `docs/CATALOGUE.md`; run the endpoint sweep first and
   update the table above from its result.
 - [x] Full gate from `rust.md`.
 - [x] In-game fixes (11-23-2026): `luckycat.rs` (`createOrder` and the free pay page fallback) and

@@ -78,8 +78,8 @@ One item per check; a feature can carry several.
 ```
 
 ```sh
-grep -n "In-game:" docs/CATALOGUE.md
-grep -n -- "- \[ \] \*\*In-game:" docs/CATALOGUE.md
+grep -n -- "^ *- \[[ x]\] \*\*In-game:" docs/CATALOGUE.md
+grep -n -- "^ *- \[ \] \*\*In-game:" docs/CATALOGUE.md
 ```
 
 The second grep lists only the checks nobody has run yet. `docs/CHECKLIST.md` orders them into

@@ -1,6 +1,7 @@
 # Index of `docs/`
 
-Project documentation: agent plan files and the human-facing wiki.
+Project documentation: the feature catalogue and checklist, agent plan files and the human-facing
+wiki.
 
 ## Notes
 
