@@ -19,7 +19,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   motions after a meet (`appear_extras`), `ViewHooks`.
   - [ ] **In-game:** teleport into Liyue Harbor, the densest area; every NPC and stall appears
     from one unchunked appear notify and the client does not stall on the loading screen.
-  - [ ] **In-game:** in co-op, the guest enters the host's world; on the host's client the
+  - [x] **In-game:** in co-op, the guest enters the host's world; on the host's client the
     guest's switches to its other party members show the new model at once (background avatars).
   - [ ] **In-game:** walk toward a hilichurl camp while one patrols; the patrolling hilichurl
     appears where it walks and moving, not idle at its spawn (last motion).
@@ -58,7 +58,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     shows no `update_sight` slow-tick warning.
   - [ ] **In-game:** glide off Starfell Valley's highest cliff toward the lake; entities ahead
     load before landing, and no disconnect happens.
-  - [ ] **In-game:** in co-op, walk the two players 300 m apart; each still sees the other's
+  - [x] **In-game:** in co-op, walk the two players 300 m apart; each still sees the other's
     avatar, while the monsters near the other player disappear.
 - `src/aoi/view.rs`: `PlayerView`, `ViewState`, `diff_views`, `Viewer`, `can_see` (a member's
   group vision type first).
@@ -277,7 +277,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `isPosValid` and `isValidRot`).
   - [ ] **In-game:** log in and walk, sprint, climb and glide for two minutes; no
     rubber-banding, and after a relog the avatar stands where it stopped.
-  - [ ] **In-game:** in co-op, the partner walks around; their avatar moves smoothly on this
+  - [x] **In-game:** in co-op, the partner walks around; their avatar moves smoothly on this
     client with no jumps.
   - [ ] **In-game:** with `[game.world.speed_check] enforce = true`, sprint, swim, glide and
     dash a Waverider for two minutes; no drag-back happens and the log shows no over-limit line.
@@ -343,7 +343,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     party bar loses the trial slot.
   - [ ] **In-game:** with four in the party, start Chasing Shadows (main 20101) and enter the Fatui
     hideout (dungeon 1009, scene 20023); Diluc joins as a fifth, trial slot and no one leaves.
-  - [ ] **In-game:** in co-op, the guest joins; the host's party bar shrinks to two, both players
+  - [x] **In-game:** in co-op, the guest joins; the host's party bar shrinks to two, both players
     see each other's avatars and names, and switching on either side shows on the other.
   - [x] **In-game:** in co-op, the host changes the party in the party setup screen so a different
     character leads; on the guest's client the host's old avatar disappears and the new lead
