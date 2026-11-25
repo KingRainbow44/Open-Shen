@@ -60,7 +60,9 @@ fn build(r: &mut Registrar) {
     r.on_request(make::on_make);
     r.on_request(make::on_start);
     r.on_request(make::on_take);
+    r.on_request(make::on_take_all);
     r.on_request(make::on_cancel);
+    r.on_request(make::on_slot_unlock);
     r.on_request(companion::on_talk);
     r.on_request(companion::on_reward_get);
     r.on_request(wood::on_info);

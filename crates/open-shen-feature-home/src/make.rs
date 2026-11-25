@@ -1,5 +1,6 @@
 //! Furniture crafting: slots on the trust rank's count, fast finish, friend help, first-make exp.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -10,8 +11,9 @@ use open_shen_proto::game::{
     ActionReasonType, FunitureMakeMakeInfoChangeNotify, FurnitureMakeBeHelpedData,
     FurnitureMakeBeHelpedNotify, FurnitureMakeCancelReq, FurnitureMakeCancelRsp, FurnitureMakeData,
     FurnitureMakeFinishNotify, FurnitureMakeMakeInfo, FurnitureMakeReq, FurnitureMakeRsp,
-    FurnitureMakeSlot, FurnitureMakeStartReq, FurnitureMakeStartRsp, ItemParam, Retcode,
-    TakeFurnitureMakeReq, TakeFurnitureMakeRsp,
+    FurnitureMakeSlot, FurnitureMakeSlotUnlockReq, FurnitureMakeSlotUnlockRsp,
+    FurnitureMakeStartReq, FurnitureMakeStartRsp, ItemParam, Retcode, TakeFurnitureMakeAllReq,
+    TakeFurnitureMakeAllRsp, TakeFurnitureMakeReq, TakeFurnitureMakeRsp,
 };
 use open_shen_types::{AvatarId, ItemCount, ItemId, Uid};
 use tracing::warn;
@@ -32,6 +34,8 @@ pub struct FurnitureMaking {
     pub make_times: BTreeMap<ItemId, u32>,
     /// Official `helped_data_deq_`: never cleared by the day start, only capped.
     pub helped_by: Vec<HelpRecord>,
+    /// 7.2's slot count the client has played the unlock effect for; 3.4 has none.
+    pub unlocked_slots: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +75,14 @@ struct FinishTimer(TimerId);
 pub struct Taken {
     pub output: Vec<ItemCount>,
     pub returned: Vec<ItemCount>,
+}
+
+/// One slot of 7.2's batch take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TakeEntry {
+    pub make_id: u32,
+    pub index: u32,
+    pub fast: bool,
 }
 
 /// Official `getMaxSlotSize`: the level row's count, else the configured fallback.
@@ -256,6 +268,29 @@ pub fn take(
     Ok(Taken { output, returned })
 }
 
+/// 7.2's batch take, highest index first so no take shifts a later slot; a refusal stops it.
+pub fn take_all(
+    world: &mut World,
+    player: Entity,
+    entries: &[TakeEntry],
+) -> (Taken, Result<(), Retcode>) {
+    let mut ordered = entries.to_vec();
+    ordered.sort_by_key(|entry| Reverse(entry.index));
+
+    let mut all = Taken::default();
+    for entry in ordered {
+        match take(world, player, entry.make_id, entry.index, entry.fast) {
+            Ok(taken) => {
+                all.output.extend(taken.output);
+                all.returned.extend(taken.returned);
+            }
+            Err(retcode) => return (all, Err(retcode)),
+        }
+    }
+
+    (all, Ok(()))
+}
+
 /// Official `cancelFurnitureMake`: an unfinished slot refunds every material.
 pub fn cancel_make(
     world: &mut World,
@@ -405,6 +440,7 @@ pub(crate) fn on_make(
         furniture_make_slot: Some(slot_proto(&making)),
         helped_data_list: making.helped_by.iter().map(helped_proto).collect(),
         make_info_list: make_info.collect(),
+        furniture_make_slot_num: making.unlocked_slots,
         ..FurnitureMakeRsp::default()
     }
 }
@@ -452,6 +488,43 @@ pub(crate) fn on_take(
     rsp
 }
 
+pub(crate) fn on_take_all(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: TakeFurnitureMakeAllReq,
+) -> TakeFurnitureMakeAllRsp {
+    let entries: Vec<TakeEntry> = req
+        .take_info_list
+        .iter()
+        .map(|info| TakeEntry {
+            make_id: info.make_id,
+            index: info.index,
+            fast: info.is_fast_finish,
+        })
+        .collect();
+    let (taken, result) = take_all(world, ctx.player, &entries);
+    TakeFurnitureMakeAllRsp {
+        output_item_list: item_params(&taken.output),
+        return_item_list: item_params(&taken.returned),
+        furniture_make_slot: Some(slot_proto(&making(world, ctx.player))),
+        retcode: result.err().map_or(0, |retcode| retcode.0),
+        ..TakeFurnitureMakeAllRsp::default()
+    }
+}
+
+/// 7.2's slot unlock effect, kept as sent: the count only steers the client's own effect.
+pub(crate) fn on_slot_unlock(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: FurnitureMakeSlotUnlockReq,
+) -> FurnitureMakeSlotUnlockRsp {
+    making_mut(world, ctx.player).unlocked_slots = req.furniture_make_slot_num;
+    FurnitureMakeSlotUnlockRsp {
+        furniture_make_slot_num: req.furniture_make_slot_num,
+        ..FurnitureMakeSlotUnlockRsp::default()
+    }
+}
+
 pub(crate) fn on_cancel(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -471,6 +544,8 @@ pub(crate) fn on_cancel(
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+    use open_shen_proto::game::TakeFurnitureMakeInfo;
+    use open_shen_types::ClientSeq;
 
     use super::*;
     use crate::testing::*;
@@ -501,6 +576,33 @@ mod tests {
 
     fn start_chair(harness: &mut Harness) -> Result<(), Retcode> {
         start(&mut harness.world, harness.player, CHAIR_MAKE, COMPANION)
+    }
+
+    fn ctx(harness: &Harness) -> HandlerCtx {
+        HandlerCtx {
+            uid: UID,
+            player: harness.player,
+            client_seq: ClientSeq(1),
+            sent_ms: None,
+        }
+    }
+
+    fn entry(make_id: u32, index: u32, fast: bool) -> TakeEntry {
+        TakeEntry {
+            make_id,
+            index,
+            fast,
+        }
+    }
+
+    /// Two slots, the chair at 0 and the table at 1, both finished.
+    fn two_finished() -> Harness {
+        let mut harness = crafting();
+        crate::snapshot::on_level(&mut harness.world, harness.player, 2, 0);
+        start_chair(&mut harness).unwrap();
+        start(&mut harness.world, harness.player, TABLE_MAKE, COMPANION).unwrap();
+        harness.advance_secs(u64::from(MAKE_SECS));
+        harness
     }
 
     #[test]
@@ -655,6 +757,80 @@ mod tests {
 
         assert_eq!(taken.returned, [line(PINE, 2), line(ORE, 4)]);
         assert_eq!((harness.count(ORE), harness.count(PINE)), (12, 6));
+    }
+
+    #[test]
+    fn taking_all_runs_each_take_from_the_highest_index_down() {
+        let mut harness = two_finished();
+
+        let entries = [entry(CHAIR_MAKE, 0, false), entry(TABLE_MAKE, 1, false)];
+        let (taken, result) = take_all(&mut harness.world, harness.player, &entries);
+
+        assert_eq!(result, Ok(()));
+        assert_eq!(taken.output, [line(TABLE, 1), line(CHAIR, 1)]);
+        assert_eq!((harness.count(CHAIR), harness.count(TABLE)), (1, 1));
+        assert!(making(&harness.world, harness.player).slots.is_empty());
+    }
+
+    #[test]
+    fn get_now_through_take_all_pays_the_accelerate_item() {
+        let mut harness = crafting();
+        harness.give(FAST_FINISH, 1);
+        start_chair(&mut harness).unwrap();
+        let ctx = ctx(&harness);
+
+        let fast = TakeFurnitureMakeInfo {
+            make_id: CHAIR_MAKE,
+            is_fast_finish: true,
+            ..TakeFurnitureMakeInfo::default()
+        };
+        let req = TakeFurnitureMakeAllReq {
+            take_info_list: vec![fast],
+            ..TakeFurnitureMakeAllReq::default()
+        };
+        let rsp = on_take_all(&mut harness.world, &ctx, req);
+
+        let chair = ItemParam {
+            item_id: CHAIR.0,
+            count: 1,
+            ..ItemParam::default()
+        };
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(rsp.output_item_list, [chair]);
+        assert_eq!(rsp.furniture_make_slot, Some(FurnitureMakeSlot::default()));
+        assert_eq!((harness.count(FAST_FINISH), harness.count(CHAIR)), (0, 1));
+    }
+
+    #[test]
+    fn a_refused_take_stops_the_batch_and_keeps_the_takes_before_it() {
+        let mut harness = two_finished();
+
+        let entries = [entry(CHAIR_MAKE, 0, true), entry(TABLE_MAKE, 1, false)];
+        let (taken, result) = take_all(&mut harness.world, harness.player, &entries);
+
+        assert_eq!(result, Err(Retcode::FURNITURE_MAKE_IS_FINISH));
+        assert_eq!(taken.output, [line(TABLE, 1)]);
+        let [left] = making(&harness.world, harness.player)
+            .slots
+            .try_into()
+            .unwrap();
+        assert_eq!(left.make_id, CHAIR_MAKE);
+    }
+
+    #[test]
+    fn the_unlocked_slot_count_is_kept_and_sent_with_the_slots() {
+        let mut harness = crafting();
+        let ctx = ctx(&harness);
+
+        let req = FurnitureMakeSlotUnlockReq {
+            furniture_make_slot_num: 2,
+            ..FurnitureMakeSlotUnlockReq::default()
+        };
+        let rsp = on_slot_unlock(&mut harness.world, &ctx, req);
+        let slots = on_make(&mut harness.world, &ctx, FurnitureMakeReq::default());
+
+        assert_eq!((rsp.furniture_make_slot_num, rsp.retcode), (2, 0));
+        assert_eq!(slots.furniture_make_slot_num, 2);
     }
 
     #[test]

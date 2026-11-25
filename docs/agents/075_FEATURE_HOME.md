@@ -207,7 +207,9 @@ spawn.
 
 - `HomeResourceTakeHomeCoinReq` (official `onTakeHomeCoin`): the whole store or nothing, as
   `checkAddItem` refuses a partial grant; an empty store is `FAIL`, and so is a take from outside
-  every home world (official `isInHomeWorld`, a friend's home included). Watcher `HOME_COIN` counts
+  every home world (official `isInHomeWorld`, a friend's home included). Not official: each
+  successful take (coin and fetter exp) sends `HomeResourceNotify` before its reply, because the
+  7.2 Trust Rank page ignores the reply's resource and redraws from the last notify it stored. Watcher `HOME_COIN` counts
   every realm currency obtained, from any grant.
 - The realm currency wallet cap is official (human ruling, 11-21-2026): 3.4
   `PlayerItemComp::checkAddHomeCoin` refuses only a `u32` overflow (`HOME_COIN_EXCEED_LIMIT`), and
@@ -227,7 +229,9 @@ pub struct FurnitureMaking {
     pub slots: Vec<MakeSlot>,                  // official make_slot_vec_: index is position
     pub make_times: BTreeMap<ItemId, u32>,     // furniture item -> times made
     pub helped_by: Vec<HelpRecord>,            // official helped_data_deq_, the last 20
+    pub unlocked_slots: u32,                   // 7.2: the slot count the client has shown
 }
+pub struct TakeEntry { pub make_id: u32, pub index: u32, pub fast: bool }
 pub struct MakeSlot { pub make_id: u32, pub avatar_id: AvatarId, pub begin_secs: u32,
                       pub duration_secs: u32, pub accelerated_secs: u32 }
 pub struct HelpRecord { pub uid: Uid, pub name: String, pub icon: u32, pub time_secs: u32 }
@@ -256,9 +260,22 @@ Crafting runs only in the owner's own home world (official `isInMyHome`,
   `FurnitureMakeReturnMaterial` life effect refunds part of the materials with
   `FURNITURE_MAKE_RETURN` (`return_share.rs`). The first make of the item (`make_times` was 0)
   pushes `AddHomeExp { exp: row.exp, reason: FurnitureMake }`. Watcher `FURNITURE_MAKE`.
+  The reply carries the output and the returned materials (7.2: output at 1, return at 7).
+- `TakeFurnitureMakeAllReq { take_info_list }` (7.2 only, `take_all(entries: &[TakeEntry])`):
+  the 7.2 client's claim-all button sends every finished slot, and its Get Now dialog one running
+  slot with `is_fast_finish`; 3.4 has no batch. Each entry runs the take above, from the highest
+  index down so an earlier take never shifts a later entry's slot. The first refusal stops the
+  batch and is the retcode; `TakeFurnitureMakeAllRsp` carries the items of the takes done and the
+  slots.
 - `FurnitureMakeCancelReq` (official `cancelFurnitureMake`): an unfinished slot; the refund of
   every material passes `check_grant` with `FURNITURE_MAKE_CANCEL` before the slot is freed, as
-  official `checkAddItemBatch`.
+  official `checkAddItemBatch`. Official sends no `FunitureMakeMakeInfoChangeNotify` after a
+  cancel; only a take changes a make count.
+- `FurnitureMakeSlotUnlockReq { furniture_make_slot_num }` (7.2 only): the 7.2 craft queue plays
+  its slot unlock effect when it shows more slots than the count the client recorded, then sends
+  the count it shows. `unlocked_slots` stores it as given, `FurnitureMakeSlotUnlockRsp` echoes it,
+  and `FurnitureMakeRsp.furniture_make_slot_num` returns it, so the effect plays once per new
+  slot instead of after every take and cancel.
 - `FurnitureMakeHelpReq` (helping a friend while in their home, stage 2): one help per friend per
   day (`CONST_VALUE_HOME_ACCELERATE_PARAM[0]`); pushes `SendFurnitureHelp { helper, owner }`,
   executed by the game as an `OfflineOp::FurnitureMakeHelp { helper_uid, helper_name,
@@ -628,7 +645,8 @@ Stage 2's blueprints are `repeated BlueprintSlotBin blueprint_slots = 18` (`slot
 `bool deny_copy = 7`, so an absent flag reads as official's default, allowed). `HomeUnlock::scenes` is
 `repeated PlayerHomeSceneBin entered_scenes = 19` (`module = 1`, `scene = 2`,
 `repeated uint32 granted_blocks = 3`). `WoodExchanges` is `repeated WoodExchangeBin
-wood_exchanges = 20` (`wood_id = 1`, `exchanged = 2`, `fixed32 last_refresh_secs = 3`). `HomeSnapshotBin` carries
+wood_exchanges = 20` (`wood_id = 1`, `exchanged = 2`, `fixed32 last_refresh_secs = 3`).
+`FurnitureMaking::unlocked_slots` is `uint32 unlocked_make_slots = 21`. `HomeSnapshotBin` carries
 `trust_level`, the level of the official `HomeSnapshotBin.basic_snapshot`
 (`HomeBasicCompSnapshotBin`, level and exp; exp is not needed on this side). Official
 counterpart: `PlayerHomeCompBin` (48) with its `furniture_make_bin`, `home_resource_bin`,
@@ -710,8 +728,8 @@ time when it is 0), and accelerates from the apply time, as official
 `on_request` in this crate: `GetPlayerHomeCompInfoReq`, `HomeChooseModuleReq`,
 `HomeModuleSeenReq`, `SetFriendEnterHomeOptionReq`, `GetHomeLevelUpRewardReq`,
 `HomeResourceTakeHomeCoinReq`, `HomeResourceTakeFetterExpReq`, `FurnitureMakeReq`,
-`FurnitureMakeStartReq`, `TakeFurnitureMakeReq`, `FurnitureMakeCancelReq`,
-`FurnitureMakeHelpReq`, `HomeAvatarTalkReq`, `HomeAvatarRewardEventGetReq`,
+`FurnitureMakeStartReq`, `TakeFurnitureMakeReq`, `TakeFurnitureMakeAllReq`,
+`FurnitureMakeCancelReq`, `FurnitureMakeSlotUnlockReq`, `FurnitureMakeHelpReq`, `HomeAvatarTalkReq`, `HomeAvatarRewardEventGetReq`,
 `GetHomeExchangeWoodInfoReq`, `HomeExchangeWoodReq`, `HomeGetBlueprintSlotInfoReq`
 (`HomeSetBlueprintFriendOptionReq` and `PlayerApplyCreateBlueprintResultReq` are not built: no
 7.2 command id). `on_notify`: `TryEnterHomeReq` (`Outbox::respond` only for
@@ -789,7 +807,12 @@ Unit tests:
   `a_returner_gets_half_the_materials_back_on_matching_furniture`,
   `cancelling_refunds_every_material`,
   `cancelling_into_a_full_stack_is_refused_and_keeps_the_slot`,
-  `a_new_day_keeps_the_friends_who_helped`, `help_acceleration_is_capped_per_slot`.
+  `a_new_day_keeps_the_friends_who_helped`, `help_acceleration_is_capped_per_slot`,
+  `taking_all_runs_each_take_from_the_highest_index_down`,
+  `get_now_through_take_all_pays_the_accelerate_item`,
+  `a_refused_take_stops_the_batch_and_keeps_the_takes_before_it`,
+  `the_unlocked_slot_count_is_kept_and_sent_with_the_slots`; `persist.rs`'s round trip carries
+  `unlocked_slots`. In-game: claim-all, Get Now and the slot unlock effect (`docs/CATALOGUE.md`).
 - `return_share.rs`: `the_talent_reads_probability_categories_and_ratio`,
   `a_share_below_one_unit_still_returns_one`.
 - `shop.rs`: `a_refresh_stores_the_merchant_spots_for_the_owner`,
@@ -994,8 +1017,8 @@ of the constant names them. `HomeSetBlueprintFriendOptionReq` and
 `PlayerApplyCreateBlueprintResultReq` have no 7.2 command id, so the friend copy option stays at
 its official default (off).
 
-Fields the 7.2 dump lacks, so the client never reads them: `TakeFurnitureMakeRsp`'s output and
-return item lists. `HomeExchangeWoodInfo`'s `wood_id`, `exchange_limit` and `exchanged_count` are
+`TakeFurnitureMakeRsp`'s output and return item lists are in 7.2 at 1 and 7, under the
+obfuscated names `TakeAllForgeOutputRsp`'s lists carry, and are mapped now. `HomeExchangeWoodInfo`'s `wood_id`, `exchange_limit` and `exchanged_count` are
 in 7.2 under obfuscated names (13, 14 and 2) and are mapped now. `PlayerHomeCompInfo` does carry
 `friend_enter_home_option` in 7.2 (field 14). The in-game checks that need these requests are
 marked blocked in the crate's `INDEX.md`.
@@ -1231,3 +1254,18 @@ marked blocked in the crate's `INDEX.md`.
   seen failing first). Both takes now refuse a player outside every home world with `FAIL`, as
   official `isInHomeWorld`; `taking_either_store_outside_a_home_world_is_refused` was seen failing
   on a `todo!()` first. In-game checks under HOM-38, HOM-39, PRO-155 and PRO-156, not run.
+- [11-25-2026] (10:09:43) In-game failures B-22 and B-23 on
+  `fix/proto-v72-furniture-make-speedup`: Get Now sent the unmapped 29927, so the vial was never
+  spent, and the craft queue sent the unmapped 3084 after every take and cancel. Both are mapped
+  (009); `take_all` and `on_take_all` run 29927 through the official take from the last slot
+  down, and `on_slot_unlock` keeps the client's slot unlock count (`unlocked_slots`, `HomeCompBin`
+  field 21) for `FurnitureMakeRsp`. The missing 894 after a cancel was the check's mistake: official
+  `cancelFurnitureMake` sends none (PRO-280's check reworded). Tests seen failing on `todo!()`
+  first. In-game checks HOM-103, HOM-104 and PRO-291 in `docs/CATALOGUE.md`, unticked.
+- [11-25-2026] (10:16:14) In-game failure B-24 on `fix/feature-home-coin-take-refresh`: the jar take
+  granted 300 and the 3653 reply carried the emptied jar, but the page kept "Already full". In the
+  7.2 client the page's 3653 handler only checks `retcode` and redraws from the home module's
+  stored `HomeResourceNotify`, which only the 26107 handler replaces; the reply's resource is never
+  read. Both takes now send `HomeResourceNotify` before the reply (official 3.4 sends none). Test
+  `each_take_resends_the_emptied_store_in_a_resource_notify`, seen failing first. In-game check
+  under HOM-38 reworded, not run.

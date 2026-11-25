@@ -947,6 +947,30 @@ mod tests {
     }
 
     #[test]
+    fn a_reroll_after_a_cost_keeps_each_dies_slot() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, setup(), 1);
+        to_dice(&catalog, &mut duel);
+        duel.fields[0].dice.remove(&[0]);
+        let slots = duel.field(Controller::A).dice.slots().to_vec();
+
+        let reroll = Operation::Reroll { dice: vec![0, 6] };
+        let packs = duel.apply(&catalog, Controller::A, reroll, T0).unwrap();
+
+        let dice = &duel.field(Controller::A).dice;
+        let mut kept = dice.slots().to_vec();
+        kept.sort_unstable();
+        assert_eq!(kept, slots);
+        let rerolled = msgs(&packs).into_iter().find_map(|msg| match msg {
+            Msg::DiceReroll {
+                selected, faces, ..
+            } => Some((selected.clone(), faces.clone())),
+            _ => None,
+        });
+        assert_eq!(rerolled, Some((vec![1, 7], dice.slot_faces())));
+    }
+
+    #[test]
     fn opening_hands_follow_the_rule_for_the_first_and_second_side() {
         let catalog = CardCatalog::for_tests().hands(3, 4, 10).build();
         let mut setup = setup();

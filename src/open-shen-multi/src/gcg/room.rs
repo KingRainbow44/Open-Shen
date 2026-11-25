@@ -700,8 +700,8 @@ pub(crate) fn seat_characters(setup: &DuelSetup) -> [Vec<u32>; 2] {
 pub(crate) mod tests {
     use open_shen_gcg_engine::{DeckList, FirstHand, Phase, SeatKind, SeatSetup, TestCatalog};
     use open_shen_proto::game::{
-        GCGOperationOnStageSelect, GCGOperationPass, GCGOperationPlayCard, GCGOperationReboot,
-        GCGOperationRedraw, GCGOperationReroll, GCGPhaseType, gcg_operation,
+        GCGDiceSideType, GCGOperationOnStageSelect, GCGOperationPass, GCGOperationPlayCard,
+        GCGOperationReboot, GCGOperationRedraw, GCGOperationReroll, GCGPhaseType, gcg_operation,
     };
 
     use super::*;
@@ -1032,13 +1032,10 @@ pub(crate) mod tests {
         assert_eq!(room.server_seq, [3, 3]);
     }
 
-    #[test]
-    fn a_die_keeps_the_index_the_client_knows_it_by_after_a_cost() {
-        let catalog = CardCatalog::for_tests().build();
-        let now = Instant::now();
-        let mut room = pvp(&catalog, now);
+    /// Keeps both hands, puts both first characters on stage and keeps both rolls.
+    fn to_first_turn(room: &mut Room, catalog: &CardCatalog, now: Instant) -> Controller {
         for uid in [1, 2] {
-            room.operate(Uid(uid), 1, &redraw(), &catalog, now);
+            room.operate(Uid(uid), 1, &redraw(), catalog, now);
         }
         for (uid, controller) in [(1, Controller::A), (2, Controller::B)] {
             let card_guid = room.duel.field(controller).characters[0].get();
@@ -1048,12 +1045,20 @@ pub(crate) mod tests {
                     ..GCGOperationOnStageSelect::default()
                 },
             ));
-            room.operate(Uid(uid), 2, &select, &catalog, now);
+            room.operate(Uid(uid), 2, &select, catalog, now);
         }
         let reroll = op(gcg_operation::Op::OpReroll(GCGOperationReroll::default()));
-        room.operate(Uid(1), 3, &reroll, &catalog, now);
-        room.operate(Uid(2), 3, &reroll, &catalog, now);
-        let current = room.duel.current();
+        room.operate(Uid(1), 3, &reroll, catalog, now);
+        room.operate(Uid(2), 3, &reroll, catalog, now);
+        room.duel.current()
+    }
+
+    #[test]
+    fn a_die_keeps_the_index_the_client_knows_it_by_after_a_cost() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        let current = to_first_turn(&mut room, &catalog, now);
         let uid = Uid(current.wire());
         let hand = room.duel.field(current).hand.clone();
         let play = op(gcg_operation::Op::OpPlayCard(GCGOperationPlayCard {
@@ -1074,6 +1079,45 @@ pub(crate) mod tests {
         assert_eq!(answer.map(|answer| answer.retcode), Some(Retcode::SUCC.0));
         assert_eq!(room.duel.field(current).dice.slots().len(), 7);
         assert!(!room.duel.field(current).dice.slots().contains(&0));
+    }
+
+    #[test]
+    fn a_snapshot_after_a_cost_lists_each_die_at_the_index_the_client_pays_with() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        let current = to_first_turn(&mut room, &catalog, now);
+        let uid = Uid(current.wire());
+        let hand = room.duel.field(current).hand.clone();
+        let play = op(gcg_operation::Op::OpPlayCard(GCGOperationPlayCard {
+            cost_dice_index_list: vec![0],
+            card_guid: hand[0].get(),
+            ..GCGOperationPlayCard::default()
+        }));
+        room.operate(uid, 4, &play, &catalog, now);
+
+        let duel = room.ask(uid, &catalog).unwrap().duel.unwrap();
+        let field = duel
+            .field_list
+            .iter()
+            .find(|field| field.controller_id == current.wire())
+            .unwrap();
+        let mut expected = vec![GCGDiceSideType::INVALID; 8];
+        for (slot, face) in room.duel.field(current).dice.slot_faces() {
+            expected[slot as usize] = GCGDiceSideType(i32::try_from(face.wire()).unwrap());
+        }
+        assert_eq!(field.dice_side_list, expected);
+        assert_eq!(field.dice_count, 7);
+
+        let last = u32::try_from(field.dice_side_list.len() - 1).unwrap();
+        let tune = op(gcg_operation::Op::OpReboot(GCGOperationReboot {
+            dice_index_list: vec![last],
+            cost_card_guid_list: vec![hand[1].get()],
+            ..GCGOperationReboot::default()
+        }));
+        let tuned = room.operate(uid, 5, &tune, &catalog, now);
+        let answer = tuned.iter().find_map(|delivery| delivery.answer.clone());
+        assert_eq!(answer.map(|answer| answer.retcode), Some(Retcode::SUCC.0));
     }
 
     #[test]

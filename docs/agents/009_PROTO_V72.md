@@ -2334,3 +2334,23 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     fields in `cmd_ability.proto` among others), moves `MistTrialSelectAvatarAndEnterDungeonReq`
     and `Rsp` and `IrodoriMasterStartGalleryReq` and drops the nested `SelectAvatarIndex` oneof;
     only the overrides' lines were kept.
+- [11-25-2026] (10:09:43) `fix/proto-v72-furniture-make-speedup`, in-game failures B-22 and B-23,
+  from static analysis of the 7.2 client and the logged packets:
+  - Base gains `TakeFurnitureMakeInfo` (`make_id` 1, `is_fast_finish` 2, `index` 3),
+    `TakeFurnitureMakeAllReq` (1805, `take_info_list` 1), `TakeFurnitureMakeAllRsp` (1806,
+    `return_item_list` 1, `output_item_list` 2, `furniture_make_slot` 3, `retcode` 4),
+    `FurnitureMakeSlotUnlockReq` (1807, `furniture_make_slot_num` 1) and
+    `FurnitureMakeSlotUnlockRsp` (1808, `furniture_make_slot_num` 1, `retcode` 2);
+    `FurnitureMakeRsp.unknown_02` (5001) is renamed `furniture_make_slot_num`, Starlight-Protocol's
+    6.6 and 7.0 name. Open Shen names in `names.toml`; lock blessed.
+  - 7.2: the craft queue's claim-all and Get Now both send 29927 with one entry per slot at 13
+    (make 1, fast finish 3, index 4), answered on 23934 (return 10, output 13, slots 7, retcode
+    3; a repeated uint32 at 5 stays unmapped, its use unread). The queue's refresh sends 3084 (the
+    shown slot count at 15) whenever it shows more slots than the count `FurnitureMakeRsp` gave at
+    2, answered on 25257 (count 6, retcode 4). `TakeFurnitureMakeRsp`'s output and return lists
+    are at 1 and 7, under the obfuscated names `TakeAllForgeOutputRsp`'s lists carry. The ids and
+    numbers only the single-file export holds were read from the client's cmd id getters and
+    readers. `FunitureMakeMakeInfoChangeBatchNotify` (20331) stays out: official sends the single
+    notify after each take.
+  - Golden tests seen failing first; the regenerated `cmd_home.proto` matches the hand edit, and
+    only the overrides' lines were kept elsewhere.
