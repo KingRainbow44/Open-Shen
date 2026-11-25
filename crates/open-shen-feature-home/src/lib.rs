@@ -53,6 +53,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Spawned, on_spawned);
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_event::<WallClockRewound>(resource::on_clock_rewound);
+    r.on_event::<WallClockRewound>(make::on_clock_rewound);
     r.on_request(unlock::on_choose_module);
     r.on_request(unlock::on_module_seen);
     r.on_request(unlock::on_set_friend_option);

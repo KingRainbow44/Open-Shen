@@ -387,6 +387,26 @@ pub(crate) fn check_finish(world: &mut World, player: Entity) {
     }
 }
 
+/// Every craft keeps the time it had left; the page's next `FurnitureMakeReq` shows it.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let back = rewound.back_secs();
+    let mut makings = world.query::<(Entity, &mut FurnitureMaking)>();
+    let mut moved = Vec::new();
+    for (player, mut making) in makings.iter_mut(world) {
+        if making.slots.is_empty() {
+            continue;
+        }
+        for slot in &mut making.slots {
+            slot.begin_secs = slot.begin_secs.saturating_sub(back);
+        }
+        moved.push(player);
+    }
+
+    for player in moved {
+        check_finish(world, player);
+    }
+}
+
 fn slot_proto(making: &FurnitureMaking) -> FurnitureMakeSlot {
     let data = making
         .slots
@@ -558,6 +578,8 @@ mod tests {
     use super::*;
     use crate::testing::*;
 
+    const HOUR: Duration = Duration::from_secs(3600);
+
     fn slot(begin_secs: u32, accelerated_secs: u32) -> MakeSlot {
         MakeSlot {
             make_id: CHAIR_MAKE,
@@ -669,6 +691,29 @@ mod tests {
 
         assert_eq!(locked, Err(Retcode::FURNITURE_MAKE_LOCKED));
         assert_eq!(full, Err(Retcode::FURNITURE_MAKE_SLOT_FULL));
+    }
+
+    #[test]
+    fn a_clock_set_back_keeps_a_running_craft_its_remaining_time() {
+        let mut harness = crafting();
+        start_chair(&mut harness).unwrap();
+        let begun = harness.now_secs();
+        harness.sent();
+
+        let now = harness.world.resource::<WallClock>().now();
+        rewind_wall_clock(&mut harness.world, now.saturating_sub(HOUR));
+        harness.settle();
+        harness.advance_secs(u64::from(MAKE_SECS) - 1);
+        let early = harness.sent_of::<FurnitureMakeFinishNotify>().len();
+        harness.advance_secs(1);
+
+        let [made] = making(&harness.world, harness.player)
+            .slots
+            .try_into()
+            .unwrap();
+        assert_eq!(made.begin_secs, begun - 3600);
+        assert_eq!(early, 0);
+        assert_eq!(harness.sent_of::<FurnitureMakeFinishNotify>().len(), 1);
     }
 
     #[test]

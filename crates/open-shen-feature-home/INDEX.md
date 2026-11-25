@@ -27,7 +27,8 @@ is 052's.
   rest at `RANK_HOME_DATA`), the player event router.
 - `src/make.rs`: `FurnitureMaking`, `MakeSlot`, `max_slots`, `MakeSlotFallback`, start, take
   (fast finish, the return talent, first-make `AddHomeExp`), 7.2's `take_all` (with the taken
-  make ids) and slot unlock count, cancel, friend help, the finish timer.
+  make ids) and slot unlock count, cancel, friend help, the finish timer, `on_clock_rewound`
+  (every craft moved back by a live rewind).
 - `src/persist.rs`: The `feature-home/home` part (every module's comfort, suites with guids,
   the blueprint slots, the wood exchange counts).
 - `src/proto.rs`: The generated save messages and the schema lock test.
