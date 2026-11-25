@@ -65,7 +65,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `record_type` (official `getRecordTypeByGroupId`).
 - `src/handlers.rs`: The music change, edit mode, arrangement, no change save, scene jump,
   transfer, kick, weed and picture frame requests, the group record get and clear (no record kept yet; the get
-  answers the group's record type),
+  answers the group's record type), the basic info get (`HomeBasicInfoNotify` to the asker, none
+  outside a home),
   `notify_after_init` (plant, pond fish, scene point fish, mark point, custom furniture, then
   picture frame notify) and
   `notify_field`.

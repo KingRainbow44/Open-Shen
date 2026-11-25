@@ -5,11 +5,11 @@ use open_shen_proto::game::{
     HomeChangeBgmReq, HomeChangeBgmRsp, HomeChangeEditModeReq, HomeChangeEditModeRsp,
     HomeClearGroupRecordReq, HomeClearGroupRecordRsp, HomeEnterEditModeFinishReq,
     HomeEnterEditModeFinishRsp, HomeGetArrangementInfoReq, HomeGetArrangementInfoRsp,
-    HomeGetGroupRecordReq, HomeGetGroupRecordRsp, HomeKickPlayerReq, HomeKickPlayerRsp,
-    HomePictureFrameInfoNotify, HomePlantFieldNotify, HomePlantInfoNotify, HomePlantWeedReq,
-    HomePlantWeedRsp, HomeSaveArrangementNoChangeReq, HomeSaveArrangementNoChangeRsp,
-    HomeSceneJumpReq, HomeSceneJumpRsp, HomeTransferReq, HomeTransferRsp,
-    HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
+    HomeGetBasicInfoReq, HomeGetGroupRecordReq, HomeGetGroupRecordRsp, HomeKickPlayerReq,
+    HomeKickPlayerRsp, HomePictureFrameInfoNotify, HomePlantFieldNotify, HomePlantInfoNotify,
+    HomePlantWeedReq, HomePlantWeedRsp, HomeSaveArrangementNoChangeReq,
+    HomeSaveArrangementNoChangeRsp, HomeSceneJumpReq, HomeSceneJumpRsp, HomeTransferReq,
+    HomeTransferRsp, HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
 };
 use open_shen_types::{GroupId, Retcode, SceneId, Uid};
 
@@ -51,6 +51,11 @@ pub(crate) fn on_enter_edit_mode_finish(
         retcode: retcode(crate::edit::enter_finish(world, ctx.uid)),
         ..HomeEnterEditModeFinishRsp::default()
     }
+}
+
+/// Official `onHomeGetBasicInfoReq`: no reply, and no notify outside a home world.
+pub(crate) fn on_get_basic_info(world: &mut World, ctx: &HandlerCtx, _: HomeGetBasicInfoReq) {
+    crate::root::notify_basic_info(world, Recipient::Player(ctx.uid));
 }
 
 /// Official `onHomeGetArrangementInfoReq`: the asked scenes of the current module, comfort fresh.
@@ -268,8 +273,8 @@ fn retcode<T>(result: Result<T, Retcode>) -> i32 {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        HomeCustomFurnitureInfoNotify, HomeFishFarmingInfoNotify, HomeMarkPointNotify,
-        HomeScenePointFishFarmingInfoNotify,
+        HomeBasicInfoNotify, HomeCustomFurnitureInfoNotify, HomeFishFarmingInfoNotify,
+        HomeMarkPointNotify, HomeScenePointFishFarmingInfoNotify,
     };
 
     use super::*;
@@ -318,6 +323,23 @@ mod tests {
         world.init_resource::<SignalQueue>();
         spawn_player(&mut world, OWNER).unwrap();
         world
+    }
+
+    #[test]
+    fn a_basic_info_request_is_answered_to_the_asker_in_a_home_only() {
+        let mut home = crate::testing::world();
+        spawn_player(&mut home, GUEST).unwrap();
+        let mut big = big_world();
+        let (guest, owner) = (ctx(&home, GUEST), ctx(&big, OWNER));
+
+        on_get_basic_info(&mut home, &guest, HomeGetBasicInfoReq::default());
+        on_get_basic_info(&mut big, &owner, HomeGetBasicInfoReq::default());
+
+        let [out] = home.resource_mut::<Outbox>().take().try_into().unwrap();
+        assert_eq!(out.to, Recipient::Player(GUEST));
+        let info = HomeBasicInfoNotify::try_from(out.packet).unwrap();
+        assert_eq!(info.basic_info.unwrap().home_owner_uid, OWNER.0);
+        assert!(big.resource_mut::<Outbox>().take().is_empty());
     }
 
     #[test]

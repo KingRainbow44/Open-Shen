@@ -124,7 +124,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   are not raised, as official.
 - `src/week.rs`: Weekly guests (official `GCGWeekChallenge`, open state 3308): the weekly roll,
   the day each guest unlocks and at which level, the append on a level up, the refresh on a new
-  week (dropping the finished guests' level challenges), `GCGWeekChallengeInfoNotify` with each
+  week (dropping the finished guests' level challenges, then `GCGLevelChallengeDeleteNotify` with
+  their levels, `delete_notify`), `GCGWeekChallengeInfoNotify` with each
   guest's finish, the week duel's start gate and params (official `startWeekLevel`) and its
   settle (official `onSettle`: this week's guest finishes once every challenge of its level is
   done, a past week's settle grants once and drops the level's challenges). Each change seats
