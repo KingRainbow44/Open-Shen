@@ -1285,6 +1285,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Several duels per card, covering its conditional branches.
 - **Recoverable:** partial: effects and common triggers; rare branches stay a guess.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-24-2026]` 076 wave 15: the configs also hold the random card pools, such as the Melusine
+  Supports' curated Food, Artifact, Weapon and Event picks; each created card in
+  `GCGMessagePackNotify` over many plays of one card names its pool.
 
 ### GCG AI trees and timing
 

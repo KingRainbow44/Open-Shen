@@ -179,6 +179,8 @@ pub enum TriggerPoint {
     Select,
     /// A card joined its owner's hand (drawn, created or returned), that card the cur card.
     AddHandCard,
+    /// The side adventured, about no character, the spot whose experience rose the cur card.
+    Adventure,
 }
 
 /// Official `GCGExecEffect*`.
@@ -240,6 +242,9 @@ pub enum Effect {
         /// Only cards of this id: attachments of the characters `target` names, else the targets.
         #[serde(default)]
         card: Option<CardId>,
+        /// Only one of the cards it would take, at random.
+        #[serde(default)]
+        random: bool,
     },
     /// One copy of `card` leaves the owner's hand.
     DiscardCard {
@@ -375,9 +380,11 @@ pub enum Effect {
         #[serde(default)]
         random: Option<Value>,
     },
-    /// A copy of the top card of `side`'s deck goes to the owner's hand.
+    /// Copies of the top `count` cards of `side`'s deck go to the owner's hand, the top first.
     CopyDeckTop {
         side: Side,
+        #[serde(default = "once")]
+        count: Value,
     },
     /// The top card of the owner's deck is discarded; `then` hears it, its current cost the amount.
     /// That many of the highest current cost hand cards to the deck's bottom, then as many drawn.
@@ -418,6 +425,18 @@ pub enum Effect {
     StealHand {
         highest: Value,
     },
+    /// The owner's spot among `spots` gains an Adventure Experience, else `spots` are offered.
+    Adventure {
+        spots: Vec<CardId>,
+    },
+    /// `times` times, one of `options` at random, repeats allowed.
+    PickRandom {
+        options: Vec<Effect>,
+        #[serde(default = "once")]
+        times: Value,
+    },
+    /// Both sides may play an Arcane Legend card again.
+    RestoreLegend,
     /// `count` cards of `side` picked by `pick` each gain one of every mark in `marks`.
     MarkCards {
         marks: Vec<CardMark>,
@@ -458,7 +477,8 @@ impl Effect {
             } => (then, otherwise),
             Self::ForEach { then, .. }
             | Self::DiscardDeckTop { then }
-            | Self::Chance { then, .. } => (then, &[]),
+            | Self::Chance { then, .. }
+            | Self::PickRandom { options: then, .. } => (then, &[]),
             _ => (&[], &[]),
         };
 
@@ -468,7 +488,9 @@ impl Effect {
     fn created_cards(&self, out: &mut Vec<CardId>) {
         match self {
             Self::CreateCard { card, .. } => out.push(*card),
-            Self::CreateRandomCard { cards, .. } | Self::Discover { cards, .. } => {
+            Self::CreateRandomCard { cards, .. }
+            | Self::Discover { cards, .. }
+            | Self::Adventure { spots: cards } => {
                 out.extend(cards);
             }
             _ => {
@@ -536,6 +558,13 @@ impl Effect {
                     effect.values(out);
                 }
             }
+            Self::PickRandom { times, .. } => {
+                out.push(*times);
+                for effect in self.inner() {
+                    effect.values(out);
+                }
+            }
+            Self::CopyDeckTop { count, .. } => out.push(*count),
             Self::AttachElement { .. }
             | Self::UseSkill { .. }
             | Self::DestroyCard { .. }
@@ -548,7 +577,8 @@ impl Effect {
             | Self::UseNormalAttack { .. }
             | Self::ReturnToHand { .. }
             | Self::ReclaimDice { .. }
-            | Self::CopyDeckTop { .. }
+            | Self::Adventure { .. }
+            | Self::RestoreLegend
             | Self::CopyEventCard
             | Self::Invalidate { .. }
             | Self::TriggerEndPhase { .. } => {}
@@ -996,6 +1026,10 @@ pub enum Condition {
     DamagedBy {
         cards: Vec<CardId>,
     },
+    /// The cur character's element is `element`.
+    CurCharacterElement {
+        element: Element,
+    },
 }
 
 impl Condition {
@@ -1067,7 +1101,8 @@ impl Condition {
             | Self::Passed { .. }
             | Self::Active { .. }
             | Self::EventBySummon
-            | Self::DamagedBy { .. } => {}
+            | Self::DamagedBy { .. }
+            | Self::CurCharacterElement { .. } => {}
         }
     }
 }
@@ -1159,6 +1194,8 @@ pub enum Target {
     OpponentNearest,
     /// The owner's next living character after its active one.
     Next,
+    /// The living character of either side with the most HP, the opponent's first on a tie.
+    FieldHighestHp,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

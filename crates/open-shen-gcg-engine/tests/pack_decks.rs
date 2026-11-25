@@ -65,6 +65,11 @@ const NPC_GUEST_GAMES: [u32; 60] = [
     1073, 1074, 1075, 1081, 1082, 1083, 1084, 1085, 1091, 1092, 1093, 1094, 1095, 1101, 1102, 1103,
     1104, 1105, 1115, 1125, 1135, 1145, 1155, 1165, 1175, 1185, 1195, 1205,
 ];
+/// Wave 15 cards whose random pools are scripted: Roulette Special, Chenyu Brew, three
+/// adventure spots and four Melusine Supports.
+const WAVE15_PLAYABLE_CARDS: [u32; 9] = [
+    333030, 333029, 321032, 321033, 321034, 302206, 302211, 302214, 302215,
+];
 const T0: DuelTime = DuelTime(0);
 const ROUNDS: u32 = 4;
 const SEEDS: [u64; 3] = [1, 2, 3];
@@ -241,6 +246,18 @@ fn the_starter_deck_and_every_scripted_deck_have_every_card_playable() {
         let setup = against(&catalog, &tables, game);
         assert_eq!(catalog.unplayable(&setup.seats[1].deck), [], "game {game}");
         assert!(Duel::new(&catalog, setup, 1).is_ok(), "game {game}");
+    }
+}
+
+#[test]
+fn the_wave15_cards_with_scripted_pools_are_playable() {
+    let Some((catalog, _)) = catalog() else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+
+    for card in WAVE15_PLAYABLE_CARDS {
+        assert!(catalog.is_playable(CardId(card)), "card {card}");
     }
 }
 
