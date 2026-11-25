@@ -3305,3 +3305,24 @@ None.
   `findRaceConfigByGroupId` needs a race's group, and 7.2's `ActivitySummerTimeRaceExcelConfigData`
   has no group column (6 races; only group 133113008 sets the boat marks):
   `079#summer-time-sprint-boat-race-groups`.
+- [11-24-2026] (22:05:00) Cond server columns on `feat/resources-extracted-overlays`, official 3.4
+  `BaseActivity::checkCondVecIsMeet` (state from `default_state` until set) and `updateCond`
+  (`is_only_meet_once`; `meet_exec` on meeting, `expire_exec` on expiring, through
+  `execActionVec`):
+  - Resource: the optional `Server/NewActivityCondExcelConfigData.json`, a server-only overlay
+    table in the pack (`079#activity-schedules-and-conditions`), one row per cond id:
+    `{"condId": 10013, "defaultState": "NEW_ACTIVITY_COND_DEFAULT_STATE_TRUE", "isOnlyMeetOnce":
+    false, "meetExec": [{"type": "NEW_ACTIVITY_ACTION_ACCEPT_QUEST", "param": ["4000201"]}],
+    "expireExec": [...]}` (1,135 of the 3,063 7.2 conds). Read onto the excel's `ActivityCondRow`:
+    `default_state` (`ActivityCondDefaultState`, `None` without a row), `is_only_meet_once`,
+    `meet_exec` and `expire_exec` (`ActivityCondExec`, the type a `TypeName` of
+    `NewActivityActionType`). A row for a cond the excel lacks, a repeated cond or an unknown
+    field fails the load.
+  - Applied: a cond with a row starts from its `defaultState` (active or inactive); one without
+    keeps the stand-in (inactive on `LOGIC_OR`, active otherwise, which the 22 OR rows the table
+    covers all agree with). `isOnlyMeetOnce` already drives `next_state`.
+  - Not built: running `meetExec` and `expireExec`. Official `execAction` switches over about 170
+    action types (quests, points, dynamic groups, bundles, mail, scene tags and one or more per
+    activity kind); the execs are loaded for that runner, which is its own branch.
+  - Tests: the row loader (merge, unknown cond refused); `eval_group` reading the row's default
+    state over the stand-in.

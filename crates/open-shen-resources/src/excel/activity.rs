@@ -17,6 +17,9 @@ use crate::excel::winter_camp::WinterCampTables;
 use crate::json::{Presence, read_rows};
 use crate::pack::PackDir;
 use crate::server::activity_cond_group::ActivityCondGroupRow;
+use crate::server::activity_cond_server::{
+    ActivityCondDefaultState, ActivityCondExec, apply_cond_server_rows,
+};
 use crate::server::activity_exec::{ActivityDayExec, check_day_execs};
 use crate::table::{MultiTable, Row, Table};
 
@@ -52,6 +55,7 @@ const ASTER_MID_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/AsterMidDifficultyExcel
 const FLEUR_FAIR_DUNGEON_EXCEL: &str = "ExcelBinOutput/FleurFairDungeonExcelConfigData.json";
 const DAY_EXEC_OVERLAY: &str = "Server/NewActivityExec.json";
 const COND_GROUP_OVERLAY: &str = "Server/NewActivityCondGroupExcelConfigData.json";
+const COND_SERVER_OVERLAY: &str = "Server/NewActivityCondExcelConfigData.json";
 
 macro_rules! new_activity_enum {
     (
@@ -334,7 +338,7 @@ impl Typed for ActivityCondItem {
     }
 }
 
-/// `NewActivityCondExcelConfigData`; 7.2 rows carry no default state, meet-once flag or execs.
+/// `NewActivityCondExcelConfigData`; the server columns 7.2 strips come from the overlay.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ActivityCondRow {
@@ -344,6 +348,13 @@ pub struct ActivityCondRow {
     /// Absent reads as `None`, which evaluates as `And`.
     pub cond_comb: LogicType,
     pub is_only_meet_once: bool,
+    /// `None` without a `Server/NewActivityCondExcelConfigData.json` row.
+    #[serde(skip)]
+    pub default_state: Option<ActivityCondDefaultState>,
+    #[serde(skip)]
+    pub meet_exec: Vec<ActivityCondExec>,
+    #[serde(skip)]
+    pub expire_exec: Vec<ActivityCondExec>,
 }
 
 impl Row for ActivityCondRow {
@@ -783,7 +794,7 @@ impl ActivityTables {
 
         let tables = Self {
             activities,
-            conds: table(pack, COND_EXCEL, &mut errors),
+            conds: conds(pack, &mut errors),
             cond_groups: table(pack, COND_GROUP_OVERLAY, &mut errors),
             watchers: table(pack, WATCHER_EXCEL, &mut errors),
             score_rewards: table(pack, SCORE_REWARD_EXCEL, &mut errors),
@@ -863,6 +874,20 @@ impl ActivityTables {
         counts.extend(self.delivery.row_counts());
         counts
     }
+}
+
+/// The excel conds with the overlay's server columns written on.
+fn conds(pack: &PackDir, errors: &mut Vec<PackError>) -> Table<ActivityCondRow> {
+    let merged = read_rows(pack, COND_EXCEL, Presence::Optional).and_then(|mut conds| {
+        let server = read_rows(pack, COND_SERVER_OVERLAY, Presence::Optional)?;
+        apply_cond_server_rows(COND_SERVER_OVERLAY, &mut conds, server)?;
+        Table::from_rows(COND_EXCEL, conds)
+    });
+
+    merged.unwrap_or_else(|error| {
+        errors.push(error);
+        Table::default()
+    })
 }
 
 pub(super) fn table<R: Row + for<'de> Deserialize<'de>>(

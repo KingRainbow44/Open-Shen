@@ -12,7 +12,8 @@ use open_shen_player_quest::vars::quest_global_var;
 use open_shen_player_watcher::{self as watcher, WatcherId, WatcherKind, WatcherStatus};
 use open_shen_proto::game::ActivityCondStateChangeNotify;
 use open_shen_resources::{
-    ActivityCondItem, ActivityCondRow, LogicType, NewActivityCondType, TypeName,
+    ActivityCondDefaultState, ActivityCondItem, ActivityCondRow, LogicType, NewActivityCondType,
+    TypeName,
 };
 use open_shen_types::{QuestId, UnixMillis};
 use tracing::debug;
@@ -137,10 +138,14 @@ pub fn eval_group(
     if !ctx.record.is_open() {
         return false;
     }
-    let state = match ctx.record.cond_overrides.get(&ActivityCondId(row.cond_id)) {
-        Some(state) => *state == CondActive::Active,
-        // 7.2 rows lack `defaultState`: active, except on OR rows, which it would always meet.
-        None => row.cond_comb != LogicType::Or,
+    let state = match (
+        ctx.record.cond_overrides.get(&ActivityCondId(row.cond_id)),
+        row.default_state,
+    ) {
+        (Some(state), _) => *state == CondActive::Active,
+        (None, Some(default)) => default == ActivityCondDefaultState::Active,
+        // No server row: active, except on OR rows, which it would always meet.
+        (None, None) => row.cond_comb != LogicType::Or,
     };
     let mut holds = vec![state];
     for item in &row.items {
@@ -398,7 +403,7 @@ mod tests {
             cond_id: 3,
             items,
             cond_comb,
-            is_only_meet_once: false,
+            ..ActivityCondRow::default()
         }
     }
 
@@ -571,6 +576,23 @@ mod tests {
 
         assert!(!group(&or, &record()));
         assert!(group(&or, &activated));
+    }
+
+    #[test]
+    fn a_server_default_state_replaces_the_or_stand_in() {
+        let level = item(NewActivityCondType::PlayerLevelGreatEqual, &["0"]);
+        let never = item(NewActivityCondType::QuestFinish, &["1"]);
+        let inactive_and = ActivityCondRow {
+            default_state: Some(ActivityCondDefaultState::Inactive),
+            ..row(vec![level], LogicType::And)
+        };
+        let active_or = ActivityCondRow {
+            default_state: Some(ActivityCondDefaultState::Active),
+            ..row(vec![never], LogicType::Or)
+        };
+
+        assert!(!group(&inactive_and, &record()));
+        assert!(group(&active_or, &record()));
     }
 
     #[test]

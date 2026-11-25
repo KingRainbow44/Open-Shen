@@ -22,6 +22,7 @@ use crate::excel::talk::TalkTables;
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
 use crate::server::daily_attendance::{DailyAttendanceConfig, read_attendance};
+use crate::server::daily_task_finish_exec::read_finish_execs;
 use crate::server::daily_task_pool::read_pool;
 use crate::server::quest_accept::{GainItem, QuestAcceptRow};
 use crate::server::video_key::attach_video_keys;
@@ -303,6 +304,10 @@ impl QuestTables {
                 DailyAttendanceConfig::default()
             }),
             pool: read_pool(pack).unwrap_or_else(|error| {
+                errors.push(error);
+                Table::default()
+            }),
+            finish_execs: read_finish_execs(pack).unwrap_or_else(|error| {
                 errors.push(error);
                 Table::default()
             }),

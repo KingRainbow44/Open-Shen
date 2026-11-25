@@ -292,16 +292,21 @@ pub use names::{Lang, NameEntry, NameIndex, NameKind, NameMatch, NameRow};
 pub use pack::{PackDir, SceneMetaScript};
 pub use quest::QuestTables;
 pub use server::activity_cond_group::ActivityCondGroupRow;
+pub use server::activity_cond_server::{ActivityCondDefaultState, ActivityCondExec};
 pub use server::activity_exec::{ActivityDayExec, NewActivityActionType};
 pub use server::chest_drop::{ChestDropRow, ChestDrops};
 pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};
 pub use server::daily_attendance::DailyAttendanceConfig;
+pub use server::daily_task_finish_exec::{
+    DailyTaskAction, DailyTaskActionType, DailyTaskCondType, DailyTaskFinishExecRow,
+};
 pub use server::daily_task_pool::{
     DailyTaskConditionType, DailyTaskPoolRow, DailyTaskSatisfiedCond, DailyTaskTag,
 };
 pub use server::death_zone::DeathZoneConfig;
 pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::gadget_controller::GadgetControllerRow;
+pub use server::gcg_card_limit::GcgCardLimitRow;
 pub use server::home_group::HomeGroupConfig;
 pub use server::quest_accept::{AcceptData, OverlaySource};
 pub use server::reward_plan::{RewardPlan, RewardPlanOption};

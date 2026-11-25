@@ -395,7 +395,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         cond_id,
         items,
         cond_comb: LogicType::None,
-        is_only_meet_once: false,
+        ..ActivityCondRow::default()
     };
     let conds = vec![
         cond(

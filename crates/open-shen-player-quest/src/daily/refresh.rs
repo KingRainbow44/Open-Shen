@@ -1,10 +1,10 @@
 //! Official `generateDailyTask`, pure: today's tasks from the pools, the draws passed in.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_resources::{
-    CityTaskOpenRow, DailyTaskConditionType, DailyTaskPoolRow, DailyTaskRow,
-    DailyTaskSatisfiedCond, LogicType, Table,
+    CityTaskOpenRow, DailyTaskConditionType, DailyTaskFinishExecRow, DailyTaskPoolRow,
+    DailyTaskRow, DailyTaskSatisfiedCond, DailyTaskType, LogicType, Table,
 };
 use open_shen_types::QuestId;
 
@@ -17,6 +17,11 @@ pub(crate) struct GenerateInput<'a> {
     pub refresh_times: u32,
     /// `CONST_VALUE_DAILY_TASK_OPEN_CUSTOM_POOL`: the tasks of the refresh with that index.
     pub custom: &'a [Vec<u32>],
+    pub sure: &'a BTreeSet<u32>,
+    /// The front of the possible pool queue; `None` while the queue is empty.
+    pub possible: Option<&'a BTreeSet<u32>>,
+    /// Quest tasks the common pool skips, by `cycle_spent`.
+    pub cycle_spent: &'a BTreeSet<u32>,
     /// `None` while the pack's `Server/DailyTaskPool.json` is empty.
     pub common: Option<CommonPool<'a>>,
 }
@@ -37,15 +42,24 @@ pub(crate) struct Generated {
     pub tasks: Vec<u32>,
     /// Official `random_city_id_`; 0 when the common pool did not run.
     pub random_city: u32,
+    /// The sure pool for the next refresh.
+    pub sure_kept: BTreeSet<u32>,
+    /// Whether the front possible pool was used up, issuing or not.
+    pub possible_popped: bool,
+    /// Pools that fell back to the backup list, whose cycle counts start over.
+    pub cycle_resets: Vec<u32>,
 }
 
 /// Official `generateDailyTask`; `below(n)` must be uniform in `0..n`.
 pub(crate) fn generate(input: &GenerateInput, below: &mut dyn FnMut(u32) -> u32) -> Generated {
     let mut generated = Generated::default();
     choose_custom(input, &mut generated.tasks);
+    generated.sure_kept = choose_sure(input, &mut generated.tasks);
+    generated.possible_popped = choose_possible(input, &mut generated.tasks, below);
 
     if let Some(common) = &input.common {
-        generated.random_city = choose_common(input, common, &mut generated.tasks, below);
+        let (tasks, resets) = (&mut generated.tasks, &mut generated.cycle_resets);
+        generated.random_city = choose_common(input, common, tasks, resets, below);
     }
     generated
 }
@@ -77,11 +91,103 @@ fn choose_custom(input: &GenerateInput, tasks: &mut Vec<u32>) {
     }
 }
 
+/// Official `isDailyTaskAvailableInQuestCycle`, negated; a task without a row has no limit.
+pub(crate) fn cycle_spent(
+    rows: &Table<DailyTaskRow>,
+    limits: &Table<DailyTaskFinishExecRow>,
+    counts: &BTreeMap<u32, u32>,
+) -> BTreeSet<u32> {
+    let mut spent = BTreeSet::new();
+    for (&task, &count) in counts {
+        let is_quest = rows
+            .get(task)
+            .is_some_and(|row| row.task_type == DailyTaskType::Quest);
+        let limit = limits.get(task).map(|row| row.cycle_count);
+        if is_quest && limit.is_some_and(|limit| count >= limit) {
+            spent.insert(task);
+        }
+    }
+
+    spent
+}
+
+/// Official `chooseTaskFromSurePool`: what is not issued stays, an unknown task is dropped.
+fn choose_sure(input: &GenerateInput, tasks: &mut Vec<u32>) -> BTreeSet<u32> {
+    if tasks.len() >= input.count {
+        return input.sure.clone();
+    }
+
+    let mut kept = BTreeSet::new();
+    for &id in input.sure {
+        if !input.rows.contains(id) {
+            continue;
+        }
+        let issuable =
+            tasks.len() < input.count && !tasks.contains(&id) && meets_tags_of(input, tasks, id);
+        if issuable {
+            tasks.push(id);
+        } else {
+            kept.insert(id);
+        }
+    }
+
+    kept
+}
+
+/// Official `chooseTaskFromPossiblePool`, grouped by pool in id order; `true` when it popped.
+fn choose_possible(
+    input: &GenerateInput,
+    tasks: &mut Vec<u32>,
+    below: &mut dyn FnMut(u32) -> u32,
+) -> bool {
+    let Some(front) = input.possible else {
+        return false;
+    };
+    if tasks.len() >= input.count {
+        return false;
+    }
+
+    let mut groups: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for &id in front {
+        let Some(row) = input.rows.get(id) else {
+            continue;
+        };
+        if !tasks.contains(&id) {
+            groups.entry(row.pool_id).or_default().push(id);
+        }
+    }
+    for mut group in groups.into_values() {
+        group.retain(|&id| meets_tags_of(input, tasks, id));
+        if group.is_empty() {
+            continue;
+        }
+        tasks.push(group[below(group.len() as u32) as usize]);
+        if tasks.len() >= input.count {
+            break;
+        }
+    }
+
+    true
+}
+
+/// `meets_exclude_tags` against the issued tasks; no pool table means no tags.
+fn meets_tags_of(input: &GenerateInput, tasks: &[u32], id: u32) -> bool {
+    let Some(common) = &input.common else {
+        return true;
+    };
+    let Some(row) = common.pool.get(id) else {
+        return true;
+    };
+
+    meets_exclude_tags(row, &exclude_tags(common.pool, tasks))
+}
+
 /// Official `chooseTaskFromCommonPool`: one task per sampled pool, the size not checked inside.
 fn choose_common(
     input: &GenerateInput,
     common: &CommonPool,
     tasks: &mut Vec<u32>,
+    cycle_resets: &mut Vec<u32>,
     below: &mut dyn FnMut(u32) -> u32,
 ) -> u32 {
     if tasks.len() >= input.count || common.cities.is_empty() {
@@ -96,6 +202,7 @@ fn choose_common(
         let candidates = candidates(input, common, pool, tasks, related_tag, below);
         if candidates.is_empty() {
             choose_backup(input.rows, city, tasks);
+            cycle_resets.push(pool);
             continue;
         }
         let Some(picked) = weight_select(&candidates, below) else {
@@ -129,7 +236,8 @@ fn candidates(
         let drawable = common.satisfied.contains(&row.id)
             && meets_exclude_tags(row, &excluded)
             && !tasks.contains(&row.id)
-            && row.weight != 0;
+            && row.weight != 0
+            && !input.cycle_spent.contains(&row.id);
         if !drawable {
             continue;
         }
@@ -256,9 +364,11 @@ fn choose_backup(rows: &Table<DailyTaskRow>, city: &CityTaskOpenRow, tasks: &mut
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{DailyTaskTag, DailyTaskType};
+    use open_shen_resources::DailyTaskTag;
 
     use super::*;
+
+    static NONE: BTreeSet<u32> = BTreeSet::new();
 
     fn task(id: u32, city_id: u32, pool_id: u32) -> DailyTaskRow {
         DailyTaskRow {
@@ -345,8 +455,134 @@ mod tests {
             rows,
             refresh_times,
             custom,
+            sure: &NONE,
+            possible: None,
+            cycle_spent: &NONE,
             common,
         }
+    }
+
+    #[test]
+    fn the_sure_pool_issues_after_the_custom_pool_and_keeps_what_did_not_fit() {
+        let rows = rows();
+        let custom = vec![vec![101]];
+        let sure = BTreeSet::from([101, 103, 104, 105, 7]);
+
+        let input = GenerateInput {
+            sure: &sure,
+            ..input(&rows, 3, 0, &custom, None)
+        };
+        let generated = generate(&input, &mut draws(&[]));
+
+        assert_eq!(generated.tasks, [101, 103, 104]);
+        assert_eq!(generated.sure_kept, BTreeSet::from([101, 105]));
+    }
+
+    #[test]
+    fn a_sure_task_a_picked_task_s_tag_excludes_stays_for_the_next_refresh() {
+        let rows = rows();
+        let open = city_one();
+        let cities: Vec<&CityTaskOpenRow> = open.iter().collect();
+        let pool = pool(vec![tagged(101, 0, &[4]), tagged(103, 0, &[4])]);
+        let common = CommonPool {
+            cities: &cities,
+            pool: &pool,
+            satisfied: &NONE,
+            related_tag_prob: 0,
+        };
+        let custom = vec![vec![101]];
+        let sure = BTreeSet::from([103]);
+
+        let input = GenerateInput {
+            sure: &sure,
+            ..input(&rows, 2, 0, &custom, Some(common))
+        };
+        // City 1, pool 11, no candidate: backup 901.
+        let generated = generate(&input, &mut draws(&[(1, 0), (5, 0)]));
+
+        assert_eq!(generated.tasks, [101, 901]);
+        assert_eq!(generated.sure_kept, BTreeSet::from([103]));
+    }
+
+    #[test]
+    fn the_possible_pool_issues_one_task_per_pool_and_pops_its_front() {
+        let rows = rows();
+        let front = BTreeSet::from([101, 102, 103, 201, 7]);
+        let sure = BTreeSet::from([201]);
+
+        let input = GenerateInput {
+            sure: &sure,
+            possible: Some(&front),
+            ..input(&rows, 3, 9, &[], None)
+        };
+        // Pool 11 picks 102 of 101 and 102; pool 12 its only 103, which fills the day.
+        let generated = generate(&input, &mut draws(&[(2, 1), (1, 0)]));
+
+        assert_eq!(generated.tasks, [201, 102, 103]);
+        assert!(generated.possible_popped);
+    }
+
+    #[test]
+    fn a_full_day_leaves_the_possible_pool_queued() {
+        let rows = rows();
+        let custom = vec![vec![101, 102]];
+        let front = BTreeSet::from([103]);
+
+        let input = GenerateInput {
+            possible: Some(&front),
+            ..input(&rows, 2, 0, &custom, None)
+        };
+        let generated = generate(&input, &mut draws(&[]));
+
+        assert_eq!(generated.tasks, [101, 102]);
+        assert!(!generated.possible_popped);
+    }
+
+    #[test]
+    fn a_spent_quest_task_is_no_candidate_and_its_empty_pool_resets() {
+        let rows = rows();
+        let open = city_one();
+        let cities: Vec<&CityTaskOpenRow> = open.iter().collect();
+        let pool = pool(vec![weighted(101, 1), weighted(102, 1)]);
+        let satisfied = every_id(&pool);
+        let common = CommonPool {
+            cities: &cities,
+            pool: &pool,
+            satisfied: &satisfied,
+            related_tag_prob: 0,
+        };
+        let spent = BTreeSet::from([101, 102]);
+
+        let input = GenerateInput {
+            cycle_spent: &spent,
+            ..input(&rows, 1, 9, &[], Some(common))
+        };
+        // City 1, pool 11 sampled; both its tasks spent, so the backup.
+        let generated = generate(&input, &mut draws(&[(1, 0), (5, 0)]));
+
+        assert_eq!(generated.tasks, [901]);
+        assert_eq!(generated.cycle_resets, [11]);
+    }
+
+    #[test]
+    fn a_quest_task_is_spent_once_its_count_reaches_the_cycle_count() {
+        let quest = |id| DailyTaskRow {
+            task_type: DailyTaskType::Quest,
+            ..task(id, 1, 11)
+        };
+        let rows = Table::from_rows("tasks", vec![quest(1), quest(2), quest(3), task(4, 1, 11)]);
+        let limit = |id, cycle_count| DailyTaskFinishExecRow {
+            id,
+            cycle_count,
+            ..DailyTaskFinishExecRow::default()
+        };
+        let limits = vec![limit(1, 2), limit(2, 2), limit(4, 1)];
+        let limits = Table::from_rows("limits", limits).unwrap();
+        let counts = BTreeMap::from([(1, 2), (2, 1), (3, 9), (4, 5)]);
+
+        let spent = cycle_spent(&rows.unwrap(), &limits, &counts);
+
+        assert_eq!(spent, BTreeSet::from([1]));
     }
 
     #[test]
