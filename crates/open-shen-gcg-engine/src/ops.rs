@@ -1297,12 +1297,22 @@ mod tests {
                 skill: SkillId(11011)
             }
         );
-        assert!(matches!(
+        assert_eq!(
             all[2],
+            &Msg::TokenChange {
+                card: target,
+                token: TokenKey::HP,
+                before: 10,
+                after: 8,
+                reason: Reason::EffectDamage
+            }
+        );
+        assert!(matches!(
+            all[3],
             Msg::SkillResult { target: t, damage: 2, hp_before: 10, hp_after: 8, .. } if *t == target
         ));
         assert_eq!(
-            all[3],
+            all[4],
             &Msg::TokenChange {
                 card: attacker,
                 token: TokenKey::ENERGY,
@@ -1312,7 +1322,7 @@ mod tests {
             }
         );
         assert_eq!(
-            all[4],
+            all[5],
             &Msg::UseSkillEnd {
                 card: attacker,
                 skill: SkillId(11011)
