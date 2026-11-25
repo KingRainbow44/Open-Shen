@@ -1,7 +1,7 @@
-//! The card game tavern: entries reseat it, its group hears the cats, its NPC notify goes out.
+//! The card game tavern and duel dungeon: entries reseat the tavern or brief a running duel.
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_gcg::duel::DUEL_DUNGEON;
+use open_shen_feature_gcg::duel::{self, DUEL_DUNGEON};
 use open_shen_feature_gcg::intent::{BroadcastTavernNpcs, RefreshTavernCats};
 use open_shen_feature_gcg::scene::{self, TavernEntry, TavernIds};
 use open_shen_feature_gcg::tavern::SCENE_BUILDER_OPEN_STATE;
@@ -19,6 +19,7 @@ use tracing::debug;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_entered_scene);
+    r.on_event(brief_running_duel);
     r.on_event(on_dungeon_left);
     r.on_event(on_player_event);
     r.on_intent(refresh_cats);
@@ -60,6 +61,16 @@ fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
         owner_in_duel_dungeon: in_duel_dungeon(world, owner),
     };
     scene::on_enter_tavern(world, entered.uid, owner, entered.owner_uid, entry);
+}
+
+/// Official `onPostEnterSceneEvent` briefs a running duel only outside `isInGCGDungeon`.
+fn brief_running_duel(world: &mut World, entered: &EnteredScene) {
+    let Some(player) = world.resource::<PlayerIndex>().get(entered.uid) else {
+        return;
+    };
+    if !in_duel_dungeon(world, player) {
+        duel::brief_running_duel(world, player);
+    }
 }
 
 /// Official `onOpenStateChange`: 3309 opening while someone is in the owner's tavern reseats it.

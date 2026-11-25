@@ -585,6 +585,36 @@ fn begin_duel(
     send(world, Recipient::Player(uid), notify);
 }
 
+/// Official `onPostEnterSceneEvent`, for an entry outside the duel dungeon: a relog brief.
+pub fn brief_running_duel(world: &mut World, player: Entity) {
+    let entity = world.entity(player);
+    let (Some(uid), Some(active)) = (entity.get::<PlayerUid>(), entity.get::<GcgActiveDuel>())
+    else {
+        return;
+    };
+    let uid = uid.0;
+    let notify = relog_brief(active);
+
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Multi fills the player briefs only once the client asks to go back.
+fn relog_brief(active: &GcgActiveDuel) -> GCGGameBriefDataNotify {
+    let brief = GCGGameBriefData {
+        game_uid: active.duel_id,
+        verify_code: active.verify_code,
+        business_type: active.business.wire(),
+        game_id: active.game_id.0,
+        ..GCGGameBriefData::default()
+    };
+
+    GCGGameBriefDataNotify {
+        gcg_brief_data: Some(brief),
+        is_new_game: false,
+        ..GCGGameBriefDataNotify::default()
+    }
+}
+
 /// The duel multi created for a formed card game team.
 #[derive(Clone, Debug)]
 pub struct MatchDuel {
@@ -1590,6 +1620,32 @@ mod tests {
 
         assert!(harness.world.get::<GcgActiveDuel>(harness.player).is_none());
         assert_eq!(link_state(&harness), None);
+        assert!(harness.sent_of::<GCGGameBriefDataNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_running_duel_is_briefed_again_as_a_relog_on_a_scene_entry() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(active(5));
+
+        brief_running_duel(&mut harness.world, player);
+
+        let briefs = harness.sent_of::<GCGGameBriefDataNotify>();
+        assert_eq!(briefs.len(), 1);
+        assert!(!briefs[0].is_new_game);
+        let brief = briefs[0].gcg_brief_data.clone().unwrap();
+        assert_eq!(brief.game_id, 1);
+        assert_eq!(brief.business_type, BusinessType::WorldChallenge.wire());
+    }
+
+    #[test]
+    fn no_duel_no_brief_on_a_scene_entry() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+
+        brief_running_duel(&mut harness.world, player);
+
         assert!(harness.sent_of::<GCGGameBriefDataNotify>().is_empty());
     }
 

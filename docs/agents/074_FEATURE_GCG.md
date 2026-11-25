@@ -530,9 +530,15 @@ ends the duel with the give-up end reason and the settle follows as in step 9:
 - not built: official `startMultiGame` giving up both players' duels; `check_can_match` still
   refuses a player in a duel.
 
-Relog mid-duel: `GcgActiveDuel` is saved, so on `PlayerPhase::Login` the burst includes
-`GCGGameBriefDataNotify { is_new_game: false }`; on 7.2 the brief carries its players and game id,
-but not `game_uid` or `verify_code`, which are not recovered (009). The client's
+Relog mid-duel: `GcgActiveDuel` is saved. As official `onPostEnterSceneEvent` (`isInGame` and not
+`isInGCGDungeon`, then `notifyGameInfo(false)`), each `EnteredScene` outside dungeon 2162, the
+login's own included, sends `GCGGameBriefDataNotify { is_new_game: false }`
+(`duel::brief_running_duel`, called by the game's `seam/tavern.rs`); the login burst carries no
+brief, as official `notifyAllData`. In the burst, before `PlayerEnterSceneNotify`, the 7.2 client
+offered the return prompt only for duels it had never sent `GCGInitFinishReq` for (L6-8 logs,
+agent). On 7.2 the brief carries its game id and business type, but not `game_uid` or
+`verify_code`, which are not recovered (009), and no players: multi fills them only on a back
+(037). The client's
 `GCGBackToDuelReq` is answered as official `onGCGBackToDuelReq`: with no active duel,
 `GCG_BACK_DUEL_NO_GAME` (12130) at once (no 7.2 retcode number yet); otherwise it pushes
 `BackToDuel` and multi re-binds the seat (037). As official, `is_back` false pushes `GiveUpDuel`,
@@ -757,9 +763,10 @@ Handled (`on_request` unless noted, so the response follows its notifies):
 Login burst (`login_notify` at rank 6800, the official GCG component's slot, so after 054's open
 state notify; order taken from `PlayerGCGComp::notifyAllData`, checked in-game):
 `GCGBasicDataNotify`, `GCGLevelChallengeNotify`, `GCGDSDataNotify`,
-`GCGTCTavernChallengeDataNotify`, `GCGWeekChallengeInfoNotify` (stage 3), then
-`GCGGameBriefDataNotify { is_new_game: false }` if a duel is active. `GCGTavernNpcInfoNotify` is
-not in it: official sends it on entering the tavern (Tavern scene).
+`GCGTCTavernChallengeDataNotify`, `GCGWeekChallengeInfoNotify` (stage 3). Neither
+`GCGGameBriefDataNotify` (sent after the scene entry, see Relog mid-duel) nor
+`GCGTavernNpcInfoNotify` is in it: official sends the latter on entering the tavern (Tavern
+scene).
 
 ### Weekly guests (`week.rs`, stage 3)
 
@@ -1124,6 +1131,9 @@ Unit tests:
 - `refusing_a_match_without_a_row_records_nothing`
 - `a_formed_match_duel_is_active_and_briefs_the_client`
 - `a_match_duel_multi_failed_to_create_starts_nothing`
+- `a_running_duel_is_briefed_again_as_a_relog_on_a_scene_entry`
+- `no_duel_no_brief_on_a_scene_entry`
+- `the_login_burst_leaves_the_duel_brief_to_the_scene_entry`
 - `a_quest_start_plays_its_quest_level_only_while_the_quest_runs`
 - `a_character_start_needs_the_invite_of_its_character_and_level`
 - `any_other_duel_dismisses_the_invited_character`
@@ -1743,3 +1753,15 @@ None.
   - Tests: the row loader; `gain` capping a grant at the limit, refusing at the limit, and leaving
     an unlisted card uncapped.
   - In-game: with a card at its limit, use another copy's item; the count stays.
+- [11-24-2026] (23:14:42) On `fix/feature-gcg-back-to-duel`, the relog prompt (L6-8): since a
+  fresh duel's client sends `GCGInitFinishReq`, no relog offered "unfinished round ...
+  Continue?" any more, although the login burst still carried the same brief. Across the
+  test logs the prompt showed only for duels whose client had never sent 28305. The 7.2
+  brief handler stores the brief and sets a reconnect flag that the duel manager's reset clears;
+  the prompt itself is driven from the client's scripts, so the exact condition was not read.
+  Official sends the brief after each scene entry outside the duel dungeon, never in the burst,
+  so the brief moved there (Relog mid-duel). Tests
+  `a_running_duel_is_briefed_again_as_a_relog_on_a_scene_entry`,
+  `no_duel_no_brief_on_a_scene_entry` and
+  `the_login_burst_leaves_the_duel_brief_to_the_scene_entry`, each seen failing first. In-game
+  check on this crate's `INDEX.md` (`src/duel.rs`), not run.

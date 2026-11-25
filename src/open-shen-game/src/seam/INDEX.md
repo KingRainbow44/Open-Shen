@@ -832,7 +832,9 @@ and info hooks, and the moderation callout.
   `scene::on_enter_tavern` the scene's player count, whether the player last left the duel
   dungeon (`DungeonLeft`) and whether the owner is in it; 3309 opening with someone in the
   owner's tavern reseats it; `RefreshTavernCats` fires `EVENT_GCG_TAVERN_SCENE_REFRESH` on the
-  loaded tavern group, `BroadcastTavernNpcs` sends to everyone in the owner's tavern scene.
+  loaded tavern group, `BroadcastTavernNpcs` sends to everyone in the owner's tavern scene. Any
+  `EnteredScene` outside dungeon 2162 calls `duel::brief_running_duel` (official
+  `onPostEnterSceneEvent`).
   - [ ] **In-game:** with 3309 open, enter the tavern alone twice, 15 s apart; after each
     reseat the cats of group 201076002 stand where the new seating's `catSuiteIndex` suite puts
     them.
