@@ -134,7 +134,7 @@ and the world chat channel.
     then its talks with Tubby up to the realm choice; sub quest 1100811 opens state 1502), use
     the Serenitea Pot; the loading screen clears in the chosen realm's exterior at its born
     point, with Tubby and the realm's default furnishings in place.
-  - [ ] **In-game:** in your realm, place a furnishing and save, teleport out to a Teyvat
+  - [x] **In-game:** in your realm, place a furnishing and save, teleport out to a Teyvat
     waypoint and use the pot again within ten minutes; the furnishing is still placed.
   - [ ] **In-game:** use the pot in Teyvat, then leave the realm through Tubby's leave option
     (`BackMyWorldReq`); Teyvat loads and the avatar stands where it used the pot.
