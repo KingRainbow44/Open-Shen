@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::HomeAvatarCostumeChangeNotify;
 use open_shen_resources::HomeTables;
 use open_shen_types::{AvatarId, ItemId, Retcode, SceneId, Uid};
 use open_shen_world_scene::enter::TransferReason;
@@ -16,6 +17,7 @@ use crate::comfort::module_comfort;
 use crate::error::HomeError;
 use crate::events::{HomeComfortChanged, ModuleComfort};
 use crate::frames::{HomeCustomFurniture, sync_custom};
+use crate::marks::send_mark_points;
 use crate::root::{HomeLevel, HomeUnlocks, home_root, owner_of_root};
 use crate::scenes::LiveScenes;
 use crate::visitors::{HomeAction, require, visitors};
@@ -146,6 +148,18 @@ impl ModuleState {
             .collect()
     }
 
+    /// Official `HomeModuleData::modifyHomeAvatarCostume`: every placed copy of `avatar` wears it.
+    pub(crate) fn wear_costume(&mut self, avatar: AvatarId, costume_id: u32) {
+        let blocks = self
+            .scenes
+            .values_mut()
+            .flat_map(|scene| scene.blocks.values_mut());
+        let npcs = blocks.flat_map(|block| &mut block.npcs);
+        for npc in npcs.filter(|npc| npc.avatar_id == avatar) {
+            npc.costume_id = costume_id;
+        }
+    }
+
     /// Official level up: exterior blocks up to the outdoor count of `level` unlock.
     pub(crate) fn unlock_blocks(&mut self, outdoor: u32) {
         let Some(exterior) = self.scenes.get_mut(&self.exterior) else {
@@ -169,6 +183,27 @@ fn house_room(tables: &HomeTables, exterior: &SceneArrangement) -> Option<SceneI
 pub fn current_module(world: &World) -> Option<&ModuleState> {
     let modules = world.get::<HomeModules>(home_root(world)?)?;
     modules.modules.get(&modules.current?)
+}
+
+/// Official `notifyHomeAvatarCostumeChange` in the owner's home; both notifies go to everyone in it.
+pub fn change_companion_costume(world: &mut World, avatar: AvatarId, costume_id: u32) {
+    let root = home_root(world);
+    let modules = root.and_then(|root| world.get_mut::<HomeModules>(root));
+    if let Some(mut modules) = modules
+        && let Some(current) = modules.current
+        && let Some(module) = modules.modules.get_mut(&current)
+    {
+        module.wear_costume(avatar, costume_id);
+    }
+
+    let notify = HomeAvatarCostumeChangeNotify {
+        avatar_id: avatar.0,
+        costume_id,
+        ..HomeAvatarCostumeChangeNotify::default()
+    };
+    send(world, Recipient::World { except: None }, notify);
+
+    send_mark_points(world, Recipient::World { except: None });
 }
 
 /// 075's `HomeCreated`: the first module, with its scenes made live.
@@ -303,11 +338,15 @@ mod tests {
 
     use open_shen_resources::{HomeModuleRow, Table};
 
+    use open_shen_proto::game::home_mark_point_furniture_data::Extra;
+    use open_shen_proto::game::{HomeAvatarCostumeChangeNotify, HomeMarkPointNotify};
+
     use super::*;
+    use crate::arrangement::PlacedNpc;
     use crate::events::HomeArrangementChanged;
     use crate::testing::{
-        EXTERIOR, GUEST, OTHER_ROOM, OWNER, ROOM, SECOND_EXTERIOR, drain_events, live_world,
-        tables, world,
+        COMPANION, EXTERIOR, GUEST, OTHER_ROOM, OWNER, ROOM, SECOND_COMPANION, SECOND_EXTERIOR,
+        drain_events, live_world, tables, world,
     };
 
     #[test]
@@ -538,5 +577,69 @@ mod tests {
         let module = current_module(&world).unwrap();
         assert_eq!(module.module_id, 2);
         assert_eq!(module.exterior, SECOND_EXTERIOR);
+    }
+
+    fn place(module: &mut ModuleState, scene: SceneId, avatar_id: AvatarId, costume_id: u32) {
+        let arrangement = module.scenes.get_mut(&scene).unwrap();
+        let block = arrangement.blocks.values_mut().next().unwrap();
+        block.npcs.push(PlacedNpc {
+            avatar_id,
+            costume_id,
+            ..PlacedNpc::default()
+        });
+    }
+
+    fn costumes(module: &ModuleState) -> Vec<(AvatarId, u32)> {
+        let scenes = module
+            .scenes
+            .values()
+            .flat_map(|scene| scene.blocks.values());
+        let npcs = scenes.flat_map(|block| &block.npcs);
+        npcs.map(|npc| (npc.avatar_id, npc.costume_id)).collect()
+    }
+
+    #[test]
+    fn wearing_a_costume_dresses_every_placed_copy_of_that_avatar_only() {
+        let mut module = ModuleState::new(&tables(), 1, 1).unwrap();
+        place(&mut module, EXTERIOR, COMPANION, 0);
+        place(&mut module, EXTERIOR, SECOND_COMPANION, 3);
+        place(&mut module, ROOM, COMPANION, 0);
+
+        module.wear_costume(COMPANION, 7);
+
+        let expected = [(COMPANION, 7), (SECOND_COMPANION, 3), (COMPANION, 7)];
+        assert_eq!(costumes(&module), expected);
+    }
+
+    #[test]
+    fn a_companion_costume_change_tells_the_home_then_resends_the_map_to_everyone() {
+        let mut world = world();
+        choose_first_module(&mut world, 1).unwrap();
+        let root = home_root(&world).unwrap();
+        let mut modules = world.get_mut::<HomeModules>(root).unwrap();
+        place(modules.modules.get_mut(&1).unwrap(), EXTERIOR, COMPANION, 0);
+        world.resource_mut::<Outbox>().take();
+
+        change_companion_costume(&mut world, COMPANION, 7);
+
+        assert_eq!(costumes(current_module(&world).unwrap()), [(COMPANION, 7)]);
+        let sent = world.resource_mut::<Outbox>().take();
+        let [told, map] = sent.as_slice() else {
+            panic!("the notify and the map expected: {sent:?}");
+        };
+        let everyone = Recipient::World { except: None };
+        assert_eq!((&told.to, &map.to), (&everyone, &everyone));
+        let told = HomeAvatarCostumeChangeNotify::try_from(told.packet.clone()).unwrap();
+        assert_eq!((told.avatar_id, told.costume_id), (COMPANION.0, 7));
+        let map = HomeMarkPointNotify::try_from(map.packet.clone()).unwrap();
+        let mut marks = map
+            .mark_point_data_list
+            .iter()
+            .flat_map(|scene| &scene.furniture_list);
+        let npc = marks.find_map(|mark| match &mark.extra {
+            Some(Extra::NpcData(npc)) => Some((npc.avatar_id, npc.costume_id)),
+            _ => None,
+        });
+        assert_eq!(npc, Some((COMPANION.0, 7)));
     }
 }
