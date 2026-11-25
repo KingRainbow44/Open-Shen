@@ -226,8 +226,17 @@ pub(crate) fn start_open(world: &mut World, player: Entity) {
     }
 }
 
+/// Official `isInHomeWorld`: any home world, a friend's included.
+fn in_a_home_world(world: &World) -> bool {
+    let owner = world.get_resource::<WorldOwner>();
+    owner.is_some_and(|owner| owner.kind == WorldKind::Home)
+}
+
 /// Official `onTakeHomeCoin`: all or nothing, as `checkAddItem` refuses a partial grant.
 pub fn take_coin(world: &mut World, player: Entity) -> Result<HomeResource, Retcode> {
+    if !in_a_home_world(world) {
+        return Err(Retcode::FAIL);
+    }
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
@@ -252,6 +261,9 @@ pub fn take_coin(world: &mut World, player: Entity) -> Result<HomeResource, Retc
 
 /// Official `onTakeFetterExp`: every deployed companion gets the whole store, none loses it.
 pub fn take_fetter(world: &mut World, player: Entity) -> Result<HomeResource, Retcode> {
+    if !in_a_home_world(world) {
+        return Err(Retcode::FAIL);
+    }
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
@@ -397,7 +409,7 @@ mod tests {
 
     #[test]
     fn taking_coin_grants_the_whole_store_and_empties_it() {
-        let mut harness = Harness::new();
+        let mut harness = Harness::at_home();
         harness.open(crate::OPEN_STATE);
         harness.advance_secs(HOUR_SECS);
 
@@ -435,7 +447,7 @@ mod tests {
 
     #[test]
     fn taking_coin_before_the_pot_opens_is_refused() {
-        let mut harness = Harness::new();
+        let mut harness = Harness::at_home();
 
         let result = take_coin(&mut harness.world, harness.player);
 
@@ -443,8 +455,27 @@ mod tests {
     }
 
     #[test]
-    fn taking_fetter_exp_gives_each_deployed_companion_the_whole_store() {
+    fn taking_either_store_outside_a_home_world_is_refused() {
         let mut harness = Harness::new();
+        harness.open(crate::OPEN_STATE);
+        harness.open(crate::OPEN_STATE_AVATAR);
+        harness.advance_secs(HOUR_SECS);
+
+        let coin = take_coin(&mut harness.world, harness.player);
+        let fetter = take_fetter(&mut harness.world, harness.player);
+
+        assert_eq!(coin, Err(Retcode::FAIL));
+        assert_eq!(fetter, Err(Retcode::FAIL));
+        assert_eq!(harness.count(REALM_CURRENCY), 0);
+
+        let res = resources(&harness.world, harness.player);
+        assert!(res.coin.stored > 0);
+        assert!(res.fetter.stored > 0);
+    }
+
+    #[test]
+    fn taking_fetter_exp_gives_each_deployed_companion_the_whole_store() {
+        let mut harness = Harness::at_home();
         harness.open(crate::OPEN_STATE);
         harness.open(crate::OPEN_STATE_AVATAR);
         let facts = ArrangementFacts {
@@ -473,7 +504,7 @@ mod tests {
 
     #[test]
     fn taking_fetter_exp_with_nobody_deployed_loses_the_store() {
-        let mut harness = Harness::new();
+        let mut harness = Harness::at_home();
         harness.open(crate::OPEN_STATE);
         harness.open(crate::OPEN_STATE_AVATAR);
         harness.advance_secs(HOUR_SECS);
