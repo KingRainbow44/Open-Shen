@@ -164,10 +164,12 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     the straight distance in metres. A shorter glide after leaves both unchanged.
   - [ ] **In-game:** glide for 10 s; achievement progress for glide time/distance (81020/81021)
     rises and stamina drains while gliding.
-  - [ ] **In-game:** waits on the 7.2 activity listing watchers 5006005 to 5006010
-    (`CUR_AVATAR_ABILITY_STATE` 32768, 16777216, 32, 8388608, 4194304, 33554432): with it open,
-    get the current avatar hit by Cryo, Pyro, Hydro and Electro in turn; watchers 5006005,
-    5006006, 5006007 and 5006008 each finish within a second of their element.
+  - [ ] **In-game:** with activity 5006 open (delivery watchers 5006005 to 5006010,
+    `CUR_AVATAR_ABILITY_STATE` 32768, 16777216, 32, 8388608, 4194304, 33554432), get the current
+    avatar hit by Cryo, Pyro, Hydro and Electro in turn; watchers 5006005, 5006006, 5006007 and
+    5006008 each progress within a second of their element. Delivery watchers send the client no
+    notify, as official; read the saved watcher progress, or see the check on feature-activity's
+    `delivery.rs`.
   - [ ] **In-game:** with achievement 82025 (`ELEMENT_REACTION_TIMELIMIT_NUM` `8:4`) open, freeze
     four hilichurls within 2 s; 82025 completes. Freezing one hilichurl four times does not.
   - [ ] **In-game:** with achievement 82028 (`ELEMENT_REACTION_TIMELIMIT_KILL_NUM` `16:4`) open,

@@ -1821,3 +1821,13 @@ None.
   tests on the classifier and each caller, written failing first; in-game: a 10 s glide raises
   81020/81021 and drains stamina (player-watcher's `stats.rs`, world-combat's `stamina.rs`), not
   run.
+- [11-24-2026] (23:58:00) B-12 on `fix/world-combat-fall-and-aura`: "watchers 5006005 to 5006008
+  never progress" is not a server fault. Activity 5006's rows are delivery watchers
+  (`ActivityDeliveryWatcherDataConfigData`), which official `DeliveryActivity` keeps silent:
+  progress only fails the day's delivery quests, and no `ActivityUpdateWatcherNotify` follows,
+  ours neither. The 7.2 client reports the aura as official expects: an
+  `ABILITY_META_MODIFIER_CHANGE` adding `ElementAbility_Ice`'s `IceModifier` (state `ElementIce`)
+  on the avatar, resolved by `parent_ability_name` since its `target_id` names a 7.2 client-only
+  entity. The tester's saved player then held 5006005 at 1 (its one Cryo application),
+  5006006 at 18 and 5006007 at 36. No code change; the check's wording now names an observable
+  (player-watcher's `stats.rs` entry and feature-activity's `delivery.rs`).
