@@ -1479,6 +1479,35 @@ fn the_card_limit_overlay_loads_by_card_id_and_refuses_a_repeated_card() {
 }
 
 #[test]
+fn the_home_wood_overlay_sets_its_woods_limit_and_the_rest_keep_the_seed() {
+    let woods = r#"[{"woodId": 101301, "materialList": [[101001, 3, 1]]},
+                    {"woodId": 101334, "materialList": [[101001, 3, 1]]}]"#;
+    let overlay = r#"[{"woodId": 101301, "exchangeLimit": 40,
+                       "refreshType": "HOME_WORLD_WOOD_REFRESH_WEEKLY"}]"#;
+    let temp = TempPack::new(
+        "home-wood",
+        &[
+            (
+                "ExcelBinOutput/HomeWorldWoodExcelConfigData.json",
+                Some(woods),
+            ),
+            ("Server/HomeWorldWood.json", Some(overlay)),
+        ],
+    );
+
+    let resources = temp.load_areas(&[Area::Home]).unwrap();
+
+    let limit = |id| {
+        resources
+            .home()
+            .woods
+            .get(ItemId(id))
+            .map(|row| row.exchange_limit)
+    };
+    assert_eq!((limit(101301), limit(101334)), (Some(40), Some(50)));
+}
+
+#[test]
 fn errors_from_every_area_are_collected_before_failing() {
     let temp = TempPack::new(
         "every-area",

@@ -54,3 +54,15 @@ fn the_blueprint_slot_table_has_twenty_slots() {
     assert_eq!(slots.len(), 20);
     assert!((1..=20).all(|slot| slots.get(slot).is_some()));
 }
+
+#[test]
+fn every_wood_has_an_exchange_limit_and_a_material() {
+    let Some(data) = pack() else { return };
+
+    let woods = &data.home().woods;
+    assert!(!woods.is_empty());
+    for row in woods.iter() {
+        assert!(row.exchange_limit > 0, "wood {:?}", row.wood_id);
+        assert!(!row.material_list.is_empty(), "wood {:?}", row.wood_id);
+    }
+}

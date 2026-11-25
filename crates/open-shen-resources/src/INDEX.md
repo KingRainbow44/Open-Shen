@@ -287,7 +287,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and special furniture type, room scene, arrange limit), companion, animal, plant (padding dropped, each gather's `bundle_id`), farm field, limited
   shop and least shop rows, and the `BinOutput/HomeworldDefaultSave` arrangements by scene; the
   level row's reward, store caps and craft slot count, comfort levels, furniture types, furniture
-  make, event (`HomeEventType`), wood (`WoodMaterial` triples) and blueprint slot rows for 075; furniture gadget
+  make, event (`HomeEventType`), wood (`WoodMaterial` triples, the exchange limit from
+  `server/home_wood.rs`) and blueprint slot rows for 075; furniture gadget
   ids, `CustomSlotRow` (the 7.2 part list names swapped back) and `CustomConfigRow` for custom
   furniture; the furniture `jsonName` and `furniture_groups` (`server/home_group.rs`);
   `RaiseFishRow` (the 7.2 pond types and the fish types each takes, obfuscated keys) and
@@ -497,6 +498,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   optional `Server/HomeworldGroup/<jsonName>.json` of each `GroupFurnitrue` piece (`radius` and
   `height` optional, `sceneGroupMap`, `groupUnits`); a size of 0 or below, a unit that is not
   `VirtualFurnitrue` or listed twice, or a group two pieces name fails the load.
+- `server/home_wood.rs`: The optional `Server/HomeWorldWood.json` overlay (`{"woodId",
+  "exchangeLimit", "refreshType", "materialList"}`, 3.4's server-only wood exchange columns,
+  source label `Extracted`) written onto the wood rows; a wood without a row takes the seed 50, the
+  excel's `materialList` wins over the overlay's; an unknown or repeated wood, a limit of 0 or a
+  refresh type other than weekly fails the load.
 - `server/quest_accept.rs`: `AcceptData` and `OverlaySource` (`Curated` seen in game or
   maintainer-confirmed, `Inferred` hand-written and unchecked, `Extracted` server-only overlay
   rows), the optional

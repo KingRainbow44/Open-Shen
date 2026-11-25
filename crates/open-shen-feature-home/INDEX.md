@@ -49,7 +49,7 @@ is 052's.
   - [ ] **In-game:** at each trust rank reached, open the furniture craft screen; the slot count
     matches the level row's `furnitureMakeSlotCount`.
 - `src/persist.rs`: The `feature-home/home` part (every module's comfort, suites with guids,
-  the blueprint slots).
+  the blueprint slots, the wood exchange counts).
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/resource.rs`: `Accrual`, `RealmResources`, `Terms`, `accrue`, `take_all`, `next_refresh`,
   the refresh timer and both take requests.
@@ -107,8 +107,12 @@ is 052's.
   - [ ] **In-game:** raise the realm's adeptal energy to comfort level 2 and save; investigation
     target 61162 (`HOME_COMFORT_LEVEL`, level 2) completes, and on an account already past level
     2 it completes as soon as the handbook chapter opens.
-- `src/wood.rs`: `GetHomeExchangeWoodInfoReq`, `HomeExchangeWoodReq`.
+- `src/wood.rs`: `WoodExchanges` (each wood's count this week), `refreshed` and
+  `next_refresh_secs` (weeks turn Monday at the daily reset), `GetHomeExchangeWoodInfoReq` (limit,
+  count, next refresh) and `HomeExchangeWoodReq` (capped by the wood's weekly limit).
   - [ ] **In-game:** at the wood exchange, trade exchange materials (ores) for a wood; the costs and
     gains match the row.
-- `tests/pack.rs`: The open state ids, craft and blueprint slot counts and constants against the
-  7.2 pack.
+  - [ ] **In-game:** open Convert Wood in the realm; each wood shows its weekly limit (e.g. 0/50)
+    and converting one raises the count.
+- `tests/pack.rs`: The open state ids, craft and blueprint slot counts, constants and wood
+  exchange limits against the 7.2 pack.

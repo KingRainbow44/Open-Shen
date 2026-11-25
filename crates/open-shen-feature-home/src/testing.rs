@@ -27,6 +27,7 @@ pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 pub(crate) const HOUR_SECS: u64 = 3600;
 
 pub(crate) const WOOD: ItemId = ItemId(101301);
+pub(crate) const WOOD_LIMIT: u32 = 5;
 pub(crate) const PINE: ItemId = ItemId(101001);
 pub(crate) const ORE: ItemId = ItemId(101307);
 pub(crate) const FAST_FINISH: ItemId = ItemId(107013);
@@ -248,6 +249,7 @@ fn home_tables() -> HomeTables {
             cost: 3,
             gain: 1,
         }],
+        exchange_limit: WOOD_LIMIT,
     };
     HomeTables {
         modules: Table::from_rows(

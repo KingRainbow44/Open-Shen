@@ -11,6 +11,7 @@ use crate::error::PackError;
 use crate::json::{Presence, read_dir, read_json, read_rows};
 use crate::pack::PackDir;
 use crate::server::home_group::{HomeGroupConfig, read_home_groups};
+use crate::server::home_wood::{WOOD_OVERLAY, apply_wood_server_rows};
 use crate::table::{MultiTable, Row, Table};
 
 const MODULE_EXCEL: &str = "ExcelBinOutput/HomeworldModuleExcelConfigData.json";
@@ -371,13 +372,16 @@ pub struct WoodMaterial {
     pub gain: u32,
 }
 
-/// `HomeWorldWoodExcelConfigData`; 7.2 rows carry no exchange limit or refresh type.
+/// `HomeWorldWoodExcelConfigData`; every wood's count refreshes weekly, as official.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct HomeWoodRow {
     pub wood_id: ItemId,
     #[serde(deserialize_with = "wood_materials")]
     pub material_list: Vec<WoodMaterial>,
+    /// Server-only, from `Server/HomeWorldWood.json` or the seed; 7.2 rows carry none.
+    #[serde(skip)]
+    pub exchange_limit: u32,
 }
 
 impl Row for HomeWoodRow {
@@ -388,7 +392,7 @@ impl Row for HomeWoodRow {
     }
 }
 
-fn wood_materials<'de, D: Deserializer<'de>>(
+pub(crate) fn wood_materials<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<WoodMaterial>, D::Error> {
     let triples = Vec::<[u32; 3]>::deserialize(deserializer)?;
@@ -653,7 +657,7 @@ impl HomeTables {
             furniture_types: table(pack, FURNITURE_TYPE_EXCEL, &mut errors),
             furniture_makes: table(pack, FURNITURE_MAKE_EXCEL, &mut errors),
             events: table(pack, EVENT_EXCEL, &mut errors),
-            woods: table(pack, WOOD_EXCEL, &mut errors),
+            woods: woods(pack, &mut errors),
             blueprint_slots: table(pack, BLUEPRINT_SLOT_EXCEL, &mut errors),
             limit_shop: table(pack, LIMIT_SHOP_EXCEL, &mut errors),
             least_shop: MultiTable::from_rows(LEAST_SHOP_EXCEL, least_shop),
@@ -718,6 +722,18 @@ fn table<R: Row + DeserializeOwned>(
 ) -> Table<R> {
     let rows = rows(pack, path, errors);
     Table::from_rows(path, rows).unwrap_or_else(|error| {
+        errors.push(error);
+        Table::default()
+    })
+}
+
+fn woods(pack: &PackDir, errors: &mut Vec<PackError>) -> Table<HomeWoodRow> {
+    let mut woods = rows(pack, WOOD_EXCEL, errors);
+    let server = rows(pack, WOOD_OVERLAY, errors);
+    if let Err(error) = apply_wood_server_rows(WOOD_OVERLAY, &mut woods, server) {
+        errors.push(error);
+    }
+    Table::from_rows(WOOD_EXCEL, woods).unwrap_or_else(|error| {
         errors.push(error);
         Table::default()
     })
