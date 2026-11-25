@@ -1705,3 +1705,20 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   ability syncs its id, a despawned caster syncs `u32::MAX`. In-game check on `sync.rs`: the
   host holds Zhongli's E right after accepting the join; the guest sees the shell. Whether this
   field alone is what the 7.2 client drops the shield on is not recovered; the check decides.
+- [11-24-2026] (22:37:24) On `fix/world-ability-guest-shield` (L6-4 still fails after the parent
+  id fix, both with the shield up before the join and raised during the guest's load). Compared
+  field by field with hk4e-sources: `SceneTeamAvatar::toClient` (scene entity info,
+  `AbilityComp::toClient` as `avatar_ability_info`, buffs, weapon, avatar and scene avatar info
+  in co-op, control block), `Creature::toClient` (the appear's `ability_info`, unconditional),
+  `AvatarTeamEntity::toClient`, `ActorModifier::toClient`, the mixin recover lambda
+  (`GlobalMainShieldMixin` is the only shield mixin with recover data, `cur * 1000, max * 1000`)
+  and `Scene::playerEnter`'s order (player info, team update, team entities). The captured
+  guest burst matches it: the team entity holds the main modifier (local id 11, parent
+  Zhongli's ability 7, `apply_entity_id` Zhongli) with its recover info, the avatar holds the
+  child modifier (local id 8, ability 7, no attach or apply id, exactly as the host's add
+  carried it), and official relays `ClientAbilityChangeNotify` to the other players as we do.
+  No field differs. One gap official shares: `ShieldBornEffect` (team, 0.1 s) fires the shell's
+  `ShieldBorn2` effect trigger on the cast only, so a late joiner never gets it. A peer present
+  at the cast sees the shell (the ticked `invoke.rs` co-op check), so what the 7.2 client needs
+  to draw a restored shell is a client value not recovered; nothing is built. The gate now logs
+  fan-out bodies under `log_packets`, and a runtime trace is requested for the in-game lead.

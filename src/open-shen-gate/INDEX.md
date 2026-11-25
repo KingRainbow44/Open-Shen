@@ -173,7 +173,11 @@ detection, the per-version decode and encode, limits and the operator protocol c
   `close_after_flush`, `version`, `handle`): encode per version, head (a response's request seq,
   else the session's next pushed seq from 1, which a pushed `CombatInvocationsNotify` also gets
   appended as its body `client_sequence_id`), frame, seal, queue on the session for
-  `flush_queued`; `count_left_out` for `Raw` invoke entries another version cannot read.
+  `flush_queued`; `count_left_out` for `Raw` invoke entries another version cannot read. With
+  `log_packets`, a fan-out body is decoded back for its log line, kind and body included.
+  - [ ] **In-game:** with `log_packets = true` and the gate at `debug`, have a guest join a
+    co-op world; the guest's `SceneTeamUpdateNotify` lines show `kind=` and a `body=`, and no
+    `encoded elsewhere` line appears.
   - [x] **In-game:** with two 7.2 clients in one co-op world, B walks; on A's client B's avatar
     walks to the same spot, and the reverse.
 - `src/table.rs`: `SessionTable` (with the `load` watch), `SessionLease` (drop removes the
