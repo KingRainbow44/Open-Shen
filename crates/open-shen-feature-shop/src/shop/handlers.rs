@@ -22,6 +22,8 @@ use super::rotate::Window;
 const SHOP_TYPE_RECOMMEND: u32 = 900;
 /// Official `SHOP_TYPE_GCG_CARD`, the one shop `BatchBuyGoodsReq` may name.
 const BATCH_SHOP: u32 = 2000;
+/// `SHOP_TYPE_BEYOND_EXCHANGE`: the 7.2 client buys its coins with `BatchBuyGoodsReq`.
+const BEYOND_EXCHANGE_SHOP: u32 = 103_000;
 const BATCH_LIMIT: &str = "CONST_VALUE_BATCH_BUY_GOODS_COUNT_LIMIT";
 
 /// Official `getShopmallData`: every mall tab whose shop is open.
@@ -197,7 +199,7 @@ pub(crate) fn on_batch_buy_goods(
         shop_type: req.shop_type,
         ..BatchBuyGoodsRsp::default()
     };
-    if req.shop_type != BATCH_SHOP {
+    if ![BATCH_SHOP, BEYOND_EXCHANGE_SHOP].contains(&req.shop_type) {
         rsp.retcode = Retcode::SHOP_BATCH_BUY_SHOP_LIMIT.0;
         return rsp;
     }
@@ -487,5 +489,19 @@ mod tests {
 
         assert_eq!(paimon.retcode, Retcode::SHOP_BATCH_BUY_SHOP_LIMIT.0);
         assert_eq!(long.retcode, Retcode::SHOP_BATCH_BUY_COUNT_LIMIT.0);
+    }
+
+    #[test]
+    fn the_beyond_exchange_shop_may_batch_buy_its_coins() {
+        let mut harness = Harness::new();
+        let ctx = harness.ctx();
+        let req = BatchBuyGoodsReq {
+            shop_type: BEYOND_EXCHANGE_SHOP,
+            ..BatchBuyGoodsReq::default()
+        };
+
+        let rsp = on_batch_buy_goods(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
     }
 }

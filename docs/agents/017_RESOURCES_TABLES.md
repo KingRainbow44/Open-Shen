@@ -1735,3 +1735,6 @@ In-game checks:
 - [11-25-2026] (14:54:27) `MaterialType` reads every 3.4 `MATERIAL_*` name, and `code` gives the
   3.4 code (064's shop watcher rows naming material types, FEA-40). A post-3.4 name reads as
   `Other` with no code. Test seen failing on a `todo!()` stub first.
+- [11-25-2026] (15:05:41) `MailRow` gains `expire_days` (`expireDays`) and `is_star` (`isStar`,
+  7.2 `OAOJAGPMNPM`: true on the same seven ids as 3.4's `isStar`), for 065's official
+  `addExcelMail` expiry and star (`fix/game-template-mail-content`).
