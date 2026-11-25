@@ -27,6 +27,9 @@ The `player-core/teams` part: team presets and the active team written into the 
     with the traveler, and the traveler is on the field.
   - [ ] **In-game:** in co-op, change the co-op team from the party screen; your share of the
     field shows the picked avatars led by the picked lead, and leaving co-op brings back team one.
+  - [ ] **In-game:** as host, set a two-avatar co-op team, then let the last guest leave; you keep
+    that co-op team and party edits still send `ChangeMpTeamAvatarReq` (official: the world stays
+    co-op), and "Return to Single-Player" reconnects you into your selected team.
   - [ ] **In-game:** in co-op, set up the current team on the party screen with other avatars;
     your share of the field does not change until co-op ends.
   - [ ] **In-game:** in co-op, reach a quest step that grants a trial avatar; the trial avatar
