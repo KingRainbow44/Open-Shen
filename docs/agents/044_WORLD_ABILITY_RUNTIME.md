@@ -716,11 +716,14 @@ A remote client learns a peer avatar's instances from these, never from the invo
 sends `is_client_inited_`: the 7.2 client builds a peer's avatar from its `ability_control_block`
 only when that state arrives not inited, and it cannot rebuild abilities from the hash-named
 lists, since it resolves no hashed `AbilityString` (client trace, L6-4).
-So a joiner learns peers' override maps and live modifiers another way: on `TransferFinished`,
-`sync.rs` sends the arriving player, for every other player's avatar and team entity in its
-scene, one `REINIT_OVERRIDEMAP` per ability with a client override map, then the
-`MODIFIER_CHANGE` adds, in the form the owner's client sends live (own ability: config local id
-in the head; ability on another entity: `target_id` and the ability's name as a string). Override
+So a joiner learns peers' abilities, override maps and live modifiers another way: on
+`TransferFinished`, `sync.rs` sends the arriving player, for every other player's team entity, a
+`ClientAbilityChangeNotify` of `ADD_NEW_ABILITY` entries as the owner's client sends at its init
+(string name, `"Default"` or a named override, the override map by name), since `TeamEntityInfo`
+carries no embryos; for every other player's avatar, one `REINIT_OVERRIDEMAP` per ability with a
+client override map; then the
+`MODIFIER_CHANGE` adds, in the form the owner's client sends live (config local id in the head;
+ability on another entity: also `target_id` and the ability's name as a string). Override
 keys go by the names clients sent them under (`KeyNames`); a key no client named is left out.
 Server-buff and `is_mute_remote` modifiers are left out, as no peer holds them live.
 Official sends nothing of the kind; a 3.4 client read them from the inited sync state.
@@ -1806,3 +1809,20 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `a_joiner_gets_each_peers_named_overrides_then_live_modifiers_as_their_adds`, seen failing
   first). Not built: replaying to peers already in when an arrival re-appears (a host reloading in
   place after the guest's replay); the 7.2 client's handling of a repeated add is not recovered.
+- [11-25-2026] (08:31:40) On `fix/world-ability-late-join-shield` (L6-17 with the shield up before
+  the join). The guest got the override maps (client read: the host Zhongli's
+  `Avatar_Zhongli_RockShield` holds 1232.41, 0.128 and 20 on the guest) and the child shield on
+  Zhongli, but not the main `UNIQUE_Zhongli_RockShield_NoHeal` on the host's team entity. The
+  replayed add of a modifier whose ability sits on another entity left `modifier_config_local_id`
+  out of the head, on the word of an older capture; the 7.2 client's live add carries it (local id
+  11 for the main shield), and the child, whose head had it, was the one add that landed. The head
+  now always carries it (test
+  `a_joiner_gets_each_peers_named_overrides_then_live_modifiers_as_their_adds`, seen failing
+  first). A client read of a true late join (13:28, shield up before the accept) also showed the
+  guest's copy of the host's team entity with no abilities and no modifiers: the owner's client
+  adds its team abilities once, at its own init, as `ADD_NEW_ABILITY` in a
+  `ClientAbilityChangeNotify`, and `TeamEntityInfo` carries no embryos. The joiner now gets each
+  peer team entity's abilities in that form before the override maps and modifiers (test
+  `a_joiner_gets_each_peer_team_entitys_abilities_as_the_owners_adds_first`, seen failing first).
+  The guest's missing shield bar after a constellation 2 burst is not this: its own shield mixin
+  holds 1389.09 bound to its avatar (client read), so the bar reads another source, not recovered.

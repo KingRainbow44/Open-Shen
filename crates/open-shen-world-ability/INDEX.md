@@ -164,8 +164,8 @@ authorities read.
   `PoseParameters` (replayed in `name_id` order in `pose_para_list`), and the entity, avatar enter,
   team avatar, team enter and mp level enter info hooks (the entity and team avatar ones send an
   avatar's state not inited, so a peer's 7.2 client builds it from the embryos), and
-  `on_transfer_finished` (to an arriving player, peers' override maps by name, then their live
-  modifiers as their owners' adds).
+  `on_transfer_finished` (to an arriving player, peers' team entity abilities as their owners'
+  init adds, then their override maps by name, then their live modifiers as their owners' adds).
 - `src/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on
   `InfoHooks::spawned`, then the scene's level config `abilities` outside dungeons, and on a team
   entity its scene's level config `teamAbilities` (dungeons too), then its owner's team ability
