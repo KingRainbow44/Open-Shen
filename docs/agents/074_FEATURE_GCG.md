@@ -394,7 +394,10 @@ level gained calls `open_state::recheck(world, player, CondKind::GcgLevel)`; in 
 crate registers the `CondKind::GcgLevel` evaluator (param: level), a read of `GcgProgress.level`,
 because `OpenStateConfigData` gates states 3301 and up on `OPEN_STATE_COND_GCG_LEVEL`. As
 official `addExp`, no exp is added before the level's open state (3300) or at the max level,
-neither sends `GCGGrowthLevelNotify`, and the bar is capped at what reaching it takes. A level-up
+neither sends `GCGGrowthLevelNotify`, and the bar is capped at what reaching it takes. Official
+sends `GCGGrowthLevelNotify` only from `addExp`, a lock quest's level-up and the GM level; the
+login burst carries `GCGBasicDataNotify` instead, and a level whose rewards hold no item 146 (the
+tavern boss levels, such as 220101) moves no exp, so its win sends none. A level-up
 runs its hooks (deck slots, world challenges and bosses, then the week, official `onGCGLevelUp`'s
 order) before `GCGGrowthLevelNotify`, as official `addExp` and `onFinishParentQuestEvent` do. A
 `GCGLevelLockExcelConfigData` row holds its `unlockLevel` until its `unlockMainQuestId` is once
@@ -483,8 +486,11 @@ NPC duel (world, boss, character, quest, guide levels):
    dropped at `debug!`. Every other packet goes to `Recipient::Player(uid)` in arrival order.
 9. The game-over pack arrives among the pushes; then multi's `GcgSettle` offline op arrives
    (`OfflineOpNotify`, or the next login). The game's offline op handler for
-   `OfflineOpKind::GcgSettle` calls `duel::apply_settle`: `settle`, grants through 055, unlocks,
-   proficiency, removes `GcgActiveDuel` and the link and sends `GCGSettleNotify`; then, on every
+   `OfflineOpKind::GcgSettle` calls `duel::apply_settle`: `settle`, grants through 055, then
+   `GCGLevelChallengeFinishNotify` (the level and the challenges this settle finished, none when
+   it finished none; official `grantLevelChallengeReward` calls `notifyChallengeFinish`, for a week
+   duel too), unlocks, proficiency, removes `GcgActiveDuel` and the link and sends
+   `GCGSettleNotify`; then, on every
    settle, recounts the settle watcher kinds on a win (`GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM`,
    `GCG_FINISH_*_CHALLENGE`) and calls `player_quest::trigger(QuestTrigger::GcgLevelSettle {
    level_id, won })` (official `GCGLevelSettleEvent`, which `QUEST_CONTENT_GCG_LEVEL_WIN` reads
@@ -932,7 +938,9 @@ pub fn reseat_and_broadcast(world: &mut World, owner: Entity, owner_uid: Uid);
   the seam runs on the owner's tavern scene.
 - Entering the tavern (official `onEnterScene`, the seam on 040's `EnteredScene`): the scene
   owner's builder refreshes when the entering player is the only one in the scene, did not last
-  leave the duel dungeon (official `getLastDungeonId`), and the owner's `checkCanRefreshScene`
+  leave the duel dungeon (official `getLastDungeonId`; official `updateLastDungeonId` runs after
+  every scene entry, so the mark counts for the next entry only), and the owner's
+  `checkCanRefreshScene`
   holds: 12 s since the last refresh, no tavern character invited, the owner neither in the duel
   dungeon nor in a duel. Then the entering player gets the owner's `GCGTavernNpcInfoNotify`.
   `checkCanRefreshScene`'s game-time gate (`CONST_VALUE_GCG_TAVERN_REFRESH_INTERVAL` game hours
@@ -1765,3 +1773,20 @@ None.
   `no_duel_no_brief_on_a_scene_entry` and
   `the_login_burst_leaves_the_duel_brief_to_the_scene_entry`, each seen failing first. In-game
   check on this crate's `INDEX.md` (`src/duel.rs`), not run.
+- [11-25-2026] (10:55:04) On `fix/feature-gcg-challenge-and-growth-notify`, from the 7.2 client runs:
+  - L10-1: a won settle that finishes challenges now sends `GCGLevelChallengeFinishNotify` (7.2
+    7313, already mapped) before `GCGSettleNotify`, as official `notifyChallengeFinish`, so the
+    challenge list shows them without a relog. Tests
+    `the_finish_notify_lists_only_the_newly_finished_challenges_of_the_level` and
+    `a_won_settle_tells_the_client_its_finished_challenges_before_the_settle_once`, each seen
+    failing first.
+  - PRO-287: `GCGGrowthLevelNotify` was already sent as official (exp change only); the run won a
+    boss level whose rewards carry no exp. No code change; the check now wins a world duel.
+  - L10-2: the seam's duel mark outlived the entry after the duel (it survived relogs and trips
+    out), so every later lone entry kept the seats. It now lasts one scene entry, as official
+    `updateLastDungeonId`. Test `leaving_the_duel_marks_only_the_next_scene_entry`, seen failing
+    first.
+  - GCG-42: guest unlocks match official `getUnlockNpcCount` (one a day from Monday below level 4,
+    all four on Monday from it); no code change. The gauntlet progress bar's source is not
+    recovered. The week finish's only 7.2 watcher is the Adventurer Handbook target 40001, no
+    achievement, so no `AchievementUpdateNotify` follows it.
