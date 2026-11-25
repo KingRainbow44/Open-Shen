@@ -157,7 +157,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   raising its record, a running one raising it at most every 2 s; no fly record in a transfer).
   - [x] **In-game:** with achievement 82061 (`USE_ENERGY_SKILL_NUM_TIMELIMIT` 5) open, cast five
     elemental bursts within 15 s (switch avatars, `energy` refills them); 82061 completes.
-  - [ ] **In-game:** with achievement 81022 (`MAX_DASH_TIME` 15000) open, sprint without stopping
+  - [x] **In-game:** with achievement 81022 (`MAX_DASH_TIME` 15000) open, sprint without stopping
     for over 15 s, then stop; 81022 completes and still shows done after a relog.
   - [ ] **In-game:** glide from a high cliff for a while and land; achievement 81021
     (`MAX_FLY_TIME` 80000) shows the glide's milliseconds, and 81020 (`MAX_FLY_MAP_DISTANCE` 500)
