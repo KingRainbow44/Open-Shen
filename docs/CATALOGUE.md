@@ -2333,7 +2333,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   saves.
   - unit-tested: world-group `a_home_world_registers_no_big_world_group`,
     `a_home_world_login_keeps_the_owners_big_world_dynamic_saves`
-  - [ ] **In-game:** with the avatar standing in the Serenitea Pot, relog; the server log shows no
+  - [x] **In-game:** with the avatar standing in the Serenitea Pot, relog; the server log shows no
     `of scene 3 registered` (or scene 4, 5, 6) line under `world{kind=Home`, and after leaving the
     realm the big world's dynamic groups (an open commission's, a slab camp) still load.
 - [x] **WLD-116** Replaceable groups: a group whose replacement loads unloads (once the script made
@@ -5984,7 +5984,7 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`). Plans: 050, 
   - unit-tested: world-dungeon `only_the_handbook_entrances_are_listed_in_config_id_order`, `an_entrance_the_player_has_not_unlocked_is_left_out`, `each_entrance_recommends_from_the_days_dungeons_by_the_players_level`, `each_entrance_lists_the_days_dungeons_for_its_reward_previews`, `an_unlocked_entrance_that_is_no_entrance_point_of_the_scene_is_an_error`, `a_locked_entrance_is_skipped_before_its_point_is_looked_up`, `a_default_open_entrance_is_explorable_with_only_padding`, `an_or_entrance_is_explorable_at_its_level_or_after_its_quest`, `an_and_entrance_needs_every_condition_but_not_its_trailing_padding`, `without_a_comb_only_the_first_condition_counts_and_none_never_holds`, `an_unknown_condition_type_or_comb_never_holds`, `each_listed_entrance_carries_whether_it_is_explorable`, `a_handbook_trial_recommends_from_its_open_pool`, `the_handbook_lists_its_fifty_one_entrances_and_recommends_by_level`, `every_handbook_entrance_is_explorable_at_level_10_and_only_the_default_open_ones_below`
   - [x] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab, then Artifacts; each row's "Potential Rewards" shows its artifact set icons. Weapon Ascension and Talent Ascension rows show today's material icons.
   - [x] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab, then each of Artifacts, Weapon Ascension and Talent Ascension; each page lists its domains instead of staying blank. Below rank 10 with quest 35802 unfinished, only the default open domain (scene 3 point 48) and the trials list as open.
-  - [ ] **In-game:** in the Serenitea Pot, open the Adventurer's Handbook, Domains tab; the same domains list as in Teyvat.
+  - [x] **In-game:** in the Serenitea Pot, open the Adventurer's Handbook, Domains tab; the same domains list as in Teyvat.
 
 ### 8.7 Entering, quitting and restarting a dungeon
 Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dungeon.rs`). Plans: 050, 032. Milestones: M7.
@@ -6497,7 +6497,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** on a quest step that asks to teleport, teleport from the map to any waypoint; the step finishes.
 - [x] **QST-213** The realm objective `ENTER_MY_HOME_WORLD`: any listed home scene, in the player's own home.
   - unit-tested: player-quest `enter_my_home_world_takes_any_listed_scene_of_the_owners_home`; game `only_the_owners_own_home_world_scene_is_their_home`
-  - [ ] **In-game:** type `quest accept 7165401 --force @<uid>`, then place the Serenitea Pot and enter its realm; step 7165401 finishes as the realm loads.
+  - [x] **In-game:** type `quest accept 7165401 --force @<uid>`, then place the Serenitea Pot and enter its realm; step 7165401 finishes as the realm loads.
 - [x] **QST-214** The recovered objective `PRESENT_AT_SPECIFIC_SCENE`: entering the scene, or standing in it at the refresh; leaving never resets it.
   - unit-tested: player-quest `present_at_specific_scene_sets_on_entering_its_scene_or_being_there`
   - [ ] **In-game:** once main 6037 is startable, accept step 603701 and enter dungeon scene 20343; the step finishes as the scene loads.
@@ -8467,7 +8467,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - unit-tested: feature-widget `force_ignore_cd_is_ignored_without_the_testing_node`, `force_ignore_cd_skips_the_cooldown_for_a_holder_of_the_testing_node`, `a_negated_testing_node_withholds_force_ignore_cd`, `force_ignore_cd_needs_the_testing_node`
 - [x] **FEA-186** Quick use and bag use (`QuickUseWidgetReq`, `WidgetDoBagReq`) run official `commonCheckWidgetBeforeUse`, the kind's checks and the world checks, then the effect; only an anchor point, bonfire, buff toy or gadget creator is used from the bag; a successful use raises the quest's `UseWidget` with its material.
   - unit-tested: feature-widget `a_quick_use_without_a_slotted_widget_is_refused`, `a_param_that_does_not_match_the_kind_is_refused`, `an_ability_group_generator_has_no_quick_use`, `a_widget_with_no_known_kind_is_an_invalid_material`, `only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag`, `a_bag_use_of_a_material_with_no_widget_row_fails_before_the_use_checks`
-  - [ ] **In-game:** `give 220018 1` and use the Kamera from the gadget bag if the client offers it; the use is refused and nothing changes.
+  - [x] **In-game:** `give 220018 1` and use the Kamera from the gadget bag if the client offers it; the use is refused and nothing changes.
 - [x] **FEA-321** Activity widgets (coin collect, water sprite, miracle ring, dig scanner) answer `WIDGET_NOT_ACTIVE` to a quick use while no activity runs them.
   - unit-tested: feature-widget `an_activity_widget_answers_not_active`
 - [x] **FEA-322** Quick use of a client-only gadget (open page, instrument, crystal, quick hit tree, take photo kinds) is accepted with no server effect and starts its group cooldown.
@@ -8593,7 +8593,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     - blocked: client recovery (the background widget's kind)
 - [x] **FEA-202** The lunch box (`SetUpLunchBoxWidgetReq`) takes only its own food and is answered with the stored box.
   - unit-tested: feature-widget `a_lunch_box_slot_takes_only_its_own_food`, `setting_up_the_lunch_box_answers_with_the_stored_box`
-  - [ ] **In-game:** `give 220008 1`, slot the lunch box and set a healing dish it accepts (with a few in the bag), lower the active character's HP with a fall, then use the box; one dish is eaten and HP rises.
+  - [x] **In-game:** `give 220008 1`, slot the lunch box and set a healing dish it accepts (with a few in the bag), lower the active character's HP with a fall, then use the box; one dish is eaten and HP rises.
 - [x] **FEA-203** Fireworks: `ReformFireworksReq` keeps a reform inside the row's ranges, `LaunchFireworksReq` records the launch scheme; both are checked against the fireworks rows and sent in the login burst.
   - unit-tested: feature-widget `reforming_replaces_only_that_fireworks_params`, `launching_records_the_last_scheme`, `a_reform_inside_the_rows_ranges_is_kept_and_sent_back`, `a_reform_off_the_row_fails`, `a_launch_keeps_its_scheme_and_sends_every_scheme`, `a_launch_off_its_slots_stock_or_ranges_fails`, `the_7_2_fireworks_tables_hold_18_fireworks_and_every_launch_param`
   - [x] **In-game:** with a fireworks in the bag, change its colour on the customize page and relog;
@@ -9403,6 +9403,7 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
   - unit-tested: game `everyone_in_a_home_quits_it_with_back_my_world_the_owner_too`
   - [ ] **In-game:** use the pot in Teyvat, then leave the realm through Tubby's leave option (`BackMyWorldReq`); Teyvat loads and the avatar stands where it used the pot.
   - [ ] **In-game:** in your realm, leave it with the realm's own leave option (`BackMyWorldReq`); Teyvat loads where the avatar entered the realm from (`TeamBack` 53, `ENTER_JUMP`, as official `backMyWorld`).
+    - FAIL 2026-11-25 B-27: the leave option of a pot placed inside the realm sends `C>S` 28289 with an empty body, which the gate cannot decode (`BackMyWorldReq` is on 6686); nothing answers and the player stays in the realm.
 - [x] **HOM-10** Teleporting from the realm's map to a Teyvat waypoint (`CrossWorldTransfer`) unloads the realm and loads Teyvat; only the own big world is reachable.
   - unit-tested: game `a_cross_world_transfer_into_a_strangers_world_is_refused`
   - see also: WLD-19
@@ -9560,13 +9561,11 @@ Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapsh
   - unit-tested: feature-home `taking_coin_grants_the_whole_store_and_empties_it`, `taking_coin_before_the_pot_opens_is_refused`, `taking_either_store_outside_a_home_world_is_refused`, `each_take_resends_the_emptied_store_in_a_resource_notify`
   - see also: PRO-155
   - [ ] **In-game:** wait two hours with comfort above zero, open the realm currency jar; the stored amount matches rate times hours and claiming adds it to the currency.
-  - [ ] **In-game:** in your realm with realm currency stored (for example 300/300), click the jar on Tubby's Trust Rank page; the gate trace shows `HomeResourceNotify` (26107) with the jar at 0 before `HomeResourceTakeHomeCoinRsp` (1322), the bag's realm currency rises by the stored amount and the jar no longer shows "Already full" (0 with the same cap), also after closing and reopening the page.
-    - FAIL 2026-11-25 B-26: the take works on the server (jar 16/300 -> 0/300, bag 300 -> 316),
-      but the jar label reads 50/3 before and after: the companionship store, value and limit swapped.
+  - [x] **In-game:** in your realm with realm currency stored (for example 300/300), click the jar on Tubby's Trust Rank page; the gate trace shows `HomeResourceNotify` (26107) with the jar at 0 before `HomeResourceTakeHomeCoinRsp` (1322), the bag's realm currency rises by the stored amount and the jar no longer shows "Already full" (0 with the same cap), also after closing and reopening the page.
 - [x] **HOM-39** Claiming companionship exp (`HomeResourceTakeFetterExpReq`) for each placed companion, only from inside a home world, as official; a `HomeResourceNotify` with the emptied store goes out before the reply, as for HOM-38.
   - unit-tested: feature-home `taking_fetter_exp_gives_each_deployed_companion_the_whole_store`, `taking_fetter_exp_with_nobody_deployed_loses_the_store`, `taking_either_store_outside_a_home_world_is_refused`, `each_take_resends_the_emptied_store_in_a_resource_notify`
   - see also: PRO-156
-  - [ ] **In-game:** in your realm with companionship exp stored (for example 50/50) and a companion placed, press the companionship exp button on Tubby's Trust Rank page; the store shows 0 and the placed companion's friendship exp rises by the stored amount.
+  - [x] **In-game:** in your realm with companionship exp stored (for example 50/50) and a companion placed, press the companionship exp button on Tubby's Trust Rank page; the store shows 0 and the placed companion's friendship exp rises by the stored amount.
 
 ### 11.6 Furniture crafting
 Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans: 075. Milestone: M8.
@@ -9680,7 +9679,7 @@ Crates: world-home (`frames.rs`, `custom_tree.rs`), game seam `home_world.rs`. P
   - [ ] **In-game:** place a coop picture frame, save, and choose a picture for it; the picture stays after leaving and re-entering the realm.
 - [x] **HOM-59** Customisable furniture (`HomeEditCustomFurnitureReq`): a part tree checked against its gadget slots and the parts limit, paid from owned parts, and repaired when parts are no longer owned.
   - unit-tested: world-home `only_the_owner_edits_a_known_piece_with_a_valid_tree`, `an_edit_is_stored_and_the_home_told_the_piece_and_the_part_counts`, `a_part_the_owner_lacks_goes_with_everything_under_it`, `more_parts_than_the_limit_are_refused`, `an_empty_necessary_slot_is_refused`
-  - [ ] **In-game:** place a customisable flower pot or flower shelf, save, open its customise page and put flowers in its slots; the flowers show at once, stay after leaving and re-entering the realm, and the page's owned counts drop by the flowers used.
+  - [x] **In-game:** place a customisable flower pot or flower shelf, save, open its customise page and put flowers in its slots; the flowers show at once, stay after leaving and re-entering the realm, and the page's owned counts drop by the flowers used.
   - [ ] **In-game:** fill a pot's slots with flowers so that every owned copy of one flower is used, then try to put that flower in a second pot; the client or the server refuses it, and the first pot keeps its flowers.
 
 ### 11.11 The weekend merchant
@@ -12569,12 +12568,10 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** in your realm, ask Tubby to Create Furnishing and open the Convert Wood tab; every wood type is listed with its icon (no single "?" card), and converting one sends `HomeExchangeWoodReq` and the bag gains the wood.
 - [x] **PRO-155** Taking the realm currency has a 7.2 command: `HomeResourceTakeHomeCoinReq` (3464, empty) and `HomeResourceTakeHomeCoinRsp` (1322: `home_coin` 9, `retcode` 11). Behaviour: HOM-38.
   - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_captured_empty_bodies`, `v72_home_resource_take_home_coin_rsp_reads_the_coin_at_10_and_retcode_at_3`
-  - [ ] **In-game:** in your realm with realm currency stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeHomeCoinReq` on 3464 decoded, never undecodable, answered by `HomeResourceTakeHomeCoinRsp` on 1322 with the emptied jar at 9, the stored amount drops to 0 and the bag gains the currency.
-    - FAIL 2026-11-25 B-26: the take works on the server (jar 16/300 -> 0/300, bag 300 -> 316),
-      but the jar label reads 50/3 before and after: the companionship store, value and limit swapped.
+  - [x] **In-game:** in your realm with realm currency stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeHomeCoinReq` on 3464 decoded, never undecodable, answered by `HomeResourceTakeHomeCoinRsp` on 1322 with the emptied jar at 9, the stored amount drops to 0 and the bag gains the currency.
 - [x] **PRO-156** Taking the companion trust has a 7.2 command: `HomeResourceTakeFetterExpReq` (1980, empty) and `HomeResourceTakeFetterExpRsp` (3653: `fetter_exp` 10, `retcode` 3). Behaviour: HOM-39.
   - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_captured_empty_bodies`, `v72_home_resource_take_fetter_exp_rsp_reads_the_exp_at_9_and_retcode_at_11`
-  - [ ] **In-game:** in your realm with companionship exp stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeFetterExpReq` on 1980 decoded, never undecodable, answered by `HomeResourceTakeFetterExpRsp` on 3653 with the emptied store at 10, and the stored exp drops to 0.
+  - [x] **In-game:** in your realm with companionship exp stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeFetterExpReq` on 1980 decoded, never undecodable, answered by `HomeResourceTakeFetterExpRsp` on 3653 with the emptied store at 10, and the stored exp drops to 0.
 - [x] **PRO-157** Changing the realm music has a 7.2 command: `HomeChangeBgmReq`. Behaviour: HOM-34.
   - [x] **In-game:** in your realm, pick another tune on the realm music page; the gate trace shows `HomeChangeBgmReq` decoded, never undecodable, and the music changes.
   - [ ] **In-game:** in your realm, open the realm music page and pick another track; the gate trace
