@@ -14,7 +14,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `report_with` and `report_with_cx` (`Leaf` kinds only; the last hands the matcher a `Cx` with
   the watcher's vars), `set_leaf_refresh` (a leaf's refresh for its kind, run on add
   like a server watcher's), `finish`, `add_raw` (official
-  `tryAddWatcherProgress` on a bare row id), `Step` (`Mark` also records a var), and
+  `tryAddWatcherProgress` on a bare row id), `Step` (`Mark` also records a var, `Sub` stops at 0), and
   `apply`, which emits `WatcherProgressed` and retires a finished global watcher.
 - `client.rs`: `WatcherEventNotify` (client watchers only, every kind with the bare id),
   `WatcherEventTypeNotify` (client watchers of the 3.4 type code, or of a post-3.4 type by its
@@ -47,7 +47,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `MpAreaGatherTimesEvent`), `WorldGathered` (official `WorldGatherEvent`), `PlatformStarted`,
   `TalkCompleted` and `ClimateAreaEntered` from the game seam, `AvatarPromoted` with the avatar's
   element (none for the traveler), `ElementTypeChanged`, `ExpeditionFinished` with the row's city,
-  `SkillUpgraded`, and `stats.rs`'s `Interval`,
+  `SkillUpgraded`, `RelicChanged` (official `WearOrTakeOffEquipEvent` for a formal avatar's
+  artifact, with what it wears after that step), `DungeonTeamDone` (fed after a `DungeonFinished`,
+  the most of the player's field avatars sharing a current element), `PointJumped` from the game
+  seam, and `stats.rs`'s `Interval`,
   `IntervalAbilityStates`, `IntervalHurtByAbility` and `RecordRaised`, `KilledByAbility` official
   `KilledBySpecificAbilityEvent` from the game seam), `ChallengeSuccess`, `WeeklyBoss`, `EventKind`,
   `SceneClass`,
@@ -150,13 +153,17 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/dungeon.rs`: `FINISH_DUNGEON`, `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads
   player-core's passed dungeons) and `MP_DUNGEON_TIMES` (co-op runs), on `DungeonFinished`, and
   `WEEKLY_BOSS_KILL` (any weekly boss domain run, or an open-world kill whose `group:config` p0
-  lists), and `WORLD_BOSS_REWARD` (each open-world boss chest take; with p0 set its refresh raises
-  it to player-core's lifetime takes).
+  lists), `WORLD_BOSS_REWARD` (each open-world boss chest take; with p0 set its refresh raises
+  it to player-core's lifetime takes) and `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` (p0 or more
+  field avatars of one element at the win).
 - `table/equip.rs`: `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`,
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
   only with trace back `1`), `SPECIFIED_WEAPON_UPGRADE` and `SPECIFIED_WEAPON_AWAKEN`
   (refreshes read the bag), and `ANY_WEAPON_UPGRADE_NUM`, `ANY_RELIQUARY_UPGRADE` and
-  `ANY_RELIQUARY_UPGRADE_NUM` (each enhance request, level-up or not).
+  `ANY_RELIQUARY_UPGRADE_NUM` (each enhance request, level-up or not), `WEAR_RELIQUARY` (a wear
+  reaching p0 artifacts adds, a take-off leaving one below p0 subtracts) and `RELIQUARY_SET_NUM`
+  (an avatar starting or stopping to wear the same-set count, empty read as 4, of one set at rank
+  p0 or above), whose refreshes set progress to the formal avatars matching, and `worn_relics`.
 - `table/item.rs`: `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM`,
   `OBTAIN_RELIQUARY_NUM`, `COST_MATERIAL`, `USE_ITEM`.
 - `table/player.rs`: `LOGIN` and `ACCUMULATE_DAILY_LOGIN` (a login on another reset day than the
@@ -172,7 +179,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   (areas recorded in scene 3 count as marked), `OPEN_WORLD_CHEST` (world scenes only, the
   area's city and the listed areas), `ENTER_VEHICLE` (the vehicle type) and `VEHICLE_DURATION`
   (the type, then the fewest seconds seated before getting off), `UNLOCK_SCENE_POINT` (a listed
-  domain entry of the scene; its refresh counts scene 3's recorded `Normal` entries).
+  domain entry of the scene; its refresh counts scene 3's recorded `Normal` entries),
+  `TELEPORT_WITH_CERTAIN_PORTAL` (a jump to point p0 of scene 3).
 - `table/stats.rs`: `FLY`, `DASH`, `CLIMB`, `CUR_AVATAR_HURT` (each `Interval` of its activity),
   `CUR_AVATAR_ABILITY_STATE` (p0 in the tick's state bits), `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY`
   and `KILLED_BY_SPECIFIC_ABILITY` (p0's names, `;` or `,` separated, list the tick's or the
@@ -190,4 +198,5 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city
   and a dungeon scene, a weekly boss dungeon, two avatars with two watcher ability groups, one
-  avatar holding a feature tag, two weapons and two artifact ranks.
+  avatar holding a feature tag, two weapons, two artifact ranks and a five-piece artifact set
+  with an off-set circlet, worn through player-core's `wear` and `takeoff`.

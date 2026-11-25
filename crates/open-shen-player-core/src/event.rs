@@ -10,7 +10,7 @@ use crate::avatar::TalentId;
 use crate::basic::open_state::OpenStateId;
 use crate::basic::props::PlayerProp;
 use crate::dungeon_records::{FirstPass, RunMode};
-use crate::equip::EquipSlot;
+use crate::equip::{EquipChange, EquipSlot};
 use crate::item::ObtainedItem;
 use crate::scene_progress::ForceState;
 
@@ -132,10 +132,12 @@ pub enum PlayerEventKind {
         guid: Guid,
         expedition_id: u32,
     },
-    /// Once per avatar whose slot changed, both of a swap.
+    /// Official `WearOrTakeOffEquipEvent`, in official `wearEquip` order: a swap's take-offs first.
     EquipChanged {
         avatar: Guid,
         slot: EquipSlot,
+        item: ItemId,
+        change: EquipChange,
     },
     PointUnlocked {
         scene_id: SceneId,

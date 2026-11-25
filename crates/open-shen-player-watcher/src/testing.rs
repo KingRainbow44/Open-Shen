@@ -5,11 +5,12 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
-use open_shen_player_core::avatar::{AddNotify, obtain};
+use open_shen_player_core::avatar::{AddNotify, by_id, obtain};
 use open_shen_player_core::basic::cond::{CondKind, register_cond};
 use open_shen_player_core::basic::guid::next_guid;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
+use open_shen_player_core::equip::{self, EquipSlot};
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::item::{Reliquary, Weapon, grant};
 use open_shen_player_core::scene_progress;
@@ -27,9 +28,9 @@ use open_shen_resources::{
     WeaponTables, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, DungeonId, ElementType, GadgetId, Guid, ItemCount, ItemId, ItemType,
-    MonsterId, PointId, QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId, Uid,
-    UnixMillis,
+    AvatarId, ClientSeq, DungeonId, ElementType, EquipType, GadgetId, Guid, ItemCount, ItemId,
+    ItemType, MonsterId, PointId, QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId,
+    Uid, UnixMillis,
 };
 
 use crate::event::WatcherProgressed;
@@ -47,6 +48,16 @@ pub(crate) const BOSS_MONSTER: MonsterId = MonsterId(29_010_101);
 pub(crate) const OTHER_ITEM: ItemId = ItemId(900_002);
 pub(crate) const RELIC_RANK_4: ItemId = ItemId(900_104);
 pub(crate) const RELIC_RANK_5: ItemId = ItemId(900_105);
+/// Set 1, rank 4: flower, plume, sands, goblet and circlet, in slot order.
+pub(crate) const SET_RELICS: [ItemId; 5] = [
+    ItemId(900_201),
+    ItemId(900_202),
+    ItemId(900_203),
+    ItemId(900_204),
+    ItemId(900_205),
+];
+/// Set 2, rank 4, a circlet.
+pub(crate) const OTHER_SET_CIRCLET: ItemId = ItemId(900_206);
 /// No predicate; two of `ITEM` finish it and start `TIP`. It and `GATED_GLOBAL` sync catalog 2.
 pub(crate) const LOOSE_GLOBAL: u32 = 7001;
 /// Live once `GATE_QUEST` is finished; five of `ITEM`.
@@ -206,17 +217,33 @@ fn item_tables() -> ItemTables {
         rank_level,
         ..ReliquaryRow::default()
     };
+    let set_relic = |id, set_id, equip_type| ReliquaryRow {
+        set_id,
+        equip_type,
+        ..relic(id, 4)
+    };
+    let slots = [
+        EquipType::Bracer,
+        EquipType::Necklace,
+        EquipType::Shoes,
+        EquipType::Ring,
+        EquipType::Dress,
+    ];
+    let mut relics = vec![relic(RELIC_RANK_4, 4), relic(RELIC_RANK_5, 5)];
+    relics.extend(
+        SET_RELICS
+            .into_iter()
+            .zip(slots)
+            .map(|(id, slot)| set_relic(id, 1, slot)),
+    );
+    relics.push(set_relic(OTHER_SET_CIRCLET, 2, EquipType::Dress));
     ItemTables {
         materials: Table::from_rows(
             "MaterialExcelConfigData.json",
             vec![material(ITEM), material(OTHER_ITEM)],
         )
         .unwrap(),
-        reliquaries: Table::from_rows(
-            "ReliquaryExcelConfigData.json",
-            vec![relic(RELIC_RANK_4, 4), relic(RELIC_RANK_5, 5)],
-        )
-        .unwrap(),
+        reliquaries: Table::from_rows("ReliquaryExcelConfigData.json", relics).unwrap(),
         ..ItemTables::default()
     }
 }
@@ -627,6 +654,46 @@ impl Harness {
             append_props: Vec::new(),
         };
         self.spawn_equipment(relic)
+    }
+
+    /// `give_relic` with the summary a loaded one carries, which `wear` checks for.
+    pub fn grant_relic(&mut self, item_id: ItemId) -> Guid {
+        let guid = self.give_relic(item_id, 1);
+        let entity = self.world.resource::<GuidIndex>().get(guid).unwrap();
+        let summary = EquipSummary {
+            item_id,
+            level: 1,
+            promote_level: 0,
+            refinement: 0,
+            affixes: Vec::new(),
+        };
+        self.world.entity_mut(entity).insert(summary);
+        guid
+    }
+
+    pub fn wear(&mut self, avatar_id: AvatarId, item: Guid) {
+        let avatar = self.avatar_guid(avatar_id);
+        self.run(|world, player| {
+            let plan = equip::check_wear(world, player, avatar, item).unwrap();
+            equip::wear(world, plan);
+        });
+    }
+
+    pub fn take_off(&mut self, avatar_id: AvatarId, slot: EquipSlot) {
+        let avatar = self.avatar_guid(avatar_id);
+        self.run(|world, player| {
+            let plan = equip::check_takeoff(world, player, avatar, slot.code()).unwrap();
+            equip::takeoff(world, plan);
+        });
+    }
+
+    pub fn avatar(&self, avatar_id: AvatarId) -> Entity {
+        by_id(&self.world, self.player, avatar_id).unwrap()
+    }
+
+    fn avatar_guid(&self, avatar_id: AvatarId) -> Guid {
+        let avatar = self.avatar(avatar_id);
+        self.world.get::<ObjectGuid>(avatar).unwrap().0
     }
 
     fn spawn_equipment(&mut self, equipment: impl Component) -> Guid {

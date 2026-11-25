@@ -356,6 +356,18 @@ pub(super) fn open_world_chest(
     (in_world && in_city && in_areas && listed).then_some(Step::Add(1))
 }
 
+/// Official `TeleportWithCertainPortalWatcher`: p0 the point, in the player's own main scene.
+pub(super) fn teleport_with_certain_portal(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::PointJumped { scene_id, point_id } = *event else {
+        return None;
+    };
+    (scene_id == MAIN_WORLD_SCENE && point_id.0 == config.param(0)?).then_some(Step::Add(1))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::WatcherTriggerType;
@@ -788,6 +800,24 @@ mod tests {
         open_chest(&mut harness, TEYVAT, AREA);
         open_chest(&mut harness, TEYVAT, FAR_AREA);
         open_chest(&mut harness, TEYVAT, 0);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn teleport_with_certain_portal_counts_its_point_in_the_main_scene_only() {
+        let mut harness = Harness::new();
+        let portal = config(
+            WatcherTriggerType::TeleportWithCertainPortal,
+            ["547", "", "", "", ""],
+            2,
+        );
+        harness.add(ID, &portal);
+        let jump = |scene_id, point_id| WatcherEvent::PointJumped { scene_id, point_id };
+
+        harness.feed(jump(TEYVAT, WAYPOINT));
+        harness.feed(jump(TEYVAT, OTHER_WAYPOINT));
+        harness.feed(jump(ISLAND, WAYPOINT));
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }

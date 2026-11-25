@@ -259,11 +259,13 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
 - [x] **ACC-47** The game's `/metrics` export the world, login, save, ping check and AOI counters.
   - unit-tested: game `aoi_counters_grow_by_the_aoi_stats_delta_of_each_wake`, `each_ack_outcome_has_its_own_saves_total_label`
   - [ ] **In-game:** log in fresh and walk across a few AOI cells while reading the game's `/metrics`; `aoi_relocations_total`, `aoi_appears_total` and `aoi_disappears_total` grow.
-- [x] **ACC-48** The region clock follows the admin offset (`clock/<region>`): every world, wall timer, save and ping stamp moves with it, a lowered offset never fires timers early and a raised one never trips the ping timeout.
-  - unit-tested: game `the_offset_moves_now_and_instant_at_for_every_clone`, `a_negative_offset_never_reads_before_1970`, `a_running_world_follows_a_lowered_offset_and_keeps_firing_timers`, `the_save_and_ping_stamps_follow_a_lowered_offset`, `a_raised_offset_leaves_the_ping_stamp_as_fresh_as_it_was`
+- [x] **ACC-48** The region clock follows the admin offset (`clock/<region>`): every world, wall timer, save and ping stamp moves with it, a lowered offset never fires timers early (and queues `WallClockRewound`, which resin answers, ACC-79) and a raised one never trips the ping timeout.
+  - unit-tested: ecs `only_a_clock_that_moved_back_queues_the_rewound_event`; game `the_offset_moves_now_and_instant_at_for_every_clone`, `a_negative_offset_never_reads_before_1970`, `a_running_world_follows_a_lowered_offset_and_keeps_firing_timers`, `the_save_and_ping_stamps_follow_a_lowered_offset`, `a_raised_offset_leaves_the_ping_stamp_as_fresh_as_it_was`
   - see also: PLT-138
   - [x] **In-game:** with two players online in one world, run `time shift +169h`; neither session drops (no `ServerDisconnectClientNotify` 10, no `PingTimeout` in the gate log).
   - [ ] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
+    - FAIL 2026-11-25 L11-1: on MAIN15 no resin notify came at the reset; the stale timer fired 7.5 min later
+      adding nothing, so the first rise came at 15.5 min and the second at 23.5 min.
 
 ### 1.5 Game server startup and configuration
 Crates: game (`lib.rs`, `builder.rs`, `config.rs`, `preset.rs`, `main.rs`). Plans: 022, 030, 031. Milestones: M1, M8.
@@ -399,8 +401,8 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
 ### 1.10 Resin
 Crates: player-core (`basic/resin.rs`). Plans: 054, 055. Milestones: M4, M7.
 
-- [x] **ACC-79** Original Resin regenerates one per eight minutes up to the 200 cap on a wall timer, catches up offline time at login and sends `ResinChangeNotify` (also in the burst); resin over the cap never regenerates; a deadline left by a clock set back waits one regen from now.
-  - unit-tested: player-core `regen_adds_one_per_interval_and_stops_at_the_cap`, `regen_after_eight_hours_offline_adds_sixty`, `spawn_catches_up_the_offline_regen_and_schedules_the_timer`, `resin_over_the_cap_never_regens`, `a_deadline_set_before_the_clock_went_back_waits_one_regen_from_now`, `the_login_burst_sends_the_restored_deadline_and_buy_count_after_the_store`
+- [x] **ACC-79** Original Resin regenerates one per eight minutes up to the 200 cap on a wall timer, catches up offline time at login and sends `ResinChangeNotify` (also in the burst); resin over the cap never regenerates; a deadline left by a clock set back waits one regen from now, and setting the clock back caps, reschedules and resends it at once.
+  - unit-tested: player-core `regen_adds_one_per_interval_and_stops_at_the_cap`, `regen_after_eight_hours_offline_adds_sixty`, `spawn_catches_up_the_offline_regen_and_schedules_the_timer`, `resin_over_the_cap_never_regens`, `a_deadline_set_before_the_clock_went_back_waits_one_regen_from_now`, `a_clock_set_back_resends_the_deadline_within_one_regen_and_keeps_regenerating`, `the_login_burst_sends_the_restored_deadline_and_buy_count_after_the_store`
   - [ ] **In-game:** with original resin below 200, open the resin menu and wait eight minutes; the counter rises by one and its timer restarts. Log out for sixteen minutes and back in; two more are added and the menu shows the regen timer at once.
 - [x] **ACC-80** Resin opens with its open state: no regen while it is closed, and opening grants the 200 cap as a quest reward (silently for a player still on the born screen).
   - unit-tested: player-core `a_closed_resin_state_starts_no_regen`, `opening_the_resin_state_grants_the_regen_cap_as_a_quest_reward`, `opening_before_the_born_burst_adds_the_gift_without_a_notify`, `opening_grants_nothing_past_the_hard_max_less_the_cap`
@@ -602,7 +604,7 @@ Crates: player-core (`item/destroy.rs`). Plans: 055. Milestones: M4, M8.
   - unit-tested: player-core `destroying_a_weapon_removes_it_and_returns_its_ores`, `destroying_an_artifact_removes_it_and_returns_its_mora`, `a_destroyable_material_is_paid_and_returns_nothing`, `a_refused_entry_destroys_nothing`, `a_return_past_its_stack_limit_is_cut_and_an_unknown_one_left_out`
   - [x] **In-game:** `give 11301 1 @100000005` (Cool Steel), then destroy it from the bag's weapon page; it leaves the bag and three Enhancement Ore (104011) are added.
   - [x] **In-game:** `give 100011 5 @100000005`, then destroy two from the bag's material page; three are left and nothing is added.
-  - [ ] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and `Server/ReliquarySubStatWeight.json`, `give 51110 1 @100000005` (a one-star artifact), then destroy it from the bag's artifact page; it leaves the bag and Mora rises by 420.
+  - [x] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and `Server/ReliquarySubStatWeight.json`, `give 51110 1 @100000005` (a one-star artifact), then destroy it from the bag's artifact page; it leaves the bag and Mora rises by 420.
 - [ ] **ACC-124** Expiring materials disappear at their time and return what their delete row gives (`TakeMaterialDeleteReturnReq`, `delete_info` in the bag).
   - partial: none built (055 `expire.rs`) / the 7.2 material delete rows still need recovering from the client
   - [ ] **In-game:** grant an expiring material with a two-minute overlay row; after two minutes it leaves the bag and the return dialog grants its return items.
@@ -756,7 +758,7 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
   - [ ] **In-game:** open the outfit page of an avatar not in the field team and wear an owned outfit; the dressing room does not hang, the preview model changes, and after putting the avatar in the team the field model wears it.
 - [x] **ACC-154** Wind gliders: a glider item gains its glider (`AvatarGainFlycloakNotify`), the default 140001 is owned from the start, the owned list rides in the login data and the save, and `AvatarWearFlycloakReq` puts an owned glider on each avatar of the 7.2 guid list (all or none), telling the world once per avatar whose glider changed (`AvatarFlycloakChangeNotify`).
   - unit-tested: player-core `unlocking_a_flycloak_owns_it_and_notifies_once`, `a_flycloak_goes_only_on_found_avatars_from_the_owned_ones`, `wearing_a_flycloak_shows_in_the_info_and_the_scene_and_tells_the_world_once`, `a_flycloak_request_without_a_list_reads_the_single_guid`, `owned_and_worn_flycloaks_round_trip`, `a_flycloak_item_unlocks_its_glider_on_gain_and_is_not_stored`; proto-v72 `v72_flycloak_messages_carry_the_avatar_guid_list`
-  - [ ] **In-game:** grant the Starlit glider item 140002 by command; the glider unlock popup shows and the glider page lists it as owned, also after a relog.
+  - [x] **In-game:** grant the Starlit glider item 140002 by command; the glider unlock popup shows and the glider page lists it as owned, also after a relog.
   - [ ] **In-game:** on the glider page wear the Starlit glider on the current avatar (and on several at once if the 7.2 page offers it); the page shows it worn, gliding in the open world shows it, a co-op partner sees it, and it is still worn after a relog. Wear the default glider again; it changes back. Record whether the 7.2 client needs the response's second guid list (field 14, unmapped).
 - [ ] **ACC-285** A platform-exclusive glider is refused (169) and taken off at login on another platform, as official `ExclusiveRuleExcelConfig` rules them.
   - blocked: server data (079 "Platform exclusive gliders")
@@ -789,8 +791,8 @@ Crates: player-core (`avatar/fetter.rs`). Plans: 056, 075. Milestones: M4, M8.
   - [ ] **In-game:** after that claim, the avatar's name card shows in the name card list.
 - [x] **ACC-161** Friendship entries refresh on quest, point and ascension changes: a finished quest or parent quest, an unlocked waypoint, a level up or an ascension resends the entries (`AvatarFetterDataNotify`, one per avatar) of the avatars whose entries changed since the client last got them.
   - unit-tested: player-core `a_finished_quest_refreshes_only_the_avatars_whose_entries_name_it`, `a_promotion_refreshes_the_avatar_s_entries_and_a_level_up_only_when_one_moved`, `unlocking_a_named_point_refreshes_its_entries`
-  - [ ] **In-game:** ascend Lisa, Kaeya or Amber to ascension 1 at level 20; their profile entry waiting on ascension 1 (Lisa's 5139, Kaeya's 7140, Amber's 10141) shows unlocked at once, without a relog.
-  - [ ] **In-game:** on an account where scene 3's waypoint 10 is still locked, unlock it; the traveler's profile entries 1002 to 1004 show unlocked at once, without a relog.
+  - [x] **In-game:** ascend Lisa, Kaeya or Amber to ascension 1 at level 20; their profile entry waiting on ascension 1 (Lisa's 5139, Kaeya's 7140, Amber's 10141) shows unlocked at once, without a relog.
+  - [x] **In-game:** on an account where scene 3's waypoint 10 is still locked, unlock it; the traveler's profile entries 1002 to 1004 show unlocked at once, without a relog.
 
 ### 1.28 Expeditions
 Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
@@ -1166,7 +1168,7 @@ Crates: game (`console/`), admin, sdk. Plans: 034, 035. Milestones: M2, M6.
   - see also: PLT-138
   - [x] **In-game:** with Original Resin below its cap, type `time shift +16m` on stdin; the reply names the new time and, without a relog, the resin count rises by two.
   - [ ] **In-game:** type `time set` with one minute past the coming Monday's reset (4 am in `[game.daily] timezone`, as RFC 3339), log out from the in-game menu and log in; the weekly boss reward count is full again. Then `time reset`; the reply warns that times saved at the later clock can wait longer and that connected clients keep forward-dated state until restarted, and after a relog the clock reads real time again.
-  - [ ] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock runs +86400s, and after logging out for 30 s and back in the Spiral Abyss menu's reset countdown is a day shorter.
+  - [x] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock runs +86400s, and after logging out for 30 s and back in the Spiral Abyss menu's reset countdown is a day shorter.
 
 ### 1.44 Feature commands
 Crates: game (`console/`), feature-exploration, feature-widget, feature-home, feature-activity, world-play. Plans: 034, 069, 072, 075, 062, 051. Milestone: M8.
@@ -2063,9 +2065,9 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
   `modifyClimateAreaType` does, with no meter carried over; type 0 closes the area.
   - unit-tested: player-quest `modify_climate_area_names_the_scene_the_area_and_the_climate`; game
     `every_seam_intent_has_exactly_one_executor`
-  - [ ] **In-game:** with quest 72155 accepted, stand in scene 3's Tatari area 10 (around x -4700,
-    z -4250) and watch the climate meter fill; `quest finish 7215523`; the meter stops filling there
-    and drains, as the area is closed.
+  - [x] **In-game:** with quest 72155 accepted, stand in scene 3's Tatari area 10 where area 11 does
+    not reach (around x -4410, z -4110) and watch the climate meter fill; `quest finish 7215523`;
+    the meter stops filling there and drains, as the area is closed.
 
 ### 2.12 Game time
 Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039, 054. Milestones: M1, M5, M6.
@@ -3255,7 +3257,7 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     `change_group_gadget_sets_the_state_only_when_given`,
     `change_group_gadget_sets_the_gear_maxima_and_last_times`,
     `reset_gadget_state_restarts_the_state_clock_on_the_same_state`
-  - [ ] **In-game:** activate shrine 328001 of group 133001328 (scene 3, near x 1589, y 280, z
+  - [x] **In-game:** activate shrine 328001 of group 133001328 (scene 3, near x 1589, y 280, z
     -1510); its `GADGET_STATE_CHANGE` trigger calls `SetGadgetStateByConfigId` on chest 328003 and
     the chest beside it unlocks.
   - [ ] **In-game:** in group 133101085 (scene 3, near x 1246, y 256, z 1197), uncover mole hole
@@ -4510,10 +4512,10 @@ Crates: world-gadget (`view.rs`). Plans: 048, 069. Milestones: M8.
     `a_viewpoint_the_overlay_lists_stays_gone_after_a_suite_refresh_and_a_reload`,
     `a_viewpoint_shows_its_gadget_id_as_its_interact_id`
   - see also: QST-200
-  - [ ] **In-game:** `tp 2495 245 -1413 3` to the Starfell Lake viewpoint (scene 3, group 133003635,
+  - [x] **In-game:** `tp 2495 245 -1413 3` to the Starfell Lake viewpoint (scene 3, group 133003635,
     config 635001, at 2498 242 -1416), walk into the floating marker and use its prompt; the camera
     pans and the marker vanishes.
-  - [ ] **In-game:** after viewing the Starfell Lake viewpoint (`tp 2495 245 -1413 3`, group
+  - [x] **In-game:** after viewing the Starfell Lake viewpoint (`tp 2495 245 -1413 3`, group
     133003635), log out and back in, then return to it (one-off in its script); the marker is gone.
   - [ ] **In-game:** on a pack carrying `Server/ViewpointOneoff.json`, `tp 2426 246 4903 3` to the
     viewpoint of group 133403728 (config 728001, no `isOneoff` in its script, at 2429 243 4906) and
@@ -5904,9 +5906,9 @@ Crates: world-group (`challenge/mod.rs`, `kind.rs`). Plans: 047. Milestones: M2,
 - [x] **DUN-4** View rules: the last viewer leaving fails the challenge, a guest leaving view keeps it running and gets a finish notify, a guest walking in gets the banner with the current values each time; an effigy or amusement dungeon keeps its challenge until the last viewer leaves the scene.
   - unit-tested: world-group `the_last_viewer_leaving_fails_the_challenge`, `a_guest_leaving_view_keeps_the_challenge_and_gets_a_finish_notify`, `a_guest_walking_into_a_running_challenge_gets_its_banner_each_time`, `an_effigy_dungeon_keeps_its_challenge_when_the_last_viewer_looks_away`, `an_effigy_dungeon_fails_its_challenge_when_the_last_viewer_leaves_the_scene`, `a_view_reset_fails_the_challenges_of_the_last_viewer`; game `a_leaving_guest_is_told_what_its_scene_leave_sent_it_before_it_moves_on`
   - [x] **In-game:** start a challenge and teleport away; the challenge fails and its banner goes.
-  - [ ] **In-game:** in co-op, start a challenge with both players near it, then the guest walks out of range; the guest's banner goes while the host's challenge keeps counting.
+  - [x] **In-game:** in co-op, start a challenge with both players near it, then the guest walks out of range; the guest's banner goes while the host's challenge keeps counting.
   - [ ] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group; the guest's banner appears with the current kill count and time, and goes again on leaving.
-  - [ ] **In-game:** in co-op, the host starts a challenge with the guest near it, then the guest leaves the world from the co-op menu; the guest's own world shows no challenge banner while the host's challenge keeps counting.
+  - [x] **In-game:** in co-op, the host starts a challenge with the guest near it, then the guest leaves the world from the co-op menu; the guest's own world shows no challenge banner while the host's challenge keeps counting.
 - [ ] **DUN-5** `DungeonInterruptChallengeReq` interrupts a running challenge from the client (official `finishChallengeByClient`, no success or fail event).
   - partial: the finish reason exists / no handler
   - [ ] **In-game:** start a challenge whose row shows an interrupt button (`interruptButtonType` set) and press it; the challenge ends with no success or fail event and its start device offers it again.
@@ -6398,7 +6400,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
 - [x] **QST-24** Quest time vars (`INIT_TIME_VAR` keys 0 to 9, `CLEAR_TIME_VAR`, the `TIME_VAR_GT_EQ` hours and `TIME_VAR_PASS_DAY` reset-day conds and contents) move on a 300 s check timer, started by the exec or at login with a first check at once, and reach the client inside `ParentQuest.time_var_map`.
   - unit-tested: player-quest `init_time_var_marks_now_on_the_exec_s_parent_and_sends_the_whole_map`, `init_time_var_refuses_a_key_past_nine_and_a_parent_never_accepted`, `clear_time_var_reads_parent_0_as_its_own_and_notifies_only_a_cleared_key`, `clear_time_var_clears_another_parent_s_key`, `time_var_gt_eq_holds_once_the_hours_pass_and_never_while_unset`, `time_var_pass_day_counts_daily_reset_boundaries_not_24_hours`, `a_time_var_content_moves_on_the_check_timer_and_not_on_start`, `the_check_timer_accepts_quests_waiting_on_a_time_var_cond`, `starting_the_check_timer_checks_at_once_without_a_timer_firing`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`, `a_time_var_content_with_an_unreadable_param_str_matches_as_official`, `a_parent_carries_its_time_vars_to_the_client`
   - partial: time vars ride `ParentQuest` / `QuestUpdateQuestTimeVarNotify` has no 7.2 cmd id and is dropped at the gate
-  - [ ] **In-game:** `quest accept 7080401 --force` and `quest finish 7080401` (its exec `INIT_TIME_VAR` key 0 of parent 70804), then `quest accept 7080201 --force` (`TIME_VAR_PASS_DAY` on 70804 key 0, one day); it stays open; `time shift +1d` past the daily reset; within five minutes 7080201 finishes without a relog.
+  - [x] **In-game:** `quest accept 7080401 --force` and `quest finish 7080401` (its exec `INIT_TIME_VAR` key 0 of parent 70804), then `quest accept 7080201 --force` (`TIME_VAR_PASS_DAY` on 70804 key 0, one day); it stays open; `time shift +1d` past the daily reset; within five minutes 7080201 finishes without a relog.
 - [x] **QST-25** Quest chapters: a chapter's state moves with its quests (`ChapterStateNotify`, sent once per state and for begun chapters only), its level gate holds back its first quest.
   - unit-tested: player-quest `a_chapter_moving_back_takes_the_new_state_and_is_told_again`, `a_chapter_already_told_its_state_is_not_told_again`, `begin_chapter_notifies_are_sent_once_at_login`, `an_unsent_chapter_that_is_not_begun_stays_silent_at_login`
   - partial: states are sent / `need_player_level` and `need_begin_time` have no 7.2 field number, so a locked chapter shows no requirement
@@ -6453,7 +6455,7 @@ Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 
   - [ ] **In-game:** at Invokation level 2 with its exp full and main 70666 past 7066602, win one more Tavern duel; 7066604 (`GCG_EXP_OVERFLOW` 2) is accepted and shows in the quest log.
 - [x] **QST-247** The region cond `PLAYER_ENTER_REGION`: holds while the current avatar stands in the named region of the group active in the player's scene; an avatar entering a region some accept cond names accepts the quests waiting on it.
   - unit-tested: player-quest `player_enter_region_asks_for_its_group_and_region_and_needs_both`, `entering_a_region_an_accept_cond_names_accepts_quests_standing_in_it`
-  - [ ] **In-game:** on an account that never ran world quest 71098, `tp 936 213 334 3` and take a step inside region 830010 of group 133104830 (30 m around x 936, z 334); 7109801 shows in the quest log at once.
+  - [ ] **In-game:** on an account that never ran world quest 71098, `tp 936 213 334 3` and take a step inside region 830010 of group 133104830 (30 m around x 936, z 334); `QuestListUpdateNotify` accepts 7109801 at once and Garcia gets a blue "!" (7109801 and 7109802 are `QUEST_HIDDEN`, so the log lists "Garcia's Paean" only from 7109803, after talking to him).
 - [ ] **QST-38** The 3.4 element conds `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL` and `AVATAR_ELEMENT_NOT_EQUAL`.
   - partial: recovered from official 3.4 on paper / not built while no 7.2 accept row uses them (only 13 talk begin conds do, which the 7.2 client evaluates)
 - [ ] **QST-39** The post-3.4 conds the 7.2 data uses (97 types, only `PRESENT_AT_SPECIFIC_SCENE` recovered): `QUEST_GLOBAL_VAR_NOT_EQUAL`, `IN_VEHICLE_BY_FEATURETAG`, `QUEST_STATE_NOT_EQUAL`, `STATE_INTERVAL`, `PACK_HAVE_ANY_ITEM`, `PLAYER_CURRENT_AVATAR`, `GROUP_GADGET_STATE_EQUALS` and the rest; each blocks its main quests until recovered.
@@ -6511,10 +6513,11 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
     - blocked: server data (079 "Quest accept data")
 - [x] **QST-49** Quest objectives: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`, `QUEST_GLOBAL_VAR_*` and `ADD_QUEST_PROGRESS` (its exec's count on the matching id).
   - unit-tested: player-quest `quest_state_equal_completes_when_the_named_quest_finishes`, `add_quest_progress_adds_its_count_to_the_matching_id`, `a_global_var_write_moves_its_contents`
-- [x] **QST-50** Region objectives: a step's scene range registers with world-scene on start; walking into it or out of it (`LEAVE_SCENE_RANGE`, centred on the 7.2 `param_str` point or a named dummy point) moves the step, and a step that fails on leaving rolls back to its checkpoint.
-  - unit-tested: player-quest `a_scene_range_reads_its_centre_from_param_str`, `a_named_scene_range_centres_on_the_scenes_dummy_point`, `a_leave_scene_range_on_a_named_point_is_startable`; game `the_dummy_point_read_finds_the_scenes_named_point`
+- [x] **QST-50** Region objectives: a step's scene range registers with world-scene on start and again on every scene entry; walking into it or out of it (`LEAVE_SCENE_RANGE`, centred on the 7.2 `param_str` point or a named dummy point) moves the step, and a step that fails on leaving rolls back to its checkpoint.
+  - unit-tested: player-quest `a_scene_range_reads_its_centre_from_param_str`, `a_named_scene_range_centres_on_the_scenes_dummy_point`, `a_leave_scene_range_on_a_named_point_is_startable`, `a_running_plain_or_room_range_quest_is_one_to_arm_again`; game `the_dummy_point_read_finds_the_scenes_named_point`
   - [ ] **In-game:** accept a quest that asks to enter a region and walk into it; the objective ticks and the next step starts.
   - [ ] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and rolls back to its checkpoint marker.
+  - [ ] **In-game:** in Archon quest 1022, once step 102205 runs, log out and back in, then walk more than 50 m from the `Q102204Lily` point; the step fails and the quest rolls back to 102204.
 - [x] **QST-51** Scene objectives: `LEAVE_SCENE`, `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM` and `SCENE_LEVEL_TAG_EQ`, in the owner's own world or room.
   - unit-tested: player-quest `leave_scene_sets_on_entering_any_other_scene`, `enter_my_world_counts_only_the_owners_own_world`, `enter_my_world_scene_needs_its_scene_in_the_owners_world`, `enter_room_needs_its_scene_as_the_owners_room`; game `only_the_owners_own_big_world_or_room_is_their_world`
 - [x] **QST-212** The teleport objective `ANY_MANUAL_TRANSPORT` counts each teleport the player starts.
@@ -6974,10 +6977,19 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - partial: the quest, `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened` and vehicle routes are built / the rest of 061's catalog rows wait
   - plan: 061 (task "032 routes into `feed`")
 - [ ] **QST-234** The 3.4 avatar and equipment kinds with no entry on main never move their watchers: `RELIQUARY_SET_NUM` (3 7.2 rows), `WEAR_RELIQUARY` (1), `FULL_SATIATION_TEAM_AVATAR_NUM` (1), `SHIELD_SOURCE_NUM` (1), `START_AVATAR_EXPEDITION` and `OBTAIN_AVATAR` (0 each).
+  - partial: `RELIQUARY_SET_NUM` and `WEAR_RELIQUARY` are built (QST-250) / the four others wait
   - plan: 061 (task "032 routes into `feed`")
+- [x] **QST-250** The 3.4 artifact kinds move their watchers as official, through player-core's `EquipChanged` (one per official `internalWearEquip` or `internalTakeOffEquip`, a swap's take-offs first): `WEAR_RELIQUARY` (a formal avatar's wear leaving it at exactly p0 artifacts adds one, a take-off leaving it one below takes one back; the refresh counts avatars wearing p0 or more) and `RELIQUARY_SET_NUM` (an avatar starting or stopping to wear the same-set count, empty read as 4, of one set at rank p0 or above adds or takes back one; the refresh counts such avatars).
+  - unit-tested: player-core `wear_updates_equipment_equipped_by_and_the_equip_prop_source`, `a_swap_raises_the_take_offs_then_the_wears_in_official_order`, `taking_off_an_artifact_empties_its_slot_and_its_props`; player-watcher `sub_stops_at_zero`, `wear_reliquary_adds_at_the_count_and_takes_back_below_it`, `wear_reliquary_follows_a_swap_between_two_avatars`, `wear_reliquary_refresh_counts_avatars_wearing_enough`, `reliquary_set_num_counts_an_avatar_reaching_four_of_one_set`, `reliquary_set_num_skips_artifacts_below_its_rank`, `reliquary_set_num_reads_its_same_set_count_when_given`, `reliquary_set_num_refresh_counts_avatars_with_the_set`
+  - [ ] **In-game:** with Adventurer Handbook target 60011 (`WEAR_RELIQUARY` 4) open, put a fourth artifact on one character; 60011 completes.
+  - [ ] **In-game:** with target 60070 (`RELIQUARY_SET_NUM` rank 4, 2 characters) open, give one character four 4-star artifacts of one set; 60070 shows 1/2. Take one of them off; it drops back to 0/2.
+  - [ ] **In-game:** on an account where one character already wears four 3-star or better artifacts of one set, open target 60046 (`RELIQUARY_SET_NUM` rank 3); it shows complete at once.
 - [ ] **QST-235** The 3.4 world and map kinds with no entry on main never move their watchers: `TELEPORT_WITH_CERTAIN_PORTAL`, `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 row each).
-  - partial: `WORLD_GATHER`, `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA` and `TALK_NUM` are built (QST-246) / the three above wait
+  - partial: `WORLD_GATHER`, `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA` and `TALK_NUM` are built (QST-246), `TELEPORT_WITH_CERTAIN_PORTAL` too (QST-252) / `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` wait
   - plan: 061 (task "032 routes into `feed`")
+- [x] **QST-252** `TELEPORT_WITH_CERTAIN_PORTAL` moves its watcher as official `jumpToScene`: a transfer to scene point p0 of the main world scene (3) adds one when it starts.
+  - unit-tested: world-scene `a_transfer_to_a_point_tells_who_jumped_where`; player-watcher `teleport_with_certain_portal_counts_its_point_in_the_main_scene_only`
+  - [ ] **In-game:** with hidden achievement 81004 (`TELEPORT_WITH_CERTAIN_PORTAL` 25) open, walk into the portal of scene 3 point 25 (gadget 70110003, area 1); 81004 completes.
 - [x] **QST-246** The 3.4 world and map kinds move their watchers as official: `WORLD_GATHER` (a gather in a listed group or of a listed point type, to the world owner), `UNLOCK_SCENE_POINT` (a listed domain entry of the scene; the refresh counts scene 3's unlocked ones), `ENTER_CLIMATE_AREA` (the area's climate type turning to a listed one, behind `[game.world] climate_meter`) and `TALK_NUM` (every finished talk).
   - unit-tested: player-watcher `world_gather_counts_a_listed_group_or_a_listed_point_type`, `unlock_scene_point_counts_a_listed_domain_entry_of_its_scene`, `unlock_scene_point_refreshes_from_the_main_world_s_unlocked_entries`, `enter_climate_area_counts_a_listed_climate_type`, `talk_num_counts_every_finished_talk`; world-gadget `gathering_records_the_time_and_despawns_the_point`; world-scene `only_a_move_into_another_nonzero_climate_type_emits_an_area_entry`
   - [ ] **In-game:** with achievement 81023 (`TALK_NUM`, 10000) open, note its count, then finish one talk with any NPC; the count rises by one.
@@ -6993,7 +7005,11 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - [ ] **In-game:** on an account whose push tip 1100 (global watcher 1100, `PLATFORM_START_MOVE` 70720214) is not yet shown, start a platform of gadget 70720214 through its group script; tip 1100 enters the tips list.
   - [ ] **In-game:** with achievement 81222 (`INTERACT_GADGET_WITH_INTERACT_ID` 87, 88, 89) open, finish an interact of row 87 (regional play var 2600, widget 220048 on); 81222 completes.
 - [ ] **QST-237** The 3.4 domain and challenge kinds with no entry on main never move their watchers: `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3 rows), `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` and `DUNGEON_ENTRY_TO_BE_EXPLORED` (1 each), `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (0).
+  - partial: `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` is built (QST-251) / the three others wait
   - plan: 061 (task "032 routes into `feed`")
+- [x] **QST-251** `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` moves its watcher as official `onDungeonSucceed`: a won domain adds one when p0 or more of the player's own field avatars share a current element (the depot's energy skill element).
+  - unit-tested: player-watcher `a_domain_won_with_enough_avatars_of_one_element_counts`
+  - [ ] **In-game:** with hidden achievement 82052 (`DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` 4) open, clear any domain with four characters of one element; 82052 completes. Clearing one with three of an element leaves it open.
 
 ### 9.19 Client-reported watchers
 Crates: player-watcher (`client.rs`, `stage.rs`). Plans: 061. Milestones: M5, M8.
@@ -10026,7 +10042,7 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - unit-tested: feature-gcg `going_back_forwards_to_the_duel`, `declining_to_go_back_gives_the_duel_up_forgets_it_and_answers_at_once`, `going_back_relinks_a_running_duel_and_no_game_drops_it`, `going_back_to_no_duel_answers_no_game`; multi `back_to_duel_rebinds_the_seat_to_the_new_game_server`; game `a_back_answered_for_the_duel_played_rejoins_its_table`, `a_back_for_another_verify_code_is_stale`
   - see also: PRO-143
   - [x] **In-game:** leave a running duel by relogging, then decline the prompt to go back; the client closes the prompt and stays in the world, and a new duel can be started.
-  - [x] **In-game:** leave a running duel by relogging, then accept the prompt to go back; the duel table loads again with the duel as it was.
+  - [ ] **In-game:** leave a running duel by relogging, then accept the prompt to go back; the duel table loads again with the duel as it was.
   - [x] **In-game:** start a world NPC duel and get past "Preparing..." (the client sends `GCGInitFinishReq` 28305), relog at the table, then relog again in the open world; after each loading screen the "unfinished round" prompt shows, and the gate trace has `GCGGameBriefDataNotify` 8691 after `PostEnterSceneReq`, not in the login burst.
 - [x] **GCG-27** The client's ask for the duel (`GCGAskDuelReq`) is answered by multi's board, or refused at once with no duel; a stuck duel leaves no "Failed to connect to match" dialog behind.
   - unit-tested: feature-gcg `asking_for_a_duel_outside_one_answers_fail`; game `an_answered_ask_forwards_multis_board_as_it_came`, `an_ask_multi_has_no_duel_for_answers_no_game_and_one_never_answered_fail`, `a_no_game_ask_for_the_duel_played_forgets_it_and_leaves_the_table`
@@ -10042,8 +10058,9 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
     (`GCGElement` read as the dice side order, physical and piercing as 0).
   - [ ] **In-game:** with Chiori in your deck, use Fluttering Hasode; the client shows the three offered dolls, and picking one (or the turn timer) summons it.
 - [ ] **GCG-30** Technique (vehicle) operations, discover refresh and the change-character-index operation from the client.
-  - partial: the engine runs Techniques / the wire refuses these three client operations as unsupported
-  - unit-tested: multi `operations_map_onto_the_engines_and_vehicles_are_unsupported`
+  - partial: a Technique operation (`GCGOperationVehicle`) runs as the engine's attack with its skill and dice / discover refresh and change-character-index are refused as unsupported
+  - blocked: human decision (037 open question 2: what discover refresh and change-character-index do)
+  - unit-tested: multi `operations_map_onto_the_engines_and_a_technique_is_an_attack`; gcg-engine `a_technique_of_a_card_on_the_active_character_runs_when_used_not_on_entering_play`, `a_technique_raises_after_technique_about_its_holder_with_its_card_as_the_cur_card`
   - [ ] **In-game:** with Xianyun, use her Burst and equip the Starwicker it creates, then use Adeptal Assistance from the client; it heals 2, Soaring on the Wind appears, Starwicker shows one usage left, and the next Normal Attack deals 1 more and 1 Anemo after it.
 
 ### 12.6 Duel hosting in multi
@@ -10261,6 +10278,10 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
   - partial: one `default` tree and a 1 s think time for every NPC / the tavern NPC deck trees and `AiDecks.json` (076 stage 4 pack task) are not loaded
   - blocked: server data (079 "GCG AI trees and timing")
 - [ ] **GCG-68** Skill preview, reconnect history and PvE intentions (engine stage 5 extras).
+  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init) / skill preview results (the notify names only the side and its active character) and PvE intentions
+  - blocked: human decision (037 open question 3: build PvE intentions, which official 3.4 never sends)
+  - unit-tested: multi `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, `the_ask_that_starts_the_duel_carries_no_history`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`
+  - [ ] **In-game:** in a world NPC duel play two turns, relog and accept the prompt to go back; the duel table loads as it was, nothing on the board replays, and the duel log lists the earlier turns.
 
 ### 12.13 Card behaviour (authored scripts)
 Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trigger.rs`, `ops.rs`), resource pack (`Server/Gcg/Skill/`). Plans: 076, 018. Milestone: M8.
@@ -10533,6 +10554,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `a_kicked_guest_arrives_in_its_own_world_as_team_kick`, `coop_reason_maps_joins_to_team_join_kicks_to_team_kick_and_returns_to_team_back`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
   - [ ] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into A's own world.
     - FAIL 2026-11-25 L10-7: on MAIN14 A loaded home but showed "World host has disconnected", not a kick line; `PlayerQuitFromMpNotify` `KICK_BY_HOST` went out before `SceneKickPlayerNotify`.
+    - FAIL 2026-11-25 L10-7: rerun on MAIN18, A still shows "World host has disconnected", then "Co-Op team has been changed, returning to your own world..."; A arrives home as `TEAM_KICK` (51) and the challenge banner is gone, but no kick line shows.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
   - [x] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
@@ -11228,7 +11250,7 @@ Crates: transport (`broker.rs`, `router.rs`, `in_process.rs`, `hub/`, `nats.rs`,
   - unit-tested: transport `serve_ping_answers_on_the_instance_ping_subject`, `serve_ping_reports_the_milliseconds_since_the_process_start`, `serve_ping_fails_for_a_global_kind`, `a_later_start_has_the_higher_incarnation_whatever_its_random_bits`, `region_named_global_is_reserved`; bootstrap `a_ping_succeeds_only_while_the_server_answers_it`
 - [x] **PLT-138** The region clock: an admin offset stored as sdk's `clock/<region>` setting moves every game's and multi's clock (listed at start, every 60 s and on change), logging a non-zero offset at `warn!`; a clock before 1970 or past `u32::MAX` seconds is refused, and moving it back warns that connected clients keep forward-dated state (game side: ACC-48, ACC-240).
   - unit-tested: transport `every_clone_reads_one_offset_and_a_shift_never_goes_below_1970`, `an_unreadable_setting_keeps_the_offset_and_an_empty_one_is_real_time`, `a_clock_offset_round_trips_and_zero_is_no_setting`, `set_shift_and_reset_give_the_new_offset`, `the_reply_names_the_time_and_warns_when_the_offset_went_down`, `a_clock_before_1970_or_past_2106_is_refused`, `an_unreadable_stored_clock_still_takes_a_set_or_reset_but_no_shift`
-  - [ ] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock runs +86400s, and after logging out from the in-game menu and back in the Spiral Abyss menu's reset countdown is a day shorter. `time reset`; the log says the clock is back to real time.
+  - [x] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock runs +86400s, and after logging out from the in-game menu and back in the Spiral Abyss menu's reset countdown is a day shorter. `time reset`; the log says the clock is back to real time.
 - [x] **PLT-139** multi's uid partitions: a uid maps to its partition by modulo, partition 0 holds region records, and the partition count is read from a multi's `partitions` endpoint.
   - unit-tested: transport `uids_spread_over_partitions_by_modulo_and_partition_zero_holds_region_records`, `the_endpoint_carries_the_count_and_the_served_list_and_parses_back`, `the_count_is_read_only_from_a_multi_with_a_parsable_partitions_endpoint`
 

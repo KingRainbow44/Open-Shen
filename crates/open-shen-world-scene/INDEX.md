@@ -104,7 +104,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `TOWER` trans point, `DungeonEntry` included, unlocked by its config or the player).
 - `src/enter/state.rs`: `EnterToken`, `EnterState`, `EnterStep`, `advance`, `EnterError`.
 - `src/enter/transfer.rs`: `Entering`, `LeavingWorld`, `begin_transfer` (`FAIL` once an
-  `InfoHooks::may_enter` hook refuses the destination scene), `can_transfer_replacing` and
+  `InfoHooks::may_enter` hook refuses the destination scene; a started `TransferDest::Point`
+  transfer emits `PointJumpStarted`), `can_transfer_replacing` and
   `begin_transfer_replacing` (an entry whose notify the client never answered is replaced, a
   refusal keeps it), `begin_login_enter`,
   `begin_arrival` (its `ArrivalFrom`: the own home or elsewhere), `jump_in_place`, the transfer
@@ -118,8 +119,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`,
   `AvatarOutOfBounds`, `SpeedKick`, `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
-  `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateAreaEntered`, `ClimateMeterFull`, and the enter and team events (`EnteredScene`, `TransferFinished` and
-  others).
+  `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateAreaEntered`, `ClimateMeterFull`, and the enter and team events (`EnteredScene`, `TransferFinished`,
+  `PointJumpStarted` and others).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id` (the 7.2 client's `SCENE_ENTITY_ID` names the scene root),
   `CLIENT_ID_BIT` (the top bit the 7.2 client sets on its own ids) and `unmarked`, which
