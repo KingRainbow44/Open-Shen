@@ -1,6 +1,7 @@
 //! Gadgets: the entity kind, its state machine, interactions, chests, gather points, worktops.
 
 pub mod ability;
+pub mod amber_wind;
 pub mod blossom_chest;
 pub mod boss_chest;
 pub mod chest;
