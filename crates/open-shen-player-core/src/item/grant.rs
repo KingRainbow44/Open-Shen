@@ -687,6 +687,12 @@ fn use_on_gain(
                 }
                 None => warn!("item {item} names no costume; nothing unlocked"),
             },
+            ItemUseOp::GainFlycloak => match first_param {
+                Some(flycloak) => {
+                    avatar::unlock_flycloak(world, player, avatar::FlycloakId(flycloak));
+                }
+                None => warn!("item {item} names no flycloak; nothing unlocked"),
+            },
             ItemUseOp::GainAvatarTalentMaterial => match first_param {
                 Some(avatar_id) => {
                     let avatar_id = AvatarId(avatar_id);
@@ -890,8 +896,8 @@ mod tests {
     use crate::basic::testing::{
         AETHER, AQUILA_FAVONIA, BOOK, CHAIR, CONSTELLATION, COSTUME_ITEM, DULL_BLADE, GCG_CARD,
         Harness, ITEM_PICTURE, LEVEL_5_CARD, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR,
-        OTHER_CARD, OTHER_COSTUME, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, SWORD_SKIN,
-        TALENT_MATERIAL_ITEM, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
+        OTHER_CARD, OTHER_COSTUME, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT, STARLIT_ITEM,
+        SWORD_SKIN, TALENT_MATERIAL_ITEM, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -1778,6 +1784,19 @@ mod tests {
         assert_eq!(count(&harness.world, player, COSTUME_ITEM), 0);
         let wardrobe = harness.world.get::<avatar::Wardrobe>(player).unwrap();
         assert!(wardrobe.costumes.contains(&OTHER_COSTUME));
+    }
+
+    #[test]
+    fn a_flycloak_item_unlocks_its_glider_on_gain_and_is_not_stored() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let report = give(&mut harness, &[(STARLIT_ITEM, 1)]);
+
+        assert_eq!(obtained(&report), [(STARLIT_ITEM, 1)]);
+        assert_eq!(count(&harness.world, player, STARLIT_ITEM), 0);
+        let wardrobe = harness.world.get::<avatar::Wardrobe>(player).unwrap();
+        assert!(wardrobe.flycloaks.contains(&STARLIT));
     }
 
     #[test]

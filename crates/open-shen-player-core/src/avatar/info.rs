@@ -23,8 +23,6 @@ enum AvatarProp {
     Level = 4001,
 }
 
-/// The glider every avatar starts with; owned by every player.
-const DEFAULT_FLYCLOAK: u32 = 140_001;
 /// What an avatar without friendship, a trial one, shows.
 const FIRST_FETTER_LEVEL: u32 = 1;
 
@@ -131,7 +129,7 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
             .unwrap_or_default(),
         trial_avatar_info: super::trial::trial_info(world, avatar)
             .or_else(|| super::mirror::gear_info(world, avatar)),
-        wearing_flycloak_id: DEFAULT_FLYCLOAK,
+        wearing_flycloak_id: super::worn_flycloak(world, avatar),
         born_time: born_secs(core),
         pending_promote_reward_list: super::level::pending_promote_rewards(world, avatar),
         costume_id: super::worn_costume(world, avatar),
@@ -274,7 +272,7 @@ pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
     let mut notify = AvatarDataNotify {
         avatar_list,
         owned_costume_list: super::owned_costumes(world, player),
-        owned_flycloak_list: vec![DEFAULT_FLYCLOAK],
+        owned_flycloak_list: super::owned_flycloaks(world, player),
         owned_trails_list: super::skin::owned_trace_effects(world, player),
         avatar_rename_list: super::rename::rename_list(world, player),
         ..Default::default()

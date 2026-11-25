@@ -1,8 +1,12 @@
-//! Costumes: owning, wearing and the default outfits.
+//! Costumes and wind gliders: owning, wearing and the defaults.
+
+use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    AvatarChangeCostumeReq, AvatarChangeCostumeRsp, AvatarGainCostumeNotify, Retcode,
+    AvatarChangeCostumeReq, AvatarChangeCostumeRsp, AvatarFlycloakChangeNotify,
+    AvatarGainCostumeNotify, AvatarGainFlycloakNotify, AvatarWearFlycloakReq,
+    AvatarWearFlycloakRsp, Retcode,
 };
 use open_shen_resources::ProfilePictureUnlockType;
 use open_shen_types::Guid;
@@ -18,6 +22,13 @@ const OPEN_STATE_AVATAR_FASHION: OpenStateId = OpenStateId(54);
 /// The `skinId` of an `AvatarCostumeExcelConfigData` row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CostumeId(pub u32);
+
+/// A wind glider, the id of an `AvatarFlycloakExcelConfigData` row and of its material.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct FlycloakId(pub u32);
+
+/// Official `getDefaultFlycloakId`: worn until another is chosen, owned by every player.
+const DEFAULT_FLYCLOAK: FlycloakId = FlycloakId(140_001);
 
 /// Built only by `check_change_costume`.
 #[derive(Debug)]
@@ -165,6 +176,145 @@ pub(crate) fn on_avatar_change_costume(
     }
 }
 
+/// Built only by `check_wear_flycloak`.
+#[derive(Debug)]
+pub struct FlycloakPlan {
+    avatars: Vec<Entity>,
+    flycloak: FlycloakId,
+}
+
+/// Official `addFlycloak`: false for an unknown or owned glider, else `AvatarGainFlycloakNotify`.
+pub fn unlock_flycloak(world: &mut World, player: Entity, flycloak: FlycloakId) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    if !data.avatar().flycloaks.contains(flycloak.0) {
+        warn!("flycloak {} is not in the pack; not unlocked", flycloak.0);
+        return false;
+    }
+    if has_flycloak(world, player, flycloak) {
+        return false;
+    }
+
+    let mut player_entity = world.entity_mut(player);
+    let mut wardrobe = player_entity.entry::<Wardrobe>().or_default().into_mut();
+    wardrobe.flycloaks.insert(flycloak);
+
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        let notify = AvatarGainFlycloakNotify {
+            flycloak_id: flycloak.0,
+            ..Default::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+    }
+
+    true
+}
+
+/// Official `onAvatarWearFlycloakReq`, then `wearFlycloak`'s checks; 7.2 lists the avatars.
+pub fn check_wear_flycloak(
+    world: &World,
+    player: Entity,
+    guids: &[Guid],
+    flycloak: FlycloakId,
+) -> Result<FlycloakPlan, Retcode> {
+    if !has_flycloak(world, player, flycloak) {
+        return Err(Retcode::NOT_HAS_FLYCLOAK);
+    }
+    let avatars = guids
+        .iter()
+        .map(|guid| by_guid(world, player, *guid).ok_or(Retcode::CAN_NOT_FIND_AVATAR))
+        .collect::<Result<Vec<_>, _>>()?;
+    if avatars.is_empty() {
+        return Err(Retcode::CAN_NOT_FIND_AVATAR);
+    }
+    if !crate::basic::is_open(world, player, OPEN_STATE_AVATAR_FASHION) {
+        return Err(Retcode::OPEN_STATE_NOT_OPEN);
+    }
+
+    Ok(FlycloakPlan { avatars, flycloak })
+}
+
+/// Official `wearFlycloakNotify` to the world for each avatar whose glider changed.
+pub fn wear_flycloak(world: &mut World, plan: FlycloakPlan) {
+    let FlycloakPlan { avatars, flycloak } = plan;
+    for avatar in avatars {
+        if worn_flycloak(world, avatar) == flycloak.0 {
+            continue;
+        }
+        let mut fashion = world
+            .get::<AvatarFashion>(avatar)
+            .copied()
+            .unwrap_or_default();
+        fashion.flycloak = Some(flycloak);
+        world.entity_mut(avatar).insert(fashion);
+        info::write_scene_info(world, avatar);
+
+        let Some(guid) = world.get::<ObjectGuid>(avatar).map(|guid| guid.0) else {
+            continue;
+        };
+        let notify = AvatarFlycloakChangeNotify {
+            flycloak_id: flycloak.0,
+            avatar_guid: guid.0,
+            avatar_guid_list: vec![guid.0],
+            ..Default::default()
+        };
+        send(world, Recipient::World { except: None }, notify);
+    }
+}
+
+/// Not built: official refuses a platform-exclusive glider (169), which 7.2 has no rule data for.
+pub(crate) fn on_avatar_wear_flycloak(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: AvatarWearFlycloakReq,
+) -> AvatarWearFlycloakRsp {
+    let guids: Vec<Guid> = match req.avatar_guid_list.as_slice() {
+        [] => vec![Guid(req.avatar_guid)],
+        list => list.iter().copied().map(Guid).collect(),
+    };
+    let flycloak = FlycloakId(req.flycloak_id);
+    let retcode = match check_wear_flycloak(world, ctx.player, &guids, flycloak) {
+        Ok(plan) => {
+            wear_flycloak(world, plan);
+            Retcode::SUCC
+        }
+        Err(retcode) => retcode,
+    };
+
+    AvatarWearFlycloakRsp {
+        retcode: retcode.0,
+        avatar_guid: req.avatar_guid,
+        avatar_guid_list: req.avatar_guid_list,
+        flycloak_id: req.flycloak_id,
+        ..Default::default()
+    }
+}
+
+/// Official `hasFlycloak`; official `onLogin` puts the default glider in the owned set.
+fn has_flycloak(world: &World, player: Entity, flycloak: FlycloakId) -> bool {
+    flycloak == DEFAULT_FLYCLOAK
+        || world
+            .get::<Wardrobe>(player)
+            .is_some_and(|wardrobe| wardrobe.flycloaks.contains(&flycloak))
+}
+
+pub(crate) fn owned_flycloaks(world: &World, player: Entity) -> Vec<u32> {
+    let gained = world
+        .get::<Wardrobe>(player)
+        .into_iter()
+        .flat_map(|wardrobe| &wardrobe.flycloaks)
+        .copied();
+    let owned: BTreeSet<FlycloakId> = gained.chain([DEFAULT_FLYCLOAK]).collect();
+    owned.into_iter().map(|flycloak| flycloak.0).collect()
+}
+
+pub(crate) fn worn_flycloak(world: &World, avatar: Entity) -> u32 {
+    world
+        .get::<AvatarFashion>(avatar)
+        .and_then(|fashion| fashion.flycloak)
+        .unwrap_or(DEFAULT_FLYCLOAK)
+        .0
+}
+
 pub(crate) fn owned_costumes(world: &World, player: Entity) -> Vec<u32> {
     world
         .get::<Wardrobe>(player)
@@ -193,7 +343,7 @@ mod tests {
     use crate::basic::profile::Profile;
     use crate::basic::testing::{
         AETHER, AETHER_COSTUME, COSTUME_PICTURE, Harness, OTHER_AVATAR, OTHER_COSTUME,
-        OTHER_DEFAULT_COSTUME,
+        OTHER_DEFAULT_COSTUME, STARLIT,
     };
 
     fn with_avatar() -> (Harness, Entity, Guid) {
@@ -384,5 +534,102 @@ mod tests {
             (guid.0, OTHER_DEFAULT_COSTUME.0)
         );
         assert_eq!(worn_costume(&harness.world, avatar), 0);
+    }
+
+    #[test]
+    fn unlocking_a_flycloak_owns_it_and_notifies_once() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        assert!(unlock_flycloak(&mut harness.world, player, STARLIT));
+        assert!(!unlock_flycloak(&mut harness.world, player, STARLIT));
+        assert!(!unlock_flycloak(
+            &mut harness.world,
+            player,
+            DEFAULT_FLYCLOAK
+        ));
+        assert!(!unlock_flycloak(&mut harness.world, player, FlycloakId(1)));
+
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        assert_eq!(kinds, [MessageKind::AvatarGainFlycloakNotify]);
+        let gain = AvatarGainFlycloakNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!(gain.flycloak_id, STARLIT.0);
+        let data = avatar_data_notify(&harness.world, player);
+        assert_eq!(data.owned_flycloak_list, [DEFAULT_FLYCLOAK.0, STARLIT.0]);
+    }
+
+    #[test]
+    fn a_flycloak_goes_only_on_found_avatars_from_the_owned_ones() {
+        let (mut harness, _, guid) = with_avatar();
+        let player = harness.player;
+        let world = &harness.world;
+
+        let unowned = check_wear_flycloak(world, player, &[guid], STARLIT);
+        assert_eq!(unowned.unwrap_err(), Retcode::NOT_HAS_FLYCLOAK);
+        let stranger = check_wear_flycloak(world, player, &[guid, Guid(9)], DEFAULT_FLYCLOAK);
+        assert_eq!(stranger.unwrap_err(), Retcode::CAN_NOT_FIND_AVATAR);
+        let nobody = check_wear_flycloak(world, player, &[], DEFAULT_FLYCLOAK);
+        assert_eq!(nobody.unwrap_err(), Retcode::CAN_NOT_FIND_AVATAR);
+
+        unlock_flycloak(&mut harness.world, player, STARLIT);
+        assert!(check_wear_flycloak(&harness.world, player, &[guid], STARLIT).is_ok());
+    }
+
+    #[test]
+    fn wearing_a_flycloak_shows_in_the_info_and_the_scene_and_tells_the_world_once() {
+        let (mut harness, avatar, guid) = with_avatar();
+        let player = harness.player;
+        unlock_flycloak(&mut harness.world, player, STARLIT);
+        harness.sent();
+        let ctx = harness.ctx();
+        let req = AvatarWearFlycloakReq {
+            avatar_guid_list: vec![guid.0],
+            flycloak_id: STARLIT.0,
+            ..Default::default()
+        };
+
+        let rsp = on_avatar_wear_flycloak(&mut harness.world, &ctx, req.clone());
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(
+            (rsp.avatar_guid_list, rsp.flycloak_id),
+            (vec![guid.0], STARLIT.0)
+        );
+        let sent = harness.world.resource_mut::<Outbox>().take();
+        let [change] = sent.as_slice() else {
+            panic!("one notify: {sent:?}");
+        };
+        assert_eq!(change.to, Recipient::World { except: None });
+        let notify = AvatarFlycloakChangeNotify::try_from(change.packet.clone()).unwrap();
+        assert_eq!(notify.avatar_guid_list, [guid.0]);
+        assert_eq!(notify.flycloak_id, STARLIT.0);
+        let info = avatar_info(&harness.world, avatar).unwrap();
+        assert_eq!(info.wearing_flycloak_id, STARLIT.0);
+        let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+        assert_eq!(scene.wearing_flycloak_id, STARLIT.0);
+
+        let again = on_avatar_wear_flycloak(&mut harness.world, &ctx, req);
+        assert_eq!(again.retcode, Retcode::SUCC.0);
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_flycloak_request_without_a_list_reads_the_single_guid() {
+        let (mut harness, avatar, guid) = with_avatar();
+        let player = harness.player;
+        unlock_flycloak(&mut harness.world, player, STARLIT);
+        let ctx = harness.ctx();
+        let req = AvatarWearFlycloakReq {
+            avatar_guid: guid.0,
+            flycloak_id: STARLIT.0,
+            ..Default::default()
+        };
+
+        let rsp = on_avatar_wear_flycloak(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!((rsp.avatar_guid, rsp.flycloak_id), (guid.0, STARLIT.0));
+        assert_eq!(worn_flycloak(&harness.world, avatar), STARLIT.0);
     }
 }

@@ -65,7 +65,8 @@ message AvatarCompBin {
   repeated AvatarBin avatars = 1;
   // Owned costumes, the official `owned_costume_id_list`.
   repeated uint32 costumes = 2;
-  // 3 is kept for wings.
+  // Gained wind gliders; the default one is owned without being listed.
+  repeated uint32 flycloaks = 3;
   repeated TrialAvatarBin trials = 4;
   repeated uint32 trace_effects = 5;
   // Owned; each wearer keeps its own `weapon_skin_id`.
@@ -108,6 +109,8 @@ message AvatarBin {
   repeated fixed64 relic_guids = 10;
   // 0 wears the default outfit.
   uint32 costume_id = 11;
+  // 0 wears the default wind glider.
+  uint32 flycloak_id = 12;
   FetterBin fetter = 13;
   ExpeditionBin expedition = 14;
   // Promote levels whose reward was taken, official `taken_promote_reward_level_list`.

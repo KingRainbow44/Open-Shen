@@ -10,8 +10,8 @@ use super::mirror::{MirrorAvatar, PendingGear, SnapshotKind};
 use super::rename::{AvatarRename, AvatarRenames};
 use super::{
     AvatarCore, AvatarDepots, AvatarFashion, AvatarFetter, ChooseAvatar, CostumeId, DepotState,
-    ProudSkillId, TakenPromoteRewards, TalentId, TraceEffectId, TrialAvatar, TrialGrant, TrialId,
-    Wardrobe, WeaponSkinId,
+    FlycloakId, ProudSkillId, TakenPromoteRewards, TalentId, TraceEffectId, TrialAvatar,
+    TrialGrant, TrialId, Wardrobe, WeaponSkinId,
 };
 use crate::equip::EquipSlot;
 use crate::item::{Reliquary, TrialGear, Weapon};
@@ -96,6 +96,11 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .flat_map(|wardrobe| &wardrobe.weapon_skins)
         .map(|skin| skin.0)
         .collect();
+    let flycloaks = wardrobe
+        .into_iter()
+        .flat_map(|wardrobe| &wardrobe.flycloaks)
+        .map(|flycloak| flycloak.0)
+        .collect();
     let renames = cx
         .root()
         .get::<AvatarRenames>()
@@ -106,6 +111,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     AvatarCompBin {
         avatars,
         costumes,
+        flycloaks,
         trials,
         trace_effects,
         weapon_skins,
@@ -148,6 +154,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                 .then_some(TraceEffectId(avatar.trace_effect_id)),
             weapon_skin: (avatar.weapon_skin_id != 0)
                 .then_some(WeaponSkinId(avatar.weapon_skin_id)),
+            flycloak: (avatar.flycloak_id != 0).then_some(FlycloakId(avatar.flycloak_id)),
         };
         if fashion != AvatarFashion::default() {
             cx.world().entity_mut(entity).insert(fashion);
@@ -200,6 +207,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         costumes: bin.costumes.into_iter().map(CostumeId).collect(),
         trace_effects: bin.trace_effects.into_iter().map(TraceEffectId).collect(),
         weapon_skins: bin.weapon_skins.into_iter().map(WeaponSkinId).collect(),
+        flycloaks: bin.flycloaks.into_iter().map(FlycloakId).collect(),
     };
     if wardrobe != Wardrobe::default() {
         let root = cx.root();
@@ -360,6 +368,9 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
         costume_id: fashion
             .and_then(|fashion| fashion.costume)
             .map_or(0, |costume| costume.0),
+        flycloak_id: fashion
+            .and_then(|fashion| fashion.flycloak)
+            .map_or(0, |flycloak| flycloak.0),
         trace_effect_id: fashion
             .and_then(|fashion| fashion.trace_effect)
             .map_or(0, |trace| trace.0),
@@ -533,7 +544,7 @@ mod tests {
     use crate::basic::born::set_born_data;
     use crate::basic::testing::{
         AETHER, AETHER_COSTUME, AETHER_TRACE, AETHER_WIND_DEPOT, BOW_SKIN, DULL_BLADE, Harness,
-        NOW, OTHER_AVATAR, OTHER_COSTUME, OTHER_TRACE, RELIC_NECKLACE, SWORD_SKIN, UID,
+        NOW, OTHER_AVATAR, OTHER_COSTUME, OTHER_TRACE, RELIC_NECKLACE, STARLIT, SWORD_SKIN, UID,
     };
     use crate::equip::{check_wear, wear};
     use crate::item::{EquipInit, Reliquary, TrialEquip, Weapon, grant_equipment};
@@ -787,6 +798,39 @@ mod tests {
         harness.world.entity_mut(player).insert(wardrobe.clone());
         let fashion = AvatarFashion {
             trace_effect: Some(OTHER_TRACE),
+            ..AvatarFashion::default()
+        };
+        harness.world.entity_mut(avatar).insert(fashion);
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let world = &restored.world;
+        assert_eq!(world.get::<Wardrobe>(restored.player), Some(&wardrobe));
+        let avatar = by_id(world, restored.player, OTHER_AVATAR).unwrap();
+        assert_eq!(world.get::<AvatarFashion>(avatar), Some(&fashion));
+    }
+
+    #[test]
+    fn owned_and_worn_flycloaks_round_trip() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let wardrobe = Wardrobe {
+            flycloaks: [STARLIT].into(),
+            ..Wardrobe::default()
+        };
+        harness.world.entity_mut(player).insert(wardrobe.clone());
+        let fashion = AvatarFashion {
+            flycloak: Some(STARLIT),
             ..AvatarFashion::default()
         };
         harness.world.entity_mut(avatar).insert(fashion);
