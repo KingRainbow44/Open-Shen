@@ -204,6 +204,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.init_world(init_world);
     registrar.persist(ITEMS);
     registrar.on_request(on_destroy_material);
+    registrar.on_request(destroy::on_drop_item);
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.login_notify(BURST_RANK, notify_all_cooldowns);
     registrar.login_notify(BURST_RANK, crate::basic::resin::send_change);

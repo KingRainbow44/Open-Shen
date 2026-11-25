@@ -22,7 +22,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `DESTROY_RETURN_MATERIAL` or with unequal return lists, then the material and gear checks),
   `destroy` (pays with `DESTROY_MATERIAL`, then each summed return whole when the bag takes it,
   else cut to its stack room, an unknown id left out, no exceed notify) and
-  `on_destroy_material`, whose response lists the returns with a count.
+  `on_destroy_material`, whose response lists the returns with a count; `on_drop_item`, the
+  `DropItemReq` handler, answers `SUCC` and drops nothing, as official.
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
