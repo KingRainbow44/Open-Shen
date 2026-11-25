@@ -6450,7 +6450,7 @@ Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 
 - [x] **QST-37** The card game cond `GCG_EXP_OVERFLOW` (with feature-gcg): an exp overflow at its level accepts the quests waiting on it.
   - unit-tested: player-quest `an_exp_overflow_cond_asks_about_its_level_and_needs_one`, `an_exp_overflow_accepts_quests_waiting_on_its_level_and_moves_no_content`, `gcg_entries_are_official_and_need_its_plugin`
   - [ ] **In-game:** at Invokation level 2 with its exp full and main 70666 past 7066602, win one more Tavern duel; 7066604 (`GCG_EXP_OVERFLOW` 2) is accepted and shows in the quest log.
-- [x] **QST-244** The region cond `PLAYER_ENTER_REGION`: holds while the current avatar stands in the named region of the group active in the player's scene; an avatar entering a region some accept cond names accepts the quests waiting on it.
+- [x] **QST-247** The region cond `PLAYER_ENTER_REGION`: holds while the current avatar stands in the named region of the group active in the player's scene; an avatar entering a region some accept cond names accepts the quests waiting on it.
   - unit-tested: player-quest `player_enter_region_asks_for_its_group_and_region_and_needs_both`, `entering_a_region_an_accept_cond_names_accepts_quests_standing_in_it`
   - [ ] **In-game:** on an account that never ran world quest 71098, `tp 936 213 334 3` and take a step inside region 830010 of group 133104830 (30 m around x 936, z 334); 7109801 shows in the quest log at once.
 - [ ] **QST-38** The 3.4 element conds `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL` and `AVATAR_ELEMENT_NOT_EQUAL`.
@@ -6557,10 +6557,10 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - unit-tested: player-quest `a_level_settle_moves_contents_of_its_level_and_its_result`
   - [ ] **In-game:** once main 70666 runs, reach step 7066602 (`GCG_LEVEL_WIN` level 20001) and win that Tavern duel; the step finishes and the next objective shows. Losing it leaves the step open.
     - blocked: server data (079 "Quest accept data")
-- [x] **QST-245** The room range objective `LEAVE_SCENE_RANGE_AND_ROOM` (`param_str` `"<dummy point>;<room>,<room>"`): set on leaving its range or entering a scene outside it, never while in a listed room; a scene entry registers its range again.
+- [x] **QST-248** The room range objective `LEAVE_SCENE_RANGE_AND_ROOM` (`param_str` `"<dummy point>;<room>,<room>"`): set on leaving its range or entering a scene outside it, never while in a listed room; a scene entry registers its range again.
   - unit-tested: player-quest `a_room_range_reads_its_point_then_its_rooms`, `a_room_content_sets_outside_its_range_but_never_in_a_listed_room`, `entering_a_scene_arms_a_room_content_s_range_again_and_moves_it`
   - [ ] **In-game:** in Archon quest 3008, once step 300814 runs, enter one of Sumeru City's interiors (scenes 1072 to 1075) and walk back out; the step stays. Then walk more than 230 m from the city centre (scene 3 near x -417, z 2758); the step fails and the quest rolls back to 300810.
-- [x] **QST-246** The material type objective `OBTAIN_MATERIAL_WITH_SUBTYPE` (`params[0]` the official 3.4 material type number): moves by each obtained or lost material of the type, refreshed to the held count of the type.
+- [x] **QST-249** The material type objective `OBTAIN_MATERIAL_WITH_SUBTYPE` (`params[0]` the official 3.4 material type number): moves by each obtained or lost material of the type, refreshed to the held count of the type.
   - unit-tested: player-quest `a_material_type_content_moves_by_the_amount_of_any_material_of_its_type`, `a_material_type_content_refreshes_to_the_held_count_of_its_type`
   - [ ] **In-game:** in world quest 407, once step 40702 runs, `give 100121 1` (a cricket); the cricket objective ticks, and once plot 40702 has played too the step finishes.
 - [ ] **QST-216** The 3.4 objectives no 7.2 row uses: `OPEN_CHEST_WITH_GADGET_ID` (the quest content), `PATTERN_GROUP_CLEAR_MONSTER` and `UNLOCK_TRANS_POINT_WITH_TYPE`.

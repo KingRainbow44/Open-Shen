@@ -2310,4 +2310,4 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `PlayerEnteredRegion` enters and installs `in_group_region` (`seam/quest.rs`). `quest-report`
   on the 7.2 pack: 1557 of 4543 mains startable, among them 75 of the 78 region mains (73000,
   73023 and 73064 still lack finish rows), 3008 to 3016 and 407.
-  In-game checks recorded on QST-244, QST-245 and QST-246, not run.
+  In-game checks recorded on QST-247, QST-248 and QST-249, not run.
