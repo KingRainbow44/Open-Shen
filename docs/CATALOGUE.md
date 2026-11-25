@@ -7575,7 +7575,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     Gnostic Hymn" page; the Gnostic Hymn card shows $9.99 (`Tier_10`) and the Gnostic Chorus card
     $19.99 (`Tier_20`) instead of hourglasses, which needs all five products of the schedule's
     `product_info` priced.
-  - [ ] **In-game:** with the Gnostic Hymn bought, press "Unlock Gnostic Hymn" (the 7.2 client
+  - [x] **In-game:** with the Gnostic Hymn bought, press "Unlock Gnostic Hymn" (the 7.2 client
     keeps it) and then the Hymn card; the card reads "Purchase complete" and the gate trace shows
     no `GetBattlePassProductReq` for it, so the 7.2 client never reaches the 1542 refusal.
 - [x] **FEA-56** Buying the Gnostic Hymn, the Chorus or the upgrade (free recharge or admin): the Hymn unlocks the paid track (official `normalUnlockPaidBattlePass`: the schedule notify, then `BattlePassBuySuccNotify` with play type 1, `paid_platform_flags` 2); the Chorus and the upgrade add their ten levels' points and the Chorus reward once.
