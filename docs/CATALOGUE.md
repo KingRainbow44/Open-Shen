@@ -7431,7 +7431,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
     bought this month.
 - [x] **FEA-33** `GetShopmallDataReq` lists only the open mall tabs.
   - unit-tested: feature-shop `mall_tabs_list_only_open_shops`
-  - [ ] **In-game:** open the shop from the Paimon menu; every tab the client shows (Paimon's Bargains, Recommended, Crystal Top-Up, ...) opens with its goods and none stays empty or loading.
+  - [x] **In-game:** open the shop from the Paimon menu; every tab the client shows (Paimon's Bargains, Recommended, Crystal Top-Up, ...) opens with its goods and none stays empty or loading.
 - [x] **FEA-34** Buy limits count per cycle (day, three days, week, month) from the reset hour in the region's time zone; the bought count resets after a cycle boundary and the refresh countdown names the next reset.
   - unit-tested: feature-shop `the_cycle_reads_its_type_and_param`, `a_daily_cycle_starts_at_the_reset_hour`, `a_three_day_cycle_counts_from_the_row_begin`, `a_weekly_cycle_starts_on_its_week_day_at_the_reset_hour`, `a_monthly_cycle_starts_on_its_month_day_at_the_reset_hour`, `no_cycle_never_refreshes`, `periods_passed_matches_the_official_day_week_and_month_counts`, `the_next_refresh_is_the_next_reset_on_the_cycle_s_day`, `a_region_east_of_utc_resets_earlier`, `days_and_weeks_turn_at_the_reset_hour`, `the_wall_clock_text_is_on_the_region_time_zone`, `bought_resets_after_a_cycle_boundary`, `a_purchase_before_the_row_begin_counts_none`, `a_zero_buy_limit_is_unlimited`
   - [x] **In-game:** set `[game.daily] timezone = "America/New_York"`, restart, run `tp 2683 200
