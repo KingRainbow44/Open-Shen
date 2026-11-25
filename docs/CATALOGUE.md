@@ -2332,7 +2332,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   saves.
   - unit-tested: world-group `a_home_world_registers_no_big_world_group`,
     `a_home_world_login_keeps_the_owners_big_world_dynamic_saves`
-  - [ ] **In-game:** with the avatar standing in the Serenitea Pot, relog; the server log shows no
+  - [x] **In-game:** with the avatar standing in the Serenitea Pot, relog; the server log shows no
     `of scene 3 registered` (or scene 4, 5, 6) line under `world{kind=Home`, and after leaving the
     realm the big world's dynamic groups (an open commission's, a slab camp) still load.
 - [x] **WLD-116** Replaceable groups: a group whose replacement loads unloads (once the script made
@@ -5983,7 +5983,7 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`). Plans: 050, 
   - unit-tested: world-dungeon `only_the_handbook_entrances_are_listed_in_config_id_order`, `an_entrance_the_player_has_not_unlocked_is_left_out`, `each_entrance_recommends_from_the_days_dungeons_by_the_players_level`, `each_entrance_lists_the_days_dungeons_for_its_reward_previews`, `an_unlocked_entrance_that_is_no_entrance_point_of_the_scene_is_an_error`, `a_locked_entrance_is_skipped_before_its_point_is_looked_up`, `a_default_open_entrance_is_explorable_with_only_padding`, `an_or_entrance_is_explorable_at_its_level_or_after_its_quest`, `an_and_entrance_needs_every_condition_but_not_its_trailing_padding`, `without_a_comb_only_the_first_condition_counts_and_none_never_holds`, `an_unknown_condition_type_or_comb_never_holds`, `each_listed_entrance_carries_whether_it_is_explorable`, `a_handbook_trial_recommends_from_its_open_pool`, `the_handbook_lists_its_fifty_one_entrances_and_recommends_by_level`, `every_handbook_entrance_is_explorable_at_level_10_and_only_the_default_open_ones_below`
   - [x] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab, then Artifacts; each row's "Potential Rewards" shows its artifact set icons. Weapon Ascension and Talent Ascension rows show today's material icons.
   - [x] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab, then each of Artifacts, Weapon Ascension and Talent Ascension; each page lists its domains instead of staying blank. Below rank 10 with quest 35802 unfinished, only the default open domain (scene 3 point 48) and the trials list as open.
-  - [ ] **In-game:** in the Serenitea Pot, open the Adventurer's Handbook, Domains tab; the same domains list as in Teyvat.
+  - [x] **In-game:** in the Serenitea Pot, open the Adventurer's Handbook, Domains tab; the same domains list as in Teyvat.
 
 ### 8.7 Entering, quitting and restarting a dungeon
 Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dungeon.rs`). Plans: 050, 032. Milestones: M7.
@@ -6496,7 +6496,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** on a quest step that asks to teleport, teleport from the map to any waypoint; the step finishes.
 - [x] **QST-213** The realm objective `ENTER_MY_HOME_WORLD`: any listed home scene, in the player's own home.
   - unit-tested: player-quest `enter_my_home_world_takes_any_listed_scene_of_the_owners_home`; game `only_the_owners_own_home_world_scene_is_their_home`
-  - [ ] **In-game:** type `quest accept 7165401 --force @<uid>`, then place the Serenitea Pot and enter its realm; step 7165401 finishes as the realm loads.
+  - [x] **In-game:** type `quest accept 7165401 --force @<uid>`, then place the Serenitea Pot and enter its realm; step 7165401 finishes as the realm loads.
 - [x] **QST-214** The recovered objective `PRESENT_AT_SPECIFIC_SCENE`: entering the scene, or standing in it at the refresh; leaving never resets it.
   - unit-tested: player-quest `present_at_specific_scene_sets_on_entering_its_scene_or_being_there`
   - [ ] **In-game:** once main 6037 is startable, accept step 603701 and enter dungeon scene 20343; the step finishes as the scene loads.
