@@ -1673,3 +1673,20 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   entity's viewers, and no view lists a team entity, so nobody got it; a hidden field avatar's
   went nowhere either. `send_ability_change` now sends to the entity's owner only, as official
   `refreshAbilityOnGuardFinish` (`Player::sendProto`). Tests seen failing first.
+- [11-24-2026] (19:35:00) On `fix/world-combat-recompute-ratio` (L6-3): with
+  `recompute_damage` on, Kaeya's E and Zhongli's normal attack landed exactly 1/1.25 of the
+  client's damage. Both teams held two Pyro avatars, and the server's attack lacked the Pyro
+  resonance's 25%. On a team change the server grants `TeamResonance_Fire_Lv2` as an embryo; the
+  7.2 client answers with `META_ADD_NEW_ABILITY` for that id, carrying its override map
+  (`TeamResonance_Fire_Lv2_AttackRatio` 0.25), then the `UNIQUE_TeamResonance_Fire_Lv2` modifier
+  change. The echo was ignored, and no `REINIT_OVERRIDEMAP` follows for an embryo granted
+  mid-session (none names a resonance in the captured session), so the modifier's
+  `Actor_AttackRatio` read the config special, 0. Design: the echo of a held embryo replaces the
+  instance's client override map with the echoed one, as `REINIT_OVERRIDEMAP` does (official
+  `initOverrideMap`), and still keeps the embryo, origin, server map and mixin state. The echo is
+  the 7.2 client's only report of that map; official 3.4 refuses the duplicate add, so taking its
+  map is an agent pick. Tests: `the_client_echo_of_an_embryo_sets_the_map_its_modifiers_read` in
+  `meta.rs` (seen failing first), and world-combat's
+  `the_observed_hits_differ_only_by_the_pyro_resonance`, which pins both observed pairs to the
+  formula (it passes on main: the formula was right). The two `meta.rs` in-game checks behind the
+  echo are unticked, and a resonance check is added there.

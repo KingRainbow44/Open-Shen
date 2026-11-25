@@ -1682,3 +1682,9 @@ None.
     reaction (its level coefficient is not modelled). An amplified gadget hit keeps the client
     number (official copies the owner's reaction bonuses onto a gadget). Tests seen failing on
     `todo!()` stubs first; in-game check on the `recompute.rs` entry, unticked.
+- [11-24-2026] (19:45:00) L6-3 on `fix/world-combat-recompute-ratio`: recomputed hits landed
+  exactly 1/1.25 of the client's (Kaeya's E on a Lv1 hilichurl, Zhongli's normal attack on a Lv5
+  one). `server_damage` matches official 3.4; the attacker's `CurAttack` lacked the Pyro
+  resonance, whose override map the server dropped (fixed in world-ability, see plan 044's
+  19:35:00 entry). `the_observed_hits_differ_only_by_the_pyro_resonance` pins both
+  observed pairs to the formula with the pack's stats.

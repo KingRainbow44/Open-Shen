@@ -182,7 +182,7 @@ authorities read.
   a kind the server cannot read, and its invoke ignored under a heal tag check).
   - [ ] **In-game:** use a skill or burst whose config holds `ReviveElemEnergyMixin`; the energy
     bar fills while it lasts and holds the same value after swapping avatars.
-  - [ ] **In-game:** in co-op, the host fights an Abyss Mage with its elemental shield up, then
+  - [x] **In-game:** in co-op, the host fights an Abyss Mage with its elemental shield up, then
     the guest joins; the guest sees the mage's shield bar.
   - [ ] **In-game:** in co-op, the host fights a monster with an elite shield, then the guest
     joins; the guest sees the shield, full until S4 and `ShieldAbsorbed` track the host's hits.
@@ -303,18 +303,22 @@ authorities read.
   `server_buff_uid` marks that buff added through world-combat's `record_modifier_added`, and
   every applied one passes `reaction_source.rs`), lose
   HP, special float argument, override params, global values, add and remove ability (the
-  client's echo of a held embryo is ignored, an add of another ability at an embryo id is
-  refused while the embryo's instance is live), modifier apply entity and durability (one with both named floats 0, as every 7.2 one is, keeps
+  client's echo of a held embryo only replaces its client override map, an add of another
+  ability at an embryo id is refused while the embryo's instance is live), modifier apply entity and durability (one with both named floats 0, as every 7.2 one is, keeps
   the stored durability), pose parameter, element reaction (world-combat's `record_reaction`),
   special energy delta (argument 25, the 7.2 client's own `ReviveSpecialEnergy` change, into
   world-combat's `add_special_energy`).
   - [x] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the
     attributes page shows the dish's ATK bonus once and the buff icon is still there.
-  - [x] **In-game:** log in, teleport to a waypoint in the same scene, then let the current
+  - [ ] **In-game:** log in, teleport to a waypoint in the same scene, then let the current
     avatar die to a monster and revive the team at a Statue or with a revive dish or `heal`;
     E, Q and normal attacks work on every avatar without a relog.
-  - [x] **In-game:** log in, `tp` within the same scene, let monsters wipe the team and press
+  - [ ] **In-game:** log in, `tp` within the same scene, let monsters wipe the team and press
     Revive; Amber's E casts (Baron Bunny appears, the cooldown starts) without a relog.
+  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
+    `open_shen_world_combat=debug`, set up Amber, Bennett, Zhongli and Kaeya (Pyro resonance),
+    then hit a Lv1 hilichurl with Kaeya's E and another with Zhongli's normal attacks; each
+    "server damage" line matches the client's number and the HP bar drops by it.
 - `src/modifier.rs`: `AppliedModifier`, `Modifiers` keyed by scope and id, `AbilityConfig` (the
   modifier id bound, official 2000 by default, and the `use_server_override_map` switch, off),
   `AbilitySwitches` (`use_server_dynamic_value` and `expire_modifiers`, both off),
