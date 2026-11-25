@@ -1082,7 +1082,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `killall_kills_the_scenes_monsters_but_spares_partners_and_other_scenes`, `killall_in_the_big_world_kills_what_the_player_sees_as_the_current_avatar`, `killall_all_and_killall_in_a_dungeon_kill_the_whole_scene`, `killall_takes_at_most_one_group_id_or_all`, `killall_outside_a_scene_is_refused`, `killall_force_kills_through_limbo_where_a_plain_killall_stops_at_the_floor`
   - [ ] **In-game:** type `killall @<uid>` on stdin once to clear what is in sight, then `spawn monster 21010101 3 @<uid>`, then `killall @<uid>` again without moving; the reply says `killed 3 monsters` and the three hilichurls fall and fade out.
   - [x] **In-game:** type `tp 1564 255 -1636 3 @<uid>`, pick the worktop option on the seal of group 133001106, and type `killall 133001275 @<uid>` as each wave appears; every kill raises the seal's count, it reaches 10 of 10 and the seal opens.
-  - [ ] **In-game:** in sight of an awake Anemo Hypostasis (group 133003482), type `killall @<uid>`; its HP stops at the limbo floor without a death and the reply says `killed 0 monsters`. Then type `killall force @<uid>`; the reply says `killed 1 monsters` and the boss dies.
+  - [x] **In-game:** in sight of an awake Anemo Hypostasis (group 133003482), type `killall @<uid>`; its HP stops at the limbo floor without a death and the reply says `killed 0 monsters`. Then type `killall force @<uid>`; the reply says `killed 1 monsters` and the boss dies.
 - [x] **ACC-225** `energy` fills every field avatar's burst, special gauges included.
   - unit-tested: game `energy_fills_every_field_avatar_and_leaves_the_bench`, `energy_fills_a_special_gauge_to_its_size`, `energy_takes_no_arguments`
   - [x] **In-game:** use every team member's burst so all four burst icons are empty, then type `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is full, the current avatar's burst castable at once.
@@ -8151,7 +8151,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - unit-tested: feature-exploration `a_quest_locked_enemy_shows_its_lock_but_hides_from_the_map`, `the_map_lists_only_enemies_its_create_type_allows`
   - [ ] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, walk away until
     the group unloads, then open its Enemies tab entry; the respawn time still shows.
-  - [ ] **In-game:** kill a tracked world boss, then reopen the handbook's Enemies tab; it shows the
+  - [x] **In-game:** kill a tracked world boss, then reopen the handbook's Enemies tab; it shows the
     boss as defeated with its respawn time.
   - [x] **In-game:** in the handbook's Enemies tab, open a world weekly boss (a group the
     `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` row lists); it shows its boss chest's resin cost
