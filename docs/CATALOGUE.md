@@ -7472,10 +7472,11 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
 - [x] **FEA-37** The Recommended tab lists the goods and mall products of every `ShopmallRecommendRow` whose conditions hold, and buys through the goods' own shop.
   - unit-tested: feature-shop `the_recommend_tab_lists_the_goods_and_products_of_rows_whose_conds_hold`, `a_recommend_tab_buy_goes_through_the_goods_own_shop`, `the_7_2_recommend_tab_lists_the_welkin_card_from_level_1`
   - [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
-- [ ] **FEA-38** `BatchBuyGoodsReq` buys several card shop goods at once, stopping at the first refusal.
+- [ ] **FEA-38** `BatchBuyGoodsReq` buys several card shop goods at once, stopping at the first refusal; the 7.2 Beyond exchange shop (103000) may batch buy its coins too, any other shop is refused (`SHOP_BATCH_BUY_SHOP_LIMIT`).
   - partial: the handler and its checks are built / the 7.2 request is not mapped in the protocol
-  - unit-tested: feature-shop `a_batch_stops_at_its_first_bad_entry`, `a_batch_outside_the_card_shop_or_past_the_limit_is_refused`
+  - unit-tested: feature-shop `a_batch_stops_at_its_first_bad_entry`, `a_batch_outside_the_card_shop_or_past_the_limit_is_refused`, `the_beyond_exchange_shop_may_batch_buy_its_coins`
   - [ ] **In-game:** in the card game shop, select several card goods and buy them together; each count drops and the cards arrive.
+  - [ ] **In-game:** in the Beyond exchange shop (103000), buy coins; `BatchBuyGoodsRsp` answers retcode 0 with shop type 103000, the coins arrive and the price is taken.
 - [x] **FEA-39** A purchase moves the shop watchers (`TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID`, `_AND`), so buying achievements and handbook targets finish.
   - unit-tested: feature-shop `buy_shop_goods_counts_one_per_purchase_in_a_listed_shop_type`, `buy_shop_goods_count_adds_the_goods_bought`, `buy_shop_item_id_needs_the_shop_type_and_the_item`, `buy_shop_goods_and_adds_one_once_every_listed_goods_was_bought`, `a_buy_moves_the_shop_watchers`
   - [x] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to

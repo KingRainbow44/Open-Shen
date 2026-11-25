@@ -613,6 +613,8 @@ Official 3.4 over the text above, where they differ:
   `ShopGoods` lacks two of them); `check_grant`'s own retcode answers a full bag.
   `BatchBuyGoodsReq` is official: shop 2000 only (`SHOP_BATCH_BUY_SHOP_LIMIT`), fewer entries than
   `CONST_VALUE_BATCH_BUY_GOODS_COUNT_LIMIT`, entries bought one by one until the first refusal.
+  Shop 103000 (`SHOP_TYPE_BEYOND_EXCHANGE`) is let through too, since the 7.2 client buys the
+  Beyond exchange coins with it (open question, decided); every other shop is still refused.
 - Shop type codes come from AnimeGameDataModels' table, open state codes from Grasscutter; 16 newer
   7.2 shop type names have no code and their shops answer `FAIL` until the client codes are
   recovered. A product id is the config id's first non-internal row.
@@ -997,6 +999,10 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - What does `BattlePassSetRewardPlanRsp`'s bool at 15 mean, and when does the server set it? The
   7.2 client fires one event for it instead of reading the tier list; base has no field for it or
   for the unread bool at 12, so 064 never sets either. `079#battle-pass-reward-plans` records it.
+- ~~Does `BatchBuyGoodsReq` take the 7.2 Beyond exchange shop (103000), whose coin buy the
+  client sends through it, though official 3.4 allows shop 2000 only?~~ Decided: official 3.4 wins except where
+  the 7.2 client needs otherwise, so shops 2000 and 103000 are
+  allowed, every other shop answers `SHOP_BATCH_BUY_SHOP_LIMIT`.
 
 ## Progress
 
@@ -1356,3 +1362,6 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   then `GetShopReq` with shop type 1002: the wire carries the goods' shop type 1002, not the
   `ShopExcel` id 201 the "Browse items." check above names. No code changed; PRO-120 gets the
   check.
+- [11-25-2026] (15:05:41) `BatchBuyGoodsReq` takes shop 103000 as well as 2000
+  (`fix/game-template-mail-content`, open question decided), test first; in-game check under
+  FEA-38, not run.
