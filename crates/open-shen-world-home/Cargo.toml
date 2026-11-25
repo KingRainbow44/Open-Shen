@@ -24,6 +24,7 @@ tracing = { workspace = true }
 open-shen-protobuf-compiler = { workspace = true }
 
 [dev-dependencies]
+open-shen-proto = { workspace = true, features = ["v72"] }
 open-shen-protobuf-compiler = { workspace = true }
 
 [lints]

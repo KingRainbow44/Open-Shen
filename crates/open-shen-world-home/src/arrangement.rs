@@ -722,7 +722,10 @@ fn pose(pos: Option<&Vector>, rot: Option<&Vector>) -> Pose {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::WeekendDjinnInfo;
+    use open_shen_proto::game::{
+        HomeGetArrangementInfoRsp, HomeUpdateArrangementInfoReq, WeekendDjinnInfo,
+    };
+    use open_shen_proto::{MessageKind, Version};
     use open_shen_resources::{DefaultBlock, DefaultDjinn};
 
     use super::*;
@@ -759,6 +762,58 @@ mod tests {
         block.weekend_djinn_info_list = vec![WeekendDjinnInfo::default()];
         let read = SceneArrangement::from_client(&info);
         assert!(read.blocks[&1].weekend_djinn.is_empty());
+    }
+
+    #[test]
+    fn a_7_2_group_save_keeps_its_virtual_pieces_through_the_v72_codec() {
+        // The 'On the Pulse' save's three units at 11, as the 7.2 client sent them.
+        let unit = |y: u8, z: u8, guid: u8, id: u8| {
+            let pos = [
+                0x0D, 0x80, 0xB5, 0x55, 0x44, 0x15, 0xD2, 0x13, y, 0x43, 0x1D, 0x8B, 0xCB, z, 0x43,
+            ];
+            let ids = [
+                0x38, guid, 0x9E, 0xB5, 0x5F, 0x50, id, 0xFA, 0x16, 0x58, 0x02,
+            ];
+            [&[0x5A, 0x1E, 0x12, 0x00, 0x1A, 0x0F][..], &pos, &ids].concat()
+        };
+        let body = [
+            &[0x52, 0x68, 0x7A, 0x66, 0x1A, 0x62, 0x20, 0x19][..],
+            &unit(0x9F, 0x18, 0x8A, 0xD8),
+            &unit(0x9F, 0x00, 0x8B, 0xD9),
+            &unit(0xA5, 0x00, 0x8C, 0xDA),
+            &[0x20, 0x01],
+        ]
+        .concat();
+
+        let cmd_id = Version::V72
+            .cmd_id(MessageKind::HomeUpdateArrangementInfoReq)
+            .unwrap();
+        let req =
+            HomeUpdateArrangementInfoReq::try_from(Version::V72.decode(cmd_id, &body).unwrap())
+                .unwrap();
+        let info = req.scene_arrangement_info.unwrap();
+
+        let arrangement = SceneArrangement::from_client(&info);
+        let units: Vec<ItemId> = arrangement.blocks[&1].groups[0]
+            .virtual_furniture
+            .iter()
+            .map(|unit| unit.furniture_id)
+            .collect();
+        assert_eq!(units, [ItemId(376_152), ItemId(376_153), ItemId(376_154)]);
+
+        let rsp = HomeGetArrangementInfoRsp {
+            scene_arrangement_info_list: vec![arrangement.to_client(&SceneComfort::default())],
+            ..HomeGetArrangementInfoRsp::default()
+        };
+        let mut out = Vec::new();
+        let rsp_id = Version::V72.encode(&rsp.into(), &mut out).unwrap();
+        let sent = HomeGetArrangementInfoRsp::try_from(Version::V72.decode(rsp_id, &out).unwrap())
+            .unwrap();
+        let block = &sent.scene_arrangement_info_list[0].block_arrangement_info_list[0];
+        assert_eq!(
+            block.furniture_group_list,
+            info.block_arrangement_info_list[0].furniture_group_list
+        );
     }
 
     #[test]

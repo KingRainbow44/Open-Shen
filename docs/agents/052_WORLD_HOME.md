@@ -1831,3 +1831,13 @@ None.
   - Not built: `pos_follow_config_id_map`; `HomeworldGroup_0009` and `_0010` have no file or
     group in the pack (079). Tests seen failing on `todo!()` stubs first. In-game checks recorded
     in the crate's `INDEX.md`, not run.
+- [11-25-2026] (01:12:19) In-game lead's B-15 on `fix/proto-v72-home-group-virtual` (009): the
+  7.2 `HomeFurnitureGroupData` carries its virtual pieces at 11, which v72 did not map, so a
+  group piece's units never reached `arrangement.rs` and the echo sent the group without them.
+  Mapped; `arrangement.rs` and `groups.rs` already store, send and pose them, now pinned by a
+  round trip of the captured save through the v72 codec. A realm saved before the fix keeps its
+  unitless group until the client saves the piece again. 7.2's `HomeBlockPlaceInfo.block_id` (3)
+  is mapped too, but `block_places` still stores only the poses, so the server sends it back as
+  0: the save's `HomePoseBin` has no slot for it, and a new one needs a save format change. Client
+  recovery, nothing for 079. Test seen failing first. In-game check recorded in the crate's
+  `INDEX.md`, not run.
