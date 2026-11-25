@@ -9442,7 +9442,7 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
 - [x] **HOM-105** `HomeGetBasicInfoReq` (7.2 28172, which the 7.2 client sends once per home entry and after the current scene's arrangement reply) is answered with `HomeBasicInfoNotify` to the asker in a home world and with nothing outside one, as official `onHomeGetBasicInfoReq`.
   - unit-tested: world-home `a_basic_info_request_is_answered_to_the_asker_in_a_home_only`
   - see also: PRO-295
-  - [ ] **In-game:** enter your realm; the gate trace shows `HomeGetBasicInfoReq` on 28172 after the entry's first `HomeBasicInfoNotify` (27499), answered by a second `HomeBasicInfoNotify` to you alone, and no unhandled 28172 in the game log.
+  - [x] **In-game:** enter your realm; the gate trace shows `HomeGetBasicInfoReq` on 28172 after the entry's first `HomeBasicInfoNotify` (27499), answered by a second `HomeBasicInfoNotify` to you alone, and no unhandled 28172 in the game log.
 - [x] **HOM-17** A home world counts as multiplayer: the in-world clock keeps running while the Paimon menu is open.
   - see also: ACC-85
   - [x] **In-game:** alone in your own Serenitea Pot, open the Paimon menu; the in-world clock keeps running.
