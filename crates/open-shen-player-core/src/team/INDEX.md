@@ -21,7 +21,7 @@ The `player-core/teams` part: team presets and the active team written into the 
   (official `changeCurAvatar`, the preset's `last_current` untouched in co-op), `lead_with`
   (official `syncCurAvatarTeamToSceneTeam`: in co-op the selected team and its trials replace
   `MpTeam`), the `Spawned` cleanup of preset guids and the official team fallbacks.
-  - [ ] **In-game:** finish the born screen with a fresh account; the traveler stands on the field
+  - [x] **In-game:** finish the born screen with a fresh account; the traveler stands on the field
     and the party setup screen shows four teams with the traveler in team one.
   - [ ] **In-game:** log out and in again; the party setup screen still shows team one selected
     with the traveler, and the traveler is on the field.

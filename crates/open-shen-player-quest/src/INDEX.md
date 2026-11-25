@@ -388,7 +388,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `start_all` (official `tryStartAllQuest`, at login and on every level-up).
   - [ ] **In-game:** create a fresh account and finish the opening cutscene; the first Archon
     quest is accepted and its objective text appears on the HUD.
-  - [ ] **In-game:** on a fresh account, after the opening cutscene and the name pick, the quest
+  - [x] **In-game:** on a fresh account, after the opening cutscene and the name pick, the quest
     log lists the Prologue's first quest with its objective shown.
   - [ ] **In-game:** on a fresh account, play Prologue Act I from the first quest; each step
     advances to the next through 357's domain (306 to 308 wait on trial avatars).
@@ -419,7 +419,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
   `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters, the tribal chapter list);
   `video_key_text`, the key as the decimal text 7.2 reads.
-  - [ ] **In-game:** with the first Archon quest accepted, open the quest log; it lists the quest
+  - [x] **In-game:** with the first Archon quest accepted, open the quest log; it lists the quest
     with its current step, and still does after a relog.
   - [ ] **In-game:** on a pack whose `Server/QuestVideoKey.json` holds the key of a main quest's
     encrypted cutscene, relog with that quest running and play up to the cutscene; it plays, and
