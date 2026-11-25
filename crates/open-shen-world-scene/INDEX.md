@@ -17,7 +17,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/aoi/anchor.rs`: `LoadAnchor` and `set_anchor`, where 046 loads groups for a player.
 - `src/aoi/batch.rs`: Appear and disappear pushes per player, background avatars and last
   motions after a meet (`appear_extras`), `ViewHooks`.
-  - [ ] **In-game:** teleport into Liyue Harbor, the densest area; every NPC and stall appears
+  - [x] **In-game:** teleport into Liyue Harbor, the densest area; every NPC and stall appears
     from one unchunked appear notify and the client does not stall on the loading screen.
   - [x] **In-game:** in co-op, the guest enters the host's world; on the host's client the
     guest's switches to its other party members show the new model at once (background avatars).
