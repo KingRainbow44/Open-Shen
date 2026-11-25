@@ -428,14 +428,21 @@ fn add_new_ability(
     let id = (ability.instanced_ability_id != 0)
         .then_some(InstancedAbilityId(ability.instanced_ability_id));
     if let Some(id) = id
-        && let Some(abilities) = world.get::<Abilities>(entity)
+        && let Some(abilities) = world.get_mut::<Abilities>(entity)
         && let Some(embryo) = abilities.embryo(id)
         && abilities.get(id).is_some()
     {
         if embryo.name != name.0 || embryo.override_name != override_name {
             return Err(AbilityError::HeldEmbryo(entity, id));
         }
-        // The 7.2 client echoes every embryo after init; official answers each with a fail.
+
+        // The 7.2 client echoes every embryo; for a mid-session grant it is its only override map.
+        let instance = abilities.into_inner().get_mut(id).expect("held above");
+        instance.overrides.clear();
+        for (key, value) in overrides {
+            instance.overrides.set(key, value);
+        }
+
         return Ok(());
     }
 
@@ -1070,9 +1077,59 @@ mod tests {
         let instance = meta.instance(1);
         assert_eq!(instance.origin, embryo.origin);
         assert_eq!(instance.server_overrides.get(key_hash("Talent")), Some(1.0));
-        assert_eq!(instance.overrides.get(key_hash("Range")), None);
+        assert_eq!(instance.overrides.get(key_hash("Range")), Some(2.0));
         let block = ability_control_block(&meta.harness.world, meta.avatar);
         assert_eq!(block.ability_embryo_list[0].ability_id, 1);
+    }
+
+    #[test]
+    fn the_client_echo_of_an_embryo_sets_the_map_its_modifiers_read() {
+        let mut meta = Meta::new();
+        let world = &mut meta.harness.world;
+        let id = add_ability(
+            world,
+            meta.avatar,
+            GUARDED,
+            DEFAULT_OVERRIDE,
+            Origin::Granted,
+        )
+        .unwrap();
+        let mut abilities = world.get_mut::<Abilities>(meta.avatar).unwrap();
+        let instance = abilities.get_mut(id).unwrap();
+        instance.overrides.set(key_hash("Stale"), 1.0);
+        let echo = AbilityMetaAddAbility {
+            ability: Some(AbilityAppliedAbility {
+                ability_name: Some(named("Test_Guarded")),
+                override_map: vec![scalar("BuffRatio", 0.25)],
+                instanced_ability_id: id.0,
+                ..AbilityAppliedAbility::default()
+            }),
+            ..AbilityMetaAddAbility::default()
+        };
+        let head = AbilityInvokeEntryHead {
+            instanced_ability_id: id.0,
+            instanced_modifier_id: 7,
+            ..AbilityInvokeEntryHead::default()
+        };
+        let change = AbilityMetaModifierChange {
+            modifier_local_id: 3,
+            ..AbilityMetaModifierChange::default()
+        };
+
+        meta.run(on(0), AbilityData::AbilityMetaAddNewAbility(echo))
+            .unwrap();
+        meta.run(head, AbilityData::AbilityMetaModifierChange(change))
+            .unwrap();
+
+        let instance = meta.instance(id.0);
+        assert_eq!(instance.origin, Origin::Granted);
+        assert_eq!(instance.overrides.get(key_hash("Stale")), None);
+        let buff = props::ModifierProperty {
+            prop: "Actor_AttackRatio",
+            value: 0.25,
+            limited: false,
+        };
+        assert_eq!(meta.modifier(7).unwrap().ability_properties, [buff]);
     }
 
     #[test]
