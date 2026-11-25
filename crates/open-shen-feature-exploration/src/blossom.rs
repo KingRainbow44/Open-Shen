@@ -370,7 +370,7 @@ fn prune_sections(world: &mut World, player: Entity) {
     let today = section_day(now, rules);
     update(world, player, |blossoms| {
         let recent = &mut blossoms.recent_sections;
-        recent.retain(|_, at| section_day(*at, rules) + 1 >= today);
+        recent.retain(|_, at| (today - 1..=today).contains(&section_day(*at, rules)));
         let initial = &mut blossoms.initial_sections;
         initial.retain(|_, (_, at)| section_day(*at, rules) == today);
     });
@@ -1289,6 +1289,22 @@ mod tests {
 
         assert_eq!(eligible_sections(&[1, 2, 3], &recent, now, rules), [2, 3]);
         assert_eq!(eligible_sections(&[1], &recent, now, rules), [1]);
+    }
+
+    #[test]
+    fn a_section_used_on_a_later_day_is_stale_and_pruned() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let now = now_secs(&harness.world);
+        let (yesterday, later) = (now - DAY_SECS, now + 2 * DAY_SECS);
+        update(&mut harness.world, player, |blossoms| {
+            blossoms.recent_sections = BTreeMap::from([(1, yesterday), (2, later)]);
+        });
+
+        prune_sections(&mut harness.world, player);
+
+        let recent = &blossoms(&harness).recent_sections;
+        assert_eq!(recent.keys().copied().collect::<Vec<_>>(), [1]);
     }
 
     #[test]

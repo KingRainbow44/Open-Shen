@@ -1115,3 +1115,6 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [11-23-2026] (16:12:55) Integration R review fix on `fix/game-integration-r-review`: a forge queue stamped at a later
   admin clock keeps its finished items and has its next item due one item time from now. Test
   written before the code; failed first and passed the gate.
+- [11-25-2026] (04:45:39) On `fix/player-core-daily-roll-future-stamp`: a forge point refill stamped
+  on a later day (034's admin clock went back) is due again through 054's `on_later_day`. Test seen
+  failing first. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.

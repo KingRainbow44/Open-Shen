@@ -49,6 +49,20 @@ pub fn boundaries_crossed(last: UnixMillis, now: UnixMillis, rules: DailyRules) 
     crossed.clamp(0, i64::from(u32::MAX)) as u32
 }
 
+/// A stamp on a later day than `now`, which only the admin clock going back leaves.
+pub fn on_later_day(stamp: UnixMillis, now: UnixMillis, rules: DailyRules) -> bool {
+    boundary_day(stamp, rules) > boundary_day(now, rules)
+}
+
+/// `boundaries_crossed` for a saved stamp; one on a later day is stale and counts as one.
+pub fn boundaries_since(stamp: UnixMillis, now: UnixMillis, rules: DailyRules) -> u32 {
+    if on_later_day(stamp, now, rules) {
+        return 1;
+    }
+
+    boundaries_crossed(stamp, now, rules)
+}
+
 /// Calendar month, `year * 12 + month`, of the local date at `at`.
 pub(crate) fn local_month(at: UnixMillis, rules: DailyRules) -> u32 {
     let (year, month) = civil_year_month(rules.timezone.local_day(at, 0));
@@ -93,7 +107,7 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     schedule_next(world, player);
 }
 
-/// The reset itself; a save that never passed a boundary counts as one crossed.
+/// The reset itself; a save that never passed a boundary, or passed one after now, crosses one.
 fn refresh(world: &mut World, player: Entity) -> u32 {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
@@ -106,15 +120,10 @@ fn refresh(world: &mut World, player: Entity) -> u32 {
             "daily reset of {player} was at {} ms, after now; the clock went back",
             reset.last_boundary.0
         );
-        world
-            .entity_mut(player)
-            .insert(DailyReset { last_boundary });
-        audit::monthly_refresh(world, player, local_month(last_boundary, rules));
-        return 0;
     }
     let boundaries = match reset.last_boundary {
         UnixMillis(0) => 1,
-        last => boundaries_crossed(last, now, rules),
+        last => boundaries_since(last, now, rules),
     };
     if boundaries == 0 {
         return 0;
@@ -279,7 +288,23 @@ mod tests {
     }
 
     #[test]
-    fn a_last_boundary_in_the_future_is_pulled_back_without_a_refresh() {
+    fn a_stamp_on_a_later_day_is_stale_and_counts_as_one_boundary() {
+        let rules = DailyRules::default();
+        let later_today = hours(MIDNIGHT, 23);
+        let tomorrow = hours(MIDNIGHT, 28);
+        let next_week = hours(MIDNIGHT, 4 + 7 * 24);
+
+        assert!(!on_later_day(later_today, NOW, rules));
+        assert!(on_later_day(tomorrow, NOW, rules));
+        assert_eq!(boundaries_since(later_today, NOW, rules), 0);
+        assert_eq!(boundaries_since(tomorrow, NOW, rules), 1);
+        assert_eq!(boundaries_since(next_week, NOW, rules), 1);
+        assert_eq!(boundaries_since(hours(MIDNIGHT, 3), NOW, rules), 1);
+        assert_eq!(boundaries_since(hours(MIDNIGHT, 4 - 7 * 24), NOW, rules), 7);
+    }
+
+    #[test]
+    fn a_last_boundary_on_a_later_day_is_pulled_back_with_one_refresh() {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let future = hours(MIDNIGHT, 4 + 10 * 24);
@@ -292,12 +317,38 @@ mod tests {
         let reset = harness.world.get::<DailyReset>(harness.player).unwrap();
         assert_eq!(reset.last_boundary, hours(MIDNIGHT, 4));
         harness.settle();
-        assert!(
-            !harness
+        assert_eq!(
+            harness
                 .events()
-                .iter()
-                .any(|kind| matches!(kind, PlayerEventKind::DailyRefresh { .. }))
+                .into_iter()
+                .filter(|kind| matches!(kind, PlayerEventKind::DailyRefresh { .. }))
+                .collect::<Vec<_>>(),
+            [PlayerEventKind::DailyRefresh { boundaries: 1 }]
         );
+    }
+
+    #[test]
+    fn the_boundary_timer_refreshes_past_a_last_boundary_on_a_later_day() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        harness.settle();
+        let future = hours(MIDNIGHT, 4 + 2 * 24);
+        harness.world.entity_mut(player).insert(DailyReset {
+            last_boundary: future,
+        });
+
+        harness.set_now(hours(MIDNIGHT, 28));
+        fire_due(&mut harness.world, &mut |_| {});
+        harness.settle();
+
+        let refreshes = harness
+            .events()
+            .into_iter()
+            .filter(|kind| *kind == PlayerEventKind::DailyRefresh { boundaries: 1 })
+            .count();
+        assert_eq!(refreshes, 2);
+        let reset = harness.world.get::<DailyReset>(player).unwrap();
+        assert_eq!(reset.last_boundary, hours(MIDNIGHT, 28));
     }
 
     #[test]

@@ -1884,3 +1884,7 @@ None.
     mode. Official's player last save time is not kept (nothing reads it).
   - Client recovery, nothing for 079. Tests seen failing on `todo!()` stubs first. In-game checks
     recorded in the crate's `INDEX.md`, not run.
+- [11-25-2026] (04:45:39) On `fix/player-core-daily-roll-future-stamp`: a limited shop
+  `last_refresh` later than now, in the home or on an owner's copy (034's admin clock went back), is
+  due once the shop is open, like a newer week. Tests seen failing first. Gate: fmt, workspace
+  clippy with `-D warnings` and workspace tests pass.

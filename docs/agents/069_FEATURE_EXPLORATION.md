@@ -2253,3 +2253,8 @@ None.
   preset entry are gone; a name with no known id counts as open, as the switch's default did.
   The switch's test went with it; the level reward test still covers an unresolved name. In-game
   check on `tribal.rs` unchanged, not run.
+- [11-25-2026] (04:45:39) On `fix/player-core-daily-roll-future-stamp`: a reputation request or
+  hunting draw stamped in a later week, a routine refresh whose next refresh lies past now's, and a
+  blossom section used on a later day (all left by 034's admin clock going back) are stale: the
+  first two redraw, the routine redraws, the section is pruned. Tests seen failing first. Gate: fmt,
+  workspace clippy with `-D warnings` and workspace tests pass.

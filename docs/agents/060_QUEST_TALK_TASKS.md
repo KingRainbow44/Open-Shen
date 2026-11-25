@@ -1254,3 +1254,10 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
     cond skipping, a failing action stopping the rest and the cycle count going up; the save
     round trip.
   - In-game: finish a commission whose row adds to a pool; a later day issues that task.
+- [11-25-2026] (04:45:39) On `fix/player-core-daily-roll-future-stamp`: the encounter point day, the
+  commission `last_refresh` and the random task reward stamp count a stamp on a later day (left by
+  034's admin clock going back) as one boundary through 054's `boundaries_since`, so the points and
+  commissions roll at the next check instead of waiting for real time to pass the stamp. Tests seen
+  failing first. In-game check for the encounter point bar added to
+  `crates/open-shen-player-quest/src/INDEX.md`, not run. Gate: fmt, workspace clippy with `-D
+  warnings` and workspace tests pass.

@@ -1321,3 +1321,7 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   login, and its `isShopOpen` on `GetShopReq` checks no quest (feature switch, activity
   schedule, open state), so no code changed; the two in-game checks name 35901 as their
   precondition.
+- [11-25-2026] (04:45:39) On `fix/player-core-daily-roll-future-stamp`: a battle pass
+  `weekly_refresh` later than now (034's admin clock went back) restarts the cross watchers like a
+  new week. Test seen failing first. Gate: fmt, workspace clippy with `-D warnings` and workspace
+  tests pass.
