@@ -157,10 +157,12 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   dummy point through `SceneDummyPoints`; a `Resume` whose saved scene is of the other world
   kind, as a save made in a home, goes to `prev_*`, else the main scene; a `prev_*` of the
   other world kind is skipped, so a relogin inside the own home stays there, as official
-  `reloginInHomeWorld`), `enter_type`, `CrossWorldDest`.
-  - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat;
-    both loading screens clear and the avatar stands on the chosen waypoint (`EnterHome` and
-    `ExitHome` reasons, 033).
+  `reloginInHomeWorld`), `enter_type` (the own big world from the own home is `ENTER_JUMP`, from
+  elsewhere `ENTER_BACK`, as official `jumpToScene`), `TransferReason::from_code`,
+  `CrossWorldDest`.
+  - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat
+    from the map; both loading screens clear and the avatar stands on the chosen waypoint (in
+    with `EnterHome` 64, out with `TransPoint` 42 and `ENTER_JUMP`, as official, 033).
   - [ ] **In-game:** walk somewhere, force-close the client, relaunch it and log in within two
     minutes; the avatar stands where it was, and doing it again from a second spot lands on that
     second spot, not the first (`Resume` reads the live last valid position).
@@ -218,7 +220,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `InfoHooks::may_enter` hook refuses the destination scene), `can_transfer_replacing` and
   `begin_transfer_replacing` (an entry whose notify the client never answered is replaced, a
   refusal keeps it), `begin_login_enter`,
-  `begin_arrival`, `jump_in_place`, the transfer guards, `set_return_location`.
+  `begin_arrival` (its `ArrivalFrom`: the own home or elsewhere), `jump_in_place`, the transfer
+  guards, `set_return_location`.
   - [ ] **In-game:** a guest joins a host standing in the open world; the host's screen shows a
     short loading screen and the host stays on the same spot facing the same way afterwards
     (`jump_in_place`).

@@ -79,8 +79,8 @@ teams (050); the play team entity contents (051); home scenes (052).
   `in_own_main_world` and `in_dungeon` (below), `jump_in_place` for the host when the first guest
   arrives, and `set_return_location` before a cross-world
   move into the player's own big world, whose `Resume` arrival then lands there. Its
-  `coop_reason` maps its reasons onto `TransferReason` (`TeamJoin`, `TeamBack`, and `EnterHome`
-  or `ExitHome` for homes).
+  `coop_reason` maps its reasons onto `TransferReason` (`TeamJoin`, `TeamBack`, `EnterHome`, and
+  a cross-world move's own reason, decoded with `TransferReason::from_code`).
 - 039_WORLD_SCENE_CORE also gives `SceneUnlockFacts` (burst rows 4 and 5) and `SpeedSamples`.
 - 053_SCRIPT_LIB: binds `MoveAvatarByPointArray` and `MoveAvatarByPointArrayWithTemplate` to
   `move_avatar_by_point_array` (M5), reading `speed` from the param table.
@@ -135,7 +135,7 @@ pub struct Entering {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Origin {
     Login(LoginEnterKind),
-    Arrival,
+    Arrival(ArrivalFrom),
     InWorld { scene_id: SceneId, pos: Vec3, same_scene: SameScene },
 }
 
@@ -226,6 +226,8 @@ impl TransferReason {
     /// EnterReason wire codes: 1, 12, 13, 14, 21, 31, 32, 41, 42, 43, 44, 52, 53, 56, 58, 60,
     /// 62, 64, 65, 66, 68, 78.
     pub const fn code(self) -> u32;
+    /// The reason whose `code` this is; carries a cross-world move's reason across the gate.
+    pub fn from_code(code: u32) -> Option<Self>;
     /// Vision for the arriving avatar (agent): Login, TeamJoin, TeamBack MEET; Revival,
     /// DungeonReviveOnWaypoint REBORN; everything else TRANSPORT.
     pub const fn vision(self) -> VisionType;
@@ -241,8 +243,7 @@ pub enum Resolved { Here(Destination), OtherWorld(CrossWorldDest) }
 pub struct CrossWorldDest { pub kind: WorldKind, pub owner: Uid, pub dest: TransferDest }
 
 pub fn resolve(world: &World, player: Entity, dest: &TransferDest) -> Result<Resolved, Retcode>;
-pub fn enter_type(origin: &Origin, to: SceneKind, own_world: OwnWorld, reason: TransferReason)
-    -> EnterType;   // pure
+pub fn enter_type(origin: &Origin, to: SceneKind, own_world: OwnWorld) -> EnterType;   // pure
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnWorld { Yes, No }
@@ -274,8 +275,10 @@ pub enum OwnWorld { Yes, No }
 
 `enter_type` (agent, following Grasscutter's `World.transferPlayerToScene` and the official enum):
 
-- `Login` or `Arrival`: own world `ENTER_SELF` (home kinds `ENTER_SELF_HOME`), another's
-  `ENTER_OTHER` (`ENTER_OTHER_HOME`); `Arrival` with `TeamBack` is `ENTER_BACK`.
+- `Arrival` into the own big world: `ENTER_JUMP` from the own home, else `ENTER_BACK`, whatever
+  the reason (official `jumpToScene` reads `cur_world_owner_uid_`, the world being left).
+- `Login` or any other `Arrival`: own world `ENTER_SELF` (home kinds `ENTER_SELF_HOME`), another's
+  `ENTER_OTHER` (`ENTER_OTHER_HOME`).
 - `InWorld`: into a dungeon from outside one `ENTER_DUNGEON`; the same scene `ENTER_GOTO`;
   otherwise `ENTER_JUMP`.
 
@@ -301,7 +304,9 @@ pub struct LoginEnter { pub kind: LoginEnterKind }
 pub fn begin_login_enter(world: &mut World, player: Entity, login: LoginEnter)
     -> Result<EnterToken, Retcode>;
 
-pub struct Arrival { pub dest: TransferDest, pub reason: TransferReason }
+pub struct Arrival { pub dest: TransferDest, pub reason: TransferReason, pub from: ArrivalFrom }
+/// What an arrival leaves; only an arrival in the own big world reads it.
+pub enum ArrivalFrom { OwnHome, Elsewhere }
 pub fn begin_arrival(world: &mut World, player: Entity, arrival: Arrival)
     -> Result<EnterToken, Retcode>;
 
@@ -980,9 +985,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   - [ ] **In-game:** log in with a team holding a Hexenzirkel member and one holding a moonsign
     character; the team counter shows on the party bar (the two counter notifies after row 14).
 - `dest.rs`:
-  - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat;
-    both loading screens clear and the avatar stands on the chosen waypoint (`EnterHome` and
-    `ExitHome` reasons, 033).
+  - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat
+    from the map; both loading screens clear and the avatar stands on the chosen waypoint (in
+    with `EnterHome` 64, out with `TransPoint` 42 and `ENTER_JUMP`, as official, 033).
 - `team/mod.rs`:
   - [ ] **In-game:** switch characters with the number keys ten times quickly; each switch shows
     the swap effect and the party bar highlights the new character every time.
@@ -1333,3 +1338,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   same-scene entry and clears it only on a scene change; official keeps `level1_area_id_` across
   every entry, and every reader looks zones up by the current scene, so the scene-change clear is
   not observable.
+- [11-24-2026] (23:16:36) R13-1 (033): `Origin::Arrival` carries an `ArrivalFrom`, set from the
+  new `Arrival.from`, and `enter_type` drops its `reason`: an arrival in the own big world is
+  `ENTER_JUMP` from the own home and `ENTER_BACK` from elsewhere, as official `jumpToScene` reads
+  `cur_world_owner_uid_`, where it was `ENTER_BACK` only for `TeamBack`. `TransferReason::from_code`
+  decodes a cross-world move's reason off the tunnel. The `dest.rs` in-game check now expects
+  `TransPoint` (42) and `ENTER_JUMP` out of the realm, unticked.
