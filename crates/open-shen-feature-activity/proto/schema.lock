@@ -19,6 +19,8 @@ message ActivityRecordBin
   field 15 cond_overrides CondOverrideBin repeated
   field 16 push_tips uint32 repeated
   field 17 quest_contents map<uint32,uint32> repeated
+  field 18 activated_sales uint32 repeated
+  field 19 notify_mail_sent bool implicit
 message ChannellerSlabDetailBin
   field 1 rounds SlabRoundBin repeated
 message CharAmusementDetailBin

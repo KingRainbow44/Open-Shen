@@ -12,7 +12,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_activity`.
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
-  16, its quest contents at 17), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
+  16, its quest contents at 17, its activated sales at 18, its notify mail flag at 19), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
   `ExhibitionBin`, the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
   fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents and camps),
@@ -51,8 +51,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   for the quest execs; a cond type nobody knows is false and logged once.
 - `src/cond_exec.rs`: Cond `meetExec` and `expireExec` (official `execAction` and
   `refreshAction`): `CondAction` parsed from the server cond rows, run once per state change
-  (quest accepts and cancels, dynamic groups, points, scene tags, weather, bundles); the login
-  replays the met conds' dynamic groups. Other types are logged once and not run.
+  (quest accepts and cancels, dynamic groups, points, scene tags, weather, bundles, sales, and
+  the notify mail once per schedule with the schedule's end); the login replays the met conds'
+  dynamic groups. Other types are logged once and not run.
 - `src/delivery.rs`: The `DELIVERY` kind (official `DeliveryActivity`, reduced): its watcher
   table added on start and login and removed at settle; a progress of one raises
   `ActivityTriggerFailed` for each unfinished quest of the current day listing it. The detail
@@ -114,7 +115,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `GroupBundleReads` (069's held and finished answers) and the kinds' `register`, which skips a
   bundle held or finished under the activity.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
-  `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq`,
+  `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
+  the requested opening records' sales),
   `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
   `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`, `ActivitySelectAvatarCardReq` and the
   client's `ActivityPlayOpenAnimNotify`.
@@ -184,12 +186,16 @@ activity records, open and per-activity conds, activity watchers and score rewar
   key, then `ActivityTriggerUpdated`) and `quest_content` (the count while opening).
 - `src/record.rs`: `Activities`, `ActivityRecord` with `is_opening` (the claim paths' window
   check), and its phase, cond, anim, banner and override states, recorded push tips and quest
-  contents;
+  contents, activated sales and the notify mail flag;
   `read_detail` and `write_detail` for a kind's detail message.
 - `src/retired_page.rs`: The 7.2 stand-in (`ActivityRules`, looser than official): a finished
   talk that opens a page the 7.2 client's UI dispatcher lacks gets the `FINISH_PLOT` the client
   drops, through player-quest's plot path. Delivery's talks come from its daily table; the other
   pages and their plot talks are a static list.
+- `src/sale.rs`: Activity sales (official `activated_activity_sale_set_`): `change` with its
+  `ActivitySaleChangeNotify`, `activated_in` for the cond notify and `GetActivityInfoRsp`, and
+  `weapon_upgrade_ratio` (official `getActivitySaleWeaponUpgradeRatio`), installed as
+  player-core's `WeaponSaleRatio`.
 - `src/save.rs`: The `feature-activity/activities` save part; a record of an activity missing
   from the pack is kept as written.
 - `src/score.rs`: `add_score` (no limit applied), `take_score_reward` and
@@ -206,8 +212,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `SUMMER_TIME_2_8` activity's three exhibition watchers, `TREASURE_SEELIE` and `SUMMER_TIME`
   activities with their regions and float signals, a `TREASURE_MAP`, a `WINTER_CAMP` and a
   `FIND_HILICHURL` with their rows, and a `FLEUR_FAIR` with its day execs and two sections among
-  its rows, and a `DIG` whose `condGroupId` names a cond group); `Caught` stands in for 069's bundles, and
-  `finish_bundle` for its `finish`.
+  its rows, and a `DIG` whose `condGroupId` names a cond group, and three weapon upgrade sales);
+  `Caught` stands in for 069's bundles and catches mails, `finish_bundle` stands in for its
+  `finish`.
 - `src/treasure_map.rs`: The `TREASURE_MAP` kind (official `TreasureMapActivity`, reduced): at
   start each region's spot groups drawn with their tier's tokens and one bonus solution per bonus
   spot; `bonus_solution`, `spot_reward` (tokens and the tier's misc drop roll) and

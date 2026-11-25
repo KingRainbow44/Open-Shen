@@ -48,6 +48,10 @@ pub struct ActivityRecord {
     pub push_tips: BTreeSet<u32>,
     /// Official `quest_content_map_`: key to count, read by quest `ACTIVITY_TRIGGER_UPDATE`.
     pub quest_contents: BTreeMap<u32, u32>,
+    /// `NewActivitySaleExcelConfigData` ids the cond execs switched on.
+    pub activated_sales: BTreeSet<u32>,
+    /// Official `is_notify_mail_sent_`: `SEND_MAIL` runs once per schedule.
+    pub notify_mail_sent: bool,
 }
 
 impl ActivityRecord {
@@ -69,6 +73,8 @@ impl ActivityRecord {
             cond_overrides: BTreeMap::new(),
             push_tips: BTreeSet::new(),
             quest_contents: BTreeMap::new(),
+            activated_sales: BTreeSet::new(),
+            notify_mail_sent: false,
         }
     }
 

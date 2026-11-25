@@ -20,6 +20,7 @@ use crate::ids::ActivityId;
 use crate::info::{activity_info, schedule_list};
 use crate::lifecycle::FinishedAtLogin;
 use crate::record::{Activities, ActivityRecord, BannerState, OpenAnim};
+use crate::sale;
 use crate::score::take_score_reward;
 use crate::send_to;
 use crate::watcher::take_watcher_reward;
@@ -58,13 +59,16 @@ pub(crate) fn on_get_activity_info(
         record.is_some_and(|record| record.is_opening(now))
     };
     let ids = req.activity_id_list.into_iter().map(ActivityId);
-    let activity_info_list = ids
-        .filter(opening)
-        .filter_map(|activity| activity_info(world, ctx.player, activity))
+    let opened: Vec<ActivityId> = ids.filter(opening).collect();
+    let activity_info_list = opened
+        .iter()
+        .filter_map(|&activity| activity_info(world, ctx.player, activity))
         .collect();
+    let sales = sale::activated_in(world, ctx.player, &opened);
 
     GetActivityInfoRsp {
         activity_info_list,
+        activated_sale_id_list: sales.into_iter().collect(),
         ..GetActivityInfoRsp::default()
     }
 }
