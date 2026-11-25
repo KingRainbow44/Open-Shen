@@ -67,6 +67,7 @@ use crate::excel::item::{
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
     ShareCdRow,
 };
+use crate::excel::mail::MailRow;
 use crate::excel::matching::{DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
 use crate::excel::monster::{
     AnimalDescribeRow, CaptureRow, EnvAnimalGatherRow, EnvAnimalWeightRow, MonsterAffixRow,
@@ -355,6 +356,7 @@ const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const VIEWPOINT_ONEOFF_OVERLAY: &str = "Server/ViewpointOneoff.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const REWARD_EXCEL: &str = "ExcelBinOutput/RewardExcelConfigData.json";
+const MAIL_EXCEL: &str = "ExcelBinOutput/MailExcelConfigData.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
 const CHEST_DROP_OVERLAY: &str = "Server/ChestDrop.json";
 const CHEST_DROP_FIX_OVERLAY: &str = "Server/ChestDropFix.json";
@@ -458,6 +460,7 @@ pub struct DropTables {
     /// Both drop overlays in one id space; empty when the pack has neither.
     pub drops: Table<DropRow>,
     pub rewards: Table<RewardRow>,
+    pub mails: Table<MailRow>,
     /// Chest drop tags; empty when the pack has none.
     pub chest_drops: ChestDrops,
     /// Community drops for chests their script left without one; empty when the pack has none.
@@ -1095,9 +1098,11 @@ impl DropTables {
                 SubfieldDrops::default()
             });
         let rewards = load.read_table(REWARD_EXCEL);
+        let mails = load.read_table(MAIL_EXCEL);
         load.finish(Self {
             drops,
             rewards,
+            mails,
             chest_drops,
             chest_drop_fixes,
             monster_drop_tags,
@@ -1109,6 +1114,7 @@ impl DropTables {
         vec![
             self.drops.len(),
             self.rewards.len(),
+            self.mails.len(),
             self.chest_drops.len(),
             self.chest_drop_fixes.len(),
             self.monster_drop_tags.len(),

@@ -222,6 +222,7 @@ pub use excel::item::{
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
     ServerBuffType, ShareCdRow, SpecialFurnitureType, SpeedLimits,
 };
+pub use excel::mail::MailRow;
 pub use excel::matching::{
     DraftPosition, DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayMatchRow,
 };
