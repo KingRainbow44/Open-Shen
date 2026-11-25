@@ -407,6 +407,12 @@ pub const EXHIBITION_PLAY_TYPE: ConstTable = ConstTable {
     members: &[("Challenge", 0), ("Gallery", 1)],
 };
 
+/// Official 3.4 `proto::InBattleMechanicusCardChallengeState`, bound as `MechanicusChallenge`.
+pub const MECHANICUS_CHALLENGE: ConstTable = ConstTable {
+    name: "MechanicusChallenge",
+    members: &[("None", 0), ("OnGoing", 1), ("Fail", 2), ("Success", 3)],
+};
+
 /// This crate's tables only; the gadget crate brings `GadgetState` and its own.
 pub const SANDBOX_TABLES: &[ConstTable] = &[
     EVENT_TYPE,
@@ -425,6 +431,7 @@ pub const SANDBOX_TABLES: &[ConstTable] = &[
     GALLERY_PROGRESS_SCORE_UI_TYPE,
     GALLERY_PROGRESS_SCORE_TYPE,
     EXHIBITION_PLAY_TYPE,
+    MECHANICUS_CHALLENGE,
 ];
 
 #[cfg(test)]
@@ -591,7 +598,7 @@ mod tests {
 
     #[test]
     fn the_added_tables_hold_the_official_values_and_are_installed() {
-        let official: [(ConstTable, &[(&str, i64)]); 9] = [
+        let official: [(ConstTable, &[(&str, i64)]); 10] = [
             (QUEST_STATE, QUEST_STATE.members),
             (
                 CHALLENGE_EVENT_MARK_TYPE,
@@ -669,6 +676,10 @@ mod tests {
                 ],
             ),
             (EXHIBITION_PLAY_TYPE, &[("Challenge", 0), ("Gallery", 1)]),
+            (
+                MECHANICUS_CHALLENGE,
+                &[("None", 0), ("OnGoing", 1), ("Fail", 2), ("Success", 3)],
+            ),
         ];
         for (table, members) in official {
             assert_eq!(table.members, members, "{}", table.name);
