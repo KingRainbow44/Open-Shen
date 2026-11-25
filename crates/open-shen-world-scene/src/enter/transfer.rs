@@ -12,7 +12,7 @@ use crate::enter::membership::despawn_if_unused;
 use crate::enter::notify::player_enter_scene_notify;
 use crate::enter::state::{EnterState, EnterToken};
 use crate::entity::VisionContext;
-use crate::events::CrossWorldTransfer;
+use crate::events::{CrossWorldTransfer, PointJumpStarted};
 use crate::info::InfoHooks;
 use crate::kind::SceneKind;
 use crate::location::{PlayerLocation, SavedPresence};
@@ -154,6 +154,7 @@ pub fn begin_transfer(
     reason: TransferReason,
 ) -> Result<TransferStart, Retcode> {
     can_transfer(world, player)?;
+    let jump = point_jump(world, player, &dest);
     let dest = match resolve(world, player, &dest)? {
         Resolved::Here(dest) => dest,
         Resolved::OtherWorld(cross) => {
@@ -187,7 +188,23 @@ pub fn begin_transfer(
         same_scene,
     };
     let token = start(world, player, dest, reason, origin)?;
+    if let Some(jump) = jump {
+        emit(world, jump);
+    }
+
     Ok(TransferStart::Started(token))
+}
+
+fn point_jump(world: &World, player: Entity, dest: &TransferDest) -> Option<PointJumpStarted> {
+    let TransferDest::Point { scene_id, point_id } = *dest else {
+        return None;
+    };
+    let uid = world.get::<PlayerUid>(player)?.0;
+    Some(PointJumpStarted {
+        uid,
+        scene_id,
+        point_id,
+    })
 }
 
 /// Into this world from outside any scene: a login or an arrival.
@@ -398,6 +415,30 @@ mod tests {
             scene_id: SceneId(3),
             point_id: testing::WAYPOINT,
         }
+    }
+
+    #[test]
+    fn a_transfer_to_a_point_tells_who_jumped_where() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let reason = TransferReason::TransPoint;
+        let born = TransferDest::Born {
+            scene_id: SceneId(3),
+        };
+        begin_transfer(&mut harness.world, owner, born, reason).unwrap();
+        harness.settle();
+        assert!(harness.events::<PointJumpStarted>().is_empty());
+        harness.world.entity_mut(owner).remove::<Entering>();
+
+        begin_transfer(&mut harness.world, owner, waypoint(), reason).unwrap();
+        harness.settle();
+
+        let jumped = PointJumpStarted {
+            uid: harness.world.get::<PlayerUid>(owner).unwrap().0,
+            scene_id: SceneId(3),
+            point_id: testing::WAYPOINT,
+        };
+        assert_eq!(harness.events::<PointJumpStarted>(), [jumped]);
     }
 
     #[test]
