@@ -1673,3 +1673,18 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   entity's viewers, and no view lists a team entity, so nobody got it; a hidden field avatar's
   went nowhere either. `send_ability_change` now sends to the entity's owner only, as official
   `refreshAbilityOnGuardFinish` (`Player::sendProto`). Tests seen failing first.
+- [11-24-2026] (19:52:12) On `fix/world-ability-join-sync` (L6-4: a guest joining while the
+  host's Jade Shield is up never sees its shell). The guest's burst does carry the state: the
+  `SyncTeamEntityNotify` lists the host team entity's `UNIQUE_Zhongli_RockShield_*` main modifier
+  (parent Zhongli's `Avatar_Zhongli_RockShield`) with its `GlobalMainShieldMixin` recover info,
+  and the host avatar's appear lists the child modifier. The one field that differs from
+  official is `parent_ability_entity_id`: hk4e-sources `ActorModifier::toClient` writes the
+  caster's entity id only when the caster is not the modifier's owner, leaves 0 when it is, and
+  writes `0xFFFFFFFF` when the caster is gone; `sync.rs` wrote the owner's own id. A remote
+  avatar is created from its appear, so a self-parented modifier named an entity the client is
+  still building. Design: `applied_modifier` takes the owner and maps the parent as official
+  (owner -> 0, despawned caster -> `u32::MAX`, unresolved `target_id` stays 0 as official's null
+  parent ability). Unit tests in `sync.rs`: a self-parented modifier syncs 0, another entity's
+  ability syncs its id, a despawned caster syncs `u32::MAX`. In-game check on `sync.rs`: the
+  host holds Zhongli's E right after accepting the join; the guest sees the shell. Whether this
+  field alone is what the 7.2 client drops the shield on is not recovered; the check decides.
