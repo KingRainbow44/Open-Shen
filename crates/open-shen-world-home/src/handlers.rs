@@ -2,13 +2,14 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    HomeChangeEditModeReq, HomeChangeEditModeRsp, HomeClearGroupRecordReq, HomeClearGroupRecordRsp,
-    HomeEnterEditModeFinishReq, HomeEnterEditModeFinishRsp, HomeGetArrangementInfoReq,
-    HomeGetArrangementInfoRsp, HomeGetGroupRecordReq, HomeGetGroupRecordRsp, HomeKickPlayerReq,
-    HomeKickPlayerRsp, HomePictureFrameInfoNotify, HomePlantFieldNotify, HomePlantInfoNotify,
-    HomePlantWeedReq, HomePlantWeedRsp, HomeSaveArrangementNoChangeReq,
-    HomeSaveArrangementNoChangeRsp, HomeSceneJumpReq, HomeSceneJumpRsp, HomeTransferReq,
-    HomeTransferRsp, HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
+    HomeChangeBgmReq, HomeChangeBgmRsp, HomeChangeEditModeReq, HomeChangeEditModeRsp,
+    HomeClearGroupRecordReq, HomeClearGroupRecordRsp, HomeEnterEditModeFinishReq,
+    HomeEnterEditModeFinishRsp, HomeGetArrangementInfoReq, HomeGetArrangementInfoRsp,
+    HomeGetGroupRecordReq, HomeGetGroupRecordRsp, HomeKickPlayerReq, HomeKickPlayerRsp,
+    HomePictureFrameInfoNotify, HomePlantFieldNotify, HomePlantInfoNotify, HomePlantWeedReq,
+    HomePlantWeedRsp, HomeSaveArrangementNoChangeReq, HomeSaveArrangementNoChangeRsp,
+    HomeSceneJumpReq, HomeSceneJumpRsp, HomeTransferReq, HomeTransferRsp,
+    HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
 };
 use open_shen_types::{GroupId, Retcode, SceneId, Uid};
 
@@ -16,6 +17,17 @@ use crate::comfort::scene_comfort;
 use crate::module::current_module;
 use crate::root::home_root;
 use crate::visitors::{HomeAction, HomeRole, require, role, visitors};
+
+pub(crate) fn on_change_bgm(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeChangeBgmReq,
+) -> HomeChangeBgmRsp {
+    HomeChangeBgmRsp {
+        retcode: retcode(crate::bgm::change_bgm(world, ctx.uid, req.bgm_id)),
+        ..HomeChangeBgmRsp::default()
+    }
+}
 
 pub(crate) fn on_change_edit_mode(
     world: &mut World,

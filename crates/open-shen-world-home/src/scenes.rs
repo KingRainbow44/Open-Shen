@@ -1,15 +1,28 @@
 //! The current module's live exterior and room, and moves between them.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
-use open_shen_types::{Retcode, SceneId, Uid};
+use open_shen_resources::{HomeTables, TransferOffset};
+use open_shen_types::{ItemId, Retcode, SceneId, Uid, Vec3};
+use open_shen_world_gadget::child_pose;
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::error::SceneError;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::get_or_spawn_scene;
 
-use crate::arrangement::{Furniture, SceneArrangement};
+use crate::arrangement::{Pose, SceneArrangement};
+use crate::groups::absolute;
+use crate::marks::TELEPORT_POINT;
 use crate::module::{ModuleState, current_module};
 use crate::root::home_root;
+
+/// Official `HomeTransferData`: a teleport point piece and where it sends a player.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TransferPoint {
+    pub furniture_id: ItemId,
+    pub pose: Pose,
+}
 
 /// On the root while the current module's scenes are spawned.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,29 +121,29 @@ pub fn jump(world: &mut World, player: Entity, enter_room: bool) -> Result<(), R
     begin_transfer(world, player, dest, TransferReason::HomeSceneJump).map(|_| ())
 }
 
-/// `HomeTransferReq`: to a placed piece by guid in either live scene, or the main house.
+/// `HomeTransferReq`: to a teleport point by guid in either live scene, or the main house.
 pub fn transfer(
     world: &mut World,
     player: Entity,
     guid: u32,
     to_main_house: bool,
 ) -> Result<(), Retcode> {
+    let data = world.resource::<GameData>().0.clone();
     let module = current_module(world).ok_or(Retcode::FAIL)?;
-    let target = if to_main_house {
-        module
-            .scenes
-            .get(&module.exterior)
-            .and_then(|exterior| exterior.main_house)
-            .map(|house| (module.exterior, house))
+    let (scene_id, pose) = if to_main_house {
+        let exterior = module.scenes.get(&module.exterior);
+        let house = exterior.and_then(|exterior| exterior.main_house);
+        let house = house.ok_or(Retcode::HOME_CLIENT_PARAM_INVALID)?;
+        (module.exterior, house.pose)
     } else {
-        find_piece(module, guid)
+        // Official `getTransferScenePoint` answers -1 for a guid outside the transfer map.
+        find_transfer_point(data.home(), module, guid).ok_or(Retcode::FAIL)?
     };
-    let (scene_id, piece) = target.ok_or(Retcode::HOME_CLIENT_PARAM_INVALID)?;
 
     let dest = TransferDest::Pos {
         scene_id,
-        pos: piece.pose.pos,
-        rot: Some(piece.pose.rot),
+        pos: pose.pos,
+        rot: Some(pose.rot),
     };
     begin_transfer(world, player, dest, TransferReason::HomeSceneJump).map(|_| ())
 }
@@ -144,13 +157,57 @@ pub fn transfer_to_safe_point(world: &mut World, player: Entity) -> Result<(), R
     begin_transfer(world, player, dest, TransferReason::HomeSceneJump).map(|_| ())
 }
 
-/// Official `getTransferScenePoint`: the piece may stand in the scene the player is not in.
-fn find_piece(module: &ModuleState, guid: u32) -> Option<(SceneId, Furniture)> {
+/// Official `getTransferScenePoint`: the point may stand in the scene the player is not in.
+fn find_transfer_point(
+    tables: &HomeTables,
+    module: &ModuleState,
+    guid: u32,
+) -> Option<(SceneId, Pose)> {
     module.live_scenes().into_iter().find_map(|scene_id| {
         let scene = module.scenes.get(&scene_id)?;
-        let piece = scene.all_furniture().find(|piece| piece.guid == guid)?;
-        Some((scene_id, *piece))
+        let point = transfer_points(tables, scene).remove(&guid)?;
+        Some((scene_id, point.pose))
     })
+}
+
+/// Official `fillTransferPoint`: the open blocks' teleport points by guid, block centre applied.
+pub(crate) fn transfer_points(
+    tables: &HomeTables,
+    scene: &SceneArrangement,
+) -> BTreeMap<u32, TransferPoint> {
+    let centers = tables.block_centers.get(&scene.scene_id);
+    let is_teleport = |id| {
+        let row = tables.furniture.get(id);
+        row.is_some_and(|row| row.special_furniture_type == TELEPORT_POINT)
+    };
+
+    let mut points = BTreeMap::new();
+    for block in scene.blocks.values().filter(|block| block.unlocked) {
+        let center = centers.and_then(|centers| centers.get(&block.block_id));
+        for piece in &block.deployed {
+            if !is_teleport(piece.furniture_id) {
+                continue;
+            }
+            let offset = tables.transfer_offsets.get(&piece.furniture_id);
+            let point = TransferPoint {
+                furniture_id: piece.furniture_id,
+                pose: landing(absolute(center, piece.pose), offset),
+            };
+            points.insert(piece.guid, point);
+        }
+    }
+
+    points
+}
+
+/// Official `getFurnitureTransferPoint`; a piece without an offset row sends to its own pose.
+fn landing(pose: Pose, offset: Option<&TransferOffset>) -> Pose {
+    let Some(offset) = offset else {
+        return pose;
+    };
+    let yaw = Vec3::new(0.0, offset.yaw, 0.0);
+    let (pos, rot) = child_pose(pose.pos, pose.rot, offset.pos, yaw);
+    Pose { pos, rot }
 }
 
 /// Moves `uid` to the current exterior's born point, as official after a module change.
@@ -168,13 +225,16 @@ pub(crate) fn send_to_exterior(world: &mut World, uid: Uid, reason: TransferReas
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
     use std::sync::Arc;
 
-    use open_shen_types::{Vec2, Vec3};
+    use open_shen_resources::{HomeBlockCenter, HomeFurnitureRow, Table};
+    use open_shen_types::Vec2;
     use open_shen_world_scene::enter::Entering;
     use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
 
     use super::*;
+    use crate::arrangement::Furniture;
     use crate::module::choose_first_module;
     use crate::testing::{EXTERIOR, OWNER, ROOM, live_world, tables};
 
@@ -246,14 +306,112 @@ mod tests {
         assert_eq!(born_point(&module, EXTERIOR), expected);
     }
 
-    #[test]
-    fn a_piece_is_found_in_the_other_live_scene() {
-        let module = ModuleState::new(&tables(), 1, 1).unwrap();
-        let door = module.scenes[&ROOM].doors[0];
-        let house = module.scenes[&EXTERIOR].main_house.unwrap();
+    const TELEPORT: ItemId = ItemId(373501);
+    const QUARTER: Vec3 = Vec3::new(0.0, 90.0, 0.0);
+    const EAST: Vec3 = Vec3::new(1.0, 0.0, 0.0);
 
-        assert_eq!(find_piece(&module, door.guid), Some((ROOM, door)));
-        assert_eq!(find_piece(&module, house.guid), Some((EXTERIOR, house)));
-        assert_eq!(find_piece(&module, 999), None);
+    /// `tables()` with a teleport point offset two ahead and turned 45 degrees.
+    fn teleport_tables() -> HomeTables {
+        let mut tables = tables();
+        let mut rows: Vec<HomeFurnitureRow> = tables.furniture.iter().cloned().collect();
+        rows.push(HomeFurnitureRow {
+            id: TELEPORT,
+            special_furniture_type: TELEPORT_POINT.to_owned(),
+            ..HomeFurnitureRow::default()
+        });
+        tables.furniture = Table::from_rows("furniture", rows).unwrap();
+        let offset = TransferOffset {
+            pos: Vec3::new(0.0, 0.0, 2.0),
+            yaw: 45.0,
+        };
+        tables.transfer_offsets = HashMap::from([(TELEPORT, offset)]);
+        tables
+    }
+
+    fn teleport(guid: u32) -> Furniture {
+        Furniture {
+            furniture_id: TELEPORT,
+            pose: Pose {
+                pos: EAST,
+                rot: QUARTER,
+            },
+            guid,
+            ..Furniture::default()
+        }
+    }
+
+    fn near(a: Vec3, b: Vec3) -> bool {
+        a.distance(b) < 1e-4
+    }
+
+    #[test]
+    fn a_teleport_point_lands_past_its_block_centre_by_its_turned_offset_and_yaw() {
+        let mut tables = teleport_tables();
+        let centre = HomeBlockCenter {
+            pos: Vec3::new(100.0, 0.0, 0.0),
+            rot: QUARTER,
+        };
+        tables.block_centers = HashMap::from([(ROOM, BTreeMap::from([(1, centre)]))]);
+        let mut room = ModuleState::new(&tables, 1, 1).unwrap().scenes[&ROOM].clone();
+        let block = room.blocks.get_mut(&1).unwrap();
+        block.deployed.push(teleport(90));
+
+        let points = transfer_points(&tables, &room);
+
+        let point = points[&90];
+        assert_eq!(point.furniture_id, TELEPORT);
+        assert!(near(point.pose.pos, Vec3::new(102.0, 0.0, -1.0)));
+        assert!(near(point.pose.rot, Vec3::new(0.0, 135.0, 0.0)));
+    }
+
+    #[test]
+    fn only_the_open_blocks_teleport_points_are_transfer_points() {
+        let tables = teleport_tables();
+        let mut exterior = ModuleState::new(&tables, 1, 1).unwrap().scenes[&EXTERIOR].clone();
+        let open = exterior.blocks.get_mut(&1).unwrap();
+        assert!(open.unlocked);
+        open.deployed.push(teleport(90));
+        let locked = exterior.blocks.get_mut(&2).unwrap();
+        assert!(!locked.unlocked);
+        locked.deployed.push(teleport(91));
+
+        let points = transfer_points(&tables, &exterior);
+
+        let guids: Vec<u32> = points.keys().copied().collect();
+        assert_eq!(guids, [90]);
+    }
+
+    #[test]
+    fn a_teleport_point_without_an_offset_row_sends_to_its_own_pose() {
+        let mut tables = teleport_tables();
+        tables.transfer_offsets.clear();
+        let mut exterior = ModuleState::new(&tables, 1, 1).unwrap().scenes[&EXTERIOR].clone();
+        exterior
+            .blocks
+            .get_mut(&1)
+            .unwrap()
+            .deployed
+            .push(teleport(90));
+
+        let points = transfer_points(&tables, &exterior);
+
+        assert!(near(points[&90].pose.pos, EAST));
+        assert!(near(points[&90].pose.rot, QUARTER));
+    }
+
+    #[test]
+    fn a_transfer_point_is_found_in_the_other_live_scene_and_no_other_piece_is_one() {
+        let tables = teleport_tables();
+        let mut module = ModuleState::new(&tables, 1, 1).unwrap();
+        let room = module.scenes.get_mut(&ROOM).unwrap();
+        room.blocks.get_mut(&1).unwrap().deployed.push(teleport(90));
+        let door = module.scenes[&ROOM].doors[0].guid;
+        let house = module.scenes[&EXTERIOR].main_house.unwrap().guid;
+
+        let found = find_transfer_point(&tables, &module, 90);
+
+        assert_eq!(found.map(|(scene, _)| scene), Some(ROOM));
+        assert_eq!(find_transfer_point(&tables, &module, door), None);
+        assert_eq!(find_transfer_point(&tables, &module, house), None);
     }
 }

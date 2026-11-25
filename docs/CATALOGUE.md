@@ -9437,6 +9437,10 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
 - [x] **HOM-21** The map's teleport to the realm's safe point (`HomeTransferReq`) lands at the exterior's scene script born pose, as official.
   - [ ] **In-game:** in the realm's room, use the map's teleport to the realm's safe point; the player lands at the exterior's spawn point.
     - blocked: server data (079 "Home block auto-gen configs")
+- [x] **HOM-102** Teleporting to a placed teleport waypoint from the realm map (`HomeTransferReq` by guid) lands at its transfer point, as official `getTransferScenePoint`: the piece moved by its block's centre, then by its `HomeWorldExtraFurnitureExcelConfigData` offset turned by the piece, facing the piece's rotation turned by the offset's yaw; only teleport waypoints in unlocked blocks are targets.
+  - unit-tested: world-home `a_teleport_point_lands_past_its_block_centre_by_its_turned_offset_and_yaw`, `only_the_open_blocks_teleport_points_are_transfer_points`, `a_teleport_point_without_an_offset_row_sends_to_its_own_pose`, `a_transfer_point_is_found_in_the_other_live_scene_and_no_other_piece_is_one`; resources `a_teleport_point_reads_its_offset_and_other_or_short_rows_none`
+  - see also: PRO-134, HOM-22
+  - [ ] **In-game:** in edit mode place a teleport waypoint (373501) in the realm's exterior, save and leave edit mode, walk away and teleport to it from the realm map; the avatar lands two metres in front of the waypoint, not inside it, turned 45 degrees from it.
 - [x] **HOM-22** The realm map marks (`HomeMarkPointNotify`): companions, fields, suites, teleport points, the main house and the safe point per scene, with the teapot spirit's position.
   - blocked: server data (079 "Home block auto-gen configs")
   - [ ] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
@@ -9498,10 +9502,13 @@ Crates: world-home (`edit.rs`, `arrangement.rs`, `validate.rs`, `defaults.rs`, `
 - [x] **HOM-33** The weekend djinn spots stay on the server: a weekday arrangement carries no `weekend_djinn_info_list` and only one Tubby stands.
   - unit-tested: world-home `weekend_djinn_spots_never_cross_the_wire`, `applying_a_client_arrangement_keeps_the_configs_weekend_djinn_spots`
   - [x] **In-game:** in your own realm on a weekday, only one Tubby stands at the djinn spot; `HomeGetArrangementInfoRsp` carries no `weekend_djinn_info_list`.
-- [ ] **HOM-34** Changing the realm music (`HomeChangeBgmReq`, `HomeChangeBgmNotify`).
-  - partial: unlocked music reaches the client and the realm saves a music id / no handler or notify is built
+- [x] **HOM-34** Changing the realm music (`HomeChangeBgmReq`): the owner, outside edit mode, sets the music of the scene they stand in when it holds a music box piece (`ChangeBgmFurniture`) and the tune is default or unlocked; the scene keeps it and its players get `HomeChangeBgmNotify`.
+  - partial: the handler, its checks, the stored music and the notify / official's refusal of a tune not usable in the room or the exterior (9795)
+  - blocked: client recovery (the 7.2 `HomeWorldBgmExcelConfigData` room and exterior usable keys)
+  - unit-tested: world-home `no_music_is_always_usable_even_without_a_music_box`, `a_scene_without_a_music_box_is_refused_any_music`, `music_missing_from_the_table_is_refused`, `locked_music_needs_its_unlock_and_default_music_is_open_to_all`, `the_owner_sets_the_music_of_their_scene_and_its_players_are_told`, `a_visitor_and_an_owner_in_edit_mode_are_refused`, `a_request_outside_a_home_is_refused_as_not_in_a_home_world`; resources `a_bgm_row_reads_its_id_and_a_missing_default_unlock_as_locked`
   - see also: PRO-157
-  - [ ] **In-game:** pick another unlocked tune in the realm's music menu; it plays at once, stays after a relog, and a visiting friend hears it.
+  - [ ] **In-game:** in your realm's exterior with a music furnishing (362217 or 373336, special type `ChangeBgmFurniture`) placed, pick another unlocked tune in the realm's music menu; it plays at once, `HomeChangeBgmRsp` carries retcode 0, and the tune is still playing after leaving the realm and coming back.
+  - [ ] **In-game:** with a friend visiting and both standing in the owner's exterior, the owner picks another tune; the friend hears it at once (`HomeChangeBgmNotify` reaches the friend).
 
 ### 11.5 Trust rank, realm currency and companionship exp
 Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapshot.rs`), game seam `home.rs`. Plans: 052, 075. Milestone: M8.

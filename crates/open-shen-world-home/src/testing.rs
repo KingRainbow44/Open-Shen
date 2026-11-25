@@ -8,7 +8,7 @@ use open_shen_resources::{
     AbilityTables, AvatarTables, ConstValueRow, ConstValues, CustomConfigRow, CustomSlotRow,
     DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, DropTables, DungeonTables,
     FishpondConfig, FishpondPoint, GadgetConfigs, GadgetRow, GadgetTables, GatherBundlePoint,
-    GatherBundleRow, GatherRow, HomeAnimalRow, HomeAreaComfortRow, HomeFarmFieldRow,
+    GatherBundleRow, GatherRow, HomeAnimalRow, HomeAreaComfortRow, HomeBgmRow, HomeFarmFieldRow,
     HomeFurnitureRow, HomeGather, HomeGroupConfig, HomeLeastShopRow, HomeLevelRow,
     HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables, ItemTables,
     LimitShopCond, MonsterTables, MultiTable, NpcTables, RaiseFishRow, ResourcePack, SceneRow,
@@ -87,6 +87,11 @@ pub(crate) const CROP_GATHER: u32 = 7002;
 pub(crate) const CROP: GadgetId = GadgetId(77304002);
 pub(crate) const SPROUT_SECS: u32 = 86_400;
 pub(crate) const GROW_SECS: u32 = 252_000;
+/// Special type `ChangeBgmFurniture`: a scene holding one may change its music.
+pub(crate) const MUSIC_BOX: ItemId = ItemId(373336);
+/// Unlocked for everyone by its row.
+pub(crate) const DEFAULT_BGM: u32 = 105;
+pub(crate) const LOCKED_BGM: u32 = 101;
 pub(crate) const COMPANION: AvatarId = AvatarId(10000047);
 /// `COMPANION`'s furniture, special type `NPC`, which nobody owns as an item.
 pub(crate) const COMPANION_FURNITURE: ItemId = ItemId(368101);
@@ -314,6 +319,7 @@ pub(crate) fn tables() -> HomeTables {
                     furniture_gadget_ids: vec![POT_GADGET, GadgetId(0)],
                     ..furniture_row(POT, 30, 0, 0, "")
                 },
+                special_row(MUSIC_BOX, "ChangeBgmFurniture"),
             ],
         )
         .unwrap(),
@@ -404,7 +410,16 @@ pub(crate) fn tables() -> HomeTables {
             (POND, capacity(POND_CAPACITY)),
             (LAVA_POND, capacity(POND_CAPACITY)),
         ]),
+        bgms: Table::from_rows("bgms", vec![bgm(DEFAULT_BGM, true), bgm(LOCKED_BGM, false)])
+            .unwrap(),
         ..HomeTables::default()
+    }
+}
+
+fn bgm(bgm_id: u32, is_default_unlock: bool) -> HomeBgmRow {
+    HomeBgmRow {
+        bgm_id,
+        is_default_unlock,
     }
 }
 
