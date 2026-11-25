@@ -59,11 +59,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
 - [ ] **ACC 1.19** Destroying, converting and expiring items (M4, M8): ACC-124
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (M4, M8): ACC-132
-- [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (M4, M8): ACC-154
-- [ ] **ACC 1.27** Friendship (M4, M8): ACC-161
 - [ ] **ACC 1.37** Gadget chain levels and wood (M8): ACC-200
-- [ ] **ACC 1.45** The seam: routes, facts and intents (M1-M8): ACC-283
-- [ ] **WLD 2.11** Weather and climate (M1, M2, M5, M8): WLD-88
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (M8): WLD-243
 - [ ] **WLD 4.10** Env animals (M2, M8): WLD-288
 - [ ] **WLD 4.12** Vehicles (M8): WLD-294, WLD-295
@@ -126,8 +122,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (219 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-68, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, ACC-238, WLD-24, WLD-27, WLD-29, WLD-60, WLD-73, WLD-78, WLD-89, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-262, WLD-264, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-293, WLD-308, WLD-309, WLD-316, WLD-320, CMB-6, CMB-22, CMB-73, CMB-76, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-202, QST-84, QST-129, QST-130, QST-133, QST-168, FEA-47, FEA-81, FEA-84, FEA-85, FEA-86, FEA-87, FEA-88, FEA-89, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-24, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, MP-1, MP-2, MP-4, MP-5, MP-6, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-27, MP-37, MP-38, MP-39, MP-40, MP-67, MP-41, MP-42, MP-53, MP-56, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-75, PRO-220, PRO-224, PRO-77, PRO-79, PRO-225, PRO-226, PRO-191, PRO-107, PRO-109, PRO-111, PRO-258, PRO-261, PRO-262, PRO-172, PRO-278, PRO-145, PRO-288, MP-29, MP-30, PRO-296, HOM-106
-- [ ] **Batch 2** Fresh account (45 tests): ACC-22, ACC-25, ACC-41, ACC-47, ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, ACC-229, ACC-284, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-75, FEA-116, FEA-141, FEA-350, HOM-27, PLT-16, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154
+- [ ] **Batch 1** Co-op / second client (220 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-68, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, ACC-238, WLD-24, WLD-27, WLD-29, WLD-60, WLD-73, WLD-78, WLD-89, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-262, WLD-264, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-293, WLD-308, WLD-309, WLD-316, WLD-320, CMB-6, CMB-22, CMB-73, CMB-76, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-202, QST-84, QST-129, QST-130, QST-133, QST-168, FEA-47, FEA-81, FEA-84, FEA-85, FEA-86, FEA-87, FEA-88, FEA-89, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-24, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, MP-1, MP-2, MP-4, MP-5, MP-6, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-27, MP-37, MP-38, MP-39, MP-40, MP-67, MP-41, MP-42, MP-53, MP-56, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-75, PRO-220, PRO-224, PRO-77, PRO-79, PRO-225, PRO-226, PRO-191, PRO-107, PRO-109, PRO-111, PRO-258, PRO-261, PRO-262, PRO-172, PRO-278, PRO-145, PRO-288, MP-29, MP-30, PRO-296, HOM-106, ACC-154
+- [ ] **Batch 2** Fresh account (46 tests): ACC-22, ACC-25, ACC-41, ACC-47, ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, ACC-229, ACC-284, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-75, FEA-116, FEA-141, FEA-350, HOM-27, PLT-16, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161
 - [ ] **Batch 3** Needs a pack edit (15 tests): ACC-123, WLD-357, WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162
 - [ ] **Batch 4** Needs time shift / reset (32 tests): ACC-48, ACC-240, WLD-173, WLD-177, WLD-178, DUN-59, QST-24, QST-113, QST-126, FEA-57, FEA-129, FEA-145, FEA-152, FEA-309, FEA-166, FEA-170, FEA-237, FEA-258, FEA-260, FEA-269, HOM-60, HOM-62, PLT-138, PRO-270, GCG-42, PRO-294
 - [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (18 tests): ACC-241, WLD-242, FEA-10, FEA-11, FEA-293, FEA-29, FEA-225, FEA-227, FEA-236, FEA-251, FEA-262, FEA-264, FEA-265, FEA-269, FEA-349, PLT-213, PLT-305
@@ -165,8 +161,8 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.22** Talents and constellations (3 tests): ACC-137, ACC-138
 - [ ] **ACC 1.23** Equipping weapons and artifacts (1 test): ACC-141
 - [ ] **ACC 1.24** Character stats and the character screen (1 test): ACC-142
-- [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (5 tests): ACC-151, ACC-153, ACC-155, ACC-266, ACC-157
-- [ ] **ACC 1.27** Friendship (1 test): ACC-160
+- [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (6 tests): ACC-151, ACC-153, ACC-154, ACC-155, ACC-266, ACC-157
+- [ ] **ACC 1.27** Friendship (2 tests): ACC-160, ACC-161
 - [ ] **ACC 1.28** Expeditions (10 tests): ACC-162, ACC-163, ACC-164, ACC-165, ACC-267, ACC-166, ACC-167, ACC-268, ACC-269
 - [ ] **ACC 1.29** Trial and mirror characters (2 tests): ACC-169, ACC-171
 - [ ] **ACC 1.30** Renames and recommendations (3 tests): ACC-174, ACC-175
@@ -191,7 +187,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (1 test): WLD-66
 - [ ] **WLD 2.9** Entity authority and combat invocation forwarding (1 test): WLD-72
 - [ ] **WLD 2.10** Areas, scene unlocks and forces (2 tests): WLD-74, WLD-78
-- [ ] **WLD 2.11** Weather and climate (4 tests): WLD-79, WLD-80, WLD-81, WLD-84
+- [ ] **WLD 2.11** Weather and climate (5 tests): WLD-79, WLD-80, WLD-81, WLD-84, WLD-88
 - [ ] **WLD 2.12** Game time (2 tests): WLD-92, WLD-94
 - [ ] **WLD 2.13** Scene tags, level tags and terrain reloads (3 tests): WLD-96, WLD-97, WLD-98
 - [ ] **WLD 2.14** Cutscenes and avatar routes (2 tests): WLD-100, WLD-101
@@ -657,6 +653,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Mist trial level execs"): FEA-250
 - [ ] server data (079 "Monster drop tags"): WLD-315
 - [ ] server data (079 "Parent quest video keys"): QST-28 (test), PLT-266
+- [ ] server data (079 "Platform exclusive gliders"): ACC-285
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159, WLD-364
 - [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39, QST-59, QST-76, QST-221, QST-77, QST-102, QST-145
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87, QST-95, QST-96, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)

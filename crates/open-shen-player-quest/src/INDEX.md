@@ -172,7 +172,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `exec/world.rs`: The world intents of `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an
   even draw), `NOTIFY_GROUP_LUA` (the quest's state picks the event), `ADD_SCENE_TAG`,
   `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any
-  non-zero state opens), `SET_GAME_TIME` (`request_game_time`, shared with the talk exec; a bad
+  non-zero state opens), `MODIFY_CLIMATE_AREA` (`SetClimateArea`: scene, area, climate type), `SET_GAME_TIME` (`request_game_time`, shared with the talk exec; a bad
   hour is midnight), `ADD_CUR_AVATAR_ENERGY` (`FillCurAvatarEnergy`),
   `REFRESH_GROUP_MONSTER` (`RefreshGroupMonster`, the group in `params[0]`),
   `REGISTER_DYNAMIC_GROUP` (scene and group lists paired, a dungeon or non-player scene ends
@@ -209,7 +209,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` and the exec intents
   `RefreshGroupSuite`, `RefreshGroupMonster`, `RegisterDynamicGroup` with `InitSuite`,
   `UnregisterDynamicGroup` with `GroupUnload`, `RefreshWorldQuestFlowSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
-  `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
+  `SetClimateArea`, `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
   `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`, `ReviveTeam` with `TeamRefill`,
   `SetAranaraCollection`, `SetActivityCondState` with `CondActive`, and the talk exec's
   `TransferToScenePoint` with `ScenePoint`.

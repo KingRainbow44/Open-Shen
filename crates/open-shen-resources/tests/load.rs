@@ -657,6 +657,8 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
     assert!(!costume.is_default);
     assert!(costume.is_default_unlock);
     assert!(avatar.costumes.get(290100).unwrap().is_default);
+    assert_eq!(avatar.flycloaks.len(), 2);
+    assert!(avatar.flycloaks.contains(140002));
     let first = avatar.proud_skills.get(990201).unwrap();
     assert!(first.cost_items.is_empty() && first.add_props.is_empty());
     let second = avatar.proud_skills.get(990202).unwrap();
@@ -2991,6 +2993,8 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         .map(|row| row.skin_id)
         .collect();
     assert_eq!(default_unlock, [200302, 202101, 204101, 204501]);
+    assert_eq!(avatar.flycloaks.len(), 19);
+    assert!(avatar.flycloaks.contains(140001) && avatar.flycloaks.contains(140019));
     assert_eq!(avatar.proud_skills.len(), 6371);
     let upgrade = avatar.proud_skills.get(23202).unwrap();
     assert_eq!((upgrade.proud_skill_group_id, upgrade.level), (232, 2));

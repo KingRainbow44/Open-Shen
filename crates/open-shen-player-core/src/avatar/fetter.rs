@@ -8,10 +8,11 @@ use open_shen_proto::game::{
     AvatarFetterLevelRewardRsp, FetterData, Retcode,
 };
 use open_shen_resources::{AvatarIdentityType, FetterCond, FetterCondType, FetterRow, reward};
-use open_shen_types::{AvatarId, Guid, PointId, RewardId, SceneId};
+use open_shen_types::{AvatarId, Guid, MainQuestId, PointId, QuestId, RewardId, SceneId};
 
 use super::{AvatarCore, by_guid, is_formal};
 use crate::basic::cond::{self, CondKey, CondKind};
+use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::item::{ActionReason, check_grant, grant};
 use crate::team::active_avatars;
 
@@ -32,6 +33,19 @@ impl Default for AvatarFetter {
             rewarded: BTreeSet::new(),
         }
     }
+}
+
+/// Avatar entity, runtime only: the entries the client last got, official `fetter_data_map_`.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub(crate) struct ShownFetters(Vec<FetterData>);
+
+/// A fact entries wait on: official `FinishQuestEvent`, `FinishParentQuestEvent` and
+/// `UnlockTransPointEvent`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FetterFact {
+    Quest(QuestId),
+    ParentQuest(MainQuestId),
+    Point(PointId),
 }
 
 /// The client's `FetterState`; official `CONCEAL` has no 7.2 row to set it.
@@ -127,6 +141,80 @@ pub fn add_exp_for(world: &mut World, player: Entity, avatars: &[AvatarId], exp:
     send_fetter_data(world, player, &changed);
 }
 
+/// Official `checkFetterRelatedAvatars`: each formal avatar with an entry naming `fact` rechecks.
+pub fn refresh_related(world: &mut World, player: Entity, fact: FetterFact) {
+    for avatar in super::avatars(world, player) {
+        if names_fact(world, avatar, fact) {
+            refresh(world, player, avatar);
+        }
+    }
+}
+
+/// Official `addExp`, `internalUpgradePromoteLevel` and `onUnlockTransPointEvent` rechecks.
+pub(super) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    let player = event.player;
+    match event.kind {
+        PlayerEventKind::AvatarLevelUp { guid, .. }
+        | PlayerEventKind::AvatarPromoted { guid, .. } => {
+            if let Some(avatar) = by_guid(world, player, guid) {
+                refresh(world, player, avatar);
+            }
+        }
+        PlayerEventKind::PointUnlocked { point_id, .. } => {
+            refresh_related(world, player, FetterFact::Point(point_id));
+        }
+        _ => {}
+    }
+}
+
+/// Official `FetterComp::init`: what the login burst shows is what later rechecks compare to.
+pub(super) fn remember_shown(world: &mut World, player: Entity) {
+    for avatar in super::avatars(world, player) {
+        if let Some(info) = fetter_info(world, avatar) {
+            world
+                .entity_mut(avatar)
+                .insert(ShownFetters(info.fetter_list));
+        }
+    }
+}
+
+/// Official `checkRefreshFetterCompAndNotifyClient`: a notify only once an entry moved.
+fn refresh(world: &mut World, player: Entity, avatar: Entity) {
+    let Some(info) = fetter_info(world, avatar) else {
+        return;
+    };
+    let shown = world.get::<ShownFetters>(avatar).map(|shown| &shown.0);
+    if shown != Some(&info.fetter_list) {
+        send_fetter_data(world, player, &[avatar]);
+    }
+}
+
+/// Official `fetter_*_avatars_map`: whether one of the avatar's entries waits on `fact`.
+fn names_fact(world: &World, avatar: Entity, fact: FetterFact) -> bool {
+    let Some(avatar_id) = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id) else {
+        return false;
+    };
+    let data = &world.resource::<GameData>().0;
+    data.avatar()
+        .fetters
+        .get(avatar_id)
+        .iter()
+        .flat_map(|row| row.open_conds.iter().chain(&row.finish_conds))
+        .any(|cond| cond_names(cond, fact))
+}
+
+/// A point entry is `[scene, point]`; official indexes it by the point alone.
+fn cond_names(cond: &FetterCond, fact: FetterFact) -> bool {
+    match (fact, cond.cond_type, cond.param_list.as_slice()) {
+        (FetterFact::Quest(quest), FetterCondType::FinishQuest, [id, ..]) => *id == quest.0,
+        (FetterFact::ParentQuest(main), FetterCondType::FinishParentQuest, [id, ..]) => {
+            *id == main.0
+        }
+        (FetterFact::Point(point), FetterCondType::UnlockTransPoint, [_, id, ..]) => *id == point.0,
+        _ => false,
+    }
+}
+
 /// One `AvatarFetterDataNotify` keyed by guid; nothing when `avatars` is empty.
 fn send_fetter_data(world: &mut World, player: Entity, avatars: &[Entity]) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
@@ -136,6 +224,8 @@ fn send_fetter_data(world: &mut World, player: Entity, avatars: &[Entity]) {
     for &avatar in avatars {
         let guid = world.get::<ObjectGuid>(avatar).map(|guid| guid.0);
         if let (Some(guid), Some(info)) = (guid, fetter_info(world, avatar)) {
+            let shown = ShownFetters(info.fetter_list.clone());
+            world.entity_mut(avatar).insert(shown);
             notify.fetter_info_map.insert(guid.0, info);
         }
     }
@@ -325,10 +415,14 @@ mod tests {
     use crate::avatar::{AddNotify, ObtainOutcome, avatar_info, by_id, obtain};
     use crate::basic::profile::Profile;
     use crate::basic::testing::{
-        AETHER, FETTER_EXP_7_2, FETTER_REWARD, Harness, LEVEL_2_FETTER, NAME_CARD_ITEM, NOW,
-        OPEN_FETTER, OTHER_AVATAR, UNFINISHED_FETTER,
+        AETHER, FETTER_EXP_7_2, FETTER_QUEST, FETTER_REWARD, Harness, LEVEL_2_FETTER,
+        NAME_CARD_ITEM, NOW, OPEN_FETTER, OTHER_AVATAR, POINT_FETTER, PROMOTE_FETTER, QUEST_FETTER,
+        UNFINISHED_FETTER,
     };
+    use crate::event::emit_player;
     use crate::item::count;
+    use crate::scene_progress::tests::{TEYVAT, WAYPOINT};
+    use crate::scene_progress::unlock_point;
     use crate::team::tests::born;
 
     fn need(level: u32) -> Option<u32> {
@@ -391,8 +485,120 @@ mod tests {
                 (OPEN_FETTER, FetterState::Finish as u32, vec![]),
                 (LEVEL_2_FETTER, FetterState::NotOpen as u32, vec![1]),
                 (UNFINISHED_FETTER, FetterState::Open as u32, vec![1]),
+                (QUEST_FETTER, FetterState::NotOpen as u32, vec![]),
+                (POINT_FETTER, FetterState::NotOpen as u32, vec![]),
+                (PROMOTE_FETTER, FetterState::NotOpen as u32, vec![]),
             ]
         );
+    }
+
+    /// `with_avatar` after a login, so the shown entries are the burst's.
+    fn shown_avatar() -> (Harness, Entity, Guid) {
+        let (mut harness, avatar, guid) = with_avatar();
+        harness.login();
+        harness.sent();
+        (harness, avatar, guid)
+    }
+
+    type Entries = Vec<(u32, u32, Vec<u32>)>;
+
+    /// The fetter notifies sent: per notify, each guid's entry states.
+    fn fetter_notifies(harness: &mut Harness) -> Vec<Vec<(u64, Entries)>> {
+        let mut notifies = Vec::new();
+        for packet in harness.sent() {
+            let Ok(notify) = AvatarFetterDataNotify::try_from(packet) else {
+                continue;
+            };
+            let infos = notify
+                .fetter_info_map
+                .iter()
+                .map(|(guid, info)| (*guid, states(info)))
+                .collect();
+            notifies.push(infos);
+        }
+        notifies
+    }
+
+    fn state_of(entries: &Entries, fetter_id: u32) -> u32 {
+        let entry = entries.iter().find(|(id, ..)| *id == fetter_id).unwrap();
+        entry.1
+    }
+
+    #[test]
+    fn a_finished_quest_refreshes_only_the_avatars_whose_entries_name_it() {
+        let (mut harness, _, guid) = shown_avatar();
+        let player = harness.player;
+        let quest = FetterFact::Quest(QuestId(FETTER_QUEST));
+
+        refresh_related(&mut harness.world, player, quest);
+        assert!(fetter_notifies(&mut harness).is_empty());
+
+        harness.finish_quest(FETTER_QUEST);
+        let other = FetterFact::Quest(QuestId(FETTER_QUEST + 1));
+        refresh_related(&mut harness.world, player, other);
+        assert!(fetter_notifies(&mut harness).is_empty());
+
+        refresh_related(&mut harness.world, player, quest);
+        let notifies = fetter_notifies(&mut harness);
+        assert_eq!(notifies.len(), 1);
+        let [(sent_guid, entries)] = notifies[0].as_slice() else {
+            panic!("one avatar per notify: {notifies:?}");
+        };
+        assert_eq!(*sent_guid, guid.0);
+        let finished = state_of(entries, QUEST_FETTER);
+        assert_eq!(finished, FetterState::Finish as u32);
+
+        refresh_related(&mut harness.world, player, quest);
+        assert!(fetter_notifies(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn a_promotion_refreshes_the_avatar_s_entries_and_a_level_up_only_when_one_moved() {
+        let (mut harness, avatar, guid) = shown_avatar();
+        let player = harness.player;
+        let level_up = PlayerEventKind::AvatarLevelUp {
+            guid,
+            old_level: 1,
+            new_level: 2,
+        };
+
+        emit_player(&mut harness.world, player, level_up);
+        harness.settle();
+        assert!(fetter_notifies(&mut harness).is_empty());
+
+        harness
+            .world
+            .get_mut::<AvatarCore>(avatar)
+            .unwrap()
+            .promote_level = 1;
+        let promoted = PlayerEventKind::AvatarPromoted {
+            guid,
+            promote_level: 1,
+        };
+        emit_player(&mut harness.world, player, promoted);
+        harness.settle();
+
+        let notifies = fetter_notifies(&mut harness);
+        assert_eq!(notifies.len(), 1);
+        let entries = &notifies[0][0].1;
+        let opened = state_of(entries, PROMOTE_FETTER);
+        assert_eq!(opened, FetterState::Finish as u32);
+    }
+
+    #[test]
+    fn unlocking_a_named_point_refreshes_its_entries() {
+        let (mut harness, _, guid) = shown_avatar();
+        let player = harness.player;
+
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT));
+        harness.settle();
+
+        let notifies = fetter_notifies(&mut harness);
+        assert_eq!(notifies.len(), 1);
+        let (sent_guid, entries) = &notifies[0][0];
+        assert_eq!(*sent_guid, guid.0);
+        let unlocked = state_of(entries, POINT_FETTER);
+        assert_eq!(unlocked, FetterState::Finish as u32);
     }
 
     #[test]

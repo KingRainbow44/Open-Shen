@@ -2868,3 +2868,26 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   each count type (`CODEX_COUNT_TYPE_KILL`, `_CAPTURE`, `_FISH`).
 - **Recoverable:** full.
 - **Recorded:** `[11-25-2026]` plan 067, `feat/world-script-variable-bindings`.
+
+### Platform exclusive gliders
+
+- **Plans:** `056_PLAYER_AVATAR.md` (`open-shen-player-core` `avatar/fashion.rs`).
+- **Missing:** official `ExclusiveRuleExcelConfig` (rule id, exclusive platform, rule type, object
+  id), whose `EXCLUSIVE_RULE_FLYCLOAK` rows name gliders only one platform may wear. Official
+  `wearFlycloak` refuses such a glider on another platform with retcode 169
+  (`FLYCLOAK_PLATFORM_TYPE_ERR`) and `FashionComp::onLogin` puts the default glider back on an
+  avatar wearing one. Without the rules every owned glider can be worn on every platform.
+- **Why server-side:** official reads them from the server's txt config; neither the 7.2 client's
+  excel nor its BinOutput carries an exclusive rule table.
+- **Packets:**
+  - `AvatarWearFlycloakRsp` (down, 3624) answering `AvatarWearFlycloakReq` (up, 679) for each
+    glider the recorded account owns, worn on one avatar, on each platform recorded.
+  - `AvatarDataNotify` (down, 20143) in the login burst: `owned_flycloak_list` and each avatar's
+    `wearing_flycloak_id`, before and after a login from another platform.
+  - `PlayerLoginReq` (up, 23172): its `platform_type`, to tell which platform each run used.
+- **Derivation:** a glider whose wear answers 169 on platform P is exclusive to a platform other
+  than P; one worn before a login from P and back at 140001 after it is the same. A glider worn
+  with retcode 0 on P is not exclusive away from P. One wear per owned glider per platform.
+- **Recoverable:** partial (only gliders a recorded account owns; the owning platform stays a
+  guess unless it is recorded too).
+- **Recorded:** `[11-25-2026]` plan 056, `feat/player-avatar-glider-and-buffs`.

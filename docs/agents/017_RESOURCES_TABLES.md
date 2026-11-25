@@ -1728,3 +1728,6 @@ In-game checks:
   `rewardId`, every one in `RewardExcelConfigData`) as `DropTables.mails`, keyed by `id` with
   `reward_id`, for 065's template mail rewards (`fix/feature-mail-template-rewards`). Required in
   the `Drop` area; `pack-minimal` gains two made-up rows.
+- [11-25-2026] (14:13:04) On `feat/player-avatar-glider-and-buffs`: `AvatarFlycloakRow`
+  (`AvatarTables::flycloaks`, keyed by `flycloak_id` read from 7.2's `FBBOPPGICOK`; the other
+  scrambled key equals it on every row) and `ItemUseOp::GainFlycloak`, for 056's gliders.

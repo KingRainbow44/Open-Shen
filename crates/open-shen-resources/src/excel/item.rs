@@ -146,6 +146,9 @@ pub enum ItemUseOp {
     /// The costume id.
     #[serde(rename = "ITEM_USE_GAIN_COSTUME")]
     GainCostume,
+    /// The wind glider id.
+    #[serde(rename = "ITEM_USE_GAIN_FLYCLOAK")]
+    GainFlycloak,
     /// 7.2 only; the avatar id whose constellation material it turns into.
     #[serde(rename = "ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL")]
     GainAvatarTalentMaterial,
@@ -810,7 +813,7 @@ mod tests {
         .unwrap();
         let ore: MaterialRow = serde_json::from_str(
             r#"{"id": 104300, "materialType": "MATERIAL_RARE_GROWTH_MATERIAL",
-                "itemUse": [{"useOp": "ITEM_USE_GAIN_FLYCLOAK", "useParam": ["1"]}]}"#,
+                "itemUse": [{"useOp": "ITEM_USE_ADD_MAGNET_POWER", "useParam": ["1"]}]}"#,
         )
         .unwrap();
 

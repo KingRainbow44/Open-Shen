@@ -403,7 +403,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 exec rows whose effect is built on main.
-    const M5_EXECS: [QuestExecType; 56] = [
+    const M5_EXECS: [QuestExecType; 57] = [
         QuestExecType::DelPackItem,
         QuestExecType::UnlockPoint,
         QuestExecType::UnlockArea,
@@ -443,6 +443,7 @@ mod tests {
         QuestExecType::RefreshGroupMonster,
         QuestExecType::InitTimeVar,
         QuestExecType::ClearTimeVar,
+        QuestExecType::ModifyClimateArea,
         QuestExecType::RegisterDynamicGroup,
         QuestExecType::UnregisterDynamicGroup,
         QuestExecType::RegisterDynamicGroupOnly,
@@ -463,11 +464,10 @@ mod tests {
     ];
 
     /// Plan 059's M5 exec rows whose target is missing on main.
-    const M5_EXECS_WAITING: [QuestExecType; 5] = [
+    const M5_EXECS_WAITING: [QuestExecType; 4] = [
         QuestExecType::CreatePatternGroup,
         QuestExecType::RemovePatternGroup,
         QuestExecType::ReloadSceneTag,
-        QuestExecType::ModifyClimateArea,
         QuestExecType::RefreshWorldQuestFlowGroupSuiteBuiltin,
     ];
 

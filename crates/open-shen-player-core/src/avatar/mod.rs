@@ -25,8 +25,11 @@ use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
 use tracing::warn;
 
 pub use depot::{DepotPlan, change_element, check_change_element_to};
-pub use fashion::{CostumeId, CostumePlan, change_costume, check_change_costume, unlock_costume};
-pub(crate) use fashion::{owned_costumes, worn_costume};
+pub use fashion::{
+    CostumeId, CostumePlan, FlycloakId, FlycloakPlan, change_costume, check_change_costume,
+    check_wear_flycloak, unlock_costume, unlock_flycloak, wear_flycloak,
+};
+pub(crate) use fashion::{owned_costumes, owned_flycloaks, worn_costume, worn_flycloak};
 pub use fetter::AvatarFetter;
 pub use info::{
     WorldAvatarView, avatar_data_notify, avatar_info, level_prop_pair, notify_all,
@@ -155,6 +158,8 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(AVATARS);
     registrar.on_player(PlayerPhase::Spawned, on_spawned);
     registrar.on_player(PlayerPhase::Login, fashion::unlock_default_costumes);
+    registrar.on_player(PlayerPhase::Login, fetter::remember_shown);
+    registrar.on_event::<crate::event::PlayerEvent>(fetter::on_player_event);
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.on_request(level::on_avatar_promote);
     registrar.on_request(level::on_avatar_promote_get_reward);
@@ -166,6 +171,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(expedition::on_get_reward);
     registrar.on_request(expedition::on_start);
     registrar.on_request(fashion::on_avatar_change_costume);
+    registrar.on_request(fashion::on_avatar_wear_flycloak);
     registrar.on_request(fetter::on_avatar_fetter_level_reward);
     registrar.on_request(recommend::on_batch_get_gameplay_recommendation);
     registrar.on_request(recommend::on_get_avatar_recommendation);

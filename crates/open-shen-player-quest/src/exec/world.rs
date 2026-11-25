@@ -9,8 +9,8 @@ use super::{ExecCx, ExecError, ExecParams};
 use crate::intent::{
     AreaState, ChangeLevelTag, FillCurAvatarEnergy, GroupUnload, InitSuite, NotifyGroupLua,
     QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
-    RegisterDynamicGroup, ReviveTeam, SetGameTime, SetSceneTag, SetWeatherArea, TagOp, TeamRefill,
-    UnregisterDynamicGroup,
+    RegisterDynamicGroup, ReviveTeam, SetClimateArea, SetGameTime, SetSceneTag, SetWeatherArea,
+    TagOp, TeamRefill, UnregisterDynamicGroup,
 };
 use crate::reads::WorldReads;
 use crate::state::{QuestBook, QuestState};
@@ -272,6 +272,25 @@ pub(super) fn modify_weather_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(
         weather_area(cx, area_id, state);
     }
 
+    Ok(())
+}
+
+/// The scene, the climate area, then its json climate type; official needs all three.
+pub(super) fn modify_climate_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let scene_id = SceneId(params.u32(0)?);
+    let area_id = params.u32(1)?;
+    let climate_type = params.u32(2)?;
+
+    request(
+        cx.world,
+        SetClimateArea {
+            uid: cx.uid,
+            scene_id,
+            area_id,
+            climate_type,
+        },
+    );
     Ok(())
 }
 
@@ -794,6 +813,28 @@ mod tests {
             ]
         );
         assert!(matches!(padded, Err(ExecError::BadParam { index: 0, .. })));
+    }
+
+    #[test]
+    fn modify_climate_area_names_the_scene_the_area_and_the_climate() {
+        let mut harness = Harness::new();
+        let modify = modify_climate_area;
+
+        run_exec(&mut harness, QUEST, MAIN, modify, &["3", "10", "0"]).unwrap();
+        run_exec(&mut harness, QUEST, MAIN, modify, &["3", "4", "2"]).unwrap();
+        let short = run_exec(&mut harness, QUEST, MAIN, modify, &["3", "10"]);
+
+        let climate = |area_id, climate_type| {
+            let climate = SetClimateArea {
+                uid: UID,
+                scene_id: SceneId(3),
+                area_id,
+                climate_type,
+            };
+            format!("{climate:?}")
+        };
+        assert_eq!(harness.intents(), [climate(10, 0), climate(4, 2)]);
+        assert!(matches!(short, Err(ExecError::MissingParam { index: 2 })));
     }
 
     #[test]

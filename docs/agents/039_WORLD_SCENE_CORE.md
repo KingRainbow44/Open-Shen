@@ -907,8 +907,9 @@ pub fn lock_weather(world: &mut World, lock: WeatherLock);
 pub(crate) fn weather_notify(world: &World, player: Entity) -> SceneAreaWeatherNotify;
 ```
 
-`SetClimateArea` (059) still only logs: its intent carries no scene, and official
-`modifyClimateAreaType` runs on the exec's scene with a meter inherit ratio of 0 (Tasks).
+`SetClimateArea { uid, scene_id, area_id, climate_type }` (059) runs `modify_climate_area` on
+the exec's scene with a meter inherit ratio of 0, as official `MODIFY_CLIMATE_AREA` does, in the
+player's own world only (official `findScene` reaches the player's own scenes).
 
 A player's `PlayerWeather` comes from position (human pick, 11-19-2026: official, banked):
 official `updateCurrentWeatherArea` with the area `weather_area_at` finds at the player's
@@ -1358,7 +1359,7 @@ Functions executed for intents owned elsewhere (mechanism 2, executors in 032): 
 `set_scene_tag` (059's `Add`, `Del`, `Reload` map to `TagOp`), `ChangeLevelTag` to
 `change_level_tag`, `SetWeatherArea` to `open_weather_area` or `close_weather_area` (a row of a
 world or room scene only, official `getPersonalScene`), `LockWeather` to `lock_weather`,
-`SetClimateArea` (blocked, above), `LockGameTime` to `lock_game_time`, and
+`SetClimateArea` to `modify_climate_area` (above), `LockGameTime` to `lock_game_time`, and
 `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` to the quest range functions. Consumed
 through a 032 route: 054's `PauseChanged` to `set_paused`. Cached fact (mechanism 6):
 `SceneUnlockFacts`. Shared components read (mechanism 3): `WorldLevel`, `PlayerCard`, `Avatar`,
@@ -1660,7 +1661,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `climate_rates()` is removed.
 - [x] A full `TransClimate` meter moves the player to the area's nearest `transPoints` entry
   (official `checkTransferPlayerOnTransClimateFull`); 017 reads `transPoints` first.
-- [ ] 059's `SetClimateArea` carries the exec's scene id so its executor can call
+- [x] 059's `SetClimateArea` carries the exec's scene id so its executor can call
   `modify_climate_area` with a ratio of 0, as official `MODIFY_CLIMATE_AREA` does.
 
 ## Open questions
@@ -2259,3 +2260,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `Withhold` instead of `Drop`, so stamina sees them as official `Avatar::setMotionState` does.
   Unit tests (invoke and movement), written failing first; in-game: the fall checks on
   world-combat's `fall.rs`, unticked.
+- [11-25-2026] (14:13:04) On `feat/player-avatar-glider-and-buffs`: 059's `SetClimateArea` names the
+  exec's scene, and the game seam's executor calls `modify_climate_area` with a ratio of 0 in the
+  player's own world. In-game check on WLD-88, unticked.

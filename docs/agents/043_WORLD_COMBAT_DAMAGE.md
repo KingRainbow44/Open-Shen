@@ -1703,3 +1703,6 @@ None.
   (shields absorb on the client, before a hit is reported). `fall.rs` already matches, so no code
   changed; its in-game check is split into the shield half (HP lost as without one) and the
   godmode half (no HP lost).
+- [11-25-2026] (14:13:04) On `feat/player-avatar-glider-and-buffs`: the game seam executes
+  player-core's `DelServerBuff` through the exported `del_avatar_buff` (032); the "no executor
+  yet" note under Events is out of date for both buff intents.
