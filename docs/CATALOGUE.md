@@ -2210,7 +2210,7 @@ Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.
 - [x] **WLD-104** Both scene-entry pathfinding requests (`PathfindingEnterSceneReq`,
   `ToTheMoonEnterSceneReq`) answer `SUCC` on every scene entry.
   - partial: answered / no nav data loaded
-  - [ ] **In-game:** log in, then teleport to a waypoint in another scene; on each scene entry the
+  - [x] **In-game:** log in, then teleport to a waypoint in another scene; on each scene entry the
     gate trace shows `PathfindingEnterSceneRsp` on 2340 and `ToTheMoonEnterSceneRsp` on 6179
     answering the `PathfindingEnterSceneReq` on 2375 and `ToTheMoonEnterSceneReq` on 6191, one
     response per request, in request order.
@@ -10980,7 +10980,7 @@ Crates: kcp. Plans: 005, 026. Milestone: M1.
   - [ ] **In-game:** with the client behind a NAT, delete its UDP mapping on the NAT host (`conntrack -D -p udp --dport <gate port>`) while logged in, then keep walking; the session continues from the new source port with no disconnect.
 - [x] **PLT-67** A client close (`Peer { code }`) closes the session with the client's code; a disconnect with a wrong token is ignored.
   - unit-tested: kcp `client_disconnect_closes_with_its_code`, `disconnect_with_a_wrong_token_is_ignored`
-  - [ ] **In-game:** quit to the title screen from the in-game menu; the 7.2 client sends `PlayerForceExitReq` and closes its link, and the gate log shows the session closed by KCP as `Local(ClientClose)` within a second (the 7.2 client sends no `Peer` disconnect code).
+  - [x] **In-game:** quit to the title screen from the in-game menu; the 7.2 client sends `PlayerForceExitReq` and closes its link, and the gate log shows the session closed by KCP as `Local(ClientClose)` within a second (the 7.2 client sends no `Peer` disconnect code).
 - [x] **PLT-251** A session idle for 30 s closes as `Idle` and is sent a disconnect.
   - unit-tested: kcp `idle_session_closes_after_the_timeout_and_sends_disconnect`
   - [ ] **In-game:** while logged in, block the client's UDP traffic for 40 s (firewall rule) and restore it; the gate closes the session as `Idle` after 30 s and the client reports a disconnect.
