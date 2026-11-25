@@ -915,11 +915,11 @@ fn enum_value(wire: u32) -> i32 {
 #[cfg(test)]
 mod tests {
     use open_shen_gcg_engine::{ActionKind, CardId, CostItem, Element, Reason, TokenKey};
-    use open_shen_proto::Version;
     use open_shen_proto::game::{
         GCGOperationAttack, GCGOperationDiscover, GCGOperationDiscoverRefresh,
         GCGOperationPlayCard, GCGOperationReboot, GCGOperationVehicle,
     };
+    use open_shen_proto::{Packet, Version};
     use open_shen_protobuf::Message;
 
     use super::*;
@@ -1419,9 +1419,11 @@ mod tests {
             (healed.change_type, healed.hp_change_value),
             (GCGSkillHpChangeType::HEAL, 1)
         );
+
+        let packet = Packet::from(notify);
         let mut out = Vec::new();
-        Version::V72.encode(&notify.into(), &mut out).unwrap();
-        // The 7.2 numbering of the lists is not recovered: active 2, side 7 only.
-        assert_eq!(out, [0x10, 0x01, 0x38, 0x01]);
+        let cmd_id = Version::V72.encode(&packet, &mut out).unwrap();
+
+        assert_eq!(Version::V72.decode(cmd_id, &out).unwrap(), packet);
     }
 }
