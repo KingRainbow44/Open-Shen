@@ -9356,9 +9356,9 @@ Crates: feature-home (`unlock.rs`, `enter.rs`, `lib.rs`, `persist.rs`), game sea
 
 - [x] **HOM-1** The login burst carries the home: `PlayerHomeCompInfoNotify` (realms, seen realms, the friend option), the unlocked formula, suite and music lists, and outside a home `HomeBasicInfoNotify` and the current realm's `HomeComfortInfoNotify`.
   - unit-tested: feature-home `the_burst_ranks_match_the_game_table`, `the_home_open_states_exist_in_7_2`, `home_state_round_trips`, `an_empty_save_loads_as_no_home`
-  - [ ] **In-game:** on an account with a realm and some unlocked furnishing blueprints, log in in Teyvat; the gate trace of the login shows `PlayerHomeCompInfoNotify` with the chosen realm, the unlocked formula list holding those blueprints, `HomeBasicInfoNotify` and `HomeComfortInfoNotify`, and once in the realm Tubby's craft menu lists the blueprints as known.
+  - [x] **In-game:** on an account with a realm and some unlocked furnishing blueprints, log in in Teyvat; the gate trace of the login shows `PlayerHomeCompInfoNotify` with the chosen realm, the unlocked formula list holding those blueprints, `HomeBasicInfoNotify` and `HomeComfortInfoNotify`, and once in the realm Tubby's craft menu lists the blueprints as known.
 - [x] **HOM-2** The client asks for the home data again (`GetPlayerHomeCompInfoReq` 9546), answered with `PlayerHomeCompInfoNotify` alone, as official.
-  - [ ] **In-game:** enter the realm; the gate trace shows `GetPlayerHomeCompInfoReq` 9546 answered by `PlayerHomeCompInfoNotify`, and the server log shows no unhandled 9546.
+  - [x] **In-game:** enter the realm; the gate trace shows `GetPlayerHomeCompInfoReq` 9546 answered by `PlayerHomeCompInfoNotify`, and the server log shows no unhandled 9546.
 - [x] **HOM-3** Before a realm is chosen, the placed pot opens the realm choice page; the client sends no `TryEnterHomeReq`.
   - [x] **In-game:** before choosing a realm, place the pot and press F; the realm choice page opens and the client sends no `TryEnterHomeReq`.
 - [x] **HOM-4** Choosing the first realm (`HomeChooseModuleReq`) creates the home once, only for a free realm and only with the entry open state; the realm loads with its default furniture and the teapot spirit.
@@ -12543,7 +12543,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-281** Realm companions decode on their 7.2 ids: `HomeAvatarTalkReq` (28860), `HomeAvatarTalkRsp` (22912), `HomeAvatarTalkFinishInfoNotify` (23838), `HomeAvatarRewardEventGetReq` (9267), `HomeAvatarRewardEventGetRsp` (28386), `HomeAvatarRewardEventNotify` (748), `HomeAvatarAllFinishRewardNotify` (21929). Behaviour: HOM-44, HOM-45.
   - [ ] **In-game:** talk to a companion in your realm and take their reward event; the gate trace shows `HomeAvatarTalkReq` (28860) answered on 22912 and `HomeAvatarRewardEventGetReq` (9267) answered on 28386, none undecodable.
 - [x] **PRO-282** Realm resources and unlocked music decode on their 7.2 ids: `HomeResourceNotify` (26107), `HomeNewUnlockedBgmIdListNotify` (2838), `HomeAllUnlockedBgmIdListNotify` (6736). Behaviour: HOM-37.
-  - [ ] **In-game:** log in with a realm and open Tubby's Trust Rank page; the gate trace shows `HomeResourceNotify` (26107) and `HomeAllUnlockedBgmIdListNotify` (6736), none undecodable, and the stored currency shows.
+  - [x] **In-game:** log in with a realm and open Tubby's Trust Rank page; the gate trace shows `HomeResourceNotify` (26107) and `HomeAllUnlockedBgmIdListNotify` (6736), none undecodable, and the stored currency shows.
 - [x] **PRO-283** The rest of the field messages decode on their 7.2 ids: `HomePlantFieldNotify` (6600), `HomePlantWeedReq` (25383), `HomePlantWeedRsp` (26934). Behaviour: HOM-46, HOM-47, HOM-50.
   - [ ] **In-game:** pull weeds from a realm field; the gate trace shows `HomePlantWeedReq` (25383) answered on 26934 and `HomePlantFieldNotify` (6600), none undecodable.
 - [x] **PRO-284** Buying from the realm limited shop decodes on their 7.2 ids: `HomeLimitedShopBuyGoodsReq` (9309), `HomeLimitedShopBuyGoodsRsp` (20349), `HomeLimitedShopInfoChangeNotify` (1122).
