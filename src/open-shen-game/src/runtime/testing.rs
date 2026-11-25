@@ -16,8 +16,8 @@ use open_shen_ecs::prelude::{
 use open_shen_proto::game::{PlayerLoginReq, PlayerLoginRsp};
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
-    Area, AvatarTables, ItemTables, NameIndex, PackDir, QuestTables, ResourcePack, ResourcesConfig,
-    SceneTables, WeaponTables,
+    Area, AvatarTables, DropTables, ItemTables, NameIndex, PackDir, QuestTables, ResourcePack,
+    ResourcesConfig, SceneTables, WeaponTables,
 };
 use open_shen_transport::catalogue::{self, dbgate};
 use open_shen_transport::multi::{Partition, PartitionMap};
@@ -119,10 +119,11 @@ pub(crate) fn env_on(
     (env, events)
 }
 
-/// Empty item, weapon, scene, quest and name tables, enough for `init_world` and the console.
+/// Empty tables for `init_world`, the console and the mail executor's template rewards.
 pub(crate) fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(AvatarTables::default());
+    pack.set_drops(DropTables::default());
     pack.set_item(ItemTables::default());
     pack.set_weapon(WeaponTables::default());
     pack.set_scene(SceneTables::default());
