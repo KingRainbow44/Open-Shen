@@ -74,6 +74,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   sends both sides' `CostRevise` in a `NotifyCost` pack (official `notifyCost`), which the 7.2
   client needs before it lets a skill or switch through: costs, the usable skill ids, each hand
   card's cost, the playable card ids and the face each hand card tunes to.
+- `src/preview.rs`: `Duel::skill_preview` (official `doSpecificControllerSkillPreview`): each
+  active skill and each switch run on a clone of the duel, read back as `PreviewResult` (HP,
+  reactions from the clone's `Attach` record, tokens, cards added and removed out of hand and
+  deck, effect switches); hand card previews are not built.
 - `src/proto.rs`: The generated store messages and the schema lock test.
 - `src/reaction.rs`: `Aura`, which element stays or reacts, and the attach tokens.
 - `src/resolve.rs`: The action queue: skills, effects, triggers first, usages, defeats with their

@@ -4,13 +4,11 @@ use std::time::{Duration, Instant};
 
 use open_shen_gcg_engine::ai::{AiTree, decide};
 use open_shen_gcg_engine::{
-    ActionKind, Awaiting, CardCatalog, CardId, CardSnapshot, Controller, DeckId, Duel, DuelSetup,
-    DuelTime, EndReason, OpError, Operation, Outcome, Pack, SetupError,
+    ActionKind, CardCatalog, CardId, CardSnapshot, Controller, DeckId, Duel, DuelSetup, DuelTime,
+    EndReason, OpError, Operation, Outcome, Pack, SetupError,
 };
 use open_shen_proto::Packet;
-use open_shen_proto::game::{
-    GCGAskDuelRsp, GCGDuel, GCGHeartBeatNotify, GCGOperation, GCGSkillPreviewNotify,
-};
+use open_shen_proto::game::{GCGAskDuelRsp, GCGDuel, GCGHeartBeatNotify, GCGOperation};
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{GcgDuelStats, GcgOperationAnswer, GcgSettle};
 use open_shen_types::{Retcode, Uid};
@@ -250,7 +248,7 @@ impl Room {
         let packs = self.duel.start(catalog, self.duel_time(now));
         self.record_start_cards();
 
-        let deliveries = self.broadcast(&packs);
+        let deliveries = self.broadcast(&packs, catalog);
         self.finish_if_over(now);
         deliveries
     }
@@ -301,7 +299,7 @@ impl Room {
         };
 
         self.ops.push((who, operation));
-        let mut deliveries = self.broadcast(&packs);
+        let mut deliveries = self.broadcast(&packs, catalog);
         let answer = GcgOperationAnswer {
             op_seq,
             ..GcgOperationAnswer::default()
@@ -406,12 +404,17 @@ impl Room {
         }
     }
 
-    pub(crate) fn give_up(&mut self, uid: Uid, now: Instant) -> Vec<Delivery> {
+    pub(crate) fn give_up(
+        &mut self,
+        uid: Uid,
+        catalog: &CardCatalog,
+        now: Instant,
+    ) -> Vec<Delivery> {
         let Some(loser) = self.controller_of(uid) else {
             return Vec::new();
         };
 
-        self.end(Some(loser.other()), EndReason::GiveUp, now)
+        self.end(Some(loser.other()), EndReason::GiveUp, catalog, now)
     }
 
     pub(crate) fn disconnected(&mut self, uid: Uid, now: Instant) {
@@ -431,12 +434,13 @@ impl Room {
         match self.state {
             RoomState::WaitingInit {
                 deadline: Some(deadline),
-            } if deadline <= now => return self.end(None, EndReason::InitTimeout, now),
+            } if deadline <= now => return self.end(None, EndReason::InitTimeout, catalog, now),
             RoomState::Finished { .. } => return Vec::new(),
             _ => {}
         }
         if let Some(loser) = self.gone_too_long(now) {
-            return self.end(loser.map(Controller::other), EndReason::Disconnected, now);
+            let winner = loser.map(Controller::other);
+            return self.end(winner, EndReason::Disconnected, catalog, now);
         }
         if self.state != RoomState::Running {
             return Vec::new();
@@ -445,7 +449,7 @@ impl Room {
         let mut deliveries = Vec::new();
         for (who, op, packs) in self.duel.tick(catalog, self.duel_time(now)) {
             self.ops.push((who, op));
-            deliveries.extend(self.broadcast(&packs));
+            deliveries.extend(self.broadcast(&packs, catalog));
         }
         deliveries.extend(self.ai_move(catalog, now));
         self.finish_if_over(now);
@@ -502,11 +506,12 @@ impl Room {
         &mut self,
         winner: Option<Controller>,
         reason: EndReason,
+        catalog: &CardCatalog,
         now: Instant,
     ) -> Vec<Delivery> {
         let packs = self.duel.end(winner, reason);
 
-        let deliveries = self.broadcast(&packs);
+        let deliveries = self.broadcast(&packs, catalog);
         self.finish_if_over(now);
         deliveries
     }
@@ -534,7 +539,7 @@ impl Room {
         {
             Ok(packs) => {
                 self.ops.push((ai, op));
-                self.broadcast(&packs)
+                self.broadcast(&packs, catalog)
             }
             Err(error) => {
                 debug!("AI {op:?} refused in duel {:?}: {error}", self.id);
@@ -572,7 +577,7 @@ impl Room {
     }
 
     /// One notify per player seat; the sequence advances for a seat that is away too.
-    fn broadcast(&mut self, packs: &[Pack]) -> Vec<Delivery> {
+    fn broadcast(&mut self, packs: &[Pack], catalog: &CardCatalog) -> Vec<Delivery> {
         if packs.is_empty() {
             return Vec::new();
         }
@@ -597,7 +602,7 @@ impl Room {
                 self.server_seq[viewer.index()],
             );
             let mut packets = vec![Packet::from(notify)];
-            packets.extend(self.skill_preview(packs, viewer));
+            packets.extend(self.skill_preview(packs, viewer, catalog));
             deliveries.push(Delivery {
                 uid,
                 game,
@@ -609,22 +614,22 @@ impl Room {
         deliveries
     }
 
-    /// Official `doSkillPreview` with previews switched off: only the side and its active.
-    fn skill_preview(&self, packs: &[Pack], viewer: Controller) -> Option<Packet> {
+    /// Official `notifySkillPreview`, after the `NotifyCost` pack that opens a turn.
+    fn skill_preview(
+        &self,
+        packs: &[Pack],
+        viewer: Controller,
+        catalog: &CardCatalog,
+    ) -> Option<Packet> {
         let opened = packs
             .last()
             .is_some_and(|pack| pack.action == ActionKind::NotifyCost);
-        if !opened || *self.duel.awaiting() != (Awaiting::Action { who: viewer }) {
+        if !opened {
             return None;
         }
-        let field = self.duel.field(viewer);
-        let active = field.characters[field.active?];
+        let preview = self.duel.skill_preview(catalog, viewer)?;
 
-        Some(Packet::from(GCGSkillPreviewNotify {
-            onstage_card_guid: active.get(),
-            controller_id: viewer.wire(),
-            ..GCGSkillPreviewNotify::default()
-        }))
+        Some(Packet::from(wire::skill_preview_notify(&preview)))
     }
 
     fn answer_only(&self, who: Controller, op_seq: u32, retcode: Retcode) -> Vec<Delivery> {
@@ -1195,16 +1200,28 @@ pub(crate) mod tests {
             Controller::A => (1, 2),
             Controller::B => (2, 1),
         };
-        let preview = GCGSkillPreviewNotify {
-            onstage_card_guid: active,
-            controller_id: current.wire(),
-            ..GCGSkillPreviewNotify::default()
+        let sent_to_acting = packets(acting);
+        let [
+            Packet::GCGMessagePackNotify(_),
+            Packet::GCGSkillPreviewNotify(sent),
+        ] = sent_to_acting.as_slice()
+        else {
+            panic!("{sent_to_acting:?}");
         };
-        assert!(matches!(
-            packets(acting)[..],
-            [Packet::GCGMessagePackNotify(_), Packet::GCGSkillPreviewNotify(sent)]
-                if **sent == preview
-        ));
+        assert_eq!(
+            (sent.onstage_card_guid, sent.controller_id),
+            (active, current.wire())
+        );
+        let skills: Vec<u32> = sent
+            .skill_preview_list
+            .iter()
+            .map(|skill| skill.skill_id)
+            .collect();
+        assert_eq!(skills, [11011, 11012, 11013]);
+        let normal = &sent.skill_preview_list[0].hp_info_map;
+        let target = room.duel.field(current.other()).characters[0].get();
+        assert_eq!(normal[&target].hp_change_value, 2);
+        assert_eq!(sent.change_onstage_preview_list.len(), 2);
         assert!(matches!(
             packets(waiting)[..],
             [Packet::GCGMessagePackNotify(_)]
@@ -1431,7 +1448,7 @@ pub(crate) mod tests {
         let now = Instant::now();
         let mut room = pvp(&catalog, now);
 
-        room.give_up(Uid(1), now);
+        room.give_up(Uid(1), &catalog, now);
 
         let outcome = room.outcome().unwrap();
         assert_eq!(
