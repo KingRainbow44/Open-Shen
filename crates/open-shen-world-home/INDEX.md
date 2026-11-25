@@ -113,7 +113,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `ConfigHomeBlock`): each persistent then deployed piece's pose (`POS_ROT_INVALID`) and
   scene-wide guid, the load, animals and companions, suite indexes, fields, groups, custom suite
   indexes; then ids, counts (only the blocks `entered_scenes` says the owner was granted, the
-  other live scene only once entered), companions and unlocked suites. A group's root index in
+  other live scene only once entered), companions, unlocked suites and the saved bgm
+  (`bgm::check_bgm`). A group's root index in
   range, its piece not a second root of the block and of type `GroupFurnitrue`, then checked
   against its `HomeGroupConfig` (the scene's group, its exact units, each unit inside the config's
   cylinder unless `radius` or `height` is absent); a piece without a config has only its unit

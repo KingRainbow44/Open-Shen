@@ -47,7 +47,8 @@ is 052's.
 - `src/unlock.rs`: `HomeUnlock` (with the home scenes entered and their blocks granted, filled by
   `record_granted` for 052's default furniture), the first realm choice, the unlock item ops,
   seen realms, the
-  friend option and the comp info, formula, suite and bgm notifies; `unlock_module` (official
+  friend option and the comp info, formula, suite and bgm notifies (the all-unlocked bgm list
+  with every default row, official `sendAllUnlockedBgmIdListNotify`); `unlock_module` (official
   `unlockModule`) makes a module the first realm, creating the home, when none is chosen.
 - `src/watchers.rs`: The home watcher reports (formula and music counts, crafts, trust rank,
   realm currency, companion talks, rewards and companionship exp, the arrangement watchers and

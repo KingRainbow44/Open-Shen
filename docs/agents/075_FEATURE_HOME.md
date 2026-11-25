@@ -135,6 +135,9 @@ The open states are read live (`basic::is_open`), so there is no stored home sta
   (`ITEM_USE_UNLOCK_FURNITURE_SUITE`) and music (`ITEM_USE_UNLOCK_HOME_BGM`) likewise, with
   `UnlockedFurnitureFormulaDataNotify`, `UnlockedFurnitureSuiteDataNotify`,
   `HomeNewUnlockedBgmIdListNotify`; each module, suite or music unlock emits `HomeUnlocksChanged`.
+  `HomeAllUnlockedBgmIdListNotify` lists every `HomeWorldBgmExcelConfigData` row that is
+  `isDefaultUnlock` or item unlocked, in table order (official `sendAllUnlockedBgmIdListNotify`);
+  an unlocked id without a row is left out.
   Watchers `UNLOCK_FURNITURE_COUNT` and `HOME_UNLOCK_BGM_COUNT` follow the unlocked counts.
 - `HomeModuleSeenReq` adds to `seen_modules`. `SetFriendEnterHomeOptionReq` sets the option and
   emits `FriendEnterHomeOptionChanged { owner, option }` (copied into the home aggregate by the
@@ -759,6 +762,7 @@ Unit tests:
   `a_second_free_module_needs_a_trust_rank_with_room_for_it`,
   `choosing_before_the_entry_open_state_is_refused`, `a_module_unlock_item_adds_the_module`,
   `formula_suite_and_bgm_items_unlock_by_their_param`,
+  `the_all_unlocked_bgm_list_adds_every_default_row_and_drops_unknown_ids`,
   `a_module_is_seen_once_and_only_when_unlocked`,
   `the_friend_option_needs_the_home_and_announces_a_change`.
 - `trust.rs`: `a_level_reward_is_taken_once`, `an_unreached_level_reward_is_refused`.
@@ -943,6 +947,7 @@ In-game checks, recorded in the crate's `INDEX.md` (need 052 and 033 for entry):
   `HomeLevelChanged` route to the lead for 052 and 032.
 - [x] Add `furnitureMakeSlotCount` (`EMPOBPPEDJI`) to 018's name map (report to 018's owner).
 - [x] `unlock.rs`: tests, then choose module, item unlocks, notifies.
+- [x] `HomeAllUnlockedBgmIdListNotify` with the default-unlocked rows, as official; tests first.
 - [x] `make.rs`: tests, then start, take, cancel, fast finish, finish timer.
 - [x] `shop.rs`: the owner's copy and `on_refreshed`; hand the shop rules above (window, open,
   buy) to 052's owner, who builds the goods, the roll and the crossing.
@@ -1212,3 +1217,8 @@ marked blocked in the crate's `INDEX.md`.
   `the_home_wood_overlay_sets_its_woods_limit_and_the_rest_keep_the_seed` and the pack test
   `every_wood_has_an_exchange_limit_and_a_material` were first run after the code. In-game check
   on the crate's `wood.rs` entry, not run.
+- [11-25-2026] (09:06:48) `fix/feature-home-default-bgm-list`: `HomeAllUnlockedBgmIdListNotify`
+  now lists the six `isDefaultUnlock` tunes of the 7.2 table (105, 110, 121, 201, 202, 225) with
+  the item unlocks, from 017's `HomeWorldBgmExcelConfigData` rows, as official
+  `sendAllUnlockedBgmIdListNotify`. Tests seen failing on `todo!()` first. In-game check in
+  `docs/CATALOGUE.md` (HOM-34), unticked.

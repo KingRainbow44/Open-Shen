@@ -323,6 +323,7 @@ pub struct ArrangementFacts {
     pub owned_furniture: BTreeMap<ItemId, u32>,   // 075: owned furniture items
     pub owned_avatars: BTreeSet<AvatarId>,        // player-core roster
     pub unlocked_suites: BTreeSet<u32>,           // 075
+    pub unlocked_bgms: BTreeSet<u32>,             // 075: by item; default rows from the table
     pub home_level: u32,                          // HomeLevel, for block and npc limits
     pub home_avatar_open: bool,                   // 054: OPEN_STATE_HOME_AVATAR (1503)
     pub entered_scenes: BTreeMap<SceneId, BTreeSet<u32>>, // 075: granted blocks per entered scene
@@ -412,6 +413,9 @@ Checks, in this order, the first failure wins (retcodes are the base names):
    In 7.2 that field is the obfuscated `MOJLHFEFMBB`
    (1 to 8), named through its 3.4 name `deploy_npc_count` in 018's map.
 9. Suites name unlocked suite ids: `HOME_FURNITURE_SUITE_NOT_UNLOCKED`.
+10. The saved `bgm_id` passes `bgm::check_bgm` against `proposed` (official `checkHomeBgmUsable`
+   last in `checkArrangementData`): `HOME_BGM_FURNITURE_NOT_FOUND`, `HOME_BGM_ID_NOT_FOUND`,
+   `HOME_BGM_NOT_UNLOCKED`.
 
 Official checks no position against block bounds: `ConfigHomeBlock` holds a block's default
 pieces, not its extent (step 3), so positions are accepted as the client sends them.
@@ -571,8 +575,8 @@ pub fn change_bgm(world: &mut World, uid: Uid, bgm_id: u32) -> Result<(), Retcod
   `is_world_scene_usable` and `is_room_scene_usable`. Client recovery: the 7.2 table names
   neither; two obfuscated keys (`HLMIJBGKOCO`, `NKMBDGCHEMA`) are true on all 232 rows and
   cannot be told apart, so with 7.2 data official would refuse nothing here.
-- Not built: official's same check on a saved arrangement's `bgm_id` (`checkArrangementData`
-  after the suite check); `ArrangementFacts` carries no unlocked bgms.
+- The same check runs on a saved arrangement's `bgm_id` (validation step 10), with the owner's
+  item unlocks in `ArrangementFacts::unlocked_bgms` from the seam.
 - `HomeBasicInfo` has no music field in 3.4 or 7.2; the music on entry is the arrangement's.
 
 ### Mark points (`marks.rs`)
@@ -1277,7 +1281,9 @@ Unit tests:
   `the_arrange_limit_is_checked_before_ownership`,
   `fish_and_custom_node_pieces_cannot_be_arranged`,
   `a_companion_needs_its_furniture_in_its_own_block`,
-  `a_locked_suite_is_refused`, `placing_one_companion_twice_is_refused`,
+  `a_locked_suite_is_refused`, `a_saved_tune_in_a_scene_without_a_music_furnishing_is_refused`,
+  `a_saved_tune_must_be_unlocked_and_passes_once_it_is`,
+  `a_locked_suite_is_refused_before_a_saved_tune`, `placing_one_companion_twice_is_refused`,
   `more_companions_than_deploy_npc_count_are_refused`,
   `companions_with_the_home_avatar_state_closed_are_refused`,
   `animals_must_number_their_deployed_pieces`,
@@ -1574,8 +1580,8 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] `HomeChangeBgmReq` handler (`bgm.rs`): official's checks, the scene's `bgm_id` stored,
   `HomeChangeBgmNotify` to the scene's players; tests first.
 - [ ] The music's room and exterior usability (9795): client recovery of the two 7.2 keys.
-- [ ] The music check on a saved arrangement (official `checkArrangementData`): needs the unlocked
-  bgms in `ArrangementFacts` (the seam).
+- [x] The music check on a saved arrangement (official `checkArrangementData`), the seam passing
+  the owner's unlocked bgms; tests first.
 - [x] `HomeTransferReq` by guid to the transfer map's point (block centre, offset, yaw), as
   official; tests first.
 - [x] A save when the owner leaves the home: `HomeOwnerLeft`, saved by 033's home save.
@@ -2028,3 +2034,8 @@ None.
     official `sendAllUnlockedBgmIdListNotify` adds every `isDefaultUnlock` row; reported.
   - Client recovery, nothing for 079. Tests seen failing on `todo!()` first. In-game checks in
     `docs/CATALOGUE.md` (HOM-34, HOM-102), unticked.
+- [11-25-2026] (09:06:48) `fix/feature-home-default-bgm-list`: validation step 10 built, the saved
+  `bgm_id` checked as official `checkArrangementData` does, with `ArrangementFacts::unlocked_bgms`
+  filled by the seam's `layout_facts` (test
+  `the_layout_facts_carry_the_owners_item_unlocked_bgms`). Tests seen failing on `todo!()` first.
+  In-game check in `docs/CATALOGUE.md` (HOM-34), unticked.
