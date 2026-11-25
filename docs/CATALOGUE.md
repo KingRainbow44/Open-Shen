@@ -7413,7 +7413,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     page lists the pull instead of the session expired message.
 - [x] **FEA-29** Every pull moves the player's `TRIGGER_GACHA_NUM` watchers (achievements and battle pass missions counting wishes).
   - unit-tested: feature-gacha `a_wish_moves_every_gacha_num_watcher_by_its_pulls_whatever_its_param`
-  - [ ] **In-game:** with a `battle-pass` season set whose missions include a `TRIGGER_GACHA_NUM` one (7.2 has no wish achievement; mission rows such as 74001 count 50 wishes for 1500 points), make a ten-pull; that mission's progress rises by ten.
+  - [x] **In-game:** with a `battle-pass` season set whose missions include a `TRIGGER_GACHA_NUM` one (7.2 has no wish achievement; mission rows such as 74001 count 50 wishes for 1500 points), make a ten-pull; that mission's progress rises by ten.
 - [x] **FEA-30** Chronicled Wish banners (`GachaType::ActivityCity`, 500) load on their own pity key and are listed under type 500.
   - unit-tested: feature-gacha `a_chronicled_banner_is_listed_under_type_500`, `a_chronicled_pull_counts_on_its_own_pity_record`, `the_chronicled_wish_code_is_the_7_2_client_s`
   - [ ] **In-game:** on a pack with a `GACHA_TYPE_ACTIVITY_CITY` banner row (the 7.2.0 pack has
