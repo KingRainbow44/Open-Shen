@@ -7179,7 +7179,7 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
   - unit-tested: feature-achievement `kills_count_even_after_the_entry_is_unlocked`, `kill_counts_answer_0_until_the_entry_is_unlocked`, `a_repeated_codex_id_fails_the_query`
   - [x] **In-game:** kill a monster type never killed before; the Archive's living beings page shows it with a kill count of 1.
   - [x] **In-game:** in co-op, let one player hit a monster and another land the kill; both players' Archive pages show the kill.
-  - [ ] **In-game:** defeat an Invoker Archdeacon (monster 22100101) for the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
+  - [x] **In-game:** defeat an Invoker Archdeacon (monster 22100101) for the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
 - [ ] **QST-241** Living Beings shows the captured or caught count on capture and fish entries (`QueryCodexMonsterBeKilledNumRsp.be_captured_num_list`).
   - partial: the kill counts answer / the captured list is always 0
   - [ ] **In-game:** catch an animal with the capture net, then open its Living Beings entry; the captured count reads 1.
@@ -8142,7 +8142,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
     the group unloads, then open its Enemies tab entry; the respawn time still shows.
   - [ ] **In-game:** kill a tracked world boss, then reopen the handbook's Enemies tab; it shows the
     boss as defeated with its respawn time.
-  - [ ] **In-game:** in the handbook's Enemies tab, open a world weekly boss (a group the
+  - [x] **In-game:** in the handbook's Enemies tab, open a world weekly boss (a group the
     `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` row lists); it shows its boss chest's resin cost
     and, while the week's discounted claims last, the discounted cost.
 - [ ] **FEA-153** The Enemies tab's boss chest counts.
@@ -8152,7 +8152,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - partial: `MarkTargetInvestigationMonsterNotify` is partly mapped on 7.2
   - [x] **In-game:** open the handbook's Enemies tab; the list shows, and tracking an enemy marks it
     on the map.
-  - [ ] **In-game:** in the handbook's Enemies tab, track a Hilichurl camp's enemy and kill the
+  - [x] **In-game:** in the handbook's Enemies tab, track a Hilichurl camp's enemy and kill the
     marked monster; the map marker moves to the next live place of that enemy, or goes away.
 - [x] **FEA-305** Explore points and handbook chapters are saved in the `feature-exploration/explore` and `/investigation` save parts (relog check: FEA-148's waypoint item).
   - unit-tested: feature-exploration `area_points_round_trip`, `investigations_round_trip`
