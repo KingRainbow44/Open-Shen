@@ -9414,11 +9414,10 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
   - unit-tested: game `everyone_in_a_home_quits_it_with_back_my_world_the_owner_too`
   - see also: PRO-296
   - [ ] **In-game:** use the pot in Teyvat, then leave the realm through Tubby's leave option (`BackMyWorldReq`); Teyvat loads and the avatar stands where it used the pot.
-  - [ ] **In-game:** in your realm, place the Serenitea Pot (Bag > Gadget > Serenitea Pot > Place),
+  - [x] **In-game:** in your realm, place the Serenitea Pot (Bag > Gadget > Serenitea Pot > Place),
     walk to it and pick "Leave the Serenitea Pot"; after the cloud effect the gate trace shows
     `BackMyWorldReq` on 28289 answered on 606, none undecodable, and Teyvat loads where the avatar
     entered the realm from (`TeamBack` 53, `ENTER_JUMP`, as official `backMyWorld`).
-    - FAIL 2026-11-25 B-27: the leave option of a pot placed inside the realm sends `C>S` 28289 with an empty body, which the gate cannot decode (`BackMyWorldReq` is on 6686); nothing answers and the player stays in the realm.
 - [x] **HOM-10** Teleporting from the realm's map to a Teyvat waypoint (`CrossWorldTransfer`) unloads the realm and loads Teyvat; only the own big world is reachable.
   - unit-tested: game `a_cross_world_transfer_into_a_strangers_world_is_refused`
   - see also: WLD-19
@@ -9986,7 +9985,7 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
 - [x] **GCG-28** The settle screen (`GCGSettleNotify` 2722) and its exit option (`GCGSettleOptionReq` 27669) take the player off the duel table, and Try Again (`OPT_RESTART`) plays the last level started again at the table, as official `restartLevel`; only the settle of the active duel ends it.
   - unit-tested: feature-gcg `only_the_settle_matching_the_active_duel_notifies_and_ends_it`, `a_settle_keeps_multis_forbidden_challenges_and_names_the_winner`, `a_restart_creates_the_last_level_again_and_answers_no_start_request`, `a_settle_option_mid_duel_or_away_from_the_table_is_refused_first`, `a_restart_with_no_level_started_answers_fail`, `a_restart_whose_start_checks_fail_answers_their_code_and_creates_nothing`, `continue_is_unsupported_outside_a_guide_level`, `the_settle_exit_leaves_the_duel_table`; world-dungeon `a_reenter_restarts_a_running_run_in_place_and_keeps_its_way_back`
   - partial: exit and restart / a guide group level's continue (official `continueGuideLevel`)
-  - [ ] **In-game:** after a win pick exit on the settle screen (`GCGSettleNotify` 2722, `GCGSettleOptionReq` 27669); the player leaves the duel table.
+  - [x] **In-game:** after a win pick exit on the settle screen (`GCGSettleNotify` 2722, `GCGSettleOptionReq` 27669); the player leaves the duel table.
   - [x] **In-game:** win or lose a world NPC duel and pick Try Again on the settle screen; `GCGSettleOptionRsp` (25780) answers retcode 0, a new `GCGGameBriefDataNotify` (8691) follows, the duel table loads again for the same level with a new opening hand, and exit after that duel returns the player to where the first duel was started.
 - [x] **GCG-29** Engine output maps onto the base client messages: elements in dice side order (physical and piercing 0), hidden cards with id 0, dice changes by index, a stopped timer, a discover offer.
   - unit-tested: multi `pack_notify_encoding_matches_the_golden_bytes`, `a_hidden_card_keeps_its_guid_and_shows_id_zero`, `add_dice_maps_faces_by_index_and_counts_the_change`, `a_discover_phase_change_lists_the_allowed_side_and_offers_its_cards`, `a_stopped_timer_maps_to_a_zero_time_stamp_without_phase_or_begin`, `a_no_damage_result_names_the_reaction_skill_on_no_card`
@@ -10023,7 +10022,7 @@ Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
 - [x] **GCG-34** A win finishes each of the level's challenges whose counter the settle meets, once, and grants its reward; a loss finishes nothing; the challenge list keeps them done, told at once by `GCGLevelChallengeFinishNotify` (7.2 7313) before the settle notify, as official `notifyChallengeFinish`.
   - unit-tested: feature-gcg `settle_finishes_each_challenge_once_and_returns_its_reward`, `the_finish_notify_lists_only_the_newly_finished_challenges_of_the_level`, `a_won_settle_tells_the_client_its_finished_challenges_before_the_settle_once`, `a_counted_challenge_finishes_at_its_progress`, `an_achieve_fail_challenge_finishes_only_when_its_stat_stays_under_progress`, `a_challenge_counts_the_settled_controllers_own_counter`, `a_lost_duel_finishes_nothing_and_gains_no_proficiency`
   - [x] **In-game:** after a win, open the challenge list; the level's challenges show as done and stay done after a relog (7.2: `GCGLevelChallengeFinishNotify` 7313 with the level and its newly finished ids, before `GCGSettleNotify`).
-  - [ ] **In-game:** start a world NPC duel; the start screen shows you and your character cards against the stage's title and description, the duel table loads, and a win shows the settle screen with the newly finished challenges and their rewards, in the bag afterwards.
+  - [x] **In-game:** start a world NPC duel; the start screen shows you and your character cards against the stage's title and description, the duel table loads, and a win shows the settle screen with the newly finished challenges and their rewards, in the bag afterwards.
 - [x] **GCG-35** Challenges forbidden at the start (their reward refused by the bag) are carried through multi and stay unfinished and unpaid at the settle.
   - unit-tested: feature-gcg `a_forbidden_challenge_stays_unfinished_and_pays_nothing`; multi `a_seat_keeps_its_forbidden_challenges_into_its_settle_and_snapshot`
   - [ ] **In-game:** fill a material stack that a world NPC duel's unfinished challenge rewards, start the duel past the exceeded-items dialog and win it; the settle screen shows that challenge as not finishable, and it stays unfinished in the challenge list.
@@ -10474,16 +10473,17 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
 - [x] **MP-27** A guest returns to its own world (the 7.2 co-op menu's `ChangeWorldToSingleModeReq`, or `BackMyWorldReq`; `TEAM_BACK`) where it stood before joining, its own world as it left it; the host sees the leave line, its party bar grows back, and the world stays multiplayer until the host asks for single mode.
   - unit-tested: game `a_guest_returns_to_its_own_world_as_team_back`, `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`, `back_my_world_responds_before_the_quit_notify`, `a_guest_goes_back_and_a_host_of_a_multiplayer_world_goes_single`, `a_guests_single_mode_request_sends_it_home_after_the_response`
   - see also: PRO-296
-  - [ ] **In-game:** as A in B's world, choose to return to your own world; A's client shows the quit, loads into A's world where A stood before joining, and B's world shows A gone.
-  - [ ] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
-  - [ ] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to B's preset members.
-  - [ ] **In-game:** A in B's world presses "return to my world"; A loads into A's own world at the spot A left from, and a chest A had opened there is still opened.
-  - [ ] **In-game:** with A in B's world, A opens the co-op menu, browses it and closes it without
+  - [x] **In-game:** as A in B's world, choose to return to your own world; A's client shows the quit, loads into A's world where A stood before joining, and B's world shows A gone.
+  - [x] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
+  - [x] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to B's preset members.
+  - [x] **In-game:** A in B's world presses "return to my world"; A loads into A's own world at the spot A left from, and a chest A had opened there is still opened.
+  - [x] **In-game:** with A in B's world, A opens the co-op menu, browses it and closes it without
     pressing a leave button; A stays in B's world and the gate trace shows no
     `ChangeWorldToSingleModeReq` (6686) from A.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
   - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
-  - [x] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into A's own world.
+  - [ ] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into A's own world.
+    - FAIL 2026-11-25 L10-7: on MAIN14 A loaded home but showed "World host has disconnected", not a kick line; `PlayerQuitFromMpNotify` `KICK_BY_HOST` went out before `SceneKickPlayerNotify`.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
   - [ ] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
@@ -12057,8 +12057,8 @@ Crates: proto, game (co-op), multi, feature-match. Plans: 009, 033, 037. Milesto
   - [x] **In-game:** with two 7.2 clients, B accepts A's join request; after A's client shows the acceptance, the gate trace shows `JoinPlayerSceneReq` on 5840 with B's uid at 1, not undecodable.
 - [x] **PRO-79** Leaving a world decodes: the co-op menu's `ChangeWorldToSingleModeReq` (6686, empty; PRO-296) and `SceneKickPlayerReq` (21380, target 4).
   - unit-tested: proto-v72 `v72_change_world_to_single_mode_req_is_the_empty_6686`, `v72_scene_kick_player_req_is_21380_with_the_target_at_4`
-  - [ ] **In-game:** as the guest in B's world, A returns to their own world from the co-op menu; the gate trace shows `ChangeWorldToSingleModeReq` on 6686 answered on 20525 and A loads into their own world.
-  - [ ] **In-game:** with A in B's world, B kicks A from the co-op menu and confirms; the gate trace shows `SceneKickPlayerReq` on 21380 with A's uid at 4 and A returns to their own world.
+  - [x] **In-game:** as the guest in B's world, A returns to their own world from the co-op menu; the gate trace shows `ChangeWorldToSingleModeReq` on 6686 answered on 20525 and A loads into their own world.
+  - [x] **In-game:** with A in B's world, B kicks A from the co-op menu and confirms; the gate trace shows `SceneKickPlayerReq` on 21380 with A's uid at 4 and A returns to their own world.
 - [x] **PRO-80** `ScenePlayOwnerCheckReq` (21411) and `ScenePlayOwnerStartInviteReq` (22320) carry the scene play id and its skip-match flag.
   - unit-tested: proto-v72 `v72_scene_play_owner_check_and_start_invite_carry_the_play_and_skip_match`
   - [ ] **In-game:** as the world owner, start a scene play from its gadget; the gate trace shows `ScenePlayOwnerCheckReq` on 21411 and, after a successful 1868, `ScenePlayOwnerStartInviteReq` on 22320, both with the play id.
@@ -12073,7 +12073,7 @@ Crates: proto, game (co-op), multi, feature-match. Plans: 009, 033, 037. Milesto
   - [ ] **In-game:** with A in B's world, A leaves, then rejoins and B kicks A; the gate trace shows `BackMyWorldRsp` (606), `PlayerQuitFromMpNotify` (6906), `SceneKickPlayerRsp` (7699) and `SceneKickPlayerNotify` (9299), none undecodable.
 - [x] **PRO-296** The 7.2 leave requests decode on their own ids: `BackMyWorldReq` on 28289 (the realm's own leave) and `ChangeWorldToSingleModeReq` on 6686 (the co-op menu's leave and "Return to Single-Player", answered on 20525), both empty. Behaviour: HOM-9, MP-27, MP-30.
   - unit-tested: proto-v72 `v72_back_my_world_req_is_the_empty_28289`, `v72_change_world_to_single_mode_req_is_the_empty_6686`; game `a_guests_single_mode_request_sends_it_home_after_the_response`, `the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single`
-  - [ ] **In-game:** in your realm, place the Serenitea Pot and pick "Leave the Serenitea Pot"; the gate trace decodes `BackMyWorldReq` on 28289, never undecodable, answered on 606.
+  - [x] **In-game:** in your realm, place the Serenitea Pot and pick "Leave the Serenitea Pot"; the gate trace decodes `BackMyWorldReq` on 28289, never undecodable, answered on 606.
   - [ ] **In-game:** as the host with a guest in the world, switch back to single-player from the co-op menu; the gate trace shows `ChangeWorldToSingleModeReq` on 6686 answered on 20525 with retcode 0, and the guest returns to their own world.
 
 ### 15.12 Quests, talks, watchers and the codex
