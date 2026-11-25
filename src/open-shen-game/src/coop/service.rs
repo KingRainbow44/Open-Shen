@@ -2,8 +2,8 @@
 
 use open_shen_transport::catalogue::game;
 use open_shen_transport::proto::{
-    DropHomeNotify, HomeEnterReq, HomeEnterRsp, MpApplyReq, MpApplyResultNotify, MpApplyRsp,
-    MpMatchJoinReq, MpMatchJoinRsp,
+    DropHomeNotify, HomeEnterReq, HomeEnterRsp, HomeOwnerFactsReq, HomeOwnerFactsRsp, MpApplyReq,
+    MpApplyResultNotify, MpApplyRsp, MpMatchJoinReq, MpMatchJoinRsp,
 };
 use open_shen_transport::{BrokerError, Delivery, Service, Subscription};
 use tokio::task::JoinHandle;
@@ -25,6 +25,7 @@ struct Subjects {
     match_joins: Service<MpMatchJoinReq, MpMatchJoinRsp>,
     drops: Subscription<DropHomeNotify>,
     enters: Service<HomeEnterReq, HomeEnterRsp>,
+    owner_facts: Service<HomeOwnerFactsReq, HomeOwnerFactsRsp>,
 }
 
 /// Subscribes before returning, so an apply sent once it returns is served.
@@ -36,12 +37,14 @@ pub async fn start(env: &RuntimeEnv) -> Result<CoopService, BrokerError> {
     let match_joins = broker.route_to(&game::MP_MATCH_JOIN, id);
     let drops = broker.topic_to(&game::HOME_DROP, id);
     let enters = broker.route_to(&game::HOME_ENTER, id);
+    let owner_facts = broker.route_to(&game::HOME_OWNER_FACTS, id);
     let subjects = Subjects {
         applies: broker.serve(&applies, Delivery::Fanout).await?,
         results: broker.subscribe(&results, Delivery::Fanout).await?,
         match_joins: broker.serve(&match_joins, Delivery::Fanout).await?,
         drops: broker.subscribe(&drops, Delivery::Fanout).await?,
         enters: broker.serve(&enters, Delivery::Fanout).await?,
+        owner_facts: broker.serve(&owner_facts, Delivery::Fanout).await?,
     };
 
     let stop = CancellationToken::new();
@@ -92,6 +95,14 @@ async fn serve(env: RuntimeEnv, mut subjects: Subjects, stop: CancellationToken)
                     let reply = home::serve_enter(&env, request.message.clone()).await;
                     if let Err(error) = request.reply(&reply).await {
                         debug!("home enter reply dropped: {error}");
+                    }
+                });
+            }
+            Some(request) = subjects.owner_facts.next() => {
+                tasks.spawn(async move {
+                    let reply = home::serve_owner_facts(&env, request.message.clone()).await;
+                    if let Err(error) = request.reply(&reply).await {
+                        debug!("home owner facts reply dropped: {error}");
                     }
                 });
             }

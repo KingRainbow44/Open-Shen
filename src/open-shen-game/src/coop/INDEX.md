@@ -49,7 +49,7 @@ and the world chat channel.
   held claim under the owner's lock unless a home world or a later home save of the owner is
   here; a refused save re-dirties the home),
   `home_save_waits`, `release` (`node.home.release`), `announced_homes` for the re-announce, and
-  `serve_enter` for `home.enter`.
+  `serve_enter` and `serve_owner_facts` for `home.enter` and `home.owner_facts`.
 - `home_apply.rs`: With world-home and feature-home: official `NEED_CONFIRM` with the owner
   online. `ask_owner` (the home's game asks the owner's game over `mp.apply`, kind home, with
   the visitor's `PlayerApplyEnterHomeNotify`), `serve` and `owner_judges` on the owner's game
@@ -68,10 +68,11 @@ and the world chat channel.
   owner's lock: a live home world is reused, else it waits for the last one to finish and
   `home_save::host` claims, loads and restores it. A home hosted on another game is judged there
   through `home.enter` (`enter_elsewhere`, `serve_enter`, `elsewhere_verdict`); `enter_request`
-  carries the requested spot, the visitor's apply notify and, while the owner is online on the
-  visitor's game, the owner's facts, which the hosting game applies before judging and counts as
-  the owner online. Either side starts a home not live there from its owner's facts when the
-  owner is online on that game. `judge_entry`'s `Entry::AskOwner` goes to `home_apply.rs`; an
+  carries the requested spot, the visitor's apply notify and, while the owner is online, the
+  owner's facts, which the hosting game applies before judging and counts as the owner online.
+  `online_facts` reads them on this game, else on the game node's `player.locate` names over
+  `home.owner_facts` (`facts_game`, `serve_owner_facts`); the hosting game reads them itself when
+  none came. Either side starts a home not live there from those facts. `judge_entry`'s `Entry::AskOwner` goes to `home_apply.rs`; an
   asked owner's verdict (`Entry::Asked`, `QUEUED` across games) sends no `TryEnterHomeRsp` and
   waits, as official `NEED_CONFIRM`: the owner's answer brings the only reply.
 - `home_save.rs`: With world-home and feature-home: `HomeError`, `host` (`node.home.claim`, the
@@ -108,7 +109,7 @@ and the world chat channel.
   `mp.status.list`): the target's retcode in official order and the `OnlinePlayerInfo` card built
   from a listing.
 - `service.rs`: `CoopService`, `start`: the `mp.apply`, `mp.apply_result`, `mp.match_join`,
-  `home.drop` and `home.enter` subjects of this game.
+  `home.drop`, `home.enter` and `home.owner_facts` subjects of this game.
 - `testing.rs`: Test-only: co-op test worlds and players, `into_dungeon`, the queued packets
   (`sent`, `mp_flags`), the `Coop` harness (one game or two on one bus, a fake `player.locate`,
   the gate's side of a transfer; `launch_on` over a harness of the caller's, `born_as` with
