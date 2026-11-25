@@ -50,6 +50,11 @@ const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
 pub(crate) const PLAIN: GadgetId = GadgetId(70000001);
 pub(crate) const GEAR: GadgetId = GadgetId(70000002);
+/// Interact row 3's cost, a Mondstadt Shrine of Depths key.
+pub(crate) const SHRINE_KEY: ItemCount = ItemCount {
+    item: ItemId(107006),
+    count: 1,
+};
 pub(crate) const HALF_REMOTE: GadgetId = GadgetId(70000005);
 pub(crate) const CHEST: GadgetId = GadgetId(70210101);
 /// `BLOSSOM_CHEST`'s `chest_gadget_id`, which replaces the script's gadget.
@@ -410,6 +415,16 @@ fn gadget_tables() -> GadgetTables {
         GadgetInteractRow {
             interact_id: 2,
             cond_list: vec![widget],
+            is_mp_mode_interact: true,
+            ..GadgetInteractRow::default()
+        },
+        GadgetInteractRow {
+            interact_id: 3,
+            action_list: vec![InteractAction {
+                action_type: "INTERACT_ACTION_STATE".into(),
+                param: vec![201, 0],
+            }],
+            cost_items: vec![SHRINE_KEY],
             is_mp_mode_interact: true,
             ..GadgetInteractRow::default()
         },

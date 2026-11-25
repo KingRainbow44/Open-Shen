@@ -599,6 +599,9 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
         )?),
         None => None,
     };
+    if plan.op == InteractOp::Start {
+        return Ok(());
+    }
 
     let data = world.resource::<GameData>().0.clone();
     let items = reward_items(world, player, &plan.reward)?;

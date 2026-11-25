@@ -431,8 +431,10 @@ client-offered interaction is normally far inside both limits.
    `Retcode::GADGET_INTERACT_COND_NOT_MEET` (agent: safer than ignoring them); `costItems` become
    the plan's cost; `actionList` with `INTERACT_ACTION_STATE` becomes `SetState`. A gadget with
    neither a kind component nor an `interact_id` answers `GADGET_INTERACT_COND_NOT_MEET`.
-6. `Start` ops return a plan with `effect: None` and no cost or reward (agent: the client sends
-   `Start` for hold-to-interact; the reward comes with `Finish`).
+6. `Start` ops return a plan with `effect: None` and no reward (agent: the client sends
+   `Start` for hold-to-interact; the reward comes with `Finish`). The row's cost stays on the
+   plan: the seam checks it and pays nothing, as official `GadgetInteractComp::interactCheck`
+   answers `ITEM_COUNT_NOT_ENOUGH` (609) on `Start` and `interact` pays on `Finish`.
 
 `apply` writes the effect, never fails, and returns where drops land. Order per kind is given in
 the kind sections. Rolling, checking and granting `reward` is the seam's, all before `apply`, as
