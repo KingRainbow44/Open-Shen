@@ -7,7 +7,8 @@ use open_shen_player_core::item::{self, ActionReason};
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    LogicType, PlayMode, ProfilePictureUnlockType, QuestContent, QuestContentType, SubQuestRow,
+    LogicType, PlayMode, ProfilePictureUnlockType, QuestContent, QuestContentType, QuestTables,
+    SubQuestRow,
 };
 use open_shen_types::{MainQuestId, QuestId};
 use tracing::{debug, warn};
@@ -343,29 +344,38 @@ fn register_scene_ranges(world: &mut World, player: Entity, quest: QuestId) {
     }
 }
 
-/// The world drops a range once left, a room visit too, so entering a scene arms it again.
-pub(crate) fn rearm_room_ranges(world: &mut World, player: Entity) {
+/// World-scene drops a range once left and on a relog, so each scene entry arms it again.
+pub(crate) fn rearm_scene_ranges(world: &mut World, player: Entity) {
     let data = tables(world);
-    let has_room = |quest: QuestId| {
-        data.quest().subs.get(quest).is_some_and(|row| {
-            let mut contents = row.finish_cond.iter().chain(&row.fail_cond);
-            contents.any(|content| {
-                content.kind.known() == Some(QuestContentType::LeaveSceneRangeAndRoom)
-            })
-        })
-    };
-    let quests: Vec<QuestId> = world
+    let quests = world
         .get::<QuestBook>(player)
-        .map_or_else(Vec::new, |book| {
-            book.quests()
-                .filter(|live| live.state == QuestState::Unfinished && has_room(live.id))
-                .map(|live| live.id)
-                .collect()
-        });
-
+        .map_or_else(Vec::new, |book| ranged_quests(data.quest(), book));
     for quest in quests {
         register_scene_ranges(world, player, quest);
     }
+}
+
+/// Running quests holding a `LEAVE_SCENE_RANGE` or room content, so a range to register.
+fn ranged_quests(quests: &QuestTables, book: &QuestBook) -> Vec<QuestId> {
+    let has_range = |quest| quests.subs.get(quest).is_some_and(holds_range);
+    book.quests()
+        .filter(|live| live.state == QuestState::Unfinished && has_range(live.id))
+        .map(|live| live.id)
+        .collect()
+}
+
+fn holds_range(row: &SubQuestRow) -> bool {
+    let ranged = [
+        QuestContentType::LeaveSceneRange,
+        QuestContentType::LeaveSceneRangeAndRoom,
+    ];
+    let mut contents = row.finish_cond.iter().chain(&row.fail_cond);
+    contents.any(|content| {
+        content
+            .kind
+            .known()
+            .is_some_and(|kind| ranged.contains(&kind))
+    })
 }
 
 /// Official `triggerPostQuest`: every quest whose accept cond reads this one's state.
@@ -876,9 +886,9 @@ mod tests {
     use crate::testing::{
         AFTER_FAIL, BLOCKED_QUEST, CHAPTER, ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE,
         GAIN_QUEST, HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST, Harness, MAIN, MAIN_PICTURE, MATERIAL,
-        MIDDLE, NEXT, PARALLEL, QUEST, REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT,
-        ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR, SINGLE, SINGLE_QUEST, STEP,
-        TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, kinds, of,
+        MIDDLE, NEXT, PARALLEL, QUEST, RANGE_QUEST, REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT,
+        ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR, ROOM_QUEST, SINGLE,
+        SINGLE_QUEST, STEP, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, kinds, of,
     };
 
     fn accept_op(quest: QuestId, source: AcceptSource) -> QuestOp {
@@ -1662,5 +1672,24 @@ mod tests {
             MessageKind::FinishedParentQuestUpdateNotify,
         ];
         assert!(sent.iter().all(|kind| !quiet.contains(kind)), "{sent:?}");
+    }
+
+    #[test]
+    fn a_running_plain_or_room_range_quest_is_one_to_arm_again() {
+        let mut harness = Harness::new();
+        let ranged = |harness: &Harness| ranged_quests(harness.data().quest(), harness.book());
+
+        for quest in [QUEST, ROOM_QUEST, RANGE_QUEST] {
+            harness.push(QuestOp::Accept {
+                quest,
+                source: AcceptSource::Gm,
+                gate: Gate::Skip,
+            });
+        }
+        assert_eq!(ranged(&harness), [ROOM_QUEST, RANGE_QUEST]);
+
+        harness.push(QuestOp::Fail { quest: RANGE_QUEST });
+
+        assert_eq!(ranged(&harness), [ROOM_QUEST]);
     }
 }

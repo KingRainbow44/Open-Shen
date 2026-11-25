@@ -226,6 +226,9 @@ pub(crate) const REGION: ConfigId = ConfigId(23007);
 /// 3008's room step, GM-only: finished outside 230 m of a named point, never in rooms 1072-1075.
 pub(crate) const ROOM_QUEST: QuestId = QuestId(95501);
 const ROOM_MAIN: MainQuestId = MainQuestId(955);
+/// 102205's shape, GM-only: fails outside 50 m of a named point.
+pub(crate) const RANGE_QUEST: QuestId = QuestId(95601);
+const RANGE_MAIN: MainQuestId = MainQuestId(956);
 
 /// A closed map area of scene 3.
 pub(crate) const MAP_AREA: u32 = 7;
@@ -568,6 +571,17 @@ pub(crate) fn test_tables() -> QuestTables {
         ..content(QuestContentType::LeaveSceneRangeAndRoom, &[3, 230])
     }];
     subs.push(room);
+    let mut range = sub(
+        RANGE_QUEST,
+        RANGE_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    );
+    range.fail_cond = vec![QuestContent {
+        param_str: "Q102204Lily".into(),
+        ..content(QuestContentType::LeaveSceneRange, &[3, 50])
+    }];
+    subs.push(range);
     subs.push(SubQuestRow {
         accept: None,
         ..sub(FORCED_ENTRANCE, FORCED_MAIN, 1, Vec::new())
@@ -638,6 +652,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(CLIMATE_MAIN, PlayMode::All),
         main_row(REGION_MAIN, PlayMode::All),
         main_row(ROOM_MAIN, PlayMode::All),
+        main_row(RANGE_MAIN, PlayMode::All),
         main_row(FORCED_MAIN, PlayMode::All),
         main_row(FAN_GATE_MAIN, PlayMode::All),
         main_row(FAN_MAIN, PlayMode::All),
