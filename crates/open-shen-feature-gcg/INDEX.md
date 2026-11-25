@@ -106,7 +106,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     `GCGGameBriefDataNotify` 8691 after `PostEnterSceneReq`, not in the login burst.
   - [ ] **In-game:** start one duel of each kind (world, character, boss); each loads dungeon 2162
     at point 0 with the right table art.
-  - [ ] **In-game:** challenge a tavern NPC; the card table loads and the first turn plays.
+  - [x] **In-game:** challenge a tavern NPC; the card table loads and the first turn plays.
   - [ ] **In-game:** fill the material bag, then challenge a level whose unfinished challenge reward
     holds a new material; the exceeded-items prompt opens naming the material bag instead of the
     duel, and confirming it starts the duel.

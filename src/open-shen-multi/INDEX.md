@@ -97,7 +97,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     the active-character choice appears and confirming it starts the duel.
   - [ ] **In-game:** start a world NPC duel; the VS screen before the table shows only the
     three character cards of each side, no action cards and no stray card art.
-  - [ ] **In-game:** once a duel runs, deal elemental damage; the client shows the element
+  - [x] **In-game:** once a duel runs, deal elemental damage; the client shows the element
     the engine dealt (`GCGElement` read as the dice side order, physical and piercing as 0).
   - [ ] **In-game:** with Chiori in your deck, use Fluttering Hasode; the client shows the three
     offered dolls, and picking one (or the turn timer) summons it.

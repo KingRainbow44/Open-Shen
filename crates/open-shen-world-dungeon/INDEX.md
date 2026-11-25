@@ -67,7 +67,7 @@ settle and its countdown.
     Enter again, log out inside the domain and log in; the player starts at the entrance.
   - [x] **In-game:** clear a daily domain (talent books or weapon materials) and press challenge
     again on the result screen; a fresh run starts with the objective reset.
-  - [ ] **In-game:** Quest 394: `quest accept 39401 --force @uid`, enter dungeon 2001 at
+  - [x] **In-game:** Quest 394: `quest accept 39401 --force @uid`, enter dungeon 2001 at
     `tp 2658 301 123 3`, `killall all`; the client loads straight into dungeon 2002 (39404
     finishes) without returning to Teyvat.
   - [x] **In-game:** with two 7.2 clients, A opens Domain 5008's panel at point 42 and starts
