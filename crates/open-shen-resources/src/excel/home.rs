@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use open_shen_types::{
     AvatarId, GadgetId, ItemCount, ItemId, MonsterId, NpcId, RewardId, SceneId, Vec3,
@@ -10,6 +10,7 @@ use super::item_counts;
 use crate::error::PackError;
 use crate::json::{Presence, read_dir, read_json, read_rows};
 use crate::pack::PackDir;
+use crate::server::home_auto_gen::{HomeBlockCenter, read_block_centers};
 use crate::server::home_group::{HomeGroupConfig, read_home_groups};
 use crate::server::home_wood::{WOOD_OVERLAY, apply_wood_server_rows};
 use crate::table::{MultiTable, Row, Table};
@@ -138,6 +139,8 @@ pub struct HomeFurnitureRow {
     pub furniture_gadget_ids: Vec<GadgetId>,
     /// A `GroupFurnitrue` piece's group config file name, `HomeworldGroup_0001`.
     pub json_name: String,
+    /// `"GROUP_RECORD_TYPE_BALLOON"` and the rest; empty on most rows.
+    pub group_record_type: String,
 }
 
 impl Row for HomeFurnitureRow {
@@ -629,6 +632,8 @@ pub struct HomeTables {
     pub custom_configs: Table<CustomConfigRow>,
     /// By group furniture id; empty when the pack has no `Server/HomeworldGroup/`.
     pub furniture_groups: HashMap<ItemId, HomeGroupConfig>,
+    /// By scene then block; empty when the pack has no `Server/HomeworldSceneAutoGen/`.
+    pub block_centers: HashMap<SceneId, BTreeMap<u32, HomeBlockCenter>>,
     pub raise_fish: Vec<RaiseFishRow>,
     /// By pond furniture id; the 7.2 dump has no readable `Fishtank.json`, so no tank is here.
     pub fishponds: HashMap<ItemId, FishpondConfig>,
@@ -640,6 +645,10 @@ impl HomeTables {
         let least_shop = rows(pack, LEAST_SHOP_EXCEL, &mut errors);
         let furniture = table(pack, FURNITURE_EXCEL, &mut errors);
         let furniture_groups = read_home_groups(pack, &furniture).unwrap_or_else(|found| {
+            errors.extend(found);
+            HashMap::new()
+        });
+        let block_centers = read_block_centers(pack).unwrap_or_else(|found| {
             errors.extend(found);
             HashMap::new()
         });
@@ -665,6 +674,7 @@ impl HomeTables {
             custom_slots: table(pack, CUSTOM_SLOT_EXCEL, &mut errors),
             custom_configs: table(pack, CUSTOM_CONFIG_EXCEL, &mut errors),
             furniture_groups,
+            block_centers,
             raise_fish: rows(pack, RAISE_FISH_EXCEL, &mut errors),
             fishponds: fishponds(pack, &mut errors),
         };
@@ -697,6 +707,7 @@ impl HomeTables {
             self.custom_slots.len(),
             self.custom_configs.len(),
             self.furniture_groups.len(),
+            self.block_centers.len(),
             self.raise_fish.len(),
             self.fishponds.len(),
         ]
@@ -847,6 +858,16 @@ mod tests {
             ),
             (373801, GadgetId(77215030), ItemId(373801))
         );
+    }
+
+    #[test]
+    fn a_group_furniture_row_reads_its_record_type() {
+        let rows: Vec<HomeFurnitureRow> = serde_json::from_str(
+            r#"[{"groupRecordType": "GROUP_RECORD_TYPE_BALLOON", "id": 376151,
+                 "jsonName": "HomeworldGroup_0006", "specialFurnitureType": "GroupFurnitrue"}]"#,
+        )
+        .unwrap();
+        assert_eq!(rows[0].group_record_type, "GROUP_RECORD_TYPE_BALLOON");
     }
 
     #[test]
