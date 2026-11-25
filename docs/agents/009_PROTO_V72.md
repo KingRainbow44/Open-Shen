@@ -2280,3 +2280,15 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Golden tests seen failing first; regenerating also reorders unrelated fields, drops the
     `GCGPhaseDetail` oneof and adds `MirrorAvatarDataUpdateNotify` and `DungeonEntryInfoReq`;
     only the overrides' lines were kept.
+- [11-25-2026] (01:12:19) In-game lead's B-15 on `fix/proto-v72-home-group-virtual`, client
+  recovery (nothing for 079):
+  - `HomeFurnitureGroupData.virtual_furniture_list` is 7.2 11. The dump names it
+    `virtual_furniure_list`, 3.4's spelling, so the name match missed it; AstaPS agrees. A logged
+    7.2 save of the 'On the Pulse' piece sent three `HomeFurnitureData` at 11 (units 376152 to
+    376154), which the server dropped as unknown, so the echoed group lost its units and the 7.2
+    editor stopped drawing the piece.
+  - Base `HomeBlockPlaceInfo` gains `block_id` (3), named in the dump at 7.2 3; every logged
+    save sends 1 there. Lock blessed.
+  - Still unknown in the logged saves: `HomeSceneArrangementInfo`'s Vectors at 3 and 512 and its
+    bool at 11, unnamed in the dump and in AstaPS; left unmapped.
+  - Golden tests seen failing first; only the overrides' lines of the regenerated tree were kept.
