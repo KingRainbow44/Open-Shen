@@ -14,7 +14,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `HomeCustomFurnitureCompBin`) and `schema.lock`.
 - `src/arrangement.rs`: `SceneArrangement`, `BlockArrangement`, `Furniture` and the placed npc,
   animal, field, suite and group shapes; client and default-save conversions (weekend djinn spots stay server side), `arrange_counts`,
-  `keep_unsent_blocks` (a 7.2 save lists only its edited blocks), and `apply` (store, room change on a new main house, plant, frame and custom furniture sync,
+  `keep_unsent_blocks` (a 7.2 save lists only its edited blocks), and `apply` (store, room change on a new main house, plant, frame and custom furniture sync, the plant notify,
   shop refresh, respawn, `HomeArrangementChanged` for the scene, and on a new house the old and
   new room).
   - [ ] **In-game:** swap the main house for another house piece and save; walking through its
@@ -120,7 +120,10 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   field saved without `gathers_left` loads with its crop's fresh set.
 - `src/plant.rs`: `HomeFields`, `SubFieldStatus` by wall time, `next_change`, `fresh_gathers`
   (a tree's typed bundle points, else point 0), `sown_gathers`, `check_sow`, `apply_sow` (then
-  the crops and the timer), `weed` (and its crop), `sync_fields`, `field_list`.
+  the crops and the timer), `weed` (and its crop), `sync_fields`, `field_list`, `on_arranged`
+  (`HomePlantInfoNotify` to the owner after a save).
+  - [ ] **In-game:** place a new field in edit mode, save and leave edit mode, then press F at it
+    without leaving the realm; the plant screen shows its free slots (not 0/0) and a seed sows.
   - [ ] **In-game:** sow seeds in a field, log out for the sprout time, log back in and enter the
     realm; the field shows sprouts, and after the full time the crop can be harvested.
   - [ ] **In-game:** with a friend visiting, the friend tries to harvest a ripe crop; the client
@@ -186,6 +189,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     the server refuses the save without changing the realm.
   - [ ] **In-game:** place a second copy of a furnishing limited to one per realm; the server
     refuses the save.
+  - [ ] **In-game:** in one realm block, place furnishings until the load shows yellow (above
+    10000, below 16000) and save; the save is accepted (no 9779) and the pieces stay.
 - `src/visitors.rs`: `HomeRole`, `HomeAction`, `require`, `admission`, `kick`, `on_owner_leave`
   (edit mode off, the card, `HomeOwnerLeft`), the visitor enter and leave announcements.
   - [ ] **In-game:** with a friend visiting, the owner logs out; the friend stays in the realm and

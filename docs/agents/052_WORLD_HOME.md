@@ -353,7 +353,8 @@ Checks, in this order, the first failure wins (retcodes are the base names):
    2. Load cost (official `HomeBlockData::checkLoadCost`): for each furniture id in the block with
       count `n`, `cost + discountCost * (n - 1)` from `HomeWorldFurnitureExcelConfigData`, summed,
       is at most the block's `highLoadLimit` in `HomeWorldAreaComfortExcelConfigData` (by scene and
-      area id): `HOME_FURNITURE_COST_LIMIT`.
+      area id): `HOME_FURNITURE_COST_LIMIT`. In 7.2 that is the obfuscated `JABJNJJJIGA` (16000
+      outside, 6400 in a room); the 7.2 key spelled `highLoadLimit` holds the low limit (10000).
    3. The animals of each furniture id have a `HomeworldAnimalExcelConfigData` row and number its
       persistent and deployed pieces (`HOME_INVALID_ARRANGE_ANIMAL_PARAM`), then each companion's
       `HomeWorldNPCExcelConfigData` `furnitureID` has as many persistent and deployed pieces in
@@ -549,7 +550,8 @@ pub(crate) fn on_gathered(world: &mut World, event: &Gathered);
 - `HomePlantWeedReq` clears a sub field and its gadgets (`VISION_MISS`).
 - A save from before `gathers_left` existed loads a sown sub field with `fresh_gathers`, where
   official clears a sown sub field whose set is empty (agent pick, so no crop is lost).
-- `HomePlantInfoNotify` (after scene init) and `HomePlantInfoReq` (once its 7.2 id is
+- `HomePlantInfoNotify` (after scene init, and to the owner after every arrangement save, as
+  official `HomePlantComp::onUpdateArrangementInfo`) and `HomePlantInfoReq` (once its 7.2 id is
   recovered) list every field of the current module.
 - Official pauses growth of fields outside the current module (`setPause` on a module change);
   here growth follows wall time in every module, as before (not changed by this task).
@@ -1083,7 +1085,7 @@ the scene point fish notify and `HomeMarkPointNotify` are not built (see the tas
 | `HomeworldLevelExcelConfigData` | djinn gadget, block and npc limits | present |
 | `HomeWorldPlantExcelConfigData`, `HomeWorldFarmFieldExcelConfigData` | plants | present |
 | `HomeWorldServerGadgetExcelConfigData` | server gadgets | present; fields obfuscated, blocked |
-| `HomeWorldAreaComfortExcelConfigData` | block `maxComfort`, `highLoadLimit` | present (81) |
+| `HomeWorldAreaComfortExcelConfigData` | block `maxComfort`, `highLoadLimit` (`JABJNJJJIGA`) | present (81) |
 | `HomeWorldFurnitureExcelConfigData` `cost`, `discountCost`, `comfort` | load cost, comfort | present |
 | `HomeWorldFurnitureExcelConfigData` `roomSceneID`, `arrangeLimit` | main house room (validation step 4, apply), arrange limit (step 7) | present (7 house rows, 60 limited rows) |
 | `HomeworldLevelExcelConfigData` `exp`, `comfortPointLimit` | trust rank, module comfort cap | present |
@@ -1708,3 +1710,38 @@ None.
   `ENTER_REASON_HOME_SCENE_JUMP` (68), so 041 now has `TransferReason::HomeSceneJump` and the
   three moves use it. Whether the 7.2 client builds the room only on that reason is not settled
   statically; the in-game check on the crate's `INDEX.md` asks for the trace, not run.
+- [11-24-2026] (20:25:31) In-game lead's B-6 on `fix/world-home-interior-and-fields`: a save at
+  load 11605 was refused (9779) while the 7.2 client showed the load as a warning. The 7.2
+  `HomeWorldAreaComfortExcelConfigData` holds three limits; AstaPS-Resource names the same rows'
+  values `lowLoadLimit` 10000, `middleLoadLimit` 15000 and `highLoadLimit` 16000 (rooms 4000,
+  6000, 6400), while the pack's key `highLoadLimit` sits on the 10000 one and the other two are
+  `BADLOFIAFHC` and `JABJNJJJIGA`. Official `checkLoadCost` compares with `highLoadLimit`, so the
+  reader now takes it from `JABJNJJJIGA`. Client data, nothing for 079. Test seen failing first.
+- [11-24-2026] (20:28:43) In-game lead's B-5 on `fix/world-home-interior-and-fields`: a field
+  placed by a save showed "Fallow Fields 0/0" until the realm was entered again. Official
+  `HomePlantComp::onUpdateArrangementInfo` runs `updateFieldData` and then `notifyCurFieldData`
+  (`HomePlantInfoNotify` to the owner when in the home); `apply` synced the fields but sent
+  nothing. `plant::on_arranged` now sends it, before the pond notify. Test seen failing first.
+  A relog straight into the realm sends no `HomeSceneInitFinishReq` (step 4 of the report), so no
+  field list either; not changed, that path is the login seam's.
+- [11-24-2026] (20:32:58) In-game lead's L3-15c (room starfield) on
+  `fix/world-home-interior-and-fields`, static reading of the 7.2 client, no server change:
+  - The guid 0 the trace saw at the shell spawn (0x14C222BD0) is what official sends and what the
+    client handles: the default-shell path (0x14C204FC0) passes 0 itself, and 0x14C2008B0 numbers
+    a zero guid with 0x14C207E00. Official `HomeFurnitureData::fromConfig` copies the config's
+    guid, absent from every default save, and no official code assigns furniture guids. Ours are
+    numbered module wide and also accepted (stored in the manager's guid map). Not the cause.
+  - 0x14C222FB0 runs only when the slot already holds an older piece (0x14B5A86E0 non-null); a
+    first build creates through 0x14C21BD50 alone and finishes in 0x14C211660 (0x14C200E20, or the
+    delegate at `+0xF8`). Its missing calls on a first entry are expected, not a failed load.
+  - The five doors and the stair (0x14C1FE270) did reach 0x14C222FB0, yet no door was seen
+    either, so the cause is common to every room piece after it is created. Shells and doors
+    take their pose from anchors under the block objects, never from `spawn_pos`.
+  - Next runtime step: for one shell and one door from 0x14C200230, the world position against
+    the avatar's, `activeInHierarchy` and the renderers; the manager bytes `+0x583`, `+0x4B9` and
+    `+0x4F9`; and one block anchor transform's position. The crate's room check stays unticked.
+- [11-24-2026] (20:32:58) In-game lead's B-7 (a placed balloon gallery, 376151, never appears) on
+  `fix/world-home-interior-and-fields`: 376151 is `GroupFurnitrue` (`HomeworldGroup_0006`), which
+  official spawns as a home block group through `getHomeGroupSet` and the config's scene group
+  map. That is the unbuilt `groups.rs` above, which needs the server-only `sceneGroupMap`
+  (`079#home-furniture-group-configs`) and the group's server Lua; not built in this task.

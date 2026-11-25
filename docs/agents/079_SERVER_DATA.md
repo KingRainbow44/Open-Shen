@@ -1595,6 +1595,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `furnitureID` (some with a pose), but no `sceneGroupMap` and no unit `groupConfigID`. Those two
   stay server-side; the rest is client recovery for 052 once the pack carries the folder
   (M8 recovery batch R5, `feat/m8-recovery-r5`).
+- [11-24-2026] In-game: a balloon gallery (376151, `HomeworldGroup_0006`) placed and saved stands
+  in edit mode only; no gadget or record board appears in the realm (052, B-7). One recording of
+  each group piece placed is enough to see its group id in `GroupSuiteNotify`.
 
 ### Home reward event conditions
 
@@ -1633,6 +1636,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (the 7.2 response lost the limit and count fields, so the limit comes
   from the refusal point only).
 - **Recorded:** `[11-21-2026]` plan 075, `feat/feature-home`.
+- [11-24-2026] The 7.2 response did not lose them: `HomeExchangeWoodInfo` carries `exchange_limit`
+  at 14 and `exchanged_count` at 2 under obfuscated names, now mapped (075, B-4). A recording of
+  `GetHomeExchangeWoodInfoRsp` gives every wood's limit directly, so this is recoverable in full.
 
 ### Tribal chapter states
 

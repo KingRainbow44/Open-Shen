@@ -943,8 +943,8 @@ of the constant names them. `HomeSetBlueprintFriendOptionReq` and
 its official default (off).
 
 Fields the 7.2 dump lacks, so the client never reads them: `TakeFurnitureMakeRsp`'s output and
-return item lists, and `HomeExchangeWoodInfo`'s `wood_id`, `exchange_limit` and
-`exchanged_count` (7.2 keeps only `next_refresh_time`). `PlayerHomeCompInfo` does carry
+return item lists. `HomeExchangeWoodInfo`'s `wood_id`, `exchange_limit` and `exchanged_count` are
+in 7.2 under obfuscated names (13, 14 and 2) and are mapped now. `PlayerHomeCompInfo` does carry
 `friend_enter_home_option` in 7.2 (field 14). The in-game checks that need these requests are
 marked blocked in the crate's `INDEX.md`.
 
@@ -1141,3 +1141,11 @@ marked blocked in the crate's `INDEX.md`.
   die-height, parse and no-player parts of `checkBlueprintArrangementInfo` (052's). The 21
   blueprint tests, the extended `home_state_round_trips` and multi's three new tests were seen
   failing on `todo!()` first. In-game checks on the crate's `blueprint.rs` entry, not run.
+- [11-24-2026] (20:32:25) In-game lead's B-4 on `fix/world-home-interior-and-fields`: Convert Wood
+  listed one "?" card. The 7.2 `HomeExchangeWoodInfo` had only `next_refresh_time`, so every
+  entry went out empty and read as wood 0. The version dump's 25452 info holds three more
+  unnamed uint32s; their obfuscated names match the 25790 request's `wood_id` and the 5942
+  reply's fields, which gives `wood_id` 13, `exchanged_count` 2 and `exchange_limit` 14, and the
+  reply's `wood_id` 8, `exchanged_count` 7 and `wood_count` 15 (Open-Shen-Protocol overrides,
+  golden test seen failing first). `wood.rs` already fills `wood_id` and `wood_count`; the limit
+  and count stay 0 until `079#home-wood-exchange-limit` is recovered.
