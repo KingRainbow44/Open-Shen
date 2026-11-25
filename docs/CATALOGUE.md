@@ -9561,8 +9561,8 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - unit-tested: feature-home `leaving_the_home_keeps_the_realm_map_and_sends_it`; game `only_the_owner_leaving_its_home_keeps_and_sends_the_realm_map`, `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info`
   - blocked: server data (079 "Home block auto-gen configs")
   - see also: HOM-106
-  - [x] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
-  - [x] **In-game:** enter your realm and open the map; the teapot spirit, placed companions and the
+  - [ ] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
+  - [ ] **In-game:** enter your realm and open the map; the teapot spirit, placed companions and the
     safe point show as marks, and the map's safe point teleport lands at the exterior's spawn.
   - [x] **In-game:** in edit mode place a teleport waypoint furnishing (373501) and a Paimon piece
     (368134), save and leave edit mode; both show on the realm map at their spots, without leaving
@@ -10303,15 +10303,13 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
   - partial: one `default` tree and a 1 s think time for every NPC / the tavern NPC deck trees and `AiDecks.json` (076 stage 4 pack task) are not loaded
   - blocked: server data (079 "GCG AI trees and timing")
 - [ ] **GCG-68** Skill preview, reconnect history and PvE intentions (engine stage 5 extras).
-  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill and each switch (HP, reactions, tokens, cards added and removed, effect switches) in the base notify / hand card previews, the 7.2 numbering of the preview lists, and PvE intentions
+  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill and each switch (HP, reactions, tokens, cards added and removed, effect switches) in the base notify / hand card previews, and PvE intentions
   - blocked: human decision (037 open question 3: build PvE intentions, which official 3.4 never sends)
   - blocked: server data (079 "GCG card preview flags")
-  - blocked: client recovery (7.2 `GCGSkillPreviewNotify` list numbering)
   - unit-tested: multi `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, `the_ask_that_starts_the_duel_carries_no_history`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`, `the_side_whose_turn_opens_gets_a_skill_preview_after_its_packs`, `a_skill_preview_fills_each_option_as_official_to_client_does`
   - unit-tested: gcg-engine `a_skill_preview_predicts_the_damage_and_aura_the_attack_then_deals`, `a_skill_preview_predicts_the_reaction_the_attack_then_sets_off`, `a_skill_preview_predicts_the_status_the_skill_creates`, `a_switch_preview_predicts_the_damage_its_trigger_deals`, `previewing_leaves_the_live_duel_as_it_was`, `only_the_acting_side_with_an_able_active_character_gets_a_preview`
   - [x] **In-game:** in a world NPC duel play two turns, relog and accept the prompt to go back; the duel table loads as it was, nothing on the board replays, and the duel log lists the earlier turns.
   - [ ] **In-game:** in a world NPC duel, on your turn hover your active character's Elemental Skill; the opposing active character shows the predicted damage number on its HP and the element it would apply, and hovering a standby character's switch shows what the switch would set off; nothing on the board changes until you confirm.
-    - blocked: client recovery (7.2 `GCGSkillPreviewNotify` list numbering)
 
 ### 12.13 Card behaviour (authored scripts)
 Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trigger.rs`, `ops.rs`), resource pack (`Server/Gcg/Skill/`). Plans: 076, 018. Milestone: M8.
@@ -12675,10 +12673,10 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** in the realm's edit mode, press Save with nothing changed; the gate trace shows
     `HomeSaveArrangementNoChangeReq` on 21325 with the scene at 12, answered by
     `HomeSaveArrangementNoChangeRsp` on 20008.
-- [x] **PRO-290** `HomeMarkPointNotify` (5234) decodes with the exterior's safe point at 13 and the
-  teapot spirit at 9. Behaviour: HOM-22.
-  - [x] **In-game:** enter your realm; the gate trace decodes `HomeMarkPointNotify` on 5234 with the
-    exterior's safe point at 13 and the teapot spirit at 9 on every scene.
+- [x] **PRO-290** `HomeMarkPointNotify` (5234) decodes with the exterior's safe point at 9 and the
+  teapot spirit at 13. Behaviour: HOM-22.
+  - [ ] **In-game:** enter your realm; the gate trace decodes `HomeMarkPointNotify` on 5234 with the
+    exterior's safe point at 9 and the teapot spirit at 13 on every scene.
 - [x] **PRO-136** Fields decode: `HomePlantSeedReq` (20900, seeds 10, index 3, field 9) with `Rsp` (25392, retcode 10) and `HomePlantSubFieldData` (gather 5, seed 15).
   - unit-tested: proto-v72 `v72_home_plant_seed_req_is_20900_with_the_seeds_at_10_the_index_at_3_and_the_field_at_9`, `v72_home_plant_seed_rsp_is_25392_with_the_retcode_at_10`, `v72_home_plant_sub_field_reads_the_gather_at_5_and_the_seed_at_15`
   - [x] **In-game:** plant a seed in a home field; the gate trace shows `HomePlantSeedReq` on 20900 with the seeds at 10, the index at 3 and the field at 9.

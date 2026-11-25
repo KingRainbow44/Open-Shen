@@ -1509,10 +1509,12 @@ impl Duel {
   leaves the live duel's view, log, generator and next packs as they were. What the client shows is an
   in-game check (GCG-68).
 
-The 7.2 client's `GCGSkillPreviewNotify` keeps only the side (7) and the active (2) mapped: its
-five lists and the preview info messages have no recovered 7.2 numbering, so the 7.2 codec drops
-the lists until the protocol repository maps them (client recovery: the 7.2 parsers of command
-20893 and the messages it nests).
+The 7.2 numbering of `GCGSkillPreviewNotify` and every message it nests is recovered from the
+7.2 parsers of command 20893 (client recovery), so the 7.2 codec carries all five lists. The 7.2
+parsers also read fields official 3.4 lacks (notify lists 1 and 11, a preview info map at 5 and a
+`uint32` at 9); they stay unmapped and the server sends none of them. Which of the two element
+lists of a reaction is the source and which of the two guids of a switch preview is the target is
+read from how the client draws them, not from a name; the hover check (GCG-68) confirms it.
 
 ## Persistence
 
@@ -1805,7 +1807,7 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   them after `NotifyCost`.
 - [ ] Stage 5: hand card previews, once `is_need_preview` is recovered
   (`079#gcg-card-preview-flags`) and `GCGChooseExcelConfigData` is loaded.
-- [ ] Map the 7.2 numbering of `GCGSkillPreviewNotify`'s lists and the preview info messages
+- [x] Map the 7.2 numbering of `GCGSkillPreviewNotify`'s lists and the preview info messages
   (protocol repository, client recovery from the 7.2 parsers of command 20893).
 - [x] Send `GCGMsgNoDamageSkillResult` for an `AttachElement` (official
   `GCGSkillLogic::doAttachElementAndAllEffect` sends it before queueing the reaction); the engine
