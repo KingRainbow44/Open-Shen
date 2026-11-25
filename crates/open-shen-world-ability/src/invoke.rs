@@ -242,7 +242,7 @@ mod tests {
         AbilityString, ForwardType, ModifierAction, ability_invoke_entry::AbilityData,
         ability_scalar_value_entry, ability_string,
     };
-    use open_shen_proto::{Command, Version};
+    use open_shen_proto::{Command, Packet, Version};
     use open_shen_resources::{AbilityState, key_hash};
     use open_shen_types::Vec3;
     use open_shen_world_scene::ids::{InScene, SCENE_ENTITY_ID};
@@ -633,6 +633,116 @@ mod tests {
         assert_eq!(instance.config.hash, SWORD);
         assert_eq!(harness.sent::<AbilityInvocationsNotify>().len(), 1);
         assert!(harness.sent::<AbilityInvocationFailNotify>().is_empty());
+    }
+
+    /// A constellation 2 Zhongli burst as the 7.2 host sent it, one entry per notify body.
+    const C2_BURST: [(&str, ForwardType); 13] = [
+        (
+            "72210801120e20b4818080c0a1f8fa05600170072a061007481d700838888080405802",
+            ForwardType::TO_ALL_EXCEPT_CUR,
+        ),
+        (
+            "72450801122c20b4818080c0a1f8fa0532190a174176617461725f5a686f6e676c695f47656f4f726465\
+             72700b78888080402a0b100b40888080404806700838828080c0045802",
+            ForwardType::TO_ALL_EXCEPT_CUR,
+        ),
+        (
+            "722c083412150a004a0f0d00b0274515171644431dca29cdc452002a0a1007481d60bb800c70083888\
+             8080405802",
+            ForwardType::TO_ALL_EXCEPT_CUR,
+        ),
+        (
+            "723b083412240a004a0f0d00b02745152d5f45431dca89ccc4520f0da3e3b24315015be5b21d78b2f2\
+             402a0a1007481d60bb801a700838888080405802",
+            ForwardType::TO_ALL_EXCEPT_CUR,
+        ),
+        (
+            "72132a0a1007481d60bb801e700838888080405802",
+            ForwardType::TO_ALL_EXCEPT_CUR,
+        ),
+        (
+            "721b0810120a2d0000c8424dc0a1ac422a041007481d38888080405807",
+            ForwardType::ONLY_SERVER,
+        ),
+        (
+            "721d0801120c20b4818080c0a1f8fa0568012a044801700738888080405807",
+            ForwardType::ONLY_SERVER,
+        ),
+        (
+            "72192a10100140918380c004481d608b8002700838888080405802",
+            ForwardType::TO_ALL_EXCEPT_CUR,
+        ),
+        (
+            "723f080712320a2b0a295f4142494c4954595f5a686f6e676c695f47656f4f7264657241534d617853\
+             6869656c645f4d61726b1d0000803f2a0038888080405802",
+            ForwardType::TO_ALL_EXCEPT_CUR,
+        ),
+        (
+            "721508322a0a1001481d608b8008700838888080405802",
+            ForwardType::TO_ALL_EXCEPT_CUR,
+        ),
+        (
+            "72490801123020b4818080c0a1f8fa05321b0a194176617461725f5a686f6e676c695f526f636b5368\
+             69656c646001700b78888080402a0b100b40888080404806700738828080c0045802",
+            ForwardType::TO_ALL_EXCEPT_CUR,
+        ),
+        (
+            "72400801122920b4818080c0a1f8fa05321b0a194176617461725f5a686f6e676c695f526f636b5368\
+             69656c6468012a0940888080404807700738828080c0045807",
+            ForwardType::ONLY_SERVER,
+        ),
+        (
+            "72162a0b40918380c0046091207007388880804058027002",
+            ForwardType::TO_ALL_EXCEPT_CUR,
+        ),
+    ];
+
+    fn unhex(hex: &str) -> Vec<u8> {
+        (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+            .collect()
+    }
+
+    /// The gate-to-game hop or back: base bytes, as the tunnel carries them.
+    fn tunnel(packet: Packet) -> Packet {
+        let mut base = Vec::new();
+        packet.encode_base(&mut base);
+        Packet::decode_base(packet.kind(), &base).unwrap()
+    }
+
+    #[test]
+    fn a_captured_c2_burst_reaches_the_guest_unchanged() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        harness.clear_sent();
+        let cmd_id = Version::V72.cmd_id(AbilityInvocationsNotify::KIND).unwrap();
+        let decode = |body: &[u8]| {
+            let packet = tunnel(Version::V72.decode(cmd_id, body).unwrap());
+            AbilityInvocationsNotify::try_from(packet).unwrap()
+        };
+
+        let mut expected = Vec::new();
+        for (hex, forward) in C2_BURST {
+            let received = decode(&unhex(hex));
+            assert_eq!(received.invokes[0].forward_type, forward);
+            if forward != ForwardType::ONLY_SERVER {
+                expected.push(received.clone());
+            }
+            harness.ability_invoke(OWNER, received);
+        }
+
+        // Field order differs from the client's, so compare what the guest decodes.
+        let mut echoed = Vec::new();
+        for (to, sent) in harness.sent::<AbilityInvocationsNotify>() {
+            assert_eq!(to, Recipient::Players(vec![GUEST]));
+            let mut out = Vec::new();
+            Version::V72.encode(&tunnel(sent.into()), &mut out).unwrap();
+            echoed.push(decode(&out));
+        }
+        assert_eq!(echoed, expected);
     }
 
     #[test]

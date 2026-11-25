@@ -302,6 +302,8 @@ authorities read.
     uses his burst within 40 m of the guest; the guest's own avatar shows the Jade Shield shell
     and the guest's shield bar (only this burst path shields other teams, the plain skill shield
     stays on the caster's team).
+  - [ ] **In-game:** in co-op, the host uses Zhongli's burst near the guest; the guest sees the
+    meteor fall.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (with world-combat's; grants sync before
   `CombatSet::Recalc`) and the `InfoHooks` it registers.
   - [x] **In-game:** change an avatar's weapon to one whose passive raises a stat; the attributes
@@ -357,7 +359,8 @@ authorities read.
     and the next phase does not end on the first hit.
 - `src/sync.rs`: `ability_control_block` (the embryo list), `ability_sync_state` (with
   `mixin_recover_infos`; a modifier's `parent_ability_entity_id` is 0 for the holder's own
-  ability and all ones for a gone caster, as official), `send_ability_change` (to the entity's
+  ability and all ones for a gone caster, and a `"Default"` override name is left out, as
+  official), `send_ability_change` (to the entity's
   owner only, a team entity's included),
   `PoseParameters` (replayed in `name_id` order in `pose_para_list`), and the entity, avatar enter,
   team avatar, team enter and mp level enter info hooks.

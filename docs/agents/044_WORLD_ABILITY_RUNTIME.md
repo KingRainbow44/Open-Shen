@@ -704,7 +704,9 @@ pub struct PoseParameters(pub BTreeMap<u32, f32>);
 (`GlobalValues`), `sgv_dynamic_value_map` (`ServerGlobalValues`) and `mixin_recover_infos`
 (045's server mixin state). From Starlight (kitkat-multiverse) on 7.0: `applied_abilities` lists
 only avatar and team entities' instances, or an instance with overrides; dynamic values are
-sorted by key hash; the `"Default"` override name encodes as an empty `AbilityString`.
+sorted by key hash. A `"Default"` override name (`ability_override`, `parent_ability_override`)
+is left out, as official `toClient` does; Starlight's empty `AbilityString` is a form the 7.2
+client never writes (it sends `"Default"` as a string).
 Registered by this crate in 039's `InfoHooks`: `entity` (appear info and, through
 `refresh_authority`, `EntityAuthorityInfo.ability_info`), `team_enter` (the team entity's
 `AbilityControlBlock`), `avatar_enter` and `team_avatar` (`ability_control_block` per avatar and
@@ -1740,3 +1742,15 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   at all is a client value not recovered; nothing is built, and a client trace is requested. An
   in-game check for the constellation 2 path (the guest's own avatar shielded) is added to
   `invoke.rs`.
+- [11-25-2026] (00:46:37) On `fix/world-ability-burst-forward` (L6-4 third pass, the guest saw
+  neither the constellation 2 shield nor the burst's meteor). Every entry the host sent for the
+  cast was matched against what the guest received: every `TO_ALL_EXCEPT_CUR` ability entry
+  and every `ANIMATOR_STATE_CHANGED` reached the guest in order, unchanged apart from field order,
+  including the meteor's `GeoOrder_Start` modifier (ability 8), its `FireEffect` sites and the
+  two action entries aimed at the guest's team entity. Only the `ONLY_SERVER` entries and the
+  `NOTIFY` and `FIGHT` moves stayed back, as official's `getForwardSendPlayerUidVec` and
+  `processEntityMoveInfo` do. No invoke class is dropped; a regression test replays the captured
+  entries. The one divergence from official found on the guest's side is the sync of the host's
+  avatar: every applied ability and modifier carried an empty `AbilityString` override, which
+  official leaves out and the 7.2 client never writes. It now is left out. Whether the 7.2
+  client failed to rebuild the host's abilities from that is a client value not recovered.
