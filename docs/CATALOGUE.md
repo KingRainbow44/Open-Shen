@@ -8142,7 +8142,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
     the group unloads, then open its Enemies tab entry; the respawn time still shows.
   - [ ] **In-game:** kill a tracked world boss, then reopen the handbook's Enemies tab; it shows the
     boss as defeated with its respawn time.
-  - [ ] **In-game:** in the handbook's Enemies tab, open a world weekly boss (a group the
+  - [x] **In-game:** in the handbook's Enemies tab, open a world weekly boss (a group the
     `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` row lists); it shows its boss chest's resin cost
     and, while the week's discounted claims last, the discounted cost.
 - [ ] **FEA-153** The Enemies tab's boss chest counts.
