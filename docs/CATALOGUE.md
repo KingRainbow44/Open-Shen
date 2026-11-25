@@ -12701,7 +12701,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - [ ] **In-game:** finish quest 7066510 mid-session, so 3307 opens; the gate trace decodes `GCGWorldChallengeUnlockNotify` on 5231 with the new world challenge ids at 10, none undecodable.
 - [x] **PRO-294** `GCGLevelChallengeDeleteNotify` decodes on 4888 with the dropped level ids at 6 (base command 1810). Behaviour: GCG-42.
   - unit-tested: proto-v72 `v72_gcg_level_challenge_delete_notify_is_4888_with_the_levels_at_6`
-  - [ ] **In-game:** with a week guest finished, `time shift` past the Monday reset; the gate trace decodes `GCGLevelChallengeDeleteNotify` on 4888 with the guest's level at 6, none undecodable.
+  - [x] **In-game:** with a week guest finished, `time shift` past the Monday reset; the gate trace decodes `GCGLevelChallengeDeleteNotify` on 4888 with the guest's level at 6, none undecodable.
 
 ### 15.22 The message catalogue
 Crates: every crate that sends or handles a client message. Plans: 081, 009. Milestone: Final.
