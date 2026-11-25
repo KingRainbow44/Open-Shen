@@ -80,6 +80,8 @@ impl Departure {
 pub enum RestartReason {
     DieRetry,
     DailyRestart,
+    /// Not a base reason: official `createAndEnterGCGDungeon` run from inside the duel dungeon.
+    Reenter,
 }
 
 /// Official `enterDungeon`'s world checks; the first player must be in their own world.
@@ -558,6 +560,7 @@ fn may_restart(
             }
         }
         RestartReason::DieRetry => may_replay(world, instance)?,
+        RestartReason::Reenter => {}
     }
 
     // Checked before the reset, which would leave the run created with nobody arriving.
