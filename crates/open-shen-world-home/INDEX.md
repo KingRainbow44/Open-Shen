@@ -26,7 +26,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     `HomeGetArrangementInfoRsp` carries no `weekend_djinn_info_list`.
 - `src/comfort.rs`: `block_comfort`, `scene_comfort`, `module_comfort` (area max, doors and stairs
   once, the level's comfort limit), `info_notify` (`HomeComfortInfoNotify`).
-  - [ ] **In-game:** place several copies of one piece and some doors in a realm; the adeptal
+  - [x] **In-game:** place several copies of one piece and some doors in a realm; the adeptal
     energy the client shows equals the server's module comfort.
 - `src/crops.rs`: `HomeCrops`, `SubKey`, `refresh_crops` (`All` from `spawn::respawn`, `Changed`
   from the growth timer, which then sends `HomePlantFieldNotify`), `reschedule` (one wall timer
