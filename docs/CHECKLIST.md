@@ -22,14 +22,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **L10-7** A kicked guest sees "World host has disconnected" instead of a kick line. The
-  `TEAM_KICK` arrival shipped, but the MAIN18 rerun still shows "World host has disconnected", then
-  "Co-Op team has been changed"; no kick line. Tests: MP-28.
+- [ ] **L10-7** A kicked guest sees "World host has disconnected" instead of a kick line. Not a
+  server bug, check reworded for rerun: the 7.2 client toasts that text
+  (`UI_STC_KickedBySquadLeader`) when `SceneKickPlayerNotify.target_uid` is its own uid, and
+  `KICK_BY_HOST` picks "Co-Op team has been changed" for the load screen; packets and order match
+  official 3.4. Tests: MP-28.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2.
-- [ ] **L10-7** A kicked guest sees "World host has disconnected", not a kick message:
-  `PlayerQuitFromMpNotify` goes out before `SceneKickPlayerNotify`. Tests: MP-28.
 - [ ] **L11-1** After `time shift +1d` and `time reset`, resin waits out a lost interval: the stale
   regen timer fires with no add, and no notify follows the reset. Fixed for rerun: a clock set back
   caps the deadline to one interval and resends `ResinChangeNotify`. Tests: ACC-48.
