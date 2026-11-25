@@ -168,7 +168,7 @@ settle and its countdown.
   no revive spent), `die_option` (revive at the newest way point with the hurt revive percent,
   replay, give up with `Departure`), `revives_used`, `revives_left`, `ReviveState`,
   `DungeonDeath`, `DieOption`.
-  - [ ] **In-game:** let monsters defeat the whole party in a domain; the revive prompt shows the
+  - [x] **In-game:** let monsters defeat the whole party in a domain; the revive prompt shows the
     remaining revives, and choosing revive brings the party back at the last activated way point with
     about a third of their HP.
   - [x] **In-game:** let monsters defeat the whole party in Valley of Remembrance I (5008) and
