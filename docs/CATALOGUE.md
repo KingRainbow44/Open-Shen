@@ -3106,7 +3106,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
   - unit-tested: script `a_cutscene_goes_to_the_scene_and_a_second_is_refused_while_one_waits`,
     `a_waiting_cutscene_raises_cutscene_end_on_its_group`,
     `play_cut_scene_with_param_carries_each_list_and_refuses_a_bad_one`
-  - [ ] **In-game:** in group 133001090 (scene 3, near x 1267, z -1688), clear the camp until gadget
+  - [x] **In-game:** in group 133001090 (scene 3, near x 1267, z -1688), clear the camp until gadget
     1717 turns to `GearStart`; cutscene 9 plays.
 - [x] **WLD-181** `LockForce` and `UnlockForce` move the owner's forces in a player scene and the
   instance forces in a dungeon.
