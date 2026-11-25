@@ -348,12 +348,16 @@ authorities read.
     or limbo phase) and keep hitting it there; after a relog the HP bar is still at the line,
     and the next phase does not end on the first hit.
 - `src/sync.rs`: `ability_control_block` (the embryo list), `ability_sync_state` (with
-  `mixin_recover_infos`), `send_ability_change` (to the entity's owner only, a team entity's
-  included),
+  `mixin_recover_infos`; a modifier's `parent_ability_entity_id` is 0 for the holder's own
+  ability and all ones for a gone caster, as official), `send_ability_change` (to the entity's
+  owner only, a team entity's included),
   `PoseParameters` (replayed in `name_id` order in `pose_para_list`), and the entity, avatar enter,
   team avatar, team enter and mp level enter info hooks.
   - [ ] **In-game:** in co-op, the host puts up a shield (Zhongli or Noelle skill), then the guest
     joins; the guest sees the shield on the host's avatar.
+  - [ ] **In-game:** in co-op, the host accepts a join and holds Zhongli's E before the guest's
+    loading screen clears; once in, the guest sees the Jade Shield shell and its rotating stone
+    fragments around the host's Zhongli, not only the stele and its ground wave.
   - [ ] **In-game:** in co-op, the host holds a skill pose (Wanderer hovering in his skill), then
     the guest joins; the guest sees the host's avatar in the same pose.
 - `src/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on
