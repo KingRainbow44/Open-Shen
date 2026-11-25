@@ -1,4 +1,5 @@
 pub(crate) mod activity_cond_group;
+pub(crate) mod activity_cond_server;
 pub(crate) mod activity_exec;
 pub(crate) mod chest_drop;
 pub(crate) mod chest_drop_fix;

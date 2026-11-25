@@ -155,7 +155,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   with `AnimalCodexCountType` and its official codes, and the weapon, material, quest, view, push
   tip, books and reliquary (set and rank) codex rows.
 - `excel/activity.rs`: `NewActivityType` and `NewActivityCondType` with their 3.4 codes,
-  `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias),
+  `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias, the
+  server columns written on from `server/activity_cond_server.rs`),
   `ActivityWatcherRow`, `ScoreRewardRow`, `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
   scrambled `chestGroupId` read as an alias), `CoinCollectLevelRow`, `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
@@ -441,6 +442,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables.
 - `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
   `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.
+- `server/activity_cond_server.rs`: `ActivityCondDefaultState`, `ActivityCondExec` and
+  `apply_cond_server_rows`, the optional `Server/NewActivityCondExcelConfigData.json`
+  (`condId`, `defaultState`, `isOnlyMeetOnce`, `meetExec`, `expireExec`: 3.4's server-only cond
+  columns) written onto the excel conds; a cond the excel lacks, a repeated cond or an unknown
+  field fails the load.
 - `server/activity_exec.rs`: `ActivityDayExec` and `NewActivityActionType`, the optional
   `Server/NewActivityExec.json` (`activityId`, `openDay`, `type`, `param`: official
   `NewActivityExec` with the activity day it ran on) by activity; an activity the excel lacks, a
