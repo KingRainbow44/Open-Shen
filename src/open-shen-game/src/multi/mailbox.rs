@@ -231,6 +231,8 @@ pub(crate) fn mail_data(pack: &ResourcePack, bin: MailBin) -> MailData {
         is_read: bin.read,
         is_attachment_got: bin.attachment == MailAttachmentState::CLAIMED,
         collect_state: MailCollectState(i32::try_from(bin.collect_state).unwrap_or_default()),
+        // Even empty for a template: the 7.2 mailbox hangs on "Receiving Mail" without it.
+        mail_text_content: Some(MailTextContent::default()),
         ..MailData::default()
     };
     match body.content {
@@ -461,7 +463,7 @@ mod tests {
             (data.config_id, data.argument_list),
             (1001, vec!["7".to_owned()])
         );
-        assert!(data.mail_text_content.is_none());
+        assert_eq!(data.mail_text_content, Some(MailTextContent::default()));
         assert_eq!(data.importance, 0);
     }
 
