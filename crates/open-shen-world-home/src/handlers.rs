@@ -218,6 +218,7 @@ pub fn notify_after_init(world: &mut World, uid: Uid) {
     send(world, Recipient::Player(uid), plants);
     send(world, Recipient::Player(uid), fish);
     send(world, Recipient::Player(uid), point_fish);
+    crate::marks::send_mark_points(world, Recipient::Player(uid));
     send(world, Recipient::Player(uid), custom);
     send(world, Recipient::Player(uid), frames);
 }
@@ -241,7 +242,7 @@ fn retcode<T>(result: Result<T, Retcode>) -> i32 {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        HomeCustomFurnitureInfoNotify, HomeFishFarmingInfoNotify,
+        HomeCustomFurnitureInfoNotify, HomeFishFarmingInfoNotify, HomeMarkPointNotify,
         HomeScenePointFishFarmingInfoNotify,
     };
 
@@ -249,14 +250,14 @@ mod tests {
     use crate::testing::{GUEST, OWNER};
 
     #[test]
-    fn after_init_sends_the_plant_pond_and_scene_point_fish_custom_furniture_then_frame_notify() {
+    fn after_init_sends_plants_pond_and_scene_point_fish_marks_custom_furniture_then_frames() {
         let mut world = crate::testing::world();
         crate::module::choose_first_module(&mut world, 1).unwrap();
 
         notify_after_init(&mut world, OWNER);
 
         let sent = world.resource_mut::<Outbox>().take();
-        assert_eq!(sent.len(), 5);
+        assert_eq!(sent.len(), 6);
         assert!(
             sent.iter()
                 .all(|entry| entry.to == Recipient::Player(OWNER))
@@ -265,8 +266,9 @@ mod tests {
         assert!(HomeFishFarmingInfoNotify::try_from(sent[1].packet.clone()).is_ok());
         let points = HomeScenePointFishFarmingInfoNotify::try_from(sent[2].packet.clone());
         assert!(points.is_ok());
-        assert!(HomeCustomFurnitureInfoNotify::try_from(sent[3].packet.clone()).is_ok());
-        assert!(HomePictureFrameInfoNotify::try_from(sent[4].packet.clone()).is_ok());
+        assert!(HomeMarkPointNotify::try_from(sent[3].packet.clone()).is_ok());
+        assert!(HomeCustomFurnitureInfoNotify::try_from(sent[4].packet.clone()).is_ok());
+        assert!(HomePictureFrameInfoNotify::try_from(sent[5].packet.clone()).is_ok());
     }
 
     fn ctx(world: &World, uid: Uid) -> HandlerCtx {

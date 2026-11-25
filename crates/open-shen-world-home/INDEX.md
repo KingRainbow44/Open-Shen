@@ -109,14 +109,24 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
   frame requests, the group record get and clear (no record kept yet; the get answers the group's
   record type),
-  `notify_after_init` (plant, pond fish, scene point fish, custom furniture, then picture frame
-  notify) and
+  `notify_after_init` (plant, pond fish, scene point fish, mark point, custom furniture, then
+  picture frame notify) and
   `notify_field`.
   - [x] **In-game:** in the realm, open the record board of a placed home gallery piece (the
     racing track or the balloon range); the board opens empty, with no error.
   - [x] **In-game:** in your realm, enter edit mode (7.2 `HomeEnterEditModeFinishReq`, 7167),
     move a furnishing and save; the save is accepted and the furnishing stays moved after a relog.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
+- `src/marks.rs`: `mark_points` (official `fillHomeMarkPointNotify`: per scene of the module its
+  companions, fields and suites, the open blocks' teleport points by guid with their transfer
+  offset, the main house, the Paimon pieces, deployed pieces moved by the block centre; the
+  teapot spirit, and the safe point on the exterior) and `send_mark_points`
+  (`HomeMarkPointNotify`).
+  - [ ] **In-game:** enter your realm and open the map; the teapot spirit, placed companions and
+    the safe point show as marks, and the map's safe point teleport lands at the exterior's spawn.
+  - [ ] **In-game:** in edit mode place a teleport waypoint furnishing (373501) and a Paimon piece
+    (368134), save and leave edit mode; both show on the realm map at their spots, without
+    leaving the realm.
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
   numbered module wide, `change_room`, the room the main house opens on creation and
   `follow_house` for a realm stored with another), `choose_first_module`, `change_module` (old
