@@ -626,26 +626,23 @@ fn stats_bin(outcome: &Outcome, controller: Controller) -> GcgDuelStats {
     }
 }
 
-/// The card faces of each seat, for the brief.
+/// The faces of each seat's characters; official `notifyGameInfo` lists no action card face.
 pub(crate) fn seat_faces(setup: &DuelSetup) -> [BTreeMap<u32, u32>; 2] {
     setup.seats.each_ref().map(|seat| {
         seat.card_faces
             .iter()
+            .filter(|(card, _)| seat.deck.characters.contains(card))
             .map(|(CardId(card), face)| (*card, *face))
             .collect()
     })
 }
 
-/// The deck's card ids, characters first, for the brief.
-pub(crate) fn seat_decks(setup: &DuelSetup) -> [Vec<u32>; 2] {
-    setup.seats.each_ref().map(|seat| {
-        let deck = &seat.deck;
-        deck.characters
-            .iter()
-            .chain(&deck.cards)
-            .map(|card| card.0)
-            .collect()
-    })
+/// Each seat's characters: the 7.2 versus screen shows every card the brief lists.
+pub(crate) fn seat_characters(setup: &DuelSetup) -> [Vec<u32>; 2] {
+    setup
+        .seats
+        .each_ref()
+        .map(|seat| seat.deck.characters.iter().map(|card| card.0).collect())
 }
 
 #[cfg(test)]
@@ -1087,13 +1084,15 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_seat_deck_lists_characters_then_cards_for_the_brief() {
+    fn the_brief_lists_only_each_seats_characters_and_their_faces() {
         let mut setup = new_room([player(1), player(2)]).setup;
         setup.seats[1].deck = DeckList {
-            characters: vec![CardId(1101)],
+            characters: vec![CardId(1101), CardId(1201)],
             cards: vec![CardId(330_001)],
         };
+        setup.seats[1].card_faces = BTreeMap::from([(CardId(1101), 2), (CardId(330_001), 1)]);
 
-        assert_eq!(seat_decks(&setup)[1], [1101, 330_001]);
+        assert_eq!(seat_characters(&setup)[1], [1101, 1201]);
+        assert_eq!(seat_faces(&setup)[1], BTreeMap::from([(1101, 2)]));
     }
 }

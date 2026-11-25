@@ -4310,3 +4310,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-24-2026] (11:12:26) Sweep E: the look by position and scene 1032 `unlock_input` boxes no
   longer wait on anything (009 maps the camera fields, 050's `revive.rs` raises
   `EVENT_DUNGEON_REVIVE`); both are now plain in-game runs, still unticked.
+- [11-24-2026] (18:40:20) `fix/script-test-segfault`: the intermittent `open-shen-script` and
+  `open-shen-script-world-ability` test binary crashes were zeroed executable pages from a
+  filesystem writeback error on the build machine, not a ScriptLib or Lua runtime bug; the
+  evidence and what was ruled out are in 019's progress.

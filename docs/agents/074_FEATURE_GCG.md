@@ -447,7 +447,9 @@ NPC duel (world, boss, character, quest, guide levels):
    `GCGGameBriefDataNotify { is_new_game: true }`, answers the start request (retcode 0),
    then pushes `EnterDungeon { uid, dungeon_id, point_id }` (032). Reply error: remove the link,
    answer the request with the mapped retcode. Either answer echoes the request's `level_type`,
-   `level_id` and `config_id`.
+   `level_id` and `config_id`. Each player brief lists that seat's characters only, with their
+   faces, as official `notifyGameInfo` walks the character zone; the 7.2 versus screen shows
+   every card the brief lists, so a whole deck there drew the action cards too (human report).
 5. The client loads the duel table and sends `GCGInitFinishReq`: answered at once with
    `GCGInitFinishRsp`; intent `ForwardDuelInit` publishes `R.multi.gcg.duel.init`. `Running`.
    Before it, the 7.2 client sends the empty `GCGDuelPrepareReq` (21398, an Open Shen name;
@@ -464,9 +466,13 @@ NPC duel (world, boss, character, quest, guide levels):
    `GCGInitFinishReq`). Before the start, multi's asked duel shows `START` allowing each player
    seat still loading, as official `GCGPhaseStart::onInit` allows both controllers and the AI's
    `setReady` at game start marks its own done. The opening packs that follow carry no change to
-   `START` (076): their first phase change leaves `START` for `DRAW`. A `START` change allowing
+   `START` (076): their first message leaves `START` for `DRAW`. A `START` change allowing
    nobody, which the engine used to send first, made the waiting client give up without 28305
    and leave the table empty (the phase action at 0x14D174CC0 ran before the waiter's next step).
+   The `FIRST_HAND` perform comes after that change, not before it as in 3.4: the 7.2 client
+   runs the perform during the VS screen, then its action queue (0x14C49CF00, gate 0x148D47C50)
+   holds the next action, so a `START` to `DRAW` behind the perform never applied, the waiter
+   never saw `DRAW` and the VS screen stayed on "Preparing..." (traced; agent pick of the order).
 6. `GCGAskDuelReq`: ctx queued in `pending_ask`; intent `AskDuel`; the reply's `GCGAskDuelRsp` is
    sent with `Outbox::respond_packet`. With no active duel it is answered `FAIL` at once, as
    official `onGCGAskDuelReq` answers when it cannot forward.
@@ -1703,3 +1709,13 @@ None.
   start order changed. The 7.2 cmds 9469, 1419, 7253 and 5863 come at every login and are not
   part of the duel. In-game checks on this crate's `INDEX.md` (`src/duel.rs`) and protocol
   v72, not run.
+- [11-24-2026] (19:04:01) On `fix/gcg-versus-preview-and-start`: the VS screen before a duel
+  showed every card of both decks, and since the start fix a fresh duel stayed on its
+  "Preparing..." screen. The brief listed whole decks; official `notifyGameInfo` lists each
+  seat's character zone and those cards' faces only, and multi now does the same. A client trace
+  of the fresh start showed the opening `FIRST_HAND` perform passing the action queue's gate and
+  the `START` to `DRAW` change behind it held there every frame, so the post-838 waiter never
+  saw `DRAW`; the engine now sends the change first and the perform after it (step 5, 076).
+  Tests `the_brief_lists_only_each_seats_characters_and_their_faces` and
+  `the_start_leaves_start_for_draw_before_the_first_hand_perform`, each seen failing first.
+  In-game checks on the multi and engine `INDEX.md`, not run.

@@ -118,7 +118,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     the client shows and it dies when the bar is empty.
   - [ ] **In-game:** in co-op, let the guest hit a monster the host's client controls; both
     clients show the same HP bar and the monster dies on both screens at the same time.
-  - [ ] **In-game:** stand in a monster's attack; the avatar's HP bar drops and the party HUD on a
+  - [x] **In-game:** stand in a monster's attack; the avatar's HP bar drops and the party HUD on a
     co-op partner's screen shows the same HP.
   - [ ] **In-game:** with `[game.combat] max_hit_damage = 1.0`, hit a hilichurl; its HP bar does
     not move and the server log warns of hits over the limit.
@@ -174,7 +174,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `set_life_state`, `revive`, the life state notifies.
   - [ ] **In-game:** take fall damage until the active avatar dies; the avatar collapses, the
     party bar greys it out and a co-op partner sees the death animation.
-  - [ ] **In-game:** in co-op, kill a monster with one hit; the partner sees the hit effect before
+  - [x] **In-game:** in co-op, kill a monster with one hit; the partner sees the hit effect before
     the death.
   - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
     dish's HP and can be switched in.
