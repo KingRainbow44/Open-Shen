@@ -175,6 +175,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     picking a card; the client leaves Switch Hand and asks for the active character.
   - [x] **In-game:** in a duel, reroll dice and Confirm; the reroll goes through and the action
     phase starts.
+  - [ ] **In-game:** in a tavern card duel, reach round 2, Confirm the reroll without picking a
+    die, then pay a skill; it resolves instead of "Elemental Dice to be spent do not exist".
   - [ ] **In-game:** with Candace, use Sacred Rite: Heron's Sanctum; Heron Shield shows 2 Shield,
     and on your next turn she uses Heron Strike by herself.
   - [ ] **In-game:** with Beidou, use Tidecaller; she shows Surf Embrace with 2 Shield, and on
