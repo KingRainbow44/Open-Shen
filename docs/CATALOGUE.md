@@ -3257,7 +3257,7 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     `change_group_gadget_sets_the_state_only_when_given`,
     `change_group_gadget_sets_the_gear_maxima_and_last_times`,
     `reset_gadget_state_restarts_the_state_clock_on_the_same_state`
-  - [ ] **In-game:** activate shrine 328001 of group 133001328 (scene 3, near x 1589, y 280, z
+  - [x] **In-game:** activate shrine 328001 of group 133001328 (scene 3, near x 1589, y 280, z
     -1510); its `GADGET_STATE_CHANGE` trigger calls `SetGadgetStateByConfigId` on chest 328003 and
     the chest beside it unlocks.
   - [ ] **In-game:** in group 133101085 (scene 3, near x 1246, y 256, z 1197), uncover mole hole
