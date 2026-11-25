@@ -6,23 +6,24 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AddProp, AvatarCostumeRow, AvatarCurveRow,
-    AvatarExtraLevelRow, AvatarHeroEntityRow, AvatarIdentityType, AvatarLevelRow, AvatarPromoteRow,
-    AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow,
-    AvatarTraceEffectRow, AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CurveInfo,
-    DestroyRule, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond,
-    ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond,
-    FetterCondType, FetterLevelRow, FetterRow, FurnitureRow, InherentProudSkillOpen, ItemTables,
-    ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, MaterialRow, MaterialType, MultiTable,
-    OpenConfigTable, OpenStateCond, OpenStateCondType, OpenStateRow, OverflowTransformRow,
-    PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow,
-    QualityType, QuestTables, ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow,
-    ReliquaryRow, ReliquarySetRow, ResourcePack, RewardRow, SpecialFurnitureType, Table,
-    TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
-    WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    AvatarExtraLevelRow, AvatarHeroEntityRow, AvatarIdentityType, AvatarInappropriateNameRow,
+    AvatarLevelRow, AvatarPromoteRow, AvatarRenameRow, AvatarRow, AvatarSkillDepotRow,
+    AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow,
+    ConstValueRow, ConstValues, CountRange, CurveInfo, DestroyRule, DropEntry, DropRow, DropTables,
+    EntityAbility, EquipAffixRow, ExpeditionOpenCond, ExpeditionOpenCondType, ExpeditionRow,
+    ExpeditionTimeReward, FetterCardRow, FetterCond, FetterCondType, FetterLevelRow, FetterRow,
+    FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget,
+    LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
+    OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
+    ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, QuestTables,
+    ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
+    ResourcePack, RewardRow, SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow,
+    TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp,
+    WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
-    ItemType, MainQuestId, RewardId, SkillDepotId, SkillId, Uid, UnixMillis, WeaponType,
+    ItemType, MainQuestId, QuestId, RewardId, SkillDepotId, SkillId, Uid, UnixMillis, WeaponType,
 };
 
 use super::cond::{self, CondKind};
@@ -200,6 +201,13 @@ pub(crate) const UNFINISHED_FETTER: u32 = 990_403;
 /// Made up: opens at rank 14 with its 4 and 8 hour rewards; the second also needs `WAYPOINT`.
 pub(crate) const EXPEDITION: u32 = 101;
 pub(crate) const WAYPOINT_EXPEDITION: u32 = 102;
+/// Made up: renames `OTHER_AVATAR` for one `ORE` once `RENAME_PRE_QUEST` is finished.
+pub(crate) const ITEM_RENAME: u32 = 1;
+/// Made up: a rename row with no rename item, as a quest-only row would be.
+pub(crate) const QUEST_ONLY_RENAME: u32 = 2;
+pub(crate) const RENAME_PRE_QUEST: u32 = 990_501;
+/// Refused for `ITEM_RENAME`.
+pub(crate) const INAPPROPRIATE_NAME: &str = "Jester";
 /// The 7.2 `needExp` of friendship levels 1 to 10.
 pub(crate) const FETTER_EXP_7_2: [u32; 10] =
     [1000, 1550, 2050, 2600, 3175, 3750, 4350, 4975, 5650, 6325];
@@ -294,6 +302,8 @@ pub(crate) fn test_pack() -> ResourcePack {
         fetter_cards: MultiTable::from_rows("fetter cards", fetter_card_rows()),
         fetters: MultiTable::from_rows("fetters", fetter_rows()),
         expeditions: Table::from_rows("expeditions", expedition_rows()).unwrap(),
+        renames: Table::from_rows("renames", rename_rows()).unwrap(),
+        inappropriate_names: Table::from_rows("names", inappropriate_name_rows()).unwrap(),
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
@@ -795,6 +805,31 @@ fn expedition_rows() -> Vec<ExpeditionRow> {
         expedition(EXPEDITION, vec![level, ExpeditionOpenCond::default()]),
         expedition(WAYPOINT_EXPEDITION, vec![level, waypoint]),
     ]
+}
+
+fn rename_rows() -> Vec<AvatarRenameRow> {
+    let item_rename = AvatarRenameRow {
+        id: ITEM_RENAME,
+        related_avatar_id: OTHER_AVATAR,
+        rename_item_id: ORE,
+        rename_pre_quest_id: QuestId(RENAME_PRE_QUEST),
+        ..Default::default()
+    };
+    let quest_only = AvatarRenameRow {
+        id: QUEST_ONLY_RENAME,
+        related_avatar_id: LUMINE,
+        rename_pre_quest_id: QuestId(RENAME_PRE_QUEST),
+        ..Default::default()
+    };
+    vec![item_rename, quest_only]
+}
+
+fn inappropriate_name_rows() -> Vec<AvatarInappropriateNameRow> {
+    vec![AvatarInappropriateNameRow {
+        id: 1,
+        rename_ids: vec![ITEM_RENAME],
+        names: vec![INAPPROPRIATE_NAME.to_owned()],
+    }]
 }
 
 fn avatar_level_rows() -> Vec<AvatarLevelRow> {

@@ -12,10 +12,10 @@ use open_shen_proto::game::{
     AvatarExpeditionStartRsp, AvatarExpeditionState, ItemParam, Retcode,
 };
 use open_shen_resources::{ExpeditionOpenCondType, ExpeditionRow, ProudSkillRow, drop};
-use open_shen_types::{Guid, ItemCount, ItemId, PointId, SceneId, UnixMillis};
+use open_shen_types::{Guid, ItemCount, ItemId, LifeState, PointId, SceneId, UnixMillis};
 use tracing::{debug, error, warn};
 
-use super::{avatars, by_guid, choose_avatar, is_formal};
+use super::{avatars, by_guid, choose_avatar, is_formal, life_state};
 use crate::basic::cond::{self, CondKey, CondKind};
 use crate::basic::open_state::OpenStateId;
 use crate::event::{PlayerEventKind, emit_player};
@@ -295,7 +295,7 @@ fn away(world: &World, player: Entity) -> impl Iterator<Item = (Entity, AvatarEx
     })
 }
 
-/// Official `onAvatarExpeditionStartReq`; a dead avatar (152) is not refused, life is world's.
+/// Official `onAvatarExpeditionStartReq`'s checks; the life state is the world view's.
 pub fn check_start(
     world: &World,
     player: Entity,
@@ -315,6 +315,9 @@ pub fn check_start(
     let avatar = by_guid(world, player, guid)
         .filter(|avatar| is_formal(world, *avatar))
         .ok_or(Retcode::FAIL)?;
+    if life_state(world, avatar) != LifeState::Alive {
+        return Err(Retcode::AVATAR_EXPEDITION_AVATAR_DIE);
+    }
     if choose_avatar(world, player) == Some(guid) {
         return Err(Retcode::AVATAR_EXPEDITION_MAIN_FORBID);
     }
@@ -797,7 +800,9 @@ fn item_params(lines: &[ItemCount]) -> Vec<ItemParam> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::avatar::{AddNotify, AvatarDepots, ObtainOutcome, ProudSkillId, by_id, obtain};
+    use crate::avatar::{
+        AddNotify, AvatarDepots, ObtainOutcome, ProudSkillId, WorldAvatarView, by_id, obtain,
+    };
     use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{
         AETHER, EXPEDITION, Harness, LUMINE, NOW, ORE, OTHER_AVATAR, WAYPOINT_EXPEDITION,
@@ -1487,6 +1492,29 @@ mod tests {
         let refused = check_start(&harness.world, player, traveler, EXPEDITION, 4);
 
         assert_eq!(refused.unwrap_err(), Retcode::AVATAR_EXPEDITION_MAIN_FORBID);
+    }
+
+    #[test]
+    fn a_fallen_avatar_cannot_go_on_an_expedition_before_the_traveler_check() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let player = harness.player;
+        let traveler = born(&mut harness);
+        let (_, guid) = obtained(&mut harness, OTHER_AVATAR);
+        harness.world.insert_resource(WorldAvatarView {
+            life_state: Some(|_, _| Some(LifeState::Dead)),
+            ..WorldAvatarView::default()
+        });
+        let world = &harness.world;
+
+        let fallen = check_start(world, player, guid, EXPEDITION, 4);
+        let fallen_traveler = check_start(world, player, traveler, EXPEDITION, 4);
+
+        assert_eq!(fallen.unwrap_err(), Retcode::AVATAR_EXPEDITION_AVATAR_DIE);
+        assert_eq!(
+            fallen_traveler.unwrap_err(),
+            Retcode::AVATAR_EXPEDITION_AVATAR_DIE
+        );
     }
 
     #[test]

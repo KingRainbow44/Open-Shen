@@ -609,8 +609,9 @@ Crates: player-core (`item/destroy.rs`). Plans: 055. Milestones: M4, M8.
 - [ ] **ACC-125** Exchanging Genesis Crystals for Primogems (`McoinExchangeHcoinReq`).
   - partial: none built / the 7.2 response is mapped (9352), the request is not
   - blocked: client recovery (7.2 `McoinExchangeHcoinReq`)
-- [ ] **ACC-263** Dropping an item on the ground from the bag (`DropItemReq`).
-  - partial: none built / the 7.2 request is mapped (3858), no handler
+- [x] **ACC-263** Dropping an item from the bag (`DropItemReq`) answers success and drops nothing, as official 3.4 (no ground drop exists there).
+  - unit-tested: player-core `dropping_an_item_answers_success_and_keeps_it`
+  - [ ] **In-game:** with the gate trace on, look for a 7.2 bag action that sends `DropItemReq` (3858); if one does, `DropItemRsp` answers retcode 0 and the item stays in the bag with its count.
 - [ ] **ACC-264** The artifact strongbox (`ReliquaryDecomposeReq`) turns artifacts into one of the chosen set.
   - partial: none built / the 7.2 response is mapped (340), the request is not
   - blocked: client recovery (7.2 `ReliquaryDecomposeReq`)
@@ -788,7 +789,7 @@ Crates: player-core (`avatar/fetter.rs`). Plans: 056, 075. Milestones: M4, M8.
 ### 1.28 Expeditions
 Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
 
-- [x] **ACC-162** Starting expeditions (`AvatarExpeditionStartReq`, the 7.2 list): several avatars in one request, each checked in official order (open state conds, hours, a free formal avatar, never the traveler, the slot limit of five from rank 36) except the fallen-avatar check (ACC-269); a refused entry is skipped.
+- [x] **ACC-162** Starting expeditions (`AvatarExpeditionStartReq`, the 7.2 list): several avatars in one request, each checked in official order (open state conds, hours, a free formal avatar, alive (ACC-269), never the traveler, the slot limit of five from rank 36); a refused entry is skipped.
   - unit-tested: player-core `one_request_sends_two_avatars_and_answers_with_both`, `a_start_request_reads_the_7_2_list_before_the_single_fields`, `a_refused_entry_is_skipped_and_an_all_refused_request_answers_its_retcode`, `the_traveler_cannot_go_on_an_expedition`, `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`
   - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point 7), then from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne at the Adventurers' Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between, the avatar shows as done, the reward is collected and the avatar is free again. Call back a second one early; it returns with no reward. Both states hold after a relog.
   - [ ] **In-game:** send two characters on expeditions at once; both show as dispatched, and after their time both rewards can be collected.
@@ -813,8 +814,9 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
 - [x] **ACC-268** The expedition page (`AvatarExpeditionAllDataReq`) lists the open expeditions, the slot limit and the busy avatars; the login burst lists every formal avatar's expedition state.
   - unit-tested: player-core `the_all_data_answer_lists_the_open_expeditions_the_limit_and_the_busy_avatars`, `the_burst_lists_every_formal_avatar_s_expedition_state`
   - [ ] **In-game:** with one avatar out on an expedition, relog and open the expedition page; it lists the open expeditions, the slot count and that avatar as busy.
-- [ ] **ACC-269** A fallen avatar cannot be sent on an expedition (retcode 152).
-  - partial: not built (056 task); a dead avatar is not refused
+- [x] **ACC-269** A fallen avatar cannot be sent on an expedition (retcode 152), checked before the traveler refusal.
+  - unit-tested: player-core `a_fallen_avatar_cannot_go_on_an_expedition_before_the_traveler_check`
+  - [ ] **In-game:** with `prop player_level 14` and expeditions open, let a party member fall (fall damage or a monster) and leave it dead, then open Expeditions at Katheryne and send that character; the dispatch is refused and the character stays free, and after a revive at a Statue of The Seven the same dispatch goes through.
 - [ ] **ACC-168** A refused entry of a 7.2 start request is reported to the client per entry.
   - partial: refused entries are skipped and logged / the 7.2 `AvatarExpeditionStartRsp` field 12 is not recovered
   - blocked: client recovery (7.2 `AvatarExpeditionStartRsp` field 12)
@@ -850,8 +852,12 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
 - [x] **ACC-174** A quest rename of a character is stored and shown (the trimmed name, `AvatarRenameInfoNotify` of every rename, in the burst and saved); the naming request itself is QST-112.
   - unit-tested: player-core `a_quest_rename_stores_the_trimmed_name_and_the_notify_lists_every_rename`, `the_avatar_data_notify_lists_the_renames`, `renames_round_trip_through_the_save`
   - [ ] **In-game:** reach step 303202 of main quest 3032 and name the Wanderer; the party screen shows the new name, also after a relog.
-- [ ] **ACC-175** Renaming a character with an item (`ItemRenameAvatarReq`), with its audit and reset.
-  - partial: not built (056 task)
+- [x] **ACC-175** Renaming a character with an item (`ItemRenameAvatarReq`), with its audit and reset.
+  - unit-tested: player-core `an_item_rename_pays_the_item_and_notifies_the_trimmed_name`, `an_item_rename_keeps_the_quest_mark`, `an_item_rename_refuses_in_the_official_order_and_pays_nothing`, `a_refused_item_rename_answers_its_retcode_and_the_rename_id`; resources `a_rename_row_reads_its_scrambled_id_avatar_quests_and_item`
+  - partial: the item rename with official's item rename audit switch closed (checks in official order, one rename item paid, the name set and notified) / the rename audit with its fail mail, auto fail and cooldown, and the resets with their mails, which also need an operator channel for the verdict and reset ops
+  - blocked: server data (079 "Avatar rename mails")
+  - [ ] **In-game:** on an account past main quest 3032's naming step with quest 303205 finished, `give 1301 1 @<uid>`, then use the rename item from the bag on the Wanderer with a new name; the party and character screens show the new name, the item leaves the bag, and both hold after a relog.
+  - [ ] **In-game:** use the rename item again with the Wanderer's current name, then with a name on the inappropriate name list; both are refused and the item stays in the bag.
 - [x] **ACC-176** The character screen's recommendation requests (`GetAvatarRecommendationReq`, `GetReliquaryRecommendationReq`) and the Training Guide's `BatchGetGameplayRecommendationReq` are answered so the screens open (empty, or refused per avatar).
   - unit-tested: player-core `the_batch_answer_echoes_the_request_and_refuses_each_avatar_in_order`
   - [x] **In-game:** open the character screen and switch between several avatars, the traveler among them; the gate trace shows both requests answered and no undecodable frame.

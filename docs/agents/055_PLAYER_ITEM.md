@@ -915,8 +915,9 @@ pub struct ItemCooldowns(BTreeMap<u32, UnixMillis>);   // cd group to ready time
   material returns nothing; weapons and artifacts do. Built in `src/item/destroy.rs` on 017's
   `DestroyRule` and return lists.
 - `McoinExchangeHcoinReq`: Genesis to Primogem one to one, reason `MCOIN_EXCHANGE_HCOIN`.
-- `DropItemReq` answers `ITEM_NOT_DROPABLE` (agent: dropping into the world needs a world gadget
-  and nothing in 7.2 uses it).
+- `DropItemReq` answers `SUCC` and drops nothing, as official 3.4's `onDropItemReq` returns 0
+  without reading the request; the bag and the scene are untouched (`destroy.rs`'s
+  `on_drop_item`).
 
 ### Daily and auto conversions
 
@@ -1320,8 +1321,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
 - [x] `notify.rs`: ordering tests, then `StoreBatch`, `flush_store`, `item_proto`, `notify_all`.
   Built: `crates/open-shen-player-core/src/item/notify.rs`.
   - [x] M2: `StoreBatch` and `flush_store` with the store change and the hints after the props.
-- [ ] Weapon and artifact handlers; lock, destroy and exchange handlers. `McoinExchangeHcoinReq`,
-  `DropItemReq` and `ReliquaryDecomposeReq` have no 7.2 command id and stay out.
+- [ ] Weapon and artifact handlers; lock, destroy and exchange handlers. `McoinExchangeHcoinReq`
+  and `ReliquaryDecomposeReq` have no 7.2 command id and stay out.
+  - [x] `DropItemReq` (7.2 3858), the official no-op answer, in `destroy.rs`.
   - [x] M4: `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
     `ReliquaryUpgradeReq`, with `check_equipment_cost` and `CostToken::and`.
   - [x] M4: `SetEquipLockStateReq` (`set_lock`).
@@ -1792,3 +1794,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
     saved with the player.
 - [11-25-2026] (11:45:51) `WeaponSaleRatio` and the sale ratio in the weapon upgrade exp, for 062's activity sales
   (`feat/feature-activity-sale-and-mail-exec`). Tests seen failing on `todo!()` stubs first.
+- [11-25-2026] (13:29:34) `DropItemReq` answers `SUCC` and leaves the item, as official 3.4's
+  `onDropItemReq` (the earlier `ITEM_NOT_DROPABLE` agent pick dropped); no ground drop exists to
+  build (`feat/player-avatar-leftovers`). The test was seen failing on a `todo!()` stub first.
+  `expire.rs` stays unbuilt: the 7.2 pack still holds no general material delete rows (only
+  `BydMaterialDeleteExcelConfigData`) and no `Server/MaterialDelete` overlay.

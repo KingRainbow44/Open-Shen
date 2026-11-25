@@ -2805,3 +2805,33 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (a quest that ends several points, or a branch never played, stays a
   guess).
 - **Recorded:** `[11-24-2026]` plan 060, `feat/quest-coop-graph`.
+
+### Avatar rename mails
+
+- **Plans:** `056_PLAYER_AVATAR.md` (`open-shen-player-core` `avatar/rename.rs`, `AvatarRenameRow`
+  in `open-shen-resources`).
+- **Missing:** 3.4's server columns of `AvatarRenameExcelConfigData`: the rename type (only
+  `AVATAR_RENAME_TYPE_WANDERER` renamed by item in 3.4), the audit fail mail (90 on row 1), the
+  forced reset mail (89) and the inappropriate name reset mail (99). The 7.2 rows carry none of
+  them. Without the type every row with a rename item renames by item; without the mails the
+  rename audit (whose fail mail returns the rename item) and both resets are not built, and the
+  item rename skips the audit.
+- **Why server-side:** official `handleAvatarRenameAuditResult` and `resetAvatarRename` read them
+  from the server's rename config; the 7.2 client's rename rows hold only the avatar, the quests,
+  the rename item, the names and the icon.
+- **Packets:**
+  - `ItemRenameAvatarRsp` (down, 29499) answering `ItemRenameAvatarReq` (up, 7985) for each
+    `rename_id` (1, 3, 4) with its rename item held and its pre-quest finished: `retcode` 0 or
+    176 marks an item rename type, -1 another type.
+  - `MailChangeNotify` (down, 1675) after a rename the moderation rejects (the audit fail mail,
+    with the rename item attached), after an operator's reset (the reset mail, no items) and at
+    the login after a name joins `AvatarInappropriateNameExcelConfigData` (the inappropriate name
+    reset mail, the rename item attached); each `MailData.config_id`, with
+    `AvatarRenameInfoNotify` (down, 24921) clearing the name in the same burst.
+- **Derivation:** the response retcode per rename id gives its type; each mail's `config_id`
+  gives that mail column for the renamed avatar's row. One rename per row, one rejected rename
+  per row for the fail mail.
+- **Recoverable:** partial (the fail mail and the type can be recorded; the two reset mails need
+  an operator's reset or a list change, so they stay a guess unless one happens on a recorded
+  account).
+- **Recorded:** `[11-25-2026]` plan 056, `feat/player-avatar-leftovers`.

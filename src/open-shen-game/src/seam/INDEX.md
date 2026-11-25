@@ -38,7 +38,8 @@ and info hooks, and the moderation callout.
   multiplayer only. The `InfoHooks::entity` hook: an avatar's `PROP_LEVEL` pair; world-combat's
   hook fills the fight props. `WorldAvatarView`: the avatar's entity id and scene from world-scene's
   `InScene`, and its fill: world-combat's saved state (`saved_view`) before the first recalc, then
-  its live fight props and life state, in `AvatarInfo`. Both use `appear_map`, so ability buffs
+  its live fight props and life state, in `AvatarInfo`, and the same life state alone for
+  player-core's expedition check. Both use `appear_map`, so ability buffs
   stay out but for max HP and max energy, as official. `DamageHooks::avatar_level`: the
   avatar's level from `AvatarCore`, for world-combat's damage recompute. The
   `InfoHooks::avatar_entered` hook: player-core's `notify_skill_info` for each avatar joining a

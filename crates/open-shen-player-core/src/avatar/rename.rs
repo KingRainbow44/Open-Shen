@@ -1,10 +1,18 @@
-//! Avatar renames, official `AvatarRenameData`; only a quest renames here.
+//! Avatar renames, official `AvatarRenameData`: by quest and by rename item.
 
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{AvatarRenameInfo, AvatarRenameInfoNotify};
-use open_shen_types::AvatarId;
+use open_shen_proto::game::{
+    ActionReasonType, AvatarRenameInfo, AvatarRenameInfoNotify, ItemRenameAvatarReq,
+    ItemRenameAvatarRsp, Retcode,
+};
+use open_shen_types::{AvatarId, ItemCount, ItemId};
+use tracing::debug;
+
+use crate::basic::cond::{self, CondKey, CondKind};
+use crate::basic::profile::{NameLimits, check_nickname};
+use crate::item::{Cost, CostToken, check_cost, pay};
 
 /// Player entity: official `avatar_rename_data_map_`, owned avatar or not.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -36,6 +44,102 @@ pub fn rename_by_quest(world: &mut World, player: Entity, avatar: AvatarId, name
         .or_default()
         .into_mut();
     renames.0.insert(avatar, rename);
+}
+
+/// A checked item rename, paid by `rename_with_item`.
+#[derive(Debug)]
+pub(crate) struct ItemRenamePlan {
+    avatar: AvatarId,
+    name: String,
+    cost: CostToken,
+}
+
+/// Official `checkItemAvatarRename`, refusals in its order; no audit runs, so none is pending.
+pub(crate) fn check_item_rename(
+    world: &World,
+    player: Entity,
+    rename_id: u32,
+    name: &str,
+) -> Result<ItemRenamePlan, Retcode> {
+    let data = &world.resource::<GameData>().0;
+    let tables = data.avatar();
+    let row = tables.renames.get(rename_id).ok_or(Retcode::FAIL)?;
+    // 7.2 dropped 3.4's rename type, so a row without an item stands in for a non-item type.
+    if row.rename_item_id == ItemId(0) {
+        return Err(Retcode::FAIL);
+    }
+    let one_item = Cost(vec![ItemCount {
+        item: row.rename_item_id,
+        count: 1,
+    }]);
+    let cost = check_cost(world, player, &one_item, ActionReasonType::AVATAR_RENAME)?;
+
+    let name = name.trim();
+    check_nickname(name, *world.resource::<NameLimits>()).map_err(|error| error.retcode())?;
+    let avatar = row.related_avatar_id;
+    if current_name(world, player, avatar) == Some(name) {
+        return Err(Retcode::NICKNAME_NOT_CHANGED);
+    }
+    let pre_quest = CondKey {
+        kind: CondKind::QuestFinished,
+        params: [row.rename_pre_quest_id.0, 0],
+    };
+    if !cond::eval(world, player, pre_quest) {
+        return Err(Retcode::FAIL);
+    }
+    if tables.is_inappropriate_name(rename_id, name) {
+        return Err(Retcode::AVATAR_RENAME_IN_IP_BLACK_LIST);
+    }
+
+    Ok(ItemRenamePlan {
+        avatar,
+        name: name.to_owned(),
+        cost,
+    })
+}
+
+fn current_name(world: &World, player: Entity, avatar: AvatarId) -> Option<&str> {
+    let renames = world.get::<AvatarRenames>(player)?;
+    renames.0.get(&avatar).map(|rename| rename.name.as_str())
+}
+
+/// Pays the item, then official `setAuditAvatarData` with the item rename audit closed.
+pub(crate) fn rename_with_item(world: &mut World, player: Entity, plan: ItemRenamePlan) {
+    pay(world, plan.cost);
+
+    let mut player_entity = world.entity_mut(player);
+    let mut renames = player_entity
+        .entry::<AvatarRenames>()
+        .or_default()
+        .into_mut();
+    renames.0.entry(plan.avatar).or_default().name = plan.name;
+
+    notify_renames(world, player);
+}
+
+/// Official `onItemRenameAvatarReq`; without the audit no cooldown starts, so none refuses.
+pub(crate) fn on_item_rename(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ItemRenameAvatarReq,
+) -> ItemRenameAvatarRsp {
+    let checked = check_item_rename(world, ctx.player, req.rename_id, &req.avatar_name);
+    let retcode = match checked {
+        Ok(plan) => {
+            rename_with_item(world, ctx.player, plan);
+            Retcode::SUCC
+        }
+        Err(retcode) => {
+            debug!("item rename {} refused: {retcode:?}", req.rename_id);
+            retcode
+        }
+    };
+
+    ItemRenameAvatarRsp {
+        rename_id: req.rename_id,
+        retcode: retcode.0,
+        ..Default::default()
+    }
 }
 
 /// Official `notifyAvatarRenameData`: every rename in one `AvatarRenameInfoNotify`.
@@ -72,7 +176,11 @@ mod tests {
 
     use super::*;
     use crate::avatar::avatar_data_notify;
-    use crate::basic::testing::{Harness, NOW, OTHER_AVATAR};
+    use crate::basic::testing::{
+        Harness, INAPPROPRIATE_NAME, ITEM_RENAME, NOW, ORE, OTHER_AVATAR, QUEST_ONLY_RENAME,
+        RENAME_PRE_QUEST,
+    };
+    use crate::item::{ActionReason, count, grant};
 
     const WANDERER: AvatarId = AvatarId(10_000_075);
 
@@ -103,6 +211,112 @@ mod tests {
         let notify = AvatarRenameInfoNotify::try_from(sent[0].clone()).unwrap();
         let expected = [info(WANDERER, "Kunikuzushi"), info(OTHER_AVATAR, "Other")];
         assert_eq!(notify.avatar_rename_list, expected);
+    }
+
+    fn hold_ore(harness: &mut Harness) {
+        let player = harness.player;
+        let line = ItemCount {
+            item: ORE,
+            count: 1,
+        };
+        let reason = ActionReason::new(ActionReasonType::GM);
+        grant(&mut harness.world, player, &[line], reason);
+        harness.settle();
+        harness.sent();
+    }
+
+    fn item_rename(harness: &mut Harness, name: &str) -> ItemRenameAvatarRsp {
+        let ctx = harness.ctx();
+        let req = ItemRenameAvatarReq {
+            avatar_name: name.to_owned(),
+            rename_id: ITEM_RENAME,
+            ..Default::default()
+        };
+        let rsp = on_item_rename(&mut harness.world, &ctx, req);
+        harness.settle();
+        rsp
+    }
+
+    fn refusal(harness: &Harness, rename_id: u32, name: &str) -> Retcode {
+        let checked = check_item_rename(&harness.world, harness.player, rename_id, name);
+        checked.unwrap_err()
+    }
+
+    #[test]
+    fn an_item_rename_pays_the_item_and_notifies_the_trimmed_name() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        hold_ore(&mut harness);
+        harness.finish_quest(RENAME_PRE_QUEST);
+
+        let rsp = item_rename(&mut harness, " Scara ");
+
+        assert_eq!((rsp.retcode, rsp.rename_id), (Retcode::SUCC.0, ITEM_RENAME));
+        assert_eq!(count(&harness.world, player, ORE), 0);
+        let renames = harness.world.get::<AvatarRenames>(player).unwrap();
+        let expected = AvatarRename {
+            name: "Scara".to_owned(),
+            by_quest: false,
+        };
+        assert_eq!(renames.0.get(&OTHER_AVATAR), Some(&expected));
+        let sent = harness.sent();
+        let notify = sent
+            .iter()
+            .find(|packet| packet.kind() == MessageKind::AvatarRenameInfoNotify)
+            .unwrap();
+        let notify = AvatarRenameInfoNotify::try_from(notify.clone()).unwrap();
+        assert_eq!(notify.avatar_rename_list, [info(OTHER_AVATAR, "Scara")]);
+    }
+
+    #[test]
+    fn an_item_rename_keeps_the_quest_mark() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        hold_ore(&mut harness);
+        harness.finish_quest(RENAME_PRE_QUEST);
+        rename_by_quest(&mut harness.world, player, OTHER_AVATAR, "Kuni");
+
+        let rsp = item_rename(&mut harness, "Scara");
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert!(renamed_by_quest(&harness.world, player, OTHER_AVATAR));
+    }
+
+    #[test]
+    fn an_item_rename_refuses_in_the_official_order_and_pays_nothing() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        assert_eq!(refusal(&harness, 99, "Scara"), Retcode::FAIL);
+        assert_eq!(refusal(&harness, QUEST_ONLY_RENAME, "Scara"), Retcode::FAIL);
+        let short = refusal(&harness, ITEM_RENAME, "Scara");
+        assert_eq!(short, Retcode::ITEM_COUNT_NOT_ENOUGH);
+        hold_ore(&mut harness);
+        let limits = *harness.world.resource::<NameLimits>();
+        let empty = check_nickname("", limits).unwrap_err().retcode();
+        assert_eq!(refusal(&harness, ITEM_RENAME, "  "), empty);
+        rename_by_quest(&mut harness.world, player, OTHER_AVATAR, "Kuni");
+
+        let same = refusal(&harness, ITEM_RENAME, " Kuni ");
+        let before_quest = refusal(&harness, ITEM_RENAME, "Scara");
+        harness.finish_quest(RENAME_PRE_QUEST);
+        let listed = refusal(&harness, ITEM_RENAME, INAPPROPRIATE_NAME);
+
+        assert_eq!(same, Retcode::NICKNAME_NOT_CHANGED);
+        assert_eq!(before_quest, Retcode::FAIL);
+        assert_eq!(listed, Retcode::AVATAR_RENAME_IN_IP_BLACK_LIST);
+        assert!(check_item_rename(&harness.world, player, ITEM_RENAME, "Scara").is_ok());
+        assert_eq!(count(&harness.world, player, ORE), 1);
+    }
+
+    #[test]
+    fn a_refused_item_rename_answers_its_retcode_and_the_rename_id() {
+        let mut harness = Harness::spawned();
+
+        let rsp = item_rename(&mut harness, "Scara");
+
+        let refused = (rsp.retcode, rsp.rename_id);
+        assert_eq!(refused, (Retcode::ITEM_COUNT_NOT_ENOUGH.0, ITEM_RENAME));
+        assert!(harness.world.get::<AvatarRenames>(harness.player).is_none());
     }
 
     #[test]
