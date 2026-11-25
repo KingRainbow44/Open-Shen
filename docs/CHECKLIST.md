@@ -171,7 +171,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.27** Friendship (2 tests): ACC-160, ACC-161
 - [ ] **ACC 1.28** Expeditions (10 tests): ACC-162, ACC-163, ACC-164, ACC-165, ACC-267, ACC-166, ACC-167, ACC-268, ACC-269
 - [ ] **ACC 1.29** Trial and mirror characters (2 tests): ACC-169, ACC-171
-- [ ] **ACC 1.30** Renames and recommendations (3 tests): ACC-174, ACC-175
+- [ ] **ACC 1.30** Renames and recommendations (1 test): ACC-174
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
 - [ ] **ACC 1.33** Quest team locks and scene teams (3 tests): ACC-187, ACC-188
 - [ ] **ACC 1.34** Elemental resonance and team counters (1 test): ACC-190
