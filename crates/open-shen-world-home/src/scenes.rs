@@ -64,7 +64,7 @@ pub fn live_scene(world: &World, scene_id: SceneId) -> Option<Entity> {
     }
 }
 
-/// The arrangement's born pose when it has one, else the scene row's born point.
+/// Official `HomeWorldScene::getBornPoint`: the arrangement's born pose, else the script's.
 pub fn born_dest(arrangement: &SceneArrangement) -> TransferDest {
     match arrangement.born {
         Some(born) => TransferDest::Pos {
@@ -75,6 +75,14 @@ pub fn born_dest(arrangement: &SceneArrangement) -> TransferDest {
         None => TransferDest::Born {
             scene_id: arrangement.scene_id,
         },
+    }
+}
+
+/// Official `Scene::getBornPoint`: a room ignores its arrangement's born pose for the script's.
+pub fn born_point(module: &ModuleState, scene_id: SceneId) -> TransferDest {
+    match module.scenes.get(&scene_id) {
+        Some(exterior) if scene_id == module.exterior => born_dest(exterior),
+        _ => TransferDest::Born { scene_id },
     }
 }
 
@@ -96,7 +104,7 @@ pub fn jump(world: &mut World, player: Entity, enter_room: bool) -> Result<(), R
     } else {
         module.exterior
     };
-    let dest = born_dest(&module.scenes[&target]);
+    let dest = born_point(module, target);
     begin_transfer(world, player, dest, TransferReason::HomeSceneJump).map(|_| ())
 }
 
@@ -150,10 +158,7 @@ pub(crate) fn send_to_exterior(world: &mut World, uid: Uid, reason: TransferReas
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
-    let Some(dest) = current_module(world)
-        .and_then(|module| module.scenes.get(&module.exterior))
-        .map(born_dest)
-    else {
+    let Some(dest) = current_module(world).map(|module| born_point(module, module.exterior)) else {
         return;
     };
     if let Err(code) = begin_transfer(world, player, dest, reason) {
@@ -187,7 +192,9 @@ mod tests {
             born_rot: Vec3::ZERO,
             die_y: -1000.0,
         };
-        world.insert_resource(SceneLayouts(Arc::new([(EXTERIOR, layout)].into())));
+        world.insert_resource(SceneLayouts(Arc::new(
+            [(EXTERIOR, layout), (ROOM, layout)].into(),
+        )));
 
         let live = *world.get::<LiveScenes>(home_root(&world).unwrap()).unwrap();
         let player = spawn_player(&mut world, OWNER).unwrap();
@@ -214,6 +221,29 @@ mod tests {
         for step in moves {
             assert_eq!(reason_after(step), TransferReason::HomeSceneJump);
         }
+    }
+
+    #[test]
+    fn the_room_is_entered_at_its_scene_script_born_point_despite_its_arrangement_born() {
+        let module = ModuleState::new(&tables(), 1, 1).unwrap();
+        assert!(module.scenes[&ROOM].born.is_some());
+
+        assert_eq!(
+            born_point(&module, ROOM),
+            TransferDest::Born { scene_id: ROOM }
+        );
+    }
+
+    #[test]
+    fn the_exterior_is_entered_at_its_arrangement_born_pose() {
+        let module = ModuleState::new(&tables(), 1, 1).unwrap();
+        let expected = TransferDest::Pos {
+            scene_id: EXTERIOR,
+            pos: Vec3::new(798.0, 319.0, 108.0),
+            rot: Some(Vec3::ZERO),
+        };
+
+        assert_eq!(born_point(&module, EXTERIOR), expected);
     }
 
     #[test]
