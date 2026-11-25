@@ -94,7 +94,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     burn too.
   - [ ] **In-game:** in co-op, the host aims a bow (focus), fires charged shots and uses a dash
     skill near the guest; the guest sees the host aim, the arrows fly and hit, and the dash move.
-  - [ ] **In-game:** in co-op, let a monster the host controls turn on the guest and die; the
+  - [x] **In-game:** in co-op, let a monster the host controls turn on the guest and die; the
     guest sees it face its target and play its death animation to the end.
   - [ ] **In-game:** in co-op, let a monster the host controls chase the host around a wall;
     the guest sees it path and give up as the host does, which needs `EntityAiSyncNotify`'s
@@ -137,7 +137,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `cache_attack_target`, shared with `forward.rs`, the forward left to world-scene) and the
   `SKILL_ANCHOR_POSITION_NTF` route (a finite `SkillAnchor` on any entity, never forwarded,
   returned in the authority info's `client_extra_info`).
-  - [ ] **In-game:** in co-op, fight a hilichurl camp the host's client controls; on the guest's
+  - [x] **In-game:** in co-op, fight a hilichurl camp the host's client controls; on the guest's
     screen each hilichurl still turns to and attacks its target (argument 4 still forwarded).
 - `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
   `AvatarDied`, `all_avatar_die` (official `allAvatarDie`: living field avatars dead with HP

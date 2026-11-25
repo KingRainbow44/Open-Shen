@@ -22,7 +22,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   - [ ] **In-game:** in a realm whose exterior has more than one block, place a furnishing in
     edit mode and save; the save is accepted (no 9733), the furnishing stays after leaving edit
     mode and a relog, and the other blocks' furnishings are unchanged.
-  - [ ] **In-game:** in your own realm on a weekday, only one Tubby stands at the djinn spot;
+  - [x] **In-game:** in your own realm on a weekday, only one Tubby stands at the djinn spot;
     `HomeGetArrangementInfoRsp` carries no `weekend_djinn_info_list`.
 - `src/comfort.rs`: `block_comfort`, `scene_comfort`, `module_comfort` (area max, doors and stairs
   once, the level's comfort limit), `info_notify` (`HomeComfortInfoNotify`).
