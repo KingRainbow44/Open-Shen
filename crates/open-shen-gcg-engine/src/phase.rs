@@ -264,15 +264,19 @@ impl Duel {
     /// One controller is done with a simultaneous wait; their timer stops.
     pub(crate) fn done_waiting(&mut self, who: Controller) {
         self.take_deadline(who);
-        match &mut self.awaiting {
+        let left = match &mut self.awaiting {
             Awaiting::Redraw { who: set }
             | Awaiting::SelectOnStage { who: set }
             | Awaiting::Reroll { who: set, .. }
             | Awaiting::DieSelect { who: set } => {
                 set.remove(&who);
+                set.iter().copied().collect()
             }
-            _ => {}
-        }
+            _ => return,
+        };
+
+        // Official `notifyControllerDone`; 7.2 holds a phase while its own seat is still allowed.
+        self.emit(Msg::UpdateController { allowed: left });
     }
 
     /// Both opening hands are kept; every opening choice is in.
@@ -719,6 +723,37 @@ mod tests {
     }
 
     #[test]
+    fn each_kept_opening_hand_updates_the_allowed_controllers_before_on_stage() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, setup(), 1);
+        let keep = || Operation::Redraw { cards: Vec::new() };
+
+        let first = duel.apply(&catalog, Controller::A, keep(), T0).unwrap();
+        let second = duel.apply(&catalog, Controller::B, keep(), T0).unwrap();
+
+        assert_eq!(
+            msgs(&first),
+            [&Msg::UpdateController {
+                allowed: vec![Controller::B]
+            }]
+        );
+        let second = msgs(&second);
+        assert_eq!(
+            second[0],
+            &Msg::UpdateController {
+                allowed: Vec::new()
+            }
+        );
+        assert!(matches!(
+            second[1],
+            Msg::PhaseChange {
+                after: Phase::OnStage,
+                ..
+            }
+        ));
+    }
+
+    #[test]
     fn opening_hands_follow_the_rule_for_the_first_and_second_side() {
         let catalog = CardCatalog::for_tests().hands(3, 4, 10).build();
         let mut setup = setup();
@@ -1099,7 +1134,10 @@ mod tests {
             begin: DuelTime(0),
             deadline: DuelTime(0),
         };
-        assert_eq!(msgs(&packs), [&stop]);
+        let update = Msg::UpdateController {
+            allowed: vec![Controller::B],
+        };
+        assert_eq!(msgs(&packs), [&stop, &update]);
         let timers = duel.view(Controller::A).timers;
         assert_eq!(timers.len(), 1);
         assert_eq!(timers[0].controller, Controller::B);

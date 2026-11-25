@@ -149,7 +149,11 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end, round start and end phase triggers, the `Reroll`
   phase an effect grants, a prepared skill spending its side's next turn (a script's `prepare` or
-  one its creator named), and `BeforeAction` triggers as a turn opens.
+  one its creator named), and `BeforeAction` triggers as a turn opens. Each side done with a
+  shared wait (redraw, opening character, reroll, defeat replacement) sends who is still allowed,
+  as official `notifyControllerDone`.
+  - [ ] **In-game:** start a world NPC duel fresh and press Confirm on Switch Hand without
+    picking a card; the client leaves Switch Hand and asks for the active character.
   - [ ] **In-game:** with Candace, use Sacred Rite: Heron's Sanctum; Heron Shield shows 2 Shield,
     and on your next turn she uses Heron Strike by herself.
   - [ ] **In-game:** with Beidou, use Tidecaller; she shows Surf Embrace with 2 Shield, and on
