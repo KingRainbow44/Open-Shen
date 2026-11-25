@@ -452,6 +452,8 @@ pub fn on_level(world: &mut World, owner: Entity, level: u32, exp: u64);
 pub fn on_owner_left(world: &mut World, owner: Entity, marks: HomeMarkPointNotify);
 /// Official `sendHomeMarkPointNotify` outside the home: the kept map, empty when none.
 pub fn mark_points(world: &World, owner: Entity) -> HomeMarkPointNotify;
+/// Official `modifySnapShotAvatarCostume` in the kept realm map, then the map to the owner.
+pub fn on_companion_costume(world: &mut World, owner: Entity, avatar: AvatarId, costume_id: u32);
 ```
 
 Mechanism 6 of 001, persisted (the official `HomeSnapshotBin` is in the player bin for the same
@@ -1294,3 +1296,10 @@ marked blocked in the crate's `INDEX.md`.
     `leaving_the_home_keeps_the_realm_map_and_sends_it`, seen failing first.
   - `FurnitureMakeHelpReq` stays unbuilt: neither of its 7.2 ids was recovered (client recovery,
     candidates in plan 009). `FurnitureMakeBeHelpedNotify` already has 9956.
+- [11-25-2026] (14:40:00) On `fix/feature-home-companion-costume`: `snapshot::on_companion_costume`
+  (official `PlayerHomeComp::modifySnapShotAvatarCostume`, then `sendHomeMarkPointNotify`): the
+  first companion mark of the avatar in the kept realm map takes the costume and the map goes to
+  the owner, sent unchanged when the avatar has no mark, as official. 032 calls it for a placed
+  companion's costume change made in another player's home (plan 052 has the routing). Test
+  `a_companion_costume_change_dresses_the_kept_map_and_sends_it`, seen failing first; in-game
+  checks under HOM-106, not run.

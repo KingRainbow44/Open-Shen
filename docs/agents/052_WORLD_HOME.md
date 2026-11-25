@@ -627,14 +627,23 @@ pub fn current_mark_points(world: &World) -> Option<HomeMarkPointNotify>;
   `HomeBasicInfoNotify` (official `notifyAllData`). The kept notify reuses this builder, so its
   entry order is the in-home one, not official `toSnapshotBin`'s (agent; the client keys marks
   by scene and furniture).
-- Not built: official `HomeAvatar::notifyHomeAvatarCostumeChange`'s resend. It is the tail of
-  official `HomeAvatar`'s costume change handler (the avatar placed as a companion, the player in
-  a home world): in the owner's loaded home, `HomeModuleData::modifyHomeAvatarCostume`,
-  `HomeAvatarCostumeChangeNotify` (7.2 25647) to the home, then the mark points to everyone in
-  it; otherwise the snapshot's costume and the kept mark points to the player. Open Shen has none
-  of that path: player-core's `CostumeChanged` reaches only the seam's skill info, and a placed
-  companion's `costume_id` changes only with a saved arrangement, so a resend would repeat the
-  old marks. It waits on the companion costume change itself.
+- A placed companion's costume change (official `HomeAvatar::onAvatarCosumeChangeEvent`, then
+  `notifyHomeAvatarCostumeChange`): the seam reads player-core's `CostumeChanged` in a home world
+  only, and only for an avatar in 075's `HomeSnapshot::deployed` (official `isAvatarInHome`). In
+  the player's own home, `module::change_companion_costume` dresses every placed copy of the
+  avatar in the current module (official `HomeModuleData::modifyHomeAvatarCostume`, through
+  `ModuleState::wear_costume`), sends `HomeAvatarCostumeChangeNotify` (7.2 25647) to everyone in
+  the home, then the mark points to everyone in it (official
+  `sendAllPlayerHomeMarkPointNotify`). In another player's home, 075's
+  `snapshot::on_companion_costume` dresses the companion in the kept realm map (official
+  `modifySnapShotAvatarCostume`) and sends that map to the player. Outside any home world nothing
+  happens, as official. Not built: official `updateAllHomeAvatarCostumeInfo`, which on the
+  owner's entry and arrangement refresh dresses the companions in their avatars' worn costumes,
+  so a costume changed outside any home stays off the realm's companion until a save rewrites
+  it. Player-core
+  raises `CostumeChanged` for a request naming the worn costume too, where official raises its
+  event only on a real change, so that request resends the same costume (agent: harmless, and
+  the event is shared with the skill info, which official sends on every success).
 - Tests: the builder's order, positions, types and the safe point only on the exterior;
   017's offset parse. In-game: the realm map shows the marks.
 
@@ -1591,8 +1600,9 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
   applied save, deployed pieces moved by the block centre, teleport points by their offset.
 - [x] `HomeMarkPointNotify` outside the home (official `PlayerHomeComp::sendHomeMarkPointNotify`
   on login and when the owner leaves), from the notify kept in 075's snapshot.
-- [ ] `HomeMarkPointNotify` to everyone in the home on a companion's costume change: waits on the
-  companion costume change path (`HomeAvatarCostumeChangeNotify`), not built.
+- [x] A placed companion's costume change: in the own home the module's copies dressed,
+  `HomeAvatarCostumeChangeNotify` and `HomeMarkPointNotify` to everyone in the home; in another
+  home the kept map dressed and sent to the player (075's `on_companion_costume`); tests first.
 - [x] `HomeGetBasicInfoReq` (28172) answered with `HomeBasicInfoNotify` to the asker; test first.
 - [x] `HomeChangeBgmReq` handler (`bgm.rs`): official's checks, the scene's `bgm_id` stored,
   `HomeChangeBgmNotify` to the scene's players; tests first.
@@ -2080,3 +2090,14 @@ None.
   checks under HOM-105 and PRO-295, not run. The costume change resend stays unbuilt: official
   runs it from `HomeAvatar`'s companion costume change, which Open Shen does not have ("Mark
   points").
+- [11-25-2026] (14:40:00) On `fix/feature-home-companion-costume`: a placed companion's costume
+  change (official `HomeAvatar::onAvatarCosumeChangeEvent` and
+  `notifyHomeAvatarCostumeChange`), described under Mark points. `ModuleState::wear_costume` and
+  `module::change_companion_costume` here, 075's `snapshot::on_companion_costume` for the player
+  in another's home, the seam's `companion_costume_changed` on player-core's `CostumeChanged`.
+  `HomeAvatarCostumeChangeNotify` was already mapped (7.2 25647); no protocol change. Tests
+  `wearing_a_costume_dresses_every_placed_copy_of_that_avatar_only`,
+  `a_companion_costume_change_tells_the_home_then_resends_the_map_to_everyone` and the game's
+  `a_placed_companions_costume_reaches_the_owners_home_and_a_visitors_kept_map`,
+  `a_costume_change_of_an_avatar_not_placed_in_the_realm_sends_nothing`, each seen failing
+  first. In-game checks under HOM-106 and HOM-22, not run.

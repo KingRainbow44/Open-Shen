@@ -330,11 +330,8 @@ pub fn settle(
     let level = settle.game_id;
     let mut finished = None;
     let result = match settle_kind(week, level, &settle.custom_params) {
-        WeekSettle::Refused => challenge::proficiency(ch, settle, tables),
-        WeekSettle::Stale { finished: true } => {
-            let result = challenge::proficiency(ch, settle, tables);
-            ch.finished.remove(&level);
-            result
+        WeekSettle::Refused | WeekSettle::Stale { finished: true } => {
+            challenge::proficiency(ch, settle, tables)
         }
         WeekSettle::Stale { finished: false } => {
             let result = challenge::settle(ch, settle, tables);
@@ -1150,7 +1147,7 @@ mod tests {
     }
 
     #[test]
-    fn a_settle_of_a_past_week_grants_once_and_drops_the_levels_challenges() {
+    fn a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished() {
         let tables = week_tables();
         let mut week = this_week();
         let mut ch = GcgChallenges::default();
@@ -1164,7 +1161,9 @@ mod tests {
             &tables,
             now,
         );
+        let dropped = ch.finished.clone();
         ch.finished.insert(GameId(1011), [ChallengeId(1)].into());
+        let kept = ch.finished.clone();
         let done = settle(
             &mut week,
             &mut ch,
@@ -1175,8 +1174,9 @@ mod tests {
 
         assert_eq!(open.result.newly_finished, [ChallengeId(1)]);
         assert_eq!(open.finished, Some(WeekFinish::PastWeek));
+        assert!(dropped.is_empty());
         assert!(done.result.newly_finished.is_empty() && done.finished.is_none());
-        assert!(ch.finished.is_empty());
+        assert_eq!(ch.finished, kept);
         assert_eq!(week, this_week());
     }
 
