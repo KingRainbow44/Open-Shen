@@ -1139,7 +1139,7 @@ Crates: game (`console/`), player-quest. Plans: 034, 058. Milestone: M5.
 - [x] **ACC-284** Finishing the opening from the console (`quest finish 35606`) sets the flyable
   flag, so the starting glider opens.
   - plan: 058
-  - [ ] **In-game:** on a fresh account, skip the opening with `quest accept 35606 --force` and
+  - [x] **In-game:** on a fresh account, skip the opening with `quest accept 35606 --force` and
     `quest finish 35606`; with the starting glider equipped, jump off a ledge and glide, and the
     glider opens.
 - [x] **ACC-235** `quest-report --live [--json] [--main <id>]` prints the live quest gate report as text or JSON (also for uid 0 through the admin path); without `--live` it is refused.
@@ -5235,14 +5235,6 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
     133001106 (x 1564, z -1641); the progress ring appears around the seal at its 18 m radius with a
     0 of 10 count and a timer counting down from 100 seconds, a kill of the wave inside it counts,
     and at 10 of 10 the seal opens and the four chests around it unlock.
-  - [ ] **In-game:** `prop player_world_level 0` (the wave of group 133001275 then spawns at its own
-    levels 12 to 18), `tp 1564 254 -1641 3`, and pick "Into the Fray" on worktop 1817 of group
-    133001106 (x 1564, z -1641); the progress ring appears around the seal with its 18 m radius, the
-    UI shows a 0 of 10 count and a timer counting down from 100 seconds, and the count rises with
-    each kill of the wave inside the ring. (Seen before v72 mapped the radius and maximum: the
-    option starts the battle, the begin and progress notifies arrive with max 10 and radius 18, the
-    monsters spawn, and it ends at its 100 s limit, but the client showed no radius, count or timer;
-    kills not tried, the world level had lifted the wave to 84.)
 - [x] **WLD-390** A keep-alive seal gains only while the player stays inside its ring, and fails once
   it sat at zero for its fail time.
   - unit-tested: world-play `keep_alive_gains_only_while_staying_inside`,
