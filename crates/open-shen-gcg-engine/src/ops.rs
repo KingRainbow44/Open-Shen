@@ -63,6 +63,42 @@ pub enum Operation {
     },
 }
 
+impl Operation {
+    /// The same operation with each die index passed through `map`, as from client slots.
+    pub fn map_dice(
+        self,
+        map: impl Fn(&[u32]) -> Result<Vec<u32>, OpError>,
+    ) -> Result<Self, OpError> {
+        Ok(match self {
+            Self::SelectOnStage { character, dice } => Self::SelectOnStage {
+                character,
+                dice: map(&dice)?,
+            },
+            Self::Reroll { dice } => Self::Reroll { dice: map(&dice)? },
+            Self::Attack { skill, dice } => Self::Attack {
+                skill,
+                dice: map(&dice)?,
+            },
+            Self::PlayCard {
+                card,
+                dice,
+                targets,
+                replace,
+            } => Self::PlayCard {
+                card,
+                dice: map(&dice)?,
+                targets,
+                replace,
+            },
+            Self::Tune { card, die } => Self::Tune {
+                card,
+                die: map(&[die])?[0],
+            },
+            other => other,
+        })
+    }
+}
+
 /// Where a played card goes once paid.
 enum Placement {
     Event { targets: Vec<CardGuid> },
@@ -323,18 +359,19 @@ impl Duel {
             u8::try_from(selected.len()).expect("a handful of dice"),
             &mut self.rng,
         );
-        let mut faces = self.fields[who.index()].dice.faces().to_vec();
+        let priority = self.dice_priority(who);
+        let dice = &mut self.fields[who.index()].dice;
+        let slots = dice.slots_of(&selected);
         for (die, face) in selected.iter().zip(rolled.faces()) {
-            faces[*die as usize] = *face;
+            dice.set(*die as usize, *face);
         }
-
-        let mut dice = crate::dice::Dice::new(faces);
-        dice.sort(&self.dice_priority(who));
+        dice.sort(&priority);
         let faces = dice.faces().to_vec();
-        self.fields[who.index()].dice = dice;
+        // The reroll sends every face, so the client indexes them afresh from 0.
+        *dice = crate::dice::Dice::new(faces.clone());
         self.emit(Msg::DiceReroll {
             controller: who,
-            selected,
+            selected: slots,
             faces,
         });
     }
@@ -442,6 +479,7 @@ impl Duel {
         let revised = self.skill_cost(catalog, who, active, skill, cost);
         let payment = self.check_payment(who, dice, &revised.cost, character.energy)?;
 
+        self.end_turn();
         self.open_pack(ActionKind::Attack, Some(who));
         self.attack_dice = Some(self.fields[who.index()].dice.len());
         self.spend(who, &payment, active);
@@ -524,10 +562,11 @@ impl Duel {
         let field = &mut self.fields[who.index()];
         field.used_legend |= payment.legend;
         if !payment.dice.is_empty() {
+            let selected = field.dice.slots_of(&payment.dice);
             field.dice.remove(&payment.dice);
             self.emit(Msg::CostDice {
                 controller: who,
-                selected: payment.dice.clone(),
+                selected,
                 reason: Reason::Cost,
             });
         }
@@ -806,6 +845,21 @@ impl Duel {
         });
     }
 
+    /// The face tuning `card` gives: Omni when empowered, else the active character's element.
+    pub(crate) fn tune_face(&self, who: Controller, card: CardGuid) -> Option<DieFace> {
+        let marks = &self.cards[&card].marks;
+        if marks.contains_key(&CardMark::Untunable) {
+            return None;
+        }
+        match marks.contains_key(&CardMark::Empowerment) {
+            true => Some(DieFace::Omni),
+            false => self
+                .active(who)
+                .and_then(|active| self.character_element(active))
+                .map(DieFace::Of),
+        }
+    }
+
     fn tune(
         &mut self,
         catalog: &CardCatalog,
@@ -823,18 +877,10 @@ impl Duel {
         {
             return Err(OpError::BadDie(die));
         }
-        let marks = &self.cards[&card].marks;
-        if marks.contains_key(&CardMark::Untunable) {
+        if self.cards[&card].marks.contains_key(&CardMark::Untunable) {
             return Err(OpError::BadCard(card));
         }
-        let face = match marks.contains_key(&CardMark::Empowerment) {
-            true => DieFace::Omni,
-            false => self
-                .active(who)
-                .and_then(|active| self.character_element(active))
-                .map(DieFace::Of)
-                .ok_or(OpError::BadTarget)?,
-        };
+        let face = self.tune_face(who, card).ok_or(OpError::BadTarget)?;
 
         self.open_pack(ActionKind::Reboot, Some(who));
         self.fields[who.index()].round_vars.tunes += 1;
@@ -851,13 +897,12 @@ impl Duel {
             card: Some(card),
             ..Event::at(TriggerPoint::Discard, who)
         };
-        let before = self.fields[who.index()].dice.faces().to_vec();
-        let mut after = before.clone();
-        after[die as usize] = face;
-        let mut dice = crate::dice::Dice::new(after);
-        dice.sort(&self.dice_priority(who));
-        let after = dice.faces().to_vec();
-        self.fields[who.index()].dice = dice;
+        let priority = self.dice_priority(who);
+        let dice = &mut self.fields[who.index()].dice;
+        let before = dice.slot_faces();
+        dice.set(die as usize, face);
+        dice.sort(&priority);
+        let after = dice.slot_faces();
         self.emit(Msg::AddDice {
             controller: who,
             before,
@@ -887,6 +932,9 @@ impl Duel {
         let (revised, quick) = self.switch_cost(catalog, who, Some(character));
         let payment = self.check_payment(who, dice, &revised.cost, 0)?;
 
+        if !quick {
+            self.end_turn();
+        }
         self.open_pack(ActionKind::SelectOnStage, Some(who));
         self.spend(who, &payment, character);
         let from = self.active(who);
@@ -916,6 +964,7 @@ impl Duel {
     }
 
     fn pass(&mut self, catalog: &CardCatalog, who: Controller) {
+        self.end_turn();
         self.open_pack(ActionKind::Pass, Some(who));
         self.fields[who.index()].passed = true;
         self.first_passer.get_or_insert(who);
@@ -931,7 +980,7 @@ impl Duel {
             return;
         }
         self.current = who.other();
-        self.hand_turn(catalog);
+        self.next_turn(catalog);
     }
 
     /// The turn goes to the other side unless it already passed.
@@ -941,6 +990,17 @@ impl Duel {
         }
         if !self.fields[who.other().index()].passed {
             self.current = who.other();
+        }
+
+        self.next_turn(catalog);
+    }
+
+    /// Official `GCGPhaseMgr::toNextPhase` opens a new `Main` for `current`; a defeat goes first.
+    fn next_turn(&mut self, catalog: &CardCatalog) {
+        // 7.2 never hands the turn over on a bare `UpdateController`.
+        if self.die_queue.is_empty() {
+            self.open_pack(ActionKind::NextPhase, None);
+            self.change_phase_in_pack(Phase::Main, vec![self.current]);
         }
 
         self.hand_turn(catalog);
@@ -1257,8 +1317,8 @@ mod tests {
         };
         let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
-        assert_eq!(packs[0].action, ActionKind::Attack);
-        let all = msgs(&packs);
+        assert_eq!(packs[1].action, ActionKind::Attack);
+        let all = msgs(&packs[1..]);
         assert_eq!(
             all[0],
             &Msg::CostDice {
@@ -1274,12 +1334,22 @@ mod tests {
                 skill: SkillId(11011)
             }
         );
-        assert!(matches!(
+        assert_eq!(
             all[2],
+            &Msg::TokenChange {
+                card: target,
+                token: TokenKey::HP,
+                before: 10,
+                after: 8,
+                reason: Reason::EffectDamage
+            }
+        );
+        assert!(matches!(
+            all[3],
             Msg::SkillResult { target: t, damage: 2, hp_before: 10, hp_after: 8, .. } if *t == target
         ));
         assert_eq!(
-            all[3],
+            all[4],
             &Msg::TokenChange {
                 card: attacker,
                 token: TokenKey::ENERGY,
@@ -1289,7 +1359,7 @@ mod tests {
             }
         );
         assert_eq!(
-            all[4],
+            all[5],
             &Msg::UseSkillEnd {
                 card: attacker,
                 skill: SkillId(11011)
@@ -1495,6 +1565,77 @@ mod tests {
             duel.apply(&catalog, Controller::B, same, T0),
             Err(OpError::BadCard(current))
         );
+    }
+
+    /// Who each change from `Main` to `Main` in `packs` allows, in order.
+    fn main_to_main(packs: &[Pack]) -> Vec<Vec<Controller>> {
+        msgs(packs)
+            .into_iter()
+            .filter_map(|msg| match msg {
+                Msg::PhaseChange {
+                    before: Phase::Main,
+                    after: Phase::Main,
+                    allowed,
+                    ..
+                } => Some(allowed.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A switches from its first character to its second, a combat action.
+    fn switch_in_main(catalog: &CardCatalog, duel: &mut Duel) -> Vec<Pack> {
+        give_omni(duel, Controller::A, 3);
+        let switch = Operation::SelectOnStage {
+            character: duel.field(Controller::A).characters[1],
+            dice: vec![0],
+        };
+
+        duel.apply(catalog, Controller::A, switch, T0).unwrap()
+    }
+
+    #[test]
+    fn a_combat_action_hands_the_turn_over_through_a_change_from_main_to_main() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+
+        let packs = switch_in_main(&catalog, &mut duel);
+
+        assert_eq!(main_to_main(&packs), [vec![Controller::B]]);
+        let change = packs
+            .iter()
+            .position(|pack| pack.action == ActionKind::NextPhase);
+        let switch = packs
+            .iter()
+            .position(|pack| pack.action == ActionKind::SelectOnStage);
+        assert!(switch.is_some() && switch < change, "{packs:?}");
+    }
+
+    #[test]
+    fn a_combat_action_ends_the_acting_sides_turn_before_its_action_pack() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+
+        let packs = switch_in_main(&catalog, &mut duel);
+
+        let ended = Msg::UpdateController {
+            allowed: Vec::new(),
+        };
+        assert_eq!(packs[0].action, ActionKind::SendMessage);
+        assert_eq!(packs[0].msgs, [ended]);
+        assert_eq!(packs[1].action, ActionKind::SelectOnStage);
+    }
+
+    #[test]
+    fn passing_hands_the_turn_over_through_a_change_from_main_to_main() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+
+        let packs = duel
+            .apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        assert_eq!(main_to_main(&packs), [vec![Controller::B]]);
     }
 
     #[test]

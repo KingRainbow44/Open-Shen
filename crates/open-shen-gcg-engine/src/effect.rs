@@ -1,6 +1,6 @@
 use crate::catalog::{CardCatalog, SkillTag};
 use crate::damage::{Damage, DamageElement};
-use crate::dice::{Dice, DieFace, Element};
+use crate::dice::{DieFace, Element};
 use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
 use crate::output::{Msg, Reason};
 use crate::resolve::{Action, SkillUse};
@@ -1311,17 +1311,16 @@ impl Duel {
 
     /// Turns the last of `owner`'s dice not already Omni into `faces`, then sorts and announces them.
     fn convert_dice(&mut self, owner: Controller, faces: Vec<DieFace>) {
-        let before = self.fields[owner.index()].dice.faces().to_vec();
-        let mut after = before.clone();
-        let mut slots: Vec<usize> = (0..after.len()).rev().collect();
-        slots.sort_by_key(|slot| after[*slot] == DieFace::Omni);
-        for (slot, face) in slots.into_iter().zip(faces) {
-            after[slot] = face;
+        let priority = self.dice_priority(owner);
+        let dice = &mut self.fields[owner.index()].dice;
+        let before = dice.slot_faces();
+        let mut positions: Vec<usize> = (0..dice.len()).rev().collect();
+        positions.sort_by_key(|&position| dice.faces()[position] == DieFace::Omni);
+        for (position, face) in positions.into_iter().zip(faces) {
+            dice.set(position, face);
         }
-        let mut dice = Dice::new(after);
-        dice.sort(&self.dice_priority(owner));
-        let after = dice.faces().to_vec();
-        self.fields[owner.index()].dice = dice;
+        dice.sort(&priority);
+        let after = dice.slot_faces();
         self.emit(Msg::AddDice {
             controller: owner,
             before,
@@ -1356,18 +1355,19 @@ impl Duel {
 
     /// Adds `faces` to `owner`'s dice up to the limit, sorted, and announces them.
     fn add_dice(&mut self, owner: Controller, mut faces: Vec<DieFace>) {
-        let before = self.fields[owner.index()].dice.faces().to_vec();
+        let priority = self.dice_priority(owner);
+        let dice = &mut self.fields[owner.index()].dice;
+        let before = dice.slot_faces();
         faces.truncate(DICE_MAX.saturating_sub(before.len()));
         if faces.is_empty() {
             return;
         }
 
-        let mut after = before.clone();
-        after.extend(faces);
-        let mut dice = Dice::new(after);
-        dice.sort(&self.dice_priority(owner));
-        let after = dice.faces().to_vec();
-        self.fields[owner.index()].dice = dice;
+        for face in faces {
+            dice.push(face);
+        }
+        dice.sort(&priority);
+        let after = dice.slot_faces();
         self.emit(Msg::AddDice {
             controller: owner,
             before,
@@ -1403,11 +1403,12 @@ impl Duel {
             .expect("absorbing cards exist")
             .absorbed
             .extend(taken_faces);
+        let slots = self.fields[owner.index()].dice.slots_of(&selected);
         self.fields[owner.index()].dice.remove(&selected);
         let taken = i32::try_from(selected.len()).expect("a handful of dice");
         self.emit(Msg::CostDice {
             controller: owner,
-            selected,
+            selected: slots,
             reason: Reason::Effect,
         });
 
@@ -2048,7 +2049,7 @@ mod tests {
 
     use super::*;
     use crate::damage::DamageElement;
-    use crate::dice::{CostKind, Element};
+    use crate::dice::{CostKind, Dice, Element};
     use crate::ids::SkillId;
     use crate::ops::Operation;
     use crate::phase::{Awaiting, Phase};

@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
 
-use crate::catalog::CardCatalog;
+use crate::catalog::{CardCatalog, SkillRun, SkillTag};
 use crate::dice::Dice;
 use crate::ids::{CardGuid, Controller, DuelTime, SkillId, TokenKey};
 use crate::ops::Operation;
-use crate::output::{ActionKind, Msg, Pack, PerformKind, Reason};
+use crate::output::{ActionKind, CostRevise, Msg, Pack, PerformKind, Reason};
 use crate::resolve::{Action, SkillUse};
 use crate::script::TriggerPoint;
 use crate::setup::{FirstHand, PhaseTimers};
@@ -279,6 +279,21 @@ impl Duel {
         self.emit(Msg::UpdateController { allowed: left });
     }
 
+    /// Official `markControllerDone` as a combat action starts: nobody acts until the next turn.
+    pub(crate) fn end_turn(&mut self) {
+        if self
+            .log
+            .last()
+            .is_none_or(|pack| pack.action != ActionKind::SendMessage)
+        {
+            self.open_pack(ActionKind::SendMessage, None);
+        }
+
+        self.emit(Msg::UpdateController {
+            allowed: Vec::new(),
+        });
+    }
+
     /// Both opening hands are kept; every opening choice is in.
     pub(crate) fn finish_redraw(&mut self) {
         self.open_pack(ActionKind::NextPhase, None);
@@ -410,6 +425,99 @@ impl Duel {
             allowed: vec![self.current],
         });
         self.wait(Awaiting::Action { who: self.current });
+        self.notify_cost(catalog);
+    }
+
+    /// Official `notifyCost` before each Main operation: both sides' costs in one pack.
+    fn notify_cost(&mut self, catalog: &CardCatalog) {
+        self.open_pack(ActionKind::NotifyCost, None);
+        for controller in Controller::ALL {
+            let revise = Some(self.cost_revise(catalog, controller));
+            self.emit(Msg::CostRevise { controller, revise });
+        }
+    }
+
+    /// Official `GCGField::getCostRevise`; 7.2 also needs the costs of an attached Technique.
+    pub fn cost_revise(&self, catalog: &CardCatalog, who: Controller) -> CostRevise {
+        let Some(active) = self.active(who) else {
+            return CostRevise::default();
+        };
+        let own = catalog
+            .character(self.cards[&active].id)
+            .map_or(&[][..], |def| &def.skills[..])
+            .iter()
+            .map(|&skill| (skill, active));
+        let techniques = self.character(active).into_iter().flat_map(|state| {
+            state.attachments.iter().flat_map(|&card| {
+                catalog
+                    .card(self.cards[&card].id)
+                    .map_or(&[][..], |def| &def.skills[..])
+                    .iter()
+                    .filter(|skill| {
+                        catalog
+                            .skill(**skill)
+                            .is_some_and(|def| def.tag == Some(SkillTag::Vehicle))
+                    })
+                    .map(move |&skill| (skill, card))
+            })
+        });
+        let can_attack = self.can_attack(catalog, active);
+        let mut skills = Vec::new();
+        let mut usable_skills = Vec::new();
+        for (skill, source) in own.chain(techniques) {
+            let Some(def) = catalog.skill(skill) else {
+                continue;
+            };
+            let Some(cost) = def.cost.as_ref() else {
+                continue;
+            };
+            skills.push((
+                skill,
+                self.skill_cost(catalog, who, active, skill, cost).cost,
+            ));
+            // The same checks `attack` makes, short of the dice.
+            let direct = def.tag != Some(SkillTag::Passive) && !def.not_active;
+            let runnable = def.run != SkillRun::Unwritten;
+            if direct && runnable && can_attack && self.may_use(catalog, source, skill) {
+                usable_skills.push(skill);
+            }
+        }
+        let switches = self.fields[who.index()]
+            .characters
+            .iter()
+            .filter(|&&character| character != active && self.life(character) == Some(Life::Alive))
+            .map(|&character| {
+                let (revised, _) = self.switch_cost(catalog, who, Some(character));
+                (character, revised.cost)
+            })
+            .collect();
+        let hand = &self.fields[who.index()].hand;
+        let mut cards = Vec::new();
+        let mut usable_cards = Vec::new();
+        for &card in hand {
+            let id = self.cards[&card].id;
+            let Some(cost) = catalog.card(id).and_then(|def| def.cost.as_ref()) else {
+                continue;
+            };
+            cards.push((card, self.card_cost(catalog, who, card, cost).cost));
+            if catalog.is_playable(id) && !usable_cards.contains(&id) {
+                usable_cards.push(id);
+            }
+        }
+        let tunes = hand
+            .iter()
+            .filter_map(|&card| Some((card, self.tune_face(who, card)?)))
+            .collect();
+
+        CostRevise {
+            can_attack,
+            skills,
+            usable_skills,
+            switches,
+            cards,
+            usable_cards,
+            tunes,
+        }
     }
 
     /// The card on `who`'s active character preparing a skill, and that skill.
@@ -438,6 +546,7 @@ impl Duel {
             .expect("a prepare card is attached");
         let attacks = self.can_attack(catalog, character);
         if attacks {
+            self.end_turn();
             self.open_pack(ActionKind::Attack, Some(who));
             let prepared = Action::UseSkill {
                 source: character,
@@ -580,6 +689,7 @@ mod tests {
     use open_shen_resources::GcgCardType;
 
     use super::*;
+    use crate::dice::{Cost, CostItem, CostKind, Element};
     use crate::ids::CardId;
     use crate::script::{Effect, Place, Side, Target};
     use crate::testing::{
@@ -649,6 +759,7 @@ mod tests {
                 Phase::OnStage,
                 Phase::Dice,
                 Phase::PreMain,
+                Phase::Main,
                 Phase::Main,
                 Phase::End,
                 Phase::Dice,
@@ -1361,5 +1472,98 @@ mod tests {
         assert_eq!(duel.character(b).unwrap().hp, 10 - 3);
         assert_eq!(duel.card(preparing).unwrap().zone, Zone::Removed);
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+    }
+
+    fn cost(items: &[(CostKind, u8)]) -> Cost {
+        Cost(
+            items
+                .iter()
+                .map(|&(kind, count)| CostItem { kind, count })
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn a_turn_opens_with_both_sides_costs_after_its_controller_update() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+
+        let packs = duel
+            .apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        let last = packs.last().unwrap();
+        assert_eq!(last.action, ActionKind::NotifyCost);
+        let revises: Vec<(Controller, &CostRevise)> = last
+            .msgs
+            .iter()
+            .filter_map(|msg| match msg {
+                Msg::CostRevise {
+                    controller,
+                    revise: Some(revise),
+                } => Some((*controller, revise)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(revises.len(), 2, "{last:?}");
+        let (who, revise) = revises[1];
+        let ice = Element::Cryo;
+        let characters = &duel.field(Controller::B).characters;
+        assert_eq!(who, Controller::B);
+        assert!(revise.can_attack);
+        assert_eq!(
+            revise.skills,
+            [
+                (
+                    SkillId(11011),
+                    cost(&[(CostKind::Element(ice), 1), (CostKind::Unaligned, 2)])
+                ),
+                (SkillId(11012), cost(&[(CostKind::Element(ice), 3)])),
+                (
+                    SkillId(11013),
+                    cost(&[(CostKind::Element(ice), 3), (CostKind::Energy, 2)])
+                ),
+            ]
+        );
+        let switch = cost(&[(CostKind::Unaligned, 1)]);
+        assert_eq!(
+            revise.switches,
+            [(characters[1], switch.clone()), (characters[2], switch)]
+        );
+    }
+
+    #[test]
+    fn a_cost_revise_names_usable_skills_hand_card_costs_and_tuning_faces() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let hand = duel.field(Controller::A).hand.clone();
+        duel.cards
+            .get_mut(&hand[0])
+            .unwrap()
+            .marks
+            .insert(crate::script::CardMark::Untunable, 1);
+
+        let revise = duel.cost_revise(&catalog, Controller::A);
+
+        assert_eq!(
+            revise.usable_skills,
+            [SkillId(11011), SkillId(11012), SkillId(11013)]
+        );
+        let unaligned = cost(&[(CostKind::Unaligned, 1)]);
+        let cards: Vec<(CardGuid, Cost)> =
+            hand.iter().map(|&card| (card, unaligned.clone())).collect();
+        assert_eq!(revise.cards, cards);
+        let mut ids: Vec<CardId> = Vec::new();
+        for card in &hand {
+            let id = duel.cards[card].id;
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        assert_eq!(revise.usable_cards, ids);
+        let ice = crate::dice::DieFace::Of(Element::Cryo);
+        let tunes: Vec<(CardGuid, crate::dice::DieFace)> =
+            hand[1..].iter().map(|&card| (card, ice)).collect();
+        assert_eq!(revise.tunes, tunes);
     }
 }

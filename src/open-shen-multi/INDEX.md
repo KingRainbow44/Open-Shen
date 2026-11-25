@@ -56,7 +56,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   starts the duel, as the 7.2 client leaves `START` while loading only through an asked
   snapshot; before any start, `START` allows each player seat still loading, as official), back,
   `rejoin` (a seat away since a restore), give up, disconnects, the AI seat (the engine's
-  `default` AI tree after the think time), heartbeats, settles and the operation log.
+  `default` AI tree after the think time), heartbeats, settles and the operation log; the side
+  whose turn opens gets a bare `GCGSkillPreviewNotify` after its packs. An operation's die
+  indices are client slots, turned into engine positions before `apply`.
   - [x] **In-game:** start a world NPC duel fresh (no relog); the first `GCGAskDuelRsp` shows
     `REDRAW`, the VS screen clears, the client sends `GCGAskDuelReq` 21866 and
     `GCGInitFinishReq` 28305, and the table shows both sides' characters and the opening hand
@@ -89,7 +91,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `GCGDuel` (its phase's allowed seats given by the room), `GCGGameBriefData` (each seat's
   characters and their faces only) and `GCGOperation`; an `OpTimer` stop carries only its
   controller, a `NoDamageSkillResult` names its reaction skill on no card, an `UpdateController`
-  lists its allowed seats both as the 7.2 pair list and the map.
+  lists its allowed seats both as the 7.2 pair list and the map, and a `CostRevise` sends its
+  skill and switch costs as pair lists (with `GCGDuel` carrying the viewer's).
   - [ ] **In-game:** start a world NPC duel and press Confirm on Switch Hand; after Switch Hand,
     the active-character choice appears and confirming it starts the duel.
   - [ ] **In-game:** start a world NPC duel; the VS screen before the table shows only the
