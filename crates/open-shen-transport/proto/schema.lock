@@ -486,6 +486,10 @@ message HomeOwnerFacts
   field 6 bgms uint32 repeated
   field 7 nickname string implicit
   field 8 enter_option uint32 implicit
+message HomeOwnerFactsReq
+  field 1 owner_uid uint32 implicit
+message HomeOwnerFactsRsp
+  field 1 facts HomeOwnerFacts implicit
 message ImportPlayerReq
   field 1 uid uint32 implicit
   field 2 expected_data_version uint32 implicit
