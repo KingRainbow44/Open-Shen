@@ -353,7 +353,8 @@ Checks, in this order, the first failure wins (retcodes are the base names):
    2. Load cost (official `HomeBlockData::checkLoadCost`): for each furniture id in the block with
       count `n`, `cost + discountCost * (n - 1)` from `HomeWorldFurnitureExcelConfigData`, summed,
       is at most the block's `highLoadLimit` in `HomeWorldAreaComfortExcelConfigData` (by scene and
-      area id): `HOME_FURNITURE_COST_LIMIT`.
+      area id): `HOME_FURNITURE_COST_LIMIT`. In 7.2 that is the obfuscated `JABJNJJJIGA` (16000
+      outside, 6400 in a room); the 7.2 key spelled `highLoadLimit` holds the low limit (10000).
    3. The animals of each furniture id have a `HomeworldAnimalExcelConfigData` row and number its
       persistent and deployed pieces (`HOME_INVALID_ARRANGE_ANIMAL_PARAM`), then each companion's
       `HomeWorldNPCExcelConfigData` `furnitureID` has as many persistent and deployed pieces in
@@ -1083,7 +1084,7 @@ the scene point fish notify and `HomeMarkPointNotify` are not built (see the tas
 | `HomeworldLevelExcelConfigData` | djinn gadget, block and npc limits | present |
 | `HomeWorldPlantExcelConfigData`, `HomeWorldFarmFieldExcelConfigData` | plants | present |
 | `HomeWorldServerGadgetExcelConfigData` | server gadgets | present; fields obfuscated, blocked |
-| `HomeWorldAreaComfortExcelConfigData` | block `maxComfort`, `highLoadLimit` | present (81) |
+| `HomeWorldAreaComfortExcelConfigData` | block `maxComfort`, `highLoadLimit` (`JABJNJJJIGA`) | present (81) |
 | `HomeWorldFurnitureExcelConfigData` `cost`, `discountCost`, `comfort` | load cost, comfort | present |
 | `HomeWorldFurnitureExcelConfigData` `roomSceneID`, `arrangeLimit` | main house room (validation step 4, apply), arrange limit (step 7) | present (7 house rows, 60 limited rows) |
 | `HomeworldLevelExcelConfigData` `exp`, `comfortPointLimit` | trust rank, module comfort cap | present |
@@ -1708,3 +1709,10 @@ None.
   `ENTER_REASON_HOME_SCENE_JUMP` (68), so 041 now has `TransferReason::HomeSceneJump` and the
   three moves use it. Whether the 7.2 client builds the room only on that reason is not settled
   statically; the in-game check on the crate's `INDEX.md` asks for the trace, not run.
+- [11-24-2026] (20:25:31) In-game lead's B-6 on `fix/world-home-interior-and-fields`: a save at
+  load 11605 was refused (9779) while the 7.2 client showed the load as a warning. The 7.2
+  `HomeWorldAreaComfortExcelConfigData` holds three limits; AstaPS-Resource names the same rows'
+  values `lowLoadLimit` 10000, `middleLoadLimit` 15000 and `highLoadLimit` 16000 (rooms 4000,
+  6000, 6400), while the pack's key `highLoadLimit` sits on the 10000 one and the other two are
+  `BADLOFIAFHC` and `JABJNJJJIGA`. Official `checkLoadCost` compares with `highLoadLimit`, so the
+  reader now takes it from `JABJNJJJIGA`. Client data, nothing for 079. Test seen failing first.

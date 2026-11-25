@@ -98,7 +98,8 @@ pub struct HomeAreaComfortRow {
     pub area_id: u32,
     #[serde(rename = "maxComfort")]
     pub max_comfort: u32,
-    #[serde(rename = "highLoadLimit")]
+    /// 16000 on exterior rows; the 7.2 key `highLoadLimit` holds the 10000 low (warning) limit.
+    #[serde(rename = "JABJNJJJIGA")]
     pub high_load_limit: u32,
 }
 
@@ -948,6 +949,18 @@ mod tests {
         assert_eq!(rows[0].furn_types, [9002, 9001]);
         assert_eq!(rows[0].arrange_limit, 0);
         assert_eq!(rows[1].arrange_limit, 1);
+    }
+
+    #[test]
+    fn an_area_row_caps_its_load_at_the_7_2_high_limit_not_the_field_named_high() {
+        let row: HomeAreaComfortRow = serde_json::from_str(
+            r#"{"BADLOFIAFHC": 15000, "JABJNJJJIGA": 16000, "areaID": 1,
+                "highLoadLimit": 10000, "maxComfort": 999999999, "sceneID": 2001}"#,
+        )
+        .unwrap();
+
+        assert_eq!((row.scene_id, row.area_id), (SceneId(2001), 1));
+        assert_eq!(row.high_load_limit, 16000);
     }
 
     #[test]

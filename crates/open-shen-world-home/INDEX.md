@@ -186,6 +186,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     the server refuses the save without changing the realm.
   - [ ] **In-game:** place a second copy of a furnishing limited to one per realm; the server
     refuses the save.
+  - [ ] **In-game:** in one realm block, place furnishings until the load shows yellow (above
+    10000, below 16000) and save; the save is accepted (no 9779) and the pieces stay.
 - `src/visitors.rs`: `HomeRole`, `HomeAction`, `require`, `admission`, `kick`, `on_owner_leave`
   (edit mode off, the card, `HomeOwnerLeft`), the visitor enter and leave announcements.
   - [ ] **In-game:** with a friend visiting, the owner logs out; the friend stays in the realm and
