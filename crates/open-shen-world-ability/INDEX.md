@@ -298,6 +298,10 @@ authorities read.
     server log has no `AbilityInvocationFailNotify`.
   - [x] **In-game:** in co-op, the host uses a skill near the guest; the guest sees the skill's
     effects (a shield, a summon) appear on the host's avatar.
+  - [ ] **In-game:** in co-op, both players in the world, the host's Zhongli at constellation 2
+    uses his burst within 40 m of the guest; the guest's own avatar shows the Jade Shield shell
+    and the guest's shield bar (only this burst path shields other teams, the plain skill shield
+    stays on the caster's team).
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (with world-combat's; grants sync before
   `CombatSet::Recalc`) and the `InfoHooks` it registers.
   - [x] **In-game:** change an avatar's weapon to one whose passive raises a stat; the attributes
