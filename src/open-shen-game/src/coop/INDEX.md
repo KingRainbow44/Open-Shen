@@ -88,7 +88,7 @@ and the world chat channel.
   here; a refused save re-dirties the home),
   `home_save_waits`, `release` (`node.home.release`), `announced_homes` for the re-announce, and
   `serve_enter` for `home.enter`.
-  - [ ] **In-game:** in your realm, open the map and teleport to a Teyvat waypoint; the realm
+  - [x] **In-game:** in your realm, open the map and teleport to a Teyvat waypoint; the realm
     unloads, Teyvat loads and the avatar stands on that waypoint (`TransPoint` 42, `ENTER_JUMP`).
   - [ ] **In-game:** in your realm, leave it with the realm's own leave option
     (`BackMyWorldReq`); Teyvat loads where the avatar entered the realm from (`TeamBack` 53,
