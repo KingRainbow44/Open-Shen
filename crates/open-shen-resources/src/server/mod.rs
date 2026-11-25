@@ -9,6 +9,7 @@ pub(crate) mod death_zone;
 pub(crate) mod drop;
 pub(crate) mod drop_material;
 pub(crate) mod gadget_controller;
+pub(crate) mod gcg_card_limit;
 pub(crate) mod group_link_default;
 pub(crate) mod home_group;
 pub(crate) mod quest_accept;

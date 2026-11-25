@@ -271,7 +271,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   scene point and tavern regular rows, the refresh and seating keys through their scrambled 7.2
   keys, and
   `GcgWeekLevelRow::level_at` (official `getWeekNpcLevelId`); `GcgLimits` from the
-  `CONST_VALUE_GCG_*` limits; `level_ids`; the raw `Server/Gcg/Skill/*.json` scripts and the
+  `CONST_VALUE_GCG_*` limits; the optional card copy limits (`card_limits`); `level_ids`; the raw `Server/Gcg/Skill/*.json` scripts and the
   `Gcg_DeclaredValueSet` files as `GcgDeclaredValue`, the scrambled 7.2 numeric kinds by alias
   (none without their folder).
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
@@ -478,6 +478,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
+- `server/gcg_card_limit.rs`: `GcgCardLimitRow`, the optional `Server/Gcg/CardLimit.json`
+  (`{"cardId", "limit"}`, 3.4's server-only deck card copy limit) read as
+  `GcgTables::card_limits`; a repeated card or unknown field fails the load.
 - `server/group_link_default.rs`: The optional `Server/GroupLinksBundleDefault.json` overlay
   (`bundleId`, `isDefaultActivate`), written onto the group link bundle rows; a bundle the excel
   lacks, or one listed twice, fails the load.

@@ -1458,6 +1458,27 @@ fn a_missing_path_hash_index_fails_only_a_load_whose_areas_need_it() {
 }
 
 #[test]
+fn the_card_limit_overlay_loads_by_card_id_and_refuses_a_repeated_card() {
+    let limits = r#"[{"cardId": 1101, "limit": 1}, {"cardId": 311101, "limit": 2}]"#;
+    let repeated = r#"[{"cardId": 1101, "limit": 1}, {"cardId": 1101, "limit": 2}]"#;
+    let good = TempPack::new(
+        "card-limits",
+        &[("Server/Gcg/CardLimit.json", Some(limits))],
+    );
+    let bad = TempPack::new(
+        "card-limits-repeated",
+        &[("Server/Gcg/CardLimit.json", Some(repeated))],
+    );
+
+    let resources = good.load_areas(&[Area::Gcg]).unwrap();
+    let errors = bad.load_areas(&[Area::Gcg]).unwrap_err();
+
+    let limit = resources.gcg().card_limits.get(311101).map(|row| row.limit);
+    assert_eq!(limit, Some(2));
+    assert_eq!(error_path(&errors[0]), "Server/Gcg/CardLimit.json");
+}
+
+#[test]
 fn errors_from_every_area_are_collected_before_failing() {
     let temp = TempPack::new(
         "every-area",

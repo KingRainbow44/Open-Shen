@@ -305,6 +305,7 @@ pub use server::daily_task_pool::{
 pub use server::death_zone::DeathZoneConfig;
 pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::gadget_controller::GadgetControllerRow;
+pub use server::gcg_card_limit::GcgCardLimitRow;
 pub use server::home_group::HomeGroupConfig;
 pub use server::quest_accept::{AcceptData, OverlaySource};
 pub use server::reward_plan::{RewardPlan, RewardPlanOption};
