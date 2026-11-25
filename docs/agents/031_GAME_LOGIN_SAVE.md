@@ -508,7 +508,7 @@ its official slot and the burst keeps the official order. `PlayerDataNotify` com
 | 6000 | Fireworks | `FireworksReformDataNotify`, `FireworksLaunchDataNotify` | 072 |
 | 6300 | Ugc | `UgcNotify`, then `UgcDungeonStarredDungeonAndRoomNotify` | 073 |
 | 6700 | AranaraCollection | `AranaraCollectionDataNotify` | 069 |
-| 6800 | GCG | `GCGBasicDataNotify` and the rest of 074's list, then `GCGGameBriefDataNotify` if a duel is active | 074 |
+| 6800 | GCG | `GCGBasicDataNotify` and the rest of 074's list (a duel's brief follows the scene entry) | 074 |
 | 6900 | none (post-3.4) | the tribe data notify, once recovered | 069 |
 
 Constants for these ranks live in `burst.rs` as `pub const RANK_*: LoginRank`. Milestone 1 needs
