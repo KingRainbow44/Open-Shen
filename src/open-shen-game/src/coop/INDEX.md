@@ -138,7 +138,7 @@ and the world chat channel.
     waypoint and use the pot again within ten minutes; the furnishing is still placed.
   - [ ] **In-game:** use the pot in Teyvat, then leave the realm through Tubby's leave option
     (`BackMyWorldReq`); Teyvat loads and the avatar stands where it used the pot.
-  - [ ] **In-game:** use the pot, then force-close the client inside the realm and log in again;
+  - [x] **In-game:** use the pot, then force-close the client inside the realm and log in again;
     the login lands in Teyvat where the pot was used, not in the realm and not refused.
   - [ ] **In-game:** with B standing in B's realm and its home set to "allow friends directly",
     A visits B's Serenitea Pot from the friend list; A loads into B's realm and B's client says A
