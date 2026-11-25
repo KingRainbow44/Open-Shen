@@ -7528,7 +7528,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     the level page opens without the season cutscene, which plays while that flag is false.
 - [x] **FEA-50** `TakeBattlePassRewardReq` claims a reached level's free reward, and its paid reward once the paid track is unlocked; a reward above the level or off its row is refused, a bad option does not stop the good ones, and a claimed reward shows claimed after a relog.
   - unit-tested: feature-shop `a_free_reward_is_taken_once`, `a_paid_reward_needs_the_paid_track`, `a_reward_above_the_current_level_or_off_its_row_is_refused`, `a_bad_option_does_not_stop_the_good_ones`, `a_claimed_levels_other_plans_stay_taken_after_a_relog`
-  - [ ] **In-game:** with a season set and level 1 reached, claim level 1's free reward; the items arrive, and the reward shows claimed after a relog.
+  - [x] **In-game:** with a season set and level 1 reached, claim level 1's free reward; the items arrive, and the reward shows claimed after a relog.
 - [x] **FEA-51** Reward plans (7.2): every tier offers a plan (the schedule row's `levelRewardIndexId`, or a `Server/BattlePassRewardPlan.json` row's options and plan); `BattlePassSetRewardPlanReq` saves a plan per tier by its option position and the reply, then the schedule notify, redraws the track.
   - unit-tested: feature-shop `the_schedule_offers_plan_one_on_every_tier`, `a_plan_row_sends_its_options_and_its_plan`, `a_chosen_plan_lands_on_each_option_of_the_plan_row_by_position`, `a_choice_saved_on_tiers_one_to_five_draws_on_every_option_of_a_plan_row`, `a_reward_follows_the_plan_rows_plan_until_one_is_chosen`, `choosing_a_plan_answers_then_redraws_the_schedule_on_every_tier`, `a_plan_the_pack_lacks_or_a_choice_without_a_season_is_refused`, `a_reward_follows_the_chosen_plan`, `a_schedule_on_another_reward_index_offers_and_pays_that_plan`
   - partial: plan 1 (or the configured row) before a choice is an agent pick / what official holds
@@ -7584,7 +7584,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - [x] **In-game:** with a `battle-pass` calendar entry and `free_recharge` on, buy the Gnostic
     Hymn; the gate trace shows `BattlePassCurScheduleUpdateNotify`, then `BattlePassBuySuccNotify`
     with `product_play_type` 1, and the client's purchase popup names the Gnostic Hymn.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin and `[game.shop]
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin and `[game.shop]
     free_recharge` on, buy the Gnostic Hymn on the purchase page; the gate trace shows
     `BattlePassBuySuccNotify` on 23496 with play type 1 at 2, the Hymn card reads "Purchase
     complete", the Chorus card offers the upgrade, and without a relog the Hymn badge on the level
