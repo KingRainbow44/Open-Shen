@@ -2742,3 +2742,13 @@ sits in the scene init rows right after `PlayerGameTimeNotify` (`entry_avatar_ro
 `avatar_entered` skips a full entry, so nothing goes out at the avatar's add. No code changed: the
 `PostEnterScene` repeat the L4-12 fix added is not official, and dropping it would bring back the
 relog cooldown loss the ticked check confirmed gone, so it waits on the human (Open questions).
+
+[11-24-2026] (19:59:15) On `fix/round3-answers`, human, 11-24-2026: "BHKOMONNCEE as
+elementTypeModifier: ENABLE now the damage mixins that carry it". 017's damage mixin params no
+longer count `BHKOMONNCEE` as an unread key. Official 3.4 parses `elementTypeModifier` into
+`ModifyDamageMixin`, and its gameserver source names the field nowhere else, so nothing else
+changes. The 7.2 pack holds
+six such mixins, all `{ "elementType": .. }` on the `TowerDefenceV4` towers' element levels
+(`damagePercentageRatio` 0), none with another unnamed key; they now take part in the recompute.
+Test `the_element_type_modifier_alone_leaves_a_damage_mixin_read`, seen failing first. In-game
+check on `exec/damage.rs`, not run; the runtime trace confirming the field stays a follow-up.
