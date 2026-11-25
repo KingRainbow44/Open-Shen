@@ -132,6 +132,8 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         cx.world.despawn(player);
     }
     coop::left(cx.world, cx.key(), uid);
+    // The `Leaving` hooks' notifies to the leaver go before its session does.
+    cx.flush();
     let transferring = close_session(cx, uid, reason);
     let online = login.locator.remove_from(uid, cx.id());
     if reason == LeaveReason::ForeignWrite {

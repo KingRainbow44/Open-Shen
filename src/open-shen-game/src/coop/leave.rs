@@ -610,6 +610,27 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_leaving_guest_is_told_what_its_scene_leave_sent_it_before_it_moves_on() {
+        let mut coop = Coop::joined().await;
+        coop.harness
+            .gate
+            .send_packet(9, ChangeWorldToSingleModeReq::default().into(), 10);
+        let quit = MessageKind::PlayerQuitFromMpNotify;
+        coop.harness.gate.packets_until(9, quit).await;
+
+        let last = MessageKind::SceneEntityDisappearNotify;
+        let packets = coop.harness.gate.packets_until(9, last).await;
+
+        let Some(Packet::SceneEntityDisappearNotify(gone)) = packets.last() else {
+            unreachable!()
+        };
+        assert!(!gone.entity_list.is_empty());
+        let (target, _, _) = coop.transferred(9, GUEST).await;
+        assert_eq!(target.target, home());
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single() {
         let mut coop = Coop::joined().await;
         coop.harness
