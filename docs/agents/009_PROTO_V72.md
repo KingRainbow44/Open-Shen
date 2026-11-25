@@ -2371,3 +2371,26 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     1980.
   - Golden tests seen failing first, `HomeResourceNotify` pinned with B-26's stores; the
     regenerated `cmd_home.proto` matches the hand edit.
+- [11-25-2026] (11:49:00) `fix/proto-v72-gcg-unlock-and-make-help`, from static analysis of the 7.2
+  client:
+  - Base gains `GCGWorldChallengeUnlockNotify` (1809, `unlock_id_list` 1, official 3.4's shape)
+    and `TakeFurnitureMakeAllRsp.make_id_list` (5); lock blessed.
+  - `GCGWorldChallengeUnlockNotify` is 7.2 5231 with `unlock_id_list` at 10: the card game
+    module's dispatch routes 5231 to a handler that adds each listed id not yet held to the same
+    unlocked world challenge list `GCGLevelChallengeNotify` fills, then refreshes the challenge
+    pages; the class's reader puts its only field, a repeated uint32, at 10. The module's other
+    unclaimed notify, 4888, is likely `GCGLevelChallengeDeleteNotify` (not mapped).
+  - `TakeFurnitureMakeAllRsp` field 5 is `make_id_list`: Starlight-Protocol's 6.5 name for the
+    reply's repeated uint32; the 7.2 reader stores it (packed and unpacked tags) and the claim-all
+    handler never reads it. Open Shen names it in `names.toml` (guessed).
+  - Not recovered: `FurnitureMakeHelpReq` and `FurnitureMakeHelpRsp`. The craft page's empty
+    senders (5161, a button with telemetry type 5, and 7994, sent once per page open when a list
+    is empty) and two unclaimed home-module ids (2237, 28289) are the candidates; none was logged
+    and none could be tied to the help by its handler. `FurnitureMakeBeHelpedNotify` already has
+    9956. 28172, logged after each home entry, is likely `HomeGetBasicInfoReq`.
+  - `ServerUpdateGlobalValueNotify` is still handled by the 7.2 client: its cmd id getter returns
+    26688 and the entity message dispatch routes 26688 to a handler that looks the entity up by
+    `entity_id` and applies `key_hash`, `value`, `delta` and `update_type` to its global values
+    (plan 044).
+  - Golden tests seen failing first; only the overrides' lines of the regenerated protos were kept.
+

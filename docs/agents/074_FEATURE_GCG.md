@@ -363,7 +363,8 @@ reruns that level check for bosses already held. They run where official runs th
 opens, when a parent quest a row unlocks on finishes, and after a win of a level that a world or
 boss level's `FINISH_LEVEL_CHALLENGE` names (`GCGLevelSettleEvent`, before the watcher recount,
 agent). A boss gained or grown mid-session sends `GCGBossChallengeUpdateNotify`; world unlocks
-send nothing, since `GCGWorldChallengeUnlockNotify` has no command id. Tavern characters and
+gained mid-session send `GCGWorldChallengeUnlockNotify` (7.2 5231) with the new ids, as official
+`notifyWorldChallengeUnlock`, and only when something unlocked. Tavern characters and
 their levels (`GcgTavern.characters`, official `GCGTavernChallenge::tryUnlockCharacter` and
 `tryUnlockLevel`) are stage 2 and not built, so `GCG_FINISH_HARD_CHARACTER_CHALLENGE` stays 0.
 The boss and hard character watchers count a level only once it is unlocked and has level data
@@ -515,9 +516,21 @@ NPC duel (world, boss, character, quest, guide levels):
    drops them from the progress map. `GCGSettleNotify` carries the set as
    `forbid_finish_challenge_list` and multi's `winner_controller` as `win_controller_id`, as
    official `PlayerGCGComp::settle`. A match seat has no level, so no forbidden challenges.
-10. `GCGSettleOptionReq`: `Exit` pushes this crate's `LeaveDungeon { uid }`, which 032 executes
-    with 050's `quit(world, player, QuitReason::Client)`; `Restart` and `Continue` run step 1
-    again for the same or the next level.
+10. `GCGSettleOptionReq` (official `onGCGSettleOptionReq`): refused with
+    `GCG_SETTLE_STILL_IN_DUEL` (12116) while a duel is active and `GCG_SETTLE_NOT_IN_DUNGEON`
+    (12117) away from dungeon 2162, which the seam reads for the handler. `Exit` pushes this
+    crate's `LeaveDungeon { uid }`, which 032 executes with 050's
+    `quit(world, player, QuitReason::Client)`. `Restart` (official `restartLevel`) runs step 1
+    again for the last level started (`GcgPreLevel`, official `recordPreLevelInfo`, recorded once
+    its checks pass), with no start request to answer: the reply is the start's own retcode,
+    `FAIL` with no level started. The created duel briefs and enters dungeon 2162 as in step 1;
+    from inside it the seam's `EnterDungeon` runs 050's `restart` with `RestartReason::Reenter`,
+    the instance reset in place, where official enters a newly created copy. `Continue` is
+    `GCG_UNSUPPORT_SETTLE_OPTION` (12118) but on a guide group level (official
+    `continueGuideLevel`, not built, `FAIL`). Agent: `GcgPreLevel` is runtime only though official
+    saves it, since a relog leaves the duel table a restart needs; official's
+    `DUNGEON_RESULT_NONE` check is not built, as dungeon 2162 settles only when left, and 12116
+    covers the running duel.
 
 Give up: `GiveUpDuel` (official `tryGiveUpGame`) is pushed where official 3.4 calls it, and multi
 ends the duel with the give-up end reason and the settle follows as in step 9:
@@ -1801,3 +1814,32 @@ None.
     all four on Monday from it); no code change. The gauntlet progress bar's source is not
     recovered. The week finish's only 7.2 watcher is the Adventurer Handbook target 40001, no
     achievement, so no `AchievementUpdateNotify` follows it.
+- [11-25-2026] (17:06:42) On `fix/feature-gcg-settle-restart`, from the 7.2 world duel runs:
+  - Try Again (`OPT_RESTART`) answered `FAIL` and did nothing. It now restarts the last level
+    started, as official `restartLevel` (step 10), and the settle options take official's
+    mid-duel and duel-table checks. Tests
+    `a_restart_creates_the_last_level_again_and_answers_no_start_request`,
+    `a_settle_option_mid_duel_or_away_from_the_table_is_refused_first`,
+    `a_restart_with_no_level_started_answers_fail`,
+    `a_restart_whose_start_checks_fail_answers_their_code_and_creates_nothing`,
+    `continue_is_unsupported_outside_a_guide_level`, `the_settle_exit_leaves_the_duel_table` and
+    050's `a_reenter_restarts_a_running_run_in_place_and_keeps_its_way_back`, each seen failing
+    first.
+  - The VS screen of a world duel shows the player and their characters against the stage's title
+    and description. That is official: multi fills a seat's name and picture only from the
+    player's own `OnlinePlayerInfo`, so an NPC seat's brief has neither. No code change; the
+    checks are reworded.
+  - No `GCGMessagePackNotify` before `GCGInitFinishReq`: official sends the start packs only once
+    the init finish readies the seat, and this server starts the duel at the first ask instead
+    (step 5), so the board rides `GCGAskDuelRsp`. Kept for the 7.2 client; the check is reworded.
+  - The 7.2 client never sends `GCGStartChallengeReq` after the reward-checked start, and need not:
+    official `onGCGStartChallengeByCheckRewardReq` starts the level itself, as here. 6368
+    (`GetBeyondPlayerSocialInfoReq`) comes at each scene init with other players' uids and 99,
+    and 3.4 has no such message. Checks reworded.
+- [11-25-2026] (11:45:48) On `fix/proto-v72-gcg-unlock-and-make-help`, the mid-session world
+  unlock notify: `GCGWorldChallengeUnlockNotify` is 7.2 5231 with `unlock_id_list` at 10 (plan
+  009 has the evidence). `try_unlock_world` now returns what it unlocked and every mid-session
+  caller (level-up, 3307 opening, parent quest finish, level settle) sends it when non-empty; the
+  login run stays silent, since the burst's `GCGLevelChallengeNotify` carries the list (agent).
+  Test `opening_the_world_challenge_state_mid_session_notifies_the_new_unlocks_once`, seen
+  failing first. GCG-16's mid-session check is no longer blocked; not run.

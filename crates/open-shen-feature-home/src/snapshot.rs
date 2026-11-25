@@ -6,9 +6,11 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic;
 use open_shen_proto::game::{
     FurnitureCurModuleArrangeCountNotify, GetFurnitureCurModuleArrangeCountReq, HomeBasicInfo,
-    HomeComfortInfoNotify, HomeModuleComfortInfo, Uint32Pair,
+    HomeComfortInfoNotify, HomeMarkPointNotify, HomeModuleComfortInfo, Uint32Pair,
 };
+use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, ItemId, SceneId};
+use tracing::warn;
 
 use crate::unlock::HomeModuleId;
 use crate::{companion, resource, watchers};
@@ -36,6 +38,8 @@ pub struct HomeSnapshot {
     pub room_comfort: u32,
     /// Every suite id a save ever held, as official `arrangement_furniture_suite_id_set`.
     pub arranged_suites: BTreeSet<u32>,
+    /// The encoded `HomeMarkPointNotify` of the owner's last leave, as official `toSnapshotBin`.
+    pub mark_points: Vec<u8>,
 }
 
 impl HomeSnapshot {
@@ -187,6 +191,21 @@ pub fn basic_info(world: &World, owner: Entity) -> HomeBasicInfo {
     }
 }
 
+/// Official `Home::onOwnerPlayerLeave`: the realm map kept, then sent as `sendHomeMarkPointNotify`.
+pub fn on_owner_left(world: &mut World, owner: Entity, marks: HomeMarkPointNotify) {
+    snapshot_mut(world, owner).mark_points = marks.encode_to_vec();
+    crate::send_to(world, owner, marks);
+}
+
+/// Official `sendHomeMarkPointNotify` outside the home: the realm map of the owner's last leave.
+pub fn mark_points(world: &World, owner: Entity) -> HomeMarkPointNotify {
+    let bytes = HomeSnapshot::of(world, owner).mark_points;
+    HomeMarkPointNotify::decode(&bytes[..]).unwrap_or_else(|error| {
+        warn!("kept home mark points unreadable, sending none: {error}");
+        HomeMarkPointNotify::default()
+    })
+}
+
 /// Official `sendHomeComfortInfoNotify` outside the home: the current realm, if there is one.
 pub fn comfort_info(world: &World, owner: Entity) -> Option<HomeComfortInfoNotify> {
     let snapshot = HomeSnapshot::of(world, owner);
@@ -207,7 +226,9 @@ pub fn comfort_info(world: &World, owner: Entity) -> Option<HomeComfortInfoNotif
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::basic::profile::Profile;
-    use open_shen_proto::game::{FurnitureCurModuleArrangeCountNotify, HomeResourceNotify};
+    use open_shen_proto::game::{
+        FurnitureCurModuleArrangeCountNotify, HomeMarkPointSceneData, HomeResourceNotify,
+    };
 
     use super::*;
     use crate::testing::*;
@@ -270,6 +291,36 @@ mod tests {
 
         let snapshot = HomeSnapshot::of(&harness.world, harness.player);
         assert_eq!((snapshot.trust_level, snapshot.exp), (2, 50));
+    }
+
+    fn marks(scene_id: u32) -> HomeMarkPointNotify {
+        let scene = HomeMarkPointSceneData {
+            module_id: FREE_MODULE,
+            scene_id,
+            ..HomeMarkPointSceneData::default()
+        };
+        HomeMarkPointNotify {
+            mark_point_data_list: vec![scene],
+            ..HomeMarkPointNotify::default()
+        }
+    }
+
+    #[test]
+    fn leaving_the_home_keeps_the_realm_map_and_sends_it() {
+        let mut harness = Harness::new();
+        assert_eq!(
+            mark_points(&harness.world, harness.player),
+            HomeMarkPointNotify::default()
+        );
+
+        on_owner_left(&mut harness.world, harness.player, marks(2001));
+        on_owner_left(&mut harness.world, harness.player, marks(2002));
+
+        assert_eq!(
+            harness.sent_of::<HomeMarkPointNotify>(),
+            [marks(2001), marks(2002)]
+        );
+        assert_eq!(mark_points(&harness.world, harness.player), marks(2002));
     }
 
     #[test]

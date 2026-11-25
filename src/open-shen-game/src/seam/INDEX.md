@@ -77,7 +77,8 @@ and info hooks, and the moderation callout.
   `entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own
   quests, its roster leg from player-core's `dungeon_records::roster_dungeons`), `enter_by_gm`
   (the console's `dungeon`: the same entry without that check, point 0) and the `EnterDungeon`
-  intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
+  intent executor (into the dungeon the player is already in, world-dungeon's `restart` with
+  `Reenter`, as a card game restart enters a fresh duel table; otherwise player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
   on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's
   candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
   candidate team whole and then disbanded, each member on its way in locked to its
@@ -189,8 +190,8 @@ and info hooks, and the moderation callout.
   per `HomeFact`) for `apply_pending` after a restore, the `AddHomeExp` executor (dropped with no
   home loaded), the `FurnitureMakeHelp` offline op handler (the help's own time), and
   world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,
-  a list older than the last sent dropped), and in the login burst outside a home
-  `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`, a spot it rolls stored by
+  a list older than the last sent dropped), and in the login burst outside a home 075's kept
+  `HomeMarkPointNotify`, `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`, a spot it rolls stored by
   075's `on_spot_rolled`) and the current realm's
   `HomeComfortInfoNotify`, between 075's comp info and the rest of its notifies; it registers
   033's `EnterHome` executor (`coop/home_entry.rs`), whose `start_home` runs `apply_pending`,
@@ -217,6 +218,8 @@ and info hooks, and the moderation callout.
   calls 075's `snapshot::on_layout`; the owner's first home scene reports 075's
   `self_home_entered`, and each entry into any home's room, a friend's included, its
   `home_room_entered`; 052's `HomePlantGathered` calls 075's `plant_gathered` for the harvester.
+  As the owner leaves its home (`PlayerPhase::Leaving`), 052's `current_mark_points` goes to
+  075's `on_owner_left`, kept for the realm map outside and sent.
   `HomeUpdateFishFarmingInfoReq`: 052's `fish::check_update`, every pond's fish against the
   owner's item counts (`HOME_FISH_COUNT_NOT_ENOUGH`), then `apply_update` and the fish notify to
   the requester; the 7.2 reply has no command id yet and is dropped.
@@ -407,7 +410,8 @@ and info hooks, and the moderation callout.
   owner's tavern reseats it; `RefreshTavernCats` fires `EVENT_GCG_TAVERN_SCENE_REFRESH` on the
   loaded tavern group, `BroadcastTavernNpcs` sends to everyone in the owner's tavern scene. Any
   `EnteredScene` outside dungeon 2162 calls `duel::brief_running_duel` (official
-  `onPostEnterSceneEvent`).
+  `onPostEnterSceneEvent`). `GCGSettleOptionReq` goes to `duel::on_settle_option` with whether
+  the player is in dungeon 2162 (official `isInGCGDungeon`).
 - `team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
   `checkIsInSafeStateForChangeTeam` (dungeon, transfer, quest lock team, current avatar alive, a

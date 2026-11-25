@@ -73,8 +73,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/marks.rs`: `mark_points` (official `fillHomeMarkPointNotify`: per scene of the module its
   companions, fields and suites, the open blocks' teleport points by guid at their transfer
   point, the main house, the Paimon pieces, deployed pieces moved by the block centre; the
-  teapot spirit, and the safe point on the exterior) and `send_mark_points`
-  (`HomeMarkPointNotify`).
+  teapot spirit, and the safe point on the exterior), `current_mark_points` and
+  `send_mark_points` (`HomeMarkPointNotify`).
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
   numbered module wide, `change_room`, the room the main house opens on creation and
   `follow_house` for a realm stored with another), `choose_first_module`, `change_module` (old

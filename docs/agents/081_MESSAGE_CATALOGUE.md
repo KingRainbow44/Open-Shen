@@ -15,7 +15,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1200 rows over 1133 distinct messages: 933 mapped, 53 partial, 147 missing for 7.2, counting the rows the seventh and later client batches added or changed.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1201 rows over 1134 distinct messages: 934 mapped, 53 partial, 147 missing for 7.2, counting the rows the seventh and later client batches added or changed.
 
 ## How to use
 
@@ -91,15 +91,15 @@ Recovering the next message mechanically:
 | [open-shen-feature-craft](#open-shen-feature-craft) | 33 | 32 | 1 | 0 |
 | [open-shen-feature-achievement](#open-shen-feature-achievement) | 14 | 12 | 2 | 0 |
 | [open-shen-feature-gacha](#open-shen-feature-gacha) | 10 | 9 | 1 | 0 |
-| [open-shen-feature-gcg](#open-shen-feature-gcg) | 45 | 32 | 10 | 3 |
+| [open-shen-feature-gcg](#open-shen-feature-gcg) | 46 | 33 | 10 | 3 |
 | [open-shen-feature-mail](#open-shen-feature-mail) | 12 | 10 | 1 | 1 |
 | [open-shen-feature-match](#open-shen-feature-match) | 25 | 19 | 5 | 1 |
 | [open-shen-feature-shop](#open-shen-feature-shop) | 34 | 31 | 1 | 2 |
 | [open-shen-feature-social](#open-shen-feature-social) | 46 | 46 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 30 | 4 | 0 |
-| **All rows** | 1191 | 978 | 66 | 147 |
-| **Distinct messages** | 1124 | 922 | 56 | 146 |
+| **All rows** | 1192 | 979 | 66 | 147 |
+| **Distinct messages** | 1125 | 923 | 56 | 146 |
 
 ## open-shen-game
 
@@ -1647,6 +1647,7 @@ Folder `crates/open-shen-feature-gcg`. The card game: decks, levels, challenges 
 | `GCGStartChallengeRsp` | S->C | 20162 | level_type, level_id, retcode, config_id | mapped | id and fields: dump name | `src/duel.rs` `answer_start` |
 | `GCGTCTavernChallengeDataNotify` | S->C | 22616 | tavern_challenge_list | mapped | id and fields: dump name | `src/login.rs` `tavern_notify` |
 | `GCGWeekChallengeInfoNotify` | S->C | 9792 | challenge_info_list, next_refresh_time, is_notify_npc_change | mapped | id and fields: dump name | `src/week.rs` `info_notify`, `send_info` |
+| `GCGWorldChallengeUnlockNotify` | S->C | 5231 | unlock_id_list | mapped | id: cmd id getter, field shape (the GCG dispatch's handler merges it into the world challenge list); fields: writer tags (unlock_id_list) (009, 11-25-2026) | `src/unlock.rs` `notify_worlds` |
 
 Named here, catalogued elsewhere:
 
@@ -2433,6 +2434,7 @@ Message, then every component that has it (row, or "(named)" only).
 - `GCGStartChallengeRsp`: feature-gcg
 - `GCGTCTavernChallengeDataNotify`: feature-gcg
 - `GCGWeekChallengeInfoNotify`: feature-gcg
+- `GCGWorldChallengeUnlockNotify`: feature-gcg
 - `GearActivityFinishPlayPictureReq`: feature-activity
 - `GearActivityFinishPlayPictureRsp`: feature-activity
 - `GetActivityInfoReq`: feature-activity

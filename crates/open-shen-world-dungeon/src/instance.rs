@@ -648,6 +648,26 @@ mod tests {
     }
 
     #[test]
+    fn a_reenter_restarts_a_running_run_in_place_and_keeps_its_way_back() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+
+        let restarted = restart(&mut harness.world, player, RestartReason::Reenter).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+        assert_eq!(restarted, scene);
+        assert_eq!(harness.instance().phase, DungeonPhase::Running);
+        assert_eq!(harness.events::<DungeonStarted>().len(), 2);
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+        harness.settle();
+
+        let entering = harness.entering(OWNER).unwrap();
+        assert_eq!(entering.dest.scene_id, BIG_WORLD);
+        assert_eq!(entering.reason, TransferReason::DungeonQuit);
+    }
+
+    #[test]
     fn a_daily_restart_before_success_is_refused() {
         let mut harness = Harness::new();
         harness.enter(OWNER, DAILY);

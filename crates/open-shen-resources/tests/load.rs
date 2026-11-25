@@ -3781,6 +3781,20 @@ fn the_obfuscated_tribe_field_groups_the_tribe_rows() {
 }
 
 #[test]
+fn the_real_pack_sale_8_raises_weapon_13419_upgrades_by_half() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let sales = &resources.activity().sales;
+    let sale = sales.get(8).unwrap().weapon_upgrade().unwrap();
+    assert_eq!((sale.weapon, sale.ratio), (ItemId(13_419), 1.5));
+    assert_eq!(sales.len(), 23);
+}
+
+#[test]
 fn the_real_pack_effigy_and_slab_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;

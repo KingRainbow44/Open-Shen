@@ -42,7 +42,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   the start, init finish, the 7.2 duel prepare (answered at once while a duel is active, and
   forwarded as the duel init, since the 7.2 client sends init finish only after `START`), ask,
   back and settle option
-  (exit only) handlers, and the reward-checked start (refused at once when the bag cannot take an
+  handlers (official `onGCGSettleOptionReq`: refused mid-duel and away from the duel table, which
+  the seam names; exit leaves, restart creates the last started level again with no start
+  request to answer, continue is unsupported and a guide group's continue not built), and the
+  reward-checked start (refused at once when the bag cannot take an
   unfinished challenge's reward, the reply listing every such reward's exceeded items and stores;
   guide, break and quest levels unchecked), unmapped on 7.2.
   An ask or back with no duel is refused at once; a back is forwarded, and a decline gives the
@@ -80,7 +83,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `MatchRules`, `game.gcg.match_punish_secs`, capped at the list's end; empty never punishes).
 - `src/model.rs`: Ids, `GcgDeckSystem`, `GcgProgress`, `GcgChallenges`, `GcgTavern` with its
   `WeekState` and `TavernScene`, the runtime `GcgTavernRefreshed` and `GcgTavernInvite`, `GcgActiveDuel`, the runtime `GcgDuelLink` with its
-  `StartRequest`, `BusinessType` and its proto number.
+  `StartRequest`, the runtime `GcgPreLevel` (the last level started, for a restart),
+  `BusinessType` and its proto number.
 - `src/persist.rs`: The five `feature-gcg/*` save parts with a golden test.
 - `src/progress.rs`: Official `addExp` through the level table: none before the level's open
   state (3300) or at the max level, where no notify is sent either; exp capped at what the max
@@ -111,7 +115,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `tryUnlockBossLevel` over the world and boss level rows' `unlockCond` (`NONE`, `LEVEL`,
   `QUEST`) and the levels' `condList`: run at login, on a level-up, when 3307 or 3306 opens, when
   an unlock quest finishes, and after a win of a level a `FINISH_LEVEL_CHALLENGE` names;
-  `GCGBossChallengeUpdateNotify` mid-session (world unlocks have no notify command).
+  `GCGBossChallengeUpdateNotify` and `GCGWorldChallengeUnlockNotify` mid-session.
 - `src/watchers.rs`: The card game's leaf watchers: refreshes recounting owned cards, golden
   faces, proficient characters, valid decks, world challenge stars, hard character and boss
   levels (unlocked and won), the reports from items, decks, proficiency and the settle, and the

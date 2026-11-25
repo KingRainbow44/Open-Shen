@@ -595,6 +595,8 @@ pub fn mark_points(
 ) -> HomeMarkPointNotify;
 /// The current module's notify to `to`; nothing outside a home or before a first module.
 pub fn send_mark_points(world: &mut World, to: Recipient);
+/// The current module's notify; none outside a home or before a first module.
+pub fn current_mark_points(world: &World) -> Option<HomeMarkPointNotify>;
 ```
 
 - Each scene of the module in scene id order, `module_id` and `scene_id` set. Its
@@ -618,10 +620,14 @@ pub fn send_mark_points(world: &mut World, to: Recipient);
   notifies, official `notifyHomeDataAftereSceneInitFinish`) and to the saving player after an
   applied `HomeUpdateArrangementInfoReq` (the seam, official `onHomeUpdateArrangementInfoReq`
   after the comfort notify).
-- Not built: official `PlayerHomeComp::sendHomeMarkPointNotify`, the same notify from the
-  player's home snapshot when outside the home (login's `notifyAllData`, the owner leaving the
-  home) and official `HomeAvatar::notifyHomeAvatarCostumeChange`'s resend. Both need the
-  arrangement in 032's snapshot.
+- Outside the home, official `PlayerHomeComp::sendHomeMarkPointNotify` sends the notify kept
+  in the owner's snapshot: the seam's leave hook keeps `current_mark_points` (empty before a
+  first module) in 075's snapshot and sends it as the owner leaves (official
+  `Home::onOwnerPlayerLeave`), and the login burst outside a home sends the kept one before
+  `HomeBasicInfoNotify` (official `notifyAllData`). The kept notify reuses this builder, so its
+  entry order is the in-home one, not official `toSnapshotBin`'s (agent; the client keys marks
+  by scene and furniture).
+- Not built: official `HomeAvatar::notifyHomeAvatarCostumeChange`'s resend.
 - Tests: the builder's order, positions, types and the safe point only on the exterior;
   017's offset parse. In-game: the realm map shows the marks.
 
@@ -1574,9 +1580,9 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] The safe point transfer: the exterior's scene script born pose, as official.
 - [x] `HomeMarkPointNotify` in the home (`marks.rs`): after `HomeSceneInitFinishReq` and an
   applied save, deployed pieces moved by the block centre, teleport points by their offset.
-- [ ] `HomeMarkPointNotify` outside the home (official `PlayerHomeComp::sendHomeMarkPointNotify`
-  on login and when the owner leaves) and on a companion's costume change: needs the
-  arrangement in 032's snapshot.
+- [x] `HomeMarkPointNotify` outside the home (official `PlayerHomeComp::sendHomeMarkPointNotify`
+  on login and when the owner leaves), from the notify kept in 075's snapshot.
+- [ ] `HomeMarkPointNotify` to everyone in the home on a companion's costume change.
 - [x] `HomeChangeBgmReq` handler (`bgm.rs`): official's checks, the scene's `bgm_id` stored,
   `HomeChangeBgmNotify` to the scene's players; tests first.
 - [ ] The music's room and exterior usability (9795): client recovery of the two 7.2 keys.
@@ -2047,3 +2053,11 @@ None.
   The 7.2 waypoint's pad sits 2 m ahead of its anchor, so the avatar stands on the pad, inside
   the waypoint's frame. HOM-102's check is reworded to the pad and the trace values, and a pack
   test pins the 373501 offset row. No code change.
+- [11-25-2026] (11:49:00) On `fix/proto-v72-gcg-unlock-and-make-help`: `HomeMarkPointNotify`
+  outside the home ("Mark points"). Official 3.4 sends it from `PlayerHomeComp` when the player
+  is not in the home world: in `notifyAllData` at login, before the basic and comfort info, and
+  from `Home::onOwnerPlayerLeave` after `toSnapshotBin` keeps the realm's marks. `marks.rs` gained
+  `current_mark_points`; the seam keeps and sends it in a `PlayerPhase::Leaving` hook (an event
+  would run after extraction) and sends the kept notify in the login burst outside a home. Tests
+  `only_the_owner_leaving_its_home_keeps_and_sends_the_realm_map` and the login burst order, seen
+  failing first. In-game check under HOM-22, not run. Still not built: the costume change resend.

@@ -33,6 +33,7 @@ pub mod push_tips;
 pub mod quest_content;
 pub mod record;
 mod retired_page;
+mod sale;
 mod save;
 pub mod score;
 mod stubs;
@@ -50,6 +51,7 @@ pub mod winter_camp;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::event::PlayerEvent;
+use open_shen_player_core::item::WeaponSaleRatio;
 use open_shen_player_quest::event::{QuestGlobalVarChanged, QuestStateChanged, TalkFinished};
 use open_shen_proto::Command;
 
@@ -127,6 +129,7 @@ fn init(world: &mut World, init: &WorldInit) {
     world.insert_resource(ActivityIndex::build(&init.data));
     let timer_owner = world.spawn_empty().id();
     world.insert_resource(ActivityCalendar::new(timer_owner));
+    world.insert_resource(WeaponSaleRatio(sale::weapon_upgrade_ratio));
 
     watcher::install_refreshes(world);
 }

@@ -268,6 +268,9 @@ fn notify_outside_home(world: &mut World, player: Entity) {
         return;
     }
 
+    let marks = snapshot::mark_points(world, player);
+    send(world, Recipient::Player(uid), marks);
+
     let shop_info = outside_shop_info(world, player, uid);
 
     let basic = HomeBasicInfo {
@@ -371,7 +374,7 @@ mod tests {
     use open_shen_ecs::world::WorldInit;
     use open_shen_proto::game::{
         FriendEnterHomeOption, FurnitureCurModuleArrangeCountNotify, HomeComfortInfoNotify,
-        PlayerHomeCompInfoNotify,
+        HomeMarkPointNotify, PlayerHomeCompInfoNotify,
     };
     use open_shen_types::SceneId;
     use open_shen_world_home::{HomeLevel, HomeWeekClock};
@@ -482,6 +485,7 @@ mod tests {
         let sent = login_burst_in(WorldKind::Big);
         let order = [
             position::<PlayerHomeCompInfoNotify>(&sent),
+            position::<HomeMarkPointNotify>(&sent),
             position::<HomeBasicInfoNotify>(&sent),
             position::<HomeComfortInfoNotify>(&sent),
             position::<FurnitureCurModuleArrangeCountNotify>(&sent),
@@ -504,6 +508,7 @@ mod tests {
     fn the_login_burst_in_a_home_leaves_the_basic_and_comfort_info_to_the_entry() {
         let sent = login_burst_in(WorldKind::Home);
 
+        assert!(of::<HomeMarkPointNotify>(&sent).is_empty());
         assert!(of::<HomeBasicInfoNotify>(&sent).is_empty());
         assert!(of::<HomeComfortInfoNotify>(&sent).is_empty());
     }

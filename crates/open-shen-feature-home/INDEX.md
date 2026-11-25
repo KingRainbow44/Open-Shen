@@ -26,8 +26,8 @@ is 052's.
 - `src/lib.rs`: `PLUGIN`, the open state ids, the login burst (comp info at `RANK_HOME`, the
   rest at `RANK_HOME_DATA`), the player event router.
 - `src/make.rs`: `FurnitureMaking`, `MakeSlot`, `max_slots`, `MakeSlotFallback`, start, take
-  (fast finish, the return talent, first-make `AddHomeExp`), 7.2's `take_all` and slot unlock
-  count, cancel, friend help, the finish timer.
+  (fast finish, the return talent, first-make `AddHomeExp`), 7.2's `take_all` (with the taken
+  make ids) and slot unlock count, cancel, friend help, the finish timer.
 - `src/persist.rs`: The `feature-home/home` part (every module's comfort, suites with guids,
   the blueprint slots, the wood exchange counts).
 - `src/proto.rs`: The generated save messages and the schema lock test.
@@ -40,8 +40,8 @@ is 052's.
   parts and every suite id ever saved), `ArrangementFacts`, `on_arrangement`, `on_comfort`,
   `on_level`, `LayoutChange` and `on_layout` (032 calls it after each save or realm change),
   `FurnitureCurModuleArrangeCountNotify` from the snapshot's furniture counts (also the answer to
-  `GetFurnitureCurModuleArrangeCountReq`), and `basic_info` and `comfort_info` for a player
-  outside the home.
+  `GetFurnitureCurModuleArrangeCountReq`), `basic_info`, `comfort_info` and `mark_points` (the
+  realm map `on_owner_left` kept) for a player outside the home.
 - `src/testing.rs`: Test-only `Harness` over a hand-built home pack.
 - `src/trust.rs`: `TrustRewards`, `AddHomeExp`, `HomeExpReason`, `take_level_reward` (built,
   unregistered: 7.2 has no command id for its request).
