@@ -225,7 +225,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** a guest joins a host standing in the open world; the host's screen shows a
     short loading screen and the host stays on the same spot facing the same way afterwards
     (`jump_in_place`).
-  - [ ] **In-game:** close the client during a waypoint's loading screen and log in again; the
+  - [x] **In-game:** close the client during a waypoint's loading screen and log in again; the
     loading screen clears and the avatar stands where it was (a relogin replaces the entry).
 - `src/entity.rs`: Base components (`Transform`, `Motion`, `EntityKind` and others),
   `spawn_entities` and `despawn_entities` with their appear and disappear batches (an avatar
