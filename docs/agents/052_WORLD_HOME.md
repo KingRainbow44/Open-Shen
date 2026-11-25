@@ -1760,3 +1760,15 @@ None.
     `HomeBasicInfo` 12 and `HomeSceneArrangementInfo` 3, 11 and 512 were not seen read on these
     paths. What hides the drawn room (another camera, a camera effect, the sky or the room's
     materials) needs a runtime read, requested as L3-15e. The crate's room check stays unticked.
+- [11-24-2026] (21:35:21) In-game lead's L3-15e (the room entry lands outside the built room) on
+  `fix/world-home-room-entry`:
+  - Official 3.4 `onHomeSceneJumpReq` calls `jumpToSceneBornPosition` on the target scene, which
+    takes the scene's virtual `getBornPoint`. Only `HomeWorldScene` (the exterior) overrides it
+    with the arrangement's `born_pos` and `born_rot` when `is_set_born_pos`; `HomeRoomScene` is a
+    `RoomScene` with no override, so a room always uses `Scene::getBornPoint`, the scene script's
+    `born_pos` and `born_rot` (2202: `(0, 0.1, -10)`). The room arrangement's own born pose
+    (`(-12, 11)` in the 2201 to 2203 default saves) stays in the arrangement and on the wire only.
+  - Built: `scenes::born_point` picks per scene as official; `jump` and the exterior send-back use
+    it. The coop arrival keeps `born_dest` on the exterior, which is unchanged. The server has
+    no other way into a room: no door handler, and `HomeTransferReq` goes to a piece's own pose.
+    Client data only, nothing for 079. The room entry check is unticked.
