@@ -9556,6 +9556,7 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - [ ] **In-game:** leave your realm for Teyvat, relog there and open the realm map from the
     Serenitea Pot menu; the main house, the safe point and the placed companions show as marks, from
     the `HomeMarkPointNotify` kept on the leave and sent before `HomeBasicInfoNotify` at login.
+    - FAIL 2026-11-25 B-30: on MAIN19 the notify comes before `HomeBasicInfoNotify` and the 7.2 map (opened from the map list's Serenitea Pot entry) shows the marks, but the safe point pin stands at the teapot spirit's spot and the teapot spirit at the safe point; the pin's teleport lands on the teapot spirit icon.
   - [ ] **In-game:** in your realm, change the outfit of a placed companion's character; the
     realm map is resent at once (`HomeMarkPointNotify` after `HomeAvatarCostumeChangeNotify`, see
     HOM-106) and the companion's mark carries the new `costume_id`.
