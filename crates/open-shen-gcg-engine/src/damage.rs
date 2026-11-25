@@ -4,6 +4,7 @@ use crate::catalog::{CardCatalog, Reaction};
 use crate::dice::Element;
 use crate::ids::{CardGuid, SkillId, TokenKey};
 use crate::output::{Msg, Reason};
+use crate::preview::Attach;
 use crate::reaction::attach_token;
 use crate::resolve::{Action, SkillUse};
 use crate::script::{Effect, TriggerPoint};
@@ -213,6 +214,24 @@ impl Duel {
             aura.keep(shell);
         }
         let after = aura.elements().to_vec();
+        if let Some(attaches) = &mut self.attaches {
+            let reacted_with = reaction.and_then(|_| {
+                before.iter().copied().find(|present| {
+                    *present != element
+                        && catalog
+                            .reactions()
+                            .find(*present, element, &enabled)
+                            .is_some()
+                })
+            });
+            attaches.push(Attach {
+                target,
+                before: before.clone(),
+                incoming: element,
+                reacted_with,
+                after: after.clone(),
+            });
+        }
 
         for gone in before.iter().filter(|element| !after.contains(element)) {
             self.emit_token(target, attach_token(*gone), 1, 0, Reason::EffectDamage);

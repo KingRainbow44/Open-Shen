@@ -30,6 +30,9 @@ monster weapons and the monster death pipeline.
   (`force_authority`) and move on when that peer leaves. Its
   `on_creature_died`, subscribed before the death handlers, kills alive-by-owner sub creatures and
   runs world-ability's `owner_killed`. `spawn_at_avatar` (`ITEM_USE_MAKE_GADGET`) has no caller.
+- `src/amber_wind.rs`: Official `getAmberWindNewGadgetId`: a group `AmberWind` gadget in a group
+  with an area spawns as the id its city's reached statue level names (`new_gadget_id`), the level
+  read through `CityLevelRead`, which the game installs.
 - `src/blossom_chest.rs`: `BlossomChest` (official `BlossomChestComp`): `create` on a group
   config (every player in the world qualified, the row's `chest_gadget_id` in place of the
   script's gadget, the first appear carrying `blossom_chest`), the claim `check` (804, 815, 814,

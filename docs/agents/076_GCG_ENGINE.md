@@ -1305,8 +1305,8 @@ catalog can play), the usable skill ids (the checks `attack` makes, short of the
 face each hand card tunes to. 7.2 refuses a skill or card missing from those id lists as
 "Prerequisite(s) not met" and shows a no-entry tuning target for a card with no face; official 3.4
 had neither the skill list nor the faces. Multi follows the pack with
-`GCGSkillPreviewNotify` to the side whose turn opened, carrying only that side and its active
-character, as official `doSkillPreview` does with previews switched off. `GCGDuel` carries the
+`GCGSkillPreviewNotify` to the side whose turn opened, filled from `Duel::skill_preview` (Skill
+preview, below), as official `notifySkillPreview` does after `notifyCost`. `GCGDuel` carries the
 viewer's `CostRevise` too.
 
 Redaction in `render` (agent, checked in-game): a card in the opponent's hand or deck appears in
@@ -1413,6 +1413,106 @@ Stage 4 agent picks:
 - `GenPlayCardPlan` plans no card that needs a target: `GCGChooseExcelConfigData` is not loaded,
   so equipment and energy-cost cards are skipped. Its per-tag `max_times_per_round` is not in the
   schema, since the engine keeps no per-tag play count; a tree using it fails to load.
+
+### Skill preview (stage 5)
+
+Official `GCGPhaseMain::onBeforeOperation` runs `notifyCost`, then `notifySkillPreview`, whose
+action runs `GCGSkillLogic::doSkillPreview`: in `Main`, for each allowed controller that is a
+player, `doSpecificControllerSkillPreview`. That sends nothing when the active character fails
+`isCanAttack`; with the preview switch off (the `FeatureSwitchMgr` GCG preview switch or the
+game mode's `is_preview_open_`, on by default) it sends the side and its active only. Otherwise,
+each under a `GCGSkillPrevewGuard` that snapshots the game mode and restores it after:
+
+- every skill of the active character that `isActivelyUse` (an `ON_USE` trigger, an active
+  effect, not hidden): `GCGActionPreviewAttack` takes the skill's energy cost (at most what the
+  character has), uses it and adds its energy recharge, with no dice paid and no check of dice,
+  energy or `play_when`; then the `ACTION_POST` trigger and `execPreviewActions`, which runs
+  only effect, trigger and use-skill actions and stops at one that asks a player;
+- every other living character: `setOnStage` then the `ACTION_CHANGE_CHARACTER_POST` trigger,
+  with `is_quick` from `canChangeCharacterBeQuickAction`;
+- every hand card whose `GCGCardExcelConfig.is_need_preview` is set, against each own character
+  its choose rules accept.
+
+While the snapshot is open, the effects record into `GCGSkillPreviewContext`, and
+`GCGSkillPreviewInfo::toClient` fills one `GCGSkillPreviewInfo` per option:
+
+- `hp_info_map`, per character: each hit's final damage (`doDamage`, after shields) subtracts,
+  each heal's HP (`onAfterBeingHeal`) adds; `change_type` is damage when hit and the sum is 0 or
+  less, heal otherwise; `hp_change_value` is the sum's size; `is_revive` is never set.
+- `reaction_info_map`, per character an element reached: each reaction as a pair of the applied
+  element it consumed and the incoming element (`source_element`, `target_element`), then
+  `source_list` the elements still applied that were before, `fresh_list` the new ones. An
+  element applied again, or Anemo and Geo with nothing to react with, records nothing.
+- `card_token_change_map`, per card: each token's first before and last after, never `HP` or an
+  `ATTACH_*` token, and never for a card the option added or removed.
+- `add_card_list` and `rm_card_list`: cards entering or leaving a zone (controller, zone, id,
+  guid, owner card).
+- `change_onstage_character_list`: active characters an effect switched (`changeOnStageCharater`),
+  as the one before and the one after; the previewed switch itself is not listed.
+
+The engine has no snapshot to restore, so a preview runs each option on a clone of the duel and
+reads what it emitted; the live duel is borrowed immutably, and the clone, with its dice, deck,
+generator, history and counters, is dropped. No AI decides inside it.
+
+```rust
+// preview.rs
+pub struct SkillPreview {
+    pub controller: Controller,
+    pub active: CardGuid,
+    pub skills: Vec<(SkillId, PreviewResult)>,
+    pub switches: Vec<SwitchPreview>,
+}
+pub struct SwitchPreview { pub to: CardGuid, pub quick: bool, pub result: PreviewResult }
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PreviewResult {
+    pub hp: BTreeMap<CardGuid, HpChange>,
+    pub reactions: BTreeMap<CardGuid, ReactionPreview>,
+    pub tokens: BTreeMap<CardGuid, Vec<TokenPreview>>,
+    pub added: Vec<PreviewCard>,
+    pub removed: Vec<PreviewCard>,
+    pub switched: Vec<(CardGuid, CardGuid)>,       // (before, after)
+}
+pub struct HpChange { pub sum: i32, pub damaged: bool, pub healed: bool }
+pub enum HpChangeKind { Damage, Heal }            // HpChange::kind, HpChange::value
+pub struct ReactionPreview { pub reactions: Vec<(TokenKey, TokenKey)>, pub kept: Vec<TokenKey>,
+                             pub fresh: Vec<TokenKey> }
+pub struct TokenPreview { pub token: TokenKey, pub before: i32, pub after: i32 }
+pub struct PreviewCard { pub controller: Controller, pub zone: Zone, pub id: CardId,
+                         pub guid: CardGuid, pub owner: Option<CardGuid> }
+
+impl Duel {
+    /// `None` unless `who` acts in `Main` with an active character that can attack.
+    pub fn skill_preview(&self, catalog: &CardCatalog, who: Controller) -> Option<SkillPreview>;
+}
+```
+
+- A skill option opens an `Attack` pack on the clone, takes the energy as official, and resolves
+  the skill as `SkillUse::Active` (its `BeforeSkill` and `AfterSkill` triggers, its end and
+  energy recharge). The turn neither ends nor passes, so no phase or turn-start trigger runs.
+- A switch option sets the active slot and fires `AfterSwitch` (the engine's
+  `ACTION_CHANGE_CHARACTER_POST`), with no dice and no `SelectOnStage` message; `quick` is
+  `switch_cost`'s. Only `SelectOnStage` messages an effect emitted fill `switched`.
+- Damage comes from `SkillResult` (its final damage), heals from `TokenChange` `HP` with reason
+  `EffectHeal`. Reactions need the element each one consumed, which no message names, so the
+  clone carries a recorder that `react` appends to (target, applied before, incoming, the
+  element it reacted with, applied after); the live duel's recorder is always empty.
+- `added` and `removed` come from `AddCards`, `RemoveCards`, `ModifyAdd` and `ModifyRemove`,
+  leaving out the hand and the deck (agent): the clone draws from the real deck order, and a
+  preview must not show the acting side the card it would draw. `MoveCard` is left out for the
+  same reason.
+- Not built: hand card previews. `is_need_preview` is a server-only column the 7.2 card table
+  does not carry (`079#gcg-card-preview-flags`), and the choose rules
+  (`GCGChooseExcelConfigData`) are not loaded. `extra_info` (a summon refreshed instead of added,
+  a card not added to a full zone) is left empty: the engine sends no message for either.
+- Unit tests: a skill's preview on a fixed board predicts the HP change, reaction and status the
+  real attack then produces, and a switch's predicts the damage its trigger deals; previewing
+  leaves the live duel's view, log, generator and next packs as they were. What the client shows is an
+  in-game check (GCG-68).
+
+The 7.2 client's `GCGSkillPreviewNotify` keeps only the side (7) and the active (2) mapped: its
+five lists and the preview info messages have no recovered 7.2 numbering, so the 7.2 codec drops
+the lists until the protocol repository maps them (client recovery: the 7.2 parsers of command
+20893 and the messages it nests).
 
 ## Persistence
 
@@ -1593,6 +1693,13 @@ Unit tests:
   `dice_reserved_by_hand_follow_the_cheapest_payable_card`,
   `the_candidate_with_the_highest_priority_goes_on_stage`
 - `a_deck_without_a_tree_entry_uses_the_default_tree`
+- `a_skill_preview_predicts_the_damage_and_aura_the_attack_then_deals`,
+  `a_skill_preview_predicts_the_reaction_the_attack_then_sets_off`,
+  `a_skill_preview_predicts_the_status_the_skill_creates`,
+  `a_switch_preview_predicts_the_damage_its_trigger_deals`,
+  `previewing_leaves_the_live_duel_as_it_was`,
+  `only_the_acting_side_with_an_able_active_character_gets_a_preview`,
+  `the_burst_and_every_active_skill_are_previewed_but_no_passive`
 - one test per `Effect`, `Modifier` and `Condition` variant, named for its rule
 
 In-game checks are recorded by 037 (duel play) and 074 (player side). These belong to this crate
@@ -1694,6 +1801,12 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   timer keys into `RuleConfig` through 017 aliases, with `DuelSetup.timers` as the fallback for a
   row without them.
 - [ ] Full gate from `rust.md` after each stage.
+- [x] Stage 5: `preview.rs`, the skill and switch previews on a clone, tests first; multi sends
+  them after `NotifyCost`.
+- [ ] Stage 5: hand card previews, once `is_need_preview` is recovered
+  (`079#gcg-card-preview-flags`) and `GCGChooseExcelConfigData` is loaded.
+- [ ] Map the 7.2 numbering of `GCGSkillPreviewNotify`'s lists and the preview info messages
+  (protocol repository, client recovery from the 7.2 parsers of command 20893).
 - [x] Send `GCGMsgNoDamageSkillResult` for an `AttachElement` (official
   `GCGSkillLogic::doAttachElementAndAllEffect` sends it before queueing the reaction); the engine
   sends no message for an attach yet.
@@ -2088,3 +2201,14 @@ None.
     the engine has no preview mode yet); PvE intentions (official 3.4's controller factory makes
     only player and AI controllers, so `PVEIntentionMgr` never runs, and its adventure rule
     table and the deck's rule column are not in the 7.2 client).
+- [11-25-2026] (16:30:53) Stage 5 skill preview on `feat/gcg-engine-skill-preview` (GCG-68):
+  `Duel::skill_preview` runs each active skill and each switch on a clone, as official
+  `doSpecificControllerSkillPreview` does under its snapshot guard, and multi sends it after the
+  `NotifyCost` pack instead of the bare notify (design under Skill preview). Official's switch is
+  on by default, so the bare notify is gone; an active character that cannot attack now gets no
+  notify, as official. Agent picks: cards entering or leaving the hand or deck are left out of
+  the added and removed lists so a preview never shows the card a draw would give; a revive is
+  not counted as a heal (official's `toClient` never sets `is_revive`). Not built: hand card
+  previews (`079#gcg-card-preview-flags`), `extra_info`, and the client's preview ask
+  (`gcg.duel.preview`). The 7.2 client still gets only the side and the active: the preview
+  lists have no recovered 7.2 numbering. Tests seen failing against `todo!()` first.

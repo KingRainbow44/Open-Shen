@@ -358,7 +358,7 @@ impl Shard {
             };
         };
 
-        let deliveries = room.give_up(Uid(request.uid), now());
+        let deliveries = room.give_up(Uid(request.uid), &self.shared.catalog, now());
         let id = room.id;
         self.after_change(id, deliveries).await;
         GcgGiveUpRsp::default()

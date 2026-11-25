@@ -159,10 +159,22 @@ The seam's executor (`seam/exploration.rs`) acts in the owner's world only: in t
 each loaded block group whose `area` lies in the city (`city::city_of_area`, official
 `findAreaCityId`) has every gadget member of the old id removed silently, then each is spawned
 again from its config (official `Scene::delEntity`, then `createGadget`). The new id comes at that
-create in official (`getModifiedCreateGadgetId`'s `AmberWind` branch: the first `param2Vec` of an
-`ACTIVATE_ITEM` naming the script's gadget, over the city's reached levels); world-gadget has no
-such branch yet (Tasks), so the remade gadget keeps the old id. Neither half changes a 7.2 world:
-its one action (city 1 level 2, 70220012 to 70220011) names an old id no 7.2 script places.
+create, in world-gadget's `amber_wind.rs` (official `getModifiedCreateGadgetId`'s `AmberWind`
+branch, after the blossom chest's row and before a gather row): a script gadget whose
+`GadgetExcelConfigData` type is `AmberWind`, in a group whose block `area` is nonzero, spawns as
+`new_gadget_id(pack, city, level, script id)` (official `getAmberWindNewGadgetId`), the
+`param2Vec` of the first `ACTIVATE_ITEM` with exactly one `param1Vec`, naming the script's gadget,
+and exactly one `param2Vec`, over the city's `CityLevelupConfigData` rows from level 1 up to
+`level` in order; no match keeps the script's id. `city` is the area's `CityConfigData` city
+(official `Group::getCityId`, 0 without one, which matches no row); `level` is the world owner's
+reached level there (official `tryGetCityLevel` on the scene's own player, starting from 1), read
+through `CityLevelRead(fn(&World, city_id) -> Option<u32>)`, a resource the seam installs over
+`city::level` since world-gadget cannot depend on this crate; without the read or a record the
+level is 1. It runs at every group create (load, suite, refresh and the executor's remake); as in
+official, a level-up changes a spawned gadget only through the executor, and nothing else
+refreshes it. The vision level stays the script gadget's, as for gather rows (048). Neither half
+changes a 7.2 world: its one action (city 1 level 2, 70220012 to 70220011) names an old id no 7.2
+script places, and its `AmberWind` placements (70220011, 70220124) match no action.
 Oculi past the last row come back (`CITY_LEVELUP_RETURN`). `GetSceneAreaRsp.city_info_list`
 lists every city (official `getAllUnlockedArea`). The handbook's `TRIGGER_CITY_LEVEL_UP` targets
 finish on `CityLevelChanged` and, for a level already reached, when their watcher is added
@@ -1409,7 +1421,14 @@ Unit tests per module:
   `a_level_up_emits_city_level_changed_and_asks_the_world_to_swap_the_statue`,
   `the_scene_area_reply_lists_every_city`, and the refusals in official order.
 - game seam `exploration.rs`: `a_city_action_makes_each_old_gadget_again_and_leaves_the_others`,
-  `a_city_action_from_a_guest_or_for_another_city_changes_nothing`.
+  `a_city_action_from_a_guest_or_for_another_city_changes_nothing`,
+  `a_wind_below_the_level_naming_a_new_id_keeps_its_own`,
+  `a_city_action_remakes_the_wind_as_the_owners_level_names`,
+  `a_wind_loaded_after_the_level_spawns_as_the_new_id`,
+  `a_guests_city_level_does_not_change_the_wind`.
+- world-gadget `amber_wind.rs`: `a_reached_level_names_the_new_gadget_and_a_lower_one_keeps_the_old`,
+  `the_lowest_matching_level_wins_and_ids_are_not_chained`,
+  `an_action_naming_more_than_one_id_or_another_kind_is_skipped`.
 - `blossom.rs`: `login_places_each_due_refresh_on_an_initial_camp`,
   `the_days_first_section_is_never_one_used_yesterday`, `a_refresh_lasts_until_its_refresh_time`,
   `a_camp_moves_once_its_claims_reach_the_count`,
@@ -1635,7 +1654,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `city::level` and `offering::level` (the script binding's owner).
 - [x] The `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`:
   each loaded gadget of the old id is removed and created again from its config).
-- [ ] World-gadget (048's owner) and the seam: official `getModifiedCreateGadgetId`'s `AmberWind`
+- [x] World-gadget (048's owner) and the seam: official `getModifiedCreateGadgetId`'s `AmberWind`
   branch, a group gadget of excel type `AmberWind` in a group with an `area` spawning as the new
   id its city's reached levels name, through a city level read the seam installs. No 7.2 script
   places an old id, so it changes nothing on 7.2 data.
@@ -2258,3 +2277,8 @@ None.
   blossom section used on a later day (all left by 034's admin clock going back) are stale: the
   first two redraw, the routine redraws, the section is pruned. Tests seen failing first. Gate: fmt,
   workspace clippy with `-D warnings` and workspace tests pass.
+- [11-25-2026] (16:23:48) On `feat/world-gadget-amber-wind-level`: official
+  `getModifiedCreateGadgetId`'s `AmberWind` branch in world-gadget's `amber_wind.rs`, with the
+  seam's `CityLevelRead` over the owner's `city::level`, as designed under `city`. A level-up
+  changes a spawned wind only through the existing executor, as official. Tests seen failing
+  first. FEA-124's in-game check recorded, not run.

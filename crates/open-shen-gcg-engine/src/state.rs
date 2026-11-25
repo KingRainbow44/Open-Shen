@@ -8,6 +8,7 @@ use crate::error::SetupError;
 use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
 use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
 use crate::phase::{Awaiting, Phase};
+use crate::preview::Attach;
 use crate::reaction::{Aura, attach_token};
 use crate::rng::DuelRng;
 use crate::script::{CardMark, Place};
@@ -248,6 +249,8 @@ pub struct Duel {
     pub(crate) chosen_statuses: Vec<(ScriptCtx, Created)>,
     /// Picks waiting for their owner, the first offered on the next turn opening.
     pub(crate) discovers: Vec<PendingDiscover>,
+    /// Every `react` while a skill preview runs on this copy; `None` on a live duel.
+    pub(crate) attaches: Option<Vec<Attach>>,
 }
 
 /// A `Discover` effect's offer: the picked card is created at `place` as `ctx` would.
@@ -309,6 +312,7 @@ impl Duel {
             attack_dice: None,
             chosen_statuses: Vec::new(),
             discovers: Vec::new(),
+            attaches: None,
         };
         for controller in Controller::ALL {
             duel.place_characters(catalog, controller, &setup.seats[controller.index()]);

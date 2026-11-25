@@ -8052,8 +8052,13 @@ Crates: feature-exploration (`city.rs`), script-feature-exploration (`owner.rs`)
   - [ ] **In-game:** raise the Mondstadt statue from level 1 to 2 while standing at it; nothing
     around it disappears or flickers, and the server log's debug line for the `CityActionRequested`
     names 0 gadgets of the old id (no 7.2 script places 70220012).
-- [ ] **FEA-124** A group gadget of excel type `AmberWind` in a group with an area spawns as the id its city's reached level names (official `getModifiedCreateGadgetId`).
+- [x] **FEA-124** A group gadget of excel type `AmberWind` in a group with an area spawns as the id its city's reached level names (official `getModifiedCreateGadgetId`); 7.2's one action names an id no 7.2 script places, so 7.2's winds keep their id.
+  - crates: world-gadget (`amber_wind.rs`), game (`seam/exploration.rs`)
   - plan: 069 (task "World-gadget and the seam: `getModifiedCreateGadgetId`")
+  - unit-tested: world-gadget `a_reached_level_names_the_new_gadget_and_a_lower_one_keeps_the_old`, `the_lowest_matching_level_wins_and_ids_are_not_chained`, `an_action_naming_more_than_one_id_or_another_kind_is_skipped`; game `a_wind_below_the_level_naming_a_new_id_keeps_its_own`, `a_city_action_remakes_the_wind_as_the_owners_level_names`, `a_wind_loaded_after_the_level_spawns_as_the_new_id`, `a_guests_city_level_does_not_change_the_wind`
+  - [ ] **In-game:** with the Mondstadt statue at level 2 or more, teleport to scene 3 near
+    (2033, 238, -674), group 133002223; its wind current (config 2081, gadget 70220011, excel
+    type `AmberWind`) still appears above the two slimes and lifts a glider.
 - [x] **FEA-125** Statue level watchers (`TRIGGER_CITY_LEVEL_UP`) count levels reached, also before the watcher existed, and finish the handbook's statue targets.
   - unit-tested: feature-exploration `a_city_watcher_added_after_its_level_counts_it_at_once`, `a_city_level_up_moves_a_live_city_watcher`, `a_city_watcher_steps_only_on_the_level_it_names`, `a_city_level_up_finishes_the_handbook_target_of_that_level`, `a_city_target_already_met_finishes_when_its_watcher_is_added`
   - [x] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
@@ -10269,10 +10274,15 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
   - partial: one `default` tree and a 1 s think time for every NPC / the tavern NPC deck trees and `AiDecks.json` (076 stage 4 pack task) are not loaded
   - blocked: server data (079 "GCG AI trees and timing")
 - [ ] **GCG-68** Skill preview, reconnect history and PvE intentions (engine stage 5 extras).
-  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init) / skill preview results (the notify names only the side and its active character) and PvE intentions
+  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill and each switch (HP, reactions, tokens, cards added and removed, effect switches) in the base notify / hand card previews, the 7.2 numbering of the preview lists, and PvE intentions
   - blocked: human decision (037 open question 3: build PvE intentions, which official 3.4 never sends)
-  - unit-tested: multi `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, `the_ask_that_starts_the_duel_carries_no_history`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`
+  - blocked: server data (079 "GCG card preview flags")
+  - blocked: client recovery (7.2 `GCGSkillPreviewNotify` list numbering)
+  - unit-tested: multi `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, `the_ask_that_starts_the_duel_carries_no_history`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`, `the_side_whose_turn_opens_gets_a_skill_preview_after_its_packs`, `a_skill_preview_fills_each_option_as_official_to_client_does`
+  - unit-tested: gcg-engine `a_skill_preview_predicts_the_damage_and_aura_the_attack_then_deals`, `a_skill_preview_predicts_the_reaction_the_attack_then_sets_off`, `a_skill_preview_predicts_the_status_the_skill_creates`, `a_switch_preview_predicts_the_damage_its_trigger_deals`, `previewing_leaves_the_live_duel_as_it_was`, `only_the_acting_side_with_an_able_active_character_gets_a_preview`
   - [x] **In-game:** in a world NPC duel play two turns, relog and accept the prompt to go back; the duel table loads as it was, nothing on the board replays, and the duel log lists the earlier turns.
+  - [ ] **In-game:** in a world NPC duel, on your turn hover your active character's Elemental Skill; the opposing active character shows the predicted damage number on its HP and the element it would apply, and hovering a standby character's switch shows what the switch would set off; nothing on the board changes until you confirm.
+    - blocked: client recovery (7.2 `GCGSkillPreviewNotify` list numbering)
 
 ### 12.13 Card behaviour (authored scripts)
 Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trigger.rs`, `ops.rs`), resource pack (`Server/Gcg/Skill/`). Plans: 076, 018. Milestone: M8.
@@ -12698,7 +12708,11 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - unit-tested: proto-v72 `v72_home_get_basic_info_req_is_28172`
   - [x] **In-game:** enter your realm; the gate trace decodes `HomeGetBasicInfoReq` on 28172 with no fields, none undecodable.
 - [x] **PRO-281** Realm companions decode on their 7.2 ids: `HomeAvatarTalkReq` (28860), `HomeAvatarTalkRsp` (22912), `HomeAvatarTalkFinishInfoNotify` (23838), `HomeAvatarRewardEventGetReq` (9267), `HomeAvatarRewardEventGetRsp` (28386), `HomeAvatarRewardEventNotify` (748), `HomeAvatarAllFinishRewardNotify` (21929). Behaviour: HOM-44, HOM-45.
-  - [ ] **In-game:** talk to a companion in your realm and take their reward event; the gate trace shows `HomeAvatarTalkReq` (28860) answered on 22912 and `HomeAvatarRewardEventGetReq` (9267) answered on 28386, none undecodable.
+  - [x] **In-game:** talk to a companion in your realm; the 7.2 client sends no `HomeAvatarTalkReq`
+    (28860): the talk goes over `NpcTalkReq` (28616) answered on `NpcTalkRsp` (20221), none
+    undecodable.
+  - [ ] **In-game:** take a companion's reward event in your realm; the gate trace shows
+    `HomeAvatarRewardEventGetReq` (9267) answered on 28386, none undecodable.
 - [x] **PRO-282** Realm resources and unlocked music decode on their 7.2 ids: `HomeResourceNotify` (26107), `HomeNewUnlockedBgmIdListNotify` (2838), `HomeAllUnlockedBgmIdListNotify` (6736). Behaviour: HOM-37.
   - [x] **In-game:** log in with a realm and open Tubby's Trust Rank page; the gate trace shows `HomeResourceNotify` (26107) and `HomeAllUnlockedBgmIdListNotify` (6736), none undecodable, and the stored currency shows.
 - [x] **PRO-283** The rest of the field messages decode on their 7.2 ids: `HomePlantFieldNotify` (6600), `HomePlantWeedReq` (25383), `HomePlantWeedRsp` (26934). Behaviour: HOM-46, HOM-47, HOM-50.

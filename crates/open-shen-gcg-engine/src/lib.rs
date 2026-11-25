@@ -12,6 +12,7 @@ mod modifier;
 mod ops;
 mod output;
 mod phase;
+mod preview;
 pub mod proto;
 mod reaction;
 mod resolve;
@@ -36,6 +37,10 @@ pub use ids::{CardGuid, CardId, Controller, DeckId, DuelTime, RuleId, SkillId, T
 pub use ops::Operation;
 pub use output::{ActionKind, CardSnapshot, CostRevise, Msg, Pack, PerformKind, Reason};
 pub use phase::{Awaiting, Phase};
+pub use preview::{
+    HpChange, HpChangeKind, PreviewCard, PreviewResult, ReactionPreview, SkillPreview,
+    SwitchPreview, TokenPreview,
+};
 pub use reaction::{Aura, attach_token};
 pub use rng::DuelRng;
 pub use script::{
