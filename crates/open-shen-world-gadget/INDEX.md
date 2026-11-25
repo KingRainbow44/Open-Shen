@@ -43,7 +43,8 @@ monster weapons and the monster death pipeline.
   3.4 rolled two) only where it replaces that resin, else 681) and `apply` (the claim, state 102,
   `BlossomChestOpened`, then gone with `ANY_GADGET_DIE`, `VISION_DIE` and
   `EVENT_BLOSSOM_CHEST_DIE`, or in co-op a 10 s life with `BlossomChestInfoNotify`), and `start`,
-  the life timer of a chest back from its save. The seam pays and grants. `create` records the
+  the life timer of a chest back from its save; `on_clock_rewound` moves a live rewind's
+  `dead_time` back, restarts the timer and resends. The seam pays and grants. `create` records the
   chest's reward point, `apply` takes the claimer off it and the chest's going drops it.
 - `src/boss_chest.rs`: `BossChest` (official `BossChestComp`, outside dungeons only): a boss's
   death (`on_boss_died`, from the monster pipeline) activates its live chest with
@@ -52,7 +53,8 @@ monster weapons and the monster death pipeline.
   drop owners and the scene owner, until the script's `life_time` (0 a week). `check` (804, 810,
   812, 809 and 813 in official order, then the claim with the script's resin and take count and the
   drop at the boss's level), `apply` (state 102, the last claimer destroys it with
-  `ANY_GADGET_DIE` and `VISION_DIE`), the life timer, and the appear's `boss_chest` content. The
+  `ANY_GADGET_DIE` and `VISION_DIE`), the life timer (`on_clock_rewound` moves `dead_time` back by
+  a live rewind and restarts it), and the appear's `boss_chest` content. The
   seam checks the week's takes, pays and grants.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
   `ChestOpened`, the chest check (boss chests in dungeons refuse, the others claim through
