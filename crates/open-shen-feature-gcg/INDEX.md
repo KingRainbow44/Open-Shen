@@ -134,7 +134,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [x] **In-game:** `give` a card face item of an owned card; the collection lists the face as
     unlocked at once, without a relog (7.2: `GCGDSCardFaceUnlockNotify` 25533).
   - [x] **In-game:** buy a card in the card shop; its count in the collection rises at once.
-  - [ ] **In-game:** with `Server/Gcg/CardLimit.json` in the pack, `give` an action card's item
+  - [x] **In-game:** with `Server/Gcg/CardLimit.json` in the pack, `give` an action card's item
     until the card holds two copies, then once more; the collection still shows two.
   - [x] **In-game:** use a platinum card face item, then relog; the collection lists the
     platinum face as unlocked for its card.

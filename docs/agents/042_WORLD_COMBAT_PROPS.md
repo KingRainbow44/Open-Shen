@@ -490,7 +490,8 @@ Client sync is `PlayerPropNotify` for `PROP_CUR_PERSIST_STAMINA` and
 (`CONST_VALUE_DASH_COST_STAMINA` 18, `SWIM` 4, `FLY` 3, recover wait 1.5 s). The recover rate
 is the current avatar's `AvatarExcelConfigData.staminaRecoverSpeed` (25 on every 7.2 row), as
 official `procStaminaInTimer`, which runs every 200 ms and costs or recovers a fifth of each
-per-second value: `FLY` and `SWIM_DASH` cost; dash, climb, swim and the other states official
+per-second value: `FLY` (and the 7.2 client's glide states `FLY_IDLE`, `FLY_SLOW`, `FLY_FAST`,
+ecs's `is_gliding`) and `SWIM_DASH` cost; dash, climb, swim and the other states official
 lists hold; everything else recovers after the wait; the dash flag (official `setIsInDash`) costs
 `DASH_COST_STAMINA` on top. Climbing and swimming steps cost through `SceneAvatarStaminaStepReq`
 (official `procStaminaStep`: the `CLIMB_COST_STAMINA_FORMULA` over the slope angle, or
@@ -1075,3 +1076,11 @@ None.
   disconnect does that to the current avatar and stops its stamina timer until its next scene
   entry (031's disconnect hooks call `stamina::on_disconnect`). Tests seen failing on `todo!()`
   first. The relog check on `stamina.rs` is reworded and unticked; not run in-game.
+- [11-24-2026] (22:45:00) Glide states on `fix/world-glide-and-detector`: the 7.2 client glides
+  in `FLY_IDLE`, `FLY_SLOW` and `FLY_FAST` and never sends `FLY` (seen in-game). Official 3.4 tests
+  only `MOTION_FLY` in `setIsInFly`, `procStaminaInTimer` and `checkMoveSpeed`, so the three 7.2
+  states count as `FLY` through one classifier, `open_shen_ecs::motion::is_gliding`, used by
+  player-watcher's `MotionTimes`, world-combat's `tick_kind` and world-scene's `speed_step`. Unit
+  tests on the classifier and each caller, written failing first; in-game: a 10 s glide raises
+  81020/81021 and drains stamina (player-watcher's `stats.rs`, world-combat's `stamina.rs`), not
+  run.

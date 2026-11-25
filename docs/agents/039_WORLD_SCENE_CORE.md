@@ -745,7 +745,8 @@ pub struct SpeedCheckConfig { pub enforce: bool, pub kick: bool }
 ```
 
 - `speed_step` (official): `MOTION_DASH` and `MOTION_DANGER_DASH` are `Dash`; `MOTION_SWIM_MOVE`,
-  `SWIM_IDLE`, `SWIM_DASH`, `SWIM_JUMP` `Swim`; `MOTION_FLY` `Fly`; `MOTION_POWERED_FLY`
+  `SWIM_IDLE`, `SWIM_DASH`, `SWIM_JUMP` `Swim`; `MOTION_FLY` `Fly`, and so are the 7.2 client's
+  glide states `FLY_IDLE`, `FLY_SLOW` and `FLY_FAST` (ecs's `is_gliding`); `MOTION_POWERED_FLY`
   `PoweredFly`; `MOTION_SKIFF_DASH` `SkiffDash`; `MOTION_SKIFF_POWERED_DASH` `SkiffPoweredDash`;
   every other state `Normal`.
 - Between two checks a sample keeps the fastest move type seen. `over_limit` divides the planar
@@ -2236,3 +2237,11 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   viewer at spawn stays (agent pick above). Unit test: two viewers, the appear to each carries
   the nearer one's peer and no `EntityAuthorityChangeNotify` follows. In-game: the co-op monster
   check on `authority.rs`.
+- [11-24-2026] (22:45:00) Glide states on `fix/world-glide-and-detector`: the 7.2 client glides
+  in `FLY_IDLE`, `FLY_SLOW` and `FLY_FAST` and never sends `FLY` (seen in-game). Official 3.4 tests
+  only `MOTION_FLY` in `setIsInFly`, `procStaminaInTimer` and `checkMoveSpeed`, so the three 7.2
+  states count as `FLY` through one classifier, `open_shen_ecs::motion::is_gliding`, used by
+  player-watcher's `MotionTimes`, world-combat's `tick_kind` and world-scene's `speed_step`. Unit
+  tests on the classifier and each caller, written failing first; in-game: a 10 s glide raises
+  81020/81021 and drains stamina (player-watcher's `stats.rs`, world-combat's `stamina.rs`), not
+  run.

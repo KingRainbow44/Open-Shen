@@ -151,7 +151,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `getAttackerChangeHpReason`, `SubEnvir` for a `Lightning` gadget). An avatar's death zeroes
   its energy, resets its satiation and sets its kept motion state back to `STANDBY`. `AvatarDied`
   carries the killing change's ability (official `ChangeHpContext::ability_wtr`).
-  - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
+  - [x] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
     its burst bar is empty, and stays empty after a relog.
   - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the
     loading screen no monster hit lowers HP.
@@ -176,7 +176,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     party bar greys it out and a co-op partner sees the death animation.
   - [x] **In-game:** in co-op, kill a monster with one hit; the partner sees the hit effect before
     the death.
-  - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
+  - [x] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
     dish's HP and can be switched in.
 - `src/mist_trial.rs`: `MistTrialStats` on a mist trial dungeon's scene entity (official
   `MistTrialDungeonStatProxy`): per-player stat values keyed from the level's statistics rows,
@@ -310,6 +310,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.
   - [ ] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
     swimming and refills on land.
+  - [ ] **In-game:** glide for 10 s; the wheel drains while gliding and refills after landing.
   - [x] **In-game:** sprint until the wheel is half empty, stop, and log out within a second; after
     logging back in the wheel starts at or above the logout value and below full, never reset to
     full.

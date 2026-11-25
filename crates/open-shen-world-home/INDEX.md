@@ -137,13 +137,13 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `transfer`, `transfer_to_safe_point` (the exterior's scene script born pose), `born_point` (the
   exterior's arrangement born pose, a room's scene script born pose); all three enter with
   `TransferReason::HomeSceneJump`, as official.
-  - [ ] **In-game:** enter the realm room from the exterior and via the teapot jump; the player
+  - [x] **In-game:** enter the realm room from the exterior and via the teapot jump; the player
     stands on the room floor facing the interior.
   - [ ] **In-game:** in the realm's room, use the map's teleport to the realm's safe point; the
     player lands at the exterior's spawn point.
-  - [ ] **In-game:** walk through the main house door; the interior loads, and walking out
-    returns to the door outside.
-  - [ ] **In-game:** in a Floating Abode realm, walk into the main house door; the gate trace
+  - [x] **In-game:** walk through the main house door; the interior loads, and walking out
+    lands at the exterior's born point (the arrangement born pose).
+  - [x] **In-game:** in a Floating Abode realm, walk into the main house door; the gate trace
     shows `PlayerEnterSceneNotify` for scene 2202 with `enter_reason` 68, and the room's walls
     and floor draw instead of the starfield.
 - `src/shop.rs`: `HomeLimitedShop`, `HomeWeekClock`, `HomeShopPools`, `shop_time`,
