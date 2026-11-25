@@ -136,7 +136,8 @@ monster weapons and the monster death pipeline.
   gadget replaces the script's placeholder), the gather check and pick (`DropHintNotify` to the
   gatherer first, then dead and gone with `VISION_DIE`), the respawn timer (main suite points
   only, as the load) and the load-time
-  refresh of due points and of dead points with no refresh record (`GroupLoadHooks::restored`).
+  refresh of due points and of dead points with no refresh record (`GroupLoadHooks::restored`);
+  `on_clock_rewound` moves a loaded group's pick stamps back by a live rewind.
 - `src/gear.rs`: Official `GearComp` on excel type `Gear`: `Gear` (values, maxima, last times),
   `GearValue`, `gear_value` and `set_gear_value` (clamped, `EntityPropNotify` with
   `PROP_GEAR_START_VAL` or `PROP_GEAR_STOP_VAL` to the viewers on a change), and the one-second
