@@ -3157,7 +3157,7 @@ Crates: script (`fns/player.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans: 047
     `move_player_to_pos_reads_radius_one_and_the_lua_reason_by_default`,
     `trans_player_to_pos_refuses_bad_lists_and_positions_outside_the_scene`,
     `trans_player_to_pos_needs_another_scene_already_in_this_world`
-  - [ ] **In-game:** in group 133008487 (scene 3, Dragonspine, near x 1040, z -848), fly or climb
+  - [x] **In-game:** in group 133008487 (scene 3, Dragonspine, near x 1040, z -848), fly or climb
     into region 487021 (about y 575); the avatar is moved to about x 1174, y 407, z -1021 (1 m along
     x from the script's point).
 - [x] **WLD-186** Player queries and marks: item count (`GetPlayerItemNum`), transmittable
