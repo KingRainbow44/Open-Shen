@@ -485,16 +485,20 @@ fn enter_area(world: &mut World, player: Entity, tables: &ExplorationTables) {
     hunt.fail_at = now_secs(world).saturating_add(monster.limit_time);
     world.entity_mut(player).insert(hunt.clone());
 
+    arm_fail_timer(world, player, hunt.fail_at);
+    advance(world, player, true);
+}
+
+fn arm_fail_timer(world: &mut World, player: Entity, fail_at: u32) {
     let fail = TimerSpec {
         clock: Clock::Wall,
-        delay: Duration::from_secs(u64::from(monster.limit_time)),
+        delay: Duration::from_secs(u64::from(fail_at.saturating_sub(now_secs(world)))),
         repeat: Repeat::Once,
         owner: player,
         callback: on_fail_time,
-        payload: u64::from(hunt.fail_at),
+        payload: u64::from(fail_at),
     };
     let _ = schedule(world, fail);
-    advance(world, player, true);
 }
 
 /// Official `onHuntingTimer`; a stale timer of an earlier chase finds another `fail_at`.
