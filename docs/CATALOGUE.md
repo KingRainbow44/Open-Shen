@@ -204,7 +204,7 @@ Crates: game (`save/`, `login/node.rs`), dbgate. Plans: 031, 015, 021, 029, 036.
   - [ ] **In-game:** pick an apple and investigate a search point, stop the game server with Ctrl-C, start it and log in; the apple and the search point are both still gone.
 - [x] **ACC-34** A shutdown (Ctrl-C) leaves every present player through the save, cuts save backoffs every second and waits up to `save_drain_timeout_ms`, reporting anything left unsaved; the clients show the server shutdown prompt.
   - unit-tested: game `shutdown_moves_every_present_player_to_save_wait`, `the_drain_resends_a_backing_off_save_at_once`, `the_drain_keeps_resending_until_dbgate_recovers`, `shutdown_reports_aggregates_still_unsaved_at_the_deadline`, `the_audit_drain_gives_up_at_the_save_drain_deadline`
-  - [ ] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server shutdown prompt, the log names no player lost, and after a restart the avatar spawns where it stood.
+  - [x] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server shutdown prompt, the log names no player lost, and after a restart the avatar spawns where it stood.
   - [ ] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log in; the chest is opened and its rewards are in the bag.
 - [x] **ACC-35** A leave whose snapshot fails is aborted while the client is connected: nothing is saved, the player stays online and re-enters its scene.
   - unit-tested: game `an_aborted_leave_saves_nothing_and_keeps_the_player_online`, `an_aborted_leave_keeps_the_session_and_reenters_the_scene`
@@ -273,7 +273,7 @@ Crates: game (`lib.rs`, `builder.rs`, `config.rs`, `preset.rs`, `main.rs`). Plan
   - [x] **In-game:** start the debug all-in-one on the 7.2.0 pack; it reports ready without `game did not answer its ping within 60s`, and a fresh login reaches the world.
 - [x] **ACC-50** `[game.*]` config is checked at start: unknown keys, zero limits, a bad audit url, a bad hit damage cap, unknown mail reasons or over-long mail text, a bad team count, duplicate hotfix versions and a bad shop rotate anchor refuse the start; every section has the owner's defaults.
   - unit-tested: game `a_game_table_with_only_the_tunnel_loads_every_section_default`, `an_unknown_game_section_is_rejected`, `an_audit_url_without_an_http_scheme_is_a_config_error`, `a_hit_damage_cap_that_is_not_a_positive_number_is_a_config_error`, `a_rotate_anchor_that_is_not_rfc_3339_or_before_1970_is_refused`, `a_zero_lua_memory_or_instruction_limit_is_a_config_error`, `the_game_refuses_an_empty_or_duplicate_hotfix_version`
-  - [ ] **In-game:** add an unknown `[game.foo]` section to the config and start the game server; the start is refused with an error naming it. Remove it; the server starts and a login reaches the world.
+  - [x] **In-game:** add an unknown `[game.foo]` section to the config and start the game server; the start is refused with an error naming it. Remove it; the server starts and a login reaches the world.
 - [x] **ACC-51** A server can be composed from the stock plugins: `GameBuilder` adds, removes or replaces plugins, commands, offline op handlers and activity kinds, and refuses a missing dependency, a duplicate command or op handler.
   - unit-tested: game `the_stock_builder_registers_every_compiled_plugin`, `leaving_out_a_plugin_another_depends_on_is_a_build_error`, `game_seam_is_registered_after_every_added_plugin`, `a_duplicate_command_name_is_a_build_error`, `a_second_handler_for_one_offline_op_kind_is_a_build_error`, `the_stock_builder_handles_grants_audit_verdicts_and_charge_backs`
 - [x] **ACC-52** The game binary's offline `quest-report` and `watcher-report` subcommands report the quest gate (or one main quest's reasons) and the global watcher triggers this build moves, as text or JSON.
@@ -468,7 +468,7 @@ Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game 
 
 - [x] **ACC-94** Bag limits: soft and hard limits for weapons, artifacts, furniture and material kinds from the 7.2 constants and the pack weight, overridable per store in `[game.player.bag]`; the bag header shows the soft limit.
   - unit-tested: player-core `the_soft_and_hard_limits_default_to_the_7_2_constants`, `an_override_replaces_only_its_own_store_and_never_the_weight`, `store_limits_are_the_soft_limits_and_the_pack_weight`, `a_world_takes_the_pack_limits_under_the_preset_overrides`; game `a_preset_world_carries_the_bag_store_overrides`
-  - [ ] **In-game:** set `[game.player.bag] weapons = { soft = 10, hard = 20 }`, restart, log in and open the weapon tab of the bag; it counts against a limit of 10, not 2000.
+  - [x] **In-game:** set `[game.player.bag] weapons = { soft = 10, hard = 20 }`, restart, log in and open the weapon tab of the bag; it counts against a limit of 10, not 2000.
 - [x] **ACC-95** A reward that would pass a soft limit is refused whole (`check_grant`), with `CheckAddItemExceedLimitNotify` when its action reason shows it; a world pickup checked with `check_loose` passes a batch that only goes past the soft limit.
   - unit-tested: player-core `check_grant_refuses_the_whole_batch_when_one_item_passes_a_soft_limit`, `check_grant_answers_the_currency_s_own_code_past_its_cap`, `the_bag_checks_refuse_an_id_the_pack_does_not_classify`, `check_loose_passes_a_batch_that_goes_past_the_soft_limit`
   - see also: PRO-66
@@ -891,7 +891,7 @@ Crates: player-core (`team/presets.rs`, `team/mod.rs`, `team/active.rs`), game (
   - unit-tested: player-core `backups_take_the_lowest_free_id_up_to_twenty_teams`, `only_a_backup_that_is_not_current_can_be_deleted`, `a_world_takes_the_pack_constants_under_the_preset_team_limits`; game `a_preset_world_carries_the_team_limits`
   - [x] **In-game:** add custom teams from the team screen until the client stops offering more, then remove one; the client stops at 16 custom teams (20 in all), team 20 can be set up and chosen, and the removed team is gone after a relog.
   - [x] **In-game:** add a backup team from the party setup screen, then delete it; the screen shows it appear and go.
-  - [ ] **In-game:** set `[game.player.teams] max_teams = 10`, restart, log in and add custom teams from the team screen; the sixth custom team (team 10) is accepted and the seventh is refused.
+  - [x] **In-game:** set `[game.player.teams] max_teams = 10`, restart, log in and add custom teams from the team screen; the sixth custom team (team 10) is accepted and the seventh is refused.
 - [x] **ACC-183** Renaming a team (`ChangeTeamNameReq`): trimmed, refused past 16 characters in the official order, kept across a relog.
   - unit-tested: player-core `a_team_name_over_sixteen_chars_is_refused`, `a_team_name_is_trimmed_and_shown_in_the_team_map`, `a_team_name_is_refused_in_the_official_order`
   - [x] **In-game:** rename a team on the party setup screen; the new name shows there, also after a relog, and a name of seventeen characters is refused.
@@ -5369,7 +5369,7 @@ Crates: world-combat (`evt.rs`, `hit.rs`). Plans: 043. Milestones: M3, M6.
   - [ ] **In-game:** with `[game.combat] check_hit_sender = true`, fight a hilichurl camp in co-op with both players hitting; every monster still takes damage and dies, and the server log shows no refused hit.
 - [x] **CMB-23** `[game.combat] max_hit_damage` (unset by default) drops a hit over the limit, forwarded with no damage.
   - unit-tested: world-combat `damage_over_a_set_limit_is_dropped`, `no_damage_limit_applies_by_default`, `a_hit_over_the_damage_limit_is_forwarded_with_no_damage`
-  - [ ] **In-game:** with `[game.combat] max_hit_damage = 1.0`, hit a hilichurl; its HP bar does not move and the server log warns of hits over the limit.
+  - [x] **In-game:** with `[game.combat] max_hit_damage = 1.0`, hit a hilichurl; its HP bar does not move and the server log warns of hits over the limit.
 - [x] **CMB-24** Every hit on a living defender is a hurt (official `doHurt`), zero-damage hits on lock-HP or prop-less defenders included; a hit on an avatar emits `AvatarBeaten`, and each hit carries its source ability, modifier applier and amplify reaction (`HitSource`).
   - unit-tested: world-combat `a_guarded_or_prop_less_defender_is_hurt_without_damage`, `a_damaging_hit_is_hurt_after_its_damage_and_a_dead_defender_is_not`, `an_accepted_hit_on_an_avatar_emits_avatar_beaten_and_a_kill_by_monster`, `an_accepted_hit_sets_the_reason_by_attacker_kind`, `an_accepted_hit_carries_its_amplify_reaction_even_from_an_anim_event`, `a_hit_s_site_names_its_attack_tag_and_an_anim_event_hit_no_ability`, `a_hit_s_ability_reaches_its_damage_and_the_avatar_s_death`, `an_entry_of_another_argument_is_dropped`; world-ability `a_hit_names_its_caster_s_ability_and_its_modifier_s_applier_or_owner`
 
