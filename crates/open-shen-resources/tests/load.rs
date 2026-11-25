@@ -8,17 +8,18 @@ use open_shen_resources::{
     AbilityState, AbilityTables, ActionKind, ActionParams, ActionTarget, AnimalCodexCountType,
     AnimalEntity, Area, AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType,
     BuffStackType, CombatProperty, ConfigPredicate, CookFoodType, CountRange,
-    DailyAttendanceConfig, DailyTaskConditionType, DestroyRule, DropEntry, DungeonEntryRow,
-    DynamicFloat, ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp, HideAndSeekSlot,
-    HuntingDifficulty, HuntingPointType, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams,
-    LocalId, LocalTime, LogicType, MaterialType, MistTrialStatType, MixinKind, MixinParams,
-    MonsterCategory, NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType, OverlaySource,
-    PackDir, PackError, PathHash, PlayMode, PredicateKind, PredicateParams, QualityType,
-    QuestCondType, QuestContentType, QuestExecType, QuestTables, REACTION_DAMAGE_SUFFIX,
-    RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, SceneMpType,
-    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType,
-    TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
-    WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
+    DailyAttendanceConfig, DailyTaskActionType, DailyTaskConditionType, DestroyRule, DropEntry,
+    DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp,
+    HideAndSeekSlot, HuntingDifficulty, HuntingPointType, ItemUseOp, ItemUseTarget, Lang,
+    LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType, MistTrialStatType, MixinKind,
+    MixinParams, MonsterCategory, NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType,
+    OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind, PredicateParams,
+    QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
+    REACTION_DAMAGE_SUFFIX, RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType,
+    SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType,
+    SubfieldEntityType, TalentMixin, TalentType, Token, TypeName, WatcherPredicateType,
+    WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash,
+    monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -356,6 +357,13 @@ fn assert_fixture_quest_rows(resources: &ResourcePack) {
         DailyTaskConditionType::PlayerLevelGtEq
     );
     assert_eq!(quest.daily.pool.get(9102).unwrap().weight, 10);
+    let finish = quest.daily.finish_execs.get(9101).unwrap();
+    assert_eq!(finish.cycle_count, 2);
+    assert_eq!(
+        finish.finish_exec[0].action_type,
+        DailyTaskActionType::AddSurePool
+    );
+    assert_eq!(finish.finish_exec[0].param(0), 9102);
     assert_eq!(
         quest.daily.score_level(1).unwrap().score_drop_id,
         DropId(9100)
@@ -1083,6 +1091,36 @@ fn a_pack_without_the_daily_task_pool_loads_it_empty() {
     let resources = pack.load_areas(&[Area::Quest]).unwrap();
 
     assert!(resources.quest().daily.pool.is_empty());
+}
+
+#[test]
+fn a_pack_without_the_daily_task_finish_execs_loads_them_empty() {
+    let pack = TempPack::new(
+        "no-daily-finish-exec",
+        &[("Server/DailyTaskFinishExec.json", None)],
+    );
+
+    let resources = pack.load_areas(&[Area::Quest]).unwrap();
+
+    assert!(resources.quest().daily.finish_execs.is_empty());
+}
+
+#[test]
+fn a_daily_task_finish_exec_row_with_an_unknown_column_fails_the_load() {
+    let rows = r#"[{"id": 9101, "cycleCount": 1, "weight": 30}]"#;
+    let pack = TempPack::new(
+        "bad-daily-finish-exec",
+        &[("Server/DailyTaskFinishExec.json", Some(rows))],
+    );
+
+    let errors = pack.load_areas(&[Area::Quest]).unwrap_err();
+
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.to_string().contains("DailyTaskFinishExec.json")),
+        "{errors:?}"
+    );
 }
 
 #[test]

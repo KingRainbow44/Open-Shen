@@ -455,6 +455,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/daily_attendance.rs`: `DailyAttendanceConfig`, the optional
   `Server/DailyAttendanceConfig.json`: one object of encounter point amounts, each absent key a
   built-in default, an unknown key failing the load; read as `DailyTaskTables::attendance`.
+- `server/daily_task_finish_exec.rs`: `DailyTaskFinishExecRow` (`cycleCount`, `finishExec` of
+  `DailyTaskAction` with `DailyTaskCondType` and `DailyTaskActionType`), the optional
+  `Server/DailyTaskFinishExec.json` keyed by daily task id: 3.4's server-only finish actions and
+  quest cycle count, an absent file an empty table, an unknown field or type failing the load;
+  read as `DailyTaskTables::finish_execs`.
 - `server/daily_task_pool.rs`: `DailyTaskPoolRow` (`weight`, `tagVec` of `DailyTaskTag`,
   `relatedTag`, `statisfiedCondComb`, `statisfiedCond` of `DailyTaskSatisfiedCond` with
   `DailyTaskConditionType`), the optional `Server/DailyTaskPool.json` keyed by daily task id:

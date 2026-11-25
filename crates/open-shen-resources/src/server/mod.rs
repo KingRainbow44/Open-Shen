@@ -3,6 +3,7 @@ pub(crate) mod activity_exec;
 pub(crate) mod chest_drop;
 pub(crate) mod chest_drop_fix;
 pub(crate) mod daily_attendance;
+pub(crate) mod daily_task_finish_exec;
 pub(crate) mod daily_task_pool;
 pub(crate) mod death_zone;
 pub(crate) mod drop;

@@ -296,6 +296,9 @@ pub use server::activity_exec::{ActivityDayExec, NewActivityActionType};
 pub use server::chest_drop::{ChestDropRow, ChestDrops};
 pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};
 pub use server::daily_attendance::DailyAttendanceConfig;
+pub use server::daily_task_finish_exec::{
+    DailyTaskAction, DailyTaskActionType, DailyTaskCondType, DailyTaskFinishExecRow,
+};
 pub use server::daily_task_pool::{
     DailyTaskConditionType, DailyTaskPoolRow, DailyTaskSatisfiedCond, DailyTaskTag,
 };
