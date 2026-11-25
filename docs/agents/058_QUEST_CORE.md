@@ -1486,3 +1486,14 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   and 6 (the dump's `lacked_npc_list`); the 4955 handler stores both on the quest and raises a
   progress event when 6's first entry changes. AstaPS numbers finish 6 and fail 10, the reverse, so
   `fail_progress_list` stays unmapped and the finish mapping is itself unconfirmed.
+- [11-25-2026] (03:12:40) Glider flag on GM skips (`fix/player-quest-skip-sets-flyable`): official
+  3.4 sets `PROP_IS_FLYABLE` only through the `SET_IS_FLYABLE` quest exec (hk4e-sources
+  `execAction`), and the 7.2 client's `BinOutput/Quest/356.json` gives it to 35604's finish alone;
+  kept official with no rank or item rule and no migration. Of the GM paths (console, admin API and
+  CLI all reach `console/exec.rs`'s `quest`), `quest finish` already runs a step's finish execs and
+  `quest clear` finishes nothing; the gap is a forced accept past 35604 then a finish that ends 356,
+  since `finish_parent` records only the live steps. `api::force_finish` now runs the
+  `SET_IS_FLYABLE` finish exec of every step of a main it ended that never finished. A forced accept
+  into a later main never finishes 356 and still leaves the flag unset; `prop is_flyable 1` covers
+  it. Tests: `a_gm_finish_that_ends_a_main_runs_the_glider_flag_of_the_step_it_skipped` (`api.rs`, a
+  new fixture main 953 in 356's shape) and the real-pack pair in `tests/pack.rs`.
