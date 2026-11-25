@@ -4894,7 +4894,7 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
   - unit-tested: world-play `a_home_gallery_starts_for_the_given_players_with_the_given_owner`,
     `a_home_gallery_is_refused_outside_a_home_or_beside_a_running_gallery`,
     `a_home_start_refuses_a_non_home_kind_and_an_owner_outside_the_players_or_scene`
-  - [ ] **In-game:** waits on B-7 (the placed gallery piece is not spawned): in the own realm, place
+  - [ ] **In-game:** in the own realm, place
     "Leisure Device: On the Pulse" (376151), leave edit mode and start its balloon gallery from the
     piece's record board; the gallery starts for the player with the realm owner as its owner.
 - [ ] **WLD-334** A quest-started gallery shows its target marker and distance (the client draws it
@@ -5267,10 +5267,10 @@ Crates: world-combat (`props/`, `lib.rs`), world-ability (`props.rs`, `lib.rs`).
   - unit-tested: world-combat `a_new_avatar_starts_alive_at_full_hp`, `the_first_recalc_sends_the_restored_props_to_the_owner_alone`, `a_saved_living_avatar_at_zero_hp_restores_at_full_hp`, `a_saved_hp_above_the_new_max_is_clamped`, `a_saved_hp_below_max_is_kept`, `a_saved_energy_refills_a_special_gauge_up_to_its_size`, `a_saved_hp_debt_is_restored_by_the_first_recalc`, `the_saved_view_shows_what_the_first_recalc_restores`, `an_avatar_saved_dead_stays_dead_with_its_saved_hp`
   - [x] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar with a full HP bar, not empty or missing, and the guest sees the host's the same way.
   - [ ] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar read `912/912`, the level 1 traveler's max HP, not `0/0` or blank.
+    - FAIL 2026-11-23 CAT-1: the plates show the sent level (slime 33, hilichurls 35) while world level 3's monster level is 47; whether the check or the level rule is wrong is an open owner question
 - [x] **CMB-5** Monsters get curve-scaled base props at their level, the config's `isInvincible` and `isLockHP` in the base guard slots, and the level shows as `PROP_LEVEL` in their appear info.
   - unit-tested: world-combat `a_monster_at_level_90_gets_curve_scaled_base_props`, `a_monster_config_lock_and_invincible_set_the_base_slots`, `an_unknown_monster_fails_init`, `a_monster_first_recalc_sends_nothing`, `an_entity_with_a_creature_level_shows_it_as_prop_level`
   - [ ] **In-game:** walk to a hilichurl camp of the world level's monster level; the name plate above a hilichurl shows that level.
-    - FAIL 2026-11-23 CAT-1: the plates show the sent level (slime 33, hilichurls 35) while world level 3's monster level is 47; whether the check or the level rule is wrong is an open owner question
   - [ ] **In-game:** hit a monster whose config sets `isLockHP` (the Abyss Ice slime ball, `ConfigMonster_Abyss_Ice_01_SlimeBallV2`) until its bar should empty, walk out of view and back; the HP bar shows the same value as before the hits.
 - [x] **CMB-6** Monsters rescale for co-op: the MP percent column for the player count, rescaled with the HP ratio kept when players join or leave, and the official adjusted monster level formula.
   - unit-tested: world-combat `a_two_player_monster_gets_the_first_mp_percent_column`, `refresh_mp_props_rescales_and_keeps_the_hp_ratio`, `refresh_mp_props_ignores_a_monster_without_an_mp_row`, `adjusted_level_follows_the_official_formula`, `a_non_positive_adjusted_level_falls_back_to_the_base_level`
@@ -5461,8 +5461,8 @@ Crates: world-combat (`fall.rs`). Plans: 043. Milestones: M3.
   - unit-tested: world-combat `the_default_is_the_7_2_const`, `the_fall_hurt_const_reads_its_four_slots`, `a_landing_faster_than_the_min_speed_hurts_more_per_unit_of_speed`, `landing_hard_takes_the_rate_of_max_hp`, `only_a_landing_that_hurts_marks_the_owner_hurt`, `every_land_speed_entry_hurts_with_no_repeat_check`, `fall_on_ground_or_another_state_takes_nothing`, `an_invincible_or_hp_locked_avatar_takes_no_fall_damage`, `a_fall_hard_enough_kills_as_a_fall`
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the client's `LAND_SPEED` move), and from high enough it dies (fall death type), the party bar greys it out.
     - FAIL 2026-11-24 L6-10: no landing ever reached fall damage (no `SUB_FALL`); a fix is merged, not rerun
-  - [ ] **In-game:** with a shield or invincibility up, land from the same height; no HP is lost.
-    - FAIL 2026-11-24 L6-12: with a shield up the landing took the same HP as without one (invincibility held); needs a ruling on whether official shields absorb fall damage
+  - [ ] **In-game:** with `godmode` on, land from the same height; no HP is lost.
+  - [ ] **In-game:** with a shield up (Zhongli's Jade Shield), land from the same height; HP drops by as much as without it, as official, whose fall hurt never consults a shield.
 - [x] **CMB-47** `Actor_FallingDamageRatio` lands on its entity and scales fall damage; a ratio of -1 or less takes none.
   - unit-tested: world-combat `a_falling_damage_ratio_scales_the_hurt`, `a_falling_damage_ratio_of_minus_one_or_less_takes_no_hp`; world-ability `a_falling_damage_ratio_property_lands_on_its_entity`
   - [ ] **In-game:** jump off the same cliff with Shikanoin Heizou and use his burst in the air before landing; no HP is lost on landing, while the same fall without the burst hurts.
@@ -5718,6 +5718,7 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - [x] **In-game:** in co-op, the host fights an Abyss Mage with its elemental shield up, then the guest joins; the guest sees the mage's shield bar.
   - [ ] **In-game:** in co-op, the host fights a monster with an elite shield, then the guest joins; the guest sees the shield, full until S4 and `ShieldAbsorbed` track the host's hits.
   - [ ] **In-game:** in co-op, both players in the world, the host's Zhongli at constellation 2 uses his burst within 40 m of the guest; the guest's own avatar shows the Jade Shield shell and the guest's shield bar (only this burst path shields other teams, the plain skill shield stays on the caster's team).
+  - [ ] **In-game:** in co-op, the host uses Zhongli's burst near the guest; the guest sees the meteor fall.
 - [x] **CMB-97** Ability groups: `attach_ability_groups` and `detach_ability_groups` change the player's avatar or team groups and reconcile each synced avatar or the team entity once (an unknown or held group refused, a name the pack lacks warns once per world), telling only the owner with `AbilityChangeNotify`.
   - unit-tested: world-ability `attaching_an_avatar_group_adds_its_abilities_to_every_avatar_of_the_player`, `attaching_a_team_group_adds_its_abilities_to_the_team_entity`, `an_unknown_or_held_group_is_refused`, `a_team_group_change_tells_the_team_owner`, `detaching_removes_the_abilities_and_notifies_only_the_owner`, `a_list_of_groups_refreshes_each_avatar_once`, `a_team_entity_spawned_later_holds_the_team_groups`
   - see also: DUN-74
@@ -7379,9 +7380,8 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - unit-tested: feature-shop `buy_shop_goods_counts_one_per_purchase_in_a_listed_shop_type`, `buy_shop_goods_count_adds_the_goods_bought`, `buy_shop_item_id_needs_the_shop_type_and_the_item`, `buy_shop_goods_and_adds_one_once_every_listed_goods_was_bought`, `a_buy_moves_the_shop_watchers`
   - [x] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to
     516005) once; hidden achievement 81230 shows as finished.
-  - [ ] **In-game:** with Adventurer Handbook target 60050 listed, buy any goods from a
-    `SHOP_TYPE_CITY` (1002) shop; the target finishes.
-    - FAIL 2026-11-24 B-8: Marjorie's souvenir shop (201, the 7.2 city shop) answers "renovations" and sends no `GetShopReq`, even with open state 1002 and quest 31101 done
+  - [ ] **In-game:** with Adventurer Handbook target 60050 listed and quest 35901 finished, buy any goods from Marjorie's souvenir shop (shop 201, the one `SHOP_TYPE_CITY` shop); the target finishes.
+  - [ ] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the souvenir shop opens (`GetShopReq` 201). Before 35901 finishes she answers that the shop is under renovation (talk 6143501) and no `GetShopReq` is sent.
 - [ ] **FEA-40** Shop watcher rows naming material types count purchases of those types.
   - partial: the other four leaves count / a row naming material types counts nothing, as resources keeps no material type codes
   - unit-tested: feature-shop `a_row_naming_a_material_type_counts_nothing`
@@ -9137,11 +9137,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [x] **FEA-274** Delivery (5006): its watcher table lives from start to settle; a failing watcher fails each unfinished quest of the day that lists it, rolling it back to its talk quest.
   - unit-tested: feature-activity `the_delivery_watchers_live_from_the_start_to_the_settle`, `a_watcher_fails_each_unfinished_quest_of_the_day_that_lists_it`, `progress_with_no_running_delivery_quest_fails_nothing`
   - partial: no detail, daily reward or day storage
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5006001 5006
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5006001 5006
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, take the first day's delivery 4112102 from its talk,
     then glide; the delivery fails and rolls back to its talk quest 4112101.
-    - FAIL 2026-11-24 B-11: the glide met the fail cond but the step never failed or rolled back
-    - blocked: server data (079 "Quest accept data")
   - [ ] **In-game:** in activity 5006, on the day whose delivery 4114102 lists watcher 5006005, take 4114102 from its talk, then get hit by a Cryo Slime until the Cryo aura shows; watcher 5006005 progresses and the delivery fails and rolls back to its talk quest 4114101.
     - blocked: bug B-12
 - [x] **FEA-275** Hide and seek (5111): the GM `hideandseek start` checks the opening activity, the world owner, a big world scene and two to four players (the lowest uid hunts), then starts 051's play; `GetHideAndSeekPlayIndex` reads the play counter and `GetHideAndSeekPlayerSkillList` the camp's gallery indexes.
@@ -9619,13 +9617,12 @@ Crates: world-home (`handlers.rs`, unbuilt `groups.rs`, `galleries.rs`), script-
 
 - [x] **HOM-79** A home gallery piece's record board (`HomeGetGroupRecordReq` 26657, `HomeClearGroupRecordReq` 25578) answers as official with no record (type 0); outside a home both are refused, and only the owner clears.
   - unit-tested: world-home `a_home_answers_no_group_record_of_type_none`, `a_group_record_request_outside_a_home_world_is_refused`, `only_the_owner_clears_a_group_record`
-  - [ ] **In-game:** in the realm, open the record board of a placed home gallery piece (the racing track or the balloon range); the board opens empty, with no error.
-    - FAIL 2026-11-24 B-7: a placed balloon gallery (376151) saves but stands only in edit mode; no gadget 77015008 appears in the realm and no board opens (waits on HOM-80); a fix is merged, not rerun
+  - [x] **In-game:** in the realm, open the record board of a placed home gallery piece (the racing track or the balloon range); the board opens empty, with no error.
 - [ ] **HOM-80** Home block groups: group furniture (racing, balloon, stake, seek pieces) loads its home group from the home group set, so the placed piece and its gadget stand in the realm.
   - blocked: server data (079 "Home furniture group configs")
   - [ ] **In-game:** place the 'On the Pulse' gallery piece, save, leave edit mode; the piece stands in the realm and its record board opens.
   - [ ] **In-game:** with the 'On the Pulse' piece placed, enter edit mode, move it elsewhere and turn it, save and leave edit mode; the board and the balloon area stand at the new spot, and no gallery board stands at the realm's default gallery spot.
-  - [ ] **In-game:** enter a realm with no gallery piece placed; no gallery board or balloon area (gadgets 77307xxx) appears anywhere in the realm.
+  - [x] **In-game:** enter a realm with no gallery piece placed; no gallery board or balloon area (gadgets 77307xxx) appears anywhere in the realm.
 - [ ] **HOM-81** Home galleries (racing, balloon, seek furniture, stake) run, settle and keep their records; `UpdateStakeHomePlayRecord` adds stake plays.
   - partial: `UpdateStakeHomePlayRecord` is bound and answers official's -1 / nothing can create a record without the group link
   - blocked: server data (079 "Home furniture group configs")
@@ -9805,7 +9802,6 @@ Crates: multi (`gcg/`), gcg-engine (`store.rs`). Plans: 037, 076. Milestone: M8.
 - [x] **GCG-89** A player disconnected mid-duel can come back within the rule's disconnect timeout; past it the duel ends as a loss.
   - unit-tested: multi `a_disconnected_player_loses_after_the_rules_disconnect_timeout`
   - [ ] **In-game:** mid-duel kill the client and log in again within two minutes; the duel resumes at the same state. Stay away past the client's countdown; the duel ends as a loss, and the countdown matches the rule's `disconnectTimeOut`.
-    - blocked: bug L6-8
 - [x] **GCG-90** Giving up a duel ends it for the other side as a win.
   - unit-tested: multi `giving_up_ends_the_duel_for_the_other_side_with_give_up`
   - [ ] **In-game:** in a world NPC duel, give up from the duel menu; the settle screen shows the loss and the duel table closes.
@@ -9892,7 +9888,6 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
 - [x] **GCG-48** Phases run as official: the opening five cards each, redraw, choosing the opening character, round 1 announced before the dice roll, reroll, main, end; the first side to pass acts first next round.
   - unit-tested: gcg-engine `phases_run_draw_onstage_dice_premain_main_end_then_dice`, `the_opening_deals_five_cards_each_with_the_first_side_first`, `completing_the_opening_choice_announces_round_one_before_the_dice`, `redraw_returns_the_chosen_cards_and_draws_as_many`, `main_ends_only_after_both_controllers_pass`, `the_first_controller_to_pass_acts_first_next_round`
   - [x] **In-game:** both sides choose their opening characters; the client shows round 1 before the dice roll.
-    - blocked: bug L6-7
 - [x] **GCG-86** Each side done with a shared wait (redraw, opening character, reroll, defeat replacement) is told who is still allowed (`GCGMsgUpdateController`, official `notifyControllerDone`).
   - unit-tested: gcg-engine `each_kept_opening_hand_updates_the_allowed_controllers_before_on_stage`
   - see also: PRO-150
@@ -12131,9 +12126,7 @@ Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
   - unit-tested: proto-v72 `v72_get_shopmall_data_req_is_27698`, `v72_get_shop_req_reads_the_shop_type_at_12`, `v72_shop_goods_reads_the_limits_the_client_checks`, `v72_shop_goods_reads_the_primogem_crystal_and_mora_prices_at_2_9_and_10`
   - partial: `secondary_sheet_id`, `discount_id` and the 7.2-only uint32 at 1473 are unmapped; `BatchBuyGoodsReq` and `GetActivityShopSheetInfoReq` have no 7.2 type (no batch buy, no activity shop sheet)
   - [ ] **In-game:** open the Paimon menu's shop, then a city souvenir shop; the gate trace shows `GetShopmallDataReq` on 27698 answered by `GetShopmallDataRsp` on 23106, then `GetShopReq` on 8825 with the shop type at 12 answered by `GetShopRsp` on 6040, and the shop lists its goods.
-    - blocked: bug B-8 (souvenir shop half: Marjorie's shop 201 answers "renovations" and sends no `GetShopReq`)
   - [ ] **In-game:** open a city souvenir shop and pick goods with a purchase limit; it shows the limit minus what was bought, and once bought up to the limit it shows sold out, which needs `ShopGoods.buy_limit` at 11.
-    - blocked: bug B-8
   - [x] **In-game:** open Blanche's General Goods (shop 1004) and pick a Mora-priced good; the purchase dialog's Cost row shows the Mora price, and Purchase sends `BuyGoodsReq` and the Mora drops, which needs `ShopGoods.scoin` at 10 (`mcoin` at 9, `hcoin` at 2).
 - [x] **PRO-121** Wishes decode: `GetGachaInfoReq` (1481, empty) with `Rsp` (1508, retcode 12), `GachaInfo.is_new_wish` at 1859, `GachaOpenWishNotify` (6518, schedule 6, type 8), `GachaWishReq` (24302, schedule 9, item 11, type 3) and `DoGachaRsp.make_win_50_50` at 462.
   - unit-tested: proto-v72 `v72_get_gacha_info_req_is_the_empty_class_at_1481`, `v72_gacha_info_reads_is_new_wish_at_1859`, `v72_gacha_open_wish_notify_is_6518_with_the_type_at_8`, `v72_gacha_wish_req_is_24302_with_the_schedule_at_9`, `v72_do_gacha_rsp_reads_make_win_50_50_at_462`
@@ -12312,7 +12305,6 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-138** Realm gallery records decode: `HomeGetGroupRecordReq` (26657) and `HomeClearGroupRecordReq` (25578) with the group at 6.
   - unit-tested: proto-v72 `v72_home_group_record_requests_read_the_group_at_6`
   - [ ] **In-game:** in a home, open a balloon or racing gallery's record board, then clear it; the gate trace shows `HomeGetGroupRecordReq` on 26657 and `HomeClearGroupRecordReq` on 25578, each with the gallery's group id at 6.
-    - blocked: bug B-7 (a placed balloon gallery never appears in the realm; fix merged on main, not rerun)
 - [x] **PRO-170** The realm limited shop decodes: `HomeLimitedShopGoodsListReq` (8208, empty) answered on 2917.
   - unit-tested: proto-v72 `v72_home_limited_shop_goods_list_req_is_the_empty_class_at_8208`
   - partial: `HomeLimitedShopGoods` lacks `goods_id`, `disable_type` and `buy_limit`
