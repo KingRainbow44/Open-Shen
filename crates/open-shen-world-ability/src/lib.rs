@@ -98,6 +98,7 @@ fn init_world(world: &mut World, _: &WorldInit) {
     world.init_resource::<AbilitySwitches>();
     world.init_resource::<state::StateTimerHooks>();
     world.init_resource::<grant::MissingConfigs>();
+    world.init_resource::<values::KeyNames>();
     exec::init(world);
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.entity.push(sync::entity_info as EntityInfoFn);

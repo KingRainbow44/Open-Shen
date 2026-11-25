@@ -4,9 +4,11 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilityAppliedAbility, AbilityAppliedModifier, AbilityChangeNotify, AbilityControlBlock,
     AbilityEmbryo, AbilityInvocationsNotify, AbilityInvokeEntry, AbilityInvokeEntryHead,
-    AbilityMetaModifierChange, AbilityString, AbilitySyncStateInfo, AnimatorParameterValueInfoPair,
-    AvatarEnterSceneInfo, ForwardType, MPLevelEntityInfo, ModifierDurability, SceneEntityInfo,
-    SceneTeamAvatar, TeamEnterSceneInfo, ability_invoke_entry::AbilityData, ability_string,
+    AbilityMetaModifierChange, AbilityMetaReInitOverrideMap, AbilityScalarValueEntry,
+    AbilityString, AbilitySyncStateInfo, AnimatorParameterValueInfoPair, AvatarEnterSceneInfo,
+    ForwardType, MPLevelEntityInfo, ModifierDurability, SceneEntityInfo, SceneTeamAvatar,
+    TeamEnterSceneInfo, ability_invoke_entry::AbilityData, ability_scalar_value_entry,
+    ability_string,
 };
 use open_shen_resources::AbilityKey;
 use open_shen_types::Uid;
@@ -20,7 +22,7 @@ use crate::exec::mixins::recover_infos;
 use crate::instance::{Abilities, AbilityInstance, DEFAULT_OVERRIDE, InitState};
 use crate::invoke::MAX_INVOKES;
 use crate::modifier::{AbilityConfig, AppliedModifier, ModifierScope, Modifiers};
-use crate::values::{GlobalValues, ServerGlobalValues, scalar_entries};
+use crate::values::{GlobalValues, KeyNames, ServerGlobalValues, scalar_entries};
 
 /// Client-set pose parameters by `name_id`, kept for late joiners.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
@@ -225,7 +227,7 @@ pub(crate) fn team_enter(world: &World, team: Entity, info: &mut TeamEnterSceneI
     info.team_ability_info = Some(ability_sync_state(world, team));
 }
 
-/// Peers' live modifiers as their owners' adds; the 7.2 client drops them from a not-inited sync.
+/// Peers' overrides and live modifiers as their clients sent them; a not-inited sync has neither.
 pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(finished.uid) else {
         return;
@@ -237,8 +239,8 @@ pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinishe
         return;
     };
 
-    let adds = peer_modifier_adds(world, scene, finished.uid);
-    for invokes in adds.chunks(MAX_INVOKES) {
+    let state = peer_state(world, scene, finished.uid);
+    for invokes in state.chunks(MAX_INVOKES) {
         let notify = AbilityInvocationsNotify {
             invokes: invokes.to_vec(),
             ..AbilityInvocationsNotify::default()
@@ -247,30 +249,79 @@ pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinishe
     }
 }
 
-/// Other players' avatars and team entities in `scene`, in entity id order.
-fn peer_modifier_adds(world: &mut World, scene: Entity, joiner: Uid) -> Vec<AbilityInvokeEntry> {
+/// Every override map first, as a modifier's duration and shield read them on add.
+fn peer_state(world: &mut World, scene: Entity, joiner: Uid) -> Vec<AbilityInvokeEntry> {
     let mut holders: Vec<(u32, Entity)> = world
-        .query::<(Entity, &InScene, &Modifiers)>()
+        .query::<(Entity, &InScene)>()
         .iter(world)
-        .filter(|(_, in_scene, _)| in_scene.scene == scene)
-        .map(|(entity, in_scene, _)| (in_scene.id.raw(), entity))
+        .filter(|(_, in_scene)| in_scene.scene == scene)
+        .map(|(entity, in_scene)| (in_scene.id.raw(), entity))
         .collect();
     holders.sort_unstable();
-
-    let mut adds = Vec::new();
-    for (id, holder) in holders {
+    holders.retain(|(_, holder)| {
         let shared =
-            world.get::<Avatar>(holder).is_some() || world.get::<TeamEntity>(holder).is_some();
-        if !shared || owner_uid(world, holder).is_none_or(|owner| owner == joiner) {
-            continue;
-        }
+            world.get::<Avatar>(*holder).is_some() || world.get::<TeamEntity>(*holder).is_some();
+        shared && owner_uid(world, *holder).is_some_and(|owner| owner != joiner)
+    });
+
+    let names = world.resource::<KeyNames>();
+    let mut state: Vec<AbilityInvokeEntry> = holders
+        .iter()
+        .flat_map(|(id, holder)| {
+            let instances = world
+                .get::<Abilities>(*holder)
+                .into_iter()
+                .flat_map(Abilities::iter);
+            instances.filter_map(|instance| override_reinit(names, *id, instance))
+        })
+        .collect();
+    for (id, holder) in holders {
         let modifiers = world
             .get::<Modifiers>(holder)
             .into_iter()
             .flat_map(Modifiers::iter);
-        adds.extend(modifiers.filter_map(|modifier| modifier_add(world, id, holder, modifier)));
+        state.extend(modifiers.filter_map(|modifier| modifier_add(world, id, holder, modifier)));
     }
-    adds
+    state
+}
+
+/// The client's own map by name; a key no client named is left out.
+fn override_reinit(
+    names: &KeyNames,
+    holder_id: u32,
+    instance: &AbilityInstance,
+) -> Option<AbilityInvokeEntry> {
+    let override_map: Vec<AbilityScalarValueEntry> = instance
+        .overrides
+        .iter()
+        .filter_map(|(key, value)| {
+            Some(AbilityScalarValueEntry {
+                key: Some(AbilityString {
+                    r#type: Some(ability_string::Type::Str(names.get(key)?.to_owned())),
+                    ..AbilityString::default()
+                }),
+                value: Some(ability_scalar_value_entry::Value::FloatValue(value)),
+                ..AbilityScalarValueEntry::default()
+            })
+        })
+        .collect();
+    if override_map.is_empty() {
+        return None;
+    }
+
+    Some(AbilityInvokeEntry {
+        entity_id: holder_id,
+        head: Some(AbilityInvokeEntryHead {
+            instanced_ability_id: instance.id.0,
+            ..AbilityInvokeEntryHead::default()
+        }),
+        ability_data: AbilityData::AbilityMetaReinitOverridemap(AbilityMetaReInitOverrideMap {
+            override_map,
+            ..AbilityMetaReInitOverrideMap::default()
+        }),
+        forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+        ..AbilityInvokeEntry::default()
+    })
 }
 
 /// The add as the owner's client sends it: a parent on another entity goes by name and target.
@@ -327,7 +378,6 @@ fn modifier_add(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{AbilityScalarValueEntry, ability_scalar_value_entry};
     use open_shen_resources::key_hash;
     use open_shen_types::{AbilityHash, UnixMillis, Vec3};
 
@@ -336,7 +386,7 @@ mod tests {
     use crate::instance::{Origin, add_ability};
     use crate::modifier::apply_modifier;
     use crate::testing::{self, Harness, OWNER, SHIELD, SWORD};
-    use crate::values::set_global_value;
+    use crate::values::{KeyNames, set_global_value};
 
     #[test]
     fn control_block_is_in_instance_order() {
@@ -754,21 +804,30 @@ mod tests {
         assert!(gadget_state.is_inited);
     }
 
-    #[test]
-    fn a_joiner_gets_each_peers_live_modifiers_as_their_adds() {
-        use open_shen_proto::game::{
-            AbilityInvokeEntryHead, AbilityMetaModifierChange, ForwardType,
-            ability_invoke_entry::AbilityData,
-        };
-        use open_shen_types::SceneId;
-        use open_shen_world_scene::enter::TransferReason;
+    fn finished(uid: Uid) -> TransferFinished {
+        TransferFinished {
+            uid,
+            scene_id: open_shen_types::SceneId(3),
+            reason: open_shen_world_scene::enter::TransferReason::Login,
+        }
+    }
 
+    struct Peers {
+        harness: Harness,
+        host_id: u32,
+        team_id: u32,
+        guest_id: u32,
+    }
+
+    /// The host's avatar and team entity carry modifiers and a named override; the guest's one.
+    fn peers_with_live_state() -> Peers {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         let host = harness.enter(OWNER, scene, Vec3::ZERO);
         let guest = harness.enter(testing::GUEST, scene, Vec3::ZERO);
         let team = harness.team_entity(OWNER, scene);
         let (host_id, team_id) = (harness.entity_id(host), harness.entity_id(team));
+        let guest_id = harness.entity_id(guest);
         let world = &mut harness.world;
         let own = AppliedModifier {
             config_index: 2,
@@ -793,63 +852,103 @@ mod tests {
         }
         let guests = testing::modifier(guest, InstancedAbilityId(1), 7);
         apply_modifier(world, guest, guests).unwrap();
+        let mut abilities = world.get_mut::<Abilities>(host).unwrap();
+        let overrides = &mut abilities.get_mut(InstancedAbilityId(1)).unwrap().overrides;
+        overrides.set(key_hash("ShieldTime"), 20.0);
+        overrides.set(key_hash("Unnamed"), 1.0);
+        let mut names = world.resource_mut::<KeyNames>();
+        names.remember(key_hash("ShieldTime"), Some("ShieldTime"));
+        names.remember(key_hash("Unnamed"), None);
         harness.clear_sent();
-
-        let finished = |uid| TransferFinished {
-            uid,
-            scene_id: SceneId(3),
-            reason: TransferReason::Login,
-        };
-        on_transfer_finished(&mut harness.world, &finished(testing::GUEST));
-
-        let add = |entity_id, head: AbilityInvokeEntryHead, change: AbilityMetaModifierChange| {
-            AbilityInvokeEntry {
-                entity_id,
-                head: Some(head),
-                ability_data: AbilityData::AbilityMetaModifierChange(change),
-                forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
-                ..AbilityInvokeEntry::default()
-            }
-        };
-        let own_add = add(
+        Peers {
+            harness,
             host_id,
+            team_id,
+            guest_id,
+        }
+    }
+
+    /// What the guest is owed of the host: the named overrides, then the shared adds.
+    fn host_state(peers: &Peers) -> Vec<AbilityInvokeEntry> {
+        use open_shen_proto::game::{
+            AbilityInvokeEntryHead, AbilityMetaModifierChange, AbilityMetaReInitOverrideMap,
+            ForwardType, ability_invoke_entry::AbilityData,
+        };
+
+        let entry = |entity_id, head: AbilityInvokeEntryHead, ability_data| AbilityInvokeEntry {
+            entity_id,
+            head: Some(head),
+            ability_data,
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..AbilityInvokeEntry::default()
+        };
+        let reinit = entry(
+            peers.host_id,
+            AbilityInvokeEntryHead {
+                instanced_ability_id: 1,
+                ..AbilityInvokeEntryHead::default()
+            },
+            AbilityData::AbilityMetaReinitOverridemap(AbilityMetaReInitOverrideMap {
+                override_map: vec![AbilityScalarValueEntry {
+                    key: Some(AbilityString {
+                        r#type: Some(ability_string::Type::Str("ShieldTime".to_owned())),
+                        ..AbilityString::default()
+                    }),
+                    value: Some(ability_scalar_value_entry::Value::FloatValue(20.0)),
+                    ..AbilityScalarValueEntry::default()
+                }],
+                ..AbilityMetaReInitOverrideMap::default()
+            }),
+        );
+        let own_add = entry(
+            peers.host_id,
             AbilityInvokeEntryHead {
                 modifier_config_local_id: 2,
                 instanced_modifier_id: 3,
                 instanced_ability_id: 1,
                 ..AbilityInvokeEntryHead::default()
             },
-            AbilityMetaModifierChange {
+            AbilityData::AbilityMetaModifierChange(AbilityMetaModifierChange {
                 modifier_local_id: 2,
                 ..AbilityMetaModifierChange::default()
-            },
+            }),
         );
-        let shield_add = add(
-            team_id,
+        let shield_add = entry(
+            peers.team_id,
             AbilityInvokeEntryHead {
-                target_id: host_id,
+                target_id: peers.host_id,
                 instanced_modifier_id: 6,
                 instanced_ability_id: 1,
                 ..AbilityInvokeEntryHead::default()
             },
-            AbilityMetaModifierChange {
+            AbilityData::AbilityMetaModifierChange(AbilityMetaModifierChange {
                 parent_ability_name: Some(AbilityString {
                     r#type: Some(ability_string::Type::Str("Avatar_Test_Config".to_owned())),
                     ..AbilityString::default()
                 }),
                 modifier_local_id: 1,
-                apply_entity_id: host_id,
+                apply_entity_id: peers.host_id,
                 is_attached_parent_ability: true,
                 ..AbilityMetaModifierChange::default()
-            },
+            }),
         );
-        let sent = harness.sent::<AbilityInvocationsNotify>();
+        vec![reinit, own_add, shield_add]
+    }
+
+    #[test]
+    fn a_joiner_gets_each_peers_named_overrides_then_live_modifiers_as_their_adds() {
+        let mut peers = peers_with_live_state();
+        let expected = host_state(&peers);
+
+        on_transfer_finished(&mut peers.harness.world, &finished(testing::GUEST));
+
+        let sent = peers.harness.sent::<AbilityInvocationsNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, Recipient::Player(testing::GUEST));
-        assert_eq!(sent[0].1.invokes, [own_add, shield_add]);
+        assert_eq!(sent[0].1.invokes, expected);
 
-        on_transfer_finished(&mut harness.world, &finished(OWNER));
-        let sent = harness.sent::<AbilityInvocationsNotify>();
+        on_transfer_finished(&mut peers.harness.world, &finished(OWNER));
+        let sent = peers.harness.sent::<AbilityInvocationsNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, Recipient::Player(OWNER));
         let ids: Vec<_> = sent[0]
@@ -858,6 +957,6 @@ mod tests {
             .iter()
             .map(|entry| entry.entity_id)
             .collect();
-        assert_eq!(ids, [harness.entity_id(guest)]);
+        assert_eq!(ids, [peers.guest_id]);
     }
 }
