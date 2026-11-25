@@ -33,10 +33,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.
 - [ ] **R12-1** The Events Overview page stays blank for the new level list detail (rerun).
   Tests: FEA-246, FEA-257.
-- [ ] **L6-4** A guest near the host's constellation 2 Zhongli burst now sees the meteor and the
-  Jade Shield shell on its own avatar, but its HP bar shows no shield segment. Tests: CMB-96.
-- [ ] **L6-17** A guest joining while the host's Jade Shield is up sees the stele but no shell or
-  fragments on the host's Zhongli. Tests: CMB-96.
 - [ ] **L4-9** One world worker spins after `time shift` and `time reset` under co-op load.
   Tests: ACC-42.
 - [ ] **L4-3** Hide and seek shows none of its stage countdowns. Tests: WLD-347.

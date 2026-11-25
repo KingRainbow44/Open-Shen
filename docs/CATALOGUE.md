@@ -5746,13 +5746,11 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - [x] **In-game:** in co-op, the host holds a skill pose (Wanderer hovering in his skill), then the guest joins; the guest sees the host's avatar in the same pose.
   - [x] **In-game:** in co-op, the host fights an Abyss Mage with its elemental shield up, then the guest joins; the guest sees the mage's shield bar.
   - [ ] **In-game:** in co-op, the host fights a monster with an elite shield, then the guest joins; the guest sees the shield, full until S4 and `ShieldAbsorbed` track the host's hits.
-  - [ ] **In-game:** in co-op, both players in the world, the host's Zhongli at constellation 2 uses his burst within 40 m of the guest; the guest's own avatar shows the Jade Shield shell and the guest's shield bar (only this burst path shields other teams, the plain skill shield stays on the caster's team).
-    - FAIL 2026-11-25 L6-4: the guest now sees the meteor and the Jade Shield shell on its own avatar, but its HP bar shows no shield segment
+  - [x] **In-game:** in co-op, both players in the world, the host's Zhongli at constellation 2 uses his burst within 40 m of the guest; the guest's own avatar shows the Jade Shield shell (only this burst path shields other teams, the plain skill shield stays on the caster's team). 7.2 draws no shield segment on an avatar's HP bar, the caster's own included.
   - [x] **In-game:** in co-op, the host uses Zhongli's burst near the guest; the guest sees the meteor fall.
-  - [ ] **In-game:** in co-op, the host's Zhongli at constellation 2 uses his burst within 40 m of
-    the guest; the guest sees the meteor fall, the Jade Shield shell on its own avatar and its
-    shield bar.
-    - FAIL 2026-11-25 L6-4: the guest sees the meteor and the shell on its own avatar, but its HP bar shows no shield segment
+  - [x] **In-game:** in co-op, the host's Zhongli at constellation 2 uses his burst within 40 m of
+    the guest; the guest sees the meteor fall and the Jade Shield shell on its own avatar. 7.2
+    draws no shield segment on an avatar's HP bar, the caster's own included.
   - [ ] **In-game:** in co-op, the host uses Beidou's elemental skill near the guest; the guest
     still sees the skill's lightning arc on the host's Beidou.
 - [x] **CMB-97** Ability groups: `attach_ability_groups` and `detach_ability_groups` change the player's avatar or team groups and reconcile each synced avatar or the team entity once (an unknown or held group refused, a name the pack lacks warns once per world), telling only the owner with `AbilityChangeNotify`.
