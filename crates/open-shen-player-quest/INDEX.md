@@ -22,7 +22,7 @@ deduction pages, the quest notifies and the quest save part.
   ascension main a lock row names is startable and waits only on its adventure rank (25, 35, 45,
   50, 58), and a level-up from 24 to 25, or a login at 25, accepts 2500101 alone; 398's hidden
   counters 39805 and 39806 finish once 39801 to 39804 have (only on a pack with their `Inferred`
-  rows).
+  rows); a GM finish of 35604, or of 35606 past it, leaves the player flyable.
   - [ ] **In-game:** on an account at Adventure Rank 24 without main 25001, grant adventure exp
     up to rank 25; the "Adventure Rank Ascension" quest appears in the quest log at once,
     without a relog.
