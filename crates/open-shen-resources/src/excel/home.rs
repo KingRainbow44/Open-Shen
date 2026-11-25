@@ -395,6 +395,8 @@ pub struct HomeEventRow {
     pub order: u32,
     #[serde(rename = "rewardID")]
     pub reward_id: RewardId,
+    #[serde(rename = "lasttime")]
+    pub duration_secs: u32,
 }
 
 impl Row for HomeEventRow {
@@ -1066,6 +1068,7 @@ mod tests {
         assert_eq!((events[0].suite_id, events[0].order), (31, 1));
         assert_eq!(events[0].reward_id, RewardId(990002));
         assert_eq!(events[1].event_type, HomeEventType::Summon);
+        assert_eq!(events[1].duration_secs, 300);
         assert_eq!((level.level_id, level.comfort), (10, 20000));
         assert_eq!(
             (

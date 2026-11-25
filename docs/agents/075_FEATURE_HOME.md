@@ -66,8 +66,7 @@ stackable items are 055.
   `HomeLevelChanged { owner, level, exp }` (the home aggregate's `HomeLevel`, `world-home/basic`;
   032 passes the level to `snapshot::on_level`); `HomeShopRefreshed { owner, refresh, djinn:
   Vec<(module_id, DjinnSpot { scene_id, block, index })> }` (032 flattens each pair into this
-  crate's `shop::DjinnSpot` for `shop::on_refreshed`); `HomeSummonFinished { owner, avatar,
-  event }`; executor of this crate's `AddHomeExp` intent (`add_home_exp`, in the owner's home
+  crate's `shop::DjinnSpot` for `shop::on_refreshed`); executor of this crate's `AddHomeExp` intent (`add_home_exp`, in the owner's home
   world). 052 composes `HomeBasicInfoNotify` and owns the limited shop requests.
 - 033_GAME_COOP_TRANSFER: executor for `EnterHome`, which sends every `TryEnterHomeRsp` once the
   intent is pushed; a transfer that fails falls back to the own world with
@@ -365,8 +364,8 @@ pub struct RewardEvent { pub event_id: u32, pub random_position: u32, pub guid: 
   `HOME_AVATAR_REWARD_EVENT_COUNT` and `HOME_AVATAR_REWARD_EVENT_ALL_COUNT`.
 - The owner's `HomeSceneInitFinishReq` resends the event data (`notify_event_data`), as official
   `notifyHomeDataAftereSceneInitFinish`.
-- Summon events (`HOME_AVATAR_SUMMON_EVENT`) run in the home world (052); 052 has no
-  `HomeSummonFinished` yet, so nothing is recorded here.
+- Summon events (`HOME_AVATAR_SUMMON_EVENT`) run in the home world and end there (052,
+  `summon.rs`): official records nothing when one finishes, so this crate keeps nothing for them.
 
 ### Wood exchange (`wood.rs`)
 
@@ -680,7 +679,7 @@ time when it is 0), and accelerates from the apply time, as official
   052).
 - Consumed: `PlayerEventKind::OpenStateChanged` and `ItemUsed` (`r.on_event::<PlayerEvent>`,
   emitted by 054 and 055); `HomeArrangementChanged`, `HomeComfortChanged`, `HomeLevelChanged`,
-  `HomeShopRefreshed` (052, as calls from 032's routes; 052 has no `HomeSummonFinished` yet).
+  `HomeShopRefreshed` (052, as calls from 032's routes).
 - Watcher reports (`watchers.rs`, player-watcher leaves, the 3.4 `PlayerWatcherComp::trigger*`
   points): `UNLOCK_FURNITURE_COUNT`, `HOME_UNLOCK_BGM_COUNT`, `FURNITURE_MAKE`, `HOME_LEVEL`,
   `HOME_COIN`, `HOME_AVATAR_TALK_FINISH_COUNT` and `_ALL_COUNT`,
@@ -1303,3 +1302,6 @@ marked blocked in the crate's `INDEX.md`.
   companion's costume change made in another player's home (plan 052 has the routing). Test
   `a_companion_costume_change_dresses_the_kept_map_and_sends_it`, seen failing first; in-game
   checks under HOM-106, not run.
+- [11-25-2026] (16:37:17) On `feat/world-home-companion-summon`: summon events run and end in 052's
+  `summon.rs`; official records nothing when one finishes, so `HomeSummonFinished` is dropped from
+  this plan's inputs and nothing is kept here (052 has the design).
