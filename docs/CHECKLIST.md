@@ -61,6 +61,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **B-26** The realm currency jar on the Trust Rank page shows the companionship exp store with
   its value and limit swapped, so a take never shows the jar emptied. Tests: HOM-38, PRO-155.
   Fixed for rerun: the 7.2 store fields and the two take replies are remapped.
+- [ ] **B-27** The realm's own leave option (a pot placed inside the realm) sends 28289, which the
+  gate cannot decode, so the player never leaves. Tests: HOM-9.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25

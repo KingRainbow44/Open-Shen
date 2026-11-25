@@ -9391,6 +9391,7 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
   - unit-tested: game `everyone_in_a_home_quits_it_with_back_my_world_the_owner_too`
   - [ ] **In-game:** use the pot in Teyvat, then leave the realm through Tubby's leave option (`BackMyWorldReq`); Teyvat loads and the avatar stands where it used the pot.
   - [ ] **In-game:** in your realm, leave it with the realm's own leave option (`BackMyWorldReq`); Teyvat loads where the avatar entered the realm from (`TeamBack` 53, `ENTER_JUMP`, as official `backMyWorld`).
+    - FAIL 2026-11-25 B-27: the leave option of a pot placed inside the realm sends `C>S` 28289 with an empty body, which the gate cannot decode (`BackMyWorldReq` is on 6686); nothing answers and the player stays in the realm.
 - [x] **HOM-10** Teleporting from the realm's map to a Teyvat waypoint (`CrossWorldTransfer`) unloads the realm and loads Teyvat; only the own big world is reachable.
   - unit-tested: game `a_cross_world_transfer_into_a_strangers_world_is_refused`
   - see also: WLD-19
