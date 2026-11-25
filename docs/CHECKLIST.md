@@ -39,7 +39,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L10-7** A kicked guest sees "World host has disconnected", not a kick message:
   `PlayerQuitFromMpNotify` goes out before `SceneKickPlayerNotify`. Tests: MP-28.
 - [ ] **L11-1** After `time shift +1d` and `time reset`, resin waits out a lost interval: the stale
-  regen timer fires with no add, and no notify follows the reset. Tests: ACC-48.
+  regen timer fires with no add, and no notify follows the reset. Fixed for rerun: a clock set back
+  caps the deadline to one interval and resends `ResinChangeNotify`. Tests: ACC-48.
 - [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, QST-171. Blocks QST-53.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
