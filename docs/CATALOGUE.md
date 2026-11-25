@@ -10454,8 +10454,8 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
 - [x] **MP-22** Each player picks its own share of the co-op field (`ChangeMpTeamAvatarReq`), and `ChangeAvatarReq` switches only to an avatar of the own share on the field.
   - unit-tested: player-core `the_co_op_team_applies_only_in_co_op`, `a_co_op_team_past_the_share_is_refused`, `setting_up_the_current_team_in_co_op_leaves_the_field_alone`, `switching_in_co_op_leaves_the_preset_lead_alone`, `leaving_co_op_drops_the_co_op_team`
   - see also: WLD-33, PLT-75
-  - [ ] **In-game:** in co-op with a guest, as the host with four avatars in the team, press the number key of an avatar outside your two on the field; nothing switches.
-  - [ ] **In-game:** in co-op, change the co-op team from the party screen; your share of the field shows the picked avatars led by the picked lead, and leaving co-op brings back team one.
+  - [x] **In-game:** in co-op with a guest, as the host with four avatars in the team, press the number key of an avatar outside your two on the field; nothing switches.
+  - [x] **In-game:** in co-op, change the co-op team from the party screen; your share of the field shows the picked avatars led by the picked lead, and leaving co-op brings back team one.
   - [ ] **In-game:** as host, set a two-avatar co-op team, then let the last guest leave; you keep that co-op team and party edits still send `ChangeMpTeamAvatarReq` (official: the world stays co-op), and "Return to Single-Player" reconnects you into your selected team.
   - [ ] **In-game:** in co-op, set up the current team on the party screen with other avatars; your share of the field does not change until co-op ends.
 - [x] **MP-23** A multiplayer world's facts drive the client: the in-world clock keeps running while the Paimon menu is open, from the moment a co-op match succeeds until the world is single again.
