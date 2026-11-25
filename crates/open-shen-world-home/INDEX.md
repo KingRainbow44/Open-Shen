@@ -64,10 +64,10 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `reload_home_groups` for a live scene, from `spawn::respawn`), `GroupRecordType` and
   `record_type` (official `getRecordTypeByGroupId`).
 - `src/handlers.rs`: The music change, edit mode, arrangement, no change save, scene jump,
-  transfer, kick, weed and picture frame requests, the group record get and clear (no record kept yet; the get
+  transfer, kick, weed, picture frame and companion summon requests, the group record get and clear (no record kept yet; the get
   answers the group's record type), the basic info get (`HomeBasicInfoNotify` to the asker, none
   outside a home),
-  `notify_after_init` (plant, pond fish, scene point fish, mark point, custom furniture, then
+  `notify_after_init` (running summon events, plant, pond fish, scene point fish, mark point, custom furniture, then
   picture frame notify) and
   `notify_field`.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
@@ -108,6 +108,9 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   rolls seeded by `spot_seed` (owner, realm, week), so they agree.
 - `src/spawn.rs`: `HomeSpawned`, `respawn` (the scene's home groups, companions, animals, pond
   and scene point fish, teapot spirit, merchant, then the scene's crops).
+- `src/summon.rs`: `HomeSummons`, `SummonEvent`, `summon_row` (official `isEventCanSummon`),
+  `summon` and `finish` (`HomeAvatarSummonEventReq`, `HomeAvatarSummonFinishReq`, the running
+  list to everyone in the home), `clear_all` (after a save or realm change), `notify_after_init`.
 - `src/testing.rs`: Home tables, arrangements, a bare home world, and a live one
   (`live_world_with`) with `crop_gadgets` for the crop tests.
 - `src/validate.rs`: `ArrangementFacts`, `validate` in official order (with the scene table for
