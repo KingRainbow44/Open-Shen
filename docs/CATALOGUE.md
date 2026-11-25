@@ -1161,7 +1161,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-home, fe
 - [x] **ACC-241** `grouplink register <bundle> <activity> | unregister <bundle> [force] | activate|finish <bundle> | clear` drives group link bundles (official GM `GROUP_LINK`, the bundles themselves are FEA-171), only in the target's own world.
   - unit-tested: game `grouplink_acts_only_in_the_targets_own_world`
   - see also: FEA-172
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog, then `grouplink register 20160112 2016 @<uid>`; the reply says `registered bundle 20160112`, and after `tp 2031 230 -686 3 @<uid>` the map marks the camp (scene 3, group 133001184). `grouplink unregister 20160112 force @<uid>`; the mark goes away.
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog, then `grouplink register 20160112 2016 @<uid>`; the reply says `registered bundle 20160112`, and after `tp 2031 230 -686 3 @<uid>` the map marks the camp (scene 3, group 133001184). `grouplink unregister 20160112 force @<uid>`; the mark goes away.
 - [x] **ACC-242** `widget clearcd` clears every gadget widget cooldown of the target (the cooldown groups are FEA-184).
   - unit-tested: game `widget_takes_only_clearcd`
   - [x] **In-game:** quick-use a widget so its cooldown ring runs, then type `widget clearcd @<uid>`; the reply says `cleared 1 widget cooldown groups` and the widget can be used again at once.
