@@ -9661,7 +9661,7 @@ Crates: world-home (`frames.rs`, `custom_tree.rs`), game seam `home_world.rs`. P
   - [ ] **In-game:** place a coop picture frame, save, and choose a picture for it; the picture stays after leaving and re-entering the realm.
 - [x] **HOM-59** Customisable furniture (`HomeEditCustomFurnitureReq`): a part tree checked against its gadget slots and the parts limit, paid from owned parts, and repaired when parts are no longer owned.
   - unit-tested: world-home `only_the_owner_edits_a_known_piece_with_a_valid_tree`, `an_edit_is_stored_and_the_home_told_the_piece_and_the_part_counts`, `a_part_the_owner_lacks_goes_with_everything_under_it`, `more_parts_than_the_limit_are_refused`, `an_empty_necessary_slot_is_refused`
-  - [ ] **In-game:** place a customisable flower pot or flower shelf, save, open its customise page and put flowers in its slots; the flowers show at once, stay after leaving and re-entering the realm, and the page's owned counts drop by the flowers used.
+  - [x] **In-game:** place a customisable flower pot or flower shelf, save, open its customise page and put flowers in its slots; the flowers show at once, stay after leaving and re-entering the realm, and the page's owned counts drop by the flowers used.
   - [ ] **In-game:** fill a pot's slots with flowers so that every owned copy of one flower is used, then try to put that flower in a second pot; the client or the server refuses it, and the first pot keeps its flowers.
 
 ### 11.11 The weekend merchant
