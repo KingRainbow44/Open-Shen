@@ -192,7 +192,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
 - `src/shop/watchers.rs`: `ShopBuy` (official `PlayerBuyShopEvent`) and `report_buy` to the
   `TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID` and `_AND` leaves; a row naming material types
   counts nothing, as resources keeps no material type codes.
-  - [ ] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to
+  - [x] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to
     516005) once; hidden achievement 81230 shows as finished.
   - [ ] **In-game:** with Adventurer Handbook target 60050 listed, buy any goods from a
     `SHOP_TYPE_CITY` (1002) shop; the target finishes.
