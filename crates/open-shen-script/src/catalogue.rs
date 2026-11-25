@@ -351,6 +351,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetPlayerItemNum" Player CORE Official M2 MinusOne;
     "GetPlayerVehicleType" Player CORE Official M2 MinusOne;
     "GetPosByEntityId" Entity CORE Official M2 ZeroVector;
+    "GetPotionDungeonAffixParams" Activity ACTIVITY Official M8 EmptyTable;
     "GetQuestState" Quest QUEST Official M5 MinusOne;
     "GetQuestStateByUid" Quest QUEST Official M5 MinusOne;
     "GetRegionConfigId" Region CORE Official M2 MinusOne;
@@ -587,14 +588,14 @@ mod tests {
     }
 
     #[test]
-    fn the_catalogue_holds_the_465_names_of_its_four_origins() {
+    fn the_catalogue_holds_the_466_names_of_its_four_origins() {
         let count = |origin| {
             CATALOGUE
                 .iter()
                 .filter(|entry| entry.origin == origin)
                 .count()
         };
-        assert_eq!(CATALOGUE.len(), 465);
+        assert_eq!(CATALOGUE.len(), 466);
         assert_eq!(
             [
                 count(Official),
@@ -602,7 +603,7 @@ mod tests {
                 count(Recovered),
                 count(Unrecovered)
             ],
-            [454, 6, 3, 2]
+            [455, 6, 3, 2]
         );
     }
 

@@ -275,7 +275,12 @@ special phases entered from inside another and returned from; `Fin` is terminal.
   starts the duel at the first ask (074, duel start).
 - Draw: the first side draws the rule's `firstDrawNum`, the other `secondDrawNum` (5 and 5 in
   7.2), then `Redraw` for both. A redraw returns the chosen cards, shuffles, and draws cards
-  whose id was not returned first, as official `GCGActionRedraw` with `is_redraw_same` off.
+  whose id was not returned first, as official `GCGActionRedraw` with `is_redraw_same` off. Each
+  side done with a shared wait (redraw, opening character, reroll, defeat replacement) sends
+  `UpdateController` with the sides still allowed, as official `markControllerDone` calls
+  `notifyControllerDone`. The 7.2 client holds the phase change after `Redraw` until its own
+  side is no longer allowed (its redraw phase's tick, static), so without it Confirm on Switch
+  Hand led nowhere (074).
 - OnStage: both choose an active character simultaneously. Once both are in, round 1 is
   announced (`DuelDataChange`) before the dice, as official `GCGPhaseOnStage::onPhaseExit`.
 - Dice: roll 8 each (base, modified by effects), then `Reroll` with one reroll each.
@@ -2005,3 +2010,11 @@ None.
   3. Guests after 270, then rule 3's reaction skills 121 to 137 (game 26).
   Known gaps left: Discover refresh is refused and the offer's other fields are unset (wave 11);
   an Adventure that finds no spot while one is still being offered offers another.
+- [11-24-2026] (21:34:31) On `fix/gcg-redraw-advance`: after the asked start reached Switch
+  Hand, Confirm sent the redraw and the pack to `OnStage` came, but the client stayed on Switch
+  Hand. Its redraw phase marks itself done only once the allowed map no longer lists its own
+  side, and only `UpdateController` changes that map inside a phase. Every side done with a
+  shared wait now sends it (Draw step). Test
+  `each_kept_opening_hand_updates_the_allowed_controllers_before_on_stage`, seen failing first;
+  the golden pack count and multi's sequence tests moved with it. In-game check on the engine
+  `INDEX.md`, not run.

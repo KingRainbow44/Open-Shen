@@ -121,7 +121,9 @@ const SCRIPT_TABLES: &[&str] = &[
     "HS_State",
     "HookLookPlay",
     "LevelInfo",
+    "PlotRoom",
     "QuestCfg",
+    "Rogue_Cell",
 ];
 
 fn pack_dir() -> Option<PackDir> {
