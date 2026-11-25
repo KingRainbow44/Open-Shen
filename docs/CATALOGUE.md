@@ -9915,7 +9915,7 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
 - [x] **GCG-28** The settle screen (`GCGSettleNotify` 2722) and its exit option (`GCGSettleOptionReq` 27669) take the player off the duel table; only the settle of the active duel ends it.
   - unit-tested: feature-gcg `only_the_settle_matching_the_active_duel_notifies_and_ends_it`, `a_settle_keeps_multis_forbidden_challenges_and_names_the_winner`
   - partial: exit only; the other settle options are not built
-  - [ ] **In-game:** after a win pick exit on the settle screen (`GCGSettleNotify` 2722, `GCGSettleOptionReq` 27669); the player leaves the duel table.
+  - [x] **In-game:** after a win pick exit on the settle screen (`GCGSettleNotify` 2722, `GCGSettleOptionReq` 27669); the player leaves the duel table.
 - [x] **GCG-29** Engine output maps onto the base client messages: elements in dice side order (physical and piercing 0), hidden cards with id 0, dice changes by index, a stopped timer, a discover offer.
   - unit-tested: multi `pack_notify_encoding_matches_the_golden_bytes`, `a_hidden_card_keeps_its_guid_and_shows_id_zero`, `add_dice_maps_faces_by_index_and_counts_the_change`, `a_discover_phase_change_lists_the_allowed_side_and_offers_its_cards`, `a_stopped_timer_maps_to_a_zero_time_stamp_without_phase_or_begin`, `a_no_damage_result_names_the_reaction_skill_on_no_card`
   - [x] **In-game:** in a duel, deal elemental damage; the client shows the element the engine dealt
@@ -9944,6 +9944,7 @@ Crates: multi (`gcg/`), gcg-engine (`store.rs`). Plans: 037, 076. Milestone: M8.
 - [x] **GCG-33** A finished duel's settle reaches each player once, as an offline op appended through dbgate after it is stored in the snapshot, and is applied to the challenges, exp and watchers.
   - unit-tested: multi `a_finished_duel_appends_one_settle_per_player_and_pushes_it`, `a_settled_duel_is_not_replayed_or_settled_again_after_a_restart`, `a_settle_is_appended_only_once_its_pending_write_landed`, `a_seat_whose_settle_is_not_queued_gets_its_own_result_after_a_restart`; game `a_settle_op_keeps_every_field_and_counter`
   - [ ] **In-game:** finish an NPC duel with a win; after returning to the tavern the win is recorded (challenge list, experience), and a second login shows it once.
+    - FAIL 2026-11-25 L10-1: after a tavern duel win the challenge list shows the level's finished challenges only after a relog; no update is pushed after the settle
 
 ### 12.7 Challenges, proficiency and the settle
 Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
@@ -9951,6 +9952,7 @@ Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
 - [x] **GCG-34** A win finishes each of the level's challenges whose counter the settle meets, once, and grants its reward; a loss finishes nothing; the challenge list keeps them done.
   - unit-tested: feature-gcg `settle_finishes_each_challenge_once_and_returns_its_reward`, `a_counted_challenge_finishes_at_its_progress`, `an_achieve_fail_challenge_finishes_only_when_its_stat_stays_under_progress`, `a_challenge_counts_the_settled_controllers_own_counter`, `a_lost_duel_finishes_nothing_and_gains_no_proficiency`
   - [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and stay done after a relog.
+    - FAIL 2026-11-25 L10-1: after a tavern duel win the challenge list shows the level's finished challenges only after a relog; no update is pushed after the settle
   - [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table loads, and a win shows the settle screen with the newly finished challenges and their rewards, in the bag afterwards.
 - [x] **GCG-35** Challenges forbidden at the start (their reward refused by the bag) are carried through multi and stay unfinished and unpaid at the settle.
   - unit-tested: feature-gcg `a_forbidden_challenge_stays_unfinished_and_pays_nothing`; multi `a_seat_keeps_its_forbidden_challenges_into_its_settle_and_snapshot`
@@ -10037,12 +10039,12 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
 - [x] **GCG-92** Each side's waiting `Main` turn gets its `CostRevise`: the usable skills, the hand
   card costs and the tune faces, sent to the 7.2 client with `GCGSkillPreviewNotify` (20893) and the
   cost revise lists.
-  - [ ] **In-game:** challenge a tavern NPC and, on your turn with the dice for it, use a Normal
+  - [x] **In-game:** challenge a tavern NPC and, on your turn with the dice for it, use a Normal
     Attack, then an Elemental Skill, then switch characters; each is sent and resolves instead of
     "This character cannot use this Skill now", "Prerequisite(s) not met" or a dim switch button.
   - [ ] **In-game:** in a tavern card duel, on your turn with the dice for it, play an event card
     from your hand; it is sent and resolves instead of being refused.
-  - [ ] **In-game:** in a tavern card duel, tune a hand card onto a die; the tuning target shows
+  - [x] **In-game:** in a tavern card duel, tune a hand card onto a die; the tuning target shows
     your active character's element instead of a no-entry sign, and the dice column changes.
 - [x] **GCG-93** The table's HP badges follow each hit: the HP token change goes out before each
   skill result.
@@ -10127,8 +10129,7 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
 
 - [x] **GCG-66** NPC seats play the `default` behaviour tree, rebuilt from the official node set (redraw, reroll, onstage choice, attack, card, switch and tune plans), falling back to the default operation whenever the tree's choice would be refused.
   - unit-tested: gcg-engine `the_tree_never_chooses_an_operation_apply_rejects`, `the_tree_never_chooses_an_operation_apply_rejects_with_free_switches`, `a_refused_choice_falls_back_to_the_default_operation`, `the_highest_priority_plan_whose_dice_can_be_paid_is_executed`, `a_deck_without_a_tree_entry_uses_the_default_tree`
-  - [ ] **In-game:** challenge a tavern NPC to a card duel and play it to the end; the NPC redraws, rerolls, picks its characters, plays cards, switches and attacks with moves the client accepts, and the duel ends with a result screen.
-    - FAIL 2026-11-25 L6-18: from round 2 every dice payment is refused with 12011 ("dice selection does not pay the cost") although the picked dice match the round's `dice_side_list`
+  - [x] **In-game:** challenge a tavern NPC to a card duel and play it to the end; the NPC redraws, rerolls, picks its characters, plays cards, switches and attacks with moves the client accepts, and the duel ends with a result screen.
 - [ ] **GCG-67** Per-deck AI trees and the official think times.
   - partial: one `default` tree and a 1 s think time for every NPC / the tavern NPC deck trees and `AiDecks.json` (076 stage 4 pack task) are not loaded
   - blocked: server data (079 "GCG AI trees and timing")
@@ -12575,7 +12576,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - blocked: client recovery (the listed card game message fields)
   - see also: GCG-26
   - [ ] **In-game:** play a duel to its first Action Phase; the table follows each phase, from `GCGMsgPhaseChange` with the new phase at 8, the old at 11 and the allowed sides at 9.
-  - [ ] **In-game:** use Chiori's Fluttering Hasode; the client shows the three offered dolls to pick from, from `GCGMsgPhaseChange`'s detail at 14 (discover at 6, guids at 4).
+  - [x] **In-game:** use Chiori's Fluttering Hasode; the client shows the three offered dolls to pick from, from `GCGMsgPhaseChange`'s detail at 14 (discover at 6, guids at 4).
   - [x] **In-game:** in a duel, confirm the redraw, then the starting character; the gate trace shows each `GCGOperationReq` on 21496 with its op seq at 15 and a `GCGOperationRsp` on 27313 echoing it, and the table moves on without a 15 s wait.
   - [x] **In-game:** mid-duel, leave the table and decline the return prompt; the gate trace shows `GCGBackToDuelReq` on 1562 with `is_back` at 10 and its reply on 25883 (retcode at 1).
   - [x] **In-game:** press Exit on a duel's settle page; the gate trace shows `GCGSettleOptionReq` on 27669 with the option at 2, answered on 25780 (option at 9).

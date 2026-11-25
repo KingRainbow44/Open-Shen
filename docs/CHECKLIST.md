@@ -22,9 +22,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **L6-18** From round 2 of a duel every dice payment is refused with 12011 although the
-  picked dice match the round's dice list. Fixed: the round-2 payment check (GCG-49) passed; rerun
-  GCG-66 to clear its FAIL. Tests: GCG-66.
+- [ ] **L10-1** After a card duel win the challenge list shows the finished challenges only after a
+  relog; nothing is pushed after the settle. Tests: GCG-33, GCG-34.
 - [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, QST-171. Blocks QST-53.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
