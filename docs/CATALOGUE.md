@@ -6511,10 +6511,11 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
     - blocked: server data (079 "Quest accept data")
 - [x] **QST-49** Quest objectives: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`, `QUEST_GLOBAL_VAR_*` and `ADD_QUEST_PROGRESS` (its exec's count on the matching id).
   - unit-tested: player-quest `quest_state_equal_completes_when_the_named_quest_finishes`, `add_quest_progress_adds_its_count_to_the_matching_id`, `a_global_var_write_moves_its_contents`
-- [x] **QST-50** Region objectives: a step's scene range registers with world-scene on start; walking into it or out of it (`LEAVE_SCENE_RANGE`, centred on the 7.2 `param_str` point or a named dummy point) moves the step, and a step that fails on leaving rolls back to its checkpoint.
-  - unit-tested: player-quest `a_scene_range_reads_its_centre_from_param_str`, `a_named_scene_range_centres_on_the_scenes_dummy_point`, `a_leave_scene_range_on_a_named_point_is_startable`; game `the_dummy_point_read_finds_the_scenes_named_point`
+- [x] **QST-50** Region objectives: a step's scene range registers with world-scene on start and again on every scene entry; walking into it or out of it (`LEAVE_SCENE_RANGE`, centred on the 7.2 `param_str` point or a named dummy point) moves the step, and a step that fails on leaving rolls back to its checkpoint.
+  - unit-tested: player-quest `a_scene_range_reads_its_centre_from_param_str`, `a_named_scene_range_centres_on_the_scenes_dummy_point`, `a_leave_scene_range_on_a_named_point_is_startable`, `a_running_plain_or_room_range_quest_is_one_to_arm_again`; game `the_dummy_point_read_finds_the_scenes_named_point`
   - [ ] **In-game:** accept a quest that asks to enter a region and walk into it; the objective ticks and the next step starts.
   - [ ] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and rolls back to its checkpoint marker.
+  - [ ] **In-game:** in Archon quest 1022, once step 102205 runs, log out and back in, then walk more than 50 m from the `Q102204Lily` point; the step fails and the quest rolls back to 102204.
 - [x] **QST-51** Scene objectives: `LEAVE_SCENE`, `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM` and `SCENE_LEVEL_TAG_EQ`, in the owner's own world or room.
   - unit-tested: player-quest `leave_scene_sets_on_entering_any_other_scene`, `enter_my_world_counts_only_the_owners_own_world`, `enter_my_world_scene_needs_its_scene_in_the_owners_world`, `enter_room_needs_its_scene_as_the_owners_room`; game `only_the_owners_own_big_world_or_room_is_their_world`
 - [x] **QST-212** The teleport objective `ANY_MANUAL_TRANSPORT` counts each teleport the player starts.
