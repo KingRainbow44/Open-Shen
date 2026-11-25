@@ -1745,3 +1745,18 @@ None.
   official spawns as a home block group through `getHomeGroupSet` and the config's scene group
   map. That is the unbuilt `groups.rs` above, which needs the server-only `sceneGroupMap`
   (`079#home-furniture-group-configs`) and the group's server Lua; not built in this task.
+- [11-24-2026] (21:09:30) In-game lead's L3-15d (room starfield with every shell created, placed,
+  active and partly visible) on `fix/world-home-room-render`, static comparison, no server change:
+  - Official 3.4 sends nothing room-specific on entering a `SCENE_HOME_ROOM`. The entry rows are
+    `notifySceneAndHostData`'s (forces, host, `SceneDataNotify`, `SceneTimeNotify`, the home's own
+    `PlayerGameTimeNotify`, the avatar rows) and `notifyHomeDataAftereSceneInitFinish`, the same
+    set the exterior gets and the same one we send; the exterior 2001 draws with it.
+  - Neither the 3.4 nor the 7.2 tables hold a weather row or scene tag for 2001 or 2202 (the home
+    weather rows are only 2004 to 2006), and 2202 has no `levelEntityConfig`, so no weather area,
+    climate, tag or level ability decides how the room looks. Nothing for 079.
+  - 7.2 client: its scene type is 3 for a home exterior and 4 for a room. The `HomeBasicInfoNotify`
+    handler (0x151B7A350 -> 0x151B7AD60) clears the environment manager's home profile in a room
+    and sets it from the home level in the exterior; it reads no field we leave empty. The 7.2-only
+    `HomeBasicInfo` 12 and `HomeSceneArrangementInfo` 3, 11 and 512 were not seen read on these
+    paths. What hides the drawn room (another camera, a camera effect, the sky or the room's
+    materials) needs a runtime read, requested as L3-15e. The crate's room check stays unticked.
