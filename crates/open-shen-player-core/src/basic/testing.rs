@@ -201,6 +201,11 @@ pub(crate) const GCG_CARD: ItemId = ItemId(330_019);
 pub(crate) const OPEN_FETTER: u32 = 990_401;
 pub(crate) const LEVEL_2_FETTER: u32 = 990_402;
 pub(crate) const UNFINISHED_FETTER: u32 = 990_403;
+/// More of `OTHER_AVATAR`'s: from `FETTER_QUEST`, from scene 3's point 10, from promote level 1.
+pub(crate) const QUEST_FETTER: u32 = 990_404;
+pub(crate) const POINT_FETTER: u32 = 990_405;
+pub(crate) const PROMOTE_FETTER: u32 = 990_406;
+pub(crate) const FETTER_QUEST: u32 = 990_502;
 /// Made up: opens at rank 14 with its 4 and 8 hour rewards; the second also needs `WAYPOINT`.
 pub(crate) const EXPEDITION: u32 = 101;
 pub(crate) const WAYPOINT_EXPEDITION: u32 = 102;
@@ -795,6 +800,21 @@ fn fetter_rows() -> Vec<FetterRow> {
                 cond(FetterCondType::AvatarLevel, vec![1]),
                 cond(FetterCondType::NotOpen, vec![]),
             ],
+        ),
+        fetter(
+            QUEST_FETTER,
+            vec![cond(FetterCondType::FinishQuest, vec![FETTER_QUEST])],
+            vec![],
+        ),
+        fetter(
+            POINT_FETTER,
+            vec![cond(FetterCondType::UnlockTransPoint, vec![3, 10])],
+            vec![],
+        ),
+        fetter(
+            PROMOTE_FETTER,
+            vec![cond(FetterCondType::AvatarPromoteLevel, vec![1])],
+            vec![],
         ),
     ]
 }

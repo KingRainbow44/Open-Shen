@@ -52,7 +52,9 @@ the avatar save part and the avatar login notifies.
   `add_exp_for` (listed avatar ids, one notify; the home's companionship exp), the
   `AvatarInfo.fetter_info` entry list from the five fetter files (official
   `checkRefreshFettersInVec` states and 1-based cond indices), `take_level_reward` with the
-  `AvatarFetterLevelRewardReq` handler (official `getFetterLevelReward`).
+  `AvatarFetterLevelRewardReq` handler (official `getFetterLevelReward`), and the entry refresh:
+  `ShownFetters`, `refresh_related` with `FetterFact` (quest, parent quest, point) and the level,
+  promote and point unlock listener, one notify per avatar whose entries changed.
 - `force.rs`: `ForceParams` (`CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM`'s nine ratios),
   `combat_force` (official `calcAvatarCombatForce` over every prop source, ability included),
   `comparison_factor` (official `calcCombatForceComparisonFactor`), the weight `trial.rs` compares.

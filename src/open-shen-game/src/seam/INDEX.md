@@ -49,7 +49,9 @@ and info hooks, and the moderation callout.
   world-scene's `EnteredScene` at `PostEnterScene` sends it again for each field avatar, after
   the avatar's appear (the 7.2 client dropped the rows' copy on a relog). On
   player-core's `CostumeChanged` it defers `notify_skill_info` past the flush carrying the
-  costume notify and `AvatarChangeCostumeRsp` (official `onAvatarChangeCostumeReq` order).
+  costume notify and `AvatarChangeCostumeRsp` (official `onAvatarChangeCostumeReq` order). A
+  finished quest or parent quest rechecks player-core's friendship entries naming it
+  (`refresh_related`, official `onFinishQuestEvent`).
 - `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
   `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
   trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of

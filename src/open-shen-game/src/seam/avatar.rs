@@ -1,11 +1,14 @@
 //! Avatar as creature: player fields for the scene entity and team, world fields for `AvatarInfo`.
 
 use open_shen_ecs::prelude::{Entity, PlayerIndex, Registrar, World, owner_of};
+use open_shen_player_core::avatar::fetter::{FetterFact, refresh_related};
 use open_shen_player_core::avatar::{
     AvatarCore, WorldAvatarView, avatar_info, by_guid, level_prop_pair, notify_skill_info,
     skill_info_notify,
 };
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_quest::event::{ParentQuestStateChanged, QuestStateChanged};
+use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{AvatarInfo, SceneEntityInfo, SceneTeamAvatar};
 use open_shen_types::{EntityId, LifeState};
@@ -37,6 +40,28 @@ pub(super) fn register(r: &mut Registrar) {
     });
     r.on_event(skill_info_after_costume);
     r.on_event(skill_info_after_entry);
+    r.on_event(fetters_after_quest);
+    r.on_event(fetters_after_parent_quest);
+}
+
+/// Official `PlayerAvatarComp::onFinishQuestEvent`.
+fn fetters_after_quest(world: &mut World, event: &QuestStateChanged) {
+    if event.state != QuestState::Finished {
+        return;
+    }
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        refresh_related(world, player, FetterFact::Quest(event.quest_id));
+    }
+}
+
+/// Official `PlayerAvatarComp::onFinishParentQuestEvent`.
+fn fetters_after_parent_quest(world: &mut World, event: &ParentQuestStateChanged) {
+    if event.state != ParentQuestState::Finished {
+        return;
+    }
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        refresh_related(world, player, FetterFact::ParentQuest(event.main_id));
+    }
 }
 
 /// Repeats the init rows' notify at `PostEnterScene`: the 7.2 client lost the relog cooldown.
