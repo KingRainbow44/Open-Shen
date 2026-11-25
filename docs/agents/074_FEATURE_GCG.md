@@ -886,14 +886,15 @@ pub fn finished_levels(week: &WeekState) -> Vec<GameId>;
   finished (official `isLevelChallengeAllFinished`: a non-empty finished set covering the
   level's reward rows) the guest's `finished_at` is set, `GCG_FINISH_WEEK_CHALLENGE` adds one
   and `GCGWeekChallengeInfoNotify` goes out with `is_notify_npc_change` false. A settle of an
-  earlier week (`Stale`) grants only when its finish time was 0, adds one to the watcher when
-  that finishes the level, and then drops the level's challenges. A loss, or fewer than three
-  params, finishes nothing. Proficiency is applied as for any settle.
+  earlier week (`Stale`) whose finish time was 0 grants, adds one to the watcher when that
+  finishes the level, and then drops the level's challenges; one whose finish time was set does
+  neither, as official `onSettle`. A loss, or fewer than three params, finishes nothing.
+  Proficiency is applied as for any settle.
 - A refresh first drops the level challenges of every finished guest (official
   `refreshNpcInfo`'s `removeLevelData`), then sends `GCGLevelChallengeDeleteNotify` (7.2 4888)
   with those levels, sorted and once each, and nothing when no guest finished (official
-  `notifyChallengeDelete`, `week::delete_notify`). A stale settle drops its level with no notify,
-  as official.
+  `notifyChallengeDelete`, `week::delete_notify`). A stale settle of an unfinished guest drops
+  its level with no notify, as official.
 - The notify's `is_finished` is `finished_at` set.
 
 Unit tests cover every pure function above; the hooks and the notify reaching the client are
@@ -1138,7 +1139,7 @@ Unit tests:
 - `a_week_start_carries_the_guest_and_the_weeks_refresh_and_finish_times`
 - `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`
 - `a_settle_naming_another_guest_or_level_or_too_few_params_grants_nothing`
-- `a_settle_of_a_past_week_grants_once_and_drops_the_levels_challenges`
+- `a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished`
 - `a_refresh_drops_the_challenges_of_the_finished_guests_only`
 - `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`
 - `a_finished_guest_shows_finished_in_the_week_notify`
@@ -1854,3 +1855,10 @@ None.
   takes the uid and its drop sends the notify. Test
   `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, seen
   failing first. In-game checks under GCG-42 and PRO-294, not run.
+- [11-25-2026] (14:10:00) On `fix/feature-home-companion-costume`: a stale week settle whose
+  guest was already finished (finish time param set) no longer drops its level's challenges.
+  Official `GCGWeekChallenge::onSettle` grants and calls `removeLevelData` only when the finish
+  time is 0; proficiency stays, since official `PlayerGCGComp::settle` applies it after
+  `onSettle` for every won settle. Test
+  `a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished`,
+  seen failing first. No in-game check: the case needs a duel straddling the Monday reset.

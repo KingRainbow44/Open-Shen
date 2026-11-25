@@ -9,6 +9,7 @@ use open_shen_feature_home::companion;
 use open_shen_feature_home::snapshot::{self, LayoutChange};
 use open_shen_feature_home::unlock::{self, HomeModuleId, unlocks};
 use open_shen_feature_home::watchers;
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{self, ActionReason, Cost};
 use open_shen_player_core::{avatar, basic};
 use open_shen_player_quest::api::is_quest_finished;
@@ -30,7 +31,7 @@ use open_shen_world_home::edit::{EditMode, EditState, check_update};
 use open_shen_world_home::frames::{apply_custom_edit, check_custom_edit, custom_edit_items};
 use open_shen_world_home::marks::{current_mark_points, send_mark_points};
 use open_shen_world_home::module::{
-    HomeModules, change_module, choose_first_module, current_module,
+    HomeModules, change_companion_costume, change_module, choose_first_module, current_module,
 };
 use open_shen_world_home::root::{HomeLevel, HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{self, BuyPlan};
@@ -64,6 +65,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_buy_goods);
     r.on_notify(on_preview_blueprint);
     r.on_player(PlayerPhase::Leaving, owner_leaving_home);
+    r.on_event(companion_costume_changed);
 }
 
 fn retcode(result: Result<(), Rejected>) -> i32 {
@@ -122,6 +124,36 @@ fn owner_leaving_home(world: &mut World, player: Entity) {
     }
     let marks = current_mark_points(world).unwrap_or_default();
     snapshot::on_owner_left(world, player, marks);
+}
+
+/// Official `onAvatarCosumeChangeEvent`: a placed companion's, with its player in a home world.
+fn companion_costume_changed(world: &mut World, event: &PlayerEvent) {
+    let PlayerEventKind::CostumeChanged { guid } = event.kind else {
+        return;
+    };
+    if home_root(world).is_none() {
+        return;
+    }
+    let player = event.player;
+    let Some(avatar) = avatar::by_guid(world, player, guid) else {
+        return;
+    };
+    let Some(avatar_id) = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id) else {
+        return;
+    };
+    let snapshot = world.get::<HomeSnapshot>(player);
+    if !snapshot.is_some_and(|snapshot| snapshot.deployed.contains(&avatar_id)) {
+        return;
+    }
+
+    let fashion = world.get::<avatar::AvatarFashion>(avatar);
+    let costume = fashion.and_then(|fashion| fashion.costume);
+    let costume_id = costume.map_or(0, |costume| costume.0);
+    if event.uid == world.resource::<WorldOwner>().uid {
+        change_companion_costume(world, avatar_id, costume_id);
+    } else {
+        snapshot::on_companion_costume(world, player, avatar_id, costume_id);
+    }
 }
 
 /// Official `onEnterSelfHomeScene`: the owner's every entry grants what the scene still owes.
@@ -653,21 +685,27 @@ mod tests {
     use open_shen_ecs::world::WorldInit;
     use open_shen_feature_home::OPEN_STATE;
     use open_shen_feature_home::unlock::HomeUnlock;
+    use open_shen_player_core::avatar::{AddNotify, AvatarFashion, CostumeId, by_id, obtain};
     use open_shen_player_core::basic::open_state::OpenStates;
     use open_shen_player_core::basic::profile::Profile;
     use open_shen_player_watcher::{WatcherId, WatcherKind, add, progress};
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::home_mark_point_furniture_data::Extra;
     use open_shen_proto::game::{
-        HomeBasicInfoNotify, HomeComfortInfoNotify, HomeMarkPointNotify, HomeMarkPointSceneData,
+        HomeAvatarCostumeChangeNotify, HomeBasicInfoNotify, HomeComfortInfoNotify,
+        HomeMarkPointFurnitureData, HomeMarkPointNPCData, HomeMarkPointNotify,
+        HomeMarkPointSceneData,
     };
     use open_shen_resources::{
         Area, ConstValueRow, ConstValues, HomeLimitShopRow, HomeTables, ItemTables, MaterialRow,
         PackDir, ResourcePack, ResourcesConfig, Table, TypeName,
     };
-    use open_shen_types::{ItemType, UnixMillis};
+    use open_shen_types::{AvatarId, ItemType, UnixMillis};
     use open_shen_world_home::edit::EditState;
     use open_shen_world_home::shop::HomeLimitedShop;
 
     use super::*;
+    use crate::login::born::tests::HERO;
     use crate::runtime::testing::{LEVEL, fixture_pack};
 
     const OWNER: Uid = Uid(20001);
@@ -1088,5 +1126,97 @@ mod tests {
             snapshot::mark_points(&world, players[0]),
             HomeMarkPointNotify::default()
         );
+    }
+
+    /// The fixture hero's `isDefaultUnlock` costume.
+    const HERO_COSTUME: u32 = 290_101;
+
+    /// `player`'s hero wearing `HERO_COSTUME`, placed in its realm when `placed`; its change event.
+    fn dressed_hero(world: &mut World, uid: Uid, player: Entity, placed: bool) -> PlayerEvent {
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(world, player, AvatarId(HERO), reason, AddNotify::Skip);
+        let hero = by_id(world, player, AvatarId(HERO)).unwrap();
+        let fashion = AvatarFashion {
+            costume: Some(CostumeId(HERO_COSTUME)),
+            ..AvatarFashion::default()
+        };
+        world.entity_mut(hero).insert(fashion);
+        let deployed = if placed { vec![AvatarId(HERO)] } else { vec![] };
+        world.entity_mut(player).insert(HomeSnapshot {
+            deployed,
+            ..HomeSnapshot::default()
+        });
+
+        let guid = world.get::<ObjectGuid>(hero).unwrap().0;
+        PlayerEvent {
+            uid,
+            player,
+            kind: PlayerEventKind::CostumeChanged { guid },
+        }
+    }
+
+    fn hero_marks(costume_id: u32) -> HomeMarkPointNotify {
+        let npc = HomeMarkPointNPCData {
+            avatar_id: HERO,
+            costume_id,
+            ..HomeMarkPointNPCData::default()
+        };
+        let mark = HomeMarkPointFurnitureData {
+            extra: Some(Extra::NpcData(npc)),
+            ..HomeMarkPointFurnitureData::default()
+        };
+        let scene = HomeMarkPointSceneData {
+            furniture_list: vec![mark],
+            ..HomeMarkPointSceneData::default()
+        };
+        HomeMarkPointNotify {
+            mark_point_data_list: vec![scene],
+            ..HomeMarkPointNotify::default()
+        }
+    }
+
+    fn decoded<M: TryFrom<Packet>>(sent: &[Outbound]) -> Vec<(Recipient, M)> {
+        let decode = |out: &Outbound| Some((out.to.clone(), M::try_from(out.packet.clone()).ok()?));
+        sent.iter().filter_map(decode).collect()
+    }
+
+    #[test]
+    fn a_placed_companions_costume_reaches_the_owners_home_and_a_visitors_kept_map() {
+        let (mut world, players) = home(fixture_pack(), MONDAY, &[OWNER, GUEST]);
+        let owner_changed = dressed_hero(&mut world, OWNER, players[0], true);
+        let guest_changed = dressed_hero(&mut world, GUEST, players[1], true);
+        snapshot::on_owner_left(&mut world, players[1], hero_marks(0));
+        world.resource_mut::<Outbox>().take();
+
+        companion_costume_changed(&mut world, &owner_changed);
+        let owner_sent = world.resource_mut::<Outbox>().take();
+        companion_costume_changed(&mut world, &guest_changed);
+        let guest_sent = world.resource_mut::<Outbox>().take();
+
+        let [(to, told)] = decoded::<HomeAvatarCostumeChangeNotify>(&owner_sent)
+            .try_into()
+            .unwrap();
+        assert_eq!(to, Recipient::World { except: None });
+        assert_eq!((told.avatar_id, told.costume_id), (HERO, HERO_COSTUME));
+        assert!(decoded::<HomeAvatarCostumeChangeNotify>(&guest_sent).is_empty());
+        let to_guest = (Recipient::Player(GUEST), hero_marks(HERO_COSTUME));
+        assert_eq!(decoded::<HomeMarkPointNotify>(&guest_sent), [to_guest]);
+        assert_eq!(
+            snapshot::mark_points(&world, players[1]),
+            hero_marks(HERO_COSTUME)
+        );
+    }
+
+    #[test]
+    fn a_costume_change_of_an_avatar_not_placed_in_the_realm_sends_nothing() {
+        let (mut world, players) = home(fixture_pack(), MONDAY, &[OWNER, GUEST]);
+        let owner_changed = dressed_hero(&mut world, OWNER, players[0], false);
+        let guest_changed = dressed_hero(&mut world, GUEST, players[1], false);
+        world.resource_mut::<Outbox>().take();
+
+        companion_costume_changed(&mut world, &owner_changed);
+        companion_costume_changed(&mut world, &guest_changed);
+
+        assert!(world.resource::<Outbox>().is_empty());
     }
 }

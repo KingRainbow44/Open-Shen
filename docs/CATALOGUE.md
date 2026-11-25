@@ -2841,13 +2841,17 @@ Crates: script. Plans: 053. Milestones: M2, M8.
   - blocked: human decision (053 open question on `StopReminderNotify` 4838 and
     `SetLimitOptimizationNotify`)
 - [ ] **WLD-161** The reference-only name `CreateVariable` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback
+  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
+  - blocked: human decision (053 open question on the reference-only names)
 - [ ] **WLD-366** The reference-only name `GetVariableValue` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback
+  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
+  - blocked: human decision (053 open question on the reference-only names)
 - [ ] **WLD-367** The reference-only name `SetVariableValue` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback
+  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
+  - blocked: human decision (053 open question on the reference-only names)
 - [ ] **WLD-368** The reference-only name `GetMonsterID` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback
+  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
+  - blocked: human decision (053 open question on the reference-only names)
 
 ### 3.10 ScriptLib: groups, variables and suites
 Crates: script (`fns/group.rs`, `fns/log.rs`). Plans: 053. Milestones: M2.
@@ -7189,6 +7193,7 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
   - [x] **In-game:** defeat an Invoker Archdeacon (monster 22100101) for the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
 - [ ] **QST-241** Living Beings shows the captured or caught count on capture and fish entries (`QueryCodexMonsterBeKilledNumRsp.be_captured_num_list`).
   - partial: the kill counts answer / the captured list is always 0
+  - blocked: server data (079 "Codex capture and fish counts")
   - [ ] **In-game:** catch an animal with the capture net, then open its Living Beings entry; the captured count reads 1.
 - [x] **QST-191** A new animal entry reports `UNLOCK_SPECIFIC_ANIMAL_CODEX` with its count type, so fish and animal achievements count.
   - unit-tested: feature-achievement `a_new_animal_entry_moves_only_its_count_type_watcher`, `the_animal_watcher_matches_the_count_type_code`
@@ -9477,6 +9482,7 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
 - [x] **HOM-22** The realm map marks (`HomeMarkPointNotify`): companions, fields, suites, teleport points, the main house and the safe point per scene, with the teapot spirit's position; outside the realm, the marks the owner last left it with (kept and sent on the leave, sent at login).
   - unit-tested: feature-home `leaving_the_home_keeps_the_realm_map_and_sends_it`; game `only_the_owner_leaving_its_home_keeps_and_sends_the_realm_map`, `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info`
   - blocked: server data (079 "Home block auto-gen configs")
+  - see also: HOM-106
   - [x] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
   - [x] **In-game:** enter your realm and open the map; the teapot spirit, placed companions and the
     safe point show as marks, and the map's safe point teleport lands at the exterior's spawn.
@@ -9486,6 +9492,9 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - [ ] **In-game:** leave your realm for Teyvat, relog there and open the realm map from the
     Serenitea Pot menu; the main house, the safe point and the placed companions show as marks, from
     the `HomeMarkPointNotify` kept on the leave and sent before `HomeBasicInfoNotify` at login.
+  - [ ] **In-game:** in your realm, change the outfit of a placed companion's character; the
+    realm map is resent at once (`HomeMarkPointNotify` after `HomeAvatarCostumeChangeNotify`, see
+    HOM-106) and the companion's mark carries the new `costume_id`.
 - [x] **HOM-23** The owner's unlocked world scenes reach players in the owner's home, so a visitor's map scene switch offers what the owner has unlocked.
   - [ ] **In-game:** with scene 101 locked for both A and B and A's home set to "allow friends directly", B visits A's Serenitea Pot while A stays in Teyvat; A runs `quest accept 7514807 --force` and `quest finish 7514807` (`UNLOCK_PLAYER_WORLD_SCENE` 101); B opens the map in the pot and its scene switch now offers world scene 101 (A's list, as official sends it into A's home).
 
@@ -9627,6 +9636,12 @@ Crates: world-home (`spawn.rs`), feature-home (`companion.rs`). Plans: 052, 075.
   - [ ] **In-game:** place a companion in a suite named by one of their events; the reward icon appears and claiming grants it once.
   - [ ] **In-game:** with a reward icon showing, move its suite and save; the icon shows on the moved suite.
 - [ ] **HOM-92** A placed companion's summon event (`HOME_AVATAR_SUMMON_EVENT`) runs in the realm and is recorded when it finishes (`HomeSummonFinished`).
+- [x] **HOM-106** A placed companion's costume change (official `HomeAvatar::notifyHomeAvatarCostumeChange`): in the owner's own realm every placed copy wears it, and `HomeAvatarCostumeChangeNotify` (7.2 25647) then the realm map go to everyone in the home; in another player's realm the owner's kept realm map is dressed and sent to the owner; outside any realm nothing is sent, as official.
+  - unit-tested: world-home `wearing_a_costume_dresses_every_placed_copy_of_that_avatar_only`, `a_companion_costume_change_tells_the_home_then_resends_the_map_to_everyone`; feature-home `a_companion_costume_change_dresses_the_kept_map_and_sends_it`; game `a_placed_companions_costume_reaches_the_owners_home_and_a_visitors_kept_map`, `a_costume_change_of_an_avatar_not_placed_in_the_realm_sends_nothing`
+  - partial: the change inside a realm / official `updateAllHomeAvatarCostumeInfo` (the owner's entry dressing every companion in its avatar's worn outfit) is not built, so an outfit changed outside any realm reaches the companion only with a save
+  - see also: HOM-22
+  - [ ] **In-game:** in your realm with a companion placed whose character owns a second outfit, change that character's outfit from the character screen and close it; the placed companion wears the new outfit without leaving the realm, and a friend visiting at the time sees it too.
+  - [ ] **In-game:** visit a friend's realm, then change the outfit of a character placed as a companion in your own realm; the client gets `HomeMarkPointNotify` with that companion's `costume_id` set to the new outfit, and the friend gets no `HomeAvatarCostumeChangeNotify`.
 
 ### 11.8 Gardening
 Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
@@ -10046,7 +10061,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - partial: every character without an unlock item joins at login and none is ever busy
   - blocked: server data (079 "GCG tavern character quests")
 - [x] **GCG-42** Weekly guests (official `GCGWeekChallenge`, state 3308): a weekly roll of four guests unlocking day by day at their level (`GCGWeekChallengeInfoNotify`), appended on a level-up, refreshed on the Monday reset; beating every challenge of a guest's level finishes it once.
-  - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_once_and_drops_the_levels_challenges`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
+  - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
   - see also: PRO-294
   - [ ] **In-game:** at Invokation level 2 or 3, in a week whose guests were rolled and unlocked without a clock shift, relog and open the weekly guest list; it lists four guests, one unlocking per day from Monday (from level 4 all four on Monday, as official), those of later days with their unlock day (7.2: `unlock_time` at 1 of each locked guest in `GCGWeekChallengeInfoNotify`).
   - [ ] **In-game:** open the weekly guest list after beating one guest; the gauntlet progress bar counts the finished guests.
