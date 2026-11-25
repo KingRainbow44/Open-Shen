@@ -9,7 +9,7 @@ use std::task::Poll;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::{
-    Mut, Outbox, PlayerIndex, SettleReport, SignalQueue, WallClock, World, WorldInit, WorldParts,
+    Mut, PlayerIndex, SettleReport, SignalQueue, WallClock, World, WorldInit, WorldParts,
     advance_clocks, fire_due, next_deadline, rewind_wall_clock, settle,
 };
 use open_shen_transport::tunnel::CloseReason;
@@ -17,9 +17,8 @@ use open_shen_types::Uid;
 use open_shen_world_scene::aoi::AoiStats;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at, sleep_until};
-use tracing::{debug, debug_span, error, field, info, trace_span, warn};
+use tracing::{debug, debug_span, error, field, info, warn};
 
-use super::flush;
 use super::guard::{PanicWindow, kicks_on_panic, panic_message};
 use super::input::{Deferred, WorldCall};
 use super::stats::{self, throttle};
@@ -358,23 +357,7 @@ impl WorldTask {
     }
 
     pub(super) fn flush(&mut self) {
-        let entries = self.parts.world.resource_mut::<Outbox>().take();
-        if entries.is_empty() {
-            return;
-        }
-        let (batches, oversize) = flush::group(&self.parts.world, &self.sessions, entries);
-        let receivers: usize = batches
-            .iter()
-            .flat_map(|batch| &batch.entries)
-            .map(|(_, sessions)| sessions.len())
-            .sum();
-        let span = trace_span!("flush", receivers, frames = field::Empty).entered();
-        let frames = flush::send(batches);
-        span.record("frames", frames);
-        self.stats.frames_sent(frames);
-        for uid in oversize {
-            self.cx().kick(uid, CloseReason::ServerKick);
-        }
+        self.cx().flush();
     }
 
     fn drain_deferred(&mut self) {
@@ -525,8 +508,8 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use open_shen_ecs::prelude::{
-        Clock, Event, Fired, Recipient, Registrar, Registry, Repeat, Resource, TimerSpec, World,
-        WorldKind, emit, schedule, send, spawn_player,
+        Clock, Event, Fired, Outbox, Recipient, Registrar, Registry, Repeat, Resource, TimerSpec,
+        World, WorldKind, emit, schedule, send, spawn_player,
     };
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{PlayerNicknameNotify, ServerTimeNotify};
