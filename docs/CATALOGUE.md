@@ -7336,7 +7336,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
   - [ ] **In-game:** on Wanderlust Invocation, pull ten at a time from a fresh pity with enough fates (`open-shen-cli player give`); a four-star lands in every ten-pull and a five-star by the 90th pull.
 - [x] **FEA-290** The 50/50: an up pull picks only from the up items, a lost one never does, and a lost 50/50 makes the next pull of that rarity the up item.
   - unit-tested: feature-gacha `a_lost_up_makes_the_next_same_rarity_pull_win`, `a_won_up_picks_only_from_the_up_items`, `a_lost_up_never_picks_an_up_item`
-  - [ ] **In-game:** on Ballad in Goblets, pull until a five-star other than Venti lands (a lost 50/50), then pull until the next five-star; it is Venti.
+  - [x] **In-game:** on Ballad in Goblets, pull until a five-star other than Venti lands (a lost 50/50), then pull until the next five-star; it is Venti.
 - [x] **FEA-291** Item-type counters and the guarantee rules (specified count, loop count, n count, with childs): counters advance on every pull and reset on a pull of their type; each rule fires at its count. The specified count rule is what gives FEA-15's Noelle; the others have no mark of their own on the client.
   - unit-tested: feature-gacha `item_type_counters_advance_on_every_pull_and_reset_on_any_pull_of_that_type`, `a_specified_count_rule_hands_out_its_item_once_at_its_count`, `a_loop_count_rule_draws_its_rarity_weights_every_count_pulls`, `an_n_count_rule_fires_once_until_the_schedule_changes`, `a_scripted_sequence_gives_the_golden_ten_pull`
 - [x] **FEA-292** A pool row with a flash chance marks a low draw as a flash card (official `is_flash_card`).
@@ -7413,7 +7413,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     page lists the pull instead of the session expired message.
 - [x] **FEA-29** Every pull moves the player's `TRIGGER_GACHA_NUM` watchers (achievements and battle pass missions counting wishes).
   - unit-tested: feature-gacha `a_wish_moves_every_gacha_num_watcher_by_its_pulls_whatever_its_param`
-  - [ ] **In-game:** with a `battle-pass` season set whose missions include a `TRIGGER_GACHA_NUM` one (7.2 has no wish achievement; mission rows such as 74001 count 50 wishes for 1500 points), make a ten-pull; that mission's progress rises by ten.
+  - [x] **In-game:** with a `battle-pass` season set whose missions include a `TRIGGER_GACHA_NUM` one (7.2 has no wish achievement; mission rows such as 74001 count 50 wishes for 1500 points), make a ten-pull; that mission's progress rises by ten.
 - [x] **FEA-30** Chronicled Wish banners (`GachaType::ActivityCity`, 500) load on their own pity key and are listed under type 500.
   - unit-tested: feature-gacha `a_chronicled_banner_is_listed_under_type_500`, `a_chronicled_pull_counts_on_its_own_pity_record`, `the_chronicled_wish_code_is_the_7_2_client_s`
   - [ ] **In-game:** on a pack with a `GACHA_TYPE_ACTIVITY_CITY` banner row (the 7.2.0 pack has
@@ -7528,7 +7528,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     the level page opens without the season cutscene, which plays while that flag is false.
 - [x] **FEA-50** `TakeBattlePassRewardReq` claims a reached level's free reward, and its paid reward once the paid track is unlocked; a reward above the level or off its row is refused, a bad option does not stop the good ones, and a claimed reward shows claimed after a relog.
   - unit-tested: feature-shop `a_free_reward_is_taken_once`, `a_paid_reward_needs_the_paid_track`, `a_reward_above_the_current_level_or_off_its_row_is_refused`, `a_bad_option_does_not_stop_the_good_ones`, `a_claimed_levels_other_plans_stay_taken_after_a_relog`
-  - [ ] **In-game:** with a season set and level 1 reached, claim level 1's free reward; the items arrive, and the reward shows claimed after a relog.
+  - [x] **In-game:** with a season set and level 1 reached, claim level 1's free reward; the items arrive, and the reward shows claimed after a relog.
 - [x] **FEA-51** Reward plans (7.2): every tier offers a plan (the schedule row's `levelRewardIndexId`, or a `Server/BattlePassRewardPlan.json` row's options and plan); `BattlePassSetRewardPlanReq` saves a plan per tier by its option position and the reply, then the schedule notify, redraws the track.
   - unit-tested: feature-shop `the_schedule_offers_plan_one_on_every_tier`, `a_plan_row_sends_its_options_and_its_plan`, `a_chosen_plan_lands_on_each_option_of_the_plan_row_by_position`, `a_choice_saved_on_tiers_one_to_five_draws_on_every_option_of_a_plan_row`, `a_reward_follows_the_plan_rows_plan_until_one_is_chosen`, `choosing_a_plan_answers_then_redraws_the_schedule_on_every_tier`, `a_plan_the_pack_lacks_or_a_choice_without_a_season_is_refused`, `a_reward_follows_the_chosen_plan`, `a_schedule_on_another_reward_index_offers_and_pays_that_plan`
   - partial: plan 1 (or the configured row) before a choice is an agent pick / what official holds
@@ -7575,7 +7575,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     Gnostic Hymn" page; the Gnostic Hymn card shows $9.99 (`Tier_10`) and the Gnostic Chorus card
     $19.99 (`Tier_20`) instead of hourglasses, which needs all five products of the schedule's
     `product_info` priced.
-  - [ ] **In-game:** with the Gnostic Hymn bought, press "Unlock Gnostic Hymn" (the 7.2 client
+  - [x] **In-game:** with the Gnostic Hymn bought, press "Unlock Gnostic Hymn" (the 7.2 client
     keeps it) and then the Hymn card; the card reads "Purchase complete" and the gate trace shows
     no `GetBattlePassProductReq` for it, so the 7.2 client never reaches the 1542 refusal.
 - [x] **FEA-56** Buying the Gnostic Hymn, the Chorus or the upgrade (free recharge or admin): the Hymn unlocks the paid track (official `normalUnlockPaidBattlePass`: the schedule notify, then `BattlePassBuySuccNotify` with play type 1, `paid_platform_flags` 2); the Chorus and the upgrade add their ten levels' points and the Chorus reward once.
@@ -7584,7 +7584,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - [x] **In-game:** with a `battle-pass` calendar entry and `free_recharge` on, buy the Gnostic
     Hymn; the gate trace shows `BattlePassCurScheduleUpdateNotify`, then `BattlePassBuySuccNotify`
     with `product_play_type` 1, and the client's purchase popup names the Gnostic Hymn.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin and `[game.shop]
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin and `[game.shop]
     free_recharge` on, buy the Gnostic Hymn on the purchase page; the gate trace shows
     `BattlePassBuySuccNotify` on 23496 with play type 1 at 2, the Hymn card reads "Purchase
     complete", the Chorus card offers the upgrade, and without a relog the Hymn badge on the level
