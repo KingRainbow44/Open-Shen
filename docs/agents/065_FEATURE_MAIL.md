@@ -332,8 +332,9 @@ after the login response, when the first fetch returns.
 ## Data
 
 None read here. `MailExcelConfigData` (present for 7.2, `expireDays` and text hashes) and
-`ConstValueExcelConfigData` mail caps are read by multi (036). Template mails carry only their
-config id; the client renders the text.
+`ConstValueExcelConfigData` mail caps are read by multi (036). Template mails carry their config
+id, and the client renders the text; one sent without items takes its row's `rewardId` items
+from the game's `SendMail` executor.
 
 ## Tests
 
