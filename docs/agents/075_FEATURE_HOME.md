@@ -1269,3 +1269,11 @@ marked blocked in the crate's `INDEX.md`.
   read. Both takes now send `HomeResourceNotify` before the reply (official 3.4 sends none). Test
   `each_take_resends_the_emptied_store_in_a_resource_notify`, seen failing first. In-game check
   under HOM-38 reworded, not run.
+- [11-25-2026] (11:39:26) In-game failure B-26 on `fix/proto-v72-home-resource-fields`: the jar
+  label read the companionship exp store with its value and limit swapped ("50/3" for 3 of 50).
+  The 7.2 client keeps the realm currency store at `HomeResourceNotify` field 2 and companionship
+  exp at 6, and each `HomeResource` holds its value at 1 and its limit at 7; the coin take is
+  answered on 1322 (`home_coin` 9, `retcode` 11) and the exp take on 3653 (`fetter_exp` 10,
+  `retcode` 3). The B-24 entry's "3653 handler" is the companionship exp one. Mapping fixed in
+  009, `src/resource.rs` unchanged. Golden tests seen failing first. HOM-38 and PRO-155 stay
+  unticked for a rerun: the label should read 16/300 before the take and 0/300 after.
