@@ -174,7 +174,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `RegisterDailyTaskGroups` with the level's group revise level, quest tasks through the
   `DAILY_TASK_START` accepts), `on_event` with `DailyEvent` (owner's own world, the task's
   groups, the finish type's match), progress, the host and guest reward with the daily cap, the
-  1800 s delayed unregister flushed at `Leaving`, the score reward, vars with their conds and
+  1800 s delayed unregister flushed at `Leaving`, the finish actions of
+  `DailyTaskTables::finish_execs` (vars, the sure pool and the possible pool queue) and the quest
+  cycle counts, the score reward, vars with their conds and
   quest and talk execs, `NOTIFY_DAILY_TASK`, `filter_city` and `DailyTaskFilterCityReq`, and the
   burst. Encounter points: `earn_attendance` (own world, open state 4104 or 4105, its own day,
   the amounts of `DailyTaskTables::attendance`, a chest by its gadget's level),
@@ -205,6 +207,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, on the day after the first
     commissions, open the handbook; its commission tab lists four commissions of one open city
     and the map shows them.
+  - [ ] **In-game:** with `Server/DailyTaskFinishExec.json` in the pack, finish a commission whose
+    row adds a task to the sure or possible pool, then log in after the next daily reset; that
+    task is among the new commissions.
   - [x] **In-game:** with two cities' commissions open, pick a city in the commission screen's
     filter, close the screen and reopen it; the filter still shows that city.
 - `daily/attendance.rs`: Encounter points, pure, after the 7.2 client's commission page:
@@ -216,9 +221,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     (`_Lv3`) chest, then a luxurious (`_Lv4`) one; each fills half a stage (200 points) of the
     encounter point bar.
 - `daily/refresh.rs`: Pure `generate` in official `generateDailyTask` order (custom pool by
-  refresh count, then the common pool over `Server/DailyTaskPool.json` rows: satisfied, outside
-  the exclude tags, by weight, the related tag narrowing, the city's backup list), `open_cities`
-  and `conds_hold` (official `isDailyTaskSatisfied`'s comb).
+  refresh count, the sure pool, the front possible pool, then the common pool over
+  `Server/DailyTaskPool.json` rows: satisfied, outside the exclude tags, cycle not spent, by
+  weight, the related tag narrowing, the city's backup list resetting the pool's cycle counts),
+  `open_cities`, `conds_hold` (official `isDailyTaskSatisfied`'s comb) and `cycle_spent`.
 - `error.rs`: `QuestError` and its retcode.
 - `event.rs`: `QuestStateChanged`, `ParentQuestStateChanged`, `QuestGlobalVarChanged`,
   `ChapterStateChanged`, `TalkFinished`, `ItemGivingFinished`, `GadgetGivingChanged`,
@@ -436,7 +442,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     back instead of staying stuck.
 - `persist_tasks.rs`: `TALKS` (`player-quest/talks`, also seeding `CondMeet` and `Bargains`),
   `GIVINGS` (`player-quest/givings`, a giving the pack lacks dropped), `DAILY_TASKS`
-  (`player-quest/daily-tasks` with the encounter points, a task the pack lacks dropped),
+  (`player-quest/daily-tasks` with the encounter points, the sure and possible pools and the
+  cycle counts, a task the pack lacks dropped),
   `RAND_TASKS` (`player-quest/rand-tasks`), `PERSONAL_LINES` (`player-quest/personal-lines`,
   also seeding the locked set) and `COOP` (`player-quest/coop`).
 - `personal_line.rs`: Personal lines after official `PlayerPersonalLineComp`: `PersonalLines`,

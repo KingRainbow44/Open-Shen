@@ -95,6 +95,15 @@ message DailyTaskCompBin {
   uint32 attendance_long_term = 13;
   uint64 attendance_day_ms = 14;
   uint32 attendance_resin_carry = 15;
+  repeated uint32 sure_pool = 16;
+  // Front first.
+  repeated DailyTaskPoolBin possible_pools = 17;
+  // Quest task id to its finishes since its pool last reset.
+  map<uint32, uint32> cycle_counts = 18;
+}
+
+message DailyTaskPoolBin {
+  repeated uint32 task_ids = 1;
 }
 
 message DailyTaskBin {
