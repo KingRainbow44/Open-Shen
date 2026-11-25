@@ -72,10 +72,10 @@ pub mod game {
     use crate::identity::ServiceKind;
     use crate::proto::{
         ActivityChangedNotify, AdminCommandReq, AdminCommandRsp, DropHomeNotify, GcgPushNotify,
-        GlobalMailNotify, HomeEnterReq, HomeEnterRsp, KickPlayerNotify, MatchResultNotify,
-        MpApplyReq, MpApplyResultNotify, MpApplyRsp, MpMatchJoinReq, MpMatchJoinRsp, NewMailNotify,
-        OfflineOpNotify, RunCommandReq, RunCommandRsp, ServerAnnounce, SocialPushNotify,
-        TunnelOpenReq, TunnelOpenRsp,
+        GlobalMailNotify, HomeEnterReq, HomeEnterRsp, HomeOwnerFactsReq, HomeOwnerFactsRsp,
+        KickPlayerNotify, MatchResultNotify, MpApplyReq, MpApplyResultNotify, MpApplyRsp,
+        MpMatchJoinReq, MpMatchJoinRsp, NewMailNotify, OfflineOpNotify, RunCommandReq,
+        RunCommandRsp, ServerAnnounce, SocialPushNotify, TunnelOpenReq, TunnelOpenRsp,
     };
     use crate::typed::{InstanceRpc, InstanceTopic, Topic};
 
@@ -97,6 +97,9 @@ pub mod game {
     /// `R.game.{id}.home.enter`, from a visitor's game to the game hosting the home.
     pub const HOME_ENTER: InstanceRpc<HomeEnterReq, HomeEnterRsp> =
         InstanceRpc::new(ServiceKind::Game, "home.enter");
+    /// `R.game.{id}.home.owner_facts`, from a visitor's or a home's game to the owner's.
+    pub const HOME_OWNER_FACTS: InstanceRpc<HomeOwnerFactsReq, HomeOwnerFactsRsp> =
+        InstanceRpc::new(ServiceKind::Game, "home.owner_facts");
     /// `R.game.{id}.match.result`, from multi for a player of a match unit on that game.
     pub const MATCH_RESULT: InstanceTopic<MatchResultNotify> =
         InstanceTopic::new(ServiceKind::Game, "match.result");
@@ -422,6 +425,7 @@ mod tests {
         subjects.push(game::HOME_DROP.to(&dev, id).unwrap().subject);
         subjects.push(game::MAIL_GLOBAL.to(&dev).unwrap().subject);
         subjects.push(game::HOME_ENTER.to(&dev, id).unwrap().subject);
+        subjects.push(game::HOME_OWNER_FACTS.to(&dev, id).unwrap().subject);
         subjects.push(game::MATCH_RESULT.to(&dev, id).unwrap().subject);
         subjects.push(game::MP_APPLY.to(&dev, id).unwrap().subject);
         subjects.push(game::MP_APPLY_RESULT.to(&dev, id).unwrap().subject);

@@ -910,3 +910,7 @@ None.
   world-group's group events out of the 800 signal cap (the in-game run dropped up to 197
   `GroupDispatch` on scene entries); 046's per group loop cap bounds them instead. Tests written
   before the code and seen failing.
+- [11-25-2026] (17:47:00) on `fix/game-clock-rewind-deadlines`: `WallClockRewound` carries `back: Duration`, how far the clock
+  went (the API block above still shows the unit struct), and `back_secs` rounds it down for
+  seconds stamps, so a stamp moved back by it never ends early. 056, 068, 069, 072, 075, 052 and
+  051 answer it as resin does. Tests written before the code and seen failing.

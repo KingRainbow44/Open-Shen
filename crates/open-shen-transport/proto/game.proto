@@ -88,11 +88,20 @@ message HomeEnterReq {
   GamePayload apply_notify = 4;          // PlayerApplyEnterHomeNotify, used when confirm is needed
   HomeEnterTarget target = 5;
   uint32 target_point = 6;               // with HOME_ENTER_TARGET_POINT
-  HomeOwnerFacts owner_facts = 7;        // unset unless the owner is online on the visitor's game
+  HomeOwnerFacts owner_facts = 7;        // unset unless the owner is online, on any game
 }
 
 message HomeEnterRsp {
   int32 retcode = 1;
   HomeEnterOutcome outcome = 2;
   int32 enter_retcode = 3;               // TryEnterHomeRsp.retcode on a refusal
+}
+
+// To the game the owner is online on; official reads the option off the owner's social brief.
+message HomeOwnerFactsReq {
+  uint32 owner_uid = 1;
+}
+
+message HomeOwnerFactsRsp {
+  HomeOwnerFacts facts = 1;              // unset unless the owner is online on the answering game
 }

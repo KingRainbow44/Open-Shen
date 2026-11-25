@@ -160,6 +160,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_player(PlayerPhase::Login, fashion::unlock_default_costumes);
     registrar.on_player(PlayerPhase::Login, fetter::remember_shown);
     registrar.on_event::<crate::event::PlayerEvent>(fetter::on_player_event);
+    registrar.on_event::<WallClockRewound>(expedition::on_clock_rewound);
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.on_request(level::on_avatar_promote);
     registrar.on_request(level::on_avatar_promote_get_reward);

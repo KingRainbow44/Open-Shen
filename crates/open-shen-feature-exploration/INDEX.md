@@ -67,7 +67,8 @@ list).
   intents, `HuntingSettled`,
   `HuntingOngoingNotify` (rank 3700), and the `ScriptLib` clue spawning: `clue_spawns` (the clue
   monsters, clue gather, or bounty, with its `routeId` as the level route, and its associated
-  monsters a loaded group puts on its points) and `extra_suites`.
+  monsters a loaded group puts on its points) and `extra_suites`; `on_clock_rewound` moves a begun
+  chase's `fail_at` back by a live rewind, re-arms it and resends `HuntingOngoingNotify`.
 - `src/investigation.rs`: `Investigations` (handbook chapters, targets, watchers),
   `monster_listing`, the tracked enemy and `retrack`, `PlayerInvestigationAllInfoNotify` (rank
   2200), the take reward requests.

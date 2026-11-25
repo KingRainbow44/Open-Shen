@@ -164,6 +164,28 @@ fn arm_timer(
     }
 }
 
+/// Each store keeps the time to its next interval, as the rewound timer does, and is sent again.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let back = rewound.back_secs();
+    let mut stores = world.query::<(Entity, &mut RealmResources)>();
+    let mut moved = Vec::new();
+    for (player, mut res) in stores.iter_mut(world) {
+        if !res.coin.started && !res.fetter.started {
+            continue;
+        }
+        let res = &mut *res;
+        for acc in [&mut res.coin, &mut res.fetter] {
+            acc.last_secs = acc.last_secs.saturating_sub(back);
+        }
+        moved.push(player);
+    }
+
+    for player in moved {
+        refresh(world, player);
+        notify(world, player);
+    }
+}
+
 /// Official `HomeResource::onTimer`.
 fn timer_fired(world: &mut World, fired: Fired) {
     world.entity_mut(fired.owner).remove::<ResourceTimer>();
@@ -400,6 +422,28 @@ mod tests {
         accrue(&mut acc, faster, 3 * 3600);
 
         assert_eq!(acc.stored, 2 * 4 + 8);
+    }
+
+    #[test]
+    fn a_clock_set_back_keeps_the_jar_its_interval_and_resends_it() {
+        let mut harness = Harness::new();
+        harness.open(crate::OPEN_STATE);
+        let opened = harness.now_secs();
+        harness.sent();
+
+        let now = harness.world.resource::<WallClock>().now();
+        rewind_wall_clock(
+            &mut harness.world,
+            now.saturating_sub(Duration::from_secs(1800)),
+        );
+        harness.settle();
+        let [resent] = harness.sent_of::<HomeResourceNotify>().try_into().unwrap();
+        harness.advance_secs(HOUR_SECS);
+
+        let next = resent.home_coin.unwrap().next_refresh_time;
+        assert_eq!(next, opened - 1800 + HOUR_SECS as u32);
+        let res = resources(&harness.world, harness.player);
+        assert_eq!(res.coin.stored, COIN_BASE + COIN_RATE[0]);
     }
 
     #[test]

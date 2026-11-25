@@ -124,7 +124,8 @@ mechanicus kinds.
   `EVENT_SEAL_BATTLE_END`, and the losses on leaving, a lone team's death, a missing avatar on
   the scene-owned tick, or the gadget leaving the scene (`on_leaving` on world-scene's `leaving`
   hook, so the end notify reaches its viewers before the disappear; a despawn past
-  `despawn_entities` still loses at once, `SealWatch`).
+  `despawn_entities` still loses at once, `SealWatch`), and `on_clock_rewound` (a live rewind
+  moves every battle's stamps back).
 - `src/team.rs`: `all_dead`, every field avatar of a player dead.
 - `src/testing.rs`: The test world: scene 3 with control group 9 (gallery, seal and multistage
   event probes, a seal gadget, revive point 901), a second world scene, fourteen gallery rows (a
