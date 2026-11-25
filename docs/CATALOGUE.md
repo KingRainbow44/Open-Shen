@@ -1352,10 +1352,14 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
   left or entered scene event.
   - unit-tested: world-scene `a_same_scene_transfer_keeps_avatar_weapon_and_team_entity_ids`,
     `a_same_scene_transfer_emits_neither_left_nor_entered_scene`,
-    `every_finished_transfer_emits_transfer_finished`
-  - [x] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
+    `every_finished_transfer_emits_transfer_finished`,
+    `a_peer_sees_a_same_scene_mover_missed_off_scene_then_transported`
+  - [ ] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
     host's avatar shows at the waypoint once, switching characters still works, and no duplicate of
     the old avatar stays behind (ids kept, short burst).
+  - [ ] **In-game:** in co-op with the guest beside the host, the host runs `tp` to a spot in the
+    same scene 30 m straight up and glides down, then does it again; on the guest's client the
+    host's avatar and glider show at the new spot each time and stay drawn after landing (B-29).
 - [x] **WLD-15** Walking up to a locked waypoint unlocks it (`UnlockTransPointReq`): own world only,
   a far reach answers `DISTANCE_LONG`, and the unlock event reaches the map and quests.
   - unit-tested: world-scene `check_point_reach_refuses_far_points`,

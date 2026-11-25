@@ -245,7 +245,7 @@ pub(crate) fn on_post_enter_scene(
 mod tests {
     use open_shen_proto::game::{
         MotionState, PlayerEnterSceneNotify, SceneAreaWeatherNotify, SceneEntityAppearNotify,
-        SceneEntityDisappearNotify,
+        SceneEntityDisappearNotify, SceneTeamUpdateNotify,
     };
     use open_shen_types::{SceneId, Uid, Vec3};
 
@@ -395,6 +395,57 @@ mod tests {
         assert!(harness.world.get::<ScenePresence>(owner).is_some());
         assert!(harness.world.get::<InScene>(avatar).is_some());
         assert_eq!(harness.sent::<EnterScenePeerNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_peer_sees_a_same_scene_mover_missed_off_scene_then_transported() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let guest = Uid(20);
+        harness.add_player(guest);
+        harness.arrive_until_init(guest);
+        harness.done_and_post(guest);
+
+        let avatar = current_avatar(&harness.world, owner).unwrap();
+        let id = harness.world.get::<InScene>(avatar).unwrap().id.raw();
+        let to = harness.world.get::<Transform>(avatar).unwrap().pos + Vec3::new(1.0, 0.0, 0.0);
+        let reason = TransferReason::TransPoint;
+        begin_transfer(&mut harness.world, owner, here(to), reason).unwrap();
+        harness.clear_sent();
+
+        harness.ready_and_init(harness.owner);
+
+        let to_guest = Recipient::Player(guest);
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert!(gone.iter().any(|(to, notify)| *to == to_guest
+            && notify.entity_list == [id]
+            && notify.disappear_type == VisionType::MISS));
+
+        let team = harness.sent::<SceneTeamUpdateNotify>();
+        let mover = team[0]
+            .1
+            .scene_team_avatar_list
+            .iter()
+            .find(|entry| entry.entity_id == id)
+            .unwrap();
+        assert!(mover.is_player_cur_avatar);
+        assert!(!mover.is_on_scene);
+        harness.clear_sent();
+
+        harness.done_and_post(harness.owner);
+
+        let shown = harness.sent::<SceneEntityAppearNotify>();
+        assert!(shown.iter().any(|(to, notify)| *to == to_guest
+            && notify.appear_type == VisionType::TRANSPORT
+            && notify.entity_list.iter().any(|info| info.entity_id == id)));
+
+        let team = crate::team::notify::scene_team_update(&harness.world);
+        let mover = team
+            .scene_team_avatar_list
+            .iter()
+            .find(|entry| entry.entity_id == id)
+            .unwrap();
+        assert!(mover.is_on_scene);
     }
 
     #[test]

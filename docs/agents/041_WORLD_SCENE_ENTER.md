@@ -642,7 +642,8 @@ is refused before this by 032 through 043's life state.
 `SceneTeamUpdateNotify { is_in_mp, scene_team_avatar_list }`: per world player in peer order, per
 on-field avatar in slot order: `player_uid`, `avatar_guid`, `scene_id`, `entity_id`,
 `weapon_guid` (from `Equipment.weapon`'s `ObjectGuid`), `weapon_entity_id`, `is_player_cur_avatar`
-and `is_on_scene` (both true for the current avatar), `scene_entity_info = build_entity_info`;
+(the current avatar), `is_on_scene` (official `Entity::isOnScene`: placed in sight, so the current
+avatar except from a transfer's ready to its done), `scene_entity_info = build_entity_info`;
 in multiplayer also `scene_avatar_info` from `AvatarSceneInfo` (AstaPS sets the two only in co-op).
 `is_in_mp`, and with it both avatar infos, follows official `SceneTeam::isInMpMode`: a guest in
 the world or its host away, not `WorldMode` (a host alone stays in a multiplayer world until it
