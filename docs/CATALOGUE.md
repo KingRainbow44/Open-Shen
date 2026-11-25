@@ -9247,8 +9247,10 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     4112101 stays running, as on a 7.2 client with official behaviour.
   - [ ] **In-game:** with activity 2012 scheduled, take quest 72685 and talk to npc 30064 for talk
     7268501; the chess page does not open on 7.2, and step 7268501 finishes.
+    - FAIL 2026-11-25 L10-4: npc 30064 never spawns; its dynamic group 133209077 is loaded only by the activity cond's meet exec, which never runs
   - [ ] **In-game:** with activity 2016 scheduled, take quest 73682 and play talk 7368201; the camp
     challenge page does not open on 7.2, and step 7368201 finishes.
+    - FAIL 2026-11-25 L10-4: npc 30249 never spawns; its dynamic group 133002165 is loaded only by the activity cond's meet exec, which never runs
 - [x] **FEA-275** Hide and seek (5111): the GM `hideandseek start` checks the opening activity, the world owner, a big world scene and two to four players (the lowest uid hunts), then starts 051's play; `GetHideAndSeekPlayIndex` reads the play counter and `GetHideAndSeekPlayerSkillList` the camp's gallery indexes.
   - unit-tested: feature-activity `the_counter_counts_each_play_and_refuses_while_one_runs`, `a_new_schedule_starts_the_counter_over`, `the_indexes_follow_each_slot_default_and_none_without_one`; script-feature-activity `the_play_index_reads_the_owners_activity_counter`, `the_skill_list_is_empty_without_the_activity_play_or_camp`, `the_skill_list_answers_the_camps_indexes_and_empty_without_one`
   - blocked: server data (079 "Hide and seek skill gallery indexes")
@@ -9977,9 +9979,10 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
 
 - [x] **GCG-37** The tavern seating (official `GCGTavernSceneBuilder`): with 3309 open a lone entry reseats the regulars and unlocked weekly guests at their points (`GCGTavernNpcInfoNotify` 28275) and moves the cats to the seating's suite; a crowded tavern, a return from a duel, an invite or a duel keep the seats, and a co-op guest sees the host's seating.
   - unit-tested: feature-gcg `a_refresh_reseats_the_regulars_and_the_unlocked_guests_and_names_the_cat_suite`, `entering_the_tavern_alone_reseats_it_and_tells_the_player`, `a_lone_entry_within_12_seconds_of_the_last_reseat_keeps_the_seats`, `a_crowded_tavern_a_return_from_a_duel_an_invite_or_a_duel_keeps_the_seats`, `a_new_seating_is_never_the_current_one`, `before_3309_an_entry_reseats_nothing_and_lists_nobody`
-  - [ ] **In-game:** with 3309 open, enter the Cat's Tail (scene 1076) alone; four regulars sit at their seats and the unlocked weekly guests sit or stand at theirs (7.2: `GCGTavernNpcInfoNotify` 28275).
+  - [x] **In-game:** with 3309 open, enter the Cat's Tail (scene 1076) alone; four regulars sit at their seats and the unlocked weekly guests sit or stand at theirs (7.2: `GCGTavernNpcInfoNotify` 28275).
   - [ ] **In-game:** leave the tavern and enter it again after 15 s; the regulars and guests take the seats of another seating.
-  - [ ] **In-game:** win a duel against a tavern guest and return to the tavern; everyone keeps their seat.
+    - FAIL 2026-11-25 L10-2: a lone re-entry 31 s after leaving keeps the identical seating; the notify repeats the same points
+  - [x] **In-game:** win a duel against a tavern guest and return to the tavern; everyone keeps their seat.
   - [ ] **In-game:** standing in the tavern, reach Invokation level 2 from level 1; the unlocked weekly guests appear at free seats without a relog.
   - [ ] **In-game:** with 3309 open, enter the tavern alone twice, 15 s apart; after each reseat the cats of group 201076002 stand where the new seating's `catSuiteIndex` suite puts them.
   - [ ] **In-game:** in co-op, the guest enters the host's tavern while the host is in it; both see the same seats and nobody moves.
