@@ -69,7 +69,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `SEAL_BATTLE_RESULT` (the win as `params[0]`, the seal's `"scene,group,config"` in
   `param_str`), `INTERACT_GADGET` (the quest gadget's id).
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
-  (its `param_str` list),
+  (its `param_str` list), `OBTAIN_MATERIAL_WITH_SUBTYPE` (a material of the 3.4 type code p0,
+  added and taken back; its refresh sums the held materials of that type),
   `USE_ITEM`, `USE_WIDGET` (the widget's material), `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST`
   and `CAPTURE_USE_CAPTURETAG_LIST` (any listed param, none for any), `FISHING_SUCC` (param 0
   refuses furniture or other fish, no params never counts), and the recovered `ITEM_NUM_EQUAL`,

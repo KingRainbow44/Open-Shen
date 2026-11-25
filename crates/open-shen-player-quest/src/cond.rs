@@ -232,7 +232,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 content rows whose driver is built.
-    const M5_CONTENTS: [QuestContentType; 42] = [
+    const M5_CONTENTS: [QuestContentType; 43] = [
         QuestContentType::CompleteTalk,
         QuestContentType::LuaNotify,
         QuestContentType::CompleteAnyTalk,
@@ -256,6 +256,7 @@ mod tests {
         QuestContentType::QuestVarGreater,
         QuestContentType::QuestVarLess,
         QuestContentType::ObtainVariousItem,
+        QuestContentType::ObtainMaterialWithSubtype,
         QuestContentType::AnyManualTransport,
         QuestContentType::UseItem,
         QuestContentType::EnterMyWorldScene,
@@ -278,9 +279,8 @@ mod tests {
     ];
 
     /// Plan 059's M5 content rows with no driver on main, or not recovered without a guess.
-    const M5_CONTENTS_WAITING: [QuestContentType; 5] = [
+    const M5_CONTENTS_WAITING: [QuestContentType; 4] = [
         QuestContentType::LeaveSceneRangeAndRoom,
-        QuestContentType::ObtainMaterialWithSubtype,
         QuestContentType::OpenChestWithGadgetId,
         QuestContentType::PatternGroupClearMonster,
         QuestContentType::UnlockTransPointWithType,

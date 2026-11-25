@@ -19,12 +19,12 @@ use open_shen_resources::{
     DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType, DropTables, GadgetTables,
     InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
     InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopConfig,
-    MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState, MaterialRow, OpenStateRow,
-    OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow, ProfilePictureUnlockType,
-    QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType,
-    QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, ScenePoint, ScenePointKind,
-    ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TribalChapterRow, TypeName,
-    WeaponTables,
+    MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState, MaterialRow, MaterialType,
+    OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
+    ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
+    QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, ScenePoint,
+    ScenePointKind, ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TribalChapterRow,
+    TypeName, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ElementType, ItemCount, ItemId, ItemType, MainQuestId, PointId,
@@ -1172,6 +1172,7 @@ fn test_pack() -> ResourcePack {
     let material = MaterialRow {
         id: MATERIAL,
         item_type: ItemType::Material,
+        material_type: MaterialType::Cricket,
         stack_limit: 999,
         ..MaterialRow::default()
     };
