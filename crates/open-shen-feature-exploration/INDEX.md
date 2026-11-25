@@ -75,7 +75,7 @@ list).
   waypoint or temple pays an area once), the waypoint unlock feed (`CONST_VALUE_EXPLORE` times
   the point's `exploreRatio`), `add_item_points`, `city_explore_percent` (sectional or pooled by
   the first area's ratio) and `GetAreaExplorePointReq`.
-  - [ ] **In-game:** unlock a new waypoint in an area whose points carry `exploreRatio` (any
+  - [x] **In-game:** unlock a new waypoint in an area whose points carry `exploreRatio` (any
     Sumeru waypoint), then open the map's exploration progress; it rose, and relogging and
     unlocking nothing new leaves it there.
 - `src/fishing.rs`: `FishingRecord` (official `PlayerFishingComp`): `set_last_rod`,
