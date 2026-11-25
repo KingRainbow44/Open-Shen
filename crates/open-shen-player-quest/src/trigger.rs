@@ -101,6 +101,11 @@ pub enum QuestTrigger {
     AranaraState,
     /// Official `ChangeClimateAreaEvent`, on a new climate area id; only accept checks hear it.
     ClimateArea,
+    /// Official `PlayerEnterLeaveRegionEvent` on an enter, to the avatar's player.
+    EnterRegion {
+        group_id: GroupId,
+        region_config_id: ConfigId,
+    },
     /// Official `refreshActivity` after an activity settled; only accept checks hear it.
     ActivityEnded,
     /// Official `UnlockRecipeEvent`, one per recipe learned from its item.
@@ -182,6 +187,15 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
             accept_by_cond(world, player, QuestCondType::ActivityEnd, None);
             return;
         }
+        QuestTrigger::EnterRegion {
+            group_id,
+            region_config_id,
+        } => {
+            if names_region(world, group_id, region_config_id) {
+                accept_by_cond(world, player, QuestCondType::PlayerEnterRegion, None);
+            }
+            return;
+        }
         QuestTrigger::GcgExpOverflow => {
             accept_by_cond(world, player, QuestCondType::GcgExpOverflow, None);
             return;
@@ -190,6 +204,7 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
             accept_by_cond(world, player, QuestCondType::SceneLevelTagEq, None);
         }
         QuestTrigger::EnterScene { .. } => {
+            lifecycle::rearm_room_ranges(world, player);
             set_unsettled(world, player, None);
             accept_by_cond(world, player, QuestCondType::PresentAtSpecificScene, None);
         }
@@ -205,6 +220,21 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
         _ => {}
     }
     update(world, player, ContentEvent::World(trigger));
+}
+
+/// Official `isQuestGroupRegionConfigID`: some accept cond waits on this region.
+fn names_region(world: &World, group_id: GroupId, region_config_id: ConfigId) -> bool {
+    let data = tables(world);
+    let quests = data.quest();
+    let waiting = quests.accept_candidates(QuestCondType::PlayerEnterRegion, group_id.0.into());
+    let conds = waiting
+        .iter()
+        .filter_map(|&quest| quests.subs.get(quest)?.accept.as_ref())
+        .flat_map(|accept| &accept.conds);
+
+    conds
+        .filter(|cond| cond.kind.known() == Some(QuestCondType::PlayerEnterRegion))
+        .any(|cond| cond.params.get(1) == Some(&i64::from(region_config_id.0)))
 }
 
 /// Official toBin's unsettled run; written only on a change, so a save is not redone for nothing.
@@ -380,7 +410,8 @@ mod tests {
     use crate::testing::{
         ACTIVITY_END_QUEST, ARANARA_QUEST, CITY_QUEST, CLIMATE_QUEST, ENDED_SCHEDULE, FAN_FOLLOW,
         FAN_GATE, FAN_STEPS, GCG_LOCK_LEVEL, GCG_QUEST, HISTORY_QUEST, Harness, LUA_QUEST,
-        MATERIAL, PRESENT_QUEST, QUEST, TAG_QUEST, fan_step, plot,
+        MATERIAL, PRESENT_QUEST, QUEST, REGION, REGION_GROUP, REGION_QUEST, ROOM_QUEST, TAG_QUEST,
+        fan_step, plot,
     };
 
     fn with_built_conds() -> Harness {
@@ -512,6 +543,39 @@ mod tests {
     }
 
     #[test]
+    fn entering_a_region_an_accept_cond_names_accepts_quests_standing_in_it() {
+        let mut harness = with_built_conds();
+        let entered = |region_config_id| QuestTrigger::EnterRegion {
+            group_id: REGION_GROUP,
+            region_config_id,
+        };
+
+        trigger(&mut harness.world, harness.player, entered(REGION));
+        harness.settle();
+        assert!(harness.book().quest(REGION_QUEST).is_none());
+
+        harness.world.insert_resource(WorldReads {
+            in_group_region: |_, _, _, _| true,
+            ..WorldReads::default()
+        });
+        trigger(
+            &mut harness.world,
+            harness.player,
+            entered(ConfigId(REGION.0 + 1)),
+        );
+        harness.settle();
+        assert!(harness.book().quest(REGION_QUEST).is_none());
+
+        trigger(&mut harness.world, harness.player, entered(REGION));
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, REGION_QUEST),
+            QuestState::Unfinished
+        );
+    }
+
+    #[test]
     fn an_activity_settle_accepts_quests_waiting_on_their_schedule_s_end() {
         let mut harness = with_built_conds();
 
@@ -591,6 +655,59 @@ mod tests {
         assert_eq!(
             state(&harness.world, harness.player, PRESENT_QUEST),
             QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn entering_a_scene_arms_a_room_content_s_range_again_and_moves_it() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(WorldReads {
+            dummy_point: |_, _, _| Some(Vec3::new(100.0, 0.0, 100.0)),
+            location: |_, _| Some((SceneId(1072), Vec3::default())),
+            ..WorldReads::default()
+        });
+        let armed = |harness: &Harness| {
+            let intents = harness.intents();
+            let ranges = intents
+                .iter()
+                .filter(|intent| intent.starts_with("RegisterQuestSceneRange"));
+            ranges.count()
+        };
+        let enter = |scene, kind| QuestTrigger::EnterScene {
+            scene_id: SceneId(scene),
+            kind,
+        };
+
+        harness.push(QuestOp::Accept {
+            quest: ROOM_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+        assert_eq!(armed(&harness), 1);
+
+        trigger(
+            &mut harness.world,
+            harness.player,
+            enter(1072, Entered::MyRoom),
+        );
+        harness.settle();
+        assert_eq!(armed(&harness), 2);
+        assert_eq!(
+            state(&harness.world, harness.player, ROOM_QUEST),
+            QuestState::Unfinished
+        );
+
+        harness.world.insert_resource(WorldReads {
+            dummy_point: |_, _, _| Some(Vec3::new(100.0, 0.0, 100.0)),
+            location: |_, _| Some((SceneId(5), Vec3::default())),
+            ..WorldReads::default()
+        });
+        trigger(&mut harness.world, harness.player, enter(5, Entered::Other));
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, ROOM_QUEST),
+            QuestState::Finished
         );
     }
 

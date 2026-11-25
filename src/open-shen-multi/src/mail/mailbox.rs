@@ -153,7 +153,7 @@ pub(crate) struct Mailbox {
 }
 
 impl NewMail {
-    /// `expire_days` 0 lives `default_days`; the template's own `expireDays` is not read yet.
+    /// `expire_days` 0 lives `default_days`; the game fills in a template's `expireDays` first.
     pub(crate) fn from_body(
         body: MailBody,
         source: MailSource,

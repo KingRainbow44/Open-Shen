@@ -239,7 +239,7 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
 - [x] **ACC-41** Each world runs on its own task: 10 ticks a second while players are present and timers fired between ticks; an empty world neither ticks nor fires timers.
   - unit-tested: game `a_world_with_players_ticks_ten_times_per_second`, `a_world_without_players_neither_ticks_nor_fires_timers`, `a_due_timer_fires_between_ticks_at_its_deadline`
   - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no rubber-banding, and the ping display stays steady.
-  - [ ] **In-game:** World task across repeated scene entries: teleport between two unlocked waypoints ten times in a row; each loading screen clears and the avatar lands on the chosen waypoint every time.
+  - [x] **In-game:** World task across repeated scene entries: teleport between two unlocked waypoints ten times in a row; each loading screen clears and the avatar lands on the chosen waypoint every time.
 - [x] **ACC-255** An empty world is unloaded after its delay (a home world after 600 s); a player held for reconnect keeps it running.
   - unit-tested: game `an_empty_world_stops_after_the_unload_delay`, `an_empty_home_world_runs_until_600_seconds_without_a_player`, `a_player_held_for_reconnect_keeps_the_world_running`
   - see also: HOM-12
@@ -425,7 +425,7 @@ Crates: player-core (`basic/time.rs`, `basic/daily.rs`), game (seam `facts.rs`).
 - [x] **ACC-84** A first login starts with the game time and weather locked (the prologue clock holds at 07:18 until its quest unlocks it).
   - unit-tested: player-core `a_first_login_starts_with_game_time_and_weather_locked`
   - see also: WLD-90
-  - [ ] **In-game:** on a fresh account, the day clock stays at 07:18 through the prologue; once quest 35722 finishes it advances one game minute per real second.
+  - [x] **In-game:** on a fresh account, the day clock stays at 07:18 through the prologue; once quest 35722 finishes it advances one game minute per real second.
 - [x] **ACC-85** Opening the Paimon menu alone (`PlayerSetPauseReq`) stops the player clock and the world; in co-op a pause is accepted and ignored, and a second player arriving resumes a paused clock.
   - unit-tested: player-core `pausing_alone_stops_the_player_clock_and_tells_the_scene`, `a_pause_in_co_op_is_accepted_and_ignored`, `a_second_player_arriving_resumes_a_paused_clock`
   - see also: MP-23, HOM-17
@@ -671,7 +671,7 @@ Crates: player-core (`avatar/skill.rs`, `avatar/props.rs`). Plans: 056. Mileston
 
 - [x] **ACC-136** A depot opens its skills and reached passives (the born traveler only its normal attack).
   - unit-tested: player-core `the_born_traveler_depot_opens_only_its_normal_attack`, `ayaka_s_depot_opens_four_skills_and_her_promote_zero_passive`, `opening_again_keeps_raised_levels_and_adds_reached_passives`
-  - [ ] **In-game:** finish the born screen with a fresh account; the client leaves the loading screen and the traveler's talents page shows the normal attack at level 1.
+  - [x] **In-game:** finish the born screen with a fresh account; the client leaves the loading screen and the traveler's talents page shows the normal attack at level 1.
 - [x] **ACC-137** Raising a talent (`AvatarSkillUpgradeReq`) pays its proud skill row, needs its break level, stops at the active max, and swaps the skill's proud skill in the talent source so damage follows at once.
   - unit-tested: player-core `a_skill_upgrade_charges_the_next_proud_skill_row`, `a_skill_needs_the_break_level_of_its_row`, `a_skill_at_the_active_max_level_is_proud_skill_max_level`, `a_skill_short_of_its_cost_is_refused_and_pays_nothing`, `a_skill_upgrade_swaps_its_proud_skill_in_the_talent_source`
   - [x] **In-game:** raise an avatar's normal attack talent with its books and Mora; the talents page shows level 2 and the materials and Mora leave the bag.
@@ -715,7 +715,7 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), ga
 - [x] **ACC-145** `AvatarInfo` carries the level props, fight props, life state, skill levels, passives, constellations, skill charges and cooldowns, the worn gear, glider, trace effect and weapon skin; the burst sends avatar data, then weapon skins, then expeditions.
   - unit-tested: player-core `avatar_info_carries_the_level_props_and_the_starting_glider`, `avatar_info_carries_the_depot_skills_and_the_worn_weapon`, `core_proud_level_counts_the_unlocked_constellations`, `the_burst_sends_the_avatar_data_then_the_weapon_skins_then_the_expeditions`, `the_world_view_fills_the_world_owned_fields_last`
   - see also: CMB-3, CMB-4
-  - [ ] **In-game:** finish the born screen with a fresh account and open the party screen; the chosen traveler is listed at level 1 with the default wind glider.
+  - [x] **In-game:** finish the born screen with a fresh account and open the party screen; the chosen traveler is listed at level 1 with the default wind glider.
 - [x] **ACC-146** Skill cooldowns ride with the avatar: those still cooling are sent when it joins a field (`AvatarSkillInfoNotify` to its own player), after a full entry or relogin, and saved when at least `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` is left.
   - unit-tested: player-core `a_cooling_skill_is_listed_with_its_passed_time_and_charges`, `skill_cooldowns_with_the_preserve_time_left_round_trip_and_shorter_ones_drop`
   - see also: CMB-81
@@ -1105,7 +1105,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - **ACC-228** `godmode` across a relog and a co-op join: see CMB-17.
 - [x] **ACC-229** The `unlockmap` command runs ACC-195's rule on every scene (every unlockable point and level 1 area, quest doors left out) and opens the map, each point and area event in its own deferred call so achievements count them all.
   - unit-tested: game `unlock_map_unlocks_every_point_of_the_tables`
-  - [ ] **In-game:** on a fresh account, type `unlockmap @<uid>` on stdin; the map shows every waypoint unlocked and no fog, and teleporting to a far waypoint works.
+  - [x] **In-game:** on a fresh account, type `unlockmap @<uid>` on stdin; the map shows every waypoint unlocked and no fog, and teleporting to a far waypoint works.
   - [ ] **In-game:** on a fresh account with the Achievements menu opened once, type `unlockmap @<uid>` on stdin; "Brush of a Thousand Winds" (80031) pops up finished at 23/23 without a relog, and the server log shows no `settle guard tripped` line.
 - [x] **ACC-230** `lockpoint <scene> <point...>` relocks points `unlockmap` opened and answers how many it found unlocked.
   - unit-tested: game `lockpoint_relocks_the_listed_points_and_refuses_a_bad_line`
@@ -2438,7 +2438,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `codes_outside_the_table_have_no_event_type`, `vision_level_names_match_the_scene_crate`,
     `quest_state_values_match_the_official_table`,
     `the_added_tables_hold_the_official_values_and_are_installed`
-  - [ ] **In-game:** on a fresh account, walk up to Paimon after the opening rescue cutscene; quest
+  - [x] **In-game:** on a fresh account, walk up to Paimon after the opening rescue cutscene; quest
     35100 finishes, 35101 starts and Paimon flies ahead with a quest marker.
 
 ### 3.2 Suites and flow groups
@@ -5306,7 +5306,7 @@ Crates: world-combat (`props/`, `lib.rs`), world-ability (`props.rs`, `lib.rs`).
 - [x] **CMB-4** A new avatar starts alive at full HP; a saved one restores its HP (clamped to the new max, a living avatar saved at 0 back at full), energy, special gauge and HP debt on its first sum, and that restored view is what co-op partners see before the first recalc.
   - unit-tested: world-combat `a_new_avatar_starts_alive_at_full_hp`, `the_first_recalc_sends_the_restored_props_to_the_owner_alone`, `a_saved_living_avatar_at_zero_hp_restores_at_full_hp`, `a_saved_hp_above_the_new_max_is_clamped`, `a_saved_hp_below_max_is_kept`, `a_saved_energy_refills_a_special_gauge_up_to_its_size`, `a_saved_hp_debt_is_restored_by_the_first_recalc`, `the_saved_view_shows_what_the_first_recalc_restores`, `an_avatar_saved_dead_stays_dead_with_its_saved_hp`
   - [x] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar with a full HP bar, not empty or missing, and the guest sees the host's the same way.
-  - [ ] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar
+  - [x] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar
     read `912/912`, the level 1 traveler's max HP, not `0/0` or blank, and with a weapon equipped
     both numbers still match.
 - [x] **CMB-5** Monsters get curve-scaled base props at their level, the config's `isInvincible` and `isLockHP` in the base guard slots, and the level shows as `PROP_LEVEL` in their appear info.
@@ -6297,7 +6297,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
 
 - [x] **QST-1** A fresh account keeps the opening quest (35104) from its first login through the born step; once the opening cutscene and the name pick end, the first Archon quest is accepted and its objective shows on the HUD and in the quest log.
   - unit-tested: player-quest `a_new_player_keeps_the_opening_quest_from_the_first_login_through_the_born_step`
-  - [ ] **In-game:** create a fresh account and finish the opening cutscene; the first Archon quest is accepted and its objective text appears on the HUD.
+  - [x] **In-game:** create a fresh account and finish the opening cutscene; the first Archon quest is accepted and its objective text appears on the HUD.
   - [x] **In-game:** on a fresh account, after the opening cutscene and the name pick, the quest log lists the Prologue's first quest with its objective shown.
 - [x] **QST-2** Prologue Act I plays step by step: each finished step accepts the next on its own, through 357's domain.
   - unit-tested: player-quest `prologue_act_one_is_startable_trial_avatar_temples_included`, `the_later_trial_avatar_mains_are_startable`, `main_388_is_startable`
@@ -6453,8 +6453,11 @@ Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 
 - [x] **QST-37** The card game cond `GCG_EXP_OVERFLOW` (with feature-gcg): an exp overflow at its level accepts the quests waiting on it.
   - unit-tested: player-quest `an_exp_overflow_cond_asks_about_its_level_and_needs_one`, `an_exp_overflow_accepts_quests_waiting_on_its_level_and_moves_no_content`, `gcg_entries_are_official_and_need_its_plugin`
   - [ ] **In-game:** at Invokation level 2 with its exp full and main 70666 past 7066602, win one more Tavern duel; 7066604 (`GCG_EXP_OVERFLOW` 2) is accepted and shows in the quest log.
-- [ ] **QST-38** The 3.4 conds with no driver on main: `PLAYER_ENTER_REGION`, `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL`, `AVATAR_ELEMENT_NOT_EQUAL`.
-  - partial: recovered from official 3.4 on paper / not built while no 7.2 row uses them and no region enter event reaches the quest crate
+- [x] **QST-247** The region cond `PLAYER_ENTER_REGION`: holds while the current avatar stands in the named region of the group active in the player's scene; an avatar entering a region some accept cond names accepts the quests waiting on it.
+  - unit-tested: player-quest `player_enter_region_asks_for_its_group_and_region_and_needs_both`, `entering_a_region_an_accept_cond_names_accepts_quests_standing_in_it`
+  - [ ] **In-game:** on an account that never ran world quest 71098, `tp 936 213 334 3` and take a step inside region 830010 of group 133104830 (30 m around x 936, z 334); 7109801 shows in the quest log at once.
+- [ ] **QST-38** The 3.4 element conds `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL` and `AVATAR_ELEMENT_NOT_EQUAL`.
+  - partial: recovered from official 3.4 on paper / not built while no 7.2 accept row uses them (only 13 talk begin conds do, which the 7.2 client evaluates)
 - [ ] **QST-39** The post-3.4 conds the 7.2 data uses (97 types, only `PRESENT_AT_SPECIFIC_SCENE` recovered): `QUEST_GLOBAL_VAR_NOT_EQUAL`, `IN_VEHICLE_BY_FEATURETAG`, `QUEST_STATE_NOT_EQUAL`, `STATE_INTERVAL`, `PACK_HAVE_ANY_ITEM`, `PLAYER_CURRENT_AVATAR`, `GROUP_GADGET_STATE_EQUALS` and the rest; each blocks its main quests until recovered.
   - blocked: client recovery (each cond's meaning, by the recovery rule of 059)
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
@@ -6470,7 +6473,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
 
 - [x] **QST-41** Objective progress follows official `internalUpdateQuestContentProgress`: a matched content steps with no cap and notifies before the finish check, guests and single-mode quests in multiplayer never progress, a finished step ignores later triggers, and state contents refresh on start and at login.
   - unit-tested: player-quest `the_content_table_is_sorted_by_kind_without_repeats`, `an_event_step_is_not_capped_at_the_target`, `a_guest_does_not_progress_any_quest`, `a_single_mode_quest_does_not_progress_in_multiplayer`, `a_finished_quest_ignores_later_triggers`, `a_state_content_is_refreshed_on_start`
-  - [ ] **In-game:** accept the first Archon quest on a fresh account and advance one talk step; the objective moves to the next step.
+  - [x] **In-game:** accept the first Archon quest on a fresh account and advance one talk step; the objective moves to the next step.
 - [x] **QST-210** Plot objectives: `FINISH_PLOT` and `NOT_FINISH_PLOT` step on the client's plot report for their plot id (the request is QST-29).
   - unit-tested: player-quest `only_plot_contents_are_accepted_from_the_client`
   - [ ] **In-game:** once main 70802 runs, reach step 7080204 (`FINISH_PLOT` 7080204) and play its plot to the end; the step finishes as the plot ends.
@@ -6557,8 +6560,15 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - unit-tested: player-quest `a_level_settle_moves_contents_of_its_level_and_its_result`
   - [ ] **In-game:** once main 70666 runs, reach step 7066602 (`GCG_LEVEL_WIN` level 20001) and win that Tavern duel; the step finishes and the next objective shows. Losing it leaves the step open.
     - blocked: server data (079 "Quest accept data")
-- [ ] **QST-216** The 3.4 objectives the 7.2 data uses that have no driver on main: `LEAVE_SCENE_RANGE_AND_ROOM`, `OBTAIN_MATERIAL_WITH_SUBTYPE`, `OPEN_CHEST_WITH_GADGET_ID` (the quest content), `PATTERN_GROUP_CLEAR_MONSTER` and `UNLOCK_TRANS_POINT_WITH_TYPE`; each blocks its mains through the gate (main 407 on `OBTAIN_MATERIAL_WITH_SUBTYPE`).
+- [x] **QST-248** The room range objective `LEAVE_SCENE_RANGE_AND_ROOM` (`param_str` `"<dummy point>;<room>,<room>"`): set on leaving its range or entering a scene outside it, never while in a listed room; a scene entry registers its range again.
+  - unit-tested: player-quest `a_room_range_reads_its_point_then_its_rooms`, `a_room_content_sets_outside_its_range_but_never_in_a_listed_room`, `entering_a_scene_arms_a_room_content_s_range_again_and_moves_it`
+  - [ ] **In-game:** in Archon quest 3008, once step 300814 runs, enter one of Sumeru City's interiors (scenes 1072 to 1075) and walk back out; the step stays. Then walk more than 230 m from the city centre (scene 3 near x -417, z 2758); the step fails and the quest rolls back to 300810.
+- [x] **QST-249** The material type objective `OBTAIN_MATERIAL_WITH_SUBTYPE` (`params[0]` the official 3.4 material type number): moves by each obtained or lost material of the type, refreshed to the held count of the type.
+  - unit-tested: player-quest `a_material_type_content_moves_by_the_amount_of_any_material_of_its_type`, `a_material_type_content_refreshes_to_the_held_count_of_its_type`
+  - [ ] **In-game:** in world quest 407, once step 40702 runs, `give 100121 1` (a cricket); the cricket objective ticks, and once plot 40702 has played too the step finishes.
+- [ ] **QST-216** The 3.4 objectives no 7.2 row uses: `OPEN_CHEST_WITH_GADGET_ID` (the quest content), `PATTERN_GROUP_CLEAR_MONSTER` and `UNLOCK_TRANS_POINT_WITH_TYPE`.
   - plan: 059 (the M5 content rows with no driver)
+  - partial: nothing built / no 7.2 quest, talk or overlay row names them, so no main waits on them
 - [ ] **QST-58** The three `IRODORI_*` objectives, with the Irodori activity kinds (062).
 - [ ] **QST-59** The post-3.4 objectives the 7.2 data uses beyond the recovered ones (`SCENERY_STATE_EQUAL`, `PARENT_QUEST_STATE_EQUAL`, `QUEST_GLOBAL_VAR_NOT_EQUAL`, `LEAVE_VEHICLE`, the `ABYSS_WAR_*` and `*_FEATURE_TAG_VEHICLE` kinds, `FINISH_ANY_FOOD_COOK` and the rest of the 35); each blocks its main quests until recovered.
   - blocked: client recovery (each content's meaning, by the recovery rule of 059)
@@ -6582,7 +6592,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
 - [x] **QST-217** `SET_OPEN_STATE` opens or closes an open state.
   - [ ] **In-game:** in Act I's 353, finish step 35311 (finish execs open states 1 and 2); `OpenStateUpdateNotify` carries both as open, and they stay open after a relog.
 - [x] **QST-218** `SET_IS_FLYABLE` lets the player glide.
-  - [ ] **In-game:** on a fresh account in Act I's 356, finish step 35604 (`SET_IS_FLYABLE` 1); the glider opens on the next jump from a height.
+  - [x] **In-game:** on a fresh account in Act I's 356, finish step 35604 (`SET_IS_FLYABLE` 1); the glider opens on the next jump from a height.
 - [x] **QST-219** `SET_IS_WEATHER_LOCKED` locks or unlocks the weather.
   - [ ] **In-game:** in Act I's 360, finish step 36005 (`SET_IS_WEATHER_LOCKED` 0); the weather changes again on its own afterwards.
 - [x] **QST-220** `SET_IS_TRANSFERABLE`, `LOCK_FORCE` and `UNLOCK_FORCE`, `LOCK_PLAYER_WORLD_SCENE` and `UNLOCK_PLAYER_WORLD_SCENE` (a refusal fails the exec); no startable 7.2 main uses them yet.
@@ -6650,7 +6660,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
 - [ ] **QST-221** The post-3.4 `ENTER_VEHICLE` exec seats the player in a vehicle.
   - partial: found ambiguous, not recovered / not built
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
-- [ ] **QST-222** The 3.4 execs with no target on main: `CREATE_PATTERN_GROUP`, `REMOVE_PATTERN_GROUP`, `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` (no world entry point for the bored play); each blocks its mains through the gate.
+- [ ] **QST-222** The 3.4 execs with no target on main: `CREATE_PATTERN_GROUP`, `REMOVE_PATTERN_GROUP`, `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` (no world entry point for the bored play); no 7.2 quest, talk or overlay row uses any of them, so none blocks a main.
   - plan: 059 (the M5 exec rows with no target)
 - [ ] **QST-223** Step 39808 of 398 seats the player in its chair (the chair lock it needs has no handler), so it finishes without a console force.
   - partial: forced from the console at the M5 exit / no chair lock handler
@@ -7122,7 +7132,7 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
   - [x] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests), open a common chest; it shows one more.
   - [x] **In-game:** note achievement 80058's count (`GROUP_NOTIFY` `2013,3,1`), run `tp 1338 290 -455 3` and ride the moving platform of group 133002434 (config 434002) to its last point, whose action marks `2013, 3, 1`; 80058 shows one more.
   - [x] **In-game:** obtain a Mondstadt Shrine of Depths key and open a Mondstadt shrine; achievement 80033 (`UNLOCK_GATE_TEMPLE` 70360041, city 1) shows one more, and handbook row 60029 shows done, also after a relog.
-  - [ ] **In-game:** on a fresh account, pick up an elemental particle, then relog; the login burst's `WatcherAllDataNotify` no longer lists global watcher 1019 (`ELEMENT_BALL`).
+  - [x] **In-game:** on a fresh account, pick up an elemental particle, then relog; the login burst's `WatcherAllDataNotify` no longer lists global watcher 1019 (`ELEMENT_BALL`).
 - [x] **QST-171** Vehicle kinds (boarding is WLD-292 and WLD-293): `ENTER_VEHICLE` (the vehicle type, on boarding) and `VEHICLE_DURATION` (the type, then the fewest seconds seated before getting off), stepped before a rider leaving the world is saved.
   - unit-tested: player-watcher `enter_vehicle_counts_each_boarding_of_its_type`, `vehicle_duration_needs_its_type_seated_at_least_its_seconds`
   - [ ] **In-game:** on an account without achievements 81074 and 81075, summon a Waverider at waypoint 1003 (`tp 4887 440 4703 3`), board it, sail for over three minutes, then get off; 81074 completes on boarding and 81075 on getting off.
@@ -7493,10 +7503,11 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
 - [x] **FEA-37** The Recommended tab lists the goods and mall products of every `ShopmallRecommendRow` whose conditions hold, and buys through the goods' own shop.
   - unit-tested: feature-shop `the_recommend_tab_lists_the_goods_and_products_of_rows_whose_conds_hold`, `a_recommend_tab_buy_goes_through_the_goods_own_shop`, `the_7_2_recommend_tab_lists_the_welkin_card_from_level_1`
   - [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
-- [x] **FEA-38** `BatchBuyGoodsReq` buys several card shop goods at once, stopping at the first refusal; any other shop is refused (`SHOP_BATCH_BUY_SHOP_LIMIT`), the 7.2 Beyond exchange shop's coin buy (shop 103000) among them, as official.
-  - unit-tested: feature-shop `a_batch_stops_at_its_first_bad_entry`, `a_batch_outside_the_card_shop_or_past_the_limit_is_refused`
+- [x] **FEA-38** `BatchBuyGoodsReq` buys several card shop goods at once, stopping at the first refusal; the 7.2 Beyond exchange shop's coin buy (shop 103000) is let through too, and any other shop is refused (`SHOP_BATCH_BUY_SHOP_LIMIT`).
+  - unit-tested: feature-shop `a_batch_stops_at_its_first_bad_entry`, `a_batch_outside_the_card_shop_or_past_the_limit_is_refused`, `the_beyond_exchange_shop_may_batch_buy_its_coins`
   - see also: PRO-297
   - [ ] **In-game:** in the card game shop, select several card goods and buy them together; each count drops and the cards arrive.
+  - [ ] **In-game:** in the Beyond exchange shop (103000), buy coins; `BatchBuyGoodsRsp` answers retcode 0 with shop type 103000, the coins arrive and the price is taken.
 - [x] **FEA-39** A purchase moves the shop watchers (`TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID`, `_AND`), so buying achievements and handbook targets finish.
   - unit-tested: feature-shop `buy_shop_goods_counts_one_per_purchase_in_a_listed_shop_type`, `buy_shop_goods_count_adds_the_goods_bought`, `buy_shop_item_id_needs_the_shop_type_and_the_item`, `buy_shop_goods_and_adds_one_once_every_listed_goods_was_bought`, `a_buy_moves_the_shop_watchers`
   - [x] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to
@@ -7747,15 +7758,18 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - unit-tested: feature-mail `first_login_pushes_one_send_per_configured_mail`, `the_stock_config_has_no_first_login_mails`
   - [ ] **In-game:** with one first-login mail configured, create a new account; after the first
     login the mail icon shows a badge and the mail with its items is in the inbox.
+    - FAIL 2026-11-25 B-28: the badge shows, but the mailbox hangs on "Receiving Mail" while it holds template mails, so the inbox never lists the mail.
 - [x] **FEA-76** A grant that overflows the bag arrives as mail: one mail per 50 attachments, equal ids merged, with the reason's template or the overflow text.
   - unit-tested: feature-mail `split_items_merges_equal_ids_and_keeps_chunks_at_fifty`, `an_overflow_of_120_items_becomes_three_mails`, `an_overflow_mail_carries_the_whole_batch`, `an_overflow_reason_with_a_template_uses_it`
   - [ ] **In-game:** with a material at its bag cap, receive more of it from a quest or chest reward; the overflow arrives as a mail carrying the items that did not fit.
   - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag overflow mail arrives carrying the weapon.
   - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again; within a minute the overflow mail arrives once, carrying the weapon.
-- [x] **FEA-350** A template mail sent without items carries its `MailExcelConfigData` row's reward, as official `addExcelMailAndTryAttachRewardWhenAvailable`; a reward id with no reward row drops the mail.
-  - unit-tested: game `an_item_less_template_mail_takes_its_rows_reward`, `a_template_without_a_reward_or_a_row_stays_empty`, `a_template_mail_sent_with_items_keeps_them_over_the_reward`, `a_template_reward_without_its_reward_row_refuses_the_mail`
+- [x] **FEA-350** A template mail sent without items carries its `MailExcelConfigData` row's reward, as official `addExcelMailAndTryAttachRewardWhenAvailable`; a reward id with no reward row drops the mail. Sent without `expire_days`, it lives the row's `expireDays`, and a row with `isStar` stars it (official `addExcelMail`). Its `MailData` always carries `mail_text_content`, empty for a template, as official `MailData::toClient`.
+  - unit-tested: game `an_item_less_template_mail_takes_its_rows_reward`, `a_template_without_a_reward_or_a_row_stays_empty`, `a_template_mail_sent_with_items_keeps_them_over_the_reward`, `a_template_reward_without_its_reward_row_refuses_the_mail`, `a_template_mail_takes_its_rows_expiry_and_star`, `a_named_expiry_or_an_unknown_template_keeps_what_was_sent`, `a_mail_bin_becomes_the_client_mail_data`; resources `the_scrambled_star_flag_reads_as_is_star`
   - partial: the reward is attached / official's item output limit check (`checkAndRecordBeforeReward`) is not built
   - [ ] **In-game:** configure one first-login mail with `template = 84` and no items, create a new account; mail 84 carries 1000 Mora, and claiming it adds them.
+    - FAIL 2026-11-25 B-28: mail 84 arrives with 1000 Mora and the mail icon badge, but the mailbox hangs on "Receiving Mail" while it holds template mails (no `mail_text_content` on them).
+  - [ ] **In-game:** with the first-login mail above, open the mailbox; the list loads (no endless "Receiving Mail"), mail 84 shows its title and sender, and it expires 3 days after it was sent.
 - [ ] **FEA-77** Mails sent by reason with the official templates and attachments (level-up rewards, birthday, compensation...).
   - blocked: server data (079 "Mail by reason")
 ### 10.6 Friends, profiles and private chat
@@ -11012,10 +11026,10 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
 
 - [x] **PLT-85** `GetPlayerTokenReq` is answered after sdk verifies the combo token and dbgate gives the account's uid (created on first login), with the seed exchange, country code and client version random key; a repeat with the same token gets the cached answer, another token is refused.
   - unit-tested: gate `valid_token_gets_a_response_with_the_uid_and_switches_to_the_session_pad`, `token_response_carries_country_code_and_the_client_version_random_key`, `second_token_request_with_the_same_token_gets_the_success_again`, `a_repeated_success_carries_the_cached_seed_under_the_session_pad`, `second_token_request_with_another_token_is_refused_with_fail`, `unknown_key_id_falls_back_to_a_plain_seed`, `oversized_token_fields_are_refused`, `zero_account_uid_is_refused`
-  - [ ] **In-game:** log in fresh on a new account; the gate log shows the uid created by dbgate, node's grant, the session open, and the avatar spawns.
+  - [x] **In-game:** log in fresh on a new account; the gate log shows the uid created by dbgate, node's grant, the session open, and the avatar spawns.
 - [x] **PLT-86** The token check and the login run on one trace id across gate, dbgate and node log lines.
   - unit-tested: gate `the_token_check_and_the_login_go_out_on_one_trace`, `the_session_open_carries_the_sessions_trace`
-  - [ ] **In-game:** log in fresh on a new account; the gate's lines for that session, dbgate's `created uid <uid> for account <id>` and node's `login of <uid> granted` all show one `trace` (gate's in its `session` span, the others in their `rpc` span), and node's span carries the uid.
+  - [x] **In-game:** log in fresh on a new account; the gate's lines for that session, dbgate's `created uid <uid> for account <id>` and node's `login of <uid> granted` all show one `trace` (gate's in its `session` span, the others in their `rpc` span), and node's span carries the uid.
 - [x] **PLT-87** A bad or expired combo token is refused with `ACCOUNT_VEIRFY_ERROR`; only a ban refusal carries an end time and reason, and a refused session closes after flush.
   - unit-tested: gate `a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does`, `a_refusal_closes_after_flush_not_at_once`
   - [ ] **In-game:** log in with a wrong or expired combo token (edit the stored token in sdk's database); the gate answers `ACCOUNT_VEIRFY_ERROR`, the client shows its prompt for it and returns to the title screen.

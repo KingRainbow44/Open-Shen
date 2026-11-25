@@ -1,11 +1,11 @@
-//! Accept conds on the player: level, open states, born avatar, climate area and level tags.
+//! Accept conds on the player: level, open states, born avatar, climate area, level tags, regions.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::{self, PlayerProp};
 use open_shen_resources::QuestCond;
-use open_shen_types::AvatarId;
+use open_shen_types::{AvatarId, ConfigId, GroupId};
 
 use crate::cond::CondCx;
 use crate::reads::WorldReads;
@@ -68,6 +68,19 @@ pub(super) fn cur_climate(cx: &CondCx, cond: &QuestCond) -> bool {
 
     let area_id = cond.params.get(1).copied().unwrap_or(0);
     area_id == 0 || area_id == props::prop(cx.world, cx.player, PlayerProp::CurClimateAreaId)
+}
+
+/// Official `checkCond`: `params[0]` the group, `params[1]` its region; fewer is false.
+pub(super) fn player_enter_region(cx: &CondCx, cond: &QuestCond) -> bool {
+    let [group, region, ..] = cond.params[..] else {
+        return false;
+    };
+    let (Ok(group), Ok(region)) = (u32::try_from(group), u32::try_from(region)) else {
+        return false;
+    };
+    let in_region = WorldReads::of(cx.world).in_group_region;
+
+    in_region(cx.world, cx.player, GroupId(group), ConfigId(region))
 }
 
 /// Recovered from content `PRESENT_AT_SPECIFIC_SCENE`: the player's scene is `params[0]`.
@@ -184,6 +197,34 @@ mod tests {
         assert!(!cur_climate(&cx, &climate(&[1, 8])));
         assert!(!cur_climate(&cx, &climate(&[2, 7])));
         assert!(!cur_climate(&cx, &climate(&[])));
+    }
+
+    #[test]
+    fn player_enter_region_asks_for_its_group_and_region_and_needs_both() {
+        let mut harness = Harness::new();
+        let region = |params: &[i64]| cond(QuestCondType::PlayerEnterRegion, params);
+        let holds = |harness: &Harness, params: &[i64]| {
+            let cx = CondCx {
+                world: &harness.world,
+                player: harness.player,
+                quest: QUEST,
+                main: MAIN,
+            };
+            player_enter_region(&cx, &region(params))
+        };
+        assert!(!holds(&harness, &[133303023, 23007, 0, 0, 0]));
+
+        harness.world.insert_resource(WorldReads {
+            in_group_region: |_, _, group, region| {
+                (group, region) == (GroupId(133303023), ConfigId(23007))
+            },
+            ..WorldReads::default()
+        });
+
+        assert!(holds(&harness, &[133303023, 23007, 0, 0, 0]));
+        assert!(!holds(&harness, &[133303023, 23006, 0, 0, 0]));
+        assert!(!holds(&harness, &[133303023]));
+        assert!(!holds(&harness, &[-1, 23007]));
     }
 
     #[test]
