@@ -90,7 +90,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   table added on start and login and removed at settle; a progress of one raises
   `ActivityTriggerFailed` for each unfinished quest of the current day listing it. No detail,
   daily reward or day storage.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5006001 5006
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5006001 5006
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, take the first day's delivery 4112102 from its
     talk, then glide; the delivery fails and rolls back to its talk quest 4112101.
   - [ ] **In-game:** in activity 5006, on the day whose delivery 4114102 lists watcher 5006005,
