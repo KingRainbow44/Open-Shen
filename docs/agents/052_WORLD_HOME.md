@@ -2039,3 +2039,11 @@ None.
   filled by the seam's `layout_facts` (test
   `the_layout_facts_carry_the_owners_item_unlocked_bgms`). Tests seen failing on `todo!()` first.
   In-game check in `docs/CATALOGUE.md` (HOM-34), unticked.
+- [11-25-2026] (10:21:15) `fix/world-home-waypoint-landing`: the B-25 report (map teleport to a
+  placed 373501 "lands on its own pose") is not a server fault. The map sends
+  `HomeTransferReq { guid }` alone; the save put the piece at (825.07, 318.15, 102.79), yaw 0, and
+  the transfer landed at (825.07, 318.15, 104.79) facing y 45, the official transfer point (offset
+  `0, 0, 2`, yaw 45, read from the pack); the report took the mark position for the piece's.
+  The 7.2 waypoint's pad sits 2 m ahead of its anchor, so the avatar stands on the pad, inside
+  the waypoint's frame. HOM-102's check is reworded to the pad and the trace values, and a pack
+  test pins the 373501 offset row. No code change.
