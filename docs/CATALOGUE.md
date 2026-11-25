@@ -10586,6 +10586,11 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
 - [x] **MP-33** A co-op world stopping (game server shutdown) sends every guest home first.
   - unit-tested: game `a_stopping_coop_world_sends_every_guest_home`
   - [ ] **In-game:** with A in B's world, stop the game server with Ctrl-C and start it again; both log in again, each into its own world.
+- [x] **MP-71** A host left alone in its co-op world stays multiplayer through its reconnect hold, a console `relog` included, as official; only "Return to Single-Player" or leaving for good (logout, hold expiry) ends it, and single-mode quests move again once it is single.
+  - unit-tested: game `a_lone_hosts_held_relogin_keeps_the_world_multiplayer`, `the_lone_host_leaving_turns_its_world_single_and_drops_a_pending_quit`
+  - see also: MP-27, MP-29, QST-249
+  - [ ] **In-game:** with A in B's world, A returns to its own world; run `relog @<B's uid>`; B logs straight back in, B's `WorldDataNotify` still carries the multiplayer flag at 1 and B's co-op screen still shows "Return to Single-Player".
+  - [ ] **In-game:** then B presses "Return to Single-Player"; B reloads with `WorldDataNotify` flag 0, and a single-mode quest B holds moves on its next objective event (quest 407's cricket step after `give 100121`).
 
 ### 13.5 Co-op world chat
 Crates: game (`coop/world_chat.rs`, `coop/chat.rs`). Plans: 033. Milestone: M6.
