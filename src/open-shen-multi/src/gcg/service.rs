@@ -1021,7 +1021,7 @@ mod tests {
             assert_eq!(push.answer.map(|answer| answer.op_seq), Some(op_seq));
         }
         let after = next_push(&mut pushes, 1).await;
-        assert_eq!(pack_seqs(&after), [2]);
+        assert_eq!(pack_seqs(&after), [3]);
         assert!(after.answer.is_none());
     }
 
@@ -1066,7 +1066,7 @@ mod tests {
         else {
             panic!("the ask should carry the board");
         };
-        assert_eq!(snapshot.duel.unwrap().server_seq, 2);
+        assert_eq!(snapshot.duel.unwrap().server_seq, 3);
         assert!(region.db().appends.is_empty());
     }
 
@@ -1098,7 +1098,7 @@ mod tests {
         let duel = started(&region).await;
         region.operate(&duel, 1, 1, redraw()).await;
         region.operate(&duel, 2, 1, redraw()).await;
-        for _ in 0..2 {
+        for _ in 0..3 {
             next_push(&mut pushes, 2).await;
         }
 
@@ -1109,7 +1109,7 @@ mod tests {
         assert_eq!(region.db().saves, 2);
         let (version, stored) = region.stored(duel.duel_id).unwrap();
         assert_eq!(version, 2);
-        assert_eq!((stored.ops.len(), stored.server_seq), (2, vec![2, 2]));
+        assert_eq!((stored.ops.len(), stored.server_seq), (2, vec![3, 3]));
     }
 
     #[tokio::test(start_paused = true)]

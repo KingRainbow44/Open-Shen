@@ -924,16 +924,19 @@ pub(crate) mod tests {
         let catalog = CardCatalog::for_tests().build();
         let now = Instant::now();
         let mut room = pvp(&catalog, now);
-        let quiet = room.operate(Uid(1), 4, &redraw(), &catalog, now);
+        let first = room.operate(Uid(1), 4, &redraw(), &catalog, now);
 
         let deliveries = room.operate(Uid(2), 5, &redraw(), &catalog, now);
 
+        let viewers: Vec<(Uid, bool)> = first
+            .iter()
+            .map(|delivery| (delivery.uid, delivery.answer.is_some()))
+            .collect();
         assert_eq!(
-            quiet.len(),
-            1,
-            "a lone redraw changes nothing the others see"
+            viewers,
+            [(Uid(1), true), (Uid(2), false)],
+            "both see who is left"
         );
-        assert!(quiet[0].packets.is_empty() && quiet[0].answer.is_some());
         let own: Vec<&Delivery> = deliveries.iter().filter(|d| d.uid == Uid(2)).collect();
         assert_eq!(own.len(), 1);
         assert!(!own[0].packets.is_empty());
@@ -988,12 +991,15 @@ pub(crate) mod tests {
             (notify_seqs(&started, 1), notify_seqs(&started, 2)),
             (vec![1], vec![1])
         );
-        assert!(notify_seqs(&first, 1).is_empty());
         assert_eq!(
-            (notify_seqs(&second, 1), notify_seqs(&second, 2)),
+            (notify_seqs(&first, 1), notify_seqs(&first, 2)),
             (vec![2], vec![2])
         );
-        assert_eq!(room.server_seq, [2, 2]);
+        assert_eq!(
+            (notify_seqs(&second, 1), notify_seqs(&second, 2)),
+            (vec![3], vec![3])
+        );
+        assert_eq!(room.server_seq, [3, 3]);
     }
 
     #[test]
@@ -1014,7 +1020,7 @@ pub(crate) mod tests {
             room.ops[1],
             (Controller::B, Operation::Redraw { .. })
         ));
-        assert_eq!(notify_seqs(&moved, 1), [2]);
+        assert_eq!(notify_seqs(&moved, 1), [3]);
     }
 
     #[test]
@@ -1086,9 +1092,9 @@ pub(crate) mod tests {
 
         let to_two = back.iter().find(|delivery| delivery.uid == Uid(2)).unwrap();
         assert_eq!(to_two.game, moved);
-        assert_eq!(notify_seqs(&back, 2), [2]);
+        assert_eq!(notify_seqs(&back, 2), [3]);
         let asked = room.ask(Uid(2), &catalog).unwrap();
-        assert_eq!(asked.duel.unwrap().server_seq, 2);
+        assert_eq!(asked.duel.unwrap().server_seq, 3);
     }
 
     #[test]
