@@ -7458,7 +7458,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [x] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to
     516005) once; hidden achievement 81230 shows as finished.
   - [x] **In-game:** with Adventurer Handbook target 60050 listed and quest 35901 finished, buy any goods from Marjorie's souvenir shop (shop 201, the one `SHOP_TYPE_CITY` shop); the target finishes.
-  - [x] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the souvenir shop opens (`GetShopReq` 201). Before 35901 finishes she answers that the shop is under renovation (talk 6143501) and no `GetShopReq` is sent.
+  - [x] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the souvenir shop opens (`GetShopReq` shop type 1002). Before 35901 finishes she answers that the shop is under renovation (talk 6143501) and no `GetShopReq` is sent.
 - [ ] **FEA-40** Shop watcher rows naming material types count purchases of those types.
   - partial: the other four leaves count / a row naming material types counts nothing, as resources keeps no material type codes
   - unit-tested: feature-shop `a_row_naming_a_material_type_counts_nothing`

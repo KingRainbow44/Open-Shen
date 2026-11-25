@@ -894,7 +894,7 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   finishes.
 - [ ] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901
   --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items.";
-  the souvenir shop opens (`GetShopReq` 201). Before 35901 finishes she answers that the shop is
+  the souvenir shop opens (`GetShopReq` shop type 1002). Before 35901 finishes she answers that the shop is
   under renovation (talk 6143501) and no `GetShopReq` is sent.
 
 ## References
