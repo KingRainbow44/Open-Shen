@@ -6034,7 +6034,7 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
   - unit-tested: world-dungeon `replay_is_refused_while_a_co_op_run_has_revives_left`
 - [x] **DUN-29** A co-op restart asks every player (official `startRestartInviteFlow`, the owner agreed), tells each answer to the others, ends on a no or a player leaving, and restarts once all agreed.
   - unit-tested: world-dungeon `a_co_op_restart_asks_everyone_and_waits_with_the_owner_agreed`, `the_run_restarts_once_every_player_agreed`, `a_no_ends_the_invite_without_a_restart`, `a_player_leaving_ends_the_invite`, `a_late_or_the_owners_own_reply_is_refused`
-  - [ ] **In-game:** with two 7.2 clients, clear a daily domain in co-op, both claim, the host presses Continue challenge; the guest sees the invite with a countdown, accepts, and both load into a fresh run.
+  - [x] **In-game:** with two 7.2 clients, clear a daily domain in co-op, both claim, the host presses Continue challenge; the guest sees the invite with a countdown, accepts, and both load into a fresh run.
   - [ ] **In-game:** as above, the guest declines; both see the restart refused and stay on the result screen, and the quit countdown still takes them out.
   - [ ] **In-game:** as above, the guest leaves the domain instead of answering; the host sees the restart refused and no run starts.
   - [ ] **In-game:** in co-op, after the claim, challenging again unlocks after the client's delay; every player is asked, the domain restarts only once all accept, and one decline or one player leaving cancels it.
@@ -12293,7 +12293,7 @@ Crates: proto, world-dungeon, world-group (challenges), feature-tower, feature-m
   - [x] **In-game:** press F at a domain entrance; the gate trace shows `DungeonEntryInfoReq` on 23010 with the point at 9 and the scene at 10.
 - [x] **PRO-107** Continue Challenge decodes: the empty `DungeonRestartReq` (7857) with `Rsp` (9666), `DungeonRestartInviteReplyReq` (27209, `is_accept` 13) and `DungeonRestartResultNotify` (7794, `is_add_accept` 4).
   - unit-tested: proto-v72 `v72_dungeon_restart_req_is_the_empty_continue_challenge_on_7857`, `v72_dungeon_restart_invite_reply_and_result_read_their_bools`
-  - [ ] **In-game:** in co-op, the host presses Continue Challenge on a cleared domain's reward panel and the guest accepts; the gate trace decodes `DungeonRestartInviteReplyReq` on 27209 with `is_accept` at 13, and `DungeonRestartResultNotify` on 7794 carries `is_add_accept` at 4.
+  - [x] **In-game:** in co-op, the host presses Continue Challenge on a cleared domain's reward panel and the guest accepts; the gate trace decodes `DungeonRestartInviteReplyReq` on 27209 with `is_accept` at 13, and `DungeonRestartResultNotify` on 7794 carries `is_add_accept` at 4.
   - [x] **In-game:** alone, press Continue Challenge on a cleared domain's reward panel; the gate trace decodes an empty `DungeonRestartReq` on 7857, answered by `DungeonRestartRsp` on 9666.
 - [x] **PRO-108** `ChallengeRecordNotify` (28097) carries `challenge_record_type` at 7 and `best_value` at 12.
   - unit-tested: proto-v72 `v72_challenge_record_carries_its_record_type_at_7_and_best_value_at_12`
