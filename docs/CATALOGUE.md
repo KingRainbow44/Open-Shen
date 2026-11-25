@@ -1068,7 +1068,7 @@ Crates: game (`console/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
 - [x] **ACC-272** `recharge mcoin <config_id>` grants a Genesis Crystal product as if bought, with its first-purchase bonus once.
   - unit-tested: game `recharge_parses_into_a_product_grant`, `a_product_the_shop_refuses_or_an_unset_kind_is_refused`
   - see also: FEA-61
-  - [ ] **In-game:** send `recharge mcoin <config_id>` for a Genesis Crystal product; the crystals appear in the wallet, with the first-purchase bonus the first time only.
+  - [x] **In-game:** send `recharge mcoin <config_id>` for a Genesis Crystal product; the crystals appear in the wallet, with the first-purchase bonus the first time only.
 - [x] **ACC-220** `mail <title> <text> [item:count...]` sends a mail to the target.
   - unit-tested: game `mail_attachments_parse_as_item_and_count_pairs`, `mail_and_kick_for_another_player_need_their_others_nodes`
   - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives in the client's mailbox, and claiming it raises the Mora count by 100.
@@ -11714,7 +11714,7 @@ Crates: open-shen (facade, `all_in_one/`, `bin/open-shen.rs`). Plans: 022, 030, 
   - blocked: human decision (022 open question: wait 60 s for the `World` stage's ping or 5 s for every stage)
 - [x] **PLT-226** The all-in-one runs multi with the example's `[multi]` services and admin (loopback, plaintext) when `[admin]` is present.
   - unit-tested: open-shen `plan_servers_starts_admin_in_services_only_when_its_section_is_present`, `a_non_loopback_admin_listen_without_tls_is_bad_config`, `admin_tokens_that_its_run_would_refuse_are_bad_config`, `the_example_admin_section_loads_once_uncommented`, `a_multi_section_listing_no_service_is_bad_config`
-  - [ ] **In-game:** in the all-in-one with the example's `[multi]`, log in, open the mailbox and the friend list; both answer at once instead of timing out, and the log shows multi serving its services and no social or mail request timing out.
+  - [x] **In-game:** in the all-in-one with the example's `[multi]`, log in, open the mailbox and the friend list; both answer at once instead of timing out, and the log shows multi serving its services and no social or mail request timing out.
   - [ ] **In-game:** with `[admin]` uncommented in the example file (loopback) and `OPEN_SHEN_ADMIN_TOKEN` set to a 32-byte token, start the all-in-one and run `open-shen-cli server list` with the same variable; it lists the region's servers with admin among them, and the log shows admin listening on `127.0.0.1:22400` (plaintext).
 - [x] **PLT-227** The published `open-shen` crate re-exports the logic crates and servers behind Cargo features matching the game crate's, with a changelog naming the plugin API version, so a custom game binary can be built from `GameBuilder::stock()` with features added or left out.
   - unit-tested: open-shen `every_server_library_is_a_feature_in_all_servers`, `facade_features_match_the_game_crate_features`, `every_script_binding_crate_has_a_feature_needing_world_group_and_its_provider`, `changelog_names_the_current_plugin_api`
