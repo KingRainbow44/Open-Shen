@@ -77,7 +77,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.5** Quest effects (execs) (M5, M8 (the later feature execs)): QST-222, QST-223
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146, QST-234, QST-235, QST-236, QST-237
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181, QST-240
-- [ ] **QST 9.27** The Archive (codex) (M8): QST-241
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.2** Shops (M8): FEA-38, FEA-40, FEA-41
 - [ ] **FEA 10.8** Statues of the Seven (M8): FEA-124
@@ -608,6 +607,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Char amusement overall server fields"): WLD-346, FEA-249
 - [ ] server data (079 "Chest drop fields in group scripts"): WLD-224
 - [ ] server data (079 "Chest drop tags"): WLD-222
+- [ ] server data (079 "Codex capture and fish counts"): QST-241
 - [ ] server data (079 "Common Lua module bodies"): WLD-122, WLD-325 (test), WLD-326 (test), WLD-329 (test), WLD-335, DUN-92, FEA-272, FEA-280
 - [ ] server data (079 "Common Lua module bodies"), server data (079 "Gadget and monster controllers"): CMB-162
 - [ ] server data (079 "Coop point ends and quest coop points"): QST-232, QST-134

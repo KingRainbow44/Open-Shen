@@ -7193,6 +7193,7 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
   - [x] **In-game:** defeat an Invoker Archdeacon (monster 22100101) for the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
 - [ ] **QST-241** Living Beings shows the captured or caught count on capture and fish entries (`QueryCodexMonsterBeKilledNumRsp.be_captured_num_list`).
   - partial: the kill counts answer / the captured list is always 0
+  - blocked: server data (079 "Codex capture and fish counts")
   - [ ] **In-game:** catch an animal with the capture net, then open its Living Beings entry; the captured count reads 1.
 - [x] **QST-191** A new animal entry reports `UNLOCK_SPECIFIC_ANIMAL_CODEX` with its count type, so fish and animal achievements count.
   - unit-tested: feature-achievement `a_new_animal_entry_moves_only_its_count_type_watcher`, `the_animal_watcher_matches_the_count_type_code`
