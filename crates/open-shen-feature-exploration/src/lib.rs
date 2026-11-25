@@ -95,6 +95,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(tribal::on_player_event);
     r.on_event::<PlayerEvent>(reputation::on_player_event);
     r.on_event::<PlayerEvent>(hunting::on_player_event);
+    r.on_event::<WallClockRewound>(hunting::on_clock_rewound);
     r.on_event::<PlayerEvent>(routine::on_player_event);
     r.on_event::<PlayerEvent>(explore::on_player_event);
     r.on_event::<ParentQuestStateChanged>(request::on_parent_quest_state_changed);

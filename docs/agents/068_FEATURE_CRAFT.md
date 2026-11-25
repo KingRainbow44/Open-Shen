@@ -1118,3 +1118,8 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [11-25-2026] (04:45:39) On `fix/player-core-daily-roll-future-stamp`: a forge point refill stamped
   on a later day (034's admin clock went back) is due again through 054's `on_later_day`. Test seen
   failing first. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+- [11-25-2026] (17:47:00) on `fix/game-clock-rewind-deadlines`: `forge::on_clock_rewound` moves every queue's `start_secs`
+  back by `WallClockRewound::back_secs`, re-syncs the timer and resends every queue in one
+  `ForgeQueueDataNotify` (agent: keep the time left, never grant time; `restart_if_ahead` stays
+  for a save stamped on a later clock). Test seen failing first; in-game check under FEA-113, not
+  run.

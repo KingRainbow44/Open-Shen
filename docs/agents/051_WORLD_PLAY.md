@@ -1642,3 +1642,8 @@ None.
   (`CoinCollectResult`), the gallery score table passes fractional values as floats, and the game
   seam reports the result to `COIN_COLLECT_RESULT_REACH` (`feat/m8-sweep-e-batch-3`). Tests seen
   failing on `todo!()` stubs, then passing. In-game check unticked, not run.
+- [11-25-2026] (17:47:00) on `fix/game-clock-rewind-deadlines`: `seal::on_clock_rewound` moves every running battle's
+  `start_s`, `last_tick_s` and `fail_start_s` back by `WallClockRewound::back_secs`, so the
+  kill-monster time limit and the keep-alive ticks keep running (agent: keep the time left); the
+  next tick's `SealBattleProgressNotify` carries the moved end time. Test seen failing first;
+  in-game check under WLD-391, not run.

@@ -1227,3 +1227,8 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   world-scene's `INDEX.md`, not run.
 - [11-24-2026] (19:59:15) `[game.exploration]` removed with its one key,
   `tribal_open_when_unresolved` (human, 11-24-2026: "REMOVE the switch"; 069's Progress).
+- [11-25-2026] (17:47:00) on `fix/game-clock-rewind-deadlines`: the absolute times above no longer all stay at the later
+  clock: expeditions (056), forge queues (068), bounty chases (069), portable waypoints (072), the
+  realm jar and furniture crafts (075), crops (052) and seal battles (051) move back by the
+  rewind's `back` on `WallClockRewound` (020), keeping the time they had left, and resend what the
+  client shows. A save or a world that was not running keeps the later clock as before.

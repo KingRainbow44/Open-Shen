@@ -89,7 +89,16 @@ impl PausableClock {
 
 /// Emitted by `rewind_wall_clock`, for state stamped in wall time that a timer delay can't carry.
 #[derive(Debug)]
-pub struct WallClockRewound;
+pub struct WallClockRewound {
+    pub back: Duration,
+}
+
+impl WallClockRewound {
+    /// Rounded down, so a seconds stamp moved back by it never ends early.
+    pub fn back_secs(&self) -> u32 {
+        u32::try_from(self.back.as_secs()).unwrap_or(u32::MAX)
+    }
+}
 
 impl Event for WallClockRewound {}
 
@@ -128,7 +137,7 @@ pub fn rewind_wall_clock(world: &mut World, now: UnixMillis) -> Duration {
         clock.rewind(back);
     }
     if let Some(mut queue) = world.get_resource_mut::<SignalQueue>() {
-        queue.event(WallClockRewound);
+        queue.event(WallClockRewound { back });
     }
 
     back
