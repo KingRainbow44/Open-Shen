@@ -59,9 +59,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   particle, item or `ReviveElemEnergy` reaches).
   - [x] **In-game:** use Kaeya's skill on a hilichurl and pick up its Cryo particles; each fills
     his on-field burst ring by 3 energy, so three fill about a third of it.
-  - [ ] **In-game:** pick up Cryo particles with Kaeya on the field, then switch to an off-field
+  - [x] **In-game:** pick up Cryo particles with Kaeya on the field, then switch to an off-field
     Electro avatar; its burst bar rose about a fifth as much per particle as Kaeya's.
-  - [ ] **In-game:** eat a dish that restores energy to the whole team, once with a high energy
+  - [x] **In-game:** eat a dish that restores energy to the whole team, once with a high energy
     recharge avatar on the field; the on-field bar rises more than the off-field ones and the
     high recharge avatar gains more than the others.
 - `src/error.rs`: `CombatError`.
@@ -288,9 +288,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `AvatarSatiationDataNotify`), `reset_satiation`, `start_decay_on_entry` (the
   `InfoHooks::joined` entry that starts a loaded satiation's decay), the game clock timer that
   writes a satiation back once it has decayed.
-  - [ ] **In-game:** eat healing dishes until the client says the character is full; the next dish
+  - [x] **In-game:** eat healing dishes until the client says the character is full; the next dish
     is refused, and after about thirty seconds plus the decay time eating works again.
-  - [ ] **In-game:** eat healing dishes until full, log out and back in at once; the next dish is
+  - [x] **In-game:** eat healing dishes until full, log out and back in at once; the next dish is
     still refused, and eating works again once the rest of the penalty and decay has run.
 - `src/share_cd.rs`: Official `PlayerShareCDComp` with 7.2's `maxChargeNum`: `ShareCooldowns`
   (charges per id on the player), `check_share_cd` (each cooldown plus `ShareCdBuffer`,
@@ -308,9 +308,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `stopTimer`) until it enters a scene again.
   - [x] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.
-  - [ ] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
+  - [x] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
     swimming and refills on land.
-  - [ ] **In-game:** glide for 10 s; the wheel drains while gliding and refills after landing.
+  - [x] **In-game:** glide for 10 s; the wheel drains while gliding and refills after landing.
   - [x] **In-game:** sprint until the wheel is half empty, stop, and log out within a second; after
     logging back in the wheel starts at or above the logout value and below full, never reset to
     full.

@@ -17,7 +17,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/aoi/anchor.rs`: `LoadAnchor` and `set_anchor`, where 046 loads groups for a player.
 - `src/aoi/batch.rs`: Appear and disappear pushes per player, background avatars and last
   motions after a meet (`appear_extras`), `ViewHooks`.
-  - [ ] **In-game:** teleport into Liyue Harbor, the densest area; every NPC and stall appears
+  - [x] **In-game:** teleport into Liyue Harbor, the densest area; every NPC and stall appears
     from one unchunked appear notify and the client does not stall on the loading screen.
   - [x] **In-game:** in co-op, the guest enters the host's world; on the host's client the
     guest's switches to its other party members show the new model at once (background avatars).
@@ -44,7 +44,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/aoi/sight.rs`: `SceneSight` (a grid per vision level, or rooms), `Eye`, `Slot`,
   `Placement`, `candidates`, `LOBBY_ROOM` (official `lobby_room_id`: room 0 is room 1),
   `SceneSight::room` (official `getRoomId`), `SpawnRoom` (the room a spawning entity is placed in).
-  - [ ] **In-game:** enter a room scene (a house interior reached through its door); everything
+  - [x] **In-game:** enter a room scene (a house interior reached through its door); everything
     in the room is present at once, and leaving restores the outside world.
 - `src/aoi/system.rs`: `update_sight` (10 Hz), `viewers_of`, `activate_view`, `reset_view` (one
   `VISION_MISS` disappear of the whole view, then the exit hooks), `set_visibility`, `move_room`,
@@ -56,7 +56,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** walk from Mondstadt city gate to Windrise and back; trees, chests and
     monsters appear ahead and vanish behind, nothing pops in at arm's length, and the server log
     shows no `update_sight` slow-tick warning.
-  - [ ] **In-game:** glide off Starfell Valley's highest cliff toward the lake; entities ahead
+  - [x] **In-game:** glide off Starfell Valley's highest cliff toward the lake; entities ahead
     load before landing, and no disconnect happens.
   - [x] **In-game:** in co-op, walk the two players 300 m apart; each still sees the other's
     avatar, while the monsters near the other player disappear.
