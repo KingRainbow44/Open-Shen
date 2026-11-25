@@ -22,6 +22,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
+- [ ] **B-28** The mailbox hangs on "Receiving Mail" when it holds a template mail: template
+  `MailData` goes out without `mail_text_content`, which official always sets. Tests: FEA-350,
+  FEA-75.
 - [ ] **L10-6** A guest leaving a co-op world keeps the host's challenge banner. Fixed for rerun:
   the leave now delivers what the guest's scene leave sent it (official `notifyOnGuestExit`'s
   `DungeonChallengeFinishNotify`) before its session moves. Tests: DUN-4.
