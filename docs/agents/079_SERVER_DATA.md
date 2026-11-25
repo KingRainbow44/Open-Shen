@@ -2908,7 +2908,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   is previewed; skills and switches are.
 - **Why server-side:** official reads it from the server's card config; the 7.2
   `GCGCardExcelConfigData` carries no column that matches it.
-- **Packets:** `GCGSkillPreviewNotify` (down, 20893; its lists have no 7.2 numbering yet), sent
+- **Packets:** `GCGSkillPreviewNotify` (down, 20893; the play card list is field 13), sent
   to the acting side each time its Main turn opens, and `GCGMessagePackNotify` (down, 24089) for
   the `NewCard` and `CardUpdate` that name each hand card's id by guid.
 - **Derivation:** a hand card whose guid appears as `hand_card_guid` in the notify's play card
