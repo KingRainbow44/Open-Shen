@@ -40,6 +40,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let cur_schedule = schedule_proto(world, player);
     let notify = BattlePassAllDataNotify {
         have_cur_schedule: cur_schedule.is_some(),
+        is_viewed: season_viewed(cur_schedule.as_ref()),
         cur_schedule,
         mission_list,
         battle_pass_plan: notify_plan(world, player),
@@ -52,11 +53,17 @@ pub(crate) fn send_cur_schedule(world: &mut World, player: Entity) {
     let cur_schedule = schedule_proto(world, player);
     let notify = BattlePassCurScheduleUpdateNotify {
         have_cur_schedule: cur_schedule.is_some(),
+        is_viewed: season_viewed(cur_schedule.as_ref()),
         cur_schedule,
         battle_pass_plan: notify_plan(world, player),
         ..BattlePassCurScheduleUpdateNotify::default()
     };
     send_to(world, player, notify);
+}
+
+/// The 7.2 client plays the season cutscene on every open while the notify's own flag is false.
+fn season_viewed(schedule: Option<&BattlePassSchedule>) -> bool {
+    schedule.is_some_and(|schedule| schedule.is_viewed)
 }
 
 /// Nothing when `ids` is empty.
@@ -1087,6 +1094,26 @@ mod tests {
         assert_eq!((schedule.schedule_id, schedule.level), (SCHEDULE, 1));
         assert_eq!(schedule.cur_cycle.as_ref().unwrap().cycle_idx, 1);
         assert_eq!(notify.mission_list.len(), 4);
+    }
+
+    #[test]
+    fn both_notifies_carry_the_seasons_viewed_flag_beside_the_schedule() {
+        for viewed in [false, true] {
+            let mut harness = at_level(0);
+            let player = harness.player;
+            harness.pass_mut().viewed = viewed;
+
+            notify_all(&mut harness.world, player);
+            let [all] = &harness.sent_of::<BattlePassAllDataNotify>()[..] else {
+                panic!("one login notify expected");
+            };
+            send_cur_schedule(&mut harness.world, player);
+            let [update] = &harness.sent_of::<BattlePassCurScheduleUpdateNotify>()[..] else {
+                panic!("one schedule notify expected");
+            };
+
+            assert_eq!((all.is_viewed, update.is_viewed), (viewed, viewed));
+        }
     }
 
     #[test]
