@@ -101,6 +101,7 @@ crates/open-shen-world-home/src/
   shop.rs          HomeLimitedShop, DjinnSpot, HomeShopPools, refresh, the three limited shop
                    crossings
   edit.rs          edit mode state machine
+  summon.rs        HomeSummons: the companion summon events running in the realm
   galleries.rs     home gallery kinds and HomeGroupRecords
   persist.rs       the PersistEntry of every home tag
   handlers.rs      world-only home packets
@@ -1137,6 +1138,84 @@ the server-only group config (`079#home-furniture-group-configs`), so no record 
 053's `open-shen-script-world-home` answers official's -1 until `groups.rs` and this section are
 built.
 
+### Companion summon events (`summon.rs`)
+
+A placed companion's `HOME_AVATAR_SUMMON_EVENT` row (`HomeWorldEventExcelConfigData`, 236 in the
+7.2 table, one per companion and suite, each with `lasttime` 300) is an event the owner starts
+from a placed suite: the 7.2 summon panel picks a companion and sends `HomeAvatarSummonEventReq
+{ suit_id, avatar_id, guid }` (7.2 25293), the client then runs the event (the companion walks
+to the suite, its `talkID` talk) and sends `HomeAvatarSummonFinishReq { event_id }` (2982) when it
+ends. Official keeps the running events in the home (`Home::event_data_.summon_event_map`), never
+saves them and records nothing when one finishes: no finished set, no reward (summon rows carry
+no `rewardID`) and no watcher. So this crate owns it, and 075 has nothing to record.
+
+```rust
+/// Official `summon_event_map` by event id; on the root, never saved.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct HomeSummons(pub BTreeMap<u32, SummonEvent>);
+
+/// Official `HomeEventInfo`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SummonEvent {
+    pub event_id: u32,
+    pub avatar: AvatarId,
+    pub suite_id: u32,
+    pub over_secs: u32,          // unix seconds: start plus the row's `lasttime`
+    pub random_position: u32,    // 1 to 100
+    pub guid: u32,               // the request's suite guid, as sent
+}
+
+/// Official `isEventCanSummon` without its two server-only conditions.
+pub fn summon_row<'a>(tables: &'a HomeTables, module: &ModuleState, avatar: AvatarId,
+    suite_id: u32) -> Result<&'a HomeEventRow, Retcode>;
+impl HomeSummons {
+    /// Official `updateSummonEventInfo`: one running event per companion and per suite guid.
+    pub fn start(&mut self, event: SummonEvent);
+    /// Official `summonEventFinish`: the event goes; an unknown id changes nothing.
+    pub fn finish(&mut self, event_id: u32);
+    /// The events not over at `now_secs`; the rest are dropped, as official's notify does.
+    pub fn running(&mut self, now_secs: u32) -> Vec<SummonEvent>;
+}
+pub fn summon(world: &mut World, uid: Uid, avatar: AvatarId, suite_id: u32, guid: u32)
+    -> Result<u32, Retcode>;
+pub fn finish(world: &mut World, uid: Uid, event_id: u32) -> Result<(), Retcode>;
+/// Official `clearAllSummonEvent`, then the empty list to everyone in the home.
+pub fn clear_all(world: &mut World);
+```
+
+- `HomeAvatarSummonEventReq` (official `onHomeAvatarSummonEventReq`): outside a home world `FAIL`
+  (official -1). `summon_row`, in official order, each refusal `FAIL`: the avatar is placed in
+  any scene of the current module (official `isAvatarInHome`, filled by
+  `fillModuleShowNpcAllAvatarId` over every scene of the module), a suite of `suit_id` is placed
+  in any scene of it (official `isFurnitureSuitShowInModule`; its `is_allow_summon` is not
+  checked), the companion has a summon row naming that suite. Official then checks the row's
+  `conditionType1`/`conditionParam1` and `conditionType2`/`conditionParam2` (friendship level 1,
+  avatar level 2) against the companion; the 7.2 table carries none of the four columns, so they
+  are not checked (`079#home-reward-event-conditions`). The event starts (official
+  `updateSummonEventInfo`): any running event of the same companion or the same guid goes, the new
+  one runs until now plus `lasttime` with a `random_position` drawn from 1 to 100 (`WorldRng`),
+  and `HomeAvatarSummonAllEventNotify` with the running events goes to everyone in the home
+  (official `notifyHomeSummonEventToAllPlayer`). The reply carries `event_id`.
+- `HomeAvatarSummonFinishReq` (official `onHomeAvatarSummonFinishReq`): outside a home world
+  `FAIL`; otherwise the event goes and the notify goes to everyone in the home, even for an id
+  not running, and the reply echoes `event_id` with success.
+- A visitor (agent pick): official runs both requests against the asker's own home, which Open
+  Shen does not host while the asker visits; a visitor's summon answers `FAIL` and a visitor's
+  finish answers success, both changing nothing in the realm they stand in. The 7.2 client offers
+  the summon panel on the owner's own suites only.
+- An applied `HomeUpdateArrangementInfoReq` and an accepted `HomeChangeModuleReq` end every
+  running event and send the empty list to everyone in the home (official
+  `HomeAvatar::updateAvatarsAction`, then `clearAllSummonEvent`); the seam calls `clear_all` right
+  after `dress_companions`.
+- `HomeSceneInitFinishReq` (official `notifyHomeSummonEventInfo`, owner and visitor alike): when
+  any event is kept, the running ones go to the asker first in `notify_after_init`, before the
+  plant notify; nothing is sent when none is kept.
+- Tests: `summon_row` (an unplaced companion, an unplaced suite, a suite the companion has no row
+  for, a suite placed in the room), `start` (one per companion, one per guid), `finish` (once,
+  unknown id), `running` (an event past its end dropped), the request handlers (the reply, the
+  notify to everyone, a visitor, outside a home), `clear_all` and the init notify. In-game: the
+  summon panel on a placed suite starts the companion's event and the event ends cleanly.
+
 ### Errors
 
 ```rust
@@ -1190,9 +1269,6 @@ Published (mechanism 1):
   from this event and `HomeComfortChanged` in the seam route (075's type is never named here).
 - `HomeLevelChanged { owner, level, exp }`: 075 refreshes its player-side copy, store caps and
   rewards; watchers count `HomeLevel`.
-- `HomeSummonFinished { owner, avatar, event }`: when a companion summon event
-  (`HOME_AVATAR_SUMMON_EVENT`) run in the home world finishes; 075 records it. Milestone 8+ late,
-  designed with 075's summon events.
 - `HomeComfortChanged { owner, modules: Vec<ModuleComfort> }`: 075 uses comfort for realm
   currency production; the owner is always present when it fires (only the owner edits).
 - `HomeVisitorEntered { owner, uid }`, `HomeVisitorLeft { owner, uid }`, `HomeVisitorKicked {
@@ -1219,7 +1295,8 @@ Handled here: `HomeChangeEditModeReq`, `HomeEnterEditModeFinishReq`, `HomeGetArr
 `HomeKickPlayerReq`, `HomeChangeBgmReq`, `HomePlantWeedReq`, `HomeGetFishFarmingInfoReq`,
 `HomeUpdatePictureFrameInfoReq`, `HomeGetBasicInfoReq` (7.2 28172, 009: official
 `onHomeGetBasicInfoReq`, no reply, `HomeBasicInfoNotify` to the asker in a home world and
-nothing outside one).
+nothing outside one), `HomeAvatarSummonEventReq` (7.2 25293, recovered from the 7.2 client) and
+`HomeAvatarSummonFinishReq` (2982), both in `summon.rs`.
 `HomeEditCustomFurnitureReq` (2609) is the seam's, with the owner's item counts. `HomePlantInfoReq`
 is not in the maintainer-supplied 7.2 version
 dump (only its response is) and was not found in the 7.2 client, so it has no command id to
@@ -1231,7 +1308,8 @@ the four transactions above and `HomeSceneInitFinishReq` (the seam handler below
 home transfer falls back. Sent here: `HomeComfortInfoNotify`,
 `HomeMarkPointNotify`, `HomePreChangeEditModeNotify`, `HomeChangeBgmNotify`, `HomePlantInfoNotify`,
 `HomePlantFieldNotify`, `HomeFishFarmingInfoNotify`, `HomeScenePointFishFarmingInfoNotify`,
-`HomePictureFrameInfoNotify`, `HomeCustomFurnitureInfoNotify`, `OtherPlayerEnterHomeNotify`,
+`HomePictureFrameInfoNotify`, `HomeCustomFurnitureInfoNotify`, `HomeAvatarSummonAllEventNotify`
+(2245), `OtherPlayerEnterHomeNotify`,
 `PlayerQuitFromHomeNotify`, home gallery settle notifies, and `HomeBasicInfoNotify`
 (`root::notify_basic_info`, official `Home::notifyHomeBasicInfo`: module, room, edit mode, level
 and exp, owner card, limited shop info, every input a home world component). `add_home_exp` sends
@@ -1240,12 +1318,13 @@ it to everyone in the home when the exp or level changes, as official `HomeBasic
 
 Orderings (official `Home::notifyAllDataToPlayer` then `notifyHomeDataAftereSceneInitFinish`): on
 entering a home scene, `HomeBasicInfoNotify`, `HomeComfortInfoNotify`, the limited shop info
-(`shop.rs`); after `HomeSceneInitFinishReq`, companion and reward event data (075), plant field
-data, fish data, `HomeMarkPointNotify`, custom furniture, picture frames, blueprint info (075),
+(`shop.rs`); after `HomeSceneInitFinishReq`, companion and reward event data (075), the running
+summon events (`summon.rs`, only when any is kept), plant field data, fish data, `HomeMarkPointNotify`, custom furniture, picture frames, blueprint info (075),
 then `HomeSceneInitFinishRsp`. The seam's handler for `HomeSceneInitFinishReq` calls this crate's
 `notify_after_init` and 075's in that interleaved order. `comfort::info_notify` builds
 `HomeComfortInfoNotify` for the seam (every module: the exterior's block comfort in block order and
-the room's comfort). `notify_after_init(world, uid)` sends `HomePlantInfoNotify`,
+the room's comfort). `notify_after_init(world, uid)` sends `HomeAvatarSummonAllEventNotify` (when any event is
+kept), `HomePlantInfoNotify`,
 `HomeFishFarmingInfoNotify`, `HomeScenePointFishFarmingInfoNotify`, `HomeMarkPointNotify`
 (`marks.rs`), `HomeCustomFurnitureInfoNotify`, then `HomePictureFrameInfoNotify`.
 
@@ -1441,6 +1520,21 @@ Unit tests:
 - `handlers.rs`:
   `after_init_sends_the_plant_pond_and_scene_point_fish_custom_furniture_then_frame_notify`,
   `a_kick_outside_a_home_world_is_refused`.
+- `summon.rs`: `a_companion_placed_with_its_suite_finds_its_summon_row_not_the_reward_row`,
+  `a_summon_of_a_companion_not_placed_in_the_realm_is_refused`,
+  `a_summon_to_a_suite_not_placed_in_the_realm_is_refused`,
+  `a_suite_the_companion_has_no_summon_row_for_is_refused`,
+  `a_companion_and_suite_in_any_scene_of_the_realm_count`,
+  `a_new_summon_ends_the_running_one_of_the_same_companion_or_guid`,
+  `finishing_ends_the_event_once_and_an_unknown_id_changes_nothing`,
+  `an_event_past_its_end_is_dropped_from_the_running_list`,
+  `a_summon_starts_the_rows_event_and_tells_everyone_in_the_home`,
+  `a_visitors_summon_is_refused_and_changes_nothing`,
+  `a_finish_ends_the_event_and_tells_everyone_even_for_an_unknown_id`,
+  `a_visitors_finish_succeeds_and_leaves_the_owners_event_running`,
+  `both_requests_outside_a_home_world_are_refused`,
+  `clearing_ends_every_event_and_sends_the_empty_list_to_everyone`,
+  `the_init_notify_sends_the_running_events_to_the_asker_only_when_any_is_kept`.
 - `visitors.rs` (world test): `visitors_stay_when_the_owner_logs_out`,
   `the_owner_leaving_ends_edit_mode_and_refreshes_the_card`,
   `the_owner_leaving_asks_for_a_save_and_a_visitor_leaving_does_not` (and 033's
@@ -1613,6 +1707,8 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
   applied save and an accepted realm change, the current module's companions wear their
   avatars' worn costumes (`module::dress_companions`, the seam's `dress_companions`); tests first.
 - [x] `HomeGetBasicInfoReq` (28172) answered with `HomeBasicInfoNotify` to the asker; test first.
+- [x] Companion summon events (`summon.rs`): `HomeAvatarSummonEventReq` (map its 7.2 id first),
+  `HomeAvatarSummonFinishReq`, the clear on a save or realm change, the init notify; tests first.
 - [x] `HomeChangeBgmReq` handler (`bgm.rs`): official's checks, the scene's `bgm_id` stored,
   `HomeChangeBgmNotify` to the scene's players; tests first.
 - [ ] The music's room and exterior usability (9795): client recovery of the two 7.2 keys.
@@ -2119,3 +2215,14 @@ None.
   `dressing_the_companions_sets_each_listed_avatars_costume_and_sends_nothing` and the game's
   `the_worn_costumes_leave_out_an_avatar_the_owner_lacks`, seen failing first. In-game check
   under HOM-106, not run.
+- [11-25-2026] (16:36:52) On `feat/world-home-companion-summon`: companion summon events (HOM-92),
+  described under Companion summon events. Official 3.4 records nothing when a summon event
+  finishes (`Home::summonEventFinish` only drops it from the running map), so the planned
+  `HomeSummonFinished` event to 075 is dropped and 075 keeps nothing for summon events.
+  `HomeAvatarSummonEventReq` was missing from the 7.2 proto: mapped at 25293 from the 7.2 client
+  (suite 3, avatar 5, guid 11) in the protocol repository. `HomeEventRow` reads `lasttime` as
+  `duration_secs`. The seam ends the running events after an applied save and an accepted realm
+  change. Agent pick: a visitor's summon answers `FAIL` and a visitor's finish succeeds, both
+  changing nothing (official runs them against the asker's own home). Not checked: the rows' two
+  conditions (`079#home-reward-event-conditions`). Tests seen failing first; in-game checks under
+  HOM-92, not run.
