@@ -1932,3 +1932,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `HCOIN` cost type) pays the day's purchase price and counts as a purchase (agent pick). Tests
   `a_counted_purchase_moves_the_price_on_and_tells_the_client` and
   `no_purchase_is_priced_past_the_daily_limit`, seen failing first.
+- [11-24-2026] (23:52:10) Level reward notify check on `fix/player-quest-fail-comb`: official
+  `Player::initAndBeginEnterScene` runs `notifyAllData` on every login, a transfer into a home or
+  a host's world included, and nothing else sends `PlayerLevelRewardUpdateNotify`. Ours matches:
+  the burst runs at login and transfer logins only, never on a scene change within a world. No
+  change. What shows the client's Adventure Rank banner after a transfer is not recovered.

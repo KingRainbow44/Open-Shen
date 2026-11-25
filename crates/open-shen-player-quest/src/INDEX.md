@@ -414,6 +414,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** in main 381, enter Hidden Tears (dungeon 10, scene 3 point 40) and quit it
     alone from the pause menu; 38103 fails inside, 381 rolls back to 38101 before the loading
     screen, and back at the ruins 38101's scene plays again and 38102 follows.
+  - [ ] **In-game:** in delivery 5006, glide while the no-glide condition is active; the quest
+    fails and rolls back (needs a pack whose 4112102 row carries `failCondComb` `LOGIC_OR`).
 - `notify.rs`: `quest_proto`, `parent_proto` (with its time vars, accept time and, while it runs, its video key), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,

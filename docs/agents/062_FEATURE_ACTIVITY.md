@@ -3326,3 +3326,8 @@ None.
     activity kind); the execs are loaded for that runner, which is its own branch.
   - Tests: the row loader (merge, unknown cond refused); `eval_group` reading the row's default
     state over the stand-in.
+- [11-24-2026] (23:48:32) Delivery fail on `fix/player-quest-fail-comb`: a glide sets 4112102's
+  `ACTIVITY_TRIGGER_FAILED` counter, but the step fails only once all three fail conds hold.
+  Official reads its missing `failCondComb` as `LOGIC_AND` too, so the evaluation stays; the
+  comb is server data (`079#quest-accept-data`). The delivery's in-game check passes only on a
+  pack whose 4112102 row carries `LOGIC_OR`.
