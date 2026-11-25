@@ -263,9 +263,7 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
   - unit-tested: ecs `only_a_clock_that_moved_back_queues_the_rewound_event`; game `the_offset_moves_now_and_instant_at_for_every_clone`, `a_negative_offset_never_reads_before_1970`, `a_running_world_follows_a_lowered_offset_and_keeps_firing_timers`, `the_save_and_ping_stamps_follow_a_lowered_offset`, `a_raised_offset_leaves_the_ping_stamp_as_fresh_as_it_was`
   - see also: PLT-138
   - [x] **In-game:** with two players online in one world, run `time shift +169h`; neither session drops (no `ServerDisconnectClientNotify` 10, no `PingTimeout` in the gate log).
-  - [ ] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
-    - FAIL 2026-11-25 L11-1: on MAIN15 no resin notify came at the reset; the stale timer fired 7.5 min later
-      adding nothing, so the first rise came at 15.5 min and the second at 23.5 min.
+  - [x] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
 
 ### 1.5 Game server startup and configuration
 Crates: game (`lib.rs`, `builder.rs`, `config.rs`, `preset.rs`, `main.rs`). Plans: 022, 030, 031. Milestones: M1, M8.
