@@ -650,6 +650,7 @@ mod tests {
                 Phase::Dice,
                 Phase::PreMain,
                 Phase::Main,
+                Phase::Main,
                 Phase::End,
                 Phase::Dice,
                 Phase::PreMain,

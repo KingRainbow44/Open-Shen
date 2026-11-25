@@ -931,7 +931,7 @@ impl Duel {
             return;
         }
         self.current = who.other();
-        self.hand_turn(catalog);
+        self.next_turn(catalog);
     }
 
     /// The turn goes to the other side unless it already passed.
@@ -941,6 +941,17 @@ impl Duel {
         }
         if !self.fields[who.other().index()].passed {
             self.current = who.other();
+        }
+
+        self.next_turn(catalog);
+    }
+
+    /// Official `GCGPhaseMgr::toNextPhase` opens a new `Main` for `current`; a defeat goes first.
+    fn next_turn(&mut self, catalog: &CardCatalog) {
+        // 7.2 never hands the turn over on a bare `UpdateController`.
+        if self.die_queue.is_empty() {
+            self.open_pack(ActionKind::NextPhase, None);
+            self.change_phase_in_pack(Phase::Main, vec![self.current]);
         }
 
         self.hand_turn(catalog);
@@ -1495,6 +1506,62 @@ mod tests {
             duel.apply(&catalog, Controller::B, same, T0),
             Err(OpError::BadCard(current))
         );
+    }
+
+    /// Who each change from `Main` to `Main` in `packs` allows, in order.
+    fn main_to_main(packs: &[Pack]) -> Vec<Vec<Controller>> {
+        msgs(packs)
+            .into_iter()
+            .filter_map(|msg| match msg {
+                Msg::PhaseChange {
+                    before: Phase::Main,
+                    after: Phase::Main,
+                    allowed,
+                    ..
+                } => Some(allowed.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A switches from its first character to its second, a combat action.
+    fn switch_in_main(catalog: &CardCatalog, duel: &mut Duel) -> Vec<Pack> {
+        give_omni(duel, Controller::A, 3);
+        let switch = Operation::SelectOnStage {
+            character: duel.field(Controller::A).characters[1],
+            dice: vec![0],
+        };
+
+        duel.apply(catalog, Controller::A, switch, T0).unwrap()
+    }
+
+    #[test]
+    fn a_combat_action_hands_the_turn_over_through_a_change_from_main_to_main() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+
+        let packs = switch_in_main(&catalog, &mut duel);
+
+        assert_eq!(main_to_main(&packs), [vec![Controller::B]]);
+        let change = packs
+            .iter()
+            .position(|pack| pack.action == ActionKind::NextPhase);
+        let switch = packs
+            .iter()
+            .position(|pack| pack.action == ActionKind::SelectOnStage);
+        assert!(switch.is_some() && switch < change, "{packs:?}");
+    }
+
+    #[test]
+    fn passing_hands_the_turn_over_through_a_change_from_main_to_main() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+
+        let packs = duel
+            .apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        assert_eq!(main_to_main(&packs), [vec![Controller::B]]);
     }
 
     #[test]
