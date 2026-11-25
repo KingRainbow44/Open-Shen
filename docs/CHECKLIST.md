@@ -22,9 +22,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **L10-4** Activity conds never run their meet execs (accept quest, load dynamic group), so
-  the retired-page NPCs 30064 and 30249 never spawn. Tests: FEA-348. Fixed for rerun: met conds run
-  their meet execs (rerun setup: 2012 begun two days back + quest 4005610; 2016 needs quest 4007813).
+- [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
+  talk 7368201 cannot start. Tests: FEA-348.
 - [ ] **L10-2** A lone re-entry into the tavern keeps the same seating instead of reseating.
   Tests: GCG-37. Fixed for rerun: the duel mark now lasts one tavern entry only.
 - [ ] **L10-1** After a card duel win the challenge list shows the finished challenges only after a

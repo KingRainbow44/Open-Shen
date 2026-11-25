@@ -9249,16 +9249,15 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     accepted.
   - [x] **In-game:** with `[game.activity] retired_page_stand_in = false`, repeat the Sara talk;
     4112101 stays running, as on a 7.2 client with official behaviour.
-  - [ ] **In-game:** with activity 2012 scheduled to begin two days ago or earlier (its cond
+  - [x] **In-game:** with activity 2012 scheduled to begin two days ago or earlier (its cond
     2012011 needs day 3) and quest 4005610 finished, cond 2012011 meets and accepts step 7268501;
     talk to npc 30064 (`tp -2573 207 -3765 3`) for talk 7268501; the chess page does not open on
     7.2, and step 7268501 finishes.
-    - FAIL 2026-11-25 L10-4: npc 30064 never spawns; its dynamic group 133209077 is loaded only by the activity cond's meet exec, which never runs
   - [ ] **In-game:** with activity 2016 scheduled and quest 4007813 finished, cond 2016020 meets and
     accepts step 7368201; play talk 7368201; the camp challenge page does not open on 7.2, and step
     7368201 finishes.
-    - FAIL 2026-11-25 L10-4: npc 30249 never spawns; its dynamic group 133002165 is loaded only by the activity cond's meet exec, which never runs
-  - [ ] **In-game:** with activity 2012 open and cond 2012011 met as above, relog; npc 30064 stands
+    - FAIL 2026-11-25 L10-5: npc 30249 is sent at its point once cond 2016020 meets, but the 7.2 client never draws it, so talk 7368201 cannot start
+  - [x] **In-game:** with activity 2012 open and cond 2012011 met as above, relog; npc 30064 stands
     at group 133209077 and quest 7268501 is accepted.
 - [x] **FEA-275** Hide and seek (5111): the GM `hideandseek start` checks the opening activity, the world owner, a big world scene and two to four players (the lowest uid hunts), then starts 051's play; `GetHideAndSeekPlayIndex` reads the play counter and `GetHideAndSeekPlayerSkillList` the camp's gallery indexes.
   - unit-tested: feature-activity `the_counter_counts_each_play_and_refuses_while_one_runs`, `a_new_schedule_starts_the_counter_over`, `the_indexes_follow_each_slot_default_and_none_without_one`; script-feature-activity `the_play_index_reads_the_owners_activity_counter`, `the_skill_list_is_empty_without_the_activity_play_or_camp`, `the_skill_list_answers_the_camps_indexes_and_empty_without_one`
