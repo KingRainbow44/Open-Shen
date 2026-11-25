@@ -126,6 +126,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `play_when` fails; a Technique of an attached card too), play card, tune (any die, Omni and
   own element included, as official), switch, pass, die select, surrender. A refused operation
   changes nothing; an Untunable hand card is refused for tuning and an Empowered one tunes to Omni.
+  A combat action or pass ends the turn (`UpdateController` allowing nobody before its pack) and
+  the next turn opens with a change from `Main` to `Main`, as official `toNextPhase`.
+  - [ ] **In-game:** challenge a tavern NPC that acts first; after its first action the client
+    shows your turn, a skill and End Round both work, and after yours the NPC acts again.
   - [ ] **In-game:** with Tideseal Stone on the opponent's side, start an Action Phase; one of
     your hand cards costs one die more when played and the client cannot tune it.
   - [ ] **In-game:** with Nasha Town in play, end a round; a hand card costing 2 or more can then
