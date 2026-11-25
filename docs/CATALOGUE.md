@@ -7843,8 +7843,9 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - unit-tested: feature-social `the_own_detail_carries_the_players_co_op_availability`
   - [ ] **In-game:** open your own profile card while in a story quest domain; the co-op state shows
     unavailable; after leaving the domain it shows available again.
-- [x] **FEA-89** Profile changes (signature, picture, showcase) republish the player's brief, so friends see them.
-  - unit-tested: feature-social `the_brief_carries_the_showcase_in_display_order`
+- [x] **FEA-89** Profile changes (signature, picture, showcase) republish the player's brief, so friends see them; multi keeps the brief of the newest login and publish, whatever the region clock says.
+  - unit-tested: feature-social `the_brief_carries_the_showcase_in_display_order`; multi `an_old_sessions_late_leave_is_older_than_a_new_logins_brief`, `a_restarted_games_reset_count_wins_under_its_newer_epoch`, `within_a_login_the_count_orders_and_a_redelivery_is_not_older`, `a_row_from_before_the_version_loses_even_with_a_later_last_active`, `a_brief_older_than_the_stored_one_is_dropped`; game `a_brief_is_stamped_with_its_sessions_login_epoch_and_count`
+  - [ ] **In-game:** with a friend online, run `time shift +1d`, change the signature, run `time reset`, relog and change the signature again; the friend reopens this profile and sees the second signature, and the server log shows no "older than the stored one dropped" line for this uid.
   - [ ] **In-game:** change the signature with a friend online; the friend reopens this profile and
     sees the new signature.
   - [ ] **In-game:** change the profile picture with a friend online; the friend's list and this
@@ -10422,6 +10423,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - [x] **In-game:** with accounts A and B online, A opens the Paimon menu's co-op screen and searches B's UID; B's card shows with B's name, level, head image and the join button.
   - [x] **In-game:** A searches a UID that is offline, then one no account has; each shows the client's player-not-found message.
   - [ ] **In-game:** with B online but co-op not yet unlocked (below its adventure rank or quest), A searches B's UID; A sees the not-found message, and B is not in A's nearby list.
+  - [ ] **In-game:** with B logged in and B's Co-Op Mode button active, restart the server; B's client reconnects on its own, then B confirms the "Server restarting" dialog and logs in again; A logs in and searches B's UID; B's card shows (L11-5).
 - [x] **MP-5** The co-op screen's nearby players list (`GetOnlinePlayerListReq`) shows a sample of listed players from multi's directory, leaving out the viewer and the viewer's blacklist.
   - unit-tested: game `the_list_answers_one_card_per_listing`; multi `joinable_drops_only_the_viewer_and_the_viewers_blacklist`, `joinable_samples_at_most_the_limit`, `published_listings_are_listed_to_others_and_a_guest_is_got_with_its_host`, `the_head_picture_survives_the_bin`
   - [x] **In-game:** B logs in fresh, so B's world is in single-player mode with no guest since, and
