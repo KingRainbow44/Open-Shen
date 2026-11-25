@@ -1139,7 +1139,7 @@ Crates: game (`console/`), player-quest. Plans: 034, 058. Milestone: M5.
 - [x] **ACC-284** Finishing the opening from the console (`quest finish 35606`) sets the flyable
   flag, so the starting glider opens.
   - plan: 058
-  - [ ] **In-game:** on a fresh account, skip the opening with `quest accept 35606 --force` and
+  - [x] **In-game:** on a fresh account, skip the opening with `quest accept 35606 --force` and
     `quest finish 35606`; with the starting glider equipped, jump off a ledge and glide, and the
     glider opens.
 - [x] **ACC-235** `quest-report --live [--json] [--main <id>]` prints the live quest gate report as text or JSON (also for uid 0 through the admin path); without `--live` it is refused.
