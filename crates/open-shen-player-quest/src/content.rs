@@ -201,6 +201,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         Some(dungeon::finish_dungeon_now),
     ),
     official(QuestContentType::DestroyGadget, group::destroy_gadget, None),
+    official(
+        QuestContentType::ObtainMaterialWithSubtype,
+        items::obtain_material_with_subtype,
+        Some(items::obtain_material_with_subtype_now),
+    ),
     official(QuestContentType::NickName, player::nick_name, None),
     official(QuestContentType::WorktopSelect, group::worktop_select, None),
     official(
@@ -405,6 +410,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         QuestContentType::GadgetStateChange,
         group::gadget_state_change,
         Some(group::gadget_state_change_now),
+    ),
+    official(
+        QuestContentType::LeaveSceneRangeAndRoom,
+        scene::leave_scene_range_and_room,
+        Some(scene::leave_scene_range_and_room_now),
     ),
     ContentHandler {
         kind: QuestContentType::GcgLevelWin,

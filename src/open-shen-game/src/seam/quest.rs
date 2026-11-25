@@ -18,10 +18,13 @@ use open_shen_world_gadget::monster::death::MonsterDied;
 use open_shen_world_gadget::state::{GadgetStateChanged, gadget_state};
 use open_shen_world_gadget::vehicle::{VehicleEntered, riding};
 use open_shen_world_gadget::{Gadget, GadgetDied};
-use open_shen_world_group::api::member;
+use open_shen_world_group::api::{find_active_group, member};
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
-use open_shen_world_group::event::{GroupMonstersCleared, GroupTriggerFired};
+use open_shen_world_group::event::{
+    GroupMonstersCleared, GroupTriggerFired, PlayerEnteredRegion, RegionMove,
+};
 use open_shen_world_group::group::{Group, MemberKind};
+use open_shen_world_group::region::RegionMembers;
 use open_shen_world_group::scripts::SceneScripts;
 #[cfg(feature = "world-play")]
 use open_shen_world_play::SealBattleEnded;
@@ -34,6 +37,7 @@ use open_shen_world_scene::location::{
     PlayerLocation, QuestSceneRange, register_quest_scene_range, unregister_quest_scene_range,
 };
 use open_shen_world_scene::scene::dummy_point;
+use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::time::game_minutes;
 use open_shen_world_scene::world::owned_world;
 
@@ -51,6 +55,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(chest_opened);
     r.on_event(challenge_finished);
     r.on_event(level_tag_changed);
+    r.on_event(player_entered_region);
     r.on_event(game_hour_passed);
     r.on_event(game_time_changed);
     r.on_event(skill_succeeded);
@@ -90,6 +95,7 @@ fn world_reads() -> WorldReads {
         dummy_point: dummy_point_pos,
         own_world: super::quest_exec::own_world,
         cur_vehicle,
+        in_group_region,
         // exploration.rs, activity.rs, craft.rs and `register_gcg` fill in leaf reads after this.
         ..WorldReads::default()
     }
@@ -346,6 +352,38 @@ fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
         group_id: event.group_id,
     };
     daily_to_owner(world, daily);
+}
+
+/// Official `onPlayerEnterRegionEvent`; leaving a region accepts nothing.
+fn player_entered_region(world: &mut World, event: &PlayerEnteredRegion) {
+    if event.movement != RegionMove::Enter {
+        return;
+    }
+    let entered = QuestTrigger::EnterRegion {
+        group_id: event.group_id,
+        region_config_id: event.region_config_id,
+    };
+    to_player(world, event.uid, entered);
+}
+
+/// Official `checkCond`'s `PLAYER_ENTER_REGION`: the group active in the player's scene.
+fn in_group_region(world: &World, player: Entity, group_id: GroupId, config_id: ConfigId) -> bool {
+    let Some(presence) = world.get::<ScenePresence>(player) else {
+        return false;
+    };
+    let Some(group) = find_active_group(world, presence.scene, group_id) else {
+        return false;
+    };
+    let (Some(region), Some(avatar)) = (
+        member(world, group, MemberKind::Region, config_id),
+        current_avatar(world, player),
+    ) else {
+        return false;
+    };
+
+    world
+        .get::<RegionMembers>(region)
+        .is_some_and(|members| members.iter().any(|inside| inside == avatar))
 }
 
 fn level_tag_changed(world: &mut World, event: &LevelTagChanged) {

@@ -49,6 +49,8 @@ pub struct WorldReads {
     pub gcg_exp_overflow: fn(&World, Entity, u32) -> bool,
     /// Official `getQuestContentValue` by activity and key; `None` unless the record is opening.
     pub activity_quest_content: fn(&World, Entity, u32, u32) -> Option<u32>,
+    /// The current avatar stands in that region of the group active in the player's scene.
+    pub in_group_region: fn(&World, Entity, GroupId, ConfigId) -> bool,
 }
 
 impl Default for WorldReads {
@@ -76,6 +78,7 @@ impl Default for WorldReads {
             cur_vehicle: |_, _| None,
             gcg_exp_overflow: |_, _, _| false,
             activity_quest_content: |_, _, _, _| None,
+            in_group_region: |_, _, _, _| false,
         }
     }
 }
