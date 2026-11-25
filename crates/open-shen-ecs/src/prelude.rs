@@ -13,7 +13,9 @@ pub use bevy_ecs::{
     world::{EntityRef, EntityWorldMut, World},
 };
 
-pub use crate::clock::{ClockState, PausableClock, WallClock, advance_clocks, rewind_wall_clock};
+pub use crate::clock::{
+    ClockState, PausableClock, WallClock, WallClockRewound, advance_clocks, rewind_wall_clock,
+};
 pub use crate::convert::{from_vector, to_vector};
 pub use crate::ids::{
     GuidIndex, IdError, ObjectGuid, PlayerIndex, PlayerUid, owner_of, spawn_object, spawn_player,

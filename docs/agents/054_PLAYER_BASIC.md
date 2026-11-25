@@ -801,7 +801,10 @@ state. Rules:
 - A deadline more than one `regen_every` past `now` can only come from 034's admin clock set back
   since it was stamped; `regen` and the timer follow-up wait one `regen_every` from `now` instead,
   the way the daily reset handles a clock that went back (agent: official cannot set its clock
-  back while running).
+  back while running). On 020's `WallClockRewound`, `on_clock_rewound` runs `on_changed` for
+  every player holding a `ResinRecord`, so the deadline is capped, the timer rescheduled and
+  `ResinChangeNotify` resent at once; the rewound timer alone would fire at the old instant,
+  add nothing and leave the client a deadline the clock no longer reaches.
 - Every resin change from 055 (`pay`, `grant`) calls `resin::on_changed` so the deadline starts
   or stops.
 - `on_changed` (`pub fn on_changed(world: &mut World, player: Entity)`, official

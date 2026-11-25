@@ -650,9 +650,9 @@ Every wake starts the same way: set `WallClock` from `RuntimeClock::now()` (star
 `tokio::time::Instant` elapsed, so it is monotonic and follows paused test time, plus the region's
 admin offset), then `advance_clocks`. When `now` reads earlier than the world's `WallClock` (the
 offset went down), the wake first runs 020's `rewind_wall_clock`, which moves the clock, every
-wall timer and every running clock's anchor back by the difference, and moves the per-player
-`LastSave` and `LastPing` stamps back by as much, so autosave, the ping timeout and every wall
-timer keep their remaining delays. Then:
+wall timer and every running clock's anchor back by the difference and queues
+`WallClockRewound`, and moves the per-player `LastSave` and `LastPing` stamps back by as much,
+so autosave, the ping timeout and every wall timer keep their remaining delays. Then:
 
 `RuntimeClock::now` is the game-rule clock and the one function every world reads time through:
 `real_now` plus the offset 034's `time` sets, 011's `ClockOffset` every clone shares, 0 unless an
