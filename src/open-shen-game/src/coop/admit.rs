@@ -443,7 +443,8 @@ pub(crate) fn coop_reason(reason: CoopReason, started: Option<TransferReason>) -
     match reason {
         CoopReason::EnterHome => TransferReason::EnterHome,
         CoopReason::Apply | CoopReason::MatchJoin => TransferReason::TeamJoin,
-        CoopReason::Back | CoopReason::Kicked | CoopReason::HostLeft => TransferReason::TeamBack,
+        CoopReason::Kicked => TransferReason::TeamKick,
+        CoopReason::Back | CoopReason::HostLeft => TransferReason::TeamBack,
         CoopReason::CrossWorld => started.unwrap_or(TransferReason::TransPoint),
     }
 }
@@ -588,12 +589,13 @@ mod tests {
     }
 
     #[test]
-    fn coop_reason_maps_joins_to_team_join_and_returns_to_team_back() {
+    fn coop_reason_maps_joins_to_team_join_kicks_to_team_kick_and_returns_to_team_back() {
         use CoopReason::*;
         for reason in [Apply, MatchJoin] {
             assert_eq!(coop_reason(reason, None), TransferReason::TeamJoin);
         }
-        for reason in [Back, Kicked, HostLeft] {
+        assert_eq!(coop_reason(Kicked, None), TransferReason::TeamKick);
+        for reason in [Back, HostLeft] {
             assert_eq!(coop_reason(reason, None), TransferReason::TeamBack);
         }
         let started = Some(TransferReason::Lua);

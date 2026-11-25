@@ -706,7 +706,9 @@ not a `LanguageType`, or 0, answers `PlayerSetLanguageRsp { retcode: FAIL }`; ot
    `Leaving` hooks queued (060's daily group unregister clears its groups' saves, as official
    `onLogout` unregisters before the save), and for the owner `collect_dirty_blocks` and
    `encode_block` each. Versions from `SaveVersions` plus one each.
-5. Detach the session. `Kick(r)` and `Shutdown` close it with `r` or `ServerShutdown`, `Logout`
+5. `WorldCx::flush` sends what the `Leaving` hooks queued for the leaver (the scene leave's
+   disappear and team notifies, a challenge's `DungeonChallengeFinishNotify`, as official sends
+   them while the player is still connected), then detach the session. `Kick(r)` and `Shutdown` close it with `r` or `ServerShutdown`, `Logout`
    with `ClientClose`, `Relogin` leaves it to the rebind, `Transfer` keeps it open with route
    `Transferring`.
 6. `SaveWaitCache::insert` with `AfterSave::Offline`, or `AfterSave::Transfer { session, target }`
