@@ -89,7 +89,7 @@ pub fn speed_step(state: MotionState) -> SpeedStep {
         | MotionState::SWIM_IDLE
         | MotionState::SWIM_DASH
         | MotionState::SWIM_JUMP => MoveType::Swim,
-        MotionState::FLY => MoveType::Fly,
+        _ if is_gliding(state) => MoveType::Fly,
         MotionState::POWERED_FLY => MoveType::PoweredFly,
         MotionState::SKIFF_DASH => MoveType::SkiffDash,
         MotionState::SKIFF_POWERED_DASH => MoveType::SkiffPoweredDash,
@@ -1221,6 +1221,9 @@ mod tests {
             (MotionState::SWIM_DASH, SpeedStep::Check(MoveType::Swim)),
             (MotionState::SWIM_JUMP, SpeedStep::Check(MoveType::Swim)),
             (MotionState::FLY, SpeedStep::Check(MoveType::Fly)),
+            (MotionState::FLY_IDLE, SpeedStep::Check(MoveType::Fly)),
+            (MotionState::FLY_SLOW, SpeedStep::Check(MoveType::Fly)),
+            (MotionState::FLY_FAST, SpeedStep::Check(MoveType::Fly)),
             (
                 MotionState::POWERED_FLY,
                 SpeedStep::Check(MoveType::PoweredFly),
