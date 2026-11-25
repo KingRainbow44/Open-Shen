@@ -468,9 +468,13 @@ and info hooks, and the moderation callout.
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
   and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner, a
-  `GadgetInteracted` with an interact row as `GadgetInteractConsumed` (its script area),
-  world-combat's `ElementEnergyItemUsed`, and a `Gathered` in another player's world or dungeon as
-  `MpAreaGathered` (the gather row's area) to the player, a won `DungeonSettled` to each settled
+  `GadgetInteracted` with an interact row as `GadgetInteractConsumed` (its script area and
+  interact id),
+  world-combat's `ElementEnergyItemUsed`, a `Gathered` in another player's world or dungeon as
+  `MpAreaGathered` (the gather row's area) to the player and every `Gathered` as `WorldGathered`
+  (group and point type) to the world owner, world-gadget's `PlatformStarted` to the world owner,
+  player-quest's `TalkFinished` as `TalkCompleted` and world-scene's `ClimateAreaEntered` to the
+  player, a won `DungeonSettled` to each settled
   player as the `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` report (p0 the dungeon,
   p1 the challenge index, p2 at most the least seconds left at its finish, 0 when none),
   `VehicleEntered` and (through world-gadget's `VehicleExitHooks`, inline, so a rider leaving the

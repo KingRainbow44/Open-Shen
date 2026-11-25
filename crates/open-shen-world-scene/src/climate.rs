@@ -11,7 +11,7 @@ use crate::climate_rates::{ClimateRates, JsonClimateType, climate_rates};
 use crate::config::WorldSceneConfig;
 use crate::enter::{Entering, ScenePresence, TransferReason};
 use crate::error::SceneError;
-use crate::events::{ClimateAreaChanged, ClimateChanged, ClimateMeterFull};
+use crate::events::{ClimateAreaChanged, ClimateAreaEntered, ClimateChanged, ClimateMeterFull};
 use crate::location::PlayerLocation;
 use crate::weather::{next_check, players_in, scene_weather_areas, store_weather_areas};
 
@@ -448,9 +448,17 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
     let full = meter.take_trans_full(rates());
     changed |= full;
 
+    let entered = meter.area_type != prev_type && meter.area_type != 0;
+    let climate_type = meter.area_type;
     store_meter(world, player, scene, meter, changed, full);
-    if new_area && let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    if new_area {
         emit(world, ClimateAreaChanged { uid });
+    }
+    if entered {
+        emit(world, ClimateAreaEntered { uid, climate_type });
     }
 }
 
@@ -855,6 +863,23 @@ mod tests {
 
         let changes = harness.events::<ClimateAreaChanged>();
         assert_eq!(changes, [ClimateAreaChanged { uid: harness.owner }]);
+    }
+
+    #[test]
+    fn only_a_move_into_another_nonzero_climate_type_emits_an_area_entry() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        stand_at(&mut harness, owner, testing::CLIMATE_SPOT);
+
+        update_climate(&mut harness.world, owner, ClimateCause::Tick);
+        update_climate(&mut harness.world, owner, ClimateCause::Tick);
+        harness.settle();
+
+        let entered = ClimateAreaEntered {
+            uid: harness.owner,
+            climate_type: COLD,
+        };
+        assert_eq!(harness.events::<ClimateAreaEntered>(), [entered]);
     }
 
     #[test]

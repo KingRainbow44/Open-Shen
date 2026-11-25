@@ -1063,6 +1063,7 @@ pub fn set_schedule_state(
     owner: Entity,
     group: GroupId,
     state: u32,
+    group_variables: &BTreeMap<String, i64>,
 ) -> Result<(), Retcode> {
     let (camp_id, camp) = camp_by_group(world, owner, group).ok_or(Retcode::FAIL)?;
     let data = data(world);
@@ -1090,6 +1091,7 @@ pub fn set_schedule_state(
                 uid,
                 refresh_id: camp.refresh_id,
                 refresh_type,
+                group_variables: group_variables.clone(),
             };
             emit(world, finished);
         }
@@ -1351,9 +1353,10 @@ mod tests {
         let mut harness = Harness::new();
         edit_camp(&mut harness, |camp| camp.round = 1);
         let (world, player) = (&mut harness.world, harness.player);
+        let no_vars = BTreeMap::new();
 
         assert!(add_progress(world, player, CAMP_GROUP).is_err());
-        set_schedule_state(world, player, CAMP_GROUP, STATE_IN_PROGRESS).unwrap();
+        set_schedule_state(world, player, CAMP_GROUP, STATE_IN_PROGRESS, &no_vars).unwrap();
         assert_eq!(add_progress(world, player, CAMP_GROUP), Ok(None));
         assert_eq!(add_progress(world, player, CAMP_GROUP), Ok(None));
         let finished = ProgressFinished {
@@ -1374,13 +1377,15 @@ mod tests {
         let mut harness = Harness::new();
 
         let state = STATE_REWARD;
-        set_schedule_state(&mut harness.world, harness.player, CAMP_GROUP, state).unwrap();
+        let vars = BTreeMap::from([("remainingHeat".to_owned(), 3)]);
+        set_schedule_state(&mut harness.world, harness.player, CAMP_GROUP, state, &vars).unwrap();
         harness.settle();
 
         let finished = BlossomProgressFinished {
             uid: UID,
             refresh_id: BLOSSOM_WEALTH,
             refresh_type: 1,
+            group_variables: vars,
         };
         assert_eq!(harness.events_of::<BlossomProgressFinished>(), [finished]);
         assert_eq!(

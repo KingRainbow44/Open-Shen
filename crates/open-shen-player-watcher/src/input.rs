@@ -122,6 +122,22 @@ pub enum WatcherEvent {
     GadgetInteractConsumed {
         gadget_id: GadgetId,
         area_id: u32,
+        interact_id: u32,
+    },
+    /// Official `WorldGatherEvent`, raised for the scene's own player.
+    WorldGathered {
+        group_id: GroupId,
+        point_type: u32,
+    },
+    /// Official `PlatformStartMoveEvent`: a `StartPlatform` call, for the scene's own player.
+    PlatformStarted {
+        gadget_id: GadgetId,
+    },
+    /// Official `CompleteTalkEvent`.
+    TalkCompleted,
+    /// Official `EnterClimateAreaEvent`: the area's climate type changed to this nonzero one.
+    ClimateAreaEntered {
+        climate_type: u32,
     },
     /// Official `EnterVehicleEvent`; `vehicle_type` is resources' `VehicleType::code`.
     VehicleEntered {
@@ -255,6 +271,10 @@ pub enum EventKind {
     ChallengeSucceeded,
     ChestOpened,
     GadgetInteractConsumed,
+    WorldGathered,
+    PlatformStarted,
+    TalkCompleted,
+    ClimateAreaEntered,
     VehicleEntered,
     VehicleExited,
     GroupActionMarked,
@@ -304,6 +324,10 @@ impl WatcherEvent {
             Self::ChallengeSucceeded(_) => EventKind::ChallengeSucceeded,
             Self::ChestOpened { .. } => EventKind::ChestOpened,
             Self::GadgetInteractConsumed { .. } => EventKind::GadgetInteractConsumed,
+            Self::WorldGathered { .. } => EventKind::WorldGathered,
+            Self::PlatformStarted { .. } => EventKind::PlatformStarted,
+            Self::TalkCompleted => EventKind::TalkCompleted,
+            Self::ClimateAreaEntered { .. } => EventKind::ClimateAreaEntered,
             Self::VehicleEntered { .. } => EventKind::VehicleEntered,
             Self::VehicleExited { .. } => EventKind::VehicleExited,
             Self::GroupActionMarked { .. } => EventKind::GroupActionMarked,

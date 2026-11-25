@@ -486,6 +486,7 @@ mod tests {
             config_id: ConfigId(0),
             item: ItemId(100_029),
             area_id: 0,
+            point_type: 0,
         }
     }
 

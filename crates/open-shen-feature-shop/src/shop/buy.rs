@@ -126,6 +126,7 @@ pub fn check_buy(
             shop_id,
             goods_id: row.goods_id,
             item,
+            material_type: data.item().materials.get(item).map(|row| row.material_type),
             count,
         },
         bought_before: view.bought,

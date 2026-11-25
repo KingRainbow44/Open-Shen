@@ -10,7 +10,8 @@ records, `StopFishing`, and the death zone and regional play functions.
 
 ---
 
-- `src/blossom.rs`: The blossom schedule reads and writes, `RefreshBlossomDropRewardByGroupId`
+- `src/blossom.rs`: The blossom schedule reads and writes (a state set hands the camp group's
+  variables to `BlossomProgressFinished`), `RefreshBlossomDropRewardByGroupId`
   and `RefreshBlossomGroup` (a camp move, or the core's `RefreshGroup` then the next round), the
   `WorldOwnerBlossomScheduleInfoNotify` to the group's viewers and `EVENT_BLOSSOM_PROGRESS_FINISH`.
   `CreateBlossomChestByGroupId` checks feature-exploration's `chest_plan`, creates the chest

@@ -3,7 +3,9 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::scene_progress;
 use open_shen_player_core::team::facts::WorldFacts;
-use open_shen_resources::{ResourcePack, ScenePointKind, TransPointType, WorldAreaType};
+use open_shen_resources::{
+    ResourcePack, ScenePoint, ScenePointKind, TransPointType, WorldAreaType,
+};
 use open_shen_types::{PointId, SceneId, SceneType};
 
 use super::{Cx, id_set};
@@ -194,6 +196,49 @@ pub(super) fn unlock_specific_trans_point_refresh(cx: &Cx, config: &WatcherConfi
     (cx.cur == 0 && unlocked).then_some(Step::Add(1))
 }
 
+/// Official `UnlockScenePointWatcher`: p0 the scene, p1 the points; only domain entries count.
+pub(super) fn unlock_scene_point(
+    cx: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::PointUnlocked { scene_id, point_id } = *event else {
+        return None;
+    };
+    if config.param(0) != Some(scene_id.0) || !id_set(config, 1).contains(&point_id.0) {
+        return None;
+    }
+    let data = &cx.world.resource::<GameData>().0;
+    let kind = scene_point(data, scene_id, point_id)?.kind;
+
+    (kind == ScenePointKind::DungeonEntry).then_some(Step::Add(1))
+}
+
+/// Official counts the main world's recorded unlocks, a portal entry left out.
+pub(super) fn unlock_scene_point_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    if config.param(0) != Some(MAIN_WORLD_SCENE.0) {
+        return None;
+    }
+    let data = &cx.world.resource::<GameData>().0;
+    let recorded = scene_progress::scene_points(cx.world, cx.player, MAIN_WORLD_SCENE)?;
+    let listed = id_set(config, 1);
+    let mut count = 0;
+    for &point in &recorded.points {
+        let Some(found) = scene_point(data, MAIN_WORLD_SCENE, point) else {
+            continue;
+        };
+        let normal_entry = found.kind == ScenePointKind::DungeonEntry
+            && found.trans_type == TransPointType::Normal;
+        count += u32::from(normal_entry && listed.contains(&point.0));
+    }
+
+    (count > cx.cur).then_some(Step::Max(count))
+}
+
+fn scene_point(data: &ResourcePack, scene: SceneId, point: PointId) -> Option<&ScenePoint> {
+    data.scene().points.get(&scene)?.get(point)
+}
+
 /// Official `EnterSceneNotDungeonWatcher`; entering a dungeon never takes it back.
 pub(super) fn enter_scene_not_dungeon(
     _: &Cx,
@@ -324,6 +369,46 @@ mod tests {
     };
 
     const ID: WatcherId = WatcherId::new(WatcherKind::MpPlay, 1);
+
+    fn scene_point_watcher(scene: SceneId, points: &[PointId]) -> crate::WatcherConfig {
+        let points: Vec<String> = points.iter().map(|point| point.0.to_string()).collect();
+        let points = points.join(",");
+        config(
+            WatcherTriggerType::UnlockScenePoint,
+            [&scene.0.to_string(), &points, "", "", ""],
+            1,
+        )
+    }
+
+    #[test]
+    fn unlock_scene_point_counts_a_listed_domain_entry_of_its_scene() {
+        let mut harness = Harness::new();
+        harness.add(ID, &scene_point_watcher(TEYVAT, &[DOMAIN, WAYPOINT]));
+
+        harness.unlock_point(TEYVAT, WAYPOINT);
+        harness.feed(WatcherEvent::PointUnlocked {
+            scene_id: ISLAND,
+            point_id: DOMAIN,
+        });
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
+
+        harness.unlock_point(TEYVAT, DOMAIN);
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn unlock_scene_point_refreshes_from_the_main_world_s_unlocked_entries() {
+        let mut harness = Harness::new();
+        let island = WatcherId::new(WatcherKind::MpPlay, 2);
+        harness.unlock_point(TEYVAT, DOMAIN);
+        harness.unlock_point(TEYVAT, WAYPOINT);
+
+        harness.add(ID, &scene_point_watcher(TEYVAT, &[DOMAIN, WAYPOINT]));
+        harness.add(island, &scene_point_watcher(ISLAND, &[DOMAIN]));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(island).unwrap().cur, 0);
+    }
 
     fn kill(harness: &mut Harness, group: u32, config_id: u32) {
         harness.feed(WatcherEvent::MonsterKilled {

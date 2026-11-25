@@ -17,6 +17,10 @@ impl Variables {
         self.0.get(name).copied()
     }
 
+    pub fn to_map(&self) -> BTreeMap<String, i64> {
+        self.0.clone()
+    }
+
     /// Script values for every declared name the map does not hold yet.
     pub(crate) fn fill_defaults(&mut self, script: &GroupScript) {
         for variable in &script.variables {

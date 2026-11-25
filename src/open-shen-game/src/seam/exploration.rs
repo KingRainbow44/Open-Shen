@@ -1566,6 +1566,7 @@ suites = {
                 config_id: CHEST_CONFIG,
                 item: open_shen_types::ItemId(0),
                 area_id: 0,
+                point_type: 0,
             };
             gathered(&mut self.world, &event);
         }

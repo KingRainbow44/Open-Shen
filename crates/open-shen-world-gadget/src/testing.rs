@@ -212,6 +212,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::chest::ChestOpened>);
         r.on_event(record::<crate::blossom_chest::BlossomChestOpened>);
         r.on_event(record::<crate::gather::Gathered>);
+        r.on_event(record::<crate::platform::PlatformStarted>);
         r.on_event(record::<crate::worktop::WorktopSelected>);
         r.on_event(record::<crate::interact::GadgetInteracted>);
         r.on_event(record::<crate::reward::GeneralRewardTaken>);

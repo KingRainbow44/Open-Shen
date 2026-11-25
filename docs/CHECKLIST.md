@@ -86,7 +86,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.2** Shops (M8): FEA-40, FEA-41
 - [ ] **FEA 10.8** Statues of the Seven (M8): FEA-124
-- [ ] **FEA 10.9** Ley line blossoms (M8): FEA-138
 - [ ] **FEA 10.10** Offerings and world routines (M8): FEA-143
 - [ ] **FEA 10.12** City reputation, requests and bounties (M8): FEA-167
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-205
@@ -144,14 +143,14 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (12 tests): WLD-259, WLD-289, FEA-179, FEA-180, PLT-187, PRO-151, PRO-119, PRO-267, QST-191, QST-244
 - [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (18 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241
 - [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (19 tests): WLD-185, QST-156, QST-158, QST-167, QST-172, QST-175, QST-190, FEA-123, FEA-125, FEA-131, FEA-142, FEA-144, FEA-148, FEA-152, FEA-154, PRO-95, PRO-98
-- [ ] **Batch 11** Achievements and watchers (open world) (25 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-163, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, FEA-252, FEA-282, PRO-82, PRO-129
+- [ ] **Batch 11** Achievements and watchers (open world) (29 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-163, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, FEA-252, FEA-282, PRO-82, PRO-129
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (10 tests): WLD-170, WLD-173, WLD-181, WLD-184, WLD-327, WLD-339, WLD-382, QST-148, FEA-222, PRO-115
 - [ ] **Batch 13** Gadgets and widgets (21 tests): WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-180, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-187, FEA-194, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244
-- [ ] **Batch 14** Shop, gacha, battle pass (3 tests): FEA-10, PRO-120, PRO-140
+- [ ] **Batch 14** Shop, gacha, battle pass (4 tests): FEA-10, FEA-40, PRO-120, PRO-140
 - [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (19 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-183, WLD-184, WLD-188, WLD-350
 - [ ] **Batch 16** Other (27 tests): QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-137, PRO-140
 - [ ] **Batch 17** Card game duels (134 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-21, GCG-24, GCG-85, GCG-25, GCG-26, GCG-89, GCG-90, GCG-32, GCG-86, GCG-92, GCG-59, PRO-76, PRO-142, PRO-150, PRO-286, QST-37, QST-57, GCG-2, GCG-16, GCG-28, GCG-29, GCG-30, GCG-33, GCG-34, GCG-35, GCG-36, GCG-37, GCG-42, GCG-50, GCG-51, GCG-52, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-83, GCG-84, PRO-140, PRO-143, PRO-144, PRO-287, PRO-292
-- [ ] **Batch 18** Server config and restarts (83 tests): ACC-3, ACC-15, ACC-16, ACC-28, ACC-31, ACC-33, ACC-34, ACC-50, ACC-60, ACC-61, ACC-79, ACC-86, ACC-94, ACC-95, ACC-182, ACC-210, ACC-272, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-23, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-112, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-219, PLT-226, PRO-38, PRO-88, PRO-275
+- [ ] **Batch 18** Server config and restarts (84 tests): ACC-3, ACC-15, ACC-16, ACC-28, ACC-31, ACC-33, ACC-34, ACC-50, ACC-60, ACC-61, ACC-79, ACC-86, ACC-94, ACC-95, ACC-182, ACC-210, ACC-272, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-23, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-112, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-219, PLT-226, PRO-38, PRO-88, PRO-275
 - [ ] **Batch 19** Packet checks (read the gate trace) (165 tests): ACC-245, ACC-65, ACC-263, ACC-199, WLD-50, WLD-104, QST-81, QST-147, FEA-79, FEA-91, FEA-94, FEA-297, FEA-105, FEA-136, FEA-217, FEA-221, FEA-339, PLT-53, PLT-55, PLT-67, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-7, PRO-22, PRO-187, PRO-29, PRO-30, PRO-31, PRO-32, PRO-33, PRO-188, PRO-35, PRO-37, PRO-39, PRO-40, PRO-41, PRO-193, PRO-194, PRO-195, PRO-196, PRO-197, PRO-42, PRO-43, PRO-198, PRO-199, PRO-200, PRO-201, PRO-46, PRO-47, PRO-48, PRO-202, PRO-203, PRO-204, PRO-205, PRO-206, PRO-55, PRO-56, PRO-57, PRO-59, PRO-209, PRO-210, PRO-211, PRO-212, PRO-213, PRO-214, PRO-215, PRO-216, PRO-71, PRO-217, PRO-219, PRO-72, PRO-74, PRO-75, PRO-221, PRO-222, PRO-223, PRO-227, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-228, PRO-229, PRO-230, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-236, PRO-237, PRO-238, PRO-99, PRO-100, PRO-101, PRO-102, PRO-189, PRO-190, PRO-207, PRO-239, PRO-242, PRO-243, PRO-244, PRO-245, PRO-246, PRO-247, PRO-248, PRO-249, PRO-250, PRO-251, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-256, PRO-257, PRO-259, PRO-260, PRO-116, PRO-117, PRO-118, PRO-263, PRO-264, PRO-265, PRO-266, PRO-120, PRO-268, PRO-269, PRO-271, PRO-124, PRO-125, PRO-272, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-280, PRO-285
 - [ ] **ACC 1.1** Logging in and the login burst (12 tests): ACC-3, ACC-7, ACC-248, ACC-8, ACC-9, ACC-12, ACC-13, ACC-18, ACC-19
 - [ ] **ACC 1.2** The born screen (2 tests): ACC-23, ACC-24
@@ -596,6 +595,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)
 - [ ] prerequisite (a world pickup that calls `check_loose`): ACC-95 (test)
+- [ ] prerequisite (an activity listing the 1200101 watchers, with group 302001005 in the pack): QST-246 (test)
+- [ ] prerequisite (an activity listing watcher 1300126; no 7.2 activity does): FEA-138 (test)
 - [ ] prerequisite (an activity listing watcher 1300136; no 7.2 activity does): FEA-137 (test)
 - [ ] prerequisite (an activity that lends mirror avatars): ACC-173 (test)
 - [ ] prerequisite (drowning that kills the whole team): CMB-134 (test)

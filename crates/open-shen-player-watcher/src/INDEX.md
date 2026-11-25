@@ -43,8 +43,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   official `MpKillMonsterNumEvent`, `WeeklyBossKilled` official `WeeklyBossKillEvent`, fed after a
   weekly boss domain's `DungeonFinished` or by the seam for an open-world kill, `LoggedIn`,
   `WorldLevelLimitChanged` from the `WorldLevelLimit` prop, `ElementEnergyItemUsed`,
-  `GadgetInteractConsumed` and `MpAreaGathered` (official `MpAreaGatherTimesEvent`) from the game
-  seam, `AvatarPromoted` with the avatar's
+  `GadgetInteractConsumed` (with the interact id), `MpAreaGathered` (official
+  `MpAreaGatherTimesEvent`), `WorldGathered` (official `WorldGatherEvent`), `PlatformStarted`,
+  `TalkCompleted` and `ClimateAreaEntered` from the game seam, `AvatarPromoted` with the avatar's
   element (none for the traveler), `ElementTypeChanged`, `ExpeditionFinished` with the row's city,
   `SkillUpgraded`, and `stats.rs`'s `Interval`,
   `IntervalAbilityStates`, `IntervalHurtByAbility` and `RecordRaised`, `KilledByAbility` official
@@ -170,7 +171,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   waypoint and area filters; its refresh counts the city scenes' recorded unlocks), `UNLOCK_AREA`
   (areas recorded in scene 3 count as marked), `OPEN_WORLD_CHEST` (world scenes only, the
   area's city and the listed areas), `ENTER_VEHICLE` (the vehicle type) and `VEHICLE_DURATION`
-  (the type, then the fewest seconds seated before getting off).
+  (the type, then the fewest seconds seated before getting off), `UNLOCK_SCENE_POINT` (a listed
+  domain entry of the scene; its refresh counts scene 3's recorded `Normal` entries).
 - `table/stats.rs`: `FLY`, `DASH`, `CLIMB`, `CUR_AVATAR_HURT` (each `Interval` of its activity),
   `CUR_AVATAR_ABILITY_STATE` (p0 in the tick's state bits), `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY`
   and `KILLED_BY_SPECIFIC_ABILITY` (p0's names, `;` or `,` separated, list the tick's or the
@@ -182,7 +184,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `可联机`), `MONSTER_CATEGORY_DIE` (the handbook category code, the same co-op rule),
   `STEAL_FOOD_TIMES` (`MpAreaGathered` in a listed area), `MP_KILL_MONSTER_NUM` (describe ids),
   `MP_KILL_MONSTER_ID_NUM`, `ELEMENT_BALL`, `UNLOCK_GATE_TEMPLE` (the gadgets, the area's city and the listed areas; with no city its
-  refresh reads the interact counts) and `KILL_MONSTER_IN_AREA` (the script areas, describe ids).
+  refresh reads the interact counts), `KILL_MONSTER_IN_AREA` (the script areas, describe ids),
+  `INTERACT_GADGET_WITH_INTERACT_ID`, `WORLD_GATHER` (groups or point types, never both),
+  `PLATFORM_START_MOVE`, `TALK_NUM` and `ENTER_CLIMATE_AREA`.
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city
   and a dungeon scene, a weekly boss dungeon, two avatars with two watcher ability groups, one
