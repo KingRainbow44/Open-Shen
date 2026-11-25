@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind, ProfileField};
 use open_shen_player_core::item;
-use open_shen_resources::QuestCondType;
+use open_shen_resources::{QuestCondType, QuestContentType};
 use open_shen_types::{
     ConfigId, DungeonId, GadgetId, GroupId, ItemId, MainQuestId, MonsterId, QuestId, SceneId,
     SkillId,
@@ -239,6 +239,16 @@ pub fn lua_notify(world: &mut World, player: Entity, key: &str) {
     world.entity_mut(player).remove::<LuaNotifyParam>();
 }
 
+/// The `AddQuestContentProgressReq` a client sends on a finished plot, for a server stand-in.
+pub fn finish_plot(world: &mut World, player: Entity, plot: u32) {
+    let event = ContentEvent::Plot {
+        kind: QuestContentType::FinishPlot,
+        param: plot,
+        add: 1,
+    };
+    update(world, player, event);
+}
+
 pub(crate) fn update(world: &mut World, player: Entity, event: ContentEvent) {
     push(world, player, QuestOp::Update(event));
 }
@@ -370,7 +380,7 @@ mod tests {
     use crate::testing::{
         ACTIVITY_END_QUEST, ARANARA_QUEST, CITY_QUEST, CLIMATE_QUEST, ENDED_SCHEDULE, FAN_FOLLOW,
         FAN_GATE, FAN_STEPS, GCG_LOCK_LEVEL, GCG_QUEST, HISTORY_QUEST, Harness, LUA_QUEST,
-        MATERIAL, PRESENT_QUEST, QUEST, TAG_QUEST, fan_step,
+        MATERIAL, PRESENT_QUEST, QUEST, TAG_QUEST, fan_step, plot,
     };
 
     fn with_built_conds() -> Harness {
@@ -381,6 +391,18 @@ mod tests {
         };
         harness.world.insert_resource(handlers);
         harness
+    }
+
+    #[test]
+    fn a_stand_in_plot_finishes_the_step_waiting_on_it_and_no_other() {
+        let mut harness = Harness::with_live_quest();
+        let player = harness.player;
+        let plot = u32::try_from(plot(QUEST)).unwrap();
+
+        finish_plot(&mut harness.world, player, plot + 1);
+        assert_eq!(state(&harness.world, player, QUEST), QuestState::Unfinished);
+        finish_plot(&mut harness.world, player, plot);
+        assert_eq!(state(&harness.world, player, QUEST), QuestState::Finished);
     }
 
     #[test]

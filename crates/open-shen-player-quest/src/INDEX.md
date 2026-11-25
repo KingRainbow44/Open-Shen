@@ -537,7 +537,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ARANARA_COLLECTION_STATE_EQ` accepts, a climate area change only `CUR_CLIMATE` accepts, an activity settle only `ACTIVITY_END` accepts, an exp overflow only `GCG_EXP_OVERFLOW`
   accepts), `lua_notify` (official `onLuaNotifyQuest`:
   the content update, then the `LUA_NOTIFY` accepts while the key is held as a number),
-  `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
+  `finish_plot` (the client's `FINISH_PLOT` report, for a server stand-in), `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
   (official `onQuestVarUpdate`; both skip a quest with an accept queued, or live with no `Remove`
   queued), and the player-core events turned into accepts and content events.
 - `vars.rs`: `write_quest_vars` (one sequence bump per call), `quest_var`, `parent_var`,
