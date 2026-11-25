@@ -1136,6 +1136,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   evaluated only once the file carries group 504901 with it. The blossom stand-in above applies
   only to an activity none of whose groups the file holds.
 
+- `[11-24-2026]` Cond server columns filled: the pack carries
+  `Server/NewActivityCondExcelConfigData.json`, a server-only overlay table (source label
+  `Extracted`) with `defaultState`, `isOnlyMeetOnce`, `meetExec` and `expireExec` for 1,135 of the
+  3,063 7.2 conds, written onto `ActivityCondRow` (017) and read by 062's `eval_group` and
+  `next_state` (`feat/resources-extracted-overlays`). Conds without a row keep the stand-in above.
+  The execs are loaded but not run yet (062's progress line).
+
 ### Sign-in, bonus and op activity schedules
 
 - **Plans:** `036_MULTI_SERVICES.md`, `062_FEATURE_ACTIVITY.md` (`op.rs`).
