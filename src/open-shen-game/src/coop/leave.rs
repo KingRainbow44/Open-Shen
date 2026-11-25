@@ -11,6 +11,7 @@ use open_shen_proto::game::{
 };
 use open_shen_types::{Retcode, Uid};
 use open_shen_world_gadget::rescale_monsters;
+use open_shen_world_scene::enter::TransferReason;
 use open_shen_world_scene::team::grow_field;
 use open_shen_world_scene::world::{WorldMode, WorldState, notify_mp_mode, set_mode};
 use tracing::debug;
@@ -40,7 +41,8 @@ fn on_back_my_world(world: &mut World, ctx: &HandlerCtx, _: BackMyWorldReq) -> B
         }
         Ok(Back::QuitHome) => {
             let uid = ctx.uid;
-            defer(world, move |cx| super::home::leave_home(cx, uid));
+            let back = TransferReason::TeamBack;
+            defer(world, move |cx| super::home::leave_home(cx, uid, back));
             Retcode::SUCC
         }
         Ok(Back::Stay) => Retcode::SUCC,

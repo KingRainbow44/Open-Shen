@@ -11,8 +11,8 @@ use open_shen_proto::game::PlayerPreEnterMpNotify;
 use open_shen_proto::game::player_pre_enter_mp_notify::State;
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_scene::enter::{
-    Arrival, Destination, EnterState, Entering, ScenePresence, TransferDest, TransferReason,
-    jump_in_place,
+    Arrival, ArrivalFrom, Destination, EnterState, Entering, ScenePresence, TransferDest,
+    TransferReason, jump_in_place,
 };
 use open_shen_world_scene::events::{SceneEnterDone, TransferFinished};
 use open_shen_world_scene::info::InfoHooks;
@@ -230,7 +230,7 @@ pub(crate) enum Admission {
     },
 }
 
-/// Match joins, kicks, a host leaving and cross-world moves do not raise their variants yet.
+/// Match joins, kicks and a host leaving do not raise their variants yet.
 #[cfg_attr(not(test), expect(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CoopReason {
@@ -252,15 +252,12 @@ pub(crate) async fn admit(env: &RuntimeEnv, uid: Uid, target: Target) -> Admissi
     };
     let host = match target {
         Target::Player(host) if host == uid => {
-            let arrival = Arrival {
-                dest: TransferDest::Resume,
-                reason: coop_reason(CoopReason::Back, false, None),
-            };
-            return Admission::Join {
-                world: own(),
-                role: WorldRole::Owner,
-                arrival,
-            };
+            let reason = coop_reason(CoopReason::Back, None);
+            return join_own(own(), reason, ArrivalFrom::Elsewhere);
+        }
+        Target::Own(back) => {
+            let reason = coop_reason(CoopReason::CrossWorld, Some(back.reason));
+            return join_own(own(), reason, back.from);
         }
         Target::Player(host) => host,
         Target::Home(owner) => return admit_home(env, uid, owner, fallback).await,
@@ -280,6 +277,19 @@ pub(crate) async fn admit(env: &RuntimeEnv, uid: Uid, target: Target) -> Admissi
             debug!("{uid} could not reach the world of {host}: {error}");
             fallback(Retcode::MP_OWNER_NOT_ENTER)
         }
+    }
+}
+
+fn join_own(world: WorldHandle, reason: TransferReason, from: ArrivalFrom) -> Admission {
+    let arrival = Arrival {
+        dest: TransferDest::Resume,
+        reason,
+        from,
+    };
+    Admission::Join {
+        world,
+        role: WorldRole::Owner,
+        arrival,
     }
 }
 
@@ -341,7 +351,8 @@ pub(crate) fn host_admits(world: &mut World, guest: Uid) -> Result<Arrival, Retc
 
     Ok(Arrival {
         dest: join_dest(world, player, presence),
-        reason: coop_reason(CoopReason::Apply, false, None),
+        reason: coop_reason(CoopReason::Apply, None),
+        from: ArrivalFrom::Elsewhere,
     })
 }
 
@@ -357,6 +368,7 @@ pub(crate) fn rejoin(world: &mut World, player: Entity) -> Option<Arrival> {
         return Some(Arrival {
             dest: dest_of(entering.dest),
             reason: entering.reason,
+            from: ArrivalFrom::Elsewhere,
         });
     }
     if let Some(presence) = world.get::<ScenePresence>(player).copied() {
@@ -370,6 +382,7 @@ pub(crate) fn rejoin(world: &mut World, player: Entity) -> Option<Arrival> {
         return Some(Arrival {
             dest,
             reason: TransferReason::Login,
+            from: ArrivalFrom::Elsewhere,
         });
     }
 
@@ -378,7 +391,8 @@ pub(crate) fn rejoin(world: &mut World, player: Entity) -> Option<Arrival> {
 
     Some(Arrival {
         dest: join_dest(world, host, presence),
-        reason: coop_reason(CoopReason::Apply, false, None),
+        reason: coop_reason(CoopReason::Apply, None),
+        from: ArrivalFrom::Elsewhere,
     })
 }
 
@@ -425,14 +439,9 @@ fn join_dest(world: &World, host: Entity, presence: ScenePresence) -> TransferDe
 }
 
 /// The enter reason of a co-op move; `started` is what a cross-world move began with.
-pub(crate) fn coop_reason(
-    reason: CoopReason,
-    from_home: bool,
-    started: Option<TransferReason>,
-) -> TransferReason {
+pub(crate) fn coop_reason(reason: CoopReason, started: Option<TransferReason>) -> TransferReason {
     match reason {
         CoopReason::EnterHome => TransferReason::EnterHome,
-        _ if from_home => TransferReason::ExitHome,
         CoopReason::Apply | CoopReason::MatchJoin => TransferReason::TeamJoin,
         CoopReason::Back | CoopReason::Kicked | CoopReason::HostLeft => TransferReason::TeamBack,
         CoopReason::CrossWorld => started.unwrap_or(TransferReason::TransPoint),
@@ -557,6 +566,7 @@ mod tests {
     use open_shen_world_scene::team::field_players;
 
     use super::*;
+    use crate::coop::Return;
     use crate::coop::testing::{self, GUEST, HOST, NOW};
 
     fn host_world() -> (Arc<Registry>, World, Entity) {
@@ -581,30 +591,15 @@ mod tests {
     fn coop_reason_maps_joins_to_team_join_and_returns_to_team_back() {
         use CoopReason::*;
         for reason in [Apply, MatchJoin] {
-            assert_eq!(coop_reason(reason, false, None), TransferReason::TeamJoin);
+            assert_eq!(coop_reason(reason, None), TransferReason::TeamJoin);
         }
         for reason in [Back, Kicked, HostLeft] {
-            assert_eq!(coop_reason(reason, false, None), TransferReason::TeamBack);
+            assert_eq!(coop_reason(reason, None), TransferReason::TeamBack);
         }
         let started = Some(TransferReason::Lua);
-        assert_eq!(coop_reason(CrossWorld, false, started), TransferReason::Lua);
-        assert_eq!(
-            coop_reason(CrossWorld, false, None),
-            TransferReason::TransPoint
-        );
-    }
-
-    #[test]
-    fn coop_reason_uses_enter_home_and_exit_home_for_homes() {
-        use CoopReason::*;
-        assert_eq!(
-            coop_reason(EnterHome, false, None),
-            TransferReason::EnterHome
-        );
-        for reason in [Back, Kicked, CrossWorld] {
-            let started = Some(TransferReason::TransPoint);
-            assert_eq!(coop_reason(reason, true, started), TransferReason::ExitHome);
-        }
+        assert_eq!(coop_reason(CrossWorld, started), TransferReason::Lua);
+        assert_eq!(coop_reason(CrossWorld, None), TransferReason::TransPoint);
+        assert_eq!(coop_reason(EnterHome, None), TransferReason::EnterHome);
     }
 
     #[test]
@@ -753,6 +748,33 @@ mod tests {
         assert_eq!((world.key(), role), (big(GUEST), WorldRole::Owner));
         assert_eq!(arrival.dest, TransferDest::Resume);
         assert_eq!(arrival.reason, TransferReason::TeamBack);
+        assert_eq!(arrival.from, ArrivalFrom::Elsewhere);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_waypoint_out_of_the_own_home_keeps_its_reason_and_departure() {
+        let env = testing::env();
+        let back = Return {
+            uid: GUEST,
+            reason: TransferReason::TransPoint,
+            from: ArrivalFrom::OwnHome,
+        };
+        let admission = admit(&env, GUEST, Target::Own(back)).await;
+        let Admission::Join {
+            world,
+            role,
+            arrival,
+        } = admission
+        else {
+            panic!("the own world always admits");
+        };
+        assert_eq!((world.key(), role), (big(GUEST), WorldRole::Owner));
+        let expected = Arrival {
+            dest: TransferDest::Resume,
+            reason: TransferReason::TransPoint,
+            from: ArrivalFrom::OwnHome,
+        };
+        assert_eq!(arrival, expected);
     }
 
     #[tokio::test(start_paused = true)]

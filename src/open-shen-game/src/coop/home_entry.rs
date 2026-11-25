@@ -24,7 +24,7 @@ use open_shen_world_home::scenes::born_dest;
 use open_shen_world_home::visitors::admission;
 use open_shen_world_play::gallery::any_running;
 use open_shen_world_scene::enter::{
-    Arrival, ScenePresence, TransferDest, in_dungeon, in_own_main_world, is_entering,
+    Arrival, ArrivalFrom, ScenePresence, TransferDest, in_dungeon, in_own_main_world, is_entering,
     set_return_location,
 };
 use open_shen_world_scene::location::PlayerLocation;
@@ -584,7 +584,8 @@ pub(crate) fn home_admits(world: &mut World, uid: Uid) -> Result<Arrival, Retcod
     let dest = arrival_dest(world, target).ok_or(Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME)?;
     Ok(Arrival {
         dest,
-        reason: coop_reason(CoopReason::EnterHome, false, None),
+        reason: coop_reason(CoopReason::EnterHome, None),
+        from: ArrivalFrom::Elsewhere,
     })
 }
 

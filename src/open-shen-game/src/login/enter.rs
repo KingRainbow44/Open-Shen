@@ -186,6 +186,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         rsp.is_transfer = true;
         match transfer.target {
             Target::Player(host) => rsp.target_uid = host.0,
+            Target::Own(back) => rsp.target_uid = back.uid.0,
             Target::Home(owner) => rsp.target_home_owner_uid = owner.0,
         }
     }
@@ -287,7 +288,7 @@ fn join_fail(transfer: &TransferEntry) -> Option<Packet> {
         return None;
     };
     let notify = match transfer.target {
-        Target::Player(_) => JoinPlayerFailNotify {
+        Target::Player(_) | Target::Own(_) => JoinPlayerFailNotify {
             retcode: retcode.0,
             ..JoinPlayerFailNotify::default()
         }

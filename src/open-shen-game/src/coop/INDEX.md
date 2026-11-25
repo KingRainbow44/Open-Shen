@@ -11,7 +11,8 @@ and the world chat channel.
 ---
 
 - `admit.rs`: `AllowedGuests` (allowances and arriving slots), `Admission`, `admit` (the world a
-  transfer login enters: the own world as owner, the host's or a home as guest, else the own world
+  transfer login enters: the own world as owner, a `Target::Own` return with its own reason and
+  `ArrivalFrom`, the host's or a home as guest, else the own world
   with a `JoinPlayerFailNotify` or `JoinHomeWorldFailNotify` retcode), `host_admits` (rechecks the
   host, joins a host in a dungeon where it left the big world), `rejoin` (a held guest's relogin
   re-enters its unfinished entry, where it stands, else the host's join), `CoopReason` and
@@ -79,14 +80,19 @@ and the world chat channel.
   `world_line`, the channel's `PlayerChatNotify`.
 - `home.rs`: `HomeClaim`, the `CrossWorldTransfer` handler (only the own big world is reachable;
   from a home it quits the home), `leave_home` (`PlayerQuitFromHomeNotify` `BACK_TO_MY_WORLD`,
-  then the own world), `on_drop` for `home.drop` and `on_conflicting_homes`, which match the
-  claim and log that the unload is not built; `on_home_save_event` (the stop save's ack, or any
-  home save meeting a newer row, releases the held claim under the owner's lock unless a home
-  world or a later home save of the owner is here; a refused save re-dirties the home),
+  then the own world as a `Target::Own` return keeping the move's reason, from the own home
+  `ArrivalFrom::OwnHome`, as official `jumpToScene`), `on_drop` for `home.drop` and
+  `on_conflicting_homes`, which match the claim and log that the unload is not built;
+  `on_home_save_event` (the stop save's ack, or any home save meeting a newer row, releases the
+  held claim under the owner's lock unless a home world or a later home save of the owner is
+  here; a refused save re-dirties the home),
   `home_save_waits`, `release` (`node.home.release`), `announced_homes` for the re-announce, and
   `serve_enter` for `home.enter`.
-  - [x] **In-game:** in your realm, open the map and teleport to a Teyvat waypoint; the realm
-    unloads, Teyvat loads and the avatar stands on that waypoint.
+  - [ ] **In-game:** in your realm, open the map and teleport to a Teyvat waypoint; the realm
+    unloads, Teyvat loads and the avatar stands on that waypoint (`TransPoint` 42, `ENTER_JUMP`).
+  - [ ] **In-game:** in your realm, leave it with the realm's own leave option
+    (`BackMyWorldReq`); Teyvat loads where the avatar entered the realm from (`TeamBack` 53,
+    `ENTER_JUMP`, as official `backMyWorld`).
 - `home_apply.rs`: With world-home and feature-home: official `NEED_CONFIRM` with the owner
   online. `ask_owner` (the home's game asks the owner's game over `mp.apply`, kind home, with
   the visitor's `PlayerApplyEnterHomeNotify`), `serve` and `owner_judges` on the owner's game

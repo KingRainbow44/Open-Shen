@@ -6,7 +6,7 @@ use open_shen_resources::ScenePointKind;
 use open_shen_types::{DungeonId, PointId, Retcode, SceneId, Uid, Vec3};
 
 use crate::enter::ScenePresence;
-use crate::enter::transfer::{Origin, SameScene};
+use crate::enter::transfer::{ArrivalFrom, Origin, SameScene};
 use crate::kind::SceneKind;
 use crate::location::{PlayerLocation, SavedPresence};
 use crate::scene::{SceneLayout, SceneLayouts, dummy_point};
@@ -74,6 +74,38 @@ pub enum TransferReason {
 }
 
 impl TransferReason {
+    const ALL: [Self; 29] = [
+        Self::Login,
+        Self::DungeonReviveOnWaypoint,
+        Self::DungeonEnter,
+        Self::DungeonQuit,
+        Self::Gm,
+        Self::QuestRollback,
+        Self::Revival,
+        Self::PersonalScene,
+        Self::TransPoint,
+        Self::ClientTransmit,
+        Self::ForceDragBack,
+        Self::TeamJoin,
+        Self::TeamBack,
+        Self::DungeonInviteAccept,
+        Self::Lua,
+        Self::LuaSkipUi,
+        Self::HostFromSingleToMp,
+        Self::AnchorPoint,
+        Self::ReloadTerrain,
+        Self::EnterHome,
+        Self::ExitHome,
+        Self::ChangeHomeModule,
+        Self::HomeSceneJump,
+        Self::TalkExec,
+        Self::HideAndSeek,
+        Self::DraftTransfer,
+        Self::TransClimate,
+        Self::TsurumiMistClimate,
+        Self::TsurumiRegionalMistClimate,
+    ];
+
     pub const fn code(self) -> u32 {
         let reason = match self {
             Self::Login => EnterReason::LOGIN,
@@ -107,6 +139,11 @@ impl TransferReason {
             Self::TsurumiRegionalMistClimate => EnterReason::TSURUMI_REGIONAL_MIST_CLIMATE,
         };
         reason.0 as u32
+    }
+
+    /// The reason whose `code` this is; carries a cross-world move's reason across the gate.
+    pub fn from_code(code: u32) -> Option<Self> {
+        Self::ALL.into_iter().find(|reason| reason.code() == code)
     }
 
     /// Vision of the arriving avatar.
@@ -328,17 +365,17 @@ fn other_world(
     })))
 }
 
-/// Grasscutter's `transferPlayerToScene` choice over the official enum.
-pub fn enter_type(
-    origin: &Origin,
-    to: SceneKind,
-    own_world: OwnWorld,
-    reason: TransferReason,
-) -> EnterType {
+/// Grasscutter's `transferPlayerToScene` choice; official `jumpToScene`'s for the own big world.
+pub fn enter_type(origin: &Origin, to: SceneKind, own_world: OwnWorld) -> EnterType {
     let home = to.world_kind() == WorldKind::Home;
     match origin {
-        Origin::Arrival if reason == TransferReason::TeamBack => EnterType::ENTER_BACK,
-        Origin::Login(_) | Origin::Arrival => match (own_world, home) {
+        Origin::Arrival(ArrivalFrom::OwnHome) if own_world == OwnWorld::Yes && !home => {
+            EnterType::ENTER_JUMP
+        }
+        Origin::Arrival(ArrivalFrom::Elsewhere) if own_world == OwnWorld::Yes && !home => {
+            EnterType::ENTER_BACK
+        }
+        Origin::Login(_) | Origin::Arrival(_) => match (own_world, home) {
             (OwnWorld::Yes, false) => EnterType::ENTER_SELF,
             (OwnWorld::Yes, true) => EnterType::ENTER_SELF_HOME,
             (OwnWorld::No, false) => EnterType::ENTER_OTHER,
@@ -637,14 +674,13 @@ mod tests {
     fn enter_type_is_goto_in_the_same_scene() {
         let origin = in_world(SameScene::Yes);
         let to = SceneKind::BigWorld;
-        let reason = TransferReason::TransPoint;
         assert_eq!(
-            enter_type(&origin, to, OwnWorld::Yes, reason),
+            enter_type(&origin, to, OwnWorld::Yes),
             EnterType::ENTER_GOTO
         );
         let elsewhere = in_world(SameScene::No);
         assert_eq!(
-            enter_type(&elsewhere, to, OwnWorld::Yes, reason),
+            enter_type(&elsewhere, to, OwnWorld::Yes),
             EnterType::ENTER_JUMP
         );
     }
@@ -652,41 +688,61 @@ mod tests {
     #[test]
     fn enter_type_is_dungeon_when_entering_a_dungeon() {
         let origin = in_world(SameScene::No);
-        let reason = TransferReason::DungeonEnter;
         assert_eq!(
-            enter_type(&origin, SceneKind::Dungeon, OwnWorld::Yes, reason),
+            enter_type(&origin, SceneKind::Dungeon, OwnWorld::Yes),
             EnterType::ENTER_DUNGEON
         );
     }
 
     #[test]
     fn enter_type_is_other_for_a_guest_arrival() {
-        let arrival = Origin::Arrival;
-        let join = TransferReason::TeamJoin;
+        let arrival = Origin::Arrival(ArrivalFrom::Elsewhere);
         let big = SceneKind::BigWorld;
         assert_eq!(
-            enter_type(&arrival, big, OwnWorld::No, join),
+            enter_type(&arrival, big, OwnWorld::No),
             EnterType::ENTER_OTHER
         );
         assert_eq!(
-            enter_type(&arrival, SceneKind::HomeWorld, OwnWorld::No, join),
+            enter_type(&arrival, SceneKind::HomeWorld, OwnWorld::No),
             EnterType::ENTER_OTHER_HOME
         );
-        let back = TransferReason::TeamBack;
-        assert_eq!(
-            enter_type(&arrival, big, OwnWorld::Yes, back),
-            EnterType::ENTER_BACK
-        );
         let login = Origin::Login(crate::enter::LoginEnterKind::Fresh);
-        let reason = TransferReason::Login;
         assert_eq!(
-            enter_type(&login, big, OwnWorld::Yes, reason),
+            enter_type(&login, big, OwnWorld::Yes),
             EnterType::ENTER_SELF
         );
         assert_eq!(
-            enter_type(&login, SceneKind::HomeWorld, OwnWorld::Yes, reason),
+            enter_type(&login, SceneKind::HomeWorld, OwnWorld::Yes),
             EnterType::ENTER_SELF_HOME
         );
+    }
+
+    #[test]
+    fn the_own_big_world_is_a_jump_from_the_own_home_and_a_return_from_elsewhere() {
+        let big = SceneKind::BigWorld;
+        let from_home = Origin::Arrival(ArrivalFrom::OwnHome);
+        assert_eq!(
+            enter_type(&from_home, big, OwnWorld::Yes),
+            EnterType::ENTER_JUMP
+        );
+        let from_elsewhere = Origin::Arrival(ArrivalFrom::Elsewhere);
+        assert_eq!(
+            enter_type(&from_elsewhere, big, OwnWorld::Yes),
+            EnterType::ENTER_BACK
+        );
+        assert_eq!(
+            enter_type(&from_home, SceneKind::HomeWorld, OwnWorld::Yes),
+            EnterType::ENTER_SELF_HOME
+        );
+    }
+
+    #[test]
+    fn every_reason_comes_back_from_its_code() {
+        for reason in TransferReason::ALL {
+            assert_eq!(TransferReason::from_code(reason.code()), Some(reason));
+        }
+        assert_eq!(TransferReason::from_code(0), None);
+        assert_eq!(TransferReason::from_code(9999), None);
     }
 
     #[test]

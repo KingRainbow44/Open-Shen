@@ -460,7 +460,7 @@ mod tests {
     use open_shen_proto::game::{CombatTypeArgument, EnterType, HitCollision, VisionType};
     use open_shen_types::{EntityCategory, FightProp, PeerId, PlayerDieType, SceneId, Vec3};
     use open_shen_world_scene::enter::{
-        Destination, EnterState, EnterToken, Origin, TransferReason,
+        ArrivalFrom, Destination, EnterState, EnterToken, Origin, TransferReason,
     };
     use open_shen_world_scene::entity::VisionContext;
     use open_shen_world_scene::kind::SceneKind;
@@ -646,7 +646,7 @@ mod tests {
             },
             reason: TransferReason::Gm,
             enter_type: EnterType::ENTER_GOTO,
-            origin: Origin::Arrival,
+            origin: Origin::Arrival(ArrivalFrom::Elsewhere),
             vision: VisionContext {
                 kind: VisionType::MEET,
                 param: 0,

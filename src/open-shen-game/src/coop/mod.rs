@@ -27,6 +27,7 @@ use open_shen_proto::Packet;
 use open_shen_transport::proto::{TransferTarget, transfer_target};
 use open_shen_transport::tunnel::{ClientSeq, OutFrame, OutboundBatch};
 use open_shen_types::Uid;
+use open_shen_world_scene::enter::{ArrivalFrom, TransferReason};
 use tracing::debug;
 
 pub(crate) use admit::{Admission, admit, arrived, arrived_home, has_pre_entered, rejoin};
@@ -44,24 +45,58 @@ pub enum Target {
     /// A host's big world, or one's own when the uid is the player's.
     Player(Uid),
     Home(Uid),
+    /// One's own big world, leaving a home; the own `player_uid` with the return's fields.
+    Own(Return),
+}
+
+/// Official keeps a move's own reason out of a home, and enters from the own home as a jump.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Return {
+    pub uid: Uid,
+    pub reason: TransferReason,
+    pub from: ArrivalFrom,
 }
 
 impl Target {
     pub(crate) fn from_proto(target: &TransferTarget) -> Option<Self> {
         match target.target.as_ref()? {
+            transfer_target::Target::PlayerUid(uid) if target.enter_reason != 0 => {
+                Some(Self::Own(Return::from_proto(Uid(*uid), target)))
+            }
             transfer_target::Target::PlayerUid(uid) => Some(Self::Player(Uid(*uid))),
             transfer_target::Target::HomeOwnerUid(owner) => Some(Self::Home(Uid(*owner))),
         }
     }
 
     pub(crate) fn to_proto(self) -> TransferTarget {
-        let target = match self {
-            Self::Player(uid) => transfer_target::Target::PlayerUid(uid.0),
-            Self::Home(owner) => transfer_target::Target::HomeOwnerUid(owner.0),
+        let (target, back) = match self {
+            Self::Player(uid) => (transfer_target::Target::PlayerUid(uid.0), None),
+            Self::Home(owner) => (transfer_target::Target::HomeOwnerUid(owner.0), None),
+            Self::Own(back) => (transfer_target::Target::PlayerUid(back.uid.0), Some(back)),
         };
         TransferTarget {
             target: Some(target),
+            enter_reason: back.map_or(0, |back| back.reason.code()),
+            from_own_home: back.is_some_and(|back| back.from == ArrivalFrom::OwnHome),
             ..TransferTarget::default()
+        }
+    }
+}
+
+impl Return {
+    /// An unknown reason, from a game on another build, comes back as `TeamBack`.
+    fn from_proto(uid: Uid, target: &TransferTarget) -> Self {
+        let reason = TransferReason::from_code(target.enter_reason);
+        let from = if target.from_own_home {
+            ArrivalFrom::OwnHome
+        } else {
+            ArrivalFrom::Elsewhere
+        };
+
+        Self {
+            uid,
+            reason: reason.unwrap_or(TransferReason::TeamBack),
+            from,
         }
     }
 }
@@ -156,10 +191,39 @@ mod tests {
 
     #[test]
     fn a_target_round_trips_through_the_tunnel_message() {
-        for target in [Target::Player(Uid(20002)), Target::Home(Uid(30003))] {
+        let own = Return {
+            uid: Uid(20002),
+            reason: TransferReason::TransPoint,
+            from: ArrivalFrom::OwnHome,
+        };
+        let back = Return {
+            reason: TransferReason::TeamBack,
+            from: ArrivalFrom::Elsewhere,
+            ..own
+        };
+        for target in [
+            Target::Player(Uid(20002)),
+            Target::Home(Uid(30003)),
+            Target::Own(own),
+            Target::Own(back),
+        ] {
             assert_eq!(Target::from_proto(&target.to_proto()), Some(target));
         }
         assert_eq!(Target::from_proto(&TransferTarget::default()), None);
+    }
+
+    #[test]
+    fn a_return_rides_on_the_own_player_uid_the_gate_reads() {
+        let own = Return {
+            uid: Uid(20002),
+            reason: TransferReason::TransPoint,
+            from: ArrivalFrom::OwnHome,
+        };
+        let wire = Target::Own(own).to_proto();
+        let player = transfer_target::Target::PlayerUid(20002);
+        assert_eq!(wire.target, Some(player));
+        assert_eq!(wire.enter_reason, TransferReason::TransPoint.code());
+        assert!(wire.from_own_home);
     }
 
     #[test]
