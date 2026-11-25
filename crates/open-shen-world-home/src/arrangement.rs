@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     HomeBlockPlaceInfo, HomeBlockSubFieldData, HomeFurnitureCustomSuiteData, HomeFurnitureData,
     HomeFurnitureGroupData, HomeFurnitureSuiteData, HomeNpcData, HomeSceneArrangementInfo, Vector,
 };
-use open_shen_resources::{DefaultArrangement, DefaultFurniture};
+use open_shen_resources::{DefaultArrangement, DefaultFurniture, HomeTables};
 use open_shen_types::{AvatarId, ItemId, Retcode, SceneId, Uid, Vec3};
 
 use crate::comfort::{ModuleComfortInfo, SceneComfort, module_comfort};
@@ -490,6 +490,54 @@ impl BlockArrangement {
             ..HomeBlockArrangementInfo::default()
         }
     }
+
+    /// Drops each group without its config's unit count, root piece too, back to the bag.
+    pub(crate) fn drop_unmatched_groups(&mut self, tables: &HomeTables) {
+        let mut roots: Vec<u32> = self
+            .groups
+            .iter()
+            .filter(|group| self.lacks_its_units(tables, group))
+            .map(|group| group.group_furniture_index)
+            .collect();
+        roots.sort_unstable();
+        roots.dedup();
+
+        for root in roots.into_iter().rev() {
+            self.remove_deployed(root);
+        }
+    }
+
+    fn lacks_its_units(&self, tables: &HomeTables, group: &FurnitureGroup) -> bool {
+        let Some(root) = self.deployed.get(group.group_furniture_index as usize) else {
+            return false;
+        };
+        tables
+            .furniture_groups
+            .get(&root.furniture_id)
+            .is_some_and(|config| group.virtual_furniture.len() != config.units.len())
+    }
+
+    /// Removes `deployed[index]` and renumbers the indexes into `deployed`; `parent` stays as sent.
+    pub(crate) fn remove_deployed(&mut self, index: u32) {
+        self.deployed.remove(index as usize);
+
+        self.groups
+            .retain(|group| group.group_furniture_index != index);
+        for group in &mut self.groups {
+            if group.group_furniture_index > index {
+                group.group_furniture_index -= 1;
+            }
+        }
+
+        let suites = self.suites.iter_mut().map(|suite| &mut suite.included);
+        let custom = self
+            .custom_suites
+            .iter_mut()
+            .map(|suite| &mut suite.included);
+        for included in suites.chain(custom) {
+            renumber(included, index);
+        }
+    }
 }
 
 impl Furniture {
@@ -713,6 +761,17 @@ fn vector(vector: Option<&Vector>) -> Vec3 {
     vector.map(from_vector).unwrap_or_default()
 }
 
+/// Drops `removed` from a suite's piece indexes and moves the later ones down by one.
+fn renumber(included: &mut Vec<i32>, removed: u32) {
+    let removed = i64::from(removed);
+    included.retain(|index| i64::from(*index) != removed);
+    for index in included.iter_mut() {
+        if i64::from(*index) > removed {
+            *index -= 1;
+        }
+    }
+}
+
 fn pose(pos: Option<&Vector>, rot: Option<&Vector>) -> Pose {
     Pose {
         pos: vector(pos),
@@ -729,7 +788,9 @@ mod tests {
     use open_shen_resources::{DefaultBlock, DefaultDjinn};
 
     use super::*;
-    use crate::testing::{CAT, DOOR, FIELD, MAIN_HOUSE, STAIR, TABLE, sample};
+    use crate::testing::{
+        CAT, CHAIR, DOOR, FIELD, GROUP_PIECE, MAIN_HOUSE, STAIR, TABLE, UNIT, sample,
+    };
 
     #[test]
     fn a_client_arrangement_round_trips_except_comfort_and_weekend_djinn() {
@@ -1016,5 +1077,92 @@ mod tests {
         let scenes: Vec<SceneId> = changed.iter().map(|event| event.scene_id).collect();
         assert_eq!(scenes, [EXTERIOR, ROOM, OTHER_ROOM]);
         assert!(changed[1].suites_with_avatar.is_empty());
+    }
+
+    /// `TABLE`, `GROUP_PIECE`, `TABLE`, `CHAIR`, with suites and groups naming both sides.
+    fn indexed_block() -> BlockArrangement {
+        use crate::testing::piece;
+
+        BlockArrangement {
+            block_id: 1,
+            deployed: vec![
+                piece(TABLE, 2),
+                piece(GROUP_PIECE, 50),
+                piece(TABLE, 3),
+                piece(CHAIR, 4),
+            ],
+            suites: vec![FurnitureSuite {
+                included: vec![0, 1, 2],
+                ..FurnitureSuite::default()
+            }],
+            custom_suites: vec![CustomSuite {
+                included: vec![3],
+                ..CustomSuite::default()
+            }],
+            groups: vec![
+                FurnitureGroup {
+                    group_furniture_index: 1,
+                    virtual_furniture: Vec::new(),
+                },
+                FurnitureGroup {
+                    group_furniture_index: 3,
+                    virtual_furniture: vec![piece(UNIT, 51)],
+                },
+            ],
+            ..BlockArrangement::default()
+        }
+    }
+
+    #[test]
+    fn removing_a_deployed_piece_renumbers_the_blocks_indexes() {
+        use crate::testing::piece;
+
+        let mut block = indexed_block();
+
+        block.remove_deployed(1);
+
+        let ids: Vec<ItemId> = block
+            .deployed
+            .iter()
+            .map(|piece| piece.furniture_id)
+            .collect();
+        assert_eq!(ids, [TABLE, TABLE, CHAIR]);
+        assert!(block.deployed.iter().all(|piece| piece.parent == 1));
+        assert_eq!(block.suites[0].included, [0, 1]);
+        assert_eq!(block.custom_suites[0].included, [2]);
+        assert_eq!(
+            block.groups,
+            [FurnitureGroup {
+                group_furniture_index: 2,
+                virtual_furniture: vec![piece(UNIT, 51)],
+            }]
+        );
+    }
+
+    #[test]
+    fn a_group_short_of_its_configs_units_is_dropped_with_its_piece() {
+        use crate::testing::tables;
+
+        let mut block = indexed_block();
+        let mut expected = indexed_block();
+        expected.remove_deployed(1);
+
+        block.drop_unmatched_groups(&tables());
+
+        assert_eq!(block, expected);
+    }
+
+    #[test]
+    fn a_group_without_a_config_or_with_its_units_is_kept() {
+        use crate::testing::{piece, tables};
+
+        let mut block = indexed_block();
+        block.groups[0].virtual_furniture = vec![piece(UNIT, 52)];
+        block.groups[1].virtual_furniture.clear();
+        let expected = block.clone();
+
+        block.drop_unmatched_groups(&tables());
+
+        assert_eq!(block, expected);
     }
 }

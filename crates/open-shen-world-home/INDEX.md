@@ -14,7 +14,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `HomeCustomFurnitureCompBin`) and `schema.lock`.
 - `src/arrangement.rs`: `SceneArrangement`, `BlockArrangement`, `Furniture` and the placed npc,
   animal, field, suite and group shapes; client and default-save conversions (weekend djinn spots stay server side), `arrange_counts`,
-  `keep_unsent_blocks` (a 7.2 save lists only its edited blocks), and `apply` (store, room change on a new main house, plant, frame and custom furniture sync, the plant notify,
+  `keep_unsent_blocks` (a 7.2 save lists only its edited blocks), `drop_unmatched_groups` and
+  `remove_deployed` (a group short of its config's units goes with its piece), and `apply` (store, room change on a new main house, plant, frame and custom furniture sync, the plant notify,
   shop refresh, respawn, `HomeArrangementChanged` for the scene, and on a new house the old and
   new room).
   - [ ] **In-game:** swap the main house for another house piece and save; walking through its
@@ -132,7 +133,12 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   - [x] **In-game:** change the realm layout and change back; the first layout's companions,
     animals and teapot spirit each appear once, nothing doubled.
 - `src/persist.rs`: The seven `world-home/*` save entries and their bin conversions; a sown sub
-  field saved without `gathers_left` loads with its crop's fresh set.
+  field saved without `gathers_left` loads with its crop's fresh set, and a stored group without
+  its config's units loads without it and its piece.
+  - [ ] **In-game:** on an account whose realm stored the 'On the Pulse' gallery piece without
+    units (saved before its virtual pieces were mapped), enter the realm and edit mode; the piece
+    is gone from the realm and a save of any change to its block is accepted (no 9781). After
+    that save the piece can be placed again from the inventory, and saving it is accepted.
 - `src/plant.rs`: `HomeFields`, `SubFieldStatus` by wall time, `next_change`, `fresh_gathers`
   (a tree's typed bundle points, else point 0), `sown_gathers`, `check_sow`, `apply_sow` (then
   the crops and the timer), `weed` (and its crop), `sync_fields`, `field_list`, `on_arranged`
