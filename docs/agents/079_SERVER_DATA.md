@@ -2549,6 +2549,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   limit. One recording per card kind (character, action, and each action card cap seen).
 - **Recoverable:** partial (a card never pushed to its cap keeps a guessed limit).
 - **Recorded:** `[11-24-2026]` plan 074, `feat/proto-v72-m8-recovery-r2`.
+- [11-24-2026] Filled: the pack carries `Server/Gcg/CardLimit.json`, a server-only overlay table
+  (source label `Extracted`), `[{"cardId": 1101, "limit": 1}]`, 146 rows (character cards 1,
+  action cards 2), read as `GcgTables::card_limits` and enforced by `items.rs` as official
+  `addCard` (`feat/resources-extracted-overlays`). Cards newer than the table carry no row and
+  stay uncapped.
 
 ### Mist trial level execs
 
