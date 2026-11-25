@@ -5,7 +5,7 @@ use open_shen_proto::game::{
     AbilityInvokeArgument, AbilityInvokeEntry, AbilityInvokeEntryHead, AbilityMetaAddAbility,
     AbilityMetaModifierChange, ModifierAction, PropChangeReason, ability_invoke_entry::AbilityData,
 };
-use open_shen_resources::{AbilityKey, DynamicFloat};
+use open_shen_resources::DynamicFloat;
 use open_shen_types::{AbilityHash, EntityId};
 use open_shen_world_combat::{
     ReactionReport, ReactionType, ServerBuffUid, add_special_energy, record_modifier_added,
@@ -422,11 +422,16 @@ fn add_new_ability(
         .clone();
     let override_name =
         key_of(ability.ability_override.as_ref()).map_or(DEFAULT_OVERRIDE, |(key, _)| key);
-    let overrides: Vec<(AbilityKey, f32)> = ability
-        .override_map
-        .iter()
-        .filter_map(|value| Some((key_of(value.key.as_ref()).ok()?.0, float_of(value)?)))
-        .collect();
+    let mut overrides = Vec::with_capacity(ability.override_map.len());
+    for value in &ability.override_map {
+        let Ok((key, key_name)) = key_of(value.key.as_ref()) else {
+            continue;
+        };
+        world.resource_mut::<KeyNames>().remember(key, key_name);
+        if let Some(value) = float_of(value) {
+            overrides.push((key, value));
+        }
+    }
 
     let id = (ability.instanced_ability_id != 0)
         .then_some(InstancedAbilityId(ability.instanced_ability_id));
@@ -1078,6 +1083,8 @@ mod tests {
         assert_eq!(instance.override_name, DEFAULT_OVERRIDE);
         assert_eq!(instance.overrides.get(key_hash("Range")), Some(2.0));
         assert_eq!(meta.instance(41).config.hash, SHIELD);
+        let names = meta.harness.world.resource::<KeyNames>();
+        assert_eq!(names.get(key_hash("Range")), Some("Range"));
     }
 
     #[test]
