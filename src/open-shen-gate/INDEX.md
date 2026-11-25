@@ -175,7 +175,7 @@ detection, the per-version decode and encode, limits and the operator protocol c
   appended as its body `client_sequence_id`), frame, seal, queue on the session for
   `flush_queued`; `count_left_out` for `Raw` invoke entries another version cannot read. With
   `log_packets`, a fan-out body is decoded back for its log line, kind and body included.
-  - [ ] **In-game:** with `log_packets = true` and the gate at `debug`, have a guest join a
+  - [x] **In-game:** with `log_packets = true` and the gate at `debug`, have a guest join a
     co-op world; the guest's `SceneTeamUpdateNotify` lines show `kind=` and a `body=`, and no
     `encoded elsewhere` line appears.
   - [x] **In-game:** with two 7.2 clients in one co-op world, B walks; on A's client B's avatar
