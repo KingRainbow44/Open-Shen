@@ -160,7 +160,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `reloginInHomeWorld`), `enter_type` (the own big world from the own home is `ENTER_JUMP`, from
   elsewhere `ENTER_BACK`, as official `jumpToScene`), `TransferReason::from_code`,
   `CrossWorldDest`.
-  - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat
+  - [x] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat
     from the map; both loading screens clear and the avatar stands on the chosen waypoint (in
     with `EnterHome` 64, out with `TransPoint` 42 and `ENTER_JUMP`, as official, 033).
   - [ ] **In-game:** walk somewhere, force-close the client, relaunch it and log in within two

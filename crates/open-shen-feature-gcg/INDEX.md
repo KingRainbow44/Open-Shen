@@ -96,9 +96,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** fill a material stack that a world NPC duel's unfinished challenge rewards,
     start the duel past the exceeded-items dialog and win it; the settle screen shows that
     challenge as not finishable, and it stays unfinished in the challenge list.
-  - [ ] **In-game:** leave a running duel by relogging, then decline the prompt to go back; the
+  - [x] **In-game:** leave a running duel by relogging, then decline the prompt to go back; the
     client closes the prompt and stays in the world, and a new duel can be started.
-  - [ ] **In-game:** leave a running duel by relogging, then accept the prompt to go back; the
+  - [x] **In-game:** leave a running duel by relogging, then accept the prompt to go back; the
     duel table loads again with the duel as it was.
   - [ ] **In-game:** start a world NPC duel and get past "Preparing..." (the client sends
     `GCGInitFinishReq` 28305), relog at the table, then relog again in the open world; after each
