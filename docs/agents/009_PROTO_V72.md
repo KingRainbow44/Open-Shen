@@ -2393,4 +2393,20 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `entity_id` and applies `key_hash`, `value`, `delta` and `update_type` to its global values
     (plan 044).
   - Golden tests seen failing first; only the overrides' lines of the regenerated protos were kept.
-
+- [11-25-2026] (12:51:30) `fix/proto-v72-gcg-delete-and-home-basic`, from the maintainer-supplied
+  7.2 version dump and static analysis of the 7.2 client:
+  - Base gains command 1810 for `GCGLevelChallengeDeleteNotify` (official 3.4's
+    `level_id_list` at 1); lock blessed. `HomeGetBasicInfoReq` already had 843.
+  - `GCGLevelChallengeDeleteNotify` is 7.2 4888 with `level_id_list` at 6. The dump lists 4888 as
+    an obfuscated class whose only field is a repeated uint32 at 6; its cmd id getter returns
+    4888, the class's reader takes tags 48 and 50 (field 6) into that list, and the card game
+    module's dispatch routes 4888 to a handler that looks each id up in the level data, empties
+    its finished challenge list and refreshes the challenge pages: official
+    `GCGLevelChallenge::notifyChallengeDelete` after `removeLevelData`.
+  - `HomeGetBasicInfoReq` is 7.2 28172, empty in the dump as in official 3.4. Its cmd id getter
+    returns 28172 and its only sender is called by the `HomeBasicInfoNotify` (27499) handler,
+    once per home entry (a flag the handler clears), and by the `HomeGetArrangementInfoRsp` (8885)
+    handler after it stores the current scene's arrangement. Official answers it with
+    `HomeBasicInfoNotify` alone.
+  - Golden tests seen failing first; the regenerated `cmd_gcg.proto` and `cmd_home.proto` differ
+    from the previous output by these two messages only, kept by hand.

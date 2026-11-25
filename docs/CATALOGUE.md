@@ -9427,6 +9427,10 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
 - [x] **HOM-16** Entering a home scene sends `HomeBasicInfoNotify` and the comfort notify first; after `HomeSceneInitFinishReq` (7.2 9118) the companions' reward events, the plant, pond, scene point fish, custom furniture and picture frame notifies, then the blueprint info.
   - unit-tested: world-home `after_init_sends_the_plant_pond_and_scene_point_fish_custom_furniture_then_frame_notify`
   - [ ] **In-game:** enter the realm, sow a field and open the merchant's goods; the loading finishes, the Plant page lists the fields, the seeds are taken and the goods list.
+- [x] **HOM-105** `HomeGetBasicInfoReq` (7.2 28172, which the 7.2 client sends once per home entry and after the current scene's arrangement reply) is answered with `HomeBasicInfoNotify` to the asker in a home world and with nothing outside one, as official `onHomeGetBasicInfoReq`.
+  - unit-tested: world-home `a_basic_info_request_is_answered_to_the_asker_in_a_home_only`
+  - see also: PRO-295
+  - [ ] **In-game:** enter your realm; the gate trace shows `HomeGetBasicInfoReq` on 28172 after the entry's first `HomeBasicInfoNotify` (27499), answered by a second `HomeBasicInfoNotify` to you alone, and no unhandled 28172 in the game log.
 - [x] **HOM-17** A home world counts as multiplayer: the in-world clock keeps running while the Paimon menu is open.
   - see also: ACC-85
   - [x] **In-game:** alone in your own Serenitea Pot, open the Paimon menu; the in-world clock keeps running.
@@ -10032,13 +10036,15 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - partial: every character without an unlock item joins at login and none is ever busy
   - blocked: server data (079 "GCG tavern character quests")
 - [x] **GCG-42** Weekly guests (official `GCGWeekChallenge`, state 3308): a weekly roll of four guests unlocking day by day at their level (`GCGWeekChallengeInfoNotify`), appended on a level-up, refreshed on the Monday reset; beating every challenge of a guest's level finishes it once.
-  - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_once_and_drops_the_levels_challenges`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
+  - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_once_and_drops_the_levels_challenges`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
+  - see also: PRO-294
   - [ ] **In-game:** at Invokation level 2 or 3, in a week whose guests were rolled and unlocked without a clock shift, relog and open the weekly guest list; it lists four guests, one unlocking per day from Monday (from level 4 all four on Monday, as official), those of later days with their unlock day (7.2: `unlock_time` at 1 of each locked guest in `GCGWeekChallengeInfoNotify`).
   - [ ] **In-game:** open the weekly guest list after beating one guest; the gauntlet progress bar counts the finished guests.
     - blocked: client recovery (what the 7.2 client fills the gauntlet progress bar from; the 3.4 notify has no count or total and the 7.2 one maps only its three 3.4 fields)
   - [ ] **In-game:** reach Invokation level 2 from level 1; the weekly guest list fills without a relog.
   - [x] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
   - [ ] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
+  - [ ] **In-game:** beat every challenge of an unlocked week guest's level, then stay logged in through `time shift` past the Monday reset; the client gets `GCGLevelChallengeDeleteNotify` (7.2 4888) listing that level at 6, and the level's challenges show unfinished again without a relog (official `refreshNpcInfo`).
   - [ ] **In-game:** beat an unlocked week guest in the tavern until each of its challenges is done; the weekly guest list marks it finished at once and after a relog, and the Adventurer Handbook's weekly guest target (investigation 40001, the only 7.2 `GCG_FINISH_WEEK_CHALLENGE` watcher) completes. No achievement watches a week finish in 7.2; a card game achievement moves only by a counter the duel's challenges count.
 - [ ] **GCG-43** Weekly guests gated by their open condition (`openQuestId`).
   - partial: guests come by level / what the 7.2 values 101 to 201 name is unknown, so those guests are read as never gated
@@ -12595,6 +12601,9 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-293** `TakeFurnitureMakeAllRsp` carries the taken make ids at 5 (Starlight-Protocol's 6.5 `make_id_list`; the 7.2 client stores it and never reads it). Behaviour: HOM-103.
   - unit-tested: proto-v72 `v72_take_furniture_make_all_rsp_carries_the_make_ids_at_5`
   - [ ] **In-game:** with two furniture crafts finished, press the creation queue's claim-all button; the gate trace decodes `TakeFurnitureMakeAllRsp` on 23934 with both make ids at 5 and no unknown field.
+- [x] **PRO-295** `HomeGetBasicInfoReq` decodes on 28172, an empty request. Behaviour: HOM-105.
+  - unit-tested: proto-v72 `v72_home_get_basic_info_req_is_28172`
+  - [ ] **In-game:** enter your realm; the gate trace decodes `HomeGetBasicInfoReq` on 28172 with no fields, none undecodable.
 - [x] **PRO-281** Realm companions decode on their 7.2 ids: `HomeAvatarTalkReq` (28860), `HomeAvatarTalkRsp` (22912), `HomeAvatarTalkFinishInfoNotify` (23838), `HomeAvatarRewardEventGetReq` (9267), `HomeAvatarRewardEventGetRsp` (28386), `HomeAvatarRewardEventNotify` (748), `HomeAvatarAllFinishRewardNotify` (21929). Behaviour: HOM-44, HOM-45.
   - [ ] **In-game:** talk to a companion in your realm and take their reward event; the gate trace shows `HomeAvatarTalkReq` (28860) answered on 22912 and `HomeAvatarRewardEventGetReq` (9267) answered on 28386, none undecodable.
 - [x] **PRO-282** Realm resources and unlocked music decode on their 7.2 ids: `HomeResourceNotify` (26107), `HomeNewUnlockedBgmIdListNotify` (2838), `HomeAllUnlockedBgmIdListNotify` (6736). Behaviour: HOM-37.
@@ -12662,6 +12671,9 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
 - [x] **PRO-292** `GCGWorldChallengeUnlockNotify` decodes on 5231 with the unlocked world challenge ids at 10. Behaviour: GCG-16.
   - unit-tested: proto-v72 `v72_gcg_world_challenge_unlock_notify_is_5231_with_the_ids_at_10`
   - [ ] **In-game:** finish quest 7066510 mid-session, so 3307 opens; the gate trace decodes `GCGWorldChallengeUnlockNotify` on 5231 with the new world challenge ids at 10, none undecodable.
+- [x] **PRO-294** `GCGLevelChallengeDeleteNotify` decodes on 4888 with the dropped level ids at 6 (base command 1810). Behaviour: GCG-42.
+  - unit-tested: proto-v72 `v72_gcg_level_challenge_delete_notify_is_4888_with_the_levels_at_6`
+  - [ ] **In-game:** with a week guest finished, `time shift` past the Monday reset; the gate trace decodes `GCGLevelChallengeDeleteNotify` on 4888 with the guest's level at 6, none undecodable.
 
 ### 15.22 The message catalogue
 Crates: every crate that sends or handles a client message. Plans: 081, 009. Milestone: Final.
