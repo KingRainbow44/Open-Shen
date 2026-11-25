@@ -16,6 +16,8 @@ Read these files only when relevant. Once relevant, they are binding, not advice
 | write or edit a Rust or TypeScript function    | `.claude/rules/whitespace.md`         |
 | write, edit or review code in any language     | `.claude/skills/anti-slop/SKILL.md`   |
 | write a test, or decide whether one is needed  | `.claude/rules/testing.md`            |
+| record, tick or run an in-game check           | `docs/CATALOGUE.md`                   |
+| pick the next open item to work on             | `docs/CHECKLIST.md`                   |
 | commit, name a branch or open a pull request   | `.claude/rules/commits.md`            |
 | create or edit an `INDEX.md`                   | `.claude/skills/agent-index/SKILL.md` |
 | write a plan or progress file                  | `docs/agents/README.md`               |
@@ -45,8 +47,8 @@ Outside the workspace: `docs/agents/` holds agent plans, `docs/wiki/` the human 
 - When a skill, plugin or global instruction disagrees with a file in this repository, the
   repository wins. Known case: `ponytail` asks for `ponytail:` comments, `comments.md` bans them.
 - A change is finished when the gate for each language it touches passes (`rust.md`,
-  `typescript.md`) and its in-game checks are recorded (`testing.md`). Report a gate you could
-  not run as not run, never as passed.
+  `typescript.md`) and its in-game checks are recorded in `docs/CATALOGUE.md` (`testing.md`).
+  Report a gate you could not run as not run, never as passed.
 - Commit, push or open a pull request only when asked.
 
 ## Working in parallel

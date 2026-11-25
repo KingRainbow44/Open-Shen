@@ -1,6 +1,6 @@
 ---
 name: agent-index
-description: How this repository's `INDEX.md` files are read, created and kept true. Use it before exploring a folder you don't know, whenever a change adds, removes, renames or moves a file or folder, when recording an in-game check, when a human dictates a note about a file, and when asked to index, map or document a folder's layout. Use it even when nobody says the word "index"; a moved file with a stale entry is the failure this skill exists to stop.
+description: How this repository's `INDEX.md` files are read, created and kept true. Use it before exploring a folder you don't know, whenever a change adds, removes, renames or moves a file or folder, when a human dictates a note about a file, and when asked to index, map or document a folder's layout. Use it even when nobody says the word "index"; a moved file with a stale entry is the failure this skill exists to stop.
 ---
 
 # Agent Index
@@ -51,9 +51,9 @@ An entry is one list item: a backticked path, a colon, then the description.
 - One or two lines each. Name what lives there in the words someone would type
   into `grep`: type names, protocol names, the feature. Say what the file is,
   not how it works; the file already says how.
-- An entry may carry `**In-game:**` checks: checklist items (`- [ ]`, `- [x]`)
-  nested two spaces under it. `.claude/rules/testing.md` owns that format and
-  says when a box may be ticked. Nothing else is nested under an entry.
+- Nothing is nested under an entry. In-game checks live in
+  `docs/CATALOGUE.md`, under the feature they prove; `.claude/rules/testing.md`
+  owns that format and says when a box may be ticked.
 
 ## Reading
 
@@ -89,8 +89,8 @@ write to an index on the side. Mention the stale entry in your answer instead.
 
 Create an index when one of these is true:
 
-- you have something to record in that folder and it has no index (an in-game
-  check, a note the human dictated);
+- you have something to record in that folder and it has no index (a note the
+  human dictated);
 - you had to open several files just to learn how the folder is laid out, the
   layout isn't obvious from the names, and no parent index already covers it.
 

@@ -142,8 +142,9 @@ Bulk comment trimming with no behaviour change is `chore:`.
 - The title follows the subject format above; it becomes the squash commit on `main`.
 - The body is `.github/pull_request_template.md`, filled in. Delete nothing from it; tick what
   applies and write "None" where a section has nothing.
-- Under Testing, list every `**In-game:**` check the change added and say which ones are ticked,
-  meaning actually run against a client. "Manually tested" is ticked only for those.
+- Under Testing, list every `**In-game:**` check the change added to `docs/CATALOGUE.md`, by
+  feature ID, and say which ones are ticked, meaning actually run against a client. "Manually
+  tested" is ticked only for those.
 - No attribution in the title or body: no "Generated with" line, no session link, no co-author.
 
 ## Before committing
