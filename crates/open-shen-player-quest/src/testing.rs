@@ -19,16 +19,17 @@ use open_shen_resources::{
     DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType, DropTables, GadgetTables,
     InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
     InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopConfig,
-    MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState, MaterialRow, OpenStateRow,
-    OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow, ProfilePictureUnlockType,
-    QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType,
-    QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, ScenePoint, ScenePointKind,
-    ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TribalChapterRow, TypeName,
-    WeaponTables,
+    MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState, MaterialRow, MaterialType,
+    OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
+    ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
+    QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, ScenePoint,
+    ScenePointKind, ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TribalChapterRow,
+    TypeName, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ChapterId, ClientSeq, ElementType, ItemCount, ItemId, ItemType, MainQuestId, PointId,
-    QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis,
+    AvatarId, ChapterId, ClientSeq, ConfigId, ElementType, ItemCount, ItemId, ItemType,
+    MainQuestId, PointId, QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId, Uid,
+    UnixMillis,
 };
 
 use crate::cond::{CondCx, CondHandler};
@@ -42,9 +43,9 @@ use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
     ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather,
     NotifyGroupLua, RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
-    RegisterDailyTaskGroups, RegisterDynamicGroup, ReviveTeam, SetActivityCondState,
-    SetAranaraCollection, SetClimateArea, SetGameTime, SetSceneTag, SetWeatherArea,
-    TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+    RegisterDailyTaskGroups, RegisterDynamicGroup, RegisterQuestSceneRange, ReviveTeam,
+    SetActivityCondState, SetAranaraCollection, SetClimateArea, SetGameTime, SetSceneTag,
+    SetWeatherArea, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
     UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
@@ -216,11 +217,24 @@ pub(crate) const GLIDER_FIRST: QuestId = QuestId(95301);
 pub(crate) const GLIDER_STEP: QuestId = QuestId(95302);
 pub(crate) const GLIDER_LAST: QuestId = QuestId(95303);
 
+/// Accepted while the current avatar stands in `REGION` of `REGION_GROUP`, as 7302301 waits.
+pub(crate) const REGION_QUEST: QuestId = QuestId(95401);
+const REGION_MAIN: MainQuestId = MainQuestId(954);
+pub(crate) const REGION_GROUP: GroupId = GroupId(133303023);
+pub(crate) const REGION: ConfigId = ConfigId(23007);
+
+/// 3008's room step, GM-only: finished outside 230 m of a named point, never in rooms 1072-1075.
+pub(crate) const ROOM_QUEST: QuestId = QuestId(95501);
+const ROOM_MAIN: MainQuestId = MainQuestId(955);
+
 /// A closed map area of scene 3.
 pub(crate) const MAP_AREA: u32 = 7;
 
 /// A material of the test pack.
 pub(crate) const MATERIAL: ItemId = ItemId(100305);
+/// Two `MATERIAL_CRICKET` materials, 407's kind.
+pub(crate) const CRICKET: ItemId = ItemId(100121);
+pub(crate) const OTHER_CRICKET: ItemId = ItemId(100122);
 /// Accepted only by a GM: `TALK_STEP` finishes on `TALK_FINISH`, `TALK_NEXT` on `TALK_ANY`.
 const TALK_MAIN: MainQuestId = MainQuestId(931);
 pub(crate) const TALK_STEP: QuestId = QuestId(93101);
@@ -538,6 +552,22 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.push(gcg);
     let in_climate = vec![cond(QuestCondType::CurClimate, &[1, 7])];
     subs.push(sub(CLIMATE_QUEST, CLIMATE_MAIN, 1, in_climate));
+    let in_region = vec![cond(
+        QuestCondType::PlayerEnterRegion,
+        &[i64::from(REGION_GROUP.0), i64::from(REGION.0), 0, 0, 0],
+    )];
+    subs.push(sub(REGION_QUEST, REGION_MAIN, 1, in_region));
+    let mut room = sub(
+        ROOM_QUEST,
+        ROOM_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    );
+    room.finish_cond = vec![QuestContent {
+        param_str: "Q3007CityCenterPos;1072,1073,1074,1075".into(),
+        ..content(QuestContentType::LeaveSceneRangeAndRoom, &[3, 230])
+    }];
+    subs.push(room);
     subs.push(SubQuestRow {
         accept: None,
         ..sub(FORCED_ENTRANCE, FORCED_MAIN, 1, Vec::new())
@@ -606,6 +636,8 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(ACTIVITY_END_MAIN, PlayMode::All),
         main_row(GCG_MAIN, PlayMode::All),
         main_row(CLIMATE_MAIN, PlayMode::All),
+        main_row(REGION_MAIN, PlayMode::All),
+        main_row(ROOM_MAIN, PlayMode::All),
         main_row(FORCED_MAIN, PlayMode::All),
         main_row(FAN_GATE_MAIN, PlayMode::All),
         main_row(FAN_MAIN, PlayMode::All),
@@ -1196,9 +1228,17 @@ fn test_pack() -> ResourcePack {
         ),
         limit("CONST_VALUE_PERSONAL_LINE_CONFIG", &["3", "8"]),
     ];
+    let cricket = |id| MaterialRow {
+        id,
+        item_type: ItemType::Material,
+        stack_limit: 999,
+        material_type: MaterialType::Cricket,
+        ..MaterialRow::default()
+    };
+    let materials = vec![cricket(CRICKET), cricket(OTHER_CRICKET), material];
     pack.set_item(ItemTables {
         const_values: ConstValues::from_rows("consts", limits).unwrap(),
-        materials: Table::from_rows("materials", vec![material]).unwrap(),
+        materials: Table::from_rows("materials", materials).unwrap(),
         ..ItemTables::default()
     });
     let reward = RewardRow {
@@ -1636,6 +1676,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<UnregisterDailyTaskGroups>);
         registrar.on_intent(log_intent::<ReviveTeam>);
         registrar.on_intent(log_intent::<TransferToScenePoint>);
+        registrar.on_intent(log_intent::<RegisterQuestSceneRange>);
     },
 };
 

@@ -14,7 +14,7 @@ use tracing::{debug, warn};
 
 use crate::chapter;
 use crate::cond::{CondCx, eval_conds};
-use crate::content::scene::scene_range;
+use crate::content::scene::{room_range, scene_range};
 use crate::content::{self, ContentEvent};
 use crate::error::QuestError;
 use crate::event::{ParentQuestStateChanged, QuestStateChanged};
@@ -305,7 +305,7 @@ pub(crate) fn start(world: &mut World, player: Entity, quest: QuestId) -> Result
     Ok(())
 }
 
-/// Official `Quest::addQuestSceneRange`: one range per `LEAVE_SCENE_RANGE` content.
+/// Official `Quest::addQuestSceneRange`: one range per `LEAVE_SCENE_RANGE` and room content.
 fn register_scene_ranges(world: &mut World, player: Entity, quest: QuestId) {
     let Some(uid) = notify::uid(world, player) else {
         return;
@@ -314,14 +314,16 @@ fn register_scene_ranges(world: &mut World, player: Entity, quest: QuestId) {
     let Some(row) = data.quest().subs.get(quest) else {
         return;
     };
-    let contents = row
-        .finish_cond
-        .iter()
-        .chain(&row.fail_cond)
-        .filter(|content| content.kind.known() == Some(QuestContentType::LeaveSceneRange));
     let mut ranges = Vec::new();
-    for content in contents {
-        match scene_range(world, content) {
+    for content in row.finish_cond.iter().chain(&row.fail_cond) {
+        let range = match content.kind.known() {
+            Some(QuestContentType::LeaveSceneRange) => scene_range(world, content),
+            Some(QuestContentType::LeaveSceneRangeAndRoom) => {
+                room_range(world, content).map(|(range, _)| range)
+            }
+            _ => continue,
+        };
+        match range {
             Some(range) => ranges.push(range),
             None => warn!(
                 "quest {quest}: no scene range at {:?}, not registered",
@@ -338,6 +340,31 @@ fn register_scene_ranges(world: &mut World, player: Entity, quest: QuestId) {
             radius: range.radius,
         };
         request(world, register);
+    }
+}
+
+/// The world drops a range once left, a room visit too, so entering a scene arms it again.
+pub(crate) fn rearm_room_ranges(world: &mut World, player: Entity) {
+    let data = tables(world);
+    let has_room = |quest: QuestId| {
+        data.quest().subs.get(quest).is_some_and(|row| {
+            let mut contents = row.finish_cond.iter().chain(&row.fail_cond);
+            contents.any(|content| {
+                content.kind.known() == Some(QuestContentType::LeaveSceneRangeAndRoom)
+            })
+        })
+    };
+    let quests: Vec<QuestId> = world
+        .get::<QuestBook>(player)
+        .map_or_else(Vec::new, |book| {
+            book.quests()
+                .filter(|live| live.state == QuestState::Unfinished && has_room(live.id))
+                .map(|live| live.id)
+                .collect()
+        });
+
+    for quest in quests {
+        register_scene_ranges(world, player, quest);
     }
 }
 

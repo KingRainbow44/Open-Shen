@@ -133,15 +133,26 @@ pub struct SceneRange {
     pub radius: f32,
 }
 
+impl SceneRange {
+    /// Official `isNotInSceneRange` for a placed player: another scene is outside.
+    fn excludes(&self, scene_id: SceneId, pos: Vec3) -> bool {
+        scene_id != self.scene_id || pos.distance(self.center) > self.radius
+    }
+}
+
 /// `[3_14832:2449.336,194.600,-2011.861]` (a rotation may follow), or a dummy point's name.
 pub fn scene_range(world: &World, content: &QuestContent) -> Option<SceneRange> {
-    let [scene, radius] = content.params[..] else {
+    range_at(world, &content.params, &content.param_str)
+}
+
+fn range_at(world: &World, params: &[i64], point: &str) -> Option<SceneRange> {
+    let [scene, radius] = params[..] else {
         return None;
     };
     let scene_id = SceneId(u32::try_from(scene).ok()?);
-    let center = match content.param_str.trim().strip_prefix('[') {
+    let center = match point.trim().strip_prefix('[') {
         Some(placed) => placed_point(placed)?.0,
-        None => (WorldReads::of(world).dummy_point)(world, scene_id, &content.param_str)?,
+        None => (WorldReads::of(world).dummy_point)(world, scene_id, point)?,
     };
 
     Some(SceneRange {
@@ -149,6 +160,17 @@ pub fn scene_range(world: &World, content: &QuestContent) -> Option<SceneRange> 
         center,
         radius: radius as f32,
     })
+}
+
+/// Official `rewriteQuestContent`: `"Q3007CityCenterPos;1072,1073"`, the range's point, then rooms.
+pub fn room_range(world: &World, content: &QuestContent) -> Option<(SceneRange, Vec<SceneId>)> {
+    let (point, rooms) = content.param_str.split_once(';')?;
+    let rooms = rooms
+        .split(',')
+        .map(|room| room.trim().parse().ok().map(SceneId))
+        .collect::<Option<Vec<_>>>()?;
+    let range = range_at(world, &content.params, point)?;
+    Some((range, rooms))
 }
 
 /// The part after `[`: `3_14832:2449.336,194.600,-2011.861]`, and the rotation when one follows.
@@ -195,7 +217,36 @@ pub(super) fn leave_scene_range_now(cx: &ContentCx, content: &QuestContent) -> O
         return None;
     };
     let (scene_id, pos) = (WorldReads::of(cx.world).location)(cx.world, cx.player)?;
-    let outside = scene_id != range.scene_id || pos.distance(range.center) > range.radius;
+    range.excludes(scene_id, pos).then_some(1)
+}
+
+/// Official `isParamMatch`: left its range, or entered a scene outside it, never in a listed room.
+pub(super) fn leave_scene_range_and_room(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    match *event {
+        ContentEvent::World(QuestTrigger::LeaveQuestSceneRange { quest }) if quest == cx.quest => {
+            let (_, rooms) = room_range(cx.world, content)?;
+            let (scene_id, _) = (WorldReads::of(cx.world).location)(cx.world, cx.player)?;
+            (!rooms.contains(&scene_id)).then_some(Step::Set(1))
+        }
+        ContentEvent::World(QuestTrigger::EnterScene { .. }) => {
+            leave_scene_range_and_room_now(cx, content).map(Step::Set)
+        }
+        _ => None,
+    }
+}
+
+/// Official `refreshProgress`: outside the range and in none of the rooms.
+pub(super) fn leave_scene_range_and_room_now(
+    cx: &ContentCx,
+    content: &QuestContent,
+) -> Option<u32> {
+    let (range, rooms) = room_range(cx.world, content)?;
+    let (scene_id, pos) = (WorldReads::of(cx.world).location)(cx.world, cx.player)?;
+    let outside = !rooms.contains(&scene_id) && range.excludes(scene_id, pos);
     outside.then_some(1)
 }
 
@@ -268,6 +319,7 @@ pub(super) fn game_time_tick_now(cx: &ContentCx, content: &QuestContent) -> Opti
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{QuestContentType, TypeName};
+    use open_shen_types::QuestId;
 
     use super::*;
     use crate::testing::{Harness, MAIN, QUEST, content};
@@ -403,6 +455,102 @@ mod tests {
         for (scene, name) in [(3, "Q10101BookRoute9"), (5, "Q10101BookRoute2")] {
             assert_eq!(scene_range(&harness.world, &named(scene, name)), None);
         }
+    }
+
+    /// 3008's city range: `Q3007CityCenterPos` stands at 100, 0, 100 in scene 3.
+    fn city_reads(location: fn(&World, Entity) -> Option<(SceneId, Vec3)>) -> WorldReads {
+        WorldReads {
+            dummy_point: |_, scene_id, name| {
+                let found = scene_id == SceneId(3) && name == "Q3007CityCenterPos";
+                found.then_some(Vec3::new(100.0, 0.0, 100.0))
+            },
+            location,
+            ..WorldReads::default()
+        }
+    }
+
+    fn city(param_str: &str) -> QuestContent {
+        QuestContent {
+            kind: TypeName::Known(QuestContentType::LeaveSceneRangeAndRoom),
+            params: vec![3, 230],
+            param_str: param_str.into(),
+            ..QuestContent::default()
+        }
+    }
+
+    #[test]
+    fn a_room_range_reads_its_point_then_its_rooms() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(city_reads(|_, _| None));
+
+        let read = room_range(&harness.world, &city("Q3007CityCenterPos;1072, 1073"));
+
+        let range = SceneRange {
+            scene_id: SceneId(3),
+            center: Vec3::new(100.0, 0.0, 100.0),
+            radius: 230.0,
+        };
+        assert_eq!(read, Some((range, vec![SceneId(1072), SceneId(1073)])));
+        for refused in [
+            "Q3007CityCenterPos",
+            "Q3007CityCenterPos;",
+            "Q3007CityCenterPos;1072;1073",
+            "Q3007CityCenterPos;1072,x",
+            "Q3008CityCenterPos;1072",
+        ] {
+            assert_eq!(
+                room_range(&harness.world, &city(refused)),
+                None,
+                "{refused}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_room_content_sets_outside_its_range_but_never_in_a_listed_room() {
+        let mut harness = Harness::new();
+        let rooms = city("Q3007CityCenterPos;1072,1073,1074,1075");
+        let left = |quest| ContentEvent::World(QuestTrigger::LeaveQuestSceneRange { quest });
+        let got =
+            |harness: &Harness, event| leave_scene_range_and_room(&cx(harness), &rooms, &event);
+        let now = |harness: &Harness| leave_scene_range_and_room_now(&cx(harness), &rooms);
+
+        harness.world.insert_resource(city_reads(|_, _| {
+            Some((SceneId(3), Vec3::new(400.0, 0.0, 100.0)))
+        }));
+        assert_eq!(got(&harness, left(QUEST)), Some(Step::Set(1)));
+        assert_eq!(got(&harness, left(QuestId(QUEST.0 + 1))), None);
+        assert_eq!(
+            got(&harness, enter(3, Entered::MyWorld)),
+            Some(Step::Set(1))
+        );
+        assert_eq!(now(&harness), Some(1));
+
+        harness.world.insert_resource(city_reads(|_, _| {
+            Some((SceneId(3), Vec3::new(120.0, 0.0, 100.0)))
+        }));
+        assert_eq!(got(&harness, enter(3, Entered::MyWorld)), None);
+        assert_eq!(now(&harness), None);
+
+        harness
+            .world
+            .insert_resource(city_reads(|_, _| Some((SceneId(1073), Vec3::default()))));
+        assert_eq!(got(&harness, left(QUEST)), None);
+        assert_eq!(got(&harness, enter(1073, Entered::MyRoom)), None);
+        assert_eq!(now(&harness), None);
+
+        harness
+            .world
+            .insert_resource(city_reads(|_, _| Some((SceneId(1076), Vec3::default()))));
+        assert_eq!(
+            got(&harness, enter(1076, Entered::MyRoom)),
+            Some(Step::Set(1))
+        );
+        assert_eq!(now(&harness), Some(1));
+
+        harness.world.insert_resource(city_reads(|_, _| None));
+        assert_eq!(got(&harness, left(QUEST)), None);
+        assert_eq!(now(&harness), None);
     }
 
     #[test]
