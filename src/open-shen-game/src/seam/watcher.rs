@@ -47,7 +47,7 @@ use open_shen_world_play::{
 };
 use open_shen_world_scene::enter::{ScenePresence, is_entering};
 use open_shen_world_scene::entity::Transform;
-use open_shen_world_scene::events::{ClimateAreaEntered, EnteredScene};
+use open_shen_world_scene::events::{ClimateAreaEntered, EnteredScene, PointJumpStarted};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::{WorldMode, WorldState};
@@ -103,6 +103,7 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(world_gathered);
     r.on_event(platform_started);
     r.on_event(climate_area_entered);
+    r.on_event(point_jump_started);
     r.on_event(dungeon_settled);
 
     r.init_world(|world, _| {
@@ -419,6 +420,14 @@ fn platform_started(world: &mut World, event: &PlatformStarted) {
 fn climate_area_entered(world: &mut World, event: &ClimateAreaEntered) {
     let input = WatcherEvent::ClimateAreaEntered {
         climate_type: event.climate_type,
+    };
+    feed_uid(world, event.uid, &input);
+}
+
+fn point_jump_started(world: &mut World, event: &PointJumpStarted) {
+    let input = WatcherEvent::PointJumped {
+        scene_id: event.scene_id,
+        point_id: event.point_id,
     };
     feed_uid(world, event.uid, &input);
 }

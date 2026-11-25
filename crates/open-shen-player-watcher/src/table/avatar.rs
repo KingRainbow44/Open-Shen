@@ -83,12 +83,19 @@ pub(crate) fn non_main_element(world: &World, avatar: Entity) -> Option<u32> {
         return None;
     }
 
-    let depot = tables
-        .skill_depots
-        .get(world.get::<AvatarDepots>(avatar)?.current);
+    Some(cur_element(world, avatar))
+}
+
+/// Official `Avatar::getCurElementType`: the current depot's energy skill element, else 0.
+pub(crate) fn cur_element(world: &World, avatar: Entity) -> u32 {
+    let tables = world.resource::<GameData>().0.clone();
+    let tables = tables.avatar();
+    let depot = world
+        .get::<AvatarDepots>(avatar)
+        .and_then(|depots| tables.skill_depots.get(depots.current));
     let skill = depot.and_then(|depot| tables.skills.get(depot.energy_skill));
     let element = skill.map_or(ElementType::None, |skill| skill.cost_elem_type);
-    Some(element.code())
+    element.code()
 }
 
 /// Official `ElementTypeChangeWatcher`: p0 the element to change to.
@@ -148,7 +155,7 @@ fn levels_past_first(depot: &DepotState) -> u32 {
 }
 
 /// Formal avatars only: the roster hides trial and other players' avatars.
-fn count_avatars(cx: &Cx, holds: impl Fn(Entity, &AvatarCore) -> bool) -> u32 {
+pub(super) fn count_avatars(cx: &Cx, holds: impl Fn(Entity, &AvatarCore) -> bool) -> u32 {
     let Some(mut query) = cx.world.try_query::<(Entity, &Avatar, &AvatarCore)>() else {
         return 0;
     };

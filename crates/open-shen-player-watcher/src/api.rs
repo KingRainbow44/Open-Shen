@@ -20,6 +20,8 @@ use crate::table::{Cx, RefreshFn, TriggerMode, handler};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Add(u32),
+    /// Official `subProgress`, floored at 0.
+    Sub(u32),
     Set(u32),
     Max(u32),
     /// Official `var_map_.emplace(key, 0)`, then `cur` set to `then` when given.
@@ -39,6 +41,7 @@ impl Step {
     fn apply(self, cur: u32) -> u32 {
         match self {
             Self::Add(delta) => cur.saturating_add(delta),
+            Self::Sub(delta) => cur.saturating_sub(delta),
             Self::Set(value) => value,
             Self::Max(value) => cur.max(value),
             Self::Mark { then, .. } | Self::Var { then, .. } => then.unwrap_or(cur),
@@ -479,6 +482,12 @@ mod tests {
         assert_eq!(Step::Max(7).apply(5), 7);
         assert_eq!(Step::Set(2).apply(5), 2);
         assert_eq!(Step::Add(1).apply(u32::MAX), u32::MAX);
+    }
+
+    #[test]
+    fn sub_stops_at_zero() {
+        assert_eq!(Step::Sub(2).apply(1), 0);
+        assert_eq!(Step::Sub(2).apply(5), 3);
     }
 
     #[test]
