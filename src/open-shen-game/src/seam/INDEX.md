@@ -463,7 +463,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** with A's home set to "allow friends directly", A enters A's realm once and
     leaves, then within ten minutes friend B visits it with A offline; B's client names the
     realm after A's nickname, not a blank owner.
-  - [ ] **In-game:** in your realm, enter edit mode, place an owned furnishing, save;
+  - [x] **In-game:** in your realm, enter edit mode, place an owned furnishing, save;
     the save succeeds, and placing one more than owned is refused.
   - [x] **In-game:** enter the realm; the trust rank, realm and
     adeptal energy on the realm screen match the server's.
