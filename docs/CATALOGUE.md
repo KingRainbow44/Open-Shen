@@ -10266,10 +10266,15 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
   - partial: one `default` tree and a 1 s think time for every NPC / the tavern NPC deck trees and `AiDecks.json` (076 stage 4 pack task) are not loaded
   - blocked: server data (079 "GCG AI trees and timing")
 - [ ] **GCG-68** Skill preview, reconnect history and PvE intentions (engine stage 5 extras).
-  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init) / skill preview results (the notify names only the side and its active character) and PvE intentions
+  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill and each switch (HP, reactions, tokens, cards added and removed, effect switches) in the base notify / hand card previews, the 7.2 numbering of the preview lists, and PvE intentions
   - blocked: human decision (037 open question 3: build PvE intentions, which official 3.4 never sends)
-  - unit-tested: multi `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, `the_ask_that_starts_the_duel_carries_no_history`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`
+  - blocked: server data (079 "GCG card preview flags")
+  - blocked: client recovery (7.2 `GCGSkillPreviewNotify` list numbering)
+  - unit-tested: multi `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, `the_ask_that_starts_the_duel_carries_no_history`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`, `the_side_whose_turn_opens_gets_a_skill_preview_after_its_packs`, `a_skill_preview_fills_each_option_as_official_to_client_does`
+  - unit-tested: gcg-engine `a_skill_preview_predicts_the_damage_and_aura_the_attack_then_deals`, `a_skill_preview_predicts_the_reaction_the_attack_then_sets_off`, `a_skill_preview_predicts_the_status_the_skill_creates`, `a_switch_preview_predicts_the_damage_its_trigger_deals`, `previewing_leaves_the_live_duel_as_it_was`, `only_the_acting_side_with_an_able_active_character_gets_a_preview`
   - [ ] **In-game:** in a world NPC duel play two turns, relog and accept the prompt to go back; the duel table loads as it was, nothing on the board replays, and the duel log lists the earlier turns.
+  - [ ] **In-game:** in a world NPC duel, on your turn hover your active character's Elemental Skill; the opposing active character shows the predicted damage number on its HP and the element it would apply, and hovering a standby character's switch shows what the switch would set off; nothing on the board changes until you confirm.
+    - blocked: client recovery (7.2 `GCGSkillPreviewNotify` list numbering)
 
 ### 12.13 Card behaviour (authored scripts)
 Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trigger.rs`, `ops.rs`), resource pack (`Server/Gcg/Skill/`). Plans: 076, 018. Milestone: M8.

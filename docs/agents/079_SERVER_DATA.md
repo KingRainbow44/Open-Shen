@@ -2891,3 +2891,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (only gliders a recorded account owns; the owning platform stays a
   guess unless it is recorded too).
 - **Recorded:** `[11-25-2026]` plan 056, `feat/player-avatar-glider-and-buffs`.
+
+### GCG card preview flags
+
+- **Plans:** `076_GCG_ENGINE.md` (`open-shen-gcg-engine` `preview.rs`).
+- **Missing:** `GCGCardExcelConfig.is_need_preview`, the flag official
+  `doSpecificControllerSkillPreview` reads to preview playing a hand card. Without it no hand card
+  is previewed; skills and switches are.
+- **Why server-side:** official reads it from the server's card config; the 7.2
+  `GCGCardExcelConfigData` carries no column that matches it.
+- **Packets:** `GCGSkillPreviewNotify` (down, 20893; its lists have no 7.2 numbering yet), sent
+  to the acting side each time its Main turn opens, and `GCGMessagePackNotify` (down, 24089) for
+  the `NewCard` and `CardUpdate` that name each hand card's id by guid.
+- **Derivation:** a hand card whose guid appears as `hand_card_guid` in the notify's play card
+  list has the flag; one held through several turns and never listed has not. The listed
+  `target_card_guid`s also show which own characters its choose rules accept. Each card id
+  needs one duel where it sits in the hand on a turn that opens.
+- **Recoverable:** full (for cards held in recorded duels).
+- **Recorded:** `[11-25-2026]` plan 076, `feat/gcg-engine-skill-preview`.
