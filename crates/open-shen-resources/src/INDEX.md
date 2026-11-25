@@ -315,7 +315,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`BuffExcelConfigData`: `ServerBuffType`, time, group, persistent, leave scene,
   `BuffStackType`), `ShareCdRow` (`ShareCDExcelConfigData`: `CoolDown` list, `maxChargeNum`,
   `isUseRealTime` under its 7.2 key).
-- `excel/mail.rs`: `MailRow` (`MailExcelConfigData`: a template's `rewardId`).
+- `excel/mail.rs`: `MailRow` (`MailExcelConfigData`: a template's `rewardId`, `expireDays` and `isStar`).
 - `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
   their 3.4 names, the 7.2 scrambled keys as aliases, `confirmTime` and `matchSubType`),
   `MpPlayMatchRow` (`maxPlayers`), `MatchPunishRow` keyed by force quit count,
