@@ -609,8 +609,9 @@ Crates: player-core (`item/destroy.rs`). Plans: 055. Milestones: M4, M8.
 - [ ] **ACC-125** Exchanging Genesis Crystals for Primogems (`McoinExchangeHcoinReq`).
   - partial: none built / the 7.2 response is mapped (9352), the request is not
   - blocked: client recovery (7.2 `McoinExchangeHcoinReq`)
-- [ ] **ACC-263** Dropping an item on the ground from the bag (`DropItemReq`).
-  - partial: none built / the 7.2 request is mapped (3858), no handler
+- [x] **ACC-263** Dropping an item from the bag (`DropItemReq`) answers success and drops nothing, as official 3.4 (no ground drop exists there).
+  - unit-tested: player-core `dropping_an_item_answers_success_and_keeps_it`
+  - [ ] **In-game:** with the gate trace on, look for a 7.2 bag action that sends `DropItemReq` (3858); if one does, `DropItemRsp` answers retcode 0 and the item stays in the bag with its count.
 - [ ] **ACC-264** The artifact strongbox (`ReliquaryDecomposeReq`) turns artifacts into one of the chosen set.
   - partial: none built / the 7.2 response is mapped (340), the request is not
   - blocked: client recovery (7.2 `ReliquaryDecomposeReq`)
@@ -788,7 +789,7 @@ Crates: player-core (`avatar/fetter.rs`). Plans: 056, 075. Milestones: M4, M8.
 ### 1.28 Expeditions
 Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
 
-- [x] **ACC-162** Starting expeditions (`AvatarExpeditionStartReq`, the 7.2 list): several avatars in one request, each checked in official order (open state conds, hours, a free formal avatar, never the traveler, the slot limit of five from rank 36) except the fallen-avatar check (ACC-269); a refused entry is skipped.
+- [x] **ACC-162** Starting expeditions (`AvatarExpeditionStartReq`, the 7.2 list): several avatars in one request, each checked in official order (open state conds, hours, a free formal avatar, alive (ACC-269), never the traveler, the slot limit of five from rank 36); a refused entry is skipped.
   - unit-tested: player-core `one_request_sends_two_avatars_and_answers_with_both`, `a_start_request_reads_the_7_2_list_before_the_single_fields`, `a_refused_entry_is_skipped_and_an_all_refused_request_answers_its_retcode`, `the_traveler_cannot_go_on_an_expedition`, `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`
   - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point 7), then from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne at the Adventurers' Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between, the avatar shows as done, the reward is collected and the avatar is free again. Call back a second one early; it returns with no reward. Both states hold after a relog.
   - [ ] **In-game:** send two characters on expeditions at once; both show as dispatched, and after their time both rewards can be collected.
@@ -813,8 +814,9 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
 - [x] **ACC-268** The expedition page (`AvatarExpeditionAllDataReq`) lists the open expeditions, the slot limit and the busy avatars; the login burst lists every formal avatar's expedition state.
   - unit-tested: player-core `the_all_data_answer_lists_the_open_expeditions_the_limit_and_the_busy_avatars`, `the_burst_lists_every_formal_avatar_s_expedition_state`
   - [ ] **In-game:** with one avatar out on an expedition, relog and open the expedition page; it lists the open expeditions, the slot count and that avatar as busy.
-- [ ] **ACC-269** A fallen avatar cannot be sent on an expedition (retcode 152).
-  - partial: not built (056 task); a dead avatar is not refused
+- [x] **ACC-269** A fallen avatar cannot be sent on an expedition (retcode 152), checked before the traveler refusal.
+  - unit-tested: player-core `a_fallen_avatar_cannot_go_on_an_expedition_before_the_traveler_check`
+  - [ ] **In-game:** with `prop player_level 14` and expeditions open, let a party member fall (fall damage or a monster) and leave it dead, then open Expeditions at Katheryne and send that character; the dispatch is refused and the character stays free, and after a revive at a Statue of The Seven the same dispatch goes through.
 - [ ] **ACC-168** A refused entry of a 7.2 start request is reported to the client per entry.
   - partial: refused entries are skipped and logged / the 7.2 `AvatarExpeditionStartRsp` field 12 is not recovered
   - blocked: client recovery (7.2 `AvatarExpeditionStartRsp` field 12)
@@ -850,8 +852,12 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
 - [x] **ACC-174** A quest rename of a character is stored and shown (the trimmed name, `AvatarRenameInfoNotify` of every rename, in the burst and saved); the naming request itself is QST-112.
   - unit-tested: player-core `a_quest_rename_stores_the_trimmed_name_and_the_notify_lists_every_rename`, `the_avatar_data_notify_lists_the_renames`, `renames_round_trip_through_the_save`
   - [ ] **In-game:** reach step 303202 of main quest 3032 and name the Wanderer; the party screen shows the new name, also after a relog.
-- [ ] **ACC-175** Renaming a character with an item (`ItemRenameAvatarReq`), with its audit and reset.
-  - partial: not built (056 task)
+- [x] **ACC-175** Renaming a character with an item (`ItemRenameAvatarReq`), with its audit and reset.
+  - unit-tested: player-core `an_item_rename_pays_the_item_and_notifies_the_trimmed_name`, `an_item_rename_keeps_the_quest_mark`, `an_item_rename_refuses_in_the_official_order_and_pays_nothing`, `a_refused_item_rename_answers_its_retcode_and_the_rename_id`; resources `a_rename_row_reads_its_scrambled_id_avatar_quests_and_item`
+  - partial: the item rename with official's item rename audit switch closed (checks in official order, one rename item paid, the name set and notified) / the rename audit with its fail mail, auto fail and cooldown, and the resets with their mails, which also need an operator channel for the verdict and reset ops
+  - blocked: server data (079 "Avatar rename mails")
+  - [ ] **In-game:** on an account past main quest 3032's naming step with quest 303205 finished, `give 1301 1 @<uid>`, then use the rename item from the bag on the Wanderer with a new name; the party and character screens show the new name, the item leaves the bag, and both hold after a relog.
+  - [ ] **In-game:** use the rename item again with the Wanderer's current name, then with a name on the inappropriate name list; both are refused and the item stays in the bag.
 - [x] **ACC-176** The character screen's recommendation requests (`GetAvatarRecommendationReq`, `GetReliquaryRecommendationReq`) and the Training Guide's `BatchGetGameplayRecommendationReq` are answered so the screens open (empty, or refused per avatar).
   - unit-tested: player-core `the_batch_answer_echoes_the_request_and_refuses_each_avatar_in_order`
   - [x] **In-game:** open the character screen and switch between several avatars, the traveler among them; the gate trace shows both requests answered and no undecodable frame.
@@ -1072,10 +1078,11 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-223** `spawn monster|gadget <id> [count] [level]` spawns at the target, within the parser's bounds.
   - unit-tested: game `spawn_parses_monsters_with_a_level_and_gadgets_without`, `a_spawn_count_or_monster_level_past_the_parsers_bounds_is_rejected`
   - [x] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear at the avatar.
-- [x] **ACC-224** `killall [group|all]` kills the monsters in the player's view (in a dungeon, or with `all`, the whole scene; with a group id that group's), sparing partners and other scenes.
-  - unit-tested: game `killall_kills_the_scenes_monsters_but_spares_partners_and_other_scenes`, `killall_in_the_big_world_kills_what_the_player_sees_as_the_current_avatar`, `killall_all_and_killall_in_a_dungeon_kill_the_whole_scene`, `killall_takes_at_most_one_group_id_or_all`, `killall_outside_a_scene_is_refused`
+- [x] **ACC-224** `killall [group|all] [force]` kills the monsters in the player's view (in a dungeon, or with `all`, the whole scene; with a group id that group's), sparing partners and other scenes; a monster in limbo stops at its floor unless `force` is given.
+  - unit-tested: game `killall_kills_the_scenes_monsters_but_spares_partners_and_other_scenes`, `killall_in_the_big_world_kills_what_the_player_sees_as_the_current_avatar`, `killall_all_and_killall_in_a_dungeon_kill_the_whole_scene`, `killall_takes_at_most_one_group_id_or_all`, `killall_outside_a_scene_is_refused`, `killall_force_kills_through_limbo_where_a_plain_killall_stops_at_the_floor`
   - [ ] **In-game:** type `killall @<uid>` on stdin once to clear what is in sight, then `spawn monster 21010101 3 @<uid>`, then `killall @<uid>` again without moving; the reply says `killed 3 monsters` and the three hilichurls fall and fade out.
   - [x] **In-game:** type `tp 1564 255 -1636 3 @<uid>`, pick the worktop option on the seal of group 133001106, and type `killall 133001275 @<uid>` as each wave appears; every kill raises the seal's count, it reaches 10 of 10 and the seal opens.
+  - [ ] **In-game:** in sight of an awake Anemo Hypostasis (group 133003482), type `killall @<uid>`; its HP stops at the limbo floor without a death and the reply says `killed 0 monsters`. Then type `killall force @<uid>`; the reply says `killed 1 monsters` and the boss dies.
 - [x] **ACC-225** `energy` fills every field avatar's burst, special gauges included.
   - unit-tested: game `energy_fills_every_field_avatar_and_leaves_the_bench`, `energy_fills_a_special_gauge_to_its_size`, `energy_takes_no_arguments`
   - [x] **In-game:** use every team member's burst so all four burst icons are empty, then type `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is full, the current avatar's burst castable at once.
@@ -1161,7 +1168,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-home, fe
 - [x] **ACC-241** `grouplink register <bundle> <activity> | unregister <bundle> [force] | activate|finish <bundle> | clear` drives group link bundles (official GM `GROUP_LINK`, the bundles themselves are FEA-171), only in the target's own world.
   - unit-tested: game `grouplink_acts_only_in_the_targets_own_world`
   - see also: FEA-172
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog, then `grouplink register 20160112 2016 @<uid>`; the reply says `registered bundle 20160112`, and after `tp 2031 230 -686 3 @<uid>` the map marks the camp (scene 3, group 133001184). `grouplink unregister 20160112 force @<uid>`; the mark goes away.
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog, then `grouplink register 20160112 2016 @<uid>`; the reply says `registered bundle 20160112`, and after `tp 2031 230 -686 3 @<uid>` the map marks the camp (scene 3, group 133001184). `grouplink unregister 20160112 force @<uid>`; the mark goes away.
 - [x] **ACC-242** `widget clearcd` clears every gadget widget cooldown of the target (the cooldown groups are FEA-184).
   - unit-tested: game `widget_takes_only_clearcd`
   - [x] **In-game:** quick-use a widget so its cooldown ring runs, then type `widget clearcd @<uid>`; the reply says `cleared 1 widget cooldown groups` and the widget can be used again at once.
@@ -8325,7 +8332,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - [ ] **In-game:** with bundle 20160112 registered on the host (see `console/INDEX.md`'s
     `grouplink`), have a second account join the host's world in co-op; the guest's map shows the
     camp mark near `tp 2031 230 -686 3` (scene 3) before the bundle changes.
-  - [ ] **In-game:** with bundle 20160112 registered (see `console/INDEX.md`'s `grouplink`), run
+  - [x] **In-game:** with bundle 20160112 registered (see `console/INDEX.md`'s `grouplink`), run
     `open-shen-cli activity calendar remove activity 2016001`; the camp's map mark near `tp 2031 230
     -686 3` goes away.
 - [x] **FEA-172** Bundle scripts: `ActivateGroupLinkBundle`, `DeactivateGroupLinkBundle`, `FinishGroupLinkBundle` (by group or bundle id) and `updateBundleMarkShowStateByGroupId`; finishing pays the `FINISH` drop, clears the mark and raises `GroupBundleFinished` for activity conds; a reward the bag refuses drops at the owner.
@@ -8333,7 +8340,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - partial: the finish drop pays only for bundles whose row has a `dropID` (6 of 43 7.2 rows)
   - blocked: server data (079 "Group link bundle server fields")
   - see also: ACC-241
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog, then `grouplink register 20160112 2016`
     and `tp 2031 230 -686 3` (scene 3, group 133001184, `V3_1/CampChallenge`); walk into the camp so
     its challenge starts and defeat the hilichurls until it succeeds. Its `FinishGroupLinkBundle`
@@ -8742,7 +8749,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
     passes, without relogging, Events Overview lists it again from its first day.
 - [x] **FEA-225** Records follow the calendar: an opening entry creates a record and adds its watchers (again after a relog), a new schedule replaces the old record, an edited window moves it, and a closed entry settles it once (a settled record stays settled when its window is extended).
   - unit-tested: feature-activity `an_entry_opening_creates_a_record_and_adds_its_watchers`, `a_new_schedule_of_the_same_activity_replaces_the_old_record`, `an_edited_window_of_the_same_schedule_moves_the_held_record`, `a_closed_entry_settles_the_record_once_and_removes_its_watchers`, `a_settled_record_is_removed_at_the_login_after_its_schedule_leaves_the_calendar`, `an_ended_record_stays_settled_when_its_window_is_extended`, `a_window_cut_into_the_past_stays_settled_when_extended_again`, `a_login_before_the_first_calendar_keeps_every_record`, `refresh_during_login_sends_nothing`, `refresh_after_login_sends_schedule_before_info`, `only_the_start_notify_marks_the_activity_starting`, `a_relog_re_adds_the_watchers_of_open_records`
-  - [ ] **In-game:** with Wavebinder's entry set (`open-shen-cli activity calendar set activity 5357001 5357 ...`), set the same entry again with a later end while logged in; the gate trace shows `ActivityScheduleInfoNotify` with the new end before the activity's `ActivityInfoNotify`, without a relog.
+  - [x] **In-game:** with Wavebinder's entry set (`open-shen-cli activity calendar set activity 5357001 5357 ...`), set the same entry again with a later end while logged in; the gate trace shows `ActivityScheduleInfoNotify` with the new end before the activity's `ActivityInfoNotify`, without a relog.
 - [x] **FEA-333** A removed entry reaches the client as finished, whether the player is online, logged out or held after a disconnect, and an entry added back opens afresh.
   - unit-tested: feature-activity `removing_an_open_entry_tells_the_client_it_finished`, `a_finished_info_never_ends_after_now`, `a_login_after_the_entry_was_removed_tells_the_client_it_finished_once`, `a_removal_while_away_reaches_the_next_login`, `a_removal_while_away_survives_the_save`, `an_entry_added_back_after_its_removal_opens_afresh`
   - [x] **In-game:** with the player in the world, run `open-shen-cli activity calendar set activity
@@ -9400,8 +9407,12 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
   - [ ] **In-game:** on an account past the Serenitea Pot quest (`quest accept 1100801 --force`, then its talks with Tubby up to the realm choice; sub quest 1100811 opens state 1502), use the Serenitea Pot; the loading screen clears in the chosen realm's exterior at its born point, with Tubby and the realm's default furnishings in place.
 - [x] **HOM-9** Leaving the realm through Tubby (`BackMyWorldReq`) quits the home (`PlayerQuitFromHomeNotify` `BACK_TO_MY_WORLD`) and lands where the pot was used.
   - unit-tested: game `everyone_in_a_home_quits_it_with_back_my_world_the_owner_too`
+  - see also: PRO-296
   - [ ] **In-game:** use the pot in Teyvat, then leave the realm through Tubby's leave option (`BackMyWorldReq`); Teyvat loads and the avatar stands where it used the pot.
-  - [ ] **In-game:** in your realm, leave it with the realm's own leave option (`BackMyWorldReq`); Teyvat loads where the avatar entered the realm from (`TeamBack` 53, `ENTER_JUMP`, as official `backMyWorld`).
+  - [ ] **In-game:** in your realm, place the Serenitea Pot (Bag > Gadget > Serenitea Pot > Place),
+    walk to it and pick "Leave the Serenitea Pot"; after the cloud effect the gate trace shows
+    `BackMyWorldReq` on 28289 answered on 606, none undecodable, and Teyvat loads where the avatar
+    entered the realm from (`TeamBack` 53, `ENTER_JUMP`, as official `backMyWorld`).
     - FAIL 2026-11-25 B-27: the leave option of a pot placed inside the realm sends `C>S` 28289 with an empty body, which the gate cannot decode (`BackMyWorldReq` is on 6686); nothing answers and the player stays in the realm.
 - [x] **HOM-10** Teleporting from the realm's map to a Teyvat waypoint (`CrossWorldTransfer`) unloads the realm and loads Teyvat; only the own big world is reachable.
   - unit-tested: game `a_cross_world_transfer_into_a_strangers_world_is_refused`
@@ -9428,6 +9439,10 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
 - [x] **HOM-16** Entering a home scene sends `HomeBasicInfoNotify` and the comfort notify first; after `HomeSceneInitFinishReq` (7.2 9118) the companions' reward events, the plant, pond, scene point fish, custom furniture and picture frame notifies, then the blueprint info.
   - unit-tested: world-home `after_init_sends_the_plant_pond_and_scene_point_fish_custom_furniture_then_frame_notify`
   - [ ] **In-game:** enter the realm, sow a field and open the merchant's goods; the loading finishes, the Plant page lists the fields, the seeds are taken and the goods list.
+- [x] **HOM-105** `HomeGetBasicInfoReq` (7.2 28172, which the 7.2 client sends once per home entry and after the current scene's arrangement reply) is answered with `HomeBasicInfoNotify` to the asker in a home world and with nothing outside one, as official `onHomeGetBasicInfoReq`.
+  - unit-tested: world-home `a_basic_info_request_is_answered_to_the_asker_in_a_home_only`
+  - see also: PRO-295
+  - [ ] **In-game:** enter your realm; the gate trace shows `HomeGetBasicInfoReq` on 28172 after the entry's first `HomeBasicInfoNotify` (27499), answered by a second `HomeBasicInfoNotify` to you alone, and no unhandled 28172 in the game log.
 - [x] **HOM-17** A home world counts as multiplayer: the in-world clock keeps running while the Paimon menu is open.
   - see also: ACC-85
   - [x] **In-game:** alone in your own Serenitea Pot, open the Paimon menu; the in-world clock keeps running.
@@ -9909,7 +9924,7 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - unit-tested: feature-gcg `a_boss_unlocks_at_its_level_with_only_the_levels_that_can_start`, `a_win_opens_the_hard_level_once_its_finish_cond_holds`, `a_boss_level_starts_only_with_its_state_open_and_the_level_in_its_bosss_set`
   - [x] **In-game:** with the boss challenge state (3306) open, reach Invokation level 3; the boss challenge list shows the first boss with its normal level, without a relog.
   - [ ] **In-game:** at Invokation level 7, finish three challenges of a boss's normal level, then win it again; the boss's hard level opens and `GCG_FINISH_HARD_BOSS_CHALLENGE` stays; win the hard level and it moves.
-  - [ ] **In-game:** with the boss challenge state (3306) open and a boss unlocked, start its normal level from the boss challenge list; the duel table loads, so the 7.2 request carries the boss's `config_id`.
+  - [x] **In-game:** with the boss challenge state (3306) open and a boss unlocked, start its normal level from the boss challenge list; the duel table loads, so the 7.2 request carries the boss's `config_id`.
 - [x] **GCG-18** A quest step that starts a quest duel plays its quest's level while the quest runs.
   - unit-tested: feature-gcg `a_quest_start_plays_its_quest_level_only_while_the_quest_runs`
   - [ ] **In-game:** at a card game quest step that starts a quest duel, accept the duel; the table loads.
@@ -9936,11 +9951,11 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
 
 - [x] **GCG-24** A created duel answers the start and sends the brief (`GCGGameBriefDataNotify` 8691) and the duel (`GCGAskDuelRsp` 27205); the first `GCGAskDuelReq` (21866) from a seated player starts the duel, so the client gets the board already at `REDRAW` and sends `GCGInitFinishReq` 28305; the 7.2 duel prepare (`GCGDuelPrepareReq` 21398, answered on 838) is forwarded as the duel init.
   - unit-tested: feature-gcg `preparing_an_active_duel_forwards_the_init_and_runs_the_link`, `preparing_outside_a_duel_answers_game_not_running`, `a_link_goes_creating_loading_running_and_ends_with_the_matching_settle`; multi `the_first_ask_starts_the_duel_so_its_snapshot_is_past_start`, `the_init_after_an_asked_start_starts_nothing_again`, `an_ask_from_a_uid_not_seated_starts_nothing`, `room_waits_for_every_player_seat_before_starting`, `the_asked_start_allows_each_player_seat_still_loading`, `the_brief_names_both_seats_with_their_decks_and_the_rooms_verify_code`; game `a_created_reply_carries_its_ids_and_the_brief_inside_multis_notify`
-  - [ ] **In-game:** challenge a world card game NPC; the VS screen shows your avatar, name and three character cards against the stage's title and description (official gives an NPC seat no name or picture), leaves "Preparing..." and the table loads with both sides' characters and the first turn (7.2: `GCGGameBriefDataNotify` 8691, `GCGAskDuelRsp` 27205, `GCGDuelPrepareReq` 21398 answered on 838, then `GCGInitFinishReq` 28305).
-  - [ ] **In-game:** challenge a world card game NPC; after "Preparing..." the table shows both sides' characters and the opening hand with the redraw choice, and the gate trace shows that board on `GCGAskDuelRsp` 27205 (already at `REDRAW`) and no `GCGMessagePackNotify` before `GCGInitFinishReq` 28305 (official sends the start packs only after the init finish; the 7.2 client sends it only once the duel has left `START`).
+  - [x] **In-game:** challenge a world card game NPC; the VS screen shows your avatar, name and three character cards against the stage's title and description (official gives an NPC seat no name or picture), leaves "Preparing..." and the table loads with both sides' characters and the first turn (7.2: `GCGGameBriefDataNotify` 8691, `GCGAskDuelRsp` 27205, `GCGDuelPrepareReq` 21398 answered on 838, then `GCGInitFinishReq` 28305).
+  - [x] **In-game:** challenge a world card game NPC; after "Preparing..." the table shows both sides' characters and the opening hand with the redraw choice, and the gate trace shows that board on `GCGAskDuelRsp` 27205 (already at `REDRAW`) and no `GCGMessagePackNotify` before `GCGInitFinishReq` 28305 (official sends the start packs only after the init finish; the 7.2 client sends it only once the duel has left `START`).
   - [x] **In-game:** start a world NPC duel fresh (no relog); the first `GCGAskDuelRsp` shows `REDRAW`, the VS screen clears, the client sends `GCGAskDuelReq` 21866 and `GCGInitFinishReq` 28305, and the table shows both sides' characters and the opening hand with the redraw choice.
 - [x] **GCG-85** The duel brief lists only each seat's characters and their faces, so the VS screen shows the three character cards per side.
-  - [ ] **In-game:** start a world NPC duel; the VS screen before the table shows only your three character cards, no action cards and no stray card art, against the stage's title and description (a world duel shows no NPC side).
+  - [x] **In-game:** start a world NPC duel; the VS screen before the table shows only your three character cards, no action cards and no stray card art, against the stage's title and description (a world duel shows no NPC side).
 - [x] **GCG-25** A player's operation (`GCGOperationReq`) is forwarded to multi; the resulting message packs go out first, then the answer as `GCGOperationRsp` (27313), so each step shows at once.
   - unit-tested: feature-gcg `pushed_packets_go_out_in_order_before_the_answer_replies_to_its_op`, `an_operation_answer_retires_the_request_with_its_op_seq`; multi `operator_receives_message_packs_before_the_operation_rsp`, `a_refused_operation_answers_its_retcode_and_logs_nothing`, `server_seq_increases_by_one_per_pack_notify_per_viewer`; game `pushed_packets_keep_their_order_past_an_undecodable_one_and_carry_the_answer`
   - [x] **In-game:** in a world NPC duel confirm the redraw, pick the starting character, reroll and use a character skill; each step shows at once, no step waits 15 s for a `GCGAskDuelReq`, and the skill is not refused with "This character cannot use this Skill now" (7.2: `GCGOperationRsp` 27313 right after each operation's packs).
@@ -9952,12 +9967,12 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - [x] **In-game:** start a world NPC duel and get past "Preparing..." (the client sends `GCGInitFinishReq` 28305), relog at the table, then relog again in the open world; after each loading screen the "unfinished round" prompt shows, and the gate trace has `GCGGameBriefDataNotify` 8691 after `PostEnterSceneReq`, not in the login burst.
 - [x] **GCG-27** The client's ask for the duel (`GCGAskDuelReq`) is answered by multi's board, or refused at once with no duel; a stuck duel leaves no "Failed to connect to match" dialog behind.
   - unit-tested: feature-gcg `asking_for_a_duel_outside_one_answers_fail`; game `an_answered_ask_forwards_multis_board_as_it_came`, `an_ask_multi_has_no_duel_for_answers_no_game_and_one_never_answered_fail`, `a_no_game_ask_for_the_duel_played_forgets_it_and_leaves_the_table`
-  - [ ] **In-game:** challenge a world card game NPC and wait two minutes on the table, then relog; no "Failed to connect to match / ErrorCode-3004" dialog shows at any point.
+  - [x] **In-game:** challenge a world card game NPC and wait two minutes on the table, then relog; no "Failed to connect to match / ErrorCode-3004" dialog shows at any point.
 - [x] **GCG-28** The settle screen (`GCGSettleNotify` 2722) and its exit option (`GCGSettleOptionReq` 27669) take the player off the duel table, and Try Again (`OPT_RESTART`) plays the last level started again at the table, as official `restartLevel`; only the settle of the active duel ends it.
   - unit-tested: feature-gcg `only_the_settle_matching_the_active_duel_notifies_and_ends_it`, `a_settle_keeps_multis_forbidden_challenges_and_names_the_winner`, `a_restart_creates_the_last_level_again_and_answers_no_start_request`, `a_settle_option_mid_duel_or_away_from_the_table_is_refused_first`, `a_restart_with_no_level_started_answers_fail`, `a_restart_whose_start_checks_fail_answers_their_code_and_creates_nothing`, `continue_is_unsupported_outside_a_guide_level`, `the_settle_exit_leaves_the_duel_table`; world-dungeon `a_reenter_restarts_a_running_run_in_place_and_keeps_its_way_back`
   - partial: exit and restart / a guide group level's continue (official `continueGuideLevel`)
   - [ ] **In-game:** after a win pick exit on the settle screen (`GCGSettleNotify` 2722, `GCGSettleOptionReq` 27669); the player leaves the duel table.
-  - [ ] **In-game:** win or lose a world NPC duel and pick Try Again on the settle screen; `GCGSettleOptionRsp` (25780) answers retcode 0, a new `GCGGameBriefDataNotify` (8691) follows, the duel table loads again for the same level with a new opening hand, and exit after that duel returns the player to where the first duel was started.
+  - [x] **In-game:** win or lose a world NPC duel and pick Try Again on the settle screen; `GCGSettleOptionRsp` (25780) answers retcode 0, a new `GCGGameBriefDataNotify` (8691) follows, the duel table loads again for the same level with a new opening hand, and exit after that duel returns the player to where the first duel was started.
 - [x] **GCG-29** Engine output maps onto the base client messages: elements in dice side order (physical and piercing 0), hidden cards with id 0, dice changes by index, a stopped timer, a discover offer.
   - unit-tested: multi `pack_notify_encoding_matches_the_golden_bytes`, `a_hidden_card_keeps_its_guid_and_shows_id_zero`, `add_dice_maps_faces_by_index_and_counts_the_change`, `a_discover_phase_change_lists_the_allowed_side_and_offers_its_cards`, `a_stopped_timer_maps_to_a_zero_time_stamp_without_phase_or_begin`, `a_no_damage_result_names_the_reaction_skill_on_no_card`
   - [x] **In-game:** in a duel, deal elemental damage; the client shows the element the engine dealt
@@ -10031,13 +10046,15 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - partial: every character without an unlock item joins at login and none is ever busy
   - blocked: server data (079 "GCG tavern character quests")
 - [x] **GCG-42** Weekly guests (official `GCGWeekChallenge`, state 3308): a weekly roll of four guests unlocking day by day at their level (`GCGWeekChallengeInfoNotify`), appended on a level-up, refreshed on the Monday reset; beating every challenge of a guest's level finishes it once.
-  - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_once_and_drops_the_levels_challenges`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
+  - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_once_and_drops_the_levels_challenges`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
+  - see also: PRO-294
   - [ ] **In-game:** at Invokation level 2 or 3, in a week whose guests were rolled and unlocked without a clock shift, relog and open the weekly guest list; it lists four guests, one unlocking per day from Monday (from level 4 all four on Monday, as official), those of later days with their unlock day (7.2: `unlock_time` at 1 of each locked guest in `GCGWeekChallengeInfoNotify`).
   - [ ] **In-game:** open the weekly guest list after beating one guest; the gauntlet progress bar counts the finished guests.
     - blocked: client recovery (what the 7.2 client fills the gauntlet progress bar from; the 3.4 notify has no count or total and the 7.2 one maps only its three 3.4 fields)
   - [ ] **In-game:** reach Invokation level 2 from level 1; the weekly guest list fills without a relog.
   - [x] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
   - [ ] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
+  - [ ] **In-game:** beat every challenge of an unlocked week guest's level, then stay logged in through `time shift` past the Monday reset; the client gets `GCGLevelChallengeDeleteNotify` (7.2 4888) listing that level at 6, and the level's challenges show unfinished again without a relog (official `refreshNpcInfo`).
   - [ ] **In-game:** beat an unlocked week guest in the tavern until each of its challenges is done; the weekly guest list marks it finished at once and after a relog, and the Adventurer Handbook's weekly guest target (investigation 40001, the only 7.2 `GCG_FINISH_WEEK_CHALLENGE` watcher) completes. No achievement watches a week finish in 7.2; a card game achievement moves only by a counter the duel's challenges count.
 - [ ] **GCG-43** Weekly guests gated by their open condition (`openQuestId`).
   - partial: guests come by level / what the 7.2 values 101 to 201 name is unknown, so those guests are read as never gated
@@ -10439,25 +10456,26 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
 ### 13.4 Leaving, kicking and the dissolve
 Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031. Milestone: M6.
 
-- [x] **MP-27** A guest returns to its own world (`BackMyWorldReq`, `TEAM_BACK`) where it stood before joining, its own world as it left it; the host sees the leave line, its party bar grows back, and the world stays multiplayer until the host asks for single mode.
-  - unit-tested: game `a_guest_returns_to_its_own_world_as_team_back`, `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`, `back_my_world_responds_before_the_quit_notify`, `a_guest_goes_back_and_a_host_of_a_multiplayer_world_goes_single`
-  - [x] **In-game:** as A in B's world, choose to return to your own world; A's client shows the quit, loads into A's world where A stood before joining, and B's world shows A gone.
-  - [x] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
-  - [x] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to B's preset members.
+- [x] **MP-27** A guest returns to its own world (the 7.2 co-op menu's `ChangeWorldToSingleModeReq`, or `BackMyWorldReq`; `TEAM_BACK`) where it stood before joining, its own world as it left it; the host sees the leave line, its party bar grows back, and the world stays multiplayer until the host asks for single mode.
+  - unit-tested: game `a_guest_returns_to_its_own_world_as_team_back`, `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`, `back_my_world_responds_before_the_quit_notify`, `a_guest_goes_back_and_a_host_of_a_multiplayer_world_goes_single`, `a_guests_single_mode_request_sends_it_home_after_the_response`
+  - see also: PRO-296
+  - [ ] **In-game:** as A in B's world, choose to return to your own world; A's client shows the quit, loads into A's world where A stood before joining, and B's world shows A gone.
+  - [ ] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
+  - [ ] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to B's preset members.
   - [ ] **In-game:** A in B's world presses "return to my world"; A loads into A's own world at the spot A left from, and a chest A had opened there is still opened.
   - [ ] **In-game:** with A in B's world, A opens the co-op menu, browses it and closes it without
-    pressing a leave button; A stays in B's world and the gate trace shows no `BackMyWorldReq`
-    (6686) from A.
+    pressing a leave button; A stays in B's world and the gate trace shows no
+    `ChangeWorldToSingleModeReq` (6686) from A.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
   - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
   - [x] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into A's own world.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
-  - [x] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
+  - [ ] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
   - [x] **In-game:** after A has left B's world, B logs out and straight back in; B's co-op screen shows the search page, not the co-op player list.
 - [x] **MP-30** "Return to Single-Player" with guests kicks every guest first (host-left message) and ends the quit with the last one out.
-  - unit-tested: game `a_host_with_guests_kicks_them_and_goes_single_once_the_last_has_left`, `the_hosts_back_my_world_kicks_the_guest_then_turns_the_world_single`, `a_guest_that_cannot_be_kicked_keeps_the_world_multi`
-  - [x] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with the host-left message, then B reconnects into single-player as above.
+  - unit-tested: game `a_host_with_guests_kicks_them_and_goes_single_once_the_last_has_left`, `the_hosts_back_my_world_kicks_the_guest_then_turns_the_world_single`, `a_guest_that_cannot_be_kicked_keeps_the_world_multi`, `the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single`
+  - [ ] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with the host-left message, then B reconnects into single-player as above.
 - [x] **MP-31** A host that logs out dissolves its world: every guest is sent home with the host-left message before the host leaves, with no host migration.
   - unit-tested: game `dissolve_sends_every_guest_home_before_the_host_leaves`, `the_host_leaving_raises_nothing`
   - see also: ACC-29
@@ -11524,9 +11542,9 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 - [x] **PLT-213** `activity calendar set activity` (with `--cond` conditions) and `activity calendar remove` open and close an event without a restart.
   - unit-tested: cli `calendar_conditions_parse_as_kind_and_params`, `a_calendar_remove_names_its_kind`; admin `calendar_entries_keep_every_field_and_their_kind_code`
   - see also: MP-44
-  - [ ] **In-game:** `open-shen-cli activity calendar set activity <schedule_id> <activity_id> <now> <in a week>` while a player is in the world; the event appears in the events menu without a restart, and `activity calendar remove activity <schedule_id>` closes it. With `--cond` naming a player level above the player's, it stays closed.
+  - [x] **In-game:** `open-shen-cli activity calendar set activity <schedule_id> <activity_id> <now> <in a week>` while a player is in the world; the event appears in the events menu without a restart, and `activity calendar remove activity <schedule_id>` closes it. With `--cond` naming a player level above the player's, it stays closed.
 - [x] **PLT-305** `activity calendar set banner` shows a banner in the wish menu without a restart.
-  - [ ] **In-game:** `open-shen-cli activity calendar set banner <schedule_id> <banner_id> <now> <in a week>`; the wish menu shows the banner without a restart.
+  - [x] **In-game:** `open-shen-cli activity calendar set banner <schedule_id> <banner_id> <now> <in a week>`; the wish menu shows the banner without a restart.
 - [x] **PLT-306** `activity calendar disable-banner` and `enable-banner [--end]` hide and bring back a banner without a restart (a permanent one ends 2031-01-01 UTC when enabled without `--end`).
   - unit-tested: cli `a_banner_disable_takes_its_schedule_and_banner`, `a_banner_enable_takes_an_optional_end`, `enable_banner_ends_where_a_permanent_banner_does`
   - [ ] **In-game:** `open-shen-cli activity calendar disable-banner 893 22` with a player in the world; the wish menu no longer shows Wanderlust Invocation, without a restart. `open-shen-cli activity calendar enable-banner 893 22`; it is back.
@@ -11998,7 +12016,7 @@ Crates: proto, feature-social, game (chat), multi. Plans: 009, 066. Milestones: 
   - [ ] **In-game:** open a friend's profile card; the gate trace shows `GetFriendShowAvatarInfoReq` on 5651 with the friend's uid at 8, answered by `GetFriendShowAvatarInfoRsp` on 2283, and the card shows the friend's avatars.
 - [x] **PRO-76** `GetBeyondPlayerSocialInfoReq` (6368, uid 7, param 9) and `Rsp` (24893, param 13) carry the 7.2 client's social lookup sent at each scene init.
   - unit-tested: proto-v72 `v72_beyond_social_info_decodes_the_captured_6368`
-  - [ ] **In-game:** enter any scene, the duel table included; after `EnterSceneReadyRsp` the gate trace shows `GetBeyondPlayerSocialInfoReq` on 6368 decoded with the uid list at 7 (other players' uids, then 99) and the param at 9, answered by `GetBeyondPlayerSocialInfoRsp` on 24893 with the same param at 13.
+  - [x] **In-game:** enter any scene, the duel table included; after `EnterSceneReadyRsp` the gate trace shows `GetBeyondPlayerSocialInfoReq` on 6368 decoded with the uid list at 7 (other players' uids, then 99) and the param at 9, answered by `GetBeyondPlayerSocialInfoRsp` on 24893 with the same param at 13.
 - [x] **PRO-220** Friend requests, blocks and remarks decode on their 7.2 ids: `AddBlacklistRsp` (22850), `AddFriendNotify` (537), `AskAddFriendNotify` (21995), `AskAddFriendRsp` (4237), `DealAddFriendReq` (9350), `DealAddFriendRsp` (7832), `DeleteFriendNotify` (23556), `DeleteFriendRsp` (22275), `GetPlayerBlacklistRsp` (23647), `GetRecentMpPlayerListRsp` (20871), `RemoveBlacklistRsp` (5960), `SetFriendRemarkNameReq` (28252), `SetFriendRemarkNameRsp` (29846). Behaviour: FEA-80, FEA-84.
   - [ ] **In-game:** with two accounts, A sends B a friend request, B accepts, A sets a remark name on B, then removes B; the gate trace shows `AskAddFriendNotify` (21995), `DealAddFriendReq` (9350), `AddFriendNotify` (537), `SetFriendRemarkNameReq` (28252) and `DeleteFriendNotify` (23556), none undecodable.
 - [x] **PRO-221** The profile card and report replies decode on their 7.2 ids: `GetPlayerSocialDetailReq` (533), `GetPlayerSocialDetailRsp` (9233), `UpdatePlayerShowAvatarListRsp` (29078), `PlayerReportRsp` (6611). Behaviour: FEA-87.
@@ -12022,23 +12040,26 @@ Crates: proto, game (co-op), multi, feature-match. Plans: 009, 033, 037. Milesto
   - [x] **In-game:** with two 7.2 clients, B accepts A's join request; the gate trace shows `PlayerApplyEnterMpResultReq` on 4544 with A's uid at 10 and `is_agreed` at 14, answered on 9447, and A loads into B's world.
   - [x] **In-game:** with two 7.2 clients, A requests to join B's world again and B declines; the gate trace shows 4544 with A's uid at 10 and nothing at 14, and A is told the request was refused.
   - [x] **In-game:** with two 7.2 clients, B accepts A's join request; after A's client shows the acceptance, the gate trace shows `JoinPlayerSceneReq` on 5840 with B's uid at 1, not undecodable.
-- [x] **PRO-79** Leaving a world decodes: `BackMyWorldReq` (6686, empty) and `SceneKickPlayerReq` (21380, target 4).
-  - unit-tested: proto-v72 `v72_back_my_world_req_is_the_empty_6686`, `v72_scene_kick_player_req_is_21380_with_the_target_at_4`
-  - [x] **In-game:** as the guest in B's world, A returns to their own world from the co-op menu; the gate trace shows `BackMyWorldReq` on 6686 decoded and A loads into their own world.
+- [x] **PRO-79** Leaving a world decodes: the co-op menu's `ChangeWorldToSingleModeReq` (6686, empty; PRO-296) and `SceneKickPlayerReq` (21380, target 4).
+  - unit-tested: proto-v72 `v72_change_world_to_single_mode_req_is_the_empty_6686`, `v72_scene_kick_player_req_is_21380_with_the_target_at_4`
+  - [ ] **In-game:** as the guest in B's world, A returns to their own world from the co-op menu; the gate trace shows `ChangeWorldToSingleModeReq` on 6686 answered on 20525 and A loads into their own world.
   - [ ] **In-game:** with A in B's world, B kicks A from the co-op menu and confirms; the gate trace shows `SceneKickPlayerReq` on 21380 with A's uid at 4 and A returns to their own world.
 - [x] **PRO-80** `ScenePlayOwnerCheckReq` (21411) and `ScenePlayOwnerStartInviteReq` (22320) carry the scene play id and its skip-match flag.
   - unit-tested: proto-v72 `v72_scene_play_owner_check_and_start_invite_carry_the_play_and_skip_match`
   - [ ] **In-game:** as the world owner, start a scene play from its gadget; the gate trace shows `ScenePlayOwnerCheckReq` on 21411 and, after a successful 1868, `ScenePlayOwnerStartInviteReq` on 22320, both with the play id.
-- [ ] **PRO-81** The co-op requests no handler takes yet have 7.2 commands: `ChangeWorldToSingleModeReq`, `PSPlayerApplyEnterMpReq`, `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq`, `MpPlayOwnerStartInviteReq`.
-  - partial: their replies `ChangeWorldToSingleModeRsp`, `MpPlayOwnerCheckRsp` and `MpPlayOwnerStartInviteRsp` are mapped / none of the five requests is
+- [ ] **PRO-81** The co-op requests no handler takes yet have 7.2 commands: `PSPlayerApplyEnterMpReq`, `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq`, `MpPlayOwnerStartInviteReq`.
+  - partial: the replies `MpPlayOwnerCheckRsp` and `MpPlayOwnerStartInviteRsp` are mapped / none of the four requests is
   - blocked: human decision (009 q5)
-  - [ ] **In-game:** as the host with a guest in the world, switch back to single-player from the co-op menu; the gate trace shows `ChangeWorldToSingleModeReq` decoded, never undecodable, and the guest returns to their own world.
 - [x] **PRO-225** The co-op screen replies and online info decode on their 7.2 ids: `GetWorldMpInfoRsp` (5681), `GetOnlinePlayerListRsp` (24184), `GetOnlinePlayerInfoReq` (22360), `GetOnlinePlayerInfoRsp` (8094), `GetPlayerMpModeAvailabilityRsp` (21234), `ScenePlayInfoListNotify` (27732). Behaviour: MP-3, MP-4, FEA-217.
   - [ ] **In-game:** open the co-op screen and look up a player by uid; the gate trace shows `GetWorldMpInfoRsp` (5681), `GetOnlinePlayerListRsp` (24184) and `GetOnlinePlayerInfoReq` (22360) answered on 8094, none undecodable, and the player's card shows.
 - [x] **PRO-226** The join replies and notifies decode on their 7.2 ids: `PlayerApplyEnterMpRsp` (28177), `PlayerApplyEnterMpNotify` (5948), `PlayerApplyEnterMpResultNotify` (806), `PlayerPreEnterMpNotify` (25817), `JoinPlayerSceneRsp` (5538), `JoinPlayerFailNotify` (5129). Behaviour: MP-15, MP-13, ACC-250, MP-14.
   - [ ] **In-game:** with two clients, A asks to join B and B accepts; the gate trace shows `PlayerApplyEnterMpRsp` (28177), `PlayerApplyEnterMpNotify` (5948), `PlayerApplyEnterMpResultNotify` (806), `PlayerPreEnterMpNotify` (25817) and `JoinPlayerSceneRsp` (5538), none undecodable.
 - [x] **PRO-227** Leaving and kicking replies decode on their 7.2 ids: `BackMyWorldRsp` (606), `SceneKickPlayerRsp` (7699), `SceneKickPlayerNotify` (9299), `PlayerQuitFromMpNotify` (6906). Behaviour: MP-29.
   - [ ] **In-game:** with A in B's world, A leaves, then rejoins and B kicks A; the gate trace shows `BackMyWorldRsp` (606), `PlayerQuitFromMpNotify` (6906), `SceneKickPlayerRsp` (7699) and `SceneKickPlayerNotify` (9299), none undecodable.
+- [x] **PRO-296** The 7.2 leave requests decode on their own ids: `BackMyWorldReq` on 28289 (the realm's own leave) and `ChangeWorldToSingleModeReq` on 6686 (the co-op menu's leave and "Return to Single-Player", answered on 20525), both empty. Behaviour: HOM-9, MP-27, MP-30.
+  - unit-tested: proto-v72 `v72_back_my_world_req_is_the_empty_28289`, `v72_change_world_to_single_mode_req_is_the_empty_6686`; game `a_guests_single_mode_request_sends_it_home_after_the_response`, `the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single`
+  - [ ] **In-game:** in your realm, place the Serenitea Pot and pick "Leave the Serenitea Pot"; the gate trace decodes `BackMyWorldReq` on 28289, never undecodable, answered on 606.
+  - [ ] **In-game:** as the host with a guest in the world, switch back to single-player from the co-op menu; the gate trace shows `ChangeWorldToSingleModeReq` on 6686 answered on 20525 with retcode 0, and the guest returns to their own world.
 
 ### 15.12 Quests, talks, watchers and the codex
 Crates: proto, player-quest, player-watcher, feature-achievement, game (quest seam). Plans: 009, 058-061, 067. Milestones: M5, M8.
@@ -12592,6 +12613,9 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-293** `TakeFurnitureMakeAllRsp` carries the taken make ids at 5 (Starlight-Protocol's 6.5 `make_id_list`; the 7.2 client stores it and never reads it). Behaviour: HOM-103.
   - unit-tested: proto-v72 `v72_take_furniture_make_all_rsp_carries_the_make_ids_at_5`
   - [ ] **In-game:** with two furniture crafts finished, press the creation queue's claim-all button; the gate trace decodes `TakeFurnitureMakeAllRsp` on 23934 with both make ids at 5 and no unknown field.
+- [x] **PRO-295** `HomeGetBasicInfoReq` decodes on 28172, an empty request. Behaviour: HOM-105.
+  - unit-tested: proto-v72 `v72_home_get_basic_info_req_is_28172`
+  - [ ] **In-game:** enter your realm; the gate trace decodes `HomeGetBasicInfoReq` on 28172 with no fields, none undecodable.
 - [x] **PRO-281** Realm companions decode on their 7.2 ids: `HomeAvatarTalkReq` (28860), `HomeAvatarTalkRsp` (22912), `HomeAvatarTalkFinishInfoNotify` (23838), `HomeAvatarRewardEventGetReq` (9267), `HomeAvatarRewardEventGetRsp` (28386), `HomeAvatarRewardEventNotify` (748), `HomeAvatarAllFinishRewardNotify` (21929). Behaviour: HOM-44, HOM-45.
   - [ ] **In-game:** talk to a companion in your realm and take their reward event; the gate trace shows `HomeAvatarTalkReq` (28860) answered on 22912 and `HomeAvatarRewardEventGetReq` (9267) answered on 28386, none undecodable.
 - [x] **PRO-282** Realm resources and unlocked music decode on their 7.2 ids: `HomeResourceNotify` (26107), `HomeNewUnlockedBgmIdListNotify` (2838), `HomeAllUnlockedBgmIdListNotify` (6736). Behaviour: HOM-37.
@@ -12609,7 +12633,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - [ ] **In-game:** play a few duels with one card in the deck until its proficiency rises; the collection shows the new proficiency without a relog, from `GCGDSCardProficiencyNotify` on 7416 (card at 6, proficiency at 7).
   - [ ] **In-game:** buy a card in the card shop; the purchase dialog and the collection show the owned count one higher at once, from `GCGDSCardNumChangeNotify` on 7436 (count at 13, card at 2).
   - [ ] **In-game:** log in with owned cards and a golden face worn; the collection lists each card's count and face, from `GCGDSDataNotify`'s card list (card 11, count 4, face 6, unlocked faces 14).
-  - [ ] **In-game:** at Invokation level 3, open My Deck from a tavern challenge; the Deck List shows its slots open with deck 1 in the first, from `GCGDSDataNotify`'s unlocked decks at 6 (fields at 15, card backs at 14).
+  - [x] **In-game:** at Invokation level 3, open My Deck from a tavern challenge; the Deck List shows its slots open with deck 1 in the first, from `GCGDSDataNotify`'s unlocked decks at 6 (fields at 15, card backs at 14).
   - [ ] **In-game:** `give` a card back item and a field item; each shows unlocked in a deck's appearance page without a relog, from `GCGDSCardBackUnlockNotify` on 8953 (back at 2) and `GCGDSFieldUnlockNotify` on 8809 (field at 9).
 - [x] **PRO-141** Deck edits decode: `GCGDSChangeCardBackReq` (25566, back 9, deck 13) with `Rsp` (22760), `GCGDSChangeFieldReq` (258, field 1, deck 11) with `Rsp` (4848), `GCGDSChangeCurDeckReq` (3159, deck 2), `GCGDSDeleteDeckReq` (27455, deck 12), `GCGDSChangeDeckNameReq` (2004, name 9, deck 11) with `Rsp` (only check 5), and `GCGDSChangeCardFaceReq` (27268, card 9, face 12) with `Rsp` (625, card 12, face 13).
   - unit-tested: proto-v72 `v72_gcg_deck_requests_take_their_7_2_cmd_ids_and_numbers`, `v72_gcg_ds_change_deck_name_req_is_2004_with_the_name_at_9`, `v72_gcg_ds_change_deck_name_rsp_carries_the_only_check_flag_at_5`, `v72_gcg_ds_change_card_face_rsp_carries_the_card_at_12_and_the_face_at_13`
@@ -12621,9 +12645,9 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - unit-tested: proto-v72 `v72_gcg_start_challenge_by_check_reward_req_is_834_with_the_level_at_9`, `v72_gcg_start_challenge_by_check_reward_rsp_reads_the_exceeded_items_at_3_and_6`, `v72_gcg_start_challenge_req_is_28796_with_the_level_at_9`, `v72_gcg_game_brief_data_notify_carries_the_brief_at_15_and_its_players_at_12`, `v72_gcg_ask_duel_rsp_carries_the_duel_at_9_with_its_7_2_numbers`, `v72_gcg_player_field_takes_the_7_2_zone_and_count_numbers`, `v72_duel_prepare_is_the_empty_21398_answered_on_838`, `v72_gcg_duel_requests_and_answers_take_their_7_2_cmd_ids_and_numbers`
   - partial: `GCGGameBriefData` `game_uid` and `verify_code` (3 and 15, which is which unproven), `GCGPlayerField.cur_waiting_index`, `GCGDuel.game_type` and `GCGPlayerField.intention_list` are unmapped
   - [ ] **In-game:** with the card game reward bag full for a challenge's reward, challenge a world card game NPC; the warning lists the items that would not fit, from `GCGStartChallengeByCheckRewardRsp`'s exceeded items at 3 and 6.
-  - [ ] **In-game:** challenge a world card game NPC; the gate trace shows `GCGStartChallengeByCheckRewardReq` on 834 with the level at 9, answered on 730, and the duel created from it with no `GCGStartChallengeReq` 28796 after it (official starts the level from the reward-checked start; the 7.2 client sends no 28796 there).
+  - [x] **In-game:** challenge a world card game NPC; the gate trace shows `GCGStartChallengeByCheckRewardReq` on 834 with the level at 9, answered on 730, and the duel created from it with no `GCGStartChallengeReq` 28796 after it (official starts the level from the reward-checked start; the 7.2 client sends no 28796 there).
   - [x] **In-game:** challenge a world card game NPC; after `GCGAskDuelRsp` the gate trace shows `GCGDuelPrepareReq` on 21398, empty and decoded, answered once by `GCGDuelPrepareRsp` on 838 with the retcode at 13, then `GCGInitFinishReq` on 28305.
-  - [ ] **In-game:** challenge a world card game NPC; the VS screen shows your avatar and name against the stage's title and description, then leaves "Preparing..." for the table, from `GCGGameBriefDataNotify` on 8691 (brief at 15, players at 12) and `GCGAskDuelRsp` on 27205 (duel at 9, its fields at 9).
+  - [x] **In-game:** challenge a world card game NPC; the VS screen shows your avatar and name against the stage's title and description, then leaves "Preparing..." for the table, from `GCGGameBriefDataNotify` on 8691 (brief at 15, players at 12) and `GCGAskDuelRsp` on 27205 (duel at 9, its fields at 9).
 - [x] **PRO-143** Playing a duel decodes: `GCGOperationReq` (21496, op seq 15) with `GCGOperationRsp` (27313), `GCGMessagePackNotify` (action trans id 10) with `GCGMsgPhaseChange` (new phase 8, old 11, allowed sides 9, discover detail 14), `GCGBackToDuelReq` (1562, `is_back` 10) with `Rsp` (25883, retcode 1), and `GCGSettleOptionReq` (27669, option 2) with `Rsp` (25780, option 9).
   - unit-tested: proto-v72 `v72_gcg_operation_req_carries_its_op_seq_at_15`, `v72_gcg_message_pack_carries_its_action_trans_id_at_10`, `v72_gcg_phase_change_takes_its_phases_at_11_and_8_and_offers_a_discover_at_14`, `v72_gcg_settle_option_req_reads_the_option_at_2_and_its_rsp_at_9`
   - partial: `GCGOperationReq.redirect_uid`, `GCGMsgPhaseChange.allow_controller_map`, `GCGMsgTokenChange` before, after and type, the `GCGMsgAddDice` maps, most of `GCGMsgSkillResult`, `GCGMsgSkillLimitsChange`, `GCGLimitsInfo`, the `GCGCostReviseInfo` lists and `Discover.is_can_refresh` are unmapped
@@ -12651,7 +12675,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
 - [x] **PRO-285** The rest of the deck messages decode on their 7.2 ids: `GCGDSChangeCurDeckRsp` (9624), `GCGDSChangeDeckNameRsp` (24095), `GCGDSDeckSaveReq` (24208), `GCGDSDeckSaveRsp` (8471), `GCGDSDeckUpdateNotify` (28711), `GCGDSDeleteDeckRsp` (25230). Behaviour: GCG-11.
   - [ ] **In-game:** save a deck in the deck builder, make another deck current and delete one; the gate trace shows `GCGDSDeckSaveReq` (24208) answered on 8471, `GCGDSChangeCurDeckRsp` (9624), `GCGDSDeleteDeckRsp` (25230) and `GCGDSDeckUpdateNotify` (28711), none undecodable.
 - [x] **PRO-286** The rest of the duel start messages decode on their 7.2 ids: `GCGAskDuelReq` (21866), `GCGInitFinishRsp` (6879), `GCGStartChallengeByCheckRewardRsp` (730), `GCGStartChallengeRsp` (20162), `GCGHeartBeatNotify` (5990). Behaviour: GCG-24, GCG-25.
-  - [ ] **In-game:** challenge a world card game NPC; the gate trace shows `GCGStartChallengeByCheckRewardRsp` (730), `GCGInitFinishRsp` (6879) and `GCGHeartBeatNotify` (5990) during the duel, none undecodable. `GCGStartChallengeRsp` (20162) answers only a `GCGStartChallengeReq` 28796, which the 7.2 client does not send for a world duel.
+  - [x] **In-game:** challenge a world card game NPC; the gate trace shows `GCGStartChallengeByCheckRewardRsp` (730), `GCGInitFinishRsp` (6879) and `GCGHeartBeatNotify` (5990) during the duel, none undecodable. `GCGStartChallengeRsp` (20162) answers only a `GCGStartChallengeReq` 28796, which the 7.2 client does not send for a world duel.
 - [x] **PRO-287** Card game progression decodes on their 7.2 ids: `GCGBasicDataNotify` (26708), `GCGBossChallengeUpdateNotify` (29369), `GCGGrowthLevelNotify` (6893), `GCGGrowthLevelRewardNotify` (4434), `GCGLevelChallengeNotify` (20732), `GCGLevelChallengeFinishNotify` (7313), `GCGTCTavernChallengeDataNotify` (22616), `GCGWeekChallengeInfoNotify` (9792). Behaviour: GCG-17, GCG-2, GCG-4, GCG-34, GCG-42.
   - [x] **In-game:** log in with Invokation level 2 or more; the gate trace shows `GCGBasicDataNotify` (26708), `GCGLevelChallengeNotify` (20732) and `GCGWeekChallengeInfoNotify` (9792), and no `GCGGrowthLevelNotify` (official sends it only on an exp change). Then win a world NPC duel for the first time, whose finished challenge pays Invokation exp (item 146); `GCGLevelChallengeFinishNotify` (7313) and `GCGGrowthLevelNotify` (6893, the new level and exp) follow, none undecodable. A tavern boss level such as 220101 pays no exp, so its win sends no `GCGGrowthLevelNotify`, as official.
 - [x] **PRO-288** Card game invites decode on their 7.2 ids: `GCGInviteBattleNotify` (9200), `GCGInviteGuestBattleRsp` (27960). Behaviour: GCG-44.
@@ -12659,6 +12683,9 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
 - [x] **PRO-292** `GCGWorldChallengeUnlockNotify` decodes on 5231 with the unlocked world challenge ids at 10. Behaviour: GCG-16.
   - unit-tested: proto-v72 `v72_gcg_world_challenge_unlock_notify_is_5231_with_the_ids_at_10`
   - [ ] **In-game:** finish quest 7066510 mid-session, so 3307 opens; the gate trace decodes `GCGWorldChallengeUnlockNotify` on 5231 with the new world challenge ids at 10, none undecodable.
+- [x] **PRO-294** `GCGLevelChallengeDeleteNotify` decodes on 4888 with the dropped level ids at 6 (base command 1810). Behaviour: GCG-42.
+  - unit-tested: proto-v72 `v72_gcg_level_challenge_delete_notify_is_4888_with_the_levels_at_6`
+  - [ ] **In-game:** with a week guest finished, `time shift` past the Monday reset; the gate trace decodes `GCGLevelChallengeDeleteNotify` on 4888 with the guest's level at 6, none undecodable.
 
 ### 15.22 The message catalogue
 Crates: every crate that sends or handles a client message. Plans: 081, 009. Milestone: Final.

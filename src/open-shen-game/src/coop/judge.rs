@@ -37,13 +37,13 @@ pub(crate) enum Judgement {
     AskHost,
 }
 
-/// What `BackMyWorldReq` does for a player allowed to send it.
+/// What `BackMyWorldReq` and `ChangeWorldToSingleModeReq` do for a player allowed to send them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Back {
     Home,
     /// The host alone in its own single-player world: nothing to do.
     Stay,
-    /// The host of a multiplayer world; the 7.2 client sends this for "Return to Single-Player".
+    /// The host of a multiplayer world; official `changeMyWorldToSingleMode`.
     ToSingle,
     /// Anyone in a home world, its owner included.
     QuitHome,

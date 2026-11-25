@@ -17,7 +17,8 @@ the avatar save part and the avatar login notifies.
   `AvatarSceneInfo` names every depot the avatar has used.
 - `expedition.rs`: `AvatarExpedition` (official `AvatarExpeditionComp`: absent is `NONE`),
   `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
-  `onAvatarExpeditionStartReq` order and retcodes, a wall timer to `FINISH_WAIT_REWARD` with a
+  `onAvatarExpeditionStartReq` order and retcodes, a fallen avatar refused through the view's
+  life state, a wall timer to `FINISH_WAIT_REWARD` with a
   one-avatar `AvatarExpeditionDataNotify` and `ExpeditionFinished`, caught up silently on
   `Spawned`; a start later than
   now, left by a clock since set back, starts again now, and a timer a live clock rewind fires
@@ -55,7 +56,8 @@ the avatar save part and the avatar login notifies.
   talents, core proud skill level, extra skill levels, the `skill_map` charges of
   `ModifySkillPoint` merged with the cooldowns of the seam's `SkillCooldowns`, the worn trace effect and weapon skin, equip guids, the
   `team_resonance_list` of team's `TeamResonances`, then the game's
-  `WorldAvatarView` fill of the world-owned fields), `avatar_data_notify` (team fields from
+  `WorldAvatarView` fill of the world-owned fields; its `life_state` read, alive without one),
+  `avatar_data_notify` (team fields from
   `team::fill_avatar_data`, the renames), `notify_all` (the `AvatarDataNotify` burst part, trial avatars and mirrors after
   the roster, then `AvatarWeaponSkinDataNotify`, then `AvatarExpeditionDataNotify`), the trial type and `trial_avatar_info`, `write_scene_info` for `AvatarSceneInfo` with its artifacts and
   its weapon (gadget id from the weapon row, empty ability and renderer blocks),
@@ -120,7 +122,9 @@ the avatar save part and the avatar login notifies.
   refused `AVATAR_ID_ERROR` (official 3.4 with no recommendation config).
 - `rename.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not),
   `renamed_by_quest`, `rename_by_quest` (the trimmed name), `notify_renames`
-  (`AvatarRenameInfoNotify` of every rename), `rename_list`; no item rename, no audit.
+  (`AvatarRenameInfoNotify` of every rename), `rename_list`, and the `ItemRenameAvatarReq`
+  handler with `check_item_rename` and `rename_with_item` (official order, one rename item paid,
+  the item rename audit closed); no audit, cooldown or reset.
 - `skill.rs`: `DepotState` (skill levels, unlocked talents, inherent proud skills), `ProudSkillId`,
   `TalentId`, `open_depot` (the skills and inherent proud skills a depot opens, official
   `checkOpenSkillDepot`), `check_skill_upgrade` and `upgrade_skill` (which rebuilds `Talent`)

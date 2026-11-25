@@ -890,8 +890,10 @@ pub fn finished_levels(week: &WeekState) -> Vec<GameId>;
   that finishes the level, and then drops the level's challenges. A loss, or fewer than three
   params, finishes nothing. Proficiency is applied as for any settle.
 - A refresh first drops the level challenges of every finished guest (official
-  `refreshNpcInfo`'s `removeLevelData`); `GCGLevelChallengeDeleteNotify`, which official sends
-  for them, has no command in base or 7.2, so the client hears of it at the next login's burst.
+  `refreshNpcInfo`'s `removeLevelData`), then sends `GCGLevelChallengeDeleteNotify` (7.2 4888)
+  with those levels, sorted and once each, and nothing when no guest finished (official
+  `notifyChallengeDelete`, `week::delete_notify`). A stale settle drops its level with no notify,
+  as official.
 - The notify's `is_finished` is `finished_at` set.
 
 Unit tests cover every pure function above; the hooks and the notify reaching the client are
@@ -1138,6 +1140,7 @@ Unit tests:
 - `a_settle_naming_another_guest_or_level_or_too_few_params_grants_nothing`
 - `a_settle_of_a_past_week_grants_once_and_drops_the_levels_challenges`
 - `a_refresh_drops_the_challenges_of_the_finished_guests_only`
+- `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`
 - `a_finished_guest_shows_finished_in_the_week_notify`
 - `a_week_start_carries_its_guests_params_and_skips_the_level_conds`
 - `a_challenge_counts_the_settled_controllers_own_counter`
@@ -1843,3 +1846,11 @@ None.
   login run stays silent, since the burst's `GCGLevelChallengeNotify` carries the list (agent).
   Test `opening_the_world_challenge_state_mid_session_notifies_the_new_unlocks_once`, seen
   failing first. GCG-16's mid-session check is no longer blocked; not run.
+- [11-25-2026] (12:51:30) On `fix/proto-v72-gcg-delete-and-home-basic`: the week refresh's
+  `GCGLevelChallengeDeleteNotify`. Recovered as 7.2 4888 with `level_id_list` at 6, base command
+  1810 (plan 009 has the evidence). Official 3.4 sends it only from `refreshNpcInfo`, after
+  dropping the finished guests' levels; `onSettle`'s stale branch calls `removeLevelData` with
+  no notify, and the GM refresh path none either, so the stale settle is unchanged. `update` now
+  takes the uid and its drop sends the notify. Test
+  `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, seen
+  failing first. In-game checks under GCG-42 and PRO-294, not run.

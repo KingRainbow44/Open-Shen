@@ -35,6 +35,7 @@ pub struct WorldAvatarView {
     pub fill_info: Option<fn(&World, Entity, &mut AvatarInfo)>,
     /// The scene entity the avatar stands in.
     pub scene: Option<fn(&World, Entity) -> Option<Entity>>,
+    pub life_state: Option<fn(&World, Entity) -> Option<LifeState>>,
 }
 
 /// 0 when off field or when no game registered a view.
@@ -50,6 +51,15 @@ pub(crate) fn entity_id(world: &World, avatar: Entity) -> u32 {
 pub(crate) fn scene_of(world: &World, avatar: Entity) -> Option<Entity> {
     let read = world.get_resource::<WorldAvatarView>()?.scene?;
     read(world, avatar)
+}
+
+/// Alive when no game registered a view or the world holds no state for the avatar.
+pub(crate) fn life_state(world: &World, avatar: Entity) -> LifeState {
+    world
+        .get_resource::<WorldAvatarView>()
+        .and_then(|view| view.life_state)
+        .and_then(|read| read(world, avatar))
+        .unwrap_or(LifeState::Alive)
 }
 
 /// `None` when `avatar` is not an avatar.

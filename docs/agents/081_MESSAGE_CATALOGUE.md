@@ -54,7 +54,7 @@ Recovering the next message mechanically:
 
 | Component | Messages | Mapped | Partial | Missing |
 |---|---|---|---|---|
-| [open-shen-game](#open-shen-game) | 196 | 179 | 8 | 9 |
+| [open-shen-game](#open-shen-game) | 198 | 181 | 8 | 9 |
 | [open-shen-player-core](#open-shen-player-core) | 120 | 114 | 5 | 1 |
 | [open-shen-player-watcher](#open-shen-player-watcher) | 10 | 10 | 0 | 0 |
 | [open-shen-ecs](#open-shen-ecs) | 0 | 0 | 0 | 0 |
@@ -84,22 +84,22 @@ Recovering the next message mechanically:
 | [open-shen-world-combat](#open-shen-world-combat) | 38 | 37 | 1 | 0 |
 | [open-shen-world-dungeon](#open-shen-world-dungeon) | 36 | 33 | 2 | 1 |
 | [open-shen-world-play](#open-shen-world-play) | 21 | 13 | 1 | 7 |
-| [open-shen-world-home](#open-shen-world-home) | 26 | 25 | 1 | 0 |
+| [open-shen-world-home](#open-shen-world-home) | 27 | 26 | 1 | 0 |
 | [open-shen-feature-home](#open-shen-feature-home) | 44 | 39 | 3 | 2 |
 | [open-shen-feature-tower](#open-shen-feature-tower) | 17 | 17 | 0 | 0 |
 | [open-shen-feature-exploration](#open-shen-feature-exploration) | 69 | 66 | 3 | 0 |
 | [open-shen-feature-craft](#open-shen-feature-craft) | 33 | 32 | 1 | 0 |
 | [open-shen-feature-achievement](#open-shen-feature-achievement) | 14 | 12 | 2 | 0 |
 | [open-shen-feature-gacha](#open-shen-feature-gacha) | 10 | 9 | 1 | 0 |
-| [open-shen-feature-gcg](#open-shen-feature-gcg) | 46 | 33 | 10 | 3 |
+| [open-shen-feature-gcg](#open-shen-feature-gcg) | 47 | 34 | 10 | 3 |
 | [open-shen-feature-mail](#open-shen-feature-mail) | 12 | 10 | 1 | 1 |
 | [open-shen-feature-match](#open-shen-feature-match) | 25 | 19 | 5 | 1 |
 | [open-shen-feature-shop](#open-shen-feature-shop) | 34 | 31 | 1 | 2 |
 | [open-shen-feature-social](#open-shen-feature-social) | 46 | 46 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 30 | 4 | 0 |
-| **All rows** | 1192 | 979 | 66 | 147 |
-| **Distinct messages** | 1125 | 923 | 56 | 146 |
+| **All rows** | 1196 | 983 | 66 | 147 |
+| **Distinct messages** | 1129 | 927 | 56 | 146 |
 
 ## open-shen-game
 
@@ -250,8 +250,10 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `QuestDestroyNpcRsp` | S->C | 3635 | npc_id, parent_quest_id, retcode | mapped | id and fields: dump name | src/seam/quest_entity.rs `destroy_npc` |
 | `QuestTransmitReq` | C->S | 8227 | quest_id, point_id | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: dump name (quest_id, point_id) | src/seam/quest_transmit.rs `quest_transmit` |
 | `QuestTransmitRsp` | S->C | 3380 | quest_id, point_id, retcode | mapped | id and fields: dump name | src/seam/quest_transmit.rs `quest_transmit` |
-| `BackMyWorldReq` | C->S | 6686 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | src/coop/leave.rs `on_back_my_world` |
+| `BackMyWorldReq` | C->S | 28289 | none | mapped | id: cmd id getter, sender match against an older client, logged packets | src/coop/leave.rs `on_back_my_world` |
 | `BackMyWorldRsp` | S->C | 606 | retcode | mapped | id and fields: dump name | src/coop/leave.rs `on_back_my_world` |
+| `ChangeWorldToSingleModeReq` | C->S | 6686 | none | mapped | id: cmd id getter, field shape (its sender waits out the reply's `quit_mp_valid_time`) | src/coop/leave.rs `on_change_world_to_single_mode` |
+| `ChangeWorldToSingleModeRsp` | S->C | 20525 | retcode | mapped | id and fields: dump name | src/coop/leave.rs `on_change_world_to_single_mode` |
 | `SceneKickPlayerReq` | C->S | 21380 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, AstaPS, field shape (target_uid) | src/coop/leave.rs `on_scene_kick_player` |
 | `SceneKickPlayerRsp` | S->C | 7699 | target_uid, retcode | mapped | id and fields: dump name | src/coop/leave.rs `on_scene_kick_player` |
 | `SceneKickPlayerNotify` | S->C | 9299 | kicker_uid, target_uid | mapped | id and fields: dump name | src/coop/leave.rs `kick` |
@@ -1311,6 +1313,7 @@ Folder `crates/open-shen-world-home`. The home world: arrangement, comfort, plan
 | `HomeEnterEditModeFinishRsp` | S->C | 7570 | retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_enter_edit_mode_finish` |
 | `HomeGetArrangementInfoReq` | C->S | 28756 | scene_id_list | mapped | id: cmd id getter, logged packets; fields: list codec tag (scene_id_list 3) | `src/handlers.rs` `on_get_arrangement` |
 | `HomeGetArrangementInfoRsp` | S->C | 8885 | scene_arrangement_info_list, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_get_arrangement` |
+| `HomeGetBasicInfoReq` | C->S | 28172 | none | mapped | id: cmd id getter, logged packets (an empty class sent by the `HomeBasicInfoNotify` and `HomeGetArrangementInfoRsp` handlers) (009, 11-25-2026) | `src/handlers.rs` `on_get_basic_info` |
 | `HomeSceneJumpReq` | C->S | 25477 | is_enter_room_scene | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS, field shape (is_enter_room_scene) | `src/handlers.rs` `on_scene_jump` |
 | `HomeSceneJumpRsp` | S->C | 6728 | is_enter_room_scene, retcode | mapped | id: cmd id getter; fields: dump name (retcode), field shape (is_enter_room_scene, the obfuscated name of the Req's) | `src/handlers.rs` `on_scene_jump` |
 | `HomeTransferReq` | C->S | 20057 | guid, is_transfer_to_main_house, is_transfer_to_safe_point | mapped | id: cmd id getter; fields: dump name, writer tags (guid); writer tags, sender match against an older client (is_transfer_to_main_house, is_transfer_to_safe_point: the 6.7 map's no-argument and mark senders) | `src/handlers.rs` `on_transfer` |
@@ -1325,7 +1328,7 @@ Folder `crates/open-shen-world-home`. The home world: arrangement, comfort, plan
 | `HomeUpdatePictureFrameInfoRsp` | S->C | 685 | picture_frame_info, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_update_picture_frame` |
 | `HomePictureFrameInfoNotify` | S->C | 3761 | picture_frame_info_list | mapped | id and fields: dump name | `src/handlers.rs` `on_update_picture_frame`, `notify_after_init`; the list from `src/frames.rs` `frame_list` |
 | `HomeCustomFurnitureInfoNotify` | S->C | 22966 | custom_furniture_info_list, used_sub_furniture_count_map, delete_custom_furniture_list | mapped | id and fields: dump name | `src/handlers.rs` `notify_after_init`; built by `src/frames.rs` `custom_info`, `notify_custom_change` |
-| `HomeBasicInfoNotify` | S->C | 27499 | basic_info | mapped | id and fields: dump name | `src/root.rs` `notify_basic_info` (from `src/edit.rs` `change_edit_mode`) |
+| `HomeBasicInfoNotify` | S->C | 27499 | basic_info | mapped | id and fields: dump name | `src/root.rs` `notify_basic_info` (from `src/edit.rs` `change_edit_mode`, `src/handlers.rs` `on_get_basic_info`) |
 | `HomeComfortInfoNotify` | S->C | 24226 | module_info_list | mapped | id and fields: dump name | `src/edit.rs` `change_edit_mode`; built by `src/comfort.rs` `info_notify` |
 | `HomeLimitedShopInfoChangeNotify` | S->C | 1122 | goods_list | mapped | id and fields: dump name | `src/shop.rs` `apply_buy` |
 | `OtherPlayerEnterHomeNotify` | S->C | 6557 | nickname, reason | mapped | id and fields: dump name | `src/visitors.rs` `tell_owner` |
@@ -1636,6 +1639,7 @@ Folder `crates/open-shen-feature-gcg`. The card game: decks, levels, challenges 
 | `GCGInviteBattleNotify` | S->C | 9200 | confirm_end_time | mapped | id and fields: dump name | `src/invite.rs` `invite` |
 | `GCGInviteGuestBattleReq` | C->S | 8032 | uid | mapped | id: cmd id getter, AstaPS (likely); fields: field shape (uid) (009, 11-24-2026) | `src/invite.rs` `on_invite_guest` |
 | `GCGInviteGuestBattleRsp` | S->C | 27960 | uid, confirm_end_time, retcode | mapped | id and fields: dump name | `src/invite.rs` `on_invite_guest` |
+| `GCGLevelChallengeDeleteNotify` | S->C | 4888 | level_id_list | mapped | id: cmd id getter, field shape (the GCG dispatch's handler empties each listed level's finished challenges); fields: reader tags (level_id_list 6) (009, 11-25-2026) | `src/week.rs` `delete_notify`, `drop_finished_levels` |
 | `GCGLevelChallengeNotify` | S->C | 20732 | unlock_boss_challenge_list, level_list, unlock_world_challenge_list | mapped | id and fields: dump name | `src/login.rs` `level_challenge_notify` |
 | `GCGOperationReq` | C->S | 21496 | op_seq* | partial | id: dump name; not mapped: op_seq; the op queue keys on 0 | `src/duel.rs` `on_operation`, `src/intent.rs` `ForwardDuelOperation` (`op` and `redirect_uid` ride along to multi, unread here) |
 | `GCGSettleNotify` | S->C | 2722 | forbid_finish_challenge_list, finished_challenge_id_list, reward_item_list, win_controller_id, reason, game_id, business_type, is_win | mapped | id: cmd id getter, AstaPS; fields: writer tags, dump name (forbid_finish_challenge_list, finished_challenge_id_list, game_id); writer tags, field shape (reward_item_list, is_win); writer tags (win_controller_id, reason, business_type) | `src/duel.rs` `end_duel` |
@@ -2129,6 +2133,8 @@ Message, then every component that has it (row, or "(named)" only).
 - `ChangeTeamNameRsp`: game
 - `ChangeWidgetBackgroundActiveStateReq`: feature-widget
 - `ChangeWidgetBackgroundActiveStateRsp`: feature-widget
+- `ChangeWorldToSingleModeReq`: game
+- `ChangeWorldToSingleModeRsp`: game
 - `ChannelerSlabEnterLoopDungeonReq`: feature-activity
 - `ChannelerSlabEnterLoopDungeonRsp`: feature-activity
 - `ChannelerSlabLoopDungeonSelectConditionReq`: feature-activity
@@ -2421,6 +2427,7 @@ Message, then every component that has it (row, or "(named)" only).
 - `GCGInviteBattleNotify`: feature-gcg
 - `GCGInviteGuestBattleReq`: feature-gcg
 - `GCGInviteGuestBattleRsp`: feature-gcg
+- `GCGLevelChallengeDeleteNotify`: feature-gcg
 - `GCGLevelChallengeNotify`: feature-gcg
 - `GCGMessagePackNotify`: multi
 - `GCGOperationReq`: multi, feature-gcg, game (named)
@@ -2572,6 +2579,7 @@ Message, then every component that has it (row, or "(named)" only).
 - `HomeExchangeWoodRsp`: feature-home
 - `HomeGetArrangementInfoReq`: world-home
 - `HomeGetArrangementInfoRsp`: world-home
+- `HomeGetBasicInfoReq`: world-home
 - `HomeKickPlayerReq`: world-home
 - `HomeKickPlayerRsp`: world-home
 - `HomeLimitedShopBuyGoodsReq`: game

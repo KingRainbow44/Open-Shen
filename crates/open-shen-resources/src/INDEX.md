@@ -348,7 +348,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `findDropId`.
 - `excel/region_search.rs`: 069's `RegionSearchRow` and `RegionSearchCondRow`, both files
   optional.
-- `excel/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest) and
+- `excel/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest, item, pre-quest) and
   `AvatarInappropriateNameRow` (the renames a name is refused for), under their 7.2 scrambled keys.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.

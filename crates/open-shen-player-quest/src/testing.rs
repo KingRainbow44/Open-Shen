@@ -1223,11 +1223,13 @@ fn rename_rows() -> Vec<AvatarRenameRow> {
         id: RENAME,
         related_avatar_id: WANDERER,
         rename_quest_id: RENAME_QUEST,
+        ..Default::default()
     };
     let manekin = AvatarRenameRow {
         id: 3,
         related_avatar_id: AvatarId(10_000_117),
         rename_quest_id: QuestId(0),
+        ..Default::default()
     };
     vec![wanderer, manekin]
 }

@@ -8,7 +8,7 @@ use open_shen_player_core::avatar::{
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{AvatarInfo, SceneEntityInfo, SceneTeamAvatar};
-use open_shen_types::EntityId;
+use open_shen_types::{EntityId, LifeState};
 use open_shen_world_combat::{DamageHooks, FightProps, Life, saved_view};
 use open_shen_world_scene::enter::{Entering, SameScene};
 use open_shen_world_scene::events::EnteredScene;
@@ -31,6 +31,7 @@ pub(super) fn register(r: &mut Registrar) {
             entity_id: Some(scene_entity_id),
             fill_info: Some(world_avatar_fields),
             scene: Some(avatar_scene),
+            life_state: Some(avatar_life_state),
         });
         world.get_resource_or_init::<DamageHooks>().avatar_level = Some(avatar_level);
     });
@@ -86,6 +87,14 @@ fn scene_entity_id(world: &World, avatar: Entity) -> Option<EntityId> {
 
 fn avatar_scene(world: &World, avatar: Entity) -> Option<Entity> {
     world.get::<InScene>(avatar).map(|in_scene| in_scene.scene)
+}
+
+/// The saved life until world-combat's first recalc, as `world_avatar_fields` shows it.
+fn avatar_life_state(world: &World, avatar: Entity) -> Option<LifeState> {
+    if let Some((_, life)) = saved_view(world, avatar) {
+        return Some(life);
+    }
+    world.get::<Life>(avatar).map(|life| life.state)
 }
 
 /// Official `Avatar::toClient`: saved state until world-combat sums props, then live, unbuffed.

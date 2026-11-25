@@ -593,15 +593,20 @@ leaves; fields are 037's), addressed to the multi partition that owns the host's
 
 ### Leaving and kicking (`leave.rs`)
 
+- `BackMyWorldReq` (7.2 28289) and `ChangeWorldToSingleModeReq` (7.2 6686) run the same
+  `judge::can_back` and the same steps below, each answered by its own response (`BackMyWorldRsp`,
+  `ChangeWorldToSingleModeRsp { retcode }`). The 7.2 co-op menu sends `ChangeWorldToSingleModeReq`
+  for a guest's leave and the host's "Return to Single-Player"; official 3.4 refuses it from a guest
+  (1201), since its client sent `BackMyWorldReq` there, so a guest's copy is taken as the leave. The
+  realm's own leave sends `BackMyWorldReq`. Not built: official's `quit_mp_valid_time` and its 1230
+  refusal.
 - `BackMyWorldReq` from a guest: `judge::can_back` (guest here, not entering a scene;
   `RET_MP_QUIT_MP_INVALID` otherwise). Response `BackMyWorldRsp { retcode }`, then
   `PlayerQuitFromMpNotify { QUIT_REASON_BACK_TO_MY_WORLD }`, then `runtime::defer`
   `leave_world(guest, Transfer(own uid))`. From the host alone in a single-player world it is a
-  no-op. From the host of a multiplayer world it is official `changeMyWorldToSingleMode` (the 7.2
-  client sends `BackMyWorldReq` for "Return to Single-Player"; v72 maps no
-  `ChangeWorldToSingleModeReq`), refused with `RET_MP_QUIT_MP_INVALID` while the host is entering
-  a scene and for every refusal below, as official `onChangeWorldToSingleModeReq` answers them
-  all (`judge::quit_mp`):
+  no-op. From the host of a multiplayer world it is official `changeMyWorldToSingleMode`,
+  refused with `RET_MP_QUIT_MP_INVALID` while the host is entering a scene and for every refusal
+  below, as official `onChangeWorldToSingleModeReq` answers them all (`judge::quit_mp`):
   - Alone: official `internalQuitMpMode`, refused while a guest is still arriving
     (`isMpToSingleValid`). `set_mode(Single)`, `WorldDataNotify` with the flag at 0 to the
     world, 051's `on_quit_mp_mode` stopping every gallery of the host's scene (official
@@ -1093,17 +1098,18 @@ runtime only; an apply in flight is lost on a crash and the client times out.
 Handled (`on_request` unless noted): `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq`,
 `JoinPlayerSceneReq` (answered 0, nothing else), `GetPlayerMpModeAvailabilityReq`
 (`mp_mode_available`'s refusal with its params and nothing else), `BackMyWorldReq`,
-`SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`, `PlayerChatReq`. `TryEnterHomeReq` is 075's
-and `HomeKickPlayerReq` 052's; this plan executes the `EnterHome` intent and the
-`GetPlayerMpModeAvailabilityReq` (runs `guest_can_apply` without a target), `BackMyWorldReq`,
-`SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`, `GetWorldMpInfoReq`, and with `on_notify`,
-answered after multi, `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq`. `TryEnterHomeReq` is
-075's and `HomeKickPlayerReq` 052's; this plan executes the `EnterHome` intent and the
-`HomeVisitorKicked` event they produce.
+`ChangeWorldToSingleModeReq`, `SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`,
+`PlayerChatReq`. `TryEnterHomeReq` is 075's and `HomeKickPlayerReq` 052's; this plan executes the
+`EnterHome` intent and the `GetPlayerMpModeAvailabilityReq` (runs `guest_can_apply` without a
+target), `BackMyWorldReq`, `SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`,
+`GetWorldMpInfoReq`, and with `on_notify`, answered after multi, `GetOnlinePlayerInfoReq` and
+`GetOnlinePlayerListReq`. `TryEnterHomeReq` is 075's and `HomeKickPlayerReq` 052's; this plan
+executes the `EnterHome` intent and the `HomeVisitorKicked` event they produce.
 
 Sent: `PlayerApplyEnterMpRsp`, `PlayerApplyEnterMpNotify` (from the payload),
 `PlayerApplyEnterMpResultRsp`, `PlayerApplyEnterMpResultNotify`, `PlayerQuitFromMpNotify`,
-`SceneKickPlayerRsp`, `SceneKickPlayerNotify`, `BackMyWorldRsp`, `TryEnterHomeRsp`,
+`SceneKickPlayerRsp`, `SceneKickPlayerNotify`, `BackMyWorldRsp`, `ChangeWorldToSingleModeRsp`,
+`TryEnterHomeRsp`,
 `PlayerApplyEnterHomeNotify`, `PlayerApplyEnterHomeResultRsp`, `PlayerApplyEnterHomeResultNotify`,
 `PlayerQuitFromHomeNotify` (back to own world, kick), `WorldDataNotify` (the multiplayer flag
 on a mode switch), `PlayerPreEnterMpNotify` (`STATE_START` at each guest's arrival, to the
@@ -2101,3 +2107,12 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `ENTER_JUMP` too. Co-op returns (back, kick, host left, a friend's home) are unchanged. Tests
   seen failing on `todo!()` first. Unticked in-game checks on world-scene's and coop's
   `INDEX.md`, not run.
+- [11-25-2026] (18:20:30) In-game fail B-27 on `fix/proto-v72-home-leave-request`: the realm's
+  own leave sent 7.2 28289, undecodable. 009 now maps `BackMyWorldReq` on 28289 and
+  `ChangeWorldToSingleModeReq` on the 6686 the co-op menu sends (Leaving and kicking).
+  `leave.rs` answers both through one `back` step; `ChangeWorldToSingleModeReq` gets
+  `ChangeWorldToSingleModeRsp`, where 6686 had `BackMyWorldRsp`. Tests
+  `a_guests_single_mode_request_sends_it_home_after_the_response` and
+  `the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single`, seen failing on a
+  `todo!()` stub first. The co-op menu's ticked leave checks (MP-27, MP-29, MP-30, PRO-79) are
+  unticked to rerun with the new reply; PRO-296 and HOM-9 carry the new checks, not run.

@@ -83,13 +83,14 @@ and the world chat channel.
   `AfterAck::ReleaseHome`), `redirty`.
 - `judge.rs`: The official guest and host apply checks (`guest_can_apply`, `host_judges`,
   `agree_slots`, `host_takes_guests`), `can_kick`, `can_back` (a multiplayer host's `BackMyWorldReq`
-  asks for single mode; anyone in a home quits it), `quit_mp` and `QuitMp` (official
-  `changeMyWorldToSingleMode`'s checks), `mp_mode_available` and its `MpRefusal` (official
-  `checkMpModeAvailability` as far as built: a started `isMpBlock` sub quest refuses with the quest
-  ids, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its id), `blocking_quests`
-  (those started sub quests, which the home entry refuses on too);
+  or `ChangeWorldToSingleModeReq` asks for single mode; anyone in a home quits it), `quit_mp` and
+  `QuitMp` (official `changeMyWorldToSingleMode`'s checks), `mp_mode_available` and its `MpRefusal`
+  (official `checkMpModeAvailability` as far as built: a started `isMpBlock` sub quest refuses with
+  the quest ids, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its id),
+  `blocking_quests` (those started sub quests, which the home entry refuses on too);
   `OPEN_STATE_MULTIPLAYER`, `MAX_WORLD_PLAYERS`.
-- `leave.rs`: `BackMyWorldReq` (in a home, `home.rs`'s quit) and `SceneKickPlayerReq` handlers,
+- `leave.rs`: `BackMyWorldReq` and `ChangeWorldToSingleModeReq` (both through `can_back`; in a
+  home, `home.rs`'s quit) and `SceneKickPlayerReq` handlers,
   `dissolve` (guests sent home before the host leaves), `to_single` (the host's single mode: at
   once when alone, with `WorldDataNotify`, `PlayerQuitFromMpNotify` and `ClientReconnectNotify`;
   else every guest is kicked first and the quit ends with the last one out), `left`
