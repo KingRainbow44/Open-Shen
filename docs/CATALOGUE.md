@@ -1181,7 +1181,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-home, fe
 - [x] **ACC-243** `home unlock_module <id>` unlocks a realm module (official GM `HOME UNLOCK_MODULE`); the first realm unlocked also creates the home.
   - unit-tested: game `home_takes_unlock_module_and_an_id`
   - see also: HOM 11.1
-  - [ ] **In-game:** on an account with no realm, type `openstate 1500 @<uid>`, `openstate 1502 @<uid>` and `home unlock_module 1 @<uid>` on stdin; the reply says `unlocked home module 1`, and using the Serenitea Pot gadget enters the home instead of showing the realm locked.
+  - [x] **In-game:** on an account with no realm, type `openstate 1500 @<uid>`, `openstate 1502 @<uid>` and `home unlock_module 1 @<uid>` on stdin; the reply says `unlocked home module 1`, and using the Serenitea Pot gadget enters the home instead of showing the realm locked.
 - [x] **ACC-244** `actdungeon effigy|effigy2|slab ...` runs the start checks the client no longer sends and enters the effigy, effigy V2 or slab loop dungeon (FEA-245, FEA-246, FEA-247).
   - unit-tested: game `actdungeon_parses_each_kind_and_refuses_a_bad_line`
   - see also: FEA-249, FEA-254, FEA-266, FEA-275
@@ -12587,7 +12587,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** in the realm, enter the main house and go back out; `HomeSceneJumpRsp` on 6728 answers each jump with the room flag at 7 and retcode 0, and the loading finishes.
   - [ ] **In-game:** teleport to a placed teleport waypoint furniture from the realm map; the gate trace shows `HomeTransferReq` on 20057 with the guid at 11, answered by `HomeTransferRsp` on 860, and the avatar lands at the piece.
     - blocked: server data (079 "Home block auto-gen configs")
-  - [ ] **In-game:** in the realm, teleport to the main house from the map; the gate trace shows `HomeTransferReq` on 20057 with the main house flag at 9 and the avatar lands at the house. Teleport to the realm's safe point; the flag at 2 is set.
+  - [x] **In-game:** in the realm, teleport to the main house from the map; the gate trace shows `HomeTransferReq` on 20057 with the main house flag at 9 and the avatar lands at the house. Teleport to the realm's safe point; the flag at 2 is set.
     - blocked: server data (079 "Home block auto-gen configs")
 - [x] **PRO-135** Edit mode decodes, the group pieces' `virtual_furniture_list` at 11 and `block_id`
   at 3 included: `HomeGetArrangementInfoReq` (28756, scenes packed 3) answered on 8885,
@@ -12657,7 +12657,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
     the request with no unknown command (its 7.2 id is not recovered yet, so this fails until it
     is).
 - [x] **PRO-277** Picking a realm layout decodes on their 7.2 ids: `HomeChooseModuleReq` (8792), `HomeChooseModuleRsp` (3766), `HomeModuleSeenReq` (28933), `HomeModuleSeenRsp` (5295), `HomeModuleUnlockNotify` (4238), `HomeChangeModuleReq` (21043), `HomeChangeModuleRsp` (6805). Behaviour: HOM-4, HOM-6, HOM-5, HOM-18.
-  - [ ] **In-game:** on an account with the Serenitea Pot and no realm, pick a realm, then later switch layouts from Tubby; the gate trace shows `HomeChooseModuleReq` (8792) answered on 3766 and `HomeChangeModuleReq` (21043) answered on 6805, none undecodable.
+  - [x] **In-game:** on an account with the Serenitea Pot and no realm, pick a realm, then later switch layouts from Tubby; the gate trace shows `HomeChooseModuleReq` (8792) answered on 3766 and `HomeChangeModuleReq` (21043) answered on 6805, none undecodable.
 - [x] **PRO-278** The realm entry replies, visits and kicks decode on their 7.2 ids: `TryEnterHomeRsp` (21603), `HomeBasicInfoNotify` (27499), `JoinHomeWorldFailNotify` (23646), `PlayerQuitFromHomeNotify` (731), `OtherPlayerEnterHomeNotify` (6557), `SetFriendEnterHomeOptionReq` (9937), `SetFriendEnterHomeOptionRsp` (4710), `HomeKickPlayerReq` (27541), `HomeKickPlayerRsp` (22527). Behaviour: HOM-7, HOM-65, HOM-1, HOM-19, ACC-250, HOM-9.
   - [ ] **In-game:** enter your realm, let a second account visit and kick them; the gate trace shows `TryEnterHomeRsp` (21603), `HomeBasicInfoNotify` (27499), `OtherPlayerEnterHomeNotify` (6557) and `HomeKickPlayerReq` (27541) answered on 22527, none undecodable.
 - [x] **PRO-279** The rest of the edit mode messages decode on their 7.2 ids: `HomeChangeEditModeReq` (29979), `HomeChangeEditModeRsp` (27429), `HomePreChangeEditModeNotify` (9102), `HomeUpdateArrangementInfoRsp` (4591), `HomeComfortInfoNotify` (24226), `FurnitureCurModuleArrangeCountNotify` (27587), `HomeEditCustomFurnitureReq` (2609), `HomeEditCustomFurnitureRsp` (20274), `HomeCustomFurnitureInfoNotify` (22966), `HomeUpdatePictureFrameInfoReq` (26542), `HomeUpdatePictureFrameInfoRsp` (685), `HomePictureFrameInfoNotify` (3761). Behaviour: HOM-1, HOM-29, HOM-31, HOM-59, HOM-58.
