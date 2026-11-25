@@ -22,6 +22,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
+- [ ] **L10-6** A guest leaving a co-op world keeps the host's challenge banner. Fixed for rerun:
+  the leave now delivers what the guest's scene leave sent it (official `notifyOnGuestExit`'s
+  `DungeonChallengeFinishNotify`) before its session moves. Tests: DUN-4.
+- [ ] **L10-7** A kicked guest sees "World host has disconnected" instead of a kick line. Fixed
+  for rerun: the quit-then-kick order and `KICK_BY_HOST` already match official 3.4; the guest now
+  arrives home with `TEAM_KICK` as official. Tests: MP-28.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2.
