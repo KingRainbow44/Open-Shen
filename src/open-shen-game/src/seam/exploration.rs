@@ -40,6 +40,7 @@ use open_shen_world_combat::props::init::adjust_monster_level;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
 use open_shen_world_gadget::Gadget;
 use open_shen_world_gadget::MonsterDied;
+use open_shen_world_gadget::amber_wind::CityLevelRead;
 use open_shen_world_gadget::blossom_chest::BlossomChestOpened;
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::gather::Gathered;
@@ -106,6 +107,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| world.insert_resource(blossom_reads()));
     r.init_world(|world, _| world.insert_resource(group_link_reads()));
     r.init_world(|world, _| world.insert_resource(hunting_reads()));
+    r.init_world(|world, _| world.insert_resource(CityLevelRead(owner_city_level)));
     #[cfg(feature = "feature-activity")]
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         r.init_world(|world, _| {
@@ -887,6 +889,14 @@ fn city_action_requested(world: &mut World, intent: CityActionRequested) {
     }
 }
 
+/// Official `Scene::getOwnPlayer`'s `tryGetCityLevel`, for world-gadget's `AmberWind` ids.
+fn owner_city_level(world: &World, city_id: u32) -> Option<u32> {
+    let owner = world
+        .resource::<PlayerIndex>()
+        .get(world.resource::<WorldOwner>().uid)?;
+    city::level(world, owner, CityId(city_id))
+}
+
 /// The old gadgets of loaded block groups whose `area` lies in the city (`findAreaCityId`).
 fn city_gadgets(
     world: &World,
@@ -1237,6 +1247,7 @@ mod tests {
 
     use open_shen_ecs::persist::WorldRole;
     use open_shen_ecs::world::WorldInit;
+    use open_shen_feature_exploration::city::{Cities, CityRecord};
     use open_shen_feature_exploration::death_zone::DeathZones;
     use open_shen_feature_exploration::group_link::{GroupLinks, LinkedBundle};
     use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
@@ -1245,10 +1256,11 @@ mod tests {
         WorldOwnerBlossomBriefInfoNotify,
     };
     use open_shen_resources::{
-        AbilityTables, AvatarTables, CityRow, DropTables, DungeonTables, ExplorationTables,
-        GadgetRow, GadgetTables, GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow,
-        HuntingGroupRow, ItemTables, MonsterRow, MonsterTables, RefreshPolicyRow, RefreshType,
-        ResourcePack, SceneRow, SceneTables, Table, WeaponTables,
+        AbilityTables, AvatarTables, CityLevelupAction, CityLevelupRow, CityRow, DropTables,
+        DungeonTables, ExplorationTables, GadgetRow, GadgetTables, GroupLinksBundleRow,
+        HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow, ItemTables, MonsterRow,
+        MonsterTables, RefreshPolicyRow, RefreshType, ResourcePack, SceneRow, SceneTables, Table,
+        WeaponTables, WorldAreaAction,
     };
     use open_shen_types::{SceneType, UnixMillis, Vec2};
     use open_shen_world_gadget::kill_monster;
@@ -1272,6 +1284,7 @@ mod tests {
     const CHEST_CONFIG: ConfigId = ConfigId(3);
     /// 7.2's one `ACTIVATE_ITEM` old id, Mondstadt level 2's inactive wind current.
     const INACTIVE_WIND: GadgetId = GadgetId(70220012);
+    const ACTIVE_WIND: GadgetId = GadgetId(70220011);
     const WIND_CONFIG: ConfigId = ConfigId(5);
     /// Holds the camp's block `area`.
     const CAMP_CITY: CityId = CityId(1);
@@ -1382,13 +1395,14 @@ suites = {
             gadget_type: "Chest".to_owned(),
             ..GadgetRow::default()
         };
-        let wind = GadgetRow {
-            id: INACTIVE_WIND,
+        let wind = |id| GadgetRow {
+            id,
             gadget_type: "AmberWind".to_owned(),
             ..GadgetRow::default()
         };
+        let gadgets = vec![chest, wind(ACTIVE_WIND), wind(INACTIVE_WIND)];
         pack.set_gadget(GadgetTables {
-            gadgets: Table::from_rows("gadgets", vec![chest, wind]).unwrap(),
+            gadgets: Table::from_rows("gadgets", gadgets).unwrap(),
             ..GadgetTables::default()
         });
         let hili = MonsterRow {
@@ -1407,9 +1421,21 @@ suites = {
             hint_group: CAMP,
             ..GroupLinksBundleRow::default()
         };
+        let activate = CityLevelupAction {
+            kind: WorldAreaAction::ActivateItem,
+            param1_vec: vec![INACTIVE_WIND.0],
+            param2_vec: vec![ACTIVE_WIND.0],
+        };
+        let level_2 = CityLevelupRow {
+            city_id: CAMP_CITY.0,
+            level: 2,
+            action_vec: vec![activate],
+            ..CityLevelupRow::default()
+        };
         pack.set_exploration(ExplorationTables {
             investigation_monsters: Table::from_rows("enemies", enemies).unwrap(),
             group_link_bundles: Table::from_rows("bundles", vec![bundle]).unwrap(),
+            city_levelups: Table::from_rows("city levels", vec![level_2]).unwrap(),
             ..ExplorationTables::default()
         });
         pack
@@ -1442,6 +1468,7 @@ suites = {
         let normal = RowLevel::Level(VisionLevel::Normal);
         levels.gadgets.insert(CHEST, normal);
         levels.gadgets.insert(INACTIVE_WIND, normal);
+        levels.gadgets.insert(ACTIVE_WIND, normal);
         levels.monsters.insert(HILI, normal);
         let config = GroupLoadConfig::default();
 
@@ -1497,6 +1524,7 @@ suites = {
                 world.insert_resource(scripts.clone());
                 world.insert_resource(GroupLoadConfig::default());
                 world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
+                world.insert_resource(CityLevelRead(owner_city_level));
             });
 
             let mut world = parts.world;
@@ -1583,6 +1611,17 @@ suites = {
                 old_gadget_id: INACTIVE_WIND.0,
             };
             city_action_requested(&mut self.world, intent);
+        }
+
+        fn reach_city_level(&mut self, player: Entity, level: u32) {
+            let record = CityRecord { level, crystals: 0 };
+            let mut cities = self.world.get_mut::<Cities>(player).unwrap();
+            cities.0.insert(CAMP_CITY, record);
+        }
+
+        fn wind_id(&self) -> GadgetId {
+            let wind = self.camp_gadget(WIND_CONFIG).unwrap();
+            self.world.get::<Gadget>(wind).unwrap().gadget_id
         }
 
         fn interact(&mut self, uid: Uid, config_id: ConfigId) {
@@ -1771,6 +1810,46 @@ suites = {
         let remade = harness.camp_gadget(WIND_CONFIG).unwrap();
         assert_ne!(remade, wind);
         assert_eq!(harness.camp_gadget(CHEST_CONFIG), chest);
+    }
+
+    #[test]
+    fn a_wind_below_the_level_naming_a_new_id_keeps_its_own() {
+        let harness = Harness::new();
+
+        assert_eq!(harness.wind_id(), INACTIVE_WIND);
+    }
+
+    #[test]
+    fn a_city_action_remakes_the_wind_as_the_owners_level_names() {
+        let mut harness = Harness::new();
+        harness.reach_city_level(harness.owner, 2);
+
+        harness.swap_wind(OWNER, CAMP_CITY);
+
+        assert_eq!(harness.wind_id(), ACTIVE_WIND);
+    }
+
+    #[test]
+    fn a_wind_loaded_after_the_level_spawns_as_the_new_id() {
+        let mut harness = Harness::new();
+        harness.reach_city_level(harness.owner, 2);
+        unload_group(&mut harness.world, harness.camp, UnloadReason::OutOfRange);
+        harness.settle();
+        let scene = scene_entity(&harness.world, BIG_WORLD).unwrap();
+
+        harness.camp = load_group(&mut harness.world, scene, CAMP, GroupOrigin::Block).unwrap();
+
+        assert_eq!(harness.wind_id(), ACTIVE_WIND);
+    }
+
+    #[test]
+    fn a_guests_city_level_does_not_change_the_wind() {
+        let mut harness = Harness::new();
+        harness.reach_city_level(harness.guest, 2);
+
+        harness.swap_wind(OWNER, CAMP_CITY);
+
+        assert_eq!(harness.wind_id(), INACTIVE_WIND);
     }
 
     #[test]
