@@ -550,7 +550,8 @@ pub(crate) fn on_gathered(world: &mut World, event: &Gathered);
 - `HomePlantWeedReq` clears a sub field and its gadgets (`VISION_MISS`).
 - A save from before `gathers_left` existed loads a sown sub field with `fresh_gathers`, where
   official clears a sown sub field whose set is empty (agent pick, so no crop is lost).
-- `HomePlantInfoNotify` (after scene init) and `HomePlantInfoReq` (once its 7.2 id is
+- `HomePlantInfoNotify` (after scene init, and to the owner after every arrangement save, as
+  official `HomePlantComp::onUpdateArrangementInfo`) and `HomePlantInfoReq` (once its 7.2 id is
   recovered) list every field of the current module.
 - Official pauses growth of fields outside the current module (`setPause` on a module change);
   here growth follows wall time in every module, as before (not changed by this task).
@@ -1716,3 +1717,10 @@ None.
   6000, 6400), while the pack's key `highLoadLimit` sits on the 10000 one and the other two are
   `BADLOFIAFHC` and `JABJNJJJIGA`. Official `checkLoadCost` compares with `highLoadLimit`, so the
   reader now takes it from `JABJNJJJIGA`. Client data, nothing for 079. Test seen failing first.
+- [11-24-2026] (20:28:43) In-game lead's B-5 on `fix/world-home-interior-and-fields`: a field
+  placed by a save showed "Fallow Fields 0/0" until the realm was entered again. Official
+  `HomePlantComp::onUpdateArrangementInfo` runs `updateFieldData` and then `notifyCurFieldData`
+  (`HomePlantInfoNotify` to the owner when in the home); `apply` synced the fields but sent
+  nothing. `plant::on_arranged` now sends it, before the pond notify. Test seen failing first.
+  A relog straight into the realm sends no `HomeSceneInitFinishReq` (step 4 of the report), so no
+  field list either; not changed, that path is the login seam's.

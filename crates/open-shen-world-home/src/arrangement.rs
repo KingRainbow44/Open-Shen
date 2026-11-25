@@ -612,6 +612,7 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
     if !custom_change.is_empty() {
         notify_custom_change(world, &custom_change);
     }
+    crate::plant::on_arranged(world);
     crate::fish::on_arranged(world);
 
     if new_house.is_some() {
@@ -855,6 +856,41 @@ mod tests {
         };
         assert!(!spots(&current).is_empty());
         assert_eq!(spots(stored), spots(&current));
+    }
+
+    #[test]
+    fn a_field_placed_by_a_save_reaches_the_owner_in_a_plant_notify() {
+        use open_shen_proto::game::HomePlantInfoNotify;
+
+        use crate::testing::{EXTERIOR, OWNER};
+
+        let mut world = crate::testing::world();
+        crate::module::choose_first_module(&mut world, 1).unwrap();
+        spawn_player(&mut world, OWNER).unwrap();
+        world.resource_mut::<Outbox>().take();
+        let mut proposed = crate::module::current_module(&world).unwrap().scenes[&EXTERIOR].clone();
+        let field = PlacedField {
+            guid: 90,
+            furniture_id: FIELD,
+            pose: Pose::default(),
+            sub_fields: vec![Pose::default(); 4],
+        };
+        proposed.blocks.get_mut(&1).unwrap().fields = vec![field];
+
+        apply(&mut world, proposed).unwrap();
+
+        let sent = world.resource_mut::<Outbox>().take();
+        let notify = sent
+            .into_iter()
+            .filter(|entry| entry.to == Recipient::Player(OWNER))
+            .find_map(|entry| HomePlantInfoNotify::try_from(entry.packet).ok())
+            .expect("a plant notify to the owner");
+        let guids: Vec<u32> = notify
+            .field_list
+            .iter()
+            .map(|field| field.field_guid)
+            .collect();
+        assert_eq!(guids, [90]);
     }
 
     #[test]

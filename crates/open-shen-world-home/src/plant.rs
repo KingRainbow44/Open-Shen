@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{HomePlantFieldData, HomePlantFieldStatus, HomePlantSubFieldData};
+use open_shen_proto::game::{
+    HomePlantFieldData, HomePlantFieldStatus, HomePlantInfoNotify, HomePlantSubFieldData,
+};
 use open_shen_resources::{GatherBundleRow, HomePlantRow, HomeTables, ResourcePack, Table};
 use open_shen_types::{ItemId, Retcode, SceneId, Uid, UnixMillis};
 
@@ -244,6 +246,20 @@ pub(crate) fn sync_fields(
         .0
         .retain(|(module, scene, _), _| (*module, *scene) != (module_id, scene_id));
     fields.0.extend(kept);
+}
+
+/// Official `onUpdateArrangementInfo`: the module's fields to the owner, so a new one can be sown.
+pub(crate) fn on_arranged(world: &mut World) {
+    let owner = world.resource::<WorldOwner>().uid;
+    if world.resource::<PlayerIndex>().get(owner).is_none() {
+        return;
+    }
+
+    let notify = HomePlantInfoNotify {
+        field_list: field_list(world),
+        ..HomePlantInfoNotify::default()
+    };
+    send(world, Recipient::Player(owner), notify);
 }
 
 /// `HomePlantInfoRsp` and `HomePlantInfoNotify`: every field of the current module.
