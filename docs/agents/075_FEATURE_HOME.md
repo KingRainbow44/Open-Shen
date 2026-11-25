@@ -349,8 +349,53 @@ pub struct RewardEvent { pub event_id: u32, pub random_position: u32, pub guid: 
 `GetHomeExchangeWoodInfoReq`, `HomeExchangeWoodReq { wood_id, material_list }` (official
 `onHomeExchangeWoodReq`): exchange materials (`MATERIAL_EXCHANGE` ores such as 101001) traded
 for a wood by the `HomeWorldWoodExcelConfigData` `materialList` triples (item, cost, gain).
-Official enforces a per-wood exchange limit with a refreshing count; its values are not in any
-client table (`079#home-wood-exchange-limit`), so no limit is enforced until they are recovered.
+Official enforces a per-wood exchange limit with a weekly count; its values are server-only
+(`079#home-wood-exchange-limit`) and come from the optional overlay `Server/HomeWorldWood.json`
+(018), merged onto the wood rows:
+
+```rust
+// open-shen-resources, excel/home.rs
+pub struct HomeWoodRow { pub wood_id: ItemId, pub material_list: Vec<WoodMaterial>,
+    /// Server-only; 50 (official 3.4's value) for a wood the overlay lacks.
+    pub exchange_limit: u32 }
+// server/home_wood.rs: `{"woodId", "exchangeLimit", "refreshType", "materialList"}`
+pub(crate) fn apply_wood_server_rows(path: &str, woods: &mut [HomeWoodRow],
+    rows: Vec<HomeWoodServerRow>) -> Result<(), PackError>;
+
+// open-shen-feature-home, wood.rs
+/// Official `HomeWorldWoodExchangeData`.
+pub struct WoodRecord { pub exchanged: u32, pub last_refresh_secs: u32 }
+#[derive(Component)] pub struct WoodExchanges(pub BTreeMap<ItemId, WoodRecord>);
+/// Official `refreshWoodExchangeData`: a record of an earlier week restarts at 0 now.
+pub fn refreshed(record: WoodRecord, now_secs: u32, rules: DailyRules) -> WoodRecord;
+/// Official `getWeekTime(now + 604800)`: next Monday's daily reset, unix seconds.
+pub fn next_refresh_secs(now_secs: u32, rules: DailyRules) -> u32;
+pub struct Exchanged { pub gained: u32, pub exchanged: u32 }
+pub fn exchange(world, player, wood, materials) -> Result<Exchanged, Retcode>;
+```
+
+- Load: each overlay row writes `exchange_limit` onto its wood; every wood without one keeps the
+  seed 50. A row whose wood the excel lacks, a repeated wood, a limit of 0 or a refresh type
+  other than `HOME_WORLD_WOOD_REFRESH_WEEKLY` fails the load (official
+  `checkHomeWoodExcelConfig` refuses the last two). The excel's `materialList` wins; the
+  overlay's fills only a row whose list is empty (7.2 rows list more materials than 3.4's).
+- `refreshed` is official `isSameWeek` on 054's daily reset clock (weeks start Monday at the
+  reset hour).
+- Exchange, in official order: unknown wood `NOT_FOUND_CONFIG`, empty map `MATERIAL_EMPTY`, then
+  per line the wood itself `FAIL`, a material off the row `MATERIAL_NOT_FOUND`, 0 lots or more
+  lots than the limit `MATERIAL_COUNT_INVALID`; then the refreshed count plus the wood gained
+  above the limit `EXCHANGE_EXCEED_LIMIT`, then the cost and grant checks. A success stores the
+  refreshed record plus the gain (a new record starts now) and replies `wood_count` and
+  `exchanged_count`.
+- Info: every wood row (agent pick kept, 7.2 keeps no once-got record), each with
+  `exchange_limit`, the refreshed `exchanged_count` (0 with no record) and `next_refresh_time`.
+- Saved as `repeated WoodExchangeBin wood_exchanges = 20` in `HomeCompBin` (`wood_id = 1`,
+  `exchanged = 2`, `fixed32 last_refresh_secs = 3`), official `HomeWorldWoodExchangeDataBin`.
+- Tests: resources `server/home_wood.rs` (the merge, the seed, each refusal) and a load test;
+  `wood.rs` (`refreshed`, `next_refresh_secs`, the lot cap, the limit across exchanges and its
+  weekly reset, the info fields); the persist round trip; the 7.2 pack test that every overlay
+  wood has an excel row. In-game: the Convert Wood page shows each wood's limit and a conversion
+  raises its count.
 
 ### Snapshot (`snapshot.rs`), the cached facts from the home world
 
