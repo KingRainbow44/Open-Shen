@@ -7771,9 +7771,8 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - [ ] **In-game:** with a player online, send a global mail through admin; the mailbox badge rises and the mail is listed without a relog.
 - [x] **FEA-75** First-login mails: each mail configured in `MailSettings` is sent once on an account's first login (none in the stock config), through the offline operation queue's `SendMail` op so it survives a multi outage.
   - unit-tested: feature-mail `first_login_pushes_one_send_per_configured_mail`, `the_stock_config_has_no_first_login_mails`
-  - [ ] **In-game:** with one first-login mail configured, create a new account; after the first
+  - [x] **In-game:** with one first-login mail configured, create a new account; after the first
     login the mail icon shows a badge and the mail with its items is in the inbox.
-    - FAIL 2026-11-25 B-28: the badge shows, but the mailbox hangs on "Receiving Mail" while it holds template mails, so the inbox never lists the mail.
 - [x] **FEA-76** A grant that overflows the bag arrives as mail: one mail per 50 attachments, equal ids merged, with the reason's template or the overflow text.
   - unit-tested: feature-mail `split_items_merges_equal_ids_and_keeps_chunks_at_fifty`, `an_overflow_of_120_items_becomes_three_mails`, `an_overflow_mail_carries_the_whole_batch`, `an_overflow_reason_with_a_template_uses_it`
   - [ ] **In-game:** with a material at its bag cap, receive more of it from a quest or chest reward; the overflow arrives as a mail carrying the items that did not fit.
@@ -7782,9 +7781,8 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
 - [x] **FEA-350** A template mail sent without items carries its `MailExcelConfigData` row's reward, as official `addExcelMailAndTryAttachRewardWhenAvailable`; a reward id with no reward row drops the mail. Sent without `expire_days`, it lives the row's `expireDays`, and a row with `isStar` stars it (official `addExcelMail`). Its `MailData` always carries `mail_text_content`, empty for a template, as official `MailData::toClient`.
   - unit-tested: game `an_item_less_template_mail_takes_its_rows_reward`, `a_template_without_a_reward_or_a_row_stays_empty`, `a_template_mail_sent_with_items_keeps_them_over_the_reward`, `a_template_reward_without_its_reward_row_refuses_the_mail`, `a_template_mail_takes_its_rows_expiry_and_star`, `a_named_expiry_or_an_unknown_template_keeps_what_was_sent`, `a_mail_bin_becomes_the_client_mail_data`; resources `the_scrambled_star_flag_reads_as_is_star`
   - partial: the reward is attached / official's item output limit check (`checkAndRecordBeforeReward`) is not built
-  - [ ] **In-game:** configure one first-login mail with `template = 84` and no items, create a new account; mail 84 carries 1000 Mora, and claiming it adds them.
-    - FAIL 2026-11-25 B-28: mail 84 arrives with 1000 Mora and the mail icon badge, but the mailbox hangs on "Receiving Mail" while it holds template mails (no `mail_text_content` on them).
-  - [ ] **In-game:** with the first-login mail above, open the mailbox; the list loads (no endless "Receiving Mail"), mail 84 shows its title and sender, and it expires 3 days after it was sent.
+  - [x] **In-game:** configure one first-login mail with `template = 84` and no items, create a new account; mail 84 carries 1000 Mora, and claiming it adds them.
+  - [x] **In-game:** with the first-login mail above, open the mailbox; the list loads (no endless "Receiving Mail"), mail 84 shows its title and sender, and it expires 3 days after it was sent.
 - [ ] **FEA-77** Mails sent by reason with the official templates and attachments (level-up rewards, birthday, compensation...).
   - blocked: server data (079 "Mail by reason")
 ### 10.6 Friends, profiles and private chat
