@@ -3,21 +3,23 @@
 use std::collections::BTreeMap;
 
 use open_shen_gcg_engine::{
-    CardCatalog, CardGuid, CardSnapshot, Controller, DamageElement, DieFace, Duel, DuelTime, Msg,
-    Operation, Pack, Phase, SkillId, Zone,
+    CardCatalog, CardGuid, CardSnapshot, Controller, Cost, CostKind, CostRevise, DamageElement,
+    DieFace, Duel, DuelTime, Msg, Operation, Pack, Phase, SkillId, Zone,
 };
 use open_shen_proto::game::{
-    Discover, GCGActionType, GCGCard, GCGClientPerformType, GCGControllerShowInfo, GCGDamageDetail,
-    GCGDiceSideType, GCGDuel, GCGEndReason, GCGGameBriefData, GCGGameBusinessType, GCGMessage,
-    GCGMessagePack, GCGMessagePackNotify, GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardUpdate,
-    GCGMsgCharDie, GCGMsgClientPerform, GCGMsgCostDice, GCGMsgDiceReroll, GCGMsgDiceRoll,
+    Discover, GCGActionType, GCGAttackCostInfo, GCGCard, GCGClientPerformType,
+    GCGControllerShowInfo, GCGCostReviseInfo, GCGDamageDetail, GCGDiceSideType, GCGDuel,
+    GCGEndReason, GCGGameBriefData, GCGGameBusinessType, GCGMessage, GCGMessagePack,
+    GCGMessagePackNotify, GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardUpdate, GCGMsgCharDie,
+    GCGMsgClientPerform, GCGMsgCostDice, GCGMsgCostRevise, GCGMsgDiceReroll, GCGMsgDiceRoll,
     GCGMsgDuelDataChange, GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove, GCGMsgMoveCard,
     GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPass, GCGMsgPhaseChange,
     GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards, GCGMsgSelectOnStage,
     GCGMsgSkillResult, GCGMsgTokenChange, GCGMsgUpdateController, GCGMsgUseSkill,
     GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase, GCGPhaseDetail, GCGPhaseType,
-    GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGToken, GCGZone, GCGZoneType, ProfilePicture,
-    Uint32Pair, gcg_message, gcg_operation, gcg_phase_detail,
+    GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGSelectOnStageCostInfo,
+    GCGToken, GCGZone, GCGZoneType, ProfilePicture, Uint32Pair, gcg_message, gcg_operation,
+    gcg_phase_detail,
 };
 
 /// Who sits in a seat, as the brief and the duel's show info name them.
@@ -333,7 +335,62 @@ fn message(msg: &Msg, epoch_ms: u64) -> gcg_message::Message {
             win_controller_id: winner.map_or(0, Controller::wire),
             ..GCGMsgGameOver::default()
         }),
+        Msg::CostRevise { controller, revise } => Out::CostRevise(GCGMsgCostRevise {
+            cost_revise: revise.as_ref().map(cost_revise),
+            controller_id: controller.wire(),
+            ..GCGMsgCostRevise::default()
+        }),
     }
+}
+
+/// 7.2 reads only the pair lists; official 3.4 filled only the maps, which 7.2 dropped.
+fn cost_revise(revise: &CostRevise) -> GCGCostReviseInfo {
+    GCGCostReviseInfo {
+        select_on_stage_cost_list: revise
+            .switches
+            .iter()
+            .map(|(card, cost)| GCGSelectOnStageCostInfo {
+                cost_list: vec![switch_pair(cost)],
+                card_guid: card.get(),
+                ..GCGSelectOnStageCostInfo::default()
+            })
+            .collect(),
+        attack_cost_list: revise
+            .skills
+            .iter()
+            .map(|(skill, cost)| GCGAttackCostInfo {
+                cost_list: cost_pairs(cost),
+                skill_id: skill.0,
+                ..GCGAttackCostInfo::default()
+            })
+            .collect(),
+        is_can_attack: revise.can_attack,
+        ..GCGCostReviseInfo::default()
+    }
+}
+
+/// Official `getCostRevise` keeps a switch's unaligned count even at 0.
+fn switch_pair(cost: &Cost) -> Uint32Pair {
+    let count = u32::try_from(cost.dice_count()).unwrap_or(u32::MAX);
+
+    Uint32Pair {
+        key: CostKind::Unaligned.wire(),
+        value: count,
+        ..Uint32Pair::default()
+    }
+}
+
+/// Official `getCostRevise` leaves out a zero count.
+fn cost_pairs(cost: &Cost) -> Vec<Uint32Pair> {
+    cost.0
+        .iter()
+        .filter(|item| item.count > 0)
+        .map(|item| Uint32Pair {
+            key: item.kind.wire(),
+            value: u32::from(item.count),
+            ..Uint32Pair::default()
+        })
+        .collect()
 }
 
 /// A stop (official `tryStop`) carries only its controller and a zero deadline.

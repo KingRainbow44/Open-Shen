@@ -1,5 +1,5 @@
 use crate::damage::DamageElement;
-use crate::dice::DieFace;
+use crate::dice::{Cost, DieFace};
 use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
 use crate::phase::Phase;
 use crate::state::{EndReason, Zone};
@@ -292,4 +292,18 @@ pub enum Msg {
         winner: Option<Controller>,
         reason: EndReason,
     },
+    /// `revise` is `None` for the opponent, as official sends them only the controller.
+    CostRevise {
+        controller: Controller,
+        revise: Option<CostRevise>,
+    },
+}
+
+/// Official `GCGCostReviseInfo`: what one side's active character and switches cost right now.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CostRevise {
+    pub can_attack: bool,
+    pub skills: Vec<(SkillId, Cost)>,
+    /// Each living standby character and the switch to it.
+    pub switches: Vec<(CardGuid, Cost)>,
 }

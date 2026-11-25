@@ -146,6 +146,10 @@ fn render_msg(msg: Msg, viewer: Controller) -> Msg {
             after: Vec::new(),
             reason,
         },
+        Msg::CostRevise { controller, .. } if controller != viewer => Msg::CostRevise {
+            controller,
+            revise: None,
+        },
         other => other,
     }
 }
@@ -420,5 +424,30 @@ mod tests {
         let character = &view.cards[0];
         assert_eq!(character.zone, Zone::Character);
         assert!(character.tokens.contains(&(crate::ids::TokenKey::HP, 10)));
+    }
+
+    #[test]
+    fn a_side_sees_only_its_own_costs() {
+        let catalog = CardCatalog::for_tests().build();
+        let duel = in_main(&catalog, [0, 0]);
+        let revise = Msg::CostRevise {
+            controller: Controller::B,
+            revise: Some(crate::CostRevise::default()),
+        };
+        let pack = Pack {
+            action: ActionKind::NotifyCost,
+            controller: None,
+            msgs: vec![revise.clone()],
+        };
+
+        let seen_by_a = duel.render(&pack, Controller::A);
+        let seen_by_b = duel.render(&pack, Controller::B);
+
+        let hidden = Msg::CostRevise {
+            controller: Controller::B,
+            revise: None,
+        };
+        assert_eq!(seen_by_a.msgs, [hidden]);
+        assert_eq!(seen_by_b.msgs, [revise]);
     }
 }

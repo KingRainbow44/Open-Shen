@@ -139,6 +139,19 @@ pub enum CostKind {
     Legend,
 }
 
+impl CostKind {
+    /// `GCGCostType`.
+    pub const fn wire(self) -> u32 {
+        match self {
+            Self::Energy => 1,
+            Self::Matching => 3,
+            Self::Legend => 6,
+            Self::Unaligned => 10,
+            Self::Element(element) => 10 + element.die_side(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CostItem {
     pub kind: CostKind,
@@ -267,6 +280,20 @@ mod tests {
                 .map(|&(kind, count)| CostItem { kind, count })
                 .collect(),
         )
+    }
+
+    #[test]
+    fn cost_kinds_match_gcg_cost_type() {
+        let elements: Vec<u32> = Element::ALL
+            .into_iter()
+            .map(|element| CostKind::Element(element).wire())
+            .collect();
+
+        assert_eq!(elements, [11, 12, 13, 14, 17, 15, 16]);
+        assert_eq!(
+            [CostKind::Energy, Matching, CostKind::Legend, Unaligned].map(CostKind::wire),
+            [1, 3, 6, 10]
+        );
     }
 
     #[test]

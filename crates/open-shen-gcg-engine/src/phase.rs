@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
 
-use crate::catalog::CardCatalog;
+use crate::catalog::{CardCatalog, SkillTag};
 use crate::dice::Dice;
 use crate::ids::{CardGuid, Controller, DuelTime, SkillId, TokenKey};
 use crate::ops::Operation;
-use crate::output::{ActionKind, Msg, Pack, PerformKind, Reason};
+use crate::output::{ActionKind, CostRevise, Msg, Pack, PerformKind, Reason};
 use crate::resolve::{Action, SkillUse};
 use crate::script::TriggerPoint;
 use crate::setup::{FirstHand, PhaseTimers};
@@ -425,6 +425,65 @@ impl Duel {
             allowed: vec![self.current],
         });
         self.wait(Awaiting::Action { who: self.current });
+        self.notify_cost(catalog);
+    }
+
+    /// Official `notifyCost` before each Main operation: both sides' costs in one pack.
+    fn notify_cost(&mut self, catalog: &CardCatalog) {
+        self.open_pack(ActionKind::NotifyCost, None);
+        for controller in Controller::ALL {
+            let revise = Some(self.cost_revise(catalog, controller));
+            self.emit(Msg::CostRevise { controller, revise });
+        }
+    }
+
+    /// Official `GCGField::getCostRevise`; 7.2 also needs the costs of an attached Technique.
+    pub fn cost_revise(&self, catalog: &CardCatalog, who: Controller) -> CostRevise {
+        let Some(active) = self.active(who) else {
+            return CostRevise::default();
+        };
+        let own = catalog
+            .character(self.cards[&active].id)
+            .map_or(&[][..], |def| &def.skills[..]);
+        let techniques = self.character(active).into_iter().flat_map(|state| {
+            state.attachments.iter().flat_map(|card| {
+                catalog
+                    .card(self.cards[card].id)
+                    .map_or(&[][..], |def| &def.skills[..])
+                    .iter()
+                    .filter(|skill| {
+                        catalog
+                            .skill(**skill)
+                            .is_some_and(|def| def.tag == Some(SkillTag::Vehicle))
+                    })
+            })
+        });
+        let skills = own
+            .iter()
+            .chain(techniques)
+            .filter_map(|&skill| {
+                let cost = catalog.skill(skill)?.cost.as_ref()?;
+                Some((
+                    skill,
+                    self.skill_cost(catalog, who, active, skill, cost).cost,
+                ))
+            })
+            .collect();
+        let switches = self.fields[who.index()]
+            .characters
+            .iter()
+            .filter(|&&character| character != active && self.life(character) == Some(Life::Alive))
+            .map(|&character| {
+                let (revised, _) = self.switch_cost(catalog, who, Some(character));
+                (character, revised.cost)
+            })
+            .collect();
+
+        CostRevise {
+            can_attack: self.can_attack(catalog, active),
+            skills,
+            switches,
+        }
     }
 
     /// The card on `who`'s active character preparing a skill, and that skill.
@@ -596,6 +655,7 @@ mod tests {
     use open_shen_resources::GcgCardType;
 
     use super::*;
+    use crate::dice::{Cost, CostItem, CostKind, Element};
     use crate::ids::CardId;
     use crate::script::{Effect, Place, Side, Target};
     use crate::testing::{
@@ -1378,5 +1438,63 @@ mod tests {
         assert_eq!(duel.character(b).unwrap().hp, 10 - 3);
         assert_eq!(duel.card(preparing).unwrap().zone, Zone::Removed);
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+    }
+
+    fn cost(items: &[(CostKind, u8)]) -> Cost {
+        Cost(
+            items
+                .iter()
+                .map(|&(kind, count)| CostItem { kind, count })
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn a_turn_opens_with_both_sides_costs_after_its_controller_update() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+
+        let packs = duel
+            .apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        let last = packs.last().unwrap();
+        assert_eq!(last.action, ActionKind::NotifyCost);
+        let revises: Vec<(Controller, &CostRevise)> = last
+            .msgs
+            .iter()
+            .filter_map(|msg| match msg {
+                Msg::CostRevise {
+                    controller,
+                    revise: Some(revise),
+                } => Some((*controller, revise)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(revises.len(), 2, "{last:?}");
+        let (who, revise) = revises[1];
+        let ice = Element::Cryo;
+        let characters = &duel.field(Controller::B).characters;
+        assert_eq!(who, Controller::B);
+        assert!(revise.can_attack);
+        assert_eq!(
+            revise.skills,
+            [
+                (
+                    SkillId(11011),
+                    cost(&[(CostKind::Element(ice), 1), (CostKind::Unaligned, 2)])
+                ),
+                (SkillId(11012), cost(&[(CostKind::Element(ice), 3)])),
+                (
+                    SkillId(11013),
+                    cost(&[(CostKind::Element(ice), 3), (CostKind::Energy, 2)])
+                ),
+            ]
+        );
+        let switch = cost(&[(CostKind::Unaligned, 1)]);
+        assert_eq!(
+            revise.switches,
+            [(characters[1], switch.clone()), (characters[2], switch)]
+        );
     }
 }
