@@ -8592,7 +8592,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     - blocked: client recovery (the background widget's kind)
 - [x] **FEA-202** The lunch box (`SetUpLunchBoxWidgetReq`) takes only its own food and is answered with the stored box.
   - unit-tested: feature-widget `a_lunch_box_slot_takes_only_its_own_food`, `setting_up_the_lunch_box_answers_with_the_stored_box`
-  - [ ] **In-game:** `give 220008 1`, slot the lunch box and set a healing dish it accepts (with a few in the bag), lower the active character's HP with a fall, then use the box; one dish is eaten and HP rises.
+  - [x] **In-game:** `give 220008 1`, slot the lunch box and set a healing dish it accepts (with a few in the bag), lower the active character's HP with a fall, then use the box; one dish is eaten and HP rises.
 - [x] **FEA-203** Fireworks: `ReformFireworksReq` keeps a reform inside the row's ranges, `LaunchFireworksReq` records the launch scheme; both are checked against the fireworks rows and sent in the login burst.
   - unit-tested: feature-widget `reforming_replaces_only_that_fireworks_params`, `launching_records_the_last_scheme`, `a_reform_inside_the_rows_ranges_is_kept_and_sent_back`, `a_reform_off_the_row_fails`, `a_launch_keeps_its_scheme_and_sends_every_scheme`, `a_launch_off_its_slots_stock_or_ranges_fails`, `the_7_2_fireworks_tables_hold_18_fireworks_and_every_launch_param`
   - [x] **In-game:** with a fireworks in the bag, change its colour on the customize page and relog;
