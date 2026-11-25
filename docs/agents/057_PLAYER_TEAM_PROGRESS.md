@@ -1299,3 +1299,10 @@ None.
   `dungeon_records/boss_chest.rs` (`boss_chest_takes`, `count_boss_chest_take` with the scene's
   week reset and `BossChestTaken`), save fields 5 and 6 with golden bytes, and `discount_info`
   made public for 048's boss chest appear. Tests seen failing on `todo!()` first.
+- [11-25-2026] (07:40:00) A tester expected the host's field to return to its selected team when
+  the last guest leaves. Official 3.4 does not: `SceneTeam::onPlayerLeave` only drops the guest,
+  the world keeps `is_in_mp_mode_` (so `onChangeMpTeamAvatarReq` still answers) and nothing
+  resyncs the team; only `changeMyWorldToSingleMode` ends co-op, through `internalQuitMpMode`'s
+  `PlayerQuitFromMpNotify` (`HOST_NO_OTHER_PLAYER`) and `ClientReconnectNotify` (`QUIT_MP`), and
+  the reconnect brings back the selected team. A kick ends co-op no more than a leave does. The
+  build already matches, so no code changed; the team index gains a check for this path.
