@@ -87,6 +87,12 @@ impl PausableClock {
     }
 }
 
+/// Emitted by `rewind_wall_clock`, for state stamped in wall time that a timer delay can't carry.
+#[derive(Debug)]
+pub struct WallClockRewound;
+
+impl Event for WallClockRewound {}
+
 /// Kept across wakes: building the query on every wake cost more than the clocks it moves.
 #[derive(Resource)]
 struct ClockQuery(QueryState<&'static mut PausableClock>);
@@ -120,6 +126,9 @@ pub fn rewind_wall_clock(world: &mut World, now: UnixMillis) -> Duration {
     let mut clocks = world.query::<&mut PausableClock>();
     for mut clock in clocks.iter_mut(world) {
         clock.rewind(back);
+    }
+    if let Some(mut queue) = world.get_resource_mut::<SignalQueue>() {
+        queue.event(WallClockRewound);
     }
 
     back
@@ -185,6 +194,20 @@ mod tests {
             rewind_wall_clock(&mut world, UnixMillis(9_000)),
             Duration::ZERO
         );
+    }
+
+    #[test]
+    fn only_a_clock_that_moved_back_queues_the_rewound_event() {
+        let mut world = World::new();
+        world.insert_resource(WallClock::new(UnixMillis(10_000)));
+        world.init_resource::<SignalQueue>();
+
+        rewind_wall_clock(&mut world, UnixMillis(12_000));
+        let unmoved = world.resource::<SignalQueue>().is_empty();
+        rewind_wall_clock(&mut world, UnixMillis(4_000));
+
+        assert!(unmoved);
+        assert!(!world.resource::<SignalQueue>().is_empty());
     }
 
     #[test]

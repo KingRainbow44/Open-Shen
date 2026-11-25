@@ -162,6 +162,15 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     recover(world, player);
 }
 
+/// The timer was rewound with the clock but the deadline was not; both follow the new clock now.
+pub(crate) fn on_clock_rewound(world: &mut World, _: &WallClockRewound) {
+    let mut players = world.query_filtered::<Entity, With<ResinRecord>>();
+    let players: Vec<Entity> = players.iter(world).collect();
+    for player in players {
+        on_changed(world, player);
+    }
+}
+
 fn on_timer(world: &mut World, fired: Fired) {
     recover(world, fired.owner);
 }
@@ -497,6 +506,31 @@ mod tests {
         assert!(prop.unwrap() < change_at.unwrap());
         let notify = ResinChangeNotify::try_from(sent[change_at.unwrap()].clone()).unwrap();
         assert_eq!(notify, change(21, Some(after(16)), 0));
+    }
+
+    #[test]
+    fn a_clock_set_back_resends_the_deadline_within_one_regen_and_keeps_regenerating() {
+        let mut harness = with_resin(0);
+        harness.set_now(after(24 * 60));
+        fire_due(&mut harness.world, &mut |_| {});
+        harness.settle();
+        harness.sent();
+        assert_eq!(record(&harness).next_add_at, Some(after(8 * 181)));
+
+        rewind_wall_clock(&mut harness.world, after(3));
+        harness.settle();
+
+        assert_eq!(record(&harness).next_add_at, Some(after(11)));
+        assert_eq!(next_deadline(&harness.world), Some(after(11)));
+        assert_eq!(
+            resin_changes(&mut harness),
+            [change(180, Some(after(11)), 0)]
+        );
+        harness.set_now(after(11));
+        fire_due(&mut harness.world, &mut |_| {});
+        harness.set_now(after(19));
+        fire_due(&mut harness.world, &mut |_| {});
+        assert_eq!(resin(&harness), 182);
     }
 
     #[test]
