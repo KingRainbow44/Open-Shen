@@ -1079,7 +1079,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   three `GCG_*` kinds of the card game task below, and: `MP_PLAY_*` and `REACH_MP_PLAY_*` (051; the scene play owner
   check and start invite are mapped since 11-24-2026, 21411 and 22320, their handlers are not built), `HOME_DO_PLANT` (052 and 075), the custom dungeon
   and music game kinds (073), `CAPTURE_ANIMAL` and the miracle ring kinds (072), the client-side
-  vehicle kinds, the two blossom kinds 069 lists, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`.
+  vehicle kinds, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`.
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
@@ -1123,6 +1123,16 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [x] M8 `ABILITY_STATE_PASS_TIME` (stats, "ABILITY_STATE_PASS_TIME"): 044's
   `AbilityStatePassed`, `ability_state_passed` with the 3 s gate, the `Server` entry, the seam's
   route and hook; tests first.
+- [x] M8 watcher kinds batch (Progress, 11-25): `WORLD_GATHER`, `FINISH_BLOSSOM_GROUP_VARIABLE_GT`,
+  `PLATFORM_START_MOVE`, `INTERACT_GADGET_WITH_INTERACT_ID`, `UNLOCK_SCENE_POINT`, `TALK_NUM` and
+  `ENTER_CLIMATE_AREA`, with their producers; tests first.
+- [ ] The 3.4 kinds the 7.2 rows use that still have no entry, most used first:
+  `RELIQUARY_SET_NUM` (3, the same-set count's default), `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`
+  (3), `WEAR_RELIQUARY`, `FULL_SATIATION_TEAM_AVATAR_NUM`, `SHIELD_SOURCE_NUM`,
+  `TELEPORT_WITH_CERTAIN_PORTAL`, `SIT_DOWN_IN_POINT`, `CAPTURE_ENV_ANIMAL_REACH_NUM`,
+  `GADGET_INTERACTABLE`, `KILL_GADGETS_BY_SPECIFIC_SKILL`, `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS`
+  and `DUNGEON_ENTRY_TO_BE_EXPLORED` (1 each). `START_AVATAR_EXPEDITION`, `OBTAIN_AVATAR` and
+  `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` have no 7.2 row and stay out.
 
 ## Open questions
 
@@ -1836,3 +1846,61 @@ None.
   entity. The tester's saved player then held 5006005 at 1 (its one Cryo application),
   5006006 at 18 and 5006007 at 36. No code change; the check's wording now names an observable
   (player-watcher's `stats.rs` entry and feature-activity's `delivery.rs`).
+- [11-25-2026] (14:16:35) Design, M8 watcher kinds batch (`feat/player-quest-watcher-kinds`), each
+  official 3.4 (`player/watcher/watcher.cpp`, the fire sites named); slots from the param
+  struct's field order and every 7.2 row:
+  - `WORLD_GATHER` (9 activity rows, official `WorldGatherWatcher` on `WorldGatherEvent`): p0
+    the groups, p1 the gather point types (`WorldGatherWatcherParam` is `group_id_set`, then
+    `point_type_set`; every row's p0, as `302001005`, is a 3.4 activity 2001 group). Adds 1 when
+    both are empty, or the groups are empty and p1 lists the point type, or p0 lists the group
+    and the types are empty (both filled never counts, as official). `GatherComp` raises it for
+    the scene's own player: world-gadget's `Gathered` gains `point_type`, and the seam feeds
+    the world owner the new `WatcherEvent::WorldGathered { group_id, point_type }`.
+  - `FINISH_BLOSSOM_GROUP_VARIABLE_GT` (4 activity rows, official
+    `FinishBlossomGroupVariableGTWatcher` on `FinishBlossomProgressEvent`): p0 the refresh type,
+    p1 the group variable, p2 the value (the struct is `refresh_type`, `variable_value`,
+    `variable_name`; the rows' only string sits in p1). Adds 1 when the refresh type is p0 and
+    the camp group's variable is at least p2 (official `variable_value <= value`, so "GT" is not
+    strict); a variable the group lacks counts nothing. Official reads the group at the
+    `SetBlossomScheduleStateByGroupId` call, before the rest of the script runs (the bomb
+    blossom's `RefreshBlossomGroup` resets its variables right after), so the script binding
+    hands `set_schedule_state` the group's variables and `BlossomProgressFinished` carries them.
+    A `Leaf` entry feature-exploration reports beside the other blossom kinds.
+  - `PLATFORM_START_MOVE` (2 global watchers, official `PlatformStartMoveWatcher`): p0 the
+    gadgets. Raised by `startMove` only for a `ByScriptLib` start of a stopped platform, to the
+    scene's own player: world-gadget's `platform::start` (only `StartPlatform` calls it) emits
+    the new `PlatformStarted { gadget_id }`, the seam feeds the world owner
+    `WatcherEvent::PlatformStarted`.
+  - `INTERACT_GADGET_WITH_INTERACT_ID` (1 achievement, official
+    `InteractGadgetWithInteractIdWatcher` on `InteractConsumeGadgetEvent`): p0 the interact ids.
+    `WatcherEvent::GadgetInteractConsumed` gains `interact_id`, which the seam already holds.
+  - `UNLOCK_SCENE_POINT` (1 achievement, official `UnlockScenePointWatcher`, raised by
+    `PlayerSceneComp::unlockPoint` beside `UnlockTransPointEvent`): p0 the scene, p1 the points.
+    A `Server` entry on `PointUnlocked` adding 1 for a listed `DungeonEntry` of scene p0; the
+    refresh, in the main world scene only, raises progress to the listed unlocked
+    `DungeonEntry` points of type `Normal`.
+  - `TALK_NUM` (1 achievement, official `TalkNumWatcher` on `CompleteTalkEvent`): adds 1 per
+    finished talk; player-quest's `TalkFinished` is the event, fed as
+    `WatcherEvent::TalkCompleted`.
+  - `ENTER_CLIMATE_AREA` (1 global watcher, official `EnterClimateAreaWatcher`): p0 the climate
+    types. `updateClimateMeter` raises it when the area's climate type changes to a nonzero one;
+    world-scene's climate update emits the new `ClimateAreaTypeEntered { uid, climate_type }`,
+    fed as `WatcherEvent::ClimateAreaEntered { climate_type }`.
+  - Stays out: `RELIQUARY_SET_NUM` (p0 is `min_rank_level`, but the three rows leave
+    `same_set_reliquary_count` empty and the parser that defaults it has no decompiled body; the
+    rows' text reads "4-piece set").
+  - Tests first, each against a `todo!()`: every step and refresh against the harness, the
+    blossom matcher, world-gadget's gather point type and platform start event, world-scene's
+    climate area event. In-game: the seam's routes.
+- [11-25-2026] (14:33:23) Built the 14:16 design on `feat/player-quest-watcher-kinds`; every test
+  was seen failing on its `todo!()` stub (or, for the new event fields, an emit of 0 or none)
+  first. In-game checks under QST-244, QST-245 and FEA-138 in `docs/CATALOGUE.md`, not run.
+  Still out, most used first, each needing more than this batch read: `RELIQUARY_SET_NUM` (the
+  same-set count's default, above), `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (the arena
+  challenge activity's watchers), `WEAR_RELIQUARY` (player-core's `EquipChanged` says neither
+  wear nor take-off, and the take-off needs a subtracting step), `TELEPORT_WITH_CERTAIN_PORTAL`
+  (which jumps official `jumpToScene` gives a point id), `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS`
+  (the dungeon team's elements at the win), `GADGET_INTERACTABLE` (every path that turns a
+  gadget interactable), `DUNGEON_ENTRY_TO_BE_EXPLORED`, `FULL_SATIATION_TEAM_AVATAR_NUM`,
+  `SHIELD_SOURCE_NUM`, `SIT_DOWN_IN_POINT`, `CAPTURE_ENV_ANIMAL_REACH_NUM` and
+  `KILL_GADGETS_BY_SPECIFIC_SKILL`.

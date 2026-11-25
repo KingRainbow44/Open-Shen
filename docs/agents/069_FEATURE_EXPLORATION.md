@@ -280,8 +280,9 @@ impl Intent for GrantBlossomBagReward {}
 - `on_chest_opened`: official `OpenBlossomChestEvent` from the chest's claim (world-gadget's
   `BlossomChestOpened`, routed by the seam), reported as `TRIGGER_OPEN_BLOSSOM_CHEST`: official
   `OpenBlossomChestWatcher`, a refresh type set as `"1;3"`, empty for any.
-- Not built: `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (post-3.4, no official class; its params,
-  as `["10", "BombTypeA", "2"]`, are a client recovery) and the climate meter trigger (Tasks).
+- `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT`: official 3.4 `FinishBlossomGroupVariableGTWatcher`
+  (061 Progress 11-25-2026): p0 the refresh type, p1 the camp group's variable, p2 the least
+  value (not strict), the variables read when the script set the reward state.
 - Tests: `a_scene_tag_cond_holds_only_while_its_tag_is_on`,
   `a_replaced_camp_group_moves_its_camp_to_the_next_camp`,
   `a_replaced_group_of_no_camp_moves_nothing`,
@@ -1615,14 +1616,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `Leaf` entry, the report on a reputation level-up and the refresh; tests first.
 - [x] `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` over the climate props, with 061's
   `Leaf` entry, as designed under `blossom`; tests first.
-- [ ] Not reported: `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (post-3.4; what its three params
-  mean, as `["10", "BombTypeA", "2"]`, is a client recovery). R7: the four 7.2 rows (activity
-  watchers 1300126, 1200534 to 1200536) read as a `BlossomRefreshType` code (6
-  `DRAGON_SPINE_A`, whose 7.2 blossom groups declare the variable `remainingHeat` at 3, and 10
-  `ISLAND_BOMB`), a group variable name and a threshold. When the variable is read (at the
-  finish, before or after the group's own scripts change it) and whether "GT" is strict are
-  server rules the 7.2 client does not hold, so it stays unbuilt: `remainingHeat` starts at the
-  row's threshold 3, so a strict reading needs the variable to rise during the challenge.
+- [x] `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (4 7.2 activity watcher rows): the 3.4 class
+  exists after all, `FinishBlossomGroupVariableGTWatcher` on `FinishBlossomProgressEvent`, adding
+  1 when the refresh type is p0 and the camp group's variable p1 is at least p2 (official
+  `variable_value <= value`), read at the `SetBlossomScheduleStateByGroupId` call; built with
+  061's `Leaf` entry (061 Progress 11-25-2026), tests first.
   `TRIGGER_CITY_LEVEL_UP` and `TRIGGER_OFFERING_LEVEL` are official refreshable watchers: on add
   (and load) they read the current city or offering level, so a plain `Leaf` loses every level
   reached before the watcher exists. They need a refresh through a read this crate or the seam

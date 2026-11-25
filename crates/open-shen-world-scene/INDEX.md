@@ -59,7 +59,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `getClimateAreaIdByPos`) and the `ClimateMeter` (official `PlayerBasicComp`'s climate meter:
   1 s tick, `update_climate`, `server_buffs`), behind `[game.world] climate_meter`, emitting
   `ClimateChanged` for the game's props and team buffs, then `ClimateAreaChanged` on a new area
-  id (official `ChangeClimateAreaEvent`). A full meter whose type and area type
+  id (official `ChangeClimateAreaEvent`) and `ClimateAreaEntered` when the area's climate type
+  moves to a nonzero one (official `EnterClimateAreaEvent`). A full meter whose type and area type
   are both trans climates (official `isTransClimate`: `TransClimate`, `TsurumiMist`,
   `TsurumiRegionalMist`) resets and emits `ClimateMeterFull` with official
   `getTransClimateEnterSceneReason`'s reason; `trans_target` picks the unlocked trans point
@@ -117,7 +118,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`,
   `AvatarOutOfBounds`, `SpeedKick`, `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
-  `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateMeterFull`, and the enter and team events (`EnteredScene`, `TransferFinished` and
+  `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateAreaEntered`, `ClimateMeterFull`, and the enter and team events (`EnteredScene`, `TransferFinished` and
   others).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id` (the 7.2 client's `SCENE_ENTITY_ID` names the scene root),
