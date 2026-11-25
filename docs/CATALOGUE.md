@@ -1158,7 +1158,7 @@ Crates: game (`console/`), admin, sdk. Plans: 034, 035. Milestones: M2, M6.
 - [x] **ACC-240** `time set <RFC 3339> | shift <+-duration> | reset` moves the region clock (the sdk `clock/<region>` setting) for every game server; `reset` warns that times saved at a later clock can wait longer and that connected clients keep forward-dated state until restarted.
   - unit-tested: game `time_set_takes_an_rfc_3339_instant_after_1970`, `time_shift_sums_day_hour_minute_and_second_groups`, `time_shift_refuses_a_bare_number_an_unknown_unit_or_an_overflow`, `time_reset_takes_no_arguments`
   - see also: PLT-138
-  - [ ] **In-game:** with Original Resin below its cap, type `time shift +16m` on stdin; the reply names the new time and, without a relog, the resin count rises by two.
+  - [x] **In-game:** with Original Resin below its cap, type `time shift +16m` on stdin; the reply names the new time and, without a relog, the resin count rises by two.
   - [ ] **In-game:** type `time set` with one minute past the coming Monday's reset (4 am in `[game.daily] timezone`, as RFC 3339), log out from the in-game menu and log in; the weekly boss reward count is full again. Then `time reset`; the reply warns that times saved at the later clock can wait longer and that connected clients keep forward-dated state until restarted, and after a relog the clock reads real time again.
   - [ ] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock runs +86400s, and after logging out for 30 s and back in the Spiral Abyss menu's reset countdown is a day shorter.
 
