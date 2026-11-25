@@ -278,7 +278,10 @@ pub struct Refreshed { pub opened: Vec<ActivityId>, pub moved: Vec<ActivityId>,
    A live refresh keeps it, so a player held for reconnect when the entry went still learns at
    the rebind that it finished (official keeps settled records until `checkAndClearActivity`).
    A record settled before its own `end` was cut short by a removal; when its schedule id opens
-   again, step 1 treats it as absent and opens it afresh.
+   again, step 1 treats it as absent and opens it afresh. A record an edit settled while its
+   schedule stayed (a begin moved past now) ends at now, and when the schedule opens again with
+   a `begin` after that end, step 1 opens it afresh too. A window extended over a record that
+   ended, naturally or by an edit, keeps it settled.
 
 A record whose schedule id matches its open entry takes the entry's `begin` and `end`, so an
 operator's edit of a live window reaches `ActivityInfo` and the `DAYS_*` conds (official
@@ -2579,6 +2582,7 @@ Unit tests:
   `a_settled_record_is_removed_at_the_login_after_its_schedule_leaves_the_calendar`,
   `a_removal_while_away_reaches_the_next_login`, `a_removal_while_away_survives_the_save`,
   `an_entry_added_back_after_its_removal_opens_afresh`,
+  `a_begin_moved_past_now_reopens_the_record_when_it_arrives`,
   `a_finished_info_never_ends_after_now`,
   `refresh_during_login_sends_nothing`, `refresh_after_login_sends_schedule_before_info`,
   `a_login_before_the_first_calendar_keeps_every_record`,
@@ -3331,3 +3335,9 @@ None.
   Official reads its missing `failCondComb` as `LOGIC_AND` too, so the evaluation stays; the
   comb is server data (`079#quest-accept-data`). The delivery's in-game check passes only on a
   pack whose 4112102 row carries `LOGIC_OR`.
+- [11-25-2026] (09:10:32) Moving a live schedule's `begin` past now settled its record and
+  trimmed its end to now, and the record stayed settled once the new `begin` arrived, online and
+  after a relog. A settled record of the same schedule now opens afresh when the open entry's
+  `begin` is after the record's end; a removal's future end and an extended window behave as
+  before. Unit test `a_begin_moved_past_now_reopens_the_record_when_it_arrives`; the online case
+  is an in-game check in the crate index.

@@ -251,7 +251,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   the calendar and the open conds once the first calendar arrived, watchers added on open and spawn,
   refresh on login, level up, daily refresh, quest and quest global var changes; settled infos go
   out ahead of the schedule, a record whose schedule left the calendar is dropped only at login
-  after its finished info is held for the burst, and one cut short by a removal reopens afresh;
+  after its finished info is held for the burst, and one cut short by a removal, or settled by
+  a begin moved past now, reopens afresh;
   each opening record's kind gets its login and daily refresh hook after the refresh; a login
   before the world's first calendar runs its login hooks when that calendar lands;
   `on_group_bundle_finished` runs each opening kind's hook, then the refresh; a quest, quest
@@ -260,6 +261,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     activity 5357001 5357 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; Events Overview lists
     Wavebinder. Close the menu, run `open-shen-cli activity calendar remove activity 5357001`,
     reopen Events Overview; Wavebinder is gone without relogging, and stays gone after a relog.
+  - [ ] **In-game:** with the player in the world and an activity open (say 5006, schedule
+    5006001), run `open-shen-cli activity calendar set activity 5006001 5006 <begin> <end>` with
+    `<begin>` about a minute from now and `<end>` a month later; Events Overview drops it. Once
+    `<begin>` passes, without relogging, Events Overview lists it again from its first day.
   - [ ] **In-game:** run the same `set` command, see Wavebinder in Events Overview, then close
     the game window without logging out (the gate drops the session after 30 s and the server
     holds the player for two minutes more); run the same `remove` command, relaunch and log in

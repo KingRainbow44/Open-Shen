@@ -62,12 +62,12 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
     let mut refreshed = Refreshed::default();
 
     for entry in &open {
-        // Settled before its own end means a removal cut it short, so it opens afresh.
+        // A settled record opens afresh when a removal cut it short or its begin moved past it.
         let held = world
             .get::<Activities>(player)
             .and_then(|all| all.get(entry.activity_id))
             .filter(|record| record.schedule_id == entry.schedule_id)
-            .filter(|record| record.is_open() || record.end <= now);
+            .filter(|record| record.is_open() || (record.end <= now && entry.begin <= record.end));
         match held {
             Some(record)
                 if record.is_open() && (record.begin, record.end) != (entry.begin, entry.end) =>
@@ -109,7 +109,7 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
     for &activity in &refreshed.settled {
         settle_activity(world, player, activity);
     }
-    // Only a removal may leave a future end, so the reopen rule above reads it as cut short.
+    // Only a removal may leave a future end; an edit ends at now, so a later begin reopens it.
     let calendar = world.resource::<ActivityCalendar>();
     let edited: Vec<ActivityId> = refreshed
         .settled
@@ -773,6 +773,29 @@ mod tests {
 
         assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
         assert_eq!(harness.caught().started.len(), 1);
+    }
+
+    #[test]
+    fn a_begin_moved_past_now_reopens_the_record_when_it_arrives() {
+        let mut harness = Harness::open(BANNER);
+        harness.progress(0);
+        let begin = UnixMillis(NOW.0 + 70_000);
+        let end = UnixMillis(NOW.0 + 30 * DAY_MS);
+        harness.apply_next(vec![entry(1, BANNER, begin, end)]);
+        assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
+        harness.sent();
+
+        harness.advance_to(begin);
+
+        let record = harness.record(BANNER);
+        assert!(record.is_open());
+        assert_eq!((record.begin, record.end), (begin, end));
+        let id = WatcherId::new(WatcherKind::Activity, WATCHER);
+        let live = progress(&harness.world, harness.player, id);
+        assert_eq!(live.map(|live| live.cur), Some(0));
+        assert_eq!(harness.caught().started.len(), 2);
+        let infos = harness.sent_of::<ActivityInfoNotify>();
+        assert!(infos[0].activity_info.as_ref().unwrap().is_starting);
     }
 
     #[test]
