@@ -205,7 +205,7 @@ Crates: game (`save/`, `login/node.rs`), dbgate. Plans: 031, 015, 021, 029, 036.
 - [x] **ACC-34** A shutdown (Ctrl-C) leaves every present player through the save, cuts save backoffs every second and waits up to `save_drain_timeout_ms`, reporting anything left unsaved; the clients show the server shutdown prompt.
   - unit-tested: game `shutdown_moves_every_present_player_to_save_wait`, `the_drain_resends_a_backing_off_save_at_once`, `the_drain_keeps_resending_until_dbgate_recovers`, `shutdown_reports_aggregates_still_unsaved_at_the_deadline`, `the_audit_drain_gives_up_at_the_save_drain_deadline`
   - [x] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server shutdown prompt, the log names no player lost, and after a restart the avatar spawns where it stood.
-  - [ ] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log in; the chest is opened and its rewards are in the bag.
+  - [x] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log in; the chest is opened and its rewards are in the bag.
 - [x] **ACC-35** A leave whose snapshot fails is aborted while the client is connected: nothing is saved, the player stays online and re-enters its scene.
   - unit-tested: game `an_aborted_leave_saves_nothing_and_keeps_the_player_online`, `an_aborted_leave_keeps_the_session_and_reenters_the_scene`
 - [x] **ACC-252** A held player (no client) whose leave aborts is held again once, then dropped unsaved and reported lost.
