@@ -7399,7 +7399,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
   - [ ] **In-game:** with `[game.gacha] general_restrict = true` and a banner type's daily limit reached (or lowered in the pack), make one more wish on it; the client shows its 1410 message and no fate is charged.
 - [x] **FEA-26** Wish state (pity, guarantees, path, records' counters) is saved in the `feature-gacha/gacha` save part and survives a relog.
   - unit-tested: feature-gacha `gacha_state_round_trips_through_the_save_part`, `gacha_part_matches_golden_bytes`, `a_save_without_the_part_loads_an_empty_state`, `schema_matches_the_lock_file`
-  - [ ] **In-game:** set an Epitomized Path wish item and pull until it shows 1/1, relog; the path dialog still shows the item at 1/1.
+  - [x] **In-game:** set an Epitomized Path wish item and pull until it shows 1/1, relog; the path dialog still shows the item at 1/1.
 - [x] **FEA-27** Wish history: each wish appends its pulls in order to dbgate's `gacha_record` table under the banner's type, and History from the wish menu lists them newest first with time, type and name, four-stars marked.
   - unit-tested: feature-gacha `a_wish_pushes_one_append_intent_with_items_in_pull_order`
   - see also: PLT-47, PLT-48
