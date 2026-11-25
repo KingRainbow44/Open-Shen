@@ -9944,6 +9944,7 @@ Crates: multi (`gcg/`), gcg-engine (`store.rs`). Plans: 037, 076. Milestone: M8.
 - [x] **GCG-33** A finished duel's settle reaches each player once, as an offline op appended through dbgate after it is stored in the snapshot, and is applied to the challenges, exp and watchers.
   - unit-tested: multi `a_finished_duel_appends_one_settle_per_player_and_pushes_it`, `a_settled_duel_is_not_replayed_or_settled_again_after_a_restart`, `a_settle_is_appended_only_once_its_pending_write_landed`, `a_seat_whose_settle_is_not_queued_gets_its_own_result_after_a_restart`; game `a_settle_op_keeps_every_field_and_counter`
   - [ ] **In-game:** finish an NPC duel with a win; after returning to the tavern the win is recorded (challenge list, experience), and a second login shows it once.
+    - FAIL 2026-11-25 L10-1: after a tavern duel win the challenge list shows the level's finished challenges only after a relog; no update is pushed after the settle
 
 ### 12.7 Challenges, proficiency and the settle
 Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
@@ -9951,6 +9952,7 @@ Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
 - [x] **GCG-34** A win finishes each of the level's challenges whose counter the settle meets, once, and grants its reward; a loss finishes nothing; the challenge list keeps them done.
   - unit-tested: feature-gcg `settle_finishes_each_challenge_once_and_returns_its_reward`, `a_counted_challenge_finishes_at_its_progress`, `an_achieve_fail_challenge_finishes_only_when_its_stat_stays_under_progress`, `a_challenge_counts_the_settled_controllers_own_counter`, `a_lost_duel_finishes_nothing_and_gains_no_proficiency`
   - [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and stay done after a relog.
+    - FAIL 2026-11-25 L10-1: after a tavern duel win the challenge list shows the level's finished challenges only after a relog; no update is pushed after the settle
   - [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table loads, and a win shows the settle screen with the newly finished challenges and their rewards, in the bag afterwards.
 - [x] **GCG-35** Challenges forbidden at the start (their reward refused by the bag) are carried through multi and stay unfinished and unpaid at the settle.
   - unit-tested: feature-gcg `a_forbidden_challenge_stays_unfinished_and_pays_nothing`; multi `a_seat_keeps_its_forbidden_challenges_into_its_settle_and_snapshot`
