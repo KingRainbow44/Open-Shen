@@ -2324,3 +2324,9 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   a running one without a range and a failed one are not. In-game: QST-50's relog fail of 102205.
 - [11-25-2026] (18:30:00) Built as designed; the new test was seen failing on a `todo!()` stub
   first. In-game check recorded on QST-50, not run.
+- [11-25-2026] (18:27:37) on `fix/game-clock-rewind-stamps`: `time_var::on_clock_rewound` moves every time var
+  back by `WallClockRewound::back_secs`, so `TIME_VAR_GT_EQ` and `TIME_VAR_PASS_DAY` count the
+  age the var had instead of waiting for real time to pass the later stamp, and sends each moved
+  parent's map as `init_time_var` does (`QuestUpdateQuestTimeVarNotify`, dropped at the gate
+  until PRO-165). Agent: keep the age, never grant time. Test seen failing first; in-game check
+  under QST-24, not run.

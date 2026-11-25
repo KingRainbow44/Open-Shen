@@ -3374,3 +3374,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   the boss chest's roll lands in the bag as `addItemBatch`. Not built: dungeon boss chests (050's
   serial take counts) and condensed resin (open question). Tests seen failing on `todo!()` first;
   in-game checks on world-gadget's `boss_chest.rs` and the seam's `interact.rs`, not run.
+- [11-25-2026] (18:27:37) on `fix/game-clock-rewind-stamps`: on `WallClockRewound`, `gather::on_clock_rewound`
+  moves every loaded group's `gather_refresh` stamps back by `back`, so a picked point keeps the
+  time it had left to respawn; `boss_chest::on_clock_rewound` and `blossom_chest::on_clock_rewound`
+  move a timed chest's `dead_time` back by `back_secs` and restart its life timer (the old one
+  finds another `dead_time` and does nothing), so a reload's `start` no longer adds the rewind;
+  the blossom chest resends `BlossomChestInfoNotify`, the boss chest's appear carries no
+  `dead_time`. Agent: keep the time left, never grant time. An unloaded group keeps its stamps.
+  Tests seen failing first; in-game checks under WLD-238, WLD-239 and WLD-246, not run.
