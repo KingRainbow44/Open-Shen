@@ -6031,8 +6031,8 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
 - [x] **DUN-29** A co-op restart asks every player (official `startRestartInviteFlow`, the owner agreed), tells each answer to the others, ends on a no or a player leaving, and restarts once all agreed.
   - unit-tested: world-dungeon `a_co_op_restart_asks_everyone_and_waits_with_the_owner_agreed`, `the_run_restarts_once_every_player_agreed`, `a_no_ends_the_invite_without_a_restart`, `a_player_leaving_ends_the_invite`, `a_late_or_the_owners_own_reply_is_refused`
   - [x] **In-game:** with two 7.2 clients, clear a daily domain in co-op, both claim, the host presses Continue challenge; the guest sees the invite with a countdown, accepts, and both load into a fresh run.
-  - [ ] **In-game:** as above, the guest declines; both see the restart refused and stay on the result screen, and the quit countdown still takes them out.
-  - [ ] **In-game:** as above, the guest's client disconnects while the invite is open (7.2's invite panel is modal, so a guest cannot leave through the UI); the host sees the restart refused and no run starts.
+  - [x] **In-game:** as above, the guest declines; both see the restart refused and stay on the result screen, and the quit countdown still takes them out.
+  - [x] **In-game:** as above, the guest's client disconnects while the invite is open (7.2's invite panel is modal, so a guest cannot leave through the UI); the host sees the restart refused and no run starts.
   - [ ] **In-game:** in co-op, after the claim, challenging again unlocks after the client's delay; every player is asked, the domain restarts only once all accept, and one decline or one player leaving cancels it.
 
 ### 8.8 Dungeon instances, levels and pass rules
@@ -9249,16 +9249,15 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     accepted.
   - [x] **In-game:** with `[game.activity] retired_page_stand_in = false`, repeat the Sara talk;
     4112101 stays running, as on a 7.2 client with official behaviour.
-  - [ ] **In-game:** with activity 2012 scheduled to begin two days ago or earlier (its cond
+  - [x] **In-game:** with activity 2012 scheduled to begin two days ago or earlier (its cond
     2012011 needs day 3) and quest 4005610 finished, cond 2012011 meets and accepts step 7268501;
     talk to npc 30064 (`tp -2573 207 -3765 3`) for talk 7268501; the chess page does not open on
     7.2, and step 7268501 finishes.
-    - FAIL 2026-11-25 L10-4: npc 30064 never spawns; its dynamic group 133209077 is loaded only by the activity cond's meet exec, which never runs
   - [ ] **In-game:** with activity 2016 scheduled and quest 4007813 finished, cond 2016020 meets and
     accepts step 7368201; play talk 7368201; the camp challenge page does not open on 7.2, and step
     7368201 finishes.
-    - FAIL 2026-11-25 L10-4: npc 30249 never spawns; its dynamic group 133002165 is loaded only by the activity cond's meet exec, which never runs
-  - [ ] **In-game:** with activity 2012 open and cond 2012011 met as above, relog; npc 30064 stands
+    - FAIL 2026-11-25 L10-5: npc 30249 is sent at its point once cond 2016020 meets, but the 7.2 client never draws it, so talk 7368201 cannot start
+  - [x] **In-game:** with activity 2012 open and cond 2012011 met as above, relog; npc 30064 stands
     at group 133209077 and quest 7268501 is accepted.
 - [x] **FEA-275** Hide and seek (5111): the GM `hideandseek start` checks the opening activity, the world owner, a big world scene and two to four players (the lowest uid hunts), then starts 051's play; `GetHideAndSeekPlayIndex` reads the play counter and `GetHideAndSeekPlayerSkillList` the camp's gallery indexes.
   - unit-tested: feature-activity `the_counter_counts_each_play_and_refuses_while_one_runs`, `a_new_schedule_starts_the_counter_over`, `the_indexes_follow_each_slot_default_and_none_without_one`; script-feature-activity `the_play_index_reads_the_owners_activity_counter`, `the_skill_list_is_empty_without_the_activity_play_or_camp`, `the_skill_list_answers_the_camps_indexes_and_empty_without_one`
@@ -9541,7 +9540,7 @@ Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapsh
   - unit-tested: feature-home `taking_coin_grants_the_whole_store_and_empties_it`, `taking_coin_before_the_pot_opens_is_refused`, `taking_either_store_outside_a_home_world_is_refused`, `each_take_resends_the_emptied_store_in_a_resource_notify`
   - see also: PRO-155
   - [ ] **In-game:** wait two hours with comfort above zero, open the realm currency jar; the stored amount matches rate times hours and claiming adds it to the currency.
-  - [ ] **In-game:** in your realm with realm currency stored (for example 300/300), click the jar on Tubby's Trust Rank page; the gate trace shows `HomeResourceNotify` (26107) with the jar at 0 before `HomeResourceTakeHomeCoinRsp` (3653), the bag's realm currency rises by the stored amount and the jar no longer shows "Already full" (0 with the same cap), also after closing and reopening the page.
+  - [ ] **In-game:** in your realm with realm currency stored (for example 300/300), click the jar on Tubby's Trust Rank page; the gate trace shows `HomeResourceNotify` (26107) with the jar at 0 before `HomeResourceTakeHomeCoinRsp` (1322), the bag's realm currency rises by the stored amount and the jar no longer shows "Already full" (0 with the same cap), also after closing and reopening the page.
     - FAIL 2026-11-25 B-26: the take works on the server (jar 16/300 -> 0/300, bag 300 -> 316),
       but the jar label reads 50/3 before and after: the companionship store, value and limit swapped.
 - [x] **HOM-39** Claiming companionship exp (`HomeResourceTakeFetterExpReq`) for each placed companion, only from inside a home world, as official; a `HomeResourceNotify` with the emptied store goes out before the reply, as for HOM-38.
@@ -9889,7 +9888,7 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
 - [x] **GCG-16** World NPC duels: with 3307 open, a world challenge unlocks on no condition or a finished quest (at login, on a level-up, when 3307 opens, when the quest finishes) and its NPC offers the duel.
   - unit-tested: feature-gcg `world_challenges_unlock_on_no_cond_or_a_finished_quest_once`, `a_world_level_starts_only_with_its_state_open_and_its_world_challenge_unlocked`
   - [ ] **In-game:** with the world challenge state (3307) open, log in; the world NPCs whose duels need no quest offer them, and a `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` watcher counts the finished challenges of their levels after the next world duel win.
-  - [ ] **In-game:** with 3307 open, log in and type `tp 2218 211 -946 3 @<uid>` on stdin (Mondstadt); world card NPC 1437 (`GCGWorldLevelExcelConfigData` id 3, placed by the client itself, in no group) stands there and talking to it offers the card duel (talk 6143709), from id 3 in the login `GCGLevelChallengeNotify`'s `unlock_world_challenge_list`.
+  - [x] **In-game:** with 3307 open, log in and type `tp 2218 211 -946 3 @<uid>` on stdin (Mondstadt); world card NPC 1437 (`GCGWorldLevelExcelConfigData` id 3, placed by the client itself, in no group) stands there and talking to it offers the card duel (talk 6143709), from id 3 in the login `GCGLevelChallengeNotify`'s `unlock_world_challenge_list`.
   - [ ] **In-game:** finish quest 7066510 mid-session, so 3307 opens; the world card NPCs offer their duels without a relog.
     - blocked: client recovery (the 7.2 command id of `GCGWorldChallengeUnlockNotify`, official's mid-session unlock notify)
 - [x] **GCG-17** Boss challenges: with 3306 open, a boss unlocks at its level with the levels that can start (`GCGBossChallengeUpdateNotify` mid-session); its hard level opens once its finish condition holds; a boss start (`config_id` the boss) plays an unlocked level.
@@ -9903,14 +9902,14 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
 - [x] **GCG-19** The reward-checked start (`GCGStartChallengeByCheckRewardReq` 834): refused at once when the bag cannot take an unfinished challenge's reward, the reply listing each exceeded item and store; confirming past the prompt starts the duel with those challenges forbidden. Guide, break and quest levels skip the check.
   - unit-tested: feature-gcg `a_reward_the_bag_refuses_answers_the_check_reward_start_at_once`, `a_reward_refusal_adds_up_the_sets_and_answers_with_the_last_code`, `a_check_reward_start_is_answered_with_its_own_reply_once_created`, `a_guide_level_starts_without_the_reward_check`, `a_start_forbids_the_challenges_the_bag_refuses`
   - [ ] **In-game:** fill the material bag, then challenge a level whose unfinished challenge reward holds a new material; the exceeded-items prompt opens naming the material bag instead of the duel, and confirming it starts the duel.
-  - [ ] **In-game:** start a world NPC duel; the table loads with both players and the opening hand,
+  - [x] **In-game:** start a world NPC duel; the table loads with both players and the opening hand,
     and confirming the hand moves on to the dice roll.
 - [x] **GCG-20** Every duel kind loads the one card game dungeon (2162) at point 0 with the right table art.
   - unit-tested: feature-gcg `a_duel_kind_without_a_recovered_dungeon_loads_2162`, `every_duel_kind_plays_in_the_one_card_game_dungeon_the_7_2_const_lists`
   - [ ] **In-game:** start one duel of each kind (world, character, boss); each loads dungeon 2162 at point 0 with the right table art.
 - [x] **GCG-21** A start whose checks pass gives up an active duel first (official `startSingleGame`); one still being created refuses it; a refused start keeps the active duel.
   - unit-tested: feature-gcg `starting_a_duel_while_one_is_active_gives_the_old_one_up_first`, `a_duel_while_another_is_still_being_created_is_refused`, `a_refused_start_keeps_the_active_duel`
-  - [ ] **In-game:** relog in the middle of a world NPC duel, leave the duel table without going back, then challenge another world NPC; the new duel table loads, and after another relog the first duel is not offered again.
+  - [x] **In-game:** relog in the middle of a world NPC duel, leave the duel table without going back, then challenge another world NPC; the new duel table loads, and after another relog the first duel is not offered again.
 - [x] **GCG-22** A deck or rule the engine cannot run is refused at the start with its retcode (12111 for a seat's unplayable cards, 12114 for an unknown game or a refused catalog).
   - unit-tested: feature-gcg `an_unplayable_deck_reply_answers_the_start_with_its_retcode`; multi `a_refused_player_deck_is_the_deck_retcode_and_an_npc_deck_the_games`, `game_zero_is_the_default_pvp_game_and_an_unknown_game_is_refused`; gcg-engine `a_deck_with_an_unplayable_card_is_refused_at_setup`, `a_rule_enabling_an_unwritten_reaction_is_refused_at_setup`
   - [ ] **In-game:** put unscripted Event card 332020 (in the 076 wave 15 hand-off list) into a valid deck and challenge a world NPC with it; the start is refused with 12111 and no table loads.
@@ -9930,13 +9929,13 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - [ ] **In-game:** start a world NPC duel; the VS screen before the table shows only the three character cards of each side, no action cards and no stray card art.
 - [x] **GCG-25** A player's operation (`GCGOperationReq`) is forwarded to multi; the resulting message packs go out first, then the answer as `GCGOperationRsp` (27313), so each step shows at once.
   - unit-tested: feature-gcg `pushed_packets_go_out_in_order_before_the_answer_replies_to_its_op`, `an_operation_answer_retires_the_request_with_its_op_seq`; multi `operator_receives_message_packs_before_the_operation_rsp`, `a_refused_operation_answers_its_retcode_and_logs_nothing`, `server_seq_increases_by_one_per_pack_notify_per_viewer`; game `pushed_packets_keep_their_order_past_an_undecodable_one_and_carry_the_answer`
-  - [ ] **In-game:** in a world NPC duel confirm the redraw, pick the starting character, reroll and use a character skill; each step shows at once, no step waits 15 s for a `GCGAskDuelReq`, and the skill is not refused with "This character cannot use this Skill now" (7.2: `GCGOperationRsp` 27313 right after each operation's packs).
+  - [x] **In-game:** in a world NPC duel confirm the redraw, pick the starting character, reroll and use a character skill; each step shows at once, no step waits 15 s for a `GCGAskDuelReq`, and the skill is not refused with "This character cannot use this Skill now" (7.2: `GCGOperationRsp` 27313 right after each operation's packs).
 - [x] **GCG-26** Back to duel after a relog: the client's prompt to continue (`GCGBackToDuelReq`) rejoins the running duel on the new game server; declining gives the duel up, forgets it and is answered at once.
   - unit-tested: feature-gcg `going_back_forwards_to_the_duel`, `declining_to_go_back_gives_the_duel_up_forgets_it_and_answers_at_once`, `going_back_relinks_a_running_duel_and_no_game_drops_it`, `going_back_to_no_duel_answers_no_game`; multi `back_to_duel_rebinds_the_seat_to_the_new_game_server`; game `a_back_answered_for_the_duel_played_rejoins_its_table`, `a_back_for_another_verify_code_is_stale`
   - see also: PRO-143
   - [x] **In-game:** leave a running duel by relogging, then decline the prompt to go back; the client closes the prompt and stays in the world, and a new duel can be started.
   - [x] **In-game:** leave a running duel by relogging, then accept the prompt to go back; the duel table loads again with the duel as it was.
-  - [ ] **In-game:** start a world NPC duel and get past "Preparing..." (the client sends `GCGInitFinishReq` 28305), relog at the table, then relog again in the open world; after each loading screen the "unfinished round" prompt shows, and the gate trace has `GCGGameBriefDataNotify` 8691 after `PostEnterSceneReq`, not in the login burst.
+  - [x] **In-game:** start a world NPC duel and get past "Preparing..." (the client sends `GCGInitFinishReq` 28305), relog at the table, then relog again in the open world; after each loading screen the "unfinished round" prompt shows, and the gate trace has `GCGGameBriefDataNotify` 8691 after `PostEnterSceneReq`, not in the login burst.
 - [x] **GCG-27** The client's ask for the duel (`GCGAskDuelReq`) is answered by multi's board, or refused at once with no duel; a stuck duel leaves no "Failed to connect to match" dialog behind.
   - unit-tested: feature-gcg `asking_for_a_duel_outside_one_answers_fail`; game `an_answered_ask_forwards_multis_board_as_it_came`, `an_ask_multi_has_no_duel_for_answers_no_game_and_one_never_answered_fail`, `a_no_game_ask_for_the_duel_played_forgets_it_and_leaves_the_table`
   - [ ] **In-game:** challenge a world card game NPC and wait two minutes on the table, then relog; no "Failed to connect to match / ErrorCode-3004" dialog shows at any point.
@@ -9979,8 +9978,7 @@ Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
 
 - [x] **GCG-34** A win finishes each of the level's challenges whose counter the settle meets, once, and grants its reward; a loss finishes nothing; the challenge list keeps them done, told at once by `GCGLevelChallengeFinishNotify` (7.2 7313) before the settle notify, as official `notifyChallengeFinish`.
   - unit-tested: feature-gcg `settle_finishes_each_challenge_once_and_returns_its_reward`, `the_finish_notify_lists_only_the_newly_finished_challenges_of_the_level`, `a_won_settle_tells_the_client_its_finished_challenges_before_the_settle_once`, `a_counted_challenge_finishes_at_its_progress`, `an_achieve_fail_challenge_finishes_only_when_its_stat_stays_under_progress`, `a_challenge_counts_the_settled_controllers_own_counter`, `a_lost_duel_finishes_nothing_and_gains_no_proficiency`
-  - [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and stay done after a relog (7.2: `GCGLevelChallengeFinishNotify` 7313 with the level and its newly finished ids, before `GCGSettleNotify`).
-    - FAIL 2026-11-25 L10-1: after a tavern duel win the challenge list shows the level's finished challenges only after a relog; no update is pushed after the settle
+  - [x] **In-game:** after a win, open the challenge list; the level's challenges show as done and stay done after a relog (7.2: `GCGLevelChallengeFinishNotify` 7313 with the level and its newly finished ids, before `GCGSettleNotify`).
   - [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table loads, and a win shows the settle screen with the newly finished challenges and their rewards, in the bag afterwards.
 - [x] **GCG-35** Challenges forbidden at the start (their reward refused by the bag) are carried through multi and stay unfinished and unpaid at the settle.
   - unit-tested: feature-gcg `a_forbidden_challenge_stays_unfinished_and_pays_nothing`; multi `a_seat_keeps_its_forbidden_challenges_into_its_settle_and_snapshot`
@@ -10061,9 +10059,9 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
 - [x] **GCG-86** Each side done with a shared wait (redraw, opening character, reroll, defeat replacement) is told who is still allowed (`GCGMsgUpdateController`, official `notifyControllerDone`).
   - unit-tested: gcg-engine `each_kept_opening_hand_updates_the_allowed_controllers_before_on_stage`
   - see also: PRO-150
-  - [ ] **In-game:** start a world NPC duel fresh and press Confirm on Switch Hand without picking a card; the client leaves Switch Hand and asks for the active character.
-  - [ ] **In-game:** in a duel, reroll dice and Confirm; the reroll goes through and the action phase starts.
-  - [ ] **In-game:** start a world NPC duel and press Confirm on Switch Hand; after Switch Hand, the active-character choice appears and confirming it starts the duel.
+  - [x] **In-game:** start a world NPC duel fresh and press Confirm on Switch Hand without picking a card; the client leaves Switch Hand and asks for the active character.
+  - [x] **In-game:** in a duel, reroll dice and Confirm; the reroll goes through and the action phase starts.
+  - [x] **In-game:** start a world NPC duel and press Confirm on Switch Hand; after Switch Hand, the active-character choice appears and confirming it starts the duel.
 - [x] **GCG-91** Each turn opens with a change from `Main` to `Main` and a combat action ends the
   turn before its pack, so after an NPC's action the client hands the turn to the player.
   - [x] **In-game:** challenge a tavern NPC that acts first; after its first action the client shows
@@ -12548,14 +12546,14 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - unit-tested: proto-v72 `v72_home_wood_info_and_exchange_rsp_carry_the_wood_and_its_counts`, `v72_single_field_requests_read_their_recovered_numbers`
   - [ ] **In-game:** close a read push tip and exchange wood at the realm depot; the gate trace shows `PushTipsReadFinishReq` on 23199 with the tip at 3 and `HomeExchangeWoodReq` on 25790 with the wood at 2 and the materials at 13.
   - [x] **In-game:** in your realm, ask Tubby to Create Furnishing and open the Convert Wood tab; every wood type is listed with its icon (no single "?" card), and converting one sends `HomeExchangeWoodReq` and the bag gains the wood.
-- [x] **PRO-155** Taking the realm currency has a 7.2 command: `HomeResourceTakeHomeCoinReq` (3464, empty) and `HomeResourceTakeHomeCoinRsp` (3653: `home_coin` 10, `retcode` 3). Behaviour: HOM-38.
+- [x] **PRO-155** Taking the realm currency has a 7.2 command: `HomeResourceTakeHomeCoinReq` (3464, empty) and `HomeResourceTakeHomeCoinRsp` (1322: `home_coin` 9, `retcode` 11). Behaviour: HOM-38.
   - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_captured_empty_bodies`, `v72_home_resource_take_home_coin_rsp_reads_the_coin_at_10_and_retcode_at_3`
-  - [ ] **In-game:** in your realm with realm currency stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeHomeCoinReq` on 3464 decoded, never undecodable, answered by `HomeResourceTakeHomeCoinRsp` on 3653 with the emptied jar at 10, the stored amount drops to 0 and the bag gains the currency.
+  - [ ] **In-game:** in your realm with realm currency stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeHomeCoinReq` on 3464 decoded, never undecodable, answered by `HomeResourceTakeHomeCoinRsp` on 1322 with the emptied jar at 9, the stored amount drops to 0 and the bag gains the currency.
     - FAIL 2026-11-25 B-26: the take works on the server (jar 16/300 -> 0/300, bag 300 -> 316),
       but the jar label reads 50/3 before and after: the companionship store, value and limit swapped.
-- [x] **PRO-156** Taking the companion trust has a 7.2 command: `HomeResourceTakeFetterExpReq` (1980, empty) and `HomeResourceTakeFetterExpRsp` (1322: `fetter_exp` 9, `retcode` 11). Behaviour: HOM-39.
+- [x] **PRO-156** Taking the companion trust has a 7.2 command: `HomeResourceTakeFetterExpReq` (1980, empty) and `HomeResourceTakeFetterExpRsp` (3653: `fetter_exp` 10, `retcode` 3). Behaviour: HOM-39.
   - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_captured_empty_bodies`, `v72_home_resource_take_fetter_exp_rsp_reads_the_exp_at_9_and_retcode_at_11`
-  - [x] **In-game:** in your realm with companionship exp stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeFetterExpReq` on 1980 decoded, never undecodable, answered by `HomeResourceTakeFetterExpRsp` on 1322 with the emptied store at 9, and the stored exp drops to 0.
+  - [ ] **In-game:** in your realm with companionship exp stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeFetterExpReq` on 1980 decoded, never undecodable, answered by `HomeResourceTakeFetterExpRsp` on 3653 with the emptied store at 10, and the stored exp drops to 0.
 - [x] **PRO-157** Changing the realm music has a 7.2 command: `HomeChangeBgmReq`. Behaviour: HOM-34.
   - [x] **In-game:** in your realm, pick another tune on the realm music page; the gate trace shows `HomeChangeBgmReq` decoded, never undecodable, and the music changes.
   - [ ] **In-game:** in your realm, open the realm music page and pick another track; the gate trace
@@ -12610,7 +12608,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - partial: `GCGGameBriefData` `game_uid` and `verify_code` (3 and 15, which is which unproven), `GCGPlayerField.cur_waiting_index`, `GCGDuel.game_type` and `GCGPlayerField.intention_list` are unmapped
   - [ ] **In-game:** with the card game reward bag full for a challenge's reward, challenge a world card game NPC; the warning lists the items that would not fit, from `GCGStartChallengeByCheckRewardRsp`'s exceeded items at 3 and 6.
   - [ ] **In-game:** challenge a world card game NPC; the gate trace shows `GCGStartChallengeByCheckRewardReq` on 834 first, then, only after its reply, `GCGStartChallengeReq` on 28796 with the level at 9 and the level type at 4, not undecodable.
-  - [ ] **In-game:** challenge a world card game NPC; after `GCGAskDuelRsp` the gate trace shows `GCGDuelPrepareReq` on 21398, empty and decoded, answered once by `GCGDuelPrepareRsp` on 838 with the retcode at 13, then `GCGInitFinishReq` on 28305.
+  - [x] **In-game:** challenge a world card game NPC; after `GCGAskDuelRsp` the gate trace shows `GCGDuelPrepareReq` on 21398, empty and decoded, answered once by `GCGDuelPrepareRsp` on 838 with the retcode at 13, then `GCGInitFinishReq` on 28305.
   - [ ] **In-game:** challenge a world card game NPC; the VS screen shows both players' avatars and names, then leaves "Preparing..." for the table, from `GCGGameBriefDataNotify` on 8691 (brief at 15, players at 12) and `GCGAskDuelRsp` on 27205 (duel at 9, its fields at 9).
 - [x] **PRO-143** Playing a duel decodes: `GCGOperationReq` (21496, op seq 15) with `GCGOperationRsp` (27313), `GCGMessagePackNotify` (action trans id 10) with `GCGMsgPhaseChange` (new phase 8, old 11, allowed sides 9, discover detail 14), `GCGBackToDuelReq` (1562, `is_back` 10) with `Rsp` (25883, retcode 1), and `GCGSettleOptionReq` (27669, option 2) with `Rsp` (25780, option 9).
   - unit-tested: proto-v72 `v72_gcg_operation_req_carries_its_op_seq_at_15`, `v72_gcg_message_pack_carries_its_action_trans_id_at_10`, `v72_gcg_phase_change_takes_its_phases_at_11_and_8_and_offers_a_discover_at_14`, `v72_gcg_settle_option_req_reads_the_option_at_2_and_its_rsp_at_9`
@@ -12624,12 +12622,12 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - [x] **In-game:** press Exit on a duel's settle page; the gate trace shows `GCGSettleOptionReq` on 27669 with the option at 2, answered on 25780 (option at 9).
 - [x] **PRO-150** Duel board updates carry the controller update, card moves and card faces: `GCGMsgUpdateController` (1662, allowed sides at 15), `GCGMsgMoveCard` (from zone 10, to zone 4) and `GCGCard.face_type` at 6. Behaviour: GCG-86.
   - unit-tested: proto-v72 `v72_gcg_update_controller_lists_the_allowed_sides_at_15`, `v72_gcg_move_card_reads_its_from_zone_at_10_and_its_to_zone_at_4`, `v72_gcg_new_card_reads_the_card_face_at_6`
-  - [ ] **In-game:** in a world NPC duel, switch two cards and press Confirm on Switch Hand; the two leave the hand for the deck, from `GCGMsgMoveCard`'s zones at 10 (from) and 4 (to), and the active character choice stays open after the AI picks, from `GCGMsgUpdateController` at 1662 listing the allowed sides at 15.
+  - [x] **In-game:** in a world NPC duel, switch two cards and press Confirm on Switch Hand; the two leave the hand for the deck, from `GCGMsgMoveCard`'s zones at 10 (from) and 4 (to), and the active character choice stays open after the AI picks, from `GCGMsgUpdateController` at 1662 listing the allowed sides at 15.
   - [ ] **In-game:** wear a golden card face, then start a duel with that card in the deck; the card shows the golden face when drawn, from `GCGCard.face_type` at 6.
 - [x] **PRO-144** Settling and growth decode: `GCGSettleNotify` (2722, winner 6, business type 8, reason 9, win 10, rewards 14, finished challenges 3, forbidden 12, game id 15) and `GCGGrowthLevelTakeRewardReq` (5850, level 13) answered on 25925.
   - unit-tested: proto-v72 `v72_gcg_settle_notify_reads_the_game_id_at_15_and_the_challenge_lists_at_3_and_12`, `v72_gcg_growth_level_take_reward_reads_the_level_at_13_and_answers_on_25925`
-  - [ ] **In-game:** win a world card game duel; the gate trace shows `GCGSettleNotify` sent on 2722 with the winner at 6, the business type at 8, the reason at 9 and the win at 10, and the client shows the victory screen with the rewards from 14.
-  - [ ] **In-game:** win a world card game duel that finishes one of its challenges; the gate trace shows `GCGSettleNotify` with the finished challenge ids at 3, any forbidden ones at 12 and the game id at 15, and the settle screen ticks the finished challenge.
+  - [x] **In-game:** win a world card game duel; the gate trace shows `GCGSettleNotify` sent on 2722 with the winner at 6, the business type at 8, the reason at 9 and the win at 10, and the client shows the victory screen with the rewards from 14.
+  - [x] **In-game:** win a world card game duel that finishes one of its challenges; the gate trace shows `GCGSettleNotify` with the finished challenge ids at 3, any forbidden ones at 12 and the game id at 15, and the settle screen ticks the finished challenge.
   - [x] **In-game:** claim an Invokation level reward; the gate trace shows
     `GCGGrowthLevelTakeRewardReq` on 5850 with the level at 13.
 - [x] **PRO-145** The tavern and guest duels decode: `GCGTavernNpcInfoNotify` (week guests 5, regulars 9) and `GCGInviteGuestBattleReq` (8032, guest uid 4).
@@ -12641,7 +12639,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
 - [x] **PRO-286** The rest of the duel start messages decode on their 7.2 ids: `GCGAskDuelReq` (21866), `GCGInitFinishRsp` (6879), `GCGStartChallengeByCheckRewardRsp` (730), `GCGStartChallengeRsp` (20162), `GCGHeartBeatNotify` (5990). Behaviour: GCG-24, GCG-25.
   - [ ] **In-game:** challenge a world card game NPC; the gate trace shows `GCGStartChallengeByCheckRewardRsp` (730), `GCGStartChallengeRsp` (20162), `GCGInitFinishRsp` (6879) and `GCGHeartBeatNotify` (5990) during the duel, none undecodable.
 - [x] **PRO-287** Card game progression decodes on their 7.2 ids: `GCGBasicDataNotify` (26708), `GCGBossChallengeUpdateNotify` (29369), `GCGGrowthLevelNotify` (6893), `GCGGrowthLevelRewardNotify` (4434), `GCGLevelChallengeNotify` (20732), `GCGLevelChallengeFinishNotify` (7313), `GCGTCTavernChallengeDataNotify` (22616), `GCGWeekChallengeInfoNotify` (9792). Behaviour: GCG-17, GCG-2, GCG-4, GCG-34, GCG-42.
-  - [ ] **In-game:** log in with Invokation level 2 or more; the gate trace shows `GCGBasicDataNotify` (26708), `GCGLevelChallengeNotify` (20732) and `GCGWeekChallengeInfoNotify` (9792), and no `GCGGrowthLevelNotify` (official sends it only on an exp change). Then win a world NPC duel for the first time, whose finished challenge pays Invokation exp (item 146); `GCGLevelChallengeFinishNotify` (7313) and `GCGGrowthLevelNotify` (6893, the new level and exp) follow, none undecodable. A tavern boss level such as 220101 pays no exp, so its win sends no `GCGGrowthLevelNotify`, as official.
+  - [x] **In-game:** log in with Invokation level 2 or more; the gate trace shows `GCGBasicDataNotify` (26708), `GCGLevelChallengeNotify` (20732) and `GCGWeekChallengeInfoNotify` (9792), and no `GCGGrowthLevelNotify` (official sends it only on an exp change). Then win a world NPC duel for the first time, whose finished challenge pays Invokation exp (item 146); `GCGLevelChallengeFinishNotify` (7313) and `GCGGrowthLevelNotify` (6893, the new level and exp) follow, none undecodable. A tavern boss level such as 220101 pays no exp, so its win sends no `GCGGrowthLevelNotify`, as official.
 - [x] **PRO-288** Card game invites decode on their 7.2 ids: `GCGInviteBattleNotify` (9200), `GCGInviteGuestBattleRsp` (27960). Behaviour: GCG-44.
   - [ ] **In-game:** invite a guest to a duel; the gate trace shows `GCGInviteGuestBattleRsp` (27960) and, on the guest, `GCGInviteBattleNotify` (9200), none undecodable.
 

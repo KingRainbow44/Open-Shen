@@ -2354,3 +2354,20 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     notify after each take.
   - Golden tests seen failing first; the regenerated `cmd_home.proto` matches the hand edit, and
     only the overrides' lines were kept elsewhere.
+- [11-25-2026] (11:39:26) `fix/proto-v72-home-resource-fields`, in-game failure B-26 (the Trust
+  Rank jar label read the companionship exp store with value and limit swapped), from static
+  analysis of the 7.2 client:
+  - `HomeResource`: `store_value` 1, `store_limit` 7. The reader puts 1 at 0x20 and 7 at 0x1C;
+    the page's jar label prints 0x20 first and calls the store full when it equals 0x1C (or a
+    home level row's limit before any notify), and the take reply handler divides the taken
+    amount by 0x1C. AstaPS had them swapped.
+  - `HomeResourceNotify`: `home_coin` 2, `fetter_exp` 6. The home module keeps a clone of the
+    notify; the realm currency label and the 3464 sender read its store at 2, the 1980 sender
+    and the 3653 handler's redraw the store at 6. AstaPS had them swapped.
+  - `HomeResourceTakeHomeCoinRsp` is 1322 (`home_coin` 9, `retcode` 11) and
+    `HomeResourceTakeFetterExpRsp` 3653 (`fetter_exp` 10, `retcode` 3): the 1322 handler uses the
+    value the 3464 sender kept and redraws the realm currency label, and each reply's resource
+    carries the obfuscated name of the notify field it pairs with. The requests stay 3464 and
+    1980.
+  - Golden tests seen failing first, `HomeResourceNotify` pinned with B-26's stores; the
+    regenerated `cmd_home.proto` matches the hand edit.
