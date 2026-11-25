@@ -53,6 +53,7 @@ pub enum TransferReason {
     TransPoint,
     ClientTransmit,
     ForceDragBack,
+    TeamKick,
     TeamJoin,
     TeamBack,
     DungeonInviteAccept,
@@ -74,7 +75,7 @@ pub enum TransferReason {
 }
 
 impl TransferReason {
-    const ALL: [Self; 29] = [
+    const ALL: [Self; 30] = [
         Self::Login,
         Self::DungeonReviveOnWaypoint,
         Self::DungeonEnter,
@@ -86,6 +87,7 @@ impl TransferReason {
         Self::TransPoint,
         Self::ClientTransmit,
         Self::ForceDragBack,
+        Self::TeamKick,
         Self::TeamJoin,
         Self::TeamBack,
         Self::DungeonInviteAccept,
@@ -119,6 +121,7 @@ impl TransferReason {
             Self::TransPoint => EnterReason::TRANS_POINT,
             Self::ClientTransmit => EnterReason::CLIENT_TRANSMIT,
             Self::ForceDragBack => EnterReason::FORCE_DRAG_BACK,
+            Self::TeamKick => EnterReason::TEAM_KICK,
             Self::TeamJoin => EnterReason::TEAM_JOIN,
             Self::TeamBack => EnterReason::TEAM_BACK,
             Self::DungeonInviteAccept => EnterReason::DUNGEON_INVITE_ACCEPT,
@@ -149,7 +152,7 @@ impl TransferReason {
     /// Vision of the arriving avatar.
     pub const fn vision(self) -> VisionType {
         match self {
-            Self::Login | Self::TeamJoin | Self::TeamBack => VisionType::MEET,
+            Self::Login | Self::TeamJoin | Self::TeamBack | Self::TeamKick => VisionType::MEET,
             Self::Revival | Self::DungeonReviveOnWaypoint => VisionType::REBORN,
             _ => VisionType::TRANSPORT,
         }
@@ -760,6 +763,7 @@ mod tests {
             (TransPoint, 42),
             (ClientTransmit, 43),
             (ForceDragBack, 44),
+            (TeamKick, 51),
             (TeamJoin, 52),
             (TeamBack, 53),
             (DungeonInviteAccept, 55),

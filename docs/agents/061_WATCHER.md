@@ -1894,7 +1894,7 @@ None.
     climate area event. In-game: the seam's routes.
 - [11-25-2026] (14:33:23) Built the 14:16 design on `feat/player-quest-watcher-kinds`; every test
   was seen failing on its `todo!()` stub (or, for the new event fields, an emit of 0 or none)
-  first. In-game checks under QST-244, QST-245 and FEA-138 in `docs/CATALOGUE.md`, not run.
+  first. In-game checks under QST-245, QST-246 and FEA-138 in `docs/CATALOGUE.md`, not run.
   Still out, most used first, each needing more than this batch read: `RELIQUARY_SET_NUM` (the
   same-set count's default, above), `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (the arena
   challenge activity's watchers), `WEAR_RELIQUARY` (player-core's `EquipChanged` says neither

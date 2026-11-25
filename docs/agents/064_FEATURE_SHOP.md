@@ -616,6 +616,10 @@ Official 3.4 over the text above, where they differ:
   `ShopGoods` lacks two of them); `check_grant`'s own retcode answers a full bag.
   `BatchBuyGoodsReq` is official: shop 2000 only (`SHOP_BATCH_BUY_SHOP_LIMIT`), fewer entries than
   `CONST_VALUE_BATCH_BUY_GOODS_COUNT_LIMIT`, entries bought one by one until the first refusal.
+  Its 7.2 request is recovered from the client (009, `overrides.json`): 1447, the goods list at
+  11, the shop type at 13. Besides a generic batch buy (any shop type the caller passes), the
+  7.2 client sends it from the Beyond exchange shop (103000, `SHOP_TYPE_BEYOND_EXCHANGE`) to
+  buy its coins, one entry per coin kind; the official shop check refuses that (open question).
 - Shop type codes come from AnimeGameDataModels' table, open state codes from Grasscutter; 16 newer
   7.2 shop type names have no code and their shops answer `FAIL` until the client codes are
   recovered. A product id is the config id's first non-internal row.
@@ -1002,6 +1006,10 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - What does `BattlePassSetRewardPlanRsp`'s bool at 15 mean, and when does the server set it? The
   7.2 client fires one event for it instead of reading the tier list; base has no field for it or
   for the unread bool at 12, so 064 never sets either. `079#battle-pass-reward-plans` records it.
+- The 7.2 Beyond exchange shop (103000) buys its coins with `BatchBuyGoodsReq`, which official
+  3.4's batch buy refuses for any shop but 2000 (`SHOP_BATCH_BUY_SHOP_LIMIT`), so that buy fails
+  on Open Shen. Keep the official rule, or let the batch buy take shop 103000 too (or any shop)?
+  Built: the official rule.
 
 ## Progress
 
@@ -1361,6 +1369,11 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   then `GetShopReq` with shop type 1002: the wire carries the goods' shop type 1002, not the
   `ShopExcel` id 201 the "Browse items." check above names. No code changed; PRO-120 gets the
   check.
+- [11-25-2026] (16:00:00) On `feat/feature-codex-and-home-costume-entry`: `BatchBuyGoodsReq`
+  mapped in the 7.2 protocol (1447, list 11, shop type 13; client recovery in 009), so FEA-38's
+  handler is reachable. No shop code changed. The 7.2 Beyond exchange shop's coin buy uses the
+  same request and is refused by the official shop check (open question). In-game checks under
+  FEA-38 and PRO-297, not run.
 - [11-25-2026] (14:54:27) FEA-40 built for the 3.4 codes: 017's `MaterialType` reads every 3.4
   name with its code, and a shop row naming material types counts a bought material of a listed
   type (achievement 81138, fishing rods, and the card game rows naming 42). Rows naming 53 and 57

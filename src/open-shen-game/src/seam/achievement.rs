@@ -1,7 +1,9 @@
-//! The achievement glue: monster deaths and viewed viewpoints reach the players' codex.
+//! The achievement glue: monster deaths, catches and viewed viewpoints reach the players' codex.
 
-use open_shen_ecs::prelude::{PlayerIndex, Registrar, World};
+use open_shen_ecs::prelude::{Entity, PlayerIndex, Registrar, World};
+use open_shen_feature_achievement::codex::index::CodexIndex;
 use open_shen_feature_achievement::{CodexInput, record};
+use open_shen_types::MonsterId;
 use open_shen_world_gadget::{BossKilledByHate, SceneryViewed};
 
 pub(super) fn register(r: &mut Registrar) {
@@ -18,6 +20,13 @@ fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
         if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
             record(world, player, input);
         }
+    }
+}
+
+/// Official `recordAnimalCodex` for a caught fish or capture; a world without the codex skips it.
+pub(super) fn record_catch(world: &mut World, player: Entity, monster_id: MonsterId) {
+    if world.contains_resource::<CodexIndex>() {
+        record(world, player, CodexInput::AnimalCaptured { monster_id });
     }
 }
 

@@ -2,12 +2,14 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, PoisonError};
 
 use bytes::Bytes;
-use open_shen_ecs::prelude::{PlayerIndex, Registry, Resource, Schedule, World, settle};
+use open_shen_ecs::prelude::{Outbox, PlayerIndex, Registry, Resource, Schedule, World, settle};
 use open_shen_proto::MessageKind;
 use open_shen_transport::tunnel::CloseReason;
 use open_shen_types::{ClientSeq, Uid, UnixMillis};
 use tokio::time::Instant;
+use tracing::{field, trace_span};
 
+use super::flush;
 use super::task::record_settle;
 use super::{RuntimeEnv, SessionRef, WorldKey, WorldStats, WorldTaskId};
 
@@ -63,6 +65,30 @@ impl WorldCx<'_> {
         let limits = self.env.config.settle_limits();
         let report = settle(self.world, self.registry.routes(), self.react, limits);
         record_settle(self.stats, report);
+    }
+
+    /// Sends the outbox now; a receiver of an oversize frame is kicked.
+    pub fn flush(&mut self) {
+        let entries = self.world.resource_mut::<Outbox>().take();
+        if entries.is_empty() {
+            return;
+        }
+
+        let (batches, oversize) = flush::group(self.world, self.sessions, entries);
+        let receivers: usize = batches
+            .iter()
+            .flat_map(|batch| &batch.entries)
+            .map(|(_, sessions)| sessions.len())
+            .sum();
+
+        let span = trace_span!("flush", receivers, frames = field::Empty).entered();
+        let frames = flush::send(batches);
+        span.record("frames", frames);
+        self.stats.frames_sent(frames);
+
+        for uid in oversize {
+            self.kick(uid, CloseReason::ServerKick);
+        }
     }
 
     pub fn attach(&mut self, uid: Uid, session: SessionRef) {

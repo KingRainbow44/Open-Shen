@@ -862,8 +862,8 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
   - unit-tested: player-core `an_item_rename_pays_the_item_and_notifies_the_trimmed_name`, `an_item_rename_keeps_the_quest_mark`, `an_item_rename_refuses_in_the_official_order_and_pays_nothing`, `a_refused_item_rename_answers_its_retcode_and_the_rename_id`; resources `a_rename_row_reads_its_scrambled_id_avatar_quests_and_item`
   - partial: the item rename with official's item rename audit switch closed (checks in official order, one rename item paid, the name set and notified) / the rename audit with its fail mail, auto fail and cooldown, and the resets with their mails, which also need an operator channel for the verdict and reset ops
   - blocked: server data (079 "Avatar rename mails")
-  - [ ] **In-game:** on an account past main quest 3032's naming step with quest 303205 finished, `give 1301 1 @<uid>`, then use the rename item from the bag on the Wanderer with a new name; the party and character screens show the new name, the item leaves the bag, and both hold after a relog.
-  - [ ] **In-game:** use the rename item again with the Wanderer's current name, then with a name on the inappropriate name list; both are refused and the item stays in the bag.
+  - [x] **In-game:** on an account past main quest 3032's naming step with quest 303205 finished, `give 1301 1 @<uid>`, then use the rename item from the bag on the Wanderer with a new name; the party and character screens show the new name, the item leaves the bag, and both hold after a relog.
+  - [x] **In-game:** use the rename item again with the Wanderer's current name, then with a name on the inappropriate name list; both are refused and the item stays in the bag.
 - [x] **ACC-176** The character screen's recommendation requests (`GetAvatarRecommendationReq`, `GetReliquaryRecommendationReq`) and the Training Guide's `BatchGetGameplayRecommendationReq` are answered so the screens open (empty, or refused per avatar).
   - unit-tested: player-core `the_batch_answer_echoes_the_request_and_refuses_each_avatar_in_order`
   - [x] **In-game:** open the character screen and switch between several avatars, the traveler among them; the gate trace shows both requests answered and no undecodable frame.
@@ -5462,6 +5462,7 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
 - [x] **CMB-40** An avatar out of the scene's bounds (official `Avatar::checkPosition`) drops the field team into the abyss with its HP kept; a team already dead is not killed twice. Where it revives is WLD-21.
   - unit-tested: world-combat `an_avatar_out_of_bounds_drops_the_field_team_into_the_abyss_with_its_hp`, `a_team_already_dead_is_not_drowned_twice`, `a_team_killed_by_monsters_keeps_its_death_when_drowned`, `a_team_whose_current_avatar_is_in_no_scene_fails_and_lives`
   - [ ] **In-game:** with a full-HP team, `tp 1740 -1050 -1358 3` (under the terrain, just above scene 3's `die_y` of -1100) and fall; once the avatar passes -1100 the team drops into the abyss and loads back in on the last solid ground it stood on, each avatar a tenth of its max HP down (CMB-134).
+    - FAIL 2026-11-25 L10-8: on MAIN15 each drop put the team back at the tp destination (1740 -1050 -1358), not the last solid ground; ten drops a tenth down each, then "Fell into the abyss".
 
 ### 7.6 Team death, revive and drowning
 Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive.rs`). Plans: 042, 043, 032. Milestones: M3, M6. The revive destination itself is WLD-20 and WLD-21; the co-op automatic revive is in the co-op category.
@@ -5902,10 +5903,11 @@ Crates: world-group (`challenge/mod.rs`, `kind.rs`). Plans: 047. Milestones: M2,
   - unit-tested: world-group `a_script_stop_raises_its_event_but_sets_no_record`, `pause_finishes_with_a_pause_banner_and_event`, `a_suite_change_fails_the_running_challenges_while_events_are_muted`
   - [ ] **In-game:** start group 133108125's trigger-count challenge (DUN-11's check), then run `suite 133108125 1 @<uid>` while it runs; the challenge banner closes as failed and no success follows.
 - [x] **DUN-4** View rules: the last viewer leaving fails the challenge, a guest leaving view keeps it running and gets a finish notify, a guest walking in gets the banner with the current values each time; an effigy or amusement dungeon keeps its challenge until the last viewer leaves the scene.
-  - unit-tested: world-group `the_last_viewer_leaving_fails_the_challenge`, `a_guest_leaving_view_keeps_the_challenge_and_gets_a_finish_notify`, `a_guest_walking_into_a_running_challenge_gets_its_banner_each_time`, `an_effigy_dungeon_keeps_its_challenge_when_the_last_viewer_looks_away`, `an_effigy_dungeon_fails_its_challenge_when_the_last_viewer_leaves_the_scene`, `a_view_reset_fails_the_challenges_of_the_last_viewer`
+  - unit-tested: world-group `the_last_viewer_leaving_fails_the_challenge`, `a_guest_leaving_view_keeps_the_challenge_and_gets_a_finish_notify`, `a_guest_walking_into_a_running_challenge_gets_its_banner_each_time`, `an_effigy_dungeon_keeps_its_challenge_when_the_last_viewer_looks_away`, `an_effigy_dungeon_fails_its_challenge_when_the_last_viewer_leaves_the_scene`, `a_view_reset_fails_the_challenges_of_the_last_viewer`; game `a_leaving_guest_is_told_what_its_scene_leave_sent_it_before_it_moves_on`
   - [x] **In-game:** start a challenge and teleport away; the challenge fails and its banner goes.
   - [ ] **In-game:** in co-op, start a challenge with both players near it, then the guest walks out of range; the guest's banner goes while the host's challenge keeps counting.
   - [ ] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group; the guest's banner appears with the current kill count and time, and goes again on leaving.
+  - [ ] **In-game:** in co-op, the host starts a challenge with the guest near it, then the guest leaves the world from the co-op menu; the guest's own world shows no challenge banner while the host's challenge keeps counting.
 - [ ] **DUN-5** `DungeonInterruptChallengeReq` interrupts a running challenge from the client (official `finishChallengeByClient`, no success or fail event).
   - partial: the finish reason exists / no handler
   - [ ] **In-game:** start a challenge whose row shows an interrupt button (`interruptButtonType` set) and press it; the challenge ends with no success or fail event and its start device offers it again.
@@ -6965,9 +6967,9 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
 - [ ] **QST-234** The 3.4 avatar and equipment kinds with no entry on main never move their watchers: `RELIQUARY_SET_NUM` (3 7.2 rows), `WEAR_RELIQUARY` (1), `FULL_SATIATION_TEAM_AVATAR_NUM` (1), `SHIELD_SOURCE_NUM` (1), `START_AVATAR_EXPEDITION` and `OBTAIN_AVATAR` (0 each).
   - plan: 061 (task "032 routes into `feed`")
 - [ ] **QST-235** The 3.4 world and map kinds with no entry on main never move their watchers: `TELEPORT_WITH_CERTAIN_PORTAL`, `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 row each).
-  - partial: `WORLD_GATHER`, `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA` and `TALK_NUM` are built (QST-244) / the three above wait
+  - partial: `WORLD_GATHER`, `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA` and `TALK_NUM` are built (QST-246) / the three above wait
   - plan: 061 (task "032 routes into `feed`")
-- [x] **QST-244** The 3.4 world and map kinds move their watchers as official: `WORLD_GATHER` (a gather in a listed group or of a listed point type, to the world owner), `UNLOCK_SCENE_POINT` (a listed domain entry of the scene; the refresh counts scene 3's unlocked ones), `ENTER_CLIMATE_AREA` (the area's climate type turning to a listed one, behind `[game.world] climate_meter`) and `TALK_NUM` (every finished talk).
+- [x] **QST-246** The 3.4 world and map kinds move their watchers as official: `WORLD_GATHER` (a gather in a listed group or of a listed point type, to the world owner), `UNLOCK_SCENE_POINT` (a listed domain entry of the scene; the refresh counts scene 3's unlocked ones), `ENTER_CLIMATE_AREA` (the area's climate type turning to a listed one, behind `[game.world] climate_meter`) and `TALK_NUM` (every finished talk).
   - unit-tested: player-watcher `world_gather_counts_a_listed_group_or_a_listed_point_type`, `unlock_scene_point_counts_a_listed_domain_entry_of_its_scene`, `unlock_scene_point_refreshes_from_the_main_world_s_unlocked_entries`, `enter_climate_area_counts_a_listed_climate_type`, `talk_num_counts_every_finished_talk`; world-gadget `gathering_records_the_time_and_despawns_the_point`; world-scene `only_a_move_into_another_nonzero_climate_type_emits_an_area_entry`
   - [ ] **In-game:** with achievement 81023 (`TALK_NUM`, 10000) open, note its count, then finish one talk with any NPC; the count rises by one.
   - [ ] **In-game:** with achievement 81155 (`UNLOCK_SCENE_POINT` scene 3, point 351) open, walk up to domain entry 351 in scene 3 (area 17) until it unlocks; 81155 completes, and on an account that already unlocked 351 it shows complete after a relog.
@@ -7221,8 +7223,13 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
   - [ ] **In-game:** catch an animal with the capture net, then open its Living Beings entry; the captured count reads 1.
 - [x] **QST-191** A new animal entry reports `UNLOCK_SPECIFIC_ANIMAL_CODEX` with its count type, so fish and animal achievements count.
   - unit-tested: feature-achievement `a_new_animal_entry_moves_only_its_count_type_watcher`, `the_animal_watcher_matches_the_count_type_code`
-  - [ ] **In-game:** once caught fish unlock their Archive entries, catch a fish kind the Archive lacks; achievement 81140 (20 fish kinds) counts one more.
-    - blocked: prerequisite (caught fish unlocking their Archive entries)
+  - see also: QST-244
+  - [ ] **In-game:** catch a fish kind the Archive lacks; achievement 81140 (20 fish kinds) counts one more.
+- [x] **QST-244** A caught fish unlocks its Living Beings entry through the fish row's `monsterId` (official `onFishingSucc`), and a capture widget catch unlocks the captured animal's when the widget's `isEnterCodex` is set (official `onCaptureSuccEvent`); a new entry notifies and moves `UNLOCK_SPECIFIC_ANIMAL_CODEX` as a kill's does. The fish and capture counts are QST-241.
+  - unit-tested: resources `a_capture_widget_reads_its_capture_tags`
+  - see also: QST-191, QST-241, FEA-194, FEA-320
+  - [ ] **In-game:** at fish pool 1002 (`tp 1850 196 -1271 3`), catch a fish whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the fish.
+  - [ ] **In-game:** `give 220043 1` (its row has `isEnterCodex`), slot it and catch a crab whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the crab.
 - [x] **QST-192** Viewing entries (`ViewCodexReq`) clears their new-entry dot for unlocked, unviewed ids only, and keeps it cleared over a relog.
   - unit-tested: feature-achievement `viewing_marks_only_unlocked_unviewed_ids`
   - [x] **In-game:** open the Archive's Living Beings page on an entry already unlocked; the defeated count shows and the new-entry dot clears and stays cleared after a relog.
@@ -7485,9 +7492,9 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
 - [x] **FEA-37** The Recommended tab lists the goods and mall products of every `ShopmallRecommendRow` whose conditions hold, and buys through the goods' own shop.
   - unit-tested: feature-shop `the_recommend_tab_lists_the_goods_and_products_of_rows_whose_conds_hold`, `a_recommend_tab_buy_goes_through_the_goods_own_shop`, `the_7_2_recommend_tab_lists_the_welkin_card_from_level_1`
   - [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
-- [ ] **FEA-38** `BatchBuyGoodsReq` buys several card shop goods at once, stopping at the first refusal.
-  - partial: the handler and its checks are built / the 7.2 request is not mapped in the protocol
+- [x] **FEA-38** `BatchBuyGoodsReq` buys several card shop goods at once, stopping at the first refusal; any other shop is refused (`SHOP_BATCH_BUY_SHOP_LIMIT`), the 7.2 Beyond exchange shop's coin buy (shop 103000) among them, as official.
   - unit-tested: feature-shop `a_batch_stops_at_its_first_bad_entry`, `a_batch_outside_the_card_shop_or_past_the_limit_is_refused`
+  - see also: PRO-297
   - [ ] **In-game:** in the card game shop, select several card goods and buy them together; each count drops and the cards arrive.
 - [x] **FEA-39** A purchase moves the shop watchers (`TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID`, `_AND`), so buying achievements and handbook targets finish.
   - unit-tested: feature-shop `buy_shop_goods_counts_one_per_purchase_in_a_listed_shop_type`, `buy_shop_goods_count_adds_the_goods_bought`, `buy_shop_item_id_needs_the_shop_type_and_the_item`, `buy_shop_goods_and_adds_one_once_every_listed_goods_was_bought`, `a_buy_moves_the_shop_watchers`
@@ -9664,12 +9671,12 @@ Crates: world-home (`spawn.rs`), feature-home (`companion.rs`). Plans: 052, 075.
   - [ ] **In-game:** place a companion in a suite named by one of their events; the reward icon appears and claiming grants it once.
   - [ ] **In-game:** with a reward icon showing, move its suite and save; the icon shows on the moved suite.
 - [ ] **HOM-92** A placed companion's summon event (`HOME_AVATAR_SUMMON_EVENT`) runs in the realm and is recorded when it finishes (`HomeSummonFinished`).
-- [x] **HOM-106** A placed companion's costume change (official `HomeAvatar::notifyHomeAvatarCostumeChange`): in the owner's own realm every placed copy wears it, and `HomeAvatarCostumeChangeNotify` (7.2 25647) then the realm map go to everyone in the home; in another player's realm the owner's kept realm map is dressed and sent to the owner; outside any realm nothing is sent, as official.
-  - unit-tested: world-home `wearing_a_costume_dresses_every_placed_copy_of_that_avatar_only`, `a_companion_costume_change_tells_the_home_then_resends_the_map_to_everyone`; feature-home `a_companion_costume_change_dresses_the_kept_map_and_sends_it`; game `a_placed_companions_costume_reaches_the_owners_home_and_a_visitors_kept_map`, `a_costume_change_of_an_avatar_not_placed_in_the_realm_sends_nothing`
-  - partial: the change inside a realm / official `updateAllHomeAvatarCostumeInfo` (the owner's entry dressing every companion in its avatar's worn outfit) is not built, so an outfit changed outside any realm reaches the companion only with a save
+- [x] **HOM-106** A placed companion's costume change (official `HomeAvatar::notifyHomeAvatarCostumeChange`): in the owner's own realm every placed copy wears it, and `HomeAvatarCostumeChangeNotify` (7.2 25647) then the realm map go to everyone in the home; in another player's realm the owner's kept realm map is dressed and sent to the owner; outside any realm nothing is sent, as official. The owner's entry (`HomeSceneInitFinishReq`), an applied save and a realm change dress every companion of the current realm in its avatar's worn outfit (official `updateAllHomeAvatarCostumeInfo`), so an outfit changed outside any realm shows on the next entry.
+  - unit-tested: world-home `wearing_a_costume_dresses_every_placed_copy_of_that_avatar_only`, `a_companion_costume_change_tells_the_home_then_resends_the_map_to_everyone`, `dressing_the_companions_sets_each_listed_avatars_costume_and_sends_nothing`; feature-home `a_companion_costume_change_dresses_the_kept_map_and_sends_it`; game `a_placed_companions_costume_reaches_the_owners_home_and_a_visitors_kept_map`, `a_costume_change_of_an_avatar_not_placed_in_the_realm_sends_nothing`, `the_worn_costumes_leave_out_an_avatar_the_owner_lacks`
   - see also: HOM-22
   - [ ] **In-game:** in your realm with a companion placed whose character owns a second outfit, change that character's outfit from the character screen and close it; the placed companion wears the new outfit without leaving the realm, and a friend visiting at the time sees it too.
   - [ ] **In-game:** visit a friend's realm, then change the outfit of a character placed as a companion in your own realm; the client gets `HomeMarkPointNotify` with that companion's `costume_id` set to the new outfit, and the friend gets no `HomeAvatarCostumeChangeNotify`.
+  - [ ] **In-game:** in Teyvat, change the outfit of a character placed as a companion in your realm, then enter the realm through the Serenitea Pot; the companion stands in the new outfit and the `HomeMarkPointNotify` after `HomeSceneInitFinishReq` carries its new `costume_id`.
 
 ### 11.8 Gardening
 Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
@@ -10510,7 +10517,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
     pressing a leave button; A stays in B's world and the gate trace shows no
     `ChangeWorldToSingleModeReq` (6686) from A.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
-  - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
+  - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `a_kicked_guest_arrives_in_its_own_world_as_team_kick`, `coop_reason_maps_joins_to_team_join_kicks_to_team_kick_and_returns_to_team_back`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
   - [ ] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into A's own world.
     - FAIL 2026-11-25 L10-7: on MAIN14 A loaded home but showed "World host has disconnected", not a kick line; `PlayerQuitFromMpNotify` `KICK_BY_HOST` went out before `SceneKickPlayerNotify`.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
@@ -12412,11 +12419,15 @@ Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
 
 - [x] **PRO-120** The shops decode: `GetShopmallDataReq` (27698) with `Rsp` (23106), `GetShopReq` (8825, shop type 12) with `Rsp` (6040), and `ShopGoods` with the limits the client checks (`buy_limit` 11) and the Primogem, Genesis Crystal and Mora prices (`hcoin` 2, `mcoin` 9, `scoin` 10).
   - unit-tested: proto-v72 `v72_get_shopmall_data_req_is_27698`, `v72_get_shop_req_reads_the_shop_type_at_12`, `v72_shop_goods_reads_the_limits_the_client_checks`, `v72_shop_goods_reads_the_primogem_crystal_and_mora_prices_at_2_9_and_10`
-  - partial: `secondary_sheet_id`, `discount_id` and the 7.2-only uint32 at 1473 are unmapped; `BatchBuyGoodsReq` and `GetActivityShopSheetInfoReq` have no 7.2 type (no batch buy, no activity shop sheet)
+  - partial: `secondary_sheet_id`, `discount_id` and the 7.2-only uint32 at 1473 are unmapped; `GetActivityShopSheetInfoReq` has no 7.2 type (no activity shop sheet)
+  - see also: PRO-297
   - [x] **In-game:** open the Paimon menu's shop, then a city souvenir shop; the gate trace shows `GetShopmallDataReq` on 27698 answered by `GetShopmallDataRsp` on 23106, then `GetShopReq` on 8825 with the shop type at 12 answered by `GetShopRsp` on 6040, and the shop lists its goods.
   - [x] **In-game:** open a city souvenir shop and pick goods with a purchase limit; it shows the limit minus what was bought, and once bought up to the limit it shows sold out, which needs `ShopGoods.buy_limit` at 11.
   - [x] **In-game:** open Blanche's General Goods (shop 1004) and pick a Mora-priced good; the purchase dialog's Cost row shows the Mora price, and Purchase sends `BuyGoodsReq` and the Mora drops, which needs `ShopGoods.scoin` at 10 (`mcoin` at 9, `hcoin` at 2).
   - [ ] **In-game:** on an account with hidden quest 35901 finished (the prologue finishes it at sub quest 30904; otherwise `quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the gate trace shows `NpcTalkReq` 40192 then 41707, and the souvenir shop opens (`GetShopReq` with shop type 1002).
+- [x] **PRO-297** `BatchBuyGoodsReq` decodes on 1447 with the goods list at 11 and the shop type at 13, as the 7.2 shop module's batch buy and the Beyond exchange shop's coin buy send it; the uint32 at 9 neither sender sets stays unmapped. Behaviour: FEA-38.
+  - unit-tested: proto-v72 `v72_batch_buy_goods_req_is_1447_with_the_list_at_11_and_the_shop_type_at_13`
+  - [ ] **In-game:** in the card game shop, select several card goods and buy them together; the gate trace shows `BatchBuyGoodsReq` on 1447 with the shop type at 13 and one entry per goods at 11, never undecodable, answered by `BatchBuyGoodsRsp` on 1773.
 - [x] **PRO-121** Wishes decode: `GetGachaInfoReq` (1481, empty) with `Rsp` (1508, retcode 12), `GachaInfo.is_new_wish` at 1859, `GachaOpenWishNotify` (6518, schedule 6, type 8), `GachaWishReq` (24302, schedule 9, item 11, type 3) and `DoGachaRsp.make_win_50_50` at 462.
   - unit-tested: proto-v72 `v72_get_gacha_info_req_is_the_empty_class_at_1481`, `v72_gacha_info_reads_is_new_wish_at_1859`, `v72_gacha_open_wish_notify_is_6518_with_the_type_at_8`, `v72_gacha_wish_req_is_24302_with_the_schedule_at_9`, `v72_do_gacha_rsp_reads_make_win_50_50_at_462`
   - [x] **In-game:** with no wish banner open, open the wish menu; the gate trace shows `GetGachaInfoReq` on 1481, not undecodable, answered by `GetGachaInfoRsp` on 1508 with retcode 1401 at 12, and the client shows its wish-unavailable result and stays responsive.

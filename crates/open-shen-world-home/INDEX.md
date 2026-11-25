@@ -82,7 +82,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   scenes despawned once empty), both announcing the live scenes' arrangement and the module
   comfort; `change_companion_costume` (official `notifyHomeAvatarCostumeChange` in the owner's
   home: the module's companions dressed, `HomeAvatarCostumeChangeNotify` and the mark points to
-  everyone).
+  everyone); `dress_companions` (official `modifyHomeAvatarCostume` over a map, nothing sent).
 - `src/persist.rs`: The seven `world-home/*` save entries and their bin conversions; a sown sub
   field saved without `gathers_left` loads with its crop's fresh set, and a stored group without
   its config's units loads without it and its piece.

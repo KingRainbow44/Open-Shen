@@ -1077,7 +1077,9 @@ The seam (`seam/fishing.rs`), every handler on the requester's own pool, officia
   lines when the bag refuses the bonus, then one grant. The table half is pure (`catch_pay`: the
   merged reward, the fish's then the pool's nonzero drop ids, the pool's city; no row answers no
   reason, a broken reward row `BAG_LIMIT`) and so is the reply (`Paid`), both unit tested. Then
-  the fish row's `compoundId` unlocks (068's `unlock_compound`), 059's `FishingSucc` trigger,
+  the fish row's `compoundId` unlocks (068's `unlock_compound`), the fish row's `monsterId`
+  unlocks its Archive entry (067's `record_catch`, official `PlayerCodexComp::onFishingSucc`;
+  nothing for a fish with no row), 059's `FishingSucc` trigger,
   `report_succ`, and an emptied pool of a host's own world `report_empty_pool` (world-gadget
   sets state 202). A failure reports `report_fail`. Last, world-gadget's `finish_battle` removes
   the fish and raises `FISHING_QTE_FINISH`.
