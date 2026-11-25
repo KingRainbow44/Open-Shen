@@ -34,7 +34,7 @@ pub struct Entering {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Origin {
     Login(LoginEnterKind),
-    Arrival,
+    Arrival(ArrivalFrom),
     InWorld {
         scene_id: SceneId,
         pos: Vec3,
@@ -46,7 +46,7 @@ impl Origin {
     pub const fn same_scene(&self) -> SameScene {
         match self {
             Self::InWorld { same_scene, .. } => *same_scene,
-            Self::Login(_) | Self::Arrival => SameScene::No,
+            Self::Login(_) | Self::Arrival(_) => SameScene::No,
         }
     }
 }
@@ -86,6 +86,14 @@ pub enum LoginEnterKind {
 pub struct Arrival {
     pub dest: TransferDest,
     pub reason: TransferReason,
+    pub from: ArrivalFrom,
+}
+
+/// What an arrival leaves; only an arrival in the player's own big world reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArrivalFrom {
+    OwnHome,
+    Elsewhere,
 }
 
 /// In a scene and no transfer running: `CUR_SCENE_IS_NULL` or `IN_TRANSFER` otherwise.
@@ -242,7 +250,7 @@ pub fn begin_arrival(
     player: Entity,
     arrival: Arrival,
 ) -> Result<EnterToken, Retcode> {
-    let origin = Origin::Arrival;
+    let origin = Origin::Arrival(arrival.from);
     begin_entry(world, player, &arrival.dest, arrival.reason, origin)
 }
 
@@ -347,7 +355,7 @@ fn start(
         state: EnterState::Notified,
         dest,
         reason,
-        enter_type: enter_type(&origin, dest.kind, own_world(world, player), reason),
+        enter_type: enter_type(&origin, dest.kind, own_world(world, player)),
         origin,
         vision: VisionContext {
             kind: reason.vision(),

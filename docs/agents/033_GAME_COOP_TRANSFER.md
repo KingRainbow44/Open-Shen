@@ -184,20 +184,28 @@ fallback is the official behaviour: `initAndBeginEnterScene` sends `JoinPlayerFa
 
 The `Arrival` per target (agent): a host's world gets `Pos` at the host's current position and
 rotation in the host's scene with reason `TeamJoin`; the own big world gets `Resume` with
-`TeamBack`, or `ExitHome` when the move leaves a home; a home gets the point stored on its
-allowance (below), else the home's born point, with `EnterHome`. `coop_reason` maps this plan's
-reasons onto 041's:
+`TeamBack`, or for a `Target::Own` return (below) the reason that move started with; a home gets
+the point stored on its allowance (below), else the home's born point, with `EnterHome`. Official
+3.4 never sends `ExitHome` (65): `backMyWorld` uses `TEAM_BACK` and a waypoint out of a home keeps
+`onSceneTransToPointReq`'s `TRANS_POINT`. `coop_reason` maps this plan's reasons onto 041's:
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CoopReason { Apply, MatchJoin, Back, Kicked, HostLeft, EnterHome, CrossWorld }
 
-/// EnterHome: EnterHome (64). Any move from a home to the own big world: ExitHome (65).
-/// Otherwise Apply, MatchJoin: TeamJoin; Back, Kicked, HostLeft: TeamBack; CrossWorld: the
-/// reason the move started with, else TransPoint.
-pub(crate) fn coop_reason(reason: CoopReason, from_home: bool, started: Option<TransferReason>)
-    -> TransferReason;
+/// EnterHome: EnterHome (64). Apply, MatchJoin: TeamJoin; Back, Kicked, HostLeft: TeamBack;
+/// CrossWorld: the reason the move started with, else TransPoint.
+pub(crate) fn coop_reason(reason: CoopReason, started: Option<TransferReason>) -> TransferReason;
 ```
+
+A move back to the own big world that leaves a home goes as `Target::Own(Return { uid, reason,
+from })`, on the wire the own `player_uid` plus `TransferTarget.enter_reason` (the reason's code)
+and `from_own_home`; a plain `Target::Player(own uid)` stays the co-op return. `from` is 041's
+`ArrivalFrom`: official `jumpToScene` enters the own big world as `ENTER_JUMP` while
+`cur_world_owner_uid_` is the player (its own home) and `ENTER_BACK` otherwise. Unit tests:
+`Target` round trips through the proto, `own_return` picks `OwnHome` only for the player's own
+home, `admit` turns `Target::Own` into `Resume` with its reason and departure. The client's
+reaction is an in-game check.
 
 ### Cross-world moves from inside a world
 
@@ -208,8 +216,9 @@ same path as `TransferTarget`):
 
 - `kind = Home`: the home path below with `owner`, the allowance carrying `dest` and `reason`.
 - `kind = Big`, `owner` = the player: `set_return_location` with `dest`'s position (a `Point` is
-  looked up in 017's scene point table), then `leave_world(cx, player, Transfer(player_uid =
-  own))`; arrival is `Resume`.
+  looked up in 017's scene point table), then `leave_world(cx, player, Transfer(Own(Return {
+  reason, from })))` with the event's `reason`; arrival is `Resume`. `BackMyWorldReq` in a home
+  takes the same return with `TeamBack`, as official `backMyWorld`.
 - Any other owner is refused at `warn!`; 041 never resolves into a stranger's world.
 
 ### The guest's own world while away
@@ -2078,3 +2087,17 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   9737 without the result notify, and an agreed visitor that no longer fits the home is refused
   with `SYSTEM_JUDGE` instead of the admission's own retcode. The state tests were seen failing
   on `todo!()` stubs first. Four unticked in-game checks on `coop/INDEX.md`, not run.
+- [11-24-2026] (23:16:36) In-game failure R13-1 on `fix/game-realm-exit-reason`: a map waypoint
+  out of the own realm entered Teyvat with `TeamBack` (53) and `ENTER_BACK`. Official 3.4
+  `onSceneTransToPointReq` calls `jumpToScene` with `ENTER_REASON_TRANS_POINT` (42); from a
+  `WORLD_HOME` it sends `PlayerQuitFromHomeNotify` (`BACK_TO_MY_WORLD`) and jumps into the own
+  player world with that reason, and the type is `ENTER_JUMP` while `cur_world_owner_uid_` is the
+  player (its own home), `ENTER_BACK` otherwise. `backMyWorld` (`BackMyWorldReq`, the realm's own
+  leave) uses `ENTER_REASON_TEAM_BACK` (53) through the same `jumpToScene`; nothing in 3.4 sends
+  `EXIT_HOME` (65). So `coop_reason` loses `from_home`, a return out of a home rides
+  `Target::Own(Return)` (tunnel `TransferTarget.enter_reason` and `from_own_home`) and keeps the
+  reason it began with, and 041's arrival into the own big world is `ENTER_JUMP` from the own
+  home, `ENTER_BACK` from elsewhere. The realm's own leave keeps `TeamBack` and now enters as
+  `ENTER_JUMP` too. Co-op returns (back, kick, host left, a friend's home) are unchanged. Tests
+  seen failing on `todo!()` first. Unticked in-game checks on world-scene's and coop's
+  `INDEX.md`, not run.

@@ -1094,6 +1094,8 @@ message TeleportOp
 message TransferTarget
   field 1 player_uid uint32 implicit oneof target
   field 2 home_owner_uid uint32 implicit oneof target
+  field 3 enter_reason uint32 implicit
+  field 4 from_own_home bool implicit
 message TrimOfflineOpsReq
   field 1 uid uint32 implicit
   field 2 upto_seq uint64 implicit

@@ -10,11 +10,13 @@ use open_shen_transport::proto::{
     AnnouncedHomeBody, DropHomeNotify, HomeEnterReq, HomeEnterRsp, ReleaseHomeNotify,
 };
 use open_shen_types::{SceneId, Uid, Vec3};
-use open_shen_world_scene::enter::{LeavingWorld, TransferDest, set_return_location};
+use open_shen_world_scene::enter::{
+    ArrivalFrom, LeavingWorld, TransferDest, TransferReason, set_return_location,
+};
 use open_shen_world_scene::events::CrossWorldTransfer;
 use tracing::{debug, error, warn};
 
-use super::{Target, send_now};
+use super::{Return, Target, send_now};
 use crate::runtime::{RuntimeEnv, WorldCx, WorldKey, defer};
 use crate::save::queue::{AfterAck, AggregateKey, SaveEvent, SaveJob};
 use crate::save::{LeaveReason, leave_world};
@@ -36,8 +38,10 @@ fn on_cross_world_transfer(world: &mut World, event: &CrossWorldTransfer) {
     let uid = event.uid;
     let dest = &event.dest;
     if dest.kind == WorldKind::Big && dest.owner == uid {
-        let return_to = return_location(world, &dest.dest);
-        defer(world, move |cx| back_to_own_world(cx, uid, return_to));
+        let (return_to, reason) = (return_location(world, &dest.dest), event.reason);
+        defer(world, move |cx| {
+            back_to_own_world(cx, uid, return_to, reason)
+        });
         return;
     }
     match dest.kind {
@@ -69,7 +73,12 @@ fn return_location(world: &World, dest: &TransferDest) -> Option<(SceneId, Vec3,
     }
 }
 
-fn back_to_own_world(cx: &mut WorldCx<'_>, uid: Uid, at: Option<(SceneId, Vec3, Vec3)>) {
+fn back_to_own_world(
+    cx: &mut WorldCx<'_>,
+    uid: Uid,
+    at: Option<(SceneId, Vec3, Vec3)>,
+    reason: TransferReason,
+) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
@@ -77,13 +86,14 @@ fn back_to_own_world(cx: &mut WorldCx<'_>, uid: Uid, at: Option<(SceneId, Vec3, 
         set_return_location(cx.world, player, scene_id, pos, rot);
     }
     if cx.key().kind == WorldKind::Home {
-        return leave_home(cx, uid);
+        return leave_home(cx, uid, reason);
     }
-    leave_world(cx, uid, LeaveReason::Transfer(Target::Player(uid)));
+    let back = own_return(cx.key(), uid, reason);
+    leave_world(cx, uid, LeaveReason::Transfer(back));
 }
 
 /// Official `quitHome`: the quit notify straight onto the session, then the own world.
-pub(crate) fn leave_home(cx: &mut WorldCx<'_>, uid: Uid) {
+pub(crate) fn leave_home(cx: &mut WorldCx<'_>, uid: Uid, reason: TransferReason) {
     if cx.world.resource::<PlayerIndex>().get(uid).is_none() {
         return;
     }
@@ -92,7 +102,18 @@ pub(crate) fn leave_home(cx: &mut WorldCx<'_>, uid: Uid) {
         ..PlayerQuitFromHomeNotify::default()
     };
     send_now(cx, uid, quit.into());
-    leave_world(cx, uid, LeaveReason::Transfer(Target::Player(uid)));
+    let back = own_return(cx.key(), uid, reason);
+    leave_world(cx, uid, LeaveReason::Transfer(back));
+}
+
+/// Official `jumpToScene` reads `cur_world_owner_uid_`: only the player's own home is a jump.
+fn own_return(left: WorldKey, uid: Uid, reason: TransferReason) -> Target {
+    let from = if left.kind == WorldKind::Home && left.owner == uid {
+        ArrivalFrom::OwnHome
+    } else {
+        ArrivalFrom::Elsewhere
+    };
+    Target::Own(Return { uid, reason, from })
 }
 
 /// A home's save landed, failed or met a newer row; a stop save's ack or a newer row releases.
@@ -280,6 +301,34 @@ mod tests {
     #[test]
     fn a_home_lost_in_the_reannounce_reply_is_picked_whatever_its_epoch() {
         assert!(drops(Some(claim(7)), OWNER, None));
+    }
+
+    #[test]
+    fn only_the_own_home_returns_to_the_own_world_as_a_jump() {
+        let reason = TransferReason::TransPoint;
+        let own_home = WorldKey {
+            kind: WorldKind::Home,
+            owner: OWNER,
+        };
+        let back = |from| {
+            Target::Own(Return {
+                uid: OWNER,
+                reason,
+                from,
+            })
+        };
+        assert_eq!(
+            own_return(own_home, OWNER, reason),
+            back(ArrivalFrom::OwnHome)
+        );
+        let friends_home = WorldKey {
+            owner: GUEST,
+            ..own_home
+        };
+        assert_eq!(
+            own_return(friends_home, OWNER, reason),
+            back(ArrivalFrom::Elsewhere)
+        );
     }
 
     #[test]

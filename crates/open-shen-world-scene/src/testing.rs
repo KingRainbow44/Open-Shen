@@ -30,8 +30,8 @@ use crate::enter::handlers::{
 };
 use crate::enter::membership::reserve_weapon_ids;
 use crate::enter::{
-    Arrival, LoginEnter, LoginEnterKind, Resolved, TransferDest, TransferReason, TransferStart,
-    begin_arrival, begin_login_enter, begin_transfer, resolve,
+    Arrival, ArrivalFrom, LoginEnter, LoginEnterKind, Resolved, TransferDest, TransferReason,
+    TransferStart, begin_arrival, begin_login_enter, begin_transfer, resolve,
 };
 use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
 use crate::events::{
@@ -711,6 +711,7 @@ impl Harness {
                 scene_id: SceneId(3),
             },
             reason: TransferReason::TeamJoin,
+            from: ArrivalFrom::Elsewhere,
         };
         begin_arrival(&mut self.world, player, arrival).unwrap();
 

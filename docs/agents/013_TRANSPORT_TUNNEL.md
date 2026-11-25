@@ -338,6 +338,8 @@ message TransferTarget {
     uint32 player_uid = 1;           // co-op: join this host's world
     uint32 home_owner_uid = 2;       // enter this owner's home
   }
+  uint32 enter_reason = 3;           // own player_uid only: the EnterReason a return began with
+  bool from_own_home = 4;            // that return leaves the player's own home (033)
 }
 message TunnelSessionClose {
   uint32 reason = 1;                 // CloseReason
@@ -943,3 +945,6 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
   `R.node.server.unreachable` publish is built in the gate, not the connector:
   `src/open-shen-gate/src/routing/router.rs` `report_unreachable` for a lost tunnel and
   `routing/login.rs` for `NoResponders` at incarnation 0. Docs only.
+- [11-24-2026] (23:16:36) `TransferTarget` gains `enter_reason` (3) and `from_own_home` (4) for a
+  return to the own world out of a home (033, R13-1). The gate passes the message through
+  unchanged and still routes on `player_uid` alone. Schema lock updated.

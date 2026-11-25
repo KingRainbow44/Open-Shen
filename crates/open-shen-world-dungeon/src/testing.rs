@@ -34,8 +34,8 @@ use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
 use open_shen_world_group::{ScriptInputs, VmInstallers};
 use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::enter::{
-    Arrival, Entering, LoginEnter, LoginEnterKind, TransferDest, TransferReason, begin_arrival,
-    begin_login_enter,
+    Arrival, ArrivalFrom, Entering, LoginEnter, LoginEnterKind, TransferDest, TransferReason,
+    begin_arrival, begin_login_enter,
 };
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, scene_entity};
 
@@ -618,6 +618,7 @@ impl Harness {
                 scene_id: BIG_WORLD,
             },
             reason: TransferReason::TeamJoin,
+            from: ArrivalFrom::Elsewhere,
         };
         begin_arrival(&mut self.world, player, arrival).unwrap();
         self.arrive(uid);
