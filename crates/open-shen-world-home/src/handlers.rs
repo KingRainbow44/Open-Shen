@@ -2,16 +2,17 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    HomeChangeBgmReq, HomeChangeBgmRsp, HomeChangeEditModeReq, HomeChangeEditModeRsp,
-    HomeClearGroupRecordReq, HomeClearGroupRecordRsp, HomeEnterEditModeFinishReq,
-    HomeEnterEditModeFinishRsp, HomeGetArrangementInfoReq, HomeGetArrangementInfoRsp,
-    HomeGetBasicInfoReq, HomeGetGroupRecordReq, HomeGetGroupRecordRsp, HomeKickPlayerReq,
-    HomeKickPlayerRsp, HomePictureFrameInfoNotify, HomePlantFieldNotify, HomePlantInfoNotify,
-    HomePlantWeedReq, HomePlantWeedRsp, HomeSaveArrangementNoChangeReq,
+    HomeAvatarSummonEventReq, HomeAvatarSummonEventRsp, HomeAvatarSummonFinishReq,
+    HomeAvatarSummonFinishRsp, HomeChangeBgmReq, HomeChangeBgmRsp, HomeChangeEditModeReq,
+    HomeChangeEditModeRsp, HomeClearGroupRecordReq, HomeClearGroupRecordRsp,
+    HomeEnterEditModeFinishReq, HomeEnterEditModeFinishRsp, HomeGetArrangementInfoReq,
+    HomeGetArrangementInfoRsp, HomeGetBasicInfoReq, HomeGetGroupRecordReq, HomeGetGroupRecordRsp,
+    HomeKickPlayerReq, HomeKickPlayerRsp, HomePictureFrameInfoNotify, HomePlantFieldNotify,
+    HomePlantInfoNotify, HomePlantWeedReq, HomePlantWeedRsp, HomeSaveArrangementNoChangeReq,
     HomeSaveArrangementNoChangeRsp, HomeSceneJumpReq, HomeSceneJumpRsp, HomeTransferReq,
     HomeTransferRsp, HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
 };
-use open_shen_types::{GroupId, Retcode, SceneId, Uid};
+use open_shen_types::{AvatarId, GroupId, Retcode, SceneId, Uid};
 
 use crate::comfort::scene_comfort;
 use crate::module::current_module;
@@ -233,8 +234,36 @@ pub(crate) fn on_clear_group_record(
     }
 }
 
+pub(crate) fn on_summon_event(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeAvatarSummonEventReq,
+) -> HomeAvatarSummonEventRsp {
+    let avatar = AvatarId(req.avatar_id);
+    let result = crate::summon::summon(world, ctx.uid, avatar, req.suit_id, req.guid);
+    HomeAvatarSummonEventRsp {
+        event_id: result.unwrap_or_default(),
+        retcode: retcode(result),
+        ..HomeAvatarSummonEventRsp::default()
+    }
+}
+
+pub(crate) fn on_summon_finish(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeAvatarSummonFinishReq,
+) -> HomeAvatarSummonFinishRsp {
+    let result = crate::summon::finish(world, ctx.uid, req.event_id);
+    HomeAvatarSummonFinishRsp {
+        event_id: if result.is_ok() { req.event_id } else { 0 },
+        retcode: retcode(result),
+        ..HomeAvatarSummonFinishRsp::default()
+    }
+}
+
 /// This crate's part of official `notifyHomeDataAftereSceneInitFinish`, for the seam's handler.
 pub fn notify_after_init(world: &mut World, uid: Uid) {
+    crate::summon::notify_after_init(world, uid);
     let plants = HomePlantInfoNotify {
         field_list: crate::plant::field_list(world),
         ..HomePlantInfoNotify::default()

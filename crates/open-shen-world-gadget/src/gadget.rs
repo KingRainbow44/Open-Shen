@@ -32,6 +32,7 @@ use open_shen_world_scene::entity::{
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::SceneRoot;
 
+use crate::amber_wind;
 use crate::blossom_chest::{chest_gadget, start as start_blossom_chest, take_pending};
 use crate::boss_chest;
 use crate::chest::{Chest, opened_start};
@@ -437,6 +438,7 @@ pub(crate) fn build_member(
     let gadget_id = chest
         .as_ref()
         .and_then(|chest| chest_gadget(world, chest))
+        .or_else(|| amber_wind::created_gadget_id(world, spec.group, script))
         .unwrap_or_else(|| created_gadget_id(&world.resource::<GameData>().0, script));
     if let Some(chest) = chest {
         world.entity_mut(spec.entity).insert(chest);

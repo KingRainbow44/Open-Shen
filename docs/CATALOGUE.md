@@ -204,8 +204,8 @@ Crates: game (`save/`, `login/node.rs`), dbgate. Plans: 031, 015, 021, 029, 036.
   - [ ] **In-game:** pick an apple and investigate a search point, stop the game server with Ctrl-C, start it and log in; the apple and the search point are both still gone.
 - [x] **ACC-34** A shutdown (Ctrl-C) leaves every present player through the save, cuts save backoffs every second and waits up to `save_drain_timeout_ms`, reporting anything left unsaved; the clients show the server shutdown prompt.
   - unit-tested: game `shutdown_moves_every_present_player_to_save_wait`, `the_drain_resends_a_backing_off_save_at_once`, `the_drain_keeps_resending_until_dbgate_recovers`, `shutdown_reports_aggregates_still_unsaved_at_the_deadline`, `the_audit_drain_gives_up_at_the_save_drain_deadline`
-  - [ ] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server shutdown prompt, the log names no player lost, and after a restart the avatar spawns where it stood.
-  - [ ] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log in; the chest is opened and its rewards are in the bag.
+  - [x] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server shutdown prompt, the log names no player lost, and after a restart the avatar spawns where it stood.
+  - [x] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log in; the chest is opened and its rewards are in the bag.
 - [x] **ACC-35** A leave whose snapshot fails is aborted while the client is connected: nothing is saved, the player stays online and re-enters its scene.
   - unit-tested: game `an_aborted_leave_saves_nothing_and_keeps_the_player_online`, `an_aborted_leave_keeps_the_session_and_reenters_the_scene`
 - [x] **ACC-252** A held player (no client) whose leave aborts is held again once, then dropped unsaved and reported lost.
@@ -221,11 +221,11 @@ Crates: game (`save/`, `login/node.rs`), dbgate. Plans: 031, 015, 021, 029, 036.
 - [x] **ACC-37** Offline grants (`GrantItems` ops) queued in dbgate while the player is away apply exactly once at the next login, before the burst shows the state; online they apply at once through the push.
   - unit-tested: game `listed_ops_apply_at_login_and_move_the_cursor`, `offline_ops_apply_in_sequence_order_and_advance_the_cursor`, `offline_ops_at_or_below_the_cursor_are_skipped`, `a_pushed_op_right_after_the_cursor_applies_without_listing`, `offline_ops_apply_before_the_burst_shows_the_state`, `the_cursor_part_encodes_to_the_envelope_golden_bytes`
   - [ ] **In-game:** with the player logged out, append a `GrantItems` op of 100 Mora (item 202) for its uid through dbgate's `offline_op.append`, log in; the Mora counter shows 100 more than before, and a relog does not add it again.
-  - [ ] **In-game:** with the player logged out, grant 100 Mora through the admin CLI, log in; the Mora counter shows 100 more than before, and a relog does not add it again.
-  - [ ] **In-game:** with the player logged in, grant 10 Fragile Resin through the admin CLI; the item appears in the bag without a relog.
+  - [x] **In-game:** with the player logged out, grant 100 Mora through the admin CLI, log in; the Mora counter shows 100 more than before, and a relog does not add it again.
+  - [x] **In-game:** with the player logged in, grant 10 Fragile Resin through the admin CLI; the item appears in the bag without a relog.
 - [x] **ACC-38** An offline op that cannot apply (an item the pack lacks, a wrong payload, a kind without a handler) is parked in dbgate's dead-letter list with its reason and never blocks the login; ops after it wait for its park, a failed park retries after 60 s.
   - unit-tested: game `a_rejected_offline_op_is_parked_before_the_cursor_passes_it`, `a_grant_of_an_item_the_pack_lacks_is_rejected`, `an_offline_op_kind_without_a_handler_is_parked_with_its_kind_in_the_reason`, `a_failed_park_keeps_the_cursor_and_retries_after_sixty_seconds`, `a_parked_op_holds_later_ops_without_failing_the_login`, `a_long_rejection_reason_is_cut_at_1024_bytes_on_a_char_boundary`
-  - [ ] **In-game:** with the player logged out, grant an item id the pack does not have through the admin CLI, log in; the login succeeds, and the admin dead-letter list shows the op with its reason. Discard it; the list is empty and a relog adds nothing.
+  - [x] **In-game:** with the player logged out, grant an item id the pack does not have through the admin CLI, log in; the login succeeds, and the admin dead-letter list shows the op with its reason. Discard it; the list is empty and a relog adds nothing.
 - [x] **ACC-39** A `ChargeBack` op queued while the player is offline applies at the next login (the debt rule is ACC-106); an op for an item that carries no debt is rejected.
   - unit-tested: game `a_charge_back_op_owes_what_the_player_does_not_hold`, `a_charge_back_op_of_an_item_that_carries_no_debt_is_rejected`
   - [ ] **In-game:** with the player logged out holding 50 primogems, append a `ChargeBack` op of 100 primogems (currency 201) for its uid through dbgate's `offline_op.append`, log in; the primogem counter reads 0 with 50 owed, and after a grant of 80 primogems it reads 30.
@@ -263,9 +263,7 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
   - unit-tested: ecs `only_a_clock_that_moved_back_queues_the_rewound_event`; game `the_offset_moves_now_and_instant_at_for_every_clone`, `a_negative_offset_never_reads_before_1970`, `a_running_world_follows_a_lowered_offset_and_keeps_firing_timers`, `the_save_and_ping_stamps_follow_a_lowered_offset`, `a_raised_offset_leaves_the_ping_stamp_as_fresh_as_it_was`
   - see also: PLT-138
   - [x] **In-game:** with two players online in one world, run `time shift +169h`; neither session drops (no `ServerDisconnectClientNotify` 10, no `PingTimeout` in the gate log).
-  - [ ] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
-    - FAIL 2026-11-25 L11-1: on MAIN15 no resin notify came at the reset; the stale timer fired 7.5 min later
-      adding nothing, so the first rise came at 15.5 min and the second at 23.5 min.
+  - [x] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
 
 ### 1.5 Game server startup and configuration
 Crates: game (`lib.rs`, `builder.rs`, `config.rs`, `preset.rs`, `main.rs`). Plans: 022, 030, 031. Milestones: M1, M8.
@@ -275,7 +273,7 @@ Crates: game (`lib.rs`, `builder.rs`, `config.rs`, `preset.rs`, `main.rs`). Plan
   - [x] **In-game:** start the debug all-in-one on the 7.2.0 pack; it reports ready without `game did not answer its ping within 60s`, and a fresh login reaches the world.
 - [x] **ACC-50** `[game.*]` config is checked at start: unknown keys, zero limits, a bad audit url, a bad hit damage cap, unknown mail reasons or over-long mail text, a bad team count, duplicate hotfix versions and a bad shop rotate anchor refuse the start; every section has the owner's defaults.
   - unit-tested: game `a_game_table_with_only_the_tunnel_loads_every_section_default`, `an_unknown_game_section_is_rejected`, `an_audit_url_without_an_http_scheme_is_a_config_error`, `a_hit_damage_cap_that_is_not_a_positive_number_is_a_config_error`, `a_rotate_anchor_that_is_not_rfc_3339_or_before_1970_is_refused`, `a_zero_lua_memory_or_instruction_limit_is_a_config_error`, `the_game_refuses_an_empty_or_duplicate_hotfix_version`
-  - [ ] **In-game:** add an unknown `[game.foo]` section to the config and start the game server; the start is refused with an error naming it. Remove it; the server starts and a login reaches the world.
+  - [x] **In-game:** add an unknown `[game.foo]` section to the config and start the game server; the start is refused with an error naming it. Remove it; the server starts and a login reaches the world.
 - [x] **ACC-51** A server can be composed from the stock plugins: `GameBuilder` adds, removes or replaces plugins, commands, offline op handlers and activity kinds, and refuses a missing dependency, a duplicate command or op handler.
   - unit-tested: game `the_stock_builder_registers_every_compiled_plugin`, `leaving_out_a_plugin_another_depends_on_is_a_build_error`, `game_seam_is_registered_after_every_added_plugin`, `a_duplicate_command_name_is_a_build_error`, `a_second_handler_for_one_offline_op_kind_is_a_build_error`, `the_stock_builder_handles_grants_audit_verdicts_and_charge_backs`
 - [x] **ACC-52** The game binary's offline `quest-report` and `watcher-report` subcommands report the quest gate (or one main quest's reasons) and the global watcher triggers this build moves, as text or JSON.
@@ -470,7 +468,7 @@ Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game 
 
 - [x] **ACC-94** Bag limits: soft and hard limits for weapons, artifacts, furniture and material kinds from the 7.2 constants and the pack weight, overridable per store in `[game.player.bag]`; the bag header shows the soft limit.
   - unit-tested: player-core `the_soft_and_hard_limits_default_to_the_7_2_constants`, `an_override_replaces_only_its_own_store_and_never_the_weight`, `store_limits_are_the_soft_limits_and_the_pack_weight`, `a_world_takes_the_pack_limits_under_the_preset_overrides`; game `a_preset_world_carries_the_bag_store_overrides`
-  - [ ] **In-game:** set `[game.player.bag] weapons = { soft = 10, hard = 20 }`, restart, log in and open the weapon tab of the bag; it counts against a limit of 10, not 2000.
+  - [x] **In-game:** set `[game.player.bag] weapons = { soft = 10, hard = 20 }`, restart, log in and open the weapon tab of the bag; it counts against a limit of 10, not 2000.
 - [x] **ACC-95** A reward that would pass a soft limit is refused whole (`check_grant`), with `CheckAddItemExceedLimitNotify` when its action reason shows it; a world pickup checked with `check_loose` passes a batch that only goes past the soft limit.
   - unit-tested: player-core `check_grant_refuses_the_whole_batch_when_one_item_passes_a_soft_limit`, `check_grant_answers_the_currency_s_own_code_past_its_cap`, `the_bag_checks_refuse_an_id_the_pack_does_not_classify`, `check_loose_passes_a_batch_that_goes_past_the_soft_limit`
   - see also: PRO-66
@@ -893,7 +891,7 @@ Crates: player-core (`team/presets.rs`, `team/mod.rs`, `team/active.rs`), game (
   - unit-tested: player-core `backups_take_the_lowest_free_id_up_to_twenty_teams`, `only_a_backup_that_is_not_current_can_be_deleted`, `a_world_takes_the_pack_constants_under_the_preset_team_limits`; game `a_preset_world_carries_the_team_limits`
   - [x] **In-game:** add custom teams from the team screen until the client stops offering more, then remove one; the client stops at 16 custom teams (20 in all), team 20 can be set up and chosen, and the removed team is gone after a relog.
   - [x] **In-game:** add a backup team from the party setup screen, then delete it; the screen shows it appear and go.
-  - [ ] **In-game:** set `[game.player.teams] max_teams = 10`, restart, log in and add custom teams from the team screen; the sixth custom team (team 10) is accepted and the seventh is refused.
+  - [x] **In-game:** set `[game.player.teams] max_teams = 10`, restart, log in and add custom teams from the team screen; the sixth custom team (team 10) is accepted and the seventh is refused.
 - [x] **ACC-183** Renaming a team (`ChangeTeamNameReq`): trimmed, refused past 16 characters in the official order, kept across a relog.
   - unit-tested: player-core `a_team_name_over_sixteen_chars_is_refused`, `a_team_name_is_trimmed_and_shown_in_the_team_map`, `a_team_name_is_refused_in_the_official_order`
   - [x] **In-game:** rename a team on the party setup screen; the new name shows there, also after a relog, and a name of seventeen characters is refused.
@@ -1159,7 +1157,7 @@ Crates: game (`console/`), admin, sdk. Plans: 034, 035. Milestones: M2, M6.
   - [x] **In-game:** type `relog @<uid>` on stdin; the reply says `sent <uid> back to log in`, the client returns to the login screen, reconnects by itself and enters the world again.
 - [x] **ACC-238** `announce <seconds> <text>` shows a banner on every online client of the region.
   - unit-tested: game `announce_joins_its_text_and_bounds_the_seconds_and_length`, `an_announcement_reaches_every_online_player_once`, `an_announcement_runs_from_now_for_its_seconds_in_both_text_fields`
-  - [ ] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on the game server's stdin; both clients show the text as a banner.
+  - [x] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on the game server's stdin; both clients show the text as a banner.
 - [x] **ACC-239** `permission set <account> <nodes>` changes an account's permissions and `permission replace <FROM> <TO>` swaps one permission set on every account holding it; both are refused past what the caller holds.
   - unit-tested: game `permission_set_parses_into_an_account_call`, `an_account_call_passes_the_callers_own_set_as_held`, `an_account_command_needs_the_admin_node_and_parses_its_call`
   - [ ] **In-game:** type `permission set <account_id> command.give` on stdin; that account's `give 202 1` to the Server contact then works without a relog. From a player holding only `admin.account.permissions` and `command.give`, `permission set <id> command.*` replies no permission.
@@ -1354,10 +1352,14 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
   left or entered scene event.
   - unit-tested: world-scene `a_same_scene_transfer_keeps_avatar_weapon_and_team_entity_ids`,
     `a_same_scene_transfer_emits_neither_left_nor_entered_scene`,
-    `every_finished_transfer_emits_transfer_finished`
-  - [x] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
+    `every_finished_transfer_emits_transfer_finished`,
+    `a_peer_sees_a_same_scene_mover_missed_off_scene_then_transported`
+  - [ ] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
     host's avatar shows at the waypoint once, switching characters still works, and no duplicate of
     the old avatar stays behind (ids kept, short burst).
+  - [ ] **In-game:** in co-op with the guest beside the host, the host runs `tp` to a spot in the
+    same scene 30 m straight up and glides down, then does it again; on the guest's client the
+    host's avatar and glider show at the new spot each time and stay drawn after landing (B-29).
 - [x] **WLD-15** Walking up to a locked waypoint unlocks it (`UnlockTransPointReq`): own world only,
   a far reach answers `DISTANCE_LONG`, and the unlock event reaches the map and quests.
   - unit-tested: world-scene `check_point_reach_refuses_far_points`,
@@ -2210,8 +2212,8 @@ Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.
   - partial: answered / no nav data loaded
   - [ ] **In-game:** log in, then teleport to a waypoint in another scene; on each scene entry the
     gate trace shows `PathfindingEnterSceneRsp` on 2340 and `ToTheMoonEnterSceneRsp` on 6179
-    answering the `PathfindingEnterSceneReq` on 2375 and `ToTheMoonEnterSceneReq` on 6191, with
-    matching client seq.
+    answering the `PathfindingEnterSceneReq` on 2375 and `ToTheMoonEnterSceneReq` on 6191, one
+    response per request, in request order.
 - [x] **WLD-105** Path queries (`QueryPathReq` for walkers, `ToTheMoonQueryPathReq` for flyers and
   swimmers, `FIRST_CAN_GO` included) are answered after official's type and destination checks.
   - partial: answered with a straight line to the first destination / the real paths need the nav
@@ -5371,7 +5373,7 @@ Crates: world-combat (`evt.rs`, `hit.rs`). Plans: 043. Milestones: M3, M6.
   - [ ] **In-game:** with `[game.combat] check_hit_sender = true`, fight a hilichurl camp in co-op with both players hitting; every monster still takes damage and dies, and the server log shows no refused hit.
 - [x] **CMB-23** `[game.combat] max_hit_damage` (unset by default) drops a hit over the limit, forwarded with no damage.
   - unit-tested: world-combat `damage_over_a_set_limit_is_dropped`, `no_damage_limit_applies_by_default`, `a_hit_over_the_damage_limit_is_forwarded_with_no_damage`
-  - [ ] **In-game:** with `[game.combat] max_hit_damage = 1.0`, hit a hilichurl; its HP bar does not move and the server log warns of hits over the limit.
+  - [x] **In-game:** with `[game.combat] max_hit_damage = 1.0`, hit a hilichurl; its HP bar does not move and the server log warns of hits over the limit.
 - [x] **CMB-24** Every hit on a living defender is a hurt (official `doHurt`), zero-damage hits on lock-HP or prop-less defenders included; a hit on an avatar emits `AvatarBeaten`, and each hit carries its source ability, modifier applier and amplify reaction (`HitSource`).
   - unit-tested: world-combat `a_guarded_or_prop_less_defender_is_hurt_without_damage`, `a_damaging_hit_is_hurt_after_its_damage_and_a_dead_defender_is_not`, `an_accepted_hit_on_an_avatar_emits_avatar_beaten_and_a_kill_by_monster`, `an_accepted_hit_sets_the_reason_by_attacker_kind`, `an_accepted_hit_carries_its_amplify_reaction_even_from_an_anim_event`, `a_hit_s_site_names_its_attack_tag_and_an_anim_event_hit_no_ability`, `a_hit_s_ability_reaches_its_damage_and_the_avatar_s_death`, `an_entry_of_another_argument_is_dropped`; world-ability `a_hit_names_its_caster_s_ability_and_its_modifier_s_applier_or_owner`
 
@@ -6447,7 +6449,7 @@ Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 
   - [ ] **In-game:** at Invokation level 2 with its exp full and main 70666 past 7066602, win one more Tavern duel; 7066604 (`GCG_EXP_OVERFLOW` 2) is accepted and shows in the quest log.
 - [x] **QST-247** The region cond `PLAYER_ENTER_REGION`: holds while the current avatar stands in the named region of the group active in the player's scene; an avatar entering a region some accept cond names accepts the quests waiting on it.
   - unit-tested: player-quest `player_enter_region_asks_for_its_group_and_region_and_needs_both`, `entering_a_region_an_accept_cond_names_accepts_quests_standing_in_it`
-  - [ ] **In-game:** on an account that never ran world quest 71098, `tp 936 213 334 3` and take a step inside region 830010 of group 133104830 (30 m around x 936, z 334); `QuestListUpdateNotify` accepts 7109801 at once and Garcia gets a blue "!" (7109801 and 7109802 are `QUEST_HIDDEN`, so the log lists "Garcia's Paean" only from 7109803, after talking to him).
+  - [x] **In-game:** on an account that never ran world quest 71098, `tp 936 213 334 3` and take a step inside region 830010 of group 133104830 (30 m around x 936, z 334); `QuestListUpdateNotify` accepts 7109801 at once and Garcia gets a blue "!" (7109801 and 7109802 are `QUEST_HIDDEN`, so the log lists "Garcia's Paean" only from 7109803, after talking to him).
 - [ ] **QST-38** The 3.4 element conds `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL` and `AVATAR_ELEMENT_NOT_EQUAL`.
   - partial: recovered from official 3.4 on paper / not built while no 7.2 accept row uses them (only 13 talk begin conds do, which the 7.2 client evaluates)
 - [ ] **QST-39** The post-3.4 conds the 7.2 data uses (97 types, only `PRESENT_AT_SPECIFIC_SCENE` recovered): `QUEST_GLOBAL_VAR_NOT_EQUAL`, `IN_VEHICLE_BY_FEATURETAG`, `QUEST_STATE_NOT_EQUAL`, `STATE_INTERVAL`, `PACK_HAVE_ANY_ITEM`, `PLAYER_CURRENT_AVATAR`, `GROUP_GADGET_STATE_EQUALS` and the rest; each blocks its main quests until recovered.
@@ -6557,8 +6559,9 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - unit-tested: player-quest `a_room_range_reads_its_point_then_its_rooms`, `a_room_content_sets_outside_its_range_but_never_in_a_listed_room`, `entering_a_scene_arms_a_room_content_s_range_again_and_moves_it`
   - [ ] **In-game:** in Archon quest 3008, once step 300814 runs, enter one of Sumeru City's interiors (scenes 1072 to 1075) and walk back out; the step stays. Then walk more than 230 m from the city centre (scene 3 near x -417, z 2758); the step fails and the quest rolls back to 300810.
 - [x] **QST-249** The material type objective `OBTAIN_MATERIAL_WITH_SUBTYPE` (`params[0]` the official 3.4 material type number): moves by each obtained or lost material of the type, refreshed to the held count of the type.
-  - unit-tested: player-quest `a_material_type_content_moves_by_the_amount_of_any_material_of_its_type`, `a_material_type_content_refreshes_to_the_held_count_of_its_type`
-  - [ ] **In-game:** in world quest 407, once step 40702 runs, `give 100121 1` (a cricket); the cricket objective ticks, and once plot 40702 has played too the step finishes.
+  - unit-tested: player-quest `a_material_type_content_moves_by_the_amount_of_any_material_of_its_type`, `a_material_type_content_refreshes_to_the_held_count_of_its_type`, `a_granted_cricket_moves_the_material_type_content_and_no_comb_waits_on_the_plot`, `a_host_alone_in_co_op_moves_a_single_mode_step_only_at_the_login_refresh`
+  - [ ] **In-game:** in single-player mode (a host whose guests left stays in co-op mode, where official moves no step of 407, a single-mode quest), in world quest 407, once step 40702 runs, `give 100121 1` (a cricket); a `QuestProgressUpdateNotify` for 40702 follows at once and the step finishes, since its 3.4 comb `LOGIC_OR` takes the cricket alone.
+    - FAIL 2026-11-25 L11-4: on MAIN18 `give 100121 1` (twice) moved nothing live; after a relog 40702 showed finished with progress [2,0], its plot content still 0, and 40703 was accepted.
 - [ ] **QST-216** The 3.4 objectives no 7.2 row uses: `OPEN_CHEST_WITH_GADGET_ID` (the quest content), `PATTERN_GROUP_CLEAR_MONSTER` and `UNLOCK_TRANS_POINT_WITH_TYPE`.
   - plan: 059 (the M5 content rows with no driver)
   - partial: nothing built / no 7.2 quest, talk or overlay row names them, so no main waits on them
@@ -8053,8 +8056,13 @@ Crates: feature-exploration (`city.rs`), script-feature-exploration (`owner.rs`)
   - [ ] **In-game:** raise the Mondstadt statue from level 1 to 2 while standing at it; nothing
     around it disappears or flickers, and the server log's debug line for the `CityActionRequested`
     names 0 gadgets of the old id (no 7.2 script places 70220012).
-- [ ] **FEA-124** A group gadget of excel type `AmberWind` in a group with an area spawns as the id its city's reached level names (official `getModifiedCreateGadgetId`).
+- [x] **FEA-124** A group gadget of excel type `AmberWind` in a group with an area spawns as the id its city's reached level names (official `getModifiedCreateGadgetId`); 7.2's one action names an id no 7.2 script places, so 7.2's winds keep their id.
+  - crates: world-gadget (`amber_wind.rs`), game (`seam/exploration.rs`)
   - plan: 069 (task "World-gadget and the seam: `getModifiedCreateGadgetId`")
+  - unit-tested: world-gadget `a_reached_level_names_the_new_gadget_and_a_lower_one_keeps_the_old`, `the_lowest_matching_level_wins_and_ids_are_not_chained`, `an_action_naming_more_than_one_id_or_another_kind_is_skipped`; game `a_wind_below_the_level_naming_a_new_id_keeps_its_own`, `a_city_action_remakes_the_wind_as_the_owners_level_names`, `a_wind_loaded_after_the_level_spawns_as_the_new_id`, `a_guests_city_level_does_not_change_the_wind`
+  - [ ] **In-game:** with the Mondstadt statue at level 2 or more, teleport to scene 3 near
+    (2033, 238, -674), group 133002223; its wind current (config 2081, gadget 70220011, excel
+    type `AmberWind`) still appears above the two slimes and lifts a glider.
 - [x] **FEA-125** Statue level watchers (`TRIGGER_CITY_LEVEL_UP`) count levels reached, also before the watcher existed, and finish the handbook's statue targets.
   - unit-tested: feature-exploration `a_city_watcher_added_after_its_level_counts_it_at_once`, `a_city_level_up_moves_a_live_city_watcher`, `a_city_watcher_steps_only_on_the_level_it_names`, `a_city_level_up_finishes_the_handbook_target_of_that_level`, `a_city_target_already_met_finishes_when_its_watcher_is_added`
   - [x] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
@@ -9691,7 +9699,14 @@ Crates: world-home (`spawn.rs`), feature-home (`companion.rs`). Plans: 052, 075.
   - blocked: server data (079 "Home reward event conditions")
   - [ ] **In-game:** place a companion in a suite named by one of their events; the reward icon appears and claiming grants it once.
   - [ ] **In-game:** with a reward icon showing, move its suite and save; the icon shows on the moved suite.
-- [ ] **HOM-92** A placed companion's summon event (`HOME_AVATAR_SUMMON_EVENT`) runs in the realm and is recorded when it finishes (`HomeSummonFinished`).
+- [x] **HOM-92** A placed companion's summon event (`HOME_AVATAR_SUMMON_EVENT`, official `onHomeAvatarSummonEventReq`): the owner picks a companion placed in the realm from a placed suite its summon row names (`HomeAvatarSummonEventReq`, 7.2 25293); the event runs for the row's `lasttime` and every change sends the running events (`HomeAvatarSummonAllEventNotify`, 2245) to everyone in the home; it ends on `HomeAvatarSummonFinishReq` (2982), an applied save or a realm change. As official, a finished event is not recorded: no finished set, no reward, no watcher.
+  - unit-tested: world-home `a_companion_placed_with_its_suite_finds_its_summon_row_not_the_reward_row`, `a_summon_of_a_companion_not_placed_in_the_realm_is_refused`, `a_summon_to_a_suite_not_placed_in_the_realm_is_refused`, `a_suite_the_companion_has_no_summon_row_for_is_refused`, `a_companion_and_suite_in_any_scene_of_the_realm_count`, `a_new_summon_ends_the_running_one_of_the_same_companion_or_guid`, `finishing_ends_the_event_once_and_an_unknown_id_changes_nothing`, `an_event_past_its_end_is_dropped_from_the_running_list`, `a_summon_starts_the_rows_event_and_tells_everyone_in_the_home`, `a_visitors_summon_is_refused_and_changes_nothing`, `a_finish_ends_the_event_and_tells_everyone_even_for_an_unknown_id`, `a_visitors_finish_succeeds_and_leaves_the_owners_event_running`, `both_requests_outside_a_home_world_are_refused`, `clearing_ends_every_event_and_sends_the_empty_list_to_everyone`, `the_init_notify_sends_the_running_events_to_the_asker_only_when_any_is_kept`
+  - partial: the summon runs and ends / the row's two conditions (friendship and avatar level) are not checked
+  - crates: world-home (`summon.rs`), game seam `home_world.rs`
+  - blocked: server data (079 "Home reward event conditions")
+  - [ ] **In-game:** in your realm with Jean placed as a companion and the suite "Dialogue Twixt Ancient Tree and Rock" (suite 31) placed, summon Jean from the suite; `HomeAvatarSummonEventRsp` carries event 5, `HomeAvatarSummonAllEventNotify` lists event 5 with Jean and the suite's guid, and Jean comes to the suite and her event talk plays.
+  - [ ] **In-game:** let Jean's summon event from the check above play to its end; the client sends `HomeAvatarSummonFinishReq` for event 5, the next `HomeAvatarSummonAllEventNotify` is empty, and summoning Jean on the same suite again works.
+  - [ ] **In-game:** with Jean's summon event running, change the layout in edit mode and save; an empty `HomeAvatarSummonAllEventNotify` follows the save and Jean is back at her placed spot.
 - [x] **HOM-106** A placed companion's costume change (official `HomeAvatar::notifyHomeAvatarCostumeChange`): in the owner's own realm every placed copy wears it, and `HomeAvatarCostumeChangeNotify` (7.2 25647) then the realm map go to everyone in the home; in another player's realm the owner's kept realm map is dressed and sent to the owner; outside any realm nothing is sent, as official. The owner's entry (`HomeSceneInitFinishReq`), an applied save and a realm change dress every companion of the current realm in its avatar's worn outfit (official `updateAllHomeAvatarCostumeInfo`), so an outfit changed outside any realm shows on the next entry.
   - unit-tested: world-home `wearing_a_costume_dresses_every_placed_copy_of_that_avatar_only`, `a_companion_costume_change_tells_the_home_then_resends_the_map_to_everyone`, `dressing_the_companions_sets_each_listed_avatars_costume_and_sends_nothing`; feature-home `a_companion_costume_change_dresses_the_kept_map_and_sends_it`; game `a_placed_companions_costume_reaches_the_owners_home_and_a_visitors_kept_map`, `a_costume_change_of_an_avatar_not_placed_in_the_realm_sends_nothing`, `the_worn_costumes_leave_out_an_avatar_the_owner_lacks`
   - see also: HOM-22
@@ -10034,7 +10049,7 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - unit-tested: feature-gcg `going_back_forwards_to_the_duel`, `declining_to_go_back_gives_the_duel_up_forgets_it_and_answers_at_once`, `going_back_relinks_a_running_duel_and_no_game_drops_it`, `going_back_to_no_duel_answers_no_game`; multi `back_to_duel_rebinds_the_seat_to_the_new_game_server`; game `a_back_answered_for_the_duel_played_rejoins_its_table`, `a_back_for_another_verify_code_is_stale`
   - see also: PRO-143
   - [x] **In-game:** leave a running duel by relogging, then decline the prompt to go back; the client closes the prompt and stays in the world, and a new duel can be started.
-  - [ ] **In-game:** leave a running duel by relogging, then accept the prompt to go back; the duel table loads again with the duel as it was.
+  - [x] **In-game:** leave a running duel by relogging, then accept the prompt to go back; the duel table loads again with the duel as it was.
   - [x] **In-game:** start a world NPC duel and get past "Preparing..." (the client sends `GCGInitFinishReq` 28305), relog at the table, then relog again in the open world; after each loading screen the "unfinished round" prompt shows, and the gate trace has `GCGGameBriefDataNotify` 8691 after `PostEnterSceneReq`, not in the login burst.
 - [x] **GCG-27** The client's ask for the duel (`GCGAskDuelReq`) is answered by multi's board, or refused at once with no duel; a stuck duel leaves no "Failed to connect to match" dialog behind.
   - unit-tested: feature-gcg `asking_for_a_duel_outside_one_answers_fail`; game `an_answered_ask_forwards_multis_board_as_it_came`, `an_ask_multi_has_no_duel_for_answers_no_game_and_one_never_answered_fail`, `a_no_game_ask_for_the_duel_played_forgets_it_and_leaves_the_table`
@@ -10276,7 +10291,7 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
   - blocked: client recovery (7.2 `GCGSkillPreviewNotify` list numbering)
   - unit-tested: multi `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, `the_ask_that_starts_the_duel_carries_no_history`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`, `the_side_whose_turn_opens_gets_a_skill_preview_after_its_packs`, `a_skill_preview_fills_each_option_as_official_to_client_does`
   - unit-tested: gcg-engine `a_skill_preview_predicts_the_damage_and_aura_the_attack_then_deals`, `a_skill_preview_predicts_the_reaction_the_attack_then_sets_off`, `a_skill_preview_predicts_the_status_the_skill_creates`, `a_switch_preview_predicts_the_damage_its_trigger_deals`, `previewing_leaves_the_live_duel_as_it_was`, `only_the_acting_side_with_an_able_active_character_gets_a_preview`
-  - [ ] **In-game:** in a world NPC duel play two turns, relog and accept the prompt to go back; the duel table loads as it was, nothing on the board replays, and the duel log lists the earlier turns.
+  - [x] **In-game:** in a world NPC duel play two turns, relog and accept the prompt to go back; the duel table loads as it was, nothing on the board replays, and the duel log lists the earlier turns.
   - [ ] **In-game:** in a world NPC duel, on your turn hover your active character's Elemental Skill; the opposing active character shows the predicted damage number on its HP and the element it would apply, and hovering a standby character's switch shows what the switch would set off; nothing on the board changes until you confirm.
     - blocked: client recovery (7.2 `GCGSkillPreviewNotify` list numbering)
 
@@ -10549,7 +10564,9 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
     `ChangeWorldToSingleModeReq` (6686) from A.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
   - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `a_kicked_guest_arrives_in_its_own_world_as_team_kick`, `coop_reason_maps_joins_to_team_join_kicks_to_team_kick_and_returns_to_team_back`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
-  - [ ] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into A's own world.
+  - [ ] **In-game:** as B, kick A from the co-op menu; A's client toasts "World host has
+    disconnected" (the 7.2 kick toast), then loads into A's own world behind "Co-Op team has been
+    changed, returning to your own world...".
     - FAIL 2026-11-25 L10-7: on MAIN14 A loaded home but showed "World host has disconnected", not a kick line; `PlayerQuitFromMpNotify` `KICK_BY_HOST` went out before `SceneKickPlayerNotify`.
     - FAIL 2026-11-25 L10-7: rerun on MAIN18, A still shows "World host has disconnected", then "Co-Op team has been changed, returning to your own world..."; A arrives home as `TEAM_KICK` (51) and the challenge banner is gone, but no kick line shows.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
@@ -10962,7 +10979,7 @@ Crates: kcp. Plans: 005, 026. Milestone: M1.
   - [ ] **In-game:** with the client behind a NAT, delete its UDP mapping on the NAT host (`conntrack -D -p udp --dport <gate port>`) while logged in, then keep walking; the session continues from the new source port with no disconnect.
 - [x] **PLT-67** A client close (`Peer { code }`) closes the session with the client's code; a disconnect with a wrong token is ignored.
   - unit-tested: kcp `client_disconnect_closes_with_its_code`, `disconnect_with_a_wrong_token_is_ignored`
-  - [ ] **In-game:** quit to the title screen from the in-game menu; the gate log shows `Closed` with `Peer { code: 1 }` (client close) within a second.
+  - [ ] **In-game:** quit to the title screen from the in-game menu; the 7.2 client sends `PlayerForceExitReq` and closes its link, and the gate log shows the session closed by KCP as `Local(ClientClose)` within a second (the 7.2 client sends no `Peer` disconnect code).
 - [x] **PLT-251** A session idle for 30 s closes as `Idle` and is sent a disconnect.
   - unit-tested: kcp `idle_session_closes_after_the_timeout_and_sends_disconnect`
   - [ ] **In-game:** while logged in, block the client's UDP traffic for 40 s (firewall rule) and restore it; the gate closes the session as `Idle` after 30 s and the client reports a disconnect.

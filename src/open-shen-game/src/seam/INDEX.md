@@ -130,7 +130,8 @@ and info hooks, and the moderation callout.
   loaded or saved, and a boss chest's resin with the weekly boss discount), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
   the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
   world, each gadget of the old id in a loaded group of the city removed and made again from its
-  config), and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
+  config), world-gadget's `CityLevelRead` over the owner's statue levels, and the
+  `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
   (`can_register_groups`, the scene tag read over world-scene's `active_scene_tags`) wiring; the
   blossom feeds (`SceneTagChanged` and `GroupsReplaced` to the owner's camps, world-gadget's
   `BlossomChestOpened` to its claimer's watchers) and the `GrantBlossomBagReward` executor (one
@@ -230,7 +231,8 @@ and info hooks, and the moderation callout.
   `on_companion_costume` (official `onAvatarCosumeChangeEvent`). `dress_companions` (official
   `updateAllHomeAvatarCostumeInfo`): the current realm's companions wear the owner's worn
   costumes (`worn_costumes`) through 052's `dress_companions`, on the owner's
-  `HomeSceneInitFinishReq`, an applied save and an accepted realm change.
+  `HomeSceneInitFinishReq`, an applied save and an accepted realm change; the last two then end
+  every running companion summon event (052's `summon::clear_all`).
   `HomeUpdateFishFarmingInfoReq`: 052's `fish::check_update`, every pond's fish against the
   owner's item counts (`HOME_FISH_COUNT_NOT_ENOUGH`), then `apply_update` and the fish notify to
   the requester; the 7.2 reply has no command id yet and is dropped.

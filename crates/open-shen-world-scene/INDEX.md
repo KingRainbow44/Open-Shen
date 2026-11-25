@@ -187,7 +187,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   asking player itself counted, for its own share).
 - `src/team/notify.rs`: `SceneTeamUpdateNotify` (`is_in_mp` and the avatar infos while a guest
   is in the world or its host is away, official `SceneTeam::isInMpMode`; the scene avatar info
-  carries the owner's peer, as official `Avatar::toClient`), `PlayerEnterSceneInfoNotify`, and the
+  carries the owner's peer, as official `Avatar::toClient`; `is_on_scene` only for an avatar placed
+  in sight, official `Entity::isOnScene`), `PlayerEnterSceneInfoNotify`, and the
   per-receiver `SyncTeamEntityNotify` builders.
 - `src/testing.rs`: Test harness: a world from the real plugin, players, avatars, outbox reads.
 - `src/time.rs`: Game clock (one game minute per second), lock, pause, `set_game_time`,

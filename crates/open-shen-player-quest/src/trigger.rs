@@ -396,6 +396,7 @@ mod tests {
     use open_shen_player_core::basic::props::PlayerProp;
     use open_shen_player_core::basic::set_prop;
     use open_shen_player_core::item::grant;
+    use open_shen_player_core::team::facts::WorldFacts;
     use open_shen_proto::game::ActionReasonType;
     use open_shen_types::{ItemCount, Vec3};
 
@@ -408,10 +409,10 @@ mod tests {
     use crate::reads::WorldReads;
     use crate::state::QuestState;
     use crate::testing::{
-        ACTIVITY_END_QUEST, ARANARA_QUEST, CITY_QUEST, CLIMATE_QUEST, ENDED_SCHEDULE, FAN_FOLLOW,
-        FAN_GATE, FAN_STEPS, GCG_LOCK_LEVEL, GCG_QUEST, HISTORY_QUEST, Harness, LUA_QUEST,
-        MATERIAL, PRESENT_QUEST, QUEST, REGION, REGION_GROUP, REGION_QUEST, ROOM_QUEST, TAG_QUEST,
-        fan_step, plot,
+        ACTIVITY_END_QUEST, ARANARA_QUEST, CITY_QUEST, CLIMATE_QUEST, CRICKET, CRICKET_OR_QUEST,
+        CRICKET_QUEST, ENDED_SCHEDULE, FAN_FOLLOW, FAN_GATE, FAN_STEPS, GCG_LOCK_LEVEL, GCG_QUEST,
+        HISTORY_QUEST, Harness, LUA_QUEST, MATERIAL, PRESENT_QUEST, QUEST, REGION, REGION_GROUP,
+        REGION_QUEST, ROOM_QUEST, TAG_QUEST, fan_step, plot,
     };
 
     fn with_built_conds() -> Harness {
@@ -799,5 +800,91 @@ mod tests {
         });
 
         assert_eq!(state(&harness.world, player, QUEST), QuestState::Unfinished);
+    }
+
+    fn accept_crickets(harness: &mut Harness) {
+        for quest in [CRICKET_QUEST, CRICKET_OR_QUEST] {
+            harness.push(QuestOp::Accept {
+                quest,
+                source: AcceptSource::Gm,
+                gate: Gate::Honour,
+            });
+        }
+    }
+
+    fn give_crickets(harness: &mut Harness, count: u32) {
+        let line = ItemCount {
+            item: CRICKET,
+            count,
+        };
+        grant(
+            &mut harness.world,
+            harness.player,
+            &[line],
+            ActionReasonType::GM.into(),
+        );
+        harness.settle();
+    }
+
+    fn finish_progress(harness: &Harness, quest: QuestId) -> Vec<u32> {
+        harness.book().quest(quest).unwrap().finish_progress.clone()
+    }
+
+    #[test]
+    fn a_granted_cricket_moves_the_material_type_content_and_no_comb_waits_on_the_plot() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        accept_crickets(&mut harness);
+
+        give_crickets(&mut harness, 1);
+        assert_eq!(finish_progress(&harness, CRICKET_QUEST), [1, 0]);
+        assert_eq!(
+            state(&harness.world, player, CRICKET_QUEST),
+            QuestState::Unfinished
+        );
+        assert_eq!(
+            state(&harness.world, player, CRICKET_OR_QUEST),
+            QuestState::Finished
+        );
+
+        harness.login();
+        assert_eq!(
+            state(&harness.world, player, CRICKET_QUEST),
+            QuestState::Unfinished
+        );
+
+        let plot = u32::try_from(plot(CRICKET_QUEST)).unwrap();
+        finish_plot(&mut harness.world, player, plot);
+        assert_eq!(
+            state(&harness.world, player, CRICKET_QUEST),
+            QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn a_host_alone_in_co_op_moves_a_single_mode_step_only_at_the_login_refresh() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        accept_crickets(&mut harness);
+        let alone_in_co_op = WorldFacts {
+            world_mp: true,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(player).insert(alone_in_co_op);
+
+        give_crickets(&mut harness, 2);
+        assert_eq!(finish_progress(&harness, CRICKET_QUEST), [0, 0]);
+        assert_eq!(finish_progress(&harness, CRICKET_OR_QUEST), [0, 0]);
+
+        harness.login();
+        assert_eq!(finish_progress(&harness, CRICKET_QUEST), [2, 0]);
+        assert_eq!(
+            state(&harness.world, player, CRICKET_QUEST),
+            QuestState::Unfinished
+        );
+        assert_eq!(
+            state(&harness.world, player, CRICKET_OR_QUEST),
+            QuestState::Finished
+        );
     }
 }
