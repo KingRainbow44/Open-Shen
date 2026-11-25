@@ -7,6 +7,7 @@ use open_shen_feature_gcg::scene::{self, TavernEntry, TavernIds};
 use open_shen_feature_gcg::tavern::SCENE_BUILDER_OPEN_STATE;
 use open_shen_lua::ScriptEvent;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_proto::game::{GCGSettleOptionReq, GCGSettleOptionRsp};
 use open_shen_types::Uid;
 use open_shen_world_dungeon::{DungeonLeft, DungeonScene, dungeon_of};
 use open_shen_world_group::api::{find_group, notify_lua};
@@ -24,6 +25,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_player_event);
     r.on_intent(refresh_cats);
     r.on_intent(broadcast_npcs);
+    r.on_request(settle_option);
 }
 
 /// Official `getLastDungeonId` names the duel dungeon: the scene left last was a duel table.
@@ -120,6 +122,15 @@ fn broadcast_npcs(world: &mut World, intent: BroadcastTavernNpcs) {
     for uid in players_in_scene(world, tavern) {
         send(world, Recipient::Player(uid), intent.notify.clone());
     }
+}
+
+fn settle_option(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GCGSettleOptionReq,
+) -> GCGSettleOptionRsp {
+    let at_duel_table = in_duel_dungeon(world, ctx.player);
+    duel::on_settle_option(world, ctx, req, at_duel_table)
 }
 
 fn tavern_ids(world: &World) -> Option<TavernIds> {

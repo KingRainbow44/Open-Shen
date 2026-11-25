@@ -235,6 +235,14 @@ impl StartRequest {
     }
 }
 
+/// Runtime only (official saves it): official `recordPreLevelInfo`, what a restart plays again.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GcgPreLevel {
+    pub level_type: GCGLevelType,
+    pub level_id: GameId,
+    pub config_id: u32,
+}
+
 /// Runtime only: official keeps the last rename per session, not per deck.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgDeckRenamed(pub UnixMillis);

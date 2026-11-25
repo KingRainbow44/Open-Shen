@@ -408,7 +408,8 @@ and info hooks, and the moderation callout.
   owner's tavern reseats it; `RefreshTavernCats` fires `EVENT_GCG_TAVERN_SCENE_REFRESH` on the
   loaded tavern group, `BroadcastTavernNpcs` sends to everyone in the owner's tavern scene. Any
   `EnteredScene` outside dungeon 2162 calls `duel::brief_running_duel` (official
-  `onPostEnterSceneEvent`).
+  `onPostEnterSceneEvent`). `GCGSettleOptionReq` goes to `duel::on_settle_option` with whether
+  the player is in dungeon 2162 (official `isInGCGDungeon`).
 - `team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
   `checkIsInSafeStateForChangeTeam` (dungeon, transfer, quest lock team, current avatar alive, a
