@@ -238,7 +238,7 @@ pub enum CommandError {
 | `quest` | `q` | `quest accept\|finish <quest_id> [--force] \| quest clear <main_id>` | `command.quest`; `--force` also `command.quest.force` | Online | `Quest` | 058 |
 | `quest-report` | `questreport` | `quest-report --live [--json] [--main <id>]` | `command.questreport` | None | local | this game (058) |
 | `heal` | `h` | `heal` | `command.heal` | Online | `Heal` | 042 |
-| `killall` | `kill_all_monster` | `killall [all\|group_id]` | `command.killall` | Online | custom | 043, 049 |
+| `killall` | `kill_all_monster` | `killall [all\|group_id] [force]` | `command.killall` | Online | custom | 043, 049 |
 | `energy` | | `energy` | `command.energy` | Online | custom | 042 |
 | `kick` | | `kick` | `command.kick` | Online | `Kick` | node (035) |
 | `list` | `online` | `list` | `command.list` | None | `OnlineCount` | node (035) |
@@ -315,7 +315,7 @@ collide with avatar ids, so they are refused as unknown, and the other `AVATAR` 
 (`ADD_BATCH`, `DEL`, `CHANGE`, `ELEM` and the trial and slot ones) are not built. A name
 resolves through the pack's name index (`NameKind::Avatar`, `ArgReader::id`) in English only, as
 the world running a custom command does not know the caller's language (agent).
-`killall [all|group_id]` takes official GM `KILL MONSTER ALL`'s scope bare: in a dungeon every
+`killall [all|group_id] [force]` takes official GM `KILL MONSTER ALL`'s scope bare: in a dungeon every
 monster of the target's scene, elsewhere only those in the target's view (`PlayerView.visible`,
 our stand-in for official's `getSurroundEntities` around the avatar, so no radius argument). With
 `all` it is official `GROUP KILL_ALL_MONSTER all` (`Group::setAllMonsterKilledByGm` on every
@@ -324,6 +324,11 @@ Each monster goes to zero HP through 043's `kill` under `SUB_GM`, so it dies thr
 path (life state, 049's death pipeline with drops, group records, `ANY_MONSTER_DIE`, 047's
 challenge and 051's seal battle counts); one spawned without HP or `Life` goes through
 world-gadget's `kill_monster`, the pipeline straight away. It answers `killed <n> monsters`.
+`SUB_GM` respects limbo as official `isSubHpLimbo` does, so a monster in its `Limbo` ability
+state (the Anemo Hypostasis before its core phase) stops at its limbo floor and is not counted.
+A trailing `force` is official `KILL MONSTER ALL FORCE`: the kill goes under `SUB_KILL_SELF`,
+which limbo never stops, and the killer stays the current avatar. Official takes `FORCE` only on
+`KILL MONSTER`; taking it with `all` and a group id too is an agent pick.
 Agent picks: the view scope for a bare `killall` (the human asked for nearby monsters), and from
 official `KILL MONSTER ALL` in every scope: `MONSTER_PARTNER` monsters are spared, a monster
 outside any group (a `spawn`) dies too, and the killer is the target's current avatar, so the
@@ -346,7 +351,7 @@ pub enum KillScope { Scene, Group(GroupId), SeenBy(Entity) }
 
 /// `killall`'s kill, public for the group test; returns how many died.
 pub fn kill_monsters(world: &mut World, scene: Entity, scope: KillScope,
-    killer: Option<Entity>) -> usize;
+    killer: Option<Entity>, reason: HpReason) -> usize;
 ```
 
 `time set <RFC 3339> | time shift <+-duration> | time reset` moves the region's game clock: the
@@ -915,7 +920,9 @@ Unit tests:
   `killall_takes_at_most_one_group_id_or_all`,
   `killall_in_the_big_world_kills_what_the_player_sees_as_the_current_avatar`,
   `killall_all_and_killall_in_a_dungeon_kill_the_whole_scene`,
-  `killall_outside_a_scene_is_refused`, `energy_fills_every_field_avatar_and_leaves_the_bench`,
+  `killall_outside_a_scene_is_refused`,
+  `killall_force_kills_through_limbo_where_a_plain_killall_stops_at_the_floor`,
+  `energy_fills_every_field_avatar_and_leaves_the_bench`,
   `energy_fills_a_special_gauge_to_its_size`, `energy_takes_no_arguments`.
 - `time.rs`: `time_set_takes_an_rfc_3339_instant_after_1970`,
   `time_shift_sums_day_hour_minute_and_second_groups`,
@@ -1489,3 +1496,9 @@ None.
   (`GmInvincibleCompBin`), and survives a relog as well; the "not saved, so off after a relog"
   sentence above no longer holds. Test `godmode_round_trips_on_the_player_and_stays_off_when_off`,
   seen failing first. In-game check on world-combat's index (`persist.rs`), not run.
+- [11-25-2026] (12:36:41) On `fix/game-gm-killall-awake-boss`: `killall` answered `killed 0
+  monsters` beside an awake Anemo Hypostasis. The selection found it; its `Limbo` ability state
+  held `SUB_GM` at the limbo floor, as official `isSubHpLimbo` does. New trailing `force`, official
+  `KILL MONSTER ALL FORCE`, kills under `SUB_KILL_SELF`; `kill_monsters` takes the reason. Test
+  `killall_force_kills_through_limbo_where_a_plain_killall_stops_at_the_floor`, seen failing on a
+  `todo!()` stub first. In-game check added under ACC-224, not run.
