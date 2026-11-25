@@ -165,7 +165,7 @@ and the world chat channel.
     stopped), then use the pot again; the furnishing is still placed.
   - [ ] **In-game:** in your realm, place a furnishing and save, stop the game server with
     Ctrl-C, start it, log in and use the pot; the furnishing is still placed.
-  - [ ] **In-game:** in your realm, place a furnishing and save, teleport out to a Teyvat
+  - [x] **In-game:** in your realm, place a furnishing and save, teleport out to a Teyvat
     waypoint, then within a minute kill the game server process outright (no Ctrl-C); after a
     restart, log in and use the pot; the furnishing is still placed.
 - `judge.rs`: The official guest and host apply checks (`guest_can_apply`, `host_judges`,
