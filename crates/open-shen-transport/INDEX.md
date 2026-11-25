@@ -91,7 +91,6 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `ServerId`, `Incarnation` (start milliseconds above 20 random bits), `Identity` and
   `IdentityError`.
 - `src/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one binary.
-  - [x] **In-game:** run the all-in-one `open-shen` binary, log in; the avatar spawns.
 - `src/incoming.rs`: `Subscription`, `Service`, `Request`, `Responder`, `Incoming`, `FailStatus`;
   undecodable messages skipped or answered `BAD_REQUEST`.
 - `src/lib.rs`: Re-exports and the lock test.
@@ -101,8 +100,6 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/nats.rs`: `NatsBackend` behind the `nats` feature (on by default): `async-nats` connect,
   event log, publish and request error mapping, a `close` that waits for the connection to close;
   S11 and publish-then-close against a live server via `OPEN_SHEN_TEST_NATS_URL`.
-  - [ ] **In-game:** start the Compose stack with `broker.kind = "nats"`, log in with a fresh
-    account; the loading screen clears and the avatar spawns.
 - `src/payload.rs`: `GamePayload::from_packet` and `to_packet`, `GamePayloadError`; golden tests.
 - `src/presence.rs`: `Presence`, the registration and heartbeat client every server runs against
   its region's node, `PresenceEvent`, and the `Load`, `ServerState` and `LoadReport` it reports.
@@ -111,9 +108,6 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `now`), and `follow_clock`, sdk's `clock/<region>` setting into it, listed at start and every
   60 s and taken from `G.sdk.setting.changed` between; a non-zero one logs at `warn!`. Game and
   multi follow it.
-  - [ ] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock
-    runs +86400s, and after logging out from the in-game menu and back in the Spiral Abyss menu's
-    reset countdown is a day shorter. `time reset`; the log says the clock is back to real time.
 - `src/router.rs`: `Router`, the subscription table of the hub and in-process backends: fan-out,
   queue group round robin, reply inboxes, no-responders.
 - `src/settings.rs`: `StopServerWindow`, the `maintenance/<region>` sdk setting value, and

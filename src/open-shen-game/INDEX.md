@@ -11,10 +11,6 @@ The game server: world tasks, login and save, offline operations.
 - `build.rs`: Compiles `proto/` into package `open_shen.game` with `InternalBuild`.
 - `proto/save.proto`: Save envelopes `PlayerData`, `PartData`, `GroupData`, `BlockData`,
   `HomeData`, and the game's own part `OfflineOpCursorBin`; pinned by `proto/schema.lock`.
-  - [ ] **In-game:** open a chest, log out, restart every server, log in; the chest is still opened
-    and the Mora from it is still in the bag.
-  - [ ] **In-game:** as a guest, join another player's world, leave, return to your own world; a
-    chest you opened in your world before joining is still opened.
 - `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `command`, `offline_op`,
   `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins and `game-seam`
   register last, the stock offline op handlers are `GrantItems`, `AuditResult` and
@@ -34,9 +30,6 @@ The game server: world tasks, login and save, offline operations.
   `reply_timeout_ms`), `DebugSection` (`[game.debug] auto_born`), `DailySection` (`[game.daily]
   timezone`, the host's zone when unset), `ShopSection` (`[game.shop] rotate_anchor` and
   `free_recharge`, on by default).
-  - [ ] **In-game:** with no `[game.daily] timezone` on a host whose clock is not UTC, open
-    Mondstadt's general goods shop; its refresh countdown ends at the next 4 am on the host's
-    clock.
 - `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
   the executor, the admin subjects, the stdin and chat consoles, indexed in
   `src/console/INDEX.md`.
@@ -51,8 +44,6 @@ The game server: world tasks, login and save, offline operations.
   pack load it logs one `quest gate` line with the main, startable and recovered counts. With
   `[game.world] world_spawns` on, the pack load also reads `Area::WorldSpawns` and builds
   world-gadget's `overlay_groups` into `GroupScripts::overlays`.
-  - [x] **In-game:** start the debug all-in-one on the 7.2.0 pack; it reports ready without
-    `game did not answer its ping within 60s`, and a fresh login reaches the world.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
   `src/login/INDEX.md`.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
@@ -102,50 +93,6 @@ The game server: world tasks, login and save, offline operations.
   task that runs each push in its world before the next, the `GcgSettle` offline op, the
   `LeaveDungeon` quit, the random match seat and formed duel, and 071's `CardGameCheck` so a
   refused card game start is answered with its punishment end).
-  - [x] **In-game:** with a battle pass season open and daily mission 72001 done, log out, run
-    `time shift` past the next daily reset and log back in (the world unloaded); the login's
-    `BattlePassAllDataNotify` already lists 72001 at 1/1 for the new day, no update right after.
-  - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834) and
-    `GCGGameBriefData` has its 7.2 fields, start a world NPC duel; the table loads with both
-    players and the opening hand, and confirming the hand moves on to the dice roll.
-  - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag
-    overflow mail arrives carrying the weapon.
-  - [x] **In-game:** two clients, both AR 25, at domain 5008 (`tp 1699 257 -666 3`): both press
-    Match on Dance of Steel I; the first shows the matching banner, the second the match found
-    prompt and confirms; it loads into the first's world, the host opens the domain team at the
-    entrance, both ready, and both load into scene 40508 together.
-  - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again;
-    within a minute the overflow mail arrives once, carrying the weapon.
-  - [ ] **In-game:** claim a mail with items, then relog; the items are in the bag once and the
-    mail still shows claimed.
-  - [x] **In-game:** mail a weapon by console (`mail` with item 11101); the mail attachment and
-    the Obtained screen on claim show Lv. 1, and the bag holds it at level 1. Mail an artifact
-    the same way; it shows +0 and level 1 in the bag.
-  - [x] **In-game:** waits on 035's mail command. With the mailbox closed, send a mail to the
-    online player; a `MailChangeNotify` carrying it arrives before the refetch's `GetAllMailRsp`,
-    the badge shows without a relog and the mailbox lists it.
-  - [ ] **In-game:** with two players online, on two game servers if the region has them, send
-    a global mail through admin; both mailboxes list it without a relog.
-  - [ ] **In-game:** A and B enter freely; B joins A's world; client C's co-op list shows A with
-    two players and never B, and a uid search for B answers that the player is not online.
-  - [ ] **In-game:** A logs in with "no entry" set; B's co-op list and a uid search for A find
-    nothing; once A switches to "enter freely", B's next refresh shows A.
-  - [ ] **In-game:** A, listed and entering freely, takes three guests; client E's co-op list no
-    longer shows A, and shows it again after one guest leaves.
-  - [ ] **In-game:** A, listed and entering freely, closes its client; B's next co-op list refresh
-    no longer shows A, and a uid search for A answers not online; A logs in again within two
-    minutes and B's next refresh shows A again.
-  - [ ] **In-game:** B, alone and listed, runs `tp 3.583 0 4.232 1068` (the single player
-    bartender room); within a minute A's uid search for B shows the not-found message. B runs
-    `tp 2683 200 -1642 3`; A's next search finds B again.
-  - [ ] **In-game:** B, alone and listed, starts a world gallery challenge; while it runs A's uid
-    search for B shows the not-found message, and after it ends A's next search finds B again.
-  - [ ] **In-game:** logged in with no wish banner open (the wish menu gives the wish-unavailable
-    result), set an operator `GachaBanner` calendar entry for a seeded banner through admin, then
-    reopen the wish menu;
-    the banner shows with the entry's end date, without a relog.
-  - [ ] **In-game:** with an operator `GachaBanner` entry set, restart the game server and log in
-    fresh; the first open of the wish menu shows the banner.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,
   `[game.dungeon]` as world-dungeon's `DungeonConfig`, with `feature-shop` `[game.shop]` as
@@ -167,37 +114,6 @@ The game server: world tasks, login and save, offline operations.
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`
   (the startup `Vm` with the group and gadget constant tables, and scene 3's monster pools).
-  - [ ] **In-game:** log in fresh and walk from the Mondstadt city gate toward a chest or an
-    anemoculus in a group without monsters; the gadget appears as you approach (the group
-    scripts and world-gadget are preset), and the server log has no `no ScriptInputs were
-    preset` warning.
-  - [ ] **In-game:** walk toward a hilichurl camp whose monsters stand far from its group `pos`;
-    the camp loads as you reach the monsters, not only at its `pos` (`member_levels` fills the
-    monster rows).
-  - [ ] **In-game:** log in, change a gadget near the spawn (open a chest once 032's interact
-    handler exists, or trigger a puzzle), log out, wait for the save, log in again; login
-    completes and the gadget keeps its saved state (group and gadget save parts round trip).
-  - [ ] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and
-    monsters ahead appear as they come in range (the vision table is preset).
-  - [ ] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts
-    with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise
-    still shows trees, chests and monsters as they come in range.
-  - [ ] **In-game:** set `[game.shop] rotate_anchor = "2020-09-01T04:00:01+08:00"`, restart, open
-    Paimon's Bargains; the monthly characters on sale are the pair the default rotation shows next
-    month.
-  - [ ] **In-game:** with quest 390 at the Stormterror's Lair seals (after 39004), go to group
-    133007229's seal (scene 3, near x 2858, z 291) and touch light point 971 (near x 2974,
-    z 352), 2 to 3 cells of 40 m from the seal; the seal stays in sight and the orb gadget
-    70950005 spawns and floats around the avatar. Seed `LittleRemote` (range 160, width 40) is
-    an agent pick, the official value unrecovered.
-  - [ ] **In-game:** swim out from the coast toward the edge of the map until the client stops
-    the avatar; it never ends up outside the map, and the server log shows no out-of-bounds drag
-    back while it swims inside.
-  - [ ] **In-game:** set `[game.player.bag] weapons = { soft = 10, hard = 20 }`, restart, log in
-    and open the weapon tab of the bag; it counts against a limit of 10, not 2000.
-  - [ ] **In-game:** set `[game.player.teams] max_teams = 10`, restart, log in and add custom
-    teams from the team screen; the sixth custom team (team 10) is accepted and the seventh is
-    refused.
 - `src/proto.rs`: Generated `open_shen.game` messages, the lock test and the envelope golden tests.
 - `src/quest_report.rs`: The offline `quest-report --pack <dir> [--json] [--main <id>]`
   subcommand: loads only the quest area, reports the gate against the stock plugins, or one main
