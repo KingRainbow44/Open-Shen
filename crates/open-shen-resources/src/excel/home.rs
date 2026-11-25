@@ -36,6 +36,7 @@ const CUSTOM_CONFIG_EXCEL: &str = "ExcelBinOutput/CusmtomGadgetConfigIdExcelConf
 const LEAST_SHOP_EXCEL: &str = "ExcelBinOutput/HomeWorldLeastShopExcelConfigData.json";
 const DEFAULT_SAVE_DIR: &str = "BinOutput/HomeworldDefaultSave";
 const RAISE_FISH_EXCEL: &str = "ExcelBinOutput/HomeWorldRaiseFishExcelConfigData.json";
+const EXTRA_FURNITURE_EXCEL: &str = "ExcelBinOutput/HomeWorldExtraFurnitureExcelConfigData.json";
 /// Official `home_furniture/Fishpond/Fishpond.json`; packs before format 2.11 lack it.
 const FISHPOND_FILE: &str = "BinOutput/HomeFurniture/Fishpond/Fishpond.json";
 
@@ -189,6 +190,16 @@ impl Row for HomeAnimalRow {
     fn key(&self) -> ItemId {
         self.furniture_id
     }
+}
+
+/// `HomeWorldExtraFurnitureExcelConfigData`; every dump names `extraData` `ICAAMNNDCNM`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct ExtraFurnitureRow {
+    #[serde(rename = "furnitureID")]
+    furniture_id: ItemId,
+    #[serde(rename = "ICAAMNNDCNM")]
+    extra_data: Vec<String>,
 }
 
 /// `HomeWorldPlantExcelConfigData`: a seed, by seed item.
@@ -637,6 +648,8 @@ pub struct HomeTables {
     pub raise_fish: Vec<RaiseFishRow>,
     /// By pond furniture id; the 7.2 dump has no readable `Fishtank.json`, so no tank is here.
     pub fishponds: HashMap<ItemId, FishpondConfig>,
+    /// Official `FurnitureTransferConfig::offset_pos` by `TeleportPoint` furniture id.
+    pub transfer_offsets: HashMap<ItemId, Vec3>,
 }
 
 impl HomeTables {
@@ -652,6 +665,8 @@ impl HomeTables {
             errors.extend(found);
             HashMap::new()
         });
+        let extra_furniture = rows(pack, EXTRA_FURNITURE_EXCEL, &mut errors);
+        let transfer_offsets = transfer_offsets(extra_furniture, &furniture);
 
         let tables = Self {
             modules: table(pack, MODULE_EXCEL, &mut errors),
@@ -677,6 +692,7 @@ impl HomeTables {
             block_centers,
             raise_fish: rows(pack, RAISE_FISH_EXCEL, &mut errors),
             fishponds: fishponds(pack, &mut errors),
+            transfer_offsets,
         };
         if errors.is_empty() {
             Ok(tables)
@@ -710,6 +726,7 @@ impl HomeTables {
             self.block_centers.len(),
             self.raise_fish.len(),
             self.fishponds.len(),
+            self.transfer_offsets.len(),
         ]
     }
 
@@ -800,6 +817,29 @@ fn fishponds_by_id(file: FishpondFile) -> HashMap<ItemId, FishpondConfig> {
     ponds.map(|(id, config)| (ItemId(id), config)).collect()
 }
 
+/// Official `rewriteExtraExcelConfig`: a `TeleportPoint` row's first three numbers of four.
+fn transfer_offsets(
+    rows: Vec<ExtraFurnitureRow>,
+    furniture: &Table<HomeFurnitureRow>,
+) -> HashMap<ItemId, Vec3> {
+    let teleport = |id| {
+        let row = furniture.get(id);
+        row.is_some_and(|row| row.special_furniture_type == "TeleportPoint")
+    };
+    let offset = |data: &[String]| {
+        let numbers: Option<Vec<f32>> = data.get(..4)?.iter().map(|n| n.parse().ok()).collect();
+        let [x, y, z, _yaw] = numbers?[..] else {
+            return None;
+        };
+        Some(Vec3::new(x, y, z))
+    };
+
+    rows.into_iter()
+        .filter(|row| teleport(row.furniture_id))
+        .filter_map(|row| Some((row.furniture_id, offset(&row.extra_data)?)))
+        .collect()
+}
+
 fn scene_of_default_save(name: &str) -> Option<SceneId> {
     let id = name
         .strip_prefix("scene")?
@@ -810,6 +850,37 @@ fn scene_of_default_save(name: &str) -> Option<SceneId> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_teleport_point_reads_its_offset_and_other_or_short_rows_none() {
+        let rows: Vec<ExtraFurnitureRow> = serde_json::from_str(
+            r#"[{"ICAAMNNDCNM": ["0", "0.5", "2", "45", ""], "furnitureID": 373501},
+                {"ICAAMNNDCNM": ["1", "2", "3"], "furnitureID": 373502},
+                {"ICAAMNNDCNM": ["1", "x", "3", "4"], "furnitureID": 373503},
+                {"ICAAMNNDCNM": ["1", "2", "3", "4"], "furnitureID": 370101}]"#,
+        )
+        .unwrap();
+        let row = |id: u32, special: &str| HomeFurnitureRow {
+            id: ItemId(id),
+            special_furniture_type: special.to_owned(),
+            ..HomeFurnitureRow::default()
+        };
+        let furniture = Table::from_rows(
+            "furniture",
+            vec![
+                row(373501, "TeleportPoint"),
+                row(373502, "TeleportPoint"),
+                row(373503, "TeleportPoint"),
+                row(370101, ""),
+            ],
+        )
+        .unwrap();
+
+        let offsets = transfer_offsets(rows, &furniture);
+
+        let only = HashMap::from([(ItemId(373501), Vec3::new(0.0, 0.5, 2.0))]);
+        assert_eq!(offsets, only);
+    }
 
     #[test]
     fn a_custom_slot_row_reads_the_part_lists_7_2_names_the_other_way_round() {

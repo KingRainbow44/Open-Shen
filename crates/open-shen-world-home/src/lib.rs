@@ -12,6 +12,7 @@ pub mod fish;
 pub mod frames;
 pub mod groups;
 mod handlers;
+pub mod marks;
 pub mod module;
 pub mod persist;
 pub mod plant;

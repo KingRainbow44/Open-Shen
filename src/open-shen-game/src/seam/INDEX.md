@@ -421,7 +421,7 @@ and info hooks, and the moderation callout.
 - `home_world.rs`: Home requests run in the home world with the requester's player side:
   `HomeUpdateArrangementInfoReq` (the blocks the 7.2 client leaves out kept as they are, then
   052's `check_update` with the owner's furniture, avatars, suites, open state and granted blocks,
-  then `apply`), the owner's default furniture (052's `default_grant` on each entry into a scene
+  then `apply` and 052's `HomeMarkPointNotify` to the saver), the owner's default furniture (052's `default_grant` on each entry into a scene
   of the owner's home and for every entered scene on `HomeLevelChanged`, recorded in 075),
   `HomeChangeModuleReq`, `HomePlantSeedReq` (the seeds as
   a cost), `HomeEditCustomFurnitureReq` (052's check, then its repair with the owner's item

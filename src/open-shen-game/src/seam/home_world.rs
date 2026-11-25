@@ -28,6 +28,7 @@ use open_shen_world_home::arrangement::{self, SceneArrangement};
 use open_shen_world_home::defaults::default_grant;
 use open_shen_world_home::edit::{EditMode, EditState, check_update};
 use open_shen_world_home::frames::{apply_custom_edit, check_custom_edit, custom_edit_items};
+use open_shen_world_home::marks::send_mark_points;
 use open_shen_world_home::module::{
     HomeModules, change_module, choose_first_module, current_module,
 };
@@ -327,6 +328,7 @@ pub(crate) fn update_arrangement(
 
         let change = LayoutChange::Arranged { suites };
         emit(world, LayoutSaved { uid, change });
+        send_mark_points(world, Recipient::Player(uid));
     })
 }
 
@@ -640,7 +642,7 @@ mod tests {
     use open_shen_player_core::basic::open_state::OpenStates;
     use open_shen_player_core::basic::profile::Profile;
     use open_shen_player_watcher::{WatcherId, WatcherKind, add, progress};
-    use open_shen_proto::game::{HomeBasicInfoNotify, HomeComfortInfoNotify};
+    use open_shen_proto::game::{HomeBasicInfoNotify, HomeComfortInfoNotify, HomeMarkPointNotify};
     use open_shen_resources::{
         Area, ConstValueRow, ConstValues, HomeLimitShopRow, HomeTables, ItemTables, MaterialRow,
         PackDir, ResourcePack, ResourcesConfig, Table, TypeName,
@@ -1007,7 +1009,9 @@ mod tests {
         let refused = update_arrangement(&mut world, owner, OWNER, proposed.clone());
         let refused_stamp = world.get::<EditState>(root).unwrap().last_update;
         give(&mut world, owner, WALL_PIECE, 1);
+        let refused_sent = world.resource_mut::<Outbox>().take();
         let applied = update_arrangement(&mut world, owner, OWNER, proposed);
+        let applied_sent = world.resource_mut::<Outbox>().take();
 
         assert_eq!(
             refused,
@@ -1016,5 +1020,12 @@ mod tests {
         assert_eq!(refused_stamp, None);
         assert_eq!(applied, Ok(()));
         assert!(world.get::<EditState>(root).unwrap().last_update.is_some());
+        let marks = |sent: &[Outbound]| {
+            let marked = sent.iter().filter(|out| out.to == Recipient::Player(OWNER));
+            let marked =
+                marked.filter(|out| HomeMarkPointNotify::try_from(out.packet.clone()).is_ok());
+            marked.count()
+        };
+        assert_eq!((marks(&refused_sent), marks(&applied_sent)), (0, 1));
     }
 }
