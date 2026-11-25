@@ -296,8 +296,9 @@ impl Duel {
             field.round_vars = Default::default();
         }
 
+        // As official `GCGPhaseDice::onInit`; 7.2 sets up a reroll only for an allowed seat.
         self.open_pack(ActionKind::NextPhase, None);
-        self.change_phase_in_pack(Phase::Dice, Vec::new());
+        self.change_phase_in_pack(Phase::Dice, Controller::ALL.to_vec());
         for controller in Controller::ALL {
             self.open_pack(ActionKind::Roll, Some(controller));
             let mut faces = Dice::roll(ROLL_DICE, &mut self.rng).faces().to_vec();
@@ -596,6 +597,26 @@ mod tests {
             .collect()
     }
 
+    /// Keeps both hands and puts both first characters on stage; returns the last choice's packs.
+    fn to_dice(catalog: &CardCatalog, duel: &mut Duel) -> Vec<Pack> {
+        for controller in Controller::ALL {
+            let op = Operation::Redraw { cards: Vec::new() };
+            duel.apply(catalog, controller, op, T0).unwrap();
+        }
+
+        let mut packs = Vec::new();
+        for controller in Controller::ALL {
+            let character = duel.field(controller).characters[0];
+            let op = Operation::SelectOnStage {
+                character,
+                dice: Vec::new(),
+            };
+            packs = duel.apply(catalog, controller, op, T0).unwrap();
+        }
+
+        packs
+    }
+
     #[test]
     fn phases_run_draw_onstage_dice_premain_main_end_then_dice() {
         let catalog = CardCatalog::for_tests().build();
@@ -751,6 +772,43 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn the_change_to_dice_allows_both_sides_to_reroll() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, setup(), 1);
+
+        let packs = to_dice(&catalog, &mut duel);
+
+        let allowed = msgs(&packs).into_iter().find_map(|msg| match msg {
+            Msg::PhaseChange {
+                after: Phase::Dice,
+                allowed,
+                ..
+            } => Some(allowed.clone()),
+            _ => None,
+        });
+        assert_eq!(allowed, Some(Controller::ALL.to_vec()));
+    }
+
+    #[test]
+    fn a_reroll_updates_the_allowed_controllers_before_its_dice_reroll_pack() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, setup(), 1);
+        to_dice(&catalog, &mut duel);
+
+        let reroll = Operation::Reroll { dice: vec![0] };
+        let packs = duel.apply(&catalog, Controller::B, reroll, T0).unwrap();
+
+        let update = Msg::UpdateController {
+            allowed: vec![Controller::A],
+        };
+        assert_eq!(packs.len(), 2, "{packs:?}");
+        assert_eq!(packs[0].action, ActionKind::SendMessage);
+        assert_eq!(packs[0].msgs, [update]);
+        assert_eq!(packs[1].action, ActionKind::Reroll);
+        assert!(matches!(packs[1].msgs[..], [Msg::DiceReroll { .. }]));
     }
 
     #[test]

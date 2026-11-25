@@ -289,34 +289,23 @@ impl Duel {
             }
         }
 
-        let mut finished = selected.is_empty();
-        if !finished {
-            self.open_pack(ActionKind::Reroll, Some(who));
-            let rolled = crate::dice::Dice::roll(
-                u8::try_from(selected.len()).expect("a handful of dice"),
-                &mut self.rng,
-            );
-            let mut faces = self.fields[who.index()].dice.faces().to_vec();
-            for (die, face) in selected.iter().zip(rolled.faces()) {
-                faces[*die as usize] = *face;
-            }
-            let mut dice = crate::dice::Dice::new(faces);
-            dice.sort(&self.dice_priority(who));
-            let faces = dice.faces().to_vec();
-            self.fields[who.index()].dice = dice;
-            self.emit(Msg::DiceReroll {
-                controller: who,
-                selected,
-                faces,
-            });
-            if let Awaiting::Reroll { left, .. } = &mut self.awaiting {
+        let finished = match &mut self.awaiting {
+            Awaiting::Reroll { left, .. } if !selected.is_empty() => {
                 left[who.index()] = left[who.index()].saturating_sub(1);
-                finished = left[who.index()] == 0;
+                left[who.index()] == 0
             }
+            _ => true,
+        };
+
+        // Official `GCGPhaseDice::reroll` marks the side done before it enqueues the reroll.
+        if finished {
+            self.done_waiting(who);
+        }
+        if !selected.is_empty() {
+            self.reroll_dice(who, selected);
         }
 
         if finished {
-            self.done_waiting(who);
             if self.phase == Phase::Reroll {
                 self.hand_turn(catalog);
             } else if !self.awaiting.waits_for(who.other()) {
@@ -325,6 +314,29 @@ impl Duel {
         }
 
         Ok(())
+    }
+
+    /// Rolls the `selected` dice again, sorted, in their own `Reroll` pack.
+    fn reroll_dice(&mut self, who: Controller, selected: Vec<u32>) {
+        self.open_pack(ActionKind::Reroll, Some(who));
+        let rolled = crate::dice::Dice::roll(
+            u8::try_from(selected.len()).expect("a handful of dice"),
+            &mut self.rng,
+        );
+        let mut faces = self.fields[who.index()].dice.faces().to_vec();
+        for (die, face) in selected.iter().zip(rolled.faces()) {
+            faces[*die as usize] = *face;
+        }
+
+        let mut dice = crate::dice::Dice::new(faces);
+        dice.sort(&self.dice_priority(who));
+        let faces = dice.faces().to_vec();
+        self.fields[who.index()].dice = dice;
+        self.emit(Msg::DiceReroll {
+            controller: who,
+            selected,
+            faces,
+        });
     }
 
     /// Creates the picked offer where its effect named, then opens the turn again.

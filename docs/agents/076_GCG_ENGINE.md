@@ -283,7 +283,14 @@ special phases entered from inside another and returned from; `Fin` is terminal.
   Hand led nowhere (074).
 - OnStage: both choose an active character simultaneously. Once both are in, round 1 is
   announced (`DuelDataChange`) before the dice, as official `GCGPhaseOnStage::onPhaseExit`.
-- Dice: roll 8 each (base, modified by effects), then `Reroll` with one reroll each.
+- Dice: roll 8 each (base, modified by effects), then `Reroll` with one reroll each. The change
+  to `Dice` allows both sides, as official `GCGPhaseDice::onInit` adds each side's reroll count
+  before `notifyPhaseChange`; the 7.2 dice phase sets up the local reroll only while its own
+  seat is allowed (static; that it runs at the change is not yet traced). After a change allowing
+  nobody, Confirm on the Reroll screen sent nothing. A side's last reroll sends its
+  `UpdateController` before the `DiceReroll` pack, as official `GCGPhaseDice::reroll` marks the
+  side done before it enqueues the action. Official map values are the rerolls left and a side
+  done stays at 0; ours list the allowed sides at 1.
 - PreMain: round-start triggers, `first` side then the other.
 - Main: `current` acts. Combat actions (attack, switch, pass) hand the turn to the other side
   unless it passed; fast actions (play card, tune, a switch made fast by a modifier) keep it. The
