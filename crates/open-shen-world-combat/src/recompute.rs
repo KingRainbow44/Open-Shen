@@ -676,6 +676,7 @@ mod tests {
     use super::*;
     use crate::kill::KillHooks;
 
+    /// The 7.2 pack's `CONST_VALUE_DEFENSE_RESIST_RATIO` and `CONST_VALUE_CRITICAL_LIMIT`.
     const CONSTS: DamageConsts = DamageConsts {
         a1: 5.0,
         b1: 500.0,
@@ -808,6 +809,47 @@ mod tests {
             ..attack
         };
         close(formula(&ignore, &inputs, &CONSTS).damage, 45.0);
+    }
+
+    /// A Lv1 avatar with a Lv1 starter weapon on a hilichurl (res 10%), no crit roll.
+    fn lv1_hit(base_attack: f32, damage_percentage: f32, defense: f32) -> (AttackConfig, Inputs) {
+        let attack = AttackConfig {
+            damage_percentage,
+            ..AttackConfig::default()
+        };
+        let inputs = Inputs {
+            attack: base_attack,
+            critical: 0.05,
+            critical_hurt: 0.5,
+            defense,
+            defense_elem: 0.1,
+            attacker_level: 1,
+            level_factor: 1.0,
+            attenuation: 1.0,
+            critical_rand: 9999,
+            ..Inputs::default()
+        };
+        (attack, inputs)
+    }
+
+    #[test]
+    fn the_observed_hits_differ_only_by_the_pyro_resonance() {
+        // Kaeya's E (191.2%) on a Lv1 hilichurl, Zhongli's fourth hit (42.9389%) on a Lv5 one.
+        let kaeya = lv1_hit(18.6984 + 23.245, 1.912, 500.0 * 1.01);
+        let zhongli = lv1_hit(19.551 + 23.245, 0.429389, 500.0 * 1.05);
+
+        for ((attack, inputs), server, client) in
+            [(kaeya, 36.0881, 45.110126), (zhongli, 8.108691, 10.135864)]
+        {
+            let resonance = Inputs {
+                attack: inputs.attack * 1.25,
+                ..inputs
+            };
+            let without = formula(&attack, &inputs, &CONSTS).damage;
+            let with = formula(&attack, &resonance, &CONSTS).damage;
+            assert!((without - server).abs() < 1e-4, "{without} != {server}");
+            assert!((with - client).abs() < 1e-4, "{with} != {client}");
+        }
     }
 
     #[test]
