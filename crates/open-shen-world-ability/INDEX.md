@@ -137,7 +137,7 @@ authorities read.
   - [x] **In-game:** with `[game.combat] recompute_damage = true`, hit an Abyss Mage while its
     elemental shield is up; its HP bar does not move until the shield breaks, then drops by the
     client's numbers.
-  - [ ] **In-game:** with `[game.combat] recompute_damage = true`, put up Zhongli's Jade Shield
+  - [x] **In-game:** with `[game.combat] recompute_damage = true`, put up Zhongli's Jade Shield
     and take hits from a hilichurl; the avatar's HP bar holds while the shield absorbs them.
   - [ ] **In-game:** with `[game.combat] recompute_damage = true`, put up Dehya's E field and
     take hilichurl hits on the active avatar; its HP bar matches the client's after each hit.
