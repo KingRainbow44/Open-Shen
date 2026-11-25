@@ -233,9 +233,13 @@ and the world chat channel.
     searches B's UID; B's card shows with B's name, level, head image and the join button.
   - [x] **In-game:** A searches a UID that is offline, then one no account has; each shows the
     client's player-not-found message.
-  - [ ] **In-game:** with B alone in B's world and B's co-op setting on anything but "no
-    entry", A refreshes the co-op screen's list of nearby players; B is listed. B enters a
-    domain alone; within a few seconds A's search for B shows the not-found message.
+  - [ ] **In-game:** B logs in fresh, so B's world is in single-player mode with no guest since,
+    and B's co-op setting is on anything but "no entry"; A refreshes the co-op screen's list of
+    nearby players and B is listed. B enters a domain alone; within a few seconds A's search
+    for B shows the not-found message and B is gone from A's refreshed list.
+  - [ ] **In-game:** A joins B's world and goes back to A's own world, leaving B alone in
+    co-op mode; B enters a domain. A's search for B still shows B's card and B stays in A's
+    list, as official skips the domain check while the world is in co-op mode.
   - [ ] **In-game:** with B online but co-op not yet unlocked (below its adventure rank or
     quest), A searches B's UID; A sees the not-found message, and B is not in A's nearby list.
 - `service.rs`: `CoopService`, `start`: the `mp.apply`, `mp.apply_result`, `mp.match_join`,
