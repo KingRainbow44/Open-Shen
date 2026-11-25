@@ -6567,6 +6567,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
 - [x] **QST-249** The material type objective `OBTAIN_MATERIAL_WITH_SUBTYPE` (`params[0]` the official 3.4 material type number): moves by each obtained or lost material of the type, refreshed to the held count of the type.
   - unit-tested: player-quest `a_material_type_content_moves_by_the_amount_of_any_material_of_its_type`, `a_material_type_content_refreshes_to_the_held_count_of_its_type`
   - [ ] **In-game:** in world quest 407, once step 40702 runs, `give 100121 1` (a cricket); the cricket objective ticks, and once plot 40702 has played too the step finishes.
+    - FAIL 2026-11-25 L11-4: on MAIN18 `give 100121 1` (twice) moved nothing live; after a relog 40702 showed finished with progress [2,0], its plot content still 0, and 40703 was accepted.
 - [ ] **QST-216** The 3.4 objectives no 7.2 row uses: `OPEN_CHEST_WITH_GADGET_ID` (the quest content), `PATTERN_GROUP_CLEAR_MONSTER` and `UNLOCK_TRANS_POINT_WITH_TYPE`.
   - plan: 059 (the M5 content rows with no driver)
   - partial: nothing built / no 7.2 quest, talk or overlay row names them, so no main waits on them

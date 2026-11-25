@@ -36,6 +36,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L11-1** After `time shift +1d` and `time reset`, resin waits out a lost interval: the stale
   regen timer fires with no add, and no notify follows the reset. Fixed for rerun: a clock set back
   caps the deadline to one interval and resends `ResinChangeNotify`. Tests: ACC-48.
+- [ ] **L11-4** The cricket objective of quest 40702 never moves on an obtained cricket; at the next
+  login the step is finished with its plot content still 0. Tests: QST-249.
 - [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, QST-171. Blocks QST-53.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
