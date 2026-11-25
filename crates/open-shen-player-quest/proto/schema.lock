@@ -40,6 +40,11 @@ message DailyTaskCompBin
   field 13 attendance_long_term uint32 implicit
   field 14 attendance_day_ms uint64 implicit
   field 15 attendance_resin_carry uint32 implicit
+  field 16 sure_pool uint32 repeated
+  field 17 possible_pools DailyTaskPoolBin repeated
+  field 18 cycle_counts map<uint32,uint32> repeated
+message DailyTaskPoolBin
+  field 1 task_ids uint32 repeated
 message DailyTaskVarBin
   field 1 task_id uint32 implicit
   field 2 values sint32 repeated

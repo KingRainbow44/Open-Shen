@@ -101,7 +101,7 @@ and the registration page.
   `page_lang`, `name_text` and `name_cell` (escaped, coloured and starred by rarity).
 - `src/http/gate.rs`: `GET /dispatch/dispatch/getGateAddress`, `[sdk] gate_address`
   (`GateEndpoint`) as the one `address_list` entry (`ip`, `port`); 404 while unset.
-  - [ ] **In-game:** with `sdk.gate_address` set to the gate's advertised address and port, start
+  - [x] **In-game:** with `sdk.gate_address` set to the gate's advertised address and port, start
     the 7.2 client and log in; the sdk debug log shows `GET /dispatch/dispatch/getGateAddress ->
     200 OK` and no `unhandled` line for it, and login reaches the world as before.
 - `src/http/geoip.rs`: `[sdk.geoip]` (`GeoIpConfig`), `GeoIp` (ip-api lookup, per-address cache

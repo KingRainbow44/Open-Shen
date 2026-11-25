@@ -13,8 +13,9 @@ use crate::daily::{Attendance, DailyTask, DailyTasks};
 use crate::giving::{GadgetGiving, GivingRecord, Givings};
 use crate::personal_line::{Locked, PersonalLines};
 use crate::proto::{
-    CoopChapterBin, CoopCompBin, CoopPointBin, DailyTaskBin, DailyTaskCompBin, DailyTaskVarBin,
-    GivingCompBin, GivingRecordBin, MainCoopBin, PersonalLineCompBin, RandTaskCompBin, TalkCompBin,
+    CoopChapterBin, CoopCompBin, CoopPointBin, DailyTaskBin, DailyTaskCompBin, DailyTaskPoolBin,
+    DailyTaskVarBin, GivingCompBin, GivingRecordBin, MainCoopBin, PersonalLineCompBin,
+    RandTaskCompBin, TalkCompBin,
 };
 use crate::rand_task::RandTasks;
 use crate::tables;
@@ -140,6 +141,10 @@ pub(crate) fn daily_to_bin(daily: &DailyTasks) -> DailyTaskCompBin {
         values: values.clone(),
         ..Default::default()
     });
+    let possible = daily.possible_pools.iter().map(|pool| DailyTaskPoolBin {
+        task_ids: pool.iter().copied().collect(),
+        ..Default::default()
+    });
     DailyTaskCompBin {
         tasks: tasks.collect(),
         vars: vars.collect(),
@@ -156,6 +161,9 @@ pub(crate) fn daily_to_bin(daily: &DailyTasks) -> DailyTaskCompBin {
         attendance_long_term: daily.attendance.long_term,
         attendance_day_ms: daily.attendance.day.0,
         attendance_resin_carry: daily.attendance.resin_carry,
+        sure_pool: daily.sure_pool.iter().copied().collect(),
+        possible_pools: possible.collect(),
+        cycle_counts: daily.cycle_counts.clone().into_iter().collect(),
         ..Default::default()
     }
 }
@@ -178,6 +186,13 @@ pub(crate) fn daily_from_bin(bin: DailyTaskCompBin, tables: &DailyTaskTables) ->
             day: UnixMillis(bin.attendance_day_ms),
             resin_carry: bin.attendance_resin_carry,
         },
+        sure_pool: bin.sure_pool.into_iter().collect(),
+        possible_pools: bin
+            .possible_pools
+            .into_iter()
+            .map(|pool| pool.task_ids.into_iter().collect())
+            .collect(),
+        cycle_counts: bin.cycle_counts.into_iter().collect(),
         ..DailyTasks::default()
     };
     for saved in bin.tasks {
@@ -431,11 +446,12 @@ pub(crate) fn givings_from_bin(bin: GivingCompBin, tables: &GivingTables) -> Giv
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
     use super::*;
     use crate::testing::{
-        DAILY_SCENE, GIVE_EXACT, GIVE_GADGET, GIVE_KEEP, GIVE_RESET, TALK_SAVE, test_tables,
+        DAILY_QUEST, DAILY_SCENE, GIVE_EXACT, GIVE_GADGET, GIVE_KEEP, GIVE_RESET, TALK_SAVE,
+        test_tables,
     };
 
     #[test]
@@ -530,6 +546,9 @@ mod tests {
                 day: UnixMillis(1_795_003_100_000),
                 resin_carry: 10,
             },
+            sure_pool: BTreeSet::from([DAILY_QUEST, 4242]),
+            possible_pools: VecDeque::from([BTreeSet::new(), BTreeSet::from([DAILY_SCENE])]),
+            cycle_counts: BTreeMap::from([(DAILY_QUEST, 2)]),
         };
         let mut bytes = Vec::new();
         daily_to_bin(&daily).encode(&mut bytes);

@@ -10,6 +10,7 @@ use crate::error::PackError;
 use crate::excel::item::{ConstValueRow, ConstValues};
 use crate::json::{Presence, read_json, read_rows};
 use crate::pack::{Depth, PackDir, join};
+use crate::server::gcg_card_limit::{CARD_LIMIT_OVERLAY, GcgCardLimitRow};
 use crate::table::{Row, Table};
 
 const CHAR_EXCEL: &str = "ExcelBinOutput/GCGCharExcelConfigData.json";
@@ -908,6 +909,8 @@ pub struct GcgTables {
     pub scene_points: Table<GcgScenePointRow>,
     pub scene_const_npcs: Table<GcgSceneConstNpcRow>,
     pub limits: GcgLimits,
+    /// The optional `Server/Gcg/CardLimit.json`; a card without a row has no copy limit.
+    pub card_limits: Table<GcgCardLimitRow>,
     /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`; empty without the folder.
     pub scripts: BTreeMap<String, Box<[u8]>>,
     /// `BinOutput/GCG/Gcg_DeclaredValueSet` by `skillJson`; empty without the folder.
@@ -950,6 +953,7 @@ impl GcgTables {
             scene_points: load.table(SCENE_POINT_EXCEL),
             scene_const_npcs: load.table(SCENE_CONST_NPC_EXCEL),
             limits: limits(pack, &mut load.errors),
+            card_limits: load.optional_table(CARD_LIMIT_OVERLAY),
             scripts: scripts(pack, &mut load.errors),
             declared_values: declared_values(pack, &mut load.errors),
         };
@@ -1032,7 +1036,15 @@ struct GcgLoad<'a> {
 
 impl GcgLoad<'_> {
     fn table<R: Row + DeserializeOwned>(&mut self, path: &str) -> Table<R> {
-        let rows = read_rows(self.pack, path, Presence::Required);
+        self.read(path, Presence::Required)
+    }
+
+    fn optional_table<R: Row + DeserializeOwned>(&mut self, path: &str) -> Table<R> {
+        self.read(path, Presence::Optional)
+    }
+
+    fn read<R: Row + DeserializeOwned>(&mut self, path: &str, presence: Presence) -> Table<R> {
+        let rows = read_rows(self.pack, path, presence);
         let table = rows.and_then(|rows| Table::from_rows(path, rows));
 
         table.unwrap_or_else(|error| {

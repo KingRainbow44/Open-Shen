@@ -3,7 +3,7 @@
 mod attendance;
 mod refresh;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
@@ -17,9 +17,9 @@ use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{self as wire, ActionReasonType};
 use open_shen_resources::formula::drop;
 use open_shen_resources::{
-    DailyFinishType, DailyTaskConditionType, DailyTaskPoolRow, DailyTaskRow,
-    DailyTaskSatisfiedCond, DailyTaskType, MainQuestType, QuestCond, QuestCondType, QuestExec,
-    ResourcePack, Table, TalkExec,
+    DailyFinishType, DailyTaskAction, DailyTaskActionType, DailyTaskCondType,
+    DailyTaskConditionType, DailyTaskPoolRow, DailyTaskRow, DailyTaskSatisfiedCond, DailyTaskType,
+    MainQuestType, QuestCond, QuestCondType, QuestExec, ResourcePack, Table, TalkExec,
 };
 use open_shen_types::{
     ConfigId, DropId, GadgetId, GroupId, ItemCount, MonsterId, PointId, QuestId, Retcode, RewardId,
@@ -46,7 +46,8 @@ pub(crate) use attendance::Attendance;
 pub use attendance::PointSource;
 use attendance::{Rules, chest_points};
 use refresh::{
-    CommonPool, GenerateInput, RELATED_TAG_PROB_SCALE, conds_hold, generate, open_cities,
+    CommonPool, GenerateInput, RELATED_TAG_PROB_SCALE, conds_hold, cycle_spent, generate,
+    open_cities,
 };
 
 const DAILY_TASK_PARAM: &str = "CONST_VALUE_DAILY_TASK_PARAM";
@@ -77,6 +78,12 @@ pub struct DailyTasks {
     pub(crate) filter_city: u32,
     pub(crate) random_city: u32,
     pub(crate) attendance: Attendance,
+    /// Official `sure_pool_set_`: issued on a later refresh once room and tags allow.
+    pub(crate) sure_pool: BTreeSet<u32>,
+    /// Official `possible_pools_que_`: the front is drawn from, then dropped, each refresh.
+    pub(crate) possible_pools: VecDeque<BTreeSet<u32>>,
+    /// Official `cycle_quest_count_map_`: finishes per quest task since its pool last reset.
+    pub(crate) cycle_counts: BTreeMap<u32, u32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -123,13 +130,14 @@ pub(crate) enum Tell {
     Nobody,
 }
 
-/// `CONST_VALUE_DAILY_TASK_PARAM` slots 0 to 3, `PARAM2` slot 0, the custom pools and the
+/// `CONST_VALUE_DAILY_TASK_PARAM` slots 0 to 4, `PARAM2` slot 0, the custom pools and the
 /// related tag probability.
 struct DailyConsts {
     count: usize,
     finish_num: u32,
     reward_talk: TalkId,
     reward_max: u32,
+    possible_pool_num: u32,
     var_num: u32,
     custom: Vec<Vec<u32>>,
     related_tag_prob: u32,
@@ -146,6 +154,7 @@ impl DailyConsts {
             finish_num: param(1),
             reward_talk: TalkId(param(2)),
             reward_max: param(3),
+            possible_pool_num: param(4),
             var_num: consts.u32(DAILY_TASK_PARAM2).unwrap_or(0),
             custom: lists.map(|slot| split_ids(slot)).collect(),
             related_tag_prob: scaled_prob(consts.get(RELATED_TAG_PROB)),
@@ -271,6 +280,9 @@ fn generate_tasks(world: &mut World, player: Entity) -> bool {
         return false;
     };
     let (refresh_times, filter) = (held.refresh_times, held.filter_city);
+    let sure = held.sure_pool.clone();
+    let possible = held.possible_pools.front().cloned();
+    let spent = cycle_spent(&daily.tasks, &daily.finish_execs, &held.cycle_counts);
     let finished = |quest| is_quest_finished(world, player, quest);
     let cities = open_cities(&daily.cities, filter, &finished);
     let satisfied = satisfied_tasks(world, player, &daily.pool);
@@ -291,6 +303,9 @@ fn generate_tasks(world: &mut World, player: Entity) -> bool {
         rows: &daily.tasks,
         refresh_times,
         custom: &consts.custom,
+        sure: &sure,
+        possible: possible.as_ref(),
+        cycle_spent: &spent,
         common,
     };
     let mut rng = world.resource_mut::<WorldRng>();
@@ -310,6 +325,16 @@ fn generate_tasks(world: &mut World, player: Entity) -> bool {
         held.tasks.insert(*id, task);
     }
     held.random_city = generated.random_city;
+    held.sure_pool = generated.sure_kept;
+    if generated.possible_popped {
+        held.possible_pools.pop_front();
+    }
+    for pool in generated.cycle_resets {
+        let reset = daily.tasks.iter().filter(|row| row.pool_id == pool);
+        for row in reset {
+            held.cycle_counts.remove(&row.id);
+        }
+    }
     held.score_level = player_level;
     held.score_taken = false;
     !held.tasks.is_empty()
@@ -534,10 +559,111 @@ fn add_progress(world: &mut World, player: Entity, row: &DailyTaskRow) {
             held.progress = finish;
         }
         take_task_reward(world, player, row.id, task.drop_id);
+        exec_finish_actions(world, player, row.id);
+        count_cycle(world, player, row);
         delay_unregister(world, player, row);
     }
     for guest in guests(world, player) {
         send(world, Recipient::Player(guest), notify.clone());
+    }
+}
+
+/// Official `execFinishAction`: an unmet cond skips its action, a failed action stops the rest.
+fn exec_finish_actions(world: &mut World, player: Entity, task: u32) {
+    let data = tables(world);
+    let Some(row) = data.quest().daily.finish_execs.get(task) else {
+        return;
+    };
+
+    for action in &row.finish_exec {
+        if !action_cond_holds(world, player, action) {
+            debug!("daily task {task}: finish action cond not met");
+            continue;
+        }
+        if let Err(code) = run_action(world, player, action) {
+            debug!("daily task {task}: finish action {action:?} failed: {code:?}");
+            break;
+        }
+    }
+}
+
+/// Official `isActionCondSatisfied`, comparing signed.
+fn action_cond_holds(world: &World, player: Entity, action: &DailyTaskAction) -> bool {
+    let task = action.cond_param(0).cast_unsigned();
+    let index = action.cond_param(1).cast_unsigned();
+    let value = action.cond_param(2);
+    let held = || var(world, player, task, index);
+
+    match action.cond_type {
+        DailyTaskCondType::None => true,
+        DailyTaskCondType::VarEq => held() == value,
+        DailyTaskCondType::VarNe => held() != value,
+        DailyTaskCondType::VarGt => held() > value,
+        DailyTaskCondType::VarLt => held() < value,
+    }
+}
+
+fn run_action(world: &mut World, player: Entity, action: &DailyTaskAction) -> Result<(), Retcode> {
+    let task = action.param(0).cast_unsigned();
+    let index = action.param(1).cast_unsigned();
+    match action.action_type {
+        DailyTaskActionType::None => Ok(()),
+        DailyTaskActionType::SetVar => set_var(world, player, task, index, action.param(2)),
+        DailyTaskActionType::IncVar => {
+            let value = var(world, player, task, index).wrapping_add(1);
+            set_var(world, player, task, index, value)
+        }
+        DailyTaskActionType::DecVar => {
+            let value = var(world, player, task, index).wrapping_sub(1);
+            set_var(world, player, task, index, value)
+        }
+        DailyTaskActionType::AddSurePool => add_to_sure_pool(world, player, task),
+        DailyTaskActionType::AddPossiblePool => add_to_possible_pool(world, player, task, index),
+    }
+}
+
+/// Official `addDailyTaskIntoSurePool`.
+fn add_to_sure_pool(world: &mut World, player: Entity, task: u32) -> Result<(), Retcode> {
+    let known = tables(world).quest().daily.tasks.contains(task);
+    if !is_open(world, player) || !known {
+        return Err(Retcode::FAIL);
+    }
+    let mut tasks = world.get_mut::<DailyTasks>(player).ok_or(Retcode::FAIL)?;
+    tasks.sure_pool.insert(task);
+
+    Ok(())
+}
+
+/// Official `addDailyTaskIntoPossiblePool`; official indexes past the queue where this refuses.
+fn add_to_possible_pool(
+    world: &mut World,
+    player: Entity,
+    task: u32,
+    next_days: u32,
+) -> Result<(), Retcode> {
+    let data = tables(world);
+    let pool_num = DailyConsts::of(&data).possible_pool_num;
+    let known = data.quest().daily.tasks.contains(task);
+    if !is_open(world, player) || !known || next_days >= pool_num {
+        return Err(Retcode::FAIL);
+    }
+
+    let mut tasks = world.get_mut::<DailyTasks>(player).ok_or(Retcode::FAIL)?;
+    tasks
+        .possible_pools
+        .resize(pool_num as usize, BTreeSet::new());
+    tasks.possible_pools[next_days as usize].insert(task);
+
+    Ok(())
+}
+
+/// Official `onDailyTaskFinish`: a quest task's cycle count goes up.
+fn count_cycle(world: &mut World, player: Entity, row: &DailyTaskRow) {
+    if row.task_type != DailyTaskType::Quest {
+        return;
+    }
+    if let Some(mut tasks) = world.get_mut::<DailyTasks>(player) {
+        *tasks.cycle_counts.entry(row.id).or_default() += 1;
     }
 }
 
@@ -1538,6 +1664,60 @@ mod tests {
         assert_eq!(tasks(&harness).last_refresh, tomorrow);
         let owner = of::<wire::WorldOwnerDailyTaskNotify>(&harness.sent());
         assert_eq!(owner[0].task_list.len(), 1);
+    }
+
+    #[test]
+    fn finish_actions_run_in_order_skip_an_unmet_cond_and_stop_at_a_failure() {
+        let mut harness = refreshed();
+
+        kill(&mut harness, DAILY_GROUP);
+        kill(&mut harness, DAILY_GROUP);
+
+        assert_eq!(var(&harness.world, harness.player, DAILY_SCENE, 0), 5);
+        let held = tasks(&harness);
+        assert!(held.sure_pool.is_empty());
+        let possible: Vec<&BTreeSet<u32>> = held.possible_pools.iter().collect();
+        assert_eq!(possible.len(), 5);
+        assert_eq!(possible[1], &BTreeSet::from([DAILY_QUEST]));
+        assert!(held.cycle_counts.is_empty());
+    }
+
+    #[test]
+    fn a_finished_quest_task_counts_toward_its_cycle() {
+        let mut harness = refreshed();
+        let data = tables(&harness.world);
+        let row = data.quest().daily.tasks.get(DAILY_QUEST).unwrap();
+
+        add_progress(&mut harness.world, harness.player, row);
+        harness.settle();
+
+        let counts = &tasks(&harness).cycle_counts;
+        assert_eq!(counts, &BTreeMap::from([(DAILY_QUEST, 1)]));
+    }
+
+    #[test]
+    fn the_next_refresh_issues_the_sure_pool_then_the_front_possible_pool() {
+        let mut harness = refreshed();
+        let mut held = harness.world.get_mut::<DailyTasks>(harness.player).unwrap();
+        held.sure_pool = BTreeSet::from([DAILY_QUEST]);
+        held.possible_pools = VecDeque::from([
+            BTreeSet::from([DAILY_SCENE]),
+            BTreeSet::from([DAILY_COMMON]),
+        ]);
+        let tomorrow = UnixMillis(harness.world.resource::<WallClock>().now().0 + 86_400_000);
+        harness.world.resource_mut::<WallClock>().set(tomorrow);
+
+        try_refresh(&mut harness.world, harness.player, Tell::Client);
+        harness.settle();
+
+        let held = tasks(&harness);
+        let issued: Vec<u32> = held.tasks.keys().copied().collect();
+        assert_eq!(issued, [DAILY_SCENE, DAILY_QUEST]);
+        assert!(held.sure_pool.is_empty());
+        assert_eq!(
+            held.possible_pools,
+            VecDeque::from([BTreeSet::from([DAILY_COMMON])])
+        );
     }
 
     #[test]

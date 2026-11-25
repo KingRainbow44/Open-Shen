@@ -14,9 +14,10 @@ use open_shen_resources::{
     AcceptData, AvatarInappropriateNameRow, AvatarRenameRow, AvatarRow, AvatarSkillDepotRow,
     AvatarSkillRow, AvatarTables, ChapterRow, CityTaskOpenRow, ConstValueRow, ConstValues,
     CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
-    CoopTempVar, DailyAttendanceConfig, DailyFinishType, DailyTaskDrop, DailyTaskLevelRow,
-    DailyTaskPoolRow, DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType, DropTables,
-    GadgetTables, InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
+    CoopTempVar, DailyAttendanceConfig, DailyFinishType, DailyTaskAction, DailyTaskActionType,
+    DailyTaskCondType, DailyTaskDrop, DailyTaskFinishExecRow, DailyTaskLevelRow, DailyTaskPoolRow,
+    DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType, DropTables, GadgetTables,
+    InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
     InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopConfig,
     MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState, MaterialRow, OpenStateRow,
     OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow, ProfilePictureUnlockType,
@@ -825,7 +826,50 @@ fn test_daily() -> DailyTaskTables {
         cities: vec![city],
         attendance: DailyAttendanceConfig::default(),
         pool: Table::from_rows("daily pool", vec![pool_row]).unwrap(),
+        finish_execs: Table::from_rows("daily finish execs", daily_finish_execs()).unwrap(),
     }
+}
+
+/// `DAILY_SCENE`'s actions end on a refused var write and one action it never reaches.
+fn daily_finish_execs() -> Vec<DailyTaskFinishExecRow> {
+    let action = |action_type, param: &[i32], cond_type, cond_param: &[i32]| DailyTaskAction {
+        cond_type,
+        cond_param: cond_param.to_vec(),
+        action_type,
+        param: param.to_vec(),
+    };
+    let none = DailyTaskCondType::None;
+    let eq = DailyTaskCondType::VarEq;
+    let scene = DAILY_SCENE as i32;
+    let finish_exec = vec![
+        action(DailyTaskActionType::SetVar, &[scene, 0, 4], none, &[]),
+        action(DailyTaskActionType::IncVar, &[scene, 0], eq, &[scene, 0, 4]),
+        action(
+            DailyTaskActionType::AddSurePool,
+            &[DAILY_COMMON as i32],
+            eq,
+            &[scene, 0, 99],
+        ),
+        action(
+            DailyTaskActionType::AddPossiblePool,
+            &[DAILY_QUEST as i32, 1],
+            none,
+            &[],
+        ),
+        action(DailyTaskActionType::SetVar, &[4242, 0, 1], none, &[]),
+        action(DailyTaskActionType::AddSurePool, &[scene], none, &[]),
+    ];
+    let scene_row = DailyTaskFinishExecRow {
+        id: DAILY_SCENE,
+        cycle_count: 1,
+        finish_exec,
+    };
+    let quest_row = DailyTaskFinishExecRow {
+        id: DAILY_QUEST,
+        cycle_count: 1,
+        finish_exec: Vec::new(),
+    };
+    vec![scene_row, quest_row]
 }
 
 /// The talk, giving and bargain quests; none accepts on a fresh account.

@@ -1500,3 +1500,16 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `an_empty_special_name_lab_refuses_the_spawn_whatever_the_script_names` and
   `a_monster_without_any_describe_keeps_zero` (split from the old zero test). No in-game check:
   bad data only.
+- [11-24-2026] (22:20:00) Monster controllers, read for `feat/resources-extracted-overlays` and
+  not built: official 3.4 does run them server-side. `LuaConfigMgr::loadAllMonsterScript` loads
+  each monster row's `server_script`, `Monster::getScript` finds it, and `Monster::onDie` calls
+  its `OnDie(context, element_type, strike_type)` when the script has one, after the death drops
+  and the multistage and scene play hooks; nothing else calls a monster script. The pack now
+  carries `Server/MonsterController.json` (11 rows, `{"monsterId", "serverController"}`, a
+  server-only overlay table) and `Scripts/Monster/` (`SubFieldDrop_LightBall`,
+  `SubFieldDrop_Mimik_Ice`, `Test_Mole_MoraDrop`), each `OnDie` a single
+  `ScriptLib.DropSubfield(context, {subfield_name = ...})`. Building it needs, beyond a loader
+  like `GadgetController`'s: a monster chunk key in `open-shen-lua`, a monster call frame in
+  `open-shen-script` (the context's target the monster, the scene and owner uid set), the `OnDie`
+  call from this plan's death step, and the `ScriptLib.DropSubfield` binding (053), which no
+  crate has yet. Left for its own branch.
