@@ -230,6 +230,13 @@ const ROOM_MAIN: MainQuestId = MainQuestId(955);
 pub(crate) const RANGE_QUEST: QuestId = QuestId(95601);
 const RANGE_MAIN: MainQuestId = MainQuestId(956);
 
+/// 40702's shape, GM-only in a single-mode main: crickets and a plot, with 7.2's absent comb.
+pub(crate) const CRICKET_QUEST: QuestId = QuestId(95701);
+const CRICKET_MAIN: MainQuestId = MainQuestId(957);
+/// The same step with the comb 3.4 gives 40702, `LOGIC_OR`.
+pub(crate) const CRICKET_OR_QUEST: QuestId = QuestId(95801);
+const CRICKET_OR_MAIN: MainQuestId = MainQuestId(958);
+
 /// A closed map area of scene 3.
 pub(crate) const MAP_AREA: u32 = 7;
 
@@ -607,6 +614,7 @@ pub(crate) fn test_tables() -> QuestTables {
     )];
     subs.push(rename);
     subs.extend(glider_subs(&state));
+    subs.extend(cricket_subs(&state));
 
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
     repeat.repeatable = true;
@@ -660,6 +668,8 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(COUNTER_MAIN, PlayMode::All),
         main_row(RENAME_MAIN, PlayMode::All),
         main_row(GLIDER_MAIN, PlayMode::All),
+        main_row(CRICKET_MAIN, PlayMode::Single),
+        main_row(CRICKET_OR_MAIN, PlayMode::Single),
         MainQuestRow {
             series: 94,
             ..main_row(COOP_MAIN, PlayMode::All)
@@ -1488,6 +1498,26 @@ fn glider_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<Sub
     last.finish_parent = true;
 
     vec![first, glider, last]
+}
+
+fn cricket_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let crickets = |id, main, finish_cond_comb| {
+        let gm_only = state(QuestId(4242), QuestState::Finished);
+        let mut step = sub(id, main, 1, gm_only);
+        let caught = content(QuestContentType::ObtainMaterialWithSubtype, &[9, 0]);
+        step.finish_cond.insert(0, caught);
+        step.fail_cond = vec![content(QuestContentType::NotFinishPlot, &[plot(id), 0])];
+
+        SubQuestRow {
+            finish_cond_comb,
+            ..step
+        }
+    };
+
+    vec![
+        crickets(CRICKET_QUEST, CRICKET_MAIN, LogicType::None),
+        crickets(CRICKET_OR_QUEST, CRICKET_OR_MAIN, LogicType::Or),
+    ]
 }
 
 /// A waypoint of scene 3, the one point the test pack's scene config has.

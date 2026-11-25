@@ -238,7 +238,7 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
 
 - [x] **ACC-41** Each world runs on its own task: 10 ticks a second while players are present and timers fired between ticks; an empty world neither ticks nor fires timers.
   - unit-tested: game `a_world_with_players_ticks_ten_times_per_second`, `a_world_without_players_neither_ticks_nor_fires_timers`, `a_due_timer_fires_between_ticks_at_its_deadline`
-  - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no rubber-banding, and the ping display stays steady.
+  - [x] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no rubber-banding, and the ping display stays steady.
   - [x] **In-game:** World task across repeated scene entries: teleport between two unlocked waypoints ten times in a row; each loading screen clears and the avatar lands on the chosen waypoint every time.
 - [x] **ACC-255** An empty world is unloaded after its delay (a home world after 600 s); a player held for reconnect keeps it running.
   - unit-tested: game `an_empty_world_stops_after_the_unload_delay`, `an_empty_home_world_runs_until_600_seconds_without_a_player`, `a_player_held_for_reconnect_keeps_the_world_running`
@@ -1352,10 +1352,14 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
   left or entered scene event.
   - unit-tested: world-scene `a_same_scene_transfer_keeps_avatar_weapon_and_team_entity_ids`,
     `a_same_scene_transfer_emits_neither_left_nor_entered_scene`,
-    `every_finished_transfer_emits_transfer_finished`
-  - [x] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
+    `every_finished_transfer_emits_transfer_finished`,
+    `a_peer_sees_a_same_scene_mover_missed_off_scene_then_transported`
+  - [ ] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
     host's avatar shows at the waypoint once, switching characters still works, and no duplicate of
     the old avatar stays behind (ids kept, short burst).
+  - [ ] **In-game:** in co-op with the guest beside the host, the host runs `tp` to a spot in the
+    same scene 30 m straight up and glides down, then does it again; on the guest's client the
+    host's avatar and glider show at the new spot each time and stay drawn after landing (B-29).
 - [x] **WLD-15** Walking up to a locked waypoint unlocks it (`UnlockTransPointReq`): own world only,
   a far reach answers `DISTANCE_LONG`, and the unlock event reaches the map and quests.
   - unit-tested: world-scene `check_point_reach_refuses_far_points`,
@@ -2208,8 +2212,8 @@ Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.
   - partial: answered / no nav data loaded
   - [ ] **In-game:** log in, then teleport to a waypoint in another scene; on each scene entry the
     gate trace shows `PathfindingEnterSceneRsp` on 2340 and `ToTheMoonEnterSceneRsp` on 6179
-    answering the `PathfindingEnterSceneReq` on 2375 and `ToTheMoonEnterSceneReq` on 6191, with
-    matching client seq.
+    answering the `PathfindingEnterSceneReq` on 2375 and `ToTheMoonEnterSceneReq` on 6191, one
+    response per request, in request order.
 - [x] **WLD-105** Path queries (`QueryPathReq` for walkers, `ToTheMoonQueryPathReq` for flyers and
   swimmers, `FIRST_CAN_GO` included) are answered after official's type and destination checks.
   - partial: answered with a straight line to the first destination / the real paths need the nav
@@ -3137,7 +3141,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
   unfreeze a group's point limit (`UnfreezeGroupLimit`).
   - unit-tested: script `point_calls_act_for_the_owner_on_the_frames_scene`,
     `lock_cur_scene_point_locks_only_a_portal`
-  - [ ] **In-game:** walk into region 101 of group 133001112 (scene 3, near x 1340, z -1861) and
+  - [x] **In-game:** walk into region 101 of group 133001112 (scene 3, near x 1340, z -1861) and
     defeat the monster it spawns; its die trigger calls `UnlockScenePoint(context, 40)` and point 40
     shows unlocked on the map, also after a relog.
   - [ ] **In-game:** in group 133004088 (scene 3, near x 2258, z -260), turn gadget 342 to
@@ -6555,8 +6559,8 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - unit-tested: player-quest `a_room_range_reads_its_point_then_its_rooms`, `a_room_content_sets_outside_its_range_but_never_in_a_listed_room`, `entering_a_scene_arms_a_room_content_s_range_again_and_moves_it`
   - [ ] **In-game:** in Archon quest 3008, once step 300814 runs, enter one of Sumeru City's interiors (scenes 1072 to 1075) and walk back out; the step stays. Then walk more than 230 m from the city centre (scene 3 near x -417, z 2758); the step fails and the quest rolls back to 300810.
 - [x] **QST-249** The material type objective `OBTAIN_MATERIAL_WITH_SUBTYPE` (`params[0]` the official 3.4 material type number): moves by each obtained or lost material of the type, refreshed to the held count of the type.
-  - unit-tested: player-quest `a_material_type_content_moves_by_the_amount_of_any_material_of_its_type`, `a_material_type_content_refreshes_to_the_held_count_of_its_type`
-  - [ ] **In-game:** in world quest 407, once step 40702 runs, `give 100121 1` (a cricket); the cricket objective ticks, and once plot 40702 has played too the step finishes.
+  - unit-tested: player-quest `a_material_type_content_moves_by_the_amount_of_any_material_of_its_type`, `a_material_type_content_refreshes_to_the_held_count_of_its_type`, `a_granted_cricket_moves_the_material_type_content_and_no_comb_waits_on_the_plot`, `a_host_alone_in_co_op_moves_a_single_mode_step_only_at_the_login_refresh`
+  - [ ] **In-game:** in single-player mode (a host whose guests left stays in co-op mode, where official moves no step of 407, a single-mode quest), in world quest 407, once step 40702 runs, `give 100121 1` (a cricket); a `QuestProgressUpdateNotify` for 40702 follows at once and the step finishes, since its 3.4 comb `LOGIC_OR` takes the cricket alone.
     - FAIL 2026-11-25 L11-4: on MAIN18 `give 100121 1` (twice) moved nothing live; after a relog 40702 showed finished with progress [2,0], its plot content still 0, and 40703 was accepted.
 - [ ] **QST-216** The 3.4 objectives no 7.2 row uses: `OPEN_CHEST_WITH_GADGET_ID` (the quest content), `PATTERN_GROUP_CLEAR_MONSTER` and `UNLOCK_TRANS_POINT_WITH_TYPE`.
   - plan: 059 (the M5 content rows with no driver)
@@ -9546,12 +9550,13 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - [x] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
   - [x] **In-game:** enter your realm and open the map; the teapot spirit, placed companions and the
     safe point show as marks, and the map's safe point teleport lands at the exterior's spawn.
-  - [ ] **In-game:** in edit mode place a teleport waypoint furnishing (373501) and a Paimon piece
+  - [x] **In-game:** in edit mode place a teleport waypoint furnishing (373501) and a Paimon piece
     (368134), save and leave edit mode; both show on the realm map at their spots, without leaving
     the realm.
   - [ ] **In-game:** leave your realm for Teyvat, relog there and open the realm map from the
     Serenitea Pot menu; the main house, the safe point and the placed companions show as marks, from
     the `HomeMarkPointNotify` kept on the leave and sent before `HomeBasicInfoNotify` at login.
+    - FAIL 2026-11-25 B-30: on MAIN19 the notify comes before `HomeBasicInfoNotify` and the 7.2 map (opened from the map list's Serenitea Pot entry) shows the marks, but the safe point pin stands at the teapot spirit's spot and the teapot spirit at the safe point; the pin's teleport lands on the teapot spirit icon.
   - [ ] **In-game:** in your realm, change the outfit of a placed companion's character; the
     realm map is resent at once (`HomeMarkPointNotify` after `HomeAvatarCostumeChangeNotify`, see
     HOM-106) and the companion's mark carries the new `costume_id`.
@@ -10560,7 +10565,9 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
     `ChangeWorldToSingleModeReq` (6686) from A.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
   - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `a_kicked_guest_arrives_in_its_own_world_as_team_kick`, `coop_reason_maps_joins_to_team_join_kicks_to_team_kick_and_returns_to_team_back`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
-  - [ ] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into A's own world.
+  - [ ] **In-game:** as B, kick A from the co-op menu; A's client toasts "World host has
+    disconnected" (the 7.2 kick toast), then loads into A's own world behind "Co-Op team has been
+    changed, returning to your own world...".
     - FAIL 2026-11-25 L10-7: on MAIN14 A loaded home but showed "World host has disconnected", not a kick line; `PlayerQuitFromMpNotify` `KICK_BY_HOST` went out before `SceneKickPlayerNotify`.
     - FAIL 2026-11-25 L10-7: rerun on MAIN18, A still shows "World host has disconnected", then "Co-Op team has been changed, returning to your own world..."; A arrives home as `TEAM_KICK` (51) and the challenge banner is gone, but no kick line shows.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
@@ -10973,7 +10980,7 @@ Crates: kcp. Plans: 005, 026. Milestone: M1.
   - [ ] **In-game:** with the client behind a NAT, delete its UDP mapping on the NAT host (`conntrack -D -p udp --dport <gate port>`) while logged in, then keep walking; the session continues from the new source port with no disconnect.
 - [x] **PLT-67** A client close (`Peer { code }`) closes the session with the client's code; a disconnect with a wrong token is ignored.
   - unit-tested: kcp `client_disconnect_closes_with_its_code`, `disconnect_with_a_wrong_token_is_ignored`
-  - [ ] **In-game:** quit to the title screen from the in-game menu; the gate log shows `Closed` with `Peer { code: 1 }` (client close) within a second.
+  - [ ] **In-game:** quit to the title screen from the in-game menu; the 7.2 client sends `PlayerForceExitReq` and closes its link, and the gate log shows the session closed by KCP as `Local(ClientClose)` within a second (the 7.2 client sends no `Peer` disconnect code).
 - [x] **PLT-251** A session idle for 30 s closes as `Idle` and is sent a disconnect.
   - unit-tested: kcp `idle_session_closes_after_the_timeout_and_sends_disconnect`
   - [ ] **In-game:** while logged in, block the client's UDP traffic for 40 s (firewall rule) and restore it; the gate closes the session as `Idle` after 30 s and the client reports a disconnect.
@@ -12625,7 +12632,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** enter your realm; the gate trace shows the empty `HomeSceneInitFinishReq` on 9118 after the home `SceneInitFinishReq`, answered by `HomePlantInfoNotify` on 5720 and `HomeSceneInitFinishRsp` on 2648.
   - [x] **In-game:** inside the realm, walk through the main house door; the gate trace shows `HomeSceneJumpReq` on 25477 with `is_enter_room_scene` at 9 set, and the interior loads.
   - [x] **In-game:** in the realm, enter the main house and go back out; `HomeSceneJumpRsp` on 6728 answers each jump with the room flag at 7 and retcode 0, and the loading finishes.
-  - [ ] **In-game:** teleport to a placed teleport waypoint furniture from the realm map; the gate trace shows `HomeTransferReq` on 20057 with the guid at 11, answered by `HomeTransferRsp` on 860, and the avatar lands at the piece.
+  - [x] **In-game:** teleport to a placed teleport waypoint furniture from the realm map; the gate trace shows `HomeTransferReq` on 20057 with the guid at 11, answered by `HomeTransferRsp` on 860, and the avatar lands at the piece.
     - blocked: server data (079 "Home block auto-gen configs")
   - [x] **In-game:** in the realm, teleport to the main house from the map; the gate trace shows `HomeTransferReq` on 20057 with the main house flag at 9 and the avatar lands at the house. Teleport to the realm's safe point; the flag at 2 is set.
     - blocked: server data (079 "Home block auto-gen configs")

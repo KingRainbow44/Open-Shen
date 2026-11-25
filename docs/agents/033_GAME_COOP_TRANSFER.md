@@ -2118,3 +2118,13 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single`, seen failing on a
   `todo!()` stub first. The co-op menu's ticked leave checks (MP-27, MP-29, MP-30, PRO-79) are
   unticked to rerun with the new reply; PRO-296 and HOM-9 carry the new checks, not run.
+- [11-25-2026] (17:23:59) In-game fail L10-7 (MP-28) traced in the 7.2 client: no server change. The
+  client's `SceneKickPlayerNotify` handler toasts `UI_STC_KickedBySquadLeader` when `target_uid` is
+  its own uid, and that key's English text is "World host has disconnected". Its
+  `PlayerQuitFromMpNotify` handler sets the load screen text by reason: `KICK_BY_HOST` shows
+  `ONLINE_REMOVED_BY_MASTER` ("Co-Op team has been changed, returning to your own world..."),
+  `KICK_BY_HOST_LOGOUT` shows `ONLINE_HOST_LOGOUT`. `INFO_PLAYER_KICK_OUT` ("You have been removed
+  from the team by the host") is not referenced by the client's C# code. Official 3.4 sends the same
+  two notifies in the same order (quit first, then `Scene::kickPlayer`'s notify and the `TEAM_KICK`
+  jump), so the guest's screen in the rerun is the 7.2 kick. MP-28's check is reworded to those
+  texts, not run.
