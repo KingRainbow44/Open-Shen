@@ -9937,8 +9937,7 @@ Crates: multi (`gcg/`), gcg-engine (`store.rs`). Plans: 037, 076. Milestone: M8.
 
 - [x] **GCG-31** Duel rooms run in multi, partitioned by duel id and sharded over actors: an NPC seat plays the engine's AI after the think time, init and disconnect timeouts come from the rule, and heartbeats repeat the latest pack number.
   - unit-tested: multi `an_ai_seat_acts_once_its_think_time_passes`, `init_timeout_ends_the_duel_with_init_timeout`, `heartbeats_repeat_the_latest_server_seq_to_ready_players`, `duel_ids_of_a_partition_are_congruent_to_its_number`, `a_call_with_a_wrong_verify_code_finds_no_room`
-  - [ ] **In-game:** challenge a tavern NPC to a card duel; the table loads, the opening hand and dice appear, a played skill deals its damage, and the NPC takes its turns.
-    - blocked: bug L6-18
+  - [x] **In-game:** challenge a tavern NPC to a card duel; the table loads, the opening hand and dice appear, a played skill deals its damage, and the NPC takes its turns.
 - [x] **GCG-89** A player disconnected mid-duel can come back within the rule's disconnect timeout; past it the duel ends as a loss.
   - unit-tested: multi `a_disconnected_player_loses_after_the_rules_disconnect_timeout`
   - [ ] **In-game:** mid-duel kill the client and log in again within two minutes; the duel resumes at the same state. Stay away past the client's countdown; the duel ends as a loss, and the countdown matches the rule's `disconnectTimeOut`.
