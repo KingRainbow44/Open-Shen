@@ -75,9 +75,25 @@ pub enum MaterialType {
     ExpFruit,
     #[serde(rename = "MATERIAL_AVATAR")]
     Avatar,
+    #[serde(rename = "MATERIAL_CRICKET")]
+    Cricket,
     #[default]
     #[serde(other)]
     Other,
+}
+
+impl MaterialType {
+    /// The official 3.4 `MaterialType` number quest params carry; `Other` has none.
+    pub const fn code(self) -> Option<u32> {
+        match self {
+            Self::ExpFruit => Some(6),
+            Self::Avatar => Some(7),
+            Self::Cricket => Some(9),
+            Self::FakeAbsorbate => Some(23),
+            Self::Wood => Some(25),
+            Self::Other => None,
+        }
+    }
 }
 
 /// `destroyRule`; absent or unknown is `None`, since official returns only for the one rule.
