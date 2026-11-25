@@ -47,8 +47,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types, `GROUP_BUNDLE_FINISHED` over
   069's finished set, and the post-3.4 ones matched by
   name), `eval_group` (a cond starts from its server `defaultState`, else the OR stand-in),
-  `update_conds` with `ActivityCondStateChangeNotify`, and `set_cond_state`
+  `update_conds` with `ActivityCondStateChangeNotify` and each change's execs, and `set_cond_state`
   for the quest execs; a cond type nobody knows is false and logged once.
+- `src/cond_exec.rs`: Cond `meetExec` and `expireExec` (official `execAction` and
+  `refreshAction`): `CondAction` parsed from the server cond rows, run once per state change
+  (quest accepts and cancels, dynamic groups, points, scene tags, weather, bundles); the login
+  replays the met conds' dynamic groups. Other types are logged once and not run.
 - `src/delivery.rs`: The `DELIVERY` kind (official `DeliveryActivity`, reduced): its watcher
   table added on start and login and removed at settle; a progress of one raises
   `ActivityTriggerFailed` for each unfinished quest of the current day listing it. The detail
@@ -147,7 +151,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   after its finished info is held for the burst, and one cut short by a removal, or settled by
   a begin moved past now, reopens afresh;
   each opening record's kind gets its login and daily refresh hook after the refresh; a login
-  before the world's first calendar runs its login hooks when that calendar lands;
+  before the world's first calendar runs its login hooks when that calendar lands; both replay
+  each opening record's cond dynamic groups first;
   `on_group_bundle_finished` runs each opening kind's hook, then the refresh; a quest, quest
   var, bundle or reward recheck ends with each opening kind's conds rechecked hook.
 - `src/luminance.rs`: The `LUMINANCE_STONE_CHALLENGE` kind's stage track (official
