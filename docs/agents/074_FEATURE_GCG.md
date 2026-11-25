@@ -1719,3 +1719,17 @@ None.
   Tests `the_brief_lists_only_each_seats_characters_and_their_faces` and
   `the_start_leaves_start_for_draw_before_the_first_hand_perform`, each seen failing first.
   In-game checks on the multi and engine `INDEX.md`, not run.
+- [11-24-2026] (21:40:00) Card copy limits on `feat/resources-extracted-overlays`, official 3.4
+  `GCGDeckSystem::addCard` (`079#card-game-card-count-limits`):
+  - Resource: the optional `Server/Gcg/CardLimit.json`, a server-only overlay table in the pack,
+    `[{"cardId": 1101, "limit": 1}]` (146 rows), read as `GcgTables::card_limits`
+    (`GcgCardLimitRow`), keyed by card id; absent is empty, unknown fields and repeated ids
+    refused.
+  - Gain (`items.rs`, `ITEM_USE_GAIN_GCG_CARD`): a card already at its limit is refused (official
+    12206, no count change, no `GCGDSCardNumChangeNotify`); below it the count grows by the gain
+    and is cut back to the limit. A card without a row keeps no cap, as before (later cards the
+    table does not list). Not built: the cap on the initial deck cards, which official also adds
+    through `addCard` but whose counts stay within every limit.
+  - Tests: the row loader; `gain` capping a grant at the limit, refusing at the limit, and leaving
+    an unlisted card uncapped.
+  - In-game: with a card at its limit, use another copy's item; the count stays.
