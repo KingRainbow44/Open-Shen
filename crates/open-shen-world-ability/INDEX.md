@@ -161,6 +161,10 @@ authorities read.
     modelled" and the HP bar moves by the client's numbers. Waits for a pack defining
     `AbilityGroup_TheGrey_AreaLevelOverride_Team`, or for the server to apply the gallery's
     `teamAbilityGroupList`.
+  - [ ] **In-game:** blocked on a 7.2 play that spawns the `TowerDefenceV4` shooter or trap
+    towers: with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`,
+    upgrade a tower to an element level and let it hit a monster; the log has a "server damage"
+    line for the hit, not an unread mixin, and the HP bar moves by the client's numbers.
 - `src/exec/lua.rs`: `ServerLuaCall` as the ability half of official `handleAbilityLuaCall`: the
   `AbilityLuaCall` intent for the script side to run, resolved when the action runs (`LuaCallSrc`:
   the source or, under `isTarget`, the target, its gadget owner under the `Owner` call types,

@@ -56,7 +56,9 @@ pub(super) fn clock_lines(
     )];
     if before.is_some_and(|before| after < before) {
         let held = "times saved at the later clock, such as cooldowns, wait out the difference";
-        lines.push(held.to_owned());
+        let client = "connected 7.2 clients keep forward-dated state, such as the resin dialog \
+                      throttle, until restarted";
+        lines.extend([held.to_owned(), client.to_owned()]);
     }
 
     lines
@@ -135,5 +137,11 @@ mod tests {
             back[1],
             "times saved at the later clock, such as cooldowns, wait out the difference"
         );
+        assert_eq!(
+            back[2],
+            "connected 7.2 clients keep forward-dated state, such as the resin dialog throttle, \
+             until restarted"
+        );
+        assert_eq!(back.len(), 3);
     }
 }

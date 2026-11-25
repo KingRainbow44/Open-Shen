@@ -694,7 +694,9 @@ in the scene init rows (sent at the avatar's add instead, a relog still lost it 
 client while a scene change kept it). The rows still reach a relogging 7.2 client before its
 avatar's `SceneEntityAppearNotify` and the cooldown was lost again, so the seam also sends it on
 world-scene's `EnteredScene` (`PostEnterScene` of a full entry), once the avatar exists (not
-official). For a team change or same-scene entry the game seam runs
+official). Human, 11-24-2026, on the add-time send: "follow official exactly (after
+PlayerGameTimeNotify)"; the rows already sit there, and whether the `PostEnterScene` repeat goes
+too, which brings the relog loss back, is open (Open questions). For a team change or same-scene entry the game seam runs
 it from `InfoHooks::avatar_entered`, which fires for exactly the avatars that join a field (an
 avatar kept across a same-scene entry keeps its `InScene`) and skips a full entry. Tests: the
 seam, an avatar with a cooling skill joining a field sends its own player the notify, one without
@@ -1639,6 +1641,11 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `ABILITY_META_ADD_SPECIAL_ENERGY_VALUE` (sent `ONLY_SERVER`, which reads as a request)?
   Assumed meanwhile: the server applies each delta and sends the new value back, as it does
   for elemental energy; the in-game checks show whether the gauge then jitters.
+- `AvatarSkillInfoNotify` on a full entry: the human ruled "follow official exactly (after
+  PlayerGameTimeNotify)" (11-24-2026), asked about the send at each avatar's add, which the
+  scene init rows already replaced. The seam's repeat at `PostEnterScene` is not official, but
+  without it the 7.2 client lost the cooldown on a relog (L4-12, ticked with the repeat). Drop
+  the repeat anyway? Until answered, it stays.
 
 ## Progress
 
@@ -2728,3 +2735,20 @@ the forward check, as official 3.4 `AbilityEliteShieldMixin::onBeingHit`,
   `an_absorbing_shield_writes_its_cost_ratio_to_the_server_overrides`,
   `a_shield_leaves_a_hit_outside_its_angle_alone`, `a_forward_predicate_reads_the_hit_entity_angle`.
   In-game check (Noelle's Breastplate) on `exec/damage.rs`, unticked.
+
+[11-24-2026] (19:59:15) On `fix/round3-answers`, human, 11-24-2026: "AvatarSkillInfoNotify
+position: follow official exactly (after PlayerGameTimeNotify)". The full entry's notify already
+sits in the scene init rows right after `PlayerGameTimeNotify` (`entry_avatar_rows`), and
+`avatar_entered` skips a full entry, so nothing goes out at the avatar's add. No code changed: the
+`PostEnterScene` repeat the L4-12 fix added is not official, and dropping it would bring back the
+relog cooldown loss the ticked check confirmed gone, so it waits on the human (Open questions).
+
+[11-24-2026] (19:59:15) On `fix/round3-answers`, human, 11-24-2026: "BHKOMONNCEE as
+elementTypeModifier: ENABLE now the damage mixins that carry it". 017's damage mixin params no
+longer count `BHKOMONNCEE` as an unread key. Official 3.4 parses `elementTypeModifier` into
+`ModifyDamageMixin`, and its gameserver source names the field nowhere else, so nothing else
+changes. The 7.2 pack holds
+six such mixins, all `{ "elementType": .. }` on the `TowerDefenceV4` towers' element levels
+(`damagePercentageRatio` 0), none with another unnamed key; they now take part in the recompute.
+Test `the_element_type_modifier_alone_leaves_a_damage_mixin_read`, seen failing first. In-game
+check on `exec/damage.rs`, not run; the runtime trace confirming the field stays a follow-up.

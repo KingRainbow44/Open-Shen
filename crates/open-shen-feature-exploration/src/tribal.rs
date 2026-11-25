@@ -32,27 +32,13 @@ pub struct TribeReputation {
     pub parent_quest_rewards: BTreeSet<MainQuestId>,
 }
 
-/// `[game.exploration]`; read only for a tribe whose `openState` resolves to no id.
-#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TribalRules {
-    pub open_when_unresolved: bool,
-}
-
-impl Default for TribalRules {
-    fn default() -> Self {
-        Self {
-            open_when_unresolved: true,
-        }
-    }
-}
-
 /// One `warn!` per tribe open state the 7.2 data names but no known id backs.
 pub(crate) fn warn_unresolved(world: &mut World) {
     let data = world.resource::<GameData>().0.clone();
     for row in data.exploration().tribes.iter() {
         if !row.open_state.is_empty() && names::by_name(&row.open_state).is_none() {
             warn!(
-                "tribe {}: open state {} has no known id; `tribal_open_when_unresolved` decides",
+                "tribe {}: open state {} has no known id; the tribe counts as open",
                 row.tribe_id, row.open_state
             );
         }
@@ -180,7 +166,7 @@ fn store(world: &mut World, player: Entity, tribe: TribeId, record: TribeReputat
     tribes.0.insert(tribe, record);
 }
 
-/// A resolved id always wins; only an unknown name reads `TribalRules`.
+/// An unknown open state name counts as open: the 7.2 client gates the tribe page itself.
 fn check_open(world: &World, player: Entity, tribe: TribeId) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let row = data
@@ -188,14 +174,9 @@ fn check_open(world: &World, player: Entity, tribe: TribeId) -> Result<(), Retco
         .tribes
         .get(tribe.0)
         .ok_or(Retcode::FAIL)?;
-    let name = row.open_state.as_str();
-    let open = if name.is_empty() || name == "OPEN_STATE_NONE" {
-        true
-    } else if let Some(id) = names::by_name(name) {
-        is_state_open(world, player, id)
-    } else {
-        let rules = world.get_resource::<TribalRules>().copied();
-        rules.unwrap_or_default().open_when_unresolved
+    let open = match names::by_name(&row.open_state) {
+        Some(id) => is_state_open(world, player, id),
+        None => true,
     };
     if !open {
         return Err(Retcode::TRIBAL_REPUTATION_NOT_OPEN);
@@ -440,20 +421,6 @@ mod tests {
         let rsp = take_level_reward(&mut harness.world, harness.player, closed, 0);
 
         assert_eq!(rsp, Err(Retcode::TRIBAL_REPUTATION_NOT_OPEN));
-    }
-
-    #[test]
-    fn an_unresolved_open_state_follows_the_fallback_switch() {
-        let mut harness = Harness::new();
-        add_exp(&mut harness.world, harness.player, tribe(), 100);
-        let rules = TribalRules {
-            open_when_unresolved: false,
-        };
-        harness.world.insert_resource(rules);
-
-        let refused = take_level_reward(&mut harness.world, harness.player, tribe(), 1);
-
-        assert_eq!(refused, Err(Retcode::TRIBAL_REPUTATION_NOT_OPEN));
     }
 
     #[test]

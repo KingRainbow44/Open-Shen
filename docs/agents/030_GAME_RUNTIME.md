@@ -187,7 +187,6 @@ pub struct GameSections {
     pub gacha: GachaSection,             // [game.gacha] -> GachaRules, 063
     pub gcg: GcgSection,                 // [game.gcg], 074
     pub home: HomeSection,               // [game.home], 052 075
-    pub exploration: ExplorationSection, // [game.exploration] -> TribalRules, 069
     pub coop: CoopSection,               // [game.coop], 033
     pub mail: MailSection,               // [game.mail] -> MailSettings, 065, added later
     pub debug: DebugSection,             // [game.debug] -> AutoBorn, 031
@@ -233,7 +232,6 @@ off or unset by default where they are stricter than the official server (001 pr
 | `[game.gacha]` | `general_restrict = false` (063's `GachaRules`, official `isGeneralGachaRestrictEnabled`) | 063 |
 | `[game.gcg]` | `match_punish_secs = []` | 074 |
 | `[game.home]` | `limited_shop_pools` (the `level`, `pool_id`, `count` rows of `HomeWorldLeastShopExcelConfigData`; default: AstaPS-Resource's rows), read only when the rows are not recovered from the 7.2 client; `furniture_make_slots_fallback` unset (a count per trust level), read only when 018's name map lacks the field. `HomeSection` below carries both | 052, 075 |
-| `[game.exploration]` | `tribal_open_when_unresolved = true` (069's `TribalRules`) | 069 |
 | `[game.player.teams]` | `default_teams = 4`, `max_teams = 20` (the 7.x limit; official 3.4 holds 10), as player-core's `TeamLimits`; `default_teams` other than 4 (official `isFormalTeam`) or `max_teams` below it refuses the start | 057 |
 | `[game.coop]` | `applying_window_ms = 10000`, `apply_ttl_ms = 15000` (5 s past the 7.2 client's 10 s prompt), `enter_ttl_ms = 60000` | 033 |
 | `[game.mail]` | 065's `MailSettings` | 065 |
@@ -925,7 +923,6 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `an_inbox_capacity_of_zero_is_a_config_error`, `an_unknown_game_section_is_rejected`,
   `the_lua_section_defaults_to_64_mib_and_five_million_instructions`,
   `the_interact_log_defaults_to_one_line_per_minute`,
-  `tribal_open_when_unresolved_defaults_to_true`,
   `half_remote_level_reads_a_vision_level_script_name`,
   `the_home_pools_default_to_astaps_resource_rows`, `a_bag_override_replaces_only_its_own_store`,
   `a_zero_unload_delay_panic_limit_or_settle_limit_is_a_config_error`,
@@ -1228,3 +1225,5 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   cover it. No clock loop was found behind the slowdown after a time shift: timers fired at the
   same rate before and after it, in the server log and in the bench. In-game check in
   world-scene's `INDEX.md`, not run.
+- [11-24-2026] (19:59:15) `[game.exploration]` removed with its one key,
+  `tribal_open_when_unresolved` (human, 11-24-2026: "REMOVE the switch"; 069's Progress).

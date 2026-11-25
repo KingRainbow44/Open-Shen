@@ -327,11 +327,11 @@ pub fn take_attendance_reward(world: &mut World, player: Entity)
 - Earning (the client lists the sources, "complete quests, collect specific objects, open
   chests, or obtain event-related rewards", and no amounts): an opened chest earns its opener
   points by the digit after `_Lv` in its gadget's config name, a quarter stage (100) for a
-  common (`Lv1`) or exquisite (`Lv2`) chest and half a stage (200) for a precious (`Lv4`) or
-  luxurious (`Lv5`) one (human assumption for the amounts; the 7.2 gadget excel names 70211021
-  `_Lv4` and 70211031 `_Lv5`). A suffix after the digit (`_Lv4_V70`, `_Lv5_UnderWater`) keeps
-  its tier; `Lv3` (the 7021003x chests, tier not recovered) and a chest without a level count as
-  common (agent). A finished parent quest that is not a commission (`DQ`) earns 200 (agent
+  common (`Lv1`) or exquisite (`Lv2`) chest and half a stage (200) for a precious (`Lv3`) or
+  luxurious (`Lv4`) one (human assumption for the amounts; tiers, human, 11-24-2026: "Plan's
+  first reading (Lv3 precious, Lv4 luxurious)"). `Lv5` also counts as luxurious (orchestrator
+  assumption: its tier was left open). A suffix after the digit (`_Lv4_V70`, `_Lv5_UnderWater`)
+  keeps its tier; a chest without a level counts as common (agent). A finished parent quest that is not a commission (`DQ`) earns 200 (agent
   guess). The daily max defaults to 1600 (400 a stage, a multiple of the client's 100 step).
   Only in the player's own world and with the page open. Collected objects and event rewards
   are not built: no source names which.
@@ -1210,3 +1210,8 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   give it). fmt and clippy pass; every test passes but five `open-shen-gcg-engine` pack tests,
   which fail on card scripts in the current pack the engine does not read yet. In-game checks on
   `coop.rs` and the seam's `watcher.rs`, not run. Not built as listed at 17:38.
+- [11-24-2026] (19:59:15) Encounter chest tiers on `fix/round3-answers`, human, 11-24-2026:
+  "Plan's first reading (Lv3 precious, Lv4 luxurious)". `chest_points` now reads `_Lv1` common,
+  `_Lv2` exquisite, `_Lv3` precious, `_Lv4` and `_Lv5` luxurious (`Lv5` an orchestrator
+  assumption). The test changed first and failed on the old mapping. In-game check on
+  `daily/attendance.rs`, not run.

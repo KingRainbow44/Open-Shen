@@ -12,6 +12,7 @@ use serde_json::Value;
 use zeroize::Zeroizing;
 
 use crate::http::announce::{Announcements, AnnouncementsConfig};
+use crate::http::gate::GateEndpoint;
 use crate::http::geoip::{GeoIpConfig, is_country_code};
 use crate::http::stubs::StubSet;
 
@@ -63,6 +64,8 @@ pub struct SdkConfig {
     pub announcements: AnnouncementsConfig,
     /// A pack directory or a `.zip` of one; unset, no price tiers and the wish pages show ids.
     pub pack_path: Option<PathBuf>,
+    /// What `getGateAddress` lists; unset, that path answers 404.
+    pub gate_address: Option<GateEndpoint>,
     pub http: HttpConfig,
     pub database: DatabaseConfig,
     /// From `[crypto]`, set by `load_config`.

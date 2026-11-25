@@ -474,7 +474,10 @@ offset against its own real clock (`admin::clock::next_offset`), refuses one who
 read before 1970 or past `u32::MAX` seconds (the client keeps times in `u32` seconds), and puts
 it, an offset of 0 as the empty value that deletes the setting, so real time leaves nothing
 stored. It answers `region <r> clock reads <RFC 3339>, offset <+-n>s`, plus, when the offset went
-down, `times saved at the later clock, such as cooldowns, wait out the difference`. A stored value
+down, `times saved at the later clock, such as cooldowns, wait out the difference` and
+`connected 7.2 clients keep forward-dated state, such as the resin dialog throttle, until
+restarted` (human, 11-24-2026: "ADD a warning line to the clock/time console reply on a backward
+move"). A stored value
 that does not read logs at `warn!` and counts as unknown: `set` and `reset` still write (no
 warning line, the old offset unknown), `shift` is refused with `Internal`. Two shifts at once may
 lose one: the list and the put are two sdk calls and sdk's settings store has no compare-and-set
@@ -1498,3 +1501,9 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   unknown, only a shift is refused); the lowered-offset warning names saved times; two concurrent
   shifts losing one is documented as known (no compare-and-set in sdk's store). Failed first and
   passed the gate.
+- [11-24-2026] (19:59:15) Human, 11-24-2026: "ADD a warning line to the clock/time console reply
+  on a backward move (clients keep forward-dated state until restarted)". On
+  `fix/round3-answers`, `clock_lines` adds `connected 7.2 clients keep forward-dated state, such
+  as the resin dialog throttle, until restarted` after the saved-times line whenever the offset
+  went down. The reply test changed first and failed. In-game check on the game console's
+  `time.rs` reworded, not run.

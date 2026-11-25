@@ -1030,12 +1030,14 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [x] Crate skeleton, `PLUGIN`, workspace member, `INDEX.md`.
 - [x] `state.rs`, `api.rs`: tests for add, remove, dormant, steps; then code.
 - [x] `input.rs`, `table.rs`: table tests, then `feed` and `report`.
-- [ ] Handler groups in usage order, each transcribed from its 3.4 classes test-first: quest,
+- [x] Handler groups in usage order, each transcribed from its 3.4 classes test-first: quest,
   items and scene built for the types whose events are on main (Progress lists the rest); combat
   and dungeon wait on their events.
   - [x] M5: `UNLOCK_AREA`, `OPEN_WORLD_CHEST`, the weapon and artifact level kinds with their
     upgrade counters, `SPECIFIED_WEAPON_AWAKEN` and the three challenge kinds;
     `WORLD_GATHER` and the `ANY_*_UPGRADE*` kinds stay out (Progress, 11-22).
+- [ ] `ELEMENT_REACTION` (29 7.2 rows): no 3.4 type and no watcher row, all 29 are
+  `RoleCombatExtraLevelTargetExcelConfigData` targets; out of this crate's scope.
 - [x] `client.rs`: tests, then `WatcherEventNotify`, the change and all-data notifies and the
   `COMBAT_CONFIG_COMMON` ability grant under `AbilitySource::Watcher`.
 - [x] `WatcherEventTypeNotify`: tests, then the handler.
@@ -1808,3 +1810,5 @@ None.
   player-quest's `MainCoopSaved` (the `_AND` matcher marks each listed save point and steps on
   the last) and `MainCoopVarSet`. Tests seen failing on `todo!()` first; the in-game check on the
   seam's `watcher.rs`, not run.
+- [11-24-2026] (19:59:15) Tasks, human, 11-24-2026: tick the handler groups task, since only
+  `ELEMENT_REACTION` remains and it is out of scope; `ELEMENT_REACTION` is now its own open task.
