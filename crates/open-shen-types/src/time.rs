@@ -112,6 +112,16 @@ impl TimeZone {
     pub fn day_start(self, day: i64, day_start_ms: i64) -> UnixMillis {
         self.from_local(day.saturating_mul(DAY_MS).saturating_add(day_start_ms))
     }
+
+    /// Official `getStrByTime`: `2026-11-21 20:05:09` on this zone's wall clock.
+    pub fn wall_clock_text(self, at: UnixMillis) -> String {
+        let millis = i64::try_from(at.0).unwrap_or(i64::MAX);
+        let instant = Timestamp::from_millisecond(millis).unwrap_or(Timestamp::MAX);
+        self.0
+            .to_datetime(instant)
+            .strftime("%Y-%m-%d %H:%M:%S")
+            .to_string()
+    }
 }
 
 const DAY_MS: i64 = 86_400_000;
@@ -306,6 +316,20 @@ mod tests {
     #[test]
     fn a_reading_before_the_epoch_clamps_to_zero() {
         assert_eq!(zone("Asia/Shanghai").from_local(HOUR), UnixMillis(0));
+    }
+
+    #[test]
+    fn the_wall_clock_text_reads_the_zones_local_time() {
+        let at = UnixMillis(1_795_003_200_000);
+
+        assert_eq!(
+            TimeZone::default().wall_clock_text(at),
+            "2026-11-18 12:00:00"
+        );
+        assert_eq!(
+            zone("Asia/Shanghai").wall_clock_text(UnixMillis(at.0 + 9_000)),
+            "2026-11-18 20:00:09"
+        );
     }
 
     #[test]

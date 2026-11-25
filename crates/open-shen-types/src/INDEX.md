@@ -26,4 +26,5 @@ retcodes, session values and permission sets.
 - `session.rs`: `ClientSeq` and `CloseReason` (official `ENET_*` disconnect codes).
 - `time.rs`: `UnixMillis`, wall-clock milliseconds with saturating arithmetic; `TimeZone`, a
   region's IANA zone from `jiff`'s bundled tz database or the host's (`host`), `to_local`,
-  `from_local`, `local_day`, `week_day`, `monday` and `day_start`.
+  `from_local`, `local_day`, `week_day`, `monday`, `day_start` and `wall_clock_text` (official
+  `getStrByTime`).
