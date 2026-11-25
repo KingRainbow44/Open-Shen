@@ -11518,7 +11518,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - see also: MP-44
   - [x] **In-game:** `open-shen-cli activity calendar set activity <schedule_id> <activity_id> <now> <in a week>` while a player is in the world; the event appears in the events menu without a restart, and `activity calendar remove activity <schedule_id>` closes it. With `--cond` naming a player level above the player's, it stays closed.
 - [x] **PLT-305** `activity calendar set banner` shows a banner in the wish menu without a restart.
-  - [ ] **In-game:** `open-shen-cli activity calendar set banner <schedule_id> <banner_id> <now> <in a week>`; the wish menu shows the banner without a restart.
+  - [x] **In-game:** `open-shen-cli activity calendar set banner <schedule_id> <banner_id> <now> <in a week>`; the wish menu shows the banner without a restart.
 - [x] **PLT-306** `activity calendar disable-banner` and `enable-banner [--end]` hide and bring back a banner without a restart (a permanent one ends 2031-01-01 UTC when enabled without `--end`).
   - unit-tested: cli `a_banner_disable_takes_its_schedule_and_banner`, `a_banner_enable_takes_an_optional_end`, `enable_banner_ends_where_a_permanent_banner_does`
   - [ ] **In-game:** `open-shen-cli activity calendar disable-banner 893 22` with a player in the world; the wish menu no longer shows Wanderlust Invocation, without a restart. `open-shen-cli activity calendar enable-banner 893 22`; it is back.
