@@ -619,7 +619,8 @@ Official 3.4 over the text above, where they differ:
   Its 7.2 request is recovered from the client (009, `overrides.json`): 1447, the goods list at
   11, the shop type at 13. Besides a generic batch buy (any shop type the caller passes), the
   7.2 client sends it from the Beyond exchange shop (103000, `SHOP_TYPE_BEYOND_EXCHANGE`) to
-  buy its coins, one entry per coin kind; the official shop check refuses that (open question).
+  buy its coins, one entry per coin kind, so shop 103000 is let through too (open question,
+  decided); every other shop is still refused.
 - Shop type codes come from AnimeGameDataModels' table, open state codes from Grasscutter; 16 newer
   7.2 shop type names have no code and their shops answer `FAIL` until the client codes are
   recovered. A product id is the config id's first non-internal row.
@@ -1006,10 +1007,11 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - What does `BattlePassSetRewardPlanRsp`'s bool at 15 mean, and when does the server set it? The
   7.2 client fires one event for it instead of reading the tier list; base has no field for it or
   for the unread bool at 12, so 064 never sets either. `079#battle-pass-reward-plans` records it.
-- The 7.2 Beyond exchange shop (103000) buys its coins with `BatchBuyGoodsReq`, which official
+- ~~The 7.2 Beyond exchange shop (103000) buys its coins with `BatchBuyGoodsReq`, which official
   3.4's batch buy refuses for any shop but 2000 (`SHOP_BATCH_BUY_SHOP_LIMIT`), so that buy fails
-  on Open Shen. Keep the official rule, or let the batch buy take shop 103000 too (or any shop)?
-  Built: the official rule.
+  on Open Shen. Keep the official rule, or let the batch buy take shop 103000 too (or any shop)?~~
+  Decided: official 3.4 wins except where the 7.2 client needs otherwise, so shops 2000 and
+  103000 are allowed and every other shop answers `SHOP_BATCH_BUY_SHOP_LIMIT`.
 
 ## Progress
 
@@ -1378,3 +1380,6 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   name with its code, and a shop row naming material types counts a bought material of a listed
   type (achievement 81138, fishing rods, and the card game rows naming 42). Rows naming 53 and 57
   stay at zero until the 7.2 client's codes for the post-3.4 names are recovered.
+- [11-25-2026] (15:05:41) `BatchBuyGoodsReq` takes shop 103000 as well as 2000
+  (`fix/game-template-mail-content`, open question decided), test first; in-game check under
+  FEA-38, not run.

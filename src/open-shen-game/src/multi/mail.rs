@@ -60,6 +60,7 @@ struct UnsavedMails(u64);
 
 fn send_mail(world: &mut World, mut intent: SendMail) {
     let data = world.resource::<GameData>().0.clone();
+    template_expiry_and_star(&data, &mut intent.mail);
     if let Err(error) = attach_template_reward(&data, &mut intent.mail) {
         return warn!("template mail to {} dropped: {error}", intent.to);
     }
@@ -129,6 +130,21 @@ async fn send_now(env: RuntimeEnv, calls: ServerCalls, to: Uid, mail: MailBody) 
         && let Err(error) = world.run(move |cx| refetch_here(cx.world, to)).await
     {
         warn!("mailbox refetch of {to} dropped: {error}");
+    }
+}
+
+/// Official `addExcelMail`: the row's `expireDays` unless the sender named one, starred by `isStar`.
+fn template_expiry_and_star(data: &ResourcePack, mail: &mut OutgoingMail) {
+    let MailContent::Template { config_id, .. } = mail.content else {
+        return;
+    };
+    let Some(row) = data.drops().mails.get(config_id) else {
+        return;
+    };
+
+    mail.expire_days = mail.expire_days.or(Some(row.expire_days));
+    if row.is_star {
+        mail.importance = MailImportance::Starred;
     }
 }
 
@@ -864,10 +880,14 @@ mod tests {
         assert_eq!(settings.overflow, MailSettings::default().overflow);
     }
 
+    const STARRED_TEMPLATE: u32 = 9;
+
     fn reward_pack(mails: &[(u32, u32)], rewards: &[(u32, &[(u32, u32)])]) -> ResourcePack {
         let mails = mails.iter().map(|&(id, reward)| MailRow {
             id,
             reward_id: RewardId(reward),
+            expire_days: 3,
+            is_star: id == STARRED_TEMPLATE,
         });
         let rewards = rewards.iter().map(|&(id, lines)| RewardRow {
             reward_id: RewardId(id),
@@ -944,5 +964,52 @@ mod tests {
         let refused = attach_template_reward(&pack, &mut mail);
 
         assert_eq!(refused, Err(RewardError::Unknown(RewardId(240_003))));
+    }
+
+    #[test]
+    fn a_template_mail_takes_its_rows_expiry_and_star() {
+        let pack = reward_pack(&[(84, 0), (STARRED_TEMPLATE, 0)], &[]);
+        let mut plain = OutgoingMail {
+            expire_days: None,
+            ..templated(84, &[])
+        };
+        let mut starred = OutgoingMail {
+            expire_days: None,
+            ..templated(STARRED_TEMPLATE, &[])
+        };
+
+        template_expiry_and_star(&pack, &mut plain);
+        template_expiry_and_star(&pack, &mut starred);
+
+        assert_eq!(
+            (plain.expire_days, plain.importance),
+            (Some(3), MailImportance::Normal)
+        );
+        assert_eq!(
+            (starred.expire_days, starred.importance),
+            (Some(3), MailImportance::Starred)
+        );
+    }
+
+    #[test]
+    fn a_named_expiry_or_an_unknown_template_keeps_what_was_sent() {
+        let pack = reward_pack(&[(84, 0)], &[]);
+        let mut named = templated(84, &[]);
+        let mut unknown = OutgoingMail {
+            expire_days: None,
+            ..templated(2, &[])
+        };
+        let mut text = OutgoingMail {
+            expire_days: None,
+            ..outgoing(&[])
+        };
+
+        template_expiry_and_star(&pack, &mut named);
+        template_expiry_and_star(&pack, &mut unknown);
+        template_expiry_and_star(&pack, &mut text);
+
+        assert_eq!(named.expire_days, Some(7));
+        assert_eq!(unknown.expire_days, None);
+        assert_eq!(text.expire_days, None);
     }
 }

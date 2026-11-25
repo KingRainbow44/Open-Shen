@@ -494,13 +494,13 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `OPEN_STATE_EQUAL` | 0 | 5 | open state, value | 054 `OpenStates` | M5 | GA |
 | `LUA_NOTIFY` | 0 | 3 | `param[0]` number | the raised key parsed as a number (`LuaNotifyParam`), 0 outside a notify | M5 | GA |
 | `SCENE_LEVEL_TAG_EQ` | 0 | 2 | level tag id | fact `level_tags` | M5 | - |
-| `AVATAR_CAN_CHANGE_ELEMENT` | 0 | 0 | 1 or 0: whether the current avatar's row has candidate skill depots | 056 current avatar | M5 | - |
-| `AVATAR_ELEMENT_EQUAL` | 0 | 0 | element | 056 current avatar's energy skill `costElemType` | M5 | - |
-| `AVATAR_ELEMENT_NOT_EQUAL` | 0 | 0 | element | 056 current avatar's energy skill `costElemType` | M5 | - |
+| `AVATAR_CAN_CHANGE_ELEMENT` | 0 | 1 | 1 or 0: whether the current avatar's row has candidate skill depots | 056 current avatar; not built, talk begin conds only (the client evaluates them) | M5 | - |
+| `AVATAR_ELEMENT_EQUAL` | 0 | 1 | element | 056 current avatar's energy skill `costElemType`; not built, talk begin conds only | M5 | - |
+| `AVATAR_ELEMENT_NOT_EQUAL` | 0 | 11 | element | 056 current avatar's energy skill `costElemType`; not built, talk begin conds only | M5 | - |
 | `COMPLETE_TALK` | 0 | 0 | talk id | 060 current talk (client-accept cond) | M5 | GA |
 | `CUR_CLIMATE` | 0 | 0 | climate type, climate area (0 any) | 054 climate area props | M8 | - |
 | `HISTORY_GOT_ANY_ITEM` | 0 | 0 | item id | 055 obtain history | M5 | GA |
-| `PLAYER_ENTER_REGION` | 0 | 0 | group id, region config id | the current avatar inside that region of the active group | M5 | - |
+| `PLAYER_ENTER_REGION` | 86 | 0 | group id, region config id | `WorldReads::in_group_region` (the current avatar in that region of the group active in the player's scene), accepted on `QuestTrigger::EnterRegion`; built | M5 | - |
 | `TIME_VAR_GT_EQ` | 0 | 0 | main quest id, index, hours | time var, wall clock | M5 | GA |
 | `TIME_VAR_PASS_DAY` | 0 | 0 | main quest id, index, days | time var, 054 `DailyRules` | M5 | GA |
 | `ITEM_GIVING_FINISHED` | 2 | 26 | giving id | 060 giving | M5+ | GA |
@@ -554,7 +554,7 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `QUEST_STATE_NOT_EQUAL` | 20 | State | quest id, state | quest state change (internal) | M5 | GA |
 | `QUEST_GLOBAL_VAR_GREATER` | 16 | State | key, value | global var write (internal) | M5 | - |
 | `TIME_VAR_GT_EQ` | 13 | Event | main quest id, index; hours in `param_str` | time var check timer (internal) | M5 | GA |
-| `LEAVE_SCENE_RANGE_AND_ROOM` | 8 | State | room scene id | `LeaveQuestSceneRange`, `LeaveScene` | M5 | - |
+| `LEAVE_SCENE_RANGE_AND_ROOM` | 8 | State | scene id, radius; `param_str` `"<dummy point>;<room>,<room>"` | `LeaveQuestSceneRange`, `EnterScene`; built | M5 | - |
 | `PLAYER_LEVEL_UP` | 8 | State | level | 054 `LevelUp` | M5 | GA |
 | `QUEST_VAR_LESS` | 7 | State | index, value | quest var write (internal) | M5 | GA |
 | `MONSTER_DIE` | 6 | Event | monster id | `KillMonster` | M5 | GA |
@@ -562,7 +562,7 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `USE_ITEM` | 5 | Event | item id | 054 `ItemUsed` | M5 | GA |
 | `SKILL` | 3 | Event | skill id | `SkillCast { skill_id }` (044) | M5 | GA |
 | `OBTAIN_VARIOUS_ITEM` | 2 | Event | `param_str` item id list | 054 `ItemsObtained` | M5 | - |
-| `OBTAIN_MATERIAL_WITH_SUBTYPE` | 1 | State | material type | 054 `ItemsObtained`; 055 count | M5 | - |
+| `OBTAIN_MATERIAL_WITH_SUBTYPE` | 1 | State | 3.4 material type code | 054 `ItemsObtained`, `ItemsLost`; refresh the held count of the type; built | M5 | - |
 | `QUEST_GLOBAL_VAR_LESS` | 1 | State | key, value | global var write (internal) | M5 | - |
 | `KILL_MONSTER` | 0 | Event | monster id | `KillMonster { monster_id, group_id, config_id }` | M5 | GA |
 | `NICK_NAME` | 0 | Event | none | 054 `ProfileChanged { Nickname }` | M5 | - |
@@ -1077,10 +1077,16 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [x] `trigger.rs`, `refresh.rs`, `intent.rs`: types; `QuestIndex` tests, then code.
 - [x] `cond.rs` tables and `eval_conds`: table tests, then the M5 cond groups whose driver is
   built, `LUA_NOTIFY` included, each test-first.
-- [ ] The M5 conds with no driver on main: `PLAYER_ENTER_REGION`, `AVATAR_CAN_CHANGE_ELEMENT`,
-  `AVATAR_ELEMENT_EQUAL`, `AVATAR_ELEMENT_NOT_EQUAL`. Recovered from official 3.4 (Progress,
-  11-24); not built while no 7.2 row uses them and no region enter event reaches this crate.
+- [ ] The M5 conds with no driver on main: `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL`,
+  `AVATAR_ELEMENT_NOT_EQUAL`. Recovered from official 3.4 (Progress, 11-24); not built while no
+  7.2 accept row uses them (only 13 talk begin conds do, which the client evaluates).
   - [x] `CUR_CLIMATE` on 039's climate meter, as designed under "Climate cond"; tests first.
+  - [x] `PLAYER_ENTER_REGION` on world-group's region enters (Progress, 11-25); tests first.
+- [x] The M5 contents the 7.2 data uses with no driver on main: `LEAVE_SCENE_RANGE_AND_ROOM` and
+  `OBTAIN_MATERIAL_WITH_SUBTYPE` (Progress, 11-25); tests first. `OPEN_CHEST_WITH_GADGET_ID`,
+  `PATTERN_GROUP_CLEAR_MONSTER` and `UNLOCK_TRANS_POINT_WITH_TYPE` stay unbuilt: no 7.2 row uses
+  them, nor the execs `CREATE_PATTERN_GROUP`, `REMOVE_PATTERN_GROUP`, `RELOAD_SCENE_TAG`,
+  `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED`.
 - [x] `content.rs` `apply_update` and `refresh`: rule tests, then code.
 - [x] Content groups, test-first, in usage order: talk and Lua and plot; quest state and vars;
   scene and region; items; gadgets, triggers and groups; time.
@@ -2261,14 +2267,47 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   (`modify_climate_area` in `exec/world.rs`, the scene, area and climate type of official's three
   params) and leaves `M5_EXECS_WAITING`; 039's executor runs it. The seam's exactly-one-executor
   check was seen failing first; in-game check on WLD-88, unticked.
-- [11-25-2026] (15:17:31) Design, `OBTAIN_MATERIAL_WITH_SUBTYPE` (`feat/player-watcher-equip-kinds`;
-  one 7.2 row, quest 40702's finish cond, param 9, `MATERIAL_CRICKET`), official 3.4
-  `onObtainItem` and `onLoseItem`: an obtained material whose row's `MaterialType::code` is p0
-  adds its count, a lost one subtracts it (floored at 0); `refreshProgress` sets the counter to
-  the bag's held count over every material of that type (official
-  `getPackMaterialCountWithSubtype`). A non-material item, or a post-3.4 type with no code,
-  never matches. Leaves `M5_CONTENTS_WAITING`. Test first against a `todo!()`; in-game check on
-  quest 407.
-- [11-25-2026] (15:34:07) Built `OBTAIN_MATERIAL_WITH_SUBTYPE` as designed at 15:17
-  (`content/items.rs`); the test was seen failing on its `todo!()` stubs first. In-game check
-  on QST-253, unticked and blocked on quest accept data.
+- [11-25-2026] (14:20:00) M8 quest leaves on `feat/player-quest-leaf-drivers`, design. Use counts
+  over the 7.2 pack's quest binout, quest and talk excels and `Server/` overlays: cond
+  `PLAYER_ENTER_REGION` 86 (78 `Server/QuestAccept.json` rows, Sumeru world quests 73000 to 73242
+  and 71098), `AVATAR_ELEMENT_NOT_EQUAL` 11, `AVATAR_ELEMENT_EQUAL` 1 and
+  `AVATAR_CAN_CHANGE_ELEMENT` 1 (all talk begin conds); content `LEAVE_SCENE_RANGE_AND_ROOM` 8
+  (fail lists of 3008 to 3016), `OBTAIN_MATERIAL_WITH_SUBTYPE` 1 (40702); none for contents
+  `OPEN_CHEST_WITH_GADGET_ID`, `PATTERN_GROUP_CLEAR_MONSTER`, `UNLOCK_TRANS_POINT_WITH_TYPE` or
+  execs `CREATE_PATTERN_GROUP`, `REMOVE_PATTERN_GROUP`, `RELOAD_SCENE_TAG`,
+  `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN`, `OPEN_BORED`. Each as official 3.4:
+  - `PLAYER_ENTER_REGION` (`cond/player.rs`): `params[0]` the group, `params[1]` the region, fewer
+    false; holds through `WorldReads::in_group_region`, which the seam answers with world-group's
+    `find_active_group` in the player's scene, the region member and its `RegionMembers` holding
+    the current avatar (official `getActiveGroup`, `findEntityByConfigId<Region>`,
+    `isEntityInRegion`). `QuestTrigger::EnterRegion { group_id, region_config_id }`, from
+    world-group's `PlayerEnteredRegion` on an enter (official `onPlayerEnterRegionEvent`), runs
+    the cond's accept checks only when some accept cond names that group and region (official
+    `isQuestGroupRegionConfigID`, read here from the accept index by group).
+  - `LEAVE_SCENE_RANGE_AND_ROOM` (`content/scene.rs`): official `rewriteQuestContent` splits
+    `param_str` on `;` into the range's point and a `,` list of room scenes, the 7.2 shape
+    `"Q3007CityCenterPos;1072,1073,1074,1075"`; a malformed one never moves. The content sets 1
+    on its own `LeaveQuestSceneRange`, and on any scene entry or refresh that finds the player
+    outside the range (another scene counts), never while the current scene is a listed room
+    (official `isParamMatch` and `refreshProgress`). Its range registers on start like
+    `LEAVE_SCENE_RANGE`'s (official `addQuestSceneRange` takes both); world-scene drops a range
+    once left, a room visit included, so a scene entry registers the range of every running
+    quest holding such a content again.
+  - `OBTAIN_MATERIAL_WITH_SUBTYPE` (`content/items.rs`): `params[0]` an official 3.4
+    `MaterialType` number, which 017's `MaterialType::code` maps for the kinds it tells apart
+    (`MATERIAL_CRICKET` 9 added for 407); an obtained or lost material of the type adds or
+    subtracts the amount (official `onObtainItem`, `onLoseItem`), and the refresh is the held
+    count of every material of the type (official `getPackMaterialCountWithSubtype`).
+  - The element conds stay unbuilt: the server never evaluates talk begin conds (official
+    `checkCond` runs only for accept conds), and no 7.2 accept row names them.
+  - Tests: the cond's params and read; a region enter accepting only for a named region with the
+    avatar inside; the room range parse; the content's leave, enter and refresh, never in a room;
+    a scene entry registering the range again; the material content's steps and refresh. In-game:
+    a region accept, the city fail of 3008, the cricket step of 407.
+- [11-25-2026] (15:40:00) Built as designed above; every new test was seen failing on a `todo!()`
+  stub first. `PLAYER_ENTER_REGION` leaves `M5_CONDS_WAITING`, `LEAVE_SCENE_RANGE_AND_ROOM` and
+  `OBTAIN_MATERIAL_WITH_SUBTYPE` leave `M5_CONTENTS_WAITING`; the seam routes
+  `PlayerEnteredRegion` enters and installs `in_group_region` (`seam/quest.rs`). `quest-report`
+  on the 7.2 pack: 1557 of 4543 mains startable, among them 75 of the 78 region mains (73000,
+  73023 and 73064 still lack finish rows), 3008 to 3016 and 407.
+  In-game checks recorded on QST-247, QST-248 and QST-249, not run.

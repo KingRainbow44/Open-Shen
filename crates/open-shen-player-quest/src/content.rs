@@ -411,6 +411,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         group::gadget_state_change,
         Some(group::gadget_state_change_now),
     ),
+    official(
+        QuestContentType::LeaveSceneRangeAndRoom,
+        scene::leave_scene_range_and_room,
+        Some(scene::leave_scene_range_and_room_now),
+    ),
     ContentHandler {
         kind: QuestContentType::GcgLevelWin,
         needs: Needs::Plugin(GCG),

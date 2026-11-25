@@ -35,8 +35,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `cond/items.rs`: `PACK_HAVE_ITEM`, `ITEM_NUM_LESS_THAN`, `HISTORY_GOT_ANY_ITEM`.
 - `cond/player.rs`: `PLAYER_LEVEL_EQUAL_GREATER`, `OPEN_STATE_EQUAL`, `PLAYER_CHOOSE_MALE` (the
   born avatar), `CUR_CLIMATE` (the climate area props: type, then the area id unless 0),
-  `SCENE_LEVEL_TAG_EQ` through `WorldReads`, and the recovered `PRESENT_AT_SPECIFIC_SCENE` (the
-  player's scene is `params[0]`).
+  `SCENE_LEVEL_TAG_EQ` through `WorldReads`, `PLAYER_ENTER_REGION` (group and region through
+  `WorldReads::in_group_region`), and the recovered `PRESENT_AT_SPECIFIC_SCENE` (the player's
+  scene is `params[0]`).
 - `cond/state.rs`: `STATE_EQUAL`, `STATE_NOT_EQUAL` (a quest never accepted reads `None`).
 - `cond/vars.rs`: `QUEST_VAR_*` on the accepting quest's parent, `QUEST_GLOBAL_VAR_*`.
 - `cond_meet.rs`: Official `updateServerCondMeetStatus`: `CondMeet`, the quests only a talk holds
@@ -69,8 +70,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `SEAL_BATTLE_RESULT` (the win as `params[0]`, the seal's `"scene,group,config"` in
   `param_str`), `INTERACT_GADGET` (the quest gadget's id).
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
-  (its `param_str` list), `OBTAIN_MATERIAL_WITH_SUBTYPE` (a material of the 3.4 type code p0,
-  added and taken back; its refresh sums the held materials of that type),
+  (its `param_str` list), `OBTAIN_MATERIAL_WITH_SUBTYPE` (a 3.4 material type number),
   `USE_ITEM`, `USE_WIDGET` (the widget's material), `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST`
   and `CAPTURE_USE_CAPTURETAG_LIST` (any listed param, none for any), `FISHING_SUCC` (param 0
   refuses furniture or other fish, no params never counts), and the recovered `ITEM_NUM_EQUAL`,
@@ -83,6 +83,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
   `param_str` carries, read by `placed_point`, or the scene dummy point it names),
+  `LEAVE_SCENE_RANGE_AND_ROOM` with `room_range` (the dummy point, then the rooms that never
+  count as leaving),
   `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`,
   `SCENE_LEVEL_TAG_EQ`, `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`), and the recovered
   `PRESENT_AT_SPECIFIC_SCENE` (entering `params[0]`, or standing in it at the refresh; leaving
@@ -263,7 +265,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
   group position, current avatar on scene, group reach, current dungeon, dummy point, own world, city level,
   reputation request, Aranara state, activity cond, activity schedule, activity quest content,
-  learned recipe, current vehicle and Invokation exp overflow reads the seam installs.
+  learned recipe, current vehicle, Invokation exp overflow and group region reads the seam
+  installs.
 - `rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
   `checkQuestAvatarRename`'s order, `is_check` only checks, the response echoes the untrimmed
   name, the quest moves before `AvatarRenameInfoNotify`) and `AVATAR_RENAME_COMPLETE` on
@@ -304,9 +307,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `TribalQuestChapterExcelConfigData` row; a begun chapter is `UNLOCK`, an ended one `FINISH`,
   any other is left out.
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
-  battle ends, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows and activity trigger counts too), `Entered` (the own home world as well), `trigger`
+  battle ends, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters and activity trigger counts too), `Entered` (the own home world as well), `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
-  scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a city level
+  scene clears it; any scene entry registers room ranges again and re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a region enter only `PLAYER_ENTER_REGION` accepts, for a region an accept cond names; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only
   `ARANARA_COLLECTION_STATE_EQ` accepts, a climate area change only `CUR_CLIMATE` accepts, an activity settle only `ACTIVITY_END` accepts, an exp overflow only `GCG_EXP_OVERFLOW`
   accepts), `lua_notify` (official `onLuaNotifyQuest`:

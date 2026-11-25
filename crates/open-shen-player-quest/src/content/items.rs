@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 
-use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ItemStacks};
 use open_shen_resources::QuestContent;
 use open_shen_types::ItemId;
@@ -131,7 +130,7 @@ pub(super) fn obtain_various_item(
     })
 }
 
-/// Official `onObtainItem` and `onLoseItem`: p0 a 3.4 material type code.
+/// Official `onObtainItem` and `onLoseItem`: `params[0]` a 3.4 material type code, by the amount.
 pub(super) fn obtain_material_with_subtype(
     cx: &ContentCx,
     content: &QuestContent,
@@ -140,37 +139,43 @@ pub(super) fn obtain_material_with_subtype(
     let ContentEvent::Item { item, change, .. } = *event else {
         return None;
     };
-    let material_type = u32::try_from(*content.params.first()?).ok()?;
-    if material_code(cx, item) != Some(material_type) {
+    let code = tables(cx.world)
+        .item()
+        .materials
+        .get(item)?
+        .material_type
+        .code()?;
+    if !first_is(content, code) {
         return None;
     }
+
     Some(match change {
         ItemChange::Obtained(count) => Step::Add(count),
         ItemChange::Lost(count) => Step::Sub(count),
     })
 }
 
-/// Official `getPackMaterialCountWithSubtype`: every held material of that type.
+/// Official `getPackMaterialCountWithSubtype`: every held material of the type.
 pub(super) fn obtain_material_with_subtype_now(
     cx: &ContentCx,
     content: &QuestContent,
 ) -> Option<u32> {
-    let material_type = u32::try_from(*content.params.first()?).ok()?;
+    let wanted = *content.params.first()?;
+    let data = tables(cx.world);
+    let of_type = |item| {
+        let code = data
+            .item()
+            .materials
+            .get(item)
+            .and_then(|row| row.material_type.code());
+        code.map(i64::from) == Some(wanted)
+    };
     let Some(stacks) = cx.world.get::<ItemStacks>(cx.player) else {
         return Some(0);
     };
-    let held = stacks
-        .iter()
-        .filter(|(item, _)| material_code(cx, *item) == Some(material_type))
-        .map(|(_, stack)| stack.count);
+    let held = stacks.iter().filter(|(item, _)| of_type(*item));
 
-    Some(held.fold(0, u32::saturating_add))
-}
-
-/// The 3.4 `MaterialType` code of a material row; `None` for other items and later types.
-fn material_code(cx: &ContentCx, item: ItemId) -> Option<u32> {
-    let data = &cx.world.resource::<GameData>().0;
-    data.item().materials.get(item)?.material_type.code()
+    Some(held.map(|(_, stack)| stack.count).sum())
 }
 
 pub(super) fn use_item(
@@ -284,7 +289,7 @@ mod tests {
 
     use super::*;
     use crate::content::{ContentCx, content_handler};
-    use crate::testing::{Harness, MAIN, MATERIAL, QUEST, content};
+    use crate::testing::{CRICKET, Harness, MAIN, MATERIAL, OTHER_CRICKET, QUEST, content};
 
     fn cx(harness: &Harness) -> ContentCx<'_> {
         ContentCx {
@@ -330,6 +335,49 @@ mod tests {
             held,
             change,
         }
+    }
+
+    #[test]
+    fn a_material_type_content_moves_by_the_amount_of_any_material_of_its_type() {
+        let harness = Harness::new();
+        let crickets = content(QuestContentType::ObtainMaterialWithSubtype, &[9, 0]);
+        let moved = |item, change| ContentEvent::Item {
+            item,
+            held: 0,
+            change,
+        };
+        let got = |event| obtain_material_with_subtype(&cx(&harness), &crickets, &event);
+
+        let caught = moved(CRICKET, ItemChange::Obtained(2));
+        assert_eq!(got(caught), Some(Step::Add(2)));
+        let released = moved(OTHER_CRICKET, ItemChange::Lost(1));
+        assert_eq!(got(released), Some(Step::Sub(1)));
+        assert_eq!(got(moved(MATERIAL, ItemChange::Obtained(2))), None);
+        assert_eq!(got(moved(ItemId(4242), ItemChange::Obtained(2))), None);
+    }
+
+    #[test]
+    fn a_material_type_content_refreshes_to_the_held_count_of_its_type() {
+        let mut harness = Harness::new();
+        let crickets = content(QuestContentType::ObtainMaterialWithSubtype, &[9, 0]);
+        let fruit = content(QuestContentType::ObtainMaterialWithSubtype, &[6, 0]);
+        assert_eq!(
+            obtain_material_with_subtype_now(&cx(&harness), &crickets),
+            Some(0)
+        );
+
+        let lines = [(CRICKET, 2), (OTHER_CRICKET, 1), (MATERIAL, 5)]
+            .map(|(item, count)| ItemCount { item, count });
+        grant(
+            &mut harness.world,
+            harness.player,
+            &lines,
+            ActionReasonType::GM.into(),
+        );
+
+        let held = |wanted| obtain_material_with_subtype_now(&cx(&harness), wanted);
+        assert_eq!(held(&crickets), Some(3));
+        assert_eq!(held(&fruit), Some(0));
     }
 
     #[test]
@@ -541,46 +589,5 @@ mod tests {
         assert!(!tag_listed(&tags(&[1002]), &[1001, 0, 1003], &shared));
         assert!(!tag_listed(&tags(&[1003]), &[1001, 0, 1003], &shared));
         assert!(tag_listed(&tags(&[]), &[], &shared));
-    }
-
-    #[test]
-    fn obtain_material_with_subtype_follows_the_held_materials_of_its_type() {
-        let mut harness = Harness::new();
-        let crickets = content(QuestContentType::ObtainMaterialWithSubtype, &[9, 0]);
-        let food = content(QuestContentType::ObtainMaterialWithSubtype, &[1, 0]);
-        give(&mut harness, 3);
-
-        let got = changed(3, ItemChange::Obtained(3));
-        assert_eq!(
-            obtain_material_with_subtype(&cx(&harness), &crickets, &got),
-            Some(Step::Add(3))
-        );
-        let lost = changed(1, ItemChange::Lost(2));
-        assert_eq!(
-            obtain_material_with_subtype(&cx(&harness), &crickets, &lost),
-            Some(Step::Sub(2))
-        );
-        assert_eq!(
-            obtain_material_with_subtype(&cx(&harness), &food, &got),
-            None
-        );
-        let weapon = ContentEvent::Item {
-            item: ItemId(11101),
-            held: 1,
-            change: ItemChange::Obtained(1),
-        };
-        assert_eq!(
-            obtain_material_with_subtype(&cx(&harness), &crickets, &weapon),
-            None
-        );
-
-        assert_eq!(
-            obtain_material_with_subtype_now(&cx(&harness), &crickets),
-            Some(3)
-        );
-        assert_eq!(
-            obtain_material_with_subtype_now(&cx(&harness), &food),
-            Some(0)
-        );
     }
 }

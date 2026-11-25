@@ -148,6 +148,10 @@ pub(crate) static CONDS: &[CondHandler] = &[
         items::history_got_any_item,
     ),
     official(QuestCondType::SceneLevelTagEq, player::scene_level_tag_eq),
+    official(
+        QuestCondType::PlayerEnterRegion,
+        player::player_enter_region,
+    ),
     activity(
         QuestCondType::ActivityScheduleOpenAndCond,
         activity::activity_schedule_open_and_cond,
@@ -200,7 +204,7 @@ mod tests {
     use crate::handler::is_sorted_without_repeats;
 
     /// Plan 059's M5 cond rows whose driver is built.
-    const M5_CONDS: [QuestCondType; 20] = [
+    const M5_CONDS: [QuestCondType; 21] = [
         QuestCondType::CompleteTalk,
         QuestCondType::LuaNotify,
         QuestCondType::StateEqual,
@@ -221,18 +225,18 @@ mod tests {
         QuestCondType::TimeVarGtEq,
         QuestCondType::TimeVarPassDay,
         QuestCondType::CurClimate,
+        QuestCondType::PlayerEnterRegion,
     ];
 
-    /// Plan 059's M5 cond rows with no driver on main, or not recovered without a guess.
-    const M5_CONDS_WAITING: [QuestCondType; 4] = [
-        QuestCondType::PlayerEnterRegion,
+    /// Plan 059's M5 cond rows no 7.2 accept row uses; only talk begin conds name them.
+    const M5_CONDS_WAITING: [QuestCondType; 3] = [
         QuestCondType::AvatarCanChangeElement,
         QuestCondType::AvatarElementEqual,
         QuestCondType::AvatarElementNotEqual,
     ];
 
     /// Plan 059's M5 content rows whose driver is built.
-    const M5_CONTENTS: [QuestContentType; 43] = [
+    const M5_CONTENTS: [QuestContentType; 44] = [
         QuestContentType::CompleteTalk,
         QuestContentType::LuaNotify,
         QuestContentType::CompleteAnyTalk,
@@ -256,7 +260,6 @@ mod tests {
         QuestContentType::QuestVarGreater,
         QuestContentType::QuestVarLess,
         QuestContentType::ObtainVariousItem,
-        QuestContentType::ObtainMaterialWithSubtype,
         QuestContentType::AnyManualTransport,
         QuestContentType::UseItem,
         QuestContentType::EnterMyWorldScene,
@@ -276,11 +279,12 @@ mod tests {
         QuestContentType::InteractGadget,
         QuestContentType::TimeVarGtEq,
         QuestContentType::TimeVarPassDay,
+        QuestContentType::LeaveSceneRangeAndRoom,
+        QuestContentType::ObtainMaterialWithSubtype,
     ];
 
-    /// Plan 059's M5 content rows with no driver on main, or not recovered without a guess.
-    const M5_CONTENTS_WAITING: [QuestContentType; 4] = [
-        QuestContentType::LeaveSceneRangeAndRoom,
+    /// Plan 059's M5 content rows with no driver on main and no 7.2 row using them.
+    const M5_CONTENTS_WAITING: [QuestContentType; 3] = [
         QuestContentType::OpenChestWithGadgetId,
         QuestContentType::PatternGroupClearMonster,
         QuestContentType::UnlockTransPointWithType,
