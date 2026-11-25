@@ -220,6 +220,9 @@ and info hooks, and the moderation callout.
   `home_room_entered`; 052's `HomePlantGathered` calls 075's `plant_gathered` for the harvester.
   As the owner leaves its home (`PlayerPhase::Leaving`), 052's `current_mark_points` goes to
   075's `on_owner_left`, kept for the realm map outside and sent.
+  Player-core's `CostumeChanged` of an avatar in 075's `HomeSnapshot::deployed`, in a home world
+  only: 052's `change_companion_costume` in the player's own home, else 075's
+  `on_companion_costume` (official `onAvatarCosumeChangeEvent`).
   `HomeUpdateFishFarmingInfoReq`: 052's `fish::check_update`, every pond's fish against the
   owner's item counts (`HOME_FISH_COUNT_NOT_ENOUGH`), then `apply_update` and the fish notify to
   the requester; the 7.2 reply has no command id yet and is dropped.
