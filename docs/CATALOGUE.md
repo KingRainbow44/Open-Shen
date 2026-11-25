@@ -264,6 +264,8 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
   - see also: PLT-138
   - [x] **In-game:** with two players online in one world, run `time shift +169h`; neither session drops (no `ServerDisconnectClientNotify` 10, no `PingTimeout` in the gate log).
   - [ ] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
+    - FAIL 2026-11-25 L11-1: on MAIN15 no resin notify came at the reset; the stale timer fired 7.5 min later
+      adding nothing, so the first rise came at 15.5 min and the second at 23.5 min.
 
 ### 1.5 Game server startup and configuration
 Crates: game (`lib.rs`, `builder.rs`, `config.rs`, `preset.rs`, `main.rs`). Plans: 022, 030, 031. Milestones: M1, M8.
@@ -602,7 +604,7 @@ Crates: player-core (`item/destroy.rs`). Plans: 055. Milestones: M4, M8.
   - unit-tested: player-core `destroying_a_weapon_removes_it_and_returns_its_ores`, `destroying_an_artifact_removes_it_and_returns_its_mora`, `a_destroyable_material_is_paid_and_returns_nothing`, `a_refused_entry_destroys_nothing`, `a_return_past_its_stack_limit_is_cut_and_an_unknown_one_left_out`
   - [x] **In-game:** `give 11301 1 @100000005` (Cool Steel), then destroy it from the bag's weapon page; it leaves the bag and three Enhancement Ore (104011) are added.
   - [x] **In-game:** `give 100011 5 @100000005`, then destroy two from the bag's material page; three are left and nothing is added.
-  - [ ] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and `Server/ReliquarySubStatWeight.json`, `give 51110 1 @100000005` (a one-star artifact), then destroy it from the bag's artifact page; it leaves the bag and Mora rises by 420.
+  - [x] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and `Server/ReliquarySubStatWeight.json`, `give 51110 1 @100000005` (a one-star artifact), then destroy it from the bag's artifact page; it leaves the bag and Mora rises by 420.
 - [ ] **ACC-124** Expiring materials disappear at their time and return what their delete row gives (`TakeMaterialDeleteReturnReq`, `delete_info` in the bag).
   - partial: none built (055 `expire.rs`) / the 7.2 material delete rows still need recovering from the client
   - [ ] **In-game:** grant an expiring material with a two-minute overlay row; after two minutes it leaves the bag and the return dialog grants its return items.
@@ -756,7 +758,7 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
   - [ ] **In-game:** open the outfit page of an avatar not in the field team and wear an owned outfit; the dressing room does not hang, the preview model changes, and after putting the avatar in the team the field model wears it.
 - [x] **ACC-154** Wind gliders: a glider item gains its glider (`AvatarGainFlycloakNotify`), the default 140001 is owned from the start, the owned list rides in the login data and the save, and `AvatarWearFlycloakReq` puts an owned glider on each avatar of the 7.2 guid list (all or none), telling the world once per avatar whose glider changed (`AvatarFlycloakChangeNotify`).
   - unit-tested: player-core `unlocking_a_flycloak_owns_it_and_notifies_once`, `a_flycloak_goes_only_on_found_avatars_from_the_owned_ones`, `wearing_a_flycloak_shows_in_the_info_and_the_scene_and_tells_the_world_once`, `a_flycloak_request_without_a_list_reads_the_single_guid`, `owned_and_worn_flycloaks_round_trip`, `a_flycloak_item_unlocks_its_glider_on_gain_and_is_not_stored`; proto-v72 `v72_flycloak_messages_carry_the_avatar_guid_list`
-  - [ ] **In-game:** grant the Starlit glider item 140002 by command; the glider unlock popup shows and the glider page lists it as owned, also after a relog.
+  - [x] **In-game:** grant the Starlit glider item 140002 by command; the glider unlock popup shows and the glider page lists it as owned, also after a relog.
   - [ ] **In-game:** on the glider page wear the Starlit glider on the current avatar (and on several at once if the 7.2 page offers it); the page shows it worn, gliding in the open world shows it, a co-op partner sees it, and it is still worn after a relog. Wear the default glider again; it changes back. Record whether the 7.2 client needs the response's second guid list (field 14, unmapped).
 - [ ] **ACC-285** A platform-exclusive glider is refused (169) and taken off at login on another platform, as official `ExclusiveRuleExcelConfig` rules them.
   - blocked: server data (079 "Platform exclusive gliders")
@@ -789,8 +791,8 @@ Crates: player-core (`avatar/fetter.rs`). Plans: 056, 075. Milestones: M4, M8.
   - [ ] **In-game:** after that claim, the avatar's name card shows in the name card list.
 - [x] **ACC-161** Friendship entries refresh on quest, point and ascension changes: a finished quest or parent quest, an unlocked waypoint, a level up or an ascension resends the entries (`AvatarFetterDataNotify`, one per avatar) of the avatars whose entries changed since the client last got them.
   - unit-tested: player-core `a_finished_quest_refreshes_only_the_avatars_whose_entries_name_it`, `a_promotion_refreshes_the_avatar_s_entries_and_a_level_up_only_when_one_moved`, `unlocking_a_named_point_refreshes_its_entries`
-  - [ ] **In-game:** ascend Lisa, Kaeya or Amber to ascension 1 at level 20; their profile entry waiting on ascension 1 (Lisa's 5139, Kaeya's 7140, Amber's 10141) shows unlocked at once, without a relog.
-  - [ ] **In-game:** on an account where scene 3's waypoint 10 is still locked, unlock it; the traveler's profile entries 1002 to 1004 show unlocked at once, without a relog.
+  - [x] **In-game:** ascend Lisa, Kaeya or Amber to ascension 1 at level 20; their profile entry waiting on ascension 1 (Lisa's 5139, Kaeya's 7140, Amber's 10141) shows unlocked at once, without a relog.
+  - [x] **In-game:** on an account where scene 3's waypoint 10 is still locked, unlock it; the traveler's profile entries 1002 to 1004 show unlocked at once, without a relog.
 
 ### 1.28 Expeditions
 Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
@@ -1166,7 +1168,7 @@ Crates: game (`console/`), admin, sdk. Plans: 034, 035. Milestones: M2, M6.
   - see also: PLT-138
   - [x] **In-game:** with Original Resin below its cap, type `time shift +16m` on stdin; the reply names the new time and, without a relog, the resin count rises by two.
   - [ ] **In-game:** type `time set` with one minute past the coming Monday's reset (4 am in `[game.daily] timezone`, as RFC 3339), log out from the in-game menu and log in; the weekly boss reward count is full again. Then `time reset`; the reply warns that times saved at the later clock can wait longer and that connected clients keep forward-dated state until restarted, and after a relog the clock reads real time again.
-  - [ ] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock runs +86400s, and after logging out for 30 s and back in the Spiral Abyss menu's reset countdown is a day shorter.
+  - [x] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock runs +86400s, and after logging out for 30 s and back in the Spiral Abyss menu's reset countdown is a day shorter.
 
 ### 1.44 Feature commands
 Crates: game (`console/`), feature-exploration, feature-widget, feature-home, feature-activity, world-play. Plans: 034, 069, 072, 075, 062, 051. Milestone: M8.
@@ -3255,7 +3257,7 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     `change_group_gadget_sets_the_state_only_when_given`,
     `change_group_gadget_sets_the_gear_maxima_and_last_times`,
     `reset_gadget_state_restarts_the_state_clock_on_the_same_state`
-  - [ ] **In-game:** activate shrine 328001 of group 133001328 (scene 3, near x 1589, y 280, z
+  - [x] **In-game:** activate shrine 328001 of group 133001328 (scene 3, near x 1589, y 280, z
     -1510); its `GADGET_STATE_CHANGE` trigger calls `SetGadgetStateByConfigId` on chest 328003 and
     the chest beside it unlocks.
   - [ ] **In-game:** in group 133101085 (scene 3, near x 1246, y 256, z 1197), uncover mole hole
@@ -4510,10 +4512,10 @@ Crates: world-gadget (`view.rs`). Plans: 048, 069. Milestones: M8.
     `a_viewpoint_the_overlay_lists_stays_gone_after_a_suite_refresh_and_a_reload`,
     `a_viewpoint_shows_its_gadget_id_as_its_interact_id`
   - see also: QST-200
-  - [ ] **In-game:** `tp 2495 245 -1413 3` to the Starfell Lake viewpoint (scene 3, group 133003635,
+  - [x] **In-game:** `tp 2495 245 -1413 3` to the Starfell Lake viewpoint (scene 3, group 133003635,
     config 635001, at 2498 242 -1416), walk into the floating marker and use its prompt; the camera
     pans and the marker vanishes.
-  - [ ] **In-game:** after viewing the Starfell Lake viewpoint (`tp 2495 245 -1413 3`, group
+  - [x] **In-game:** after viewing the Starfell Lake viewpoint (`tp 2495 245 -1413 3`, group
     133003635), log out and back in, then return to it (one-off in its script); the marker is gone.
   - [ ] **In-game:** on a pack carrying `Server/ViewpointOneoff.json`, `tp 2426 246 4903 3` to the
     viewpoint of group 133403728 (config 728001, no `isOneoff` in its script, at 2429 243 4906) and
@@ -6398,7 +6400,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
 - [x] **QST-24** Quest time vars (`INIT_TIME_VAR` keys 0 to 9, `CLEAR_TIME_VAR`, the `TIME_VAR_GT_EQ` hours and `TIME_VAR_PASS_DAY` reset-day conds and contents) move on a 300 s check timer, started by the exec or at login with a first check at once, and reach the client inside `ParentQuest.time_var_map`.
   - unit-tested: player-quest `init_time_var_marks_now_on_the_exec_s_parent_and_sends_the_whole_map`, `init_time_var_refuses_a_key_past_nine_and_a_parent_never_accepted`, `clear_time_var_reads_parent_0_as_its_own_and_notifies_only_a_cleared_key`, `clear_time_var_clears_another_parent_s_key`, `time_var_gt_eq_holds_once_the_hours_pass_and_never_while_unset`, `time_var_pass_day_counts_daily_reset_boundaries_not_24_hours`, `a_time_var_content_moves_on_the_check_timer_and_not_on_start`, `the_check_timer_accepts_quests_waiting_on_a_time_var_cond`, `starting_the_check_timer_checks_at_once_without_a_timer_firing`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`, `a_time_var_content_with_an_unreadable_param_str_matches_as_official`, `a_parent_carries_its_time_vars_to_the_client`
   - partial: time vars ride `ParentQuest` / `QuestUpdateQuestTimeVarNotify` has no 7.2 cmd id and is dropped at the gate
-  - [ ] **In-game:** `quest accept 7080401 --force` and `quest finish 7080401` (its exec `INIT_TIME_VAR` key 0 of parent 70804), then `quest accept 7080201 --force` (`TIME_VAR_PASS_DAY` on 70804 key 0, one day); it stays open; `time shift +1d` past the daily reset; within five minutes 7080201 finishes without a relog.
+  - [x] **In-game:** `quest accept 7080401 --force` and `quest finish 7080401` (its exec `INIT_TIME_VAR` key 0 of parent 70804), then `quest accept 7080201 --force` (`TIME_VAR_PASS_DAY` on 70804 key 0, one day); it stays open; `time shift +1d` past the daily reset; within five minutes 7080201 finishes without a relog.
 - [x] **QST-25** Quest chapters: a chapter's state moves with its quests (`ChapterStateNotify`, sent once per state and for begun chapters only), its level gate holds back its first quest.
   - unit-tested: player-quest `a_chapter_moving_back_takes_the_new_state_and_is_told_again`, `a_chapter_already_told_its_state_is_not_told_again`, `begin_chapter_notifies_are_sent_once_at_login`, `an_unsent_chapter_that_is_not_begun_stays_silent_at_login`
   - partial: states are sent / `need_player_level` and `need_begin_time` have no 7.2 field number, so a locked chapter shows no requirement
@@ -11230,7 +11232,7 @@ Crates: transport (`broker.rs`, `router.rs`, `in_process.rs`, `hub/`, `nats.rs`,
   - unit-tested: transport `serve_ping_answers_on_the_instance_ping_subject`, `serve_ping_reports_the_milliseconds_since_the_process_start`, `serve_ping_fails_for_a_global_kind`, `a_later_start_has_the_higher_incarnation_whatever_its_random_bits`, `region_named_global_is_reserved`; bootstrap `a_ping_succeeds_only_while_the_server_answers_it`
 - [x] **PLT-138** The region clock: an admin offset stored as sdk's `clock/<region>` setting moves every game's and multi's clock (listed at start, every 60 s and on change), logging a non-zero offset at `warn!`; a clock before 1970 or past `u32::MAX` seconds is refused, and moving it back warns that connected clients keep forward-dated state (game side: ACC-48, ACC-240).
   - unit-tested: transport `every_clone_reads_one_offset_and_a_shift_never_goes_below_1970`, `an_unreadable_setting_keeps_the_offset_and_an_empty_one_is_real_time`, `a_clock_offset_round_trips_and_zero_is_no_setting`, `set_shift_and_reset_give_the_new_offset`, `the_reply_names_the_time_and_warns_when_the_offset_went_down`, `a_clock_before_1970_or_past_2106_is_refused`, `an_unreadable_stored_clock_still_takes_a_set_or_reset_but_no_shift`
-  - [ ] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock runs +86400s, and after logging out from the in-game menu and back in the Spiral Abyss menu's reset countdown is a day shorter. `time reset`; the log says the clock is back to real time.
+  - [x] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock runs +86400s, and after logging out from the in-game menu and back in the Spiral Abyss menu's reset countdown is a day shorter. `time reset`; the log says the clock is back to real time.
 - [x] **PLT-139** multi's uid partitions: a uid maps to its partition by modulo, partition 0 holds region records, and the partition count is read from a multi's `partitions` endpoint.
   - unit-tested: transport `uids_spread_over_partitions_by_modulo_and_partition_zero_holds_region_records`, `the_endpoint_carries_the_count_and_the_served_list_and_parses_back`, `the_count_is_read_only_from_a_multi_with_a_parsable_partitions_endpoint`
 
