@@ -1753,3 +1753,15 @@ None.
   - Tests: the row loader; `gain` capping a grant at the limit, refusing at the limit, and leaving
     an unlisted card uncapped.
   - In-game: with a card at its limit, use another copy's item; the count stays.
+- [11-24-2026] (23:14:42) On `fix/feature-gcg-back-to-duel`, the relog prompt (L6-8): since a
+  fresh duel's client sends `GCGInitFinishReq`, no relog offered "unfinished round ...
+  Continue?" any more, although the login burst still carried the same brief. Across the
+  test logs the prompt showed only for duels whose client had never sent 28305. The 7.2
+  brief handler stores the brief and sets a reconnect flag that the duel manager's reset clears;
+  the prompt itself is driven from the client's scripts, so the exact condition was not read.
+  Official sends the brief after each scene entry outside the duel dungeon, never in the burst,
+  so the brief moved there (Relog mid-duel). Tests
+  `a_running_duel_is_briefed_again_as_a_relog_on_a_scene_entry`,
+  `no_duel_no_brief_on_a_scene_entry` and
+  `the_login_burst_leaves_the_duel_brief_to_the_scene_entry`, each seen failing first. In-game
+  check on this crate's `INDEX.md` (`src/duel.rs`), not run.
