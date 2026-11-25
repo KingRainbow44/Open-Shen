@@ -12,7 +12,7 @@ use open_shen_proto::game::{
     AvatarExpeditionStartRsp, AvatarExpeditionState, ItemParam, Retcode,
 };
 use open_shen_resources::{ExpeditionOpenCondType, ExpeditionRow, ProudSkillRow, drop};
-use open_shen_types::{Guid, ItemCount, ItemId, LifeState, PointId, SceneId, UnixMillis};
+use open_shen_types::{Guid, ItemCount, ItemId, LifeState, PointId, SceneId, Uid, UnixMillis};
 use tracing::{debug, error, warn};
 
 use super::{avatars, by_guid, choose_avatar, is_formal, life_state};
@@ -461,6 +461,37 @@ fn on_finish(world: &mut World, fired: Fired) {
         expedition_id: expedition.id,
     };
     emit_player(world, player, finished);
+}
+
+/// A running expedition keeps the time it had left and is sent again.
+pub(super) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let mut running = world.query::<(Entity, &ObjectGuid, &mut AvatarExpedition)>();
+    let mut moved = Vec::new();
+    for (avatar, guid, mut expedition) in running.iter_mut(world) {
+        if expedition.state == ExpeditionState::Doing {
+            expedition.started = expedition.started.saturating_sub(rewound.back);
+            moved.push((avatar, guid.0, *expedition));
+        }
+    }
+
+    let mut by_owner: BTreeMap<Uid, BTreeMap<u64, AvatarExpeditionInfo>> = BTreeMap::new();
+    for (avatar, guid, expedition) in moved {
+        // A timer the rewind's own wake fired before this ran re-armed at the old end.
+        schedule_finish(world, avatar, expedition.ends());
+        if let Some((_, uid)) = owner_of(world, avatar) {
+            by_owner
+                .entry(uid)
+                .or_default()
+                .insert(guid.0, expedition.info());
+        }
+    }
+    for (uid, expedition_info_map) in by_owner {
+        let notify = AvatarExpeditionDataNotify {
+            expedition_info_map,
+            ..Default::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+    }
 }
 
 fn finish_if_due(world: &mut World, avatar: Entity) -> bool {
@@ -1147,6 +1178,34 @@ mod tests {
 
         assert_eq!(early, Some(ExpeditionState::Doing));
         assert_eq!(state(&harness), Some(ExpeditionState::FinishWaitReward));
+    }
+
+    #[test]
+    fn a_clock_set_back_keeps_a_running_expedition_its_remaining_time_and_resends_it() {
+        const HOUR: Duration = Duration::from_secs(3600);
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let (avatar, guid) = obtained(&mut harness, OTHER_AVATAR);
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+        let expedition = *harness.world.get::<AvatarExpedition>(avatar).unwrap();
+        harness.sent();
+
+        rewind_wall_clock(&mut harness.world, NOW.saturating_sub(HOUR));
+        harness.settle();
+        let resent: Vec<_> = harness
+            .sent()
+            .into_iter()
+            .filter_map(|packet| AvatarExpeditionDataNotify::try_from(packet).ok())
+            .collect();
+        harness.set_now(expedition.ends().saturating_sub(HOUR));
+        fire_due(&mut harness.world, &mut |_| {});
+
+        let moved = expedition.started.saturating_sub(HOUR);
+        assert_eq!(resent.len(), 1);
+        let info = &resent[0].expedition_info_map[&guid.0];
+        assert_eq!(info.start_time, moved.as_secs() as u32);
+        let state = harness.world.get::<AvatarExpedition>(avatar).unwrap().state;
+        assert_eq!(state, ExpeditionState::FinishWaitReward);
     }
 
     #[test]
