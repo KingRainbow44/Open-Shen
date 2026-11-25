@@ -31,6 +31,7 @@ use crate::group::{
     Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, GroupViewers, Handling,
     PatternGroupIndex,
 };
+use crate::home::{HomeGroups, is_home_scene, overridden, reload_home};
 use crate::persist::{
     BlockStore, DeadGroups, GROUP_STATE, GroupSeeds, InstanceSeeds, SavedMonsters,
     respawn_saved_monsters,
@@ -134,6 +135,8 @@ pub enum UnloadReason {
     Replaced,
     Unregistered,
     Dead,
+    /// A home scene's whole set reloading (official `reloadGroups`).
+    Reloaded,
 }
 
 #[derive(Debug)]
@@ -279,8 +282,13 @@ pub(crate) fn reload_scene(world: &mut World, scene: Entity) {
     reload_now(world, scene);
 }
 
-/// Official `GroupsReplacementMgr::doReload`.
+/// Official `GroupsReplacementMgr::doReload`; a home scene loads its set instead.
 fn reload_now(world: &mut World, scene: Entity) {
+    if is_home_scene(world, scene) {
+        reload_home(world, scene);
+        return;
+    }
+
     let Some(groups) = scene_groups(world, scene) else {
         return;
     };
@@ -586,6 +594,13 @@ fn load_raising(
     let (block, entry, script, deferred) = match origin {
         GroupOrigin::Pattern { pattern_id, .. } => pattern_source(world, pattern_id, group_id)?,
         _ => block_source(world, &groups, group_id)?,
+    };
+    let script = match world
+        .get::<HomeGroups>(scene)
+        .and_then(|groups| groups.0.get(&group_id))
+    {
+        Some(over) => Arc::new(overridden(&script, entry.pos, over)),
+        None => script,
     };
     let entry_replaceable = entry.replaceable;
     warn_without_builders(world);

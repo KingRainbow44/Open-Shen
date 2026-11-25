@@ -15,6 +15,7 @@ use crate::group::{
     Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, MemberKind,
     PatternGroupIndex,
 };
+use crate::home::is_home_scene;
 use crate::load::{
     FinishUnload, UnloadReason, WillUnloadPending, block_entry, is_dead, is_group_replaceable,
     load_group_now, load_strategy_allows, on_finish_unload, scene_groups, unload_group,
@@ -344,6 +345,11 @@ pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> O
         if let Some(reloaded) = find_group(world, scene, group) {
             return Some(reloaded);
         }
+    }
+
+    // Official home `findGroup` loads nothing: a home group loads only with its scene's set.
+    if is_home_scene(world, scene) {
+        return None;
     }
 
     let groups = scene_groups(world, scene)?;
