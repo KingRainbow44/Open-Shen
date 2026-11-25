@@ -40,7 +40,11 @@ the avatar save part and the avatar login notifies.
   `check_change_costume` and `change_costume` with the `AvatarChangeCostumeReq` handler
   (official `avatarChangeCostume` retcodes, 0 the default outfit, the head image following), the
   owned and worn costume readers; a successful change raises `CostumeChanged`, on which the game
-  sends the avatar's cooling skills after the response (official `notifySkillInfo`).
+  sends the avatar's cooling skills after the response (official `notifySkillInfo`). Wind gliders:
+  `FlycloakId`, `unlock_flycloak` (official `addFlycloak`, `AvatarGainFlycloakNotify`, the
+  `ITEM_USE_GAIN_FLYCLOAK` use op), `check_wear_flycloak` and `wear_flycloak` with the
+  `AvatarWearFlycloakReq` handler (the 7.2 guid list, `AvatarFlycloakChangeNotify` to the world
+  per changed avatar), the owned and worn glider readers (140001 owned and worn by default).
 - `fetter.rs`: Friendship: `AvatarFetter` (formal avatars, level 1 from obtain or `Spawned`),
   `walk_exp` and `add_exp` (official `addExpNumber`, the exp dropped at the top level, none for a
   mirror),
@@ -48,7 +52,9 @@ the avatar save part and the avatar login notifies.
   `add_exp_for` (listed avatar ids, one notify; the home's companionship exp), the
   `AvatarInfo.fetter_info` entry list from the five fetter files (official
   `checkRefreshFettersInVec` states and 1-based cond indices), `take_level_reward` with the
-  `AvatarFetterLevelRewardReq` handler (official `getFetterLevelReward`).
+  `AvatarFetterLevelRewardReq` handler (official `getFetterLevelReward`), and the entry refresh:
+  `ShownFetters`, `refresh_related` with `FetterFact` (quest, parent quest, point) and the level,
+  promote and point unlock listener, one notify per avatar whose entries changed.
 - `force.rs`: `ForceParams` (`CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM`'s nine ratios),
   `combat_force` (official `calcAvatarCombatForce` over every prop source, ability included),
   `comparison_factor` (official `calcCombatForceComparisonFactor`), the weight `trial.rs` compares.
@@ -133,10 +139,11 @@ the avatar save part and the avatar login notifies.
   `UnlockAvatarTalentReq` handler (official `unlockTalent`), `extra_levels` (the
   `AddTalentExtraLevel` bonus by proud skill group, official `findTalent` slots), then the new
   talent's `ProudSkillExtraLevelNotify` and `AvatarSkillMaxChargeCountNotify` in mixin order.
-- `skin.rs`: `TraceEffectId`, `WeaponSkinId`, `Wardrobe` (owned costumes, trace effects and weapon
-  skins), `AvatarFashion` (the worn ones), `unlock_trace_effect` with `AvatarGainTraceEffectNotify`,
-  `check_trace` and `set_trace` with the `AvatarChangeTraceEffectReq` handler (the row's
-  `avatarId` must be the avatar's), `unlock_weapon_skins`, `check_wear_skin` and `wear_skin` with
+- `skin.rs`: `TraceEffectId`, `WeaponSkinId`, `Wardrobe` (owned costumes, trace effects, weapon
+  skins and gained gliders), `AvatarFashion` (the worn ones), `unlock_trace_effect` with
+  `AvatarGainTraceEffectNotify`, `check_trace` and `set_trace` with the
+  `AvatarChangeTraceEffectReq` handler (the row's `avatarId` must be the avatar's),
+  `unlock_weapon_skins`, `check_wear_skin` and `wear_skin` with
   the `AvatarChangeWeaponSkinReq` handler (formal avatars of the skin's `weaponType`), and
   `weapon_skin_data`, the `AvatarWeaponSkinDataNotify` sent on unlock, on wear and in the burst.
 - `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant` (main and granting sub quest, or

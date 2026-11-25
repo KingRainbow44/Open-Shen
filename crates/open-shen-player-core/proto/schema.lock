@@ -11,6 +11,7 @@ message AvatarBin
   field 9 weapon_guid fixed64 implicit
   field 10 relic_guids fixed64 repeated
   field 11 costume_id uint32 implicit
+  field 12 flycloak_id uint32 implicit
   field 13 fetter FetterBin implicit
   field 14 expedition ExpeditionBin implicit
   field 16 taken_promote_rewards uint32 repeated
@@ -21,6 +22,7 @@ message AvatarBin
 message AvatarCompBin
   field 1 avatars AvatarBin repeated
   field 2 costumes uint32 repeated
+  field 3 flycloaks uint32 repeated
   field 4 trials TrialAvatarBin repeated
   field 5 trace_effects uint32 repeated
   field 6 weapon_skins uint32 repeated

@@ -289,6 +289,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::DelSceneTag, world::del_scene_tag),
     official(QuestExecType::InitTimeVar, time_var::init_time_var),
     official(QuestExecType::ClearTimeVar, time_var::clear_time_var),
+    official(QuestExecType::ModifyClimateArea, world::modify_climate_area),
     official(
         QuestExecType::GrantTrialAvatarAndLockTeam,
         trial::grant_trial_avatar_and_lock_team,

@@ -106,11 +106,11 @@ pub use excel::activity::{
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{
-    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarIdentityType,
-    AvatarLevelRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow,
-    AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, CurveInfo, ExpeditionOpenCond,
-    ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond,
-    FetterCondType, FetterLevelRow, FetterRow, InherentProudSkillOpen, PropGrowCurve,
+    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarFlycloakRow,
+    AvatarIdentityType, AvatarLevelRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
+    AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, CurveInfo,
+    ExpeditionOpenCond, ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, FetterCardRow,
+    FetterCond, FetterCondType, FetterLevelRow, FetterRow, InherentProudSkillOpen, PropGrowCurve,
     ProudSkillRow, QualityType, SpecialEnergyType, TrialAvatarRow, TrialAvatarTemplateRow,
     TrialReliquaryRow,
 };

@@ -254,6 +254,15 @@ pub struct AvatarCostumeRow {
     pub is_default_unlock: bool,
 }
 
+/// A wind glider the player can own and every avatar can wear.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct AvatarFlycloakRow {
+    /// 3.4's `flycloakId`; 7.2's other scrambled key equals it on every row.
+    #[serde(rename = "FBBOPPGICOK")]
+    pub flycloak_id: u32,
+}
+
 /// A 7.2 extra level step past 90, keyed by `fromLevel`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -534,6 +543,13 @@ impl Row for AvatarCostumeRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.skin_id
+    }
+}
+
+impl Row for AvatarFlycloakRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.flycloak_id
     }
 }
 

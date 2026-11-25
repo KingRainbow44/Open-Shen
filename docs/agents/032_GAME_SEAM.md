@@ -479,8 +479,8 @@ Each item: intent, who pushes it, what the executor calls.
   `ReviveAvatar { avatar, hp_ratio }`: `revive(world, avatar, ReviveHp::Ratio(hp_ratio),
   HpReason::AddRevive)` (agent, as the item revive). `AddServerBuff { avatar, buff_id, secs }`:
   `add_avatar_buff(world, avatar, BuffId(buff_id), ms)`, `secs` truncated to milliseconds as
-  045's `AddServerBuff` action does, 0 taking the buff row's own time. `DelServerBuff` is blocked:
-  world-combat's `del_avatar_buff` is private, so it has no executor until 043 exports it.
+  045's `AddServerBuff` action does, 0 taking the buff row's own time. `DelServerBuff { avatar,
+  buff_id }`: `del_avatar_buff(world, avatar, BuffId(buff_id))`, which world-combat exports.
 - `AddAbilityGroup`, `RemoveAbilityGroup` (044): feature-activity, quest; world-ability.
 - `UseItemFromAbility { uid, item, count }` (045): world-ability; player-core's `check_cost` and
   `pay` for the smaller of `count` and the held count, nothing at 0, with
@@ -1312,9 +1312,9 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [ ] `intents.rs`: executor tests, then executors as each target plan lands.
   - [x] 054's `TransferPlayer`, `HealAvatar`, `AddAvatarEnergy`, `ReviveAvatar` and
     `AddServerBuff`, with `every_seam_intent_has_exactly_one_executor` over player-core's,
-    player-quest's, mail's, social's and the seam's own intents (`DelServerBuff` asserted
-    unexecuted) and `an_intent_for_an_unknown_guid_is_dropped`.
-  - [ ] `DelServerBuff`, once 043 exports world-combat's `del_avatar_buff`.
+    player-quest's, mail's, social's and the seam's own intents and
+    `an_intent_for_an_unknown_guid_is_dropped`.
+  - [x] `DelServerBuff` through world-combat's exported `del_avatar_buff`.
   - [x] 045's `UseItemFromAbility`, with
     `an_ability_item_use_takes_its_count_but_never_more_than_the_bag_holds`.
 - [x] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport and unlock handlers;
@@ -2134,3 +2134,6 @@ None.
   `only_the_owner_leaving_its_home_keeps_and_sends_the_realm_map` and
   `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info` (now with the marks first),
   seen failing first. In-game check under HOM-22, not run.
+- [11-25-2026] (14:13:04) On `feat/player-avatar-glider-and-buffs`: the `DelServerBuff` executor
+  (`del_avatar_buff` on the avatar its guid names), now in `every_seam_intent_has_exactly_one_executor`
+  with 039's `SetClimateArea` executor; nothing pushes `DelServerBuff` yet, so no in-game check.

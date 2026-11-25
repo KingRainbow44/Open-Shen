@@ -49,7 +49,9 @@ and info hooks, and the moderation callout.
   world-scene's `EnteredScene` at `PostEnterScene` sends it again for each field avatar, after
   the avatar's appear (the 7.2 client dropped the rows' copy on a relog). On
   player-core's `CostumeChanged` it defers `notify_skill_info` past the flush carrying the
-  costume notify and `AvatarChangeCostumeRsp` (official `onAvatarChangeCostumeReq` order).
+  costume notify and `AvatarChangeCostumeRsp` (official `onAvatarChangeCostumeReq` order). A
+  finished quest or parent quest rechecks player-core's friendship entries naming it
+  (`refresh_related`, official `onFinishQuestEvent`).
 - `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
   `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
   trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of
@@ -239,10 +241,10 @@ and info hooks, and the moderation callout.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`), `TransferPlayer` (`map_dest`,
   `map_reason`, then world-scene's `begin_transfer`), and on an avatar by guid world-combat's
-  `heal`, `add_energy`, `revive` and `add_avatar_buff` for `HealAvatar`, `AddAvatarEnergy`,
-  `ReviveAvatar` and `AddServerBuff`; player-core's `check_cost` and `pay` for
-  `UseItemFromAbility` (at most the held count, `ACTION_REASON_ABILITY`); `DelServerBuff` has
-  none yet.
+  `heal`, `add_energy`, `revive`, `add_avatar_buff` and `del_avatar_buff` for `HealAvatar`,
+  `AddAvatarEnergy`, `ReviveAvatar`, `AddServerBuff` and `DelServerBuff`; player-core's
+  `check_cost` and `pay` for `UseItemFromAbility` (at most the held count,
+  `ACTION_REASON_ABILITY`).
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,
   player-core's `check_cost` (all a `Start` does, as official `interactCheck`), the reward rolled with `drop::roll` at the player's level, a chest
   roll split and landed by world-gadget's `split_drops`, then `check_loose` for a chest or
@@ -354,7 +356,8 @@ and info hooks, and the moderation callout.
 - `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world only:
   group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a group, loaded if missing
   as official `Scene::findGroup` (a dungeon the player is in counts too), scene and level tags,
-  weather areas opened and closed on their row's world or room scene, the weather and clock locks,
+  weather areas opened and closed on their row's world or room scene, a climate area changed on
+  the exec's scene (`modify_climate_area`, no meter carried over), the weather and clock locks,
   and the forward-only game time set, and the daily task groups registered and unregistered through
   world-group's dynamic groups with the intent's revise level, the current avatar's energy filled to
   its max, the element change (world-combat's `zero_energy`, then player-core's `change_element`),

@@ -902,7 +902,8 @@ Published (world-side subscribers register directly; player-side ones through 03
   nothing on a die animation's end.
 
 Consumed: `LeftScene` (039) for leave-scene buffs, `SceneTeamChanged` (041) for team buffs.
-Player-core's `AddServerBuff` and `DelServerBuff` intents have no executor yet (buff.rs).
+Player-core's `AddServerBuff` and `DelServerBuff` intents run in the game seam's executors (032),
+through the exported `add_avatar_buff` and `del_avatar_buff` (buff.rs).
 
 ## Packets
 
@@ -1703,3 +1704,6 @@ None.
   (shields absorb on the client, before a hit is reported). `fall.rs` already matches, so no code
   changed; its in-game check is split into the shield half (HP lost as without one) and the
   godmode half (no HP lost).
+- [11-25-2026] (14:13:04) On `feat/player-avatar-glider-and-buffs`: the game seam executes
+  player-core's `DelServerBuff` through the exported `del_avatar_buff` (032); the "no executor
+  yet" note under Events is out of date for both buff intents.

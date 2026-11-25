@@ -754,8 +754,12 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
 - [x] **ACC-153** An outfit change on an avatar off the field reaches the client (`AvatarChangeCostumeNotify` to the world, whatever the avatar's place).
   - unit-tested: world-scene `an_off_field_costume_change_sends_one_notify_too`
   - [ ] **In-game:** open the outfit page of an avatar not in the field team and wear an owned outfit; the dressing room does not hang, the preview model changes, and after putting the avatar in the team the field model wears it.
-- [ ] **ACC-154** Choosing a wind glider (`AvatarWearFlycloakReq`, `AvatarGainFlycloakNotify`, the owned list).
-  - partial: every avatar shows the default glider / no glider can be gained or worn
+- [x] **ACC-154** Wind gliders: a glider item gains its glider (`AvatarGainFlycloakNotify`), the default 140001 is owned from the start, the owned list rides in the login data and the save, and `AvatarWearFlycloakReq` puts an owned glider on each avatar of the 7.2 guid list (all or none), telling the world once per avatar whose glider changed (`AvatarFlycloakChangeNotify`).
+  - unit-tested: player-core `unlocking_a_flycloak_owns_it_and_notifies_once`, `a_flycloak_goes_only_on_found_avatars_from_the_owned_ones`, `wearing_a_flycloak_shows_in_the_info_and_the_scene_and_tells_the_world_once`, `a_flycloak_request_without_a_list_reads_the_single_guid`, `owned_and_worn_flycloaks_round_trip`, `a_flycloak_item_unlocks_its_glider_on_gain_and_is_not_stored`; proto-v72 `v72_flycloak_messages_carry_the_avatar_guid_list`
+  - [ ] **In-game:** grant the Starlit glider item 140002 by command; the glider unlock popup shows and the glider page lists it as owned, also after a relog.
+  - [ ] **In-game:** on the glider page wear the Starlit glider on the current avatar (and on several at once if the 7.2 page offers it); the page shows it worn, gliding in the open world shows it, a co-op partner sees it, and it is still worn after a relog. Wear the default glider again; it changes back. Record whether the 7.2 client needs the response's second guid list (field 14, unmapped).
+- [ ] **ACC-285** A platform-exclusive glider is refused (169) and taken off at login on another platform, as official `ExclusiveRuleExcelConfig` rules them.
+  - blocked: server data (079 "Platform exclusive gliders")
 - [x] **ACC-155** Weapon skins are owned: a skin item unlocks its skins, with `AvatarWeaponSkinDataNotify` on unlock and in the burst.
   - unit-tested: player-core `unlocking_weapon_skins_keeps_known_ones_and_notifies_once`, `owned_and_worn_weapon_skins_round_trip`
   - [ ] **In-game:** grant the weapon skin item 341001 by command; a sword user's skin picker lists the skin as owned, also after a relog.
@@ -783,8 +787,10 @@ Crates: player-core (`avatar/fetter.rs`). Plans: 056, 075. Milestones: M4, M8.
 - [x] **ACC-160** The friendship level 10 reward (`AvatarFetterLevelRewardReq`, the 7.2 claim names no level) is granted once and unlocks the character's name card.
   - unit-tested: player-core `the_level_ten_reward_is_granted_once`, `the_reward_handler_echoes_the_request_and_names_a_found_reward`, `a_reward_request_without_a_level_takes_the_reached_card`
   - [ ] **In-game:** after that claim, the avatar's name card shows in the name card list.
-- [ ] **ACC-161** Friendship entries refresh on quest, point and ascension changes.
-  - partial: entries are rebuilt at login and on friendship exp / the refresh on those changes is not built (056 task)
+- [x] **ACC-161** Friendship entries refresh on quest, point and ascension changes: a finished quest or parent quest, an unlocked waypoint, a level up or an ascension resends the entries (`AvatarFetterDataNotify`, one per avatar) of the avatars whose entries changed since the client last got them.
+  - unit-tested: player-core `a_finished_quest_refreshes_only_the_avatars_whose_entries_name_it`, `a_promotion_refreshes_the_avatar_s_entries_and_a_level_up_only_when_one_moved`, `unlocking_a_named_point_refreshes_its_entries`
+  - [ ] **In-game:** ascend Lisa, Kaeya or Amber to ascension 1 at level 20; their profile entry waiting on ascension 1 (Lisa's 5139, Kaeya's 7140, Amber's 10141) shows unlocked at once, without a relog.
+  - [ ] **In-game:** on an account where scene 3's waypoint 10 is still locked, unlock it; the traveler's profile entries 1002 to 1004 show unlocked at once, without a relog.
 
 ### 1.28 Expeditions
 Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
@@ -1203,8 +1209,8 @@ Crates: game (`seam/routes.rs`, `seam/facts.rs`, `seam/intents.rs`). Plans: 032.
   - unit-tested: game `scene_unlock_facts_copy_unlocked_scenes_and_non_empty_forces`, `a_lone_owner_gets_single_player_facts`, `a_guest_puts_both_players_in_co_op`, `the_last_guest_leaving_writes_one_player_instead_of_removing_the_facts`, `a_dungeon_scene_sets_in_dungeon`, `match_facts_list_the_host_first_then_by_uid`, `field_avatars_list_every_players_field_in_slot_order`, `unchanged_facts_and_field_are_not_rewritten`
 - [x] **ACC-282** Every seam intent has exactly one executor; an intent for an unknown guid is dropped.
   - unit-tested: game `every_seam_intent_has_exactly_one_executor`, `an_intent_for_an_unknown_guid_is_dropped`
-- [ ] **ACC-283** A `DelServerBuff` intent removes the server buff from its avatar.
-  - partial: the intent exists / no executor until world-combat exports `del_avatar_buff` (032 task)
+- [x] **ACC-283** A `DelServerBuff` intent removes the server buff from its avatar through world-combat's `del_avatar_buff`; nothing pushes it yet, so there is no in-game check.
+  - unit-tested: game `every_seam_intent_has_exactly_one_executor`
 
 ## 2. World: scenes, sight and movement
 Crates: world-scene, game seam (scene, pathfinding, climate, facts, routes). Plans: 039, 040, 041. Milestones: M1, M2, M5, M6, M8.
@@ -2052,9 +2058,14 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
   - [ ] **In-game:** no 7.2 quest uses `CUR_CLIMATE`, so give one in the pack's
     `Server/QuestAccept.json` the accept cond `QUEST_COND_CUR_CLIMATE` `[1, 0]`, then walk from
     Dragonspine's foot into its cold; the quest is accepted on entering the cold area.
-- [ ] **WLD-88** The quest exec `SetClimateArea` changes a climate area through
-  `modify_climate_area` as official `MODIFY_CLIMATE_AREA` does.
-  - partial: `modify_climate_area` built / 059's exec does not carry the scene id yet (039 task)
+- [x] **WLD-88** The quest exec `MODIFY_CLIMATE_AREA` (scene, climate area, climate type) changes a
+  climate area of the player's own scene through `modify_climate_area` as official
+  `modifyClimateAreaType` does, with no meter carried over; type 0 closes the area.
+  - unit-tested: player-quest `modify_climate_area_names_the_scene_the_area_and_the_climate`; game
+    `every_seam_intent_has_exactly_one_executor`
+  - [ ] **In-game:** with quest 72155 accepted, stand in scene 3's Tatari area 10 (around x -4700,
+    z -4250) and watch the climate meter fill; `quest finish 7215523`; the meter stops filling there
+    and drains, as the area is closed.
 
 ### 2.12 Game time
 Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039, 054. Milestones: M1, M5, M6.
@@ -6637,7 +6648,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
 - [ ] **QST-221** The post-3.4 `ENTER_VEHICLE` exec seats the player in a vehicle.
   - partial: found ambiguous, not recovered / not built
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
-- [ ] **QST-222** The 3.4 execs with no target on main: `CREATE_PATTERN_GROUP`, `REMOVE_PATTERN_GROUP`, `RELOAD_SCENE_TAG`, `MODIFY_CLIMATE_AREA` (the world side is WLD-88), `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` (no world entry point for the bored play); each blocks its mains through the gate.
+- [ ] **QST-222** The 3.4 execs with no target on main: `CREATE_PATTERN_GROUP`, `REMOVE_PATTERN_GROUP`, `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` (no world entry point for the bored play); each blocks its mains through the gate.
   - plan: 059 (the M5 exec rows with no target)
 - [ ] **QST-223** Step 39808 of 398 seats the player in its chair (the chair lock it needs has no handler), so it finishes without a console force.
   - partial: forced from the console at the M5 exit / no chair lock handler

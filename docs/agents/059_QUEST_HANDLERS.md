@@ -414,8 +414,9 @@ pub enum TagOp { Add, Del, Reload }   // 032 maps it to 039's TagOp (Del is Remo
 pub struct ChangeLevelTag { pub uid: Uid, pub scene_id: SceneId, pub level_tag: u32 }
 pub struct SetWeatherArea { pub uid: Uid, pub area_id: u32, pub state: AreaState }
 pub enum AreaState { Open, Closed }   // 032 calls 039's open_weather_area or close_weather_area
-// executor blocked: climate meters need `ConfigClimate`, which no plan reads; 039 only logs it
-pub struct SetClimateArea { pub uid: Uid, pub area_id: u32, pub climate: u32 }
+/// 032 calls 039's `modify_climate_area(world, scene_id, area_id, climate_type, 0.0)`.
+pub struct SetClimateArea { pub uid: Uid, pub scene_id: SceneId, pub area_id: u32,
+                            pub climate_type: u32 }
 pub enum QuestLock { Free, Locked }   // 032 maps it to 039's TimeLock
 pub struct LockWeather { pub uid: Uid, pub lock: QuestLock }
 pub struct LockGameTime { pub uid: Uid, pub lock: QuestLock }
@@ -659,7 +660,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `DEL_PACK_ITEM_BATCH` | 23 | `id,count` list | 055 `check_cost` then `pay` | M5 | GA |
 | `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE` | 21 | `group,suite;group,suite` | intent `RefreshWorldQuestFlowSuite` per pair | M5 | - |
 | `REGISTER_DYNAMIC_GROUP_ONLY` | 17 | group list, optional revise level | intent `RegisterDynamicGroup`, no refresh | M5 | - |
-| `MODIFY_CLIMATE_AREA` | 14 | climate area id, climate | intent `SetClimateArea`; 039's executor only logs (blocked) | M5 | - |
+| `MODIFY_CLIMATE_AREA` | 14 | scene id, climate area id, climate type | intent `SetClimateArea` | M5 | - |
 | `RANDOM_QUEST_VAR` | 14 | index, min, max | internal, `WorldRng` | M5 | GA |
 | `RANDOM_CLOSED_QUEST_VAR` | 11 | index, min, max | internal, `WorldRng` | M5 | - |
 | `REFRESH_GROUP_SUITE_RANDOM` | 9 | scene id, `group,suite,suite` list | intent `RefreshGroupSuite` with a suite drawn evenly | M5 | A |
@@ -718,8 +719,8 @@ Notes on the exec table (agent):
   unlocks it even if the data forgot `UNLOCK_AVATAR_TEAM` (official `ParentQuest::setIsLockTeam`).
 - `SET_GAME_TIME` takes an hour of day; it pushes `SetGameTime { minute_of_day: hour * 60 }`,
   and 032 calls 039's `force_set_game_time`, which never moves backwards.
-- `MODIFY_CLIMATE_AREA` keeps its entry, so its quests still run; the climate change is lost
-  until a world plan reads `ConfigClimate` (039 logs the intent).
+- `MODIFY_CLIMATE_AREA` reads three params, as official (fewer is an error): the scene, the
+  climate area and its json climate type, 0 closing the area.
 - `OPEN_BORED` stays blocked until a world plan defines a bored play entry point; quests using it
   are reported by `quest-report`.
 
@@ -2256,3 +2257,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     (`isQuestGroupRegionConfigID`); the element conds run on a current avatar change, the two
     element ones also on `changeElemType`.
   - Not built: no 7.2 row uses any of the four, and no region enter event reaches player-quest.
+- [11-25-2026] (14:13:04) On `feat/player-avatar-glider-and-buffs`: `MODIFY_CLIMATE_AREA` is built
+  (`modify_climate_area` in `exec/world.rs`, the scene, area and climate type of official's three
+  params) and leaves `M5_EXECS_WAITING`; 039's executor runs it. The seam's exactly-one-executor
+  check was seen failing first; in-game check on WLD-88, unticked.

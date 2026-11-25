@@ -6,13 +6,13 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AddProp, AvatarCostumeRow, AvatarCurveRow,
-    AvatarExtraLevelRow, AvatarHeroEntityRow, AvatarIdentityType, AvatarInappropriateNameRow,
-    AvatarLevelRow, AvatarPromoteRow, AvatarRenameRow, AvatarRow, AvatarSkillDepotRow,
-    AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow,
-    ConstValueRow, ConstValues, CountRange, CurveInfo, DestroyRule, DropEntry, DropRow, DropTables,
-    EntityAbility, EquipAffixRow, ExpeditionOpenCond, ExpeditionOpenCondType, ExpeditionRow,
-    ExpeditionTimeReward, FetterCardRow, FetterCond, FetterCondType, FetterLevelRow, FetterRow,
-    FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget,
+    AvatarExtraLevelRow, AvatarFlycloakRow, AvatarHeroEntityRow, AvatarIdentityType,
+    AvatarInappropriateNameRow, AvatarLevelRow, AvatarPromoteRow, AvatarRenameRow, AvatarRow,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
+    AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CurveInfo, DestroyRule, DropEntry,
+    DropRow, DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond, ExpeditionOpenCondType,
+    ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond, FetterCondType, FetterLevelRow,
+    FetterRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget,
     LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
     OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
     ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, QuestTables,
@@ -30,7 +30,7 @@ use super::cond::{self, CondKind};
 use super::profile::{DefaultNameCard, NameLimits, ProfilePictureId};
 use super::props::StaminaRules;
 use super::resin::ResinRules;
-use crate::avatar::{CostumeId, TraceEffectId, TrialId, WeaponSkinId};
+use crate::avatar::{CostumeId, FlycloakId, TraceEffectId, TrialId, WeaponSkinId};
 use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::intent::{SendOverflowMail, SubmitAudit};
 use crate::item::Currency;
@@ -188,6 +188,9 @@ pub(crate) const AETHER_COSTUME: CostumeId = CostumeId(990_302);
 pub(crate) const COSTUME_ITEM: ItemId = ItemId(900_305);
 /// Made up, unlocked by `OTHER_COSTUME`, as 7.2's `PROFILE_PICTURE_UNLOCK_BY_COSTUME` rows.
 pub(crate) const COSTUME_PICTURE: ProfilePictureId = ProfilePictureId(990_002);
+/// The 7.2 Starlit glider and its material, which gains it on gain.
+pub(crate) const STARLIT: FlycloakId = FlycloakId(140_002);
+pub(crate) const STARLIT_ITEM: ItemId = ItemId(140_002);
 /// Made up: `OTHER_AVATAR`'s `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`, as 7.2's 6002 for Ayaka.
 pub(crate) const TALENT_MATERIAL_ITEM: ItemId = ItemId(900_306);
 /// The 7.2 book 100178: `ITEM_USE_UNLOCK_CODEX` of books entry 50001001 on gain, stack limit 5.
@@ -198,6 +201,11 @@ pub(crate) const GCG_CARD: ItemId = ItemId(330_019);
 pub(crate) const OPEN_FETTER: u32 = 990_401;
 pub(crate) const LEVEL_2_FETTER: u32 = 990_402;
 pub(crate) const UNFINISHED_FETTER: u32 = 990_403;
+/// More of `OTHER_AVATAR`'s: from `FETTER_QUEST`, from scene 3's point 10, from promote level 1.
+pub(crate) const QUEST_FETTER: u32 = 990_404;
+pub(crate) const POINT_FETTER: u32 = 990_405;
+pub(crate) const PROMOTE_FETTER: u32 = 990_406;
+pub(crate) const FETTER_QUEST: u32 = 990_502;
 /// Made up: opens at rank 14 with its 4 and 8 hour rewards; the second also needs `WAYPOINT`.
 pub(crate) const EXPEDITION: u32 = 101;
 pub(crate) const WAYPOINT_EXPEDITION: u32 = 102;
@@ -298,6 +306,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         trial_templates: Table::from_rows("trial templates", trial_template_rows()).unwrap(),
         trial_reliquaries: Table::from_rows("trial relics", trial_relic_rows()).unwrap(),
         costumes: Table::from_rows("costumes", costume_rows()).unwrap(),
+        flycloaks: Table::from_rows("flycloaks", flycloak_rows()).unwrap(),
         fetter_levels: Table::from_rows("fetter levels", fetter_level_rows()).unwrap(),
         fetter_cards: MultiTable::from_rows("fetter cards", fetter_card_rows()),
         fetters: MultiTable::from_rows("fetters", fetter_rows()),
@@ -688,6 +697,13 @@ fn material_rows() -> Vec<MaterialRow> {
         },
         MaterialRow {
             item_use: vec![ItemUse {
+                use_op: ItemUseOp::GainFlycloak,
+                use_param: vec![STARLIT.0.to_string()],
+            }],
+            ..material(STARLIT_ITEM, 1, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
                 use_op: ItemUseOp::GainAvatarTalentMaterial,
                 use_param: vec![OTHER_AVATAR.0.to_string()],
             }],
@@ -728,6 +744,14 @@ fn costume_rows() -> Vec<AvatarCostumeRow> {
         costume(OTHER_COSTUME, OTHER_AVATAR, COSTUME_ITEM, false),
         aether,
     ]
+}
+
+/// The 7.2 default glider and the Starlit one.
+fn flycloak_rows() -> Vec<AvatarFlycloakRow> {
+    [140_001, STARLIT.0]
+        .into_iter()
+        .map(|flycloak_id| AvatarFlycloakRow { flycloak_id })
+        .collect()
 }
 
 fn fetter_level_rows() -> Vec<FetterLevelRow> {
@@ -776,6 +800,21 @@ fn fetter_rows() -> Vec<FetterRow> {
                 cond(FetterCondType::AvatarLevel, vec![1]),
                 cond(FetterCondType::NotOpen, vec![]),
             ],
+        ),
+        fetter(
+            QUEST_FETTER,
+            vec![cond(FetterCondType::FinishQuest, vec![FETTER_QUEST])],
+            vec![],
+        ),
+        fetter(
+            POINT_FETTER,
+            vec![cond(FetterCondType::UnlockTransPoint, vec![3, 10])],
+            vec![],
+        ),
+        fetter(
+            PROMOTE_FETTER,
+            vec![cond(FetterCondType::AvatarPromoteLevel, vec![1])],
+            vec![],
         ),
     ]
 }
