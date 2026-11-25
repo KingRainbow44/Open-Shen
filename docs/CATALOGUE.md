@@ -862,8 +862,8 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
   - unit-tested: player-core `an_item_rename_pays_the_item_and_notifies_the_trimmed_name`, `an_item_rename_keeps_the_quest_mark`, `an_item_rename_refuses_in_the_official_order_and_pays_nothing`, `a_refused_item_rename_answers_its_retcode_and_the_rename_id`; resources `a_rename_row_reads_its_scrambled_id_avatar_quests_and_item`
   - partial: the item rename with official's item rename audit switch closed (checks in official order, one rename item paid, the name set and notified) / the rename audit with its fail mail, auto fail and cooldown, and the resets with their mails, which also need an operator channel for the verdict and reset ops
   - blocked: server data (079 "Avatar rename mails")
-  - [ ] **In-game:** on an account past main quest 3032's naming step with quest 303205 finished, `give 1301 1 @<uid>`, then use the rename item from the bag on the Wanderer with a new name; the party and character screens show the new name, the item leaves the bag, and both hold after a relog.
-  - [ ] **In-game:** use the rename item again with the Wanderer's current name, then with a name on the inappropriate name list; both are refused and the item stays in the bag.
+  - [x] **In-game:** on an account past main quest 3032's naming step with quest 303205 finished, `give 1301 1 @<uid>`, then use the rename item from the bag on the Wanderer with a new name; the party and character screens show the new name, the item leaves the bag, and both hold after a relog.
+  - [x] **In-game:** use the rename item again with the Wanderer's current name, then with a name on the inappropriate name list; both are refused and the item stays in the bag.
 - [x] **ACC-176** The character screen's recommendation requests (`GetAvatarRecommendationReq`, `GetReliquaryRecommendationReq`) and the Training Guide's `BatchGetGameplayRecommendationReq` are answered so the screens open (empty, or refused per avatar).
   - unit-tested: player-core `the_batch_answer_echoes_the_request_and_refuses_each_avatar_in_order`
   - [x] **In-game:** open the character screen and switch between several avatars, the traveler among them; the gate trace shows both requests answered and no undecodable frame.
@@ -5462,6 +5462,7 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
 - [x] **CMB-40** An avatar out of the scene's bounds (official `Avatar::checkPosition`) drops the field team into the abyss with its HP kept; a team already dead is not killed twice. Where it revives is WLD-21.
   - unit-tested: world-combat `an_avatar_out_of_bounds_drops_the_field_team_into_the_abyss_with_its_hp`, `a_team_already_dead_is_not_drowned_twice`, `a_team_killed_by_monsters_keeps_its_death_when_drowned`, `a_team_whose_current_avatar_is_in_no_scene_fails_and_lives`
   - [ ] **In-game:** with a full-HP team, `tp 1740 -1050 -1358 3` (under the terrain, just above scene 3's `die_y` of -1100) and fall; once the avatar passes -1100 the team drops into the abyss and loads back in on the last solid ground it stood on, each avatar a tenth of its max HP down (CMB-134).
+    - FAIL 2026-11-25 L10-8: on MAIN15 each drop put the team back at the tp destination (1740 -1050 -1358), not the last solid ground; ten drops a tenth down each, then "Fell into the abyss".
 
 ### 7.6 Team death, revive and drowning
 Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive.rs`). Plans: 042, 043, 032. Milestones: M3, M6. The revive destination itself is WLD-20 and WLD-21; the co-op automatic revive is in the co-op category.
