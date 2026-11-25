@@ -9972,7 +9972,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - [x] **In-game:** with 3309 open, enter the Cat's Tail (scene 1076) alone; four regulars sit at their seats and the unlocked weekly guests sit or stand at theirs (7.2: `GCGTavernNpcInfoNotify` 28275).
   - [ ] **In-game:** leave the tavern and enter it again after 15 s; the regulars and guests take the seats of another seating.
     - FAIL 2026-11-25 L10-2: a lone re-entry 31 s after leaving keeps the identical seating; the notify repeats the same points
-  - [ ] **In-game:** win a duel against a tavern guest and return to the tavern; everyone keeps their seat.
+  - [x] **In-game:** win a duel against a tavern guest and return to the tavern; everyone keeps their seat.
   - [ ] **In-game:** standing in the tavern, reach Invokation level 2 from level 1; the unlocked weekly guests appear at free seats without a relog.
   - [ ] **In-game:** with 3309 open, enter the tavern alone twice, 15 s apart; after each reseat the cats of group 201076002 stand where the new seating's `catSuiteIndex` suite puts them.
   - [ ] **In-game:** in co-op, the guest enters the host's tavern while the host is in it; both see the same seats and nobody moves.
