@@ -88,7 +88,10 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/gcg/wire.rs`: Engine packs, views and operations as base `GCGMessagePackNotify`,
   `GCGDuel` (its phase's allowed seats given by the room), `GCGGameBriefData` (each seat's
   characters and their faces only) and `GCGOperation`; an `OpTimer` stop carries only its
-  controller, a `NoDamageSkillResult` names its reaction skill on no card.
+  controller, a `NoDamageSkillResult` names its reaction skill on no card, an `UpdateController`
+  lists its allowed seats both as the 7.2 pair list and the map.
+  - [ ] **In-game:** start a world NPC duel and press Confirm on Switch Hand; after Switch Hand,
+    the active-character choice appears and confirming it starts the duel.
   - [ ] **In-game:** start a world NPC duel; the VS screen before the table shows only the
     three character cards of each side, no action cards and no stray card art.
   - [ ] **In-game:** once a duel runs, deal elemental damage; the client shows the element
