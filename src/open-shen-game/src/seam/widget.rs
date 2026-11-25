@@ -13,7 +13,7 @@ use open_shen_feature_widget::attach_group;
 use open_shen_feature_widget::config::AbilityScope;
 use open_shen_feature_widget::cooldown::{self, UseOutcome};
 use open_shen_feature_widget::kind::{self, WidgetKind};
-use open_shen_feature_widget::report::collector_data;
+use open_shen_feature_widget::report::{collector_data, notify_detectors};
 use open_shen_feature_widget::slot::WidgetSlots;
 use open_shen_feature_widget::state::{AnchorPoint, WidgetState};
 use open_shen_feature_widget::use_plan::{
@@ -324,9 +324,14 @@ fn vehicle_entered(world: &mut World, event: &VehicleEntered) {
     apply_for(world, event.uid, attach_group::take_off);
 }
 
-/// Official `onPostEnterSceneEvent` of the weather wizard and the widget comp's take-off.
+/// Official `onPostEnterSceneEvent`: the weather wizard, the detector notify, the take-off.
 fn transfer_finished(world: &mut World, event: &TransferFinished) {
     apply_for(world, event.uid, weather_wizard::refresh);
+
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        notify_detectors(world, player);
+    }
+
     apply_for(world, event.uid, attach_group::take_off);
 }
 

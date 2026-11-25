@@ -235,7 +235,8 @@ pub(crate) fn sky_crystal_to_client(state: &WidgetState) -> SkyCrystalDetectorDa
     }
 }
 
-pub(crate) fn notify_detectors(world: &mut World, player: Entity) {
+/// Official `notifyAllOneoffGatherPointDetectorData`: sent even when no hint is held.
+pub fn notify_detectors(world: &mut World, player: Entity) {
     let state = world
         .get::<WidgetState>(player)
         .cloned()
