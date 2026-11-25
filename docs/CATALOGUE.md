@@ -82,7 +82,10 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
 - [x] **ACC-3** The burst carries the configured `[game] region_id` and the taken adventure rank rewards.
   - unit-tested: player-core `the_burst_sends_the_region_id_and_the_taken_level_rewards`; game `a_preset_world_carries_the_region_id_and_the_legendary_key_limit`
   - [ ] **In-game:** set `[game] region_id = 1` and log in with an existing account; the login completes and the paimon menu opens as it does with 0.
-  - [ ] **In-game:** teleport between two waypoints after login; no Adventure Rank banner appears.
+  - [ ] **In-game:** claim an Adventure Rank reward at Katheryne, relog and open her Adventure Rank
+    Rewards again; that level shows as claimed and cannot be claimed twice. The top-centre
+    "Adventure Rank N" circle after every loading screen is the 7.2 client's own load tip, not a
+    reward reminder.
 - **ACC-4** `client_token` and the login reply fields: see PRO-17.
 - [x] **ACC-5** A session that never sends `PlayerLoginReq` within `[game.login_save] login_req_timeout_ms` (10 s) is closed; the whole login runs under `login_timeout_ms` (30 s).
   - unit-tested: game `no_login_request_within_ten_seconds_closes_the_session`
