@@ -442,10 +442,10 @@ fn show_infos(meta: &RoomMeta) -> Vec<GCGControllerShowInfo> {
         .collect()
 }
 
-/// `GCGGameBriefData` for the create reply and a relog; `faces` holds each seat's card faces.
+/// `GCGGameBriefData` for the create reply and a relog; each seat lists its characters only.
 pub(crate) fn brief(
     meta: &RoomMeta,
-    decks: [&[u32]; 2],
+    characters: [&[u32]; 2],
     faces: [&BTreeMap<u32, u32>; 2],
 ) -> GCGGameBriefData {
     let player_brief_list = Controller::ALL
@@ -454,7 +454,7 @@ pub(crate) fn brief(
             let seat = &meta.seats[controller.index()];
             GCGPlayerBriefData {
                 profile_picture: Some(picture(seat)),
-                card_id_list: decks[controller.index()].to_vec(),
+                card_id_list: characters[controller.index()].to_vec(),
                 card_face_map: faces[controller.index()].clone(),
                 nick_name: seat.nickname.clone(),
                 controller_id: controller.wire(),
@@ -957,7 +957,7 @@ mod tests {
         let faces = BTreeMap::from([(1101, 1)]);
         let empty = BTreeMap::new();
 
-        let brief = brief(&meta, [&[1101, 311101], &[]], [&faces, &empty]);
+        let brief = brief(&meta, [&[1101, 1201], &[]], [&faces, &empty]);
 
         assert_eq!(
             (brief.game_uid, brief.verify_code, brief.game_id),
@@ -966,7 +966,7 @@ mod tests {
         assert_eq!(brief.business_type, GCGGameBusinessType::WORLD_CHALLENGE);
         let first = &brief.player_brief_list[0];
         assert_eq!((first.uid, first.controller_id), (10001, 1));
-        assert_eq!(first.card_id_list, [1101, 311101]);
+        assert_eq!(first.card_id_list, [1101, 1201]);
         assert_eq!(first.card_face_map, faces);
         assert_eq!(first.profile_picture.as_ref().unwrap().avatar_id, 10000007);
         assert_eq!(brief.player_brief_list[1].controller_id, 2);

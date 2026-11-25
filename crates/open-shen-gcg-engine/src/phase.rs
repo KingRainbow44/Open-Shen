@@ -106,19 +106,20 @@ impl Duel {
         }
         self.now = now;
 
-        // No `START` change: one allowing nobody ends the 7.2 client's wait for `DRAW`.
-        self.open_pack(ActionKind::NextPhase, None);
         self.first = match self.first_hand {
             FirstHand::Fixed(controller) => controller,
             FirstHand::Random if self.rng.below(2) == 1 => Controller::A,
             FirstHand::Random => Controller::B,
         };
         self.current = self.first;
+
+        // `DRAW` first: on 7.2 the perform holds the queue until the table, which needs `DRAW`.
+        self.open_pack(ActionKind::NextPhase, None);
+        self.change_phase_in_pack(Phase::Draw, Vec::new());
         self.emit(Msg::ClientPerform {
             kind: PerformKind::FirstHand,
             params: vec![self.first.wire()],
         });
-        self.change_phase_in_pack(Phase::Draw, Vec::new());
 
         let hands = [self.rule.first_hand, self.rule.second_hand];
         for (controller, count) in [self.first, self.first.other()].into_iter().zip(hands) {
@@ -635,7 +636,7 @@ mod tests {
     }
 
     #[test]
-    fn the_start_leaves_start_for_draw_without_announcing_start_again() {
+    fn the_start_leaves_start_for_draw_before_the_first_hand_perform() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = Duel::new(&catalog, setup(), 1).unwrap();
 
@@ -652,7 +653,7 @@ mod tests {
             offered: Vec::new(),
         };
         assert_eq!(packs[0].action, ActionKind::NextPhase);
-        assert_eq!(packs[0].msgs, [first_hand, to_draw], "{packs:?}");
+        assert_eq!(packs[0].msgs, [to_draw, first_hand], "{packs:?}");
     }
 
     #[test]

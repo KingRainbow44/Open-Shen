@@ -22,7 +22,8 @@ use tracing::{debug, error, warn};
 
 use super::create::{CreateData, plan, room_times, setup_retcode};
 use super::room::{
-    Delivery, DuelId, NewRoom, Room, RoomTimes, Seat, Settle, VerifyCode, seat_decks, seat_faces,
+    Delivery, DuelId, NewRoom, Room, RoomTimes, Seat, Settle, VerifyCode, seat_characters,
+    seat_faces,
 };
 use super::snapshot::{Restored, failed_settles, pending_bin, restore, room_bin};
 use super::wire::{self, RoomMeta};
@@ -716,9 +717,13 @@ fn room_needs_snapshot(room: &Room) -> bool {
 
 /// `GCGGameBriefDataNotify`, new for a create and old for a relog.
 pub(super) fn brief_payload(room: &Room, is_new_game: bool) -> GamePayload {
-    let decks = seat_decks(&room.setup);
+    let characters = seat_characters(&room.setup);
     let faces = seat_faces(&room.setup);
-    let brief = wire::brief(&room.meta, [&decks[0], &decks[1]], [&faces[0], &faces[1]]);
+    let brief = wire::brief(
+        &room.meta,
+        [&characters[0], &characters[1]],
+        [&faces[0], &faces[1]],
+    );
     let notify = GCGGameBriefDataNotify {
         gcg_brief_data: Some(brief),
         is_new_game,
