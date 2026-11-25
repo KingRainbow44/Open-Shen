@@ -59,7 +59,7 @@ and the registration page.
     world, so gate's token verify and game's account lookup pass the caller check.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.http]`
   as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
-  `gacha_history_days`, `pack_path`),
+  `gacha_history_days`, `pack_path`, `gate_address`),
   `load_config` and its checks (it also takes `[crypto] keys_dir` and
   `[broker] heartbeat_interval_ms`, and loads the stub overrides and announcement files),
   `load_password_key`.
@@ -99,6 +99,11 @@ and the registration page.
 - `src/http/gacha_items.rs`: `ItemLabel` and `item_label` (an avatar, a weapon or a material from
   the pack, an avatar card as a Character, names in the page's language then English),
   `page_lang`, `name_text` and `name_cell` (escaped, coloured and starred by rarity).
+- `src/http/gate.rs`: `GET /dispatch/dispatch/getGateAddress`, `[sdk] gate_address`
+  (`GateEndpoint`) as the one `address_list` entry (`ip`, `port`); 404 while unset.
+  - [ ] **In-game:** with `sdk.gate_address` set to the gate's advertised address and port, start
+    the 7.2 client and log in; the sdk debug log shows `GET /dispatch/dispatch/getGateAddress ->
+    200 OK` and no `unhandled` line for it, and login reaches the world as before.
 - `src/http/geoip.rs`: `[sdk.geoip]` (`GeoIpConfig`), `GeoIp` (ip-api lookup, per-address cache
   that holds misses too, `X-Rl`/`X-Ttl` pause), `is_local`, `read_reply`.
   - [ ] **In-game:** log in from a public address with `sdk.geoip.enabled = true`; the debug log

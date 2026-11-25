@@ -4,6 +4,7 @@ pub mod envelope;
 pub mod gacha;
 pub mod gacha_details;
 pub(crate) mod gacha_items;
+pub mod gate;
 pub mod geoip;
 pub mod granter;
 pub mod headers;
@@ -174,6 +175,7 @@ pub fn router(state: SdkState) -> Router {
             .route(&format!("{api}/getAnnContent"), get(announce::ann_content));
     }
     router
+        .route(gate::GATE_ADDRESS_PATH, get(gate::gate_address))
         .route("/device-fp/api/getFp", post(device::get_fp))
         .route("/_ts", get(device::server_time))
         .route("/starlight/patchConfig", get(patch::patch_config))

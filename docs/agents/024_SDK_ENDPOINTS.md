@@ -44,8 +44,8 @@ origin (`038_COMPOSE_DEPLOY`), the all-in-one merge of the two routers (`022_SER
   `PasswordKey`, `IssuedToken`, `AccountRow` (with `country`), `SdkConfig`, `Registration`,
   `Turnstile`, `Accounts::verify_authkey` and `AuthkeyOwner { account, uid, region }`, and the
   one `reqwest::Client` sdk builds at `start`. This plan's config keys (`country`, `geoip`,
-  `static_dir`, `announcements`, `gacha_history_days`, `pack_path`) are fields of 023's
-  `SdkConfig`.
+  `static_dir`, `announcements`, `gacha_history_days`, `pack_path`, `gate_address`) are fields of
+  023's `SdkConfig`.
 - `011_TRANSPORT_BROKER`: `Broker::request`, `Rpc::to`, `Scope::Region`, the catalogue line
   `R.dbgate.gacha.list`.
 - `029_DBGATE` and `063_FEATURE_GACHA`: `ListGachaRecordsReq { uid, gacha_types, page, size,
@@ -281,6 +281,7 @@ Implemented:
   from `<static_dir>/announcement/`.
 - (37) `GET /gacha/record` (P): the wish history page behind `gacha_record_url` (063), below.
 - (38) `GET /gacha/details` (P): the wish details page behind `gacha_prob_url` (063), below.
+- (39) `GET /dispatch/dispatch/getGateAddress` (L): the configured gate, below; 404 without one.
 
 Static stubs (a body from `static/` or the override directory, two of them with values filled
 in):
@@ -849,6 +850,25 @@ pub(crate) fn board_time(unix_s: i64, offset_hours: i8) -> String;
 - No entries configured gives the empty board, which is what the client shows today on a fresh
   install. Content HTML is the operator's and is served as written.
 
+### Gate address (`gate.rs`)
+
+The 7.2 client asks `getGateAddress` (with a `region` query) while it looks for the sdk security
+tunnel, and after a failure may dial official tunnel addresses. Human, 11-24-2026: "Answer from
+our SDK. Provide it with the gate server's address and port. The connection will fail, but
+that's fine." The optional `[sdk] gate_address` (`ip:port`, `[v6]:port` or `name:port`, checked
+at load) is listed whatever the region:
+
+```json
+{ "retcode": 0, "message": "OK", "data": { "address_list": [{ "ip": "127.0.0.1", "port": 22102 }] } }
+```
+
+The envelope and `address_list` are hk4e-api's; the `ip` and `port` entry is the shape another
+reference dispatch answers the 7.2 client with (the client copy was not recovered statically: its
+sdk plugins carry no `getGateAddress` string). Unset, the path answers 404. Agent picks: a config
+key rather than reading `[gate]` (a lone sdk has no gate section; gates of several regions would
+need dispatch's table), retcode 0 (hk4e-api sends its fail code beside `"OK"`), the region
+ignored.
+
 ### Failure handling
 
 - A handler never panics on client input; every parse failure is a retcode.
@@ -1063,6 +1083,7 @@ files:
   `getAlertAnn` under `/common/hk4eugc_global/`, tests first.
 - [x] The free pay page's checkout path routed explicitly, the fallback kept; test
   `the_checkout_path_is_the_pay_page_without_an_order_marker`.
+- [x] `gate.rs`: `[sdk] gate_address` and `getGateAddress`, tests first.
 
 ## Open questions
 
@@ -1165,3 +1186,8 @@ files:
   `/default/payment/global-platform/checkout/index.html`; `luckycat::CHECKOUT_PATH` routes it to
   `pay_page`, the `freetopup` fallback stays for any other path. Test
   `the_checkout_path_is_the_pay_page_without_an_order_marker`.
+- [11-24-2026] (19:59:15) `getGateAddress` on `fix/round3-answers`, human, 11-24-2026: "Answer
+  from our SDK. Provide it with the gate server's address and port. The connection will fail,
+  but that's fine." Built as "Gate address" says: `[sdk] gate_address` (`GateEndpoint`, checked
+  at load) and `GET /dispatch/dispatch/getGateAddress`, 404 while unset. Tests seen failing on
+  `todo!()` first. In-game check on `src/http/gate.rs`, not run.

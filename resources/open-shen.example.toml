@@ -26,6 +26,8 @@ keys_dir = "resources/keys"
 [sdk]
 regions = ["dev"]
 auto_create = true
+# The 7.2 client's getGateAddress answer; keep it on [gate]'s advertised address and port.
+gate_address = "127.0.0.1:22102"
 
 [sdk.http]
 listen = "0.0.0.0:8080"
@@ -157,9 +159,6 @@ general_restrict = false
 match_punish_secs = []
 
 [game.home]
-
-[game.exploration]
-tribal_open_when_unresolved = true
 
 [game.coop]
 applying_window_ms = 10000

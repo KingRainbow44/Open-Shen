@@ -188,6 +188,30 @@ async fn the_checkout_path_is_the_pay_page_without_an_order_marker() {
 }
 
 #[tokio::test]
+async fn get_gate_address_lists_the_configured_gate() {
+    let harness = harness("gate_address = \"127.0.0.1:22102\"").await;
+
+    let (status, body) = harness
+        .get("/dispatch/dispatch/getGateAddress?region=dev")
+        .await;
+
+    assert_eq!(status, StatusCode::OK);
+    let answer: Value = serde_json::from_slice(&body).unwrap();
+    let gate = json!({ "address_list": [{ "ip": "127.0.0.1", "port": 22102 }] });
+    assert_eq!(
+        answer,
+        json!({ "retcode": 0, "message": "OK", "data": gate })
+    );
+}
+
+#[tokio::test]
+async fn get_gate_address_without_a_configured_gate_answers_404() {
+    let harness = harness("").await;
+    let (status, body) = harness.get("/dispatch/dispatch/getGateAddress").await;
+    assert_eq!((status, body.len()), (StatusCode::NOT_FOUND, 0));
+}
+
+#[tokio::test]
 async fn a_known_path_with_an_unregistered_method_answers_404() {
     let harness = harness("").await;
     let (status, body) = harness.get("/hk4e_global/combo/red_dot/list").await;
