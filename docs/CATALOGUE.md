@@ -9522,13 +9522,13 @@ Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapsh
 - [x] **HOM-37** Realm currency and companionship exp accrue by wall clock at the most comfortable realm's rate up to the store cap, and `HomeResourceNotify` shows the stored amounts.
   - unit-tested: feature-home `accrual_counts_only_whole_intervals`, `accrual_stops_at_the_store_cap`, `time_spent_full_is_not_banked`, `a_rate_change_applies_the_old_rate_up_to_now`, `opening_the_pot_seeds_the_jar_with_the_base_value`, `the_rates_follow_the_most_comfortable_realm`
   - [ ] **In-game:** with a realm above zero adeptal energy, wait two hours and open the realm currency jar from the Tubby menu; the stored realm currency and companionship exp have risen by the realm's rates.
-- [x] **HOM-38** Claiming the realm currency jar (`HomeResourceTakeHomeCoinReq`), only from inside a home world (a friend's included), as official.
-  - unit-tested: feature-home `taking_coin_grants_the_whole_store_and_empties_it`, `taking_coin_before_the_pot_opens_is_refused`, `taking_either_store_outside_a_home_world_is_refused`
+- [x] **HOM-38** Claiming the realm currency jar (`HomeResourceTakeHomeCoinReq`), only from inside a home world (a friend's included), as official; a `HomeResourceNotify` with the emptied jar goes out before the reply, since the 7.2 page reads only the notify.
+  - unit-tested: feature-home `taking_coin_grants_the_whole_store_and_empties_it`, `taking_coin_before_the_pot_opens_is_refused`, `taking_either_store_outside_a_home_world_is_refused`, `each_take_resends_the_emptied_store_in_a_resource_notify`
   - see also: PRO-155
   - [ ] **In-game:** wait two hours with comfort above zero, open the realm currency jar; the stored amount matches rate times hours and claiming adds it to the currency.
-  - [ ] **In-game:** in your realm with realm currency stored (for example 300/300), click the jar on Tubby's Trust Rank page; the bag's realm currency rises by the stored amount and the jar shows 0 with the same cap.
-- [x] **HOM-39** Claiming companionship exp (`HomeResourceTakeFetterExpReq`) for each placed companion, only from inside a home world, as official.
-  - unit-tested: feature-home `taking_fetter_exp_gives_each_deployed_companion_the_whole_store`, `taking_fetter_exp_with_nobody_deployed_loses_the_store`, `taking_either_store_outside_a_home_world_is_refused`
+  - [ ] **In-game:** in your realm with realm currency stored (for example 300/300), click the jar on Tubby's Trust Rank page; the gate trace shows `HomeResourceNotify` (26107) with the jar at 0 before `HomeResourceTakeHomeCoinRsp` (3653), the bag's realm currency rises by the stored amount and the jar no longer shows "Already full" (0 with the same cap), also after closing and reopening the page.
+- [x] **HOM-39** Claiming companionship exp (`HomeResourceTakeFetterExpReq`) for each placed companion, only from inside a home world, as official; a `HomeResourceNotify` with the emptied store goes out before the reply, as for HOM-38.
+  - unit-tested: feature-home `taking_fetter_exp_gives_each_deployed_companion_the_whole_store`, `taking_fetter_exp_with_nobody_deployed_loses_the_store`, `taking_either_store_outside_a_home_world_is_refused`, `each_take_resends_the_emptied_store_in_a_resource_notify`
   - see also: PRO-156
   - [ ] **In-game:** in your realm with companionship exp stored (for example 50/50) and a companion placed, press the companionship exp button on Tubby's Trust Rank page; the store shows 0 and the placed companion's friendship exp rises by the stored amount.
 

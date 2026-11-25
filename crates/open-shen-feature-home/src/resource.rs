@@ -256,6 +256,9 @@ pub fn take_coin(world: &mut World, player: Entity) -> Result<HomeResource, Retc
     world.entity_mut(player).insert(res);
     item::grant(world, player, &coin, reason);
     refresh(world, player);
+    // Not official: the 7.2 Trust Rank page reads only the last notify, never the reply.
+    notify(world, player);
+
     Ok(resource_proto(res.coin, terms))
 }
 
@@ -279,6 +282,9 @@ pub fn take_fetter(world: &mut World, player: Entity) -> Result<HomeResource, Re
     fetter::add_exp_for(world, player, &deployed, exp);
     watchers::fetter_taken(world, player);
     refresh(world, player);
+    // Not official: the 7.2 Trust Rank page reads only the last notify, never the reply.
+    notify(world, player);
+
     Ok(resource_proto(res.fetter, terms))
 }
 
@@ -420,6 +426,33 @@ mod tests {
         assert_eq!(taken.store_limit, COIN_CAP[0]);
         let empty = take_coin(&mut harness.world, harness.player);
         assert_eq!(empty, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn each_take_resends_the_emptied_store_in_a_resource_notify() {
+        let mut harness = Harness::at_home();
+        harness.open(crate::OPEN_STATE);
+        harness.open(crate::OPEN_STATE_AVATAR);
+        harness.advance_secs(HOUR_SECS);
+        harness.sent();
+
+        take_coin(&mut harness.world, harness.player).unwrap();
+        let after_coin = harness.sent_of::<HomeResourceNotify>();
+        take_fetter(&mut harness.world, harness.player).unwrap();
+        let after_fetter = harness.sent_of::<HomeResourceNotify>();
+
+        let stored = |notify: &HomeResourceNotify| {
+            let coin = notify.home_coin.as_ref().unwrap();
+            let fetter = notify.fetter_exp.as_ref().unwrap();
+            (coin.store_value, coin.store_limit, fetter.store_value)
+        };
+        assert_eq!(after_coin.len(), 1);
+        let (coin, cap, fetter) = stored(&after_coin[0]);
+        assert_eq!((coin, cap), (0, COIN_CAP[0]));
+        assert!(fetter > 0);
+
+        assert_eq!(after_fetter.len(), 1);
+        assert_eq!(stored(&after_fetter[0]), (0, COIN_CAP[0], 0));
     }
 
     #[test]
