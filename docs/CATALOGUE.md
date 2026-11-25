@@ -5613,7 +5613,7 @@ Crates: world-combat (`element.rs`, `reaction.rs`), world-ability (`reaction_sou
 Crates: world-combat (`forward.rs`, `invoke.rs`), world-ability (`init.rs`, `invoke.rs`, `sync.rs`). Plans: 043, 044. Milestones: M3, M6.
 - [x] **CMB-76** The combat notifies official only forwards go to the entity's viewers by their forward type, and one with a non-finite vector is dropped; a host's aim (focus), bullets and rush moves reach the other players.
   - unit-tested: world-combat `a_forwarded_notify_goes_by_its_type_to_the_viewers_of_its_entity`, `a_notify_with_a_non_finite_vector_is_not_forwarded`, `a_forwarded_notify_from_a_player_outside_any_scene_is_dropped`
-  - [ ] **In-game:** in co-op, the host aims a bow (focus), fires charged shots and uses a dash skill near the guest; the guest sees the host aim, the arrows fly and hit, and the dash move.
+  - [x] **In-game:** in co-op, the host aims a bow (focus), fires charged shots and uses a dash skill near the guest; the guest sees the host aim, the arrows fly and hit, and the dash move.
 - [x] **CMB-144** Face-to-dir, animator and die-end notifies reach the other players, and a skill success notify counts as about its caster only when the caster is an avatar.
   - unit-tested: world-combat `a_skill_notify_is_about_its_caster_only_when_the_caster_is_an_avatar`
   - [x] **In-game:** in co-op, let a monster the host controls turn on the guest and die; the guest sees it face its target and play its death animation to the end.
@@ -5636,8 +5636,8 @@ Crates: world-combat (`chair.rs`). Plans: 043. Milestones: M3, M6.
 - [x] **CMB-80** Sitting on a chair (`EvtAvatarLockChairReq`, sit-down, stand-up): solo the lock is echoed and nothing held; in co-op a chair another current avatar holds is refused (`FAIL`), a lock frees after three seconds unless seated, and sit-down and stand-up reach the whole scene; leaving the scene frees the chair.
   - unit-tested: world-combat `a_lock_frees_its_chair_three_seconds_on_unless_seated`, `a_solo_lock_echoes_the_chair_and_holds_nothing`, `a_lock_without_a_current_avatar_fails`, `in_coop_a_locked_chair_refuses_everyone_until_its_timer_runs_out`, `a_sit_down_holds_the_chair_until_the_stand_up`, `a_sit_down_and_a_stand_up_reach_the_whole_scene`, `a_sit_down_without_a_current_avatar_is_dropped`, `an_avatar_leaving_the_scene_frees_its_chair`, `a_sit_down_and_a_stand_up_go_to_the_whole_scene_sender_included`
   - [ ] **In-game:** on quest 398's "Take a seat by Amber" step, walk to the bench near (2242, 216, -895) in scene 3 and sit; the avatar sits down and the quest step completes.
-  - [ ] **In-game:** in co-op, the host sits on a bench, then stands up; the guest sees the host sit down and stand up, and the host's own avatar does both as before.
-  - [ ] **In-game:** in co-op, the host sits on a bench and the guest tries the same seat; the guest's avatar does not sit. Once the host stands up, the guest can sit there.
+  - [x] **In-game:** in co-op, the host sits on a bench, then stands up; the guest sees the host sit down and stand up, and the host's own avatar does both as before.
+  - [x] **In-game:** in co-op, the host sits on a bench and the guest tries the same seat; the guest's avatar does not sit. Once the host stands up, the guest can sit there.
 
 ### 7.15 Skill cooldowns and share cooldowns
 Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), world-combat (`share_cd.rs`). Plans: 043, 045. Milestones: M3, M8. Their sync to the client and save are ACC-146.
@@ -7250,7 +7250,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     calendar; it shows the same banners as before.
 - [x] **FEA-3** With no banner open (a pack without the `Server/Gacha*` rows), the wish menu answers the official wish-unavailable retcode 1401 and the client stays responsive.
   - unit-tested: feature-gacha `gacha_info_is_unavailable_without_an_open_entry`
-  - [ ] **In-game:** on a pack without the `Server/Gacha*` overlay rows, open the wish menu from the
+  - [x] **In-game:** on a pack without the `Server/Gacha*` overlay rows, open the wish menu from the
     Paimon menu; it stops loading at once with the client's wish-unavailable result (retcode 1401),
     and the game stays responsive in the world, no relog needed.
 - [x] **FEA-4** Banner rows load once per world and are validated so a loaded banner always finishes a pull: unknown gacha types, up items outside the pool, missing or duplicate guarantee rules and unweighted item types drop the row with an error.
