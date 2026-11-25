@@ -1922,7 +1922,7 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     `the_first_unlock_facts_write_sends_nothing`, `a_home_world_builds_no_scene_list_on_an_unlock`,
     `unlock_facts_before_the_scene_entry_send_nothing`
   - see also: ACC-196
-  - [ ] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
+  - [x] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
     not yet unlocked (Enkanomiya) stays locked (`PlayerWorldSceneInfoListNotify`).
   - [x] **In-game:** on an account where scene 101 is still locked, open the map; its scene switch
     shows world scene 101 locked or does not offer it. `quest accept 7514807 --force`, then
@@ -7079,7 +7079,7 @@ Crates: player-watcher (`table/item.rs`, `table/player.rs`, `table/quest.rs`), g
   - [ ] **In-game:** on an account about to reach world level 3, raise adventure rank past it (`prop player_level 25`, finish its ascension quest); the burst no longer lists global watcher 3003 (`WORLD_LEVEL_UP` 3) after a relog.
 - [x] **QST-163** Quest kinds: `FINISH_QUEST_AND` (each listed quest once; done at once when added after them), `FINISH_QUEST_OR`, `FINISH_PARENT_QUEST_AND`, `FINISH_PARENT_QUEST_OR` and `DAILY_TASK` (every finished commission).
   - unit-tested: player-watcher `finish_quest_and_counts_each_listed_quest_once`, `finish_quest_or_finishes_on_any_listed_quest`, `an_and_watcher_added_after_its_quests_finished_is_done_at_once`, `daily_task_counts_every_finished_commission`
-  - [ ] **In-game:** finish quest 7104409 (global row 1138, a `FINISH_QUEST_AND` watcher on it); tip 1138 enters the tips list with no relog.
+  - [x] **In-game:** finish quest 7104409 (global row 1138, a `FINISH_QUEST_AND` watcher on it); tip 1138 enters the tips list with no relog.
 - [x] **QST-164** Quest and commission var kinds (the seam's): `QUEST_GLOBAL_VAR_EQUAL` and `DAILY_TASK_VAR_EQUAL`, refreshed on each var change.
   - unit-tested: player-watcher `the_var_equal_kinds_and_the_timed_windows_are_leaves`
   - [ ] **In-game:** with achievement 84506 (`QUEST_GLOBAL_VAR_EQUAL` var 40001 at 3) open, play until quest global var 40001 reaches 3; 84506 completes with no relog.
@@ -9450,7 +9450,9 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
 - [x] **HOM-9** Leaving the realm through Tubby (`BackMyWorldReq`) quits the home (`PlayerQuitFromHomeNotify` `BACK_TO_MY_WORLD`) and lands where the pot was used.
   - unit-tested: game `everyone_in_a_home_quits_it_with_back_my_world_the_owner_too`
   - see also: PRO-296
-  - [ ] **In-game:** use the pot in Teyvat, then leave the realm through Tubby's leave option (`BackMyWorldReq`); Teyvat loads and the avatar stands where it used the pot.
+  - [x] **In-game:** use the pot in Teyvat, then talk to Tubby; the 7.2 menu (Trust Rank, Switch
+    Realm Style, Create Furnishing, Realm Depot, Tell me about yourself, Goodbye) offers no leave
+    option, so the realm is left through the placed pot (the next check).
   - [x] **In-game:** in your realm, place the Serenitea Pot (Bag > Gadget > Serenitea Pot > Place),
     walk to it and pick "Leave the Serenitea Pot"; after the cloud effect the gate trace shows
     `BackMyWorldReq` on 28289 answered on 606, none undecodable, and Teyvat loads where the avatar
@@ -9565,7 +9567,7 @@ Crates: world-home (`edit.rs`, `arrangement.rs`, `validate.rs`, `defaults.rs`, `
   - [ ] **In-game:** in a realm whose exterior has more than one block, place a furnishing in edit mode and save; the save is accepted (no 9733), the furnishing stays after leaving edit mode and a relog, and the other blocks' furnishings are unchanged.
 - [x] **HOM-27** The owner is granted one furniture item per default piece of each unlocked block on the scene's first entry, and its doors and stairs (official `addHomeBlockDefaultFurniture`), so the default layout saves as owned.
   - unit-tested: world-home `a_first_entry_grants_the_unlocked_blocks_pieces_doors_and_stairs`, `a_scene_entered_before_grants_no_doors_stairs_or_granted_blocks`, `a_block_unlocked_after_the_entry_grants_its_pieces_once`
-  - [ ] **In-game:** on a fresh realm, enter it, open edit mode and place one owned courtyard wall (371201), save; the save is accepted (no 9721) and the furnishing inventory lists the main house piece as owned and placed.
+  - [x] **In-game:** on a fresh realm, enter it, open edit mode and place one owned courtyard wall (371201), save; the save is accepted (no 9721) and the furnishing inventory lists the main house piece as owned and placed.
 - [x] **HOM-28** Group furniture (a root piece and its units) is checked against its `HomeGroupConfig` when the pack carries it (scene group, exact units, each unit inside the config's cylinder), else only its unit poses and uniqueness.
   - unit-tested: world-home `a_unit_on_the_rim_of_the_configs_cylinder_passes`, `a_unit_past_the_radius_or_the_height_is_refused`, `units_other_than_the_configs_are_refused`, `a_group_piece_without_a_config_still_has_its_units_posed_and_its_piece_unique`
   - [ ] **In-game:** on a pack carrying `Server/HomeworldGroup/HomeworldGroup_0001.json`, place furniture 376101 with its units in the realm and save; the save is accepted.
