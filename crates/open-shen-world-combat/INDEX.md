@@ -151,7 +151,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `getAttackerChangeHpReason`, `SubEnvir` for a `Lightning` gadget). An avatar's death zeroes
   its energy, resets its satiation and sets its kept motion state back to `STANDBY`. `AvatarDied`
   carries the killing change's ability (official `ChangeHpContext::ability_wtr`).
-  - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
+  - [x] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
     its burst bar is empty, and stays empty after a relog.
   - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the
     loading screen no monster hit lowers HP.
