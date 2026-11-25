@@ -2433,3 +2433,18 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     and parallel goods and count lists, and the Beyond exchange shop's coin buy (shop 103000).
   - Golden test seen failing first; `cmd_shop.proto` edited by hand with the three override
     entries. The generator's bun tests could not run here (`protobufjs` not installed).
+- [11-25-2026] (17:46:33) `fix/proto-v72-gcg-skill-preview`, from static analysis of the 7.2
+  client:
+  - `GCGSkillPreviewNotify` (20893) and every message it nests are read from their 7.2 parsers,
+    reached from the command's handler, and named through the client's preview copy and display.
+    The notify takes the switch previews at 10, the play card previews at 13 and the skill
+    previews at 14; the preview info's reaction map at 12, token map at 7, HP map at 14, extra
+    info at 10, removed cards at 11, switched characters at 8, added cards at 4 and the skill at 2.
+    The inner HP, reaction, element reaction, token, card, onstage change, extra info, switch and
+    play card messages are mapped in full.
+  - The source and target element lists of a reaction (7 and 14), the target and source guids of
+    a switch preview (7 and 10) and an element reaction's fresh and source lists (8 and 12) come
+    from how the client draws them, not from a name; GCG-68's hover check confirms them.
+  - Left unmapped, with no official 3.4 field: notify lists 1 and 11, and the preview info's map
+    at 5 and `uint32` at 9.
+  - Golden tests seen failing first; `cmd_gcg.proto` edited by hand with its override entries.
