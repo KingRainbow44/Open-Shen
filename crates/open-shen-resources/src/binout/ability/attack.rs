@@ -145,11 +145,15 @@ pub fn is_unnamed(name: &str) -> bool {
     name.len() == 11 && name.bytes().all(|byte| (b'A'..=b'P').contains(&byte))
 }
 
+/// 3.4's `elementTypeModifier`, which official parses and never applies to a hit.
+const ELEMENT_TYPE_MODIFIER: &str = "BHKOMONNCEE";
+
 /// 3.4 names the deltas `Actor_FireSubHurtDelta`, 7.2 `actorElementReactionCriticalDelta`.
 fn has_unread_key(object: &Map<String, Value>) -> bool {
-    object
-        .keys()
-        .any(|key| is_unnamed(key) || key.to_ascii_lowercase().starts_with("actor"))
+    object.keys().any(|key| {
+        (is_unnamed(key) && key != ELEMENT_TYPE_MODIFIER)
+            || key.to_ascii_lowercase().starts_with("actor")
+    })
 }
 
 #[cfg(test)]
@@ -224,6 +228,23 @@ mod tests {
         .unwrap();
         assert_eq!(clamp.clamp_type, DamageClampType::HpMaxPercent);
         assert_eq!(clamp.max_value, DynamicFloat::Const(0.2));
+    }
+
+    #[test]
+    fn the_element_type_modifier_alone_leaves_a_damage_mixin_read() {
+        let tower = modify_damage(&object(
+            r#"{ "$type": "ModifyDamageMixin", "BHKOMONNCEE": { "elementType": "Fire" },
+                 "attackTags": ["TDV4_Shooter_Attack"], "damagePercentageRatio": 0.0 }"#,
+        ))
+        .unwrap();
+        let other = modify_damage(&object(
+            r#"{ "$type": "ModifyDamageMixin", "BHKOMONNCEE": { "elementType": "Fire" },
+                 "IMINCOHKHLH": 1 }"#,
+        ))
+        .unwrap();
+
+        assert!(!tower.unread);
+        assert!(other.unread);
     }
 
     #[test]

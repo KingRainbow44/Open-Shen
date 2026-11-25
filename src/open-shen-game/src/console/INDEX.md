@@ -211,4 +211,5 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   - [ ] **In-game:** type `time set` with one minute past the coming Monday's reset (`[game.daily]`
     `reset_hour` in its `timezone`, as RFC 3339), log out from the in-game menu and log in; the
     weekly boss reward count is full again. Then `time reset`; the reply warns that times saved
-    at the later clock can wait longer, and after a relog the clock reads real time again.
+    at the later clock can wait longer and that connected clients keep forward-dated state until
+    restarted, and after a relog the clock reads real time again.

@@ -549,26 +549,17 @@ pub struct TribeReputation {
 pub fn add_exp(world: &mut World, player: Entity, tribe: TribeId, exp: u32);
 /// Tribes of `city` at their last level row.
 pub fn finish_num(world: &World, player: Entity, city: CityId) -> u32;
-
-/// `[game.exploration]`; read only for a tribe whose `openState` resolves to no id.
-#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TribalRules { pub open_when_unresolved: bool }
 ```
 
 - Tribes (recovered): six `TribalReputation` rows in 7.2, all `cityId` 6. The tribe id is the
   obfuscated `APMMIEAGIDA`, the one field every tribal table shares; its values 1 to 6 group the
   level, explore, quest and entrance rows, and it enters 018's name map as `tribeId`. A tribe is
   open when its `openState` is (`TribalReputationNotOpen` otherwise).
-- Open check fallback (agent): the ids behind `OPEN_STATE_TRIBAL_REPUTATION_<TRIBE>` are unknown;
-  the 7.2 `OpenStateConfigData` carries ids only, and its one tribal row is 5016
-  (`OPEN_STATE_TRIBAL_REPUTATION_FINISH_NUM`). Until they are recovered (Tasks), a tribe whose
-  `openState` resolves to no id follows `TribalRules::open_when_unresolved`, from
-  `[game.exploration] tribal_open_when_unresolved`, default `true`: the tribe counts as open and
-  the load logs one `warn!` per unresolved name. `false` refuses every such tribe with
-  `TribalReputationNotOpen`. Open by default because the 7.2 client gates a tribe page on its own
-  copy of that state (to be confirmed in-game, below), so the server check only repeats it,
-  and a closed default would block the feature and be stricter than the game (001 principles 2
-  and 3). A resolved id always wins over the switch.
+- Open check: `open_state.rs` resolves every 7.2 tribe's `OPEN_STATE_TRIBAL_REPUTATION_<TRIBE>`
+  (Tasks). A name that still resolves to no id counts as open, and the load logs one `warn!` per
+  such name: the 7.2 client gates a tribe page on its own copy of that state. The
+  `[game.exploration] tribal_open_when_unresolved` switch is removed (human, 11-24-2026: "REMOVE
+  the switch", 7.2 tribes now resolve).
 - Exp (recovered): a tribe's exp is its `virtualItemId` (319 to 324). Every reward that pays tribe
   exp grants that item, so the feed is 054's `ItemsObtained`: for each tribe exp item obtained,
   `add_exp(tribe, count)`. Any later source (quests, the hunter and donation entrances) needs no
@@ -1324,8 +1315,6 @@ fn finishes_clue(tables: &ExplorationTables, hunt: &OngoingHunt, group: GroupId,
   big worlds only: a guest on `PlayerJoinedWorld`, before the group link notify (official
   order); the owner on their first `SceneInitFinished` in the world, held by a runtime marker so
   later scene changes send nothing.
-- `TribalRules` from `[game.exploration] tribal_open_when_unresolved`, in the game's
-  `WorldPreset`.
 - `HuntingReads::game_hour` is the world's game minutes into the day over 60 (official
   `PlayerBasicComp::getGameHour`), `weather` the owner's `PlayerWeather` climate code (official
   `getCurrentWeatherType`), `None` without one. `GroupMonstersCleared` and `GroupsReplaced` go to
@@ -1540,10 +1529,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
   tribe's reputation page; its level and
   exp show. Claim an explore reward once the tribe's area percent is met; the reward arrives once
   and the tribe's exp rises.
-- [ ] **In-game (stage 2):** once the tribal messages are recovered, with
-  `tribal_open_when_unresolved` at its default, open a tribe page
-  the client shows as unlocked and claim a reached level reward; it arrives once. With it `false`,
-  the same claim is refused as not open.
+- [ ] **In-game (stage 2):** once the tribal messages are recovered, open a tribe page the
+  client shows as unlocked and claim a reached level reward; it arrives once.
 - [ ] **In-game (stage 2):** once the seam installs `HuntingReads` and feeds the clue and monster
   calls, take a bounty; the clue marker appears;
   following clues reveals the bounty target; defeating it completes the bounty and its reward can
@@ -1754,7 +1741,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
   for `hunting.rs`.
 - [x] `tribal.rs`: tribal rows, tests, then implementation and the `TribalReputationFinishNum`
   evaluator and `TribalRules`.
-- [x] Tribal: `TribalRules` read from `[game.exploration]` (the game's `WorldPreset`).
+- [x] Tribal: `TribalRules` read from `[game.exploration]` (the game's `WorldPreset`); since
+  removed (Progress 11-24-2026 19:59:15).
 - [ ] Tribal: its packets once the messages are recovered (below). Report to 018's owner
   (`tribeId` for `APMMIEAGIDA`) and 055's owner (tribe exp items emit `ItemsObtained` only).
 - [x] Stage 3 rows and `routine.rs`, `aranara.rs` and `fishing.rs`.
@@ -1799,8 +1787,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO`) and the Natlan `ReputationCityTotalReward` rows'
   `LLJPGFLHBBJ` with the request that claims them; each is built once recovered.
 - [x] Recovery: the open state ids of `OPEN_STATE_TRIBAL_REPUTATION_<TRIBE>` and their `_02` pair
-  (Progress 11-24-2026 13:38:50); `open_state.rs` resolves all twelve, so the
-  `tribal_open_when_unresolved` fallback no longer fires on 7.2 data.
+  (Progress 11-24-2026 13:38:50); `open_state.rs` resolves all twelve, and the
+  `tribal_open_when_unresolved` switch is removed (Progress 11-24-2026 19:59:15).
 - [ ] Recovery: which requests the 7.2 client expects to fail with `TRIBAL_REPUTATION_LEVEL_FULL`
   (7210) and `CITY_REPUTATION_NOT_OPEN_TRIBAL` (7203).
 - [x] Recovery: `BlossomChest`'s `chestGadgetId` is `KDINCOCNHKF` (Progress 11-24-2026
@@ -2260,3 +2248,8 @@ None.
   open-shen-lua does not read the monster's `chest_config_id`. Test seen failing with the fields
   at 0, then passing; in-game check unticked on the seam's `exploration.rs`, not run. The boss
   chest counts stay out: the 7.2 `InvestigationMonsterInfo` has no field for them.
+- [11-24-2026] (19:59:15) Human, 11-24-2026: "tribal_open_when_unresolved: REMOVE the switch"
+  (7.2 tribes now resolve). On `fix/round3-answers`: `TribalRules`, `[game.exploration]` and its
+  preset entry are gone; a name with no known id counts as open, as the switch's default did.
+  The switch's test went with it; the level reward test still covers an unresolved name. In-game
+  check on `tribal.rs` unchanged, not run.

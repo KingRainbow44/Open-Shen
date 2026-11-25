@@ -210,8 +210,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `daily/attendance.rs`: Encounter points, pure, after the 7.2 client's commission page:
   `Attendance` (today's points and claims, the long-term store past the daily max, the resin
   carry), `PointSource`, `chest_points` (by the digit after `_Lv`: 1 common, 2
-  exquisite, 4 precious, 5 luxurious, as the 7.2 gadget excel names them; any other common), `Rules`, the reached and
+  exquisite, 3 precious, 4 and 5 luxurious; any other common), `Rules`, the reached and
   claimable stages (shared with finished commissions), `take`, `spend_resin` and `new_day`.
+  - [ ] **In-game:** with the commission page open and the default amounts, open a precious
+    (`_Lv3`) chest, then a luxurious (`_Lv4`) one; each fills half a stage (200 points) of the
+    encounter point bar.
 - `daily/refresh.rs`: Pure `generate` in official `generateDailyTask` order (custom pool by
   refresh count, then the common pool over `Server/DailyTaskPool.json` rows: satisfied, outside
   the exclude tags, by weight, the related tag narrowing, the city's backup list), `open_cities`

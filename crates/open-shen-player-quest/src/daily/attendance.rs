@@ -34,15 +34,15 @@ pub(crate) struct Rules {
     pub resin_per_stage: u32,
 }
 
-/// By the config name's `_Lv` digit (7.2: `_Lv4` precious, `_Lv5` luxurious); else common.
+/// By the config name's `_Lv` digit: 2 exquisite, 3 precious, 4 and 5 luxurious; else common.
 pub(crate) fn chest_points(config: &DailyAttendanceConfig, json_name: &str) -> u32 {
     let level = json_name
         .rsplit_once("_Lv")
         .and_then(|(_, level)| level.chars().next());
     match level {
         Some('2') => config.exquisite_chest_point,
-        Some('4') => config.precious_chest_point,
-        Some('5') => config.luxurious_chest_point,
+        Some('3') => config.precious_chest_point,
+        Some('4' | '5') => config.luxurious_chest_point,
         _ => config.common_chest_point,
     }
 }
@@ -218,9 +218,9 @@ mod tests {
 
         assert_eq!(points("SceneObj_Chest_Default_Lv1"), 1);
         assert_eq!(points("SceneObj_Chest_Locked_Lv2"), 2);
-        assert_eq!(points("SceneObj_Chest_Bramble_Lv3"), 1);
-        assert_eq!(points("SceneObj_Chest_Default_Lv4"), 3);
-        assert_eq!(points("SceneObj_Chest_Locked_Lv4_V70"), 3);
+        assert_eq!(points("SceneObj_Chest_Bramble_Lv3"), 3);
+        assert_eq!(points("SceneObj_Chest_Default_Lv4"), 4);
+        assert_eq!(points("SceneObj_Chest_Locked_Lv4_V70"), 4);
         assert_eq!(points("SceneObj_Chest_Default_Lv5"), 4);
         assert_eq!(points("SceneObj_Chest_Default_Lv5_UnderWater"), 4);
         assert_eq!(points("SceneObj_Chest_Relic"), 1);

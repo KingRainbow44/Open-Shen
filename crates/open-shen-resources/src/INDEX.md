@@ -45,7 +45,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `EquipPartParams`, `UseItemParams`, `CreateGadgetOnKillParams` and `FinishWatcherParams`).
 - `binout/ability/attack.rs`: `AttackInfo` and `AttackProperty` (the attack a
   `DamageByAttackValue` or `TriggerAttackEvent` site deals, `ModifiedBy`), `ModifyDamageParams`
-  (`unread` on an unnamed key or an `actor*` delta), `ClampDamageParams` with `DamageClampType`,
+  (`unread` on an unnamed key other than `BHKOMONNCEE`, read as 3.4's `elementTypeModifier`, or
+  an `actor*` delta), `ClampDamageParams` with `DamageClampType`,
   `is_unnamed`.
 - `binout/ability/dynamic.rs`: `DynamicFloat` (constant, override key or postfix expression of
   `Token`s and `Op`s) and its `eval`; a `%` string is the key after it, a numeric string a

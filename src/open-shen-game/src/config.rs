@@ -67,8 +67,6 @@ pub struct GameSections {
     #[serde(default)]
     pub home: HomeSection,
     #[serde(default)]
-    pub exploration: ExplorationSection,
-    #[serde(default)]
     pub coop: CoopSection,
     #[serde(default)]
     pub login_save: LoginSaveConfig,
@@ -490,21 +488,6 @@ const DEFAULT_SHOP_POOLS: [(u32, u32, u32); 30] = [
     (10, 2, 3),
     (10, 3, 2),
 ];
-
-/// Read only for a tribe whose open state resolves to no id.
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct ExplorationSection {
-    pub tribal_open_when_unresolved: bool,
-}
-
-impl Default for ExplorationSection {
-    fn default() -> Self {
-        Self {
-            tribal_open_when_unresolved: true,
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -1261,19 +1244,6 @@ check_every_ms = 5000
         assert!(load("").unwrap().game.shop.free_recharge);
         let off = load("[game.shop]\nfree_recharge = false\n").unwrap();
         assert!(!off.game.shop.free_recharge);
-    }
-
-    #[test]
-    fn tribal_open_when_unresolved_defaults_to_true() {
-        assert!(
-            load("")
-                .unwrap()
-                .game
-                .exploration
-                .tribal_open_when_unresolved
-        );
-        let off = load("[game.exploration]\ntribal_open_when_unresolved = false\n").unwrap();
-        assert!(!off.game.exploration.tribal_open_when_unresolved);
     }
 
     #[test]

@@ -161,6 +161,10 @@ authorities read.
     modelled" and the HP bar moves by the client's numbers. Waits for a pack defining
     `AbilityGroup_TheGrey_AreaLevelOverride_Team`, or for the server to apply the gallery's
     `teamAbilityGroupList`.
+  - [ ] **In-game:** blocked on a 7.2 play that spawns the `TowerDefenceV4` shooter or trap
+    towers: with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`,
+    upgrade a tower to an element level and let it hit a monster; the log has a "server damage"
+    line for the hit, not an unread mixin, and the HP bar moves by the client's numbers.
 - `src/exec/lua.rs`: `ServerLuaCall` as the ability half of official `handleAbilityLuaCall`: the
   `AbilityLuaCall` intent for the script side to run, resolved when the action runs (`LuaCallSrc`:
   the source or, under `isTarget`, the target, its gadget owner under the `Owner` call types,
@@ -310,12 +314,12 @@ authorities read.
   world-combat's `add_special_energy`).
   - [x] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the
     attributes page shows the dish's ATK bonus once and the buff icon is still there.
-  - [ ] **In-game:** log in, teleport to a waypoint in the same scene, then let the current
+  - [x] **In-game:** log in, teleport to a waypoint in the same scene, then let the current
     avatar die to a monster and revive the team at a Statue or with a revive dish or `heal`;
     E, Q and normal attacks work on every avatar without a relog.
-  - [ ] **In-game:** log in, `tp` within the same scene, let monsters wipe the team and press
+  - [x] **In-game:** log in, `tp` within the same scene, let monsters wipe the team and press
     Revive; Amber's E casts (Baron Bunny appears, the cooldown starts) without a relog.
-  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
+  - [x] **In-game:** with `[game.combat] recompute_damage = true` and
     `open_shen_world_combat=debug`, set up Amber, Bennett, Zhongli and Kaeya (Pyro resonance),
     then hit a Lv1 hilichurl with Kaeya's E and another with Zhongli's normal attacks; each
     "server damage" line matches the client's number and the HP bar drops by it.
