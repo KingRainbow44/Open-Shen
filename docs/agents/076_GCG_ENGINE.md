@@ -219,7 +219,7 @@ pub enum Element { Cryo, Hydro, Pyro, Electro, Anemo, Geo, Dendro }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum DieFace { Omni, Of(Element) }              // GCGDiceSideType, PAIMON = Omni
 
-pub struct Dice(Vec<DieFace>);                      // always in display order
+pub struct Dice { faces: Vec<DieFace>, slots: Vec<u32> } // display order, each die's client slot
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CostKind { Element(Element), Matching, Unaligned, Energy, Legend }
@@ -232,6 +232,19 @@ impl Dice {
     pub fn sort(&mut self, priority: &[Element]);
     pub fn roll(count: u8, rng: &mut DuelRng) -> Self;
 }
+```
+
+The client indexes dice by slot, as official `GCGDiceZone`: a cost empties its slots without
+moving the rest (`costDice`), an added die takes the first empty slot (`addDice`), a tune keeps
+its slot (`setDice`), and a roll numbers every die afresh from 0 (`roll` clears the zone). The
+engine also renumbers after a reroll, whose message lists every face (agent). `Dice` keeps each die's
+slot through `remove`, `sort`, `set` and `push`; engine operations still name dice by position,
+and multi turns the client's slots into positions (`Operation::map_dice`, `Dice::positions`)
+before `apply`. `CostDice` and `DiceReroll` name slots; `AddDice` carries each die's slot and face,
+and wire sends only the slots that changed, as official. Found in-game: after a three-die cost the
+7.2 client tuned its die at slot 7 while the engine, then compacting, held five.
+
+```rust
 
 /// Checks that `selected` (indices into dice) pays `cost` exactly, after revisions.
 pub fn pay(dice: &Dice, selected: &[u32], cost: &Cost, energy: u32) -> Result<Payment, OpError>;
