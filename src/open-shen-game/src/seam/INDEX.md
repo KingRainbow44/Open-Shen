@@ -1051,7 +1051,7 @@ and info hooks, and the moderation callout.
     and leave it; the waypoint gadget stands again where it was placed.
   - [ ] **In-game:** `give 220027 1`, slot it in quick use and use it, then summon and board a
     Waverider at waypoint 1003 (`tp 4887 440 4703 3`); the serve ability comes off on boarding.
-  - [ ] **In-game:** with a Geoculus Resonance Stone hint up, teleport to a waypoint; the gate
+  - [x] **In-game:** with a Geoculus Resonance Stone hint up, teleport to a waypoint; the gate
     trace shows `OneoffGatherPointDetectorDataNotify` carrying the hint after the scene entry.
 - `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`): the
   feature's `check_capture`, the scene, the armed skill (`ITEM_IN_COOLDOWN`), the target

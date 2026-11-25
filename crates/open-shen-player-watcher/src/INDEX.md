@@ -159,10 +159,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     elemental bursts within 15 s (switch avatars, `energy` refills them); 82061 completes.
   - [x] **In-game:** with achievement 81022 (`MAX_DASH_TIME` 15000) open, sprint without stopping
     for over 15 s, then stop; 81022 completes and still shows done after a relog.
-  - [ ] **In-game:** glide from a high cliff for a while and land; achievement 81021
+  - [x] **In-game:** glide from a high cliff for a while and land; achievement 81021
     (`MAX_FLY_TIME` 80000) shows the glide's milliseconds, and 81020 (`MAX_FLY_MAP_DISTANCE` 500)
     the straight distance in metres. A shorter glide after leaves both unchanged.
-  - [ ] **In-game:** glide for 10 s; achievement progress for glide time/distance (81020/81021)
+  - [x] **In-game:** glide for 10 s; achievement progress for glide time/distance (81020/81021)
     rises and stamina drains while gliding.
   - [ ] **In-game:** waits on the 7.2 activity listing watchers 5006005 to 5006010
     (`CUR_AVATAR_ABILITY_STATE` 32768, 16777216, 32, 8388608, 4194304, 33554432): with it open,
