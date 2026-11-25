@@ -630,6 +630,13 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    handler was found. Keep the mapping, or treat 4838 as a second show reminder notify and leave
    `StopReminderNotify` unmapped? Agent recommendation: keep it mapped but let nothing send it
    until answered; 053's `StopReminder` stays unbound.
+7. Is `BackMyWorldReq` 6686 or 28289? 28289 (empty) is sent only by the two methods that log "Send
+   BackMyWorldReq when in BeyondEditDungeon", as the 6.7 client's two users of that line send its
+   `BackMyWorldReq`. 6686 (empty) is sent by an mp module method called from the co-op lobby page
+   and two confirm callbacks; that module is one of 28289's senders and handles `BackMyWorldRsp`
+   (606). The ticked co-op checks (guest return, host "Return to Single-Player") were seen on 6686,
+   so moving the mapping to 28289 would leave the co-op menu's leave buttons unanswered. 6686 stays
+   mapped until a gate trace inside a Beyond edit dungeon shows what 28289 needs.
 
 ## Progress
 
@@ -2280,3 +2287,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Golden tests seen failing first; regenerating also reorders unrelated fields, drops the
     `GCGPhaseDetail` oneof and adds `MirrorAvatarDataUpdateNotify` and `DungeonEntryInfoReq`;
     only the overrides' lines were kept.
+- [11-25-2026] (05:48:05) `fix/proto-v72-back-my-world`, from static analysis of the 7.2 client:
+  - Base gains `QuestMutualShowNotify` as command 1804 (`mutual_place_list` 1, `quest_id` 2, the
+    7.0 numbering's names; lock blessed). 7.2 sends it on 21232 with the places at 2 and the
+    quest at 3: its handler builds the mutual quest dialog's "quest_id,place,..." param from
+    them. Official 3.4 has no such notify, so nothing sends it. Golden test seen failing first;
+    regenerating also reorders unrelated messages and fields in ten other files and adds
+    `MirrorAvatarDataUpdateNotify` (922); only the overrides' lines were kept.
+  - `BackMyWorldReq` stays on 6686: open question 7.
