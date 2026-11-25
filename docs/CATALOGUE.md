@@ -10068,7 +10068,7 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
   - [x] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the selected dice disappear and the rest keep their order.
   - [x] **In-game:** in a tavern card duel, pay a skill with dice picked from the middle of the
     column, then tune a die further down; the tune goes through and that die turns to your element.
-  - [ ] **In-game:** in a tavern card duel, reach round 2, Confirm the reroll without picking a
+  - [x] **In-game:** in a tavern card duel, reach round 2, Confirm the reroll without picking a
     die, then pay a skill; it resolves instead of "Elemental Dice to be spent do not exist".
 - [x] **GCG-50** Operations: attack, play card, switch (one die, passing the turn), pass, surrender; a refused operation changes nothing; a played event's face shows to the opponent; equipping a second weapon replaces the first and a talent takes its energy from its character.
   - unit-tested: gcg-engine `an_op_error_changes_nothing_and_emits_no_pack`, `an_attack_pays_its_dice_deals_damage_and_gains_energy`, `switching_costs_one_die_and_passes_the_turn`, `surrender_ends_the_duel_for_the_other_side`, `a_played_card_shows_its_id_to_the_opponent`, `equipping_a_second_weapon_replaces_the_first`, `a_talents_energy_cost_comes_from_the_character_it_equips`
