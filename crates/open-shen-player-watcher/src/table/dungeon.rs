@@ -110,16 +110,32 @@ pub(super) fn world_boss_reward_refresh(cx: &Cx, config: &WatcherConfig) -> Opti
     Some(Step::Max(records.boss_chests.total))
 }
 
+/// Official `DoneDungeonWithSameElementAvatarsWatcher`: p0 the avatars of one element.
+pub(super) fn done_dungeon_with_same_element_avatars(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::DungeonTeamDone {
+        most_of_one_element,
+    } = *event
+    else {
+        return None;
+    };
+    (most_of_one_element >= config.param(0)?).then_some(Step::Add(1))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::dungeon_records::{DungeonRecords, FirstPass, RunMode};
     use open_shen_player_core::event::{PlayerEventKind, emit_player};
+    use open_shen_player_core::team::facts::FieldAvatars;
     use open_shen_resources::WatcherTriggerType;
     use open_shen_types::{ConfigId, DungeonId, GroupId};
 
     use crate::input::{WatcherEvent, WeeklyBoss};
     use crate::state::{WatcherId, WatcherKind};
-    use crate::testing::{Harness, WEEKLY_BOSS_DUNGEON, config};
+    use crate::testing::{BOWMAN, Harness, SWORDSMAN, WEEKLY_BOSS_DUNGEON, config};
 
     const ID: WatcherId = WatcherId::new(WatcherKind::BattlePass, 1);
     const DOMAIN: DungeonId = DungeonId(4022);
@@ -313,5 +329,35 @@ mod tests {
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
         assert_eq!(harness.progress(traced).unwrap().cur, 4);
+    }
+
+    fn same_element(count: &str) -> crate::WatcherConfig {
+        config(
+            WatcherTriggerType::DoneDungeonWithSameElementAvatars,
+            [count, "", "", "", ""],
+            1,
+        )
+    }
+
+    #[test]
+    fn a_domain_won_with_enough_avatars_of_one_element_counts() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(BOWMAN);
+        harness.obtain_avatar(SWORDSMAN);
+        let field = vec![harness.avatar(BOWMAN), harness.avatar(SWORDSMAN)];
+        harness.world.insert_resource(FieldAvatars(field));
+        let three = WatcherId::new(WatcherKind::Investigation, 2);
+        harness.add(ID, &same_element("2"));
+        harness.add(three, &same_element("3"));
+
+        let kind = PlayerEventKind::DungeonFinished {
+            dungeon_id: DOMAIN,
+            first_pass: FirstPass::No,
+            mode: RunMode::Single,
+        };
+        harness.emit(kind);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(three).unwrap().cur, 0);
     }
 }
