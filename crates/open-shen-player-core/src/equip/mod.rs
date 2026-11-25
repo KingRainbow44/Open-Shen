@@ -50,6 +50,13 @@ impl EquipSlot {
     }
 }
 
+/// Official `WearOrTakeOffEquipEvent`'s `is_wear`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EquipChange {
+    Worn,
+    TakenOff,
+}
+
 /// Built only by `check_wear`.
 #[derive(Debug)]
 pub struct WearPlan {
@@ -133,8 +140,22 @@ pub fn wear(world: &mut World, plan: WearPlan) -> Vec<Entity> {
 
     let changed: Vec<Entity> = std::iter::once(avatar).chain(other_avatar).collect();
     for avatar in &changed {
-        refresh(world, *avatar, slot);
+        refresh(world, *avatar);
     }
+
+    // Official `wearEquip` order: both take-offs, then both wears.
+    let steps = [
+        other_avatar.map(|other| (other, item, EquipChange::TakenOff)),
+        previous.map(|previous| (avatar, previous, EquipChange::TakenOff)),
+        Some((avatar, item, EquipChange::Worn)),
+        other_avatar
+            .zip(previous)
+            .map(|(other, previous)| (other, previous, EquipChange::Worn)),
+    ];
+    for (wearer, equip, change) in steps.into_iter().flatten() {
+        emit_change(world, wearer, slot, equip, change);
+    }
+
     changed
 }
 
@@ -188,16 +209,32 @@ fn set_slot(world: &mut World, avatar: Entity, slot: EquipSlot, item: Option<Ent
     world.entity_mut(avatar).insert(equipment);
 }
 
-fn refresh(world: &mut World, avatar: Entity, slot: EquipSlot) {
+fn refresh(world: &mut World, avatar: Entity) {
     props::rebuild_equip(world, avatar);
     write_scene_info(world, avatar);
-    let (Some((player, _)), Some(guid)) = (
+}
+
+/// Official `internalWearEquip` and `internalTakeOffEquip` each raise one.
+fn emit_change(
+    world: &mut World,
+    avatar: Entity,
+    slot: EquipSlot,
+    equip: Entity,
+    change: EquipChange,
+) {
+    let (Some((player, _)), Some(guid), Some(summary)) = (
         owner_of(world, avatar),
         world.get::<ObjectGuid>(avatar).map(|guid| guid.0),
+        world.get::<EquipSummary>(equip),
     ) else {
         return;
     };
-    let kind = PlayerEventKind::EquipChanged { avatar: guid, slot };
+    let kind = PlayerEventKind::EquipChanged {
+        avatar: guid,
+        slot,
+        item: summary.item_id,
+        change,
+    };
     emit_player(world, player, kind);
 }
 
@@ -223,11 +260,13 @@ pub fn check_takeoff(
 pub fn takeoff(world: &mut World, plan: TakeoffPlan) {
     let TakeoffPlan { avatar, slot } = plan;
     let equipment = world.get::<Equipment>(avatar).copied().unwrap_or_default();
-    if let Some(item) = slot_item(&equipment, slot) {
-        world.entity_mut(item).remove::<EquippedBy>();
-    }
+    let Some(item) = slot_item(&equipment, slot) else {
+        return;
+    };
+    world.entity_mut(item).remove::<EquippedBy>();
     set_slot(world, avatar, slot, None);
-    refresh(world, avatar, slot);
+    refresh(world, avatar);
+    emit_change(world, avatar, slot, item, EquipChange::TakenOff);
 }
 
 /// Official `EquipComp::equipChangeNotify`; the world sets the weapon's entity id.
@@ -338,6 +377,13 @@ mod tests {
         fn worn_by(&self, item: Entity) -> Option<Entity> {
             self.harness.world.get::<EquippedBy>(item).map(|by| by.0)
         }
+
+        fn changes(&self) -> Vec<PlayerEventKind> {
+            let events = self.harness.events().into_iter();
+            events
+                .filter(|kind| matches!(kind, PlayerEventKind::EquipChanged { .. }))
+                .collect()
+        }
     }
 
     fn equip_prop(world: &World, avatar: Entity, prop: FightProp) -> f32 {
@@ -384,11 +430,56 @@ mod tests {
         assert_eq!(scene.equip_id_list, [AQUILA_FAVONIA.0]);
 
         party.harness.settle();
-        let changed = PlayerEventKind::EquipChanged {
-            avatar: party.guid(first),
+        let first_guid = party.guid(first);
+        let changed = |item, change| PlayerEventKind::EquipChanged {
+            avatar: first_guid,
             slot: EquipSlot::Weapon,
+            item,
+            change,
         };
-        assert!(party.harness.events().contains(&changed));
+        assert_eq!(
+            party.changes(),
+            [
+                changed(DULL_BLADE, EquipChange::TakenOff),
+                changed(AQUILA_FAVONIA, EquipChange::Worn)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_swap_raises_the_take_offs_then_the_wears_in_official_order() {
+        let mut party = Party::new();
+        let (first, second) = (party.first, party.second);
+        let (_, aquila) = party.grant(AQUILA_FAVONIA);
+        party.wear(first, aquila).unwrap();
+        let second_blade = party.equipment(second).weapon.unwrap();
+        let second_blade = party
+            .harness
+            .world
+            .get::<Weapon>(second_blade)
+            .unwrap()
+            .item_id;
+        party.harness.settle();
+        let before = party.changes().len();
+
+        party.wear(second, aquila).unwrap();
+        party.harness.settle();
+        let changed = |avatar, item, change| PlayerEventKind::EquipChanged {
+            avatar,
+            slot: EquipSlot::Weapon,
+            item,
+            change,
+        };
+        let (first, second) = (party.guid(first), party.guid(second));
+        assert_eq!(
+            party.changes()[before..],
+            [
+                changed(first, AQUILA_FAVONIA, EquipChange::TakenOff),
+                changed(second, second_blade, EquipChange::TakenOff),
+                changed(second, AQUILA_FAVONIA, EquipChange::Worn),
+                changed(first, second_blade, EquipChange::Worn),
+            ]
+        );
     }
 
     #[test]
@@ -494,6 +585,15 @@ mod tests {
         assert_eq!(equip_prop(world, first, FightProp::Hp), 0.0);
         let scene = &world.get::<AvatarSceneInfo>(first).unwrap().0;
         assert!(scene.reliquary_list.is_empty());
+
+        party.harness.settle();
+        let taken_off = PlayerEventKind::EquipChanged {
+            avatar: first_guid,
+            slot: EquipSlot::Bracer,
+            item: RELIC,
+            change: EquipChange::TakenOff,
+        };
+        assert_eq!(party.changes().last(), Some(&taken_off));
     }
 
     #[test]
