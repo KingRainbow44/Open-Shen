@@ -151,8 +151,8 @@ pub fn stock() -> Vec<CommandSpec> {
         CommandSpec {
             name: "killall",
             aliases: &["kill_all_monster"],
-            usage: "killall [all|group_id]",
-            summary: "kill the monsters in sight, or every one in the scene or in one group",
+            usage: "killall [all|group_id] [force]",
+            summary: "kill the monsters in sight, or in the scene or one group; force past limbo",
             node: Some("command.killall"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(combat::kill_all),
