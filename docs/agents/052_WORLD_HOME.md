@@ -292,6 +292,14 @@ impl SceneArrangement {
 }
 ```
 
+A stored group whose root piece has a group config but not the config's number of virtual pieces
+is dropped on load (`persist.rs`, `BlockArrangement::drop_unmatched_groups`), with its root piece,
+so the piece is back in the bag and the block saves again. Only saves made before 7.2's virtual
+pieces were mapped (009, B-15) hold one; official stores what the client sends and never repairs
+on load, and its `checkArrangementData` refuses such a group on every later save, so keeping it
+would lock the block. `remove_deployed` renumbers the block's group roots and its suites' and
+custom suites' piece indexes; a piece's own `parent` is kept as sent, as official never reads it.
+
 `weekend_djinn` never crosses the wire: official 3.4 never fills `weekend_djinn_info_list` (the
 merchant's one spot reaches the client only as `HomeLimitedShopInfo.djinn_pos`), and the 7.2
 client spawns a Tubby on every spot it is sent. `from_client` ignores the list and `apply` keeps
@@ -948,8 +956,17 @@ pub(crate) fn check_spot(module: &ModuleState, spot: Option<DjinnSpot>, owner: U
 Normal --HomeChangeEditModeReq(true), owner, no visitors--> Entering  HomePreChangeEditModeNotify
 Entering --HomeEnterEditModeFinishReq--> Editing
 Editing --HomeUpdateArrangementInfoReq (seam)--> Editing
+Editing --HomeSaveArrangementNoChangeReq--> Editing  update cooldown stamped
 Editing --HomeChangeEditModeReq(false)--> Normal  respawn implied entities, HomeBasicInfoNotify
 ```
+
+`HomeSaveArrangementNoChangeReq` is the 7.2 Save with nothing changed (official
+`onHomeSaveArrangementNoChangeReq`): owner only, then `HOME_NOT_IN_EDIT_MODE` outside `Editing`,
+`HOME_UPDATE_FURNITURE_CD` within the update cooldown, `HOME_INVALID_CLIENT_PARAM` when its scene
+is not the edit scene; else the update cooldown restarts and the answer is `SUCC`. The edit scene
+is the owner's scene when `HomeChangeEditModeReq` entered edit mode (`EditState::scene`, official
+`setEditSceneId`). Official also stamps the player's last save time; nothing here reads one, so it
+is not kept.
 
 Both changes send the owner `HomeBasicInfoNotify` and `HomeComfortInfoNotify` after
 `HomePreChangeEditModeNotify`, as official `Home::changeEditMode`.
@@ -1077,8 +1094,9 @@ Transactions run by 032 with this crate's check and apply: `HomeUpdateArrangemen
 ## Packets
 
 Handled here: `HomeChangeEditModeReq`, `HomeEnterEditModeFinishReq`, `HomeGetArrangementInfoReq`,
-`HomeSceneJumpReq`, `HomeTransferReq`, `HomeKickPlayerReq`, `HomeChangeBgmReq`,
-`HomePlantWeedReq`, `HomeGetFishFarmingInfoReq`, `HomeUpdatePictureFrameInfoReq`.
+`HomeSaveArrangementNoChangeReq` (7.2 21325, 009), `HomeSceneJumpReq`, `HomeTransferReq`,
+`HomeKickPlayerReq`, `HomeChangeBgmReq`, `HomePlantWeedReq`, `HomeGetFishFarmingInfoReq`,
+`HomeUpdatePictureFrameInfoReq`.
 `HomeEditCustomFurnitureReq` (2609) is the seam's, with the owner's item counts. `HomePlantInfoReq`
 is not in the maintainer-supplied 7.2 version
 dump (only its response is) and was not found in the 7.2 client, so it has no command id to
@@ -1215,6 +1233,14 @@ Unit tests:
   `harvesting_the_last_point_clears_the_sub_field_and_its_gadgets`,
   `a_gather_of_another_gadget_changes_no_crop`, `weeding_takes_the_crop_away`.
 - `persist.rs` (crops): `an_old_save_without_gathers_left_refills_them`.
+- `persist.rs` (groups): `a_stored_group_without_its_configs_units_is_dropped_with_its_piece`.
+- `arrangement.rs` (groups): `removing_a_deployed_piece_renumbers_the_blocks_indexes`,
+  `a_group_short_of_its_configs_units_is_dropped_with_its_piece`,
+  `a_group_without_a_config_or_with_its_units_is_kept`.
+- `edit.rs` (no change save): `a_no_change_save_restarts_the_update_cooldown`,
+  `a_no_change_save_outside_edit_mode_is_refused`,
+  `a_no_change_save_inside_the_update_cooldown_is_refused`,
+  `a_no_change_save_of_another_scene_is_refused`.
 - `handlers.rs` (group records): `a_group_record_request_outside_a_home_world_is_refused`,
   `a_home_answers_no_group_record_of_type_none`, `only_the_owner_clears_a_group_record`.
 - `groups.rs`: `a_group_piece_names_its_scenes_group_centred_on_the_root`,
@@ -1841,3 +1867,20 @@ None.
   0: the save's `HomePoseBin` has no slot for it, and a new one needs a save format change. Client
   recovery, nothing for 079. Test seen failing first. In-game check recorded in the crate's
   `INDEX.md`, not run.
+- [11-25-2026] (04:14:52) In-game lead's B-17 on `fix/world-home-legacy-group-units`:
+  - A realm saved before B-15 stores the 'On the Pulse' group (376151) with no units, and every
+    later save of its block was refused 9781 by step 5's unit count. Official 3.4 never checks or
+    repairs a stored arrangement on load (`HomeSceneArrangementData::checkValid` runs only for a
+    save and a blueprint; `updateHomeGroupData` skips a bad group with a log), and its
+    `checkArrangementData` refuses the same group, so official has no repair to copy: such a group
+    only exists because of our old v72 mapping. Built: on load, a group whose root has a config
+    but not its unit count is dropped with its root piece, which goes back to the bag (official
+    counts placed pieces from the arrangement), so the client can place it again with its units.
+    075's arranged counts (`FurnitureCurModuleArrangeCountNotify`) still list the piece until the
+    next accepted save sends `HomeArrangementChanged`; the load sends no event.
+  - The 7.2 Save with nothing changed is `HomeSaveArrangementNoChangeReq` (21325, scene at 12),
+    mapped in 009. `edit::save_no_change` answers it as official
+    `onHomeSaveArrangementNoChangeReq`; `EditState` keeps the edit scene, set on entering edit
+    mode. Official's player last save time is not kept (nothing reads it).
+  - Client recovery, nothing for 079. Tests seen failing on `todo!()` stubs first. In-game checks
+    recorded in the crate's `INDEX.md`, not run.

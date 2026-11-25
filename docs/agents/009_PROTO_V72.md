@@ -2292,3 +2292,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Still unknown in the logged saves: `HomeSceneArrangementInfo`'s Vectors at 3 and 512 and its
     bool at 11, unnamed in the dump and in AstaPS; left unmapped.
   - Golden tests seen failing first; only the overrides' lines of the regenerated tree were kept.
+- [11-25-2026] (04:14:52) In-game lead's B-17 on `fix/world-home-legacy-group-units`, client
+  recovery (nothing for 079): `HomeSaveArrangementNoChangeReq` is 7.2 21325, the dump's unnamed
+  class on that id (AstaPS names it), with `scene_id` at 12, the class's only field and the
+  obfuscated name of `scene_id`. The realm editor sends it for a Save with nothing changed
+  (logged body `60d10f`, scene 2001) and stays on "Saving" until `HomeSaveArrangementNoChangeRsp`
+  (20008, already mapped) answers. Golden test seen failing first; 052 answers it.

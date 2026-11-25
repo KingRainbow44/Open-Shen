@@ -14,7 +14,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `HomeCustomFurnitureCompBin`) and `schema.lock`.
 - `src/arrangement.rs`: `SceneArrangement`, `BlockArrangement`, `Furniture` and the placed npc,
   animal, field, suite and group shapes; client and default-save conversions (weekend djinn spots stay server side), `arrange_counts`,
-  `keep_unsent_blocks` (a 7.2 save lists only its edited blocks), and `apply` (store, room change on a new main house, plant, frame and custom furniture sync, the plant notify,
+  `keep_unsent_blocks` (a 7.2 save lists only its edited blocks), `drop_unmatched_groups` and
+  `remove_deployed` (a group short of its config's units goes with its piece), and `apply` (store, room change on a new main house, plant, frame and custom furniture sync, the plant notify,
   shop refresh, respawn, `HomeArrangementChanged` for the scene, and on a new house the old and
   new room).
   - [ ] **In-game:** swap the main house for another house piece and save; walking through its
@@ -55,9 +56,11 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   - [ ] **In-game:** on a fresh realm, enter it, open edit mode and place one owned courtyard
     wall (371201), save; the save is accepted (no 9721) and the furnishing inventory lists the
     main house piece as owned and placed.
-- `src/edit.rs`: `EditState`, `change_edit_mode` (the pre-change notify to every player in the
-  home, the basic and comfort notifies to the owner), `enter_finish`,
-  `check_update` (cooldowns from `CONST_VALUE_HOME_CD_LIMIT`, then `validate`).
+- `src/edit.rs`: `EditState` (with the edit scene), `change_edit_mode` (the pre-change notify to
+  every player in the home, the basic and comfort notifies to the owner), `enter_finish`,
+  `check_update` (cooldowns from `CONST_VALUE_HOME_CD_LIMIT`, then `validate`), `save_no_change`
+  (official `onHomeSaveArrangementNoChangeReq`: edit mode, cooldown, edit scene, then the cooldown
+  restarts).
   - [x] **In-game:** enter edit mode, place a furniture piece from inventory, save and leave edit
     mode; the piece stays after leaving and re-entering the realm, and the trust rank screen
     shows the new adeptal energy.
@@ -108,9 +111,9 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     no gallery board stands at the realm's default gallery spot.
   - [x] **In-game:** enter a realm with no gallery piece placed; no gallery board or balloon
     area (gadgets 77307xxx) appears anywhere in the realm.
-- `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
-  frame requests, the group record get and clear (no record kept yet; the get answers the group's
-  record type),
+- `src/handlers.rs`: The edit mode, arrangement, no change save, scene jump, transfer, kick, weed
+  and picture frame requests, the group record get and clear (no record kept yet; the get
+  answers the group's record type),
   `notify_after_init` (plant, pond fish, scene point fish, custom furniture, then picture frame
   notify) and
   `notify_field`.
@@ -118,6 +121,9 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     racing track or the balloon range); the board opens empty, with no error.
   - [x] **In-game:** in your realm, enter edit mode (7.2 `HomeEnterEditModeFinishReq`, 7167),
     move a furnishing and save; the save is accepted and the furnishing stays moved after a relog.
+  - [ ] **In-game:** in your realm, enter edit mode and press Save with nothing changed; the
+    editor leaves "Saving" at once, pieces stay selectable, and a change saved after the cooldown
+    is accepted.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
   numbered module wide, `change_room`, the room the main house opens on creation and
@@ -132,7 +138,12 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   - [x] **In-game:** change the realm layout and change back; the first layout's companions,
     animals and teapot spirit each appear once, nothing doubled.
 - `src/persist.rs`: The seven `world-home/*` save entries and their bin conversions; a sown sub
-  field saved without `gathers_left` loads with its crop's fresh set.
+  field saved without `gathers_left` loads with its crop's fresh set, and a stored group without
+  its config's units loads without it and its piece.
+  - [ ] **In-game:** on an account whose realm stored the 'On the Pulse' gallery piece without
+    units (saved before its virtual pieces were mapped), enter the realm and edit mode; the piece
+    is gone from the realm and a save of any change to its block is accepted (no 9781). After
+    that save the piece can be placed again from the inventory, and saving it is accepted.
 - `src/plant.rs`: `HomeFields`, `SubFieldStatus` by wall time, `next_change`, `fresh_gathers`
   (a tree's typed bundle points, else point 0), `sown_gathers`, `check_sow`, `apply_sow` (then
   the crops and the timer), `weed` (and its crop), `sync_fields`, `field_list`, `on_arranged`

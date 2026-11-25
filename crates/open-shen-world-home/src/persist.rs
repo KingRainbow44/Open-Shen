@@ -3,7 +3,7 @@
 use open_shen_common::proto::{CountBin, VecBin};
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_resources::ResourcePack;
+use open_shen_resources::{HomeTables, ResourcePack};
 use open_shen_types::{AvatarId, ItemId, SceneId, UnixMillis, Vec3};
 
 use crate::arrangement::{
@@ -159,9 +159,24 @@ fn save_scene(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
 
 fn load_scene(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
-    let modules = modules_from_bin(HomeSceneCompBin::decode(bytes)?);
+    let data = cx.world().resource::<GameData>().0.clone();
+
+    let mut modules = modules_from_bin(HomeSceneCompBin::decode(bytes)?);
+    drop_unmatched_groups(data.home(), &mut modules);
+
     cx.world().entity_mut(root).insert(modules);
     Ok(())
+}
+
+/// A save from before 7.2's virtual pieces were read holds unit-less groups no save passes.
+fn drop_unmatched_groups(tables: &HomeTables, modules: &mut HomeModules) {
+    let scenes = modules
+        .modules
+        .values_mut()
+        .flat_map(|module| module.scenes.values_mut());
+    for block in scenes.flat_map(|scene| scene.blocks.values_mut()) {
+        block.drop_unmatched_groups(tables);
+    }
 }
 
 fn save_plant(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -884,6 +899,61 @@ mod tests {
         let subs = &world.get::<HomeFields>(root).unwrap().0[&(1, EXTERIOR, 7)].subs;
         assert_eq!(subs[0].gathers_left, BTreeSet::from([0, 2]));
         assert!(subs[1].gathers_left.is_empty());
+    }
+
+    #[test]
+    fn a_stored_group_without_its_configs_units_is_dropped_with_its_piece() {
+        use crate::testing::{GROUP_PIECE, TABLE, piece};
+
+        let block = BlockArrangement {
+            block_id: 1,
+            deployed: vec![piece(TABLE, 2), piece(GROUP_PIECE, 50)],
+            groups: vec![FurnitureGroup {
+                group_furniture_index: 1,
+                virtual_furniture: Vec::new(),
+            }],
+            ..BlockArrangement::default()
+        };
+        let scene = SceneArrangement {
+            scene_id: EXTERIOR,
+            blocks: BTreeMap::from([(1, block)]),
+            ..SceneArrangement::default()
+        };
+        let module = ModuleState {
+            module_id: 1,
+            exterior: EXTERIOR,
+            room_scene: ROOM,
+            scenes: BTreeMap::from([(EXTERIOR, scene)]),
+        };
+        let stored = HomeModules {
+            current: Some(1),
+            modules: BTreeMap::from([(1, module)]),
+        };
+        let mut data = Vec::new();
+        modules_to_bin(&stored).encode(&mut data);
+        let blob = StoredBlob {
+            schema: SCENE.schema,
+            data: data.into(),
+        };
+        let envelope = SaveEnvelope {
+            components: BTreeMap::from([(SCENE.tag.to_owned(), blob)]),
+        };
+        let mut world = world();
+        let root = home_root(&world).unwrap();
+
+        restore_into(
+            &mut world,
+            registry().persist(),
+            root,
+            PersistScope::Home,
+            &envelope,
+        )
+        .unwrap();
+
+        let modules = world.get::<HomeModules>(root).unwrap();
+        let block = &modules.modules[&1].scenes[&EXTERIOR].blocks[&1];
+        assert_eq!(block.deployed, [piece(TABLE, 2)]);
+        assert!(block.groups.is_empty());
     }
 
     #[test]
