@@ -2065,9 +2065,9 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
   `modifyClimateAreaType` does, with no meter carried over; type 0 closes the area.
   - unit-tested: player-quest `modify_climate_area_names_the_scene_the_area_and_the_climate`; game
     `every_seam_intent_has_exactly_one_executor`
-  - [ ] **In-game:** with quest 72155 accepted, stand in scene 3's Tatari area 10 (around x -4700,
-    z -4250) and watch the climate meter fill; `quest finish 7215523`; the meter stops filling there
-    and drains, as the area is closed.
+  - [ ] **In-game:** with quest 72155 accepted, stand in scene 3's Tatari area 10 where area 11 does
+    not reach (around x -4410, z -4110) and watch the climate meter fill; `quest finish 7215523`;
+    the meter stops filling there and drains, as the area is closed.
 
 ### 2.12 Game time
 Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039, 054. Milestones: M1, M5, M6.
