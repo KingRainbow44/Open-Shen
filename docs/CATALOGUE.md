@@ -5741,10 +5741,8 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
     `a_modifier_whose_caster_is_gone_syncs_all_ones`, `sync_state_is_inited_only_after_client_init`,
     `applied_abilities_skip_a_monster_without_overrides`, `dynamic_values_are_sorted_by_key_hash`,
     `an_avatar_appears_with_its_sync_state`
-  - [ ] **In-game:** in co-op, the host puts up a shield (Zhongli or Noelle skill), then the guest joins; the guest sees the shield on the host's avatar.
-    - FAIL 2026-11-25 L6-17: a guest joining while the host's Jade Shield is up sees the stele but no shell or fragments on the host's Zhongli
-  - [ ] **In-game:** in co-op, the host accepts a join and holds Zhongli's E before the guest's loading screen clears; once in, the guest sees the Jade Shield shell and its rotating stone fragments around the host's Zhongli, not only the stele and its ground wave.
-    - FAIL 2026-11-25 L6-17: timing-dependent; with E 0.8 s before the guest's scene init the shell shows, with E 5 s before init or before the accept the host team entity has no main shield modifier on the guest
+  - [x] **In-game:** in co-op, the host puts up a shield (Zhongli or Noelle skill), then the guest joins; the guest sees the shield on the host's avatar.
+  - [x] **In-game:** in co-op, the host accepts a join and holds Zhongli's E before the guest's loading screen clears; once in, the guest sees the Jade Shield shell and its rotating stone fragments around the host's Zhongli, not only the stele and its ground wave.
   - [x] **In-game:** in co-op, the host holds a skill pose (Wanderer hovering in his skill), then the guest joins; the guest sees the host's avatar in the same pose.
   - [x] **In-game:** in co-op, the host fights an Abyss Mage with its elemental shield up, then the guest joins; the guest sees the mage's shield bar.
   - [ ] **In-game:** in co-op, the host fights a monster with an elite shield, then the guest joins; the guest sees the shield, full until S4 and `ShieldAbsorbed` track the host's hits.
