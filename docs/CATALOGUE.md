@@ -392,7 +392,7 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
   - unit-tested: player-core `world_level_can_be_lowered_by_one_and_not_again_within_the_cooldown`, `world_level_is_restored_to_the_limit_after_the_cooldown`, `only_the_limit_and_the_pace_below_it_are_accepted`, `the_adjust_request_is_refused_in_co_op_and_in_a_dungeon`, `a_risen_limit_raises_a_lowered_world_level_by_as_much`, `a_login_keeps_a_world_level_lowered_below_its_limit`
   - blocked: human decision (054 open question 3)
   - see also: MP-58, PRO-71
-  - [ ] **In-game:** lower the world level from the paimon menu at a World Level limit of 3 or
+  - [x] **In-game:** lower the world level from the paimon menu at a World Level limit of 3 or
     more; it shows one below the limit (2 at limit 3), a second change is refused until the 24 hour
     cooldown ends, then restoring shows the limit again.
 
