@@ -207,7 +207,7 @@ New avatar:
    init), adding what an old save lacks. No costume is worn: the default outfit is costume 0
    until one is chosen, and `isDefault` is not a wear rule. Official `initDefaultWearCostume`
    wears an owned `isDomesticWearByDefault` costume on domestic servers only, a column the 7.2
-   data does not name; not built. Then wing 140001 (a constant until flycloaks are built) and
+   data does not name; not built. Then the default wing 140001 (no `AvatarFashion.flycloak`) and
    fetter level 1.
 3. The initial weapon (`initialWeapon`) through `grant_equipment` with reason `ADD_AVATAR` (M1
    passes no reason yet), worn at once, even past the bag limit (the official
@@ -495,12 +495,23 @@ condition (`LHFOOPMJHBN` special proud skills) are offered without it until 018 
   `Recipient::World` for every costume change, on the field or not (it reacts to
   `Changed<AvatarSceneInfo>`; official `FashionComp::notifyCostumeChange` notifies the world
   whatever the avatar's place, and the 7.2 dressing room waits for it), so co-op partners see it.
-- `AvatarWearFlycloakReq { avatar_guid, flycloak_id }`: owned; sends
-  `AvatarFlycloakChangeNotify` to `Recipient::World` so co-op partners see it.
-- `unlock_costume` and `unlock_flycloak` (055 use ops) add to `Wardrobe` and send
-  `AvatarGainCostumeNotify` or `AvatarGainFlycloakNotify`; `CostumeObtained` and
+- `AvatarWearFlycloakReq { avatar_guid_list, flycloak_id }` (7.2 lists the avatars; an empty
+  list reads the 3.4 `avatar_guid`): official `onAvatarWearFlycloakReq` then `wearFlycloak`, so an
+  unowned glider is `NOT_HAS_FLYCLOAK`, a guid naming no formal avatar `CAN_NOT_FIND_AVATAR` and a
+  shut open state 54 `OPEN_STATE_NOT_OPEN`, checked for the whole list before any avatar changes
+  (agent: official handled one guid). Each avatar whose glider changes gets
+  `AvatarFlycloakChangeNotify { avatar_guid_list: [guid], flycloak_id }` to `Recipient::World`
+  (official `notifySceneTeam`), then the response echoes the request. Official also refuses a
+  platform-exclusive glider (169) and takes one off at login; its rules are server data
+  (079#platform-exclusive-gliders), not built.
+- `unlock_costume` and `unlock_flycloak` (055 use ops `ITEM_USE_GAIN_COSTUME` and
+  `ITEM_USE_GAIN_FLYCLOAK`, both on gain in 7.2) add to `Wardrobe` and send
+  `AvatarGainCostumeNotify` or `AvatarGainFlycloakNotify`; a glider needs its
+  `AvatarFlycloakExcelConfigData` row, as official `addFlycloak` does. `CostumeObtained` and
   `FlycloakObtained` are not emitted yet. An owned costume leaves `Wardrobe` untouched, so
-  nothing is re-saved.
+  nothing is re-saved. The default glider (official `getDefaultFlycloakId`, 140001) counts as
+  owned without being listed in `Wardrobe.flycloaks`, which official `onLogin` adds it to; the
+  owned list sent and `hasFlycloak` include it.
 - Each `Login` unlocks every `isDefaultUnlock` costume not yet owned through `unlock_costume`
   (official `tryAddDefaultUnlockCostume` calls `addCostume`). The game's login drops every packet
   the login hooks push, so on a fresh login the client learns of them only from the burst's
@@ -574,9 +585,17 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
   is open when its conds in the five fetter files (`FettersExcelConfigData`,
   `FetterStoryExcelConfigData`, `FetterInfoExcelConfigData`, `PhotographExpressionExcelConfigData`,
   `PhotographPosenameExcelConfigData`) hold through 054's `cond::eval` plus local kinds (fetter
-  level, avatar level, promote level, waypoints). It is read fresh into each `AvatarInfo`; the
-  refresh notify on quest, point and promote changes is not built. The birthday conds and the
-  7.2-only `FETTER_COND_UNLOCK_PHOTOGRAPH_POSE` are false (Open questions).
+  level, avatar level, promote level, waypoints). It is read fresh into each `AvatarInfo`.
+- The refresh (official `checkRefreshFetterCompAndNotifyClient`): the runtime `ShownFetters`
+  holds the entries the client last got (set at `Login` and by every `AvatarFetterDataNotify`);
+  a recheck sends one notify for that avatar only when its entries differ. Rechecks run on
+  `AvatarLevelUp` and `AvatarPromoted` for that avatar, and through `refresh_related` with a
+  `FetterFact` for every formal avatar with an entry naming it: `PointUnlocked` (the point id
+  alone, as official's map), and the game seam's finished `QuestStateChanged` and
+  `ParentQuestStateChanged` (official `onFinishQuestEvent`, `onFinishParentQuestEvent`). The
+  notify follows the event's settle, not the request's response (agent). The birthday conds,
+  the dungeon and area conds and the 7.2-only `FETTER_COND_UNLOCK_PHOTOGRAPH_POSE` are false
+  (Open questions), so their rechecks are not wired.
 
 ### Expeditions (`expedition.rs`)
 
@@ -936,7 +955,7 @@ equipment guids in `AvatarEquip` are resolved with `LoadCx::link`, whichever of 
 message AvatarCompBin {
   repeated AvatarBin avatars = 1;
   repeated uint32 costumes = 2;
-  repeated uint32 flycloaks = 3;                // not built yet
+  repeated uint32 flycloaks = 3;                // gained; the default one is not listed
   repeated TrialAvatarBin trials = 4;
   repeated uint32 trace_effects = 5;
   repeated uint32 weapon_skins = 6;             // owned; the wearer keeps weapon_skin_id
@@ -967,8 +986,8 @@ message TrialAvatarBin { fixed64 guid = 1; uint32 trial_id = 2; uint32 grant_rea
   uint32 grant_id = 4; uint32 grant_quest = 5; }      // the rest, gear included, rebuilt on load
 ```
 
-`flycloaks` (3), `flycloak_id` (12), `extra_props` (15) and `repeat_count` (17) wait on their
-features and are not in the lock file yet.
+`extra_props` (15) and `repeat_count` (17) wait on their features and are not in the lock file
+yet; `flycloak_id` (12, 0 for the default glider) and `flycloaks` (3) are.
 
 The official `AvatarBin` holds both halves; here world-combat saves HP, energy, life state,
 satiation and buffs under its own tag keyed by the same guid (032 crossing 2). `Spawned` rebuilds
@@ -1050,8 +1069,8 @@ Rows for 017 (`excel/avatar.rs`), named in the 7.2 dump unless marked:
   (`talentId`, `mainCostItemId`, `mainCostItemCount`, `prevTalent`, `openConfig`, `paramList`).
 - `AvatarCostumeExcelConfigData` (`skinId`, `characterId`, `itemId`, `isDefault`,
   `isDefaultUnlock`);
-  `AvatarFlycloakExcelConfigData` has its id under obfuscated keys (`FBBOPPGICOK`): wings are
-  blocked on 018's name map apart from the default 140001.
+  `AvatarFlycloakExcelConfigData` has its id under two obfuscated keys equal on every row; 017
+  reads `FBBOPPGICOK` as 3.4's `flycloakId` (`AvatarFlycloakRow`).
 - `AvatarFettersLevelExcelConfigData`, `FetterCharacterCardExcelConfigData`, and the five entry
   files `FettersExcelConfigData`, `FetterStoryExcelConfigData`, `FetterInfoExcelConfigData`,
   `PhotographExpressionExcelConfigData`, `PhotographPosenameExcelConfigData`.
@@ -1336,9 +1355,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
     avatar guid in the 7.2 reward entries.
   - [x] The expedition extra output proud skills (`extra_ratio`, `extra_share`, `Taken`).
   - [x] The dead avatar check (152) through `WorldAvatarView.life_state`.
-  - [ ] Flycloaks (`AvatarWearFlycloakReq`, `unlock_flycloak`, `AvatarGainFlycloakNotify`, the
-    owned list, blocked on 018's name map); the friendship refresh on quest, point and promote
-    changes; the `PlayerEventKind` variants `FetterLevelUp`, `CostumeObtained`, `CostumeChanged`,
+  - [x] Flycloaks (`AvatarWearFlycloakReq` with the 7.2 guid list, `unlock_flycloak`,
+    `AvatarGainFlycloakNotify`, the owned list) and the friendship refresh on quest, point,
+    level and promote changes.
+  - [ ] The platform-exclusive glider rules (079#platform-exclusive-gliders); the
+    `PlayerEventKind` variants `FetterLevelUp`, `CostumeObtained`, `CostumeChanged`,
     `ExpeditionStarted`, `ExpeditionFinished` (`event.rs`, outside this branch's scope).
 - [x] `trial.rs`: tests, then grants and removal. Built:
   `crates/open-shen-player-core/src/avatar/trial.rs`.
@@ -2087,3 +2108,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `renamePreQuestID`). The audit, its cooldown and the resets stay unbuilt: they need an operator
   channel for the verdict and reset ops and the rename mails of 079#avatar-rename-mails. Tests
   seen failing on `todo!()` stubs first; in-game checks on ACC-269 and ACC-175, unticked.
+- [11-25-2026] (14:13:04) On `feat/player-avatar-glider-and-buffs`: wind gliders (017's
+  `AvatarFlycloakRow` and `ITEM_USE_GAIN_FLYCLOAK`, `unlock_flycloak`, `check_wear_flycloak`,
+  `wear_flycloak`, the `AvatarWearFlycloakReq` handler, `Wardrobe.flycloaks` and
+  `AvatarFashion.flycloak` saved at 3 and 12) with the base and v72 `avatar_guid_list` of the
+  three flycloak messages; and the friendship refresh (`ShownFetters`, `refresh_related`, the
+  game seam's quest listeners). The response's second 7.2 guid list (field 14) stays unmapped
+  until a client run shows it matters. Tests seen failing on `todo!()` stubs first; in-game
+  checks on ACC-154 and ACC-161, unticked.
