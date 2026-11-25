@@ -104,7 +104,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   - [ ] **In-game:** with the 'On the Pulse' piece placed, enter edit mode, move it elsewhere and
     turn it, save and leave edit mode; the board and the balloon area stand at the new spot, and
     no gallery board stands at the realm's default gallery spot.
-  - [ ] **In-game:** enter a realm with no gallery piece placed; no gallery board or balloon
+  - [x] **In-game:** enter a realm with no gallery piece placed; no gallery board or balloon
     area (gadgets 77307xxx) appears anywhere in the realm.
 - `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
   frame requests, the group record get and clear (no record kept yet; the get answers the group's
@@ -112,7 +112,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `notify_after_init` (plant, pond fish, scene point fish, custom furniture, then picture frame
   notify) and
   `notify_field`.
-  - [ ] **In-game:** in the realm, open the record board of a placed home gallery piece (the
+  - [x] **In-game:** in the realm, open the record board of a placed home gallery piece (the
     racing track or the balloon range); the board opens empty, with no error.
   - [x] **In-game:** in your realm, enter edit mode (7.2 `HomeEnterEditModeFinishReq`, 7167),
     move a furnishing and save; the save is accepted and the furnishing stays moved after a relog.
