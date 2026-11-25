@@ -190,11 +190,11 @@ pub enum Msg {
         faces: Vec<DieFace>,
         count: u32,
     },
-    /// The rerolled slots, then every face after the sort; both are emptied for the opponent.
+    /// The rerolled slots, then every die's slot and face; both are emptied for the opponent.
     DiceReroll {
         controller: Controller,
         selected: Vec<u32>,
-        faces: Vec<DieFace>,
+        faces: Vec<(u32, DieFace)>,
     },
     /// `selected` names the paid dice by their client slots.
     CostDice {

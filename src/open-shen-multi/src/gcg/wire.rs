@@ -174,7 +174,7 @@ fn message(msg: &Msg, epoch_ms: u64) -> gcg_message::Message {
             selected,
             faces,
         } => Out::DiceReroll(GCGMsgDiceReroll {
-            dice_side_list: sides(faces),
+            dice_side_list: slot_sides(faces),
             select_dice_index_list: selected.clone(),
             controller_id: controller.wire(),
             ..GCGMsgDiceReroll::default()
@@ -691,6 +691,20 @@ fn sides(faces: &[DieFace]) -> Vec<GCGDiceSideType> {
         .iter()
         .map(|face| GCGDiceSideType(enum_value(face.wire())))
         .collect()
+}
+
+/// Each die at its client slot, `INVALID` where a cost emptied one, as official `getDiceVec`.
+fn slot_sides(dice: &[(u32, DieFace)]) -> Vec<GCGDiceSideType> {
+    let len = dice
+        .iter()
+        .map(|&(slot, _)| slot as usize + 1)
+        .max()
+        .unwrap_or(0);
+    let mut sides = vec![GCGDiceSideType::INVALID; len];
+    for &(slot, face) in dice {
+        sides[slot as usize] = GCGDiceSideType(enum_value(face.wire()));
+    }
+    sides
 }
 
 /// Official `setDice` and `addDice` name only the slots they changed.
