@@ -81,7 +81,7 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - [x] **In-game:** Login burst (`PlayerDataNotify`): log in with an existing account; the paimon menu shows its nickname, adventure rank and world level.
 - [x] **ACC-3** The burst carries the configured `[game] region_id` and the taken adventure rank rewards.
   - unit-tested: player-core `the_burst_sends_the_region_id_and_the_taken_level_rewards`; game `a_preset_world_carries_the_region_id_and_the_legendary_key_limit`
-  - [ ] **In-game:** set `[game] region_id = 1` and log in with an existing account; the login completes and the paimon menu opens as it does with 0.
+  - [x] **In-game:** set `[game] region_id = 1` and log in with an existing account; the login completes and the paimon menu opens as it does with 0.
   - [ ] **In-game:** teleport between two waypoints after login; no Adventure Rank banner appears.
 - **ACC-4** `client_token` and the login reply fields: see PRO-17.
 - [x] **ACC-5** A session that never sends `PlayerLoginReq` within `[game.login_save] login_req_timeout_ms` (10 s) is closed; the whole login runs under `login_timeout_ms` (30 s).
@@ -128,11 +128,11 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - [x] **In-game:** stay logged in and idle for five minutes; the session stays open and the ping display keeps updating.
 - [x] **ACC-15** The highest client total tick time seen on any ping is kept with the saved pivot and sent back in `PlayerLoginRsp.total_tick_time`, whether or not the ping checks are on.
   - unit-tested: game `ping_checks_off_still_track_the_highest_tick_time`, `the_highest_tick_time_seen_is_kept`, `the_login_response_carries_the_highest_total_tick_time_seen`; player-core `a_tick_pivot_moved_alone_reaches_the_next_save`
-  - [ ] **In-game:** with `ping_checks` left off, play a minute and log out; set `[game.login_save] ping_checks = true`, restart the game server, log in and play a minute; the log shows no `total_tick_time` failure.
+  - [x] **In-game:** with `ping_checks` left off, play a minute and log out; set `[game.login_save] ping_checks = true`, restart the game server, log in and play a minute; the log shows no `total_tick_time` failure.
 - [x] **ACC-16** With `[game.login_save] ping_checks` on, each ping runs the total tick time check and the timescale check on the gate's `sent_ms`; failures are counted in `open_shen_game_ping_check_failures_total` and the ping is still answered.
   - unit-tested: game `a_tick_time_ahead_of_the_wall_clock_past_the_delay_is_a_tick_time_failure`, `a_tick_time_behind_the_pivot_is_a_tick_time_failure`, `a_client_counting_on_from_the_saved_total_passes_against_the_saved_pivot`, `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_sent_ms_going_back_is_a_ue_time_failure`, `a_ping_check_failure_still_answers_the_ping`
-  - [ ] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide and idle for five minutes; the session stays open and the log shows no `total_tick_time` failure.
-  - [ ] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide, fight and idle for five minutes; the log shows no `failed the timescale check` line.
+  - [x] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide and idle for five minutes; the session stays open and the log shows no `total_tick_time` failure.
+  - [x] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide, fight and idle for five minutes; the log shows no `failed the timescale check` line.
   - [ ] **In-game:** with `[game.login_save] ping_checks = true`, play a minute, log out, wait for the save, close and restart the client, log in and play a minute; the log shows no `total_tick_time` or timescale failure after the second login.
   - [ ] **In-game:** with `[game.login_save] ping_checks = true`, play a minute, kill the client, restart it and log in before the hold ends, play a minute; the log shows no `total_tick_time` failure after the second login.
 - [ ] **ACC-17** The security channel report on `PingReq` is checked as official `verifySecurityChannelReportOnPingReq`.
@@ -199,7 +199,7 @@ Crates: game (`save/`, `login/node.rs`), dbgate. Plans: 031, 015, 021, 029, 036.
   - unit-tested: game `a_second_submit_waits_for_the_first_ack`, `a_newer_queued_job_replaces_an_older_one`, `transient_errors_back_off_doubling_up_to_the_cap`, `a_retry_resends_the_same_version`, `stale_above_the_highest_sent_version_is_foreign`, `a_save_is_sealed_and_acknowledged`, `a_lost_aggregate_stays_listed_until_a_later_save_is_acknowledged`
 - [x] **ACC-33** World state the player changed (opened chests, picked plants, searched points) is saved in the owner's block rows with the player and comes back after a restart of every server.
   - unit-tested: game `a_saved_block_comes_back_after_a_restart_and_a_login`, `player_data_encoding_matches_the_golden_bytes`, `block_data_encoding_matches_the_golden_bytes`
-  - [ ] **In-game:** open a chest, log out, restart every server, log in; the chest is still opened and the Mora from it is still in the bag.
+  - [x] **In-game:** open a chest, log out, restart every server, log in; the chest is still opened and the Mora from it is still in the bag.
   - [ ] **In-game:** as a guest, join another player's world, leave, return to your own world; a chest you opened in your world before joining is still opened.
   - [ ] **In-game:** pick an apple and investigate a search point, stop the game server with Ctrl-C, start it and log in; the apple and the search point are both still gone.
 - [x] **ACC-34** A shutdown (Ctrl-C) leaves every present player through the save, cuts save backoffs every second and waits up to `save_drain_timeout_ms`, reporting anything left unsaved; the clients show the server shutdown prompt.
@@ -1030,7 +1030,7 @@ Crates: game (`console/`), admin, feature-social (server contact). Plans: 034, 0
 - [x] **ACC-210** `[game.console] chat = false` turns the chat console off; the Server contact's profile comes from `[game.console]`.
   - unit-tested: game `a_contact_message_with_chat_off_is_ignored`, `the_contact_profile_is_filled_from_config`, `the_console_section_defaults_and_reads_its_language`
   - see also: FEA-95
-  - [ ] **In-game:** with `[game.console] chat = false`, send the server contact `help`; the line shows as sent and no reply arrives.
+  - [x] **In-game:** with `[game.console] chat = false`, send the server contact `help`; the line shows as sent and no reply arrives.
 - [x] **ACC-211** Commands are gated by the caller's permission nodes (`command.<name>`, `.others` for another player, a force node, `-` negation over a wildcard); the console holds every node; `help` lists only what the caller may run plus the other nodes it holds, `help <command>` prints that command's usage and summary, and an empty line says how to get help.
   - unit-tested: game `targeting_another_player_needs_the_others_node`, `force_needs_its_own_node`, `a_negated_node_refuses_what_a_wildcard_grants`, `a_player_without_any_permission_is_refused_the_command_node`, `a_chat_line_is_checked_against_the_players_online_permissions`, `help_lists_only_the_commands_the_caller_may_run`, `help_lists_the_other_nodes_the_caller_holds`, `an_empty_line_says_how_to_get_help`
   - [x] **In-game:** Chat console permissions: with no permissions, send the server contact `give 202 1000`; the reply says no permission and Mora is unchanged.
@@ -11200,7 +11200,7 @@ Crates: dbgate, data, transport (`proto/dbgate.proto`). Plans: 029, 014, 015, 03
   - [ ] **In-game:** log in on account A, note the uid in the bottom-right corner, log out, log in on account B, then on A again; A shows its original uid and B a different one.
 - [x] **PLT-112** Player, block and home saves are versioned: a save below the stored version is stale and names it, a retry at the same version is written again, a corrupt blob is rejected leaving the row unchanged, and one bad block does not stop the others.
   - unit-tested: dbgate `a_saved_player_loads_back_with_its_version_and_first_block_page`, `a_save_below_the_stored_version_is_stale_and_names_the_stored_version`, `a_retried_save_with_the_same_version_is_written_again`, `a_corrupt_blob_is_rejected_and_the_row_is_unchanged`, `one_rejected_block_does_not_stop_the_other_blocks`, `a_save_with_data_version_zero_is_invalid`, `a_block_listed_twice_in_one_save_is_invalid`
-  - [ ] **In-game:** with a world explored enough to touch several blocks (open three chests in different areas), log out, restart dbgate and game, log in; all three chests stay opened.
+  - [x] **In-game:** with a world explored enough to touch several blocks (open three chests in different areas), log out, restart dbgate and game, log in; all three chests stay opened.
 - [x] **PLT-113** A login loads its blocks in pages of up to 30 under the broker's 10 MiB cap.
   - unit-tested: dbgate `block_pages_walk_every_block_once_in_ascending_order`, `a_full_page_points_at_its_last_block`, `a_short_page_ends_the_paging`, `a_page_of_the_largest_block_page_fits_under_the_broker_cap`, `a_block_page_outside_one_to_thirty_fails_to_load`
 - [x] **PLT-114** Requests run on per-key lanes (player, home, account, multi blob) in submit order, an older queued save is superseded by a newer one, a full lane answers unavailable; several dbgate instances share the work without regressing a save.
@@ -11690,7 +11690,7 @@ Crates: bootstrap. Plans: 022, 030. Milestone: M1.
   - [ ] **In-game:** start the all-in-one with `OPEN_SHEN__GAME__RUNTIME__TICK_HZ=20` and log in; the startup log lists `game.runtime.tick_hz` as overridden and walking still works.
 - [x] **PLT-219** Config errors name the dotted path and the bad key; unknown keys are refused; `[server]`, `[logging]` and `[crypto]` are shared by every server.
   - unit-tested: bootstrap `a_section_error_names_the_dotted_path_and_the_bad_key`, `an_unknown_key_in_a_deny_unknown_fields_section_is_rejected`, `absent_common_sections_take_their_defaults`, `a_regional_kind_without_a_region_is_a_config_error`, `server_id_zero_is_rejected`
-  - [ ] **In-game:** add `bogus = 1` under `[gate]` and start the gate; it refuses to start and names `gate.bogus`.
+  - [x] **In-game:** add `bogus = 1` under `[gate]` and start the gate; it refuses to start and names `gate.bogus`.
 - [x] **PLT-220** Logging: `RUST_LOG` or `[logging] level`, one-line text (default), pretty or JSON to stdout, with the NATS client capped at `warn`.
   - unit-tested: bootstrap `an_empty_rust_log_falls_back_to_the_configured_level`, `async_nats_is_capped_at_warn_but_never_raised`, `logging_defaults_to_one_line_text_and_pretty_is_its_own_format`
   - [ ] **In-game:** set `[logging] format = "json"` and start a server; every stdout line is one JSON object.
