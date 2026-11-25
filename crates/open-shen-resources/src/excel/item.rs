@@ -64,20 +64,159 @@ pub enum ItemUseTarget {
     Other,
 }
 
-/// `materialType`; only the kinds a server rule names are told apart, the rest are `Other`.
+/// `materialType`: the 3.4 names, each with its 3.4 code; a later name is `Other`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum MaterialType {
-    #[serde(rename = "MATERIAL_FAKE_ABSORBATE")]
-    FakeAbsorbate,
-    #[serde(rename = "MATERIAL_WOOD")]
-    Wood,
+    #[serde(rename = "MATERIAL_FOOD")]
+    Food,
+    #[serde(rename = "MATERIAL_QUEST")]
+    Quest,
+    #[serde(rename = "MATERIAL_EXCHANGE")]
+    Exchange,
+    #[serde(rename = "MATERIAL_CONSUME")]
+    Consume,
     #[serde(rename = "MATERIAL_EXP_FRUIT")]
     ExpFruit,
     #[serde(rename = "MATERIAL_AVATAR")]
     Avatar,
+    #[serde(rename = "MATERIAL_ADSORBATE")]
+    Adsorbate,
+    #[serde(rename = "MATERIAL_CRICKET")]
+    Cricket,
+    #[serde(rename = "MATERIAL_ELEM_CRYSTAL")]
+    ElemCrystal,
+    #[serde(rename = "MATERIAL_WEAPON_EXP_STONE")]
+    WeaponExpStone,
+    #[serde(rename = "MATERIAL_CHEST")]
+    Chest,
+    #[serde(rename = "MATERIAL_RELIQUARY_MATERIAL")]
+    ReliquaryMaterial,
+    #[serde(rename = "MATERIAL_AVATAR_MATERIAL")]
+    AvatarMaterial,
+    #[serde(rename = "MATERIAL_NOTICE_ADD_HP")]
+    NoticeAddHp,
+    #[serde(rename = "MATERIAL_SEA_LAMP")]
+    SeaLamp,
+    #[serde(rename = "MATERIAL_SELECTABLE_CHEST")]
+    SelectableChest,
+    #[serde(rename = "MATERIAL_FLYCLOAK")]
+    Flycloak,
+    #[serde(rename = "MATERIAL_NAMECARD")]
+    Namecard,
+    #[serde(rename = "MATERIAL_TALENT")]
+    Talent,
+    #[serde(rename = "MATERIAL_WIDGET")]
+    Widget,
+    #[serde(rename = "MATERIAL_CHEST_BATCH_USE")]
+    ChestBatchUse,
+    #[serde(rename = "MATERIAL_FAKE_ABSORBATE")]
+    FakeAbsorbate,
+    #[serde(rename = "MATERIAL_CONSUME_BATCH_USE")]
+    ConsumeBatchUse,
+    #[serde(rename = "MATERIAL_WOOD")]
+    Wood,
+    #[serde(rename = "MATERIAL_FURNITURE_FORMULA")]
+    FurnitureFormula,
+    #[serde(rename = "MATERIAL_CHANNELLER_SLAB_BUFF")]
+    ChannellerSlabBuff,
+    #[serde(rename = "MATERIAL_FURNITURE_SUITE_FORMULA")]
+    FurnitureSuiteFormula,
+    #[serde(rename = "MATERIAL_COSTUME")]
+    Costume,
+    #[serde(rename = "MATERIAL_HOME_SEED")]
+    HomeSeed,
+    #[serde(rename = "MATERIAL_FISH_BAIT")]
+    FishBait,
+    #[serde(rename = "MATERIAL_FISH_ROD")]
+    FishRod,
+    #[serde(rename = "MATERIAL_SUMO_BUFF")]
+    SumoBuff,
+    #[serde(rename = "MATERIAL_FIREWORKS")]
+    Fireworks,
+    #[serde(rename = "MATERIAL_BGM")]
+    Bgm,
+    #[serde(rename = "MATERIAL_SPICE_FOOD")]
+    SpiceFood,
+    #[serde(rename = "MATERIAL_ACTIVITY_ROBOT")]
+    ActivityRobot,
+    #[serde(rename = "MATERIAL_ACTIVITY_GEAR")]
+    ActivityGear,
+    #[serde(rename = "MATERIAL_ACTIVITY_JIGSAW")]
+    ActivityJigsaw,
+    #[serde(rename = "MATERIAL_ARANARA")]
+    Aranara,
+    #[serde(rename = "MATERIAL_GCG_CARD")]
+    GcgCard,
+    #[serde(rename = "MATERIAL_GCG_CARD_FACE")]
+    GcgCardFace,
+    #[serde(rename = "MATERIAL_GCG_CARD_BACK")]
+    GcgCardBack,
+    #[serde(rename = "MATERIAL_GCG_FIELD")]
+    GcgField,
+    #[serde(rename = "MATERIAL_DESHRET_MANUAL")]
+    DeshretManual,
+    #[serde(rename = "MATERIAL_RENAME_ITEM")]
+    RenameItem,
+    #[serde(rename = "MATERIAL_GCG_EXCHANGE_ITEM")]
+    GcgExchangeItem,
     #[default]
     #[serde(other)]
     Other,
+}
+
+impl MaterialType {
+    /// The 3.4 `MaterialType` code, which watcher params name; `None` for a post-3.4 name.
+    pub const fn code(self) -> Option<u32> {
+        match self {
+            Self::Food => Some(1),
+            Self::Quest => Some(2),
+            Self::Exchange => Some(4),
+            Self::Consume => Some(5),
+            Self::ExpFruit => Some(6),
+            Self::Avatar => Some(7),
+            Self::Adsorbate => Some(8),
+            Self::Cricket => Some(9),
+            Self::ElemCrystal => Some(10),
+            Self::WeaponExpStone => Some(11),
+            Self::Chest => Some(12),
+            Self::ReliquaryMaterial => Some(13),
+            Self::AvatarMaterial => Some(14),
+            Self::NoticeAddHp => Some(15),
+            Self::SeaLamp => Some(16),
+            Self::SelectableChest => Some(17),
+            Self::Flycloak => Some(18),
+            Self::Namecard => Some(19),
+            Self::Talent => Some(20),
+            Self::Widget => Some(21),
+            Self::ChestBatchUse => Some(22),
+            Self::FakeAbsorbate => Some(23),
+            Self::ConsumeBatchUse => Some(24),
+            Self::Wood => Some(25),
+            Self::FurnitureFormula => Some(27),
+            Self::ChannellerSlabBuff => Some(28),
+            Self::FurnitureSuiteFormula => Some(29),
+            Self::Costume => Some(30),
+            Self::HomeSeed => Some(31),
+            Self::FishBait => Some(32),
+            Self::FishRod => Some(33),
+            Self::SumoBuff => Some(34),
+            Self::Fireworks => Some(35),
+            Self::Bgm => Some(36),
+            Self::SpiceFood => Some(37),
+            Self::ActivityRobot => Some(38),
+            Self::ActivityGear => Some(39),
+            Self::ActivityJigsaw => Some(40),
+            Self::Aranara => Some(41),
+            Self::GcgCard => Some(42),
+            Self::GcgCardFace => Some(43),
+            Self::GcgCardBack => Some(44),
+            Self::GcgField => Some(45),
+            Self::DeshretManual => Some(46),
+            Self::RenameItem => Some(47),
+            Self::GcgExchangeItem => Some(48),
+            Self::Other => None,
+        }
+    }
 }
 
 /// `destroyRule`; absent or unknown is `None`, since official returns only for the one rule.
@@ -656,7 +795,7 @@ mod tests {
         let read = |row: &MaterialRow| (row.gadget_id, row.is_split_drop, row.material_type);
         assert_eq!(
             read(&rows[0]),
-            (GadgetId(70560002), true, MaterialType::Other)
+            (GadgetId(70560002), true, MaterialType::Exchange)
         );
         assert_eq!(
             read(&rows[1]),
@@ -666,6 +805,17 @@ mod tests {
         assert_eq!(read(&rows[3]), (GadgetId(0), false, MaterialType::Other));
         assert_eq!(read(&rows[4]), (GadgetId(0), false, MaterialType::Avatar));
         assert!(rows.iter().all(|row| !row.auto_enter_bag));
+    }
+
+    #[test]
+    fn a_material_type_carries_its_3_4_code_and_a_later_name_none() {
+        let types: Vec<MaterialType> = serde_json::from_str(
+            r#"["MATERIAL_FISH_ROD", "MATERIAL_GCG_CARD", "MATERIAL_EXCHANGE", "MATERIAL_LATER"]"#,
+        )
+        .unwrap();
+        let codes: Vec<Option<u32>> = types.into_iter().map(MaterialType::code).collect();
+
+        assert_eq!(codes, [Some(33), Some(42), Some(4), None]);
     }
 
     #[test]
