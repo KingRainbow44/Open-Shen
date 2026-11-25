@@ -337,6 +337,9 @@ impl PausableClock {
 pub fn advance_clocks(world: &mut World);
 /// Moves the wall clock back to `now`, wall timers and clock anchors with it; returns how far.
 pub fn rewind_wall_clock(world: &mut World, now: UnixMillis) -> Duration;
+/// Emitted by `rewind_wall_clock`, for state stamped in wall time that a timer delay can't carry.
+#[derive(Debug)]
+pub struct WallClockRewound;
 ```
 
 A running clock adds `now - last_wall`; a paused one only moves `last_wall`, so a pause never
@@ -346,7 +349,9 @@ how it is saved belongs to 054_PLAYER_BASIC and 039_WORLD_SCENE_CORE. The runtim
 from a monotonic source plus the region's admin offset (030). `set` ignores an earlier value; only
 a lowered offset takes the clock back, through `rewind_wall_clock`, which moves every wall timer
 deadline and every `PausableClock`'s `last_wall` back by the same amount, so wall timers keep
-their remaining delay and game clocks keep counting.
+their remaining delay and game clocks keep counting. A rewind that moved the clock queues the
+`WallClockRewound` event (when the world has a `SignalQueue`), so a module holding an absolute
+wall deadline, like 054's resin regen, can recompute it at the next settle.
 
 ### Timers (`timer.rs`)
 
