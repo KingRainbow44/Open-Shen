@@ -2245,3 +2245,17 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   tests on the classifier and each caller, written failing first; in-game: a 10 s glide raises
   81020/81021 and drains stamina (player-watcher's `stats.rs`, world-combat's `stamina.rs`), not
   run.
+- [11-24-2026] (23:55:00) L6-10 on `fix/world-combat-fall-and-aura`: fall damage never ran. The
+  7.2 client's `LAND_SPEED` entry carries only `speed` and `params` (no `pos`, `scene_time` or
+  `reliable_seq`, in every landing logged), so `movement::on_entity_move` dropped it as a
+  position-less move, and a `Drop` skips the handlers after it, world-combat's fall and stamina
+  among them. Official `Entity::setMotionInfo` runs `setMotionState` first, then for
+  `MOTION_LAND_SPEED` (and `MOTION_FIGHT`) moves nothing and broadcasts nothing; `MOTION_NOTIFY`
+  is not broadcast either. Design: a third verdict `InvokeVerdict::Withhold` (handled, later
+  handlers still run, the entry is never forwarded); `route_entry` drops a withheld entry only
+  after every handler ran. `on_entity_move` answers a `LAND_SPEED` entry from the controller
+  with `Withhold` before reading a position, touching neither `Transform` nor `Motion` (official
+  `setMotionState` keeps no `LAND_SPEED` state); `NOTIFY` and `FIGHT` keep their move and answer
+  `Withhold` instead of `Drop`, so stamina sees them as official `Avatar::setMotionState` does.
+  Unit tests (invoke and movement), written failing first; in-game: the fall checks on
+  world-combat's `fall.rs`, unticked.
