@@ -143,7 +143,10 @@ pub(super) fn unlock_gate_temple(
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::GadgetInteractConsumed { gadget_id, area_id } = *event else {
+    let WatcherEvent::GadgetInteractConsumed {
+        gadget_id, area_id, ..
+    } = *event
+    else {
         return None;
     };
     let listed = id_set(config, 0).contains(&gadget_id.0);
@@ -163,6 +166,74 @@ pub(super) fn unlock_gate_temple_refresh(cx: &Cx, config: &WatcherConfig) -> Opt
         .fold(0, u32::saturating_add);
 
     raise_to(cx, total)
+}
+
+/// Official `InteractGadgetWithInteractIdWatcher`: p0 the interact ids.
+pub(super) fn interact_gadget_with_interact_id(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::GadgetInteractConsumed { interact_id, .. } = *event else {
+        return None;
+    };
+    id_set(config, 0)
+        .contains(&interact_id)
+        .then_some(Step::Add(1))
+}
+
+/// Official `WorldGatherWatcher`: p0 the groups, p1 the point types; both filled never counts.
+pub(super) fn world_gather(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    let WatcherEvent::WorldGathered {
+        group_id,
+        point_type,
+    } = *event
+    else {
+        return None;
+    };
+    let groups = id_set(config, 0);
+    let types = id_set(config, 1);
+
+    let counts = match (groups.is_empty(), types.is_empty()) {
+        (true, true) => true,
+        (true, false) => types.contains(&point_type),
+        (false, true) => groups.contains(&group_id.0),
+        (false, false) => false,
+    };
+    counts.then_some(Step::Add(1))
+}
+
+/// Official `PlatformStartMoveWatcher`: p0 the gadgets.
+pub(super) fn platform_start_move(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::PlatformStarted { gadget_id } = *event else {
+        return None;
+    };
+    id_set(config, 0)
+        .contains(&gadget_id.0)
+        .then_some(Step::Add(1))
+}
+
+/// Official `TalkNumWatcher`: every finished talk.
+pub(super) fn talk_num(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    matches!(event, WatcherEvent::TalkCompleted).then_some(Step::Add(1))
+}
+
+/// Official `EnterClimateAreaWatcher`: p0 the climate types.
+pub(super) fn enter_climate_area(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::ClimateAreaEntered { climate_type } = *event else {
+        return None;
+    };
+    id_set(config, 0)
+        .contains(&climate_type)
+        .then_some(Step::Add(1))
 }
 
 /// Official `KillMonsterByTagWatcher`: p0 the areas, p1 the describe ids.
@@ -202,7 +273,7 @@ pub(super) fn mp_kill_monster_id_num(
 mod tests {
     use open_shen_player_core::dungeon_records::RunMode;
     use open_shen_resources::WatcherTriggerType;
-    use open_shen_types::{GadgetId, MonsterId, SceneId};
+    use open_shen_types::{GadgetId, GroupId, MonsterId, SceneId};
 
     use crate::input::WatcherEvent;
     use crate::state::{WatcherConfig, WatcherId, WatcherKind};
@@ -370,7 +441,109 @@ mod tests {
     }
 
     fn interacted(harness: &mut Harness, gadget_id: GadgetId, area_id: u32) {
-        harness.feed(WatcherEvent::GadgetInteractConsumed { gadget_id, area_id });
+        harness.feed(WatcherEvent::GadgetInteractConsumed {
+            gadget_id,
+            area_id,
+            interact_id: 0,
+        });
+    }
+
+    #[test]
+    fn interact_gadget_with_interact_id_counts_a_listed_interact() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::InteractGadgetWithInteractId,
+            ["87,88,89", "", "", "", ""],
+            5,
+        );
+        harness.add(ID, &watcher);
+
+        for interact_id in [88, 90, 89] {
+            harness.feed(WatcherEvent::GadgetInteractConsumed {
+                gadget_id: SHRINE,
+                area_id: 0,
+                interact_id,
+            });
+        }
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
+    }
+
+    fn gathered(harness: &mut Harness, group_id: u32, point_type: u32) {
+        harness.feed(WatcherEvent::WorldGathered {
+            group_id: GroupId(group_id),
+            point_type,
+        });
+    }
+
+    #[test]
+    fn world_gather_counts_a_listed_group_or_a_listed_point_type() {
+        let mut harness = Harness::new();
+        let by_type = WatcherId::new(WatcherKind::Achievement, 2);
+        let any = WatcherId::new(WatcherKind::Achievement, 3);
+        let both = WatcherId::new(WatcherKind::Achievement, 4);
+        let gather = WatcherTriggerType::WorldGather;
+        harness.add(ID, &config(gather, ["302001005", "", "", "", ""], 7));
+        harness.add(by_type, &config(gather, ["", "1001;1002", "", "", ""], 7));
+        harness.add(any, &config(gather, ["", "", "", "", ""], 7));
+        harness.add(both, &config(gather, ["302001005", "1001", "", "", ""], 7));
+
+        gathered(&mut harness, 302_001_005, 1001);
+        gathered(&mut harness, 302_001_012, 1002);
+        gathered(&mut harness, 133_003_001, 3001);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(by_type).unwrap().cur, 2);
+        assert_eq!(harness.progress(any).unwrap().cur, 3);
+        assert_eq!(harness.progress(both).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn platform_start_move_counts_a_listed_platform() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::PlatformStartMove,
+            ["70720214", "", "", "", ""],
+            1,
+        );
+        harness.add(ID, &watcher);
+
+        for gadget_id in [70_950_095, 70_720_214] {
+            harness.feed(WatcherEvent::PlatformStarted {
+                gadget_id: GadgetId(gadget_id),
+            });
+        }
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn talk_num_counts_every_finished_talk() {
+        let mut harness = Harness::new();
+        let watcher = config(WatcherTriggerType::TalkNum, ["", "", "", "", ""], 10_000);
+        harness.add(ID, &watcher);
+
+        harness.feed(WatcherEvent::TalkCompleted);
+        harness.feed(WatcherEvent::TalkCompleted);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
+    }
+
+    #[test]
+    fn enter_climate_area_counts_a_listed_climate_type() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::EnterClimateArea,
+            ["8", "", "", "", ""],
+            1,
+        );
+        harness.add(ID, &watcher);
+
+        for climate_type in [3, 8] {
+            harness.feed(WatcherEvent::ClimateAreaEntered { climate_type });
+        }
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
 
     #[test]
