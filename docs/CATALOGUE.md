@@ -7113,7 +7113,7 @@ Crates: player-watcher (`stats.rs`, `table/stats.rs`), game (seam `watcher.rs`),
     to about 1.2 s). Delivery watchers send the client no notify, as official; read the saved
     watcher progress, or see the check on feature-activity's `delivery.rs`.
   - [ ] **In-game:** with achievement 81045 (`SceneObj_Storm_Lightning`) open, stand in a thunderstorm until lightning strikes the current avatar; 81045 completes.
-  - [ ] **In-game:** with achievement 81033 (`ClimateAbility_Cold`) open, let Sheer Cold defeat an avatar on Dragonspine; 81033 completes. A death to a monster there leaves it open.
+  - [x] **In-game:** with achievement 81033 (`ClimateAbility_Cold`) open, let Sheer Cold defeat an avatar on Dragonspine; 81033 completes. A death to a monster there leaves it open.
   - [x] **In-game:** glide for 10 s; achievement progress for glide time/distance (81020/81021) rises and stamina drains while gliding.
   - [ ] **In-game:** with activity 5006's delivery watchers live, get the current avatar hit by
     Pyro, Hydro, Cryo and Electro ten times each; the matching watcher progresses within about a
