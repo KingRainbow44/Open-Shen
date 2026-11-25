@@ -188,6 +188,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/m8-sweep-e-batch-2`).
 - [11-24-2026] (17:38:18) The coop point ends and quest coop points entry (060,
   `feat/quest-coop-graph`).
+- [11-25-2026] (13:51:04) The codex capture and fish counts entry (067,
+  `feat/world-script-variable-bindings`).
 
 ## Entries
 
@@ -2805,3 +2807,64 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (a quest that ends several points, or a branch never played, stays a
   guess).
 - **Recorded:** `[11-24-2026]` plan 060, `feat/quest-coop-graph`.
+
+### Avatar rename mails
+
+- **Plans:** `056_PLAYER_AVATAR.md` (`open-shen-player-core` `avatar/rename.rs`, `AvatarRenameRow`
+  in `open-shen-resources`).
+- **Missing:** 3.4's server columns of `AvatarRenameExcelConfigData`: the rename type (only
+  `AVATAR_RENAME_TYPE_WANDERER` renamed by item in 3.4), the audit fail mail (90 on row 1), the
+  forced reset mail (89) and the inappropriate name reset mail (99). The 7.2 rows carry none of
+  them. Without the type every row with a rename item renames by item; without the mails the
+  rename audit (whose fail mail returns the rename item) and both resets are not built, and the
+  item rename skips the audit.
+- **Why server-side:** official `handleAvatarRenameAuditResult` and `resetAvatarRename` read them
+  from the server's rename config; the 7.2 client's rename rows hold only the avatar, the quests,
+  the rename item, the names and the icon.
+- **Packets:**
+  - `ItemRenameAvatarRsp` (down, 29499) answering `ItemRenameAvatarReq` (up, 7985) for each
+    `rename_id` (1, 3, 4) with its rename item held and its pre-quest finished: `retcode` 0 or
+    176 marks an item rename type, -1 another type.
+  - `MailChangeNotify` (down, 1675) after a rename the moderation rejects (the audit fail mail,
+    with the rename item attached), after an operator's reset (the reset mail, no items) and at
+    the login after a name joins `AvatarInappropriateNameExcelConfigData` (the inappropriate name
+    reset mail, the rename item attached); each `MailData.config_id`, with
+    `AvatarRenameInfoNotify` (down, 24921) clearing the name in the same burst.
+- **Derivation:** the response retcode per rename id gives its type; each mail's `config_id`
+  gives that mail column for the renamed avatar's row. One rename per row, one rejected rename
+  per row for the fail mail.
+- **Recoverable:** partial (the fail mail and the type can be recorded; the two reset mails need
+  an operator's reset or a list change, so they stay a guess unless one happens on a recorded
+  account).
+- **Recorded:** `[11-25-2026]` plan 056, `feat/player-avatar-leftovers`.
+
+### Codex capture and fish counts
+
+- **Plans:** `067_FEATURE_ACHIEVEMENT.md` (`open-shen-feature-achievement` `codex/handlers.rs`,
+  `on_query_kills`).
+- **Missing:** which count the 7.2 server puts in each list of `QueryCodexMonsterBeKilledNumRsp`.
+  Official 3.4 answers kills plus fish catches (`PlayerSceneComp::onFishingSucc` bumps the killed
+  map) in `be_killed_num_list` and capture widget catches (`onCaptureSuccEvent`) in
+  `be_captured_num_list`, each summed over the entry's describe id and 0 while it is locked. The
+  7.2 Living Beings page reads field 3 for kill and capture count entries and field 10 for fish
+  entries (009's client recovery), so 3.4's lists would show a fish entry 0 caught and a capture
+  entry its kills. The server answers kills in field 3 and 0 in field 10 today.
+- **Why server-side:** the client only displays the two lists; which events feed each is server
+  code.
+- **Packets:**
+  - `QueryCodexMonsterBeKilledNumReq` (up, 2690) and its `QueryCodexMonsterBeKilledNumRsp`
+    (down, 23251): `codex_id_list` (9), field 3 and field 10, sent when the Living Beings page
+    opens a category.
+  - `FishBattleEndRsp` (down, 2697) for each catch, with the bitten fish from `FishChosenNotify`
+    (down, 29721) or the fish's `SceneEntityAppearNotify` (`fish_info.fish_id`).
+  - `WidgetCaptureAnimalRsp` (down, 24436) for each capture net catch (`entity_id`, the
+    monster from its `SceneEntityAppearNotify`), and `CodexDataUpdateNotify` (down, 27062) for
+    any entry a catch unlocks.
+  - A hand catch of a capture count animal (a crab or a frog) and a kill of one, each followed by
+    a reopened page, to tell catches from kills on capture entries.
+- **Derivation:** open the page, catch or kill one known creature, reopen it, and diff both lists
+  for that entry's codex id: the list that moved and by how much says which event feeds it. One
+  recording per event type (fish catch, net capture, hand catch, kill) on an unlocked entry of
+  each count type (`CODEX_COUNT_TYPE_KILL`, `_CAPTURE`, `_FISH`).
+- **Recoverable:** full.
+- **Recorded:** `[11-25-2026]` plan 067, `feat/world-script-variable-bindings`.

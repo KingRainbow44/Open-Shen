@@ -598,11 +598,14 @@ pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward =
   entry, and AstaPS's 7.x echo of the list says the dispatch page refreshes from it). The checks, in
   official order: open state 39 (`OPEN_STATE_NOT_OPEN`); count below the slot limit
   (`AVATAR_EXPEDITION_COUNT_LIMIT`); the expedition not already running (`FAIL`); a formal avatar (a
-  trial or unknown one is `FAIL`, as official, not `TRIAL_FORBID`); not the traveler
-  (`AVATAR_EXPEDITION_MAIN_FORBID`); the avatar idle, the row in `ExpeditionDataExcelConfigData`,
-  its `openConditionVec` held (player level, quest and `EXP_OPEN_COND_POINT` through 057's
-  `is_point_unlocked`) and `hour_time` in `timeRewardVec`, each `FAIL`. Official does not check the
-  active team, so a team member may go. The dead avatar check (152) is not built.
+  trial or unknown one is `FAIL`, as official, not `TRIAL_FORBID`); alive
+  (`AVATAR_EXPEDITION_AVATAR_DIE`, 152); not the traveler (`AVATAR_EXPEDITION_MAIN_FORBID`); the
+  avatar idle, the row in `ExpeditionDataExcelConfigData`, its `openConditionVec` held (player
+  level, quest and `EXP_OPEN_COND_POINT` through 057's `is_point_unlocked`) and `hour_time` in
+  `timeRewardVec`, each `FAIL`. Official does not check the active team, so a team member may go.
+  The life state is world-combat's, read through `WorldAvatarView.life_state`, which the game seam
+  fills as `AvatarInfo.life_state` is filled: the saved life until the avatar's first recalc, then
+  `Life`; without a view, or with no state for the avatar, it is alive.
 - The slot limit is the official `getAvatarExpeditionCountLimit`:
   `CONST_VALUE_EXPEDITION_INIT_LIMIT` (2) plus the sum of `PlayerLevelExcelConfigData
   .expeditionLimitAdd` over every level up to the player's (7.2: one each at 26, 31 and 36, so 5
@@ -816,9 +819,9 @@ pub fn remove_by_grant(world: &mut World, player: Entity, grant: TrialGrant) -> 
 
 ### Renames (`rename.rs`, M8 sweep batch 15)
 
-Official `AvatarRenameData`, cut to what a quest rename needs: per renamed avatar id, the
-current name and whether a quest set it. Only 059's `QuestRenameAvatarReq` writes it (the
-Wanderer, `AvatarRenameExcelConfigData` row 1, avatar 10000075).
+Official `AvatarRenameData`, cut to what a quest or item rename needs: per renamed avatar id, the
+current name and whether a quest set it. 059's `QuestRenameAvatarReq` writes it (the Wanderer,
+`AvatarRenameExcelConfigData` row 1, avatar 10000075), and so does `ItemRenameAvatarReq`.
 
 ```rust
 /// Player entity: official `avatar_rename_data_map_`, by avatar id.
@@ -837,13 +840,45 @@ pub fn notify_renames(world: &mut World, player: Entity);
 
 The rename data exists whether or not the player owns the avatar, as official. Every entry goes
 into `AvatarRenameInfoNotify` (whole list) and the burst's `AvatarDataNotify.avatar_rename_list`.
-Not built: the rename audit and its reset (official `asyncAvatarRenameAuditRequest`,
-`resetAvatarRename`), the paid `ItemRenameAvatarReq` with its cooldown
-(`avatar_rename_next_limit_time_`), and the GM commands.
+
+```rust
+pub(crate) struct ItemRenamePlan { avatar: AvatarId, name: String, cost: CostToken }
+/// Official `checkItemAvatarRename`, refusals in its order; no audit runs, so none is pending.
+pub(crate) fn check_item_rename(world: &World, player: Entity, rename_id: u32, name: &str)
+    -> Result<ItemRenamePlan, Retcode>;
+/// Pays the item, then official `setAuditAvatarData` with the item rename audit closed.
+pub(crate) fn rename_with_item(world: &mut World, player: Entity, plan: ItemRenamePlan);
+```
+
+`ItemRenameAvatarReq` (official `onItemRenameAvatarReq`) trims the name and answers the
+`rename_id` with the retcode. `check_item_rename` refuses in official order: no rename row
+(`FAIL`); a row without `renameItemID` (`FAIL`, official's unknown rename type); the rename item
+not held (`ITEM_COUNT_NOT_ENOUGH`, through 055's `check_cost` with reason `AVATAR_RENAME`);
+`check_nickname`'s retcode; when the avatar has rename data, the same name
+(`NICKNAME_NOT_CHANGED`); `renamePreQuestID` not finished (`FAIL`, the `QuestFinished` cond); a
+name on the row's inappropriate list (`AVATAR_RENAME_IN_IP_BLACK_LIST`). `rename_with_item` pays
+one item, sets the trimmed name (a new entry is not by quest, an existing one keeps its mark) and
+sends `notify_renames`. Agent pick: 7.2's rows dropped 3.4's rename type column (only
+`AVATAR_RENAME_TYPE_WANDERER` renamed by item), so every row with a rename item renames by item,
+the Manekin rows 3 and 4 included.
+
+Official runs the item rename through the moderation audit unless its
+`isItemAvatarRenameAuditClosed` switch is on; here the switch is on, as the operator has no
+channel yet to post an avatar rename verdict or reset back to the game. Official's cooldown
+(`updateAvatarRenameCoolDown`, `RETCODE_AVATAR_RENAME_IN_CD`) only starts on an audited rename,
+so none applies, and the 7.2 response's `cooldown_info` stays empty. Not built, waiting on that
+channel and on 079#avatar-rename-mails: the audit (`asyncAvatarRenameAuditRequest`,
+`handleAvatarRenameAuditResult` with its fail mail returning the item, the login
+`checkAndAutoFailAvatarRenameAudit` after `CONST_VALUE_AVATAR_RENAME_AUTO_FAIL_HOUR`, the cooldown
+from `CONST_VALUE_AVATAR_RENAME_COOL_DOWM`), the resets (`resetAvatarRename` from the operator's
+`ResetAvatarRenameOp` and the login `checkAndAutoResetAllIPBlackListAvatarName`, each with its
+mail), the remote word filter, and the GM commands.
 
 Tests: `rename_by_quest` stores the name and marks it by quest without a notify, and
 `notify_renames` sends the whole list; the
-renames round-trip in the save part; `AvatarDataNotify` lists them.
+renames round-trip in the save part; `AvatarDataNotify` lists them. The item rename pays the item
+and notifies the trimmed name, keeps a quest mark, refuses in official order without paying, and a
+refused request answers its retcode with the rename id.
 
 ### Info and notifies (`info.rs`)
 
@@ -966,8 +1001,8 @@ Handled here: `AvatarPromoteReq`, `AvatarPromoteGetRewardReq`, `AvatarSkillUpgra
 `UnlockAvatarTalentReq`, `AvatarChangeElementTypeReq`, `AvatarChangeCostumeReq`,
 `AvatarWearFlycloakReq`, `AvatarFetterLevelRewardReq`, `AvatarExpeditionAllDataReq`,
 `AvatarExpeditionStartReq`, `AvatarExpeditionCallBackReq`, `AvatarExpeditionGetRewardReq`,
-`AvatarChangeWeaponSkinReq`, `AvatarChangeTraceEffectReq`, `AvatarExtraLevelUpgradeReq`, and
-the 7.2 character screen's `GetAvatarRecommendationReq` and `GetReliquaryRecommendationReq`
+`AvatarChangeWeaponSkinReq`, `AvatarChangeTraceEffectReq`, `AvatarExtraLevelUpgradeReq`,
+`ItemRenameAvatarReq`, and the 7.2 character screen's `GetAvatarRecommendationReq` and `GetReliquaryRecommendationReq`
 (answered empty), and the handbook Training Guide's `BatchGetGameplayRecommendationReq` (each
 entry refused, below).
 Handled by 032 with functions here: `WearEquipReq`, `TakeoffEquipReq`, `AvatarUpgradeReq`.
@@ -1037,8 +1072,8 @@ Rows for 017 (`excel/avatar.rs`), named in the 7.2 dump unless marked:
   `CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL`, `CONST_VALUE_AVATAR_MAX_PROMOTE_LEVEL`,
   `CONST_VALUE_EXPEDITION_INIT_LIMIT`, `CONST_VALUE_RARE_GROWTH_PARAM`).
 - `BinOutput/Talent` open configs (017 `OpenConfigTable`): subfolders named, top level hashed.
-- `AvatarRenameExcelConfigData` (3 rows: `relatedAvatarID`, `renameQuestID`, the id under
-  `JLOMDPAMHIB`) and `AvatarInappropriateNameExcelConfigData` (384 rows: the rename ids under
+- `AvatarRenameExcelConfigData` (3 rows: `relatedAvatarID`, `renameQuestID`, `renameItemID`,
+  `renamePreQuestID`, the id under `JLOMDPAMHIB`) and `AvatarInappropriateNameExcelConfigData` (384 rows: the rename ids under
   `KELOEBMDMIL`, the names under `JLDGDNFODEF`), both read optionally. Client recovery: the three
   keys are agent readings of the 7.2 values (ids 1, 3, 4, the rename id 1 that 303202's content
   names, `MiscRenameExcelConfigData`'s id 2 under the same key; the 3.4 invalid name list is
@@ -1300,8 +1335,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] The expedition shorten ratio (`shorten_ratio`, `expedition_duration`, saved) and the
     avatar guid in the 7.2 reward entries.
   - [x] The expedition extra output proud skills (`extra_ratio`, `extra_share`, `Taken`).
+  - [x] The dead avatar check (152) through `WorldAvatarView.life_state`.
   - [ ] Flycloaks (`AvatarWearFlycloakReq`, `unlock_flycloak`, `AvatarGainFlycloakNotify`, the
-    owned list, blocked on 018's name map); the dead avatar (152) check; the friendship refresh on quest, point and promote
+    owned list, blocked on 018's name map); the friendship refresh on quest, point and promote
     changes; the `PlayerEventKind` variants `FetterLevelUp`, `CostumeObtained`, `CostumeChanged`,
     `ExpeditionStarted`, `ExpeditionFinished` (`event.rs`, outside this branch's scope).
 - [x] `trial.rs`: tests, then grants and removal. Built:
@@ -1332,7 +1368,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] The equipment link, traveler depot and mirror round trip tests.
 - [x] `rename.rs`: tests, then `AvatarRenames`, `rename_by_quest`, the save field and the
   burst list, as designed under "Renames"; 017's rename and inappropriate name rows.
-  - [ ] `ItemRenameAvatarReq`, the rename audit and its reset.
+  - [x] `ItemRenameAvatarReq` with the item rename audit closed: `check_item_rename`,
+    `rename_with_item`, 017's `renameItemID` and `renamePreQuestID`.
+  - [ ] The rename audit, its cooldown and the resets (an operator channel, 079#avatar-rename-mails).
 - [ ] Record the in-game items; run the full gate.
 
 ## Open questions
@@ -2042,3 +2080,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   sending the skill info, so the game sends it after the costume notify and the response (official
   `onAvatarChangeCostumeReq`); `skill_info_notify` is public for the scene init rows (045
   "Skill cooldowns"). In-game check on `fashion.rs`, unticked.
+- [11-25-2026] (13:29:34) On `feat/player-avatar-leftovers`: the dead avatar expedition check
+  (152, before the traveler refusal, as official) through `WorldAvatarView.life_state`, which the
+  game seam fills from world-combat; and `ItemRenameAvatarReq` with official's item rename audit
+  switch closed (`check_item_rename`, `rename_with_item`, 017's `renameItemID` and
+  `renamePreQuestID`). The audit, its cooldown and the resets stay unbuilt: they need an operator
+  channel for the verdict and reset ops and the rename mails of 079#avatar-rename-mails. Tests
+  seen failing on `todo!()` stubs first; in-game checks on ACC-269 and ACC-175, unticked.

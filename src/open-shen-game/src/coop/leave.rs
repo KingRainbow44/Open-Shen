@@ -6,8 +6,9 @@ use open_shen_ecs::prelude::{
 };
 use open_shen_proto::game::player_quit_from_mp_notify::QuitReason;
 use open_shen_proto::game::{
-    BackMyWorldReq, BackMyWorldRsp, ClientReconnectNotify, ClientReconnectReason,
-    PlayerQuitFromMpNotify, SceneKickPlayerNotify, SceneKickPlayerReq, SceneKickPlayerRsp,
+    BackMyWorldReq, BackMyWorldRsp, ChangeWorldToSingleModeReq, ChangeWorldToSingleModeRsp,
+    ClientReconnectNotify, ClientReconnectReason, PlayerQuitFromMpNotify, SceneKickPlayerNotify,
+    SceneKickPlayerReq, SceneKickPlayerRsp,
 };
 use open_shen_types::{Retcode, Uid};
 use open_shen_world_gadget::rescale_monsters;
@@ -26,12 +27,32 @@ use crate::seam::refresh_facts;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_back_my_world);
+    r.on_request(on_change_world_to_single_mode);
     r.on_request(on_scene_kick_player);
 }
 
-/// A guest's response goes first, its quit and leave deferred past the flush; a host's goes last.
 fn on_back_my_world(world: &mut World, ctx: &HandlerCtx, _: BackMyWorldReq) -> BackMyWorldRsp {
-    let retcode = match can_back(world, ctx.player) {
+    BackMyWorldRsp {
+        retcode: back(world, ctx).0,
+        ..BackMyWorldRsp::default()
+    }
+}
+
+/// The 7.2 co-op menu's leave, sent by the guest and the host alike.
+fn on_change_world_to_single_mode(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: ChangeWorldToSingleModeReq,
+) -> ChangeWorldToSingleModeRsp {
+    ChangeWorldToSingleModeRsp {
+        retcode: back(world, ctx).0,
+        ..ChangeWorldToSingleModeRsp::default()
+    }
+}
+
+/// A guest's response goes first, its quit and leave deferred past the flush; a host's goes last.
+fn back(world: &mut World, ctx: &HandlerCtx) -> Retcode {
+    match can_back(world, ctx.player) {
         Ok(Back::Home) => {
             let uid = ctx.uid;
             defer(world, move |cx| {
@@ -52,10 +73,6 @@ fn on_back_my_world(world: &mut World, ctx: &HandlerCtx, _: BackMyWorldReq) -> B
             Err(_) => Retcode::MP_QUIT_MP_INVALID,
         },
         Err(retcode) => retcode,
-    };
-    BackMyWorldRsp {
-        retcode: retcode.0,
-        ..BackMyWorldRsp::default()
     }
 }
 
@@ -570,6 +587,53 @@ mod tests {
         assert_eq!(reason, Some(TransferReason::TeamBack.code()));
         assert_eq!(coop.harness.world(GUEST.0).key(), big(GUEST));
         assert_eq!(mode(&coop).await, WorldMode::Multi);
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_guests_single_mode_request_sends_it_home_after_the_response() {
+        let mut coop = Coop::joined().await;
+        coop.harness
+            .gate
+            .send_packet(9, ChangeWorldToSingleModeReq::default().into(), 10);
+        let last = MessageKind::PlayerQuitFromMpNotify;
+        let packets = coop.harness.gate.packets_until(9, last).await;
+        let rsp = packets.iter().find_map(|packet| match packet {
+            Packet::ChangeWorldToSingleModeRsp(rsp) => Some(rsp.retcode),
+            _ => None,
+        });
+        assert_eq!(rsp, Some(Retcode::SUCC.0));
+        assert_eq!(quit_reason(&packets), Some(QuitReason::BACK_TO_MY_WORLD));
+        let (target, _, _) = coop.transferred(9, GUEST).await;
+        assert_eq!(target.target, home());
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single() {
+        let mut coop = Coop::joined().await;
+        coop.harness
+            .gate
+            .send_packet(7, ChangeWorldToSingleModeReq::default().into(), 10);
+        let (mut retcode, mut quit) = (None, None);
+        while retcode.is_none() || quit.is_none() {
+            match coop.harness.gate.next_sent().await {
+                Sent::Packet(7, Packet::ChangeWorldToSingleModeRsp(rsp), _) => {
+                    retcode = Some(rsp.retcode);
+                }
+                Sent::Packet(9, Packet::PlayerQuitFromMpNotify(notify), _) => {
+                    quit = Some(notify.reason);
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(retcode, Some(Retcode::SUCC.0));
+        assert_eq!(quit, Some(QuitReason::KICK_BY_HOST_LOGOUT));
+
+        let (target, _, _) = coop.transferred(9, GUEST).await;
+
+        assert_eq!(target.target, home());
+        assert_eq!(mode(&coop).await, WorldMode::Single);
         coop.shutdown().await;
     }
 

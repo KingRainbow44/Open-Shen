@@ -1,9 +1,11 @@
-//! `DestroyMaterialReq`: official `destroyItemAndReturnMaterial`, for materials and equipment.
+//! `DestroyMaterialReq` (official `destroyItemAndReturnMaterial`) and the `DropItemReq` no-op.
 
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{ActionReasonType, DestroyMaterialReq, DestroyMaterialRsp, Retcode};
+use open_shen_proto::game::{
+    ActionReasonType, DestroyMaterialReq, DestroyMaterialRsp, DropItemReq, DropItemRsp, Retcode,
+};
 use open_shen_resources::{DestroyRule, ResourcePack};
 use open_shen_types::{Guid, ItemCount, ItemId};
 
@@ -128,6 +130,11 @@ pub fn on_destroy_material(
     }
 
     rsp
+}
+
+/// Official `onDropItemReq` returns 0 and drops nothing, whatever the request names.
+pub(crate) fn on_drop_item(_: &mut World, _: &HandlerCtx, _: DropItemReq) -> DropItemRsp {
+    DropItemRsp::default()
 }
 
 fn held(world: &World, player: Entity, guid: Guid) -> Option<Held> {
@@ -263,6 +270,24 @@ mod tests {
 
     fn exists(harness: &Harness, guid: Guid) -> bool {
         harness.world.resource::<GuidIndex>().get(guid).is_some()
+    }
+
+    #[test]
+    fn dropping_an_item_answers_success_and_keeps_it() {
+        let mut harness = Harness::spawned();
+        let guid = material(&mut harness, ORE, 3);
+        let req = DropItemReq {
+            guid: guid.0,
+            count: 2,
+            ..DropItemReq::default()
+        };
+        let ctx = harness.ctx();
+
+        let rsp = on_drop_item(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp, DropItemRsp::default());
+        assert_eq!(count(&harness.world, harness.player, ORE), 3);
+        assert!(harness.sent().is_empty());
     }
 
     #[test]

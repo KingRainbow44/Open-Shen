@@ -609,8 +609,9 @@ Crates: player-core (`item/destroy.rs`). Plans: 055. Milestones: M4, M8.
 - [ ] **ACC-125** Exchanging Genesis Crystals for Primogems (`McoinExchangeHcoinReq`).
   - partial: none built / the 7.2 response is mapped (9352), the request is not
   - blocked: client recovery (7.2 `McoinExchangeHcoinReq`)
-- [ ] **ACC-263** Dropping an item on the ground from the bag (`DropItemReq`).
-  - partial: none built / the 7.2 request is mapped (3858), no handler
+- [x] **ACC-263** Dropping an item from the bag (`DropItemReq`) answers success and drops nothing, as official 3.4 (no ground drop exists there).
+  - unit-tested: player-core `dropping_an_item_answers_success_and_keeps_it`
+  - [ ] **In-game:** with the gate trace on, look for a 7.2 bag action that sends `DropItemReq` (3858); if one does, `DropItemRsp` answers retcode 0 and the item stays in the bag with its count.
 - [ ] **ACC-264** The artifact strongbox (`ReliquaryDecomposeReq`) turns artifacts into one of the chosen set.
   - partial: none built / the 7.2 response is mapped (340), the request is not
   - blocked: client recovery (7.2 `ReliquaryDecomposeReq`)
@@ -788,7 +789,7 @@ Crates: player-core (`avatar/fetter.rs`). Plans: 056, 075. Milestones: M4, M8.
 ### 1.28 Expeditions
 Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
 
-- [x] **ACC-162** Starting expeditions (`AvatarExpeditionStartReq`, the 7.2 list): several avatars in one request, each checked in official order (open state conds, hours, a free formal avatar, never the traveler, the slot limit of five from rank 36) except the fallen-avatar check (ACC-269); a refused entry is skipped.
+- [x] **ACC-162** Starting expeditions (`AvatarExpeditionStartReq`, the 7.2 list): several avatars in one request, each checked in official order (open state conds, hours, a free formal avatar, alive (ACC-269), never the traveler, the slot limit of five from rank 36); a refused entry is skipped.
   - unit-tested: player-core `one_request_sends_two_avatars_and_answers_with_both`, `a_start_request_reads_the_7_2_list_before_the_single_fields`, `a_refused_entry_is_skipped_and_an_all_refused_request_answers_its_retcode`, `the_traveler_cannot_go_on_an_expedition`, `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`
   - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point 7), then from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne at the Adventurers' Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between, the avatar shows as done, the reward is collected and the avatar is free again. Call back a second one early; it returns with no reward. Both states hold after a relog.
   - [ ] **In-game:** send two characters on expeditions at once; both show as dispatched, and after their time both rewards can be collected.
@@ -813,8 +814,9 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
 - [x] **ACC-268** The expedition page (`AvatarExpeditionAllDataReq`) lists the open expeditions, the slot limit and the busy avatars; the login burst lists every formal avatar's expedition state.
   - unit-tested: player-core `the_all_data_answer_lists_the_open_expeditions_the_limit_and_the_busy_avatars`, `the_burst_lists_every_formal_avatar_s_expedition_state`
   - [ ] **In-game:** with one avatar out on an expedition, relog and open the expedition page; it lists the open expeditions, the slot count and that avatar as busy.
-- [ ] **ACC-269** A fallen avatar cannot be sent on an expedition (retcode 152).
-  - partial: not built (056 task); a dead avatar is not refused
+- [x] **ACC-269** A fallen avatar cannot be sent on an expedition (retcode 152), checked before the traveler refusal.
+  - unit-tested: player-core `a_fallen_avatar_cannot_go_on_an_expedition_before_the_traveler_check`
+  - [ ] **In-game:** with `prop player_level 14` and expeditions open, let a party member fall (fall damage or a monster) and leave it dead, then open Expeditions at Katheryne and send that character; the dispatch is refused and the character stays free, and after a revive at a Statue of The Seven the same dispatch goes through.
 - [ ] **ACC-168** A refused entry of a 7.2 start request is reported to the client per entry.
   - partial: refused entries are skipped and logged / the 7.2 `AvatarExpeditionStartRsp` field 12 is not recovered
   - blocked: client recovery (7.2 `AvatarExpeditionStartRsp` field 12)
@@ -850,8 +852,12 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
 - [x] **ACC-174** A quest rename of a character is stored and shown (the trimmed name, `AvatarRenameInfoNotify` of every rename, in the burst and saved); the naming request itself is QST-112.
   - unit-tested: player-core `a_quest_rename_stores_the_trimmed_name_and_the_notify_lists_every_rename`, `the_avatar_data_notify_lists_the_renames`, `renames_round_trip_through_the_save`
   - [ ] **In-game:** reach step 303202 of main quest 3032 and name the Wanderer; the party screen shows the new name, also after a relog.
-- [ ] **ACC-175** Renaming a character with an item (`ItemRenameAvatarReq`), with its audit and reset.
-  - partial: not built (056 task)
+- [x] **ACC-175** Renaming a character with an item (`ItemRenameAvatarReq`), with its audit and reset.
+  - unit-tested: player-core `an_item_rename_pays_the_item_and_notifies_the_trimmed_name`, `an_item_rename_keeps_the_quest_mark`, `an_item_rename_refuses_in_the_official_order_and_pays_nothing`, `a_refused_item_rename_answers_its_retcode_and_the_rename_id`; resources `a_rename_row_reads_its_scrambled_id_avatar_quests_and_item`
+  - partial: the item rename with official's item rename audit switch closed (checks in official order, one rename item paid, the name set and notified) / the rename audit with its fail mail, auto fail and cooldown, and the resets with their mails, which also need an operator channel for the verdict and reset ops
+  - blocked: server data (079 "Avatar rename mails")
+  - [ ] **In-game:** on an account past main quest 3032's naming step with quest 303205 finished, `give 1301 1 @<uid>`, then use the rename item from the bag on the Wanderer with a new name; the party and character screens show the new name, the item leaves the bag, and both hold after a relog.
+  - [ ] **In-game:** use the rename item again with the Wanderer's current name, then with a name on the inappropriate name list; both are refused and the item stays in the bag.
 - [x] **ACC-176** The character screen's recommendation requests (`GetAvatarRecommendationReq`, `GetReliquaryRecommendationReq`) and the Training Guide's `BatchGetGameplayRecommendationReq` are answered so the screens open (empty, or refused per avatar).
   - unit-tested: player-core `the_batch_answer_echoes_the_request_and_refuses_each_avatar_in_order`
   - [x] **In-game:** open the character screen and switch between several avatars, the traveler among them; the gate trace shows both requests answered and no undecodable frame.
@@ -1076,7 +1082,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `killall_kills_the_scenes_monsters_but_spares_partners_and_other_scenes`, `killall_in_the_big_world_kills_what_the_player_sees_as_the_current_avatar`, `killall_all_and_killall_in_a_dungeon_kill_the_whole_scene`, `killall_takes_at_most_one_group_id_or_all`, `killall_outside_a_scene_is_refused`, `killall_force_kills_through_limbo_where_a_plain_killall_stops_at_the_floor`
   - [ ] **In-game:** type `killall @<uid>` on stdin once to clear what is in sight, then `spawn monster 21010101 3 @<uid>`, then `killall @<uid>` again without moving; the reply says `killed 3 monsters` and the three hilichurls fall and fade out.
   - [x] **In-game:** type `tp 1564 255 -1636 3 @<uid>`, pick the worktop option on the seal of group 133001106, and type `killall 133001275 @<uid>` as each wave appears; every kill raises the seal's count, it reaches 10 of 10 and the seal opens.
-  - [ ] **In-game:** in sight of an awake Anemo Hypostasis (group 133003482), type `killall @<uid>`; its HP stops at the limbo floor without a death and the reply says `killed 0 monsters`. Then type `killall force @<uid>`; the reply says `killed 1 monsters` and the boss dies.
+  - [x] **In-game:** in sight of an awake Anemo Hypostasis (group 133003482), type `killall @<uid>`; its HP stops at the limbo floor without a death and the reply says `killed 0 monsters`. Then type `killall force @<uid>`; the reply says `killed 1 monsters` and the boss dies.
 - [x] **ACC-225** `energy` fills every field avatar's burst, special gauges included.
   - unit-tested: game `energy_fills_every_field_avatar_and_leaves_the_bench`, `energy_fills_a_special_gauge_to_its_size`, `energy_takes_no_arguments`
   - [x] **In-game:** use every team member's burst so all four burst icons are empty, then type `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is full, the current avatar's burst castable at once.
@@ -2333,7 +2339,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   saves.
   - unit-tested: world-group `a_home_world_registers_no_big_world_group`,
     `a_home_world_login_keeps_the_owners_big_world_dynamic_saves`
-  - [ ] **In-game:** with the avatar standing in the Serenitea Pot, relog; the server log shows no
+  - [x] **In-game:** with the avatar standing in the Serenitea Pot, relog; the server log shows no
     `of scene 3 registered` (or scene 4, 5, 6) line under `world{kind=Home`, and after leaving the
     realm the big world's dynamic groups (an open commission's, a slab camp) still load.
 - [x] **WLD-116** Replaceable groups: a group whose replacement loads unloads (once the script made
@@ -2835,13 +2841,17 @@ Crates: script. Plans: 053. Milestones: M2, M8.
   - blocked: human decision (053 open question on `StopReminderNotify` 4838 and
     `SetLimitOptimizationNotify`)
 - [ ] **WLD-161** The reference-only name `CreateVariable` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback
+  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
+  - blocked: human decision (053 open question on the reference-only names)
 - [ ] **WLD-366** The reference-only name `GetVariableValue` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback
+  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
+  - blocked: human decision (053 open question on the reference-only names)
 - [ ] **WLD-367** The reference-only name `SetVariableValue` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback
+  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
+  - blocked: human decision (053 open question on the reference-only names)
 - [ ] **WLD-368** The reference-only name `GetMonsterID` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback
+  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
+  - blocked: human decision (053 open question on the reference-only names)
 
 ### 3.10 ScriptLib: groups, variables and suites
 Crates: script (`fns/group.rs`, `fns/log.rs`). Plans: 053. Milestones: M2.
@@ -3100,7 +3110,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
   - unit-tested: script `a_cutscene_goes_to_the_scene_and_a_second_is_refused_while_one_waits`,
     `a_waiting_cutscene_raises_cutscene_end_on_its_group`,
     `play_cut_scene_with_param_carries_each_list_and_refuses_a_bad_one`
-  - [ ] **In-game:** in group 133001090 (scene 3, near x 1267, z -1688), clear the camp until gadget
+  - [x] **In-game:** in group 133001090 (scene 3, near x 1267, z -1688), clear the camp until gadget
     1717 turns to `GearStart`; cutscene 9 plays.
 - [x] **WLD-181** `LockForce` and `UnlockForce` move the owner's forces in a player scene and the
   instance forces in a dungeon.
@@ -3158,7 +3168,7 @@ Crates: script (`fns/player.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans: 047
     `move_player_to_pos_reads_radius_one_and_the_lua_reason_by_default`,
     `trans_player_to_pos_refuses_bad_lists_and_positions_outside_the_scene`,
     `trans_player_to_pos_needs_another_scene_already_in_this_world`
-  - [ ] **In-game:** in group 133008487 (scene 3, Dragonspine, near x 1040, z -848), fly or climb
+  - [x] **In-game:** in group 133008487 (scene 3, Dragonspine, near x 1040, z -848), fly or climb
     into region 487021 (about y 575); the avatar is moved to about x 1174, y 407, z -1021 (1 m along
     x from the script's point).
 - [x] **WLD-186** Player queries and marks: item count (`GetPlayerItemNum`), transmittable
@@ -5984,7 +5994,7 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`). Plans: 050, 
   - unit-tested: world-dungeon `only_the_handbook_entrances_are_listed_in_config_id_order`, `an_entrance_the_player_has_not_unlocked_is_left_out`, `each_entrance_recommends_from_the_days_dungeons_by_the_players_level`, `each_entrance_lists_the_days_dungeons_for_its_reward_previews`, `an_unlocked_entrance_that_is_no_entrance_point_of_the_scene_is_an_error`, `a_locked_entrance_is_skipped_before_its_point_is_looked_up`, `a_default_open_entrance_is_explorable_with_only_padding`, `an_or_entrance_is_explorable_at_its_level_or_after_its_quest`, `an_and_entrance_needs_every_condition_but_not_its_trailing_padding`, `without_a_comb_only_the_first_condition_counts_and_none_never_holds`, `an_unknown_condition_type_or_comb_never_holds`, `each_listed_entrance_carries_whether_it_is_explorable`, `a_handbook_trial_recommends_from_its_open_pool`, `the_handbook_lists_its_fifty_one_entrances_and_recommends_by_level`, `every_handbook_entrance_is_explorable_at_level_10_and_only_the_default_open_ones_below`
   - [x] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab, then Artifacts; each row's "Potential Rewards" shows its artifact set icons. Weapon Ascension and Talent Ascension rows show today's material icons.
   - [x] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab, then each of Artifacts, Weapon Ascension and Talent Ascension; each page lists its domains instead of staying blank. Below rank 10 with quest 35802 unfinished, only the default open domain (scene 3 point 48) and the trials list as open.
-  - [ ] **In-game:** in the Serenitea Pot, open the Adventurer's Handbook, Domains tab; the same domains list as in Teyvat.
+  - [x] **In-game:** in the Serenitea Pot, open the Adventurer's Handbook, Domains tab; the same domains list as in Teyvat.
 
 ### 8.7 Entering, quitting and restarting a dungeon
 Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dungeon.rs`). Plans: 050, 032. Milestones: M7.
@@ -6497,7 +6507,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** on a quest step that asks to teleport, teleport from the map to any waypoint; the step finishes.
 - [x] **QST-213** The realm objective `ENTER_MY_HOME_WORLD`: any listed home scene, in the player's own home.
   - unit-tested: player-quest `enter_my_home_world_takes_any_listed_scene_of_the_owners_home`; game `only_the_owners_own_home_world_scene_is_their_home`
-  - [ ] **In-game:** type `quest accept 7165401 --force @<uid>`, then place the Serenitea Pot and enter its realm; step 7165401 finishes as the realm loads.
+  - [x] **In-game:** type `quest accept 7165401 --force @<uid>`, then place the Serenitea Pot and enter its realm; step 7165401 finishes as the realm loads.
 - [x] **QST-214** The recovered objective `PRESENT_AT_SPECIFIC_SCENE`: entering the scene, or standing in it at the refresh; leaving never resets it.
   - unit-tested: player-quest `present_at_specific_scene_sets_on_entering_its_scene_or_being_there`
   - [ ] **In-game:** once main 6037 is startable, accept step 603701 and enter dungeon scene 20343; the step finishes as the scene loads.
@@ -7114,7 +7124,7 @@ Crates: player-watcher (`stats.rs`, `table/stats.rs`), game (seam `watcher.rs`),
     to about 1.2 s). Delivery watchers send the client no notify, as official; read the saved
     watcher progress, or see the check on feature-activity's `delivery.rs`.
   - [ ] **In-game:** with achievement 81045 (`SceneObj_Storm_Lightning`) open, stand in a thunderstorm until lightning strikes the current avatar; 81045 completes.
-  - [ ] **In-game:** with achievement 81033 (`ClimateAbility_Cold`) open, let Sheer Cold defeat an avatar on Dragonspine; 81033 completes. A death to a monster there leaves it open.
+  - [x] **In-game:** with achievement 81033 (`ClimateAbility_Cold`) open, let Sheer Cold defeat an avatar on Dragonspine; 81033 completes. A death to a monster there leaves it open.
   - [x] **In-game:** glide for 10 s; achievement progress for glide time/distance (81020/81021) rises and stamina drains while gliding.
   - [ ] **In-game:** with activity 5006's delivery watchers live, get the current avatar hit by
     Pyro, Hydro, Cryo and Electro ten times each; the matching watcher progresses within about a
@@ -7183,6 +7193,7 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
   - [x] **In-game:** defeat an Invoker Archdeacon (monster 22100101) for the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
 - [ ] **QST-241** Living Beings shows the captured or caught count on capture and fish entries (`QueryCodexMonsterBeKilledNumRsp.be_captured_num_list`).
   - partial: the kill counts answer / the captured list is always 0
+  - blocked: server data (079 "Codex capture and fish counts")
   - [ ] **In-game:** catch an animal with the capture net, then open its Living Beings entry; the captured count reads 1.
 - [x] **QST-191** A new animal entry reports `UNLOCK_SPECIFIC_ANIMAL_CODEX` with its count type, so fish and animal achievements count.
   - unit-tested: feature-achievement `a_new_animal_entry_moves_only_its_count_type_watcher`, `the_animal_watcher_matches_the_count_type_code`
@@ -8124,10 +8135,10 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
     nothing new leaves it there.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
     exploration progress rose.
-  - [ ] **In-game:** `tp 1589 280 -1510 3` and interact with the temple gadget there (group
+  - [x] **In-game:** `tp 1589 280 -1510 3` and interact with the temple gadget there (group
     133001328, config 328001, interact 2); Mondstadt's exploration progress rises once, and a relog
     then a second interact adds nothing.
-  - [ ] **In-game:** enter dungeon 1003 (the one 7.2 `DungeonMapAreaExcelConfigData` row) and run
+  - [x] **In-game:** enter dungeon 1003 (the one 7.2 `DungeonMapAreaExcelConfigData` row) and run
     `give 107001 1` inside; after leaving, Mondstadt's exploration progress for area 2 rose.
 - [x] **FEA-149** A city's exploration percent is sectional or pooled by the first area's ratio, read from the player's own points.
   - unit-tested: feature-exploration `a_pooled_city_divides_its_points_by_every_area_total`, `a_sectional_city_weights_each_area_percent_by_its_ratio`, `the_city_percent_reads_the_players_own_points`
@@ -8145,7 +8156,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - unit-tested: feature-exploration `a_quest_locked_enemy_shows_its_lock_but_hides_from_the_map`, `the_map_lists_only_enemies_its_create_type_allows`
   - [ ] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, walk away until
     the group unloads, then open its Enemies tab entry; the respawn time still shows.
-  - [ ] **In-game:** kill a tracked world boss, then reopen the handbook's Enemies tab; it shows the
+  - [x] **In-game:** kill a tracked world boss, then reopen the handbook's Enemies tab; it shows the
     boss as defeated with its respawn time.
   - [x] **In-game:** in the handbook's Enemies tab, open a world weekly boss (a group the
     `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` row lists); it shows its boss chest's resin cost
@@ -8467,7 +8478,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - unit-tested: feature-widget `force_ignore_cd_is_ignored_without_the_testing_node`, `force_ignore_cd_skips_the_cooldown_for_a_holder_of_the_testing_node`, `a_negated_testing_node_withholds_force_ignore_cd`, `force_ignore_cd_needs_the_testing_node`
 - [x] **FEA-186** Quick use and bag use (`QuickUseWidgetReq`, `WidgetDoBagReq`) run official `commonCheckWidgetBeforeUse`, the kind's checks and the world checks, then the effect; only an anchor point, bonfire, buff toy or gadget creator is used from the bag; a successful use raises the quest's `UseWidget` with its material.
   - unit-tested: feature-widget `a_quick_use_without_a_slotted_widget_is_refused`, `a_param_that_does_not_match_the_kind_is_refused`, `an_ability_group_generator_has_no_quick_use`, `a_widget_with_no_known_kind_is_an_invalid_material`, `only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag`, `a_bag_use_of_a_material_with_no_widget_row_fails_before_the_use_checks`
-  - [ ] **In-game:** `give 220018 1` and use the Kamera from the gadget bag if the client offers it; the use is refused and nothing changes.
+  - [x] **In-game:** `give 220018 1` and use the Kamera from the gadget bag if the client offers it; the use is refused and nothing changes.
 - [x] **FEA-321** Activity widgets (coin collect, water sprite, miracle ring, dig scanner) answer `WIDGET_NOT_ACTIVE` to a quick use while no activity runs them.
   - unit-tested: feature-widget `an_activity_widget_answers_not_active`
 - [x] **FEA-322** Quick use of a client-only gadget (open page, instrument, crystal, quick hit tree, take photo kinds) is accepted with no server effect and starts its group cooldown.
@@ -8593,7 +8604,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     - blocked: client recovery (the background widget's kind)
 - [x] **FEA-202** The lunch box (`SetUpLunchBoxWidgetReq`) takes only its own food and is answered with the stored box.
   - unit-tested: feature-widget `a_lunch_box_slot_takes_only_its_own_food`, `setting_up_the_lunch_box_answers_with_the_stored_box`
-  - [ ] **In-game:** `give 220008 1`, slot the lunch box and set a healing dish it accepts (with a few in the bag), lower the active character's HP with a fall, then use the box; one dish is eaten and HP rises.
+  - [x] **In-game:** `give 220008 1`, slot the lunch box and set a healing dish it accepts (with a few in the bag), lower the active character's HP with a fall, then use the box; one dish is eaten and HP rises.
 - [x] **FEA-203** Fireworks: `ReformFireworksReq` keeps a reform inside the row's ranges, `LaunchFireworksReq` records the launch scheme; both are checked against the fireworks rows and sent in the login burst.
   - unit-tested: feature-widget `reforming_replaces_only_that_fireworks_params`, `launching_records_the_last_scheme`, `a_reform_inside_the_rows_ranges_is_kept_and_sent_back`, `a_reform_off_the_row_fails`, `a_launch_keeps_its_scheme_and_sends_every_scheme`, `a_launch_off_its_slots_stock_or_ranges_fails`, `the_7_2_fireworks_tables_hold_18_fireworks_and_every_launch_param`
   - [x] **In-game:** with a fireworks in the bag, change its colour on the customize page and relog;
@@ -9401,8 +9412,13 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
   - [ ] **In-game:** on an account past the Serenitea Pot quest (`quest accept 1100801 --force`, then its talks with Tubby up to the realm choice; sub quest 1100811 opens state 1502), use the Serenitea Pot; the loading screen clears in the chosen realm's exterior at its born point, with Tubby and the realm's default furnishings in place.
 - [x] **HOM-9** Leaving the realm through Tubby (`BackMyWorldReq`) quits the home (`PlayerQuitFromHomeNotify` `BACK_TO_MY_WORLD`) and lands where the pot was used.
   - unit-tested: game `everyone_in_a_home_quits_it_with_back_my_world_the_owner_too`
+  - see also: PRO-296
   - [ ] **In-game:** use the pot in Teyvat, then leave the realm through Tubby's leave option (`BackMyWorldReq`); Teyvat loads and the avatar stands where it used the pot.
-  - [ ] **In-game:** in your realm, leave it with the realm's own leave option (`BackMyWorldReq`); Teyvat loads where the avatar entered the realm from (`TeamBack` 53, `ENTER_JUMP`, as official `backMyWorld`).
+  - [ ] **In-game:** in your realm, place the Serenitea Pot (Bag > Gadget > Serenitea Pot > Place),
+    walk to it and pick "Leave the Serenitea Pot"; after the cloud effect the gate trace shows
+    `BackMyWorldReq` on 28289 answered on 606, none undecodable, and Teyvat loads where the avatar
+    entered the realm from (`TeamBack` 53, `ENTER_JUMP`, as official `backMyWorld`).
+    - FAIL 2026-11-25 B-27: the leave option of a pot placed inside the realm sends `C>S` 28289 with an empty body, which the gate cannot decode (`BackMyWorldReq` is on 6686); nothing answers and the player stays in the realm.
 - [x] **HOM-10** Teleporting from the realm's map to a Teyvat waypoint (`CrossWorldTransfer`) unloads the realm and loads Teyvat; only the own big world is reachable.
   - unit-tested: game `a_cross_world_transfer_into_a_strangers_world_is_refused`
   - see also: WLD-19
@@ -9431,7 +9447,7 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
 - [x] **HOM-105** `HomeGetBasicInfoReq` (7.2 28172, which the 7.2 client sends once per home entry and after the current scene's arrangement reply) is answered with `HomeBasicInfoNotify` to the asker in a home world and with nothing outside one, as official `onHomeGetBasicInfoReq`.
   - unit-tested: world-home `a_basic_info_request_is_answered_to_the_asker_in_a_home_only`
   - see also: PRO-295
-  - [ ] **In-game:** enter your realm; the gate trace shows `HomeGetBasicInfoReq` on 28172 after the entry's first `HomeBasicInfoNotify` (27499), answered by a second `HomeBasicInfoNotify` to you alone, and no unhandled 28172 in the game log.
+  - [x] **In-game:** enter your realm; the gate trace shows `HomeGetBasicInfoReq` on 28172 after the entry's first `HomeBasicInfoNotify` (27499), answered by a second `HomeBasicInfoNotify` to you alone, and no unhandled 28172 in the game log.
 - [x] **HOM-17** A home world counts as multiplayer: the in-world clock keeps running while the Paimon menu is open.
   - see also: ACC-85
   - [x] **In-game:** alone in your own Serenitea Pot, open the Paimon menu; the in-world clock keeps running.
@@ -9466,6 +9482,7 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
 - [x] **HOM-22** The realm map marks (`HomeMarkPointNotify`): companions, fields, suites, teleport points, the main house and the safe point per scene, with the teapot spirit's position; outside the realm, the marks the owner last left it with (kept and sent on the leave, sent at login).
   - unit-tested: feature-home `leaving_the_home_keeps_the_realm_map_and_sends_it`; game `only_the_owner_leaving_its_home_keeps_and_sends_the_realm_map`, `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info`
   - blocked: server data (079 "Home block auto-gen configs")
+  - see also: HOM-106
   - [x] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
   - [x] **In-game:** enter your realm and open the map; the teapot spirit, placed companions and the
     safe point show as marks, and the map's safe point teleport lands at the exterior's spawn.
@@ -9475,6 +9492,9 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - [ ] **In-game:** leave your realm for Teyvat, relog there and open the realm map from the
     Serenitea Pot menu; the main house, the safe point and the placed companions show as marks, from
     the `HomeMarkPointNotify` kept on the leave and sent before `HomeBasicInfoNotify` at login.
+  - [ ] **In-game:** in your realm, change the outfit of a placed companion's character; the
+    realm map is resent at once (`HomeMarkPointNotify` after `HomeAvatarCostumeChangeNotify`, see
+    HOM-106) and the companion's mark carries the new `costume_id`.
 - [x] **HOM-23** The owner's unlocked world scenes reach players in the owner's home, so a visitor's map scene switch offers what the owner has unlocked.
   - [ ] **In-game:** with scene 101 locked for both A and B and A's home set to "allow friends directly", B visits A's Serenitea Pot while A stays in Teyvat; A runs `quest accept 7514807 --force` and `quest finish 7514807` (`UNLOCK_PLAYER_WORLD_SCENE` 101); B opens the map in the pot and its scene switch now offers world scene 101 (A's list, as official sends it into A's home).
 
@@ -9560,13 +9580,11 @@ Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapsh
   - unit-tested: feature-home `taking_coin_grants_the_whole_store_and_empties_it`, `taking_coin_before_the_pot_opens_is_refused`, `taking_either_store_outside_a_home_world_is_refused`, `each_take_resends_the_emptied_store_in_a_resource_notify`
   - see also: PRO-155
   - [ ] **In-game:** wait two hours with comfort above zero, open the realm currency jar; the stored amount matches rate times hours and claiming adds it to the currency.
-  - [ ] **In-game:** in your realm with realm currency stored (for example 300/300), click the jar on Tubby's Trust Rank page; the gate trace shows `HomeResourceNotify` (26107) with the jar at 0 before `HomeResourceTakeHomeCoinRsp` (1322), the bag's realm currency rises by the stored amount and the jar no longer shows "Already full" (0 with the same cap), also after closing and reopening the page.
-    - FAIL 2026-11-25 B-26: the take works on the server (jar 16/300 -> 0/300, bag 300 -> 316),
-      but the jar label reads 50/3 before and after: the companionship store, value and limit swapped.
+  - [x] **In-game:** in your realm with realm currency stored (for example 300/300), click the jar on Tubby's Trust Rank page; the gate trace shows `HomeResourceNotify` (26107) with the jar at 0 before `HomeResourceTakeHomeCoinRsp` (1322), the bag's realm currency rises by the stored amount and the jar no longer shows "Already full" (0 with the same cap), also after closing and reopening the page.
 - [x] **HOM-39** Claiming companionship exp (`HomeResourceTakeFetterExpReq`) for each placed companion, only from inside a home world, as official; a `HomeResourceNotify` with the emptied store goes out before the reply, as for HOM-38.
   - unit-tested: feature-home `taking_fetter_exp_gives_each_deployed_companion_the_whole_store`, `taking_fetter_exp_with_nobody_deployed_loses_the_store`, `taking_either_store_outside_a_home_world_is_refused`, `each_take_resends_the_emptied_store_in_a_resource_notify`
   - see also: PRO-156
-  - [ ] **In-game:** in your realm with companionship exp stored (for example 50/50) and a companion placed, press the companionship exp button on Tubby's Trust Rank page; the store shows 0 and the placed companion's friendship exp rises by the stored amount.
+  - [x] **In-game:** in your realm with companionship exp stored (for example 50/50) and a companion placed, press the companionship exp button on Tubby's Trust Rank page; the store shows 0 and the placed companion's friendship exp rises by the stored amount.
 
 ### 11.6 Furniture crafting
 Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans: 075. Milestone: M8.
@@ -9618,6 +9636,12 @@ Crates: world-home (`spawn.rs`), feature-home (`companion.rs`). Plans: 052, 075.
   - [ ] **In-game:** place a companion in a suite named by one of their events; the reward icon appears and claiming grants it once.
   - [ ] **In-game:** with a reward icon showing, move its suite and save; the icon shows on the moved suite.
 - [ ] **HOM-92** A placed companion's summon event (`HOME_AVATAR_SUMMON_EVENT`) runs in the realm and is recorded when it finishes (`HomeSummonFinished`).
+- [x] **HOM-106** A placed companion's costume change (official `HomeAvatar::notifyHomeAvatarCostumeChange`): in the owner's own realm every placed copy wears it, and `HomeAvatarCostumeChangeNotify` (7.2 25647) then the realm map go to everyone in the home; in another player's realm the owner's kept realm map is dressed and sent to the owner; outside any realm nothing is sent, as official.
+  - unit-tested: world-home `wearing_a_costume_dresses_every_placed_copy_of_that_avatar_only`, `a_companion_costume_change_tells_the_home_then_resends_the_map_to_everyone`; feature-home `a_companion_costume_change_dresses_the_kept_map_and_sends_it`; game `a_placed_companions_costume_reaches_the_owners_home_and_a_visitors_kept_map`, `a_costume_change_of_an_avatar_not_placed_in_the_realm_sends_nothing`
+  - partial: the change inside a realm / official `updateAllHomeAvatarCostumeInfo` (the owner's entry dressing every companion in its avatar's worn outfit) is not built, so an outfit changed outside any realm reaches the companion only with a save
+  - see also: HOM-22
+  - [ ] **In-game:** in your realm with a companion placed whose character owns a second outfit, change that character's outfit from the character screen and close it; the placed companion wears the new outfit without leaving the realm, and a friend visiting at the time sees it too.
+  - [ ] **In-game:** visit a friend's realm, then change the outfit of a character placed as a companion in your own realm; the client gets `HomeMarkPointNotify` with that companion's `costume_id` set to the new outfit, and the friend gets no `HomeAvatarCostumeChangeNotify`.
 
 ### 11.8 Gardening
 Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
@@ -9680,8 +9704,8 @@ Crates: world-home (`frames.rs`, `custom_tree.rs`), game seam `home_world.rs`. P
   - [ ] **In-game:** place a coop picture frame, save, and choose a picture for it; the picture stays after leaving and re-entering the realm.
 - [x] **HOM-59** Customisable furniture (`HomeEditCustomFurnitureReq`): a part tree checked against its gadget slots and the parts limit, paid from owned parts, and repaired when parts are no longer owned.
   - unit-tested: world-home `only_the_owner_edits_a_known_piece_with_a_valid_tree`, `an_edit_is_stored_and_the_home_told_the_piece_and_the_part_counts`, `a_part_the_owner_lacks_goes_with_everything_under_it`, `more_parts_than_the_limit_are_refused`, `an_empty_necessary_slot_is_refused`
-  - [ ] **In-game:** place a customisable flower pot or flower shelf, save, open its customise page and put flowers in its slots; the flowers show at once, stay after leaving and re-entering the realm, and the page's owned counts drop by the flowers used.
-  - [ ] **In-game:** fill a pot's slots with flowers so that every owned copy of one flower is used, then try to put that flower in a second pot; the client or the server refuses it, and the first pot keeps its flowers.
+  - [x] **In-game:** place a customisable flower pot or flower shelf, save, open its customise page and put flowers in its slots; the flowers show at once, stay after leaving and re-entering the realm, and the page's owned counts drop by the flowers used.
+  - [x] **In-game:** fill a pot's slots with flowers so that every owned copy of one flower is used, then try to put that flower in a second pot; the client or the server refuses it, and the first pot keeps its flowers.
 
 ### 11.11 The weekend merchant
 Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `home_world.rs`. Plans: 052, 075. Milestone: M8.
@@ -10037,7 +10061,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - partial: every character without an unlock item joins at login and none is ever busy
   - blocked: server data (079 "GCG tavern character quests")
 - [x] **GCG-42** Weekly guests (official `GCGWeekChallenge`, state 3308): a weekly roll of four guests unlocking day by day at their level (`GCGWeekChallengeInfoNotify`), appended on a level-up, refreshed on the Monday reset; beating every challenge of a guest's level finishes it once.
-  - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_once_and_drops_the_levels_challenges`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
+  - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
   - see also: PRO-294
   - [ ] **In-game:** at Invokation level 2 or 3, in a week whose guests were rolled and unlocked without a clock shift, relog and open the weekly guest list; it lists four guests, one unlocking per day from Monday (from level 4 all four on Monday, as official), those of later days with their unlock day (7.2: `unlock_time` at 1 of each locked guest in `GCGWeekChallengeInfoNotify`).
   - [ ] **In-game:** open the weekly guest list after beating one guest; the gauntlet progress bar counts the finished guests.
@@ -10447,26 +10471,27 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
 ### 13.4 Leaving, kicking and the dissolve
 Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031. Milestone: M6.
 
-- [x] **MP-27** A guest returns to its own world (`BackMyWorldReq`, `TEAM_BACK`) where it stood before joining, its own world as it left it; the host sees the leave line, its party bar grows back, and the world stays multiplayer until the host asks for single mode.
-  - unit-tested: game `a_guest_returns_to_its_own_world_as_team_back`, `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`, `back_my_world_responds_before_the_quit_notify`, `a_guest_goes_back_and_a_host_of_a_multiplayer_world_goes_single`
+- [x] **MP-27** A guest returns to its own world (the 7.2 co-op menu's `ChangeWorldToSingleModeReq`, or `BackMyWorldReq`; `TEAM_BACK`) where it stood before joining, its own world as it left it; the host sees the leave line, its party bar grows back, and the world stays multiplayer until the host asks for single mode.
+  - unit-tested: game `a_guest_returns_to_its_own_world_as_team_back`, `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`, `back_my_world_responds_before_the_quit_notify`, `a_guest_goes_back_and_a_host_of_a_multiplayer_world_goes_single`, `a_guests_single_mode_request_sends_it_home_after_the_response`
+  - see also: PRO-296
   - [x] **In-game:** as A in B's world, choose to return to your own world; A's client shows the quit, loads into A's world where A stood before joining, and B's world shows A gone.
   - [x] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
   - [x] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to B's preset members.
-  - [ ] **In-game:** A in B's world presses "return to my world"; A loads into A's own world at the spot A left from, and a chest A had opened there is still opened.
+  - [x] **In-game:** A in B's world presses "return to my world"; A loads into A's own world at the spot A left from, and a chest A had opened there is still opened.
   - [x] **In-game:** with A in B's world, A opens the co-op menu, browses it and closes it without
-    pressing a leave button; A stays in B's world and the gate trace shows no `BackMyWorldReq`
-    (6686) from A.
+    pressing a leave button; A stays in B's world and the gate trace shows no
+    `ChangeWorldToSingleModeReq` (6686) from A.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
   - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
   - [ ] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into A's own world.
     - FAIL 2026-11-25 L10-7: on MAIN14 A loaded home but showed "World host has disconnected", not a kick line; `PlayerQuitFromMpNotify` `KICK_BY_HOST` went out before `SceneKickPlayerNotify`.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
-  - [x] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
+  - [ ] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
   - [x] **In-game:** after A has left B's world, B logs out and straight back in; B's co-op screen shows the search page, not the co-op player list.
 - [x] **MP-30** "Return to Single-Player" with guests kicks every guest first (host-left message) and ends the quit with the last one out.
-  - unit-tested: game `a_host_with_guests_kicks_them_and_goes_single_once_the_last_has_left`, `the_hosts_back_my_world_kicks_the_guest_then_turns_the_world_single`, `a_guest_that_cannot_be_kicked_keeps_the_world_multi`
-  - [x] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with the host-left message, then B reconnects into single-player as above.
+  - unit-tested: game `a_host_with_guests_kicks_them_and_goes_single_once_the_last_has_left`, `the_hosts_back_my_world_kicks_the_guest_then_turns_the_world_single`, `a_guest_that_cannot_be_kicked_keeps_the_world_multi`, `the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single`
+  - [ ] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with the host-left message, then B reconnects into single-player as above.
 - [x] **MP-31** A host that logs out dissolves its world: every guest is sent home with the host-left message before the host leaves, with no host migration.
   - unit-tested: game `dissolve_sends_every_guest_home_before_the_host_leaves`, `the_host_leaving_raises_nothing`
   - see also: ACC-29
@@ -12031,23 +12056,26 @@ Crates: proto, game (co-op), multi, feature-match. Plans: 009, 033, 037. Milesto
   - [x] **In-game:** with two 7.2 clients, B accepts A's join request; the gate trace shows `PlayerApplyEnterMpResultReq` on 4544 with A's uid at 10 and `is_agreed` at 14, answered on 9447, and A loads into B's world.
   - [x] **In-game:** with two 7.2 clients, A requests to join B's world again and B declines; the gate trace shows 4544 with A's uid at 10 and nothing at 14, and A is told the request was refused.
   - [x] **In-game:** with two 7.2 clients, B accepts A's join request; after A's client shows the acceptance, the gate trace shows `JoinPlayerSceneReq` on 5840 with B's uid at 1, not undecodable.
-- [x] **PRO-79** Leaving a world decodes: `BackMyWorldReq` (6686, empty) and `SceneKickPlayerReq` (21380, target 4).
-  - unit-tested: proto-v72 `v72_back_my_world_req_is_the_empty_6686`, `v72_scene_kick_player_req_is_21380_with_the_target_at_4`
-  - [x] **In-game:** as the guest in B's world, A returns to their own world from the co-op menu; the gate trace shows `BackMyWorldReq` on 6686 decoded and A loads into their own world.
+- [x] **PRO-79** Leaving a world decodes: the co-op menu's `ChangeWorldToSingleModeReq` (6686, empty; PRO-296) and `SceneKickPlayerReq` (21380, target 4).
+  - unit-tested: proto-v72 `v72_change_world_to_single_mode_req_is_the_empty_6686`, `v72_scene_kick_player_req_is_21380_with_the_target_at_4`
+  - [x] **In-game:** as the guest in B's world, A returns to their own world from the co-op menu; the gate trace shows `ChangeWorldToSingleModeReq` on 6686 answered on 20525 and A loads into their own world.
   - [x] **In-game:** with A in B's world, B kicks A from the co-op menu and confirms; the gate trace shows `SceneKickPlayerReq` on 21380 with A's uid at 4 and A returns to their own world.
 - [x] **PRO-80** `ScenePlayOwnerCheckReq` (21411) and `ScenePlayOwnerStartInviteReq` (22320) carry the scene play id and its skip-match flag.
   - unit-tested: proto-v72 `v72_scene_play_owner_check_and_start_invite_carry_the_play_and_skip_match`
   - [ ] **In-game:** as the world owner, start a scene play from its gadget; the gate trace shows `ScenePlayOwnerCheckReq` on 21411 and, after a successful 1868, `ScenePlayOwnerStartInviteReq` on 22320, both with the play id.
-- [ ] **PRO-81** The co-op requests no handler takes yet have 7.2 commands: `ChangeWorldToSingleModeReq`, `PSPlayerApplyEnterMpReq`, `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq`, `MpPlayOwnerStartInviteReq`.
-  - partial: their replies `ChangeWorldToSingleModeRsp`, `MpPlayOwnerCheckRsp` and `MpPlayOwnerStartInviteRsp` are mapped / none of the five requests is
+- [ ] **PRO-81** The co-op requests no handler takes yet have 7.2 commands: `PSPlayerApplyEnterMpReq`, `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq`, `MpPlayOwnerStartInviteReq`.
+  - partial: the replies `MpPlayOwnerCheckRsp` and `MpPlayOwnerStartInviteRsp` are mapped / none of the four requests is
   - blocked: human decision (009 q5)
-  - [ ] **In-game:** as the host with a guest in the world, switch back to single-player from the co-op menu; the gate trace shows `ChangeWorldToSingleModeReq` decoded, never undecodable, and the guest returns to their own world.
 - [x] **PRO-225** The co-op screen replies and online info decode on their 7.2 ids: `GetWorldMpInfoRsp` (5681), `GetOnlinePlayerListRsp` (24184), `GetOnlinePlayerInfoReq` (22360), `GetOnlinePlayerInfoRsp` (8094), `GetPlayerMpModeAvailabilityRsp` (21234), `ScenePlayInfoListNotify` (27732). Behaviour: MP-3, MP-4, FEA-217.
   - [ ] **In-game:** open the co-op screen and look up a player by uid; the gate trace shows `GetWorldMpInfoRsp` (5681), `GetOnlinePlayerListRsp` (24184) and `GetOnlinePlayerInfoReq` (22360) answered on 8094, none undecodable, and the player's card shows.
 - [x] **PRO-226** The join replies and notifies decode on their 7.2 ids: `PlayerApplyEnterMpRsp` (28177), `PlayerApplyEnterMpNotify` (5948), `PlayerApplyEnterMpResultNotify` (806), `PlayerPreEnterMpNotify` (25817), `JoinPlayerSceneRsp` (5538), `JoinPlayerFailNotify` (5129). Behaviour: MP-15, MP-13, ACC-250, MP-14.
   - [ ] **In-game:** with two clients, A asks to join B and B accepts; the gate trace shows `PlayerApplyEnterMpRsp` (28177), `PlayerApplyEnterMpNotify` (5948), `PlayerApplyEnterMpResultNotify` (806), `PlayerPreEnterMpNotify` (25817) and `JoinPlayerSceneRsp` (5538), none undecodable.
 - [x] **PRO-227** Leaving and kicking replies decode on their 7.2 ids: `BackMyWorldRsp` (606), `SceneKickPlayerRsp` (7699), `SceneKickPlayerNotify` (9299), `PlayerQuitFromMpNotify` (6906). Behaviour: MP-29.
   - [ ] **In-game:** with A in B's world, A leaves, then rejoins and B kicks A; the gate trace shows `BackMyWorldRsp` (606), `PlayerQuitFromMpNotify` (6906), `SceneKickPlayerRsp` (7699) and `SceneKickPlayerNotify` (9299), none undecodable.
+- [x] **PRO-296** The 7.2 leave requests decode on their own ids: `BackMyWorldReq` on 28289 (the realm's own leave) and `ChangeWorldToSingleModeReq` on 6686 (the co-op menu's leave and "Return to Single-Player", answered on 20525), both empty. Behaviour: HOM-9, MP-27, MP-30.
+  - unit-tested: proto-v72 `v72_back_my_world_req_is_the_empty_28289`, `v72_change_world_to_single_mode_req_is_the_empty_6686`; game `a_guests_single_mode_request_sends_it_home_after_the_response`, `the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single`
+  - [ ] **In-game:** in your realm, place the Serenitea Pot and pick "Leave the Serenitea Pot"; the gate trace decodes `BackMyWorldReq` on 28289, never undecodable, answered on 606.
+  - [ ] **In-game:** as the host with a guest in the world, switch back to single-player from the co-op menu; the gate trace shows `ChangeWorldToSingleModeReq` on 6686 answered on 20525 with retcode 0, and the guest returns to their own world.
 
 ### 15.12 Quests, talks, watchers and the codex
 Crates: proto, player-quest, player-watcher, feature-achievement, game (quest seam). Plans: 009, 058-061, 067. Milestones: M5, M8.
@@ -12570,15 +12598,13 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** in your realm, ask Tubby to Create Furnishing and open the Convert Wood tab; every wood type is listed with its icon (no single "?" card), and converting one sends `HomeExchangeWoodReq` and the bag gains the wood.
 - [x] **PRO-155** Taking the realm currency has a 7.2 command: `HomeResourceTakeHomeCoinReq` (3464, empty) and `HomeResourceTakeHomeCoinRsp` (1322: `home_coin` 9, `retcode` 11). Behaviour: HOM-38.
   - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_captured_empty_bodies`, `v72_home_resource_take_home_coin_rsp_reads_the_coin_at_10_and_retcode_at_3`
-  - [ ] **In-game:** in your realm with realm currency stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeHomeCoinReq` on 3464 decoded, never undecodable, answered by `HomeResourceTakeHomeCoinRsp` on 1322 with the emptied jar at 9, the stored amount drops to 0 and the bag gains the currency.
-    - FAIL 2026-11-25 B-26: the take works on the server (jar 16/300 -> 0/300, bag 300 -> 316),
-      but the jar label reads 50/3 before and after: the companionship store, value and limit swapped.
+  - [x] **In-game:** in your realm with realm currency stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeHomeCoinReq` on 3464 decoded, never undecodable, answered by `HomeResourceTakeHomeCoinRsp` on 1322 with the emptied jar at 9, the stored amount drops to 0 and the bag gains the currency.
 - [x] **PRO-156** Taking the companion trust has a 7.2 command: `HomeResourceTakeFetterExpReq` (1980, empty) and `HomeResourceTakeFetterExpRsp` (3653: `fetter_exp` 10, `retcode` 3). Behaviour: HOM-39.
   - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_captured_empty_bodies`, `v72_home_resource_take_fetter_exp_rsp_reads_the_exp_at_9_and_retcode_at_11`
-  - [ ] **In-game:** in your realm with companionship exp stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeFetterExpReq` on 1980 decoded, never undecodable, answered by `HomeResourceTakeFetterExpRsp` on 3653 with the emptied store at 10, and the stored exp drops to 0.
+  - [x] **In-game:** in your realm with companionship exp stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeFetterExpReq` on 1980 decoded, never undecodable, answered by `HomeResourceTakeFetterExpRsp` on 3653 with the emptied store at 10, and the stored exp drops to 0.
 - [x] **PRO-157** Changing the realm music has a 7.2 command: `HomeChangeBgmReq`. Behaviour: HOM-34.
   - [x] **In-game:** in your realm, pick another tune on the realm music page; the gate trace shows `HomeChangeBgmReq` decoded, never undecodable, and the music changes.
-  - [ ] **In-game:** in your realm, open the realm music page and pick another track; the gate trace
+  - [x] **In-game:** in your realm, open the realm music page and pick another track; the gate trace
     shows `HomeChangeBgmReq` on 28560 with the track at 4, answered by `HomeChangeBgmRsp` on 25773,
     and the realm plays the new track.
 - [ ] **PRO-158** Helping a friend's furniture craft has a 7.2 command: `FurnitureMakeHelpReq` and `Rsp`.
@@ -12605,7 +12631,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [ ] **In-game:** with two furniture crafts finished, press the creation queue's claim-all button; the gate trace decodes `TakeFurnitureMakeAllRsp` on 23934 with both make ids at 5 and no unknown field.
 - [x] **PRO-295** `HomeGetBasicInfoReq` decodes on 28172, an empty request. Behaviour: HOM-105.
   - unit-tested: proto-v72 `v72_home_get_basic_info_req_is_28172`
-  - [ ] **In-game:** enter your realm; the gate trace decodes `HomeGetBasicInfoReq` on 28172 with no fields, none undecodable.
+  - [x] **In-game:** enter your realm; the gate trace decodes `HomeGetBasicInfoReq` on 28172 with no fields, none undecodable.
 - [x] **PRO-281** Realm companions decode on their 7.2 ids: `HomeAvatarTalkReq` (28860), `HomeAvatarTalkRsp` (22912), `HomeAvatarTalkFinishInfoNotify` (23838), `HomeAvatarRewardEventGetReq` (9267), `HomeAvatarRewardEventGetRsp` (28386), `HomeAvatarRewardEventNotify` (748), `HomeAvatarAllFinishRewardNotify` (21929). Behaviour: HOM-44, HOM-45.
   - [ ] **In-game:** talk to a companion in your realm and take their reward event; the gate trace shows `HomeAvatarTalkReq` (28860) answered on 22912 and `HomeAvatarRewardEventGetReq` (9267) answered on 28386, none undecodable.
 - [x] **PRO-282** Realm resources and unlocked music decode on their 7.2 ids: `HomeResourceNotify` (26107), `HomeNewUnlockedBgmIdListNotify` (2838), `HomeAllUnlockedBgmIdListNotify` (6736). Behaviour: HOM-37.

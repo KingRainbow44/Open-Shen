@@ -32,7 +32,7 @@ pub use info::{
     WorldAvatarView, avatar_data_notify, avatar_info, level_prop_pair, notify_all,
     notify_skill_info, skill_info_notify,
 };
-pub(crate) use info::{scene_relic, scene_weapon, write_scene_info};
+pub(crate) use info::{life_state, scene_relic, scene_weapon, write_scene_info};
 pub use level::{
     AvatarExpOutcome, ExtraLevelPlan, PromotePlan, TakenPromoteRewards, UpgradePlan, add_exp,
     check_extra_level, check_promote, check_upgrade, extra_level, max_level, promote,
@@ -170,6 +170,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(recommend::on_batch_get_gameplay_recommendation);
     registrar.on_request(recommend::on_get_avatar_recommendation);
     registrar.on_request(recommend::on_get_reliquary_recommendation);
+    registrar.on_request(rename::on_item_rename);
     registrar.on_request(skin::on_avatar_change_trace_effect);
     registrar.on_request(skin::on_avatar_change_weapon_skin);
     registrar.react(|schedule| {

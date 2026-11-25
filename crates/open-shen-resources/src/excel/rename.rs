@@ -1,9 +1,9 @@
-use open_shen_types::{AvatarId, QuestId};
+use open_shen_types::{AvatarId, ItemId, QuestId};
 use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `AvatarRenameExcelConfigData`: the fields official `checkQuestAvatarRename` reads.
+/// `AvatarRenameExcelConfigData`: the fields the official quest and item rename checks read.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct AvatarRenameRow {
@@ -15,6 +15,11 @@ pub struct AvatarRenameRow {
     /// 0 on the rows no quest renames.
     #[serde(rename = "renameQuestID")]
     pub rename_quest_id: QuestId,
+    #[serde(rename = "renameItemID")]
+    pub rename_item_id: ItemId,
+    /// The quest that must be finished before the item renames.
+    #[serde(rename = "renamePreQuestID")]
+    pub rename_pre_quest_id: QuestId,
 }
 
 impl Row for AvatarRenameRow {
@@ -49,7 +54,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_rename_row_reads_its_scrambled_id_avatar_and_quest() {
+    fn a_rename_row_reads_its_scrambled_id_avatar_quests_and_item() {
         let json = r#"{"AABBBNMLENK": [1, 2], "JLOMDPAMHIB": 1, "relatedAvatarID": 10000075,
             "renameItemID": 1301, "renamePreQuestID": 303205, "renameQuestID": 303202}"#;
 
@@ -58,6 +63,8 @@ mod tests {
         assert_eq!(row.id, 1);
         assert_eq!(row.related_avatar_id, AvatarId(10000075));
         assert_eq!(row.rename_quest_id, QuestId(303202));
+        assert_eq!(row.rename_item_id, ItemId(1301));
+        assert_eq!(row.rename_pre_quest_id, QuestId(303205));
     }
 
     #[test]

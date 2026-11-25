@@ -38,7 +38,8 @@ and info hooks, and the moderation callout.
   multiplayer only. The `InfoHooks::entity` hook: an avatar's `PROP_LEVEL` pair; world-combat's
   hook fills the fight props. `WorldAvatarView`: the avatar's entity id and scene from world-scene's
   `InScene`, and its fill: world-combat's saved state (`saved_view`) before the first recalc, then
-  its live fight props and life state, in `AvatarInfo`. Both use `appear_map`, so ability buffs
+  its live fight props and life state, in `AvatarInfo`, and the same life state alone for
+  player-core's expedition check. Both use `appear_map`, so ability buffs
   stay out but for max HP and max energy, as official. `DamageHooks::avatar_level`: the
   avatar's level from `AvatarCore`, for world-combat's damage recompute. The
   `InfoHooks::avatar_entered` hook: player-core's `notify_skill_info` for each avatar joining a
@@ -220,6 +221,9 @@ and info hooks, and the moderation callout.
   `home_room_entered`; 052's `HomePlantGathered` calls 075's `plant_gathered` for the harvester.
   As the owner leaves its home (`PlayerPhase::Leaving`), 052's `current_mark_points` goes to
   075's `on_owner_left`, kept for the realm map outside and sent.
+  Player-core's `CostumeChanged` of an avatar in 075's `HomeSnapshot::deployed`, in a home world
+  only: 052's `change_companion_costume` in the player's own home, else 075's
+  `on_companion_costume` (official `onAvatarCosumeChangeEvent`).
   `HomeUpdateFishFarmingInfoReq`: 052's `fish::check_update`, every pond's fish against the
   owner's item counts (`HOME_FISH_COUNT_NOT_ENOUGH`), then `apply_update` and the fish notify to
   the requester; the 7.2 reply has no command id yet and is dropped.
