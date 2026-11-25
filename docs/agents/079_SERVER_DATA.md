@@ -347,6 +347,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `RockController_CYJY` 70900102; `AllElemController` 70900063. Post-3.4 tablets have no row:
   70292148 to 70292150 and 70292156 (`*Tablet_FollowMove`) and 73176102 (`IceTablet_WithSnow`);
   only 70292149 is placed in 7.2 (group 133116048, which has no trigger).
+- `[11-24-2026]` The pack carries `Server/MonsterController.json`, a server-only overlay table
+  (source label `Extracted`, `{"monsterId", "serverController"}`, 11 rows) and the three
+  `Scripts/Monster/` controllers it names, `Test_Mole_MoraDrop` and `SubFieldDrop_Mimik_Ice`
+  among them. Official 3.4 runs only their `OnDie` (049's progress line); Open Shen does not read
+  them yet.
 
 ### Vision level grid widths and ranges
 
