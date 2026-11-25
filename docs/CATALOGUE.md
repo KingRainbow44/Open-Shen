@@ -816,13 +816,13 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
   - [ ] **In-game:** send an avatar whose passive raises expedition output (7.2 proud skill 602301 or another `PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT` row) on a 20 hour expedition in that passive's city and collect it; the reward screen shows the extra items (about a quarter of the drop) apart from the drop, and the bag gains both.
 - [x] **ACC-167** Calling an avatar back (`AvatarExpeditionCallBackReq`) ends a running expedition with no reward; a finished one keeps its reward.
   - unit-tested: player-core `calling_back_gives_no_reward`, `calling_back_a_finished_expedition_keeps_its_reward`
-  - [ ] **In-game:** send an avatar on an expedition and call it back at once from the expedition page; the avatar is free again, no reward shows, and it can be sent again.
+  - [x] **In-game:** send an avatar on an expedition and call it back at once from the expedition page; the avatar is free again, no reward shows, and it can be sent again.
 - [x] **ACC-268** The expedition page (`AvatarExpeditionAllDataReq`) lists the open expeditions, the slot limit and the busy avatars; the login burst lists every formal avatar's expedition state.
   - unit-tested: player-core `the_all_data_answer_lists_the_open_expeditions_the_limit_and_the_busy_avatars`, `the_burst_lists_every_formal_avatar_s_expedition_state`
-  - [ ] **In-game:** with one avatar out on an expedition, relog and open the expedition page; it lists the open expeditions, the slot count and that avatar as busy.
+  - [x] **In-game:** with one avatar out on an expedition, relog and open the expedition page; it lists the open expeditions, the slot count and that avatar as busy.
 - [x] **ACC-269** A fallen avatar cannot be sent on an expedition (retcode 152), checked before the traveler refusal.
   - unit-tested: player-core `a_fallen_avatar_cannot_go_on_an_expedition_before_the_traveler_check`
-  - [ ] **In-game:** with `prop player_level 14` and expeditions open, let a party member fall (fall damage or a monster) and leave it dead, then open Expeditions at Katheryne and send that character; the dispatch is refused and the character stays free, and after a revive at a Statue of The Seven the same dispatch goes through.
+  - [x] **In-game:** with `prop player_level 14` and expeditions open, let a party member fall (fall damage or a monster) and leave it dead, then open Expeditions at Katheryne and send that character; the dispatch is refused and the character stays free, and after a revive at a Statue of The Seven the same dispatch goes through.
 - [ ] **ACC-168** A refused entry of a 7.2 start request is reported to the client per entry.
   - partial: refused entries are skipped and logged / the 7.2 `AvatarExpeditionStartRsp` field 12 is not recovered
   - blocked: client recovery (7.2 `AvatarExpeditionStartRsp` field 12)
@@ -1164,7 +1164,7 @@ Crates: game (`console/`), admin, sdk. Plans: 034, 035. Milestones: M2, M6.
 - [x] **ACC-240** `time set <RFC 3339> | shift <+-duration> | reset` moves the region clock (the sdk `clock/<region>` setting) for every game server; `reset` warns that times saved at a later clock can wait longer and that connected clients keep forward-dated state until restarted.
   - unit-tested: game `time_set_takes_an_rfc_3339_instant_after_1970`, `time_shift_sums_day_hour_minute_and_second_groups`, `time_shift_refuses_a_bare_number_an_unknown_unit_or_an_overflow`, `time_reset_takes_no_arguments`
   - see also: PLT-138
-  - [ ] **In-game:** with Original Resin below its cap, type `time shift +16m` on stdin; the reply names the new time and, without a relog, the resin count rises by two.
+  - [x] **In-game:** with Original Resin below its cap, type `time shift +16m` on stdin; the reply names the new time and, without a relog, the resin count rises by two.
   - [ ] **In-game:** type `time set` with one minute past the coming Monday's reset (4 am in `[game.daily] timezone`, as RFC 3339), log out from the in-game menu and log in; the weekly boss reward count is full again. Then `time reset`; the reply warns that times saved at the later clock can wait longer and that connected clients keep forward-dated state until restarted, and after a relog the clock reads real time again.
   - [ ] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock runs +86400s, and after logging out for 30 s and back in the Spiral Abyss menu's reset countdown is a day shorter.
 
@@ -10497,11 +10497,11 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
     - FAIL 2026-11-25 L10-7: on MAIN14 A loaded home but showed "World host has disconnected", not a kick line; `PlayerQuitFromMpNotify` `KICK_BY_HOST` went out before `SceneKickPlayerNotify`.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
-  - [ ] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
+  - [x] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
   - [x] **In-game:** after A has left B's world, B logs out and straight back in; B's co-op screen shows the search page, not the co-op player list.
 - [x] **MP-30** "Return to Single-Player" with guests kicks every guest first (host-left message) and ends the quit with the last one out.
   - unit-tested: game `a_host_with_guests_kicks_them_and_goes_single_once_the_last_has_left`, `the_hosts_back_my_world_kicks_the_guest_then_turns_the_world_single`, `a_guest_that_cannot_be_kicked_keeps_the_world_multi`, `the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single`
-  - [ ] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with the host-left message, then B reconnects into single-player as above.
+  - [x] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with the host-left message, then B reconnects into single-player as above.
 - [x] **MP-31** A host that logs out dissolves its world: every guest is sent home with the host-left message before the host leaves, with no host migration.
   - unit-tested: game `dissolve_sends_every_guest_home_before_the_host_leaves`, `the_host_leaving_raises_nothing`
   - see also: ACC-29
@@ -12085,7 +12085,7 @@ Crates: proto, game (co-op), multi, feature-match. Plans: 009, 033, 037. Milesto
 - [x] **PRO-296** The 7.2 leave requests decode on their own ids: `BackMyWorldReq` on 28289 (the realm's own leave) and `ChangeWorldToSingleModeReq` on 6686 (the co-op menu's leave and "Return to Single-Player", answered on 20525), both empty. Behaviour: HOM-9, MP-27, MP-30.
   - unit-tested: proto-v72 `v72_back_my_world_req_is_the_empty_28289`, `v72_change_world_to_single_mode_req_is_the_empty_6686`; game `a_guests_single_mode_request_sends_it_home_after_the_response`, `the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single`
   - [x] **In-game:** in your realm, place the Serenitea Pot and pick "Leave the Serenitea Pot"; the gate trace decodes `BackMyWorldReq` on 28289, never undecodable, answered on 606.
-  - [ ] **In-game:** as the host with a guest in the world, switch back to single-player from the co-op menu; the gate trace shows `ChangeWorldToSingleModeReq` on 6686 answered on 20525 with retcode 0, and the guest returns to their own world.
+  - [x] **In-game:** as the host with a guest in the world, switch back to single-player from the co-op menu; the gate trace shows `ChangeWorldToSingleModeReq` on 6686 answered on 20525 with retcode 0, and the guest returns to their own world.
 
 ### 15.12 Quests, talks, watchers and the codex
 Crates: proto, player-quest, player-watcher, feature-achievement, game (quest seam). Plans: 009, 058-061, 067. Milestones: M5, M8.
@@ -12711,7 +12711,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - [ ] **In-game:** finish quest 7066510 mid-session, so 3307 opens; the gate trace decodes `GCGWorldChallengeUnlockNotify` on 5231 with the new world challenge ids at 10, none undecodable.
 - [x] **PRO-294** `GCGLevelChallengeDeleteNotify` decodes on 4888 with the dropped level ids at 6 (base command 1810). Behaviour: GCG-42.
   - unit-tested: proto-v72 `v72_gcg_level_challenge_delete_notify_is_4888_with_the_levels_at_6`
-  - [ ] **In-game:** with a week guest finished, `time shift` past the Monday reset; the gate trace decodes `GCGLevelChallengeDeleteNotify` on 4888 with the guest's level at 6, none undecodable.
+  - [x] **In-game:** with a week guest finished, `time shift` past the Monday reset; the gate trace decodes `GCGLevelChallengeDeleteNotify` on 4888 with the guest's level at 6, none undecodable.
 
 ### 15.22 The message catalogue
 Crates: every crate that sends or handles a client message. Plans: 081, 009. Milestone: Final.
