@@ -621,22 +621,18 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    on this. Candidate: 9800, the hangout module's one unmapped request with two uint32s (13 and
    14), sent from a page's two record fields unless a saved check on the pair already passes. No
    earlier client names it, so it stays unmapped.
-5. The co-op requests no server handler takes are not recovered: `ChangeWorldToSingleModeReq`,
-   `PSPlayerApplyEnterMpReq`, `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq` and
-   `MpPlayOwnerStartInviteReq`. Map each when a plan handles it? `PlayerApplyEnterHomeResultReq`
-   was mapped in batch 7 (7623, `apply_uid` 3, `is_agreed` 10); 033 still registers no handler.
+5. The co-op requests no server handler takes are not recovered: `PSPlayerApplyEnterMpReq`,
+   `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq` and `MpPlayOwnerStartInviteReq`. Map
+   each when a plan handles it? `PlayerApplyEnterHomeResultReq` was mapped in batch 7 (7623,
+   `apply_uid` 3, `is_agreed` 10); 033 still registers no handler.
 6. Is 4838 `StopReminderNotify`? It is mapped on the maintainer's 2026-11-21 ruling, but its 7.2
    handler fires the same show reminder event as 5471's (4838 only skips id 0) and no stop
    handler was found. Keep the mapping, or treat 4838 as a second show reminder notify and leave
    `StopReminderNotify` unmapped? Agent recommendation: keep it mapped but let nothing send it
    until answered; 053's `StopReminder` stays unbound.
-7. Is `BackMyWorldReq` 6686 or 28289? 28289 (empty) is sent only by the two methods that log "Send
-   BackMyWorldReq when in BeyondEditDungeon", as the 6.7 client's two users of that line send its
-   `BackMyWorldReq`. 6686 (empty) is sent by an mp module method called from the co-op lobby page
-   and two confirm callbacks; that module is one of 28289's senders and handles `BackMyWorldRsp`
-   (606). The ticked co-op checks (guest return, host "Return to Single-Player") were seen on 6686,
-   so moving the mapping to 28289 would leave the co-op menu's leave buttons unanswered. 6686 stays
-   mapped until a gate trace inside a Beyond edit dungeon shows what 28289 needs.
+7. Is `BackMyWorldReq` 6686 or 28289? Settled from the 7.2 client and a gate trace (11-25-2026
+   progress entry): 28289 is `BackMyWorldReq`, the realm's own leave, and 6686 is
+   `ChangeWorldToSingleModeReq`, the co-op menu's leave; 033 answers both.
 
 ## Progress
 
@@ -2410,3 +2406,21 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `HomeBasicInfoNotify` alone.
   - Golden tests seen failing first; the regenerated `cmd_gcg.proto` and `cmd_home.proto` differ
     from the previous output by these two messages only, kept by hand.
+- [11-25-2026] (18:20:30) In-game fail B-27 on `fix/proto-v72-home-leave-request`, from static
+  analysis of the 7.2 client and the tester's gate trace; settles open question 7 and drops
+  `ChangeWorldToSingleModeReq` from question 5:
+  - `BackMyWorldReq` is 28289, empty: the client logged it three times for the realm's "Leave the
+    Serenitea Pot" (a pot placed inside the realm) and nothing else. Its senders are the two that
+    skip it in a Beyond edit dungeon, as the 6.7 client's `BackMyWorldReq` senders do (the mp
+    module's, also called once `PlayerGetForceQuitBanInfoRsp` finds no ban), and the home
+    module's, which the placed pot's interaction calls for its leave option after the transition
+    effect (its enter option sends the home entry instead). The client's `BackMyWorldRsp` (606)
+    handler refreshes the home module. 28289 is not `FurnitureMakeHelpReq`, which stays
+    unrecovered (11:49:00 entry).
+  - `ChangeWorldToSingleModeReq` is 6686, empty, mapped as `BackMyWorldReq` until now: its only
+    sender skips it, unless the player is in another player's world, while the mp module's
+    stored quit time is not yet past, the time the `ChangeWorldToSingleModeRsp` (20525) handler
+    stores from `quit_mp_valid_time`. The co-op menu sends it for a guest's leave and the host's
+    "Return to Single-Player", as the ticked co-op checks saw.
+  - Golden tests seen failing first; only the overrides' lines of the regenerated `cmd_scene.proto`
+    were kept. The generator's bun tests could not run here (`protobufjs` not installed).

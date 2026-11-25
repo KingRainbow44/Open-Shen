@@ -54,7 +54,7 @@ Recovering the next message mechanically:
 
 | Component | Messages | Mapped | Partial | Missing |
 |---|---|---|---|---|
-| [open-shen-game](#open-shen-game) | 196 | 179 | 8 | 9 |
+| [open-shen-game](#open-shen-game) | 198 | 181 | 8 | 9 |
 | [open-shen-player-core](#open-shen-player-core) | 120 | 114 | 5 | 1 |
 | [open-shen-player-watcher](#open-shen-player-watcher) | 10 | 10 | 0 | 0 |
 | [open-shen-ecs](#open-shen-ecs) | 0 | 0 | 0 | 0 |
@@ -98,8 +98,8 @@ Recovering the next message mechanically:
 | [open-shen-feature-social](#open-shen-feature-social) | 46 | 46 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 30 | 4 | 0 |
-| **All rows** | 1194 | 981 | 66 | 147 |
-| **Distinct messages** | 1127 | 925 | 56 | 146 |
+| **All rows** | 1196 | 983 | 66 | 147 |
+| **Distinct messages** | 1129 | 927 | 56 | 146 |
 
 ## open-shen-game
 
@@ -250,8 +250,10 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `QuestDestroyNpcRsp` | S->C | 3635 | npc_id, parent_quest_id, retcode | mapped | id and fields: dump name | src/seam/quest_entity.rs `destroy_npc` |
 | `QuestTransmitReq` | C->S | 8227 | quest_id, point_id | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: dump name (quest_id, point_id) | src/seam/quest_transmit.rs `quest_transmit` |
 | `QuestTransmitRsp` | S->C | 3380 | quest_id, point_id, retcode | mapped | id and fields: dump name | src/seam/quest_transmit.rs `quest_transmit` |
-| `BackMyWorldReq` | C->S | 6686 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | src/coop/leave.rs `on_back_my_world` |
+| `BackMyWorldReq` | C->S | 28289 | none | mapped | id: cmd id getter, sender match against an older client, logged packets | src/coop/leave.rs `on_back_my_world` |
 | `BackMyWorldRsp` | S->C | 606 | retcode | mapped | id and fields: dump name | src/coop/leave.rs `on_back_my_world` |
+| `ChangeWorldToSingleModeReq` | C->S | 6686 | none | mapped | id: cmd id getter, field shape (its sender waits out the reply's `quit_mp_valid_time`) | src/coop/leave.rs `on_change_world_to_single_mode` |
+| `ChangeWorldToSingleModeRsp` | S->C | 20525 | retcode | mapped | id and fields: dump name | src/coop/leave.rs `on_change_world_to_single_mode` |
 | `SceneKickPlayerReq` | C->S | 21380 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, AstaPS, field shape (target_uid) | src/coop/leave.rs `on_scene_kick_player` |
 | `SceneKickPlayerRsp` | S->C | 7699 | target_uid, retcode | mapped | id and fields: dump name | src/coop/leave.rs `on_scene_kick_player` |
 | `SceneKickPlayerNotify` | S->C | 9299 | kicker_uid, target_uid | mapped | id and fields: dump name | src/coop/leave.rs `kick` |
@@ -2131,6 +2133,8 @@ Message, then every component that has it (row, or "(named)" only).
 - `ChangeTeamNameRsp`: game
 - `ChangeWidgetBackgroundActiveStateReq`: feature-widget
 - `ChangeWidgetBackgroundActiveStateRsp`: feature-widget
+- `ChangeWorldToSingleModeReq`: game
+- `ChangeWorldToSingleModeRsp`: game
 - `ChannelerSlabEnterLoopDungeonReq`: feature-activity
 - `ChannelerSlabEnterLoopDungeonRsp`: feature-activity
 - `ChannelerSlabLoopDungeonSelectConditionReq`: feature-activity
