@@ -5,7 +5,7 @@ use open_shen_player_core::basic::is_open;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_quest::event::ParentQuestStateChanged;
 use open_shen_player_quest::state::ParentQuestState;
-use open_shen_proto::game::GCGBossChallengeUpdateNotify;
+use open_shen_proto::game::{GCGBossChallengeUpdateNotify, GCGWorldChallengeUnlockNotify};
 use open_shen_resources::{GcgBossLevelRow, GcgTables};
 use open_shen_types::{MainQuestId, Uid};
 use tracing::warn;
@@ -186,10 +186,23 @@ fn update(
     changed
 }
 
-fn try_unlock_world(world: &mut World, player: Entity) {
-    if is_open(world, player, WORLD_CHALLENGE_OPEN_STATE) {
-        update(world, player, unlock_world);
+fn try_unlock_world(world: &mut World, player: Entity) -> Vec<u32> {
+    if !is_open(world, player, WORLD_CHALLENGE_OPEN_STATE) {
+        return Vec::new();
     }
+    update(world, player, unlock_world)
+}
+
+/// Official `notifyWorldChallengeUnlock`, sent only when something unlocked.
+fn notify_worlds(world: &mut World, uid: Uid, ids: Vec<u32>) {
+    if ids.is_empty() {
+        return;
+    }
+    let notify = GCGWorldChallengeUnlockNotify {
+        unlock_id_list: ids,
+        ..GCGWorldChallengeUnlockNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
 }
 
 fn try_unlock_bosses(world: &mut World, player: Entity) -> Vec<u32> {
@@ -200,7 +213,7 @@ fn try_unlock_bosses(world: &mut World, player: Entity) -> Vec<u32> {
     update(world, player, unlock_bosses)
 }
 
-/// `GCGBossChallengeUpdateNotify` per changed boss; world unlocks have no 3.4 command to send.
+/// `GCGBossChallengeUpdateNotify` per changed boss.
 fn notify_bosses(world: &mut World, player: Entity, uid: Uid, bosses: &[u32]) {
     let Some(ch) = world.get::<GcgChallenges>(player) else {
         return;
@@ -231,7 +244,8 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
 
 /// Official `GCGLevelChallenge::onGCGLevelUp`.
 pub(crate) fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
-    try_unlock_world(world, player);
+    let worlds = try_unlock_world(world, player);
+    notify_worlds(world, uid, worlds);
     let bosses = try_unlock_bosses(world, player);
     notify_bosses(world, player, uid, &bosses);
 }
@@ -239,7 +253,8 @@ pub(crate) fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
 /// Official `GCGLevelChallenge::onOpenStateChange`, for any opened state.
 pub(crate) fn on_open_state(world: &mut World, player: Entity, uid: Uid, id: OpenStateId) {
     if id == WORLD_CHALLENGE_OPEN_STATE {
-        try_unlock_world(world, player);
+        let worlds = try_unlock_world(world, player);
+        notify_worlds(world, uid, worlds);
     } else if id == BOSS_CHALLENGE_OPEN_STATE {
         let bosses = try_unlock_bosses(world, player);
         notify_bosses(world, player, uid, &bosses);
@@ -260,7 +275,8 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
 
     let mut world_rows = tables.world_levels.iter();
     if world_rows.any(|row| unlocks_on(&row.unlock_cond, row.unlock_param)) {
-        try_unlock_world(world, player);
+        let worlds = try_unlock_world(world, player);
+        notify_worlds(world, event.uid, worlds);
     }
     let mut boss_rows = tables.boss_levels.iter();
     if boss_rows.any(|row| unlocks_on(&row.unlock_cond, row.unlock_param)) {
@@ -275,7 +291,8 @@ pub(crate) fn on_win(world: &mut World, player: Entity, uid: Uid, level: GameId)
     let tables = data.gcg();
 
     if named_by_finish_cond(tables, &world_level_ids(tables), level) {
-        try_unlock_world(world, player);
+        let worlds = try_unlock_world(world, player);
+        notify_worlds(world, uid, worlds);
     }
     if named_by_finish_cond(tables, &boss_level_ids(tables), level) {
         let bosses = update(world, player, |ch, tables, view| {
@@ -293,6 +310,7 @@ mod tests {
 
     use super::*;
     use crate::model::ChallengeId;
+    use crate::testing::Harness;
 
     const NORMAL: u32 = 220101;
     const HARD: u32 = 220102;
@@ -416,5 +434,33 @@ mod tests {
             &boss_level_ids(&tables()),
             GameId(HARD)
         ));
+    }
+
+    #[test]
+    fn opening_the_world_challenge_state_mid_session_notifies_the_new_unlocks_once() {
+        let mut harness = Harness::new();
+
+        harness.open(WORLD_CHALLENGE_OPEN_STATE);
+        let unlocked = GCGWorldChallengeUnlockNotify {
+            unlock_id_list: vec![1],
+            ..GCGWorldChallengeUnlockNotify::default()
+        };
+        assert_eq!(
+            harness.sent_of::<GCGWorldChallengeUnlockNotify>(),
+            [unlocked]
+        );
+
+        let uid = harness.ctx(0).uid;
+        on_open_state(
+            &mut harness.world,
+            harness.player,
+            uid,
+            WORLD_CHALLENGE_OPEN_STATE,
+        );
+        assert!(
+            harness
+                .sent_of::<GCGWorldChallengeUnlockNotify>()
+                .is_empty()
+        );
     }
 }

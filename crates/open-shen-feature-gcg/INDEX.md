@@ -110,7 +110,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `tryUnlockBossLevel` over the world and boss level rows' `unlockCond` (`NONE`, `LEVEL`,
   `QUEST`) and the levels' `condList`: run at login, on a level-up, when 3307 or 3306 opens, when
   an unlock quest finishes, and after a win of a level a `FINISH_LEVEL_CHALLENGE` names;
-  `GCGBossChallengeUpdateNotify` mid-session (world unlocks have no notify command).
+  `GCGBossChallengeUpdateNotify` and `GCGWorldChallengeUnlockNotify` mid-session.
 - `src/watchers.rs`: The card game's leaf watchers: refreshes recounting owned cards, golden
   faces, proficient characters, valid decks, world challenge stars, hard character and boss
   levels (unlocked and won), the reports from items, decks, proficiency and the settle, and the
