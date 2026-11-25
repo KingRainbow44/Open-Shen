@@ -64,6 +64,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   still sees the aim. Tests: PRO-49.
 - [ ] **B-30** The 7.2 realm map draws the safe point pin at the teapot spirit's spot and the
   teapot spirit at the safe point (`HomeMarkPointSceneData` 13 and 9 look swapped). Tests: HOM-22.
+- [ ] **L11-6** An "Adventure Rank 40" banner shows after every map teleport and relog, and the
+  login burst lists no taken adventure rank reward. Not a server bug: uid 100000012 has never
+  claimed one (its save holds none), and the 7.2 client shows its Adventure Rank tip on every
+  level load whatever the rewards. ACC-3's check is reworded to a claim and relog; rerun it.
+  Tests: ACC-3.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
