@@ -34,7 +34,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   (a formed random match's duel, game 10), `brief_running_duel` (the relog brief, sent on each
   scene entry outside the duel dungeon), `GCGOperationReq` forwarding, `on_push` (the pushed
   packets, then multi's answer as the request's `GCGOperationRsp`, as official), `apply_settle`
-  (a week duel settles through its guest; notifies the challenges forbidden at the start, which
+  (a week duel settles through its guest; `GCGLevelChallengeFinishNotify` for the newly finished
+  challenges; notifies the challenges forbidden at the start, which
   multi carries back, and the winner's controller and ends only the matching duel, then reports
   the settle to the watchers and quests). A start forbids the unfinished challenges whose reward
   the bag refuses; a week start needs its guest (`week::start_params`);
