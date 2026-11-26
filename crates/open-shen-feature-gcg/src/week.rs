@@ -188,12 +188,54 @@ pub fn refresh(week: &mut WeekState, inputs: &WeekInputs, rng: &mut WorldRng) ->
         return false;
     };
 
+    start_week(week, ids, inputs);
+
+    true
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum PinError {
+    #[error("the weekly guests (open state 3308) are closed")]
+    NotOpen,
+    #[error("no week refresh row for Invokation level {0}")]
+    NoWeek(u32),
+    #[error("{0} is no weekly guest")]
+    NotAGuest(u32),
+    #[error("weekly guest {0} is given twice")]
+    Repeated(u32),
+    #[error("the week holds at most {size} guests")]
+    TooMany { size: usize },
+}
+
+/// A refresh to `ids`, in that order, in place of a roll; open levels and quests go unchecked.
+pub fn pin(week: &mut WeekState, ids: &[u32], inputs: &WeekInputs) -> Result<(), PinError> {
+    let Some(row) = inputs.tables.week_refresh(inputs.gcg_level) else {
+        return Err(PinError::NoWeek(inputs.gcg_level));
+    };
+    let size = week_size(row);
+    if ids.len() > size {
+        return Err(PinError::TooMany { size });
+    }
+
+    let mut seen = BTreeSet::new();
+    for &id in ids {
+        if inputs.tables.week_levels.get(id).is_none() {
+            return Err(PinError::NotAGuest(id));
+        }
+        if !seen.insert(id) {
+            return Err(PinError::Repeated(id));
+        }
+    }
+
+    start_week(week, ids.iter().copied(), inputs);
+    Ok(())
+}
+
+fn start_week(week: &mut WeekState, ids: impl IntoIterator<Item = u32>, inputs: &WeekInputs) {
     week.guests = ids.into_iter().map(WeekGuest::new).collect();
     try_unlock(&mut week.guests, inputs);
     week.refreshed_at = inputs.clock.now;
     week.refresh_level = inputs.gcg_level;
-
-    true
 }
 
 /// Official `onLevelUp`; true when guests were appended or unlocked.
@@ -565,6 +607,26 @@ pub(crate) fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
         send_info(world, player, uid, true);
         scene::broadcast(world, player, uid);
     }
+}
+
+/// The console's `gcg week`: `pin`, notified and broadcast as a daily refresh; the unlocked ids.
+pub fn pin_guests(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    ids: &[u32],
+) -> Result<Vec<u32>, PinError> {
+    if !is_open(world, player, WEEK_OPEN_STATE) {
+        return Err(PinError::NotOpen);
+    }
+
+    update(world, player, uid, |week, inputs, _| pin(week, ids, inputs))?;
+    send_info(world, player, uid, true);
+    scene::broadcast(world, player, uid);
+
+    let week = current_week(world, player);
+    let unlocked = week.guests.iter().filter(|guest| guest.unlocked);
+    Ok(unlocked.map(|guest| guest.id).collect())
 }
 
 /// Runs `step` on the player's week and seats its new guests, writing it back when it changed.
@@ -1009,6 +1071,68 @@ mod tests {
         assert_eq!(week.refresh_level, 4);
         let unlocked = |guest: &WeekGuest| guest.unlocked || guest.id == NO_LEVEL_BELOW_5;
         assert!(week.guests.iter().all(unlocked), "{:?}", week.guests);
+    }
+
+    #[test]
+    fn a_pin_refuses_an_unknown_repeated_or_extra_guest_and_keeps_the_week() {
+        let tables = tables();
+        let kept = this_week();
+        let mut week = kept.clone();
+        let pin_at = |week: &mut WeekState, gcg_level, ids: &[u32]| {
+            pin(week, ids, &inputs(&tables, gcg_level, &no_quests))
+        };
+
+        let refused = [
+            pin_at(&mut week, 1, &[201, 999]),
+            pin_at(&mut week, 1, &[201, 101, 201]),
+            pin_at(&mut week, 1, &[201, 202, 203, 204, 101]),
+            pin_at(&mut week, 0, &[201]),
+        ];
+
+        let expected = [
+            Err(PinError::NotAGuest(999)),
+            Err(PinError::Repeated(201)),
+            Err(PinError::TooMany { size: 4 }),
+            Err(PinError::NoWeek(0)),
+        ];
+        assert_eq!(refused, expected);
+        assert_eq!(week, kept);
+    }
+
+    #[test]
+    fn a_pin_refreshes_to_the_given_guests_in_order_and_unlocks_the_due_ones() {
+        let tables = tables();
+        let mut week = this_week();
+        week.guests[0].finished_at = MONDAY_RESET;
+        let mut short = week.clone();
+
+        let pinned = pin(
+            &mut week,
+            &[105, NO_LEVEL_BELOW_5, 106, 201],
+            &inputs(&tables, 2, &no_quests),
+        );
+        let fewer = pin(&mut short, &[202], &inputs(&tables, 4, &no_quests));
+
+        assert_eq!(pinned, Ok(()));
+        let states = |week: &WeekState| -> Vec<(u32, bool, u32)> {
+            let guests = week.guests.iter();
+            guests
+                .map(|guest| (guest.id, guest.unlocked, guest.level_id.0))
+                .collect()
+        };
+        let expected = [
+            (105, true, 1051),
+            (NO_LEVEL_BELOW_5, false, 0),
+            (106, true, 1061),
+            (201, false, 0),
+        ];
+        assert_eq!(states(&week), expected);
+        let unfinished = |guest: &WeekGuest| guest.finished_at == UnixMillis(0);
+        assert!(week.guests.iter().all(unfinished));
+        assert_eq!((week.refreshed_at, week.refresh_level), (clock().now, 2));
+        assert_eq!(fewer, Ok(()));
+        assert_eq!(states(&short), [(202, true, 2022)]);
+        assert_eq!(short.refresh_level, 4);
     }
 
     /// Guest 201 on level 2011 and 101 on 1011, both unlocked, this week refreshed at Monday.
