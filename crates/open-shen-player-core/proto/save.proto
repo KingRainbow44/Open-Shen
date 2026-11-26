@@ -169,12 +169,21 @@ message ItemCompBin {
   repeated StackBin stacks = 1;
   repeated WeaponBin weapons = 2;
   repeated ReliquaryBin reliquaries = 3;
-  // 7 to 9 are kept for expiring materials.
   repeated uint32 history = 4;
   // Cooldown group to the player time in ms it ends at, the official `item_cd_map`.
   map<uint32, uint64> item_cd_map = 5;
   // Currency item id to debt, the official `wait_sub_*`.
   map<uint32, uint32> currency_debt = 6;
+  // Expiring material id to its batches, the official `delete_time_num_map_`.
+  map<uint32, DeleteBatchesBin> deletes = 7;
+  // The official `MaterialDeleteReturnRecordBin`, owed until `TakeMaterialDeleteReturnReq`.
+  map<uint32, uint32> deleted_owed = 8;
+  map<uint32, uint32> returns_owed = 9;
+}
+
+message DeleteBatchesBin {
+  // Delete time in Unix seconds to count.
+  map<uint32, uint32> count_by_delete_time = 1;
 }
 
 message StackBin {

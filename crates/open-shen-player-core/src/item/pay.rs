@@ -164,9 +164,13 @@ pub fn pay(world: &mut World, token: CostToken) {
                 }
             }
             Some(ItemClass::Material) if left.count == 0 => {
+                super::expire::take_batches(world, player, line.item, count);
                 queue_stack_deleted(world, player, stack.guid);
             }
-            Some(ItemClass::Material) => queue_stack_change(world, player, line.item),
+            Some(ItemClass::Material) => {
+                super::expire::take_batches(world, player, line.item, count);
+                queue_stack_change(world, player, line.item);
+            }
             _ => {}
         }
         taken.push(ItemCount {
