@@ -102,8 +102,8 @@ pub use share_cd::{
     clear_share_cd, update_share_cd,
 };
 pub use stamina::{
-    StaminaCosts, StaminaHooks, StaminaReason, StaminaRecovery, change_avatar_stamina,
-    change_stamina, set_limit, set_temporary_stamina,
+    StaminaCosts, StaminaHooks, StaminaReason, StaminaRecovery, VehicleStaminaHooks,
+    change_avatar_stamina, change_stamina, set_limit, set_temporary_stamina,
 };
 pub use statistic::DungeonFightStatistic;
 
