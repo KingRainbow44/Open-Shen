@@ -6385,6 +6385,12 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`, `dungeon.rs`)
 - [ ] **DUN-21** An entrance hides a difficulty until its previous dungeon is passed (official `prevDungeonId`).
   - blocked: server data (079 "Dungeon previous difficulty gates")
   - [ ] **In-game:** on an account that has not passed a domain's first difficulty, press F at its entrance; only the difficulties whose previous dungeon is passed list, and after passing the first the next one shows.
+- [x] **DUN-109** The main world's explore entrances (3.4 entry types 1 to 6) follow official 3.4's explore state: at each login one its owner cannot explore yet (its level or quest condition unmet) loses its unlock and refuses every plain unlock (the client's, a script's, a quest's, an activity's and `unlockmap`) until a level up or a finished quest meets the condition; then the owner gets `DungeonEntryToBeExploreNotify` (scene, config id, point) and the `DUNGEON_ENTRY_TO_BE_EXPLORED` watcher moves (QST-262).
+  - unit-tested: world-dungeon `only_the_scenes_explore_entrances_short_of_their_conditions_are_unexplorable`, `a_held_entrance_the_change_opened_is_to_be_explored_with_its_config_id`, `an_entrance_not_held_is_never_to_be_explored`; player-core `a_held_entrance_loses_its_unlock_and_refuses_unlocking_without_a_notify`, `a_hold_replaces_the_last_one`, `a_released_entrance_unlocks_again_and_is_released_once`, `unlock_all_skips_a_held_entrance`, `the_held_entrances_are_not_saved_but_their_relock_is`
+  - [ ] **In-game:** at Adventure Rank 20 or above type `unlockmap`, then `prop player_level 15 @<uid>` and log in again; the domain at scene 3 point 45 shows locked on the map, and `tp 1639 196 -2660 3` beside it leaves it locked.
+  - [ ] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, `tp 2257 273 -251 3` beside the domain at scene 3 point 50; it stays locked. Then `give 102` adventure experience until Adventure Rank 10; the entrance shows its to-be-explored mark, and walking up to it again unlocks it.
+- [ ] **DUN-110** The rest of official 3.4's explore state reaches the client: `GetScenePointRsp`'s to-be-explored, not-explored and not-interacted entrance lists (with the saved set of to-be-explored entrances the handbook was opened on, from `InteractDailyDungeonInfoNotify`), and `GetDungeonEntryExploreConditionReq`'s first blocking condition.
+  - blocked: client recovery (7.2 numbers of `GetScenePointRsp`'s three explore lists, cmd ids of `InteractDailyDungeonInfoNotify` and `GetDungeonEntryExploreConditionReq`)
 
 ### 8.6 The handbook's Domains tab
 Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`). Plans: 050, 032. Milestones: M7.
@@ -7533,8 +7539,8 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
 - [x] **QST-251** `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` moves its watcher as official `onDungeonSucceed`: a won domain adds one when p0 or more of the player's own field avatars share a current element (the depot's energy skill element).
   - unit-tested: player-watcher `a_domain_won_with_enough_avatars_of_one_element_counts`
   - [ ] **In-game:** with hidden achievement 82052 (`DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` 4) open, clear any domain with four characters of one element; 82052 completes. Clearing one with three of an element leaves it open.
-- [x] **QST-262** `DUNGEON_ENTRY_TO_BE_EXPLORED` moves its watcher as official `onTriggerDungeonEntryEvent`: a level up or a finished quest that makes an explore-type entrance of the main world scene (3.4 types 1 to 6) explorable adds one when the entrance is point p0. `DungeonEntryToBeExploreNotify` and the explore lock on such entrances are not built.
-  - unit-tested: world-dungeon `only_explore_entrances_of_the_scene_the_change_opened_are_newly_explorable`; player-watcher `dungeon_entry_to_be_explored_counts_its_entrance`
+- [x] **QST-262** `DUNGEON_ENTRY_TO_BE_EXPLORED` moves its watcher as official `onTriggerDungeonEntryEvent`: a level up or a finished quest that makes an explore-type entrance of the main world scene (3.4 types 1 to 6) explorable adds one when the entrance is point p0. The entrances are those DUN-109 holds at login.
+  - unit-tested: world-dungeon `a_held_entrance_the_change_opened_is_to_be_explored_with_its_config_id`; player-watcher `dungeon_entry_to_be_explored_counts_its_entrance`
   - [ ] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, with push tip 3002 not yet shown (global watcher 3009, `DUNGEON_ENTRY_TO_BE_EXPLORED` 50, the Cecilia Garden entrance), `give 102` adventure experience until Adventure Rank 10; tip 3002 enters the tips list.
 
 ### 9.19 Client-reported watchers

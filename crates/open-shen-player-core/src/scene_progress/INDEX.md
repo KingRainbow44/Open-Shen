@@ -19,8 +19,10 @@ map pins, gadget chain levels and tree hits a player owns.
   `onMarkMapReq` without the word filter, `MAX_MAP_MARKS` 350), the `MarkMapReq` handler and
   `notify_all_marks` (`AllMarkPointNotify`, which the seam sends on each scene entry).
 - `mod.rs`: `SceneProgress` (`iter`), `is_point_unlocked` (official `Scene::isPointUnlocked`),
-  `is_area_unlocked`, `check_client_unlock`, `unlock_point` with `ScenePointUnlockNotify`,
-  `unlock_area` with `SceneAreaUnlockNotify`, `unlock_all` (leaves a door to its quest when a
+  `is_area_unlocked`, `check_client_unlock`, `unlock_point` with `ScenePointUnlockNotify`
+  (refused for a point `hold_unexplored` holds until `release_unexplored`, official
+  `not_explored_set`), `unlock_area` with `SceneAreaUnlockNotify`, `unlock_all` (skips a held
+  point; leaves a door to its quest when a
   step locks it or each dungeon is a story one or a step's `ENTER_DUNGEON` goal; returns
   `Unlocked`, whose `events` the caller emits),
   `set_point_hidden`, `set_points_hidden` (one notify for the list),
@@ -34,7 +36,7 @@ map pins, gadget chain levels and tree hits a player owns.
   and `SceneLocked`), `set_forces` (`ForceState`, `ForceChanged` per change).
 - `persist.rs`: `SCENE_PROGRESS`, the `player-core/scene-progress` entry with the changed map
   areas, the world scene lock, the unlocked forces, the map pins, the gadget chains and the
-  obtained wood types; a transient dungeon's points are never saved.
+  obtained wood types; a transient dungeon's points and the held entrances are never saved.
 - `trees.rs`: Official `hitTree` past its scene and type checks: `HitTrees` (runtime, the last
   drop and the remembered trees), `HitTreeRules` (`CONST_VALUE_HIT_TREE_DROP_PARAM` and
   `_PROB`), `hit` (cooldown, spot match, least recently hit eviction, chance by drops) and the

@@ -55,6 +55,8 @@ pub struct ScenePoints {
     pub unlocked: bool,
     /// Official `Scene::unlocked_force_set_`.
     pub forces: BTreeSet<u32>,
+    /// Official `not_explored_set`: refused a plain unlock; rebuilt each login, never saved.
+    pub not_explored: BTreeSet<PointId>,
 }
 
 /// Official `map_area_info_map_`: only the areas a quest changed; the rows hold the rest.
@@ -161,6 +163,10 @@ pub fn unlock_point(world: &mut World, player: Entity, scene: SceneId, point: Po
     let Some(config) = config_point(world, scene, point) else {
         return false;
     };
+    if is_held(world, player, scene, point) {
+        debug!("point {point} of scene {scene} is not explorable yet");
+        return false;
+    }
     if !can_be_unlocked(config) {
         debug!("point {point} of scene {scene} cannot be unlocked");
         return false;
@@ -182,6 +188,41 @@ pub fn unlock_point(world: &mut World, player: Entity, scene: SceneId, point: Po
     }
 
     true
+}
+
+/// Official `updateDungeonEntryExploreStateOnLogin`: relocks each point and refuses its unlocks.
+pub fn hold_unexplored(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    points: BTreeSet<PointId>,
+) {
+    update_points(world, player, scene, |recorded| {
+        for point in &points {
+            if recorded.points.remove(point) {
+                debug!("point {point} of scene {scene} locked again: not explorable yet");
+            }
+        }
+        recorded.not_explored = points;
+    });
+}
+
+/// Official `onTriggerDungeonEntryEvent`'s release; false when the point was not held.
+pub fn release_unexplored(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    point: PointId,
+) -> bool {
+    let mut held = false;
+    update_points(world, player, scene, |points| {
+        held = points.not_explored.remove(&point);
+    });
+    held
+}
+
+fn is_held(world: &World, player: Entity, scene: SceneId, point: PointId) -> bool {
+    scene_points(world, player, scene).is_some_and(|points| points.not_explored.contains(&point))
 }
 
 /// Official `hidePoint` or `unhidePoint` of one point.
@@ -351,7 +392,9 @@ pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> Unlocked
     };
 
     for (id, config) in &file.points {
-        let unlockable = can_be_unlocked(config) && !is_quest_door(&data, scene, *id, config);
+        let unlockable = can_be_unlocked(config)
+            && !is_held(world, player, scene, *id)
+            && !is_quest_door(&data, scene, *id, config);
         if unlockable && record(world, player, scene, *id) {
             unlocked.points.push(*id);
         }
@@ -567,7 +610,7 @@ pub fn is_trans_point(kind: ScenePointKind) -> bool {
     )
 }
 
-/// Official `isPointCanBeUnlocked`, with no dungeon entry left unexplored.
+/// Official `isPointCanBeUnlocked` past its explore check, which `is_held` makes.
 fn can_be_unlocked(config: &ScenePoint) -> bool {
     match config.kind {
         ScenePointKind::PersonalSceneJumpPoint
@@ -1070,6 +1113,68 @@ pub(crate) mod tests {
                 area_id: 1,
             }
         );
+    }
+
+    #[test]
+    fn a_held_entrance_loses_its_unlock_and_refuses_unlocking_without_a_notify() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, DOMAIN));
+        harness.sent();
+
+        hold_unexplored(&mut harness.world, player, TEYVAT, BTreeSet::from([DOMAIN]));
+
+        assert!(!is_point_unlocked(&harness.world, player, TEYVAT, DOMAIN));
+        assert!(!unlock_point(&mut harness.world, player, TEYVAT, DOMAIN));
+        assert!(harness.sent().is_empty());
+        let held = &scene_points(&harness.world, player, TEYVAT)
+            .unwrap()
+            .not_explored;
+        assert_eq!(*held, BTreeSet::from([DOMAIN]));
+    }
+
+    #[test]
+    fn a_hold_replaces_the_last_one() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        hold_unexplored(&mut harness.world, player, TEYVAT, BTreeSet::from([DOMAIN]));
+
+        hold_unexplored(&mut harness.world, player, TEYVAT, BTreeSet::new());
+
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, DOMAIN));
+    }
+
+    #[test]
+    fn a_released_entrance_unlocks_again_and_is_released_once() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        hold_unexplored(&mut harness.world, player, TEYVAT, BTreeSet::from([DOMAIN]));
+
+        assert!(release_unexplored(
+            &mut harness.world,
+            player,
+            TEYVAT,
+            DOMAIN
+        ));
+        assert!(!release_unexplored(
+            &mut harness.world,
+            player,
+            TEYVAT,
+            DOMAIN
+        ));
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, DOMAIN));
+    }
+
+    #[test]
+    fn unlock_all_skips_a_held_entrance() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        hold_unexplored(&mut harness.world, player, TEYVAT, BTreeSet::from([DOMAIN]));
+
+        let unlocked = unlock_all(&mut harness.world, player, TEYVAT);
+
+        assert_eq!(unlocked.points.len(), 5);
+        assert!(!is_point_unlocked(&harness.world, player, TEYVAT, DOMAIN));
     }
 
     #[test]

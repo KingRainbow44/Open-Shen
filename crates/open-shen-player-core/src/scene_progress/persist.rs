@@ -153,6 +153,7 @@ fn points_from_bin(bin: ScenePointsBin) -> ScenePoints {
         group_unlimit: point_ids(bin.group_unlimit_points),
         unlocked: bin.unlocked,
         forces: bin.unlocked_forces.into_iter().collect(),
+        not_explored: BTreeSet::new(),
     }
 }
 
@@ -163,8 +164,8 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{Harness, NOW};
-    use crate::scene_progress::tests::{DUNGEON, TEYVAT, WAYPOINT};
-    use crate::scene_progress::{is_point_unlocked, unlock_area, unlock_point};
+    use crate::scene_progress::tests::{DOMAIN, DUNGEON, TEYVAT, WAYPOINT};
+    use crate::scene_progress::{hold_unexplored, is_point_unlocked, unlock_area, unlock_point};
 
     #[test]
     fn scene_progress_comp_bin_encodes_to_the_golden_bytes() {
@@ -275,6 +276,23 @@ mod tests {
         let restored = Harness::restored(&envelope, NOW, false);
         let world = &restored.world;
         assert_eq!(world.get::<MapAreas>(restored.player), Some(&areas));
+    }
+
+    #[test]
+    fn the_held_entrances_are_not_saved_but_their_relock_is() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        unlock_point(&mut harness.world, player, TEYVAT, DOMAIN);
+        hold_unexplored(&mut harness.world, player, TEYVAT, BTreeSet::from([DOMAIN]));
+
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let (world, player) = (&restored.world, restored.player);
+        let teyvat = &world.get::<SceneProgress>(player).unwrap().0[&TEYVAT];
+        assert!(teyvat.not_explored.is_empty());
+        assert_eq!(teyvat.points, BTreeSet::from([WAYPOINT]));
     }
 
     #[test]

@@ -4,19 +4,22 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::dungeon_records::{self, WeeklyBossRules, roster_dungeons};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-use open_shen_player_core::scene_progress::is_point_unlocked;
+use open_shen_player_core::scene_progress::{
+    hold_unexplored, is_point_unlocked, release_unexplored, scene_points,
+};
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_player_quest::event::QuestStateChanged;
 use open_shen_player_quest::state::{QuestBook, QuestState, SubQuest};
 use open_shen_player_watcher::{WatcherEvent, feed};
 use open_shen_proto::game::{
     DailyDungeonEntryInfo, DungeonEntryInfo, DungeonEntryInfoReq, DungeonEntryInfoRsp,
-    GetDailyDungeonEntryInfoReq, GetDailyDungeonEntryInfoRsp,
+    DungeonEntryToBeExploreNotify, GetDailyDungeonEntryInfoReq, GetDailyDungeonEntryInfoRsp,
 };
 use open_shen_resources::DungeonEntryRow;
 use open_shen_types::{DungeonId, PointId, Retcode, SceneId, UnixMillis};
 use open_shen_world_dungeon::entry::{
-    DailyEntrance, daily_entrances, entrance_list, is_explorable, newly_explorable,
+    DailyEntrance, ToBeExplored, daily_entrances, entrance_list, is_explorable, newly_explorable,
+    unexplorable,
 };
 use open_shen_world_scene::BIG_WORLD_MAIN_SCENE;
 use open_shen_world_scene::scene::scene_entity;
@@ -36,20 +39,30 @@ const REQUESTS_PER_WINDOW: u32 = 2;
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(dungeon_entry_info);
     r.on_request(daily_dungeon_entry_info);
+    r.on_player(PlayerPhase::Login, hold_unexplored_on_login);
     r.on_event(level_up_explores);
     r.on_event(quest_finish_explores);
 }
 
+/// Official `updateDungeonEntryExploreStateOnLogin`, run on each login, relogin included.
+fn hold_unexplored_on_login(world: &mut World, player: Entity) {
+    let level = world.get::<PlayerLevel>(player).map_or(0, |level| level.0);
+    let finished = |quest| is_quest_finished(world, player, quest);
+    let explorable = |row: &DungeonEntryRow| is_explorable(row, level, finished);
+    let data = &world.resource::<GameData>().0;
+    let held = unexplorable(data, BIG_WORLD_MAIN_SCENE, explorable);
+
+    hold_unexplored(world, player, BIG_WORLD_MAIN_SCENE, held);
+}
+
 /// Official `Scene::onPlayerLevelUp` on the main world: what the new level opens.
 fn level_up_explores(world: &mut World, event: &PlayerEvent) {
-    let PlayerEventKind::LevelUp { old, new } = event.kind else {
+    let PlayerEventKind::LevelUp { new, .. } = event.kind else {
         return;
     };
     let finished = |quest| is_quest_finished(world, event.player, quest);
-    let was = |row: &DungeonEntryRow| is_explorable(row, old, finished);
-    let is = |row: &DungeonEntryRow| is_explorable(row, new, finished);
-    let data = &world.resource::<GameData>().0;
-    let opened = newly_explorable(data, BIG_WORLD_MAIN_SCENE, was, is);
+    let explorable = |row: &DungeonEntryRow| is_explorable(row, new, finished);
+    let opened = newly_opened(world, event.player, explorable);
 
     to_be_explored(world, event.player, &opened);
 }
@@ -64,20 +77,47 @@ fn quest_finish_explores(world: &mut World, event: &QuestStateChanged) {
     };
 
     let level = world.get::<PlayerLevel>(player).map_or(0, |level| level.0);
-    let before = |quest| quest != event.quest_id && is_quest_finished(world, player, quest);
-    let after = |quest| quest == event.quest_id || is_quest_finished(world, player, quest);
-    let was = |row: &DungeonEntryRow| is_explorable(row, level, before);
-    let is = |row: &DungeonEntryRow| is_explorable(row, level, after);
-    let data = &world.resource::<GameData>().0;
-    let opened = newly_explorable(data, BIG_WORLD_MAIN_SCENE, was, is);
+    let finished = |quest| quest == event.quest_id || is_quest_finished(world, player, quest);
+    let explorable = |row: &DungeonEntryRow| is_explorable(row, level, finished);
+    let opened = newly_opened(world, player, explorable);
 
     to_be_explored(world, player, &opened);
 }
 
-/// Official `DungeonEntryChangeToBeExploredEvent`; the explore notify is not sent.
-fn to_be_explored(world: &mut World, player: Entity, opened: &[PointId]) {
-    for &point_id in opened {
-        let input = WatcherEvent::DungeonEntryToBeExplored { point_id };
+/// The main world's held entrances `explorable` now passes.
+fn newly_opened(
+    world: &World,
+    player: Entity,
+    explorable: impl Fn(&DungeonEntryRow) -> bool,
+) -> Vec<ToBeExplored> {
+    let Some(points) = scene_points(world, player, BIG_WORLD_MAIN_SCENE) else {
+        return Vec::new();
+    };
+    let data = &world.resource::<GameData>().0;
+
+    newly_explorable(data, BIG_WORLD_MAIN_SCENE, &points.not_explored, explorable)
+}
+
+/// Official `onTriggerDungeonEntryEvent`'s sends: the release, the notify, then the event.
+fn to_be_explored(world: &mut World, player: Entity, opened: &[ToBeExplored]) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+
+    for entrance in opened {
+        release_unexplored(world, player, BIG_WORLD_MAIN_SCENE, entrance.point_id);
+
+        let notify = DungeonEntryToBeExploreNotify {
+            scene_id: BIG_WORLD_MAIN_SCENE.0,
+            dungeon_entry_config_id: entrance.config_id,
+            dungeon_entry_scene_point_id: entrance.point_id.0,
+            ..DungeonEntryToBeExploreNotify::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+
+        let input = WatcherEvent::DungeonEntryToBeExplored {
+            point_id: entrance.point_id,
+        };
         feed(world, player, &input);
     }
 }
