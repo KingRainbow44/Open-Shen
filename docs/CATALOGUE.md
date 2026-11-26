@@ -9893,7 +9893,7 @@ Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapsh
 - [x] **HOM-36** Trust rank level rewards (`GetHomeLevelUpRewardReq`).
   - unit-tested: feature-home `a_level_reward_is_taken_once`, `an_unreached_level_reward_is_refused`, `a_level_reward_before_the_home_opens_is_refused`
   - see also: PRO-300
-  - [ ] **In-game:** reach a new trust rank and claim its reward from the Tubby menu; the reward arrives once.
+  - [x] **In-game:** reach a new trust rank and claim its reward from the Tubby menu; the reward arrives once.
 - [x] **HOM-37** Realm currency and companionship exp accrue by wall clock at the most comfortable realm's rate up to the store cap, and `HomeResourceNotify` shows the stored amounts; setting the clock back keeps each store the time to its next interval and resends it.
   - unit-tested: feature-home `a_clock_set_back_keeps_the_jar_its_interval_and_resends_it`, `accrual_counts_only_whole_intervals`, `accrual_stops_at_the_store_cap`, `time_spent_full_is_not_banked`, `a_rate_change_applies_the_old_rate_up_to_now`, `opening_the_pot_seeds_the_jar_with_the_base_value`, `the_rates_follow_the_most_comfortable_realm`
   - [ ] **In-game:** with a realm above zero adeptal energy, wait two hours and open the realm currency jar from the Tubby menu; the stored realm currency and companionship exp have risen by the realm's rates.
@@ -12913,7 +12913,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [ ] **In-game:** with a companion's trust rank reward claimed in the realm, relog and open the trust rank page; the claimed rank shows taken, from `PlayerHomeCompInfo`'s taken levels at 15.
 - [x] **PRO-300** `GetHomeLevelUpRewardReq` decodes on 4857 with the level at 9 and is answered on 2562 with the level at 13 and the retcode at 10 (base commands 1811 and 1812). Behaviour: HOM-36.
   - unit-tested: proto-v72 `v72_get_home_level_up_reward_takes_4857_with_the_level_at_9_and_answers_on_2562`
-  - [ ] **In-game:** in the realm open Tubby's Trust Rank page, Rank Bonus, and claim a reached rank's rewards; the gate trace shows `GetHomeLevelUpRewardReq` on 4857 with the level at 9 answered by `GetHomeLevelUpRewardRsp` on 2562 with the same level and retcode 0, and the page marks the rank claimed.
+  - [x] **In-game:** in the realm open Tubby's Trust Rank page, Rank Bonus, and claim a reached rank's rewards; the gate trace shows `GetHomeLevelUpRewardReq` on 4857 with the level at 9 answered by `GetHomeLevelUpRewardRsp` on 2562 with the same level and retcode 0, and the page marks the rank claimed.
 - [x] **PRO-169** The empty realm requests the home module sends at entry decode: `GetPlayerHomeCompInfoReq` (9546), `GetFurnitureCurModuleArrangeCountReq` (498), `FurnitureMakeReq` (28799) and `HomeGetBlueprintSlotInfoReq` (1177), answered on 25564, 27587, 5508 and 9551.
   - unit-tested: proto-v72 `v72_realm_entry_requests_are_the_empty_classes_the_home_module_sends`
   - [x] **In-game:** enter your realm; the gate trace decodes `GetPlayerHomeCompInfoReq` on 9546, `GetFurnitureCurModuleArrangeCountReq` on 498, `FurnitureMakeReq` on 28799 and `HomeGetBlueprintSlotInfoReq` on 1177, each answered (25564, 27587, 5508, 9551).
