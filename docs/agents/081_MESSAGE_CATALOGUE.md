@@ -82,7 +82,7 @@ Recovering the next message mechanically:
 | [open-shen-world-group](#open-shen-world-group) | 11 | 11 | 0 | 0 |
 | [open-shen-world-gadget](#open-shen-world-gadget) | 23 | 22 | 1 | 0 |
 | [open-shen-world-ability](#open-shen-world-ability) | 12 | 11 | 1 | 0 |
-| [open-shen-world-combat](#open-shen-world-combat) | 38 | 37 | 1 | 0 |
+| [open-shen-world-combat](#open-shen-world-combat) | 38 | 38 | 0 | 0 |
 | [open-shen-world-dungeon](#open-shen-world-dungeon) | 38 | 34 | 3 | 1 |
 | [open-shen-world-play](#open-shen-world-play) | 21 | 13 | 1 | 7 |
 | [open-shen-world-home](#open-shen-world-home) | 27 | 26 | 1 | 0 |
@@ -99,10 +99,10 @@ Recovering the next message mechanically:
 | [open-shen-feature-social](#open-shen-feature-social) | 46 | 46 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 30 | 4 | 0 |
-| **All rows** | 1196 | 984 | 66 | 146 |
-| **Distinct messages** | 1129 | 928 | 56 | 145 |
-| **All rows** | 1198 | 985 | 66 | 147 |
-| **Distinct messages** | 1131 | 929 | 56 | 146 |
+| **All rows** | 1196 | 985 | 65 | 146 |
+| **Distinct messages** | 1129 | 929 | 55 | 145 |
+| **All rows** | 1198 | 986 | 65 | 147 |
+| **Distinct messages** | 1131 | 930 | 55 | 146 |
 
 ## open-shen-game
 
@@ -374,7 +374,7 @@ Folder `crates/open-shen-player-core`. Player data: items, avatars, teams, props
 | `AvatarExtraLevelUpgradeRsp` | S->C | 5936 | avatar_guid, cur_level, old_level, retcode | mapped | id and fields: dump name | `src/avatar/level.rs` `on_avatar_extra_level_upgrade` |
 | `AvatarFetterDataNotify` | S->C | 7234 | fetter_info_map | mapped | id and fields: dump name | `src/avatar/fetter.rs` `send_fetter_data` |
 | `AvatarFetterLevelRewardReq` | C->S | 22668 | avatar_guid, fetter_level | mapped | id and fields: dump name | `src/avatar/fetter.rs` `on_avatar_fetter_level_reward` |
-| `AvatarFetterLevelRewardRsp` | S->C | 21503 | avatar_guid, fetter_level, retcode, reward_id | mapped | id and fields: dump name | `src/avatar/fetter.rs` `on_avatar_fetter_level_reward` |
+| `AvatarFetterLevelRewardRsp` | S->C | 21503 | avatar_guid, fetter_level, retcode, reward_id, reward_id_list | mapped | id and fields: dump name; client (reward_id_list at 9, the list the 7.2 reward popup reads) | `src/avatar/fetter.rs` `on_avatar_fetter_level_reward` |
 | `AvatarGainCostumeNotify` | S->C | 3152 | costume_id | mapped | id and fields: dump name | `src/avatar/fashion.rs` `unlock_costume` |
 | `AvatarGainTraceEffectNotify` | S->C | 29672 | trace_effect_id | mapped | id: cmd id getter; fields: writer tags, field shape (trace_effect_id) | `src/avatar/skin.rs` `unlock_trace_effect` |
 | `AvatarPromoteGetRewardReq` | C->S | 28280 | avatar_guid, promote_level | mapped | id and fields: dump name | `src/avatar/level.rs` `on_avatar_promote_get_reward` |
@@ -1051,7 +1051,7 @@ Folder `crates/open-shen-world-scene`. Scene entry, visibility, movement, time, 
 | `LevelTagDataNotify` | S->C | 25174 | level_tag_id_list | mapped | id and fields: dump name | `src/enter/burst.rs` `world_rows`; `src/tags.rs` `change_level_tag_jumping` |
 | `PlayerEnterSceneInfoNotify` | S->C | 21761 | team_enter_info, mp_level_entity_info, avatar_enter_info, cur_avatar_entity_id, enter_scene_token | mapped | id: dump name; fields: dump name (team_enter_info, mp_level_entity_info, avatar_enter_info); field shape (cur_avatar_entity_id); writer tags, dump name, field shape (enter_scene_token) | `src/team/notify.rs` `player_enter_scene_info` |
 | `PlayerEnterSceneNotify` | S->C | 27748 | scene_id, pos, type, prev_scene_id, prev_pos, enter_reason, target_uid, world_level, enter_scene_token, scene_begin_time, scene_transaction, is_first_login_enter_scene, dungeon_id, scene_tag_id_list, world_type | mapped | id: dump name; fields: dump name (scene_id, type, target_uid, scene_begin_time, scene_transaction, scene_tag_id_list, world_type); writer tags (pos, prev_scene_id, prev_pos, enter_reason, world_level, enter_scene_token, dungeon_id); field shape (is_first_login_enter_scene) | `src/enter/notify.rs` `player_enter_scene_notify` |
-| `PlayerEyePointStateNotify` | S->C | 28986 | eye_point_pos, fix_lod_level, sphere_radius, cubic_size, cylinder_size, polygon_size, is_use_eye_point*, is_filter_stream_pos*, region_config_id*, region_shape*, region_entity_id*, region_group_id* | partial | id and fields: dump name; not mapped: is_use_eye_point, is_filter_stream_pos, region_config_id, region_shape, region_entity_id, region_group_id | `src/aoi/eye.rs` `eye_notify` |
+| `PlayerEyePointStateNotify` | S->C | 28986 | eye_point_pos, fix_lod_level, sphere_radius, cubic_size, cylinder_size, polygon_size, is_use_eye_point, is_filter_stream_pos, region_shape, region_config_id*, region_entity_id*, region_group_id* | partial | id and fields: dump name; is_use_eye_point, is_filter_stream_pos, region_shape: client handler; not mapped: region_config_id, region_entity_id, region_group_id | `src/aoi/eye.rs` `eye_notify` |
 | `PlayerGameTimeByLuaNotify` | S->C | 25690 | uid, game_time, sim_speed | mapped | id and fields: dump name | `src/time.rs` `skip_game_time` |
 | `PlayerGameTimeNotify` | S->C | 2518 | is_home, uid, game_time | mapped | id and fields: dump name | `src/time.rs` `game_time_notify` |
 | `PlayerWorldSceneInfoListNotify` | S->C | 29592 | info_list | mapped | id and fields: dump name | `src/area.rs` `world_scene_info_list` |
@@ -1178,7 +1178,7 @@ Folder `crates/open-shen-world-combat`. Combat invocations, fight props, life st
 | `AvatarPropNotify` | S->C | 561 | prop_map, avatar_guid | mapped | id and fields: dump name | `src/satiation.rs` `notify_props` |
 | `AvatarSatiationDataNotify` | S->C | 9478 | satiation_data_list | mapped | id and fields: dump name | `src/satiation.rs` `add_satiation`, `reset_satiation` |
 | `EntityAiSyncNotify` | both | 9308 | local_avatar_alerted_monster_list | mapped | id and fields: dump name | `src/forward.rs` `on_entity_ai_sync` |
-| `EntityFightPropChangeReasonNotify` | S->C | 2257 | entity_id, prop_type, prop_delta, reason, change_hp_reason, paid_hp_debts, change_hp_debts*, param_list, change_energy_reason | partial | id: dump name; fields: dump name (entity_id, prop_type, prop_delta, reason, change_hp_reason, param_list, change_energy_reason); AstaPS (paid_hp_debts); not mapped: change_hp_debts; AstaPS labels field 11 for it, unverified | `src/debt.rs` `send_to_viewers`, `heal_paying_debts`, `send_debt_reason`; `src/energy.rs` `change_energy`; `src/hp.rs` `send_hp_reason` |
+| `EntityFightPropChangeReasonNotify` | S->C | 2257 | entity_id, prop_type, prop_delta, reason, change_hp_reason, paid_hp_debts, change_hp_debts, param_list, change_energy_reason | mapped | id: dump name; fields: dump name (entity_id, prop_type, param_list, change_energy_reason); client (prop_delta, reason, change_hp_reason, paid_hp_debts, change_hp_debts at 11) | `src/debt.rs` `send_to_viewers`, `heal_paying_debts`, `send_debt_reason`; `src/energy.rs` `change_energy`; `src/hp.rs` `send_hp_reason` |
 | `EntityFightPropUpdateNotify` | S->C | 23211 | fight_prop_map, entity_id | mapped | id and fields: dump name | `src/props/notify.rs` `send_diff`; `src/revive.rs` `tell_refreshed` |
 | `EvtAnimatorParameterNotify` | both | 29059 | forward_type, animator_param_info | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
 | `EvtAnimatorStateChangedNotify` | both | 3267 | forward_type, evt_animator_state_changed_info | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
@@ -1598,7 +1598,7 @@ Folder `crates/open-shen-feature-gacha`. Wishes, history and paths.
 | `GetAuthkeyReq` | C->S | 24322 | auth_appid, sign_type, authkey_ver | mapped | id and fields: dump name | `src/history.rs` `on_get_authkey` |
 | `GetAuthkeyRsp` | S->C | 21983 | authkey, game_biz, auth_appid, retcode, sign_type, authkey_ver | mapped | id and fields: dump name | `src/history.rs` `on_authkey_issued` |
 | `GetGachaInfoReq` | C->S | 1481 | none | mapped | id: cmd id getter, AstaPS | `src/handlers.rs` `on_get_gacha_info` |
-| `GetGachaInfoRsp` | S->C | 1508 | gacha_info_list (GachaInfo: gacha_record_url_oversea, gacha_prob_url_oversea, gacha_up_info_list, display_up4_item_list, gacha_prob_url, display_up5_item_list, gacha_prefab_path, gacha_preview_prefab_path, gacha_record_url, title_textmap, is_new_wish, begin_time, wish_item_id, end_time, cost_item_id, schedule_id, wish_max_progress, gacha_type, wish_progress, ten_cost_item_id, gacha_times_limit, cur_schedule_daily_gacha_times, left_gacha_times, cost_item_num, ten_cost_item_num, gacha_sort_id; GachaUpInfo: item_id_list, item_parent_type), retcode, daily_gacha_times, gacha_random | mapped | id: dump name; fields: dump name (gacha_info_list, retcode); AstaPS (daily_gacha_times, gacha_random) | `src/handlers.rs` `on_get_gacha_info`, `gacha_info` |
+| `GetGachaInfoRsp` | S->C | 1508 | gacha_info_list (GachaInfo: gacha_record_url_oversea, gacha_prob_url_oversea, gacha_up_info_list, display_up4_item_list, gacha_prob_url, display_up5_item_list, gacha_prefab_path, gacha_preview_prefab_path, gacha_record_url, title_textmap, is_new_wish, begin_time, wish_item_id, end_time, cost_item_id, schedule_id, wish_max_progress, gacha_type, wish_progress, ten_cost_item_id, gacha_times_limit, cur_schedule_daily_gacha_times, left_gacha_times, cost_item_num, ten_cost_item_num, gacha_sort_id; GachaUpInfo: item_id_list, item_parent_type), retcode, daily_gacha_times, gacha_random, is_under_general_restrict | mapped | id: dump name; fields: dump name (gacha_info_list, retcode, is_under_general_restrict by `DoGachaRsp`'s name); AstaPS (daily_gacha_times, gacha_random) | `src/handlers.rs` `on_get_gacha_info`, `gacha_info` |
 
 Named here, catalogued elsewhere:
 
@@ -1937,10 +1937,12 @@ Missing or partial messages across every component, the ones a player hits in no
 
 34. `PlayerEyePointStateNotify` (world-scene, script): maps 6 of its 12 base fields: a region eye point lacks its region id, config id, shape, group and the two flags.
 35. `ForceDragAvatarNotify` (world-scene): closed, its timing fields are mapped (009, 11-26 entry).
+34. `PlayerEyePointStateNotify` (world-scene, script): maps 9 of its 12 base fields: a region eye point lacks its region id, config id and group.
+35. `ForceDragAvatarNotify` (world-scene): the speed-check pull-back lacks `last_move_time_ms`, `delta_time_ms` and `is_first_valid`; the first-valid variant carries nothing a 7.2 client reads.
 36. `EntityMoveRoomNotify` (world-scene): no 7.2 id, so room moves in house interiors are never decoded.
 37. `EvtCreateGadgetNotify` (world-gadget): `room_id` reads 0 and `is_true_life_time_by_owner` false, so a monster-fired gadget lands in room 0 and is not tied to its owner.
 38. `AbilityInvocationFixedNotify` (world-ability): the id is mapped but none of the six invoke fields, so fixed invocations decode empty.
-39. `EntityFightPropChangeReasonNotify` (world-combat): `change_hp_debts` has no 7.2 number, so HP debt changes reach the client without their reason.
+39. `EntityFightPropChangeReasonNotify` (world-combat): `change_hp_debts` was recovered at 11 (009's field audit batch 2), so HP debt changes now reach the client with their reason.
 40. `EvtAvatarEnterFocusNotify`, `MassiveEntityElementOpBatchNotify` (world-combat): forwarded whole, so peers lose the unmapped fields (`fast_focus`, `can_move`, `show_cross_hair`; `source_element_type`, `user_id`, `op_idx`, `reaction_source_type`).
 
 ### Dungeons and plays

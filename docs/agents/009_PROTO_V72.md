@@ -2687,3 +2687,197 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   copy. `entity_id` and `scene_time` stay as mapped; the handler reads neither. Golden tests
   `v72_force_drag_avatar_notify_carries_the_drag_timing_at_8_11_and_13` and
   `v72_force_drag_back_transfer_notify_is_29057`, seen failing first.
+- [11-26-2026] (11:40:00) `fix/proto-v72-field-audit-batch-2`, PRO-148's next batch over the
+  11-21-2026 (23:39:01) list of 156, server-sent traffic first, all from static analysis of the
+  7.2 client. A field is settled by the reader of its offset (a handler, a component's apply
+  method, a list sorter), or by its obfuscated name: one real name has one obfuscated name in
+  every class, so a field whose name matches a client-checked field of another class is that
+  field, and the last same-typed field of a group then takes the one remaining number. Evidence
+  for the handler-read fields is pinned in `overrides.json`.
+  - Fixed, golden tests seen failing first: `EntityFightPropChangeReasonNotify` (2257) gains
+    `change_hp_debts` at 11. The HP component's apply method takes, for prop 2004
+    (`FIGHT_PROP_CUR_HP_DEBTS`), the enum at 11 as the debt change reason and the float at 14
+    (`paid_hp_debts`) beside the delta; the dump's type for 11 holds exactly `ChangeHpDebts`'
+    values. The server already set it, so the debt reason now reaches the client (CMB-72). Golden
+    test `v72_entity_fight_prop_change_reason_notify_carries_the_debt_reason_at_11`.
+  - Fixed: `AvatarFetterLevelRewardRsp` (21503). The 7.2 reward display walks the repeated
+    uint32 at 9 and looks each value up in the reward table; the class's `reward_id` (12) is not
+    read there. Base's `unknown_01` becomes `reward_id_list` (Starlight-Protocol's 6.6 and 7.0
+    name, `names.toml`, lock blessed), mapped at 9, and the server lists the granted reward there
+    (player-core `the_reward_list_names_the_reward_only_once_it_is_granted`; ACC-160). Official
+    3.4 has only `reward_id`, which it always fills; the list is filled on a granted claim only,
+    so a refused claim shows no reward. Golden test
+    `v72_avatar_fetter_level_reward_rsp_lists_the_rewards_at_9`.
+  - Checked by their readers, no change (28): `EntityFightPropChangeReasonNotify` (delta 10 for
+    every prop, `change_hp_reason` 2 on CUR_HP, `reason` 1 on the others, `entity_id` 8 the
+    handler's lookup key; `prop_type` 15 by name, shared with three prop reason notifies; 3
+    unmapped and unread), `WorldPlayerDieNotify` (`die_type` 5; the monster id only on oneof case
+    8; 10, 11 and 15 are copied into the death info, 14 unread; official 3.4 fills only the die
+    type and the oneof, so `murderer_entity_id` stays unmapped), `EnterScenePeerNotify` (the
+    token 11 checked, 10 stored as the local peer and paired with the local player, 4 stored
+    apart), `AvatarPromoteGetRewardRsp` (9 looked up in the reward table, retcode 15),
+    `AvatarFetterLevelRewardRsp` (with the fix; `reward_id` 12 by name from the promote reward,
+    `fetter_level` 8 by elimination), `QuestDestroyNpcRsp` (no field read), `GetAllMailRsp`
+    (retcode only), `AdjustWorldLevelRsp` (8 to the module's ulong cooldown, 12 to its level),
+    `SceneAreaWeatherNotify` (3 looked up as the area with the current scene, 9 beside it, 6 the
+    clamped transition; 10 unread), `UnlockPersonalLineRsp` (retcode 5, line id 8),
+    `FinishMainCoopRsp` and `EnterWorldAreaRsp` (retcode only), `StoreWeightLimitNotify` (limits
+    set per item type: 1 relics, 9 weapons, 14 materials, 5 furniture; `store_type` 6 picks the
+    store), `PlayerApplyEnterMpNotify` (only the applicant at 5), `CardProductRewardNotify` (4 in
+    the slot `PlayerRechargeDataNotify` keeps the card's remaining days in, 14 beside it),
+    `DailyTaskDataNotify` (6 subtracted from the daily total, 4 the score reward),
+    `WorldOwnerDailyTaskNotify` (3 in the slot `DailyTaskFilterCityRsp` fills with its city; 8
+    unread), `TowerEnterLevelRsp` (6 and 10 in the slots `TowerAllDataRsp` fills from the
+    client-checked `cur_floor_id` and `cur_level_index`), `TowerLevelStarCondNotify` (only the
+    cond list; 7 and 12 share the names of the floor and level just checked), `TowerFloorRecord`
+    (2 keys the floor table), `SalesmanTakeRewardRsp` (retcode 11 only; 1 by name),
+    `HuntingRevealClueNotify` (2 in the clue count slot the hunt start zeroes, 1 to the clue
+    marker; 7 unread), `ActivityWatcherInfo` (the sorter keeps an entry open while 14 is below
+    2), `ActivityScheduleInfo` (5 keys the activity table; 11 by elimination), `UseItemRsp` (6
+    looked up in the item table; the rest by name and elimination), `SealBattleProgressNotify` (5
+    looked up as an entity; 11 and 12 by name), `AddAranaraCollectionNotify` (13 selects the
+    per-type listener), `WeaponAwakenRsp` (4 checked as a weapon guid, 7 as an avatar guid; the
+    size calc pairs the map handed to the weapon with 13).
+  - Checked by name and elimination, no change (32):
+    `AddNoGachaAvatarCardNotify`, `AvatarExpeditionItemData`, `BattlePassRewardTag`,
+    `CityReputationHuntInfo`, `CityReputationInfo`, `DraftGuestReplyInviteNotify`,
+    `DraftGuestReplyTwiceConfirmNotify`, `DraftOwnerInviteNotify`, `DraftOwnerStartInviteRsp`,
+    `DraftOwnerTwiceConfirmNotify`, `DungeonEntryInfo`, `FurnitureMakeCancelReq`,
+    `FurnitureMakeData`, `GeneralMatchInfo`, `GetCityHuntingOfferRsp`, `GetSignInRewardReq`,
+    `HomeBlockFieldData`, `HomeBlockSubFieldData`, `HomePlantWeedReq`, `NpcTalkReq`,
+    `PlayerEnterDungeonReq`, `PlayerLocationInfo`, `PlayerRoutineInfo`, `PlayerStartMatchRsp`,
+    `QuestDestroyNpcReq`, `SalesmanTakeRewardReq`, `Shop`, `WatcherEventNotify`,
+    `WeekendDjinnInfo`, `WidgetCreateLocationInfo`, `WidgetSlotData`, `WorldRoutineTypeInfo`.
+  - Already settled by later entries, dropped from the list: `HomeBasicInfo`, `HomeResource`,
+    `HomeResourceNotify`, `PlayerHomeCompInfo`.
+  - Partly checked: `AvatarSkillDepotChangeNotify` (the avatar guid 14 is looked up, the size
+    calc pairs each list and map with its tag, and all six go to one avatar setter, so which list
+    is which rests on argument order only), `ItemGivingRsp` (retcode 10; one uint32 at 7 reaches
+    the reply text, 7 against 14 not settled), `GachaWishRsp` (schedule 13 and type 10 by name;
+    the three wish values go to a gacha record whose slots were not followed).
+  - No server fill changed besides the friendship list: the server already fills every field the
+    readers above take, and the unread ones are left as official 3.4 fills them.
+  - Still unchecked (92): `AbilityAppliedModifier`, `AbilityInvokeEntry`,
+    `AbilityInvokeEntryHead`, `Achievement`, `ActivityInfo`, `AddQuestContentProgressReq`,
+    `AllWidgetDataNotify`, `AnchorPointData`, `AnnounceData`, `AvatarExpeditionBasicInfo`,
+    `AvatarSatiationData`, `AvatarSkillDepotChangeNotify`, `BattlePassCycle`,
+    `BattlePassMission`, `BattlePassSchedule`, `BlossomBriefInfo`, `BlossomScheduleInfo`,
+    `ClientCollectorData`, `ClientScriptEventNotify`, `CodexDataFullNotify`,
+    `CodexDataUpdateNotify`, `CombineReq`, `CombineRsp`, `CoopChapter`, `DailyTaskInfo`,
+    `DoGachaReq`, `DoGachaRsp`, `DungeonEntryInfoRsp`, `EnterWorldAreaReq`, `ExecuteGadgetLuaReq`,
+    `ExecuteGroupTriggerReq`, `FinishMainCoopReq`, `ForgeQueueData`, `FriendBrief`,
+    `FurnitureMakeMakeInfo`, `GachaInfo`, `GachaItem`, `GachaWishRsp`, `GalleryStartNotify`,
+    `GetAuthkeyReq`, `GetAuthkeyRsp`, `GetBattlePassProductRsp`, `GetGachaInfoRsp`,
+    `GetOnlinePlayerInfoReq`, `GetPlayerTokenReq`, `GetPlayerTokenRsp`, `GivingRecord`,
+    `HomeAnimalData`, `HomeAvatarRewardEventInfo`, `HomeBlockArrangementInfo`,
+    `HomeBlockDotPattern`, `HomeFurnitureData`, `HomeLimitedShopInfo`, `HomeModuleComfortInfo`,
+    `HomeNpcData`, `HomePlantFieldData`, `HomeSceneArrangementInfo`, `HuntingOngoingNotify`,
+    `HuntingPair`, `Investigation`, `InvestigationMonsterInfo`, `InvestigationTarget`,
+    `ItemGivingRsp`, `LevelupCityReq`, `LockedPersonallineData`, `MainCoop`, `MarkMapReq`,
+    `OneoffGatherPointDetectorData`, `PersonalLineAllDataRsp`, `PingReq`, `PlayerCookReq`,
+    `PlayerCookRsp`, `PlayerEyePointStateNotify`, `PlayerLoginReq`, `PlayerLoginRsp`,
+    `PlayerMatchInfoNotify`, `PlayerMatchSuccNotify`, `ProductPriceTier`, `PullPrivateChatReq`,
+    `PullRecentChatReq`, `SaveMainCoopReq`, `SceneEntityAiInfo`, `SelectWorktopOptionReq`,
+    `ShopGoods`, `SocialDetail`, `TowerAllDataRsp`, `TowerCurLevelRecord`,
+    `TowerLevelStarCondData`, `TowerMonthlyBrief`, `WidgetCoolDownNotify`, `WidgetReportReq`,
+    `WorldRoutineInfo`
+  - Next pass: the ability and AI messages (`AbilityAppliedModifier`, `AbilityInvokeEntryHead`,
+    `SceneEntityAiInfo`) need their component readers followed further than one handler;
+    `ActivityInfo`, `GachaInfo` and `DoGachaRsp` are large enough to take one pass each.
+- [11-26-2026] (14:20:00) `fix/proto-v72-field-audit-batch-2`, PRO-148's third batch over the 92
+  left by the entry above: ability and AI first, then entity, team, avatar and dungeon messages,
+  the same method. The name check now also accepts a field of a message settled by an earlier
+  pass (pinned, unshuffled or checked), not only a client-pinned one. Reader evidence is pinned in
+  `overrides.json`.
+  - Fixed, golden test seen failing first: `AbilityAppliedModifier.is_serverbuff_modifier` moves
+    from 14 to 16. The modifier reader hands the enum at 16 (`NORMAL` 0, `SERVER_BUFF` 1, `SERVER`
+    2, the type of `AbilityInvokeEntryHead`'s 15) with `instanced_modifier_id` to the modifier
+    lookup and to the modifier constructor; the bool at 14 only picks which durability value an
+    attached modifier starts from, and shares its name with the bool of
+    `AbilityMetaModifierDurabilityChange`. `AbilityAttachedModifier` (6) and
+    `AbilityMixinRecoverInfo` (10) give their enum the same name and now map it too; their 3.4
+    bools (4 and 5) are gone. The server already set the flag for server buff modifiers and their
+    mixins, so it now reaches the client (CMB-96). Golden test
+    `v72_synced_modifiers_and_mixins_carry_the_server_buff_enum`.
+  - Fixed: `PlayerEyePointStateNotify` (28986) maps `is_use_eye_point` 7, `is_filter_stream_pos`
+    10 and `region_shape` 12. The handler applies the eye point when 7 is set and clears it
+    otherwise, and the apply path switches on 12 minus one over the four cases of the region size
+    oneof. Before, the use flag never arrived, so the 7.2 client cleared every eye point. The
+    client keys its eye points by 15 and does not read 13 or 14, so the region entity id, config
+    id and group id stay unmapped (PRO-34, WLD-360). Golden test
+    `v72_eye_point_state_notify_carries_the_use_flag_and_shape`.
+  - Checked by their readers, no change (7): `AbilityAppliedModifier` (5 the owner's instanced
+    ability; 2 is 0 for the owner, else an entity lookup; 6 with the enum at 16 finds an existing
+    modifier; 9 falls back to the owner; 1 bounded by the ability's modifier count; 12 and 15 the
+    low and high halves of the server buff key; 3 and 4 the parent name and override),
+    `AvatarExpeditionBasicInfo` (5 looked up in the expedition table, 12 by elimination),
+    `TowerCurLevelRecord` (7 skips the level and its teams, 2 unread), `DailyTaskInfo` (14 looked
+    up in the daily task table, 12 by name, 11 by elimination), `WidgetCoolDownNotify` (the size
+    calc pairs 3 with the list whose ids the consumer turns into cooldown groups through the
+    material lookup, 10 with the list it takes as groups), `ClientCollectorData` (4 kept per
+    material and pushed to the open widget, 2 unread), `BattlePassMission` (4 minus one through a
+    three-entry type table, 8 keys the mission, 9 by elimination).
+  - Checked by name and elimination, no change (41): `AbilityInvokeEntry`,
+    `AbilityInvokeEntryHead`, `Achievement`, `AddQuestContentProgressReq`, `AllWidgetDataNotify`,
+    `AnchorPointData`, `AvatarSatiationData`, `AvatarSkillDepotChangeNotify`, `BattlePassCycle`,
+    `BlossomScheduleInfo`, `CodexDataUpdateNotify`, `CombineReq`, `CombineRsp`,
+    `DungeonEntryInfoRsp`, `EnterWorldAreaReq`, `FinishMainCoopReq`, `GalleryStartNotify`,
+    `GetBattlePassProductRsp`, `GivingRecord`, `HomeAnimalData`, `HomeAvatarRewardEventInfo`,
+    `HomeBlockArrangementInfo`, `HomeBlockDotPattern`, `HomeFurnitureData`,
+    `HomeModuleComfortInfo`, `HomeNpcData`, `HuntingOngoingNotify`, `HuntingPair`,
+    `Investigation`, `InvestigationTarget`, `ItemGivingRsp`, `LevelupCityReq`,
+    `PersonalLineAllDataRsp`, `PlayerMatchInfoNotify`, `PlayerMatchSuccNotify`,
+    `ProductPriceTier`, `SaveMainCoopReq`, `SelectWorktopOptionReq`, `TowerAllDataRsp`,
+    `WidgetReportReq`, `WorldRoutineInfo`. `AvatarSkillDepotChangeNotify`'s lists and maps share
+    their names with `SceneAvatarInfo` and `ProudSkillChangeNotify`; the head's ids share theirs
+    with the modifier fields checked above.
+  - Partly checked: `SceneEntityAiInfo` (11 gates the born position at 12; the size calc pairs the
+    three maps with 3, 5 and 6, 5 shares its name with the threat-only message, 7 with
+    `ClientAIStateNotify`, 8 by elimination; 3 against 6 is not settled, and the server fills
+    neither).
+  - Still unchecked (42): `ActivityInfo`, `AnnounceData`, `BattlePassSchedule`,
+    `BlossomBriefInfo`, `ClientScriptEventNotify`, `CodexDataFullNotify`, `CoopChapter`,
+    `DoGachaReq`, `DoGachaRsp`, `ExecuteGadgetLuaReq`, `ExecuteGroupTriggerReq`,
+    `ForgeQueueData`, `FriendBrief`, `FurnitureMakeMakeInfo`, `GachaInfo`, `GachaItem`,
+    `GachaWishRsp`, `GetAuthkeyReq`, `GetAuthkeyRsp`, `GetGachaInfoRsp`,
+    `GetOnlinePlayerInfoReq`, `GetPlayerTokenReq`, `GetPlayerTokenRsp`, `HomeLimitedShopInfo`,
+    `HomePlantFieldData`, `HomeSceneArrangementInfo`, `InvestigationMonsterInfo`,
+    `LockedPersonallineData`, `MainCoop`, `MarkMapReq`, `OneoffGatherPointDetectorData`,
+    `PingReq`, `PlayerCookReq`, `PlayerCookRsp`, `PlayerLoginReq`, `PlayerLoginRsp`,
+    `PullPrivateChatReq`, `PullRecentChatReq`, `ShopGoods`, `SocialDetail`,
+    `TowerLevelStarCondData`, `TowerMonthlyBrief`
+  - Next pass: `AbilityIdentifier` (client-sent) gives its enum at 1 the server buff name too;
+    mapping it would let 043's hit source search the server buff scope.
+- [11-26-2026] (16:10:00) `fix/proto-v72-field-audit-batch-2`, PRO-148's fourth batch over the 42
+  left by the entry above, the same method.
+  - Fixed, golden test seen failing first: `AbilityIdentifier.is_serverbuff_modifier` (sent by
+    the client in every `AttackResult`) maps at 1, the enum named like the head's 15 and the
+    synced modifier's 16; the 3.4 bool at 3 is gone. 043's hit source now looks the modifier up
+    in the server buff scope when it is set, as official (world-ability
+    `a_server_buff_hit_finds_its_modifier_in_the_server_buff_scope`, CMB-24). Golden test
+    `v72_ability_identifier_reads_the_server_buff_enum_at_1`.
+  - Fixed: `GetGachaInfoRsp` (1508) maps `is_under_general_restrict` 14 and
+    `is_under_minors_restrict` 1, the bools the dump names like `DoGachaRsp`'s 1715 and 1317; the
+    handler stores both in the gacha module. The server sets the general flag under
+    `[game.gacha] general_restrict` (FEA-25). The handler also stores 15 in the module slot
+    `DoGachaRsp`'s handler fills from `new_gacha_random` (4), so `gacha_random` 15 is checked and
+    `daily_gacha_times` 9 follows by elimination. Golden test
+    `v72_gacha_info_rsp_carries_the_restrict_flags_at_14_and_1`.
+  - Checked by name and elimination, no change (1): `DoGachaReq` (`gacha_random` 8 by the name
+    just checked, `gacha_times` 4 by elimination).
+  - Not settled, no reader found: `SceneEntityAiInfo` 3 against 6 (the info reader takes only 10;
+    the maps' consumers sit behind a property whose callers static analysis did not reach), and
+    the eye point region ids (the client keys its eye points by 15 and stores the whole notify;
+    13 and 14 are never read, so nothing tells the entity id from the config or group id).
+  - Still unchecked (40): `ActivityInfo`, `AnnounceData`, `BattlePassSchedule`,
+    `BlossomBriefInfo`, `ClientScriptEventNotify`, `CodexDataFullNotify`, `CoopChapter`,
+    `DoGachaRsp` (`new_gacha_random` 4 checked), `ExecuteGadgetLuaReq`, `ExecuteGroupTriggerReq`,
+    `ForgeQueueData`, `FriendBrief`, `FurnitureMakeMakeInfo`, `GachaInfo`, `GachaItem`,
+    `GachaWishRsp`, `GetAuthkeyReq`, `GetAuthkeyRsp`, `GetOnlinePlayerInfoReq`,
+    `GetPlayerTokenReq`, `GetPlayerTokenRsp`, `HomeLimitedShopInfo`, `HomePlantFieldData`,
+    `HomeSceneArrangementInfo`, `InvestigationMonsterInfo`, `LockedPersonallineData`, `MainCoop`,
+    `MarkMapReq`, `OneoffGatherPointDetectorData`, `PingReq`, `PlayerCookReq`, `PlayerCookRsp`,
+    `PlayerLoginReq`, `PlayerLoginRsp`, `PullPrivateChatReq`, `PullRecentChatReq`, `ShopGoods`,
+    `SocialDetail`, `TowerLevelStarCondData`, `TowerMonthlyBrief`. Their open groups are copied
+    into structs or tables whose consumers the handlers do not reach, or (the requests) are built
+    by code with no setter or constructor call to anchor on.

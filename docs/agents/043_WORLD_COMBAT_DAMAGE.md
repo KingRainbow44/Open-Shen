@@ -560,7 +560,7 @@ pub fn reaction_by_attack_tag(tag: &str) -> Option<ReactionType>;
 1. `AcceptedHit.source`: a hit with no `anim_event_id` and an `ability_identifier` asks
    `DamageHooks.hit_source`, which 045's `exec/damage.rs` fills: the caster's applied ability by
    `instanced_ability_id`, and only when found, the modifier owner's applied modifier by
-   `instanced_modifier_id` in the ability scope (7.2 maps no `is_serverbuff_modifier`). The
+   `instanced_modifier_id` in the scope `is_serverbuff_modifier` names, as official. The
    applier is the modifier's `apply_entity_id`, else its owner. Two id lookups, two map lookups and
    an `Arc` clone per hit, as official's; no allocation.
 2. `attack_tag` reads the site at `local_id`: a `DamageByAttackValue` or `TriggerAttackEvent`'s
@@ -1224,10 +1224,10 @@ None.
     `critical_rand = u32::MAX`; a defender in transfer or an unknown attacker forwards with
     damage 0.
   - The combined hit notify is forwarded `TO_ALL` whatever its `forward_type`, as official.
-  - The 7.2 `EntityFightPropChangeReasonNotify` has no `change_hp_debts` field on the wire; the
-    debt reason is set but only `paid_hp_debts` reaches the client. `heal_paying_debts` sends no
-    `BEING_HEALED_NTF` entry, since `CombatData` has no typed payload for argument 16, and takes
-    no `heal_tag` or modifier id; the caller clears the limit itself.
+  - The 7.2 `EntityFightPropChangeReasonNotify` carries `change_hp_debts` at 11 since 009's field
+    audit batch 2, so the debt reason reaches the client beside `paid_hp_debts`.
+    `heal_paying_debts` sends no `BEING_HEALED_NTF` entry, since `CombatData` has no typed payload
+    for argument 16, and takes no `heal_tag` or modifier id; the caller clears the limit itself.
   - Fall damage omits official's `1 + Actor_FallingDamageRatio` scale, an ability property not
     read yet.
 - [11-19-2026] (02:47:38) First review fixes: fall damage hurts on every `LAND_SPEED` entry with
@@ -1790,3 +1790,7 @@ None.
   world-ability's attack site in official `fromClient` order and `MonsterConfigId`. Every test of
   the design was seen failing on `todo!()` stubs (the formula test on the unwaned formula) before
   its implementation. In-game checks under CMB-30 not run (this task may not start the client).
+- [11-26-2026] (16:10:00) On `fix/proto-v72-field-audit-batch-2` (009's batch 4 entry): 7.2 maps
+  `AbilityIdentifier.is_serverbuff_modifier` at 1, so `hit_source` looks the modifier up in the
+  server buff scope when it is set (world-ability
+  `a_server_buff_hit_finds_its_modifier_in_the_server_buff_scope`, seen failing first).

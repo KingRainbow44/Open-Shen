@@ -824,10 +824,11 @@ Crates: player-core (`avatar/fetter.rs`). Plans: 056, 075. Milestones: M4, M8.
 
 - [x] **ACC-159** Friendship exp levels the active team but the travelers on the 7.2 table (one `AvatarFetterDataNotify`), never a trial character or a mirror; a new avatar starts at level 1 with its entries listed by state; the home's companionship exp reaches listed avatars.
   - unit-tested: player-core `fetter_exp_crosses_each_level_of_the_7_2_table`, `a_new_avatar_starts_at_friendship_one_and_lists_its_entries_by_state`, `team_exp_levels_the_team_but_the_traveler_and_notifies_once`, `trial_avatars_gain_no_fetter_exp`, `a_mirror_in_the_active_team_gains_no_fetter_exp`, `friendship_round_trips`
-  - [x] **In-game:** give an avatar in the team friendship exp (item 105) by command up to level 10, open its friendship page and claim the reward (the 7.2 claim names no level); the level and voice lines update, and the reward shows as claimed after a relog.
-- [x] **ACC-160** The friendship level 10 reward (`AvatarFetterLevelRewardReq`, the 7.2 claim names no level) is granted once and unlocks the character's name card.
-  - unit-tested: player-core `the_level_ten_reward_is_granted_once`, `the_reward_handler_echoes_the_request_and_names_a_found_reward`, `a_reward_request_without_a_level_takes_the_reached_card`
+  - [ ] **In-game:** give an avatar in the team friendship exp (item 105) by command up to level 10, open its friendship page and claim the reward (the 7.2 claim names no level); the level and voice lines update, and the reward shows as claimed after a relog.
+- [x] **ACC-160** The friendship level 10 reward (`AvatarFetterLevelRewardReq`, the 7.2 claim names no level) is granted once and unlocks the character's name card; a granted claim lists the reward in `reward_id_list` (9), the list the 7.2 reward popup reads.
+  - unit-tested: player-core `the_level_ten_reward_is_granted_once`, `the_reward_handler_echoes_the_request_and_names_a_found_reward`, `a_reward_request_without_a_level_takes_the_reached_card`, `the_reward_list_names_the_reward_only_once_it_is_granted`; proto-v72 `v72_avatar_fetter_level_reward_rsp_lists_the_rewards_at_9`
   - [ ] **In-game:** after that claim, the avatar's name card shows in the name card list.
+  - [ ] **In-game:** claim an avatar's friendship level 10 reward; the reward popup shows the name card, and claiming again is refused without a popup.
 - [x] **ACC-161** Friendship entries refresh on quest, point and ascension changes: a finished quest or parent quest, an unlocked waypoint, a level up or an ascension resends the entries (`AvatarFetterDataNotify`, one per avatar) of the avatars whose entries changed since the client last got them.
   - unit-tested: player-core `a_finished_quest_refreshes_only_the_avatars_whose_entries_name_it`, `a_promotion_refreshes_the_avatar_s_entries_and_a_level_up_only_when_one_moved`, `unlocking_a_named_point_refreshes_its_entries`
   - [x] **In-game:** ascend Lisa, Kaeya or Amber to ascension 1 at level 20; their profile entry waiting on ascension 1 (Lisa's 5139, Kaeya's 7140, Amber's 10141) shows unlocked at once, without a relog.
@@ -1960,9 +1961,9 @@ Crates: world-scene (`aoi/sight.rs`, `aoi/eye.rs`, `aoi/group_vision.rs`). Plans
     camera moves to the point and the entities around it appear, and walking the avatar out of the
     puzzle area returns the view to the avatar.
 - [ ] **WLD-360** The eye point notify carries its region fields to the 7.2 client.
-  - partial: `PlayerEyePointStateNotify` sent / 6 of its 12 fields mapped for 7.2 (region id, config
-    id, shape, group and two flags missing)
-  - blocked: client recovery (`PlayerEyePointStateNotify` region fields)
+  - partial: `PlayerEyePointStateNotify` sent / 9 of its 12 fields mapped for 7.2 (region id, config
+    id and group missing; the client keys its eye points by 15 and leaves 13 and 14 unread)
+  - blocked: client recovery (`PlayerEyePointStateNotify` region ids)
 - [x] **WLD-67** Players hold group vision type sets: their own set (type 1 by default) united with
   each region's `vision_type_list` they stand in, a held mutex source type hiding its targets from
   the region sets, reset on a scene change.
@@ -5903,7 +5904,7 @@ Crates: world-combat (`evt.rs`, `hit.rs`). Plans: 043. Milestones: M3, M6.
   - unit-tested: world-combat `damage_over_a_set_limit_is_dropped`, `no_damage_limit_applies_by_default`, `a_hit_over_the_damage_limit_is_forwarded_with_no_damage`
   - [x] **In-game:** with `[game.combat] max_hit_damage = 1.0`, hit a hilichurl; its HP bar does not move and the server log warns of hits over the limit.
 - [x] **CMB-24** Every hit on a living defender is a hurt (official `doHurt`), zero-damage hits on lock-HP or prop-less defenders included; a hit on an avatar emits `AvatarBeaten`, and each hit carries its source ability, modifier applier and amplify reaction (`HitSource`).
-  - unit-tested: world-combat `a_guarded_or_prop_less_defender_is_hurt_without_damage`, `a_damaging_hit_is_hurt_after_its_damage_and_a_dead_defender_is_not`, `an_accepted_hit_on_an_avatar_emits_avatar_beaten_and_a_kill_by_monster`, `an_accepted_hit_sets_the_reason_by_attacker_kind`, `an_accepted_hit_carries_its_amplify_reaction_even_from_an_anim_event`, `a_hit_s_site_names_its_attack_tag_and_an_anim_event_hit_no_ability`, `a_hit_s_ability_reaches_its_damage_and_the_avatar_s_death`, `an_entry_of_another_argument_is_dropped`; world-ability `a_hit_names_its_caster_s_ability_and_its_modifier_s_applier_or_owner`
+  - unit-tested: world-combat `a_guarded_or_prop_less_defender_is_hurt_without_damage`, `a_damaging_hit_is_hurt_after_its_damage_and_a_dead_defender_is_not`, `an_accepted_hit_on_an_avatar_emits_avatar_beaten_and_a_kill_by_monster`, `an_accepted_hit_sets_the_reason_by_attacker_kind`, `an_accepted_hit_carries_its_amplify_reaction_even_from_an_anim_event`, `a_hit_s_site_names_its_attack_tag_and_an_anim_event_hit_no_ability`, `a_hit_s_ability_reaches_its_damage_and_the_avatar_s_death`, `an_entry_of_another_argument_is_dropped`; world-ability `a_hit_names_its_caster_s_ability_and_its_modifier_s_applier_or_owner`, `a_server_buff_hit_finds_its_modifier_in_the_server_buff_scope`, proto-v72 `v72_ability_identifier_reads_the_server_buff_enum_at_1`
 
 ### 7.4 Server damage recompute
 Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`), game seam (`avatar.rs` avatar levels). Plans: 043, 045 (S4). Milestones: M3 (behind a switch, off), M8.
@@ -6142,8 +6143,9 @@ Crates: world-combat (`debt.rs`), world-ability (`exec/actions/debt.rs`, `exec/m
   - [ ] **In-game:** once 018 names `maxHpDebtRatio` and `hpDebtTags` (7.2 hides both), with an avatar whose ability holds `LimitHpDebtsByTagMixin`, stack Bond of Life past the limit; the bond stops at the cap while the modifier lasts.
 - [ ] **CMB-71** Confirm `SwitchHealToHPDebtsMixin`'s 7.2 invoke layout and whether the client sends it on top of the server's `HealHP` conversion (built: a switch holding a heal tag check ignores its invoke).
   - blocked: human decision (045 open question: `SwitchHealToHPDebtsMixin` payload)
-- [ ] **CMB-72** `EntityFightPropChangeReasonNotify` carries `change_hp_debts` on 7.2.
-  - blocked: client recovery (v72 field for `change_hp_debts`, labelled 11 elsewhere and unverified)
+- [x] **CMB-72** `EntityFightPropChangeReasonNotify` carries `change_hp_debts` on 7.2, at 11, the reason the 7.2 client's HP debt branch reads.
+  - unit-tested: proto-v72 `v72_entity_fight_prop_change_reason_notify_carries_the_debt_reason_at_11`
+  - [ ] **In-game:** with an HP-debt avatar in the team, take Bond of Life with its skill, then heal it off; the gate trace shows each debt change's `EntityFightPropChangeReasonNotify` (2257) with field 11 set (51 or 41 while it moves, 2 when paid off), and the bond bar fills and drains with no stale bar left.
 
 ### 7.12 Elemental auras and reactions
 Crates: world-combat (`element.rs`, `reaction.rs`), world-ability (`reaction_source.rs`, `meta.rs`). Plans: 043, 044. Milestones: M3, M8.
@@ -6306,7 +6308,9 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
     `a_team_modifier_from_an_avatar_ability_syncs_the_avatar_entity_id`,
     `a_modifier_whose_caster_is_gone_syncs_all_ones`, `sync_state_is_inited_only_after_client_init`,
     `applied_abilities_skip_a_monster_without_overrides`, `dynamic_values_are_sorted_by_key_hash`,
-    `an_avatar_appears_with_its_sync_state`
+    `an_avatar_appears_with_its_sync_state`; proto-v72
+    `v72_synced_modifiers_and_mixins_carry_the_server_buff_enum` (a server buff modifier and its
+    mixins reach the 7.2 client flagged as a server buff)
   - [x] **In-game:** in co-op, the host puts up a shield (Zhongli or Noelle skill), then the guest joins; the guest sees the shield on the host's avatar.
   - [x] **In-game:** in co-op, the host accepts a join and holds Zhongli's E before the guest's loading screen clears; once in, the guest sees the Jade Shield shell and its rotating stone fragments around the host's Zhongli, not only the stele and its ground wave.
   - [x] **In-game:** in co-op, the host holds a skill pose (Wanderer hovering in his skill), then the guest joins; the guest sees the host's avatar in the same pose.
@@ -6319,6 +6323,9 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
     draws no shield segment on an avatar's HP bar, the caster's own included.
   - [ ] **In-game:** in co-op, the host uses Beidou's elemental skill near the guest; the guest
     still sees the skill's lightning arc on the host's Beidou.
+  - [ ] **In-game:** in co-op, the host eats a team buff dish (ACC-111), then the guest joins; the
+    host's buff still shows on the host's avatar, ends on time, and neither client logs a missing
+    modifier when it ends.
 - [x] **CMB-97** Ability groups: `attach_ability_groups` and `detach_ability_groups` change the player's avatar or team groups and reconcile each synced avatar or the team entity once (an unknown or held group refused, a name the pack lacks warns once per world), telling only the owner with `AbilityChangeNotify`.
   - unit-tested: world-ability `attaching_an_avatar_group_adds_its_abilities_to_every_avatar_of_the_player`, `attaching_a_team_group_adds_its_abilities_to_the_team_entity`, `an_unknown_or_held_group_is_refused`, `a_team_group_change_tells_the_team_owner`, `detaching_removes_the_abilities_and_notifies_only_the_owner`, `a_list_of_groups_refreshes_each_avatar_once`, `a_team_entity_spawned_later_holds_the_team_groups`
   - see also: DUN-74
@@ -8189,11 +8196,12 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
   - unit-tested: feature-gacha `a_schedule_change_resets_only_rules_marked_schedule_change`, `a_refresh_drops_rules_the_banner_lacks_and_counts_new_ones_from_zero`, `any_schedule_change_clears_the_wish`
   - [x] **In-game:** set a wish item on the weapon banner, then move the weapon banner to a new schedule id (`open-shen-cli activity calendar set banner <new schedule> <banner> <now> <in a year>`) and reopen the path dialog; it is empty.
 - [x] **FEA-25** With `[game.gacha] general_restrict` on, a wish past its type's daily limit answers 1410; daily counts clear at the daily refresh.
-  - unit-tested: feature-gacha `the_general_restriction_refuses_a_wish_past_its_types_daily_limit`, `with_the_restriction_off_a_wish_passes_its_types_limit`, `the_daily_refresh_clears_the_daily_counts`
+  - unit-tested: feature-gacha `the_general_restriction_refuses_a_wish_past_its_types_daily_limit`, `with_the_restriction_off_a_wish_passes_its_types_limit`, `the_daily_refresh_clears_the_daily_counts`; proto-v72 `v72_gacha_info_rsp_carries_the_restrict_flags_at_14_and_1`
   - [x] **In-game:** with `[game.gacha] general_restrict = true` and both character event banners
     open, make a ten-pull on each; both go through and the wish screens behave as with the switch
     off.
   - [ ] **In-game:** with `[game.gacha] general_restrict = true` and a banner type's daily limit reached (or lowered in the pack), make one more wish on it; the client shows its 1410 message and no fate is charged.
+  - [ ] **In-game:** with `[game.gacha] general_restrict = true`, open the wish screen; the gate trace shows `GetGachaInfoRsp` on 1508 with 14 set, and the wish screen still opens every banner.
 - [x] **FEA-26** Wish state (pity, guarantees, path, records' counters) is saved in the `feature-gacha/gacha` save part and survives a relog.
   - unit-tested: feature-gacha `gacha_state_round_trips_through_the_save_part`, `gacha_part_matches_golden_bytes`, `a_save_without_the_part_loads_an_empty_state`, `schema_matches_the_lock_file`
   - [x] **In-game:** set an Epitomized Path wish item and pull until it shows 1/1, relog; the path dialog still shows the item at 1/1.
@@ -12856,8 +12864,10 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - [ ] **In-game:** with group 155002001 of scene 5 (Enkanomiya) loaded, run `quest accept 7227505 --force` and open the map; points 33 and 37 appear, and the gate trace shows `ScenePointUnlockNotify` on 9454 with both at 7, not at 10.
   - [ ] **In-game:** after unlocking Enkanomiya points 33 and 37 through quest 7227505, relog and open the Enkanomiya map; points 33 and 37 are still shown, and the gate trace shows `GetScenePointRsp` on 28627 carrying them at 9, not at 14.
 - [ ] **PRO-34** `PlayerEyePointStateNotify` (28986) carries the eye point's region and flags.
-  - partial: 6 of 12 base fields are mapped / no region id, config id, shape, group or the two flags
-  - blocked: client recovery (`PlayerEyePointStateNotify` region fields and flags)
+  - unit-tested: proto-v72 `v72_eye_point_state_notify_carries_the_use_flag_and_shape`
+  - partial: 9 of 12 base fields are mapped (the use flag at 7, the stream filter at 10 and the
+    shape at 12 by the client's handler) / no region id, config id or group
+  - blocked: client recovery (`PlayerEyePointStateNotify` region ids)
   - [ ] **In-game:** walk into a region whose script sets an eye point (a large outdoor camp loading its far view); the gate trace shows `PlayerEyePointStateNotify` on 28986 with the region id and shape, and distant entities stream in around the eye point.
 - [x] **PRO-162** `ForceDragAvatarNotify` (27804) carries its timing fields: `delta_time_ms` at 8, `is_first_valid` at 11, `last_move_time_ms` at 13.
   - unit-tested: proto-v72 `v72_force_drag_avatar_notify_carries_the_drag_timing_at_8_11_and_13`
@@ -13829,7 +13839,7 @@ Crates: every crate that sends or handles a client message. Plans: 081, 009. Mil
 - [ ] **PRO-147** The catalogue matches the protocol on main.
   - partial: built against protocol `5a3f4bf` / later batches made rows stale: the card game deck, duel and settle rows (now mapped), `DungeonRestartReq` (now 7857), `FinishMainCoopRsp`/`SaveMainCoopRsp` (the co-op graph exists), `DoGachaRsp.make_win_50_50` (now 462), `ShopGoods` prices, `FurnitureMakeReq` and `GetPlayerHomeCompInfoReq` (now 28799, 9546), the home wood info and exchange (now mapped), `GCGDSCardData`, card counts and proficiency (now mapped), the controller update and card move (now mapped), `GCGOperationReq.op_seq` (now 15), deck rename, card back and field replies (now mapped), `AnchorPointDataNotify` (anchors at 2), the mansion stairs and doors, `HomeLimitedShopGoods` and `HomePlantSubFieldData` gather and seed (now mapped), `AbilityMetaModifierChange` (two flags now mapped), the `GachaInfo.item_parent_type` row (the field sits on `GachaUpInfo`, mapped at 14), and messages handled since have no row (fishing, home blueprints and fish farming, daily attendance, card game tavern and duel prepare, mist trial, dungeon restart invites)
 - [ ] **PRO-148** Every field of the messages the server sends is checked against the 7.2 client's reader, not only paired by name.
-  - partial: the field audit checked the login, scene entry, item, quest and chat messages / 156 messages stay unchecked (009 field audit progress notes)
+  - partial: the field audit checked the login, scene entry, item, quest and chat messages, then 64 more (combat props, death, peers, rewards, daily tasks, tower, activity watchers, stores, drafts), then 50 more (ability sync and invokes, AI, eye point, skill depots, expeditions, widgets, dungeon entries, matching), then 2 more (gacha info and wish request) and the hit's ability identifier / 40 messages stay unchecked (009 field audit progress notes)
 - [ ] **PRO-149** Shared types the dump has no counterpart for (36 messages, 48 enums, `ProtEntityType` 10 and 434 `Retcode` numbers) are settled as shared or moved to base.
   - blocked: human decision (009 q2)
 

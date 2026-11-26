@@ -415,11 +415,15 @@ pub(crate) fn on_avatar_fetter_level_reward(
         level => level,
     };
     let (reward_id, retcode) = take_level_reward(world, ctx.player, guid, fetter_level);
+    // The 7.2 client's reward display reads only the list, never `reward_id`.
+    let granted = reward_id.filter(|_| retcode == Retcode::SUCC);
+
     AvatarFetterLevelRewardRsp {
         retcode: retcode.0,
         avatar_guid: req.avatar_guid,
         fetter_level,
         reward_id: reward_id.map_or(0, |reward| reward.0),
+        reward_id_list: granted.map(|reward| reward.0).into_iter().collect(),
         ..Default::default()
     }
 }
@@ -789,6 +793,24 @@ mod tests {
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!((rsp.fetter_level, rsp.reward_id), (10, FETTER_REWARD.0));
+    }
+
+    #[test]
+    fn the_reward_list_names_the_reward_only_once_it_is_granted() {
+        let (mut harness, avatar, guid) = with_avatar();
+        let ctx = harness.ctx();
+        let req = AvatarFetterLevelRewardReq {
+            avatar_guid: guid.0,
+            fetter_level: 10,
+            ..Default::default()
+        };
+
+        let refused = on_avatar_fetter_level_reward(&mut harness.world, &ctx, req.clone());
+        harness.world.get_mut::<AvatarFetter>(avatar).unwrap().level = 10;
+        let granted = on_avatar_fetter_level_reward(&mut harness.world, &ctx, req);
+
+        assert!(refused.reward_id_list.is_empty());
+        assert_eq!(granted.reward_id_list, [FETTER_REWARD.0]);
     }
 
     #[test]
