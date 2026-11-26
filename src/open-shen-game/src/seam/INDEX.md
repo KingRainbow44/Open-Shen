@@ -111,7 +111,9 @@ and info hooks, and the moderation callout.
   level, point unlocks and finished quests, each recommendation filled by
   `dungeon_records::entry_info` for the requester, the 7.2 `is_explorable` set from the
   entrance's explore conditions and `dungeon_id_list` the entrance's dungeons of the day, whose
-  reward previews the 7.2 row shows.
+  reward previews the 7.2 row shows. A level up or a finished quest feeds the player
+  `DungeonEntryToBeExplored` for each main world entrance world-dungeon's
+  `entry::newly_explorable` names (official `onTriggerDungeonEntryEvent`; no notify).
 - `effigy_v2.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_EFFIGY_CHALLENGE_V2`
   kind (official `EffigyChallengeV2Gallery`) on 062's `ActivityDungeon::EffigyV2`: the start reads
   the level's difficulty row (T uses), the dungeon creator as host and the room's skill (a normal

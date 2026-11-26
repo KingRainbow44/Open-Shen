@@ -208,6 +208,10 @@ pub enum WatcherEvent {
     DungeonTeamDone {
         most_of_one_element: u32,
     },
+    /// Official `DungeonEntryChangeToBeExploredEvent`: the entrance's scene point.
+    DungeonEntryToBeExplored {
+        point_id: PointId,
+    },
     /// Official `TeleportWithCertainPortalEvent`: a transfer to a scene point started.
     PointJumped {
         scene_id: SceneId,
@@ -347,6 +351,7 @@ pub enum EventKind {
     GroupActionMarked,
     DungeonFinished,
     DungeonTeamDone,
+    DungeonEntryToBeExplored,
     PointJumped,
     DailyTaskFinished,
     MonsterDied,
@@ -412,6 +417,7 @@ impl WatcherEvent {
             Self::GroupActionMarked { .. } => EventKind::GroupActionMarked,
             Self::DungeonFinished { .. } => EventKind::DungeonFinished,
             Self::DungeonTeamDone { .. } => EventKind::DungeonTeamDone,
+            Self::DungeonEntryToBeExplored { .. } => EventKind::DungeonEntryToBeExplored,
             Self::PointJumped { .. } => EventKind::PointJumped,
             Self::DailyTaskFinished => EventKind::DailyTaskFinished,
             Self::MonsterDied { .. } => EventKind::MonsterDied,

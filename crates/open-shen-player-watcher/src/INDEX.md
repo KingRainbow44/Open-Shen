@@ -56,7 +56,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `SkillUpgraded`, `FetterLevelUpdated` from player-core's `FetterLevelUp`, `RelicChanged`
   (official `WearOrTakeOffEquipEvent` for a formal avatar's
   artifact, with what it wears after that step), `DungeonTeamDone` (fed after a `DungeonFinished`,
-  the most of the player's field avatars sharing a current element), `PointJumped` from the game
+  the most of the player's field avatars sharing a current element), `DungeonEntryToBeExplored`
+  (official `DungeonEntryChangeToBeExploredEvent`) and `PointJumped` from the game
   seam, `ShieldSourceNumUpdated` (official `ShieldSourceNumUpdateEvent`) from the game seam, and
   `stats.rs`'s `Interval`,
   `IntervalAbilityStates`, `IntervalHurtByAbility` and `RecordRaised`, `KilledByAbility` official
@@ -172,8 +173,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   player-core's passed dungeons) and `MP_DUNGEON_TIMES` (co-op runs), on `DungeonFinished`, and
   `WEEKLY_BOSS_KILL` (any weekly boss domain run, or an open-world kill whose `group:config` p0
   lists), `WORLD_BOSS_REWARD` (each open-world boss chest take; with p0 set its refresh raises
-  it to player-core's lifetime takes) and `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` (p0 or more
-  field avatars of one element at the win).
+  it to player-core's lifetime takes), `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` (p0 or more
+  field avatars of one element at the win) and `DUNGEON_ENTRY_TO_BE_EXPLORED` (entrance p0).
 - `table/equip.rs`: `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`,
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
   only with trace back `1`), `SPECIFIED_WEAPON_UPGRADE` and `SPECIFIED_WEAPON_AWAKEN`

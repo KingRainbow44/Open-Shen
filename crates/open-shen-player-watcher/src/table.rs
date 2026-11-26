@@ -154,6 +154,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         Some(player::world_level_up_refresh),
     ),
     server(
+        T::DungeonEntryToBeExplored,
+        On::DungeonEntryToBeExplored,
+        dungeon::dungeon_entry_to_be_explored,
+        None,
+    ),
+    server(
         T::UnlockGateTemple,
         On::GadgetInteractConsumed,
         world::unlock_gate_temple,
