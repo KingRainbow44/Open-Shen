@@ -1,9 +1,12 @@
+use std::time::Duration;
+
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     PlayerSetPauseReq, PlayerSetPauseRsp, PlayerTimeNotify, ServerTimeNotify,
 };
 use open_shen_types::UnixMillis;
+use tracing::warn;
 
 use super::props::{PlayerProp, PropNotify, write_prop};
 use crate::event::{PlayerEventKind, emit_player};
@@ -34,6 +37,13 @@ pub struct TickPivot {
 /// Runtime only: the client's last `PlayerSetPauseReq`, held until co-op allows it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct PauseRequest(ClockState);
+
+/// Runtime only: the player's `PlayerTimeNotify` resend timer is running.
+#[derive(Component)]
+struct TimeResend;
+
+/// Official `PausableTimerMgr::update`: a game clock timer, so a paused clock resends nothing.
+const TIME_RESEND_EVERY: Duration = Duration::from_secs(10);
 
 /// What new-player schedules count from.
 pub fn register_time(world: &World, player: Entity) -> UnixMillis {
@@ -127,6 +137,41 @@ fn time_notify(clock: &PausableClock, now: UnixMillis) -> PlayerTimeNotify {
         server_time: now.0,
         ..Default::default()
     }
+}
+
+/// Official `PausableTimerMgr::start` at login; a relog keeps the timer already running.
+pub(crate) fn start_time_resend(world: &mut World, player: Entity) {
+    if world.get::<TimeResend>(player).is_some() {
+        return;
+    }
+
+    let spec = TimerSpec {
+        clock: Clock::Game(player),
+        delay: TIME_RESEND_EVERY,
+        repeat: Repeat::Every(TIME_RESEND_EVERY),
+        owner: player,
+        callback: resend_time,
+        payload: 0,
+    };
+    match schedule(world, spec) {
+        Ok(_) => {
+            world.entity_mut(player).insert(TimeResend);
+        }
+        Err(error) => warn!("player time resend of {player} not started: {error}"),
+    }
+}
+
+fn resend_time(world: &mut World, fired: Fired) {
+    let now = world.resource::<WallClock>().now();
+    let (Some(uid), Some(clock)) = (
+        world.get::<PlayerUid>(fired.owner),
+        world.get::<PausableClock>(fired.owner),
+    ) else {
+        return;
+    };
+    let notify = time_notify(clock, now);
+
+    send(world, Recipient::Player(uid.0), notify);
 }
 
 /// Login's time notifies again, so client countdowns follow the moved clock without a relog.
@@ -334,6 +379,39 @@ mod tests {
         let owner = vec![server_time.clone().into(), time(true, paused_at).into()];
         let visitor = vec![server_time.into(), time(false, running_at).into()];
         assert_eq!(sent, BTreeMap::from([(UID, owner), (GUEST, visitor)]));
+    }
+
+    #[test]
+    fn a_running_clock_resends_the_player_time_every_ten_seconds_and_a_paused_one_never() {
+        let mut harness = Harness::spawned();
+        harness.login();
+        harness.login();
+        harness.sent();
+        let after = |harness: &mut Harness, secs| {
+            let now = harness.world.resource::<WallClock>().now();
+            harness.set_now(now.saturating_add(Duration::from_secs(secs)));
+            advance_clocks(&mut harness.world);
+            fire_due(&mut harness.world, &mut |_| {});
+            harness.settle();
+            time_notifies(harness)
+        };
+
+        let early = after(&mut harness, 9);
+        let due = after(&mut harness, 1);
+        pause_req(&mut harness, true);
+        harness.sent();
+        let paused = after(&mut harness, 60);
+
+        assert!(early.is_empty());
+        let player_time = harness.world.get::<PausableClock>(harness.player).unwrap();
+        let expected = PlayerTimeNotify {
+            is_paused: false,
+            player_time: player_time.now_ms(),
+            server_time: NOW.0 + 10_000,
+            ..Default::default()
+        };
+        assert_eq!(due, [expected]);
+        assert!(paused.is_empty());
     }
 
     #[test]
