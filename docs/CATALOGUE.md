@@ -9901,7 +9901,7 @@ Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapsh
 - [x] **HOM-38** Claiming the realm currency jar (`HomeResourceTakeHomeCoinReq`), only from inside a home world (a friend's included), as official; a `HomeResourceNotify` with the emptied jar goes out before the reply, since the 7.2 page reads only the notify.
   - unit-tested: feature-home `taking_coin_grants_the_whole_store_and_empties_it`, `taking_coin_before_the_pot_opens_is_refused`, `taking_either_store_outside_a_home_world_is_refused`, `each_take_resends_the_emptied_store_in_a_resource_notify`
   - see also: PRO-155
-  - [ ] **In-game:** wait two hours with comfort above zero, open the realm currency jar; the stored amount matches rate times hours and claiming adds it to the currency.
+  - [x] **In-game:** wait two hours with comfort above zero, open the realm currency jar; the stored amount matches rate times hours and claiming adds it to the currency.
   - [x] **In-game:** in your realm with realm currency stored (for example 300/300), click the jar on Tubby's Trust Rank page; the gate trace shows `HomeResourceNotify` (26107) with the jar at 0 before `HomeResourceTakeHomeCoinRsp` (1322), the bag's realm currency rises by the stored amount and the jar no longer shows "Already full" (0 with the same cap), also after closing and reopening the page.
 - [x] **HOM-39** Claiming companionship exp (`HomeResourceTakeFetterExpReq`) for each placed companion, only from inside a home world, as official; a `HomeResourceNotify` with the emptied store goes out before the reply, as for HOM-38.
   - unit-tested: feature-home `taking_fetter_exp_gives_each_deployed_companion_the_whole_store`, `taking_fetter_exp_with_nobody_deployed_loses_the_store`, `taking_either_store_outside_a_home_world_is_refused`, `each_take_resends_the_emptied_store_in_a_resource_notify`
@@ -9913,7 +9913,7 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
 
 - [x] **HOM-40** The craft page loads its slots (`FurnitureMakeReq` 28799), as many as the trust rank's `furnitureMakeSlotCount`.
   - unit-tested: feature-home `max_slots_reads_the_level_rows_slot_count`, `max_slots_falls_back_to_config_without_the_name`, `every_trust_rank_names_its_craft_slot_count`
-  - [ ] **In-game:** at each trust rank reached, open the furniture craft screen; the slot count matches the level row's `furnitureMakeSlotCount`.
+  - [x] **In-game:** at each trust rank reached, open the furniture craft screen; the slot count matches the level row's `furnitureMakeSlotCount`.
 - [x] **HOM-41** Crafting furniture: start pays the materials into a slot, the finish timer runs by wall clock, and take grants the furniture and frees the slot; setting the clock back keeps a running craft the time it had left.
   - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`, `a_clock_set_back_keeps_a_running_craft_its_remaining_time`
   - [x] **In-game:** start a furniture craft, relog after its time, claim; the furniture arrives in the furnishing inventory and trust rank exp rises on the first craft only.
