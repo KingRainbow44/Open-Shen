@@ -1225,7 +1225,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
 - [x] **ACC-289** `gcg week <guest_id...>` pins the target's weekly guests for this week, in order (the first unlocking first), refusing an id that is no weekly guest, a repeated id or more than the week holds; the guest list is notified as a refresh (GCG-42).
   - plan: 074
   - unit-tested: game `gcg_takes_week_and_one_or_more_guest_ids`; feature-gcg `a_pin_refuses_an_unknown_repeated_or_extra_guest_and_keeps_the_week`, `a_pin_refreshes_to_the_given_guests_in_order_and_unlocks_the_due_ones`
-  - [ ] **In-game:** at Invokation level 4 or more, type `gcg week 268 256 @<uid>`; the reply says `pinned 2 weekly guests, unlocked now: 268, 256`, and the weekly guest list shows Clorinde and Wriothesley unlocked without a relog. `gcg week 999 @<uid>` answers `999 is no weekly guest` and the list stays.
+  - [x] **In-game:** at Invokation level 4 or more, type `gcg week 268 256 @<uid>`; the reply says `pinned 2 weekly guests, unlocked now: 268, 256`, and the weekly guest list shows Clorinde and Wriothesley unlocked without a relog. `gcg week 999 @<uid>` answers `999 is no weekly guest` and the list stays.
 - [x] **ACC-244** `actdungeon effigy|effigy2|slab ...` runs the start checks the client no longer sends and enters the effigy, effigy V2 or slab loop dungeon (FEA-245, FEA-246, FEA-247).
   - unit-tested: game `actdungeon_parses_each_kind_and_refuses_a_bad_line`
   - see also: FEA-249, FEA-254, FEA-266, FEA-275
