@@ -1,15 +1,12 @@
 //! Pure co-op checks on a world: who may apply, how a host answers, who may kick or go back.
 
-use open_shen_ecs::prelude::{
-    Entity, GameData, PlayerIndex, PlayerUid, World, WorldKind, WorldOwner,
-};
+use open_shen_ecs::prelude::{Entity, PlayerIndex, PlayerUid, World, WorldKind, WorldOwner};
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::{is_open, prop};
 use open_shen_player_quest::state::{QuestBook, QuestState, SubQuest};
 use open_shen_proto::game::MpSettingType;
 use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
-use open_shen_resources::{SubQuestRow, Table};
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_dungeon::def::DungeonKind;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
@@ -126,22 +123,17 @@ pub(crate) fn mp_mode_available(world: &World, player: Entity) -> Result<(), MpR
 
 /// Official `mp_block_quest_set_`, which both the co-op and the home checks refuse on.
 pub(crate) fn blocking_quests(world: &World, player: Entity) -> Vec<u32> {
-    let rows = &world.resource::<GameData>().0.quest().subs;
     world
         .get::<QuestBook>(player)
-        .map(|book| mp_block_quests(book.quests(), rows))
+        .map(|book| mp_block_quests(book.quests()))
         .unwrap_or_default()
 }
 
 /// Official `PlayerQuestComp::checkMpModeAvailability`: the started `isMpBlock` sub quests.
-fn mp_block_quests<'q>(
-    quests: impl IntoIterator<Item = &'q SubQuest>,
-    rows: &Table<SubQuestRow>,
-) -> Vec<u32> {
+fn mp_block_quests<'q>(quests: impl IntoIterator<Item = &'q SubQuest>) -> Vec<u32> {
     quests
         .into_iter()
-        .filter(|quest| quest.state == QuestState::Unfinished)
-        .filter(|quest| rows.get(quest.id).is_some_and(|row| row.is_mp_block))
+        .filter(|quest| quest.state == QuestState::Unfinished && quest.mp_block)
         .map(|quest| quest.id.0)
         .collect()
 }
@@ -381,34 +373,24 @@ mod tests {
 
     #[test]
     fn a_started_mp_block_quest_makes_mp_mode_unavailable() {
-        let row = |id: u32, is_mp_block: bool| SubQuestRow {
-            id: QuestId(id),
-            is_mp_block,
-            ..SubQuestRow::default()
-        };
-        let rows = vec![row(1, true), row(2, false), row(4, true)];
-        let rows = Table::from_rows("subs", rows).unwrap();
         let quest = |id: u32, state: QuestState| SubQuest {
             id: QuestId(id),
             state,
+            mp_block: id != 2,
             ..SubQuest::default()
         };
 
-        assert!(mp_block_quests([], &rows).is_empty());
-        assert!(mp_block_quests(&[quest(2, QuestState::Unfinished)], &rows).is_empty());
+        assert!(mp_block_quests([]).is_empty());
+        assert!(mp_block_quests(&[quest(2, QuestState::Unfinished)]).is_empty());
         for state in [
             QuestState::Unstarted,
             QuestState::Finished,
             QuestState::Failed,
         ] {
-            assert!(
-                mp_block_quests(&[quest(1, state)], &rows).is_empty(),
-                "{state:?}"
-            );
+            assert!(mp_block_quests(&[quest(1, state)]).is_empty(), "{state:?}");
         }
-        assert!(mp_block_quests(&[quest(3, QuestState::Unfinished)], &rows).is_empty());
         let running = [1, 2, 4].map(|id| quest(id, QuestState::Unfinished));
-        assert_eq!(mp_block_quests(&running, &rows), [1, 4]);
+        assert_eq!(mp_block_quests(&running), [1, 4]);
     }
 
     #[test]
