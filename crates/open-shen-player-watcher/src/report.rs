@@ -102,11 +102,11 @@ mod tests {
             .unwrap();
         assert_eq!(obtain.provenance, Some(Provenance::Official));
         assert!(obtain.rows >= 1);
-        let fetter = lines
+        let unsupported = lines
             .iter()
-            .find(|line| line.trigger == TypeName::Known(WatcherTriggerType::FetterLevelAvatarNum))
+            .find(|line| line.trigger == TypeName::Known(WatcherTriggerType::GadgetInteractable))
             .unwrap();
-        assert_eq!(fetter.provenance, None);
+        assert_eq!(unsupported.provenance, None);
     }
 
     #[test]
@@ -125,7 +125,7 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains("TRIGGER_FETTER_LEVEL_AVATAR_NUM: 1 rows, unsupported"),
+            text.contains("TRIGGER_GADGET_INTERACTABLE: 1 rows, unsupported"),
             "{text}"
         );
     }
@@ -139,11 +139,11 @@ mod tests {
         assert_eq!(json["pack_version"], "7.2.0");
         let types = json["types"].as_array().unwrap();
         assert_eq!(types.len(), 3);
-        let fetter = types
+        let unsupported = types
             .iter()
-            .find(|line| line["trigger"] == "TRIGGER_FETTER_LEVEL_AVATAR_NUM")
+            .find(|line| line["trigger"] == "TRIGGER_GADGET_INTERACTABLE")
             .unwrap();
-        assert_eq!(fetter["rows"], 1);
-        assert!(fetter["provenance"].is_null());
+        assert_eq!(unsupported["rows"], 1);
+        assert!(unsupported["provenance"].is_null());
     }
 }

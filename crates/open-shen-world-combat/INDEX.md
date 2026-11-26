@@ -49,7 +49,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/events.rs`: `LifeStateChanged`, `HpRatioChanged` (non-avatars, with old, current and max
   HP), `AvatarHpChanged`,
   `SkillSucceeded` (an avatar caster's `EvtDoSkillSuccNotify`), `AvatarMotionChanged` (an
-  accepted motion change of an owned avatar, for the watcher stats), `AvatarFellHurt`,
+  accepted motion change of an owned avatar, for the watcher stats, with how long the state it
+  left was kept by the client's scene clock), `AvatarFellHurt`,
   `AvatarSatiationFull` (official `FullSatiationEvent`) and `ElementEnergyItemUsed` (official
   `UseElementEnergyItemEvent`).
 - `src/evt.rs`: `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`: each hit through `take_hit`,
@@ -171,7 +172,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   (charges per id on the player), `check_share_cd` (each cooldown plus `ShareCdBuffer`,
   `CONST_VALUE_SHARECD_SERVER_BUFFER_TIME`), `update_share_cd`, `clear_share_cd` (7.2's
   `ClearShareCD`), player or wall time by the row.
-- `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `StaminaHooks` (the
+- `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion` (with the scene ms its state was entered),
+  `StaminaCosts`, `StaminaHooks` (the
   monster alert that picks the dash cost slot, and `VehicleStaminaHooks`: the driven vehicle's
   timer step and its stamina for world-ability), `change_stamina`,
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the

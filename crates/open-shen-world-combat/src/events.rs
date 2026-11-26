@@ -1,5 +1,7 @@
 //! Facts this crate publishes; world-side subscribers register directly.
 
+use std::time::Duration;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::MotionState;
 use open_shen_types::{Guid, LifeState, SkillId, Uid};
@@ -57,6 +59,8 @@ pub struct AvatarMotionChanged {
     pub from: MotionState,
     pub to: MotionState,
     pub in_dash: bool,
+    /// How long `from` was kept on the client's scene clock; `None` if kept or the clock ran back.
+    pub held: Option<Duration>,
 }
 
 impl Event for AvatarMotionChanged {}

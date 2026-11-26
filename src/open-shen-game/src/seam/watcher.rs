@@ -1,17 +1,18 @@
 //! Routes from quest and world events into player-watcher's `feed` and `add_raw`.
 
 use open_shen_ecs::prelude::{
-    Avatar, Entity, GameData, PausableClock, PlayerIndex, Registrar, World, WorldOwner, owner_of,
+    Avatar, Entity, GameData, PausableClock, PlayerIndex, PlayerUid, Registrar, World, WorldOwner,
+    owner_of,
 };
 use open_shen_player_core::avatar::AvatarDepots;
 use open_shen_player_core::dungeon_records::RunMode;
 use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
 use open_shen_player_quest::daily;
 use open_shen_player_quest::event::{
-    DailyTaskFinished, DailyTaskVarChanged, MainCoopSaved, MainCoopVarSet, ParentQuestStateChanged,
-    QuestGlobalVarChanged, QuestStateChanged, TalkFinished,
+    ChapterStateChanged, DailyTaskFinished, DailyTaskVarChanged, MainCoopSaved, MainCoopVarSet,
+    ParentQuestStateChanged, QuestGlobalVarChanged, QuestStateChanged, TalkFinished,
 };
-use open_shen_player_quest::state::{ParentQuestState, QuestState};
+use open_shen_player_quest::state::{ChapterState, ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::vars::quest_global_var;
 use open_shen_player_watcher::stats::{self, Activity, MotionStep};
 use open_shen_player_watcher::table::{Cx, RefreshFn, id_set};
@@ -19,8 +20,11 @@ use open_shen_player_watcher::{
     ChallengeSuccess, SceneClass, Step, WatcherConfig, WatcherEvent, WeeklyBoss, add_raw, feed,
     report_with, report_with_cx, set_leaf_refresh,
 };
+use open_shen_proto::game::MotionState;
 use open_shen_resources::{AvatarTables, WatcherTriggerType};
-use open_shen_types::{ConfigId, DungeonId, EntityCategory, GroupId, SceneId, SkillId, Uid};
+use open_shen_types::{
+    ChapterId, ConfigId, DungeonId, EntityCategory, GroupId, SceneId, SkillId, Uid,
+};
 use open_shen_world_ability::{
     AbilityStateChanged, AbilityStatePassed, AvatarSkillStarted, ShieldSourceNumUpdated,
     StateChange, StateTimerHooks,
@@ -35,7 +39,8 @@ use open_shen_world_gadget::gather::Gathered;
 use open_shen_world_gadget::interact::GadgetInteracted;
 use open_shen_world_gadget::platform::PlatformStarted;
 use open_shen_world_gadget::vehicle::{
-    Vehicle, VehicleEntered, VehicleExitHooks, VehicleExited, VehicleKilled, riding,
+    Vehicle, VehicleEntered, VehicleExitHooks, VehicleExited, VehicleKilled, rider_vehicle_type,
+    riding,
 };
 use open_shen_world_gadget::{
     BossKilledByHate, Gadget, Monster, MonsterDied, MonsterKind, WatcherProgressAdded,
@@ -62,6 +67,7 @@ const OWNER_HOPS: usize = 10;
 pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(quest_state_changed);
     r.on_event(parent_quest_state_changed);
+    r.on_event(chapter_state_changed);
     r.on_event(daily_task_finished);
     r.on_event(quest_global_var_changed);
     r.on_event(daily_task_var_changed);
@@ -80,6 +86,7 @@ pub(super) fn register_quest(r: &mut Registrar) {
             WatcherTriggerType::DailyTaskVarEqual,
             daily_var_equal,
         );
+        set_leaf_refresh(world, WatcherTriggerType::FinishChapter, finish_chapter);
     });
 }
 
@@ -147,6 +154,21 @@ fn parent_quest_state_changed(world: &mut World, event: &ParentQuestStateChanged
         };
         feed_uid(world, event.uid, &input);
     }
+}
+
+fn chapter_state_changed(world: &mut World, event: &ChapterStateChanged) {
+    if event.state == ChapterState::End {
+        let kind = WatcherTriggerType::FinishChapter;
+        recheck(world, event.uid, kind, finish_chapter);
+    }
+}
+
+/// Recovered, assumed pending the maintainer: p0 a chapter, done once it ends, even before the add.
+fn finish_chapter(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let chapter = ChapterId(config.param(0)?);
+    let book = cx.world.get::<QuestBook>(cx.player)?;
+    let ended = book.chapter(chapter)?.state == ChapterState::End;
+    ended.then_some(Step::Set(1))
 }
 
 /// Official `KillMonsterEvent` reaches the killer alone.
@@ -877,6 +899,8 @@ fn full_satiation_team(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
 }
 
 fn avatar_motion_changed(world: &mut World, event: &AvatarMotionChanged) {
+    vehicle_dashed(world, event);
+
     let pos = world
         .get::<Transform>(event.avatar)
         .map(|transform| transform.pos)
@@ -896,6 +920,32 @@ fn avatar_motion_changed(world: &mut World, event: &AvatarMotionChanged) {
     stats::motion_changed(world, event.player, event.avatar, step);
 }
 
+/// Ahead of the collectors, as official runs it before `tryTriggerFlyAndDashWatcher`.
+fn vehicle_dashed(world: &mut World, event: &AvatarMotionChanged) {
+    let Some(dash_s) = dash_seconds(event) else {
+        return;
+    };
+    let Some(uid) = world.get::<PlayerUid>(event.player).map(|uid| uid.0) else {
+        return;
+    };
+    let Some(vehicle_type) = rider_vehicle_type(world, uid).and_then(|kind| kind.code()) else {
+        return;
+    };
+    let input = WatcherEvent::VehicleDashed {
+        vehicle_type,
+        dash_s,
+    };
+    feed(world, event.player, &input);
+}
+
+/// Official `setMotionState`: the whole seconds of a skiff dash the kept state just left.
+fn dash_seconds(event: &AvatarMotionChanged) -> Option<u32> {
+    let held = event
+        .held
+        .filter(|_| event.from == MotionState::SKIFF_DASH)?;
+    Some(u32::try_from(held.as_secs()).unwrap_or(u32::MAX))
+}
+
 fn avatar_owner(world: &World, entity: Entity) -> Option<Entity> {
     world.get::<Avatar>(entity)?;
     owner_of(world, entity).map(|(player, _)| player)
@@ -912,6 +962,7 @@ fn feed_uid(world: &mut World, uid: Uid, input: &WatcherEvent) {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+    use std::time::Duration;
 
     use open_shen_proto::game::{GadgetBornType, MonsterBornType};
     use open_shen_resources::{
@@ -1021,6 +1072,29 @@ mod tests {
             ..Vehicle::default()
         };
         world.spawn(vehicle);
+    }
+
+    fn left(from: MotionState, held: Option<Duration>) -> AvatarMotionChanged {
+        AvatarMotionChanged {
+            player: Entity::PLACEHOLDER,
+            avatar: Entity::PLACEHOLDER,
+            sent: MotionState::SKIFF_NORMAL,
+            from,
+            to: MotionState::SKIFF_NORMAL,
+            in_dash: false,
+            held,
+        }
+    }
+
+    #[test]
+    fn only_leaving_a_skiff_dash_tells_its_whole_seconds() {
+        let dash = MotionState::SKIFF_DASH;
+        let powered = MotionState::SKIFF_POWERED_DASH;
+        let held = |ms| Some(Duration::from_millis(ms));
+
+        assert_eq!(dash_seconds(&left(dash, held(15_999))), Some(15));
+        assert_eq!(dash_seconds(&left(dash, None)), None);
+        assert_eq!(dash_seconds(&left(powered, held(20_000))), None);
     }
 
     #[test]
