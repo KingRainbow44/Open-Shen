@@ -1193,10 +1193,10 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
   (`use_gadget_damage_action` 938, `gadget_damage_action_idx` 975), `TriggerAttackTargetMapEvent`
   (`target_type` 1900) and `bulletWane` (`bullet_fly_time_ms` 1496). Built in world-ability's
   attack site and world-combat's formula (CMB-30).
-- [ ] Client recovery: which of the seven unnamed 7.2 `ConfigBulletWane` floats are
+- [x] Client recovery: which of the seven unnamed 7.2 `ConfigBulletWane` floats are
   `damageWaneInterval`, `damageWaneRatio` and `damageWaneMinRatio` (the 7.2 client's wane reader
-  or its class layout), then name them in the pack; until then a 7.2 bullet past its `waneDelay`
-  keeps the client number.
+  or its class layout), then name them in the pack. Named on the resource branch
+  `feat/resources-bullet-wane-names` (progress 11:44:05).
 - [x] Route the four other official `Avatar::changeStamina` callers through
   `change_avatar_stamina`: world-ability's `deductStaminaHandler` action and its
   `AbilityCostStaminaMixin` cost (`cost_stamina`), each with its `is_swim` as `force_zero_die`;

@@ -476,7 +476,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `CheckAddItemExceedLimitNotify` item lists): ACC-96
 - [ ] client recovery (7.2 `CombatEndType` values and a combat end list): DUN-65
 - [ ] client recovery (7.2 `GetScenePointRsp` explore lists, `InteractDailyDungeonInfoNotify` and `GetDungeonEntryExploreConditionReq` ids): DUN-110
-- [ ] client recovery (7.2 `ConfigBulletWane` damage key names): CMB-30
 - [ ] client recovery (7.2 `PROP_MAX_TPS_STAMINA` number): FEA-143
 - [ ] client recovery (7.2 `PlayerLoginReq`, `PlayerLoginRsp` and `GetPlayerTokenRsp` fields): PLT-92
 - [ ] client recovery (7.2 `ReliquaryDecomposeReq`): ACC-264
