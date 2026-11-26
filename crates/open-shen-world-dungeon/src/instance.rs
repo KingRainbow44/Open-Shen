@@ -17,13 +17,12 @@ use open_shen_world_scene::events::{LeftScene, TransferFinished};
 use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
 
-use crate::data::{notify_end_time, notify_kills, notify_revise_level};
+use crate::data::{notify_kills, notify_revise_level};
 use crate::def::{DungeonDef, PlayType};
 use crate::enter::{QuitReason, ReturnPoint, quit};
 use crate::events::DungeonStarted;
 use crate::pass::{PassInput, PassState, PassTracker};
 use crate::persistent;
-use crate::points::notify_way_points;
 use crate::revive::{ReviveState, revive_dead_avatars};
 use crate::settle::{DungeonOutcome, settle};
 
@@ -216,9 +215,10 @@ pub(crate) fn reset(world: &mut World, scene: Entity) {
     fresh.reset_ban = true;
     debug!("dungeon {} reset in place", fresh.def.id);
     world.entity_mut(scene).insert(fresh);
+    start(world, scene);
 }
 
-/// The first arrival starts the instance, every arrival gets the way points, a closing one leaves.
+/// Every arrival lifts the reset ban and gets the revise level; a closing one leaves.
 pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinished) {
     let Some(scene) = scene_entity(world, finished.scene_id) else {
         return;
@@ -228,13 +228,9 @@ pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinishe
     };
     instance.reset_ban = false;
     let phase = instance.phase;
-    if phase == DungeonPhase::Created {
-        start(world, scene);
-    }
     if finished.reason == TransferReason::DungeonEnter {
         keep_return_location(world, finished.uid);
     }
-    notify_way_points(world, scene, finished.uid);
     notify_revise_level(world, scene, finished.uid);
     if matches!(phase, DungeonPhase::Closing(_)) {
         send_out(world, finished.uid);
@@ -261,7 +257,8 @@ fn keep_return_location(world: &mut World, uid: Uid) {
     }
 }
 
-fn start(world: &mut World, scene: Entity) {
+/// Official sets `start_time_` at the instance's creation and on a reset; it notifies nothing.
+pub(crate) fn start(world: &mut World, scene: Entity) {
     let now = scene_ms(world, scene);
     let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
         return;
@@ -277,7 +274,6 @@ fn start(world: &mut World, scene: Entity) {
 
     if let Some(seconds) = limit {
         schedule_time_limit(world, scene, seconds, 0);
-        notify_end_time(world, scene);
     }
     debug!("dungeon {} started", started.dungeon_id);
     emit(world, started);
@@ -481,7 +477,7 @@ mod tests {
     }
 
     #[test]
-    fn the_first_arrival_starts_the_instance() {
+    fn the_entry_starts_the_instance_before_any_arrival() {
         let mut harness = Harness::new();
         let plan = EnterPlan {
             dungeon_id: FIGHT,
@@ -492,10 +488,10 @@ mod tests {
 
         enter(&mut harness.world, plan).unwrap();
         harness.settle();
-        assert_eq!(harness.instance().phase, DungeonPhase::Created);
+        assert_eq!(harness.instance().phase, DungeonPhase::Running);
+        assert!(harness.instance().started_ms.is_some());
         harness.arrive(OWNER);
 
-        assert_eq!(harness.instance().phase, DungeonPhase::Running);
         assert_eq!(harness.events::<DungeonStarted>().len(), 1);
     }
 
@@ -616,7 +612,7 @@ mod tests {
 
         let restarted = restart(&mut harness.world, player, RestartReason::DailyRestart).unwrap();
         harness.settle();
-        assert_eq!(harness.instance().phase, DungeonPhase::Created);
+        assert_eq!(harness.instance().phase, DungeonPhase::Running);
         harness.arrive(OWNER);
 
         assert_eq!(restarted, scene);
