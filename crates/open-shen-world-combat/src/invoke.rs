@@ -171,10 +171,12 @@ mod tests {
 
         let info = build_entity_info(&scene.world, monster);
 
-        let extra = |info: SceneEntityInfo| info.entity_authority_info.unwrap().client_extra_info;
-        assert_eq!(extra(bare), None);
-        let anchor = extra(info).unwrap().skill_anchor_position.unwrap();
-        assert_eq!(from_vector(&anchor), ANCHOR);
+        let anchor = |info: SceneEntityInfo| {
+            let extra = info.entity_authority_info.unwrap().client_extra_info;
+            from_vector(&extra.unwrap().skill_anchor_position.unwrap())
+        };
+        assert_eq!(anchor(bare), Vec3::ZERO);
+        assert_eq!(anchor(info), ANCHOR);
     }
 
     #[test]
