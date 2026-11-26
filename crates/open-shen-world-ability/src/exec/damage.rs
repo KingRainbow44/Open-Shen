@@ -92,13 +92,14 @@ fn hit_source(world: &World, scene: Entity, id: &AbilityIdentifier) -> HitSource
     }
 }
 
-/// 7.2 maps no `is_serverbuff_modifier`, so only the ability scope is searched.
 fn modifier_applier(world: &World, scene: Entity, id: &AbilityIdentifier) -> Option<EntityId> {
     let owner = resolve(world, scene, id.modifier_owner_id)?;
-    let key = (
-        ModifierScope::Ability,
-        InstancedModifierId(id.instanced_modifier_id),
-    );
+    let scope = if id.is_serverbuff_modifier {
+        ModifierScope::ServerBuff
+    } else {
+        ModifierScope::Ability
+    };
+    let key = (scope, InstancedModifierId(id.instanced_modifier_id));
     let applied = world.get::<Modifiers>(owner)?.get(key)?;
     match applied.apply_entity_id {
         0 => world.get::<InScene>(owner).map(|in_scene| in_scene.id),
@@ -676,6 +677,32 @@ mod tests {
             (None, SITE.encode())
         );
         assert_eq!(hit_source(world, scene, &unknown), HitSource::default());
+    }
+
+    #[test]
+    fn a_server_buff_hit_finds_its_modifier_in_the_server_buff_scope() {
+        let mut stage = stage();
+        let ability = abilities(&mut stage, Vec::new(), Vec::new());
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let buff = crate::modifier::AppliedModifier {
+            scope: ModifierScope::ServerBuff,
+            apply_entity_id: stage.harness.entity_id(avatar),
+            ..crate::testing::modifier(monster, InstancedAbilityId(ability), 8)
+        };
+        let world = &mut stage.harness.world;
+        crate::modifier::apply_modifier(world, monster, buff).unwrap();
+        let scene = world.get::<InScene>(avatar).unwrap().scene;
+        let id = |is_serverbuff_modifier| AbilityIdentifier {
+            modifier_owner_id: stage.harness.entity_id(monster),
+            instanced_modifier_id: 8,
+            is_serverbuff_modifier,
+            ..attack(&stage, ability, SITE).ability_identifier.unwrap()
+        };
+
+        let world = &stage.harness.world;
+        let raw = Some(EntityId::from_raw(stage.harness.entity_id(avatar)));
+        assert_eq!(hit_source(world, scene, &id(true)).applier, raw);
+        assert_eq!(hit_source(world, scene, &id(false)).applier, None);
     }
 
     fn recompute(stage: &mut Stage, ability: u32) -> Option<f32> {
