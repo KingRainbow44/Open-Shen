@@ -48,11 +48,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Fixed for rerun: the failed run's pack had no `PERSONAL_LINE_UNLOCK` accept row; the resource
   pack's main now carries them for lines 1 to 29, and a pack test unlocks line 9 into 1104001.
   Rerun on a current pack. Tests: QST-137.
-- [ ] **R03-28** The 7.2 client shows no pickup popup for Mora granted with adventure exp.
-  Reworded to the client side: the props and the hint match official 3.4's for a GM grant (the
-  converted Mora in both lists, reason 38), and the 7.2 client shows no popup for any GM Mora
-  grant, a plain `give 202 1000` included, while a quest reward's Mora shows. The test now grants
-  the exp through world quest 21023's reward; rerun it. Tests: ACC-76.
+- [ ] **L15-5** (fixed for rerun) World quest 21023's reward at rank 60 shows only the Primogems,
+  no Mora (R03-28's rerun). The hint lacked official 3.4's `quest_id`, now sent; the 7.2 handler
+  queues every `item_list` line for the popup and never reads the overflow list, so if the Mora
+  still misses, trace the popup's list at runtime (client recovery). Tests: ACC-76, QST-7.
 - [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Fixed for
   rerun: field weapons hold their gadget config abilities and both enter infos carry the weapon
   entity's ability state (WLD-395). Tests: PRO-27, WLD-268.
