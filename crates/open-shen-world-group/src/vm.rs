@@ -13,6 +13,7 @@ use tracing::error;
 use crate::consts::SANDBOX_TABLES;
 use crate::error::GroupError;
 use crate::group::{Group, GroupLife};
+use crate::load::load_chunk;
 
 /// The game's script inputs: the shared cache and the `[game.lua]` limits.
 #[derive(Resource, Clone)]
@@ -82,14 +83,17 @@ pub(crate) fn ensure_vm(world: &mut World) -> Result<(), GroupError> {
     if let Err(error) = vm.seal_globals() {
         error!("ScriptLib and the installed tables stay writable: {error}");
     }
-    let mut groups = world.query::<&Group>();
-    for group in groups.iter(world) {
-        if group.life == GroupLife::Active {
-            // 019 logs a failed load once per path.
-            let _ = vm.load_group(group.scene_id, group.key.group);
-        }
-    }
+    let mut groups = world.query::<(Entity, &Group)>();
+    let active: Vec<Entity> = groups
+        .iter(world)
+        .filter(|(_, group)| group.life == GroupLife::Active)
+        .map(|(entity, _)| entity)
+        .collect();
     world.insert_resource(ScriptVm(vm));
+    for group in active {
+        // 019 logs a failed load once per path.
+        let _ = load_chunk(world, group);
+    }
     Ok(())
 }
 
