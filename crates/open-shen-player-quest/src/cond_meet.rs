@@ -166,7 +166,7 @@ mod tests {
     use crate::state::{ParentQuest, QuestState, SubQuest};
     use crate::talk::on_talk;
     use crate::testing::{
-        FORCED_ENTRANCE, FORCED_TALKED, Harness, TALK_ANY, TALK_UNOFFERED, TALK_WAITED,
+        FORCED_ENTRANCE, FORCED_TALKED, Harness, NPC, TALK_ANY, TALK_UNOFFERED, TALK_WAITED,
         TALKED_INTO, of,
     };
     use open_shen_types::MainQuestId;
@@ -229,7 +229,7 @@ mod tests {
         harness.settle();
         harness.sent();
 
-        on_talk(&mut harness.world, harness.player, TALK_WAITED).unwrap();
+        on_talk(&mut harness.world, harness.player, NPC, TALK_WAITED).unwrap();
         harness.settle();
 
         assert!(offered(&harness).is_empty());
@@ -252,7 +252,7 @@ mod tests {
         harness.sent();
 
         for _ in 0..2 {
-            on_talk(&mut harness.world, harness.player, TALK_ANY).unwrap();
+            on_talk(&mut harness.world, harness.player, NPC, TALK_ANY).unwrap();
             harness.settle();
         }
 

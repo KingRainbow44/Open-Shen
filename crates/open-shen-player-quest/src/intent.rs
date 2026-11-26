@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::DepotPlan;
-use open_shen_types::{GroupId, MainQuestId, QuestId, SceneId, Uid, Vec3};
+use open_shen_types::{EntityId, GroupId, MainQuestId, QuestId, SceneId, TalkId, Uid, Vec3};
 
 /// Official `addQuestSceneRange` on start; the world reports leaving it once, then drops it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -289,6 +289,17 @@ pub struct TransferToScenePoint {
 }
 
 impl Intent for TransferToScenePoint {}
+
+/// Talk exec `SET_GADGET_STATE`: official `setGadgetTalkState`, then a non-zero one's group event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetGadgetTalkState {
+    pub uid: Uid,
+    pub entity_id: EntityId,
+    pub talk: TalkId,
+    pub state: u32,
+}
+
+impl Intent for SetGadgetTalkState {}
 
 /// `Named` is a scene dummy point; `Placed` is the 7.2 `[3_13648:x,y,z,rx,ry,rz]` form.
 #[derive(Clone, Debug, PartialEq)]

@@ -16,10 +16,11 @@ use open_shen_protobuf::Message;
 use open_shen_resources::{
     Area, OverlaySource, QuestCondType, ResourcePack, ResourcesConfig, TypeName,
 };
-use open_shen_types::{AvatarId, MainQuestId, QuestId, TalkId, Uid, UnixMillis};
+use open_shen_types::{AvatarId, EntityId, MainQuestId, QuestId, TalkId, Uid, UnixMillis};
 
 const UID: Uid = Uid(10001);
 const AETHER: AvatarId = AvatarId(10000005);
+const STATUE: EntityId = EntityId::from_raw(0x1000_0001);
 
 /// The opening cutscene step of main 351, the one quest with no accept conds in the chain.
 const OPENING: QuestId = QuestId(35104);
@@ -258,7 +259,7 @@ fn a_statue_talk_finishes_its_own_step_while_the_others_wait() {
     registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
     settled(&mut world, &registry, &mut react);
 
-    on_talk(&mut world, player, TalkId(galesong.0)).unwrap();
+    on_talk(&mut world, player, STATUE, TalkId(galesong.0)).unwrap();
     settled(&mut world, &registry, &mut react);
 
     let book = world.get::<QuestBook>(player).unwrap();

@@ -1,7 +1,9 @@
 //! World state the conds, content refreshes and talk handlers read, via seam-installed fns.
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{ConfigId, DungeonId, GadgetId, GroupId, QuestId, SceneId, Uid, Vec3};
+use open_shen_types::{
+    ConfigId, DungeonId, EntityId, GadgetId, GroupId, QuestId, SceneId, Uid, Vec3,
+};
 
 /// Reads answer "unknown" (the checks yes) until the seam installs the world's.
 #[derive(Resource, Clone, Copy)]
@@ -51,6 +53,8 @@ pub struct WorldReads {
     pub activity_quest_content: fn(&World, Entity, u32, u32) -> Option<u32>,
     /// The current avatar stands in that region of the group active in the player's scene.
     pub in_group_region: fn(&World, Entity, GroupId, ConfigId) -> bool,
+    /// A gadget of the player's scene by entity id: its group and config, both 0 off a group.
+    pub talk_gadget: fn(&World, Entity, EntityId) -> Option<(GroupId, ConfigId)>,
 }
 
 impl Default for WorldReads {
@@ -79,6 +83,7 @@ impl Default for WorldReads {
             gcg_exp_overflow: |_, _, _| false,
             activity_quest_content: |_, _, _, _| None,
             in_group_region: |_, _, _, _| false,
+            talk_gadget: |_, _, _| None,
         }
     }
 }
