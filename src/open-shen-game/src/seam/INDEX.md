@@ -306,6 +306,9 @@ and info hooks, and the moderation callout.
 - `luminance.rs`: With world-play and feature-activity, a `GallerySettled` carrying 051's
   luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
   official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).
+- `matched_play.rs`: With feature-match, the `StartMatchedPlay` executor (official
+  `onHostUnitMatchSucc` and `onGeneralMatchSucc`): it only logs and sends nothing, as official for
+  a play that is not open; no mp play, scene play battle or general match activity opens here.
 - `mist_trial.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_MIST_TRIAL` kind
   whose `on_start` is official `MistTrialGallery::onStart`: the owner's opening mist trial level
   row (062's `opening_schedule` and `level`) for the gallery's dungeon, its
