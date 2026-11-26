@@ -4331,8 +4331,9 @@ Crates: world-gadget (`platform.rs`, `route.rs`, `rotation.rs`). Plans: 048. Mil
   - [ ] **In-game:** follow the seelie on `ROT_ROUND` route 310600152 (scene 3 group 131061695) to
     its first `reachStop`, then have a co-op partner join; the partner sees it at that point facing
     as the host does.
-- [ ] **WLD-277** A restored `ROT_ROUND` platform spawns turned to its saved point.
-  - partial: it spawns at its route index in its script rotation (048 task)
+- [x] **WLD-277** A restored `ROT_ROUND` platform spawns turned to its saved point.
+  - unit-tested: world-gadget `a_restored_rot_round_platform_comes_back_turned_to_its_saved_point`,
+    `a_restored_platform_off_a_rot_round_route_keeps_its_script_rotation`
   - [ ] **In-game:** follow the seelie on `ROT_ROUND` route 310600152 (scene 3 group 131061695) to
     its first `reachStop`, walk away until the group unloads and return; it faces as it did when
     left, with no snap.
@@ -7688,8 +7689,11 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [ ] **In-game:** with achievement 81138 open, buy a fishing rod (item 200901, goods 215004)
     from a fishing association shop (shop type 1064); the achievement finishes. Buying the
     shop's other goods first leaves it open.
-- [ ] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
-  - partial: the request answers an empty list / the sheets belong to each activity's plan, and the 7.2 request is not mapped
+- [x] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
+  - unit-tested: feature-shop `an_opening_activity_shop_lists_its_sheets_from_their_open_day_to_the_schedule_end`, `an_activity_shop_with_no_opening_schedule_is_not_open`, `a_shop_that_sells_for_no_activity_schedule_has_no_sheets`; resources `an_activity_shop_row_reads_its_shop_type_as_a_code`, `a_sheet_opens_on_its_last_time_cond_s_day_and_on_day_one_without_one`, `the_real_pack_activity_shop_sheets_match_the_7_2_data`
+  - plan: 064, 062 (calendar)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog, then send `GetActivityShopSheetInfoReq` for shop type 1037; the reply lists sheet 1 from the entry's begin and sheet 2 from the reset of its eighth day, both ending at the entry's end. With the entry removed it answers retcode 706 and no sheets.
+    - blocked: client recovery (7.2 `GetActivityShopSheetInfoReq`)
 - [x] **FEA-42** Shop records (bought counts and their cycles) are saved in the `feature-shop/shop` save part (relog check: FEA-36's limited item).
   - unit-tested: feature-shop `each_part_round_trips`, `each_part_matches_its_golden_bytes`, `an_empty_part_loads_empty_states`, `schema_matches_the_lock_file`
 
