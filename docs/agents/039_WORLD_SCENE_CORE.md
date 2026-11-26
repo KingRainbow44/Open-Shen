@@ -1075,10 +1075,35 @@ pub(crate) fn refresh_weather_on_time(world: &mut World);
   `the_game_hour_past_a_change_moves_the_area_and_notifies_who_stands_in_it`,
   `a_locked_weather_holds_the_area_on_its_default`,
   `entering_an_area_past_its_change_takes_the_next_climate`,
-  `closing_an_area_drops_its_forecast_and_opening_starts_it_again`; `persist.rs` round trip with a
-  forecast. In-game: WLD-394 and WLD-288 in `docs/CATALOGUE.md`.
-- Not built: `SceneWeatherForcastReq` (official answers the area's `next_climate_time` and its
-  climate then forecast list after a `REFRESH_WEATHER_FORCAST` refresh).
+  `closing_an_area_drops_its_forecast_and_opening_starts_it_again`,
+  `a_forecast_query_answers_the_climate_then_the_forecast_and_the_next_change`,
+  `a_forecast_query_past_a_change_rolls_the_area_without_a_notify`,
+  `a_forecast_query_for_an_area_not_open_fails`, `a_locked_weather_answers_the_default_alone`,
+  `the_gm_forecast_count_overwrites_the_first_forecasts_after_the_forced_climate`,
+  `a_gm_forecast_count_stops_at_the_end_of_the_forecast`,
+  `an_area_never_rolled_has_no_forecast_to_overwrite`; `persist.rs` round trip with a
+  forecast. In-game: WLD-394, WLD-80 and WLD-288 in `docs/CATALOGUE.md`.
+- `SceneWeatherForcastReq` (official `SceneHandler::onSceneWeatherForcastReq`, 3.4):
+
+  ```rust
+  pub(crate) fn on_scene_weather_forcast(world: &mut World, ctx: &HandlerCtx,
+                                         req: SceneWeatherForcastReq) -> SceneWeatherForcastRsp;
+  pub fn force_forecast(world: &mut World, player: Entity, climate: ClimateType, count: usize) -> usize;
+  ```
+
+  The area is a height area of the world's main scene (official `findMainWorldScene`, then
+  `findWeatherArea`); a world with no main scene or an area not open answers `RET_FAIL` (-1) and
+  nothing else. Otherwise a `Query` refresh on that area (official `REFRESH_WEATHER_FORCAST`: no
+  notify, no `WeatherChanged`, a moved climate still updates `PlayerWeather.climate`), then
+  `RET_SUCC` with `next_climate_time` (0 for an area never rolled) and `forcast_climate_list`,
+  the area's climate first (forced, else rolled, else default: official `getClimateType`, which
+  the ability climate does not touch), then its forecast. Agent pick: official reads the asker's
+  own world (`my_player_world_ptr_`), which a guest's host world task does not hold, so a guest
+  gets the host's main scene.
+- `force_forecast` is the count of official GM `WEATHER <climate> [count]`
+  (`WeatherArea::setCurrentWeatherTypeByGm`): the first `count` forecast entries of the player's
+  height area become `climate`, returning how many it found; an area with no forecast (never
+  rolled, `isUseDefault`) has none. 034's `weather` calls it after `force_climate`.
 
 ### Climate meter (`climate.rs`, `climate_rates.rs`)
 
@@ -1443,6 +1468,7 @@ through a 032 route: 054's `PauseChanged` to `set_paused`. Cached fact (mechanis
 
 Handled: `CombatInvocationsNotify` (notify, forwards rebuilt per recipient group),
 `EnterWorldAreaReq` to `EnterWorldAreaRsp`, `ChangeGameTimeReq` to `ChangeGameTimeRsp`,
+`SceneWeatherForcastReq` to `SceneWeatherForcastRsp` (7.2 ids 23101 and 2833),
 `GetScenePointReq` to `GetScenePointRsp`, `GetSceneAreaReq` to `GetSceneAreaRsp`,
 `CutSceneFinishNotify` (notify). Not handled:
 `SceneEntitiesMovesReq` and `SceneEntityMoveReq`, which official 3.4 defines but never handles.
@@ -2354,3 +2380,10 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   official's `CLIMATE_NONE`. Not built: `SceneWeatherForcastReq`. Eleven `forecast.rs` tests and
   the extended round trip, seen failing on `todo!()` stubs first; three `weather.rs` tests now
   compare the open and closed sets alone. In-game checks under WLD-394 and WLD-288, not run.
+- [11-25-2026] (21:59:11) Forecast query on `feat/world-scene-weather-forecast-req`, official 3.4
+  `onSceneWeatherForcastReq` and `WeatherArea::setCurrentWeatherTypeByGm`, as the "Forecast
+  refresh" section now says: `on_scene_weather_forcast` answers an open height area of the main
+  scene after a `Query` refresh with its climate then its forecast and `next_climate_time`, and
+  `RET_FAIL` otherwise; `force_forecast` overwrites the first forecast entries for 034's
+  `weather` count. Agent pick: a guest gets the host's main scene. Seven `forecast.rs` tests,
+  seen failing on `todo!()` stubs first. In-game checks under WLD-394 and WLD-80, not run.

@@ -522,7 +522,7 @@ fn area_climate(world: &World, area: WeatherAreaId) -> ClimateType {
 }
 
 /// The forced climate, else the rolled one, else the row's default.
-fn row_climate(
+pub(crate) fn row_climate(
     row: &WeatherRow,
     areas: &WeatherAreas,
     forced: Option<&ForcedClimates>,

@@ -34,8 +34,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `OpenStateUpdateNotify` of every stored state; `relog` (alias `reconnect`) is custom too and
   sends the target a `ClientReconnectNotify`; `avatar add <id>` is custom, player-core's `obtain`
   with the add notify, taking an English name too, refusing an unknown or already owned avatar
-  and a player still on the born screen; `weather <climate>|clear` is custom, official GM
-  `WEATHER` through world-scene's `force_climate` on the weather area the target stands in,
+  and a player still on the born screen; `weather <climate> [forecasts]|clear` is custom, official
+  GM `WEATHER` through world-scene's `force_climate` on the weather area the target stands in
+  and `force_forecast` on that many of its forecasts,
   then world-gadget's `on_weather_change` on the target's scene (official GM does not);
   `grouplink` (with feature-exploration) is custom, official GM `GROUP_LINK` over 069's
   `group_link`, only for a target in its own world; `widget clearcd` (with feature-widget) is custom, 072's `cooldown::clear` on the target;

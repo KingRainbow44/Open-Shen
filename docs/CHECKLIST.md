@@ -193,7 +193,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-202, ACC-203, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
 - [ ] **ACC 1.40** Item, prop and character commands (2 tests): ACC-217, ACC-220
-- [ ] **ACC 1.41** World and combat commands (5 tests): ACC-224, ACC-230, ACC-231, ACC-232, ACC-233
+- [ ] **ACC 1.41** World and combat commands (6 tests): ACC-224, ACC-230, ACC-231, ACC-232, ACC-233
 - [ ] **ACC 1.42** Quest commands (2 tests): ACC-274, ACC-235
 - [ ] **ACC 1.43** Session, server and clock commands (3 tests): ACC-236, ACC-275, ACC-239
 - [ ] **ACC 1.44** Feature commands (2 tests): ACC-244, ACC-276
@@ -207,7 +207,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (1 test): WLD-66
 - [ ] **WLD 2.9** Entity authority and combat invocation forwarding (1 test): WLD-72
 - [ ] **WLD 2.10** Areas, scene unlocks and forces (2 tests): WLD-74, WLD-78
-- [ ] **WLD 2.11** Weather and climate (5 tests): WLD-79, WLD-80, WLD-394, WLD-81, WLD-84
+- [ ] **WLD 2.11** Weather and climate (6 tests): WLD-79, WLD-80, WLD-394, WLD-81, WLD-84
 - [ ] **WLD 2.12** Game time (2 tests): WLD-92, WLD-94
 - [ ] **WLD 2.13** Scene tags, level tags and terrain reloads (3 tests): WLD-96, WLD-97, WLD-98
 - [ ] **WLD 2.14** Cutscenes and avatar routes (2 tests): WLD-100, WLD-101
