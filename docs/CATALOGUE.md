@@ -10873,7 +10873,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [x] **In-game:** type `gcg week 260 @<uid>` (alone, it unlocks at once), challenge weekly guest 260 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 261 @<uid>` (alone, it unlocks at once), challenge weekly guest 261 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** `give` Revelrous Beats and two weapon cards, build a deck holding them and duel an NPC guest; played with both weapons in hand, it draws two cards and adds two Omni dice.
-  - [ ] **In-game:** type `gcg week 246 @<uid>` (alone, it unlocks at once), challenge weekly guest 246 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 246 @<uid>` (alone, it unlocks at once), challenge weekly guest 246 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 248 @<uid>` (alone, it unlocks at once), challenge weekly guest 248 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 264 @<uid>` (alone, it unlocks at once), challenge weekly guest 264 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 269 @<uid>` (alone, it unlocks at once), challenge weekly guest 269 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
