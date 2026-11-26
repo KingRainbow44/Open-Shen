@@ -284,8 +284,11 @@ const ASCENSIONS: [(u32, i64); 5] = [
     (25015, 58),
 ];
 
+/// The one ascension official 3.4 lacks, so its hand-authored row stays.
+const CURATED_ASCENSION: MainQuestId = MainQuestId(25015);
+
 #[test]
-fn every_ascension_waits_only_on_its_adventure_rank() {
+fn every_ascension_waits_on_its_adventure_rank() {
     let Some(data) = real_pack() else {
         return;
     };
@@ -306,14 +309,22 @@ fn every_ascension_waits_only_on_its_adventure_rank() {
         let entrance = data.quest().subs_of(main)[0];
         let sub = data.quest().subs.get(entrance).unwrap();
         let accept = sub.accept.as_ref().unwrap();
-        assert_eq!(accept.source, OverlaySource::Curated, "step {entrance}");
-        let [cond] = &accept.conds[..] else {
+        let source = if main == CURATED_ASCENSION {
+            OverlaySource::Curated
+        } else {
+            OverlaySource::Official
+        };
+        assert_eq!(accept.source, source, "step {entrance}");
+
+        let rank = TypeName::Known(QuestCondType::PlayerLevelEqualGreater);
+        let ranks: Vec<_> = accept
+            .conds
+            .iter()
+            .filter(|cond| cond.kind == rank)
+            .collect();
+        let [cond] = &ranks[..] else {
             panic!("step {entrance}: {:?}", accept.conds);
         };
-        assert_eq!(
-            cond.kind,
-            TypeName::Known(QuestCondType::PlayerLevelEqualGreater)
-        );
         assert_eq!(cond.params, [level], "step {entrance}");
     }
 }
@@ -651,6 +662,8 @@ fn past_first_statue() -> SaveEnvelope {
 
 /// The 3.4 lines; 30 and later came after 3.4 and have no step waiting on their unlock yet.
 const LINES_OF_3_4: std::ops::RangeInclusive<u32> = 1..=29;
+/// Official 3.4 accepts its first step, 1302001, on 99902's finish, never on the unlock.
+const LINE_WITHOUT_UNLOCK: u32 = 26;
 
 #[test]
 fn every_3_4_line_in_the_pack_has_a_step_waiting_on_its_unlock() {
@@ -659,7 +672,8 @@ fn every_3_4_line_in_the_pack_has_a_step_waiting_on_its_unlock() {
     };
 
     let lines = data.quest().personal_lines.iter();
-    for line in lines.filter(|row| LINES_OF_3_4.contains(&row.id)) {
+    let gated = lines.filter(|row| row.id != LINE_WITHOUT_UNLOCK);
+    for line in gated.filter(|row| LINES_OF_3_4.contains(&row.id)) {
         let kind = QuestCondType::PersonalLineUnlock;
         let waiting = data.quest().accept_candidates(kind, i64::from(line.id));
         assert!(!waiting.is_empty(), "line {}", line.id);
