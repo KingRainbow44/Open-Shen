@@ -103,6 +103,11 @@ Recovering the next message mechanically:
 | **Distinct messages** | 1129 | 929 | 55 | 145 |
 | **All rows** | 1198 | 986 | 65 | 147 |
 | **Distinct messages** | 1131 | 930 | 55 | 146 |
+| [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 31 | 3 | 0 |
+| **All rows** | 1196 | 985 | 65 | 146 |
+| **Distinct messages** | 1129 | 929 | 55 | 145 |
+| **All rows** | 1198 | 986 | 65 | 147 |
+| **Distinct messages** | 1131 | 930 | 55 | 146 |
 
 ## open-shen-game
 
@@ -1868,7 +1873,7 @@ Folder `crates/open-shen-feature-widget`. Gadget widgets, quick slots, anchors, 
 | `SkyCrystalDetectorDataUpdateNotify` | S->C | 7152 | sky_crystal_detector_data | mapped | id and fields: dump name | `src/report.rs` `notify_sky_crystal` |
 | `WidgetCoolDownNotify` | S->C | 6894 | group_cool_down_data_list | mapped | id: dump name; fields: AstaPS (group_cool_down_data_list) | `src/cooldown.rs` `start_and_notify` |
 | `WidgetDoBagReq` | C->S | 8050 | material_id, location_info, widget_creator_info | mapped | id and fields: dump name | `src/use_plan.rs` `UseParam::of_bag`, `check_bag_use` (the game seam answers) |
-| `WidgetReportReq` | C->S | 5815 | material_id, weather_wizard_shield_value, is_client_collect*, is_clear_hint*, is_clear_sky_crystal_hint* | partial | id and fields: dump name; not mapped: is_client_collect, is_clear_hint, is_clear_sky_crystal_hint | `src/handlers.rs` `on_report`, `src/report.rs` `report` |
+| `WidgetReportReq` | C->S | 5815 | material_id, weather_wizard_shield_value, is_client_collect, is_clear_hint, is_clear_sky_crystal_hint | mapped | id and fields: dump name (the three flags: the widget module's report sender and its callers) | `src/handlers.rs` `on_report`, `src/report.rs` `report` |
 | `WidgetReportRsp` | S->C | 5758 | retcode, material_id | mapped | id and fields: dump name | `src/handlers.rs` `on_report` |
 | `WidgetSlotChangeNotify` | S->C | 3081 | slot, op | mapped | id and fields: dump name | `src/slot.rs` `change_notify` |
 | `WidgetUpdateExtraCDReq` | C->S | 23717 | cd_group, extra_cd_type, material_id | mapped | id and fields: dump name | `src/attach_group.rs` `on_update_extra_cd` |
@@ -1973,7 +1978,7 @@ Missing or partial messages across every component, the ones a player hits in no
 58. `GetActivityShopSheetInfoReq` (feature-shop) was recovered (26076, shop type at 1). `GetBattlePassProductReq` (21283) and `BuyBattlePassLevelReq` (4815) were recovered in the sixth client batch; the product reply maps `product_id` (4) and `price_tier` (9), which the server leaves empty, and the schedule's product info maps only the normal and upgrade ids (064).
 59. `RechargeReq`, `OrderFinishNotify` (feature-shop): every purchase, the battle pass one included, is refused with `FEATURE_CLOSED` by design; `add_mcoin` is unmapped.
 60. `AnchorPointDataNotify`, `AllWidgetDataNotify` (feature-widget, game): the anchor notify maps no field and the login notify lacks `next_anchor_point_usable_time` and `EHHHNEBOJIL`: portable waypoints update only at login.
-61. `QuickUseWidgetReq`, `WidgetReportReq` (feature-widget): `is_force_ignore_cd` and the three report flags are unmapped: collectors, hint clears and sky crystal clears cannot be reported.
+61. `QuickUseWidgetReq` (feature-widget): `is_force_ignore_cd` is unmapped. `WidgetReportReq`'s three report flags were recovered (2, 8 and 11).
 62. `UgcNotify` and the UGC dungeon messages (feature-ugc): the publish and link flags are unmapped and all nine UGC dungeon messages have no 7.2 id; every answer is a stub.
 63. `GetAllMailReq` (feature-mail): not a player gap: the 7.2 client opens the mailbox with `GetAllMailNotify`.
 

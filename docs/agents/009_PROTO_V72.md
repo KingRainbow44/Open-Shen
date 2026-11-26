@@ -2899,3 +2899,12 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   does `target_lock_point_index_list` (AstaPS 763), which official 3.4 does not read. The v72
   `ClientGadgetInfo` already carries base numbers 1 to 9, as AstaPS does. Golden test
   `v72_evt_create_gadget_notify_carries_the_camp_room_and_targets`, seen failing first.
+- [11-26-2026] (14:28:50) From 072's L17-4: `WidgetReportReq` gains `is_client_collect` 2,
+  `is_clear_sky_crystal_hint` 8 and `is_clear_hint` 11, read statically from the 7.2 client: the
+  widget module's one 5815 sender writes its three bool arguments to the fields the dump puts at
+  11, 2 and 8; the client collector's quick-use button passes only the second, below its maximum
+  points, and the detector module's clear on a gathered point passes the third for a hint built
+  from `SkyCrystalDetectorData`, the first for any other. A gate trace already showed 11 sent for
+  the one-off gather detector 220002. Golden test
+  `v72_widget_report_req_carries_the_collect_at_2_and_the_hint_clears_at_8_and_11`, seen failing
+  first.
