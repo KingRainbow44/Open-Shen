@@ -576,6 +576,17 @@ mod tests {
     }
 
     #[test]
+    fn a_saturated_stack_records_only_what_it_kept() {
+        let mut harness = Harness::spawned();
+        give(&mut harness, EXPIRING, u32::MAX - 1);
+        harness.set_now(NOW.saturating_add(Duration::from_secs(1)));
+        give(&mut harness, EXPIRING, 5);
+
+        let expected = BTreeMap::from([(secs(NOW) + 60, u32::MAX - 1), (secs(NOW) + 61, 1)]);
+        assert_eq!(batches(&harness, EXPIRING), expected);
+    }
+
+    #[test]
     fn taking_returns_grants_only_the_requested_type() {
         let mut harness = Harness::spawned();
         give(&mut harness, EXPIRING, 3);

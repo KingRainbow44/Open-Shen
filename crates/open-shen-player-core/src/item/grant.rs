@@ -814,7 +814,8 @@ fn add_stack(
         return;
     }
     if class == ItemClass::Material {
-        super::expire::record_batch(world, player, item, kept);
+        let stored = count(world, player, item) - held;
+        super::expire::record_batch(world, player, item, stored);
     }
     if held.saturating_add(kept) > limit {
         debug!("item {item} kept past its stack limit {limit}");
