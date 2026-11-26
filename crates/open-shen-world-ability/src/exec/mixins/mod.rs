@@ -5,6 +5,7 @@ mod combat;
 pub(crate) mod debt;
 mod debug;
 mod energy;
+mod recover;
 mod shield;
 mod stamina;
 mod steer;
@@ -15,7 +16,9 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
-use open_shen_proto::game::{AbilityMixinRecoverInfo, ability_mixin_recover_info};
+use open_shen_proto::game::{
+    AbilityMixinRecoverInfo, MassivePropParam, ability_mixin_recover_info,
+};
 use open_shen_resources::{ConfigAbility, ConfigMixin, DynamicFloat, MixinKind, Site};
 use open_shen_world_combat::CreatureDied;
 use tracing::debug;
@@ -30,13 +33,17 @@ pub(crate) use climate::climate_resist_ratio;
 pub use shield::ShieldSourceNumUpdated;
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(MixinKind, MixinHooks); 14] = [
+    let own: [(MixinKind, MixinHooks); 16] = [
         (MixinKind::AvatarCombat, combat::HOOKS),
         (MixinKind::AvatarSteerByCamera, steer::HOOKS),
         (MixinKind::CostStamina, invoke_only(stamina::cost_stamina)),
         (MixinKind::Debug, debug::HOOKS),
         (MixinKind::ElementShield, shield::PLAYER_NUM),
         (MixinKind::EliteShield, shield::ELITE),
+        (
+            MixinKind::FieldEntityCountChange,
+            recover::FIELD_ENTITY_COUNT,
+        ),
         (MixinKind::GlobalMainShield, shield::GLOBAL_MAIN),
         (MixinKind::GlobalSubShield, shield::GLOBAL_SUB),
         (MixinKind::LimitHpDebtsByTag, debt::LIMIT),
@@ -45,6 +52,7 @@ pub(super) fn register(executors: &mut Executors) {
             invoke_only(modify_skill_cd_by_modifier_count),
         ),
         (MixinKind::ResistClimate, climate::HOOKS),
+        (MixinKind::ScenePropSync, recover::SCENE_PROP_SYNC),
         (
             MixinKind::ReviveElemEnergy,
             invoke_only(energy::revive_elem_energy),
@@ -106,7 +114,7 @@ pub struct MixinSlot {
 }
 
 /// What a held mixin keeps between invokes; the data official `fillRecoverInfo` reads.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum MixinState {
     /// `ElementShieldMixin` and `ShieldBarMixin`: the client's `player_num`.
     PlayerNum(u32),
@@ -116,6 +124,10 @@ pub enum MixinState {
     InCombat(bool),
     /// Held with nothing to keep: `GlobalSubShieldMixin`, `SwitchHealToHPDebtsMixin`.
     Held,
+    /// `FieldEntityCountChangeMixin`'s last count.
+    FieldEntityCount(u32),
+    /// `ScenePropSyncMixin`: each prop by its type, under the prop's id.
+    MassiveProps(BTreeMap<i64, BTreeMap<i32, MassivePropParam>>),
 }
 
 /// Held stateful mixins in `MixinSource` order, as official `foreachMixin` walks them.
@@ -124,13 +136,13 @@ pub struct MixinStates(BTreeMap<MixinSlot, (MixinKind, MixinState)>);
 
 impl MixinStates {
     pub fn get(&self, slot: MixinSlot) -> Option<MixinState> {
-        self.0.get(&slot).map(|(_, state)| *state)
+        self.0.get(&slot).map(|(_, state)| state.clone())
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (MixinSlot, MixinKind, MixinState)> + '_ {
         self.0
             .iter()
-            .map(|(slot, (kind, state))| (*slot, *kind, *state))
+            .map(|(slot, (kind, state))| (*slot, *kind, state.clone()))
     }
 
     pub fn holds(&self, kind: MixinKind) -> bool {
@@ -428,7 +440,7 @@ pub(crate) fn recover_infos(world: &World, entity: Entity) -> Vec<AbilityMixinRe
     };
     let mut infos = Vec::new();
     for (slot, kind, state) in states.iter() {
-        let Some(data_list) = recover_data(kind, state) else {
+        let Some(recovered) = recover_data(kind, &state) else {
             continue;
         };
         let (source, is_serverbuff_modifier) = match slot.source {
@@ -444,18 +456,17 @@ pub(crate) fn recover_infos(world: &World, entity: Entity) -> Vec<AbilityMixinRe
         infos.push(AbilityMixinRecoverInfo {
             source: Some(source),
             local_id: slot.local_id as u32,
-            data_list,
             is_serverbuff_modifier,
-            ..AbilityMixinRecoverInfo::default()
+            ..recovered
         });
     }
     infos
 }
 
-/// Official `fillRecoverInfo` of each mixin kind that has one.
-fn recover_data(kind: MixinKind, state: MixinState) -> Option<Vec<u32>> {
+/// Official `fillRecoverInfo` of each mixin kind that has one, where `isNeedRecover` holds.
+fn recover_data(kind: MixinKind, state: &MixinState) -> Option<AbilityMixinRecoverInfo> {
     let data = match (kind, state) {
-        (MixinKind::ElementShield | MixinKind::ShieldBar, MixinState::PlayerNum(num)) => vec![num],
+        (MixinKind::ElementShield | MixinKind::ShieldBar, MixinState::PlayerNum(num)) => vec![*num],
         // Official divides in float, so a full shield reads 10000, not 9999.
         (MixinKind::EliteShield, MixinState::Shield { cur, max }) => {
             vec![(10_000.0 * (cur / (max + 1e-6))) as i32 as u32]
@@ -463,10 +474,17 @@ fn recover_data(kind: MixinKind, state: MixinState) -> Option<Vec<u32>> {
         (MixinKind::GlobalMainShield, MixinState::Shield { cur, max }) => {
             vec![(cur * 1000.0) as i32 as u32, (max * 1000.0) as i32 as u32]
         }
-        (MixinKind::AvatarCombat, MixinState::InCombat(flag)) => vec![u32::from(flag)],
+        (MixinKind::AvatarCombat, MixinState::InCombat(flag)) => vec![u32::from(*flag)],
+        (MixinKind::FieldEntityCountChange, MixinState::FieldEntityCount(count)) => vec![*count],
+        (MixinKind::ScenePropSync, MixinState::MassiveProps(props)) => {
+            return recover::massive_props(props);
+        }
         _ => return None,
     };
-    Some(data)
+    Some(AbilityMixinRecoverInfo {
+        data_list: data,
+        ..AbilityMixinRecoverInfo::default()
+    })
 }
 
 #[cfg(test)]
