@@ -9,7 +9,7 @@ use crate::enter::ScenePresence;
 use crate::enter::transfer::{ArrivalFrom, Origin, SameScene};
 use crate::kind::SceneKind;
 use crate::location::{PlayerLocation, SavedPresence};
-use crate::scene::{SceneLayout, SceneLayouts, dummy_point};
+use crate::scene::{DummyPoint, SceneBornPoints, SceneLayout, SceneLayouts, dummy_point};
 use crate::world::{WorldState, owned_world};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -207,7 +207,21 @@ fn layout(world: &World, scene_id: SceneId) -> Option<SceneLayout> {
 
 fn born(world: &World, scene_id: SceneId) -> Result<(Vec3, Vec3), Retcode> {
     let layout = layout(world, scene_id).ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    if let Some(point) = dungeon_born_point(world, scene_id) {
+        return Ok((point.pos, point.rot));
+    }
+
     Ok((layout.born_pos, layout.born_rot))
+}
+
+/// Official `DungeonScene::getBornPoint`; its co-op turn through the list is not built.
+fn dungeon_born_point(world: &World, scene_id: SceneId) -> Option<DummyPoint> {
+    if scene_kind(world, scene_id) != Ok(SceneKind::Dungeon) {
+        return None;
+    }
+
+    let points = world.get_resource::<SceneBornPoints>()?;
+    points.0.get(&scene_id).copied()
 }
 
 /// `tran_pos` and `tran_rot` when the point has them, else `pos` and `rot`.
@@ -646,6 +660,41 @@ mod tests {
             resolve(&harness.world, owner, &dummy("Qixing_01")),
             Err(Retcode::NOT_FOUND_CONFIG)
         );
+    }
+
+    #[test]
+    fn a_dungeon_is_born_at_its_first_script_born_point_and_a_room_at_its_born_pos() {
+        let mut harness = testing::harness();
+        harness.set_layout(testing::DUNGEON, testing::layout());
+        harness.set_layout(testing::ROOM, testing::layout());
+        let first = DummyPoint {
+            pos: Vec3::new(518.625, 74.161, 494.55),
+            rot: Vec3::new(0.0, 180.0, 0.0),
+        };
+        let points = [(testing::DUNGEON, first), (testing::ROOM, first)];
+        harness
+            .world
+            .insert_resource(SceneBornPoints(Arc::new(points.into())));
+        let owner = harness.player(harness.owner);
+
+        let entry = TransferDest::Dungeon {
+            scene_id: testing::DUNGEON,
+            dungeon_id: DungeonId(1),
+            at: None,
+        };
+        let revive = TransferDest::Born {
+            scene_id: testing::DUNGEON,
+        };
+        for dest in [entry, revive] {
+            let dest = here(resolve(&harness.world, owner, &dest).unwrap());
+            assert_eq!((dest.pos, dest.rot), (first.pos, first.rot));
+        }
+        let room = TransferDest::Born {
+            scene_id: testing::ROOM,
+        };
+        let dest = here(resolve(&harness.world, owner, &room).unwrap());
+        let layout = testing::layout();
+        assert_eq!((dest.pos, dest.rot), (layout.born_pos, layout.born_rot));
     }
 
     #[test]

@@ -82,7 +82,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   a full entry asks the `entry_avatar_rows` hooks for each field avatar after the game time.
 - `src/enter/dest.rs`: `TransferDest`, `TransferReason` (with official's three trans climate
   reasons and the home scene jump), `resolve` to a scene and position (a
-  dummy point through `SceneDummyPoints`; a `Resume` whose saved scene is of the other world
+  dummy point through `SceneDummyPoints`; a dungeon's born point is its `SceneBornPoints` entry,
+  as official `DungeonScene::getBornPoint`; a `Resume` whose saved scene is of the other world
   kind, as a save made in a home, goes to `prev_*`, else the main scene; a `prev_*` of the
   other world kind is skipped, so a relogin inside the own home stays there, as official
   `reloginInHomeWorld`), `enter_type` (the own big world from the own home is `ENTER_JUMP`, from
@@ -175,7 +176,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `BIG_WORLD_MAIN_SCENE`, scene 3, which the game seam also reads.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
 - `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
-  `SceneLayout(s)` (`contains`: the rectangle, edges in, and above `die_y`), `SceneDummyPoints` and `dummy_point`, `get_or_spawn_scene` (kind from the
+  `SceneLayout(s)` (`contains`: the rectangle, edges in, and above `die_y`), `SceneDummyPoints` and `dummy_point`, `SceneBornPoints`, `get_or_spawn_scene` (kind from the
   scene row) and `get_or_spawn_scene_of_kind` (inits the scene's weather areas),
   `despawn_scene` (runs the `despawning` hooks first, then drops a transient dungeon's tag ops),
   `players_in_scene`.
