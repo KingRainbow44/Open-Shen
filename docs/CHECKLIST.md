@@ -22,18 +22,36 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
+- [ ] **L17-5** A tree crop's tree stays drawn after its last fruit is picked, until the realm is
+  entered again. Tests: HOM-48.
+- [ ] **L17-4** Gathering the point a detector hinted sends an empty `OneoffGatherPointDetectorDataNotify`;
+  the 7.2 client keeps the hint circle. Tests: FEA-196.
+- [ ] **L17-3** A buff toy whose buff is a team buff (220028, buff 600202) is paid but adds nothing:
+  the widget effect only adds avatar buffs. Tests: FEA-187.
+- [ ] **L17-2** A tagged client gadget that ends (Columbina's burst field) sends no `EntityTagChangeNotify`
+  removal to the host or the guest. Tests: CMB-110.
+- [ ] **L17-1** A visitor entering a realm sends `WorldPlayerInfoNotify` (owner and visitor) only to the
+  visitor; the owner never gets it, so the owner's map guest list stays empty. Tests: HOM-67.
+- [ ] **L16-8** An open friend list never shows a friend going offline: the 7.2 client does not
+  re-request it (it polls `GetBeyondPlayerInfoReq` instead). Tests: FEA-81.
+- [ ] **L16-7** In co-op, a host client's REMOVED for an instanced modifier on the team entity is
+  refused as unknown (`has no modifier InstancedModifierId(8)`) after the id was reused. Tests: CMB-160.
+- [ ] **L16-6** Co-op Pyro resonance split across both players is sent (`team_resonance_list` 10101)
+  but no attributes page shows its 25% ATK; the avatar fight props stay at base. Tests: CMB-152.
+- [ ] **L16-5** `dungeon 2110` puts the player at scene 50055's born point with nothing under him; he
+  falls into the abyss in a loop. Tests: ACC-233.
+- [ ] **L16-4** A ridden Waverider is MISSed to its own rider about 200 m from where he boarded
+  (his sight centre stays at the seated avatar's old position). Tests: WLD-291, WLD-295, QST-171.
+- [ ] **L16-3** The speed check's `ForceDragAvatarNotify` does not move the 7.2 client: past the limit
+  the server warns and drags the avatar back, but the client keeps walking (see WLD-359).
+  Tests: WLD-53, WLD-357.
+- [ ] **L16-2** No trace effect (Echo) can be owned: granting its item (Zhongli's 215006) is refused
+  with -1 and nothing calls the trace unlock, so the Dressing Room's Echo stays locked. Tests: WLD-38.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2. The 7.2
   client's NPC appear branch only forwards to its hotfix patch layer, and the int motion at 25
   (PRO-304) is not read on any appear, so its fill changes nothing here.
-- [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, WLD-295, QST-171. Blocks
-  QST-53. Reworded with evidence, not a field mapping: the 7.2 `VehicleInfo` keeps the shared
-  numbers 1 to 3 (its 4 to 6 are post-3.4 fields 3.4 never fills), the appear matches official
-  3.4's vehicle `toClient`, and the same appear on 11-23 (boat level 30) was drawn and boarded by
-  the same 7.2 client, while both failing appears in the log were at boat levels 90 and 69 on
-  newer accounts.
-  Rerun WLD-291's low world level check first to split account state from build.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
@@ -113,27 +131,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   false`, and nothing enables this one); the run lacked quest 1101923, which talk 1101925's begin
   cond needs running, so no talk was offered. The check now accepts 1101929, 1101925 and 1101923
   first (060, 11-26 entry). Tests: QST-227.
-- [ ] **O-1** (fixed for rerun) The deck builder's View Sharing Code sent an unknown 27768 and
-  spun on "Creating Sharing Code"; a deck save right after a rename check answered
-  `GCG_DS_DECK_SAVE_CD`. 27768 is now `GCGDSDeckCodeReq`, answered on 5218 with the code; both
-  deck cooldowns read their 300 as milliseconds, as official, the save one per session (074,
-  11-26 entry). Tests: GCG-94, PRO-303, GCG-11, GCG-12.
-- [ ] **B-32** (fixed for rerun) Nightsoul points went out as token key 25; the 7.2 client's
-  `GCG_TOKEN_NYX_VALUE` is 27, so the client never showed them. The engine sends 27 now; rerun on
-  a pack whose authored scripts write 27 too (076, 11-26 entry). Tests: GCG-73, GCG-75, GCG-80.
-- [ ] **L15-3** (fixed for rerun) A card game skill that draws (Xilonen's Burst, High-Speed Leap)
-  froze the 7.2 table at the state before the skill: its draws went out as their own `DRAW` packs
-  carrying the skill's `use_skill_end`. Official 3.4 draws an effect's cards into the pack of the
-  action running it; the engine now does too (GCG-95). The Technique button showed only after a
-  relog because a live new card carried no `skill_id_list`; new and updated cards now list their
-  skills as the snapshot does (076 and 037, 11-26 entries). Tests: GCG-80, GCG-95, GCG-29.
-- [ ] **L15-6** (fixed for rerun) A Kachina invitation duel froze on End Phase at round 4 to 5 (no
-  Reroll screen until a relog). The run predates the L15-3 fix, and the opponent's played card
-  still sent its draws in a `DRAW` pack of their own, `update_controller` included; and every
-  round's `duel_data_change` rode in the second End Phase `DRAW` pack, where official 3.4 sends it
-  in a `PHASE_EXIT` pack (`onRoundChange`). The engine now does too (GCG-99). The whole-hand
-  overdraw (all cards in `fail_guid_list` and `card_guid_list`) and the hidden deck add in the
-  `TRIGGER` pack match official. Tests: GCG-80, GCG-95, GCG-99.
 - [ ] **L15-7** (fixed for rerun) A Serenitea Pot visit request the owner answered 10.1 s after
   the notify (the 7.2 owner client's own decline as its popup ran out) got
   `PlayerApplyEnterHomeResultRsp` -1, and the visitor's card stayed "Pending Approval". The
@@ -179,25 +176,25 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (145 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, WLD-60, WLD-73, WLD-78, WLD-89, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-264, WLD-265, WLD-266, WLD-267, WLD-268, WLD-270, WLD-306, WLD-276, WLD-281, WLD-285, WLD-293, WLD-308, WLD-309, WLD-316, WLD-320, CMB-22, CMB-73, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-202, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-81, FEA-84, FEA-85, FEA-86, FEA-87, FEA-88, FEA-89, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-75, PRO-220, PRO-224, PRO-77, PRO-225, PRO-226, PRO-191, PRO-109, PRO-111, PRO-258, PRO-261, PRO-262, PRO-172, PRO-278, PRO-145, PRO-288, HOM-106, ACC-271, WLD-310, CMB-163, FEA-328, FEA-219, FEA-220, GCG-42, WLD-27, WLD-27, WLD-263, WLD-395, WLD-38
-- [ ] **Batch 2** Fresh account (41 tests): ACC-22, ACC-25, ACC-47, ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, DUN-109, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-116, FEA-141, HOM-27, PLT-16, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161
+- [ ] **Batch 1** Co-op / second client (128 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, WLD-60, WLD-73, WLD-78, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-264, WLD-265, WLD-266, WLD-267, WLD-268, WLD-270, WLD-306, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-316, WLD-320, CMB-22, CMB-73, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-81, FEA-85, FEA-88, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-220, PRO-224, PRO-77, PRO-225, PRO-226, PRO-191, PRO-109, PRO-111, PRO-258, PRO-261, PRO-262, PRO-172, PRO-278, PRO-145, PRO-288, HOM-106, ACC-271, WLD-310, CMB-163, FEA-328, FEA-219, FEA-220, GCG-42, WLD-27, WLD-27, WLD-38
+- [ ] **Batch 2** Fresh account (36 tests): ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, DUN-109, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-116, FEA-141, HOM-27, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161
 - [ ] **Batch 3** Needs a pack edit (17 tests): WLD-357, WLD-53, WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, ACC-124
 - [ ] **Batch 4** Needs time shift / reset (40 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-288, WLD-289, WLD-391, DUN-59, QST-113, QST-126, QST-162, FEA-34, FEA-46, FEA-57, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, HOM-62, HOM-91, PRO-270, GCG-42, PRO-294, ACC-62
-- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (22 tests): ACC-241, WLD-242, FEA-10, FEA-11, FEA-293, FEA-29, FEA-41, FEA-354, FEA-225, FEA-227, FEA-236, FEA-251, FEA-262, FEA-264, FEA-265, FEA-269, FEA-349, PLT-213, PLT-305, PRO-302
+- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (16 tests): ACC-241, WLD-242, FEA-10, FEA-29, FEA-41, FEA-354, FEA-225, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, PLT-213, PLT-305, PRO-302
 - [ ] **Batch 6** Serenitea Pot (own realm) (68 tests): WLD-115, WLD-333, DUN-22, QST-213, FEA-188, HOM-1, HOM-2, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-26, HOM-28, HOM-30, HOM-32, HOM-34, HOM-37, HOM-95, HOM-46, HOM-47, HOM-48, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-67, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-135, PRO-289, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-282, PRO-283, PRO-284, PRO-291, HOM-39, PRO-155, PRO-156, HOM-105, PRO-295, PRO-296, HOM-106
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-27, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (11 tests): WLD-259, WLD-289, FEA-179, FEA-180, PLT-187, PRO-151, PRO-119, PRO-267, QST-191, QST-244
 - [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (18 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241
 - [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (23 tests): WLD-185, QST-156, QST-158, QST-167, QST-172, QST-175, QST-190, FEA-123, FEA-124, FEA-125, FEA-131, FEA-142, FEA-143, FEA-144, FEA-148, FEA-152, FEA-154, PRO-95, PRO-98
-- [ ] **Batch 11** Achievements and watchers (open world) (40 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-163, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-251, QST-252, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-262
+- [ ] **Batch 11** Achievements and watchers (open world) (39 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-163, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-251, QST-252, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (10 tests): WLD-170, WLD-173, WLD-181, WLD-184, WLD-327, WLD-339, WLD-382, QST-148, FEA-222, PRO-115
 - [ ] **Batch 13** Gadgets and widgets (21 tests): ACC-200, WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-180, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-187, FEA-194, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244
 - [ ] **Batch 14** Shop, gacha, battle pass (10 tests): FEA-10, FEA-38, FEA-40, FEA-355, PRO-120, PRO-140, QST-255
 - [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (18 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-183, WLD-184, WLD-188
 - [ ] **Batch 16** Other (27 tests): QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-137, PRO-140
-- [ ] **Batch 17** Card game duels (158 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-21, GCG-24, GCG-85, GCG-25, GCG-26, GCG-89, GCG-90, GCG-32, GCG-86, GCG-92, GCG-59, PRO-76, PRO-142, PRO-150, PRO-286, QST-37, QST-57, GCG-2, GCG-16, GCG-28, GCG-29, GCG-30, GCG-33, GCG-34, GCG-35, GCG-36, GCG-37, GCG-42, GCG-50, GCG-51, GCG-52, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-144, PRO-287, PRO-292, GCG-95, GCG-96, GCG-97, GCG-98, GCG-99, GCG-100, GCG-101
+- [ ] **Batch 17** Card game duels (152 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-21, GCG-24, GCG-85, GCG-25, GCG-26, GCG-89, GCG-90, GCG-32, GCG-86, GCG-92, GCG-59, PRO-76, PRO-142, PRO-150, PRO-286, QST-37, QST-57, GCG-2, GCG-16, GCG-28, GCG-29, GCG-30, GCG-33, GCG-34, GCG-35, GCG-36, GCG-37, GCG-42, GCG-50, GCG-51, GCG-52, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-144, PRO-287, PRO-292, GCG-97, GCG-100, GCG-101
 - [ ] **Batch 18** Server config and restarts (66 tests): ACC-16, ACC-28, ACC-31, ACC-33, ACC-60, ACC-61, ACC-79, ACC-86, ACC-95, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-226, PRO-38, PRO-88, PRO-275
-- [ ] **Batch 19** Packet checks (read the gate trace) (126 tests): ACC-263, ACC-199, WLD-50, WLD-393, DUN-89, DUN-90, QST-81, QST-147, FEA-91, FEA-94, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-187, PRO-29, PRO-32, PRO-33, PRO-35, PRO-37, PRO-40, PRO-193, PRO-194, PRO-195, PRO-196, PRO-197, PRO-42, PRO-43, PRO-198, PRO-199, PRO-200, PRO-46, PRO-47, PRO-48, PRO-202, PRO-203, PRO-206, PRO-55, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-71, PRO-75, PRO-227, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-228, PRO-229, PRO-230, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-102, PRO-190, PRO-207, PRO-239, PRO-243, PRO-244, PRO-245, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-256, PRO-257, PRO-259, PRO-260, PRO-116, PRO-117, PRO-118, PRO-263, PRO-265, PRO-266, PRO-120, PRO-269, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-280, PRO-285, QST-238
+- [ ] **Batch 19** Packet checks (read the gate trace) (118 tests): ACC-263, ACC-199, WLD-50, WLD-393, DUN-89, DUN-90, QST-81, QST-147, FEA-91, FEA-94, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-29, PRO-32, PRO-33, PRO-35, PRO-37, PRO-40, PRO-193, PRO-194, PRO-195, PRO-196, PRO-197, PRO-42, PRO-43, PRO-198, PRO-199, PRO-200, PRO-47, PRO-48, PRO-202, PRO-203, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-71, PRO-227, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-229, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-102, PRO-190, PRO-207, PRO-239, PRO-243, PRO-244, PRO-245, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-256, PRO-257, PRO-259, PRO-260, PRO-116, PRO-117, PRO-118, PRO-263, PRO-265, PRO-266, PRO-120, PRO-269, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-280, PRO-285, QST-238
 - [ ] **ACC 1.1** Logging in and the login burst (10 tests): ACC-7, ACC-248, ACC-8, ACC-9, ACC-12, ACC-13, ACC-18, ACC-19
 - [ ] **ACC 1.2** The born screen (2 tests): ACC-23, ACC-24
 - [ ] **ACC 1.3** Leaving, saving and offline grants (3 tests): ACC-33, ACC-37, ACC-39, ACC-40
