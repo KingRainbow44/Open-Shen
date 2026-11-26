@@ -1162,7 +1162,8 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `leveltag_and_dungeon_take_one_id`
   - see also: WLD-98
   - [ ] **In-game:** in your own world, type `leveltag 2 @<uid>`; the scene 5 level tag switches from day to night. As a guest in another world it answers `<uid> is not in their own world`.
-  - [ ] **In-game:** type `dungeon 2110 @<uid>`; the loading screen runs and the player stands in dungeon 2110; leaving it returns the player where they typed it.
+  - [ ] **In-game:** type `dungeon 4200 @<uid>`; the loading screen runs and the player stands in dungeon 4200; leaving it returns the player where they typed it.
+    - FAIL 2026-11-26 L16-5: `dungeon 2110` landed at scene 50055's born pos (103.6 10.6 149) and the party fell into the abyss in a loop until `DungeonPlayerDieNotify`; the first try, 14 s after a `tp`, answered `Retcode(170)`. Fixed for rerun: official 3.4 enters 2110 at the same born pos; 2110 is a test-state row whose test level the 7.2 client draws no floor for, so the check now uses daily domain 4200. The refusal came between the tp's `EnterSceneDoneReq` and `PostEnterSceneReq` (041: an answered entry still holds off a dungeon entry).
 
 ### 1.42 Quest commands
 Crates: game (`console/`), player-quest. Plans: 034, 058. Milestone: M5.
@@ -6399,6 +6400,9 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
 - [x] **DUN-23** Entering a dungeon creates its instance in the host's world (one per dungeon scene per world), puts the dungeon type on the scene, transfers the requester first (its refusal fails the entry) and lands on the entry point or the given arrival; an unanswered earlier entry is replaced, not refused.
   - unit-tested: world-dungeon `an_entry_with_an_arrival_lands_there`, `an_unanswered_jump_in_place_does_not_hold_off_a_dungeon_entry`, `an_answered_jump_in_place_still_holds_off_a_dungeon_entry`, `a_teleport_inside_the_dungeon_keeps_its_dungeon_id_in_the_enter_notify`, `an_entry_point_with_tran_pos_sets_the_return_location`, `enter_puts_the_dungeon_type_on_the_scene`, `a_refused_leader_takes_nobody_in`, `an_unknown_dungeon_is_refused_without_a_scene`, `a_player_in_a_dungeon_cannot_enter_another`, `a_settled_instance_takes_no_new_entry`
   - [x] **In-game:** walk to a domain entrance, open it and enter the first difficulty; the loading screen clears inside the domain, the objective shows, and the party is the field party.
+- [x] **DUN-109** A dungeon without an arrival lands at its scene script's first `born_point_list` point, else at its born pos (official `DungeonScene::getBornPoint`); 472 dungeon scenes list some, 52 of them over 20 m from the born pos. The co-op turn through the list is not built.
+  - unit-tested: lua `the_born_point_list_reads_in_order_and_an_absent_one_is_empty`; world-scene `a_dungeon_is_born_at_its_first_script_born_point_and_a_room_at_its_born_pos`; game `born_points_keep_the_first_of_each_scene_that_lists_some`
+  - [ ] **In-game:** type `dungeon 2205 @<uid>` (scene 20297, born pos (-1404, 403, 574), first born point (2148, 0, 193)); the player stands at the first born point instead of falling, and the gate trace's `PlayerEnterSceneNotify` carries that pos.
 - [x] **DUN-24** A plot dungeon is refused to the host in co-op (official `enterDungeon`), and a guest asking for one gets plot-in-MP first.
   - unit-tested: world-dungeon `only_a_plot_dungeon_is_refused_to_the_host_in_co_op`; game `a_guest_asking_for_a_plot_dungeon_in_co_op_gets_plot_in_mp_first`
   - [ ] **In-game:** in co-op, the host presses F at a plot domain door (Amber's door with quest 30602 running); the entry is refused with the co-op notice and nothing loads.

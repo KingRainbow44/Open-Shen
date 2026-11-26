@@ -137,6 +137,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **GCG-95** (official shape untried) The redraw's drawn cards go out in a `DRAW` pack of
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
+- [ ] **L16-5** (fixed for rerun) `dungeon 2110` dropped the party into the abyss of scene 50055
+  in a loop. Official 3.4 enters it at the same born pos; 2110 is a test-state row whose test level
+  the 7.2 client draws no floor for, so ACC-233 now uses daily domain 4200. The `Retcode(170)` 14 s
+  after a `tp` came before the client's `PostEnterSceneReq` (041's rule). Found on the way: a
+  dungeon now lands at its script's first born point, as official (DUN-109, 050 11-26 entry).
+  Tests: ACC-233, DUN-109.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
@@ -296,7 +302,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.3** Father and child challenges (4 tests): DUN-13, DUN-14
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (7 tests): DUN-17, DUN-18, DUN-19, DUN-20
-- [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (2 tests): DUN-85
+- [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (3 tests): DUN-85, DUN-109
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (6 tests): DUN-30, DUN-31, DUN-32, DUN-89
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (2 tests): DUN-36, DUN-37
 - [ ] **DUN 8.11** Reward tree (statue) claims (1 test): DUN-42
