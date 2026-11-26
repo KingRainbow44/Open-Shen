@@ -113,6 +113,11 @@ pub(crate) const RELIC: ItemId = ItemId(900_101);
 pub(crate) const RELIC_NECKLACE: ItemId = ItemId(900_103);
 /// The made-up set of `RELIC` and `RELIC_NECKLACE`: bonuses at 2 and 4 pieces.
 pub(crate) const RELIC_SET: u32 = 9001;
+/// The 7.2 open config of Aquila Favonia's affix, and the ability it adds.
+pub(crate) const AQUILA_AFFIX: &str = "Weapon_Sword_Legend_Falcon";
+/// Made-up open configs of `RELIC_SET`'s bonuses, each adding the ability of its name.
+pub(crate) const SET_BONUS_2: &str = "Relic_Test_Set_2";
+pub(crate) const SET_BONUS_4: &str = "Relic_Test_Set_4";
 /// A made-up artifact whose main props have no weight, so it cannot be rolled.
 pub(crate) const UNWEIGHTED_RELIC: ItemId = ItemId(900_102);
 /// The 7.2 Wanderer's Advice and Hero's Wit: `ITEM_USE_ADD_EXP` 1000 and 20000.
@@ -468,7 +473,7 @@ fn reliquary_set_rows() -> Vec<ReliquarySetRow> {
     }]
 }
 
-/// The 7.2 Aquila Favonia's first refinement, and made-up bonuses for the test set.
+/// The 7.2 Aquila Favonia's first two refinements, and made-up bonuses for the test set.
 fn equip_affix_rows() -> Vec<EquipAffixRow> {
     let affix = |affix_id, id, level, add_props| EquipAffixRow {
         affix_id,
@@ -477,22 +482,34 @@ fn equip_affix_rows() -> Vec<EquipAffixRow> {
         add_props,
         ..EquipAffixRow::default()
     };
+    let talent = |row: EquipAffixRow, open_config: &str, param_list: &[f32]| EquipAffixRow {
+        open_config: open_config.to_owned(),
+        param_list: param_list.to_vec(),
+        ..row
+    };
     let add = |prop_type, value| AddProp { prop_type, value };
+    let first_refinement = affix(
+        1_115_010,
+        111_501,
+        0,
+        vec![add(FightProp::AttackPercent, 0.2)],
+    );
+    let two_pieces = affix(2_900_010, 290_001, 0, vec![add(FightProp::HpPercent, 0.18)]);
+    let four_pieces = affix(2_900_011, 290_001, 1, vec![add(FightProp::Attack, 100.0)]);
     vec![
-        affix(
-            1_115_010,
-            111_501,
-            0,
-            vec![add(FightProp::AttackPercent, 0.2)],
+        talent(first_refinement, AQUILA_AFFIX, &[0.2, 1.0, 2.0, 15.0]),
+        talent(
+            affix(1_115_011, 111_501, 1, Vec::new()),
+            AQUILA_AFFIX,
+            &[0.25, 1.15, 2.3, 15.0],
         ),
-        affix(1_115_011, 111_501, 1, Vec::new()),
         affix(1_115_012, 111_501, 2, Vec::new()),
         affix(1_115_013, 111_501, 3, Vec::new()),
         affix(1_115_014, 111_501, 4, Vec::new()),
         affix(1_114_130, 111_413, 0, Vec::new()),
         affix(1_114_134, 111_413, 4, Vec::new()),
-        affix(2_900_010, 290_001, 0, vec![add(FightProp::HpPercent, 0.18)]),
-        affix(2_900_011, 290_001, 1, vec![add(FightProp::Attack, 100.0)]),
+        talent(two_pieces, SET_BONUS_2, &[0.18]),
+        talent(four_pieces, SET_BONUS_4, &[]),
     ]
 }
 
@@ -1184,6 +1201,9 @@ fn open_configs() -> OpenConfigTable {
             OTHER_SKILL_LEVEL_ABILITY.to_owned(),
             vec![add(OTHER_SKILL_LEVEL_ABILITY)],
         ),
+        (AQUILA_AFFIX.to_owned(), vec![add(AQUILA_AFFIX)]),
+        (SET_BONUS_2.to_owned(), vec![add(SET_BONUS_2)]),
+        (SET_BONUS_4.to_owned(), vec![add(SET_BONUS_4)]),
     ];
     OpenConfigTable::from_files(vec![file.into_iter().collect()])
 }
