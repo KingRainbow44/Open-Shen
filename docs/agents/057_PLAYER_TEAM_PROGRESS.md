@@ -1373,3 +1373,17 @@ None.
     `a_switch_raises_current_avatar_changed_and_a_death_swap_does_not`,
     `a_scene_team_raises_current_avatar_changed_and_a_scene_entry_does_not`; the last two seen
     failing first. No in-game check: nothing the client shows follows from the event.
+- [11-26-2026 (16:14:20)] Scene entry teams without `CurrentAvatarChanged` on
+  `fix/game-mist-trial-entry-team-quiet`, closing the known gap above. `set_entry_team` is
+  `set_scene_team` written through `place_active`, for the seam's lent teams of official
+  `initEnterSceneAvatar` and `initEnterDungeonAvatar`; `set_scene_team` and `set_scene_team_led`
+  keep raising it, as official `setSceneTeamAndAddToScene` calls `changeCurAvatar`.
+  - The mist trial's entry lend and the char amusement entry (both branches) use it; the char
+    amusement switch (`createAvatarsAndSetToScene`), both recalls and fishing keep
+    `set_scene_team`, since official reaches `setSceneTeamAndAddToScene` there.
+  - Tests `an_entry_team_fields_the_lent_avatars_without_a_current_avatar_change` (player-core),
+    `the_entry_lends_the_team_without_a_current_avatar_change` (game, mist trial),
+    `entry_fields_the_lent_team_without_a_current_avatar_change` and
+    `a_switch_raises_a_current_avatar_change_to_the_lent_lead` (game, char amusement), seen
+    failing first except the last. No in-game check: nothing the client shows follows from the
+    event.
