@@ -150,7 +150,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.3** Leaving, saving and offline grants (3 tests): ACC-33, ACC-37, ACC-39, ACC-40
 - [ ] **ACC 1.5** Game server startup and configuration (1 test): ACC-52
 - [ ] **ACC 1.6** Profile: nickname, signature, birthday, name cards and pictures (5 tests): ACC-53, ACC-256, ACC-56, ACC-57, ACC-59
-- [ ] **ACC 1.8** Player props, stamina and open states (3 tests): ACC-66, ACC-67, ACC-69
+- [ ] **ACC 1.8** Player props, stamina and open states (4 tests): ACC-66, ACC-67, ACC-69
 - [ ] **ACC 1.9** Adventure rank and world level (2 tests): ACC-73
 - [ ] **ACC 1.10** Resin (1 test): ACC-82
 - [ ] **ACC 1.11** Player time, pause and the daily reset (1 test): ACC-86
