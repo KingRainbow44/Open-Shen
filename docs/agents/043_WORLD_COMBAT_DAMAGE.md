@@ -1723,3 +1723,18 @@ None.
   queue grew with every death. `DieRecords::push` now drops every expired record and every one
   stamped after the new death. Test `a_death_after_a_clock_set_back_drops_the_records_stamped_later`,
   seen failing first.
+- [11-26-2026] (11:44:05) CMB-30 client recovery, resources branch `feat/resources-bullet-wane-names`:
+  the seven unnamed 7.2 `ConfigBulletWane` floats are named from the 7.2 client. The wane class's
+  layout and the attack result's three readers place them: the damage wane ratio getter (official
+  `getDamagePercentageWaneRatio`'s formula) reads `BHJLGEGPPOG` as `damageWaneInterval`,
+  `MNGLPGMHFJE` as `damageWaneRatio` and `NEJGAEOJPEF` as `damageWaneMinRatio`; the element
+  durability getter reads `KIHIAPGFJOO`, `PLEHJGPCBKK` and `LGKOBLJOIDA` as the
+  `elementDurabilityWane*` interval, ratio and min ratio; the hit level wane divides by
+  `CEPBCHBAGKA`, `hitLevelWaneInterval`. Evidence in the resource repository's `names/SOURCES.md`.
+  A pack built with the new names gives every 7.2 bullet wane `damageWaneInterval` 0.05,
+  `damageWaneRatio` 0.1 and `damageWaneMinRatio` 0.1, so the `BulletWane` reader of
+  `feat/world-combat-recompute-mapped-attacks` applies the official wane instead of keeping the
+  client number past `waneDelay`. The other unnamed keys the recompute
+  keeps the client number for (in `ModifyDamageMixin`, `ModifyDamageCountMixin` and
+  `ModifyBeHitDamageMixin`) have no 3.4 name their values or the classes place, so they stay
+  unnamed. No server code changed and no in-game check was added.
