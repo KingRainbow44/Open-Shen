@@ -19,7 +19,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `LanternRiteDetailBin` (salvage stages),
   `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin`, the winter camp's
   `WinterCampDetailBin`, `WinterCampExploreBin` and `WinterCampBattleBin`, `FindHilichurlDetailBin`, and the char
-  amusement's `CharAmusementDetailBin` (best finish time by stage); pinned by
+  amusement's `CharAmusementDetailBin` (best finish time by stage), the Irodori's
+  `IrodoriDetailBin` (satisfied flower themes); pinned by
   `proto/schema.lock`.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
@@ -77,7 +78,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   difficulty or below move. The `KINDS` entry's detail lists every V2 level row, open from its
   `dayIndex`.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`,
-  `ActivityPlaySettled`, `ActivityTriggerUpdated` and `ActivityTriggerFailed`.
+  `ActivityPlaySettled`, `ActivityTriggerUpdated`, `ActivityTriggerFailed` and
+  `IrodoriFlowerThemeFinished`.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
   accumulable values by id, written only in an active series, the 12 Lua keys and 6 series
   recovered from 7.2 (079), `PendingExhibition` for writes held until a play succeeds (at most
@@ -132,9 +134,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   activity none of whose groups the table holds, the conds a blossom refresh row pairs with it.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
   and the schedule list built from a record; `send_info` for a kind's detail change.
+- `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, reduced to its flower themes):
+  `finish_flower_theme_by_gm` (official GM `IRODORI FLOWER_FINISH`, publishing
+  `IrodoriFlowerThemeFinished` once per theme) and the detail's finished flower themes; the
+  flower and poetry requests have no 7.2 command id.
 - `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked and group
   bundle finish ones included, `base`), `ActivityKinds` from the builder, `KINDS` (channeller
-  slab, expedition, find hilichurl, fungus fighter, hide and seek, Lantern Rite, luminance,
+  slab, expedition, find hilichurl, fungus fighter, hide and seek, Irodori, Lantern Rite, luminance,
   summer time, treasure map, treasure seelie, vintage, winter camp) and the type code lookup; a
   type with no 3.4 code runs on the base.
 - `src/lantern_rite.rs`: The `SEA_LAMP_2_4` kind (official `LanternRiteActivity`): its Lua-use

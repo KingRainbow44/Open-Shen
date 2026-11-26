@@ -198,3 +198,9 @@ message MistTrialBestAvatarBin {
   uint32 avatar_type = 2;
   uint32 costume_id = 3;
 }
+
+// `ActivityRecordBin.detail` of an Irodori; official `FlowerData`'s `satisfied_theme_id_vec`.
+message IrodoriDetailBin {
+  // In finish order.
+  repeated uint32 satisfied_themes = 1;
+}

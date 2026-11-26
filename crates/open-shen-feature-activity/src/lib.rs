@@ -21,6 +21,7 @@ pub mod hide_and_seek;
 pub mod ids;
 pub mod index;
 mod info;
+pub mod irodori;
 pub mod kind;
 pub mod lantern_rite;
 pub mod lifecycle;
@@ -62,7 +63,7 @@ pub use cond::set_cond_state;
 pub use dungeon_context::{ActivityDungeon, DungeonStart};
 pub use event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
-    ActivityTriggerFailed, ActivityTriggerUpdated,
+    ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished,
 };
 pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId, ExhibitionId, ExhibitionSeriesId};
 pub use kind::{ActivityKind, ActivityKinds};

@@ -44,6 +44,13 @@ pub struct ActivityTriggerFailed {
     pub activity_id: ActivityId,
 }
 
+/// Official `IrodoriFinishFlowerThemeEvent`, once per theme a player satisfies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IrodoriFlowerThemeFinished {
+    pub uid: Uid,
+    pub theme_id: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActivityPlaySettled {
     pub uid: Uid,
@@ -58,3 +65,4 @@ impl Event for ActivityCondChanged {}
 impl Event for ActivityPlaySettled {}
 impl Event for ActivityTriggerUpdated {}
 impl Event for ActivityTriggerFailed {}
+impl Event for IrodoriFlowerThemeFinished {}
