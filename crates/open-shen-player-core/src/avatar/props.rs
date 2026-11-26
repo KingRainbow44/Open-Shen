@@ -361,9 +361,20 @@ pub fn equip_props(pack: &ResourcePack, weapon: Option<&Weapon>, relics: &[&Reli
         add_weapon(pack, weapon, &mut props);
     }
 
-    let mut sets: Vec<(u32, u32)> = Vec::new();
     for relic in relics {
         add_relic(pack, relic, &mut props);
+    }
+    for affix in active_set_affixes(&set_counts(pack, relics), &pack.item().reliquary_sets) {
+        add_affix(pack, affix, &mut props);
+    }
+
+    props
+}
+
+/// Pieces worn of each set; set id 0 is no set.
+fn set_counts(pack: &ResourcePack, relics: &[&Reliquary]) -> Vec<(u32, u32)> {
+    let mut sets: Vec<(u32, u32)> = Vec::new();
+    for relic in relics {
         let Some(row) = pack.item().reliquaries.get(relic.item_id) else {
             continue;
         };
@@ -373,11 +384,7 @@ pub fn equip_props(pack: &ResourcePack, weapon: Option<&Weapon>, relics: &[&Reli
             None => {}
         }
     }
-    for affix in active_set_affixes(&sets, &pack.item().reliquary_sets) {
-        add_affix(pack, affix, &mut props);
-    }
-
-    props
+    sets
 }
 
 /// Bonus `i` of a set, affix `equipAffixId * 10 + i`, is active from `setNeedNum[i]` pieces.
@@ -403,7 +410,6 @@ fn add(props: &mut PropMap, prop: FightProp, value: f32) {
     }
 }
 
-/// A refinement's affix is `skillAffix * 10 + refinement`.
 fn add_weapon(pack: &ResourcePack, weapon: &Weapon, props: &mut PropMap) {
     let base = weapon_base_props(
         pack.weapon(),
@@ -414,12 +420,21 @@ fn add_weapon(pack: &ResourcePack, weapon: &Weapon, props: &mut PropMap) {
     for (prop, value) in base.unwrap_or_default() {
         add(props, prop, value);
     }
-    let Some(row) = pack.weapon().weapons.get(weapon.item_id) else {
-        return;
-    };
-    for affix in row.skill_affix.iter().filter(|affix| **affix != 0) {
-        add_affix(pack, affix * 10 + weapon.refinement, props);
+    for affix in weapon_affixes(pack, weapon) {
+        add_affix(pack, affix, props);
     }
+}
+
+/// A refinement's affix is `skillAffix * 10 + refinement`.
+fn weapon_affixes(pack: &ResourcePack, weapon: &Weapon) -> Vec<u32> {
+    let Some(row) = pack.weapon().weapons.get(weapon.item_id) else {
+        return Vec::new();
+    };
+    row.skill_affix
+        .iter()
+        .filter(|affix| **affix != 0)
+        .map(|affix| affix * 10 + weapon.refinement)
+        .collect()
 }
 
 fn add_affix(pack: &ResourcePack, affix_id: u32, props: &mut PropMap) {
