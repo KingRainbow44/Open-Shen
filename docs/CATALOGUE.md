@@ -6983,9 +6983,15 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
 - [x] **QST-249** The material type objective `OBTAIN_MATERIAL_WITH_SUBTYPE` (`params[0]` the official 3.4 material type number): moves by each obtained or lost material of the type, refreshed to the held count of the type.
   - unit-tested: player-quest `a_material_type_content_moves_by_the_amount_of_any_material_of_its_type`, `a_material_type_content_refreshes_to_the_held_count_of_its_type`, `a_granted_cricket_moves_the_material_type_content_and_no_comb_waits_on_the_plot`, `a_host_alone_in_co_op_moves_a_single_mode_step_only_at_the_login_refresh`
   - [x] **In-game:** in single-player mode (a host whose guests left stays in co-op mode, where official moves no step of 407, a single-mode quest), in world quest 407, once step 40702 runs, `give 100121 1` (a cricket); a `QuestProgressUpdateNotify` for 40702 follows at once and the step finishes, since its 3.4 comb `LOGIC_OR` takes the cricket alone.
-- [ ] **QST-216** The 3.4 objectives no 7.2 row uses: `OPEN_CHEST_WITH_GADGET_ID` (the quest content), `PATTERN_GROUP_CLEAR_MONSTER` and `UNLOCK_TRANS_POINT_WITH_TYPE`.
+- [x] **QST-216** The 3.4 objectives no 7.2 quest row uses, as official 3.4 drives them: `OPEN_CHEST_WITH_GADGET_ID` (a chest of scene 3 listed in `param_str`, in the city `params[0]` unless 0, the city of the chest group's area), `PATTERN_GROUP_CLEAR_MONSTER` (a cleared pattern group of scene 3 whose pattern is `params[0]`, owned by the step's own parent quest; only the 7.2 random quest templates use it) and `UNLOCK_TRANS_POINT_WITH_TYPE` (an unlocked plain waypoint of scene 3 whose 3.4 point type code is `params[0]`, in the city `params[1]` unless 0; refreshed to the count of that city's unlocked points of the type).
   - plan: 059 (the M5 content rows with no driver)
-  - partial: nothing built / no 7.2 quest, talk or overlay row names them, so no main waits on them
+  - crates: player-quest (`content/group.rs`, `content/player.rs`, `trigger.rs`), game (seam `quest.rs`)
+  - unit-tested: player-quest `pattern_group_clear_monster_needs_the_pattern_and_the_quest_s_own_parent`, `open_chest_with_gadget_id_counts_a_listed_chest_of_scene_3_in_its_city`, `unlock_trans_point_with_type_counts_a_plain_point_of_its_type_and_city`, `unlock_trans_point_with_type_refreshes_to_the_city_s_saved_unlocks_of_its_type`
+  - see also: QST-16, QST-222
+  - [ ] **In-game:** take a random quest of mains 30000 to 30033 in scene 3 and defeat its pattern group's monsters; the step finishes.
+    - blocked: prerequisite (QST-16)
+  - [ ] **In-game:** with a pack edit giving a live step `OPEN_CHEST_WITH_GADGET_ID` with `params[0]` 0 and the gadget id of a nearby Mondstadt common chest in `param_str`, open that chest; the step finishes.
+  - [ ] **In-game:** with a pack edit giving a live step `UNLOCK_TRANS_POINT_WITH_TYPE` `[1, 1]` (a Mondstadt statue), activate a locked Mondstadt Statue of The Seven; the step finishes, and a relog shows it still finished.
 - [ ] **QST-58** The three `IRODORI_*` objectives, with the Irodori activity kinds (062).
   - partial: nothing built / official 3.4 sets each to 1 on its theme id (`params[0]`), but 062 has no Irodori kind to raise them, so 10 steps of mains 72687 to 72693 stay gated
 - [ ] **QST-260** The roguelike objective `ENTER_ROGUE_DUNGEON` (11 steps of mains 40020 to 40022): official 3.4 adds 1 when a roguelike dungeon's stage matches `params[0]`.

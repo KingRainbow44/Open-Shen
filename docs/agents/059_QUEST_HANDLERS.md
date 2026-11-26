@@ -1085,10 +1085,12 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   - [x] `CUR_CLIMATE` on 039's climate meter, as designed under "Climate cond"; tests first.
   - [x] `PLAYER_ENTER_REGION` on world-group's region enters (Progress, 11-25); tests first.
 - [x] The M5 contents the 7.2 data uses with no driver on main: `LEAVE_SCENE_RANGE_AND_ROOM` and
-  `OBTAIN_MATERIAL_WITH_SUBTYPE` (Progress, 11-25); tests first. `OPEN_CHEST_WITH_GADGET_ID`,
-  `PATTERN_GROUP_CLEAR_MONSTER` and `UNLOCK_TRANS_POINT_WITH_TYPE` stay unbuilt: no 7.2 row uses
-  them, nor the execs `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and
-  `OPEN_BORED`.
+  `OBTAIN_MATERIAL_WITH_SUBTYPE` (Progress, 11-25); tests first. The execs
+  `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` stay
+  unbuilt: no 7.2 row uses them.
+  - [x] `OPEN_CHEST_WITH_GADGET_ID`, `PATTERN_GROUP_CLEAR_MONSTER` and
+    `UNLOCK_TRANS_POINT_WITH_TYPE`, which no 7.2 quest row uses, as official 3.4 (Progress,
+    11-26); tests first.
   - [x] `CREATE_PATTERN_GROUP` and `REMOVE_PATTERN_GROUP`, which the 7.2 random quest templates use
     (Progress, 11-25); tests first.
 - [x] `content.rs` `apply_update` and `refresh`: rule tests, then code.
@@ -2390,3 +2392,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   - Tests: each handler's matching and its refusals, and the refresh count, against the harness
     pack grown by a city, its level 1 area and three typed points. The two seam routes are
     wiring: in-game checks on QST-216, which no 7.2 row reaches, so they wait on content.
+- [11-26-2026] (08:56:27) QST-216 built as designed above: the three handlers, the two triggers
+  and the seam routes. Every new test was seen failing on a `todo!()` stub first, then passing.
+  In-game checks recorded on QST-216, unticked and not run: the pattern one waits on QST-16, the
+  other two need a pack edit giving a live step the content.
