@@ -345,7 +345,8 @@ and info hooks, and the moderation callout.
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
   scripts hold a group (`group_scene`, shared with the exploration seam), the position its
   scene block lists for a group, the current avatar on scene, a group in reach, the current dungeon, a
-  scene dummy point's position, the gadget id of the vehicle ridden), `EnteredScene` (a dungeon scene's also as `EnterDungeon`; the
+  scene dummy point's position, the gadget id of the vehicle ridden, the group and config of a
+  gadget of the player's scene by entity id), `EnteredScene` (a dungeon scene's also as `EnterDungeon`; the
   owner's own home world scene as `Entered::MyHomeWorld`),
   `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `SkillSucceeded` (not the
   caster's normal attack) and `AvatarSkillStarted` (the owner) as `Skill`,
@@ -379,6 +380,8 @@ and info hooks, and the moderation callout.
   its max, the element change (world-combat's `zero_energy`, then player-core's `change_element`),
   the field avatars revived at the hurt revive percent and refilled by `ReviveTeam` in whatever
   world the player is in, and the talk exec's transfer to a scene point under `TALK_EXEC_TRANSFER`;
+  the talk exec's gadget talk state, set on the gadget of the player's scene (world-gadget's
+  `set_talk_state`), a non-zero one then raising `EVENT_GADGETTALK_DONE` on its group at once;
   `reaches_group` and `own_world` give the talk execs the same lookups. `RefreshGroupMonster` alone
   looks in the player's current scene, whoever owns it, loading the group (world-group's
   `refresh_all_monsters`). Quest dynamic groups register with their revise level, a

@@ -7,13 +7,15 @@ use crate::excel::quest::{Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::table::{Row, Table};
 
-/// `TalkExcelConfigData`: only what the server reads, the owning main quest and the finish execs.
+/// `TalkExcelConfigData`: only what the server reads.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TalkRow {
     pub id: TalkId,
     /// A main quest id; 0 for talks no quest owns.
     pub quest_id: MainQuestId,
+    /// Config id, then group id, of the gadget `TALK_EXEC_SET_GADGET_STATE` expects to talk to.
+    pub extra_load_mark_id: Vec<u32>,
     #[serde(deserialize_with = "drop_padding")]
     pub finish_exec: Vec<TalkExec>,
 }
@@ -124,6 +126,7 @@ mod tests {
     #[test]
     fn a_talk_row_keeps_its_typed_execs_and_drops_the_padding() {
         let json = r#"{"id": 99812, "questId": 998, "npcId": [1587], "beginCond": [{}],
+            "extraLoadMarkId": [249014, 133107249],
             "finishExec": [
                 {"type": "TALK_EXEC_SET_QUEST_VAR", "param": ["1", "0", "998"]},
                 {"param": ["", "", ""]},
@@ -133,6 +136,7 @@ mod tests {
         let row: TalkRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.id, row.quest_id), (TalkId(99812), MainQuestId(998)));
+        assert_eq!(row.extra_load_mark_id, [249014, 133107249]);
         assert_eq!(row.finish_exec.len(), 2);
         assert_eq!(
             row.finish_exec[0],

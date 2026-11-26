@@ -380,6 +380,7 @@ mod tests {
             without_one_executor::<quest::ChangeAvatarElement>,
             without_one_executor::<quest::ReviveTeam>,
             without_one_executor::<quest::TransferToScenePoint>,
+            without_one_executor::<quest::SetGadgetTalkState>,
             without_one_executor::<ClearDynamicSaves>,
             without_one_executor::<open_shen_world_ability::UseItemFromAbility>,
             without_one_executor::<mail::FetchMailbox>,

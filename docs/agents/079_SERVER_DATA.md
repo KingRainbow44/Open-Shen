@@ -865,8 +865,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `059_QUEST_HANDLERS.md`, `060_QUEST_TALK_TASKS.md`, `061_WATCHER.md`
   (`open-shen-player-quest`, `open-shen-player-watcher`).
 - **Missing:** what the quest execs, cond and content types, talk finish execs
-  (`NOTIFY_GROUP_LUA_TALK_FINISH`, `UNLOCK_EVENTS_ITEM`, `CHANGE_WEAPON_MODE`, `FINISH_ANECDOTE`,
-  `CHANGE_OPENSTATE`) and server-mode watcher trigger types added after 3.4 do (watchers: up to
+  (`NOTIFY_GROUP_LUA_TALK_FINISH`, `UNLOCK_EVENTS_ITEM`, `CHANGE_WEAPON_MODE`, `FINISH_ANECDOTE`;
+  060 recovered `CHANGE_OPENSTATE`) and server-mode watcher trigger types added after 3.4 do (watchers: up to
   329 types over 3,410 rows, less the client-mode types 061 recovers from the 7.2 client). Each
   blocks its main quest or never progresses.
 - **Why server-side:** these run on the server; the 7.2 client holds only their names and
