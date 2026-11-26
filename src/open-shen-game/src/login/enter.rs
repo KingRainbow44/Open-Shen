@@ -32,7 +32,7 @@ use super::ping::{LastPing, PingClock};
 use super::{LoginEpoch, OnlineEntry, lock};
 use crate::coop::{self, Target};
 use crate::multi::mp;
-use crate::runtime::{Route, SessionRef, WorldCx, WorldHandle, defer};
+use crate::runtime::{Laps, Route, SessionRef, WorldCx, WorldHandle, defer};
 use crate::save::cadence::{self, LastSave};
 use crate::save::envelope::BlockGroups;
 use crate::save::offline;
@@ -110,6 +110,7 @@ pub(crate) struct LoginInput {
 
 /// Everything restore and the login hooks push for this player is dropped: the burst says it all.
 pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result<(), LoginError> {
+    let mut laps = Laps::start();
     let mark = cx.world.resource::<Outbox>().len();
     let role = input
         .transfer
@@ -124,6 +125,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
     let player = cx
         .registry
         .restore_player(cx.world, input.uid, &input.envelope, role)?;
+    laps.lap("restore");
     let now = cx.world.resource::<WallClock>().now();
     let raw_language = i32::try_from(input.req.language_type).unwrap_or_default();
     let kind = match input.transfer {
@@ -148,8 +150,10 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
             .run_player_hooks(cx.world, PlayerPhase::FirstLogin, player);
     }
     offline::deliver(cx, input.uid, std::mem::take(&mut input.offline_ops));
+    laps.lap("session and offline ops");
     cx.registry
         .run_player_hooks(cx.world, PlayerPhase::Login, player);
+    laps.lap("login hooks");
     cx.world.resource_mut::<Outbox>().truncate(mark);
     let check_every = cx.env().login.config.check_interval();
     cadence::start(cx.world, player, check_every);
@@ -176,11 +180,13 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         return Ok(());
     }
     offline::catch_up(cx, input.uid);
+    laps.lap("attach");
     let call = match input.transfer.as_ref().map(|transfer| &transfer.enter) {
         Some(TransferEnter::Arrival(arrival)) => EnterCall::Arrival(arrival.clone()),
         Some(TransferEnter::Fallback(_)) | None => EnterCall::Login(LoginEnterKind::Fresh),
     };
     let retcode = enter_or_await_born(cx, &input, player, call);
+    laps.lap("burst and entry");
     let mut rsp = login_rsp(retcode.0, input.is_new, false, input.versions.player);
     if let Some(transfer) = &input.transfer {
         rsp.is_transfer = true;
@@ -191,6 +197,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         }
     }
     respond(cx, &input, player, rsp);
+    debug!("enter of {} took {:?}: {laps}", input.uid.0, laps.total());
     Ok(())
 }
 
