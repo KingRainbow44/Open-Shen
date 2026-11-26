@@ -4513,10 +4513,32 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     host sees the boat disappear.
 - [ ] **WLD-294** Vehicle create and enter distance and cooldown checks, and the exit on a far
   teleport.
-  - partial: no check / the `CONST_VALUE_VEHICLE_CONFIG` slot order is unrecovered (048 task)
-- [ ] **WLD-295** Vehicle team buffs, stamina use on vehicles, the killed event and the vehicle
+  - blocked: server data (079 "Vehicle const slot order")
+- [x] **WLD-295** Vehicle team buffs, stamina use on vehicles, the killed event and the vehicle
   locations in `ScenePlayerLocationNotify`.
-  - partial: not built (048 task)
+  - unit-tested: world-gadget `a_rider_holds_the_vehicles_team_buff_only_while_seated`,
+    `a_cost_stamps_its_scene_time_and_a_gain_stops_at_the_limit`,
+    `a_dashing_vehicle_pays_per_second_and_recovery_waits_after_the_last_cost`,
+    `only_turning_into_a_dash_starts_one`,
+    `the_drivers_timer_drains_a_dashing_vehicle_and_tells_only_the_driver`,
+    `the_driver_moving_its_vehicle_into_a_dash_pays_the_sprint_cost_once`,
+    `a_player_vehicle_killed_by_a_monster_names_the_attacker_to_its_owner`,
+    `scene_locations_list_each_player_vehicle_with_its_riders`; world-combat
+    `the_timer_ticks_the_driven_vehicle_only_where_the_avatar_would_recover`; world-ability
+    `a_vehicle_pays_the_ratio_of_its_own_limit_plus_the_delta_per_interval`,
+    `revive_fills_a_vehicles_own_stamina`; player-watcher
+    `vehicle_killed_by_monster_counts_only_its_type_killed_by_a_monster`
+  - blocked: bug L3-4
+  - see also: QST-171
+  - [ ] **In-game:** board a Waverider near a monster on the shore and let it attack; the seated
+    avatar takes no damage and is not targeted, and after getting off it is.
+  - [ ] **In-game:** sail a Waverider and hold dash until the boat's stamina bar runs low, then
+    sail without dashing; the bar drains while dashing and refills about 1.5 s after the last dash.
+  - [ ] **In-game:** in co-op, the host sails a Waverider while the guest opens the map; the
+    guest's map shows the host's boat moving.
+  - [ ] **In-game:** on an account without achievement 81077, sail a Waverider into monsters and
+    let them destroy the boat; hidden achievement 81077 (`VEHICLE_KILLED_BY_MONSTER` type 2)
+    completes.
 
 ### 4.13 Viewpoints
 Crates: world-gadget (`view.rs`). Plans: 048, 069. Milestones: M8.

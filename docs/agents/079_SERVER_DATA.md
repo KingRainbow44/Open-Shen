@@ -192,6 +192,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/world-script-variable-bindings`).
 - [11-25-2026] (16:36:09) A dated line under the home reward event conditions entry: the summon
   rows' check (052, `feat/world-home-companion-summon`).
+- [11-25-2026] (19:42:23) The vehicle const slot order entry (048,
+  `feat/world-vehicle-team-effects`).
 
 ## Entries
 
@@ -2917,3 +2919,35 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   needs one duel where it sits in the hand on a turn that opens.
 - **Recoverable:** full (for cards held in recorded duels).
 - **Recorded:** `[11-25-2026]` plan 076, `feat/gcg-engine-skill-preview`.
+
+### Vehicle const slot order
+
+- **Plans:** `048_WORLD_GADGET.md` (`open-shen-world-gadget` `vehicle.rs`, the seam's
+  `CreateVehicleReq` in `seam/scene.rs`).
+- **Missing:** which of the five `CONST_VALUE_VEHICLE_CONFIG` slots (`[30, 5, 1, 50, 10]` in 7.2)
+  each official getter reads: `getCreateVehicleMaxDistance`, `getCreateVehicleCD`,
+  `getEnterVehicleMaxDistance`, `getVehicleMaxDistance` and `getVehicleTransferMaxDistance`.
+  Without it the server runs none of their checks: a vehicle is summoned at any distance from its
+  point and with no cooldown, boarded from any distance, and a rider teleporting or walking away
+  stays seated.
+- **Why server-side:** only the server's getters give the slots a meaning. The 3.4 source dump
+  calls the getters but holds none of their bodies, and in the 7.2 client every call that passes
+  the row's type (279) is an event raise or a type init, never a const read.
+- **Packets:**
+  - `CreateVehicleReq` (up, 24169) and `CreateVehicleRsp` (down, 8641): summon a Waverider at an
+    unlocked point from plane distances stepping across 1, 5, 10, 30 and 50 m from the point, and
+    again within a few seconds of a summon that succeeded.
+  - `VehicleInteractReq` (up, 23392) and `VehicleInteractRsp` (down, 26532): board from distances
+    stepping across 1, 5, 10, 30 and 50 m from the boat.
+  - `SceneTransToPointReq` (up, 26942) while seated, to a waypoint the boat lies within 10, 30
+    and 50 m of and to one farther away, with the `VehicleInteractRsp` `OUT` that may follow.
+  - `CombatInvocationsNotify` (up, 5791) `ENTITY_MOVE` of the rider's avatar and the boat while
+    seated, up to the `VehicleInteractRsp` `OUT` a check sends when they drift apart.
+- **Derivation:** the distance at which a summon turns `CREATE_VEHICLE_POS_INVALID` is the create
+  distance; the seconds a repeat summon answers `CREATE_VEHICLE_IN_CD` are the create cooldown;
+  the distance at which boarding answers -1 is the enter distance; the avatar to boat distance at
+  the forced `OUT` is the vehicle distance; the teleport length past which the rider gets off is
+  the transfer distance. Each boundary matches one of the five values, which are all different,
+  so one recording of each check names its slot.
+- **Recoverable:** full.
+- **Recorded:** `[11-25-2026]` plan 048, `feat/world-vehicle-team-effects`.

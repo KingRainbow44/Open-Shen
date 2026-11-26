@@ -30,7 +30,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2.
-- [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, QST-171. Blocks QST-53.
+- [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, WLD-295, QST-171. Blocks
+  QST-53.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
@@ -77,7 +78,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **ACC 1.37** Gadget chain levels and wood (M8): ACC-200
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (M8): WLD-243
 - [ ] **WLD 4.10** Env animals (M2, M8): WLD-288
-- [ ] **WLD 4.12** Vehicles (M8): WLD-294, WLD-295
 - [ ] **CMB 7.4** Server damage recompute (M3 (behind a switch, off), M8): CMB-30
 - [ ] **CMB 7.8** Elemental energy and special gauges (M3, M8): CMB-53
 - [ ] **CMB 7.15** Skill cooldowns and share cooldowns (M3, M8): CMB-153
@@ -689,4 +689,5 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Trial avatar combat force"): ACC-147
 - [ ] server data (079 "Trial avatar loadouts"): ACC-172
 - [ ] server data (079 "Tribal chapter states"): QST-26
+- [ ] server data (079 "Vehicle const slot order"): WLD-294
 - [ ] server data (079 "Vision level grid widths and ranges"): WLD-62, WLD-108, PLT-278
