@@ -42,6 +42,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   table at the state before the skill: its draws go out as their own `DRAW` packs carrying the
   skill's `use_skill_end`. A relog and back to duel redraws the right state; the Technique button
   also shows only after that relog. Tests: GCG-80.
+- [ ] **L15-5** World quest 21023 at adventure rank 60: Mora rose by 5000 and `ItemAddHintNotify`
+  reason 2 carried Mora 5000 with 1000 transformed, but the reward popup showed only the
+  Primogems. Find the hint shape the 7.2 popup draws Mora from. Tests: ACC-76.
 - [ ] **L4-3** Hide and seek shows none of its stage countdowns. Tests: WLD-347.
 - [ ] **T2-8** A face-the-avatar region spawn refuses with no zone after a console `tp` (fix on
   main, rerun). Tests: WLD-205.

@@ -394,6 +394,7 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
   - unit-tested: player-core `exp_at_level_sixty_is_all_spilled`, `spill_at_the_max_converts_at_ten_mora_per_exp`, `overflow_converts_whole_base_counts_only`, `a_forge_return_spill_is_not_converted`, `a_transform_result_never_transforms_again`, `adventure_exp_at_rank_sixty_is_granted_as_mora_by_overflow_transform`
   - see also: ACC-87
   - [ ] **In-game:** at adventure rank 60, `quest accept 2102301 --force @<uid>` and `quest finish` 2102301, 2102302 and 2102303 so world quest 21023 rewards 100 adventure exp with 4000 Mora; Mora rises by 5000, the gate trace shows `ItemAddHintNotify` reason 2 with Mora 5000 in `item_list` and 1000 in `overflow_transformed_item_list`, and the reward popup lists the Mora.
+    - FAIL 2026-11-26 L15-5: Mora rose by 5000 and the hint was as named, but the reward popup showed only the 20 Primogems, no Mora tile.
     - FAIL 2026-11-23 R03-28: Mora rises by 1000 and the hint carries the converted item, but no pickup popup shows (the 7.2 client drops the Mora line).
     - The hint matches official 3.4's for a GM grant, and the 7.2 client shows no popup for a GM (38) Mora grant at all (`give 202 1000` too); the test now grants through a quest reward, rerun it
 - [x] **ACC-77** Adventure rank rewards (`TakePlayerLevelRewardReq`): a reached level's reward is granted once, a level above the player's answers 140, a reward the bag refuses stays untaken, and taken levels are saved and sent at login.
