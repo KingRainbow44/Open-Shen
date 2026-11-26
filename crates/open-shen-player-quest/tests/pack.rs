@@ -9,6 +9,7 @@ use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::item::{ActionReason, grant};
 use open_shen_player_quest::personal_line::unlock;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
+use open_shen_player_quest::shape::{ShapeFinding, ShapeKind, Strength, shape};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::talk::on_talk;
 use open_shen_player_quest::{
@@ -745,4 +746,116 @@ fn unlocking_albedo_s_story_spends_a_key_and_accepts_its_first_step() {
     let state = book.quest(ALBEDO_FIRST_STEP).map(|quest| quest.state);
     assert_eq!(state, Some(QuestState::Unfinished));
     assert_eq!(prop(&world, player, PlayerProp::LegendaryKey), 0);
+}
+
+/// Plan 080 B3: the post-3.4 AQ mains whose `Inferred` rows apply rules R1 to R4.
+const B3_MAINS: [u32; 39] = [
+    600, 3035, 3036, 4001, 4004, 4006, 4007, 4008, 4009, 4010, 4011, 4019, 5000, 5002, 5006, 5015,
+    5016, 5017, 5031, 6003, 6007, 6008, 6009, 6014, 6017, 6018, 6020, 6027, 6034, 6035, 7006, 7008,
+    7011, 7014, 7016, 7017, 8018, 8020, 8021,
+];
+
+/// Its 701139 and 701138 roll 701103 and 701105 back as they finish, so forced play loops.
+const ROLLBACK_LOOP_MAIN: MainQuestId = MainQuestId(7011);
+
+/// Plan 080 B2's main that official 3.4's rows settle; 398, 1029 and 11014 keep `ParallelTalk`.
+const B2_OFFICIAL_MAIN: u32 = 371;
+
+/// Above every chapter's `needPlayerLevel`, so the chapter never holds a step back.
+const ANY_CHAPTER_LEVEL: i64 = 60;
+
+#[test]
+fn the_b2_and_b3_mains_keep_no_derived_finding_but_parallel_talk() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let found = shape(data.quest());
+
+    let reshaped = |main: MainQuestId| main.0 == B2_OFFICIAL_MAIN || B3_MAINS.contains(&main.0);
+    let left: Vec<&ShapeFinding> = found
+        .iter()
+        .filter(|finding| reshaped(finding.main))
+        .filter(|finding| finding.kind.strength() == Strength::Derived)
+        .filter(|finding| finding.kind != ShapeKind::ParallelTalk)
+        .collect();
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn each_b3_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let mut open = Vec::new();
+    let mains = B3_MAINS.map(MainQuestId).into_iter();
+    let played = mains.filter(|&main| main != ROLLBACK_LOOP_MAIN);
+
+    for main in played {
+        let steps = data.quest().subs_of(main).to_vec();
+        let rowless: Vec<QuestId> = steps
+            .iter()
+            .copied()
+            .filter(|&step| data.quest().subs.get(step).unwrap().accept.is_none())
+            .collect();
+        let (registry, mut world, mut react) = server(data.clone());
+        let player = registry
+            .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+            .unwrap();
+        set_prop(
+            &mut world,
+            player,
+            PlayerProp::PlayerLevel,
+            ANY_CHAPTER_LEVEL,
+        );
+
+        force_accept(&mut world, player, steps[0], Gate::Skip).unwrap();
+        settled(&mut world, &registry, &mut react);
+        for _ in 0..steps.len() * 2 {
+            if parent_state(&world, player, main) == Some(ParentQuestState::Finished) {
+                break;
+            }
+            if let Some(step) = first_live(&world, player, &steps) {
+                force_finish(&mut world, player, step).unwrap();
+            } else if let Some(step) = first_unstarted(&world, player, &rowless) {
+                force_accept(&mut world, player, step, Gate::Skip).unwrap();
+            } else {
+                break;
+            }
+            settled(&mut world, &registry, &mut react);
+        }
+
+        if parent_state(&world, player, main) != Some(ParentQuestState::Finished) {
+            open.push(main);
+        }
+    }
+
+    assert!(open.is_empty(), "mains left open: {open:?}");
+}
+
+fn parent_state(world: &World, player: Entity, main: MainQuestId) -> Option<ParentQuestState> {
+    let book = world.get::<QuestBook>(player)?;
+
+    book.parent(main).map(|parent| parent.state)
+}
+
+/// A step with no accept row (079's placeholders) the player never took; forced like an entrance.
+fn first_unstarted(world: &World, player: Entity, steps: &[QuestId]) -> Option<QuestId> {
+    let book = world.get::<QuestBook>(player)?;
+
+    steps
+        .iter()
+        .find(|&&step| book.quest(step).is_none())
+        .copied()
+}
+
+fn first_live(world: &World, player: Entity, steps: &[QuestId]) -> Option<QuestId> {
+    let book = world.get::<QuestBook>(player)?;
+    let live = |step: &&QuestId| {
+        book.quest(**step)
+            .is_some_and(|quest| quest.state == QuestState::Unfinished)
+    };
+
+    steps.iter().find(live).copied()
 }
