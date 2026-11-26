@@ -580,7 +580,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the roguelike and rogue diary cmd ids): PRO-178
 - [ ] client recovery (the row reader's byte for the flag): DUN-15
 - [ ] client recovery (the rule row's timer and draw fields): GCG-54
-- [ ] client recovery (the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`; `HomeSetBlueprintFriendOptionReq` and `PlayerApplyCreateBlueprintResultReq` command ids): HOM-77
+- [ ] client recovery (the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`): HOM-77
 - [ ] client recovery (the three requests have no 7.2 command id): FEA-228
 - [ ] client recovery (the trigger collection order): GCG-58
 - [ ] client recovery (the unused `TribalReputation` fields, the rows' `LLJPGFLHBBJ` and the request that claims them): FEA-315

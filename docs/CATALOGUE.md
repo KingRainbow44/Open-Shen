@@ -10833,7 +10833,10 @@ Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_wo
 - [ ] **HOM-76** Saving a searched blueprint into an own slot (`HomeSaveBlueprintToSlotReq`, 7.2 2900).
   - blocked: human decision (075 Q1)
 - [ ] **HOM-77** Blueprint cooldowns and the friend copy option.
-  - blocked: client recovery (the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`; `HomeSetBlueprintFriendOptionReq` and `PlayerApplyCreateBlueprintResultReq` command ids)
+  - blocked: client recovery (the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`)
+  - unblocked: command ids recovered (`HomeSetBlueprintFriendOptionReq` 28739, `PlayerApplyCreateBlueprintResultReq` 25479), handlers not built
+  - [ ] **In-game:** on the realm blueprint page, step the friend copy option through its three choices; the gate trace shows `HomeSetBlueprintFriendOptionReq` (28739) decoded each time, `is_allow_friend_copy` set for the first and third choice and `is_need_owner_confirm` only for the third.
+  - [ ] **In-game:** with owner confirmation on, a friend applies to copy a blueprint and the owner accepts; the gate trace shows `PlayerApplyCreateBlueprintResultReq` (25479) decoded with the friend's uid and `is_agreed` true.
 
 ### 11.14 Wood exchange
 Crates: feature-home (`wood.rs`). Plans: 075. Milestone: M8.
