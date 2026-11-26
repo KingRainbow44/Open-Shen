@@ -2942,3 +2942,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (only weapons a recorded account owns; the owning platform stays a
   guess unless it is recorded too).
 - **Recorded:** `[11-25-2026]` plan 056, `feat/combat-equip-affix-abilities`.
+
+### Weather forecast count
+
+- **Plans:** `039_WORLD_SCENE_CORE.md` (`open-shen-world-scene` `forecast.rs`, `FORECAST_COUNT`).
+- **Missing:** official `ConstValueExcelConfigMgr::getWeatherForcastNum`, how many climates a
+  weather area keeps forecast after its current one. The server uses 12 (AGS-GC's value); the
+  roll is the same for any count of one or more, so it changes only the list length and how many
+  intervals a long absence replays before rolling from the default.
+- **Why server-side:** an inline getter of the 3.4 server's const config; no 7.2 const value row
+  names it (`CONST_VALUE_WEATHER_INTERVAL` carries only the interval).
+- **Packets:**
+  - `SceneWeatherForcastReq` (up, 23101): `weather_area_id`, if the 7.2 client sends it (unknown
+    which screen does).
+  - `SceneWeatherForcastRsp` (down, 2833): `forcast_climate_list` and `next_climate_time`.
+- **Derivation:** official puts the current climate first, then the forecast, so the count is the
+  list length minus one. One response settles it.
+- **Recoverable:** unknown (settled once a recording shows the client asking for a forecast).
+- **Recorded:** `[11-25-2026]` plan 039, `feat/world-weather-forecast-refresh`.

@@ -379,7 +379,7 @@ Actions:
 | `GenerateElemBall` | 300 | S1 | ability, then 048 | count `ceil(baseEnergy * ratio / per_ball)`, `per_ball` from the material's item use param index 1 for `ITEM_USE_ADD_ELEM_ENERGY`, index 0 for `ITEM_USE_ADD_ALL_ENERGY` and `ITEM_USE_ADD_PHLOGISTON`; 21 or more balls spawn nothing, with `warn!`; valid position and rotation from the payload; `dropType BigWorldOnly` only in world scenes, `LevelControl` (or empty) skipped when the scene's level entity config disables element ball drops; intent `SpawnTrifles` for every player in the scene (Starlight (kitkat-multiverse), 7.0, for the indexes, the limit and `LevelControl`) |
 | `AvatarShareCDSkillStart` | 20 | S1 | ability | the skill row's share cooldown through 043's `check_share_cd` and `update_share_cd` ("Skill cooldowns") |
 | `ClearShareCD` | 2 | S1 | ability | post-3.4: 043's `clear_share_cd` for the top owner's player ("Skill cooldowns") |
-| `EquipAffixStart` | 50 | S1 | ability | affix cooldown on the avatar (`AffixCooldowns`, runtime) |
+| `EquipAffixStart` | 50 | S1 | ability | affix cooldown on the avatar (`AffixCooldowns`, saved by 056) |
 | `AttackByEnergy` | 15 | S1 | ability | `change_hp` with `AttackByEnergy`; a target whose `HpGuards::blocks_damage()` is skipped (official `attackByEnergyHandler`) |
 | `SetCrashDamage` | 1 | S1 | ability | the payload's `damage` into the server override map under `key`, its `hit_pos` into the target's global values `key_0` to `key_2`; no damage (official `setCrashDamageHandler`) |
 | `SetGlobalValueToOverrideMap`, `SetOverrideMapValue`, `SetRandomOverrideMapValue`, `SetSystemValueToOverrideMap`, `CopyGlobalValue`, `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`, `SetTeamFightPropertyToOverrideMapKey`, `SetCrystalShieldHpToOverrideMap`, `SetOvergrowDamgeToGlobalValue`, `ResetAbilitySpecial` | 1,064, 509, 243, 860, 793, 71, 3, 2, 4, 6, 0 | S1 | ability | write global values, or the override map; `SetOverrideMapValue` writes the instance's server override map (official `setServerFloatParam`), which evals and the sync read first only under `[game.ability] use_server_override_map` (official `is_use_server_override_map`, off by default); official also seeds that map with the specials a talent or `AbilityOverrideExcelConfig` changes (`initOverrideMapByOwnerAvatar`, `refreshServerTalentOverrideMap`), which waits for talents, so until then the switch covers only `SetOverrideMapValue` keys; the random value comes from the payload (none reads 0, as official); `SetRandomOverrideMapValue` refuses a payload value outside `valueRangeMin..valueRangeMax` (official, and Starlight (kitkat-multiverse), 7.0) |
@@ -721,8 +721,9 @@ gate and cooldown start (the decompile hides whose top owner holds the skill).
 
 ## Persistence
 
-None of its own. `AffixCooldowns`, `InCombat`, `FeatureTags`, `EntityTags` and shield mirrors
-are runtime state; skill cooldowns are saved by player-core ("Skill cooldowns").
+None of its own. `InCombat`, `FeatureTags`, `EntityTags` and shield mirrors are runtime state;
+skill cooldowns and the `AffixCooldowns` seam component are saved by player-core ("Skill
+cooldowns", 056's `AvatarBin.equip_affix_cds`).
 
 ## Events and intents
 
@@ -1837,8 +1838,8 @@ unless it names `GlobalValues` (official `createOrSetDynamicValue`).
   9,999,999) with `HpReason::AttackByEnergy`, `rest` being the uncovered cost, unless
   `HpGuards::blocks_damage`.
 - `EquipAffixStart` (`equipAffixStartHandler`, `EquipComp::onAffixStart`): the source must be an
-  avatar; `cd` in ms starts that affix's cooldown in `AffixCooldowns` (runtime, per avatar, in the
-  owner's player time); a start inside a running cooldown logs a `warn!` (official anti-cheat log)
+  avatar; `cd` in ms starts that affix's cooldown in `AffixCooldowns` (the ecs seam's, per
+  avatar, its start in the owner's player time and its `cd`, saved by 056); a start inside a running cooldown logs a `warn!` (official anti-cheat log)
   and restarts it; `AvatarEquipAffixStartNotify { avatar_guid, equip_affix_info { equip_affix_id,
   left_cd_time } }` goes to the owner.
 - Not built: `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap` and
@@ -2752,3 +2753,7 @@ six such mixins, all `{ "elementType": .. }` on the `TowerDefenceV4` towers' ele
 (`damagePercentageRatio` 0), none with another unnamed key; they now take part in the recompute.
 Test `the_element_type_modifier_alone_leaves_a_damage_mixin_read`, seen failing first. In-game
 check on `exec/damage.rs`, not run; the runtime trace confirming the field stays a follow-up.
+- [11-25-2026] (21:12:44) On `feat/world-weather-forecast-refresh`: `AffixCooldowns` moved to
+  the ecs seam as `AffixCooldowns(BTreeMap<u32, AffixCooldown { start_ms, cd_ms }>)`, official
+  `EquipComp`'s start time and cd maps, so player-core saves it (056); `equip_affix_list` reads
+  `end_ms`. The three affix tests cover it unchanged in behaviour.

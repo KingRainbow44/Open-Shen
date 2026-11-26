@@ -925,8 +925,8 @@ area after `close_weather_area` with their `prev` (`WeatherArea::removeAllPlayer
 of the scene wherever it stands (`WeatherAreaNotOpen` otherwise). There is no
 per-player set: official `SetWeatherAreaState` opens and closes the scene's area (053). The
 climate is the row's `defaultClimate` (7.2's `CLIMATE_VOLCANO_OUTSIDE` has no recovered code
-and stays `CLIMATE_NONE`). The weather lock is the owner's; official reads it only to hold the
-forecast refresh, not built, so it gates nothing here. 045's `ChangeEnviroWeather` opens no
+and stays `CLIMATE_NONE`), or the forecast's rolled one (below). The weather lock is the owner's;
+official reads it only to hold the forecast refresh. 045's `ChangeEnviroWeather` opens no
 area: official `changeEnviroWeatherHander` sets `abilityClimateType` and `transDuration` on the
 action's area (else the player's current one) and notifies, which needs a climate setter on the
 weather area, not built yet. The notify follows official `WeatherArea::toClient`:
@@ -1007,10 +1007,78 @@ its weather area out of the closed set; `close_weather_area` refuses a height ar
 (`WeatherAreaNotOpen`), else closes it and puts its whole weather area in the closed set; then
 the players move as above. With the owner away, or another scene not spawned, the state is not
 kept. 059's weather execs pass the row's scene (official `getPersonalScene`), 053's
-`SetWeatherAreaState` the frame's scene. The climate is the default one: official `refreshWeatherArea` forecasts a row
-without `isUseDefault` from `WeatherTemplateExcelConfigData` once game time passes its first
-interval, not built. The polygon test is `AreaPolygon::contains`, not official's 0.001-slack
+`SetWeatherAreaState` the frame's scene. The polygon test is `AreaPolygon::contains`, not official's 0.001-slack
 strip test (`InteriorCheckablePolygon`); they differ on the edge only.
+
+### Forecast refresh (`forecast.rs`)
+
+Official `WeatherArea::refreshWeatherArea`, `randWeather`, `randNextWeather` and
+`PlayerWorldScene::refreshWeatherOnTime`, each 3.4:
+
+```rust
+/// Official `WeatherArea`'s rolled state, for a row without `isUseDefault`.
+pub struct AreaForecast { pub climate: ClimateType, pub next_climate_time: u64, pub forecast: VecDeque<ClimateType> }
+// WeatherAreas gains `forecasts: BTreeMap<WeatherAreaId, AreaForecast>`, open height areas only.
+pub(crate) enum Refresh { Hour, Enter, Query, Init }   // official RefreshWeatherType 1, 2, 3, 5
+pub(crate) fn roll(state: &mut AreaForecast, row: &WeatherRow, tables: &SceneTables, game_time: u64,
+                   interval: u64, rng: &mut WorldRng);
+pub(crate) fn rand_next_weather(tables: &SceneTables, row: &WeatherRow, prev: ClimateType,
+                                rng: &mut WorldRng) -> ClimateType;
+pub(crate) fn refresh_weather_areas(world: &mut World, scene: SceneId, areas: &[WeatherAreaId], refresh: Refresh);
+pub(crate) fn refresh_weather_on_time(world: &mut World);
+```
+
+- Game time is the world clock in game minutes (`game_minutes`); the interval is
+  `CONST_VALUE_WEATHER_INTERVAL` (8 in 7.2) times official `getGameHourSeconds`, 60 game minutes,
+  so 480. A zero or missing interval refreshes nothing (official logs `interval_seconds is 0`).
+- A refresh skips a row with `isUseDefault` (its climate is always `defaultClimate`), and does
+  nothing with the owner away or the owner's weather lock on (official `getOwnPlayer` and
+  `getIsWeatherLocked`).
+- `roll`: the next change is the first interval boundary after the game time. Past
+  `next_climate_time`, forecast entries are popped into the climate, each adding one interval,
+  while the time stays before the next change; if it still does, the climate is the default
+  (a fresh area, `next_climate_time` 0) or `randWeather` (`randNextWeather` from the default),
+  and `next_climate_time` becomes the next change. The forecast is then refilled to
+  `FORECAST_COUNT`, each entry rolled after the one before (the climate for an empty list).
+  Before `next_climate_time`, a time set back pulls it down to the next change.
+- `rand_next_weather`: the row's `templateName` row for `prev`'s name in
+  `WeatherTemplateExcelConfigData` (017's `weather_templates`), odds in climate order sunny (1) to
+  desert (7); a float in 0 to the total, then the first climate whose odds cover what is left.
+  No template row, a zero total or a code past desert gives the row's `defaultClimate`.
+- `FORECAST_COUNT` is 12. Official `getWeatherForcastNum` is an inline getter no 3.4 decompile
+  holds (`079#weather-forecast-count`); 12 is AGS-GC's (agent pick, whose `RefreshWeatherType`
+  values match the official branches). It changes only how long the list is: with one entry or
+  more each change follows the one before.
+- Callers: `init_scene_weather` at scene spawn and `open_weather_area` (`Init`, official
+  `WeatherArea::init` from `addWeatherArea`); `update_current_weather` on the area entered
+  (`Enter`, official `enterWeatherArea`), before its climate is read; the hour timer,
+  `force_set_game_time` and `skip_game_time` call `refresh_weather_on_time` (official
+  `onGameTimer` and `forceSetGameTime`): `Hour` on each area a player of the main scene stands
+  in, then `Query` on the scene's other open areas (agent pick: official rolls those on a read,
+  `findWeatherByPosition`, but every reader here borrows the world). `close_weather_area` drops
+  the area's forecast, as official deletes the `WeatherArea`.
+- After a refresh, an area whose rolled climate moved updates `PlayerWeather.climate` of the
+  players standing in it; only `Hour` sends them `SceneAreaWeatherNotify` (official
+  `notifyWeatherToPlayers`). `Hour` and `Enter` in a World scene emit `WeatherChanged { scene }`,
+  which world-gadget turns into `on_weather_change` (official `SceneEnvAnimalComp::onWeatherChange`,
+  049).
+- Reading: an open area's climate is the forced one (034's `weather`), else its forecast's,
+  else `defaultClimate`. An area never rolled (locked, or the owner away since it opened) reads
+  its default where official reads `CLIMATE_NONE` (agent pick, so a locked prologue world keeps
+  the climates it had).
+- Tests: `forecast.rs` `the_first_refresh_takes_the_default_and_forecasts_from_the_template`,
+  `each_interval_passed_takes_the_next_forecast_climate`,
+  `a_forecast_run_dry_rolls_the_change_from_the_default`,
+  `a_clock_set_back_pulls_the_next_change_back`,
+  `a_climate_without_template_odds_is_followed_by_the_default`,
+  `a_roll_picks_only_climates_with_odds`, `the_weather_interval_is_its_hours_in_game_minutes`,
+  `the_game_hour_past_a_change_moves_the_area_and_notifies_who_stands_in_it`,
+  `a_locked_weather_holds_the_area_on_its_default`,
+  `entering_an_area_past_its_change_takes_the_next_climate`,
+  `closing_an_area_drops_its_forecast_and_opening_starts_it_again`; `persist.rs` round trip with a
+  forecast. In-game: WLD-393 and WLD-288 in `docs/CATALOGUE.md`.
+- Not built: `SceneWeatherForcastReq` (official answers the area's `next_climate_time` and its
+  climate then forecast list after a `REFRESH_WEATHER_FORCAST` refresh).
 
 ### Climate meter (`climate.rs`, `climate_rates.rs`)
 
@@ -1311,7 +1379,11 @@ message OwnedSceneBin {
   SceneWeatherAreasBin weather_areas = 7;  // absent until an open or close
 }
 // Official `SceneAllWeatherInfoBin`'s open height areas and closed weather areas, ascending.
-message SceneWeatherAreasBin { repeated uint32 open_areas = 1; repeated uint32 closed_weather_areas = 2; }
+message SceneWeatherAreasBin { repeated uint32 open_areas = 1; repeated uint32 closed_weather_areas = 2;
+  /* climate areas 3, 4 */ repeated WeatherForecastBin forecasts = 5; }
+// Official `SceneWeatherInfoBin`: game minutes, the next climate first.
+message WeatherForecastBin { uint32 height_area_id = 1; uint32 climate_type = 2;
+  uint64 next_climate_time = 3; repeated uint32 forecast_climates = 4; }
 message SceneTagOpBin { uint32 tag = 1; bool remove = 2; }
 message LocationBin {
   open_shen.common.VecBin pos = 1;
@@ -1343,6 +1415,8 @@ Events emitted (defined in `events.rs`, mechanism 1; 032 routes the ones that cr
 - `WorldSceneListSent { owner, list: PlayerWorldSceneInfoListNotify }`: every big-world scene list
   broadcast (unlock, lock, world scene tag change); 032 sends it into the owner's loaded home.
 - `GameTimeChanged { owner, minutes: u64 }`, `GameHourPassed { owner, hour: u32 }`.
+- `WeatherChanged { scene: Entity }`: a forecast refresh on the hour or an entry moved a World
+  scene area's climate; world-gadget runs `on_weather_change` (049).
 - `LeftQuestSceneRange { uid, quest: QuestId }` (059 through 032).
 - `AvatarOutOfBounds { uid }`: an own avatar's move failed `contains` outside a transfer; 043
   kills the uid's team with `PLAYER_DIE_ABYSS`, every such move again (a dead team is left as
@@ -1403,11 +1477,15 @@ notify the invocation packet caused (they are pushed last).
 - `LevelTagExcelConfigData` (present): `id`, `sceneId`, `addSceneTagIdList`,
   `removeSceneTagIdList`, `loadDynamicGroupList`. `LevelTagGroupsExcelConfigData` (present, keys
   obfuscated): 017 loads it as `LevelTagGroupsRow`, located by shape.
-- `ConstValueExcelConfigData` (present): `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`, six values.
+- `ConstValueExcelConfigData` (present): `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`, six values;
+  `CONST_VALUE_WEATHER_INTERVAL`, the forecast interval in game hours.
 - `BinOutput/Scene/WorldArea` (present): level 1 area polygons, loaded with the `Scene` area and
   read only with `area_polygon_check`.
 - `WeatherExcelConfigData` (present): `areaID` (the lookup key), `weatherAreaId`, `sceneID`,
-  `gadgetID`, `defaultClimate`, `isDefaultValid`, `priority`, `maxHeightStr`.
+  `gadgetID`, `defaultClimate`, `isDefaultValid`, `isUseDefault`, `priority`, `maxHeightStr`,
+  `templateName`.
+- `WeatherTemplateExcelConfigData` (present, 155 7.2 rows): `templateName`, `weatherType` (the
+  climate rolled from) and the seven `*Prob` odds; client data, read by 017.
 - `Scripts/Scene/<s>/scene<s>_weather_areas.json` (present, 85 scenes): `area_id`, an xz
   `points` polygon (`y` is world z), `isAccurateBorder`, `isUseHeightBorder`, `top`, `bottom`.
 
@@ -2263,3 +2341,16 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-25-2026] (14:13:04) On `feat/player-avatar-glider-and-buffs`: 059's `SetClimateArea` names the
   exec's scene, and the game seam's executor calls `modify_climate_area` with a ratio of 0 in the
   player's own world. In-game check on WLD-88, unticked.
+- [11-25-2026] (21:12:44) Forecast refresh on `feat/world-weather-forecast-refresh`, official 3.4
+  `WeatherArea::refreshWeatherArea`, `randWeather`, `randNextWeather` and
+  `PlayerWorldScene::refreshWeatherOnTime`, as the new "Forecast refresh" section says:
+  `forecast.rs` rolls each open height area without `isUseDefault` from 017's
+  `weather_templates` every `CONST_VALUE_WEATHER_INTERVAL` game hours, on scene init, an open,
+  an entry and the hour (plus a `Query` catch-up of the main scene's unoccupied areas, agent
+  pick), saved in `SceneWeatherAreasBin.forecasts`; an hour change notifies who stands in the
+  area, and an hour or entry change in a World scene emits `WeatherChanged` for world-gadget's
+  `on_weather_change` (049). Agent picks: `FORECAST_COUNT` 12 (AGS-GC;
+  `079#weather-forecast-count`), and an area never rolled reads its default rather than
+  official's `CLIMATE_NONE`. Not built: `SceneWeatherForcastReq`. Eleven `forecast.rs` tests and
+  the extended round trip, seen failing on `todo!()` stubs first; three `weather.rs` tests now
+  compare the open and closed sets alone. In-game checks under WLD-393 and WLD-288, not run.
