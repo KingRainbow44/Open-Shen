@@ -639,11 +639,17 @@ impl Duel {
                 value,
                 target,
                 card: only,
+                tag,
+                max,
             } => {
                 let value = self.value(catalog, ctx, *value);
+                let max = max.map(|max| self.value(catalog, ctx, max));
                 let mut changed = self.targets(ctx, *target);
                 if let Some(id) = only {
                     changed = self.attachments_of(&changed, *id);
+                }
+                if let Some(tag) = tag {
+                    changed = self.tagged_attachments(catalog, &changed, tag);
                 }
                 let mut actions = Vec::new();
                 for card in changed {
@@ -653,7 +659,10 @@ impl Duel {
                     let before = self.cards[&card].tokens.get(token).copied().unwrap_or(0);
                     let after = match op {
                         VarOp::Set => value,
-                        VarOp::Add => before.saturating_add(value),
+                        VarOp::Add => match max {
+                            Some(max) => before.max(before.saturating_add(value).min(max)),
+                            None => before.saturating_add(value),
+                        },
                         VarOp::Sub => before.saturating_sub(value),
                         VarOp::Halve => before / 2,
                     };
@@ -1083,6 +1092,25 @@ impl Duel {
         attached
             .chain(loose)
             .filter(|guid| self.cards[guid].id == card)
+            .collect()
+    }
+
+    /// Attachments of the characters among `holders` whose rows carry `tag`.
+    fn tagged_attachments(
+        &self,
+        catalog: &CardCatalog,
+        holders: &[CardGuid],
+        tag: &CardTag,
+    ) -> Vec<CardGuid> {
+        holders
+            .iter()
+            .filter_map(|holder| self.character(*holder))
+            .flat_map(|state| state.attachments.iter().copied())
+            .filter(|guid| {
+                catalog
+                    .card(self.cards[guid].id)
+                    .is_some_and(|def| def.tags.contains(tag))
+            })
             .collect()
     }
 
@@ -1781,14 +1809,18 @@ impl Duel {
         if token == TokenKey::LIFE && after <= 0 && self.in_play(card) {
             return self.leave_play(catalog, card, reason);
         }
-        if token == TokenKey::NYX_VALUE && after < before && self.in_play(card) {
-            let spent = Event {
+        if token == TokenKey::NYX_VALUE && after != before && self.in_play(card) {
+            let point = match after < before {
+                true => TriggerPoint::NightsoulSpent,
+                false => TriggerPoint::NightsoulGained,
+            };
+            let changed = Event {
                 character: self.own_character(card),
                 card: Some(card),
-                amount: Some((before - after).unsigned_abs()),
-                ..Event::at(TriggerPoint::NightsoulSpent, self.owner(card))
+                amount: Some(before.abs_diff(after)),
+                ..Event::at(point, self.owner(card))
             };
-            return vec![Action::Fire(spent)];
+            return vec![Action::Fire(changed)];
         }
 
         Vec::new()
@@ -3094,6 +3126,8 @@ mod tests {
             value: Value::Const(value),
             target: Target::This,
             card: None,
+            tag: None,
+            max: None,
         };
 
         run(&mut duel, &catalog, status, change(STAT, VarOp::Set, 5));
@@ -3122,6 +3156,8 @@ mod tests {
             value: Value::Const(0),
             target: Target::This,
             card: None,
+            tag: None,
+            max: None,
         };
         duel.cards.get_mut(&status).unwrap().tokens.insert(STAT, 7);
 
@@ -4384,6 +4420,8 @@ mod tests {
             value: Value::Const(1),
             target: Target::Summons,
             card: Some(CardId(SUMMON)),
+            tag: None,
+            max: None,
         };
         run(&mut duel, &catalog, first, add);
 
@@ -4772,6 +4810,8 @@ mod tests {
             },
             target: Target::This,
             card: None,
+            tag: None,
+            max: None,
         };
 
         run(&mut duel, &catalog, a, read(Target::OpponentActive));
@@ -4794,6 +4834,8 @@ mod tests {
             value: Value::Const(2),
             target: Target::OpponentActive,
             card: Some(CardId(STATUS)),
+            tag: None,
+            max: None,
         };
 
         run(&mut duel, &catalog, a, take.clone());
@@ -4877,6 +4919,8 @@ mod tests {
                 value: Value::Const(1),
                 target: Target::This,
                 card: None,
+                tag: None,
+                max: None,
             }],
             otherwise: Vec::new(),
         };
@@ -5250,6 +5294,8 @@ mod tests {
             value: Value::Const(value),
             target: Target::This,
             card: None,
+            tag: None,
+            max: None,
         };
 
         run(&mut duel, &catalog, card, points(VarOp::Set, 2));
@@ -5258,6 +5304,72 @@ mod tests {
 
         assert_eq!(after_gain, None);
         assert_eq!(token(&duel, card, STAT), Some(2));
+    }
+
+    #[test]
+    fn raising_nightsoul_points_raises_nightsoul_gained_with_the_points_gained() {
+        let catalog = status(
+            r#""triggers": [{"point": "NightsoulGained", "then": [{"type": "ChangeCardVar",
+                "token": 100, "op": "Add", "value": {"event": "Amount"}}]}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let card = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        let points = |op: &str, value: i32| {
+            effect(&format!(
+                r#"{{"type": "ChangeCardVar", "token": 25, "op": "{op}", "value": {value}}}"#
+            ))
+        };
+
+        run(&mut duel, &catalog, card, points("Set", 2));
+        let after_gain = token(&duel, card, STAT);
+        run(&mut duel, &catalog, card, points("Sub", 1));
+        run(&mut duel, &catalog, card, points("Add", 1));
+
+        assert_eq!(after_gain, Some(2));
+        assert_eq!(token(&duel, card, STAT), Some(3));
+    }
+
+    #[test]
+    fn change_card_var_adds_up_to_its_max_and_keeps_a_value_already_above_it() {
+        let catalog = status("");
+        let mut duel = in_main(&catalog, [0, 0]);
+        let card = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        let add = |value: i32| {
+            effect(&format!(
+                r#"{{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": {value},
+                    "max": 2}}"#
+            ))
+        };
+
+        run(&mut duel, &catalog, card, add(1));
+        let below = token(&duel, card, STAT);
+        run(&mut duel, &catalog, card, add(5));
+        let capped = token(&duel, card, STAT);
+        duel.cards.get_mut(&card).unwrap().tokens.insert(STAT, 4);
+        run(&mut duel, &catalog, card, add(1));
+
+        assert_eq!((below, capped), (Some(1), Some(2)));
+        assert_eq!(token(&duel, card, STAT), Some(4));
+    }
+
+    #[test]
+    fn change_card_var_with_a_tag_changes_only_the_targets_attachments_carrying_it() {
+        const OTHER: u32 = STATUS + 10;
+        let catalog = with_card(CardCatalog::for_tests(), STATUS, GcgCardType::State, "");
+        let catalog = with_card(catalog, OTHER, GcgCardType::State, "")
+            .tags(STATUS, &["GCG_TAG_NYX_STATE"])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let tagged = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        let untagged = create(&mut duel, &catalog, Controller::A, OTHER, ON_CHARACTER);
+        let a = duel.active(Controller::A).unwrap();
+
+        let add = r#"{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1,
+            "target": "Active", "tag": "GCG_TAG_NYX_STATE"}"#;
+        run(&mut duel, &catalog, a, effect(add));
+
+        assert_eq!(token(&duel, tagged, STAT), Some(1));
+        assert_eq!(token(&duel, untagged, STAT), None);
     }
 
     #[test]

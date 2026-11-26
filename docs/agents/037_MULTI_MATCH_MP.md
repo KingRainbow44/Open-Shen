@@ -1311,3 +1311,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   paragraph above), so rooms now start weekly guest 268 and Clorinde's character invitation games;
   296 and the later guests stay refused. `RULES_REVISION` stays 19; the catalog fingerprint
   changes with the new scripts, so rooms stored before them settle.
+- [11-26-2026] (02:54:17) Card scripts on `feat/gcg-engine-nightsoul-characters` (GCG-80, 076):
+  Xilonen, Citlali, Kachina and their talents are scripted, so rooms now start weekly guests 271,
+  274 and 277 and the character invitation games of Kachina, Xilonen and Citlali; 296 and the
+  other later guests stay refused. `RULES_REVISION` stays 19; the catalog fingerprint changes with
+  the new scripts, so rooms stored before them settle.

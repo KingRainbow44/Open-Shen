@@ -48,7 +48,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   entering play (`CreateCard`, starting `LIFE` and `SHIELD`) and leaving it, `set_token` and
   `consume`; an `AttachElement` that reacts sends `NoDamageSkillResult` first, and its reaction's
   hits name that result as their origin; `Henshin` turns cards in play into their pair's other id
-  in place, one `CardHenshin` each.
+  in place, one `CardHenshin` each; a Nightsoul point change raises `NightsoulSpent` or
+  `NightsoulGained`.
 - `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`, `AiError`.
 - `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
   `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
@@ -105,7 +106,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   checks and `Value` reads.
 - `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.
 - `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the scripted NPC decks
-  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 270, every
-  game of NPC guests 101 to 120, the invitation games of Candace, Wriothesley, Chevreuse,
-  Zhongli, Navia and Clorinde) set up with no unplayable card, and the starter deck plays four
-  rounds against each, and against itself, over three seeds.
+  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 271, 274 and
+  277, every game of NPC guests 101 to 120, the invitation games of Candace, Wriothesley,
+  Chevreuse, Zhongli, Navia, Clorinde, Kachina, Xilonen and Citlali) set up with no unplayable
+  card, and the starter deck plays four rounds against each, and against itself, over three
+  seeds.
