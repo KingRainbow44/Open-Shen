@@ -260,6 +260,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Custom(scene::dungeon),
         },
         CommandSpec {
+            name: "randtask",
+            aliases: &[],
+            usage: scene::RAND_TASK_USAGE,
+            summary: "spawn a random task at the nearest point of the player's zone",
+            node: Some("command.randtask"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(scene::rand_task),
+        },
+        CommandSpec {
             name: "permission",
             aliases: &["perm"],
             usage: "permission set <account_id> <P,...> | permission replace <FROM> <TO>",

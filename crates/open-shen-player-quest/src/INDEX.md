@@ -269,7 +269,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `PERSONAL_LINE_UNLOCK` cond and the three request handlers.
 - `proto.rs`: Generated `open_shen.player_quest` messages and the lock test.
 - `rand_task.rs`: `RandTasks`, `reward_num` and `record_reward` (official `getRewardNum` and
-  `updateRewardNum`, reset by the daily boundary); spawning and the reward cap are not built.
+  `updateRewardNum`, reset by the daily boundary), `reward` (the drop and the count under a cap,
+  `Payee` picking the host or guest reason) and `RandTaskHooks` (the seam's encounter finish).
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
   group position, current avatar on scene, group reach, current dungeon, dummy point, own world, city level,
   reputation request, Aranara state, activity cond, activity schedule, activity quest content,

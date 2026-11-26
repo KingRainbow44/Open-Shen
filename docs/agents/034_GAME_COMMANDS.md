@@ -260,6 +260,7 @@ pub enum CommandError {
 | `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]` | `command.group` | Online | custom | 046 |
 | `leveltag` | | `leveltag <level_tag_id>` | `command.leveltag` | Online | custom | 039 |
 | `dungeon` | | `dungeon <dungeon_id>` | `command.dungeon` | Online | custom | 050, 032 |
+| `randtask` | | `randtask <rand_task_id>` | `command.randtask` | Online | custom | 060, 032 |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
 Limits checked by the parsers (agent): `count` 1 to 1,000,000 for items and 1 to 50 for spawns;
@@ -404,6 +405,12 @@ row's scene without the series cooldown. The tags are the world owner's, so only
 own world (`<uid> is not in their own world`), as official changes the player's own; an id with no
 row is refused (`no level tag <id>`), an active one with 039's error. It answers `changed level tag
 to <id>`. Official `LEVEL_TAG LIST` is not built.
+
+`randtask <rand_task_id>` is official GM `RANDTASK TRYCREATE` (`tryCreateRandTaskByGm`): a task
+with a row and a pattern script, the player in a big world scene inside a random task zone with a
+possible point; the scene's tasks are cleared, then the task spawns at the point nearest the
+avatar (the seam's `create_rand_task_by_gm`, QST-128). It answers `spawned rand task <id>`, or
+the refusal. Official `RANDTASK CLEAR` and `REFRESH` are not built.
 
 `dungeon <dungeon_id>` is official GM `DUNGEON <id>` (`procDungeon`'s last branch):
 `PlayerDungeonComp::enterDungeon` with point 0 and no level config, so the seam's

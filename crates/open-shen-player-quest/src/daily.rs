@@ -751,7 +751,7 @@ fn reward_one(
 }
 
 /// Official `grantDropItems`, unchecked; a failed roll gives nothing.
-fn grant_drop(
+pub(crate) fn grant_drop(
     world: &mut World,
     player: Entity,
     drop_id: DropId,

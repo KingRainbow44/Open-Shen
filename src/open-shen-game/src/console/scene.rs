@@ -16,6 +16,7 @@ pub(super) const GROUP_USAGE: &str =
     "group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]";
 pub(super) const LEVEL_TAG_USAGE: &str = "leveltag <level_tag_id>";
 pub(super) const DUNGEON_USAGE: &str = "dungeon <dungeon_id>";
+pub(super) const RAND_TASK_USAGE: &str = "randtask <rand_task_id>";
 
 /// Official GM `GROUP_SUITE ADD_EXTRA`: only a group loaded in the player's scene.
 pub(super) fn suite(
@@ -120,6 +121,17 @@ pub(super) fn dungeon(
     crate::seam::enter_by_gm(world, player, DungeonId(id))
         .map_err(|retcode| format!("cannot enter dungeon {id}: {retcode:?}"))?;
     Ok(vec![format!("entering dungeon {id}")])
+}
+
+/// Official GM `RANDTASK TRYCREATE`: the scene's tasks cleared, then this one nearby.
+pub(super) fn rand_task(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    let id = one_id(args, RAND_TASK_USAGE)?;
+    crate::seam::create_rand_task_by_gm(world, player, id)?;
+    Ok(vec![format!("spawned rand task {id}")])
 }
 
 fn suite_args(args: &[String]) -> Result<(GroupId, u32), String> {

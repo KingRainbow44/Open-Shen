@@ -27,5 +27,5 @@ pub use extract::TableReader;
 pub use sandbox::{ConstTable, SandboxSpec, UNKNOWN_CONSTANT};
 pub use vm::{
     CallArg, ChunkKey, ENVS_REGISTRY, Vm, VmLimits, group_script_in_call, load_group_chunk,
-    run_chunk_in_call,
+    load_group_chunk_at, run_chunk_in_call,
 };

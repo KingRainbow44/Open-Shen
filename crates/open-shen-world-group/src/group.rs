@@ -78,6 +78,10 @@ impl PatternGroupIndex {
         self.groups.get(&key).copied()
     }
 
+    pub(crate) fn any_with_id(&self, group: GroupId) -> bool {
+        self.groups.keys().any(|key| key.group == group)
+    }
+
     pub(crate) fn of_scene(&self, scene: Entity) -> impl Iterator<Item = Entity> + '_ {
         self.groups
             .iter()

@@ -7,6 +7,7 @@ use open_shen_ecs::persist::{needs_save, restore_into, snapshot};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{
     BlockGroupEntry, ChunkKey, GroupScript, ScriptEvent, group_script_in_call, load_group_chunk,
+    load_group_chunk_at,
 };
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
 use open_shen_protobuf::Message;
@@ -24,7 +25,7 @@ use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::{debug, error};
 
 use crate::consts::EventType;
-use crate::dynamic::{DynamicGroups, PatternScripts};
+use crate::dynamic::{DynamicGroups, PatternPlace, PatternScripts};
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, dispatch, raise, raise_now};
 use crate::group::{
@@ -652,9 +653,12 @@ fn load_raising(
     // Before the hooks, or 048's due gather point stays dead under a stale one-off record.
     let version = entry_version(world, group);
     let saved = envelope.components.contains_key(GROUP_STATE.tag);
-    let registered_revise = world
-        .resource::<DynamicGroups>()
-        .revise_level(scene_id, group_id);
+    let registered_revise = match world.get_resource::<PatternPlace>() {
+        Some(place) if origin.is_pattern() => place.revise_level,
+        _ => world
+            .resource::<DynamicGroups>()
+            .revise_level(scene_id, group_id),
+    };
     if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
         records.expire_oneoff(version);
         let kept = saved.then_some((records.is_replaceable, records.replaceable_version));
@@ -716,9 +720,9 @@ fn block_source(
     Ok((block, entry, script, deferred))
 }
 
-/// A pattern group's script never comes from the `Vm`: no pack holds pattern scripts (079).
+/// A pattern group's script moved to its place; its chunk runs under the group's own id.
 fn pattern_source(
-    world: &World,
+    world: &mut World,
     pattern_id: u32,
     group_id: GroupId,
 ) -> Result<(BlockId, BlockGroupEntry, Arc<GroupScript>, bool), GroupError> {
@@ -726,12 +730,70 @@ fn pattern_source(
         .get_resource::<PatternScripts>()
         .and_then(|scripts| scripts.0.get(&pattern_id))
         .ok_or(GroupError::NoPatternScript(pattern_id))?;
+    let (path, script) = (pattern.path.clone(), pattern.script.clone());
+    let place = world
+        .get_resource::<PatternPlace>()
+        .copied()
+        .unwrap_or_default();
     let entry = BlockGroupEntry {
         id: group_id,
+        pos: pattern.entry.pos + place.pos,
         ..pattern.entry.clone()
     };
 
-    Ok((BlockId(0), entry, pattern.script.clone(), false))
+    let deferred = lua_running(world);
+    let chunk = if deferred {
+        let RunningLua(lua) = world
+            .get_resource::<RunningLua>()
+            .ok_or(GroupError::LuaRunning)?;
+        load_group_chunk_at(lua, group_id, &path)
+    } else {
+        with_vm(world, |vm| vm.load_group_at(group_id, &path))?
+    };
+    chunk.map_err(|error| GroupError::Lua(group_id, error))?;
+
+    Ok((
+        BlockId(0),
+        entry,
+        Arc::new(moved(&script, place.pos)),
+        deferred,
+    ))
+}
+
+/// Official `setPositionRevise`: every member's script position plus `by`.
+fn moved(script: &GroupScript, by: Vec3) -> GroupScript {
+    let mut script = script.clone();
+    for monster in &mut script.monsters {
+        monster.pos = monster.pos + by;
+    }
+    for gadget in &mut script.gadgets {
+        gadget.pos = gadget.pos + by;
+    }
+    for region in &mut script.regions {
+        region.pos = region.pos + by;
+    }
+
+    script
+}
+
+/// The chunk a group runs: a pattern group's comes from its pattern script.
+pub(crate) fn load_chunk(world: &mut World, group: Entity) -> Result<(), GroupError> {
+    let Some(held) = world.get::<Group>(group) else {
+        return Ok(());
+    };
+    let (scene_id, group_id) = (held.scene_id, held.key.group);
+    let path = match held.origin {
+        GroupOrigin::Pattern { pattern_id, .. } => world
+            .get_resource::<PatternScripts>()
+            .and_then(|scripts| scripts.0.get(&pattern_id))
+            .map(|pattern| pattern.path.to_string()),
+        _ => None,
+    };
+    let path =
+        path.unwrap_or_else(|| format!("Scene/{scene_id}/scene{scene_id}_group{group_id}.lua"));
+    with_vm(world, |vm| vm.load_group_at(group_id, &path))?
+        .map(|_| ())
+        .map_err(|error| GroupError::Lua(group_id, error))
 }
 
 /// Official `LuaConfigMgr` by group id alone: the script of any scene's block group.
@@ -780,14 +842,11 @@ pub(crate) struct LoadChunk(pub Entity);
 impl Event for LoadChunk {}
 
 pub(crate) fn on_load_chunk(world: &mut World, load: &LoadChunk) {
-    let Some(held) = world.get::<Group>(load.0) else {
+    let Some(group_id) = world.get::<Group>(load.0).map(|held| held.key.group) else {
         return;
     };
-    let (scene_id, group_id) = (held.scene_id, held.key.group);
-    match with_vm(world, |vm| vm.load_group(scene_id, group_id)) {
-        Ok(Ok(_)) => {}
-        Ok(Err(error)) => error!("group {group_id}: chunk not loaded after a find: {error}"),
-        Err(error) => error!("group {group_id}: chunk not loaded after a find: {error}"),
+    if let Err(error) = load_chunk(world, load.0) {
+        error!("group {group_id}: chunk not loaded after a find: {error}");
     }
 }
 
@@ -1023,6 +1082,7 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
     }
     world.despawn(group);
     if pattern {
+        drop_unused_chunk(world, key.group);
         return;
     }
     if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&key.scene) {
@@ -1048,7 +1108,9 @@ fn wanted_again(world: &World, key: GroupKey, scene_id: SceneId) -> bool {
 }
 
 fn drop_unused_chunk(world: &mut World, group: GroupId) {
-    if world.resource::<GroupIndex>().any_with_id(group) {
+    if world.resource::<GroupIndex>().any_with_id(group)
+        || world.resource::<PatternGroupIndex>().any_with_id(group)
+    {
         return;
     }
     if let Some(mut vm) = world.get_resource_mut::<ScriptVm>() {

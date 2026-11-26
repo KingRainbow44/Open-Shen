@@ -1574,3 +1574,6 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   `the_real_pack_random_entrances_read_their_filters` (32 rows, 31 with a typed filter). Not
   built: evaluating the filters and `NoRandomEntrance`, both part of `random.rs`, still under the
   open question "Random parent quests". No in-game check: nothing a player sees changes.
+- [11-26-2026] (10:30:31) On `feat/world-group-rand-task-patterns`: 059's `CreatePatternGroup` intent carries the dummy point's
+  position and the exec's optional revise level; the seam places the pattern group there, with
+  the scene encounter's last zone level when the exec gives none, as official (WLD-150, QST-128).

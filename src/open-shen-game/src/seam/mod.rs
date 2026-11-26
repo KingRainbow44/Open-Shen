@@ -50,6 +50,7 @@ mod quest;
 mod quest_entity;
 mod quest_exec;
 mod quest_transmit;
+mod rand_task;
 mod revive;
 mod routes;
 mod scene;
@@ -78,6 +79,7 @@ pub(crate) use dungeon::enter_activity_dungeon;
 pub(crate) use dungeon::enter_by_gm;
 pub(crate) use facts::refresh as refresh_facts;
 pub(crate) use quest_entity::destroy_created;
+pub(crate) use rand_task::create_by_gm as create_rand_task_by_gm;
 
 /// Registered last, so its subscribers run after every same-side subscriber.
 pub const PLUGIN: Plugin = Plugin {
@@ -131,6 +133,7 @@ fn build(r: &mut Registrar) {
         if r.has(open_shen_world_group::PLUGIN.name) {
             quest_exec::register_groups(r);
             quest_transmit::register(r);
+            rand_task::register(r);
             if r.has(open_shen_world_gadget::PLUGIN.name) {
                 quest_entity::register(r);
             }

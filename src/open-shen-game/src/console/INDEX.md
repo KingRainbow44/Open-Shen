@@ -86,7 +86,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `scene.rs`: Custom `suite <group_id> <suite_id>` (official GM `GROUP_SUITE ADD_EXTRA`, a group
   loaded in the target's scene), `group event <group_id> <EVENT_NAME> [params] [source]` (a
   script event raised on such a group, no official twin), `leveltag <id>` (official GM `LEVEL_TAG CHANGE`, no cooldown, the
-  target's own world only) and `dungeon <id>` (official GM `DUNGEON`, the seam's `enter_by_gm`).
+  target's own world only), `dungeon <id>` (official GM `DUNGEON`, the seam's `enter_by_gm`) and
+  `randtask <id>` (official GM `RANDTASK TRYCREATE`, the seam's `create_rand_task_by_gm`).
 - `serve.rs`: `R.game.{id}.admin.command` (a `QuestReport` op answered here before any player
   lookup), `R.game.{id}.admin.run`, `R.game.server.announce` and the 30 s command table refresh;
   `announce_notify`.

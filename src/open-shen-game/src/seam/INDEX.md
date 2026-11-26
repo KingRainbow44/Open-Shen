@@ -400,8 +400,9 @@ and info hooks, and the moderation callout.
   `REGISTER_DYNAMIC_GROUP` one then refreshing the group, loaded if missing, to its init suite,
   unregister now or once out of range, and a world quest flow group, loaded if missing, takes its
   forced flow suite. A pattern group is created on, or its parent quest's group of the pattern
-  removed from, the loaded main world scene (world-group's `create_pattern_group`,
-  `find_pattern_group`, `remove_pattern_group`). The owner's login, not a relogin, queues world-group's
+  removed from, the loaded main world scene (world-group's `create_pattern_group` at the exec's
+  point, its revise level else `rand_task.rs`'s last zone level, `find_pattern_group`,
+  `remove_pattern_group`). The owner's login, not a relogin, queues world-group's
   `clear_unregistered_dynamic_saves` behind the registrations its quest rollbacks pushed.
 - `quest_transmit.rs`: The `QuestTransmitReq` handler (official `onQuestTransmitReq`): the quest
   row's parent must be running, the point is `quest_data[quest].transmit_points` of the parent's
@@ -409,6 +410,13 @@ and info hooks, and the moderation callout.
   destination of a `ClientTransmit` transfer, out of a dungeon too; a point in the other world
   kind, in a dungeon scene the player is not in, or any refusal answers `FAIL`, a refused
   transfer its own retcode.
+- `rand_task.rs`: Random tasks, official `SceneEncounterComp` and `SceneEncounterRandTask`:
+  `RandTaskRules` from three const rows, `RandTaskEncounter` on each big world scene (never
+  saved), the 5 s check (remote tasks and leftover groups leave, then a due refresh spawns a
+  zone's task as a pattern group at its point), `AddRandTaskInfoNotify` and
+  `RemoveRandTaskInfoNotify`, the `RandTaskHooks` finish behind `FinishRandTask` (player-quest's
+  `reward` under the cap), `create_by_gm` (official GM `RANDTASK TRYCREATE`) and
+  `last_zone_level`.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team

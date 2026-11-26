@@ -469,7 +469,8 @@ Each item: intent, who pushes it, what the executor calls.
   `enter::begin_transfer` to `DummyPoint` or `Pos` with `TransferReason::TalkExec`, own world only.
 - `SetGadgetState { uid, group_id, config_id, state }` (060): `find_group`, `member`, then 048's
   `set_state`.
-- `SpawnRandTask` (060): blocked; no world-side random task spawn exists until 046 adds one.
+- `SpawnRandTask` (060): not built; official's only other spawn is GM `RANDTASK TRYCREATE`, the
+  console `randtask`, which calls the seam's `rand_task::create_by_gm` directly (QST-128).
 - `HealAvatar { avatar: Guid, amount: HealAmount }` (054): player-core, features;
   `heal(world, avatar, amount, HpReason::AddItem)`.
 - `AddAvatarEnergy`, `ReviveAvatar`, `AddServerBuff`, `DelServerBuff` (054): player-core,

@@ -2926,16 +2926,20 @@ Crates: world-group (`persist.rs`, `records.rs`, `oneoff_gather.rs`). Plans: 046
 
 ### 3.7 Pattern groups
 Crates: world-group (`dynamic.rs`). Plans: 046, 058, 060. Milestones: M5.
-- [ ] **WLD-150** Encounter and random task pattern groups spawn from their pattern script near the
-  player.
-  - partial: `create_pattern_group` and `remove_pattern_group` built (ids 1 to 9999 per scene, one
-    live group per parent quest and pattern, never saved) / `PatternScripts` is filled only by
-    tests, and `position` and `revise_level` arguments are not read (046 tasks)
+- [x] **WLD-150** Encounter and random task pattern groups spawn from their pattern script near the
+  player: the pack's `Scripts/RandTask/pattern_<id>.lua` (none is fine, one with NPCs is refused)
+  load at startup; a pattern group sits at its position (members at their script offsets from
+  it), takes its revise level and runs its own Lua chunk under its group id (ids 1 to 9999 per
+  scene, one live group per parent quest and pattern, never saved).
   - unit-tested: world-group `a_removed_pattern_group_unloads_and_frees_its_id`,
     `a_despawned_scene_takes_its_pattern_id_counter_with_it`,
     `pattern_ids_wrap_after_9999_and_skip_live_ones`,
     `a_second_pattern_group_for_one_parent_quest_is_refused`,
-    `find_group_looks_in_the_pattern_groups_second`
+    `find_group_looks_in_the_pattern_groups_second`,
+    `a_pattern_group_sits_at_its_place_with_its_revise_level_and_runs_its_own_chunk`,
+    `pattern_scripts_load_from_their_folder_and_a_pattern_with_npcs_is_refused`; lua
+    `one_script_outside_the_scene_folders_loads_as_two_groups_with_their_own_state`;
+    player-quest `create_pattern_group_asks_for_the_pattern_at_a_big_world_point`
   - blocked: server data (079 "Random tasks and encounter quests")
   - [ ] **In-game:** reach a random encounter quest in the open world; its pattern group appears
     near the player with its monsters or gadgets, and finishing it removes them.
@@ -7537,9 +7541,13 @@ Crates: player-quest (`rand_task.rs`). Plans: 060, 058. Milestone: M5.
 
 - [x] **QST-127** The random task reward counter (official `getRewardNum` and `updateRewardNum`) is kept and saved, and starts over after the daily boundary.
   - unit-tested: player-quest `the_reward_count_starts_over_after_the_daily_boundary`, `rewards_dated_on_a_later_day_count_until_that_day_has_passed`, `rand_tasks_round_trip`
-- [ ] **QST-128** Random tasks spawn while roaming (`AddRandTaskInfoNotify` with their groups), pay under their reward cap and leave (`RemoveRandTaskInfoNotify`); `SpawnRandTask` from scripts.
-  - partial: `FinishRandTask` answers (QST-84) / no spawning, no reward cap row
+- [x] **QST-128** Random tasks spawn while roaming (`AddRandTaskInfoNotify` with their groups), pay under their reward cap and leave (`RemoveRandTaskInfoNotify`); the GM spawn (console `randtask`). As official 3.4's scene encounter: every 5 s in a big world scene with the owner at the open level, tasks no avatar is near leave (`DISTANCE`), then a due refresh finds the first player out of monster alert in a random task zone, picks its task and point, and creates the task's pattern group there; `FinishRandTask` from the group's Lua removes it (`FINISH`) and pays each player in the scene the zone level's drop under the daily cap. A task without a pattern script is skipped.
+  - unit-tested: game `the_rules_read_their_slots_of_the_three_rows`, `a_task_takes_the_first_point_in_the_ring_or_the_avatar_without_points`, `the_gm_spot_is_the_nearest_point_and_none_without_points`, `the_next_refresh_moves_only_when_passed_or_sooner`, `a_two_bit_zone_rolls_against_the_weight_and_guests_see_tasks_only`, `a_task_is_remote_only_when_every_avatar_is_at_least_the_distance_away`; player-quest `a_reward_is_paid_and_counted_only_under_the_cap`; script-player-quest `finish_rand_task_hands_a_group_a_rand_task_created_to_the_encounter`; resources `the_revise_level_is_the_band_holding_the_zone_level_and_the_last_past_the_end`, `a_task_is_picked_among_the_ids_of_its_content_type_in_id_order`, `a_rand_task_zone_reads_its_level_task_choice_and_possible_points`
   - blocked: server data (079 "Random tasks and encounter quests")
+  - [ ] **In-game:** with a pack holding a pattern script, roam a random task zone of scene 3 at adventure rank 14 or more; the task's marker and its group appear at a point 40 to 80 m away, and walking 100 m from it removes both.
+    - blocked: prerequisite (a pack with `Scripts/RandTask/pattern_<id>.lua`)
+  - [ ] **In-game:** with a pack holding a pattern script, run `randtask <id>` in a random task zone and clear the task's group; the marker leaves as finished and the drop arrives, and after the daily cap the drop no longer comes.
+    - blocked: prerequisite (a pack with `Scripts/RandTask/pattern_<id>.lua`)
 
 ### 9.16 Story co-op (hangouts)
 Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Milestone: M8.

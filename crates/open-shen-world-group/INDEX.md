@@ -40,9 +40,11 @@ and the save parts.
   `dynamic_load` group no registration holds. `drop_registrations` (`PlayerPhase::Leaving`) takes
   the leaving player off every registration and keeps the saves, so a world reused for their next
   login starts with none, as official's per-login map does. Pattern groups (official
-  `createPatternGroup`): `create_pattern_group` takes the script from `PatternScripts` (keyed by
-  pattern id, filled only by tests until 079's recovery), refuses a second live group of one
-  parent quest and pattern and allocates the scene's next id from 1 to 9999;
+  `createPatternGroup`): `load_pattern_scripts` fills `PatternScripts` (keyed by pattern id) from
+  the pack's `RandTask/pattern_<id>.lua`; `create_pattern_group` places the script at a
+  `PatternPlace` (members moved by its `pos`, its revise level), runs the pattern's chunk under
+  the group's id, refuses a second live group of one parent quest and pattern and allocates the
+  scene's next id from 1 to 9999;
   `find_pattern_group` (official `findPatternGroupByParentQuest`) finds a parent's live group of a
   pattern; `remove_pattern_group` unloads it, freeing the id. They are never saved and never unload by
   range. A home world registers no group of a big world scene and its login cleanup keeps their

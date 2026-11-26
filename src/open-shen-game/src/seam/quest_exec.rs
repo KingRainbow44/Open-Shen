@@ -22,8 +22,8 @@ use open_shen_world_gadget::state::set_talk_state;
 use open_shen_world_group::api::{find_or_load_group, notify_lua, refresh_all_monsters};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{
-    Unload, clear_unregistered_dynamic_saves, create_pattern_group, find_pattern_group,
-    register_daily_task_groups, register_dynamic_group, remove_pattern_group,
+    PatternPlace, Unload, clear_unregistered_dynamic_saves, create_pattern_group,
+    find_pattern_group, register_daily_task_groups, register_dynamic_group, remove_pattern_group,
     unregister_daily_task_groups, unregister_dynamic_group,
 };
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
@@ -182,7 +182,20 @@ fn create_pattern(world: &mut World, intent: CreatePatternGroup) {
         return;
     };
 
-    let created = create_pattern_group(world, scene, intent.pattern_id, intent.parent_quest.0);
+    let revise_level = intent
+        .revise_level
+        .unwrap_or_else(|| super::rand_task::last_zone_level(world, scene));
+    let place = PatternPlace {
+        pos: intent.pos,
+        revise_level,
+    };
+    let created = create_pattern_group(
+        world,
+        scene,
+        intent.pattern_id,
+        intent.parent_quest.0,
+        place,
+    );
     if let Err(error) = created {
         warn!("{intent:?} refused: {error}");
     }

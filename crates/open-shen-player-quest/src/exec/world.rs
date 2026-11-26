@@ -91,19 +91,22 @@ pub(super) fn create_pattern_group(cx: &mut ExecCx, exec: &QuestExec) -> Result<
     let pattern_id = params.u32(0)?;
     let point = params.raw(1)?;
     let dummy_point = WorldReads::of(cx.world).dummy_point;
-    if dummy_point(cx.world, MAIN_WORLD_SCENE, point).is_none() {
+    let Some(pos) = dummy_point(cx.world, MAIN_WORLD_SCENE, point) else {
         return Err(params.bad(1, "a dummy point of scene 3"));
-    }
-    // Checked as official, then dropped: world-group's pattern groups take no revise level yet.
-    if exec.params.len() > 2 {
-        params.u32(2)?;
-    }
+    };
+    let revise_level = if exec.params.len() > 2 {
+        Some(params.u32(2)?)
+    } else {
+        None
+    };
 
     let create = CreatePatternGroup {
         uid: cx.uid,
         scene_id: MAIN_WORLD_SCENE,
         pattern_id,
         parent_quest: cx.main,
+        pos,
+        revise_level,
     };
     request(cx.world, create);
 
@@ -771,16 +774,18 @@ mod tests {
         )
         .unwrap();
 
-        let created = |pattern_id| {
+        let created = |pattern_id, revise_level| {
             let create = CreatePatternGroup {
                 uid: UID,
                 scene_id: SceneId(3),
                 pattern_id,
                 parent_quest: MAIN,
+                pos: Vec3::new(1.0, 2.0, 3.0),
+                revise_level,
             };
             format!("{create:?}")
         };
-        assert_eq!(harness.intents(), [created(7), created(8)]);
+        assert_eq!(harness.intents(), [created(7, None), created(8, Some(35))]);
     }
 
     #[test]

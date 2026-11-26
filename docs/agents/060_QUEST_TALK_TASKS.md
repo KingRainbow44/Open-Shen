@@ -366,11 +366,16 @@ pub fn take_attendance_reward(world: &mut World, player: Entity)
 The official component only counts rewards (`PlayerRandTaskCompBin { last_reward_time,
 reward_num }`); encounters are world-side scene content. Here: `RandTasks { reward_num,
 last_reward: UnixMillis }`, `can_reward(world, player) -> bool` against the daily cap of
-`RandTaskLevelConfigData` (agent, verify), `on_finished(world, player, rand_task_id)` called by
-the seam when 046 reports the encounter group cleared, which grants `RandTaskRewardConfigData`
-items with `RAND_TASK_HOST`. Spawning is intent `SpawnRandTask { uid, rand_task_id }`, blocked:
-046 has no random task spawn, since no local data maps a random task id to its groups.
-`AddRandTaskInfoNotify` and `RemoveRandTaskInfoNotify` are world-side packets. M8+.
+`RandTaskLevelConfigData` (agent, verify). As built: `reward(world, player, drop_id, cap,
+Payee) -> bool`, official `finishRandTask`'s per-player step: under the cap it grants the drop
+(`RAND_TASK_HOST` in the owner's world, `RAND_TASK_GUEST` otherwise) and counts it.
+`RandTaskHooks::finish` lets 053's `FinishRandTask` reach the seam's encounter. The encounter
+itself (official `SceneEncounterComp` and `SceneEncounterRandTask`) is the seam's `rand_task.rs`:
+a 5 s check per big world scene, `AddRandTaskInfoNotify` and `RemoveRandTaskInfoNotify` to the
+scene, each task's group a 046 pattern group of the task id at the task position
+(`079#random-tasks-and-encounter-quests`). The spawn once planned as intent `SpawnRandTask` is
+official's GM `RANDTASK TRYCREATE`, the console `randtask`; official has no other caller, so no
+intent is built. The random quest half (QST-16) is not built: a roll for it does nothing. M8+.
 
 ### Story co-op (`coop.rs`)
 
@@ -655,6 +660,13 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 3. Encounter points: the page's "Use Long-Term Encounter Points" button sends a request not yet
    traced. The server releases the store on resin spent by itself (human rule); does the
    button add anything, such as choosing when the release happens?
+4. Random tasks: official 3.4's `ConstValueExcelConfigMgr` getters are not in the sources, so
+   which slot feeds which getter is unrecovered. In use (agent pick): `RAND_TASK_REFRESH_PARAM`
+   task num, min cd, max cd, weight, destroy dist, reward cap (1, 3600, 7200, 50, 100, 10);
+   `RAND_TASK_COMP_PARAM` comp num, open level, min dist (1, 14, 60); `RAND_TASK_POINT_PARAM`
+   point min and max dist (40, 80). Eleven getters meet eleven slots; the order is a guess. The
+   drop's surround range (official `getKillDropSightRange`) is unread too: every player in the
+   scene is paid.
 
 ## Progress
 
@@ -1398,3 +1410,11 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   `ACHIEVEMENT_STATE_EQUAL` 1, `MISC_RENAME_COMPLETE` 1, `QUEST_VAR_NOT_EQUAL` 1,
   `SPECIFIC_WIDGET_ATTACHED` 1. No unparsed type name. No wiki page: `docs/wiki/missing-resources/`
   lists pack rows, and these are handlers.
+- [11-26-2026] (10:30:31) On `feat/world-group-rand-task-patterns`: random tasks (QST-128) as official 3.4's scene encounter, in
+  the seam's `rand_task.rs`, over 046's pattern groups (WLD-150): the 5 s check, the remote
+  removal, the zone's task and point, the add and remove notifies, the finish through
+  `RandTaskHooks` and `rand_task::reward` under the daily cap, and the console `randtask` (official
+  GM `RANDTASK TRYCREATE`) for the spawn this plan called `SpawnRandTask`. The const slots are an
+  agent pick (open question 4). Tests in the seam, `rand_task.rs` and 017's rand task tables, seen
+  failing first. Not built: the random quest half, the `RandTaskFinishEvent` watcher route and
+  official's feature switch. Both QST-128 in-game checks are recorded, not run.

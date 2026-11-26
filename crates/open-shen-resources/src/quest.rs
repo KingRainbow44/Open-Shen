@@ -17,7 +17,7 @@ use crate::excel::quest::{
     ChapterRow, LogicType, MainQuestRow, QuestGlobalVarRow, TribalChapterRow,
 };
 use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType};
-use crate::excel::rand_task::RandTaskTables;
+use crate::excel::rand_task::{RandTaskLevelRow, RandTaskTables};
 use crate::excel::random_quest::RandomEntranceRow;
 use crate::excel::talk::TalkTables;
 use crate::json::{Presence, read_dir, read_rows};
@@ -46,6 +46,7 @@ const DAILY_TASK_REWARD_EXCEL: &str = "ExcelBinOutput/DailyTaskRewardExcelConfig
 const CITY_TASK_OPEN_EXCEL: &str = "ExcelBinOutput/CityTaskOpenExcelConfigData.json";
 const RAND_TASK_EXCEL: &str = "ExcelBinOutput/RandTaskExcelConfigData.json";
 const RAND_TASK_REWARD_EXCEL: &str = "ExcelBinOutput/RandTaskRewardConfigData.json";
+const RAND_TASK_LEVEL_EXCEL: &str = "ExcelBinOutput/RandTaskLevelConfigData.json";
 const MAIN_COOP_EXCEL: &str = "ExcelBinOutput/MainCoopExcelConfigData.json";
 const COOP_CHAPTER_EXCEL: &str = "ExcelBinOutput/CoopChapterExcelConfigData.json";
 const COOP_POINT_EXCEL: &str = "ExcelBinOutput/CoopPointExcelConfigData.json";
@@ -316,9 +317,13 @@ impl QuestTables {
                 Table::default()
             }),
         };
+        let mut rand_task_levels: Vec<RandTaskLevelRow> =
+            read_list(pack, RAND_TASK_LEVEL_EXCEL, &mut errors);
+        rand_task_levels.sort_by_key(|band| band.min_zone_level);
         let rand_task = RandTaskTables {
             tasks: read_table(pack, RAND_TASK_EXCEL, &mut errors),
             rewards: read_table(pack, RAND_TASK_REWARD_EXCEL, &mut errors),
+            levels: rand_task_levels,
         };
         let coop_mains: Table<MainCoopRow> = read_table(pack, MAIN_COOP_EXCEL, &mut errors);
         let configs = read_configs(pack, coop_mains.iter().map(|main| main.id), &mut errors);
