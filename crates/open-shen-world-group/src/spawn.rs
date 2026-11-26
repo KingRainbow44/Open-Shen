@@ -6,7 +6,7 @@ use open_shen_lua::{GadgetScript, MonsterScript, NpcScript, RegionScript};
 use open_shen_proto::game::{MonsterBornType, VisionType};
 use open_shen_types::{ConfigId, EntityCategory, GroupId};
 use open_shen_world_ability::seed_server_global_values;
-use open_shen_world_scene::aoi::{SpawnRoom, Visibility};
+use open_shen_world_scene::aoi::{GroupVisionType, SpawnRoom, Visibility};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec as SceneSpawnSpec, Transform, VisionContext, despawn_entities,
@@ -124,7 +124,7 @@ pub fn spawn_member(
     vision_type: u32,
     source: SpawnSource,
 ) -> Result<Entity, GroupError> {
-    let entity = placeholder(world, group, group_id, &source)?;
+    let entity = placeholder(world, group, group_id, vision_type, &source)?;
     let spec = SpawnSpec {
         entity,
         scene,
@@ -152,7 +152,7 @@ pub fn spawn_member_with_values(
     let (scene, group_id) = (held.key.scene, held.key.group);
     let vision_type = held.entry.vision_type.unwrap_or_default();
 
-    let entity = placeholder(world, group, group_id, &source)?;
+    let entity = placeholder(world, group, group_id, vision_type, &source)?;
     seed_server_global_values(world, entity, values);
 
     let spec = SpawnSpec {
@@ -173,6 +173,7 @@ fn placeholder(
     world: &mut World,
     group: Entity,
     group_id: GroupId,
+    vision_type: u32,
     source: &SpawnSource,
 ) -> Result<Entity, GroupError> {
     let config_id = config_of(source);
@@ -187,7 +188,14 @@ fn placeholder(
         config_id,
         kind,
     };
-    Ok(world.spawn((from, SpawnRoom(room_of(source)))).id())
+    let mut entity = world.spawn((from, SpawnRoom(room_of(source))));
+    // Official `Group::createNpc` and `createRegion` pass no `group_vision_type`.
+    let typed = matches!(kind, MemberKind::Monster | MemberKind::Gadget);
+    if typed && vision_type != 0 {
+        entity.insert(GroupVisionType(vision_type));
+    }
+
+    Ok(entity.id())
 }
 
 fn build(world: &mut World, spec: SpawnSpec) -> Result<Entity, GroupError> {
@@ -318,13 +326,15 @@ fn spawn_error(group: GroupId, config: ConfigId, source: SpawnError) -> GroupErr
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use open_shen_proto::game::{
         SceneEntityAppearNotify, SceneEntityInfo, ServerGlobalValueChangeNotify,
         ability_scalar_value_entry, ability_string,
     };
     use open_shen_types::Vec3;
     use open_shen_world_ability::{ServerGlobalValues, ability_sync_state, key_hash};
-    use open_shen_world_scene::aoi::{move_room, viewers_of};
+    use open_shen_world_scene::aoi::{add_group_vision_types, move_room, viewers_of};
     use open_shen_world_scene::info::InfoHooks;
 
     use super::*;
@@ -371,6 +381,42 @@ suites = { { gadgets = { 1, 2 }, rand_weight = 100 } }
 
         assert_eq!(viewers_of(&harness.world, in_room), [OWNER]);
         assert!(viewers_of(&harness.world, in_lobby).is_empty());
+    }
+
+    const VISION_GROUP: &str = r#"
+monsters = { { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
+gadgets = { { config_id = 2, gadget_id = 2, pos = { x = 150, y = 0, z = 160 }, level = 1 } }
+npcs = { { config_id = 3, npc_id = 3, pos = { x = 150, y = 0, z = 170 } } }
+init_config = { suite = 1 }
+suites = { { monsters = { 1 }, gadgets = { 2 }, npcs = { 3 }, rand_weight = 100 } }
+"#;
+
+    #[test]
+    fn a_vision_type_groups_monster_and_gadget_show_once_the_player_holds_its_type() {
+        let at = Vec3::new(150.0, 0.0, 150.0);
+        let setup = Setup {
+            groups: &[(7, at, VISION_GROUP)],
+            entry_keys: &[(7, "vision_type = 9")],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let player = harness.enter(OWNER, scene, at);
+        harness.avatar(OWNER, scene, at);
+        let group = harness.load(scene, 7);
+        let monster = harness.member(group, MemberKind::Monster, 1).unwrap();
+        let gadget = harness.member(group, MemberKind::Gadget, 2).unwrap();
+        let npc = harness.member(group, MemberKind::Npc, 3).unwrap();
+        harness.tick();
+        assert!(viewers_of(&harness.world, monster).is_empty());
+        assert!(viewers_of(&harness.world, gadget).is_empty());
+        assert_eq!(viewers_of(&harness.world, npc), [OWNER]);
+
+        add_group_vision_types(&mut harness.world, player, &BTreeSet::from([9]));
+        harness.tick();
+
+        assert_eq!(viewers_of(&harness.world, monster), [OWNER]);
+        assert_eq!(viewers_of(&harness.world, gadget), [OWNER]);
     }
 
     #[test]

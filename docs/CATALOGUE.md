@@ -1901,12 +1901,11 @@ Crates: world-scene (`aoi/sight.rs`, `aoi/eye.rs`, `aoi/group_vision.rs`). Plans
     `the_final_set_unites_the_own_set_with_each_region_set`,
     `a_held_mutex_source_hides_its_targets_from_region_sets_only`,
     `a_scene_change_resets_the_vision_types`
-- [ ] **WLD-361** Members of a group with a non-zero `vision_type` show only to players holding that
-  type.
-  - partial: the per-member filter built / no member is tagged with its group's vision type before
-    it is placed (046 task), so the filter never hides anything
+- [x] **WLD-361** Monsters and gadgets of a group with a non-zero `vision_type` show only to players
+  holding that type; its NPCs and regions carry no type, as official.
   - unit-tested: world-scene `a_vision_type_member_is_seen_only_by_a_player_holding_its_type`,
-    `a_vision_type_member_appears_once_the_player_gains_its_type`
+    `a_vision_type_member_appears_once_the_player_gains_its_type`; world-group
+    `a_vision_type_groups_monster_and_gadget_show_once_the_player_holds_its_type`
   - [ ] **In-game:** walk into a region with a `vision_type_list`, then a group with that vision
     type appears; walking out hides it again.
   - [ ] **In-game:** in scene 3 near x -3721, z -3162 (group 133213025), stand inside region 25003

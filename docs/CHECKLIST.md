@@ -174,7 +174,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **DUN 8.2** Group challenge conditions (M2, M3): DUN-8, DUN-80
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (M4): FEA-100
-- [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (M1, M2, M5): WLD-361
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
 - [ ] **WLD 6.4** Seal battles (M5): WLD-351
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (M5): QST-17
@@ -256,7 +255,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.5** Entity ids and the scene entity (1 test): WLD-39
 - [ ] **WLD 2.6** Movement, position and the speed check (4 tests): WLD-47, WLD-51, WLD-54
 - [ ] **WLD 2.7** Sight: appear and disappear (3 tests): WLD-55, WLD-59
-- [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (1 test): WLD-66
+- [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (3 tests): WLD-66, WLD-361
 - [ ] **WLD 2.9** Entity authority and combat invocation forwarding (1 test): WLD-72
 - [ ] **WLD 2.10** Areas, scene unlocks and forces (2 tests): WLD-74, WLD-78
 - [ ] **WLD 2.11** Weather and climate (6 tests): WLD-79, WLD-80, WLD-394, WLD-81, WLD-84
