@@ -3904,6 +3904,7 @@ name = "open-shen-world-gadget"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "open-shen-common",
  "open-shen-ecs",
  "open-shen-lua",
  "open-shen-proto",

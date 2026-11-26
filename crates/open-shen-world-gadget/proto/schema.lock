@@ -40,6 +40,8 @@ message GroupMonstersCompBin
   field 1 monsters map<uint32,MonsterPartBin> repeated
 message MonsterPartBin
   field 1 dropped_hp_percent uint32 implicit
+message OwnerVehiclesCompBin
+  field 1 scenes map<uint32,SceneVehiclesPartBin> repeated
 message PlatformPartBin
   field 1 route_id uint32 implicit
   field 2 point_index int32 implicit
@@ -47,5 +49,11 @@ message PlatformPartBin
   field 4 point_id uint32 implicit
 message SceneEnvAnimalPartBin
   field 1 zone_info_map map<uint32,EnvZonePartBin> repeated
+message SceneVehiclePartBin
+  field 1 config_id uint32 implicit
+  field 2 cur_pos open_shen.common.VecBin implicit
+  field 3 cur_rot open_shen.common.VecBin implicit
+message SceneVehiclesPartBin
+  field 1 vehicle_list SceneVehiclePartBin repeated
 message WorktopPartBin
   field 1 options uint32 repeated

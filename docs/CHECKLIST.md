@@ -52,6 +52,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2. The 7.2
   client's NPC appear branch only forwards to its hotfix patch layer, and the int motion at 25
   (PRO-304) is not read on any appear, so its fill changes nothing here.
+  Blocks QST-53. Reworded with evidence, not a field mapping: the 7.2 `VehicleInfo` keeps the shared
+- [ ] **L16-1** (fixed for rerun) L3-4's rerun at world level 8: the client built the boat at the
+  summon spot but the camera faced away, and after a reconnect the kept boat blocked every new
+  summon ("No space to summon"). The meet appear and the kept boat are official 3.4; the appear
+  now carries the born pos and open AI, and a full logout saves the owner's boats (WLD-399). Rerun
+  facing the water, the summon spot clear. Tests: WLD-291, WLD-399.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,

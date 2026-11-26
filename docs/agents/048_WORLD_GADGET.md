@@ -3762,3 +3762,27 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     `v72_evt_create_gadget_notify_carries_the_room_at_1` and
     `v72_evt_create_gadget_notify_carries_the_peer_flag_at_914`, each seen failing first. In-game
     checks under WLD-263, WLD-264, WLD-265 and WLD-371, unticked, not run.
+- [11-26-2026] (09:17:33) In-game failure L16-1 (WLD-291 at world level 8) on
+  `fix/world-gadget-vehicle-appear-and-logout`, checked against official 3.4 `onCreateVehicleReq`,
+  `Scene::createPlayerVehicle`, `onVehicleEnterScene`, `clearPlayerVehicle`, `Scene::toBin`,
+  `Scene::fromBin`, `initVehicleEntity` and `Entity::toClient`:
+  - The appear's `VISION_MEET` is official (`createPlayerVehicle` enters with the meet context),
+    as are the position and rotation from the request; the same shape was drawn on 11-23.
+  - The kept boat is official too: the owner's vehicles live as long as the world (only a guest's
+    die, `SUB_PLAYER_LEAVE`), and the failing relog was a reconnect into the same world.
+  - Fixed: official saves the owner's live vehicles in player scenes with the scene (`SceneBin`
+    `vehicle_list`: gadget id, position, rotation) and makes them again when the scene inits, at
+    the world level of the time. New WorldOwner part `world-gadget/vehicles` (`vehicle_save.rs`,
+    `OwnerVehiclesCompBin`): saved from the live vehicles of each spawned scene, kept for scenes
+    not spawned since the load, made again by 039's `spawned` hook. Not built: a room's vehicles
+    when the room despawns before the save.
+  - Fixed: a player vehicle carries its born pos and its appear the open AI at that pos
+    (official `setBornPosition` and `Entity::toClient`). Every other non-monster entity still
+    sends neither, nor `client_extra_info` without an anchor or `entity_client_data`; left for
+    039.
+  - Tests `the_owners_vehicle_comes_back_where_it_was_left_when_its_scene_spawns`,
+    `a_saved_vehicle_stays_in_the_save_until_its_scene_spawns`,
+    `a_guests_vehicle_stays_out_of_the_owners_save`,
+    `a_player_vehicle_appears_born_where_it_was_summoned_with_its_ai_open`, each seen failing
+    first. WLD-399 added; WLD-291's world level check reworded (face the water, spot clear). In-game
+    checks not run.

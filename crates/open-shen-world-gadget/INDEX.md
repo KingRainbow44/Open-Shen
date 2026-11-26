@@ -17,8 +17,8 @@ monster weapons and the monster death pipeline.
   the empty drop rows by table, and the script gadgets with no level the server refuses. Prints and
   counts each script that fails to load; stops on a Lua memory failure.
 - `proto/save.proto`: Save parts `GroupGadgetsCompBin` (with the fish pool's `FishPoolPartBin`,
-  105), `GroupMonstersCompBin` and the world owner's `EnvAnimalZonesCompBin`; pinned by
-  `proto/schema.lock`.
+  105), `GroupMonstersCompBin` and the world owner's `EnvAnimalZonesCompBin` and
+  `OwnerVehiclesCompBin`; pinned by `proto/schema.lock`.
 - `src/ability.rs`: The gadget ability executors registered in `lib.rs`, official 3.4
   `AbilityComp` handlers: `CreateGadget` (`byServer` only, at the payload's pose and in its room,
   owned by the source or target, `AbilityGadget` filling `SceneGadgetInfo.ability_gadget`),
@@ -362,7 +362,7 @@ monster weapons and the monster death pipeline.
 - `src/vehicle.rs`: `Vehicle` (official `GadgetVehicleComp`, on every excel type `Vehicle` gadget:
   owner, seats, stamina), `create_player_vehicle` (official `createPlayerVehicle`: needs type
   `Vehicle` and a `BinOutput/Gadget` vehicle block, `VISION_MEET`, the block's level and stamina,
-  the config's initial tags,
+  the config's initial tags, its born pos, with the AI open in its appear,
   an older vehicle of the same owner and gadget dies with `SUB_REPLACE`), `enter`, `exit`,
   `riding`, `rider_vehicle_type` (official `getCurVehicleType`), the `VehicleInteractReq` handler (success to the scene, a refusal to the sender),
   the `LeftScene` cleanup (a guest's vehicles die with `SUB_PLAYER_LEAVE`), the
@@ -376,6 +376,9 @@ monster weapons and the monster death pipeline.
   `ENTITY_MOVE` route), `VehicleKilled` (official `VehicleKilledEvent`) and the
   `ScenePlayerLocationNotify` `vehicle_loc_list`. No distance or cooldown check: the
   `CONST_VALUE_VEHICLE_CONFIG` slot order is unrecovered.
+- `src/vehicle_save.rs`: Save part `world-gadget/vehicles` (official `SceneBin.vehicle_list`):
+  the world owner's vehicles in player scenes, gadget id and pose, kept in `SavedVehicles` and
+  made again when their scene spawns (official `initVehicleEntity`).
 - `src/view.rs`: Official `GadgetViewComp` on `ViewPoint` gadgets: `View` (its info's
   `interact_id` is the gadget id), `SceneryViewed` for the codex, then the group death
   (`ANY_GADGET_DIE`, one-off record) and dead then `VISION_DIE` on a `Finish`.

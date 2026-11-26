@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 bevy_ecs = { workspace = true }
+open-shen-common = { workspace = true }
 open-shen-ecs = { workspace = true }
 open-shen-lua = { workspace = true }
 open-shen-proto = { workspace = true }
