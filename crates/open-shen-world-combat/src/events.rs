@@ -70,6 +70,14 @@ pub struct AvatarFellHurt {
 
 impl Event for AvatarFellHurt {}
 
+/// Official `FullSatiationEvent`: an add left one of `player`'s avatars penalised or over the bound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AvatarSatiationFull {
+    pub player: Entity,
+}
+
+impl Event for AvatarSatiationFull {}
+
 /// Official `UseElementEnergyItemEvent`: once per team energy gain of a used or picked item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ElementEnergyItemUsed {
