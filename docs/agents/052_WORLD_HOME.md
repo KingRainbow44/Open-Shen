@@ -935,6 +935,12 @@ pub fn kick(world: &mut World, target: Uid) -> Result<(), HomeError>;
   official sends it to the owner wherever they are (`notifyPlayerEnterToOwner`), which needs a
   seam route. Leaving the world (`PlayerPhase::Leaving`) emits `HomeVisitorLeft` with
   `REASON_LEAVE` for a visitor and runs `on_owner_leave` for the owner.
+- `on_world_enter`, a `joined` hook (041) of a home world: a player's `SceneInitFinishReq` that
+  enters the world (a login or an arrival, not a move between the exterior and a room) sends
+  `WorldPlayerInfoNotify` to every player in it, owner included, as official
+  `HomeWorld::playerEnter`'s `notifyAllPlayerInfo`; the owner's map guest list reads it. A leave
+  sends it to those who stay (041's `leave_world`, as official `HomeWorld::playerLeave`). Unit
+  test; the guest list is an in-game check (HOM-70).
 
 ### Limited shop (`shop.rs`)
 
@@ -1540,7 +1546,8 @@ Unit tests:
   `the_owner_leaving_asks_for_a_save_and_a_visitor_leaving_does_not` (and 033's
   `the_owner_leaving_saves_a_changed_home_without_waiting_for_the_timer`),
   `a_visitors_first_home_scene_is_announced_to_the_owner_once`,
-  `a_visitor_leaving_the_home_is_announced_to_the_owner`.
+  `a_visitor_leaving_the_home_is_announced_to_the_owner`,
+  `a_world_enter_tells_everyone_in_the_home_who_is_here_and_a_room_move_does_not`.
 
 In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 
@@ -2238,3 +2245,13 @@ None.
   `a_refresh_stamped_in_a_later_week_holds_its_goods_until_that_week_has_passed` and
   `a_copy_refreshed_in_a_later_week_keeps_its_spot_until_that_week_has_passed` replace the stale
   ones, seen failing first.
+- [11-26-2026] (13:29:50) On `fix/game-home-visit-world-player-info`: L17-1. A visitor's world
+  enter sent `WorldPlayerInfoNotify` only in its own enter burst, so the owner's map guest list
+  stayed empty. Official 3.4 `HomeWorld::playerEnter` and `notifyWorldData` both call
+  `notifyAllPlayerInfo`, which reaches every player in the home; `visitors::on_world_enter`, a
+  `joined` hook of home worlds, now sends it to everyone at a login or arrival (not a room move).
+  The leave side already matched (`leave_world` to those who stay, then `REASON_LEAVE` to the
+  owner). Not built: `WorldPlayerRTTNotify`, which official sends every second from both world
+  kinds' timers and Open Shen sends from neither. Test
+  `a_world_enter_tells_everyone_in_the_home_who_is_here_and_a_room_move_does_not`, seen failing
+  first. In-game check under HOM-70, not run.

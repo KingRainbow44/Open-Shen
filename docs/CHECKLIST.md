@@ -137,6 +137,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **GCG-95** (official shape untried) The redraw's drawn cards go out in a `DRAW` pack of
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
+- [ ] **L17-1** (fixed for rerun) A realm visitor's `WorldPlayerInfoNotify` went only to the
+  visitor, so the owner's map guest button said "No guests currently" with the visitor inside and
+  the kick-from-list check could not run. Official 3.4 `HomeWorld::playerEnter` sends it to
+  everyone in the home; a home world enter now does too (052, 11-26 entry). Tests: HOM-70,
+  HOM-67.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
