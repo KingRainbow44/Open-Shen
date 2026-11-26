@@ -341,7 +341,7 @@ mod tests {
     }
 
     #[test]
-    fn a_created_instance_settles_and_its_first_arrival_does_not_start_it() {
+    fn a_run_settled_before_its_first_arrival_stays_settled_on_it() {
         let mut harness = Harness::new();
         let plan = crate::EnterPlan {
             dungeon_id: FIGHT,
@@ -359,7 +359,7 @@ mod tests {
         let settled = DungeonPhase::Settled(DungeonOutcome::Success);
         assert_eq!(harness.instance().phase, settled);
         assert_eq!(harness.events::<DungeonSettled>().len(), 1);
-        assert!(harness.events::<crate::DungeonStarted>().is_empty());
+        assert_eq!(harness.events::<crate::DungeonStarted>().len(), 1);
     }
 
     #[test]

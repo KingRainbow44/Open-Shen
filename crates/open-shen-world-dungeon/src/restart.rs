@@ -294,7 +294,7 @@ mod tests {
             results,
             [(Recipient::Players(vec![OWNER, GUEST]), result(true))]
         );
-        assert_eq!(harness.instance().phase, DungeonPhase::Created);
+        assert_eq!(harness.instance().phase, DungeonPhase::Running);
         assert!(harness.entering(OWNER).is_some());
         assert!(harness.entering(GUEST).is_some());
         assert_eq!(invite(&harness), None);
@@ -358,6 +358,6 @@ mod tests {
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert!(harness.sent::<DungeonRestartInviteNotify>().is_empty());
-        assert_eq!(harness.instance().phase, DungeonPhase::Created);
+        assert_eq!(harness.instance().phase, DungeonPhase::Running);
     }
 }

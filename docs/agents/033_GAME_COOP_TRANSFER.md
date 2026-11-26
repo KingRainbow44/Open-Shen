@@ -2260,3 +2260,16 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `reloginInHomeWorld` (any home world, whoever owns it) and as MP-18 for a co-op guest; not
   changed. A login after the hold enters the own world at the spot the visit started from (041's
   progress note). In-game checks on WLD-9 and HOM-64 unticked, not run.
+- [11-26-2026] (07:57:43) In-game L13-1 on `fix/game-coop-host-world-data-notify`: checked
+  against official 3.4, nothing changed. The host does get the multiplayer flag: `to_multi` sends
+  it to the whole world at the first guest's world enter, as `setIsInMpMode` ->
+  `notifyWorldPropData` -> `notifyAllPlayer`, and the run's log holds it for the host before its
+  in-place jump. `setIsInMpMode` notifies only on a change, so a later join and every leave send
+  none; the leave's flag at 0 the guest got is its own world's enter burst. Official appears the
+  guest's avatar at its `EnterSceneDoneReq` (`Player::enterSceneDone`'s `entityAppear`) and
+  `Scene::playerEnter` sends the team update at `SceneInitFinishReq`, both before the guest's
+  `PostEnterSceneReq` clears its loading screen, and the toast rides the spawn as decided above.
+  The world turns single only in `internalQuitMpMode`, from `changeMyWorldToSingleMode` or from
+  `onWorldPlayerChangeEvent` while a quit is pending, so a world the last guest left stays
+  multiplayer until the host returns to single-player, as here. The WLD-27 checks are reworded to
+  that behaviour; in-game, not run.

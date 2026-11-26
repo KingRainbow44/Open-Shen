@@ -269,7 +269,7 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
   - [x] **In-game:** with two players online in one world, run `time shift +169h`; neither session drops (no `ServerDisconnectClientNotify` 10, no `PingTimeout` in the gate log).
   - [x] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
   - [x] **In-game:** send an avatar on a four hour expedition and keep the expedition page open, then type `time shift +1h` on stdin; without a relog the page's countdown drops by an hour, and after `time reset` it keeps the time it had left at the reset, matching a relog.
-  - [ ] **In-game:** in the realm, start a furniture craft after `time shift +1d` and keep the Creation Queue open, then `time reset`; `ServerTimeNotify` and `PlayerTimeNotify` arrive before the rebased `FurnitureMakeRsp`, and the open queue never shows the craft ready or an Obtain button.
+  - [x] **In-game:** in the realm, start a furniture craft after `time shift +1d` and keep the Creation Queue open, then `time reset`; `ServerTimeNotify` and `PlayerTimeNotify` arrive before the rebased `FurnitureMakeRsp`, and the open queue never shows the craft ready or an Obtain button.
 
 ### 1.5 Game server startup and configuration
 Crates: game (`lib.rs`, `builder.rs`, `config.rs`, `preset.rs`, `main.rs`). Plans: 022, 030, 031. Milestones: M1, M8.
@@ -1207,7 +1207,7 @@ Crates: game (`console/`), admin, sdk. Plans: 034, 035. Milestones: M2, M6.
   - [x] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock runs +86400s, and after logging out for 30 s and back in the Spiral Abyss menu's reset countdown is a day shorter.
 
 ### 1.44 Feature commands
-Crates: game (`console/`), feature-exploration, feature-widget, feature-home, feature-activity, world-play. Plans: 034, 069, 072, 075, 062, 051. Milestone: M8.
+Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, feature-home, feature-activity, world-play. Plans: 034, 069, 072, 074, 075, 062, 051. Milestone: M8.
 
 - [x] **ACC-241** `grouplink register <bundle> <activity> | unregister <bundle> [force] | activate|finish <bundle> | clear` drives group link bundles (official GM `GROUP_LINK`, the bundles themselves are FEA-171), only in the target's own world.
   - unit-tested: game `grouplink_acts_only_in_the_targets_own_world`
@@ -1220,6 +1220,10 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-home, fe
   - unit-tested: game `home_takes_unlock_module_and_an_id`
   - see also: HOM 11.1
   - [x] **In-game:** on an account with no realm, type `openstate 1500 @<uid>`, `openstate 1502 @<uid>` and `home unlock_module 1 @<uid>` on stdin; the reply says `unlocked home module 1`, and using the Serenitea Pot gadget enters the home instead of showing the realm locked.
+- [x] **ACC-289** `gcg week <guest_id...>` pins the target's weekly guests for this week, in order (the first unlocking first), refusing an id that is no weekly guest, a repeated id or more than the week holds; the guest list is notified as a refresh (GCG-42).
+  - plan: 074
+  - unit-tested: game `gcg_takes_week_and_one_or_more_guest_ids`; feature-gcg `a_pin_refuses_an_unknown_repeated_or_extra_guest_and_keeps_the_week`, `a_pin_refreshes_to_the_given_guests_in_order_and_unlocks_the_due_ones`
+  - [ ] **In-game:** at Invokation level 4 or more, type `gcg week 268 256 @<uid>`; the reply says `pinned 2 weekly guests, unlocked now: 268, 256`, and the weekly guest list shows Clorinde and Wriothesley unlocked without a relog. `gcg week 999 @<uid>` answers `999 is no weekly guest` and the list stays.
 - [x] **ACC-244** `actdungeon effigy|effigy2|slab ...` runs the start checks the client no longer sends and enters the effigy, effigy V2 or slab loop dungeon (FEA-245, FEA-246, FEA-247).
   - unit-tested: game `actdungeon_parses_each_kind_and_refuses_a_bad_line`
   - see also: FEA-249, FEA-254, FEA-266, FEA-275
@@ -1509,14 +1513,22 @@ Crates: world-scene (`enter/membership.rs`, `players.rs`, `world.rs`, `peer.rs`)
     `a_joined_hook_that_changes_the_current_avatar_fields_it_before_the_burst`
 - [x] **WLD-27** A guest's `PostEnterSceneReq` tells the host the guest has arrived
   (`GuestPostEnterSceneNotify`), and the world's co-op mode change reaches every player
-  (`WorldDataNotify`).
-  - unit-tested: world-scene `a_guest_post_enter_notifies_the_owner`
+  (`WorldDataNotify`), host included. As official 3.4 the mode changes only at the first guest's
+  world enter and at the host's return to single-player; the last guest leaving keeps it co-op.
+  - unit-tested: world-scene `a_guest_post_enter_notifies_the_owner`; game
+    `the_first_guest_entering_is_announced_before_the_mode_switch_and_the_host_jump`,
+    `every_world_enter_tells_everyone_who_is_here_and_the_guest_its_enter_line`,
+    `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`,
+    `a_lone_host_going_single_is_told_then_sent_to_reconnect`
   - see also: MP-15
-  - [ ] **In-game:** in co-op, the guest finishes loading into the host's world; the host's screen
-    shows the guest's arrival once the guest's loading screen clears, and the co-op icon switches to
-    co-op mode.
-    - FAIL 2026-11-26 L13-1: the host shows the guest's arrival at `EnterSceneDone`, about 5 s before
-      the guest's loading screen clears, and never gets a `WorldDataNotify`.
+  - [ ] **In-game:** in co-op, a guest joins the host's world; the host sees the guest's avatar and
+    its arrival toast once the guest's scene has loaded (`EnterSceneDoneReq`), a few seconds before
+    the guest's own loading screen clears (`PostEnterSceneReq`), as official 3.4.
+  - [ ] **In-game:** in co-op, the first guest joins; the host reloads in place once and its co-op
+    icon switches to co-op mode; a second join leaves the icon as it is.
+  - [ ] **In-game:** in co-op, every guest leaves; the host's world stays in co-op mode (1P icon, the
+    Co-Op screen offers Return to Single-Player) until the host presses Return to Single-Player,
+    which reconnects it into single-player mode.
 - [x] **WLD-28** A dungeon instance despawns when its last player leaves, and stays while a player
   is on the way in.
   - unit-tested: world-scene `the_last_player_leaving_a_dungeon_despawns_it`,
@@ -6362,13 +6374,15 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - [ ] **In-game:** in plot dungeon 1111 (scene 20035), reach group 220035005's second suite; five seconds after gadget 5001 appears its `CauseDungeonFail` brings up the fail screen.
 - [x] **DUN-33** Dungeon definitions resolve the dungeon row with its pass row (unknown types `Other`, an absent revive count allows none, an absent countdown is 0, official special replay dungeons).
   - unit-tested: world-dungeon `resolve_joins_the_pass_row`, `an_absent_revive_count_allows_no_revive`, `an_absent_countdown_is_zero`, `an_unknown_dungeon_type_resolves_to_other`, `special_replay_dungeons_follow_the_official_list`, `a_missing_pass_row_leaves_the_rule_empty`, `a_statue_needs_its_cost_item`, `an_unknown_dungeon_is_an_error`
-- [x] **DUN-89** `DungeonDataNotify` (end time, monster count, level config ids) is sent before `EnterSceneDoneRsp` on entering a dungeon (official `notifyDungeonData` at the scene init); the run's start, each kill of a foggy maze and a relax send their part to the scene.
+- [x] **DUN-89** `DungeonDataNotify` (end time, monster count, level config ids) is sent before `EnterSceneDoneRsp` on entering a dungeon (official `notifyDungeonData` at the scene init: the end time, the way points, then the data); the run's clock starts when the instance is made and again on a restart, so the first arrival's init carries the end time; each kill of a foggy maze and a relax send their part to the scene.
   - crates: world-dungeon (`data.rs`, `tower.rs`), resources (`excel/tower.rs`), game seam (`tower.rs`)
-  - unit-tested: world-dungeon `an_arrival_gets_the_dungeon_data_before_its_enter_scene_done`, `the_start_tells_the_scene_its_end_time`, `a_later_arrival_gets_the_end_time_at_its_init`, `a_run_without_a_time_limit_sends_no_end_time`, `a_foggy_maze_kill_tells_the_scene_its_count`, `a_kill_outside_a_foggy_maze_sends_no_count`, `a_tower_level_s_arrival_gets_its_level_config_ids`; resources `a_schedule_row_drops_its_padding_and_reads_both_times`, `floor_level_and_reward_rows_read_their_7_2_keys`; game `the_level_plan_takes_the_schedule_s_and_the_floor_s_level_config_ids`
+  - unit-tested: world-dungeon `an_arrival_gets_the_dungeon_data_before_its_enter_scene_done`, `a_timed_first_arrival_gets_the_end_time_the_way_points_then_the_data_at_its_init`, `a_restart_s_arrival_gets_the_end_time_from_the_reset`, `the_entry_starts_the_instance_before_any_arrival`, `a_later_arrival_gets_the_end_time_at_its_init`, `a_run_without_a_time_limit_sends_no_end_time`, `a_foggy_maze_kill_tells_the_scene_its_count`, `a_kill_outside_a_foggy_maze_sends_no_count`, `a_tower_level_s_arrival_gets_its_level_config_ids`; resources `a_schedule_row_drops_its_padding_and_reads_both_times`, `floor_level_and_reward_rows_read_their_7_2_keys`; game `the_level_plan_takes_the_schedule_s_and_the_floor_s_level_config_ids`
   - [ ] **In-game:** `dungeon 4012 @<uid>` (scene 40013, a 480 s `DUNGEON_COND_IN_TIME`); once the domain loads its countdown shows about 8:00 and runs down with the scene clock.
-    - FAIL 2026-11-26 L13-2: the domain loads but no countdown shows; the notify before `EnterSceneDoneRsp` is empty and the one after carries `{1: 488}`.
+    - FAIL 2026-11-26 L13-2: `DungeonDataNotify {}` came before `EnterSceneDoneRsp` and `{1: 488}` only after it, then `DungeonWayPointNotify`; no countdown showed at 9, 15 or 55 s. Fixed for rerun: the clock starts when the instance is made, so the init's notify carries key 1 (about 480) ahead of the way points and the data.
+  - [ ] **In-game:** in `dungeon 4012 @<uid>`, let the whole team fall and choose to retry; after the reload the countdown starts again from about 8:00.
   - [ ] **In-game:** `dungeon 3001 @<uid>` (scene 30001, the foggy maze: 100 kills in 240 s); the countdown shows about 4:00, and each monster defeated raises the kill counter by one.
-    - FAIL 2026-11-26 L13-3: the team falls through the floor at the born point and re-enters every 2 s until all are down; only a relog leaves.
+    - blocked: prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3)
+    - FAIL 2026-11-26 L13-3: only fog and the HUD; the team fell from the born point (-4.706, 0.016, 4.189) into the abyss until all four were down, then the open-world "Down" prompt.
   - [ ] **In-game:** enter a Spiral Abyss chamber from the spire; it loads as before, and the gate trace shows `DungeonDataNotify` (29727) before `EnterSceneDoneRsp` carrying keys 4 and 5 (the schedule's `monthlyLevelConfigId` and the floor's `floorLevelConfigId`).
 - [x] **DUN-90** `DungeonReviseLevelNotify` tells each arrival the dungeon and its level revise (official `onPlayerPostEnterScene`; `scene_level` is official `getDungeonReviseLevel`).
   - crates: world-dungeon (`data.rs`)
@@ -6379,7 +6393,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - crates: world-dungeon (`data.rs`, `pass.rs`), resources (`excel/item.rs`), player-core (`item/mod.rs`), game seam (`dungeon.rs`)
   - unit-tested: world-dungeon `a_relax_moves_the_in_time_limit`, `a_rule_without_in_time_takes_no_relax`, `a_relax_moves_a_running_run_s_end_and_tells_the_scene`, `a_relax_for_another_play_type_changes_nothing`, `a_relax_outside_a_dungeon_is_refused`, `play_type_codes_follow_the_official_enum`; resources `a_maze_time_item_reads_its_dungeon_cond_time_op`; player-core `every_card_game_gain_op_and_the_dungeon_time_op_are_used_on_gain`; game `a_cond_time_item_relaxes_its_seconds_times_the_count`
   - [ ] **In-game:** `dungeon 3001 @<uid>`, then `give 2026` (20 s); the maze countdown jumps up by 20 s, and with no other kill the run fails about 260 s after it started instead of 240 s. `give 2027` adds 15 s the same way.
-    - FAIL 2026-11-26 L13-3: the maze born point has no floor (see DUN-89).
+    - blocked: prerequisite (a foggy maze the 7.2 client draws; items 2026 and 2027 relax only play type 1, L13-3)
 - [ ] **DUN-92** Dungeons whose group scripts require a stubbed common Lua module pass by script (the group side is WLD-122).
   - blocked: server data (079 "Common Lua module bodies")
 
@@ -7084,7 +7098,8 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
 - [x] **QST-227** The 3.4 talk execs `SET_GADGET_STATE` (347 7.2 talks) and `TRANSFER` (no 7.2 use) run as official: `SET_GADGET_STATE` sets the talk state of the gadget talked to (the `NpcTalkReq` entity), which must be the gadget the talk row's `extraLoadMarkId` names (config, then group), with `GadgetTalkChangeNotify`, then a non-zero state raises `EVENT_GADGETTALK_DONE` (source the talk id) on its group; a bad state, no such gadget or another one fails the talk, and a gadget off any group gets the state and fails the talk. `TRANSFER` does nothing, as 3.4 has no case for it. Mains 11019, 13024, 74217, 75121, 76089 and 79029 no longer wait on it (76089's only such talk, 6865001, names group 0 and fails as official).
   - plan: 060 (talk exec table)
   - unit-tested: player-quest `set_gadget_state_sets_the_state_of_the_gadget_the_row_names`, `set_gadget_state_fails_on_a_bad_state_no_gadget_or_one_the_row_does_not_name`, `set_gadget_state_on_a_gadget_off_any_group_sets_the_state_then_fails_the_talk`, `npc_talk_hands_the_talked_to_entity_to_the_finish_execs`, `transfer_changes_nothing_and_lets_the_talk_go_on`; resources `a_talk_row_keeps_its_typed_execs_and_drops_the_padding`
-  - [ ] **In-game:** `quest accept 1101925 --force` (main 11019), `tp -789 231 231 3`, then talk to the fight traces (group 133107249, config 249005) and finish talk 1101925; `GadgetTalkChangeNotify` carries talk state 24900501 and the group's `GADGETTALK_DONE_249015` trigger removes the traces.
+  - [ ] **In-game:** `quest accept 1101929 --force` (main 11019; it registers the `dynamic_load` group 133107249), `quest accept 1101925 --force`, then `quest accept 1101923 --force` (talk 1101925 begins only while 1101923 runs), `tp -789 231 231 3`, then talk to the fight traces (group 133107249, config 249005) and finish talk 1101925; `GadgetTalkChangeNotify` carries talk state 24900501 and the group's `GADGETTALK_DONE_249015` trigger removes the traces.
+    - FAIL 2026-11-26 L14-1: with only 1101925 and 1101929 accepted, F on the traces sent `GadgetInteractReq` START, answered 802 (`is_enable_interact = false`, as official 3.4), and no talk started.
 - [x] **QST-257** The post-3.4 talk exec `CHANGE_OPENSTATE` (2 7.2 talks, open state 6328 to 0 or 1) sets the open state to its 0 or 1 like the quest exec `SET_OPEN_STATE`, recovered: talk 6716705 is offered only while 6328 is 0 and leads into 6716708, which sets it to 1.
   - plan: 060 (talk exec table)
   - unit-tested: player-quest `change_openstate_sets_the_open_state_to_its_flag`, `recovered_lists_startable_mains_using_recovered_handlers`
@@ -7266,8 +7281,8 @@ Crates: player-quest (`personal_line.rs`). Plans: 060. Milestone: M5.
   - unit-tested: player-quest `all_data_sorts_started_lines_by_what_holds_them`, `a_line_whose_start_quest_was_accepted_is_repaired_into_ongoing`, `a_pre_quest_in_no_chapter_never_holds_a_line_back`, `finishing_a_pre_quest_tells_the_client_once_of_the_new_line`, `a_level_up_that_opens_the_lines_tells_only_lines_seen_locked`, `personal_lines_round_trip`
   - [ ] **In-game:** at adventure rank 45 with no story key, open Story Quests; Albedo's line (9) is listed as available, a locked line shows its level or quest requirement, and the key count reads 0.
 - [x] **QST-137** Unlocking a line (`UnlockPersonalLineReq`, checks in official order: 8006, 8005, 8007) opens open state 57, spends one story key and accepts the line's first quest (`PERSONAL_LINE_UNLOCK`).
-  - unit-tested: player-quest `an_unlock_checks_in_official_order`, `an_unlock_pays_a_key_and_accepts_the_line_s_quest`
-  - partial: the unlock runs / the start quest accepts only on a pack carrying the 27 `Inferred` `PERSONAL_LINE_UNLOCK` accept rows (lines 18 and 36 wait on 080); rerun pending
+  - unit-tested: player-quest `an_unlock_checks_in_official_order`, `an_unlock_pays_a_key_and_accepts_the_line_s_quest`, `every_3_4_line_in_the_pack_has_a_step_waiting_on_its_unlock`, `unlocking_albedo_s_story_spends_a_key_and_accepts_its_first_step`
+  - partial: lines 1 to 29 accept their first step on a pack built from the resource pack's main / lines 30 to 50, added after 3.4, have no step waiting on their unlock (36 keeps the seed's chain for 080), so unlocking one spends the key for nothing
   - blocked: server data (079 "Quest accept data")
   - [ ] **In-game:** open the story quest page with a story key; locked stories show their level or quest, and unlocking one spends the key and accepts its first quest. Needs the resource pack's `PERSONAL_LINE_UNLOCK` accept row for the line's `startQuestId` (Albedo's 1104001 for line 9): without one the main is blocked `NoAcceptData` and the key is spent for nothing.
     - FAIL 2026-11-23 R01-7: unlocking Albedo's story (line 9) spends the key and lists the line as ongoing, but 1104001 is never accepted
@@ -7446,8 +7461,8 @@ Crates: player-watcher (`table/item.rs`, `table/player.rs`, `table/quest.rs`), g
 - [x] **QST-162** `LOGIN` and `ACCUMULATE_DAILY_LOGIN` count a login (the login event is ACC-83) on a later reset day than the last (a login at a rewound clock, or while the daily reset holds a later day, counts none) (the login a watcher was added in counts once); `WORLD_LEVEL_UP` counts the limit crossing its level.
   - unit-tested: player-watcher `login_counts_its_own_add_then_each_login_on_another_reset_day`, `a_login_after_a_rewind_counts_no_day_until_a_later_one`, `a_relog_after_a_shift_and_a_reset_counts_no_second_day`, `a_login_while_the_daily_reset_holds_a_later_day_counts_nothing`, `a_login_watcher_added_during_a_login_counts_that_login_once`, `a_login_watcher_re_added_with_progress_gains_nothing_from_the_add`, `world_level_up_counts_the_limit_crossing_its_level`, `world_level_up_refreshes_from_the_stored_limit_and_follows_its_prop`
   - [x] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out before the daily reset and log in after it; `BattlePassAllDataNotify` and the page show 72001 at 1/1, done. Relog the same day; it stays at 1. (A session left open across the reset reads 2 after the next relog, as official 3.4 does.)
-  - [ ] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out, `time shift +1d` and log in (72001 at 1/1); log out, `time reset` and log in; `BattlePassAllDataNotify` still reads 72001 at 1, not 2. (A shift while online refreshes at once, and the next relog counts that day's login again, as official 3.4 does for a session left open across the reset.)
-  - [ ] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out, `time shift +1d` and log in (72001 at 1/1); log out, `time reset` and log in; log out, `time shift +1d` again and log in; `BattlePassAllDataNotify` still reads 72001 at 1, not 2.
+  - [x] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out, `time shift +1d` and log in (72001 at 1/1); log out, `time reset` and log in; `BattlePassAllDataNotify` still reads 72001 at 1, not 2. (A shift while online refreshes at once, and the next relog counts that day's login again, as official 3.4 does for a session left open across the reset.)
+  - [x] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out, `time shift +1d` and log in (72001 at 1/1); log out, `time reset` and log in; log out, `time shift +1d` again and log in; `BattlePassAllDataNotify` still reads 72001 at 1, not 2.
   - [ ] **In-game:** on an account about to reach world level 3, raise adventure rank past it (`prop player_level 25`, finish its ascension quest); the burst no longer lists global watcher 3003 (`WORLD_LEVEL_UP` 3) after a relog.
 - [x] **QST-163** Quest kinds: `FINISH_QUEST_AND` (each listed quest once; done at once when added after them), `FINISH_QUEST_OR`, `FINISH_PARENT_QUEST_AND`, `FINISH_PARENT_QUEST_OR` and `DAILY_TASK` (every finished commission).
   - unit-tested: player-watcher `finish_quest_and_counts_each_listed_quest_once`, `finish_quest_or_finishes_on_any_listed_quest`, `an_and_watcher_added_after_its_quests_finished_is_done_at_once`, `daily_task_counts_every_finished_commission`
@@ -10090,7 +10105,7 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
 - [x] **HOM-41** Crafting furniture: start pays the materials into a slot, the finish timer runs by wall clock, and take grants the furniture and frees the slot; setting the clock back keeps a running craft the time it had left.
   - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`, `a_clock_set_back_keeps_a_running_craft_its_remaining_time`, `a_clock_set_back_pushes_the_rebased_slots_to_the_open_page`, `a_clock_set_back_pushes_nothing_without_a_craft`
   - [x] **In-game:** start a furniture craft, relog after its time, claim; the furniture arrives in the furnishing inventory and trust rank exp rises on the first craft only.
-  - [ ] **In-game:** type `time shift +1d` on stdin, start a furniture craft, wait a minute and type `time reset` while staying logged in; reopening the craft page shows the time it had left, not a day more, and the craft finishes when it ends.
+  - [x] **In-game:** type `time shift +1d` on stdin, start a furniture craft, wait a minute and type `time reset` while staying logged in; reopening the craft page shows the time it had left, not a day more, and the craft finishes when it ends.
     - FAIL 2026-11-25 B-31: a craft started on a +7d shift still reads 7 days 13 hours on the open session after `time reset`; nothing is resent and the page asks `FurnitureMakeReq` once per session, a relog shows the right 13h53m
   - [x] **In-game:** with a craft running after `time shift +1d`, type `time reset` while staying logged in; the gate trace shows an unasked `FurnitureMakeRsp` right after the reset, the client logs no error for it, and the Creation Queue shows the rebased time left without a relog.
 - [x] **HOM-93** A running craft finished early pays the accelerate item.
@@ -10825,18 +10840,18 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
 - [ ] **GCG-80** The remaining weekly guests: 256, 260, 261, 268, 296 and those after 270.
   - partial: the other weekly guests from 222, the NPC guests, every random-pool card behind Mamere's pool, the Technique pool, the talents of scripted characters, Wriothesley, Chevreuse, Navia, Clorinde, Zhongli, Furina, Xilonen, Citlali and Kachina with their talents, and Cicin's Cold Glare (on the assumption under 076 open question 1) are scripted, Furina's Arkhe switch through a card id change sent as `GCGMsgCardHenshin` (076 "Character change vocabulary"), so 246, 248, 256, 260, 261, 264, 268, 269, 271, 274 and 277 play / 296, the other later guests, 62 talents and the talent events Bullet Trick and Lunar Cycles Unending wait on unscripted characters (Illuga, Ineffa, Aino and more); Iansan waits on 076 open question 2
   - unit-tested: gcg-engine `pack_cards` (one test per scripted random-pool, Technique and talent card and per guest character's skills, under `OPEN_SHEN_TEST_PACK`), `tests/pack_decks.rs` (every deck of guests 246, 248, 256, 260, 261, 264, 268, 269, 271, 274 and 277, the invitation games of Candace, Wriothesley, Chevreuse, Zhongli, Navia, Clorinde, Kachina, Xilonen and Citlali), `henshin_turns_the_owners_cards_into_their_pair_keeping_what_they_hold`, `least_hurt_names_the_owners_living_character_missing_the_least_hp`, `character_is_reads_the_id_the_character_has_now`, `any_character_hp_holds_when_one_living_character_of_the_owner_matches`, `a_card_is_playable_only_when_every_card_it_turns_into_is`; multi `a_card_henshin_carries_the_new_id_its_skills_and_the_same_guid`; proto-v72 `v72_gcg_card_henshin_is_message_1594_carrying_the_new_card_at_1`; `target_holds_tag_reads_the_rows_of_the_cards_its_character_holds`, `convert_healing_stacks_the_heal_onto_its_card_unless_its_condition_fails`, `a_draw_filtered_by_card_takes_only_copies_of_that_card`, `create_card_with_a_max_stack_adds_its_usage_override_up_to_it`, `change_card_var_adds_up_to_its_max_and_keeps_a_value_already_above_it`, `change_card_var_with_a_tag_changes_only_the_targets_attachments_carrying_it`, `raising_nightsoul_points_raises_nightsoul_gained_with_the_points_gained`
-  - [ ] **In-game:** in a week whose roll holds weekly guest 268, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** type `gcg week 268 @<uid>` (alone, it unlocks at once), challenge weekly guest 268 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** start Clorinde's character invitation duel and play to the end; the table loads, the opponent's Furina switches state when it plays Seats Sacred and Secular and the duel settles without stalling.
   - [ ] **In-game:** `give` Furina, build a deck holding her and duel an NPC guest; Seats Sacred and Secular is in your hand as the battle begins, playing it on her turns her card and its skills to the other state and her Salon Members into Singer of Many Waters with the same usages, and played again on her new card it switches both back.
   - [ ] **In-game:** `give` Furina's talent card (212111), build a deck with Furina holding it and duel an NPC guest; played with Furina active, she equips it and uses Salon Solitaire, Center of Attention shows on her, and her next Normal Attack deals Hydro.
-  - [ ] **In-game:** in a week whose roll holds weekly guest 256, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** in a week whose roll holds weekly guest 260, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** in a week whose roll holds weekly guest 261, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** type `gcg week 256 @<uid>` (alone, it unlocks at once), challenge weekly guest 256 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** type `gcg week 260 @<uid>` (alone, it unlocks at once), challenge weekly guest 260 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** type `gcg week 261 @<uid>` (alone, it unlocks at once), challenge weekly guest 261 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** `give` Revelrous Beats and two weapon cards, build a deck holding them and duel an NPC guest; played with both weapons in hand, it draws two cards and adds two Omni dice.
-  - [ ] **In-game:** in a week whose roll holds weekly guest 246, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** in a week whose roll holds weekly guest 248, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** in a week whose roll holds weekly guest 264, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** in a week whose roll holds weekly guest 269, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** type `gcg week 246 @<uid>` (alone, it unlocks at once), challenge weekly guest 246 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** type `gcg week 248 @<uid>` (alone, it unlocks at once), challenge weekly guest 248 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** type `gcg week 264 @<uid>` (alone, it unlocks at once), challenge weekly guest 264 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** type `gcg week 269 @<uid>` (alone, it unlocks at once), challenge weekly guest 269 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** `give` Nature and Wisdom, build a deck holding it and duel an NPC guest; played, it draws one card and opens Switch Hand, and after confirming two switched cards your turn goes on.
   - [ ] **In-game:** `give` Genesis of Starsigns, build a deck with Mona holding it and duel an NPC guest; played with Mona active, she equips it and uses her Normal Attack, Genesis of Starsigns (In Effect) shows in your combat statuses, and her next Normal Attack costs one unaligned die less.
   - [ ] **In-game:** `give` The Overflow, build a deck with Candace holding it and duel an NPC guest; played with Candace active and 2 energy, she equips it and uses her Burst, and after her next Normal Attack the opposing active character takes 1 more Hydro, once that round.

@@ -324,6 +324,16 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::Online,
             kind: SpecKind::Custom(widget),
         },
+        #[cfg(feature = "feature-gcg")]
+        CommandSpec {
+            name: "gcg",
+            aliases: &[],
+            usage: GCG_USAGE,
+            summary: "pin this week's weekly guests of the player, the first unlocking first",
+            node: Some("command.gcg"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(gcg),
+        },
         #[cfg(feature = "feature-home")]
         CommandSpec {
             name: "home",
@@ -520,6 +530,44 @@ fn widget_arg(args: &[String]) -> Result<(), String> {
         [action] if action.eq_ignore_ascii_case("clearcd") => Ok(()),
         _ => Err(format!("usage: {WIDGET_USAGE}")),
     }
+}
+
+#[cfg(feature = "feature-gcg")]
+const GCG_USAGE: &str = "gcg week <guest_id...>";
+
+/// For a weekly guest check that cannot wait on the roll; the next Monday's reset rolls again.
+#[cfg(feature = "feature-gcg")]
+fn gcg(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let ids = gcg_arg(args)?;
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let unlocked = open_shen_feature_gcg::week::pin_guests(world, player, uid, &ids)
+        .map_err(|error| error.to_string())?;
+
+    let unlocked: Vec<String> = unlocked.iter().map(u32::to_string).collect();
+    let unlocked = if unlocked.is_empty() {
+        "none".to_owned()
+    } else {
+        unlocked.join(", ")
+    };
+    Ok(vec![format!(
+        "pinned {} weekly guests, unlocked now: {unlocked}",
+        ids.len()
+    )])
+}
+
+#[cfg(feature = "feature-gcg")]
+fn gcg_arg(args: &[String]) -> Result<Vec<u32>, String> {
+    let usage = || format!("usage: {GCG_USAGE}");
+    let Some((action, ids)) = args.split_first().filter(|(_, ids)| !ids.is_empty()) else {
+        return Err(usage());
+    };
+    if !action.eq_ignore_ascii_case("week") {
+        return Err(usage());
+    }
+
+    ids.iter()
+        .map(|id| id.parse().map_err(|_| usage()))
+        .collect()
 }
 
 #[cfg(feature = "feature-home")]
@@ -1893,6 +1941,19 @@ mod tests {
         assert_eq!(parse("CLEARCD"), Ok(()));
         let usage = Err(format!("usage: {WIDGET_USAGE}"));
         for refused in ["", "clear", "clearcd 1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[cfg(feature = "feature-gcg")]
+    #[test]
+    fn gcg_takes_week_and_one_or_more_guest_ids() {
+        let parse = |line: &str| gcg_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("week 268"), Ok(vec![268]));
+        assert_eq!(parse("WEEK 268 256"), Ok(vec![268, 256]));
+        let usage = Err(format!("usage: {GCG_USAGE}"));
+        for refused in ["", "week", "guests 268", "week x", "week 268 -1"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }
