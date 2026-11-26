@@ -8716,9 +8716,9 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
   - [ ] **In-game:** `tp 1850 196 -1271 3`, lead with an avatar other than the traveler and enter
     fishing at the pond (pool 1002); the traveler leads with the rod out, and walking more than 50 m
     away ends fishing and gives the old lead back.
-  - [ ] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
+  - [x] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
     traveler, then enter a domain; the old lead and team are back in the domain.
-  - [ ] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
+  - [x] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
     traveler, log out from the in-game menu while fishing and log in; the old lead and team are
     back.
   - [ ] **In-game:** enter fishing at pool 1002 with another lead than the traveler, switch the
