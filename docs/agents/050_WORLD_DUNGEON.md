@@ -1101,6 +1101,48 @@ pub fn is_explorable(row: &DungeonEntryRow, player_level: u32, finished: impl Fn
   (51 handbook entrances in scene 3; config 11 at point 131 recommends 5256 at level 40 on
   Monday). The handler is 032's and checked in game.
 
+The explore state of official 3.4's main world scene (`unlock_info_.not_explored_set`) holds the
+explore entrances (3.4 types 1 to 6, `isExploreDungeonEntry`) the owner cannot explore yet, pure
+over the pack here and kept by player-core:
+
+```rust
+/// Official `updateDungeonEntryExploreStateOnLogin`: the scene's explore entrances `explorable` refuses.
+pub fn unexplorable(data: &ResourcePack, scene_id: SceneId,
+    explorable: impl Fn(&DungeonEntryRow) -> bool) -> BTreeSet<PointId>;
+
+/// An entrance that turned explorable: official `DungeonEntryToBeExploreNotify`'s ids.
+pub struct ToBeExplored { pub config_id: u32, pub point_id: PointId }
+
+/// Official `onTriggerDungeonEntryEvent`: the held entrances of the scene `explorable` now passes.
+pub fn newly_explorable(data: &ResourcePack, scene_id: SceneId, held: &BTreeSet<PointId>,
+    explorable: impl Fn(&DungeonEntryRow) -> bool) -> Vec<ToBeExplored>;
+```
+
+- Player-core's `ScenePoints` gains `not_explored` (runtime, never saved: official rebuilds the
+  set at each login, relogin included). `hold_unexplored(world, player, scene, points)` replaces
+  it and drops each point's unlock record (official erases it from `unlocked_point_set`, no
+  notify: the client asks for the points after login); `release_unexplored` takes one point out.
+  `unlock_point` refuses a held point (official `isPointCanBeUnlocked`'s
+  `isDungeonEntryCanBeUnlocked`), so the client, script, quest and activity unlocks all do, and
+  `unlock_all` skips it as official `unlockAllPointByGm` does. Official's only forced unlock is
+  the GM `unlockAllDailyDungeonEntryByGm`, which Open Shen has no command for.
+- The seam's dungeon entry crossing holds `unexplorable` of the main world scene on
+  `PlayerPhase::Login`, and on player-core's `LevelUp` and player-quest's finished
+  `QuestStateChanged` releases each `newly_explorable` entrance, then sends the owner
+  `DungeonEntryToBeExploreNotify` (scene, config id, point; 7.2 26153, named by the
+  maintainer-supplied 7.2 version dump, fields as AstaPS) and feeds 061's
+  `DUNGEON_ENTRY_TO_BE_EXPLORED`, in official order.
+- Not built, client recovery: official's `to_be_explored_set` and the persisted
+  `interacted_to_be_explored_point_list` only feed `GetScenePointRsp`'s
+  `to_be_explore_dungeon_entry_list`, `not_explored_dungeon_entry_list` and
+  `not_interact_dungeon_entry_list`, which the 7.2 numbering leaves unmapped (three unnamed
+  repeated `uint32`s); `InteractDailyDungeonInfoNotify` and `GetDungeonEntryExploreConditionReq`
+  have no 7.2 cmd id the dump names (AstaPS alone gives the request 22287).
+- Tests: world-dungeon `unexplorable` and `newly_explorable` on fixture rows (explore types only,
+  the scene only, the default open and the reached ones out, a held entrance's config id);
+  player-core holding (relock, refused unlock, skipped by `unlock_all`, release) and the held
+  set never saved. The login hold and the notify are the seam's and checked in game.
+
 `PlayerEnterDungeonReq` first runs official `checkDungeonExists` on the requester's current
 scene, pure over the pack:
 
@@ -1406,6 +1448,8 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 - [x] `entry.rs`: official's quest dungeons (after 058 exposes unfinished quests with their
   `QUEST_CONTENT_ENTER_DUNGEON` point) and `dungeonRosterList` (`DungeonRosterConfigData`),
   and `dungeon_exists`'s roster leg (official `getDungeonRosterSet`).
+- [x] `entry.rs`: the explore state (`unexplorable`, `newly_explorable` over the held set),
+  player-core's held entrances and the seam's login hold and `DungeonEntryToBeExploreNotify`.
 - [ ] `entry.rs`: the `prevDungeonId` filter once `079#dungeon-previous-difficulty-gates`
   recovers the values.
 - [x] Enter path: official `checkDungeonExists` on `PlayerEnterDungeonReq`; the dungeon must be
@@ -1960,3 +2004,22 @@ None.
     and whether a hotfix patches the handler. Both need the running client: read the module's
     end time and the page's countdown widget once 4012 has loaded. Re-sending key 1 later would
     leave official order on a guess, so it is not built. DUN-89's checks stay unticked, not run.
+- [11-26-2026] (07:30:00) `feat/world-dungeon-entry-explore-state`, DUN-109, official 3.4's
+  dungeon entry explore state as the design above (read in full: the login update,
+  `checkDungeonEntryCanBeExplore`, `onTriggerDungeonEntryEvent`, `unlockPoint`,
+  `isPointCanBeUnlocked`, `isDungeonEntryCanBeUnlocked`, the `GetScenePointRsp` fill,
+  `onInteractDailyDungeonInfoNotify` and `onGetDungeonEntryExploreConditionReq`):
+  - `newly_explorable` now reads the held set instead of comparing the conditions before and
+    after the change, as official does, so only an entrance held since the login reaches the
+    notify and the watcher; QST-262's world-dungeon test is replaced by the held-set tests.
+  - `DungeonEntryToBeExploreNotify` was already mapped (26153; fields 15, 4 and 6), so no
+    protocol change and no golden test.
+  - Not built, client recovery (DUN-110): `to_be_explored_set`, the saved interacted set and
+    the three `GetScenePointRsp` lists they feed, `InteractDailyDungeonInfoNotify` (possibly the
+    unmapped empty 23788 the Domains tab sends; not checked) and
+    `GetDungeonEntryExploreConditionReq`.
+  - Official's `checkDungeonEntryCanBeExplore` also fails an entrance whose point is no
+    `DungeonEntry` of the scene; `is_explorable` keeps leaving that to the point lookups, since
+    all 39 explore rows of the 7.2 pack are scene 3 rows naming one of its entrance points.
+  - Tests seen failing on `todo!()` stubs first (world-dungeon, player-core). In-game checks
+    under DUN-109 unticked, not run. No server-only data, so no 079 entry.
