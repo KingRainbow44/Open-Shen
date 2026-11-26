@@ -4244,3 +4244,23 @@ fn the_real_pack_aster_mid_difficulties_match_the_7_2_data() {
     assert_eq!(first.drop_id, DropId(210_010_000));
     assert_eq!((first.reward_id, first.resin), (RewardId(9101), 20));
 }
+
+#[test]
+fn the_real_pack_activity_shop_sheets_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Shop]).unwrap();
+
+    let shop = resources.shop();
+    assert_eq!(shop.activity_shop_overalls.len(), 25);
+    let aster = shop.activity_shop_overalls.get(2_001_001).unwrap();
+    assert_eq!(
+        (aster.shop_type, aster.sheet_list.as_slice()),
+        (1037, &[1, 2][..])
+    );
+    assert_eq!(shop.activity_shop_sheets.len(), 43);
+    let open_days = [1, 2].map(|sheet| shop.activity_shop_sheets.get(sheet).unwrap().open_day());
+    assert_eq!(open_days, [1, 8]);
+}

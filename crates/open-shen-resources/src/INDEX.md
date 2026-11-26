@@ -377,7 +377,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   3.4-named reward rows, the product id (`product_id`, and `config_id` back from a product id),
   mcoin rows (their scrambled base and first-purchase amounts by alias), card rows, and the
   battle pass play rows (`ProductPlayType` with official's request codes and 7.2's two discount
-  types, `battle_pass_products`, `play_product`).
+  types, `battle_pass_products`, `play_product`), and the activity shop rows:
+  `ActivityShopOverallRow` (a schedule's shop type code and sheets) and `ActivityShopSheetRow`
+  with `open_day` (official `rewriteSheetConfig`).
 - `excel/talk.rs`: `TalkRow` (owning main quest, finish execs without padding), `TalkExec`,
   `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.
 - `excel/tower.rs`: `LocalTime` (zone-less excel times, `in_zone`), `TowerScheduleRow` with its
