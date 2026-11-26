@@ -454,6 +454,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         dungeon::done_dungeon_with_same_element_avatars,
         None,
     ),
+    leaf(T::FinishDailyDeliveryNum),
     leaf(T::TowerStarsNum),
     leaf(T::FinishSpecifedTypeBlossomNum),
     leaf(T::FinishSpecifedTypeBlossomClimateMeter),

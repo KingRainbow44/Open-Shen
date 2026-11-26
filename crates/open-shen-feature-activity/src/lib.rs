@@ -120,6 +120,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<QuestStateChanged>(delivery::on_quest_state_changed);
     r.on_event::<BargainFinished>(vintage_market::on_bargain_finished);
     r.on_event::<ParentQuestStateChanged>(vintage_market::on_parent_quest);
+    r.on_event::<ParentQuestStateChanged>(delivery::on_parent_quest);
     r.on_request(handlers::on_get_activity_info);
     r.on_request(handlers::on_take_watcher_reward);
     r.on_request(handlers::on_take_watcher_reward_batch);

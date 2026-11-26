@@ -1,6 +1,6 @@
 //! The delivery activity's days, its quests and the watchers that fail them.
 
-use open_shen_types::QuestId;
+use open_shen_types::{MainQuestId, QuestId};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -49,6 +49,7 @@ impl Row for DeliveryDayRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct DeliveryQuest {
     pub delivery_quest_id: QuestId,
+    pub parent_quest_id: MainQuestId,
     /// The hidden step its day's activity cond accepts; only the client's quest Lua reports it.
     pub start_quest_id: QuestId,
     /// The take-order step; the talk that finishes it has the same id.
@@ -181,6 +182,7 @@ mod tests {
         assert_eq!(schedule.daily_config_id_list, [1, 2, 3]);
         let quest = &day.delivery_quest_config[0];
         assert_eq!(quest.delivery_quest_id, QuestId(4112102));
+        assert_eq!(quest.parent_quest_id, MainQuestId(41121));
         assert_eq!(quest.talk_quest_id, QuestId(4112101));
         assert_eq!(quest.start_quest_id, QuestId(4112104));
         assert_eq!(quest.watcher_id, [5006002, 5006003, 5006004]);

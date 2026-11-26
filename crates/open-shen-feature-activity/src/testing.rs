@@ -377,6 +377,13 @@ pub(crate) const DELIVERY_TALKS: [QuestId; 3] =
     [QuestId(4_112_101), QuestId(4_114_101), QuestId(4_114_301)];
 pub(crate) const DELIVERY_STARTS: [QuestId; 3] =
     [QuestId(4_112_104), QuestId(4_114_104), QuestId(4_114_304)];
+pub(crate) const DELIVERY_PARENTS: [MainQuestId; 3] = [
+    MainQuestId(41_121),
+    MainQuestId(41_141),
+    MainQuestId(41_143),
+];
+/// A `TRIGGER_FINISH_DAILY_DELIVERY_NUM` watcher of the delivery, to 9.
+pub(crate) const DELIVERY_FINISH_WATCHER: u32 = 5_006_901;
 /// A `SUMMER_TIME` with three float signals on `SIGNAL_GROUPS`, the first group twice.
 pub(crate) const SUMMER_TIME: u32 = 2005;
 pub(crate) const SIGNAL_GROUPS: [GroupId; 2] = [GroupId(144_004_071), GroupId(144_004_072)];
@@ -640,6 +647,10 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let collect_deco = WatcherTriggerType::VintageCollectDecorationNum;
     let coin_a = WatcherTriggerType::VintageMarketCoinA;
     let flower_theme = WatcherTriggerType::IrodoriFinishFlowerTheme;
+    let finish_delivery = TriggerConfig {
+        trigger: TypeName::Known(WatcherTriggerType::FinishDailyDeliveryNum),
+        params: Default::default(),
+    };
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
@@ -659,6 +670,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(VINTAGE_DECO_WATCHER, collect_deco, [3, 0], 1),
         exhibition_watcher(VINTAGE_COIN_WATCHER, coin_a, [5_000, 0], 1),
         exhibition_watcher(IRODORI_THEME_WATCHER, flower_theme, [3, 0], 2),
+        ActivityWatcherRow {
+            trigger_config: finish_delivery,
+            progress: 9,
+            ..watcher_row(DELIVERY_FINISH_WATCHER, "", false)
+        },
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -799,7 +815,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 vec![COND_HILICHURL_TWO, COND_HILICHURL_CLOSE],
             )
         },
-        kind(DELIVERY, NewActivityType::Delivery),
+        with_watchers(
+            DELIVERY,
+            NewActivityType::Delivery,
+            vec![DELIVERY_FINISH_WATCHER],
+        ),
         with_watchers(
             IRODORI,
             NewActivityType::Irodori,
@@ -1008,6 +1028,7 @@ fn delivery_tables() -> DeliveryTables {
             .expect("a fixture delivery quest");
         DeliveryQuest {
             delivery_quest_id,
+            parent_quest_id: DELIVERY_PARENTS[index],
             start_quest_id: DELIVERY_STARTS[index],
             talk_quest_id: DELIVERY_TALKS[index],
             watcher_id,
