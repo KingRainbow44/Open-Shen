@@ -240,6 +240,9 @@ const CRICKET_OR_MAIN: MainQuestId = MainQuestId(958);
 /// Accepted while the current avatar's element is wind.
 pub(crate) const ELEMENT_QUEST: QuestId = QuestId(95901);
 const ELEMENT_MAIN: MainQuestId = MainQuestId(959);
+/// Accepted while the current avatar can change element.
+pub(crate) const CAN_CHANGE_QUEST: QuestId = QuestId(96001);
+const CAN_CHANGE_MAIN: MainQuestId = MainQuestId(960);
 
 /// A closed map area of scene 3.
 pub(crate) const MAP_AREA: u32 = 7;
@@ -580,6 +583,8 @@ pub(crate) fn test_tables() -> QuestTables {
     let wind = i64::from(ElementType::Wind.code());
     let in_wind = vec![cond(QuestCondType::AvatarElementEqual, &[wind])];
     subs.push(sub(ELEMENT_QUEST, ELEMENT_MAIN, 1, in_wind));
+    let can_change = vec![cond(QuestCondType::AvatarCanChangeElement, &[1])];
+    subs.push(sub(CAN_CHANGE_QUEST, CAN_CHANGE_MAIN, 1, can_change));
     let mut room = sub(
         ROOM_QUEST,
         ROOM_MAIN,
@@ -673,6 +678,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(CLIMATE_MAIN, PlayMode::All),
         main_row(REGION_MAIN, PlayMode::All),
         main_row(ELEMENT_MAIN, PlayMode::All),
+        main_row(CAN_CHANGE_MAIN, PlayMode::All),
         main_row(ROOM_MAIN, PlayMode::All),
         main_row(RANGE_MAIN, PlayMode::All),
         main_row(FORCED_MAIN, PlayMode::All),

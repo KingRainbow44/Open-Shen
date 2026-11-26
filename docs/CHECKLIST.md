@@ -143,7 +143,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (M4, M8): ACC-132
 - [ ] **CMB 7.4** Server damage recompute (M3 (behind a switch, off), M8): CMB-30
 - [ ] **CMB 7.8** Elemental energy and special gauges (M3, M8): CMB-53
-- [ ] **QST 9.3** Accept conditions (M5, M8 (leaf conds)): QST-38
 - [ ] **QST 9.4** Quest objectives (contents) (M5, M8 (leaf contents)): QST-215, QST-216, QST-58
 - [ ] **QST 9.5** Quest effects (execs) (M5, M8 (the later feature execs)): QST-222
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146, QST-234, QST-237

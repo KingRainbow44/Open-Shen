@@ -1083,7 +1083,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `AVATAR_ELEMENT_NOT_EQUAL`, as official 3.4, which the 7.2 client's talk cond evaluator matches
   (Progress, 11-26); tests first. No 7.2 accept row uses them (only 13 talk begin conds do, which
   the client evaluates).
-  - [ ] Their accept checks on a current avatar change, once player-core raises an event for it.
+  - [x] Their accept checks on a current avatar change, on player-core's `CurrentAvatarChanged`.
   - [x] `CUR_CLIMATE` on 039's climate meter, as designed under "Climate cond"; tests first.
   - [x] `PLAYER_ENTER_REGION` on world-group's region enters (Progress, 11-25); tests first.
 - [x] The M5 contents the 7.2 data uses with no driver on main: `LEAVE_SCENE_RANGE_AND_ROOM` and
@@ -2394,3 +2394,10 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     wind depot accepts a quest waiting on element 7 when `ElementChanged` arrives and not before.
     No in-game check: no 7.2 accept row uses the three, and the 7.2 client evaluates the talk
     begin conds that do.
+- [11-26-2026 (15:54:30)] QST-38 finished on `feat/player-core-cur-avatar-changed-event`: player-core raises
+  `CurrentAvatarChanged` on official `changeCurAvatar` (057 progress), and `on_player_event`
+  runs `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL` and `_NOT_EQUAL` accept checks on
+  it, in official's order. Test
+  `a_current_avatar_change_accepts_quests_waiting_on_the_new_avatar_s_element` (a wind traveler
+  replacing an elementless lead accepts a wind quest and a can-change quest), seen failing first.
+  No in-game check, as before.
