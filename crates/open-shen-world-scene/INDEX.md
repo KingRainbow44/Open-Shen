@@ -45,9 +45,11 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `reset_instance_forces` (a dungeon's or home's forces, kept on the scene entity),
   `scene_forces`, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`) and
   `broadcast_world_scene_list` (a big world's players, then `WorldSceneListSent` for the home).
-- `src/authority.rs`: `Authority`, `AuthorityRule` (owner, viewer, host), `refresh_authority`
-  with one `EntityAuthorityChangeNotify` per scene, `force_authority` (a `Viewer` entity to a
-  given peer, for script calls, kept while that player is in the scene until it first sees it),
+- `src/authority.rs`: `Authority`, `AuthorityRule` (owner, viewer, host, or following another
+  entity's holder, as monster weapons do), `refresh_authority` with one
+  `EntityAuthorityChangeNotify` per scene (followers settled after their leaders),
+  `force_authority` (a `Viewer` entity and its followers to a given peer, for script calls, kept
+  while that player is in the scene until it first sees it),
   `claim_authority` (official `beforeEnterPlayerView`: an unheld entity's holder, set before its
   first appear so the appear carries it).
 - `src/avatar_route.rs`: `PointArrayMove`, `move_avatar_by_point_array` (official
@@ -184,7 +186,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   scene tag there, even a skip-loading one, the n-th player to the n-th spot with the jump's
   rotation.
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity` and their spawns.
-- `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`,
+- `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`, `renew_weapon_id`
+  (a field avatar's new weapon id, official `createAndSetWeaponGadget`),
   `allowed_avatars`, `field_avatars`, `sync_scene_team` (switches and member changes),
   `grown_field` and `grow_field` (a field cut for co-op grows back once a player has left),
   `resized_field` and `resize_fields` (every other field in the scene cut to the player count on

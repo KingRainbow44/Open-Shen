@@ -4252,17 +4252,23 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - unit-tested: world-gadget `a_weapon_entity_appears_with_the_id_041_allocated`,
     `changing_equipment_replaces_the_weapon_entity`, `a_relic_change_keeps_the_weapon_entity`,
     `leaving_the_field_despawns_the_weapon`, `a_taken_weapon_id_spawns_no_weapon`
-  - [x] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
+  - [ ] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
     hand changes for the player and for a co-op partner.
   - [ ] **In-game:** hit a hilichurl with a catalyst or bow normal attack whose hit names the weapon
     entity; the hilichurl takes damage and the server log has no unknown attacker line.
-- [ ] **WLD-269** A weapon change spawns a new weapon entity id, and weapons get their props and
+- [x] **WLD-269** A weapon change spawns a new weapon entity id, and weapons get their props and
   full HP at spawn, as official (monster and equip part weapons: WLD-306).
-  - partial: the weapon keeps its id on a change / no new id, no weapon props (048 tasks)
-  - [ ] **In-game:** switch the current avatar's weapon; the gate trace shows the new weapon under a
-    new entity id with its fight props.
-- [ ] **WLD-270** Monster weapons follow their monster's authority.
-  - partial: a spawned monster's weapons are held by the host (049 task)
+  - unit-tested: world-scene `renewing_a_weapon_id_reserves_a_new_one_and_frees_the_old`;
+    world-gadget `a_field_weapon_spawns_with_its_config_props_at_full_hp`
+  - [ ] **In-game:** switch the current avatar's weapon; the gate trace's `AvatarEquipChangeNotify`
+    names a weapon entity id other than the one before, and the new weapon shows in hand for the
+    player and for a co-op partner.
+- [x] **WLD-270** Monster weapons follow their monster's authority.
+  - unit-tested: world-scene `a_follower_starts_on_its_leaders_holder`,
+    `a_follower_moves_with_its_leader_in_the_same_notify`,
+    `forcing_a_leader_takes_its_followers_along`; world-gadget
+    `a_spawned_monster_weapon_follows_its_monster_to_another_holder`,
+    `a_dropped_weapon_stops_following_its_monster`
   - [ ] **In-game:** in co-op, let the guest pull a mitachurl away from the host; the mitachurl's
     club swings in step with its arm on both screens.
 
@@ -4774,9 +4780,18 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   - plan: 050
   - unit-tested: world-gadget
     `a_dynamic_level_dungeon_group_monster_spawns_at_its_created_world_level`
-- [ ] **WLD-302** The adjusted level caps at the highest monster curve level, and client gadgets
+- [x] **WLD-302** The adjusted level caps at the highest monster curve level, and client gadgets
   with `levelOption` 1 take the revise level.
-  - partial: not built (049 task)
+  - unit-tested: world-gadget `a_group_monster_level_caps_at_the_highest_monster_curve_level`,
+    `the_dungeon_revise_level_is_the_scene_revise_plus_one`,
+    `a_dynamic_dungeon_adjusts_its_revise_level_by_its_world_level`,
+    `outside_a_dungeon_there_is_no_dungeon_revise_level`,
+    `the_dungeon_level_option_takes_the_dungeon_revise_level`
+  - [ ] **In-game:** in co-op in a dungeon, make a client gadget whose config sets `levelOption`
+    `DungeonLevel` (such as `SceneObj_RogueDungeon_Rune_Fire`); the partner's gate trace shows its
+    appear with `PROP_LEVEL` the dungeon's level revise plus 1, not its config level.
+    - blocked: prerequisite (the ten 7.2 configs with the option belong to activities and their
+      dungeons, none of them built)
 - [x] **WLD-303** In co-op, living big-world group monsters rescale to the player count on every
   join and leave (dungeon monsters and dying ones left alone).
   - unit-tested: world-gadget `a_player_count_change_rescales_monsters_in_the_scene`,
@@ -4791,9 +4806,11 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   - partial: the owner-leave handling built / nothing summons (045's summon action, WLD-265)
 - [ ] **WLD-305** Monster spawns carry their config's initial entity tags.
   - partial: not inserted (049 task, needs 045's `EntityTags`)
-- [ ] **WLD-306** Monster and equip part weapons get their props and HP at spawn (avatar weapons:
+- [x] **WLD-306** Monster and equip part weapons get their props and HP at spawn (avatar weapons:
   WLD-269).
-  - partial: not built (049 task, with 048's weapon props)
+  - unit-tested: world-gadget `monster_weapons_spawn_with_their_config_props_at_full_hp`
+  - [ ] **In-game:** in co-op, fight a shield Mitachurl and hit its wooden shield until it breaks;
+    the shield breaks off on both screens and the server log shows no refused hit on its weapon.
 
 ### 5.2 Alert and engaged players
 Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. Milestones: M3.
