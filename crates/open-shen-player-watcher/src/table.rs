@@ -384,6 +384,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         dungeon::finish_dungeon,
         None,
     ),
+    server(
+        T::StartAvatarExpedition,
+        On::ExpeditionStarted,
+        avatar::start_avatar_expedition,
+        None,
+    ),
     leaf(T::OpenBlossomChest),
     leaf(T::FinishBlossomProgress),
     leaf(T::DoneTowerGadgetUnhurt),
@@ -558,6 +564,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         stats::max_critical_damage,
         Some(stats::max_critical_damage_refresh),
     ),
+    leaf(T::FullSatiationTeamAvatarNum),
     server(
         T::KilledByCertainMonster,
         On::AvatarKilled,
@@ -572,6 +579,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     leaf(T::UseEnergySkillNumTimelimit),
+    server(
+        T::ShieldSourceNum,
+        On::ShieldSourceNumUpdated,
+        avatar::shield_source_num,
+        None,
+    ),
     server(
         T::CurAvatarHurtBySpecificAbility,
         On::IntervalHurtByAbility,

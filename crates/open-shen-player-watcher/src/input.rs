@@ -60,6 +60,8 @@ pub enum WatcherEvent {
     ElementTypeChanged {
         element: u32,
     },
+    /// Official `AvatarExpeditionStartEvent`.
+    ExpeditionStarted,
     /// Official `AvatarExpeditionFinishEvent`; `city_id` is the expedition row's, 0 without one.
     ExpeditionFinished {
         city_id: u32,
@@ -236,6 +238,10 @@ pub enum WatcherEvent {
     },
     /// Official `RecordMaxDashTimeUpdateEvent` and its fly siblings.
     RecordRaised(Record),
+    /// Official `ShieldSourceNumUpdateEvent`: the shield abilities one avatar holds after an add.
+    ShieldSourceNumUpdated {
+        source_num: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -280,6 +286,7 @@ pub enum EventKind {
     AvatarLevelUp,
     AvatarPromoted,
     ElementTypeChanged,
+    ExpeditionStarted,
     ExpeditionFinished,
     SkillUpgraded,
     MonsterKilled,
@@ -322,6 +329,7 @@ pub enum EventKind {
     AbilityStatePassed,
     KilledByAbility,
     RecordRaised,
+    ShieldSourceNumUpdated,
 }
 
 impl WatcherEvent {
@@ -337,6 +345,7 @@ impl WatcherEvent {
             Self::AvatarLevelUp { .. } => EventKind::AvatarLevelUp,
             Self::AvatarPromoted { .. } => EventKind::AvatarPromoted,
             Self::ElementTypeChanged { .. } => EventKind::ElementTypeChanged,
+            Self::ExpeditionStarted => EventKind::ExpeditionStarted,
             Self::ExpeditionFinished { .. } => EventKind::ExpeditionFinished,
             Self::SkillUpgraded => EventKind::SkillUpgraded,
             Self::MonsterKilled { .. } => EventKind::MonsterKilled,
@@ -379,6 +388,7 @@ impl WatcherEvent {
             Self::AbilityStatePassed { .. } => EventKind::AbilityStatePassed,
             Self::KilledByAbility { .. } => EventKind::KilledByAbility,
             Self::RecordRaised(_) => EventKind::RecordRaised,
+            Self::ShieldSourceNumUpdated { .. } => EventKind::ShieldSourceNumUpdated,
         }
     }
 }
@@ -570,6 +580,7 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
         PlayerEventKind::ElementChanged { new, .. } => WatcherEvent::ElementTypeChanged {
             element: new.code(),
         },
+        PlayerEventKind::ExpeditionStarted { .. } => WatcherEvent::ExpeditionStarted,
         PlayerEventKind::ExpeditionFinished { expedition_id, .. } => {
             WatcherEvent::ExpeditionFinished {
                 city_id: expedition_city(world, *expedition_id),

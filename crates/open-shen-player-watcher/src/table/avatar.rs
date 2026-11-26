@@ -123,6 +123,31 @@ pub(super) fn avatar_expedition(
     (cities.is_empty() || cities.contains(&city_id)).then_some(Step::Add(1))
 }
 
+/// Official `StartAvatarExpeditionWatcher`: every avatar sent out.
+pub(super) fn start_avatar_expedition(
+    _: &Cx,
+    _: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    matches!(event, WatcherEvent::ExpeditionStarted).then_some(Step::Add(1))
+}
+
+/// Official `triggerShieldSourceUpdate` raises nothing for two sources or fewer.
+const SHIELD_SOURCE_FLOOR: u32 = 2;
+
+/// Official `ShieldSourceNumWatcher`: p0 the fewest shield abilities one avatar holds at once.
+pub(super) fn shield_source_num(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::ShieldSourceNumUpdated { source_num } = *event else {
+        return None;
+    };
+    let counts = source_num > SHIELD_SOURCE_FLOOR && source_num >= config.param(0)?;
+    counts.then_some(Step::Add(1))
+}
+
 /// Official `UpgradeTalentWatcher`: each skill or proud skill level-up.
 pub(super) fn upgrade_talent(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     matches!(event, WatcherEvent::SkillUpgraded).then_some(Step::Add(1))
@@ -309,6 +334,51 @@ mod tests {
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
         assert_eq!(harness.progress(any).unwrap().cur, 1);
         assert_eq!(harness.progress(other).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn start_avatar_expedition_counts_every_start() {
+        let mut harness = Harness::new();
+        harness.add(
+            ID,
+            &config(
+                WatcherTriggerType::StartAvatarExpedition,
+                ["", "", "", "", ""],
+                3,
+            ),
+        );
+        let started = PlayerEventKind::ExpeditionStarted {
+            guid: Guid(1),
+            expedition_id: 1001,
+        };
+
+        harness.emit(started.clone());
+        harness.emit(started);
+        harness.feed(WatcherEvent::ExpeditionFinished { city_id: 1 });
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
+    }
+
+    #[test]
+    fn shield_source_num_counts_an_add_reaching_its_count_above_two() {
+        let mut harness = Harness::new();
+        let low = WatcherId::new(WatcherKind::Investigation, 2);
+        let shields = |count| {
+            config(
+                WatcherTriggerType::ShieldSourceNum,
+                [count, "", "", "", ""],
+                9,
+            )
+        };
+        harness.add(ID, &shields("4"));
+        harness.add(low, &shields("1"));
+
+        for source_num in [1, 2, 3, 4, 4] {
+            harness.feed(WatcherEvent::ShieldSourceNumUpdated { source_num });
+        }
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
+        assert_eq!(harness.progress(low).unwrap().cur, 3);
     }
 
     #[test]
