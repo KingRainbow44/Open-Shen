@@ -2,6 +2,7 @@
 
 pub mod candidate;
 pub mod config;
+pub mod data;
 pub mod def;
 pub mod enter;
 pub mod entry;
@@ -27,6 +28,7 @@ use open_shen_world_scene::info::InfoHooks;
 
 pub use candidate::{CandidateTeam, CandidateTeamChanged, CandidateTeamStarted};
 pub use config::DungeonConfig;
+pub use data::relax_time;
 pub use def::DungeonDef;
 pub use enter::{
     EnterPlan, QuitReason, RestartReason, ReturnPoint, check_enter, enter, quit, restart,
@@ -62,6 +64,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_world_gadget::PLUGIN);
     r.init_world(init);
     r.persist(PERSISTENT_ENTRY);
+    r.on_event(data::on_scene_init_finished);
     r.on_event(instance::on_challenge_finished);
     r.on_event(instance::on_group_monsters_cleared);
     r.on_event(instance::on_left_scene);

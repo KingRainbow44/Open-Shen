@@ -17,7 +17,8 @@ use open_shen_world_scene::events::{LeftScene, TransferFinished};
 use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
 
-use crate::def::DungeonDef;
+use crate::data::{notify_end_time, notify_kills, notify_revise_level};
+use crate::def::{DungeonDef, PlayType};
 use crate::enter::{QuitReason, ReturnPoint, quit};
 use crate::events::DungeonStarted;
 use crate::pass::{PassInput, PassState, PassTracker};
@@ -58,6 +59,8 @@ pub struct DungeonScene {
     pub reset_ban: bool,
     pub tower_time: TowerTime,
     pub challenge_left_times: ChallengeLeftTimes,
+    /// Official `level_config_id_map_`, by base `DungeonDataType`; only a tower level fills it.
+    pub level_config_ids: BTreeMap<u32, u32>,
 }
 
 /// Official `challenge_left_time_map_`: seconds left at each timed challenge's finish.
@@ -117,6 +120,7 @@ impl DungeonScene {
             reset_ban: false,
             tower_time: TowerTime::default(),
             challenge_left_times: ChallengeLeftTimes::default(),
+            level_config_ids: BTreeMap::new(),
         }
     }
 }
@@ -208,6 +212,7 @@ pub(crate) fn reset(world: &mut World, scene: Entity) {
     fresh.multi_player = old.multi_player;
     fresh.transaction = old.transaction;
     fresh.team = old.team;
+    fresh.level_config_ids = old.level_config_ids;
     fresh.reset_ban = true;
     debug!("dungeon {} reset in place", fresh.def.id);
     world.entity_mut(scene).insert(fresh);
@@ -230,6 +235,7 @@ pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinishe
         keep_return_location(world, finished.uid);
     }
     notify_way_points(world, scene, finished.uid);
+    notify_revise_level(world, scene, finished.uid);
     if matches!(phase, DungeonPhase::Closing(_)) {
         send_out(world, finished.uid);
     }
@@ -270,26 +276,34 @@ fn start(world: &mut World, scene: Entity) {
     };
 
     if let Some(seconds) = limit {
-        // Official `onTimer` fails it once the elapsed seconds pass the limit, so one later.
-        let spec = TimerSpec {
-            clock: Clock::Game(scene),
-            delay: Duration::from_secs(u64::from(seconds) + 1),
-            repeat: Repeat::Once,
-            owner: scene,
-            callback: on_time_limit,
-            payload: u64::from(seconds) + 1,
-        };
-        match schedule(world, spec) {
-            Ok(timer) => {
-                if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
-                    instance.timers.time_limit = Some(timer);
-                }
-            }
-            Err(error) => warn!("dungeon time limit not scheduled, it never runs out: {error}"),
-        }
+        schedule_time_limit(world, scene, seconds, 0);
+        notify_end_time(world, scene);
     }
     debug!("dungeon {} started", started.dungeon_id);
     emit(world, started);
+}
+
+/// Official `onTimer` fails the run once the elapsed seconds pass `limit_s`, so one later.
+pub(crate) fn schedule_time_limit(world: &mut World, scene: Entity, limit_s: u32, elapsed_ms: u64) {
+    let fire_s = u64::from(limit_s) + 1;
+    let delay_ms = (fire_s * 1000).saturating_sub(elapsed_ms);
+    let spec = TimerSpec {
+        clock: Clock::Game(scene),
+        delay: Duration::from_millis(delay_ms),
+        repeat: Repeat::Once,
+        owner: scene,
+        callback: on_time_limit,
+        payload: fire_s,
+    };
+
+    match schedule(world, spec) {
+        Ok(timer) => {
+            if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
+                instance.timers.time_limit = Some(timer);
+            }
+        }
+        Err(error) => warn!("dungeon time limit not scheduled, it never runs out: {error}"),
+    }
 }
 
 fn on_time_limit(world: &mut World, fired: Fired) {
@@ -323,8 +337,12 @@ pub(crate) fn on_monster_died(world: &mut World, died: &MonsterDied) {
     let Some(mut instance) = world.get_mut::<DungeonScene>(died.scene) else {
         return;
     };
-    if instance.phase == DungeonPhase::Running {
+    let counted = instance.phase == DungeonPhase::Running;
+    if counted {
         instance.kills += 1;
+    }
+    if counted && instance.def.play == PlayType::FoggyMaze {
+        notify_kills(world, died.scene);
     }
     let input = PassInput::MonsterKilled {
         monster: died.monster_id,

@@ -28,10 +28,14 @@ settle and its countdown.
   gallery checks.
 - `src/config.rs`: `DungeonConfig` (`[game.dungeon]`, both switches stricter than official and
   off by default).
+- `src/data.rs`: Official `notifyDungeonData`, `notifyReviseLevel` and
+  `relaxTimeRestriction`: `DungeonDataNotify` at `SceneInitFinished` (end time, foggy maze kill
+  count, level config ids), at the start, on a counted foggy maze kill and on a relax;
+  `DungeonReviseLevelNotify` on each arrival; `relax_time` (the time limit timer moved).
 - `src/def.rs`: `DungeonDef` and `resolve` (017's `DungeonRow` joined with its `DungeonPassRow`),
   `DungeonKind` (`Other` for unnamed types), `SubKind`, `PlayType`, `Involve`,
   `SettleCountdowns`, `ReviveRule` (one shared pool, absent is 0), `StatueDef`, `SettleShow`,
-  official `isSpecialReplayDungeon`.
+  official `isSpecialReplayDungeon`, `PlayType::code` (official `DungeonPlayType`).
 - `src/enter.rs`: `EnterPlan` (with an optional arrival pos and rot), `check_enter` (official `enterDungeon`'s world checks: the
   creator's own world, an entry still unanswered replaced rather than refused, plot dungeons
   alone, `isCanMulEnter`, no entry into a settled run),
@@ -67,21 +71,22 @@ settle and its countdown.
   `onDungeonPlayerDieReq`, the client's own void-out report: `ABYSS` only, refused during a
   transfer, the field team down through world-combat's `all_avatar_die`.
 - `src/instance.rs`: `DungeonScene` on the scene entity (with official's `transaction`, entry
-  `team`, `reset_ban`, `TowerTime` and `ChallengeLeftTimes`, each timed challenge's seconds left
-  at its finish, `least` over the groups for an index), `DungeonPhase`, `create` (world-gadget's
+  `team`, `reset_ban`, `TowerTime`, `level_config_ids` and `ChallengeLeftTimes`, each timed
+  challenge's seconds left at its finish, `least` over the groups for an index), `DungeonPhase`, `create` (world-gadget's
   `SceneReviseLevel` from the row's `levelRevise`, a dynamic level dungeon's `DungeonWorldLevel`,
   a persistent dungeon's stored groups and points), `reset` (world-group's `reset_instance_groups`
   and world-scene's `reset_instance_forces`, as official's restart builds a new scene), the start on
-  the first `TransferFinished` with the `InTime` timer, an arrival into a closing run sent out,
+  the first `TransferFinished` with the `InTime` timer (`schedule_time_limit`), an arrival into a closing run sent out,
   the pass inputs (`MonsterDied`, `GroupMonstersCleared`, `ChallengeFinished`, `pass_input`,
   the scene's `apply_input`),
   039's despawning hook cancelling a run nobody finished, and `scene_dungeon_id`, 041's
   `InfoHooks::dungeon_id` (official `getDungeonId`).
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-dungeon`), its save entry and
   despawning hooks.
-- `src/pass.rs`: `PassRule` from a pass row, `PassCond`, `PassInput`, `PassTracker`, official
-  `DungeonCondition` and `checkDungeonResult`; a multistage end matches group and play index, and
-  a failed one leaves its condition unmet unless the row forces success.
+- `src/pass.rs`: `PassRule` from a pass row, `PassCond`, `PassInput`, `PassTracker` (with
+  `relax`, official `relax_secs_`), official `DungeonCondition` and `checkDungeonResult`; a
+  multistage end matches group and play index, and a failed one leaves its condition unmet
+  unless the row forces success.
 - `src/persistent.rs`: Official `PersistentDungeonScene`: `PersistentDungeons` on the world
   owner (`PERSISTENT_ENTRY`, dormant while a guest), `is_persistent` (the scene's
   `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` subtype), `restore` on create and the despawning hook that
@@ -102,6 +107,7 @@ settle and its countdown.
   with HP left: `EVENT_DUNGEON_AVATAR_SLIP_DIE`, then a `Revival` transfer to the newest way or
   slip point by activation second, the slip point on a tie, else the born point; no prompt and
   no revive spent), `die_option` (revive at the newest way point with the hurt revive percent,
+  refused after the settle on an `isBanDieOptionReviveAfterSettle` row,
   replay, give up with `Departure`), `revives_used`, `revives_left`, `ReviveState`,
   `DungeonDeath`, `DieOption`.
 - `src/settle.rs`: `settle` (a `Created` or `Running` instance once; the success revive,
@@ -114,12 +120,13 @@ settle and its countdown.
   resin purchase in Primogems), `apply` (world-gadget's `StatueClaims` on the gadget, `EVENT_DUNGEON_REWARD_GET` with
   the uid, `DungeonStatueClaimed`), `StatuePlan`.
 - `src/testing.rs`: The test world: the real plugins, a big world, a dungeon scene and a second
-  one with a slime group (a tower level and a revised daily domain), players entering through
-  the handshake, a Lua probe on the settle, reward and slip die events, a persistent dungeon variant, two never-ending
+  one with a slime group (a tower level, a revised daily domain and a foggy maze), players
+  entering through the handshake (or its first half, `init_scene`), a Lua probe on the settle, reward and slip die events, a persistent dungeon variant, two never-ending
   team buffs, the seam's tower team lock, snapshot and restore of a player and its save need.
 - `src/tower.rs`: Official `PlayerTowerComp`'s world half: `TowerLevelPlan`, `enter_level` (the
   next level or a retry keeps the spire `ReturnPoint`, the old level settles as a cancel, the
-  team buffs are cleared, the scene takes world-gadget's `SceneReviseLevel`; a refusal, or an
+  team buffs are cleared, the scene takes world-gadget's `SceneReviseLevel` and the instance the
+  monthly and floor level config ids; a refusal, or an
   entry during a transfer, emits `TowerEnterFailed` with the level still live, and a retry refused
   after its scene was reset cancels the old level), `StarCond` and the pure `star_met`, `TowerRun`
   on the level's scene (team buffs cleared and put on again and a forced
