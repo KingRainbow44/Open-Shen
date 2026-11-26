@@ -12868,10 +12868,10 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** pick a realm and relog; the gate trace shows `PlayerHomeCompInfoNotify` on 25564 with the realm at 2, and the pot then loads into it with no choice page.
   - [ ] **In-game:** enter the realm through the main house option of the teapot menu; the gate trace shows `TryEnterHomeReq` on 1084 with the main house flag at 14.
     - blocked: client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly)
-  - [ ] **In-game:** with a companion's trust rank reward claimed in the realm, relog and open the trust rank page; the claimed rank shows taken, from `PlayerHomeCompInfo`'s taken levels at 15.
+  - [x] **In-game:** with a companion's trust rank reward claimed in the realm, relog and open the trust rank page; the claimed rank shows taken, from `PlayerHomeCompInfo`'s taken levels at 15.
 - [x] **PRO-300** `GetHomeLevelUpRewardReq` decodes on 4857 with the level at 9 and is answered on 2562 with the level at 13 and the retcode at 10 (base commands 1811 and 1812). Behaviour: HOM-36.
   - unit-tested: proto-v72 `v72_get_home_level_up_reward_takes_4857_with_the_level_at_9_and_answers_on_2562`
-  - [ ] **In-game:** in the realm open Tubby's Trust Rank page, Rank Bonus, and claim a reached rank's rewards; the gate trace shows `GetHomeLevelUpRewardReq` on 4857 with the level at 9 answered by `GetHomeLevelUpRewardRsp` on 2562 with the same level and retcode 0, and the page marks the rank claimed.
+  - [x] **In-game:** in the realm open Tubby's Trust Rank page, Rank Bonus, and claim a reached rank's rewards; the gate trace shows `GetHomeLevelUpRewardReq` on 4857 with the level at 9 answered by `GetHomeLevelUpRewardRsp` on 2562 with the same level and retcode 0, and the page marks the rank claimed.
 - [x] **PRO-169** The empty realm requests the home module sends at entry decode: `GetPlayerHomeCompInfoReq` (9546), `GetFurnitureCurModuleArrangeCountReq` (498), `FurnitureMakeReq` (28799) and `HomeGetBlueprintSlotInfoReq` (1177), answered on 25564, 27587, 5508 and 9551.
   - unit-tested: proto-v72 `v72_realm_entry_requests_are_the_empty_classes_the_home_module_sends`
   - [x] **In-game:** enter your realm; the gate trace decodes `GetPlayerHomeCompInfoReq` on 9546, `GetFurnitureCurModuleArrangeCountReq` on 498, `FurnitureMakeReq` on 28799 and `HomeGetBlueprintSlotInfoReq` on 1177, each answered (25564, 27587, 5508, 9551).
