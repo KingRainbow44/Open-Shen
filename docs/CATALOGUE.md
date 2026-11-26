@@ -357,7 +357,7 @@ Crates: player-core (`basic/props.rs`, `basic/open_state.rs`, `basic/cond.rs`, `
 - [x] **ACC-68** The client may set only its co-op permission and the spring props (`SetPlayerPropReq`): the co-op setting is saved and echoed, spring props away from home refuse the whole request, any other prop is ignored.
   - unit-tested: player-core `the_client_sets_its_co_op_permission_and_hears_it_back`, `spring_props_are_set_and_sent_even_unchanged`, `spring_props_away_from_home_refuse_the_whole_request`, `a_prop_the_client_may_not_set_is_ignored_and_answered_succ`
   - see also: MP-12
-  - [ ] **In-game:** pick "Join After Approval" in the co-op screen's world permissions; reopen it after a relog and it stays selected, and another player's request to join reaches you.
+  - [x] **In-game:** pick "Join After Approval" in the co-op screen's world permissions; reopen it after a relog and it stays selected, and another player's request to join reaches you.
 - [x] **ACC-69** A fresh account's co-op setting is "Join after approval" (`ENTER_AFTER_APPLY`), and an old save without `IsTransferable` loads it as 1.
   - unit-tested: player-core `an_empty_blob_loads_first_login_defaults`, `a_save_without_the_transferable_prop_loads_it_open`, `a_saved_closed_transferable_prop_stays_closed`, `a_basic_save_round_trips_every_field`
   - see also: MP-12
@@ -4204,7 +4204,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `a_by_owner_gadgets_owner_leaving_the_scene_tells_the_scene_once`,
     `an_owner_of_only_until_destroyed_gadgets_leaves_silently`,
     `a_by_owner_gadget_with_a_missing_owner_notifies_owner_left_scene`
-  - [ ] **In-game:** in co-op, the guest casts a skill that leaves a lingering field, then leaves
+  - [x] **In-game:** in co-op, the guest casts a skill that leaves a lingering field, then leaves
     the world; the field vanishes on the host's screen.
 - [ ] **WLD-263** The rest of official client gadget handling: the 7.2 `sight_group_with_owner` and
   `life_by_owner_type` rules, the dungeon revise level, the owner-left notify for a switched-out
