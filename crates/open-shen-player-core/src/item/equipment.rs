@@ -302,6 +302,27 @@ pub fn set_lock(
     Ok(())
 }
 
+/// The 7.2 batch lock; no 3.4 counterpart, so a missing guid changes none of them.
+pub fn set_locks(
+    world: &mut World,
+    player: Entity,
+    guids: &[Guid],
+    lock: EquipLock,
+) -> Result<(), Retcode> {
+    if guids
+        .iter()
+        .any(|guid| owned_equipment(world, player, *guid).is_none())
+    {
+        return Err(Retcode::ITEM_NOT_EXIST);
+    }
+
+    for guid in guids {
+        set_lock(world, player, *guid, lock)?;
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -579,5 +600,41 @@ mod tests {
         let nobody = Guid(guid.0 + 1000);
         let missing = set_lock(&mut harness.world, player, nobody, EquipLock::Locked);
         assert_eq!(missing.unwrap_err(), Retcode::ITEM_NOT_EXIST);
+    }
+
+    #[test]
+    fn a_batch_unlock_unlocks_every_weapon_and_a_missing_one_unlocks_none() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let mut guids = Vec::new();
+        for _ in 0..2 {
+            let report = grant_equipment(
+                &mut harness.world,
+                player,
+                DULL_BLADE,
+                EquipInit::NEW_WEAPON,
+            );
+            let guid = report.obtained[0].guid.unwrap();
+            set_lock(&mut harness.world, player, guid, EquipLock::Locked).unwrap();
+            guids.push(guid);
+        }
+        let lock_of = |harness: &Harness, guid| {
+            let entity = harness.world.resource::<GuidIndex>().get(guid).unwrap();
+            harness.world.get::<EquipLock>(entity).copied()
+        };
+
+        let with_missing = [guids[0], Guid(guids[1].0 + 1000)];
+        let missing = set_locks(
+            &mut harness.world,
+            player,
+            &with_missing,
+            EquipLock::Unlocked,
+        );
+        assert_eq!(missing.unwrap_err(), Retcode::ITEM_NOT_EXIST);
+        assert_eq!(lock_of(&harness, guids[0]), Some(EquipLock::Locked));
+
+        set_locks(&mut harness.world, player, &guids, EquipLock::Unlocked).unwrap();
+        assert_eq!(lock_of(&harness, guids[0]), Some(EquipLock::Unlocked));
+        assert_eq!(lock_of(&harness, guids[1]), Some(EquipLock::Unlocked));
     }
 }

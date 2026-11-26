@@ -28,7 +28,9 @@ use tracing::warn;
 pub use awaken::{AwakenPlan, Awakened, Refined, awaken, check_awaken, on_weapon_awaken, refine};
 pub use cooldown::{ItemCooldowns, notify_all_cooldowns};
 pub use destroy::{DestroyPlan, check_destroy, destroy, on_destroy_material};
-pub use equipment::{EquipInit, EquipLock, ItemError, Reliquary, TrialEquip, Weapon, set_lock};
+pub use equipment::{
+    EquipInit, EquipLock, ItemError, Reliquary, TrialEquip, Weapon, set_lock, set_locks,
+};
 pub(crate) use equipment::{TrialGear, spawn_trial_equip, write_summaries};
 pub use exchange::on_mcoin_exchange_hcoin;
 pub use expire::on_take_material_delete_return;
