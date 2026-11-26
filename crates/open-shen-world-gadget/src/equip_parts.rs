@@ -13,6 +13,7 @@ use tracing::debug;
 
 use crate::ability::MEET;
 use crate::monster::{Monster, MonsterWeapon};
+use crate::weapon::init_weapon_props;
 
 /// The part an ability attached a weapon to; a spawned weapon's is its config's attach point.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -101,6 +102,7 @@ pub(crate) fn create_gadget_to_equip_part(
         monster,
     };
     let weapon = world.spawn((weapon, EquipPart(part.to_owned()))).id();
+    init_weapon_props(world, weapon, params.gadget_id, monster);
     let spec = SpawnSpec {
         scene,
         category: EntityCategory::Weapon,
@@ -189,8 +191,9 @@ mod tests {
     use open_shen_resources::{
         ActionKind, ActionTarget, ConfigTypeName, DropEquipPartsParams, EquipPartParams,
     };
-    use open_shen_types::{AvatarId, EntityId, GadgetId, PeerId, Vec3};
+    use open_shen_types::{AvatarId, EntityId, GadgetId, LifeState, PeerId, Vec3};
     use open_shen_world_ability::InstancedAbilityId;
+    use open_shen_world_combat::{FightProps, Life};
     use open_shen_world_scene::authority::{Authority, force_authority};
     use open_shen_world_scene::enter::leave_world;
     use open_shen_world_scene::peer::peer_of;
@@ -396,6 +399,32 @@ mod tests {
             .world
             .get::<Authority>(entity)
             .map(|held| held.0)
+    }
+
+    fn hp(camp: &Camp, weapon: Entity) -> (f32, f32) {
+        let props = camp.harness.world.get::<FightProps>(weapon).unwrap();
+        (props.max_hp(), props.cur_hp())
+    }
+
+    #[test]
+    fn monster_weapons_spawn_with_their_config_props_at_full_hp() {
+        let mut camp = camp();
+        let monster = camp.monster;
+
+        let spear = equip_part(
+            ActionKind::TriggerCreateGadgetToEquipPart,
+            "",
+            MONSTER_SPEAR,
+        );
+        camp.run(create_gadget_to_equip_part, monster, &spear);
+
+        let weapons = camp.weapons();
+        assert_eq!(weapons.len(), 2);
+        for weapon in weapons {
+            assert_eq!(hp(&camp, weapon), (10.0, 10.0));
+            let life = camp.harness.world.get::<Life>(weapon).unwrap();
+            assert_eq!(life.state, LifeState::Alive);
+        }
     }
 
     #[test]

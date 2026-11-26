@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_types::{EntityCategory, EntityId, GadgetId, Uid};
+use open_shen_world_combat::init_gadget_props;
 use open_shen_world_scene::aoi::Visibility;
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::entity::{
@@ -115,6 +116,7 @@ fn spawn(world: &mut World, wanted: Wanted) {
     let weapon = world
         .spawn((wanted.weapon, ChildOf(wanted.weapon.holder)))
         .id();
+    init_weapon_props(world, weapon, wanted.weapon.gadget_id, wanted.weapon.holder);
     let spec = SpawnSpec {
         scene: wanted.scene,
         category: EntityCategory::Weapon,
@@ -132,11 +134,29 @@ fn spawn(world: &mut World, wanted: Wanted) {
     }
 }
 
+/// Official `Creature`'s level until something sets one, and nothing sets a weapon's.
+const WEAPON_LEVEL: u32 = 1;
+
+/// Official `WeaponGadget::init`: props at full HP, the owner's copied where the gadget has none.
+pub(crate) fn init_weapon_props(
+    world: &mut World,
+    weapon: Entity,
+    gadget_id: GadgetId,
+    owner: Entity,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.gadget().gadgets.get(gadget_id) else {
+        return;
+    };
+    init_gadget_props(world, weapon, row, WEAPON_LEVEL, Some(owner));
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{AvatarEquipChangeNotify, SceneEntityAppearNotify};
     use open_shen_resources::{ResourcePack, Table, WeaponRow, WeaponTables};
-    use open_shen_types::{EntityCategory, ItemId, Vec3};
+    use open_shen_types::{EntityCategory, ItemId, LifeState, Vec3};
+    use open_shen_world_combat::{FightProps, Life};
     use open_shen_world_scene::aoi::Visibility;
     use open_shen_world_scene::authority::AuthorityRule;
     use open_shen_world_scene::entity::{
@@ -276,6 +296,19 @@ mod tests {
         );
         assert_eq!(owner_of(world, weapon).map(|(_, uid)| uid), Some(OWNER));
         assert!(fixture.harness.sent::<SceneEntityAppearNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_field_weapon_spawns_with_its_config_props_at_full_hp() {
+        let mut fixture = Fixture::new();
+        fixture.equip(SWORD);
+
+        let (weapon, _) = fixture.weapons()[0];
+        let world = &fixture.harness.world;
+        let props = world.get::<FightProps>(weapon).unwrap();
+        assert_eq!((props.max_hp(), props.cur_hp()), (9_999_999.0, 9_999_999.0));
+        let life = world.get::<Life>(weapon).unwrap();
+        assert_eq!(life.state, LifeState::Alive);
     }
 
     #[test]

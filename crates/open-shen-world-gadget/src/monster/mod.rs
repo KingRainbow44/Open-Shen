@@ -38,6 +38,7 @@ use crate::error::SpawnError;
 use crate::gadget::{BORN, MISS, vision_level};
 use crate::monster::hp_drop::DroppedHpPercent;
 use crate::persist::SavedMonsters;
+use crate::weapon::init_weapon_props;
 
 macro_rules! monster_kinds {
     ($($variant:ident = $code:literal => $name:literal,)*) => {
@@ -259,6 +260,9 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
         is_light_config: script.is_some_and(|script| script.is_light_config),
     };
     init_monster_abilities(world, monster, &embryos);
+    for (weapon, gadget_id) in weapons.iter().zip(&equips) {
+        init_weapon_props(world, *weapon, *gadget_id, monster);
+    }
     let transform = Transform {
         pos: spawn.pos,
         rot: spawn.rot,

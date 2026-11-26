@@ -106,7 +106,7 @@ pub(crate) const HP_CHEST: GadgetId = GadgetId(70210103);
 /// A `GatherObject` whose config gives it 99999 HP, like 7.2's ore vein; gather point 7002.
 pub(crate) const ORE_VEIN: GadgetId = GadgetId(70520005);
 pub(crate) const ORE_VEIN_POINT: u32 = 7002;
-/// Attaches to `equip01`, by its config's `equipment.attachTo`.
+/// Attaches to `equip01`, by its config's `equipment.attachTo`; its config gives it 10 HP.
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
 /// Attaches to `equip03`, like 7.2's Cryo Hilichurl spear.
 pub(crate) const MONSTER_SPEAR: GadgetId = GadgetId(42101019);
@@ -136,6 +136,7 @@ pub(crate) const PARTICLE_DROP: GadgetId = GadgetId(70610008);
 /// No `gadgetId`, so it drops as `DEFAULT_DROP`.
 pub(crate) const COIN: ItemId = ItemId(131);
 pub(crate) const SWORD: ItemId = ItemId(11101);
+/// Its config gives it 9999999 HP, as 7.2's sword configs do.
 pub(crate) const SWORD_DROP: GadgetId = GadgetId(50011101);
 pub(crate) const RELIC: ItemId = ItemId(81544);
 pub(crate) const RELIC_DROP: GadgetId = GadgetId(70600043);
@@ -365,7 +366,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(ORE_DROP, "GatherObject", ""),
         gadget_row(FAKE_DROP, "Gadget", ""),
         gadget_row(PARTICLE_DROP, "EnergyBall", ""),
-        gadget_row(SWORD_DROP, "Equip", ""),
+        hp_row(SWORD_DROP, "Equip", "Weapon_Sword_Metal"),
         gadget_row(RELIC_DROP, "Gadget", ""),
         hp_row(CRATE, "Gadget", "Crate"),
         hp_row(HP_CHEST, "Chest", "HpChest"),
@@ -476,6 +477,9 @@ fn gadget_tables() -> GadgetTables {
             ("HpChest", 100.0),
             ("Ore", 99999.0),
             ("ViewPoint", 20.0),
+            ("MonEquip_Club", 10.0),
+            ("MonEquip_Spear", 10.0),
+            ("Weapon_Sword_Metal", 9999999.0),
         ]
         .into_iter()
         .map(|(name, hp)| {
