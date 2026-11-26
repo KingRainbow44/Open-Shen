@@ -609,13 +609,49 @@ pub fn finish_num(world: &World, player: Entity, city: CityId) -> u32;
   grants `rewardId`. Rows have no id of their own, so the record is keyed by parent quest id.
 - Entrances: `TribalReputationEntrance` rows (hunter, donation, explore, quest per tribe) gate
   their pages on `REPUTATION_ENTRANCE_COND_TRIBAL_REPUTATION_LEVEL`, which the 7.2 client reads
-  from the tribe level this module sends. The hunter (Natlan bounties, `HuntingV2*` tables) and
-  donation (`ReputationDonation` Natlan rows) systems behind two of them are left to a later plan
-  (agent, the recommended option; Tasks). They pay tribe exp through the tribe exp items, so
-  `tribal` needs no change when they land.
+  from the tribe level this module sends. The hunter page is `natlan_bounty` (below); the
+  donation page (`ReputationDonation` Natlan rows) is not built, its rules being server data
+  (`079#natlan-donation-rules`). Both pay tribe exp through the tribe exp items, so `tribal` needs
+  no change when they land.
 - Scope `Player`, as city reputation: it describes no groups the owner's world hosts (human).
   No tribal rule uses a watcher; one turned up by recovery registers with its own `WatcherKind`
   (human).
+
+### `natlan_bounty` (stage 2), recovered
+
+Natlan's bounties (`HuntingV2*` tables) postdate 3.4. The board, take and give up are recovered
+from the 7.2 client (009's `GetHuntingV2OfferReq` on 26037, `TakeHuntingV2OfferReq` on 27080,
+`HuntingV2GiveUpReq` on 28326 and their responses) and shaped on official `PlayerHuntingComp`:
+
+```rust
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct NatlanBounties { pub taken: Option<TakenBounty>, pub last_refresh: u32 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TakenBounty { pub region: u32, pub tribe: TribeId }
+```
+
+- Board: one offer per `HuntingV2Region` row of the asked city, its bundle the row's first
+  `GKBGLPFNIHO` (the 7.2 client reads it as a `HuntingV2MonsterBundle` id), `STARTED` with the
+  taker's tribe for the taken region, `UNSTARTED` with tribe 0 otherwise. A city without rows is
+  `FAIL`. `next_refresh_time` is the next week start and the finished count 0 (agent: the 3.4
+  bounty week; nothing finishes yet).
+- Take, as official `takeHuntingOffer`: own world, the region on the city's board and the tribe
+  of the city (`FAIL` otherwise), the tribe open (`TRIBAL_REPUTATION_NOT_OPEN`) and its hunter
+  entrance's conds held (`CITY_REPUTATION_ENTRANCE_NOT_OPEN`; `TRIBAL_REPUTATION_LEVEL` reads the
+  tribe's level); taking the taken region again is `HUNTING_CANNOT_TAKE_TWICE`, another region
+  replaces it. The response echoes region, tribe and city.
+- Give up: the taken region only (`HUNTING_NOT_TAKE_OFFER`); the offer goes back unstarted.
+- A new week (official `refreshAll`, the 3.4 week, agent) drops the taken offer, checked at login
+  and on the board request.
+- Saved as the `feature-exploration/natlan-bounty` part, scope `Player`.
+- Not built: the difficulty pick (`AGGICLPGDNN` on 26913, group and difficulty), the fight, its
+  notifies and the reward, which need the regions' group scripts and the reward rows
+  (`079#natlan-bounty-fights-and-rewards`), and the weekly cap, which nothing counts towards yet.
+- Tests: `the_board_offers_each_region_of_the_city_with_its_bundle`,
+  `taking_a_bounty_starts_it_under_the_tribe`,
+  `a_closed_tribe_or_hunter_entrance_refuses_the_take`, `taking_the_same_bounty_twice_is_refused`,
+  `giving_up_needs_the_taken_region`, `a_new_week_drops_the_taken_bounty`,
+  `natlan_bounties_round_trip`. The board in the client is an in-game check (FEA-167).
 
 ### `hunting` (stage 2)
 
@@ -1272,6 +1308,7 @@ One tag per module, schema 1 each, payloads in `proto/save.proto` named after th
 | `feature-exploration/reputation` | `Player` | `PlayerReputationCompBin` (33) |
 | `feature-exploration/tribal` | `Player` | none (post-3.4); fields recovered from the 7.2 data |
 | `feature-exploration/hunting` | `Player` | `PlayerHuntingCompBin` (35) |
+| `feature-exploration/natlan-bounty` | `Player` | none (post-3.4); `PlayerHuntingCompBin`'s shape |
 | `feature-exploration/investigation` | `Player` | `PlayerInvestigationCompBin` (19) |
 | `feature-exploration/routine` | `Player` | `PlayerRoutineCompBin` (40) |
 | `feature-exploration/region-search` | `WorldOwner` | `PlayerRegionSearchCompBin` (46) |
@@ -1379,7 +1416,8 @@ fn finishes_clue(tables: &ExplorationTables, hunt: &OngoingHunt, group: GroupId,
 `GetCityReputationInfoReq`, `GetCityReputationMapInfoReq`, `TakeCityReputationLevelRewardReq`,
 `TakeCityReputationParentQuestReq`, `TakeCityReputationExploreRewardReq`,
 `AcceptCityReputationRequestReq`, `CancelCityReputationRequestReq`, `GetCityHuntingOfferReq`,
-`TakeHuntingOfferReq`, `GetHuntingOfferRewardReq`, `HuntingGiveUpReq`, `TakeInvestigationRewardReq`,
+`TakeHuntingOfferReq`, `GetHuntingOfferRewardReq`, `HuntingGiveUpReq`, `GetHuntingV2OfferReq`,
+`TakeHuntingV2OfferReq`, `HuntingV2GiveUpReq`, `TakeInvestigationRewardReq`,
 `TakeInvestigationTargetRewardReq`, `TakeRegionSearchRewardReq`, `GetRegionSearchReq`,
 `GetAreaExplorePointReq`. In the seam (world crossings): `GetInvestigationMonsterReq`,
 `OfferingPariSearchReq`, the fishing requests.
@@ -1854,8 +1892,12 @@ In-game checks, recorded in the crate's `INDEX.md`:
   "`death_zone`: zones matched from the client polygons": 017's common polygons, 046's
   listeners, `match_zones`, `DeathZoneConfigs` from 032's preset, the seam's walking timer;
   tests first.
-- [ ] Natlan bounties (`HuntingV2*`) and donations (`ReputationDonation` Natlan rows), behind the
-  tribal hunter and donation entrances: a later plan (agent, the recommended option).
+- [x] Natlan bounties (`HuntingV2*`): the board, take and give up recovered and built, as
+  designed under `natlan_bounty`; tests first.
+- [ ] Natlan bounty fights and rewards, once their server data is recorded
+  (`079#natlan-bounty-fights-and-rewards`).
+- [ ] Natlan donations (`ReputationDonation`), once their rules are recorded
+  (`079#natlan-donation-rules`); the 7.2 messages are recovered (Progress 11-25-2026).
 
 ## Open questions
 
@@ -2332,3 +2374,20 @@ None.
   metadata index names `PROP_MAX_TPS_STAMINA` and `PROP_CUR_PERSIST_TPS_STAMINA`, but their
   numbers are not recovered (Tasks). Tests seen failing against `todo!()` stubs first. In-game checks under FEA-143,
   unticked, not run.
+- [11-25-2026] (22:06:32) On `feat/feature-exploration-natlan-bounties`: `natlan_bounty.rs` built
+  as designed above, tests seen failing against `todo!()` stubs first; 017 reads
+  `TribalReputationEntrance` and `HuntingV2Region` as optional tables, `ReputationEntrance` gains
+  `Donation` and `EntranceCondType` gains `TribalReputationLevel`. Static analysis of the 7.2
+  client mapped the board, take and give up into 009 (base commands 1817 to 1822). Agent picks:
+  25569 answers the give up (the board's confirm dialog sends 28326 and its handler puts the offer
+  back unstarted, no reward path); the board's week and its refresh time are the 3.4 bounty week;
+  `GKBGLPFNIHO` is the region's bundle list (the client reads the offer's bundle through
+  `HuntingV2MonsterBundle`). Also read from the reputation module and left unmapped, for the
+  tasks that need them: the difficulty pick 26913 (group id at 15, difficulty at 9; answer 8205),
+  the fight notifies 1078 (start), 5171 (success), 20770 (fail, with a give up, timeout, leave
+  region, leave scene, cross week and avatar die reason), 25214 and 23694; the donation info 5202
+  (city at 1; answer 20272: donation id, tribe and finished flag per row, the refresh time at 14),
+  the donation 9391 (donation id at 7, city at 5, tribe at 3; answer 21715); and for FEA-169 the
+  tribe info 2632 (tribe at 4; answer 20531), its data notify 2674, a level and exp notify 9664, and
+  the level, explore and parent quest claims 8637, 4488 and 27435 (answers 27642, 4390, 1494).
+  In-game checks under FEA-167, unticked, not run.
