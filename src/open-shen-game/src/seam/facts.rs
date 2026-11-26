@@ -5,10 +5,13 @@ use open_shen_feature_match::facts::MatchFacts;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::scene_progress::{ScenePoints, SceneProgress};
 use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
+use open_shen_player_core::team::resonance;
 use open_shen_types::{SceneId, Uid};
+use open_shen_world_ability::sync_uninitialised_grants;
 use open_shen_world_scene::area::SceneUnlockFacts;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::{EnteredScene, LeftScene, SceneInitFinished, SceneTeamChanged};
+use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::on_field;
 use open_shen_world_scene::world::{WorldMode, WorldState};
@@ -17,6 +20,10 @@ use crate::coop::{PlayerJoinedWorld, PlayerLeftWorld};
 
 /// Registered before every other seam route, so quest and watcher routes read fresh facts.
 pub(super) fn register(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        let mut hooks = world.resource_mut::<InfoHooks>();
+        hooks.team_changed.push(rebuild_resonances);
+    });
     r.on_player(PlayerPhase::Spawned, on_spawned);
     r.on_event(on_entered_scene);
     r.on_event(on_left_scene);
@@ -116,10 +123,22 @@ pub(crate) fn refresh(world: &mut World) {
         }
     }
 
+    refresh_field_avatars(world);
+}
+
+fn refresh_field_avatars(world: &mut World) {
     let field = field_avatars(world);
     if world.get_resource::<FieldAvatars>() != Some(&field) {
         world.insert_resource(field);
     }
+}
+
+/// Official `onSceneTeamChange`: the resonances and an uninitialised avatar's embryos come first.
+fn rebuild_resonances(world: &mut World) {
+    refresh_field_avatars(world);
+    resonance::rebuild(world);
+    let field = world.resource::<FieldAvatars>().0.clone();
+    sync_uninitialised_grants(world, &field);
 }
 
 /// Official `isInMpMode` inputs: the world's owner, kind, mode and players, the scene's kind.

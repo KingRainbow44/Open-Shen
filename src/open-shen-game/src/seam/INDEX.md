@@ -179,7 +179,9 @@ and info hooks, and the moderation callout.
   World-scene's `SceneUnlockFacts` (`scene_unlock_facts`: the unlocked world scenes and each
   scene's forces of player-core's `SceneProgress`), written for the player on `Spawned` (empty
   without `SceneProgress`) and on its `SceneUnlocked`, `SceneLocked` and `ForceChanged`, only when
-  changed.
+  changed. World-scene's `team_changed` hook (`rebuild_resonances`, official `onSceneTeamChange`):
+  `FieldAvatars`, player-core's resonance `rebuild`, then world-ability's
+  `sync_uninitialised_grants` over the field, before every scene team update is built.
 - `fishing.rs`: With feature-exploration and world-gadget, the fishing requests (official
   `FishingHandler`) over world-gadget's fish pool, each step in official order:
   `EnterFishingReq` (the traveler swapped in to lead, official `changeDefaultAvatar`, the old team
