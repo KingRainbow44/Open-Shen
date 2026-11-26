@@ -1523,12 +1523,13 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   replaced, then submitted again takes a verdict meant for its first submission. Matching by a
   submission sequence needs a sequence in `SubmitAudit`, in 015's `AuditResult` op and in 032's
   request body, and a saved counter; none of those plans has it. Keep content matching, or add the
-  sequence across 015, 032, 035 and this plan?
+  sequence across 015, 032, 035 and this plan? Answered (human, 11-19-2026): content matching
+  only, as official.
 - At a world level limit whose lock row has `BAGMALDCNHD` (7.2: world level 9), the 7.2 client's
   adjust dialog offers one target instead of two, very likely one of official's two (the limit
   minus the pace, or the limit); which one was not recovered. Should `AdjustWorldLevelReq` there
   accept only the client's one target (stricter than official, so built but off by default), or
-  both official targets? Until answered, both official targets (agent).
+  both official targets? Answered (human, 11-19-2026): keep both official targets, as built.
 
 ## Progress
 

@@ -121,12 +121,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the fix has no scene, so gather its point before the rerun. Tests: FEA-196, PRO-152.
 - [ ] **B-13** The Anemoculus watcher event was never seen; the test now says to approach from out
   of sight, never by `tp` (the client reports it on sighting). Rerun QST-147.
-- [ ] **L15-5** World quest 21023's reward at rank 60 shows only the Primogems, no Mora
-  (R03-28's rerun). Traced: the hint matches official 3.4's, which leaves
-  `is_general_reward_hidden` (7.2 field 7, now mapped) false for a quest reward; false makes the
-  7.2 client draw the centre Obtained popup, which shows only the Primogem, instead of the side
-  Quest Reward panel, which lists the Mora. Blocked on a human decision: set the flag for quest
-  rewards against 3.4, or accept the popup. Tests: ACC-76, QST-7.
+- [ ] **L15-5** (reworded for rerun) World quest 21023's reward at rank 60 shows only the
+  Primogems in the centre Obtained popup (R03-28's rerun). The hint matches official 3.4's, which
+  leaves `is_general_reward_hidden` (7.2 field 7, now mapped) false for a quest reward, and the
+  human kept that, so the tests now expect the Primogem-only popup and the Mora in the side Quest
+  Reward panel. Tests: ACC-76, QST-7.
 - [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Fixed for
   rerun: field weapons hold their gadget config abilities and both enter infos carry the weapon
   entity's ability state, and so does an avatar's appear in its `SceneWeaponInfo` (WLD-395);
@@ -261,7 +260,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.5** Quest effects (execs) (M5, M8 (the later feature execs)): QST-222
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146, QST-234, QST-237
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181
-- [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
+- [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8, FEA-13
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **GCG 12.13** Card behaviour (authored scripts) (M8): GCG-80
@@ -281,7 +280,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (137 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, WLD-60, WLD-73, WLD-78, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-264, WLD-265, WLD-266, WLD-267, WLD-268, WLD-270, WLD-306, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-316, WLD-320, CMB-22, CMB-73, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-81, FEA-85, FEA-88, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-220, PRO-224, PRO-77, PRO-225, PRO-226, PRO-191, PRO-109, PRO-111, PRO-258, PRO-261, PRO-262, PRO-278, PRO-145, PRO-288, HOM-106, ACC-271, WLD-310, CMB-163, FEA-328, FEA-219, FEA-220, GCG-42, WLD-27, WLD-27, WLD-38, DUN-111, CMB-136, MP-72, WLD-261, GCG-44, ACC-42
+- [ ] **Batch 1** Co-op / second client (138 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, WLD-60, WLD-73, WLD-78, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-264, WLD-265, WLD-266, WLD-267, WLD-268, WLD-270, WLD-306, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-316, WLD-320, CMB-22, CMB-73, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-81, FEA-85, FEA-88, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-220, PRO-224, PRO-77, PRO-225, PRO-226, PRO-191, PRO-109, PRO-111, PRO-258, PRO-261, PRO-262, PRO-278, PRO-145, PRO-288, HOM-106, ACC-271, WLD-310, CMB-163, FEA-328, FEA-219, FEA-220, GCG-42, WLD-27, WLD-27, WLD-38, DUN-111, CMB-136, MP-72, WLD-261, GCG-44, ACC-42, WLD-323
 - [ ] **Batch 2** Fresh account (38 tests): ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, DUN-109, DUN-110, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-116, FEA-141, HOM-27, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161
 - [ ] **Batch 3** Needs a pack edit (25 tests): WLD-357, WLD-53, WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, ACC-124, QST-216, PRO-162, PRO-305, WLD-351, QST-272
 - [ ] **Batch 4** Needs time shift / reset (40 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-288, WLD-289, WLD-391, DUN-59, QST-113, QST-126, QST-162, FEA-34, FEA-46, FEA-57, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, HOM-62, HOM-91, PRO-270, GCG-42, PRO-294, ACC-62
@@ -502,6 +501,7 @@ Setup batches first, then the rest by sub-area.
 
 Bugs are in section 1. By blocker: client recovery, human decisions, prerequisites, then server data (079 entry titles).
 
+- [ ] client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids): WLD-160, WLD-365
 - [ ] client recovery (045 open question: area level override): CMB-33
 - [ ] client recovery (060 open question 2: notify fields 1 and 13, reply field 9): QST-122
 - [ ] client recovery (060 open question 3: what the "Use Long-Term Encounter Points" button sends): QST-125
@@ -580,6 +580,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`QuickUseWidgetReq.is_force_ignore_cd`): PRO-105
 - [ ] client recovery (`RedeemLegendaryKeyReq` cmd id): PRO-166
 - [ ] client recovery (`RedeemLegendaryKeyReq` command id): QST-233
+- [ ] client recovery (`SaveCoopDialogReq` 7.2 command id; 9800 is the only candidate): PRO-89
 - [ ] client recovery (`SceneGalleryLuminanceStoneChallengeInfo` counts and `LuminanceStoneChallengeGallerySettleInfo`): WLD-341
 - [ ] client recovery (`StartArenaChallengeLevelReq` has no 7.2 command id): DUN-8
 - [ ] client recovery (`StartEffigyChallengeReq` has no 7.2 command id; only the console enters): FEA-245
@@ -604,6 +605,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (scene play invite and owner messages): WLD-352
 - [ ] client recovery (the 7.2 Stellar Reunion messages and client logic): FUT-13
 - [ ] client recovery (the 7.2 `HomeWorldBgmExcelConfigData` room and exterior usable keys): HOM-34
+- [ ] client recovery (the 7.2 `SceneEntityAiInfo` route field 9): WLD-321
 - [ ] client recovery (the 7.2 client has no command id for it, and the base schema lacks the command): FEA-92
 - [ ] client recovery (the 7.2 fields of those mixins): CMB-32
 - [ ] client recovery (the 7.2 pose notify): ACC-158
@@ -630,6 +632,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the listed card game message fields): PRO-143
 - [ ] client recovery (the loop dungeon requests have no 7.2 command id): FEA-247
 - [ ] client recovery (the mp play requests have no 7.2 command id): FEA-215
+- [ ] client recovery (the real 7.2 stop reminder notify): PRO-45
 - [ ] client recovery (the rogue diary start requests' 7.2 command ids): FEA-283
 - [ ] client recovery (the roguelike and rogue diary cmd ids): PRO-178
 - [ ] client recovery (the row reader's byte for the flag): DUN-15
@@ -646,32 +649,29 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (what drives the 7.2 host HUD 1P marker, 033 Q3): MP-16
 - [ ] client recovery (what makes the 7.2 client give a monster its named top bar): WLD-300
 - [ ] client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
+- [ ] client recovery (whether the 7.2 boss chest dialog offers Condensed Resin): WLD-241
 - [ ] client recovery (which 7.2 `GroupLinksBundle` column is `isDefaultShowMark`): PLT-175
 - [ ] client recovery (which game hours count as daytime for `IS_DAYTIME`, by the recovery rule of 059): QST-261
+- [ ] client recovery (which slot the 7.2 client saves a searched blueprint into, and what a full set answers): HOM-76
 - [ ] human decision (005 open questions: the agent's eviction choices, the `Evicted` close cause and its `Timeout` code, await confirmation): PLT-68
 - [ ] human decision (007 open questions 2 and 3: payload placement shapes and a selector re-sent without its payload): PLT-185
 - [ ] human decision (008 open question 1: the pointer commit subject): PLT-195
 - [ ] human decision (008 open questions 2 to 4: base names the 7.2 dump contradicts, the confidence tier of label-built names, contested same-label claims): PLT-194
 - [ ] human decision (009 q1): PRO-26
 - [ ] human decision (009 q2): PRO-149
-- [ ] human decision (009 q4: 9800 is the only candidate, unconfirmed): PRO-89
 - [ ] human decision (009 q5): PRO-81
-- [ ] human decision (009 q6): PRO-45
 - [ ] human decision (010 open question: renumber `AuditKind` behind an `AUDIT_KIND_NONE = 0` or record an exception): PLT-136
 - [ ] human decision (013 open question 1: past `max_handshakes`, close at once or queue with a bound): PLT-142
-- [ ] human decision (014 open question 1: keep the Postgres trim mark upsert or switch to `FOR UPDATE`): PLT-124
 - [ ] human decision (014 open question 2: keep refusing a standalone MongoDB server): PLT-125
 - [ ] human decision (016 open question: reword 001's data principle to name the zip form): PLT-166
 - [ ] human decision (018 open questions): PLT-181
 - [ ] human decision (018: the extraction is still undesigned): PLT-179
 - [ ] human decision (019 open question: what `AbilityLuaCall` passes to `call_with_args`, `param` alone or more; answered for gadgets only): PLT-160
-- [ ] human decision (021 open question: make clearing an unresolved slot expressible for a guest): PLT-153
 - [ ] human decision (022 open question: wait 60 s for the `World` stage's ping or 5 s for every stage): PLT-225
 - [ ] human decision (023 open question: add a version to `AccountInfo`, or document sdk as single-instance): PLT-35
 - [ ] human decision (023 open question: keep the fixed 32 in-flight bound or make it configurable): PLT-244
 - [ ] human decision (025 open question 7: keep a failed list for 15 s or clear it at once): PLT-59
 - [ ] human decision (026 open question 1: an unset `advertise_host` defaults to `127.0.0.1` or follows the bound address): PLT-82
-- [ ] human decision (026 open question 2: whether a flood should close the session by default): PLT-76
 - [ ] human decision (027 open question 1): PLT-99
 - [ ] human decision (027 open question 3: abort a grant node returns after the session closed mid-request, or leave it to node's pending expiry): PLT-261
 - [ ] human decision (028 open question 5: report a lower-epoch re-announcement on the same game as a conflict): PLT-108
@@ -684,66 +684,34 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (031 open question 2): ACC-253
 - [ ] human decision (031 open question 3): ACC-252
 - [ ] human decision (033 Q1), human decision (033 Q2): HOM-14
-- [ ] human decision (035 open question: keep the grant guard on `create_account`): PLT-203
 - [ ] human decision (037 open question 2: what discover refresh and change-character-index do): GCG-30
-- [ ] human decision (039 open question 2, keep the pick until evidence shows a tag dropped): WLD-99
-- [ ] human decision (039 open question 3, a margin around the polygon): WLD-76
 - [ ] human decision (040 open question 1): WLD-63
-- [ ] human decision (044 open question: scene leave guards): CMB-121
-- [ ] human decision (045 open question: `AvatarSkillInfoNotify` on a full entry): CMB-154
 - [ ] human decision (045 open question: `SwitchHealToHPDebtsMixin` payload): CMB-71
-- [ ] human decision (045 open question: read a raw ball body through the protocol facade, or leave it unread): CMB-54
 - [ ] human decision (045 open question: special energy gauge source): CMB-52
-- [ ] human decision (046 open question 2): WLD-138
 - [ ] human decision (046 open question 3, off by default until each group's suite is settled): WLD-118
-- [ ] human decision (047 open question: `isSuccessWhenNotSettled`): DUN-15
-- [ ] human decision (048 open question on bare chests, keep official `FAIL`): WLD-224
-- [ ] human decision (048 open question on boss chest stand-ins): WLD-241
-- [ ] human decision (048 open question on packs without `BinOutput/LevelDesign/Routes`): WLD-274
-- [ ] human decision (048 open question, a stricter switch to stop it): WLD-273
-- [ ] human decision (049 open question 1, the 7.2 `SceneEntityAiInfo` route field 9): WLD-321
-- [ ] human decision (049 open question 3, the seeded `maxCount`): WLD-250
-- [ ] human decision (049 task `npc/scope.rs`: whether quest-created NPCs take quest visibility): WLD-323
-- [ ] human decision (053 open question on `GetConfigIdByEntityId` for a missing entity, 0 or -1): WLD-167
-- [ ] human decision (053 open question on `StopReminderNotify` 4838 and `SetLimitOptimizationNotify`): WLD-160, WLD-365
-- [ ] human decision (053 open question on a fractional `delay_time`, truncated): WLD-204
 - [ ] human decision (053 open question on the reference-only names): WLD-161, WLD-366, WLD-367, WLD-368
 - [ ] human decision (054 open question 1): ACC-75
-- [ ] human decision (054 open question 2): ACC-64
-- [ ] human decision (054 open question 3): ACC-78
-- [ ] human decision (056 open question 8): ACC-158
-- [ ] human decision (058 open question "Quest 0 placeholder accept lists"; default: excluded): QST-87
 - [ ] human decision (058 open question "Quest scripts"): QST-18
 - [ ] human decision (058 open question "Random parent quests": official creates them only from scene encounters): QST-16
-- [ ] human decision (058 open question "The 7.2 tribal chapter list"): QST-26
-- [ ] human decision (058 open question "`BinOutput/Quest/` fill for 13 excel quest 0 placeholders"; default: kept): QST-87
 - [ ] human decision (059 open question "UNREGISTER_DYNAMIC_GROUP third param"): QST-71
-- [ ] human decision (059 open question "finishCondComb / failCondComb of mixed lists"): QST-40
 - [ ] human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot): QST-234, QST-254
 - [ ] human decision (061 open question 2: `LEVEL_AVATAR_FINISH_DUNGEON_COUNT`'s slot order): QST-237
-- [ ] human decision (063 Q1): FEA-13
-- [ ] human decision (064 Q1): FEA-51
-- [ ] human decision (064 Q2): FEA-53
-- [ ] human decision (067 open question 2): QST-199
-- [ ] human decision (068 Q1, Q2): FEA-108
 - [ ] human decision (068 Q3, Q4): FEA-106
 - [ ] human decision (072 Q1): FEA-195
 - [ ] human decision (074: official 3.4 has no card game arena, PvE activity or pick duel; each needs a design): GCG-102, GCG-103, GCG-104
-- [ ] human decision (075 Q1): HOM-76
-- [ ] human decision (076 open question 1: confirm the assumption Cicin's Cold Glare is built on, that Cryo Cicins' usages pass their limit and stay): GCG-80
 - [ ] human decision (076 open question 2: what Iansan's Caloric Balancing Plan counts, prepared skills or Plunging Attacks, and whose Nightsoul points it reads): GCG-80
-- [ ] human decision (076 open question 3: whether Crucible of Death and Life's "Skills no longer consume Nightsoul points" covers Mavuika's Flamestrider Techniques or her Ring, which keyword 58 says are no skills): GCG-80
 - [ ] human decision (076 open question 4: which Normal Attack Mika's Soulwind makes cheaper, and when his talent's +2 lands, since a Normal Attack ends the turn): GCG-80
 - [ ] human decision (077 open question: whether native Windows splits `Astrolabe.dll.orig.<name>` at the last dot and finds the original in `Plugins/` as Wine does): PLT-238
 - [ ] human decision (080 open question "Per-row provenance": a row field or the README sentence): QST-96
 - [ ] human decision (080 open question on the `source` of rows that replace derived ones: `Curated` or a new source value): QST-96
 - [ ] human decision (q077 follow-up): QST-123 (test)
 - [ ] human decision (062 open question: confirm the GM fungus cultivation taking official's cultivate row and step, built on that reading, for `FUNGUS_FIGHTER_CULTIVATE_FUNGUS`): QST-273
-- [ ] human decision (shelved 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
+- [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
 - [ ] prerequisite (067's achievements): QST-149 (test), QST-166 (test)
 - [ ] prerequisite (CMB-98): CMB-97 (test)
 - [ ] prerequisite (FEA-285: the arena challenge activity): QST-237
 - [ ] prerequisite (QST-16): QST-216 (test), QST-222 (test)
+- [ ] prerequisite (WLD-75's sprint and glide crossing check showing the lag): WLD-76
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
 - [ ] prerequisite (a 7.2 draft that autostarts a gallery outside the island party; none does): FEA-220 (test)
 - [ ] prerequisite (a 7.2 fail settle while a die prompt is up in a row with the flag; none of the 27 has a time limit): DUN-94 (test)
@@ -757,6 +725,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 row using `HOME_DO_PLANT`; none does): HOM-108 (test)
 - [ ] prerequisite (a 7.2 row using `OBTAIN_AVATAR`; none does): QST-254 (test)
 - [ ] prerequisite (a 7.2 script that starts a handball gallery): WLD-340 (test)
+- [ ] prerequisite (a 7.2 session that sends a raw `GenerateElemBall` body): CMB-54
 - [ ] prerequisite (a 7.2 team that puts `TeamAbility_StarSuperconductor_Buff_AddHurt` on the active avatar): CMB-132 (test)
 - [ ] prerequisite (a 7.2 web event listing watcher 5002005): QST-160 (test)
 - [ ] prerequisite (a 7.2 web event listing watcher 5003020): QST-167 (test)

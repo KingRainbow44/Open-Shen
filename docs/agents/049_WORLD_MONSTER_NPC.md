@@ -968,10 +968,12 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] `monster/mod.rs`: spawn and scene info tests, then the builder registered with 048's.
 - [x] `npc/mod.rs`: group NPC spawn.
 - [ ] `npc/scope.rs` (M5): not for group NPCs, since official `Group::createNpc` leaves a pattern
-  group's NPCs at parent quest 0. Open: whether 059's quest-created NPCs take `Visibility::Quest`.
+  group's NPCs at parent quest 0. Answered (human, 11-26-2026): 059's quest-created NPCs are
+  visible to everyone, as official groups, so `scope.rs` is not built.
 - [x] `alert.rs`: handler tests, then `MonsterAlertChangeNotify` and the hate list.
 - [ ] Official's second alert path, `EntityAiSyncNotify.local_avatar_alerted_monster_list`, in
-- [ ] `npc/scope.rs` test, then quest groups spawning NPCs with `Visibility::Quest` (M5).
+- [ ] `npc/scope.rs` test, then quest groups spawning NPCs with `Visibility::Quest` (M5). Not
+  built: quest-created NPCs are visible to everyone (human, 11-26-2026).
 - [x] `alert.rs`: handler tests, then `MonsterAlertChangeNotify`.
 - [x] Official's second alert path, `EntityAiSyncNotify.local_avatar_alerted_monster_list`, in
   043's forwarder (world-combat), and the killed-by-this-monster player in `engaged_players`.
@@ -1025,15 +1027,15 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `CreateMonsterFaceAvatar`'s `zoneBitType` is the OR of the zone's `eventTypeList`. The 7.2
   client's zone event enum holds 1, 2, 4 and 8 for the four names, and its zone config keeps the
   list with no bit field of its own, so the OR is the only reading that tests a single bit.
-1. `SceneEntityAiInfo.monster_route = 9` for the 7.2 client rests on AstaPS alone: its 7.2 tree
-   types field 9 `MonsterRoute` but lacks the client's fields 11 and 12, and the 7.2
-   `SceneMonsterInfo` has no route field. Confirm 9 against the 7.2 client, or accept it as built?
+1. Answered (human, 11-20-2026): verify field 9 against the 7.2 client.
+   `SceneEntityAiInfo.monster_route = 9` rests on AstaPS alone: its 7.2 tree types field 9
+   `MonsterRoute` but lacks the client's fields 11 and 12, and the 7.2 `SceneMonsterInfo` has no
+   route field.
 2. Answered (human, 2026-11-19): `PLATFORM_ARRIVAL` for a routed monster is a hook world-gadget
    installs into world-group's handler (`MemberBuilders::arrival_point`), see Progress.
-3. Which `maxCount` do seeded `Server/EntityDropSubfield.json` rows carry until
-   079#subfield-drops is recorded? The fan-made seeds have none, the loader requires it, and
-   official 0 means the entity never drops. Recommended: 1 for ore veins, which drop once per
-   break. Assumed until answered: each seeded row's count of subfield names (see Progress).
+3. Answered (human, 11-21-2026): the seeded `Server/EntityDropSubfield.json` rows keep each row's
+   count of subfield names as `maxCount` (see Progress) until 079#subfield-drops is recorded. The
+   fan-made seeds have none, the loader requires it, and official 0 means the entity never drops.
 4. What makes the 7.2 client give monster 20020101 of group 133001112 its named top bar? Every
    `SceneMonsterInfo` field the 7.2 class carries already matches official 3.4 (see Progress), so
    the switch is client logic: the HUD bar's trigger and the source of its name and title text.

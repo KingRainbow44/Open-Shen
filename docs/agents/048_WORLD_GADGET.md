@@ -2535,13 +2535,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 
 ## Open questions
 
-- Boss chests outside dungeons open as official 3.4 ("World boss chests"); those in dungeon
-  scenes and blossom chests `blossom_chest::create` did not make still refuse. Official 3.4 boss
-  chests spend original resin only: should the 7.2 stand-ins (condensed resin and the rest, as
-  blossom chests take them) also claim a boss chest, and for how many rolls?
-- 7.2.0 pack chests with neither `chest_drop_id` nor `drop_tag` (most Radiant Spincrystals and a
-  third of search points, see the 23:08:54 progress line) refuse with `FAIL`, as official. Keep
-  official (agent), or have the pack fill in their drop fields?
+- Answered (human, 11-24-2026): verify boss chest stand-ins against the 7.2 client; Original
+  Resin only unless the client offers Condensed Resin. Boss chests outside dungeons open as
+  official 3.4 ("World boss chests"); those in dungeon scenes and blossom chests
+  `blossom_chest::create` did not make still refuse.
+- Answered (human, 11-19-2026): 7.2.0 pack chests with neither `chest_drop_id` nor `drop_tag`
+  (most Radiant Spincrystals and a third of search points, see the 23:08:54 progress line) refuse
+  with `FAIL`, as official; community fixes go to `Server/ChestDropFix.json` (below).
 - Without simulation a platform never stops on its own: official `checkReachTriggerAndCheckStop`
   calls `stopMove(true)` at a stop point or a one-way end, here `Running` holds until a script
   stops it. So a seelie that starts on first sight restarts on its region enter route at once, and
@@ -2557,15 +2557,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - Answered (human, 11-19-2026): a platform that never stops on its own. The server simulates scene
   routes as official (Platforms): "stop at route end as official, so a finished platform is not
   left 'running' and a later StartPlatform restarts it".
-- A one way platform stays started at its last point when that point has no `reachStop`, or when
-  it was restarted there after its first `reachStop` arrival, as official (agent). Should an
-  off-by-default `[game]` option, stricter than official, call `stop` whenever the walk ends at a
-  one way end, so a later `StartPlatform` restarts it (the answer's "not left running")? Until
-  answered it stays started, as official (agent).
-- A pack without `BinOutput/LevelDesign/Routes` (built before format 2.1) loads no routes and
-  warns, so every `Config` platform is `UnknownRoute` and none moves (017, agent). Should those
-  platforms fall back to the old behaviour instead (a route counts as present when `route_id` is
-  nonzero, no simulation)? Recommended: warn only, since every format 2.1 pack carries the folder.
+- Answered (human, 11-20-2026): official only, no stricter switch. A one way platform stays
+  started at its last point when that point has no `reachStop`, or when it was restarted there
+  after its first `reachStop` arrival, as official.
+- Answered (human, 11-26-2026): warn only, as built. A pack without
+  `BinOutput/LevelDesign/Routes` (built before format 2.1) loads no routes and warns, so every
+  `Config` platform is `UnknownRoute` and none moves (017); every format 2.1 pack carries the
+  folder.
 - Answered (human, 11-19-2026): community drops for bare chests go in the pack overlay
   `Server/ChestDropFix.json`, read over the script's fields (Chests).
 - Resolved by 042's gadget HP (agent, 11-19-2026): death drops on a script kill. A script kill

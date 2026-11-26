@@ -1625,9 +1625,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   the argument, so a 7.2 ball payload sent under `ABILITY_NONE` (as the `AvatarSkillStart` at
   131603 is) would still spawn. Ours reads only the typed payload: a raw body is in the client's
   numbering (7.2 puts `pos` at 10, `rot` at 11), and reading it in the game server needs that
-  version's codec, which 001 rules out ("the game server never sees a client version"). Read a
-  raw body through the protocol facade by its `origin`, or leave it unread until a capture shows
-  one? Until answered, it is unread.
+  version's codec, which 001 rules out ("the game server never sees a client version").
+  Answered (human, 11-21-2026): it stays unread until a recorded 7.2 session shows one.
 - Does the 7.2 client's damage formula read the area level `AreaLevelOverrideMixin` overrides?
   Not recovered statically. Until answered, a hit whose actor's team entity holds it keeps the
   client's damage number.
@@ -1645,8 +1644,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - `AvatarSkillInfoNotify` on a full entry: the human ruled "follow official exactly (after
   PlayerGameTimeNotify)" (11-24-2026), asked about the send at each avatar's add, which the
   scene init rows already replaced. The seam's repeat at `PostEnterScene` is not official, but
-  without it the 7.2 client lost the cooldown on a relog (L4-12, ticked with the repeat). Drop
-  the repeat anyway? Until answered, it stays.
+  without it the 7.2 client lost the cooldown on a relog (L4-12, ticked with the repeat).
+  Answered (human, 11-24-2026): keep the repeat.
 
 ## Progress
 

@@ -661,13 +661,12 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 3. Encounter points: the page's "Use Long-Term Encounter Points" button sends a request not yet
    traced. The server releases the store on resin spent by itself (human rule); does the
    button add anything, such as choosing when the release happens?
-4. Random tasks: official 3.4's `ConstValueExcelConfigMgr` getters are not in the sources, so
-   which slot feeds which getter is unrecovered. In use (agent pick): `RAND_TASK_REFRESH_PARAM`
+4. Answered (human, 11-26-2026): keep the slot order as picked. Official 3.4's
+   `ConstValueExcelConfigMgr` getters are not in the sources. In use: `RAND_TASK_REFRESH_PARAM`
    task num, min cd, max cd, weight, destroy dist, reward cap (1, 3600, 7200, 50, 100, 10);
    `RAND_TASK_COMP_PARAM` comp num, open level, min dist (1, 14, 60); `RAND_TASK_POINT_PARAM`
-   point min and max dist (40, 80). Eleven getters meet eleven slots; the order is a guess. The
-   drop's surround range (official `getKillDropSightRange`) is unread too: every player in the
-   scene is paid.
+   point min and max dist (40, 80). The drop's surround range (official `getKillDropSightRange`)
+   is still unread: every player in the scene is paid.
 
 ## Progress
 

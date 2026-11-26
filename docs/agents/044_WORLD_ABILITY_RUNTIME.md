@@ -1101,11 +1101,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 
 ## Open questions
 
-- Scene leave guards: the human answer "match official (clear guard slots 1 and 0 only, not all
-  four)" disagrees with official 3.4 (the 11-20-2026 00:58:40 progress line). Keep the official
-  behaviour, where each modifier's state is popped so invincible, lock HP, `NoHeal` and `Limbo`
-  all clear on leave, or deliberately clear only invincible slot 1 and lock HP slot 0, which
-  leaves `NoHeal` and `Limbo` held? Until answered: official, as built.
+- Answered (human, 11-21-2026): scene leave clears every guard slot, as official and as built
+  (each modifier's state is popped, so invincible, lock HP, `NoHeal` and `Limbo` all clear); it
+  supersedes the 11-20 slots 1 and 0 answer.
 
 ## Progress
 

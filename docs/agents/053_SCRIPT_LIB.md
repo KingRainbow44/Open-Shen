@@ -3312,12 +3312,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
 
 ## Open questions
 
-- `CreateMonster` with a fractional `delay_time` (47 call sites in 7.1-era scripts, such as 0.5
-  and 1.5 in group 133002115): truncate toward zero, refuse with -1, or read 0? Official reads it
-  as an unsigned int through luabind; the server's Lua conversion is not recovered. Built:
-  truncate (agent).
-- `GetConfigIdByEntityId` for a missing entity: 0, as official's other config id getters, or the
-  catalogue's -1 fallback? Built: 0 (agent).
+- Answered (human, 11-19-2026): `CreateMonster` truncates a fractional `delay_time` toward zero,
+  as built (47 call sites in 7.1-era scripts, such as 0.5 and 1.5 in group 133002115).
+- Answered (human, 11-26-2026): `GetConfigIdByEntityId` answers 0 for a missing entity, as
+  official's other config id getters and as built.
 - `LockForce` and `UnlockForce`: build the per-scene unlocked force set now in world-scene
   (official `SceneBin` `unlocked_force_list`, in `OwnedSceneBin`'s fields 4 to 6 reserved for
   player-core scene progress), or wait for 057's force record (M4)? Built: 057's force record for
@@ -3357,7 +3355,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   Bind them as official's return values with nothing sent on 7.2 (0, and -1 for
   `SetLimitOptimization` without the uid in the scene), or leave both unbound? 2 7.1-era call sites: `EchoConch.lua`
   stops the conch's voice reminder when the player walks off, `V2_8ArenaChallenge.lua` turns the
-  optimisation off. Built: nothing; both stubs answer -1 since 2026-11-21 (agent).
+  optimisation off. Answered (human, 11-23-2026): both stay unbound; their stubs answer -1 since
+  2026-11-21.
 - Answered 2026-11-19, see Progress: the catalogue wins, so platforms and the context-gadget
   functions are M2.
 - The reference-only names `CreateVariable`, `GetVariableValue`, `SetVariableValue` and

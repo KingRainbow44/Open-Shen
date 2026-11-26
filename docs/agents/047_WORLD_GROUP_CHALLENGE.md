@@ -739,8 +739,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   walk-out fail and whether the group's fail trigger runs.
 
 - The 7.2 `DungeonChallengeConfigData` flags 42 rows `isSuccessWhenNotSettled` (the sandworm's
-  2012002 and 2012003, `DIE_LESS_IN_TIME` 110154 and 110179), a column 3.4 lacks. Built as a
-  best guess (human answer 11-21): a flagged child still running when its father ends settles
+  2012002 and 2012003, `DIE_LESS_IN_TIME` 110154 and 110179), a column 3.4 lacks. Answered
+  (human, 11-21-2026), built as a best guess while the client reader is recovered:
+  a flagged child still running when its father ends settles
   as a success, without a script event or `ChallengeFinished` (Father and child challenges). What
   supports it: in official 3.4 a child settles (`onChildSettle`) on every finish, a timeout
   included, and only a child still running when its father ends goes unsettled (`STOP` stat log;

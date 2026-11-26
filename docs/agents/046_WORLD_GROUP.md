@@ -1927,7 +1927,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 ## Open questions
 
 1. Answered 2026-11-19, see Progress: avatars and player-controlled entities only.
-2. A `PlayerControlled` entity: does it send `param2` as its own category or as an avatar, and
+2. Answered (human, 11-26-2026): keep as built. A `PlayerControlled` entity: does it send `param2` as its own category or as an avatar, and
    does it request the reload of a `reload_groups` region? It depends on post-3.4 behaviour not
    recovered from the 7.2 client. Built: its own category, no reload (agent). Its release
    raising `LEAVE_REGION` is answered (human, 2026-11-19), see Progress.

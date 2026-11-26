@@ -996,15 +996,12 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 
 ## Open questions
 
-- Quest 0 placeholder accept lists (4,926 sub quests). Default until answered: exclude them, so
-  4,395 of 4,507 main quests are `NoAcceptData` and the gate blocks them (GM accept needs
-  `--force`). The alternative seeds them as they are: those mains pass the gate, but a step whose
-  only accept cond names quest 0 never auto-accepts, so their entrance never starts on its own.
-- `BinOutput/Quest/` fill for 13 excel quest 0 placeholders outside mains 351 and 363 (listed in
-  Data). Default until answered: keep the fill, so those entrance steps auto-accept on conds
-  AstaPS calls not proof, among them 36203's AND of 99902 finished and 35200 not finished (the
-  latter twice). The alternative leaves them as placeholders, as AstaPS does, so 13 more sub
-  quests get no row.
+- Answered (human, 11-20-2026): quest 0 placeholder accept lists (4,926 sub quests) stay
+  excluded, as built, so 4,395 of 4,507 main quests are `NoAcceptData` and the gate blocks them
+  (GM accept needs `--force`).
+- Answered (human, 11-20-2026): the `BinOutput/Quest/` fill for the 13 excel quest 0 placeholders
+  outside mains 351 and 363 (listed in Data) stays, as built, so those entrance steps auto-accept
+  on their `BinOutput` conds.
 - Random parent quests. Official 3.4 creates them only from scene encounters
   (`SceneEncounterRandQuest`), with run-time parent and quest ids and templates filtered by
   entrance filter objects; the roll-on-create design above contradicts it. Default until
@@ -1013,15 +1010,14 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   monsters, gadgets, items, transmit points and quest vars), and where point names resolve to
   positions (official `rewriteQuestScript` does it at load). Default until answered: `scripts.rs`
   and the game crate's startup reader are not built, and rollback keeps no rewind vars or position.
-- The 7.2 tribal chapter list: which rule sends `NOT_OPEN` and `LOCK`, and what `start_time`
-  holds (079#tribal-chapter-states). The cmd ids and the `UNLOCK` (begun) and `FINISH` (ended)
-  rule are settled (Progress 11-21, 18:04:10); `tribal.rs` sends the list and carries the check.
-- Rollback targets with no accept row. The `7.2.0-gacha-next` pack has 3,106 `isRewind` steps
-  with no accept row (in 2,159 mains, 1,462 with rows on other steps); such a step is live only
-  through a GM force, and official's unforced re-accept refuses it, so a rollback, and now every
-  login while it is the main's last live rewind step, removes it for good and the main stalls.
-  Default until answered: official, as built on 11-25. The alternative keeps the 11-21
-  `resetProgress` for a target with no accept row only.
+- Answered (human, 11-22-2026): the 7.2 tribal chapter list's `NOT_OPEN` and `LOCK` rule and its
+  `start_time` wait for server data (079#tribal-chapter-states). The cmd ids and the `UNLOCK`
+  (begun) and `FINISH` (ended) rule are settled (Progress 11-21, 18:04:10); `tribal.rs` sends the
+  list and carries the check.
+- Answered (human, 11-26-2026): rollback targets with no accept row follow official, as built on
+  11-25. The `7.2.0-gacha-next` pack has 3,106 `isRewind` steps with no accept row (in 2,159
+  mains); such a step is live only through a GM force, and official's unforced re-accept refuses
+  it, so a rollback, or a login while it is the main's last live rewind step, removes it for good.
 
 ## Progress
 

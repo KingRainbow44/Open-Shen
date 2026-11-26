@@ -693,6 +693,7 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   the slot empty, and it cannot tell a slot the guest emptied from one that never resolved. A
   slot refilled with a live reference, or whose owner is gone, drops the guid (agent). Is that
   enough, or should clearing an unresolved slot be expressible (a `SaveCx` method to drop one)?
+  Answered (human, 11-26-2026): enough, as built.
 
 ## Progress
 

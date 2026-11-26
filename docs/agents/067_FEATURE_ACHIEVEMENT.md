@@ -567,8 +567,8 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 2. Artifact sets completed before this feature: their entries unlock only when the next piece of
    that set and rank is obtained, since official has no login step for artifacts (its record
    always existed). Should the spawn backfill also unlock, silently, every `Reliquary` entry whose
-   `suit_complete` already holds over `ItemHistory` (not official)? Recommended: yes, as the
-   tutorial backfill. Not built.
+   `suit_complete` already holds over `ItemHistory` (not official)? Answered (human, 11-23-2026):
+   no backfill, as official. Not built.
 3. After a relog the 7.2 client opened Archive > Tutorials on the first entry under "Recently
    Unlocked" (60700003), not on the last read pair the login notify carried (60300011, type 0;
    the client's own request leaves the type unset). Which input the client's page selection

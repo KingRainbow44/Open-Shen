@@ -1039,8 +1039,8 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
    before a uid's first trim, so the agent built an `ON CONFLICT DO UPDATE` upsert of the mark row
    in the CTE instead. It costs one row write per Postgres append and a `(uid, 0)` mark row for
    every uid that ever got an op. Keep the upsert, or switch to a literal `FOR UPDATE` and accept
-   the race before a uid's first trim? Recommended: keep the upsert. Built: the upsert, and the
-   MySQL append takes the same row lock.
+   the race before a uid's first trim? Built: the upsert, and the MySQL append takes the same row
+   lock. Answered (human, 11-26-2026): keep the upsert.
 2. The MongoDB mapping lets a standalone server run the purge without a transaction, but says
    nothing of the offline op append, whose seq and queue limit races only a transaction closes.
    The built backend refuses a standalone server at connect. Keep that, or accept a standalone

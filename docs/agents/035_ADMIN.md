@@ -1326,8 +1326,7 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
 - `create_account` with a non-empty permission set: the plan guards only `set_permissions` and
   `replace_permissions`. Built (agent pick): the new set passes the grant guard against an empty
   current set, since a holder of `admin.account.create` could otherwise mint a `*` account and log
-  in with it. Pending a human answer: keep the guard (recommended), or drop it and rely on the
-  create node alone.
+  in with it. Answered (human, 11-20-2026): keep the guard.
 
 ## Progress
 

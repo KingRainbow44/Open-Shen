@@ -338,9 +338,7 @@ Crates: player-core (`basic/audit.rs`), game (seam `audit.rs`, `intents.rs`). Pl
     `PlayerSignatureAuditDataNotify` still carries `submit_count` 1, not 0.
 - [x] **ACC-63** Audit calls run off the world task, never follow redirects, are counted on failure (`open_shen_game_audit_submit_failures_total`) and are drained at shutdown up to the save drain deadline.
   - unit-tested: game `the_audit_drain_gives_up_at_the_save_drain_deadline`
-- [ ] **ACC-64** A verdict is matched to its exact submission, not only to its text.
-  - partial: verdicts match by content, as official / a text submitted, replaced and submitted again takes the verdict of its first submission
-  - blocked: human decision (054 open question 2)
+- [x] **ACC-64** A verdict is matched to its pending submission by content only, as official (human, 11-19-2026): a text submitted, replaced and submitted again takes the verdict of its first submission.
 
 ### 1.8 Player props, stamina and open states
 Crates: player-core (`basic/props.rs`, `basic/open_state.rs`, `basic/cond.rs`, `basic/mod.rs`). Plans: 054. Milestones: M1, M2, M4.
@@ -393,20 +391,19 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
 - [x] **ACC-76** Adventure exp at rank 60 spills as Mora through the overflow transform (10 Mora per exp), hinted apart; a forge return spill is not converted.
   - unit-tested: player-core `exp_at_level_sixty_is_all_spilled`, `spill_at_the_max_converts_at_ten_mora_per_exp`, `overflow_converts_whole_base_counts_only`, `a_forge_return_spill_is_not_converted`, `a_transform_result_never_transforms_again`, `adventure_exp_at_rank_sixty_is_granted_as_mora_by_overflow_transform`
   - see also: ACC-87
-  - [ ] **In-game:** at adventure rank 60, `quest accept 2102301 --force @<uid>` and `quest finish` 2102301, 2102302 and 2102303 so world quest 21023 rewards 100 adventure exp with 4000 Mora; Mora rises by 5000, the gate trace shows `ItemAddHintNotify` reason 2 with Mora 5000 in `item_list` and 1000 in `overflow_transformed_item_list`, and the reward popup lists the Mora.
+  - [ ] **In-game:** at adventure rank 60, `quest accept 2102301 --force @<uid>` and `quest finish` 2102301, 2102302 and 2102303 so world quest 21023 rewards 100 adventure exp with 4000 Mora; Mora rises by 5000, the gate trace shows `ItemAddHintNotify` reason 2 with Mora 5000 in `item_list` and 1000 in `overflow_transformed_item_list`, and the centre Obtained popup lists only the Primogem while the side Quest Reward panel lists the Mora.
     - FAIL 2026-11-23 R03-28: Mora rises by 1000 and the hint carries the converted item, but no pickup popup shows (the 7.2 client drops the Mora line).
     - The hint matches official 3.4's for a GM grant, and the 7.2 client shows no popup for a GM (38) Mora grant at all (`give 202 1000` too); the test now grants through a quest reward, rerun it
     - FAIL 2026-11-26 L15-5: the reason 2 hint went out as described, but the Obtained popup listed only Primogem 20, no Mora.
     - The hint now also carries `quest_id` 21023 as official 3.4's does (QST-7); the 7.2 handler queues every `item_list` line for the popup and never reads the overflow list, so rerun it, and trace the popup's list at runtime if the Mora still misses
     - FAIL 2026-11-26 L15-5 rerun: with `quest_id` 21023 in the hint the Obtained popup still listed only Primogem 20, no Mora.
     - Traced, not fixed: the 7.2 handler draws the centre Obtained popup (only the Primogem) when the hint's `is_general_reward_hidden` (7.2 field 7, now mapped) is false, and with that popup skipped the side Quest Reward panel lists Primogem 20 and Mora 5000; official 3.4 sets the flag only from a gadget's general reward config and sends quest rewards with it false, as the server does (pinned in `the_reward_hint_names_its_parent_quest`)
-    - blocked: human decision (set `is_general_reward_hidden` on quest reward hints against official 3.4, or expect the Primogem-only popup)
+    - Answered (human, 11-26-2026): the Primogem-only popup is official, so `is_general_reward_hidden` stays false on quest rewards and the test now expects it; rerun it
 - [x] **ACC-77** Adventure rank rewards (`TakePlayerLevelRewardReq`): a reached level's reward is granted once, a level above the player's answers 140, a reward the bag refuses stays untaken, and taken levels are saved and sent at login.
   - unit-tested: player-core `a_reached_level_s_reward_is_granted_once`, `a_level_above_the_player_s_answers_the_official_140`, `a_reward_the_bag_check_refuses_stays_untaken`, `the_take_request_answers_with_the_level_alone`, `a_taken_level_survives_a_save`
   - [x] **In-game:** at adventure rank 2 or above, claim the rank 2 reward from the adventure rank page of the paimon menu; 10000 Mora, 3 Fine Enhancement Ore and 5 Wanderer's Advice arrive, and after a relog the rank 2 reward shows as claimed.
 - [x] **ACC-78** Lowering and restoring the world level from the Paimon menu (`AdjustWorldLevelReq`): only the limit or the pace below it, a 24 hour cooldown, refused in co-op and in a dungeon, raised along with a risen limit.
   - unit-tested: player-core `world_level_can_be_lowered_by_one_and_not_again_within_the_cooldown`, `world_level_is_restored_to_the_limit_after_the_cooldown`, `only_the_limit_and_the_pace_below_it_are_accepted`, `the_adjust_request_is_refused_in_co_op_and_in_a_dungeon`, `a_risen_limit_raises_a_lowered_world_level_by_as_much`, `a_login_keeps_a_world_level_lowered_below_its_limit`
-  - blocked: human decision (054 open question 3)
   - see also: MP-58, PRO-71
   - [x] **In-game:** lower the world level from the paimon menu at a World Level limit of 3 or
     more; it shows one below the limit (2 at limit 3), a second change is refused until the 24 hour
@@ -818,7 +815,6 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
 - [ ] **ACC-158** Photograph poses unlock through their items and friendship condition (`FETTER_COND_UNLOCK_PHOTOGRAPH_POSE`).
   - partial: the condition reads false, so those poses stay locked
   - blocked: client recovery (the 7.2 pose notify)
-  - blocked: human decision (056 open question 8)
 
 ### 1.27 Friendship
 Crates: player-core (`avatar/fetter.rs`). Plans: 056, 075. Milestones: M4, M8.
@@ -2058,7 +2054,7 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     it" line.
 - [ ] **WLD-76** With the polygon check on, an honest sprint or glide over a border is never refused
   for lagging a few metres behind (WLD-75's sprint and glide crossing checks it in-game).
-  - blocked: human decision (039 open question 3, a margin around the polygon)
+  - blocked: prerequisite (WLD-75's sprint and glide crossing check showing the lag)
 - [x] **WLD-77** The world scene list (`PlayerWorldSceneInfoListNotify`) shows which scenes are
   unlocked, resent on any unlock change; a home world sends none.
   - unit-tested: world-scene `scene_info_list_reads_is_locked_from_the_unlock_facts`,
@@ -2342,7 +2338,6 @@ Crates: world-scene (`tags.rs`). Plans: 039, 053, 059. Milestones: M1, M5.
 - [x] **WLD-99** A level tag in no series is applied and kept, removing no other level tag.
   - unit-tested: world-scene `a_level_tag_in_no_series_applies_and_leaves_the_others_alone`
   - blocked: server data (079 "Level tag series beyond the client table")
-  - blocked: human decision (039 open question 2, keep the pick until evidence shows a tag dropped)
   - [ ] **In-game:** at scene 3 point 1476 (`tp -141 1331 10077 3`), run
     `quest accept 7513607 --force` and `quest finish 7513607`, whose exec changes to level tag 137
     `5_2_TKC_02` (in no series); scene tag 1499 comes on (1517 is on by default), 1498 and 1500 go
@@ -2804,7 +2799,6 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
   - unit-tested: world-group `a_player_controlled_monster_released_in_a_region_raises_leave_region`,
     `a_player_controlled_monster_despawned_in_a_region_leaves_silently`
   - blocked: server data (079 "Post-3.4 ScriptLib and region behaviour")
-  - blocked: human decision (046 open question 2)
   - [ ] **In-game:** possess a monster with a quest ability that hands it to the player and walk it
     into a puzzle region; the region's trigger fires as the script expects.
 - [x] **WLD-139** A region's `vision_type_list` grants its group vision types only while inside,
@@ -3048,11 +3042,9 @@ Crates: script. Plans: 053. Milestones: M2, M8.
 - [ ] **WLD-364** The post-3.4 name `TrySetPlayerEyePoint` acts as official.
   - blocked: server data (079 "Post-3.4 ScriptLib and region behaviour")
 - [ ] **WLD-160** `StopReminder` stops the reminder it names (`StopReminderNotify`).
-  - blocked: human decision (053 open question on `StopReminderNotify` 4838 and
-    `SetLimitOptimizationNotify`)
+  - blocked: client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids)
 - [ ] **WLD-365** `SetLimitOptimization` sends its notify (`SetLimitOptimizationNotify`).
-  - blocked: human decision (053 open question on `StopReminderNotify` 4838 and
-    `SetLimitOptimizationNotify`)
+  - blocked: client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids)
 - [ ] **WLD-161** The reference-only name `CreateVariable` is bound.
   - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
   - blocked: human decision (053 open question on the reference-only names)
@@ -3137,8 +3129,6 @@ Crates: script (`fns/region.rs`, `fns/entity.rs`, `fns/authority.rs`). Plans: 05
     `kill_group_entity_without_a_policy_kills_the_listed_config_ids`,
     `deleting_sub_entities_takes_only_that_origins_and_answers_0`,
     `entity_getters_read_the_member_behind_an_id`, `entity_getters_answer_zero_for_a_missing_entity`
-  - blocked: human decision (053 open question on `GetConfigIdByEntityId` for a missing entity, 0
-    or -1)
   - [ ] **In-game:** `tp 5 1 0 33743` (group 233743007's block anchor), start the monster tide of
     that `force_clean_sub_entity` group and let monsters 7009, 7011, 7021 and 7022 fire; when the
     tide's 12th monster dies, every bullet and field those four left in the arena vanishes at once.
@@ -3632,7 +3622,6 @@ Crates: script-world-gadget (`monster.rs`). Plans: 049, 053. Milestones: M2, M3.
     `a_delayed_monster_spawns_after_a_refresh_it_followed`,
     `create_monster_by_pos_needs_a_place_and_refuses_a_live_one`,
     `create_monster_by_born_type_appears_with_that_born_type`
-  - blocked: human decision (053 open question on a fractional `delay_time`, truncated)
   - [ ] **In-game:** walk into region 130 of group 133002115 (scene 3, near x 1767, y 249, z -687);
     its delayed `CreateMonster` calls spawn 291 at once (0.5 truncates to 0), 292 and 293 together
     after 1 s (1.5 truncates to 1) and 294 after 2 s. Re-read if 053's `delay_time` question changes
@@ -3861,7 +3850,6 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
     `a_chest_its_script_left_without_a_drop_opens_with_its_fix`; game
     `a_failed_roll_refuses_with_fail_instead_of_opening_empty`
   - blocked: server data (079 "Chest drop fields in group scripts")
-  - blocked: human decision (048 open question on bare chests, keep official `FAIL`)
   - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
     has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
   - [ ] **In-game:** blocked until a console or test-only setup can give a common chest a `drop_tag`
@@ -4044,7 +4032,7 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     three claims cost the discounted resin (30), the fourth the full cost.
 - [ ] **WLD-241** Boss chests take the 7.2 stand-in resins (condensed and the others) as blossom
   chests do.
-  - blocked: human decision (048 open question on boss chest stand-ins)
+  - blocked: client recovery (whether the 7.2 boss chest dialog offers Condensed Resin)
   - [ ] **In-game:** with Condensed Resin and under 40 Original Resin, defeat the Electro Hypostasis
     (scene 3, group 133001313) and touch its chest; the dialog offers Condensed Resin and claiming
     with it grants the rewards.
@@ -4167,7 +4155,6 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `a_scene_without_players_drops_and_counts_nothing`,
     `the_drop_subfield_action_drops_from_a_gadget_or_monster_target_only`
   - blocked: server data (079 "Subfield drops")
-  - blocked: human decision (049 open question 3, the seeded `maxCount`)
   - [ ] **In-game:** strike an iron chunk ore vein (gadget 70520001) with a claymore until it
     breaks; the iron chunks drop where it stood and can be picked up. Cannot run until the pack
     carries `Server/DropSubfield.json` and `Server/EntityDropSubfield.json`.
@@ -4573,7 +4560,6 @@ Crates: world-gadget (`platform.rs`, `route.rs`, `rotation.rs`). Plans: 048. Mil
   official.
   - unit-tested: world-gadget
     `a_seelie_started_at_its_one_way_end_stays_running_there_and_raises_nothing`
-  - blocked: human decision (048 open question, a stricter switch to stop it)
   - [ ] **In-game:** a one way platform stays at its last point at its route end; watch one from
     start to end, it does not move on and other players entering view see it there.
 - [x] **WLD-274** Platforms start on first sight or wait for a script start; start, stop and route
@@ -4592,7 +4578,6 @@ Crates: world-gadget (`platform.rs`, `route.rs`, `rotation.rs`). Plans: 048. Mil
     `an_empty_route_starts_and_stops_without_moving`,
     `build_route_picks_the_official_move_and_rotate_params`,
     `a_platform_route_carries_no_reach_event_like_official_to_client`
-  - blocked: human decision (048 open question on packs without `BinOutput/LevelDesign/Routes`)
   - [ ] **In-game:** at scene 3 group 133210110, enter the suite whose disk starts platform 110001;
     it runs route 321000060 from its first point.
 - [x] **WLD-275** Point array platforms follow their array points (timed by pace or turn), turning
@@ -5288,7 +5273,7 @@ Crates: world-gadget (`monster/route.rs`). Plans: 049. Milestones: M2.
     `turn_mode_puts_every_point_at_the_monster`, `every_call_replaces_the_route_and_sends_it_again`,
     `an_unknown_point_array_or_point_changes_nothing`, `a_gadget_is_not_a_monster`,
     `the_route_rides_in_the_monster_info_and_the_ai_info`
-  - blocked: human decision (049 open question 1, the 7.2 `SceneEntityAiInfo` route field 9)
+  - blocked: client recovery (the 7.2 `SceneEntityAiInfo` route field 9)
   - [ ] **In-game:** at group 133301512 below, once the fungus walks its route to a reach event
     point, the server log shows the group's `PLATFORM_ARRIVAL` trigger with the point array id and
     point id; a client arrival at another point raises nothing.
@@ -5306,13 +5291,10 @@ Crates: world-gadget (`npc/`). Plans: 049, 059. Milestones: M2, M5.
     `kill_if_alive_leaves_an_npc_in_its_group`
   - [ ] **In-game:** walk to a group whose script places an NPC in its `npcs` table; the NPC stands
     where the group places it and its name shows.
-- [ ] **WLD-323** Quest groups spawn their NPCs visible only to the quest holder
-  (`Visibility::Quest`).
-  - partial: not built (049 tasks, M5)
-  - blocked: human decision (049 task `npc/scope.rs`: whether quest-created NPCs take quest
-    visibility)
+- [x] **WLD-323** Quest groups spawn their NPCs visible to everyone, as official groups do (no
+  `Visibility::Quest`, human 11-26-2026).
   - [ ] **In-game:** reach a quest step that places its NPC in a group; the NPC appears for the
-    quest holder, and a co-op guest without the quest does not see it.
+    quest holder, and a co-op guest without the quest sees it too.
 
 ### 5.6 World spawns overlay
 Crates: world-gadget (`world_spawns.rs`), world-group (`load.rs`). Plans: 049, 046. Milestones: M2.
@@ -5922,8 +5904,7 @@ Crates: world-combat (`hp.rs`, `guard.rs`, `persist.rs`), world-ability (`state.
   - unit-tested: world-ability `the_first_applier_stays_the_states_source_until_the_state_goes`, `a_timed_state_tells_its_sources_player_how_long_it_held`, `an_untimed_holder_or_a_holder_of_its_own_state_tells_nobody`
 - [x] **CMB-16** On scene leave every modifier's state pops, so invincible, lock HP, `NoHeal` and `Limbo` all clear (official, as built).
   - unit-tested: world-ability `an_avatar_leaving_its_scene_drops_its_ability_state_but_keeps_global_values`
-- [ ] **CMB-121** Decide whether a scene leave clears only invincible slot 1 and lock HP slot 0, leaving `NoHeal` and `Limbo` held, instead of CMB-16's official full pop.
-  - blocked: human decision (044 open question: scene leave guards)
+- [x] **CMB-121** A scene leave clears every guard slot by CMB-16's official full pop, not only invincible slot 1 and lock HP slot 0 (human, 11-21-2026).
 - [x] **CMB-17** `godmode on` makes the player's avatars take no damage for any reason (monsters are not covered); it is saved, so it follows a relog and a co-op join. The console command and its check are ACC-227 (ACC-228 points here).
   - unit-tested: world-combat `gm_invincible_blocks_avatar_damage_for_every_reason`, `gm_invincible_does_not_cover_monsters`, `kill_spares_a_godmode_avatar`, `a_non_finite_delta_changes_nothing_on_a_gm_invincible_avatar`, `godmode_round_trips_on_the_player_and_stays_off_when_off`
   - [x] **In-game:** run `godmode on` for a player, then have it join another player's world; in the host's world a monster's hits leave its HP bar full.
@@ -6110,7 +6091,7 @@ Crates: world-combat (`energy.rs`), world-ability (`exec/actions/skill.rs`, `exe
   - partial: the hit echo keeps the unnamed fields and 7.2 monsters get their crash and config abilities / no captured 7.2 session has the client send the invoke for this avatar-sourced modifier, and the in-game run after that fix is still to do
   - [ ] **In-game:** hold the Anemo Traveler's elemental skill next to a hilichurl until it ends in its explosion; Anemo particles drop from the hit hilichurl and fly to the Traveler.
 - [ ] **CMB-54** A 7.2 ball payload sent under `ABILITY_NONE` (as an `AvatarSkillStart` does) still spawns particles, as official `generateElemBallHandler` reads any argument.
-  - blocked: human decision (045 open question: read a raw ball body through the protocol facade, or leave it unread)
+  - blocked: prerequisite (a 7.2 session that sends a raw `GenerateElemBall` body)
 
 ### 7.9 Stamina
 Crates: world-combat (`stamina.rs`), world-ability (`exec/actions/stamina.rs`, `exec/mixins/stamina.rs`, `exec/mixins/steer.rs`). Plans: 042, 043, 045. Milestones: M3.
@@ -6280,8 +6261,7 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
   - [x] **In-game:** capturing packets, let a hilichurl trigger the Aquila Favonia passive of the field avatar, then log out at once and log back in; the login's `AvatarDataNotify` carries that avatar's `equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000, and getting hit below full HP again before that time is up does not trigger the passive.
     - FAIL 2026-11-25 L12-4: the login `AvatarDataNotify` carried `{111501, left_cd_time 11600}`, yet a hit 4 s after login healed again and the server restarted the cooldown (`AvatarEquipAffixStartNotify` 15000). Fixed for rerun: the cooldown is re-sent after the avatar appears.
   - [ ] **In-game:** let a hilichurl trigger the Aquila Favonia passive of the field avatar, then enter a domain at once; if the load ends inside the 15 s, getting hit below full HP before they are up does not trigger the passive.
-- [ ] **CMB-154** Decide whether the seam drops its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146); until answered it stays.
-  - blocked: human decision (045 open question: `AvatarSkillInfoNotify` on a full entry)
+- [x] **CMB-154** The seam keeps its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146; human, 11-24-2026).
 
 ### 7.16 Fight statistics
 Crates: world-combat (`mist_trial.rs`, `statistic.rs`). Plans: 043, 050, 051. Milestones: M7, M8.
@@ -6584,7 +6564,6 @@ Crates: world-group (`challenge/father.rs`, `mod.rs`). Plans: 047. Milestones: M
   - see also: DUN-14, PLT-309
   - [ ] **In-game:** on a pack of format 2.14, in co-op at the temari ball of group 133220185 (`tp -3040 204 -4232 3`), the host starts the hide ball round (child challenge 236) with the guest standing near, then walks out of the group's range while the guest stays; the round fails at once (its banner goes, `DungeonChallengeFinishNotify` 5786 in the trace) though the guest still sees the group.
 - [ ] **DUN-15** Settle which 7.2 row byte is `isSuccessWhenNotSettled` and what the client does with a father ending over a running flagged child, to confirm or replace the best guess.
-  - blocked: human decision (047 open question: `isSuccessWhenNotSettled`)
   - blocked: client recovery (the row reader's byte for the flag)
 
 ### 8.4 Challenge records
@@ -6985,7 +6964,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
 - [x] **QST-7** The main's reward (`rewardIdList[reward_index]`) is granted once as `QUEST_REWARD`, after the finished parent update, and its hint names the parent in `quest_id`; an index past the list grants nothing.
   - unit-tested: player-quest `finish_parent_grants_the_reward_once`, `the_finished_parent_update_goes_out_before_the_reward_items`, `the_reward_hint_names_its_parent_quest`, `a_reward_index_past_the_list_grants_nothing`
   - [ ] **In-game:** finish a whole short quest; the completion banner shows and the reward items appear in the bag.
-  - [ ] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, and the reward popup lists the 20 Primogems and the Mora.
+  - [ ] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, the centre Obtained popup lists the 20 Primogems and the side Quest Reward panel lists the Mora.
 - [x] **QST-8** A step that fails its parent removes the parent at once (its post steps run first), so the quest leaves the log and can be accepted again.
   - unit-tested: player-quest `a_failed_parent_is_removed_and_its_quest_can_be_accepted_again`, `a_failed_quest_s_post_quests_run_before_its_parent_fails`
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at once, and after a relog it can be accepted again.
@@ -7075,7 +7054,6 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - unit-tested: player-quest `a_begun_chapter_is_unlocked_and_an_ended_one_finished`, `a_changed_chapter_sends_its_tribal_row`, `a_chapter_with_no_tribal_row_sends_no_update`, `the_login_list_carries_the_rows_with_a_known_state`
   - partial: `UNLOCK` and `FINISH` / no `NOT_OPEN` or `LOCK` rows and `start_time` 0
   - blocked: server data (079 "Tribal chapter states")
-  - blocked: human decision (058 open question "The 7.2 tribal chapter list")
   - [x] **In-game:** run `prop player_level 28`, `quest accept 1500501 --force`, `quest finish 1500501`, `quest finish 1500502`, `quest finish 1500503`, relog, open Quests > Story Quests > Tribal Chronicles; the chapter "Those Searching for the Mysterious Island" is listed as finished.
 - [x] **QST-27** NPCs offer quests that only their talk holds back (official `updateServerCondMeetStatus`): `ServerCondMeetQuestListUpdateNotify` sends deltas after cond, quest var and post-quest accepts and the whole set in the burst; the talk that accepts the quest withdraws the offer.
   - unit-tested: player-quest `a_quest_only_a_talk_holds_back_is_offered`, `a_step_of_a_forced_main_is_offered`, `the_talk_that_accepts_the_quest_withdraws_the_offer`, `a_quest_checked_again_behind_a_queued_check_is_judged_by_the_last_one`, `a_one_off_main_finished_before_is_not_offered_again`, `a_login_rebuilds_the_set_silently_and_the_burst_sends_it_whole`, `every_talk_resends_each_talk_held_quest_even_unchanged_as_official`
@@ -7128,7 +7106,6 @@ Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 
 - [ ] **QST-40** Finish and fail lists mixing `PRESENT_AT_SPECIFIC_SCENE` or `ITEM_NUM_*` with other contents follow the right comb (the 7.2 data has no `finishCondComb` or `failCondComb` for 103 finish and 17 fail lists, read as AND).
   - partial: read as AND, so none becomes impossible / some read as an OR (16 `ENTER_ROOM` plus `PRESENT_AT_SPECIFIC_SCENE` lists wait for a fresh room entry; 303804 needs all four scenes)
   - blocked: server data (079 "Quest accept data")
-  - blocked: human decision (059 open question "finishCondComb / failCondComb of mixed lists")
   - [ ] **In-game:** in delivery 5006, glide while the no-glide condition is active; the quest fails and rolls back (needs a pack whose 4112102 row carries `failCondComb` `LOGIC_OR`).
     - blocked: server data (079 "Quest accept data")
 
@@ -7392,8 +7369,6 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
 - [ ] **QST-87** Every main quest has accept data (the overlay reader is PLT-174), so its entrance starts on its own: 4,395 of 4,507 mains are `NoAcceptData` today and need a GM `--force`.
   - partial: 28,288 seeded rows plus `Inferred` and `Curated` rows / 5,961 sub quests (4,926 quest 0 placeholders and 1,035 absent) have none
   - blocked: server data (079 "Quest accept data")
-  - blocked: human decision (058 open question "Quest 0 placeholder accept lists"; default: excluded)
-  - blocked: human decision (058 open question "`BinOutput/Quest/` fill for 13 excel quest 0 placeholders"; default: kept)
 - [ ] **QST-88** Quest accept audit B1 (P0), main 1014: rule R2 withdrawn, since official 3.4 accepts 101407 on 101404 finished as the seed does; on those rows 1014 ends when talk 101404 follows 101404's plot finish, and 101301 waits on 101407.
   - plan: 080 (task B1)
   - partial: 1014 ends on its seeded rows / 101301's main 1013 is held by the gate
@@ -8132,8 +8107,7 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
 - [x] **QST-198** Artifacts: a set's entry for a rank unlocks on the piece that completes every slot that rank has (official `isReliquarySuitActive`; a one-slot set with one piece).
   - unit-tested: feature-achievement `an_artifact_entry_unlocks_on_the_piece_that_completes_its_set`, `a_set_completes_once_every_slot_of_its_rank_was_obtained`, `a_set_whose_rows_have_one_slot_completes_with_one_piece`, `a_7_2_artifact_set_needs_every_slot_its_rank_has`
   - [x] **In-game:** on an account that never held set 10010's one-star artifacts, obtain 60110, 60120, 60130 and 60140 (console); the Archive's artifact page does not list the set. Obtain 60150; the set's one-star entry appears with the new-entry dot.
-- [ ] **QST-199** Artifact sets completed before the Archive existed unlock at login (a silent backfill over the item history; not official).
-  - blocked: human decision (067 open question 2)
+- [x] **QST-199** Artifact sets completed before the Archive existed get no login backfill, as official; their entry unlocks on the next piece that completes the set (QST-198).
 - [x] **QST-200** Scenery Spots: viewing a viewpoint unlocks its Archive entry for the viewer (WLD-296 pans the camera).
   - [x] **In-game:** `tp 2495 245 -1413 3` and view the Starfell Lake viewpoint (scene 3, group 133003635, config 635001); a `CodexDataUpdateNotify` arrives and the Archive's Scenery Spots page lists Starfell Lake (codex 70100001), still after a relog.
 
@@ -8221,9 +8195,8 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     `GetGachaInfoRsp` for 1019 lists those three as its four-star up items and
     `display_up4_item_list`, and Ballad in Goblets' Details page lists them as its 4-Star
     promotional items (the panel art is a baked prefab and keeps its own).
-- [ ] **FEA-13** Banner rows (art, title, type, pool, rule) changeable without a restart.
-  - partial: windows, up lists and sort id change at runtime / the row itself is pack data read once
-  - blocked: human decision (063 Q1)
+- [ ] **FEA-13** Banner rows (art, title, type, pool, rule) changeable without a restart, by a reload of the gacha area with every known banner as a pack row (human, 11-24-2026).
+  - partial: windows, up lists and sort id change at runtime / the row itself is pack data read once, and the gacha area reload is not built
 - [x] **FEA-14** A wish costs the banner's fate: one or ten Acquaint or Intertwined Fate (Beginners' Wish ten-pull for 8 Acquaint Fate, no single pull there); without enough fates nothing is charged.
   - unit-tested: feature-gacha `a_single_pull_on_the_beginner_banner_is_refused`, `a_ten_pull_charges_ten_fates_and_hands_out_a_new_random`, `a_wish_without_enough_fates_charges_nothing`, `a_wish_on_a_schedule_that_is_not_open_is_refused`
   - [x] **In-game:** on Beginners' Wish, make a ten-pull holding 8 Acquaint Fate; it goes through
@@ -8469,7 +8442,6 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - partial: plan 1 (or the configured row) before a choice is an agent pick / what official holds
     before the client's prompt
   - blocked: server data (079 "Battle pass reward plans")
-  - blocked: human decision (064 Q1)
   - [x] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2 on
     the level page; the track redraws with plan 2's rewards and keeps them after a relog, and a
     reached level's plan 2 free reward can be claimed.
@@ -8496,7 +8468,6 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     reward arrives, and both plans show level 1's free reward as claimed.
 - [ ] **FEA-53** `BattlePassSetRewardPlanRsp`'s bool at 15 (and the unread bool at 12) set when official sets them.
   - blocked: server data (079 "Battle pass reward plans")
-  - blocked: human decision (064 Q2)
 - [x] **FEA-54** "Purchase Level" (`BuyBattlePassLevelReq`) costs the schedule's primogems per level, with official `tryBuyBattlePassLevel` retcodes (no season 1541, past the last level or `u32` 1543, zero levels `FAIL`).
   - unit-tested: feature-shop `buying_levels_costs_primogems_per_level`, `buying_past_the_last_level_or_without_a_season_is_refused`, `a_level_count_past_u32_or_a_season_without_its_row_answers_as_official`
   - [x] **In-game:** with a `battle-pass` calendar entry and enough primogems, press "Purchase
@@ -8865,7 +8836,6 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     pot shows the time the item had left, not a day more, and the item finishes when it ends.
 - [x] **FEA-108** Collecting processed items (`TakeCompoundOutputReq`) by group, and the 7.2 claim all: every finished output in one response, unfinished items kept, a full bag keeping that output in the pot with the bag-full notice; nothing ready answers not finished.
   - unit-tested: feature-craft `taking_a_random_compound_into_a_full_bag_keeps_the_queue`, `taking_with_nothing_ready_fails_with_not_finish`, `taking_by_group_collects_every_ready_compound`, `claiming_all_takes_every_finished_output_and_leaves_unfinished_items`, `claiming_all_with_nothing_finished_fails_with_not_finish`, `claiming_all_rolls_a_ready_random_compound_beside_the_others`, `claiming_all_takes_the_rest_when_one_compound_is_refused`, `a_lone_random_take_skips_the_strict_check_past_the_soft_kind_limit`, `an_unknown_group_is_not_found_config`
-  - blocked: human decision (068 Q1, Q2)
   - [x] **In-game:** at a cooking pot, finish two batches of different processed items (say raw meat
     and flour) and press claim all; both outputs enter the bag in one response.
   - [x] **In-game:** finish a batch of raw meat and one of flour at the cooking pot, give yourself
@@ -10908,7 +10878,7 @@ Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_wo
   - unit-tested: feature-home `a_delete_reply_clears_the_slot`, `a_preview_of_a_deleted_code_answers_not_exist`; multi `only_the_owner_deletes_a_code`
   - [x] **In-game:** delete a filled slot; it empties, and a search for its code finds nothing.
 - [ ] **HOM-76** Saving a searched blueprint into an own slot (`HomeSaveBlueprintToSlotReq`, 7.2 2900).
-  - blocked: human decision (075 Q1)
+  - blocked: client recovery (which slot the 7.2 client saves a searched blueprint into, and what a full set answers)
 - [ ] **HOM-77** Blueprint cooldowns and the friend copy option.
   - partial: `HomeSetBlueprintFriendOptionReq` (28739) stores and saves the option in the own home and sends `HomeBlueprintInfoNotify` to the whole home, a visitor hears the owner's option, and `PlayerApplyCreateBlueprintResultReq` (25479) is answered (`FAIL`, no apply ever waits) / the cooldowns, a friend's create in a home allowing copies, the owner-confirm apply
   - blocked: client recovery (the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`; `PlayerApplyCreateBlueprintNotify` command id)
@@ -11496,7 +11466,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** with Nilou's party of Hydro and Dendro characters, use her Elemental Skill, then trigger Bloom on the opponent; Bountiful Core appears as your summon instead of Dendro Core.
   - [ ] **In-game:** with Hanachirusato in play, let summons of either side leave play; its Cleansing Ritual Progress counts up to 3, and the next weapon or artifact costs 2 less and discards it.
 - [ ] **GCG-80** The remaining weekly guests: 280, 282, 285, 288 and 297.
-  - partial: the other weekly guests from 222, the NPC guests, every random-pool card behind Mamere's pool, the Technique pool, the talents of scripted characters, Wriothesley, Chevreuse, Navia, Clorinde, Zhongli, Furina, Xilonen, Citlali, Kachina and Mavuika with their talents, and Cicin's Cold Glare (on the assumption under 076 open question 1) are scripted, Furina's Arkhe switch through a card id change sent as `GCGMsgCardHenshin` (076 "Character change vocabulary"), Sethos, Lan Yan, Mizuki, Escoffier, Dahlia and Illuga with their talents (076 "Later weekly guest vocabulary"), Emilie, Chasca, Heizou, Ifa, Ororon, Durin and Venti with their talents (076 "Weekly guests 272 to 294 vocabulary"), and Ineffa, Aino, Flins, Lauma, Nefer and Jahoda with their talents, Lunar-Charged and Lunar-Bloom (076 "Moonsign vocabulary"), so every weekly guest from 201 to 297 plays but 280, 282, 285, 288 and 297 / Iansan (280, and with Varesa and Gaming, not built, 282 and 285) waits on 076 open question 2, Mika (288) on open question 4, and the talents of unscripted characters and the talent event Lunar Cycles Unending wait on them; Varka (297) waits on keyword texts the 7.2 data leaves empty, and Venti's Embrace of Winds (only in his invitation games) is not built; Iansan waits on 076 open question 2, Mika on open question 4, and Crucible of Death and Life's Nightsoul line, built to act on nothing, on open question 3
+  - partial: the other weekly guests from 222, the NPC guests, every random-pool card behind Mamere's pool, the Technique pool, the talents of scripted characters, Wriothesley, Chevreuse, Navia, Clorinde, Zhongli, Furina, Xilonen, Citlali, Kachina and Mavuika with their talents, and Cicin's Cold Glare (076 open question 1, answered) are scripted, Furina's Arkhe switch through a card id change sent as `GCGMsgCardHenshin` (076 "Character change vocabulary"), Sethos, Lan Yan, Mizuki, Escoffier, Dahlia and Illuga with their talents (076 "Later weekly guest vocabulary"), Emilie, Chasca, Heizou, Ifa, Ororon, Durin and Venti with their talents (076 "Weekly guests 272 to 294 vocabulary"), and Ineffa, Aino, Flins, Lauma, Nefer and Jahoda with their talents, Lunar-Charged and Lunar-Bloom (076 "Moonsign vocabulary"), so every weekly guest from 201 to 297 plays but 280, 282, 285, 288 and 297 / Iansan (280, and with Varesa and Gaming, not built, 282 and 285) waits on 076 open question 2, Mika (288) on open question 4, and the talents of unscripted characters and the talent event Lunar Cycles Unending wait on them; Varka (297) waits on keyword texts the 7.2 data leaves empty, and Venti's Embrace of Winds (only in his invitation games) is not built; Iansan waits on 076 open question 2 and Mika on open question 4; Crucible of Death and Life's Nightsoul line acts on nothing (076 open question 3, answered)
   - unit-tested: gcg-engine `pack_cards` (one test per scripted random-pool, Technique and talent card and per guest character's skills, under `OPEN_SHEN_TEST_PACK`), `tests/pack_decks.rs` (every deck of guests 246, 248, 256, 260, 261, 264, 268, 269, 271 to 275, 277 to 279, 281, 283, 284, 286, 287, 289 to 296, the invitation games of Candace, Wriothesley, Chevreuse, Zhongli, Navia, Clorinde, Kachina, Xilonen, Citlali, Mavuika, Sethos, Lan Yan, Mizuki, Escoffier, Dahlia, Illuga, Emilie, Chasca, Heizou, Ifa, Ororon, Durin, Ineffa, Aino, Flins, Lauma, Nefer and Jahoda), `henshin_turns_the_owners_cards_into_their_pair_keeping_what_they_hold`, `least_hurt_names_the_owners_living_character_missing_the_least_hp`, `character_is_reads_the_id_the_character_has_now`, `any_character_hp_holds_when_one_living_character_of_the_owner_matches`, `a_card_is_playable_only_when_every_card_it_turns_into_is`; multi `a_card_henshin_carries_the_new_id_its_skills_and_the_same_guid`; proto-v72 `v72_gcg_card_henshin_is_message_1594_carrying_the_new_card_at_1`; `target_holds_tag_reads_the_rows_of_the_cards_its_character_holds`, `convert_healing_stacks_the_heal_onto_its_card_unless_its_condition_fails`, `a_draw_filtered_by_card_takes_only_copies_of_that_card`, `create_card_with_a_max_stack_adds_its_usage_override_up_to_it`, `change_card_var_adds_up_to_its_max_and_keeps_a_value_already_above_it`, `change_card_var_with_a_tag_changes_only_the_targets_attachments_carrying_it`, `raising_nightsoul_points_raises_nightsoul_gained_with_the_points_gained`, `fighting_spirit_is_cost_type_19_and_takes_no_die`, `a_skill_needs_the_fighting_spirit_it_costs_and_its_cost_spends_none`, `cur_card_is_this_holds_only_for_the_card_running_the_script`, `mark_cards_on_the_event_card_marks_only_the_card_that_joined_the_hand`, `opponent_lowest_hp_names_the_opposing_living_character_with_the_least_hp`, `an_either_side_would_be_defeated_trigger_elsewhere_saves_only_its_owners_characters`, `switching_the_opponent_to_the_nearest_takes_the_living_foe_closest_to_the_own_active`, `trigger_end_phase_with_a_card_runs_only_the_summons_of_that_id`, `henshin_in_hand_turns_only_this_card_and_only_while_it_is_in_the_hand`, `opponent_previous_names_the_opponents_living_character_before_the_active_one`, `opponent_highest_hp_names_the_opposing_living_character_with_the_most_hp`, `unmark_takes_every_stack_of_the_mark_off_one_hand_card_holding_it`, `mark_cards_all_marks_every_hand_or_deck_card_its_filter_takes`, `mark_cards_on_an_opposing_event_card_marks_that_card_in_its_owners_hand`, `copy_opponent_hand_copies_distinct_random_cards_of_the_opposing_hand`, `hand_matching_counts_the_hand_cards_its_filter_takes`, `a_converted_reaction_on_the_holders_opponent_runs_the_row_of_its_pair`, `electric_shock_pierces_its_owners_highest_hp_character_by_its_stacks_after_the_end_phase`, `a_card_is_playable_only_when_every_reaction_it_converts_to_can_run`; resources `a_fighting_spirit_cost_reads_as_special_energy`
   - [x] **In-game:** type `gcg week 268 @<uid>` (alone, it unlocks at once), challenge weekly guest 268 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** with the invitation board open (GCG-41's first check), start Clorinde's character invitation duel and play to the end; the table loads, the opponent's Furina switches state when it plays Seats Sacred and Secular and the duel settles without stalling.
@@ -12204,7 +12174,6 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - unit-tested: gate `a_burst_inside_the_window_is_not_judged_until_a_frame_lands_past_its_end`, `the_limit_is_pro_rated_to_how_long_the_window_ran`, `a_flood_keeps_the_session_by_default`, `a_flood_closes_with_packet_freq_too_high_when_asked_to`, `a_union_counts_once_towards_the_rate`, `limits_that_switch_the_rate_or_the_window_off_are_refused`
   - [ ] **In-game:** on a freshly started gate, walk, sprint, glide and fight for five minutes; the session stays up, the compressed and chunked frame counters stay at 0, and the gate logs no `over the rate limit` line.
   - [ ] **In-game:** on a freshly started gate with `[gate.limits] packets_per_window = 50`, run `openstate all` on an account in the opening quests; the gate logs an `over the rate limit, kept` line and the session stays up. With `close_on_packet_flood = true` as well, the line ends in `closing` and the client shows a disconnect (record which prompt).
-  - blocked: human decision (026 open question 2: whether a flood should close the session by default)
 - [ ] **PLT-77** Per-command frequency limits (log, discard and disconnect thresholds per client command).
   - partial: the whole-session rate window is built / no per-command table, so no single command is ever dropped or closed on
   - blocked: server data (079 "Gate per-command frequency limits")
@@ -12398,7 +12367,6 @@ Crates: data, game (`save/envelope.rs`). Plans: 014, 015. Milestones: M1, M6 (My
   - unit-tested: data `sqlite_and_postgres_url_schemes_select_their_backend`, `an_in_memory_sqlite_url_forces_a_single_connection`, `migrate_counts_every_migration_once_then_none`, `every_migration_file_has_a_row_in_the_migration_ledger`, `a_misspelt_database_key_is_rejected_instead_of_keeping_the_default`
   - [ ] **In-game:** with dbgate on SQLite, log in on a new account, walk to a waypoint, log out, restart every server, log in again; the avatar spawns where it logged out.
   - [ ] **In-game:** repeat the SQLite check (log in on a new account, walk to a waypoint, log out, restart every server, log in again) with dbgate on Postgres; the avatar spawns where it logged out.
-  - blocked: human decision (014 open question 1: keep the Postgres trim mark upsert or switch to `FOR UPDATE`)
 - [x] **PLT-125** MySQL (update-then-insert saves, deadlock retries, a named migration lock) and MongoDB (a collection per table, schema version stamp, transactions; a standalone server refused) backends, selected by the URL scheme behind the `mysql` and `mongodb` features.
   - unit-tested: data `mysql_and_mongodb_url_schemes_select_their_backend`, `a_mysql_database_with_a_64_character_name_migrates`, `a_mongodb_url_without_a_database_is_refused`, `a_standalone_mongodb_server_is_refused`
   - [ ] **In-game:** repeat the SQLite check (log in on a new account, walk to a waypoint, log out, restart every server, log in again) with dbgate on MySQL; the avatar spawns where it logged out.
@@ -12492,7 +12460,6 @@ Crates: ecs. Plans: 020, 021, 030. Milestones: M1, M6.
   - unit-tested: ecs `a_guest_leaves_world_owner_tags_undecoded`, `a_guest_keeps_its_world_owner_blobs_byte_for_byte_across_a_move`, `an_object_a_part_not_loaded_may_claim_stays_disabled_and_keeps_its_data`, `a_guest_disabled_object_is_whole_again_once_its_owner_part_loads`, `a_guest_with_an_unresolved_link_still_saves_its_changes`, `a_player_moved_between_two_worlds_keeps_its_links`, `extract_removes_the_whole_tree_and_its_index_entries`, `timers_owned_by_an_extracted_player_never_fire`
   - [ ] **In-game:** as a guest in a co-op world, change the team and obtain an avatar, log out, then log in alone; the team change and the new avatar are both kept.
   - [ ] **In-game:** join a friend's world as a guest while the guest's current avatar has a weapon equipped; the guest avatar appears in the host world holding that weapon, and after returning home the weapon is still equipped.
-  - blocked: human decision (021 open question: make clearing an unresolved slot expressible for a guest)
 - [x] **PLT-154** Leaving hooks run before the extract snapshot; a failed snapshot keeps the player in the world.
   - unit-tested: ecs `leaving_hooks_run_before_the_extract_snapshot`, `a_failed_extract_snapshot_keeps_the_player`, `spawned_hooks_run_after_every_tag_is_loaded`, `changes_made_by_spawned_hooks_are_saved`
 - [x] **PLT-155** Only the allowed `bevy_ecs` subset is used (messages, observers and reflection banned by `clippy.toml`).
@@ -12748,7 +12715,6 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [ ] **In-game:** `open-shen-cli account permissions <id> command.*` while the player is online; a chat command to the Server contact now runs.
   - [ ] **In-game:** with a token that holds only `admin.account.permissions` and `command.give`, `account permissions <id> command.*` answers permission denied naming `command.*`, and a chat command other than give still does not run.
   - [ ] **In-game:** `open-shen-cli account permissions-replace command.give command.*` while an account holding exactly `command.give` is online; a chat command other than give now runs.
-  - blocked: human decision (035 open question: keep the grant guard on `create_account`)
 - [x] **PLT-204** `player give` reaches the game holding an online player (the CLI prints the game's line) and queues an offline grant through multi for a logged-out one ("queued for next login").
   - unit-tested: transport `an_online_grant_goes_to_the_game_holding_the_player`, `an_offline_grant_is_queued_through_multi`, `an_unsettled_offline_add_is_resent_once_under_the_same_request_id`, `not_here_locates_again_once`, `a_grant_after_a_second_not_here_is_queued_through_multi`; cli `give_parses_uid_item_and_default_count`
   - [ ] **In-game:** with the player in the world, `open-shen-cli player give <uid> 202 1000`; the CLI prints the game's line and Mora rises by 1000 in the open bag.
@@ -13124,7 +13090,7 @@ Crates: proto, world-scene, script, player-quest. Plans: 009, 053, 054. Mileston
   - [ ] **In-game:** enter a group whose script shows a long template reminder (204, 212 or 214) and then revokes it; the reminder closes at once instead of staying up for its hour, which needs `ShowTemplateReminderNotify` on 23631 with `is_revoke` at 15 (`is_need_cache` is 12).
 - [ ] **PRO-45** `StopReminderNotify` stops a script reminder on the 7.2 client. 4838 (reminder at 14) is mapped, but whether 4838 stops a reminder or shows a second one is unsettled, so the mapping is unconfirmed and nothing sends it.
   - unit-tested: proto-v72 `v72_stop_reminder_notify_takes_4838_with_the_reminder_at_14`
-  - blocked: human decision (009 q6)
+  - blocked: client recovery (the real 7.2 stop reminder notify)
   - [ ] **In-game:** once 009 q6 is settled, enter a group whose script shows a reminder and then stops it; the reminder closes when the server sends `StopReminderNotify` on 4838.
 - [x] **PRO-198** The game clock replies and notifies decode on their 7.2 ids: `ChangeGameTimeRsp` (4965), `PlayerGameTimeNotify` (2518), `PlayerGameTimeByLuaNotify` (25690). Behaviour: WLD-89, WLD-94, WLD-177.
   - [ ] **In-game:** change the time from the Paimon menu clock; the gate trace shows `ChangeGameTimeRsp` (4965) and `PlayerGameTimeNotify` (2518), none undecodable, and the sky follows the new hour.
@@ -13402,7 +13368,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [ ] **In-game:** in a hangout chapter with a started act, cancel the act and confirm; the gate trace shows `CancelCoopTaskReq` on 26546 with the chapter id at 4, not undecodable.
   - [ ] **In-game:** take a hangout ending reward; the gate trace shows `TakeCoopRewardReq` on 2646 with the reward config id at 9, not undecodable.
 - [ ] **PRO-89** `SaveCoopDialogReq` and its `Rsp` have 7.2 commands, so a hangout dialog choice is saved. Behaviour: QST-135.
-  - blocked: human decision (009 q4: 9800 is the only candidate, unconfirmed)
+  - blocked: client recovery (`SaveCoopDialogReq` 7.2 command id; 9800 is the only candidate)
   - [ ] **In-game:** in Noelle's hangout (Act I, chapter 1), pick a dialogue option that branches the story, leave the hangout and resume it; the gate trace shows `SaveCoopDialogReq` decoded, and the hangout resumes after that choice.
 - [x] **PRO-90** `AddAranaraCollectionNotify` (870) carries the old state at 8 and the new at 12.
   - unit-tested: proto-v72 `v72_add_aranara_collection_notify_carries_from_state_at_8_and_target_state_at_12`
@@ -14109,5 +14075,5 @@ Plans: 002 (After the roadmap), 079. Taken up only once every milestone is close
 Crates: client. Plans: 078. Milestones: none (shelved).
 
 - [ ] **FUT-14** `ServerKeyLoad` per-candidate site guard: each candidate carries its own offset, registers and site byte pattern, so a client build that keeps the routine's prologue but moves the site reaches the failure box instead of crashing on the hook.
-  - blocked: human decision (shelved 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site)
+  - shelved (human, 2026-11-17): "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site)
   - plan: 077, 078
