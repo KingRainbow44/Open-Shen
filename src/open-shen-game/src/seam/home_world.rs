@@ -478,6 +478,7 @@ fn on_plant_seed(world: &mut World, ctx: &HandlerCtx, req: HomePlantSeedReq) -> 
         item::pay(world, paid);
         plant::apply_sow(world, &plan);
         notify_field(world, field_guid);
+        watchers::plant_sown(world, ctx.player);
     });
     HomePlantSeedRsp {
         retcode: retcode(result),
