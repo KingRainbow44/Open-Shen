@@ -144,7 +144,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   (with the 7.2 int motion on avatar, monster, NPC, vehicle and item appears), `ShownLook` and the avatar costume notify,
   `joining`, `joined`, `dungeon_id`, `movable` and `scene_locations` hooks), `build_entity_info`, `ShownLook` and the avatar costume and trace effect notifies,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
-  `team_resonance_list` changes, in `ResonanceResend` so embryo grants run first).
+  `team_resonance_list` changes, in `ResonanceResend` so embryo grants run first),
+  `run_team_changed` (the `team_changed` hooks, official `onSceneTeamChange`'s rebuild before a
+  team change's update) and `mark_resonances_shown`.
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `InvokeVerdict`
   (`Withhold` lets the later handlers run but forwards nothing), `official_forward`
   (the authority table), `controls`, `recipients`, `forward_rule`, `plan_forwards`,
@@ -199,6 +201,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`, `renew_weapon_id`
   (a field avatar's new weapon id, official `createAndSetWeaponGadget`),
   `allowed_avatars`, `field_avatars`, `sync_scene_team` (switches and member changes),
+  `send_team_change` (the one `SceneTeamUpdateNotify` of a change, its resonances rebuilt first),
   `grown_field` and `grow_field` (a field cut for co-op grows back once a player has left),
   `resized_field` and `resize_fields` (every other field in the scene cut to the player count on
   an entry), `Unentered` and `field_players` (the count every field size reads, a guest on its

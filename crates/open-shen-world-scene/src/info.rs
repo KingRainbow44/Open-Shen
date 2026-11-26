@@ -56,6 +56,8 @@ pub struct InfoHooks {
     pub movable: Vec<fn(&World, Entity) -> bool>,
     /// Run on each scene's `ScenePlayerLocationNotify` after its players are listed.
     pub scene_locations: Vec<fn(&World, Entity, &mut ScenePlayerLocationNotify)>,
+    /// Run before a team change's `SceneTeamUpdateNotify` is built (official `onSceneTeamChange`).
+    pub team_changed: Vec<fn(&mut World)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -295,6 +297,25 @@ type ResonanceQuery = (
     Option<&'static ShownResonances>,
     Has<InScene>,
 );
+
+/// The `team_changed` hooks: what the next `SceneTeamUpdateNotify` carries is rebuilt first.
+pub(crate) fn run_team_changed(world: &mut World) {
+    for hook in world.resource::<InfoHooks>().team_changed.clone() {
+        hook(world);
+    }
+}
+
+/// Every field avatar's list as just told, so `sync_team_resonance` sends no second update.
+pub(crate) fn mark_resonances_shown(world: &mut World) {
+    let mut field = world.query_filtered::<(Entity, &AvatarSceneInfo), With<OnField>>();
+    let shown: Vec<(Entity, Vec<u32>)> = field
+        .iter(world)
+        .map(|(avatar, info)| (avatar, info.0.team_resonance_list.clone()))
+        .collect();
+    for (avatar, list) in shown {
+        world.entity_mut(avatar).insert(ShownResonances(list));
+    }
+}
 
 #[cfg(test)]
 mod tests {

@@ -23,10 +23,9 @@ use crate::peer::release_peer;
 use crate::players::{scene_player_info, world_player_info};
 use crate::scene::{SceneRoot, despawn_scene, get_or_spawn_scene, players_in_scene, scene_entity};
 use crate::team::entities::{ensure_mp_level, spawn_team_entity, team_entity};
-use crate::team::notify::scene_team_update;
 use crate::team::{
     CurrentAvatar, OnField, Unentered, allowed_avatars, field_avatars, field_players, on_field,
-    resize_fields, world_host,
+    resize_fields, send_team_change, world_host,
 };
 use crate::weather::{enter_weather, leave_weather};
 use crate::world::{SceneLocation, owned_world_mut};
@@ -389,8 +388,7 @@ pub fn leave_world(world: &mut World, player: Entity) {
         let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
         let info = world_player_info(world);
         send(world, Recipient::World { except: uid }, info);
-        let team = scene_team_update(world);
-        send(world, Recipient::World { except: uid }, team);
+        send_team_change(world, uid);
     }
 }
 
