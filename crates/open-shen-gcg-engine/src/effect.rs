@@ -1860,12 +1860,12 @@ impl Duel {
             .find(|guid| self.cards[guid].id == id);
         if let Some(existing) = existing {
             let cap = max_stack.map(|max| self.value(catalog, ctx, max));
-            for (token, start) in self.starting_tokens(catalog, existing) {
+            let mut starts = self.starting_tokens(catalog, existing);
+            starts.retain(|(token, _)| overrides.iter().all(|(over, _)| over != token));
+            starts.extend(overrides);
+            for (token, start) in starts {
                 let held = self.cards[&existing].tokens.get(&token).copied();
                 let value = stacked(held.unwrap_or(0), start, cap);
-                actions.extend(self.set_token(catalog, existing, token, value, Reason::Effect));
-            }
-            for &(token, value) in &overrides {
                 actions.extend(self.set_token(catalog, existing, token, value, Reason::Effect));
             }
             if prepare.is_some() {
@@ -2930,6 +2930,33 @@ mod tests {
 
         assert_eq!(usages, [Some(2), Some(4), Some(5)]);
         assert_eq!(duel.character(a).unwrap().attachments.len(), 1);
+    }
+
+    #[test]
+    fn create_card_with_a_max_stack_adds_its_usage_override_up_to_it() {
+        let catalog = status(r#""usage": {"count": 1}"#);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let stacked = Effect::CreateCard {
+            card: CardId(STATUS),
+            place: ON_CHARACTER,
+            max_stack: Some(Value::Const(7)),
+            duration: None,
+            counter: None,
+            one_per_side: false,
+            usage: Some(Value::Const(3)),
+            shield: None,
+            prepare: None,
+        };
+
+        let mut usages = Vec::new();
+        for _ in 0..3 {
+            run(&mut duel, &catalog, a, stacked.clone());
+            let status = duel.character(a).unwrap().attachments[0];
+            usages.push(token(&duel, status, TokenKey::LIFE));
+        }
+
+        assert_eq!(usages, [Some(3), Some(6), Some(7)]);
     }
 
     #[test]
