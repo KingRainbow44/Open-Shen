@@ -859,6 +859,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (down, 22857) or `SceneEntityAppearNotify` (down) of the customer's group right after its
   `QuestListUpdateNotify` (down, 24303). The item half also follows from the client's daily row,
   so those rows can be offline `Inferred` overlay rows.
+- [11-26-2026] plan 060: the personal lines added after 3.4 (30 to 50 in
+  `PersonalLineExcelConfigData`) have no step waiting on `QUEST_COND_PERSONAL_LINE_UNLOCK`, so
+  unlocking one spends the key and accepts nothing; their mains are also blocked by other steps
+  with no accept row (13030 by 1303006 and 1303007, 14007 by 1400703, 14004 by 1400407, 14023 by
+  1400307, 12044 by 1204404). The client's pre quest finish execs set a quest global var the start
+  step likely also waits on (line 9: 38406 sets 10002); the `Inferred` rows for lines 1 to 29
+  leave it out, so the unlock's pre quest check is their only gate. Recoverable per line from one
+  account that unlocks it: the `UnlockPersonalLineRsp` (down, 27915) and the
+  `QuestListUpdateNotify` (down, 24303) right after it naming the step that accepted; each later
+  step's own accept follows from the `QuestListUpdateNotify` that first carries it.
 
 ### Post-3.4 quest, talk and watcher server types
 

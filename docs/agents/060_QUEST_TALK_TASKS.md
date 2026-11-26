@@ -1327,3 +1327,12 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   - Tests seen failing first. fmt and workspace clippy pass; `open-shen-player-quest` and
     `open-shen-game` (with `feature-exploration`) tests pass; the workspace test run was not run.
     In-game checks not run.
+- [11-26-2026] (03:32:45) R01-7 rerun prep on `fix/player-quest-personal-line-first-quest`
+  (QST-137): the failed run's pack predates the 27 `Inferred` `PERSONAL_LINE_UNLOCK` rows, now on
+  the resource pack's main, so a pack built from it accepts each 3.4 line's first step; line 18's
+  1204001 waits on the unlock and 1201812's global var, line 5 has no 7.2 row. No code change: the
+  unlock still pays, accepts by cond and starts all, as official `onUnlockPersonalLine`. Lines 30
+  to 50 have no step waiting on their unlock (079, dated line). Tests: player-quest
+  `every_3_4_line_in_the_pack_has_a_step_waiting_on_its_unlock` and
+  `unlocking_albedo_s_story_spends_a_key_and_accepts_its_first_step`, seen failing on the old
+  pack and passing on the current one. In-game check under QST-137, not run.
