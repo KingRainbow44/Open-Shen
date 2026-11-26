@@ -8,10 +8,10 @@ use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
-    AvatarTables, CaptureRow, CaptureTag, CdGroupRow, ConstValueRow, ConstValues,
+    AvatarTables, BuffRow, CaptureRow, CaptureTag, CdGroupRow, ConstValueRow, ConstValues,
     FireworksLaunchParam, FireworksLaunchRow, FireworksReformParam, FireworksReformRow,
-    FireworksRow, HealMaterials, ItemTables, MaterialRow, MonsterTables, ResourcePack, Table,
-    WeaponTables, WidgetOccupyTag, WidgetRow, WidgetTables,
+    FireworksRow, HealMaterials, ItemTables, MaterialRow, MonsterTables, ResourcePack,
+    ServerBuffType, Table, WeaponTables, WidgetOccupyTag, WidgetRow, WidgetTables,
 };
 use open_shen_types::{
     DropId, GadgetId, ItemCount, ItemId, ItemType, MonsterId, SceneId, Uid, UnixMillis,
@@ -66,7 +66,10 @@ pub(crate) const SCAN_CAMERA: ItemId = ItemId(220062);
 pub(crate) const UNRESOLVED: ItemId = ItemId(220026);
 pub(crate) const WAYPOINT: ItemId = ItemId(220005);
 pub(crate) const BUFF_TOY: ItemId = ItemId(220028);
+/// A team buff, as the 7.2 pack has it.
 pub(crate) const BUFF: u32 = 600202;
+/// Its buff has no row, so nothing says who would get it.
+pub(crate) const UNKNOWN_BUFF_TOY: ItemId = ItemId(220032);
 pub(crate) const ABODE: ItemId = ItemId(220040);
 pub(crate) const ABODE_GADGET: GadgetId = GadgetId(70500025);
 pub(crate) const ABODE_GROUP: u32 = 15;
@@ -227,6 +230,10 @@ fn widget_tables() -> WidgetTables {
         buff_id: BUFF,
         ..row(BUFF_TOY, "ConfigWidgetAddBuffToy", 17, &[ActionPanel])
     };
+    let unknown_buff_toy = WidgetRow {
+        buff_id: 600299,
+        ..row(UNKNOWN_BUFF_TOY, "ConfigWidgetAddBuffToy", 17, &[])
+    };
     let abode = WidgetRow {
         type_name: "ConfigWidgetToyAdeptiAbode".to_owned(),
         legacy_type: None,
@@ -271,6 +278,7 @@ fn widget_tables() -> WidgetTables {
         unresolved,
         waypoint,
         buff_toy,
+        unknown_buff_toy,
         abode,
         background,
         weather_wizard,
@@ -377,8 +385,15 @@ pub(crate) fn test_pack() -> ResourcePack {
         name: "CONST_VALUE_FIREWORKS_LAUNCH_PARAM".to_owned(),
         value: vec![LAUNCH_MAX.to_string()],
     };
+    let buff = BuffRow {
+        server_buff_id: BUFF,
+        server_buff_type: ServerBuffType::Team,
+        time_s: 3.0,
+        ..BuffRow::default()
+    };
     pack.set_item(ItemTables {
         materials: Table::from_rows("materials", materials.collect()).unwrap(),
+        buffs: Table::from_rows("buffs", vec![buff]).unwrap(),
         const_values: ConstValues::from_rows("constants", vec![launch_max]).unwrap(),
         ..ItemTables::default()
     });

@@ -33,7 +33,7 @@ use open_shen_resources::WidgetGadgetRow;
 use open_shen_types::{GadgetId, PermissionSet, Retcode, SceneId, Uid, UnixMillis, Vec3};
 use open_shen_world_ability::values::set_server_global_value;
 use open_shen_world_ability::{GroupTarget, attach_ability_groups, detach_ability_groups};
-use open_shen_world_combat::{BuffId, InCombat, add_avatar_buff};
+use open_shen_world_combat::{BuffId, InCombat, add_avatar_buff, add_team_buff};
 use open_shen_world_gadget::gadget::{GadgetSpawn, Interactable, spawn_gadget};
 use open_shen_world_gadget::interact::{INTERACT_REJECT_FALLBACK_M, InteractDistance};
 use open_shen_world_gadget::vehicle::VehicleEntered;
@@ -723,6 +723,11 @@ fn execute(
                 Retcode::FAIL
             })
         }
+        WidgetEffect::AddTeamBuff { buff } => add_team_buff(world, player, BuffId(buff), 0)
+            .map_err(|error| {
+                debug!("widget team buff {buff} for {uid} not added: {error}");
+                Retcode::FAIL
+            }),
         WidgetEffect::Transfer { scene, pos, rot } => {
             let dest = TransferDest::Pos {
                 scene_id: scene,
