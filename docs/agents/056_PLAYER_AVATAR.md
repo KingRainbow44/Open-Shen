@@ -576,8 +576,9 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
 - `level(world, avatar) -> u32`: the fetter level, 0 for an entity that is not an avatar.
 - `add_exp(world, avatar, exp)`: walks `AvatarFettersLevelExcelConfigData.needExp` to level 10;
   trial avatars, mirrors (their copied friendship stays frozen) and the traveler gain nothing.
-  Each level sends `AvatarFetterDataNotify { fetter_info_map }` once per settle round;
-  `FetterLevelUp` is not emitted yet.
+  Each level sends `AvatarFetterDataNotify { fetter_info_map }` once per settle round; an add
+  that moved the level emits `FetterLevelUp { guid, level }` once (official
+  `FetterLevelUpdateEvent`).
 - `AvatarFetterLevelRewardReq { avatar_guid, fetter_level }`: level 10 grants
   `FetterCharacterCardExcelConfigData.rewardId` (the name card) once
   (`FETTER_REWARD_ALREADY_GOT`, `FETTER_REWARD_LEVEL_NOT_ENOUGH`).
