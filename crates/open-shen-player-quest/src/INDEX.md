@@ -281,6 +281,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `reward.rs`: `grant`, official `ParentQuest::finish`'s reward: the main's
   `rewardIdList[reward_index]` through player-core's grant as `QUEST_REWARD`, after the finished
   parent update.
+- `shape.rs`: 080's accept shape check over `QuestTables`: `finished_before` (followed within a
+  main), `shape` with `ShapeFinding`, `ShapeKind` and its `Strength`, `render_text` and
+  `render_json` for `quest-report --shape`.
 - `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook`, `SubQuest`,
   `ParentQuest` (the 7.2 client's 40 quest vars, the time vars, the unlocked deduction words and
   conclusions), `WordState`, `Done`, `Chapter`, `Notified`, `DungeonSettle`.
