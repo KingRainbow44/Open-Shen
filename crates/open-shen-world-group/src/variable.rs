@@ -48,7 +48,7 @@ pub fn is_logic_state(world: &World, group: Entity, name: &str) -> Option<bool> 
 
 const LOGIC_STATE: u32 = 1;
 
-/// Raises `VARIABLE_CHANGE { source_name: name, param1: new, param2: old }` on a change.
+/// Raises `VARIABLE_CHANGE { source_name: name, param1: new, param2: old }`, an equal value too.
 pub fn set_variable(
     world: &mut World,
     group: Entity,
@@ -85,10 +85,9 @@ fn write(
     let mut variables = world.get_mut::<Variables>(group).ok_or_else(no_such)?;
     let old = variables.get(name).ok_or_else(no_such)?;
     let new = value(old);
-    if new == old {
-        return Ok(new);
+    if new != old {
+        variables.0.insert(name.to_owned(), new);
     }
-    variables.0.insert(name.to_owned(), new);
     let evt = ScriptEvent {
         source_name: name.to_owned(),
         param1: new,
@@ -217,10 +216,13 @@ variables = { { config_id = 1, name = "x", value = 0 } }
 triggers = {
     { config_id = 11, name = "changed", event = EventType.EVENT_VARIABLE_CHANGE, source = "x", condition = "condition_changed", action = "action_changed", trigger_count = 0 },
     { config_id = 12, name = "temp", event = EventType.EVENT_VARIABLE_CHANGE, source = "t", action = "action_temp", trigger_count = 0 },
+    { config_id = 13, name = "equal", event = EventType.EVENT_VARIABLE_CHANGE, source = "x", condition = "condition_equal", action = "action_equal", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { triggers = { "changed", "temp" }, rand_weight = 100 } }
+suites = { { triggers = { "changed", "temp", "equal" }, rand_weight = 100 } }
 function action_temp(context, evt) Record(context, "temp " .. evt.param1 .. " " .. evt.param2) end
+function condition_equal(context, evt) return evt.param1 == evt.param2 end
+function action_equal(context, evt) Record(context, "equal " .. evt.source_name .. " " .. evt.param1) end
 function condition_changed(context, evt) return evt.param1 == 3 and evt.param2 == 0 end
 function action_changed(context, evt) Record(context, "changed " .. evt.source_name) end
 "#;
@@ -237,10 +239,14 @@ function action_changed(context, evt) Record(context, "changed " .. evt.source_n
     }
 
     #[test]
-    fn setting_an_equal_value_raises_nothing() {
+    fn an_equal_set_or_a_zero_change_still_raises_variable_change() {
         let (mut harness, group) = loaded();
+
         set_variable(&mut harness.world, group, "x", 0).unwrap();
-        assert!(harness.world.resource::<SignalQueue>().is_empty());
+        change_variable(&mut harness.world, group, "x", 0).unwrap();
+        harness.settle();
+
+        assert_eq!(harness.log(), ["7 equal x 0", "7 equal x 0"]);
     }
 
     #[test]

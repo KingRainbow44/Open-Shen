@@ -931,8 +931,10 @@ pub fn change_variable(world: &mut World, group: Entity, name: &str, delta: i64)
     -> Result<i64, GroupError>;
 ```
 
-Only names declared in `variables` exist (`GroupError::NoSuchVariable`); a write that changes the
-value raises `VARIABLE_CHANGE { source_name: name, param1: new, param2: old }` to the same group.
+Only names declared in `variables` exist (`GroupError::NoSuchVariable`); every write raises
+`VARIABLE_CHANGE { source_name: name, param1: new, param2: old }` to the same group, an unchanged
+value included, as official `setVariableValue` and `changeVariableValue` (the pack's conditions
+guard with `evt.param1 == evt.param2`).
 `ScriptLib.CreateGroupVariable` (one use in the pack, post-3.4, recovered from its call site's
 comment) declares a name at runtime with `create_variable(world, group, name, value)`: an
 existing name is `GroupError::VariableExists`, no event is raised, and the name then lives in
@@ -1614,7 +1616,7 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `group_refresh_is_raised_after_the_new_members_exist`,
   `remove_extra_suite_keeps_members_another_suite_holds`,
   `one_off_dead_monsters_are_not_respawned_by_a_refresh`.
-- `variable.rs`: `setting_an_equal_value_raises_nothing`,
+- `variable.rs`: `an_equal_set_or_a_zero_change_still_raises_variable_change`,
   `variable_change_carries_new_and_old_values`, `an_undeclared_variable_is_an_error`,
   `a_created_variable_is_written_like_a_declared_one_and_only_once`,
   `a_temp_value_cannot_take_a_declared_variable_name`,
@@ -2607,3 +2609,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   (019's new `load_group_at` and `load_group_chunk_at`), dropped once no group holds the id. Tests
   `a_pattern_group_sits_at_its_place_with_its_revise_level_and_runs_its_own_chunk`,
   `pattern_scripts_load_from_their_folder_and_a_pattern_with_npcs_is_refused`, seen failing first.
+- [11-26-2026] (16:57:50) On `fix/world-group-variable-change-on-set`: `set_variable` and
+  `change_variable` raise `VARIABLE_CHANGE` on every write, an unchanged value included, as
+  official `setVariableValue` and `changeVariableValue` (WLD-134); 3378 of the 3720 conditioned
+  7.2 pack triggers on the event guard with `evt.param1 == evt.param2`. An equal write leaves the
+  save clean. Test `an_equal_set_or_a_zero_change_still_raises_variable_change`, seen failing
+  first, replaces `setting_an_equal_value_raises_nothing`.
