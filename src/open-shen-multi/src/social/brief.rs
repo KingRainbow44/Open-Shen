@@ -28,6 +28,25 @@ pub(crate) fn show_avatars(stored: Option<StoredBrief>) -> Result<Vec<Vec<u8>>, 
     stored.show_avatars.ok_or(Retcode::FAIL)
 }
 
+/// `published` over `stored` unless older; one without show avatars or home keeps the stored ones.
+pub(crate) fn merge(
+    stored: &StoredBrief,
+    mut published: PlayerBrief,
+    show_avatars: Option<Vec<Vec<u8>>>,
+) -> Option<StoredBrief> {
+    if published.last_active_ms < stored.brief.last_active_ms {
+        return None;
+    }
+    if published.home.is_none() {
+        published.home = stored.brief.home.clone();
+    }
+
+    Some(StoredBrief {
+        brief: published,
+        show_avatars: show_avatars.or_else(|| stored.show_avatars.clone()),
+    })
+}
+
 /// `brief` as `viewer` sees it: online state and the viewer's own relation to its player.
 pub(crate) fn entry(brief: PlayerBrief, viewer: &SocialRecord, online: bool) -> PlayerBriefEntry {
     let uid = Uid(brief.uid);
@@ -65,7 +84,7 @@ mod tests {
     use std::num::NonZeroU16;
 
     use open_shen_common::SHOW_AVATAR_DETAILS;
-    use open_shen_common::proto::BriefStat;
+    use open_shen_common::proto::{BriefStat, PlayerHomeBrief};
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -128,6 +147,52 @@ mod tests {
         );
         assert_eq!(show_avatars(Some(before_the_details)), Err(Retcode::FAIL));
         assert_eq!(show_avatars(Some(published)), Ok(vec![vec![1], vec![2]]));
+    }
+
+    fn homed(at: u64, option: Option<u32>) -> PlayerBrief {
+        PlayerBrief {
+            last_active_ms: at,
+            home: option.map(|enter_option| PlayerHomeBrief {
+                enter_option,
+                ..PlayerHomeBrief::default()
+            }),
+            ..brief(2)
+        }
+    }
+
+    fn stored(brief: PlayerBrief) -> StoredBrief {
+        StoredBrief {
+            brief,
+            show_avatars: Some(vec![vec![1]]),
+        }
+    }
+
+    #[test]
+    fn a_newer_brief_replaces_the_home_option_and_an_older_one_is_dropped() {
+        let current = stored(homed(20, Some(2)));
+
+        let older = merge(&current, homed(10, Some(0)), None);
+        let tied = merge(&current, homed(20, Some(1)), None);
+        let newer = merge(&current, homed(30, Some(0)), None);
+
+        assert_eq!(older, None);
+        assert_eq!(tied.map(|merged| merged.brief), Some(homed(20, Some(1))));
+        let newer = newer.unwrap();
+        assert_eq!(newer.brief, homed(30, Some(0)));
+        assert_eq!(newer.show_avatars, Some(vec![vec![1]]));
+    }
+
+    #[test]
+    fn a_brief_without_home_facts_keeps_the_stored_ones() {
+        let current = stored(homed(20, Some(2)));
+
+        let homeless = merge(&current, homed(30, None), Some(Vec::new()));
+        let first = merge(&StoredBrief::default(), homed(30, None), None);
+
+        let homeless = homeless.unwrap();
+        assert_eq!(homeless.brief, homed(30, Some(2)));
+        assert_eq!(homeless.show_avatars, Some(Vec::new()));
+        assert_eq!(first.map(|merged| merged.brief), Some(homed(30, None)));
     }
 
     #[test]
