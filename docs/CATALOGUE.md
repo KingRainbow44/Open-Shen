@@ -7066,6 +7066,16 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - blocked: human decision (080 open question on the `source` of rows that replace derived ones:
     `Curated` or a new source value)
   - blocked: human decision (080 open question "Per-row provenance": a row field or the README sentence)
+- [x] **QST-258** No accept cycle outside the known list: `formula::accept_cycle` finds the step
+  accepts and finishes the accept data orders in a loop, and the resource pack's 748 `Official`
+  rows break 232 seeded cycles, main 11019's among them; 279 stay listed.
+  - plan: 080 (Design, "Accept cycles")
+  - unit-tested: resources `a_counter_accepted_after_its_only_producer_finished_is_a_cycle`, `a_counter_accepted_with_its_producer_has_no_cycle`, `two_steps_waiting_on_each_other_s_finish_are_a_cycle`, `a_finish_watching_a_step_that_waits_on_it_is_a_cycle`, `an_or_accept_list_orders_nothing`, `the_real_pack_has_no_accept_cycle_the_fixture_does_not_list`
+  - [ ] **In-game:** with main 11019 past 1101922 (`quest accept 1101922 --force`, then
+    `quest finish 1101922`), 1101925, 1101929 and 1101923 are accepted together; finish talks
+    1101925 to 1101928 at the fight traces (`tp -789 231 231 3`), and 1101929 then 1101923
+    finish and 1101924 is accepted on its own.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's `Official` accept rows)
 
 ### 9.8 NPC talks
 Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
