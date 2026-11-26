@@ -159,7 +159,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ActivityMistTrialLevelRow` (with `openDay`, `trialAvatarIdList` and `statisticsIdList`),
   `ActivityMistTrialAvatarRow`, `ActivityMistTrialStatRow` and its `MistTrialStatType`,
   `VintagePresentRow`, `VintageCampRow`, `LuminanceStageRow`, `LuminanceOverallRow` (activity
-  and final gallery), `SummerTimeFloatSignalRow`, `FindHilichurlRow`, `FindHilichurlLevelRow`, `AsterMidDifficultyRow`,
+  and final gallery), `SummerTimeFloatSignalRow`, `FindHilichurlRow` (with its assignments and end quest),
+  `FindHilichurlLevelRow`, `FindHilichurlAssignmentRow`, `AsterMidDifficultyRow`,
   `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map` and `winter_camp`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
@@ -409,7 +410,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/weapon.rs`: Weapon (with its weapon type, `enhanceRule` and `DestroyRule`), weapon
   curve, weapon promote (cost, cap, player level) and weapon level rows.
 - `excel/winter_camp.rs`: 062's `WinterCampTables`: `WinterCampExploreRow` (group, bundle,
-  open day, priority, `WinterCampDropGroup`s) and `WinterCampBattleRow`; both files optional.
+  open day, priority, `WinterCampDropGroup`s), `WinterCampBattleRow` (with its challenge index)
+  and `WinterCampRaceRow` (gallery, bundle, open day); every file optional.
 - `formula/accept_cycle.rs`: `accept_cycle::cycles` and `StepEvent`, the step accepts and
   finishes the accept data orders in a loop (official progress only reaches accepted steps).
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
@@ -454,7 +456,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `NewActivityExec` with the activity day it ran on) by activity; an activity the excel lacks, a
   day 0 or a repeated row fails the load, and an action no reader runs keeps its name; the
   enum also names the cond exec types feature-activity's `cond_exec.rs` runs, the sale and mail
-  ones included.
+  ones included, and the winter camp and find hilichurl ones their kinds run.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
   the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not

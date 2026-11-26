@@ -102,10 +102,10 @@ pub use excel::activity::{
     ActivityCondItem, ActivityCondRow, ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow,
     ActivityMistTrialStatRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
     AsterMidDifficultyRow, CoinCollectLevelRow, CoinCollectSkillRow, ExpeditionChallengeRow,
-    FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, LuminanceOverallRow,
-    LuminanceStageRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
-    OpActivityBonusRow, ScoreRewardRow, SummerTimeFloatSignalRow, TreasureSeelieRegionRow,
-    VintageCampRow, VintageDecoRow, VintagePresentRow,
+    FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow,
+    LuminanceOverallRow, LuminanceStageRow, MistTrialStatType, NewActivityCondType, NewActivityRow,
+    NewActivityType, OpActivityBonusRow, ScoreRewardRow, SummerTimeFloatSignalRow,
+    TreasureSeelieRegionRow, VintageCampRow, VintageDecoRow, VintagePresentRow,
 };
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
@@ -289,7 +289,8 @@ pub use excel::watcher::{
 pub use excel::watcher_type::WatcherTriggerType;
 pub use excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow};
 pub use excel::winter_camp::{
-    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
+    WinterCampTables,
 };
 pub use formula::{
     BaseProps, avatar_base_props, drop, monster_base_props, reward, weapon_base_props,

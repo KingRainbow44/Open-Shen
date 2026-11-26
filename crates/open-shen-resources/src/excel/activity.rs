@@ -53,6 +53,8 @@ const SUMMER_TIME_FLOAT_SIGNAL_EXCEL: &str =
 const OP_ACTIVITY_BONUS_EXCEL: &str = "ExcelBinOutput/OpActivityBonusExcelConfigData.json";
 const FIND_HILICHURL_EXCEL: &str = "ExcelBinOutput/FindHilichurlExcelConfigData.json";
 const FIND_HILICHURL_LEVEL_EXCEL: &str = "ExcelBinOutput/FindHilichurlHiliWeiExcelConfigData.json";
+const FIND_HILICHURL_ASSIGNMENT_EXCEL: &str =
+    "ExcelBinOutput/FindHilichurlAssignmentExcelConfigData.json";
 const ASTER_MID_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/AsterMidDifficultyExcelConfigData.json";
 const FLEUR_FAIR_DUNGEON_EXCEL: &str = "ExcelBinOutput/FleurFairDungeonExcelConfigData.json";
 const SALE_EXCEL: &str = "ExcelBinOutput/NewActivitySaleExcelConfigData.json";
@@ -690,6 +692,10 @@ pub struct FindHilichurlRow {
     /// `FindHilichurlHiliWeiExcelConfigData` ids, one level per day.
     #[serde(rename = "HiliWeiIdList")]
     pub level_ids: Vec<u32>,
+    /// `FindHilichurlAssignmentExcelConfigData` ids, two per day.
+    pub assignment_id_list: Vec<u32>,
+    /// A main quest id.
+    pub end_quest_id: u32,
 }
 
 impl Row for FindHilichurlRow {
@@ -710,6 +716,26 @@ pub struct FindHilichurlLevelRow {
 }
 
 impl Row for FindHilichurlLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `FindHilichurlAssignmentExcelConfigData`: one of a day's assignments, a main quest.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FindHilichurlAssignmentRow {
+    pub id: u32,
+    pub day_index: u32,
+    /// Official orders a day's quests by it.
+    pub index: u32,
+    #[serde(rename = "questID")]
+    pub quest_id: u32,
+}
+
+impl Row for FindHilichurlAssignmentRow {
     type Key = u32;
 
     fn key(&self) -> u32 {
@@ -799,6 +825,7 @@ pub struct ActivityTables {
     pub summer_time_float_signals: Table<SummerTimeFloatSignalRow>,
     pub find_hilichurls: Table<FindHilichurlRow>,
     pub find_hilichurl_levels: Table<FindHilichurlLevelRow>,
+    pub find_hilichurl_assignments: Table<FindHilichurlAssignmentRow>,
     pub aster_mid_difficulties: Table<AsterMidDifficultyRow>,
     pub op_activity_bonuses: Table<OpActivityBonusRow>,
     /// Empty when the pack has no `Server/NewActivityExec.json`.
@@ -862,6 +889,7 @@ impl ActivityTables {
             summer_time_float_signals: table(pack, SUMMER_TIME_FLOAT_SIGNAL_EXCEL, &mut errors),
             find_hilichurls: table(pack, FIND_HILICHURL_EXCEL, &mut errors),
             find_hilichurl_levels: table(pack, FIND_HILICHURL_LEVEL_EXCEL, &mut errors),
+            find_hilichurl_assignments: table(pack, FIND_HILICHURL_ASSIGNMENT_EXCEL, &mut errors),
             aster_mid_difficulties: table(pack, ASTER_MID_DIFFICULTY_EXCEL, &mut errors),
             op_activity_bonuses: table(pack, OP_ACTIVITY_BONUS_EXCEL, &mut errors),
             day_execs,
@@ -908,6 +936,7 @@ impl ActivityTables {
             self.summer_time_float_signals.len(),
             self.find_hilichurls.len(),
             self.find_hilichurl_levels.len(),
+            self.find_hilichurl_assignments.len(),
             self.aster_mid_difficulties.len(),
             self.op_activity_bonuses.len(),
             self.day_execs.len(),
@@ -1178,7 +1207,8 @@ mod tests {
     fn a_find_hilichurl_level_reads_its_day_and_group() {
         let json = r#"{"dayIndex": 2, "durationHint": "Unta mosi dada", "groupId": 133107170,
             "id": 5024002, "positionRadius": 45, "watcherID": 1502402}"#;
-        let activity = r#"{"HiliWeiIdList": [5024001, 5024002], "activityId": 5024, "id": 1}"#;
+        let activity = r#"{"HiliWeiIdList": [5024001, 5024002], "activityId": 5024,
+            "assignmentIdList": [5024001, 5024002], "endQuestId": 70025, "id": 1}"#;
 
         let row: FindHilichurlLevelRow = serde_json::from_str(json).unwrap();
         let activity: FindHilichurlRow = serde_json::from_str(activity).unwrap();
@@ -1189,6 +1219,20 @@ mod tests {
             (activity.key(), activity.level_ids),
             (5024, vec![5024001, 5024002])
         );
+        assert_eq!(activity.assignment_id_list, [5024001, 5024002]);
+        assert_eq!(activity.end_quest_id, 70025);
+    }
+
+    #[test]
+    fn a_find_hilichurl_assignment_reads_its_day_order_and_quest() {
+        let json = r#"{"assignmentType": "ASSIGNMENT_TYPE_FIGHT", "dayIndex": 2,
+            "hintSubQuestId": 7001301, "id": 5024008, "index": 4, "keyWord": "",
+            "questID": 70013}"#;
+
+        let row: FindHilichurlAssignmentRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.day_index, row.index), (5024008, 2, 4));
+        assert_eq!(row.quest_id, 70013);
     }
 
     #[test]
