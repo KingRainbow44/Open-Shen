@@ -2214,3 +2214,28 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `the_brief_carries_the_friend_option_and_a_change_republishes_it` and
   `an_offline_owners_home_is_judged_on_the_option_its_brief_published` seen failing on `todo!()`
   stubs first. New HOM-107 with an unticked in-game check; not run in-game.
+- [11-25-2026] (19:03:35) Prop `IS_MP_MODE_AVAILABLE` after L11-5, on `fix/game-mp-available-prop`.
+  The 0 was official. The console `quest clear 407` reran the accept conds, which accepted 39404
+  (its cond, 39401 finished, held); 39404 has `isMpBlock`, so the prop went to 0 as official
+  `Quest::onStart` and `refreshMpModeAvailability` do. It came back at the relog because 39404's
+  fail cond `QUEST_CONTENT_ENTER_MY_WORLD` (scene 3) failed it at `PostEnterSceneReq` and its fail
+  exec rolled main 394 back: official `postEnterScene` refreshes, then `triggerEnterSceneEvent`
+  raises `EnterMyWorldEvent`, and the fail refreshes again, so official sends 1 at the same
+  moment. The login burst's 0 matches official too: `PlayerQuestComp::onLogin` runs
+  `refreshQuestComp` (accepting by cond) before `PlayerMpComp::notifyAllData` reads
+  `checkMpModeAvailability`, and 39404 was live by then. hk4e-sources' full condition list is
+  `IsMpOpen` (const value), then by component the avatar team lock, the `isMpBlock` quests (GM
+  bypass), the dungeon, the scene (a gallery started or a single-player scene in the own world),
+  the mp block end time and activities; no open state or prologue check. Its refresh triggers are
+  `beginEnterScene`, `postEnterScene`, quest start, finish, fail, remove and `refreshQuestComp`,
+  the team unlock, the GM command, the music game and `onMpUpdateTimer`. The built conditions and
+  triggers already match, so no code changed; the avatar lock, scene, mp block and activity
+  checks stay unbuilt. The 0 on every login of uid 100000012 is quest side: our rollback keeps 39401 finished when its accept conds fail ("only its progress
+  resets"), where official `internalRollbackParentQuest` removes it and accepts it again unforced,
+  and the login rollback (`tryRollbackAllParentQuest`, every live parent with a
+  `min_rewind_quest`, run in `refreshQuestComp` before the cond accepts) is not built, so 39404 is
+  accepted again at each login and fails at each scene entry. Left for 058. New tests
+  `the_login_burst_sends_mp_mode_off_while_a_blocking_quest_runs` and
+  `a_failed_blocking_quest_flips_mp_mode_back` pin both halves; each was seen failing against a
+  broken burst value and a fail that kept blocking. New unticked in-game check on MP-1. Not run
+  in-game.
