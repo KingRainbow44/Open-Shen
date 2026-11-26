@@ -144,7 +144,7 @@ pub struct Deck {
     pub card_back: u32,
     pub field: u32,
     pub created_at: UnixMillis,
-    pub saved_at: UnixMillis,               // for CONST_VALUE_GCG_DECK_SAVE_CD
+    pub saved_at: UnixMillis,
 }
 
 #[derive(Component, Clone, Debug, Default)]
@@ -230,8 +230,10 @@ pub enum DeckError {
 /// Validity as the client shows it: sizes, copy limit, kinds; never refuses an incomplete deck.
 pub fn is_valid(deck: &Deck, owned: &GcgDeckSystem, tables: &GcgTables, limits: &DeckLimits)
     -> bool;
+/// Official `onGCGDSDeckSaveReq`: the name, the session's save cooldown, then `saveDeck`.
 pub fn check_save(sys: &GcgDeckSystem, slot: DeckSlot, deck: &Deck, tables: &GcgTables,
-    limits: &DeckLimits, now: UnixMillis) -> Result<(), DeckError>;
+    limits: &DeckLimits, last_save: Option<UnixMillis>, now: UnixMillis)
+    -> Result<(), DeckError>;
 /// The duel-time deck: the game row's fixed `cardGroupId` deck, or the current deck.
 pub fn duel_deck(sys: &GcgDeckSystem, game: &GcgGameRow, tables: &GcgTables)
     -> Result<GcgDeck, StartError>;
@@ -250,7 +252,13 @@ and those four, 26 and 61231 hold 0 to 14 cards); the current deck goes as `Seat
 A deck may be saved incomplete (the client allows it) and is stored with `is_valid` false; only a
 valid deck can start a duel. Limits come from `CONST_VALUE_GCG_DECK_LIMIT_SIZE` (30),
 `CONST_VALUE_GCG_CHAR_LIMIT_SIZE` (3), `CONST_VALUE_GCG_CARD_LIMIT` (2),
-`CONST_VALUE_GCG_DECK_NAME_SIZE_LIMIT` (16), `CONST_VALUE_GCG_DECK_SAVE_CD` (300 s).
+`CONST_VALUE_GCG_DECK_NAME_SIZE_LIMIT` (16), `CONST_VALUE_GCG_DECK_SAVE_CD` (300 ms).
+
+Both deck cooldowns are milliseconds: official compares `getNowMs()` with the last stamp plus the
+constant (`onGCGDSDeckSaveReq`, `onGCGDSChangeDeckNameReq`). The save cooldown is one per session
+(`save_deck_ms_`, runtime `GcgDeckSaved`), across every slot, stamped by every save that gets past
+the name and cooldown checks, failed or not. A rename and its `is_only_check` neither start nor
+respect it.
 
 When the deck system opens (open state 3304, quest 7066510 of the
 `CONST_VALUE_GCG_PRE_QUEST_ID` chain, as official `GCGDeckSystem::onOpenStateChange`), the player
@@ -270,6 +278,13 @@ A rename inside `CONST_VALUE_GCG_DECK_CHANGE_NAME_CD` of the session's last one 
 `GCG_DS_DECK_CHANGE_NAME_CD`, as official; `is_only_check` checks the name only and starts no
 cooldown (agent). The reply's `is_only_check` reaches the 7.2 client (24095, field 5), and
 `GCGDSChangeDeckNameReq` is 2004 on 7.2 (name 9, deck 11, `is_only_check` 3; 009).
+
+The deck builder's View Sharing Code builds the code in the client (the deck's ids packed into
+bytes, sent as base64 in `GCGDSDeckCodeReq`, 7.2 27768) and waits for `GCGDSDeckCodeRsp` (5218).
+Official 3.4 has no deck code, so the server answers success with the code echoed, which the
+client shows (agent). The 7.2 client resends a changed code on `GCG_DS_DECK_CODE_ILLEGAL` up to a
+retry limit; a code check (a word filter, `CONST_VALUE_GCG_DECK_CODE_CD` 500,
+`GCG_DS_DECK_CODE_CD`) waits on the later official server's rules.
 
 ### Cards from items (`items.rs`)
 
@@ -791,6 +806,7 @@ Handled (`on_request` unless noted, so the response follows its notifies):
 | Request | Response and notifies |
 |---|---|
 | `GCGDSDeckSaveReq` | `GCGDSDeckSaveRsp`; `GCGDSDeckUpdateNotify` |
+| `GCGDSDeckCodeReq` (7.2 27768) | `GCGDSDeckCodeRsp` (7.2 5218): success, the client's code echoed (agent) |
 | `GCGDSDeleteDeckReq`, `GCGDSChangeCurDeckReq`, `GCGDSChangeDeckNameReq` | matching `Rsp`; `GCGDSCurDeckChangeNotify` on a current change |
 | `GCGDSChangeCardFaceReq`, `GCGDSChangeCardBackReq`, `GCGDSChangeFieldReq` | matching `Rsp`; `GCGDSCardFaceUpdateNotify` |
 | `GCGDSTakeCardProficiencyRewardReq` | item grant notifies, then `Rsp` |
@@ -1119,7 +1135,9 @@ Unit tests:
 
 - `a_deck_with_31_cards_is_saved_but_not_valid`
 - `a_third_copy_of_a_card_makes_the_deck_invalid`
-- `saving_a_deck_inside_the_cooldown_fails_with_cooldown`
+- `a_save_inside_the_cooldown_fails_whichever_slot_it_names`
+- `deck_limits_read_the_save_and_rename_cooldowns_as_milliseconds`
+- `a_deck_code_is_answered_with_success_and_the_same_code`
 - `a_deck_using_more_copies_than_owned_fails_with_not_enough_copies`
 - `duel_deck_uses_the_games_fixed_deck_when_it_names_one`
 - `opening_the_deck_system_grants_the_initial_deck_once`
@@ -1948,3 +1966,13 @@ None.
   seen failing against `todo!()` stubs first. Not built: the two duel flags and the owner
   leaving the tavern (client recovery task above). In-game checks under GCG-41, GCG-80's
   invitation checks reworded to need the open board; none run.
+- [11-26-2026] (04:50:18) on `fix/feature-gcg-deck-share-code`: View Sharing Code spun forever on
+  an unknown 27768. It is `GCGDSDeckCodeReq` (base 1837, the client-built code at 1), answered by
+  `GCGDSDeckCodeRsp` (5218, code 11, retcode 13; base 1838), now answered with success and the
+  code echoed. A save right after a rename check answered `GCG_DS_DECK_SAVE_CD`: both deck
+  cooldowns read their 300 as seconds, official compares milliseconds; the save cooldown is now
+  one per session across slots, as official `save_deck_ms_`. Tests
+  `a_save_inside_the_cooldown_fails_whichever_slot_it_names`,
+  `deck_limits_read_the_save_and_rename_cooldowns_as_milliseconds`,
+  `a_deck_code_is_answered_with_success_and_the_same_code`, seen failing first. In-game checks
+  under GCG-11, GCG-12, GCG-94 and PRO-303, not run.

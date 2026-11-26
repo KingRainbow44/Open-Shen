@@ -249,6 +249,10 @@ pub struct GcgPreLevel {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgDeckRenamed(pub UnixMillis);
 
+/// Runtime only: official keeps the last save attempt per session, across every slot.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GcgDeckSaved(pub UnixMillis);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkState {
     Creating,
