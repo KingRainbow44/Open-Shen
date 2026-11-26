@@ -2214,3 +2214,9 @@ None.
   previews (`079#gcg-card-preview-flags`), `extra_info`, and the client's preview ask
   (`gcg.duel.preview`). The 7.2 client still gets only the side and the active: the preview
   lists have no recovered 7.2 numbering. Tests seen failing against `todo!()` first.
+- [11-25-2026] (21:14:30) On `feat/proto-v72-preview-and-session-recoveries` (GCG-68): the 7.2 client draws skill previews only from the notify's
+  per-target list (PRO-298), keyed by skill and target card, so each skill preview also goes out
+  there with target 0, the key a skill with no target choice is looked up by. Official 3.4 has
+  no such list; the old list stays for base. `079#gcg-card-preview-flags` stays server-only:
+  the 7.2 card table's flag columns match no talent card. Test seen failing first; GCG-68's
+  hover check stays unticked, not run.

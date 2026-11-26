@@ -1283,3 +1283,5 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   loading seat's rule against filling history for every ask. In-game checks on GCG-30
   and GCG-68 in the catalogue, not run; GCG-26's go-back check is unticked, since the snapshot
   it loads now carries the history.
+- [11-25-2026] (21:14:30) On `feat/proto-v72-preview-and-session-recoveries`: `skill_preview_notify` fills `skill_target_preview_list` with each
+  skill preview at target 0 (076's GCG-68 entry). Test seen failing first.

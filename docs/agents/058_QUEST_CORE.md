@@ -1534,3 +1534,14 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
     single-step main 903 instead; the property it pins is unchanged. The real-pack tests in
     `tests/pack.rs` pass on the `7.2.0-gacha-next` pack. In-game checks on QST-11 and QST-207
     (L11-5), not run.
+- [11-25-2026] (21:02:38) `ServerCondMeetQuestListUpdateNotify` on every `NpcTalkReq` (not this
+  plan's owner): uid 100000012 got the same notify, 227 added and 51 removed, after each talk.
+  This is official 3.4, not a stale baseline. hk4e-sources `onCompleteTalk` runs
+  `tryAcceptQuestByCond(COMPLETE_TALK, is_notify = true)` over every quest with that accept cond,
+  whatever the talk, and `updateServerCondMeetStatus` lists each one it checked (add when in the
+  kept set after the check, else del) with no diff against the previous send. The post-quest,
+  quest var and other cond triggers (`lifecycle.rs`, `trigger.rs`) match it the same way. The one
+  difference: a trigger whose quests include no talk-held one sends an empty notify on official,
+  and nothing on ours.
+  No code change. Test: `every_talk_resends_each_talk_held_quest_even_unchanged_as_official`
+  (`cond_meet.rs`), pinning the resend; it passed as written, since it pins existing behaviour.

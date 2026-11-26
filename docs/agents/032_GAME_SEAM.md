@@ -2136,3 +2136,6 @@ None.
 - [11-25-2026] (14:13:04) On `feat/player-avatar-glider-and-buffs`: the `DelServerBuff` executor
   (`del_avatar_buff` on the avatar its guid names), now in `every_seam_intent_has_exactly_one_executor`
   with 039's `SetClimateArea` executor; nothing pushes `DelServerBuff` yet, so no in-game check.
+- [11-25-2026] (21:14:30) On `feat/proto-v72-preview-and-session-recoveries`: `pathfinding.rs` answers `PathfindingLeaveSceneReq` and
+  `ToTheMoonLeaveSceneReq` with a 0 retcode (7.2 only, no 3.4 rule), which stops the client's
+  3 s resend (WLD-393). Reply only, so no unit test; in-game checks under WLD-393, not run.

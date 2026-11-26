@@ -994,12 +994,12 @@ Crates: player-core (`scene_progress/chains.rs`, `scene_progress/trees.rs`), gam
   - see also: WLD-188, WLD-369
   - [ ] **In-game:** with the Sacred Sakura offering at the Grand Narukami Shrine raised to level 3 (FEA-142), relog; the gate trace shows `GadgetChainLevelUpdateNotify` in the login burst carrying chain 100002 at level 2.
 - [x] **ACC-200** Chain items (`ADD_GADGET_CHAIN_LEVEL`) raise a gadget chain level and the interact buff (`INTERACT_ACTION_SET_GADGET_CHAIN_BUFF`) reads it.
-  - partial: the item op and the interact buff (the world owner's level picks the chain row's `buffList` entry as a team buff) / no 7.2 item reaches the op through `UseItemReq`: its six rows (121615 to 121620) carry no `maxUseCount` and pair it with the unbuilt 7.2-only `ITEM_USE_UPGRADE_ITEM`
+  - partial: the item op and the interact buff (the world owner's level picks the chain row's `buffList` entry as a team buff) / no 7.2 item reaches the op: the client never uses the six access cards (121615 to 121620); the server upgrades the held card when an `ITEM_USE_NOTIFY_UPGRADE_ITEM` material (121622, 121630) is obtained, and the client only shows the access card dialog
   - unit-tested: player-core `a_chain_item_raises_its_chain_by_its_levels_and_tells_the_player`, `a_chain_item_stops_at_its_chains_max_level`, `the_chain_buff_is_the_levels_entry_and_none_at_0_or_past_the_list`; world-gadget `a_chain_buff_row_sets_its_state_and_names_the_gadgets_chain_on_finish`; resources `a_chain_item_reads_its_gadget_chain_op`, `a_gadget_chain_row_reads_its_levels_buffs_and_lua_revise_flag`
   - see also: FEA-142, WLD-369
   - [ ] **In-game:** with chain 100002 at level 1 (a fresh account's Sacred Sakura level), `tp -2187 200 -3485 3` (group 133209010) and interact with the Thunder Sakura seed (config 10053, gadget 70330064, interact 35); the seed turns to `GearStart`, the gate trace shows `ServerBuffChangeNotify` adding team buff 500301, and the party shows the buff for about 15 seconds. In co-op, a guest interacting with one gets the host's level's buff.
   - [ ] **In-game:** use chain item 121615 from the quest bag; chain 100010 rises by one with a `GadgetChainLevelChangeNotify`.
-    - blocked: prerequisite (a 7.2 path that uses the chain items: their rows carry no `maxUseCount` and pair the op with `ITEM_USE_UPGRADE_ITEM`)
+    - blocked: server data (079 "Access card upgrades")
 - [x] **ACC-271** A guest entering the world gets the owner's chain levels (`SceneOwnerGadgetChainLevelNotify` 29077, `is_enter_world` set) on its first scene init there.
   - unit-tested: player-core `a_guest_entering_gets_the_owner_s_levels_flagged_as_the_world_enter`
   - partial: sent on the guest's world enter / not resent to guests when the owner's levels change (7.2 only, no official 3.4 rule)
@@ -1024,12 +1024,14 @@ Crates: player-core (`dungeon_records/`), game (seam `dungeon.rs`, `dungeon_entr
   - blocked: server data (079 "Dungeon first pass rewards")
   - [ ] **In-game:** blocked until a pack has the first pass reward rows (none of the 36 7.2 dungeon rows' `firstPassRewardPreviewID` is in `RewardExcelConfigData`): clear a domain for the first time alone; the first clear reward shows, and clearing it again grants no first clear reward, also after a relog.
 - [x] **ACC-205** Weekly bosses cost half resin (rounded up) for the week's first three claims; the entry panel shows the discount left and the next week's start (Monday at the daily reset).
-  - unit-tested: player-core `the_first_three_weekly_boss_claims_cost_half`, `weekly_boss_cost_rounds_up`, `the_discount_info_counts_the_week_and_keeps_the_discounted_price_past_the_limit`, `the_next_week_starts_at_the_coming_monday_reset`, `the_weekly_counter_resets_on_monday`, `a_weekly_boss_entry_carries_the_week_discount`
+  - unit-tested: player-core `the_first_three_weekly_boss_claims_cost_half`, `weekly_boss_cost_rounds_up`, `the_discount_info_counts_the_week_and_keeps_the_discounted_price_past_the_limit`, `the_next_week_starts_at_the_coming_monday_reset`, `the_weekly_counter_resets_on_monday`, `claims_at_a_later_clock_hold_through_their_own_week_after_a_rewind`, `a_weekly_boss_entry_carries_the_week_discount`
   - see also: WLD-240, DUN-44
   - [ ] **In-game:** defeat Andrius (scene 3, group 133002259) and claim his chest; 30 of the 60 resin goes (the week's first discounted claim), and the chest's dialog showed 30.
+  - [ ] **In-game:** `time shift +7d` (past the next Monday reset) and claim three weekly boss domain rewards at 30 resin each, then `time reset` and relog; a weekly boss domain's entry panel shows no discounts left and the next claim costs the full 60.
 - [x] **ACC-206** Open-world boss chest takes are counted per chest per week (restarting in a new week) and in total, for the boss chest claim.
-  - unit-tested: player-core `a_take_counts_for_its_chest_and_the_total_and_raises_the_event`, `takes_of_an_earlier_week_count_none_and_start_over_but_stay_in_the_total`, `boss_chest_takes_encode_to_the_golden_bytes`
+  - unit-tested: player-core `a_take_counts_for_its_chest_and_the_total_and_raises_the_event`, `takes_of_an_earlier_week_count_none_and_start_over_but_stay_in_the_total`, `takes_at_a_later_clock_hold_through_their_own_week_after_a_rewind`, `boss_chest_takes_encode_to_the_golden_bytes`
   - see also: WLD-240
+  - [ ] **In-game:** `time shift +7d` (past the next Monday reset), defeat Andrius (scene 3, group 133002259) and claim his chest, then `time reset` and relog; defeat him again and the claim is refused with the weekly limit message, charging nothing.
 - [x] **ACC-207** Domain rosters and daily domains rotate by time in the daily zone (a roster's pool for the current cycle, an entrance's domains by week day turning at the reset).
   - unit-tested: player-core `each_whole_cycle_since_the_open_moves_to_the_next_pool_and_wraps`, `the_open_time_is_read_in_the_daily_zone`, `the_week_day_turns_at_the_daily_reset_not_at_midnight`, `the_week_day_follows_the_region_time_zone`
   - [ ] **In-game:** open the Forsaken Rift's domain list in Mondstadt, then `time set` past the next 4 am reset and relog; the list shows the next week day's domains.
@@ -2254,6 +2256,17 @@ Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.
   - [ ] **In-game:** pull a flying or swimming monster; while it chases, the gate trace shows each
     `ToTheMoonQueryPathReq` on 6111 answered by `ToTheMoonQueryPathRsp` on 6156 with the same
     `query_id`, one with option 2 (`FIRST_CAN_GO`) included if the client sends any.
+- [x] **WLD-393** Both pathfinding services' leave requests (`PathfindingLeaveSceneReq`,
+  `ToTheMoonLeaveSceneReq`), which the 7.2 client sends once a service sat idle and repeats every
+  3 s until answered, get retcode 0 (7.2 only; official 3.4 has no such pair).
+  - see also: PRO-299
+  - [ ] **In-game:** stand in the open world until the gate trace shows `ToTheMoonLeaveSceneReq` on
+    6151; it is answered once by `ToTheMoonLeaveSceneRsp` on 6112 with retcode 0 and not repeated
+    every 3 s, and the next flying monster's path query is preceded by `ToTheMoonEnterSceneReq` on
+    6191.
+  - [ ] **In-game:** stay in the realm until the gate trace shows `PathfindingLeaveSceneReq` on
+    2343; it is answered once by `PathfindingLeaveSceneRsp` on 2359 with retcode 0 and not repeated
+    every 3 s.
 
 ## 3. World: groups and scripts
 Crates: world-group (all but `challenge/`), lua, script, script-world-gadget. Plans: 019, 046, 053. Milestones: M2, M3, M5, M6, M7, M8.
@@ -6521,7 +6534,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - blocked: human decision (058 open question "The 7.2 tribal chapter list")
   - [x] **In-game:** run `prop player_level 28`, `quest accept 1500501 --force`, `quest finish 1500501`, `quest finish 1500502`, `quest finish 1500503`, relog, open Quests > Story Quests > Tribal Chronicles; the chapter "Those Searching for the Mysterious Island" is listed as finished.
 - [x] **QST-27** NPCs offer quests that only their talk holds back (official `updateServerCondMeetStatus`): `ServerCondMeetQuestListUpdateNotify` sends deltas after cond, quest var and post-quest accepts and the whole set in the burst; the talk that accepts the quest withdraws the offer.
-  - unit-tested: player-quest `a_quest_only_a_talk_holds_back_is_offered`, `a_step_of_a_forced_main_is_offered`, `the_talk_that_accepts_the_quest_withdraws_the_offer`, `a_quest_checked_again_behind_a_queued_check_is_judged_by_the_last_one`, `a_one_off_main_finished_before_is_not_offered_again`, `a_login_rebuilds_the_set_silently_and_the_burst_sends_it_whole`
+  - unit-tested: player-quest `a_quest_only_a_talk_holds_back_is_offered`, `a_step_of_a_forced_main_is_offered`, `the_talk_that_accepts_the_quest_withdraws_the_offer`, `a_quest_checked_again_behind_a_queued_check_is_judged_by_the_last_one`, `a_one_off_main_finished_before_is_not_offered_again`, `a_login_rebuilds_the_set_silently_and_the_burst_sends_it_whole`, `every_talk_resends_each_talk_held_quest_even_unchanged_as_official`
   - [ ] **In-game:** on an account that never took world quest 70901, walk to NPC 2002; it shows the quest marker and offers talk 7090101 (7090101's only accept cond is that talk), finishing the talk accepts 7090101 and the marker goes.
 - [x] **QST-28** Encrypted cutscenes get their video key: `GetParentQuestVideoKeyReq` answers a running parent's key (0 when its main has none, -1 for a parent not running), and a running `ParentQuest` carries the key as decimal text (`video_key_text`).
   - unit-tested: player-quest `a_running_parent_gets_its_main_s_video_key`, `a_running_parent_without_a_key_gets_zero_as_official`, `an_unknown_or_finished_parent_is_refused_without_a_key`, `only_a_running_parent_carries_its_video_key`, `a_video_key_goes_out_as_decimal_text_and_no_key_as_empty_text`
@@ -7212,9 +7225,10 @@ Crates: player-watcher (`table/item.rs`, `table/player.rs`, `table/quest.rs`), g
 
 - [x] **QST-161** Item kinds: `OBTAIN_MATERIAL_NUM` (only the named materials), `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM` (the held count), `OBTAIN_RELIQUARY_NUM` (rank exact or at least), `COST_MATERIAL` and `USE_ITEM`.
   - unit-tested: player-watcher `obtain_material_num_counts_only_the_named_materials`, `possess_material_num_reads_the_held_count`, `cost_material_counts_what_was_paid`, `obtain_reliquary_num_matches_the_rank_exactly_or_at_least`
-- [x] **QST-162** `LOGIN` and `ACCUMULATE_DAILY_LOGIN` count a login (the login event is ACC-83) on another reset day than the last (the login a watcher was added in counts once); `WORLD_LEVEL_UP` counts the limit crossing its level.
-  - unit-tested: player-watcher `login_counts_its_own_add_then_each_login_on_another_reset_day`, `a_login_watcher_added_during_a_login_counts_that_login_once`, `a_login_watcher_re_added_with_progress_gains_nothing_from_the_add`, `world_level_up_counts_the_limit_crossing_its_level`, `world_level_up_refreshes_from_the_stored_limit_and_follows_its_prop`
+- [x] **QST-162** `LOGIN` and `ACCUMULATE_DAILY_LOGIN` count a login (the login event is ACC-83) on a later reset day than the last (a login at a rewound clock counts none) (the login a watcher was added in counts once); `WORLD_LEVEL_UP` counts the limit crossing its level.
+  - unit-tested: player-watcher `login_counts_its_own_add_then_each_login_on_another_reset_day`, `a_login_after_a_rewind_counts_no_day_until_a_later_one`, `a_login_watcher_added_during_a_login_counts_that_login_once`, `a_login_watcher_re_added_with_progress_gains_nothing_from_the_add`, `world_level_up_counts_the_limit_crossing_its_level`, `world_level_up_refreshes_from_the_stored_limit_and_follows_its_prop`
   - [x] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out before the daily reset and log in after it; `BattlePassAllDataNotify` and the page show 72001 at 1/1, done. Relog the same day; it stays at 1. (A session left open across the reset reads 2 after the next relog, as official 3.4 does.)
+  - [ ] **In-game:** with battle pass mission 72001 (`LOGIN`) open, `time shift +1d` and relog (72001 at 1/1), then `time reset` and relog; 72001 still reads 1, not 2.
   - [ ] **In-game:** on an account about to reach world level 3, raise adventure rank past it (`prop player_level 25`, finish its ascension quest); the burst no longer lists global watcher 3003 (`WORLD_LEVEL_UP` 3) after a relog.
 - [x] **QST-163** Quest kinds: `FINISH_QUEST_AND` (each listed quest once; done at once when added after them), `FINISH_QUEST_OR`, `FINISH_PARENT_QUEST_AND`, `FINISH_PARENT_QUEST_OR` and `DAILY_TASK` (every finished commission).
   - unit-tested: player-watcher `finish_quest_and_counts_each_listed_quest_once`, `finish_quest_or_finishes_on_any_listed_quest`, `an_and_watcher_added_after_its_quests_finished_is_done_at_once`, `daily_task_counts_every_finished_commission`
@@ -9784,10 +9798,9 @@ Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapsh
 - [x] **HOM-35** Trust rank level and exp live in the home (`HomeBasicComp`): exp levels up through the level table, stops at the last level, unlocks exterior blocks of the new level, and every player in the home gets `HomeBasicInfoNotify` on a change; placing furniture adds none, as official.
   - unit-tested: world-home `home_exp_levels_up_through_the_level_table`, `home_exp_stops_at_the_last_level`, `added_exp_tells_everyone_in_the_home_the_new_basic_info`, `added_exp_updates_the_root_and_unlocks_exterior_blocks_of_the_new_level`, `exp_for_an_unloaded_home_is_dropped_with_a_warning`
   - [x] **In-game:** place a furnishing never placed before and save; the trust rank exp on the realm screen does not change (the official server adds none for a placement).
-- [ ] **HOM-36** Trust rank level rewards (`GetHomeLevelUpRewardReq`).
-  - partial: `take_level_reward` is built and tested / unregistered, the request has no 7.2 or base id
-  - blocked: client recovery (`GetHomeLevelUpRewardReq` command id)
-  - unit-tested: feature-home `a_level_reward_is_taken_once`, `an_unreached_level_reward_is_refused`
+- [x] **HOM-36** Trust rank level rewards (`GetHomeLevelUpRewardReq`).
+  - unit-tested: feature-home `a_level_reward_is_taken_once`, `an_unreached_level_reward_is_refused`, `a_level_reward_before_the_home_opens_is_refused`
+  - see also: PRO-300
   - [ ] **In-game:** reach a new trust rank and claim its reward from the Tubby menu; the reward arrives once.
 - [x] **HOM-37** Realm currency and companionship exp accrue by wall clock at the most comfortable realm's rate up to the store cap, and `HomeResourceNotify` shows the stored amounts; setting the clock back keeps each store the time to its next interval and resends it.
   - unit-tested: feature-home `a_clock_set_back_keeps_the_jar_its_interval_and_resends_it`, `accrual_counts_only_whole_intervals`, `accrual_stops_at_the_store_cap`, `time_spent_full_is_not_banked`, `a_rate_change_applies_the_old_rate_up_to_now`, `opening_the_pot_seeds_the_jar_with_the_base_value`, `the_rates_follow_the_most_comfortable_realm`
@@ -10030,10 +10043,11 @@ Crates: feature-home (`wood.rs`). Plans: 075. Milestone: M8.
   - see also: PRO-139
   - [x] **In-game:** at the wood exchange, trade exchange materials (ores) for a wood; the costs and gains match the row.
 - [x] **HOM-91** Each wood's weekly exchange limit (50) and count are kept and shown, refused past the limit, and refreshed on Monday at the daily reset.
-  - unit-tested: feature-home `the_weekly_limit_refuses_an_exchange_past_it_until_the_week_turns`, `the_info_reports_each_woods_limit_count_and_next_refresh`, `the_next_refresh_is_the_next_mondays_daily_reset`, `a_record_of_an_earlier_week_restarts_at_zero_now`
+  - unit-tested: feature-home `the_weekly_limit_refuses_an_exchange_past_it_until_the_week_turns`, `the_info_reports_each_woods_limit_count_and_next_refresh`, `the_next_refresh_is_the_next_mondays_daily_reset`, `a_record_of_an_earlier_week_restarts_at_zero_now`, `a_record_at_a_later_clock_holds_through_its_own_week_after_a_rewind`
   - partial: every wood has its limit / the 7.2-only woods 101318 to 101334 take the seeded 50
   - see also: PRO-139
   - [x] **In-game:** open Convert Wood in the realm; each wood shows its weekly limit (e.g. 0/50) and converting one raises the count.
+  - [ ] **In-game:** `time shift +7d` (past the next Monday reset) and convert one wood up to 50/50, then `time reset` and relog; Convert Wood still shows that wood at 50/50 and refuses another conversion.
 
 ### 11.15 Home galleries and group records
 Crates: world-home (`handlers.rs`, unbuilt `groups.rs`, `galleries.rs`), script-world-home. Plans: 052, 051, 053. Milestone: M8.
@@ -10445,10 +10459,11 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
   - partial: one `default` tree and a 1 s think time for every NPC / the tavern NPC deck trees and `AiDecks.json` (076 stage 4 pack task) are not loaded
   - blocked: server data (079 "GCG AI trees and timing")
 - [ ] **GCG-68** Skill preview, reconnect history and PvE intentions (engine stage 5 extras).
-  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill and each switch (HP, reactions, tokens, cards added and removed, effect switches) in the base notify / hand card previews, and PvE intentions
+  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill and each switch (HP, reactions, tokens, cards added and removed, effect switches) in the base notify, each skill's also in the per-target list the 7.2 client draws from (target 0) / hand card previews, and PvE intentions
   - blocked: human decision (037 open question 3: build PvE intentions, which official 3.4 never sends)
   - blocked: server data (079 "GCG card preview flags")
-  - unit-tested: multi `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, `the_ask_that_starts_the_duel_carries_no_history`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`, `the_side_whose_turn_opens_gets_a_skill_preview_after_its_packs`, `a_skill_preview_fills_each_option_as_official_to_client_does`
+  - unit-tested: multi `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, `the_ask_that_starts_the_duel_carries_no_history`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`, `the_side_whose_turn_opens_gets_a_skill_preview_after_its_packs`, `a_skill_preview_fills_each_option_as_official_to_client_does`, `each_skill_preview_also_goes_out_keyed_by_no_target`
+  - see also: PRO-298
   - unit-tested: gcg-engine `a_skill_preview_predicts_the_damage_and_aura_the_attack_then_deals`, `a_skill_preview_predicts_the_reaction_the_attack_then_sets_off`, `a_skill_preview_predicts_the_status_the_skill_creates`, `a_switch_preview_predicts_the_damage_its_trigger_deals`, `previewing_leaves_the_live_duel_as_it_was`, `only_the_acting_side_with_an_able_active_character_gets_a_preview`
   - [x] **In-game:** in a world NPC duel play two turns, relog and accept the prompt to go back; the duel table loads as it was, nothing on the board replays, and the duel log lists the earlier turns.
   - [ ] **In-game:** in a world NPC duel, on your turn hover your active character's Elemental Skill; the opposing active character shows the predicted damage number on its HP and the element it would apply, and hovering a standby character's switch shows what the switch would set off; nothing on the board changes until you confirm.
@@ -11975,8 +11990,8 @@ Crates: proto, gate, game (login, save), player-core. Plans: 009, 026, 031, 077.
 - [x] **PRO-187** Session control and server clocks decode on their 7.2 ids: `UnionCmdNotify` (24007), `ServerDisconnectClientNotify` (94), `ClientReconnectNotify` (25625), `PlayerLogoutReq` (22252), `ServerTimeNotify` (8392), `PlayerTimeNotify` (28073). Behaviour: PLT-73, PLT-96, ACC-48, ACC-237, MP-29, ACC-29.
   - [ ] **In-game:** log in, run `relog @<uid>` from the console, then close the client from the game's own exit option (not Exit to Login Interface); the gate trace shows `ServerTimeNotify` (8392) and `PlayerTimeNotify` (28073) at login, `UnionCmdNotify` (24007) unpacked into its inner commands while moving, `ClientReconnectNotify` (25625) on the relog, none undecodable, and on the exit the session closes
     and the player is saved as logged out.
-  - [ ] **In-game:** find a client action that sends `PlayerLogoutReq` (22252); Paimon menu Exit to
-    Desktop sends none on 7.2 (only an empty 6151 every 3 s, then a KCP close).
+  - partial: all six decode / no 7.2 client action sends `PlayerLogoutReq`: its two senders have no
+    caller, so Exit to Desktop only closes the connection (the 6151 before it is WLD-393's request)
 
 ### 15.3 Scene entry and transfer
 Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
@@ -12012,6 +12027,8 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - [ ] **In-game:** stand near a flying monster until it moves; the gate trace shows `ToTheMoonQueryPathReq` decoded on 6111 with the query id at 1 and scene 3 at 4.
   - [ ] **In-game:** watch flying and swimming monsters move; any `ToTheMoonQueryPathReq` on 6111 with option 2 reads as `FIRST_CAN_GO` with its candidate destinations at 10, and the trace shows no unknown field 10 on it.
   - [ ] **In-game:** let a monster chase the avatar across uneven ground; any `QueryPathReq` on 2302 with option 3 reads as `FIRST_CAN_GO_SUCCESS_ONLY`.
+- [x] **PRO-299** The pathfinding services' leave pairs decode: `PathfindingLeaveSceneReq` (2343) and `ToTheMoonLeaveSceneReq` (6151), both empty, answered on 2359 and 6112 with the retcode at 9 (base commands 1813 to 1816). Behaviour: WLD-393.
+  - unit-tested: proto-v72 `v72_pathfinding_leave_scene_is_an_empty_2343_answered_on_2359`, `v72_to_the_moon_leave_scene_is_an_empty_6151_answered_on_6112`
 - [x] **PRO-33** The scene's own points: `ScenePointUnlockNotify` (9454) carries unhidden points at 7 and locked ones at 10, and `GetScenePointRsp` (28627) unhidden at 9 and locked at 14.
   - unit-tested: proto-v72 `v72_scene_point_unlock_notify_takes_unhide_at_7_and_locked_at_10`, `v72_get_scene_point_rsp_takes_unhide_at_9_and_locked_at_14`
   - [ ] **In-game:** with group 155002001 of scene 5 (Enkanomiya) loaded, run `quest accept 7227505 --force` and open the map; points 33 and 37 appear, and the gate trace shows `ScenePointUnlockNotify` on 9454 with both at 7, not at 10.
@@ -12791,6 +12808,9 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [ ] **In-game:** enter the realm through the main house option of the teapot menu; the gate trace shows `TryEnterHomeReq` on 1084 with the main house flag at 14.
     - blocked: client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly)
   - [ ] **In-game:** with a companion's trust rank reward claimed in the realm, relog and open the trust rank page; the claimed rank shows taken, from `PlayerHomeCompInfo`'s taken levels at 15.
+- [x] **PRO-300** `GetHomeLevelUpRewardReq` decodes on 4857 with the level at 9 and is answered on 2562 with the level at 13 and the retcode at 10 (base commands 1811 and 1812). Behaviour: HOM-36.
+  - unit-tested: proto-v72 `v72_get_home_level_up_reward_takes_4857_with_the_level_at_9_and_answers_on_2562`
+  - [ ] **In-game:** in the realm open Tubby's Trust Rank page, Rank Bonus, and claim a reached rank's rewards; the gate trace shows `GetHomeLevelUpRewardReq` on 4857 with the level at 9 answered by `GetHomeLevelUpRewardRsp` on 2562 with the same level and retcode 0, and the page marks the rank claimed.
 - [x] **PRO-169** The empty realm requests the home module sends at entry decode: `GetPlayerHomeCompInfoReq` (9546), `GetFurnitureCurModuleArrangeCountReq` (498), `FurnitureMakeReq` (28799) and `HomeGetBlueprintSlotInfoReq` (1177), answered on 25564, 27587, 5508 and 9551.
   - unit-tested: proto-v72 `v72_realm_entry_requests_are_the_empty_classes_the_home_module_sends`
   - [x] **In-game:** enter your realm; the gate trace decodes `GetPlayerHomeCompInfoReq` on 9546, `GetFurnitureCurModuleArrangeCountReq` on 498, `FurnitureMakeReq` on 28799 and `HomeGetBlueprintSlotInfoReq` on 1177, each answered (25564, 27587, 5508, 9551).
@@ -12962,6 +12982,8 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
 - [x] **PRO-294** `GCGLevelChallengeDeleteNotify` decodes on 4888 with the dropped level ids at 6 (base command 1810). Behaviour: GCG-42.
   - unit-tested: proto-v72 `v72_gcg_level_challenge_delete_notify_is_4888_with_the_levels_at_6`
   - [x] **In-game:** with a week guest finished, `time shift` past the Monday reset; the gate trace decodes `GCGLevelChallengeDeleteNotify` on 4888 with the guest's level at 6, none undecodable.
+- [x] **PRO-298** `GCGSkillPreviewNotify` (20893) carries the per-target skill previews at 11, each a preview at 1 and its target card at 12 (base field 6); the 7.2 client draws skill previews only from it, keyed by skill and target, 0 for a skill with no target choice. Behaviour: GCG-68.
+  - unit-tested: proto-v72 `v72_gcg_skill_preview_notify_carries_target_previews_at_11_with_the_target_at_12`
 
 ### 15.22 The message catalogue
 Crates: every crate that sends or handles a client message. Plans: 081, 009. Milestone: Final.

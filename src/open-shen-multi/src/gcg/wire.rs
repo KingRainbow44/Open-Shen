@@ -22,8 +22,8 @@ use open_shen_proto::game::{
     GCGSelectOnStageCostInfo, GCGSkillHpChangeType, GCGSkillPreviewCardInfo,
     GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo, GCGSkillPreviewInfo,
     GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo, GCGSkillPreviewReactionInfo,
-    GCGSkillPreviewTokenChangeInfo, GCGSkillPreviewTokenInfo, GCGToken, GCGZone, GCGZoneType,
-    ProfilePicture, Uint32Pair, gcg_message, gcg_operation, gcg_phase_detail,
+    GCGSkillPreviewTargetInfo, GCGSkillPreviewTokenChangeInfo, GCGSkillPreviewTokenInfo, GCGToken,
+    GCGZone, GCGZoneType, ProfilePicture, Uint32Pair, gcg_message, gcg_operation, gcg_phase_detail,
 };
 
 /// Who sits in a seat, as the brief and the duel's show info name them.
@@ -443,15 +443,26 @@ fn op_timer(
 
 /// Official `doSpecificControllerSkillPreview`'s notify; hand card previews are not built.
 pub(crate) fn skill_preview_notify(preview: &SkillPreview) -> GCGSkillPreviewNotify {
+    let skill_preview_list: Vec<GCGSkillPreviewInfo> = preview
+        .skills
+        .iter()
+        .map(|(skill, result)| GCGSkillPreviewInfo {
+            skill_id: skill.0,
+            ..preview_info(result)
+        })
+        .collect();
+    // 7.2 reads only this copy, keyed by skill and target; 0 is a skill with no target choice.
+    let skill_target_preview_list = skill_preview_list
+        .iter()
+        .map(|info| GCGSkillPreviewTargetInfo {
+            skill_preview_info: Some(info.clone()),
+            ..GCGSkillPreviewTargetInfo::default()
+        })
+        .collect();
+
     GCGSkillPreviewNotify {
-        skill_preview_list: preview
-            .skills
-            .iter()
-            .map(|(skill, result)| GCGSkillPreviewInfo {
-                skill_id: skill.0,
-                ..preview_info(result)
-            })
-            .collect(),
+        skill_preview_list,
+        skill_target_preview_list,
         change_onstage_preview_list: preview.switches.iter().map(switch_preview).collect(),
         onstage_card_guid: preview.active.get(),
         controller_id: preview.controller.wire(),
@@ -1425,5 +1436,37 @@ mod tests {
         let cmd_id = Version::V72.encode(&packet, &mut out).unwrap();
 
         assert_eq!(Version::V72.decode(cmd_id, &out).unwrap(), packet);
+    }
+
+    #[test]
+    fn each_skill_preview_also_goes_out_keyed_by_no_target() {
+        let hit = HpChange {
+            sum: -3,
+            damaged: true,
+            healed: false,
+        };
+        let preview = SkillPreview {
+            controller: Controller::B,
+            active: guid(4),
+            skills: vec![(
+                SkillId(13011),
+                PreviewResult {
+                    hp: BTreeMap::from([(guid(1), hit)]),
+                    ..PreviewResult::default()
+                },
+            )],
+            switches: Vec::new(),
+        };
+
+        let notify = skill_preview_notify(&preview);
+
+        let [targeted] = notify.skill_target_preview_list.as_slice() else {
+            panic!("{:?}", notify.skill_target_preview_list);
+        };
+        assert_eq!(targeted.target_card_guid, 0);
+        assert_eq!(
+            targeted.skill_preview_info.as_ref(),
+            notify.skill_preview_list.first()
+        );
     }
 }

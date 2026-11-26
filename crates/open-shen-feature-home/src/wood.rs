@@ -34,9 +34,9 @@ pub struct Exchanged {
     pub exchanged: u32,
 }
 
-/// Official `refreshWoodExchangeData`: a record of an earlier week restarts at 0 now.
+/// Official `refreshWoodExchangeData`: an earlier week's record restarts at 0, a later one holds.
 pub fn refreshed(record: WoodRecord, now_secs: u32, rules: DailyRules) -> WoodRecord {
-    if monday(record.last_refresh_secs, rules) == monday(now_secs, rules) {
+    if monday(record.last_refresh_secs, rules) >= monday(now_secs, rules) {
         return record;
     }
     WoodRecord {
@@ -242,6 +242,24 @@ mod tests {
         };
         assert_eq!(restarted, fresh);
         assert_eq!(kept, same_week);
+    }
+
+    #[test]
+    fn a_record_at_a_later_clock_holds_through_its_own_week_after_a_rewind() {
+        let rules = DailyRules::default();
+        let record = WoodRecord {
+            exchanged: 30,
+            last_refresh_secs: MONDAY_RESET_SECS + 86_400,
+        };
+
+        let counts = [
+            MONDAY_RESET_SECS - 1,
+            MONDAY_RESET_SECS + WEEK_SECS - 1,
+            MONDAY_RESET_SECS + WEEK_SECS,
+        ]
+        .map(|now| refreshed(record, now, rules).exchanged);
+
+        assert_eq!(counts, [30, 30, 0]);
     }
 
     #[test]
