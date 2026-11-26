@@ -2295,3 +2295,58 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `rand_task::reward` reports a payment. No 7.2 row uses the kind. Test seen failing first.
   QST-269; its in-game check waits on the pattern scripts (079 "Random tasks and encounter
   quests").
+- [11-26-2026] (16:25:00) Design, QST-146 sweep 2 (`feat/game-watcher-seam-routes`). Every
+  trigger type on a 7.2 achievement, battle pass, investigation, global or world watcher row
+  against `HANDLERS`: each `Server` entry's `WatcherEvent` has a producer, and each `Leaf` entry a
+  reporter outside tests. Of the 3.4 types with no entry, five have their producer on main, each
+  official 3.4 (`watcher.cpp`, `watcher_for_activity.cpp`, the fire sites named):
+  - `COLLECT_SET_OF_READINGS` (30 achievements, p0 a material `setID`): official
+    `PlayerItemComp::addItem` records the item in the history, then
+    `triggerCollectSetOfReadings` raises `CollectSetOfReadingsEvent` with the material's set id;
+    the watcher, when the set is p0 and `isOnceGotAllItemsInSet` holds (every material of the set
+    in the history; a set with no material never holds), corrects its progress to 1, and its
+    refresh does the same. 017's `MaterialRow` gains `set_id` (`setID`, 0 for none). A
+    refreshable `Server` entry on `ItemsObtained`, which player-core raises after `mark_new`.
+  - `GROUP_VARIABLE_SET_VALUE_TO` (achievement 81198: p0 the groups, p1 the variable, p2 the
+    value): official `Group::setVariableValue`, on every successful set, changed or not, raises
+    `GroupVariableSetValueToEvent` to the group's owner player; `changeVariableValue` raises
+    none. World-group's `set_variable` (ScriptLib `SetGroupVariableValue`, its by-group form and
+    the logic state setters) emits the new `GroupVariableSet { group_id, name, value }`; the seam
+    feeds the world owner `WatcherEvent::GroupVariableSet`. Adds 1 when p0 lists the group, the
+    name is p1 and the value p2.
+  - `TAKE_GENERAL_REWARD` (battle pass 75108 and 75109, activity watchers 1200110 to 1200132; p0
+    the gadgets): official `GeneralRewardComp::interact` raises `TakeGeneralRewardEvent` (gadget,
+    group) to the taker after the payment. The seam feeds world-gadget's `GeneralRewardTaken` to
+    its uid as `WatcherEvent::GeneralRewardTaken { gadget_id }`; adds 1 when p0 lists the gadget.
+  - `TREASURE_MAP_DONE_REGION` (battle pass 75205 and 75709): 062's `treasure_map.rs` already
+    reports it (`done_region_step`), but with no entry the report was dropped. A `Leaf` entry.
+  - `IRODORI_FINISH_FLOWER_THEME` (battle pass 76305, activity watchers 12012301 to 12012304, p0
+    the theme): official `IrodoriActivity` raises `IrodoriFinishFlowerThemeEvent` where 062's
+    `finish_flower_theme_by_gm` emits `IrodoriFlowerThemeFinished`. A `Leaf` entry that
+    `irodori.rs` reports there, adding 1 when p0 is the theme (official compares the theme, so an
+    empty p0 never matches).
+  - Waiting on their owners: `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (no arena challenge
+    activity), `MP_PLAY_BATTLE_WIN` and `REACH_MP_PLAY_SCORE` (no scene play battle settle),
+    `FINISH_CUSTOM_DUNGEON_OFFICIAL` (073 stubs), the miracle ring kinds (072 stub widget),
+    `GCG_OBTAIN_COIN` (3.4 never raises it), and 58 3.4 activity kinds only battle pass rows use
+    (062's plays: `ACTIVITY_CHANNELLER_SLAB_*`, `ACTIVITY_EXPEDITION_FINISH`,
+    `ACTIVITY_SCORE_EXCEED_VALUE`, `BARTENDER_CHALLENGE_MODULE_LEVEL_SCORE`, `BLESSING_*`,
+    `BOUNCE_CONJURING_SCORE`, `BRICK_BREAKER_*`, `BUOYANT_COMBAT_REACH_NEW_SCORE_LEVEL`,
+    `CHESS_*`, `CRUCIBLE_*`, `CRYSTAL_LINK_*`, `DELIVER_ITEM_TO_SALESMAN`,
+    `DUEL_HEART_FINISH_LEVEL`, `EFFIGY_CHALLENGE_SCORE`, `ELECTROHERCULES_BATTLE_FINISH_LEVEL`,
+    `FINISH_DAILY_DELIVERY_NUM`, `FINISH_ROGUE_DIARY_STAGE`, `FLEUR_FAIR_*`,
+    `FUNGUS_FIGHTER_CULTIVATE_FUNGUS`, `FUNGUS_FIGHTER_TRAINING_REACH_SCORE`,
+    `GACHA_MAKE_ROBOT_NUM`, `GEAR_FINISH_JIGSAW_PICTURE`, `GRAVEN_INNOCENCE_CARVE_COMPLETE_NUM`,
+    `GROUP_FLIGHT_CHALLENGE_REACH_POINTS`, `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS`,
+    `INSTABLE_SPRAY_REACH_SCORE`, the other three `IRODORI_*`, `ISLAND_PARTY_REACH_SCORE`,
+    `LAN_V3_*`, `LUNA_RITE_SEARCH`, `MECHANICUS_*`, `MUQADAS_POTION_LEVEL_WEAKNESS_NUM`,
+    `PHOTO_FINISH_POS_ID`, `POTION_STAGE_LEVEL_PASS_NUM`, `ROCK_BOARD_EXPLORE_FINISH_STAGE_ID`,
+    `ROGUE_*`, `SEA_LAMP_MINI_QUEST`, `SPICE_MAKE_FORMULA_TIMES`, `SUMO_TOTAL_MAX_SCORE_REACH`,
+    `TEAM_CHAIN_SCORE_REACH`, `TREASURE_SEELIE_DONE_REGION`, `VINTAGE_HUNTING_FINISH_BOSS`,
+    `WINTER_CAMP_SNOWMAN_COMPLEIET`); none of these was checked here against its play on main.
+    `CAPTURE_ANIMAL` awaits 072's ruling; the 132 post-3.4 types with no entry are QST-145.
+  - Tests first, each against a `todo!()`: 017's `setID` read, the set check and its refresh,
+    world-group's set event (also on an unchanged value, none from a change), the group variable
+    and general reward steps against the harness, the two leaf entries, Irodori's report.
+    In-game: achievements 80072 and 81198, activity watchers 12012301 and 1200110, battle pass
+    75205.
