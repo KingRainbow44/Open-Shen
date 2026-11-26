@@ -49,9 +49,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **B-13** The Anemoculus watcher event was never seen; the test now says to approach from out
   of sight, never by `tp` (the client reports it on sighting). Rerun QST-147.
 - [ ] **L15-5** World quest 21023's reward at rank 60 shows only the Primogems, no Mora
-  (R03-28's rerun). The hint now carries official 3.4's `quest_id`, and the 11-26 rerun on
-  MAIN39 still drew only the Primogem tile: trace the popup's list at runtime (client
-  recovery). Tests: ACC-76, QST-7.
+  (R03-28's rerun). Traced: the hint matches official 3.4's, which leaves
+  `is_general_reward_hidden` (7.2 field 7, now mapped) false for a quest reward; false makes the
+  7.2 client draw the centre Obtained popup, which shows only the Primogem, instead of the side
+  Quest Reward panel, which lists the Mora. Blocked on a human decision: set the flag for quest
+  rewards against 3.4, or accept the popup. Tests: ACC-76, QST-7.
 - [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Fixed for
   rerun: field weapons hold their gadget config abilities and both enter infos carry the weapon
   entity's ability state, and so does an avatar's appear in its `SceneWeaponInfo` (WLD-395);

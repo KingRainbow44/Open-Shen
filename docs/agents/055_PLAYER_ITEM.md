@@ -1851,3 +1851,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   refine page fills its pending materials from the 26917 reply when its retcode is 0 and
   `is_locked` false, which the server already sends after the store change, so `set_locks` and
   the handler are unchanged. The check stays open under ACC-288 with its `FAIL` line.
+- [11-26-2026] (08:51:59) `fix/game-quest-reward-hint-flag`, in-game failure L15-5 (ACC-76): the
+  7.2 hint handler fires its per-reason reward popup, for reason 2 the centre Obtained popup that
+  draws only the Primogem, whenever the hint's `is_general_reward_hidden` is false, and with that
+  popup skipped the side Quest Reward panel lists Primogem 20 and Mora 5000. Official 3.4's
+  `triggerItemAddEvent` copies the flag from `ActionReason`, whose constructor clears it, and only
+  a gadget's general reward config (048) sets it; `ParentQuest::finish` grants the reward with a
+  plain `QUEST_REWARD` reason, so a quest hint goes out with it false, as `queue_hint` sends it.
+  Nothing changed here: the quest reward test now pins the flag false, and 009 maps it at 7.
+  Whether quest rewards should set it against 3.4 is left to a human (L15-5).
