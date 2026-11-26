@@ -2359,3 +2359,406 @@ fn book_of_blinding_light_summons_solar_isotoma_with_two_silver_isotoma_and_a_di
         [1, 1]
     );
 }
+
+/// `count` Physical hits of 1 from B's active character on A's active one.
+fn hit_a(duel: &mut Duel, catalog: &CardCatalog, count: usize) {
+    for _ in 0..count {
+        effect(duel, catalog, B, &damage("Physical", 1, "OpponentActive"));
+    }
+}
+
+#[test]
+fn chilling_penalty_cuts_a_cryo_die_adds_one_and_pierces_or_heals_by_wriothesleys_hp() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1111, 1301, 1201], FOES);
+    let wriothesley = character(&duel, A, 0);
+    let icefang = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let penalty = in_play(&duel, A, 111111);
+
+    b_passes(&mut duel, catalog);
+    let healthy = skill_cost(&mut duel, catalog, A, SkillTag::Normal);
+    let pierced = duel.character(wriothesley).unwrap().hp;
+    set_hp(&mut duel, wriothesley, 5);
+    let hurt = skill_cost(&mut duel, catalog, A, SkillTag::Normal);
+
+    assert_eq!((icefang, penalty.len()), (2, 1));
+    assert_eq!((healthy, pierced), (2, 10));
+    assert_eq!((hurt, duel.character(wriothesley).unwrap().hp), (3, 7));
+    assert_eq!(FOE_HP - hp(&duel, B, 0), 6);
+    assert_eq!(in_play(&duel, A, 111111), []);
+}
+
+#[test]
+fn darkgold_wolfbite_leaves_lingering_icicles_and_costs_less_after_wriothesley_is_hit() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1111, 1301, 1201], FOES);
+    hit_a(&mut duel, catalog, 4);
+
+    let cost = skill_cost(&mut duel, catalog, A, SkillTag::Burst);
+    let burst = FOE_HP - hp(&duel, B, 0);
+    let icicles = in_play(&duel, A, 111112).len();
+    b_passes(&mut duel, catalog);
+
+    assert_eq!((cost, burst, icicles), (1, 2, 1));
+    assert_eq!(FOE_HP - hp(&duel, B, 0), 4);
+    assert_eq!(in_play(&duel, A, 111112), []);
+}
+
+#[test]
+fn terror_for_the_evildoers_attacks_on_equip_and_spends_three_penalty_points_on_one_more_damage() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1111, 1301, 1201], FOES);
+    let talent = equip(&mut duel, catalog, 211111, 0);
+    let attacked = FOE_HP - hp(&duel, B, 0);
+
+    b_passes(&mut duel, catalog);
+    hit_a(&mut duel, catalog, 3);
+    let points = token(&duel, talent, COUNTER);
+    let boosted = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+
+    assert_eq!((attacked, points), (1, 3));
+    assert_eq!(boosted, 3);
+    assert_eq!(token(&duel, talent, COUNTER), 0);
+}
+
+#[test]
+fn ring_of_bursting_grenades_leaves_shells_that_hit_the_character_switched_in() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1313, 1401, 1301], FOES);
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let shells = in_play(&duel, B, 113132);
+
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        r#"{"type": "ChangeOnstage", "to": "OpponentNext"}"#,
+    );
+
+    assert_eq!((burst, shells.len()), (2, 1));
+    assert_eq!(FOE_HP - hp(&duel, B, 1), 1);
+    assert_eq!(token(&duel, shells[0], TokenKey::LIFE), 1);
+}
+
+#[test]
+fn chevreuse_makes_an_overcharged_ball_once_a_round_and_her_skill_discards_it_to_heal() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1313, 1401, 1301], FOES);
+    let chevreuse = character(&duel, A, 0);
+    for _ in 0..2 {
+        aura(&mut duel, B, Element::Electro);
+        effect(&mut duel, catalog, A, &damage("Pyro", 1, "OpponentActive"));
+    }
+    let balls = hand_cards(&duel, A, 113131);
+
+    set_hp(&mut duel, chevreuse, 8);
+    let skill = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+
+    assert_eq!(balls, 1);
+    assert_eq!(skill, 3);
+    assert_eq!(hand_cards(&duel, A, 113131), 0);
+    assert_eq!(duel.character(chevreuse).unwrap().hp, 9);
+}
+
+#[test]
+fn overcharged_ball_deals_one_pyro_when_played() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1313, 1401, 1301], FOES);
+
+    play_new(&mut duel, catalog, A, 113131, &[]);
+
+    assert_eq!(FOE_HP - hp(&duel, B, 0), 1);
+}
+
+#[test]
+fn vanguards_coordinated_tactics_needs_pyro_and_electro_and_adds_one_to_two_hits_after_overload() {
+    let catalog = pack!();
+    let mixed = table(catalog, [1313, 1201, 1301], FOES);
+    let mut duel = table(catalog, [1313, 1401, 1301], FOES);
+    equip(&mut duel, catalog, 213131, 0);
+
+    aura(&mut duel, B, Element::Electro);
+    let overloaded = loss(&mut duel, catalog, A, &damage("Pyro", 1, "OpponentActive"));
+    let hits: Vec<u32> = (0..3)
+        .map(|_| {
+            loss(
+                &mut duel,
+                catalog,
+                A,
+                &damage("Electro", 1, "OpponentActive"),
+            )
+        })
+        .collect();
+
+    assert!(refused_on(&mixed, catalog, 213131, 0));
+    assert_eq!(overloaded, 3);
+    assert_eq!(hits, [2, 2, 1]);
+}
+
+/// Whether A's hand refuses card `id` played on A's character in `slot`, whatever the dice.
+fn refused_on(duel: &Duel, catalog: &CardCatalog, id: u32, slot: usize) -> bool {
+    let mut copy = duel.clone();
+    let card = hand(&mut copy, A, id);
+    let holder = character(&copy, A, slot);
+    let op = |dice| Operation::PlayCard {
+        card,
+        dice,
+        targets: vec![holder],
+        replace: None,
+    };
+
+    (0..=8).all(|count| {
+        copy.clone()
+            .apply(catalog, A, op((0..count).collect()), T0)
+            .is_err()
+    })
+}
+
+#[test]
+fn ceremonial_crystalshot_discards_crystal_shrapnel_for_damage_and_draws_and_infuses_geo() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1608, 1301, 1201], FOES);
+    hand(&mut duel, A, 116081);
+    hand(&mut duel, A, 116081);
+    let before = hand_size(&duel, A);
+
+    let crystalshot = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let infusion = in_play(&duel, A, 116084).len();
+    b_passes(&mut duel, catalog);
+    aura(&mut duel, B, Element::Cryo);
+    let crystallized = skill_loss(&mut duel, catalog, SkillTag::Normal);
+
+    assert_eq!((crystalshot, infusion), (5, 1));
+    assert_eq!(hand_cards(&duel, A, 116081), 0);
+    assert_eq!(hand_size(&duel, A), before - 2 + 2);
+    assert_eq!(crystallized, 3);
+}
+
+#[test]
+fn crystal_shrapnel_deals_one_physical_and_draws() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1608, 1301, 1201], FOES);
+    let before = hand_size(&duel, A);
+
+    play_new(&mut duel, catalog, A, 116081, &[]);
+
+    assert_eq!(FOE_HP - hp(&duel, B, 0), 1);
+    assert_eq!(hand_size(&duel, A), before + 1);
+}
+
+#[test]
+fn navias_burst_summons_rosula_dorata_salute_which_draws_crystal_shrapnel_in_the_end_phase() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1608, 1301, 1201], FOES);
+    stack_deck(&mut duel, A, &[116081, FILLER, FILLER, FILLER, FILLER]);
+
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let standby = [FOE_HP - hp(&duel, B, 1), FOE_HP - hp(&duel, B, 2)];
+    let salute = in_play(&duel, A, 116082);
+    let made = hand_cards(&duel, A, 116081);
+    next_round(&mut duel, catalog);
+
+    assert_eq!((burst, standby, salute.len(), made), (1, [1, 1], 1, 1));
+    assert_eq!(FOE_HP - hp(&duel, B, 0), 2);
+    assert_eq!(hand_cards(&duel, A, 116081), 2);
+    assert_eq!(token(&duel, salute[0], TokenKey::LIFE), 1);
+}
+
+#[test]
+fn navia_shuffles_three_crystal_shrapnel_into_the_deck_after_an_opposing_crystallize() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1608, 1301, 1201], FOES);
+    aura(&mut duel, B, Element::Cryo);
+
+    effect(&mut duel, catalog, A, &damage("Geo", 1, "OpponentActive"));
+
+    assert_eq!(in_deck(&duel, A, 116081), 3);
+}
+
+#[test]
+fn undisclosed_distribution_channels_shoots_on_equip_and_draws_two_shrapnel_once_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1608, 1301, 1201], FOES);
+    stack_deck(&mut duel, A, &[116081, 116081, 116081, FILLER, FILLER]);
+
+    equip(&mut duel, catalog, 216081, 0);
+    let attacked = FOE_HP - hp(&duel, B, 0);
+    let drawn = hand_cards(&duel, A, 116081);
+    b_passes(&mut duel, catalog);
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+
+    assert_eq!((attacked, drawn), (3, 2));
+    assert_eq!(hand_cards(&duel, A, 116081), 2);
+}
+
+#[test]
+fn hunters_vigil_spends_clorindes_bond_of_life_on_electro_and_healing_capped_at_four() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1412, 1401, 1301], FOES);
+    let clorinde = character(&duel, A, 0);
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let bond = in_play(&duel, A, BOND_OF_LIFE);
+    let stacks = token(&duel, bond[0], TokenKey::LIFE);
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        r#"{"type": "CreateCard", "card": 122, "place": {"type": "Status", "on": "Character"},
+            "usage": 2, "max_stack": 99}"#,
+    );
+    let stacked = token(&duel, bond[0], TokenKey::LIFE);
+
+    b_passes(&mut duel, catalog);
+    set_hp(&mut duel, clorinde, 3);
+    let vigil = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+
+    assert_eq!((burst, stacks, stacked), (3, 4, 6));
+    assert_eq!(vigil, 4);
+    assert_eq!(duel.character(clorinde).unwrap().hp, 7);
+    assert_eq!(in_play(&duel, A, BOND_OF_LIFE), []);
+    assert_eq!(in_play(&duel, A, 114121).len(), 1);
+}
+
+#[test]
+fn night_vigil_makes_normal_attacks_cheaper_and_electro_with_bond_and_turns_heals_into_bond() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1412, 1401, 1301], FOES);
+    let clorinde = character(&duel, A, 0);
+    let vigil = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+
+    b_passes(&mut duel, catalog);
+    let cost = skill_cost(&mut duel, catalog, A, SkillTag::Normal);
+    let electro = duel
+        .character(duel.active(B).unwrap())
+        .unwrap()
+        .aura
+        .elements()
+        .contains(&Element::Electro);
+    let bond = in_play(&duel, A, BOND_OF_LIFE);
+    let gained = token(&duel, bond[0], TokenKey::LIFE);
+    set_hp(&mut duel, clorinde, 5);
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        r#"{"type": "Heal", "amount": 2, "target": "Active"}"#,
+    );
+
+    assert_eq!((vigil, cost, electro, gained), (0, 2, true, 2));
+    assert_eq!(duel.character(clorinde).unwrap().hp, 5);
+    assert_eq!(token(&duel, bond[0], TokenKey::LIFE), 4);
+}
+
+#[test]
+fn dark_shattering_flame_adds_up_to_three_to_clorindes_next_hit_after_electro_reactions() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1412, 1401, 1301], FOES);
+    equip(&mut duel, catalog, 214121, 0);
+    let vigil = in_play(&duel, A, 114121).len();
+
+    b_passes(&mut duel, catalog);
+    for _ in 0..4 {
+        aura(&mut duel, B, Element::Cryo);
+        loss_by(
+            &mut duel,
+            catalog,
+            1,
+            &damage("Electro", 1, "OpponentActive"),
+        );
+    }
+    let hits = [
+        skill_loss(&mut duel, catalog, SkillTag::Normal),
+        skill_loss(&mut duel, catalog, SkillTag::Normal),
+    ];
+
+    assert_eq!(vigil, 1);
+    assert_eq!(hits, [4, 1]);
+}
+
+#[test]
+fn cicins_cold_glare_summons_on_equip_and_deals_two_cryo_once_cryo_cicins_pass_their_limit() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [2101, 1301, 1201], FOES);
+    equip(&mut duel, catalog, 221011, 0);
+    let cicins = in_play(&duel, A, 121011);
+
+    b_passes(&mut duel, catalog);
+    let hits = [
+        skill_loss(&mut duel, catalog, SkillTag::Normal),
+        skill_loss(&mut duel, catalog, SkillTag::Normal),
+        skill_loss(&mut duel, catalog, SkillTag::Normal),
+    ];
+
+    assert_eq!(cicins.len(), 1);
+    assert_eq!(hits, [1, 1, 3]);
+    assert_eq!(token(&duel, cicins[0], TokenKey::LIFE), 5);
+}
+
+/// Dominus Lapidis: Striking Stone, the second of Zhongli's Elemental Skills.
+const STRIKING_STONE: u32 = 16033;
+
+#[test]
+fn dominus_lapidis_summons_stone_stele_and_striking_stone_adds_a_two_point_jade_shield() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1603, 1301, 1201], FOES);
+    let zhongli = character(&duel, A, 0);
+    let lapidis = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let stele = in_play(&duel, A, 116031);
+
+    b_passes(&mut duel, catalog);
+    use_technique(&mut duel, catalog, A, STRIKING_STONE);
+    let striking = FOE_HP - hp(&duel, B, 0) - lapidis;
+    let shield = in_play(&duel, A, 116032);
+    let points = token(&duel, shield[0], TokenKey::SHIELD);
+    effect(
+        &mut duel,
+        catalog,
+        B,
+        &damage("Physical", 3, "OpponentActive"),
+    );
+    duel.apply(catalog, A, Operation::Pass, T0).unwrap();
+
+    assert_eq!((lapidis, stele.len(), striking, points), (1, 1, 3, 2));
+    assert_eq!(duel.character(zhongli).unwrap().hp, 11);
+    assert_eq!(FOE_HP - hp(&duel, B, 0), 5);
+    assert_eq!(in_play(&duel, A, 116031), stele);
+}
+
+#[test]
+fn planet_befall_petrifies_its_target_until_the_round_ends() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1603, 1301, 1201], FOES);
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let petrified = in_play(&duel, B, 116033).len();
+    let normal = skill_of(catalog, CardId(1103), SkillTag::Normal);
+    let refused = (0..=8).all(|count| {
+        let op = Operation::Attack {
+            skill: normal,
+            dice: (0..count).collect(),
+        };
+        duel.clone().apply(catalog, B, op, T0).is_err()
+    });
+
+    next_round(&mut duel, catalog);
+
+    assert_eq!((burst, petrified, refused), (4, 1, true));
+    assert_eq!(in_play(&duel, B, 116033), []);
+}
+
+#[test]
+fn dominance_of_earth_strikes_on_equip_and_adds_one_three_times_a_round_above_six_hp() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1603, 1301, 1201], FOES);
+    equip(&mut duel, catalog, 216031, 0);
+    let striking = FOE_HP - hp(&duel, B, 0);
+
+    b_passes(&mut duel, catalog);
+    let hits = [
+        skill_loss(&mut duel, catalog, SkillTag::Normal),
+        skill_loss(&mut duel, catalog, SkillTag::Normal),
+        skill_loss(&mut duel, catalog, SkillTag::Normal),
+    ];
+
+    assert_eq!(striking, 4);
+    assert_eq!(hits, [3, 3, 2]);
+}

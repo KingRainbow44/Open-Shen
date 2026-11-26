@@ -66,8 +66,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof, `NoDamageSkillResult` for an attach
   that reacted), `CostRevise`, `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
 - `src/pack_cards.rs`: Under `OPEN_SHEN_TEST_PACK`: one test per random-pool Event, Artifact,
-  Weapon, Arcane Legend and Technique script and per talent, played on a table against the
-  pack's catalog.
+  Weapon, Arcane Legend and Technique script, per talent and per guest character's skills, played
+  on a table against the pack's catalog.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end, round start and end phase triggers, the `Reroll`
   and `Redraw` phases an effect grants, a prepared skill spending its side's next turn (a
@@ -103,7 +103,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   checks and `Value` reads.
 - `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.
 - `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the scripted NPC decks
-  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 255, 257 to
-  259, 262 to 267, 269 and 270, every game of NPC guests 101 to 120, Candace's invitation games
-  120701 to 120704) set up with no unplayable card, and the starter deck plays four rounds
-  against each, and against itself, over three seeds.
+  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 267, 269 and
+  270, every game of NPC guests 101 to 120, the invitation games of Candace, Wriothesley,
+  Chevreuse, Zhongli and Navia) set up with no unplayable card, and the starter deck plays four
+  rounds against each, and against itself, over three seeds.
