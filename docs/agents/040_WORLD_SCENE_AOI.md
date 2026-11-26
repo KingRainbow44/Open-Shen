@@ -962,3 +962,6 @@ spawn command to have entities to see):
   seed radii now read 4 for `LittleRemote`, a 16/40 spec still floors to one cell; the preset seed
   test pins the new row. In-game check on `src/open-shen-game` `preset.rs` (group 133007229's
   light point 971 spawns the orb); not run.
+- [11-26-2026] (15:20:03) on `fix/game-coop-worker-load` (ACC-42, 030's progress): `entity_diff`
+  deduplicated its list through `Vec::contains` on both sides, quadratic in a group load's or a
+  tick's relocated entities; it keeps a seen set now, same order and output.

@@ -270,13 +270,16 @@ fn entity_diff(
         return diff;
     };
     let viewer = viewer(world, player, uid, view.eye);
+    let mut seen = HashSet::with_capacity(entities.len());
     for entity in entities {
+        if !seen.insert(*entity) {
+            continue;
+        }
+
         let sees = can_see(&viewer, sight, *entity);
         match (view.visible.get(entity), sees) {
-            (None, true) if !diff.appear.contains(entity) => diff.appear.push(*entity),
-            (Some(id), false) if !diff.disappear.iter().any(|(gone, _)| gone == entity) => {
-                diff.disappear.push((*entity, *id));
-            }
+            (None, true) => diff.appear.push(*entity),
+            (Some(id), false) => diff.disappear.push((*entity, *id)),
             _ => {}
         }
     }
