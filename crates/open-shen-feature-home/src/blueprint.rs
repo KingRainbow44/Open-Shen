@@ -9,7 +9,9 @@ use open_shen_proto::game::{
     HomeCreateBlueprintReq, HomeCreateBlueprintRsp, HomeDeleteBlueprintReq, HomeDeleteBlueprintRsp,
     HomeGetBlueprintSlotInfoReq, HomeGetBlueprintSlotInfoRsp, HomePreviewBlueprintReq,
     HomePreviewBlueprintRsp, HomeSceneArrangementInfo, HomeSearchBlueprintReq,
-    HomeSearchBlueprintRsp, HomeSetBlueprintSlotOptionReq, HomeSetBlueprintSlotOptionRsp, Retcode,
+    HomeSearchBlueprintRsp, HomeSetBlueprintFriendOptionReq, HomeSetBlueprintFriendOptionRsp,
+    HomeSetBlueprintSlotOptionReq, HomeSetBlueprintSlotOptionRsp,
+    PlayerApplyCreateBlueprintResultReq, PlayerApplyCreateBlueprintResultRsp, Retcode,
 };
 use open_shen_protobuf::Message;
 use open_shen_types::{ItemId, SceneId, Uid};
@@ -26,10 +28,18 @@ const PAIMON: &str = "Paimon";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BlueprintSlotId(pub u32);
 
-/// Filled slots only; the empty ones are the rest of the slot table.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Blueprints {
+    /// Filled slots only; the empty ones are the rest of the slot table.
     pub slots: BTreeMap<BlueprintSlotId, BlueprintSlot>,
+    pub friend_copy: FriendCopyOption,
+}
+
+/// Official `is_allow_friend_copy_`, off by default; 3.4 has no owner confirmation, 7.2 does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FriendCopyOption {
+    pub allow_copy: bool,
+    pub owner_confirms: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -700,9 +710,69 @@ fn cleared(
     }
 }
 
-/// Official `HomeBlueprintComp::notifyBlueprintInfo`; the 7.2 message has no field to fill.
+/// Official `onHomeSetBlueprintFriendOptionReq`; the reply echoes the request even when refused.
+pub(crate) fn on_set_friend_option(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeSetBlueprintFriendOptionReq,
+) -> HomeSetBlueprintFriendOptionRsp {
+    let set = in_own_home(world, ctx.uid);
+    if set.is_ok() {
+        let option = FriendCopyOption {
+            allow_copy: req.is_allow_friend_copy,
+            owner_confirms: req.is_need_owner_confirm,
+        };
+        blueprints_mut(world, ctx.player).friend_copy = option;
+        send(
+            world,
+            Recipient::World { except: None },
+            info_notify(option),
+        );
+    }
+
+    HomeSetBlueprintFriendOptionRsp {
+        retcode: set.err().unwrap_or(Retcode::SUCC).0,
+        is_allow_friend_copy: req.is_allow_friend_copy,
+        is_need_owner_confirm: req.is_need_owner_confirm,
+        ..HomeSetBlueprintFriendOptionRsp::default()
+    }
+}
+
+/// No apply ever waits: 7.2 has no id for `PlayerApplyCreateBlueprintNotify`, the owner's ask.
+pub(crate) fn on_apply_result(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: PlayerApplyCreateBlueprintResultReq,
+) -> PlayerApplyCreateBlueprintResultRsp {
+    PlayerApplyCreateBlueprintResultRsp {
+        retcode: Retcode::FAIL.0,
+        apply_uid: req.apply_uid,
+        is_agreed: req.is_agreed,
+        ..PlayerApplyCreateBlueprintResultRsp::default()
+    }
+}
+
+/// Official `HomeBlueprintComp::notifyBlueprintInfo`: the home owner's option, to a visitor too.
 pub fn notify_info(world: &mut World, player: Entity) {
-    crate::send_to(world, player, HomeBlueprintInfoNotify::default());
+    let option = home_friend_copy(world);
+    crate::send_to(world, player, info_notify(option));
+}
+
+/// Off when the owner is not in this home world.
+fn home_friend_copy(world: &World) -> FriendCopyOption {
+    let owner = in_a_home(world).ok();
+    let owner = owner.and_then(|owner| world.resource::<PlayerIndex>().get(owner));
+    owner.map_or_else(FriendCopyOption::default, |owner| {
+        blueprints(world, owner).friend_copy
+    })
+}
+
+fn info_notify(option: FriendCopyOption) -> HomeBlueprintInfoNotify {
+    HomeBlueprintInfoNotify {
+        is_allow_friend_copy: option.allow_copy,
+        is_need_owner_confirm: option.owner_confirms,
+        ..HomeBlueprintInfoNotify::default()
+    }
 }
 
 #[cfg(test)]
@@ -1332,5 +1402,113 @@ mod tests {
         let rsp = harness.sent_of::<HomePreviewBlueprintRsp>().pop().unwrap();
         assert_eq!(rsp.retcode, Retcode::HOME_BLUEPRINT_NOT_EXIST.0);
         assert_eq!(rsp.scene_arrangement_info, None);
+    }
+
+    fn set_friend_option(
+        harness: &mut Harness,
+        allow: bool,
+        confirm: bool,
+    ) -> HomeSetBlueprintFriendOptionRsp {
+        let ctx = ctx(harness);
+        let req = HomeSetBlueprintFriendOptionReq {
+            is_allow_friend_copy: allow,
+            is_need_owner_confirm: confirm,
+            ..HomeSetBlueprintFriendOptionReq::default()
+        };
+        let rsp = on_set_friend_option(&mut harness.world, &ctx, req);
+        harness.settle();
+        rsp
+    }
+
+    fn info_notifies(harness: &mut Harness) -> Vec<(Recipient, bool, bool)> {
+        let sent = harness.world.resource_mut::<Outbox>().take();
+        let notifies = sent.into_iter().filter_map(|out| {
+            let notify = HomeBlueprintInfoNotify::try_from(out.packet).ok()?;
+            Some((
+                out.to,
+                notify.is_allow_friend_copy,
+                notify.is_need_owner_confirm,
+            ))
+        });
+        notifies.collect()
+    }
+
+    #[test]
+    fn the_friend_option_is_kept_and_told_to_the_whole_home() {
+        let mut harness = at_home();
+        harness.sent();
+
+        let rsp = set_friend_option(&mut harness, true, true);
+
+        assert_eq!(rsp.retcode, 0);
+        assert!(rsp.is_allow_friend_copy && rsp.is_need_owner_confirm);
+        let option = FriendCopyOption {
+            allow_copy: true,
+            owner_confirms: true,
+        };
+        assert_eq!(
+            blueprints(&harness.world, harness.player).friend_copy,
+            option
+        );
+        let everyone = Recipient::World { except: None };
+        assert_eq!(info_notifies(&mut harness), [(everyone, true, true)]);
+    }
+
+    #[test]
+    fn the_friend_option_outside_the_own_home_is_refused_and_still_echoed() {
+        let mut harness = realm(Harness::in_home_of(FRIEND));
+        harness.sent();
+
+        let rsp = set_friend_option(&mut harness, true, false);
+
+        let not_own = Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD;
+        assert_eq!(rsp.retcode, not_own.0);
+        assert!(rsp.is_allow_friend_copy && !rsp.is_need_owner_confirm);
+        let kept = blueprints(&harness.world, harness.player).friend_copy;
+        assert_eq!(kept, FriendCopyOption::default());
+        assert!(info_notifies(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn the_info_notify_carries_the_home_owners_friend_option() {
+        let mut harness = at_home();
+        set_friend_option(&mut harness, true, false);
+        harness.sent();
+
+        notify_info(&mut harness.world, harness.player);
+
+        let owner = Recipient::Player(UID);
+        assert_eq!(info_notifies(&mut harness), [(owner, true, false)]);
+    }
+
+    #[test]
+    fn a_visitor_with_the_owner_away_hears_the_option_off() {
+        let mut harness = realm(Harness::in_home_of(FRIEND));
+        let mut own = blueprints(&harness.world, harness.player);
+        own.friend_copy.allow_copy = true;
+        harness.world.entity_mut(harness.player).insert(own);
+        harness.sent();
+
+        notify_info(&mut harness.world, harness.player);
+
+        let visitor = Recipient::Player(UID);
+        assert_eq!(info_notifies(&mut harness), [(visitor, false, false)]);
+    }
+
+    #[test]
+    fn an_apply_answer_with_no_apply_waiting_fails_and_echoes_it() {
+        let mut harness = at_home();
+        let ctx = ctx(&harness);
+        let req = PlayerApplyCreateBlueprintResultReq {
+            apply_uid: FRIEND.0,
+            is_agreed: true,
+            ..PlayerApplyCreateBlueprintResultReq::default()
+        };
+
+        let rsp = on_apply_result(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert_eq!(rsp.apply_uid, FRIEND.0);
+        assert!(rsp.is_agreed);
     }
 }

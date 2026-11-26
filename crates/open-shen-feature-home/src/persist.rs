@@ -7,7 +7,9 @@ use open_shen_proto::game::FriendEnterHomeOption;
 use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, ItemId, SceneId, Uid, UnixMillis};
 
-use crate::blueprint::{BlueprintSlot, BlueprintSlotId, Blueprints, CopyOption, Placement};
+use crate::blueprint::{
+    BlueprintSlot, BlueprintSlotId, Blueprints, CopyOption, FriendCopyOption, Placement,
+};
 use crate::companion::{Companions, RewardEvent};
 use crate::make::{FurnitureMaking, HelpRecord, MakeSlot};
 use crate::proto::{
@@ -246,6 +248,8 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         snapshot: Some(snapshot_bin),
         entered_scenes: unlock.scenes.iter().map(scene_bin).collect(),
         blueprint_slots: blueprints.slots.iter().map(blueprint_bin).collect(),
+        allow_friend_copy: blueprints.friend_copy.allow_copy,
+        need_owner_confirm: blueprints.friend_copy.owner_confirms,
         wood_exchanges: woods.0.iter().map(wood_bin).collect(),
         ..HomeCompBin::default()
     }
@@ -424,6 +428,10 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
                 .into_iter()
                 .map(blueprint_entry)
                 .collect(),
+            friend_copy: FriendCopyOption {
+                allow_copy: bin.allow_friend_copy,
+                owner_confirms: bin.need_owner_confirm,
+            },
         },
         woods: WoodExchanges(bin.wood_exchanges.into_iter().map(wood_entry).collect()),
     }
@@ -538,6 +546,10 @@ mod tests {
             },
             blueprints: Blueprints {
                 slots: BTreeMap::from([(BlueprintSlotId(3), blueprint)]),
+                friend_copy: FriendCopyOption {
+                    allow_copy: true,
+                    owner_confirms: true,
+                },
             },
             woods: WoodExchanges(BTreeMap::from([(ItemId(101301), wood)])),
         }
