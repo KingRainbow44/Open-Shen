@@ -1,4 +1,4 @@
-use open_shen_types::{DropId, DungeonId, GroupId, ItemId, RewardId};
+use open_shen_types::{DropId, DungeonId, GroupId, ItemId, MainQuestId, RewardId};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -38,6 +38,8 @@ const EXPEDITION_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ExpeditionChallengeExce
 const VINTAGE_PRESENT_EXCEL: &str = "ExcelBinOutput/ActivityVintagePresentExcelConfigData.json";
 const VINTAGE_CAMP_EXCEL: &str = "ExcelBinOutput/ActivityVintageCampChallengeExcelConfigData.json";
 const VINTAGE_DECO_EXCEL: &str = "ExcelBinOutput/ActivityVintageDecoExcelConfigData.json";
+const VINTAGE_BARGAIN_EXCEL: &str = "ExcelBinOutput/VintageMarketBargainExcelConfigData.json";
+const VINTAGE_DEAL_EXCEL: &str = "ExcelBinOutput/VintageMarketDealExcelConfigData.json";
 const LUMINANCE_STAGE_EXCEL: &str =
     "ExcelBinOutput/LuminanceStoneChallengeStageExcelConfigData.json";
 const LUMINANCE_OVERALL_EXCEL: &str =
@@ -570,6 +572,61 @@ impl Row for VintageDecoRow {
     }
 }
 
+/// `VintageMarketBargainExcelConfigData`, a market bargain and the parent quest that pays it.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VintageBargainRow {
+    /// Scrambled 3.4 names, placed by value: each is a `BargainExcelConfigData` id with that quest.
+    #[serde(rename = "OEOGFELFNOD")]
+    pub bargain_id: u32,
+    pub quest_id: MainQuestId,
+    /// The bargain row's own `itemId`.
+    #[serde(rename = "HEIFLGOBHPF")]
+    pub quest_item_id: ItemId,
+    #[serde(rename = "HMAMKCBOLJC")]
+    pub fail_coin_num: u32,
+}
+
+impl Row for VintageBargainRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.bargain_id
+    }
+}
+
+/// `VintageMarketDealExcelConfigData`, an item the market's traders ask for.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VintageDealRow {
+    pub item_id: ItemId,
+    #[serde(deserialize_with = "drop_padding")]
+    pub trader_config: Vec<VintageTraderDemand>,
+}
+
+impl Row for VintageDealRow {
+    type Key = ItemId;
+
+    fn key(&self) -> ItemId {
+        self.item_id
+    }
+}
+
+/// One trader's demand for a deal item; official's `price` serves the delivery, unbuilt.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct VintageTraderDemand {
+    pub id: u32,
+    pub num: u32,
+}
+
+/// The 7.2 rows pad each trader list to two slots with `{}`.
+impl Typed for VintageTraderDemand {
+    fn is_padding(&self) -> bool {
+        self.id == 0
+    }
+}
+
 /// `LuminanceStoneChallengeStageExcelConfigData`, one stage of the luminance stone track.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -791,6 +848,8 @@ pub struct ActivityTables {
     pub vintage_presents: Table<VintagePresentRow>,
     pub vintage_camps: Table<VintageCampRow>,
     pub vintage_decos: Table<VintageDecoRow>,
+    pub vintage_bargains: Table<VintageBargainRow>,
+    pub vintage_deals: Table<VintageDealRow>,
     pub luminance_stages: Table<LuminanceStageRow>,
     pub luminance_overalls: Table<LuminanceOverallRow>,
     pub mist_trial_levels: Table<ActivityMistTrialLevelRow>,
@@ -854,6 +913,8 @@ impl ActivityTables {
             vintage_presents: table(pack, VINTAGE_PRESENT_EXCEL, &mut errors),
             vintage_camps: table(pack, VINTAGE_CAMP_EXCEL, &mut errors),
             vintage_decos: table(pack, VINTAGE_DECO_EXCEL, &mut errors),
+            vintage_bargains: table(pack, VINTAGE_BARGAIN_EXCEL, &mut errors),
+            vintage_deals: table(pack, VINTAGE_DEAL_EXCEL, &mut errors),
             luminance_stages: table(pack, LUMINANCE_STAGE_EXCEL, &mut errors),
             luminance_overalls: table(pack, LUMINANCE_OVERALL_EXCEL, &mut errors),
             mist_trial_levels: table(pack, MIST_TRIAL_LEVEL_EXCEL, &mut errors),
@@ -900,6 +961,8 @@ impl ActivityTables {
             self.vintage_presents.len(),
             self.vintage_camps.len(),
             self.vintage_decos.len(),
+            self.vintage_bargains.len(),
+            self.vintage_deals.len(),
             self.luminance_stages.len(),
             self.luminance_overalls.len(),
             self.mist_trial_levels.len(),
@@ -1002,6 +1065,34 @@ mod tests {
 
         assert_eq!((row.id, row.group_id), (2, GroupId(133209052)));
         assert_eq!((row.unlock_time, row.reward_id), (24, RewardId(3007402)));
+    }
+
+    #[test]
+    fn a_vintage_bargain_row_reads_its_scrambled_keys() {
+        let json = r#"{"HEIFLGOBHPF": 120049, "HMAMKCBOLJC": 3000, "OEOGFELFNOD": 7,
+            "questId": 70518}"#;
+
+        let row: VintageBargainRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.bargain_id, row.quest_id), (7, MainQuestId(70518)));
+        assert_eq!(
+            (row.quest_item_id, row.fail_coin_num),
+            (ItemId(120049), 3000)
+        );
+    }
+
+    #[test]
+    fn a_vintage_deal_row_drops_its_empty_trader_slot() {
+        let json = r#"{"itemId": 100016, "traderConfig": [{},
+            {"id": 30236, "num": 5, "price": 140}]}"#;
+
+        let row: VintageDealRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.item_id, ItemId(100016));
+        assert_eq!(
+            row.trader_config,
+            [VintageTraderDemand { id: 30236, num: 5 }]
+        );
     }
 
     #[test]

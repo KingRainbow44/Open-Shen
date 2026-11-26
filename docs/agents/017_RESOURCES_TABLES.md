@@ -1745,3 +1745,10 @@ In-game checks:
   `WeatherRow.template_name` and `SceneTables.weather_templates` (`WeatherTemplateRow`,
   `weather_template`, `probs` in climate order), required in the pack; the fixture pack gains two
   template rows, checked by the load test.
+- [11-26-2026 (15:37:55)] For 062's vintage market (`feat/feature-activity-vintage-market`): `ActivityTables`
+  gains `vintage_bargains` (`VintageBargainRow`, `VintageMarketBargainExcelConfigData`: the
+  scrambled `OEOGFELFNOD`, `HEIFLGOBHPF` and `HMAMKCBOLJC` read as hk4e-sources' `bargain_id`,
+  `quest_item_id` and `fail_coin_num`, placed by value against `BargainExcelConfigData`, and
+  `questId`) and `vintage_deals` (`VintageDealRow`, `VintageMarketDealExcelConfigData`: `itemId`
+  and `traderConfig`'s `id` and `num`, the `{}` padding dropped), both optional. Row tests seen failing
+  first; `the_real_pack_vintage_market_rows_match_the_7_2_data` passes on the 7.2.0 pack.

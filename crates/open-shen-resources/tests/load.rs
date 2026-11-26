@@ -18,9 +18,9 @@ use open_shen_resources::{
     QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
     REACTION_DAMAGE_SUFFIX, RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType,
     SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType,
-    SubfieldEntityType, TalentMixin, TalentType, Token, TypeName, WatcherPredicateType,
-    WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash,
-    monster_base_props,
+    SubfieldEntityType, TalentMixin, TalentType, Token, TypeName, VintageTraderDemand,
+    WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
+    ZONE_ANIMAL, key_hash, monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -4184,6 +4184,39 @@ fn the_real_pack_vintage_deco_row_matches_the_7_2_data() {
     let booth = &decos.get(2_016_001).unwrap().furniture_ids;
     assert_eq!(booth.len(), 14);
     assert_eq!((booth[0], booth[13]), (ItemId(374_702), ItemId(374_715)));
+}
+
+#[test]
+fn the_real_pack_vintage_market_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let activity = resources.activity();
+    assert_eq!(
+        (
+            activity.vintage_bargains.len(),
+            activity.vintage_deals.len()
+        ),
+        (3, 11)
+    );
+    let bargain = activity.vintage_bargains.get(9).unwrap();
+    assert_eq!(
+        (
+            bargain.quest_id,
+            bargain.quest_item_id,
+            bargain.fail_coin_num
+        ),
+        (MainQuestId(70523), ItemId(120051), 6000)
+    );
+    let deal = &activity
+        .vintage_deals
+        .get(ItemId(100016))
+        .unwrap()
+        .trader_config;
+    assert_eq!(deal, &[VintageTraderDemand { id: 30236, num: 5 }]);
 }
 
 #[test]
