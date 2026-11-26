@@ -351,7 +351,7 @@ impl Room {
             .collect();
         duel.history_card_list = self.start_cards[viewer.index()]
             .iter()
-            .map(|card| wire::card_with_skills(card, catalog))
+            .map(|card| wire::shown_card(card, catalog))
             .collect();
     }
 
@@ -749,7 +749,7 @@ pub(crate) mod tests {
     use open_shen_proto::game::{
         GCGDiceSideType, GCGMessagePack, GCGOperationOnStageSelect, GCGOperationPass,
         GCGOperationPlayCard, GCGOperationReboot, GCGOperationRedraw, GCGOperationReroll,
-        GCGPhaseType, gcg_operation,
+        GCGPhaseType, gcg_message, gcg_operation,
     };
 
     use super::*;
@@ -1407,6 +1407,38 @@ pub(crate) mod tests {
             *history, own.history_msg_pack_list,
             "rendered for its own viewer"
         );
+    }
+
+    #[test]
+    fn a_shown_card_lists_its_tags_in_client_order_live_and_when_asked() {
+        let tagged =
+            (0..TestCatalog::FILLER_EVENTS).fold(CardCatalog::for_tests(), |catalog, n| {
+                catalog.tags(
+                    TestCatalog::EVENT.0 + n,
+                    &["GCG_TAG_FOOD", "GCG_TAG_SLOWLY"],
+                )
+            });
+        let catalog = tagged.build();
+        let now = Instant::now();
+        let mut room = Room::create(new_room([player(1), player(2)]), &catalog, now).unwrap();
+        room.init_finished(Uid(1), &catalog, now);
+        let pushed = room.init_finished(Uid(2), &catalog, now);
+
+        let asked = room.ask(Uid(1), &catalog).unwrap().duel.unwrap().card_list;
+        let drawn = pushed_packs(&pushed, 1)
+            .into_iter()
+            .flat_map(|pack| pack.msg_list)
+            .find_map(|msg| match msg.message {
+                Some(gcg_message::Message::NewCard(new)) => new.card,
+                _ => None,
+            })
+            .unwrap();
+
+        let cryo = asked.iter().find(|card| card.id == 1101).unwrap();
+        assert_eq!(cryo.tag_list, [301]);
+        let in_hand = asked.iter().find(|card| card.guid == drawn.guid).unwrap();
+        assert_eq!(in_hand.tag_list, [2, 101]);
+        assert_eq!(drawn.tag_list, [2, 101]);
     }
 
     #[test]

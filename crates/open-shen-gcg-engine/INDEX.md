@@ -101,6 +101,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `Draw` pack, an effect's draws join the open one.
 - `src/store.rs`: `DuelSetup` and `Operation` to and from their store messages, and the replay
   tests.
+- `src/tag.rs`: `CardTag::wire`, a tag name's client `GCGTagType` value, and the test pinning it.
 - `src/testing.rs`: `TestCatalog`, the hand-made catalog builder with scripts and card tags
   (tests and the `test-catalog` feature).
 - `src/trigger.rs`: `Event`, `ScriptCtx`, board order, trigger collection and runs, `Condition`
