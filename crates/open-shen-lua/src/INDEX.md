@@ -35,6 +35,7 @@ reader read, and a `Vm` only loads bytecode from memory.
   `fork`, chunk environments, `load_dummy_points` and `load_vision_type_mutex` (no file is
   none), `reload_chunk`,
   `load_monster_pools`, `load_group_chunk` (with the group's script, extracted again once the
-  cache evicted it), `group_script_in_call` and `Vm::group_script` (the same script read from a
+  cache evicted it), `Vm::load_group_at` and `load_group_chunk_at` (a group's chunk from a script
+  outside the scene folders, as pattern groups run), `group_script_in_call` and `Vm::group_script` (the same script read from a
   fresh env nobody keeps) and `run_chunk_in_call` for a binding's `&Lua`, `seal_globals`,
   `condition`, `action` and positional `call_with_args` calls (`CallArg`: integer or boolean).

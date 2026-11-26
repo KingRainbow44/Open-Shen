@@ -209,13 +209,22 @@ impl Vm {
         scene: SceneId,
         group: GroupId,
     ) -> Result<Arc<GroupScript>, LuaError> {
+        let path = format!("Scene/{scene}/scene{scene}_group{group}.lua");
+        self.load_group_at(group, &path)
+    }
+
+    /// `load_group` from a script outside the scene folders, as a pattern group's is.
+    pub fn load_group_at(
+        &mut self,
+        group: GroupId,
+        path: &str,
+    ) -> Result<Arc<GroupScript>, LuaError> {
         let key = ChunkKey::Group(group);
         if let Some(script) = self.chunks.get(&key).and_then(|chunk| chunk.group.clone()) {
             return Ok(script);
         }
-        let path = format!("Scene/{scene}/scene{scene}_group{group}.lua");
-        let result = self.load_group_from(key, group, &path);
-        self.reported(&path, result)
+        let result = self.load_group_from(key, group, path);
+        self.reported(path, result)
     }
 
     /// A lookup, not a load: 046's `group_script` outside a call, under a fresh budget.
@@ -466,6 +475,15 @@ pub fn load_group_chunk(
     group: GroupId,
 ) -> Result<Arc<GroupScript>, LuaError> {
     let path = format!("Scene/{scene}/scene{scene}_group{group}.lua");
+    load_group_chunk_at(lua, group, &path)
+}
+
+/// `load_group_chunk` from a script outside the scene folders; `load_group_at` adopts it.
+pub fn load_group_chunk_at(
+    lua: &Lua,
+    group: GroupId,
+    path: &str,
+) -> Result<Arc<GroupScript>, LuaError> {
     let key = ChunkKey::Group(group);
     let Some(loader) = lua
         .app_data_ref::<ChunkLoader>()
@@ -474,20 +492,20 @@ pub fn load_group_chunk(
         return Err(LuaError::NotLoaded(key));
     };
     let result = registered_env(lua, &key)
-        .map_err(|error| loader.load_error(&error, &path))
+        .map_err(|error| loader.load_error(&error, path))
         .and_then(|env| match env {
             Some(env) => Ok(env),
             None => {
-                let env = run_chunk(lua, &loader, &path)?;
+                let env = run_chunk(lua, &loader, path)?;
                 lua.named_registry_value::<Table>(ENVS_REGISTRY)
                     .and_then(|envs| envs.raw_set(format!("{key:?}"), env.clone()))
-                    .map_err(|error| loader.load_error(&error, &path))?;
+                    .map_err(|error| loader.load_error(&error, path))?;
                 Ok(env)
             }
         })
-        .and_then(|env| group_script(&loader.cache, group, &path, env));
+        .and_then(|env| group_script(&loader.cache, group, path, env));
     if let Err(error) = &result {
-        loader.cache.report(&path, error);
+        loader.cache.report(path, error);
     }
     result
 }
@@ -654,6 +672,8 @@ fn test_vm_with(files: &[(&str, &str)], limits: VmLimits) -> Vm {
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, Instant};
+
+    use open_shen_types::Vec3;
 
     use super::*;
 
@@ -892,6 +912,38 @@ end";
         vm.load_group(SceneId(1), GroupId(8)).unwrap();
         assert!(vm.has_function(&ChunkKey::Group(GroupId(8)), "Sum"));
         assert_eq!(EIGHT_RUNS.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn one_script_outside_the_scene_folders_loads_as_two_groups_with_their_own_state() {
+        let path = "RandTask/pattern_40.lua";
+        let source = "\
+monsters = { { config_id = 1, monster_id = 2, pos = { x = 1, y = 2, z = 3 } } }
+init_config = { suite = 1 }
+suites = { { monsters = { 1 } } }
+count = 0
+function action_bump(context, evt) count = count + 1 return count end";
+        let mut vm = test_vm(&[(path, source)]);
+        let script = vm.load_group_at(GroupId(1), path).unwrap();
+        vm.load_group_at(GroupId(2), path).unwrap();
+        let in_call = vm
+            .lua()
+            .create_function(move |lua, ()| {
+                load_group_chunk_at(lua, GroupId(3), path).map_err(mlua::Error::external)?;
+                Ok(())
+            })
+            .unwrap();
+        in_call.call::<()>(()).unwrap();
+        vm.load_group_at(GroupId(3), path).unwrap();
+
+        let event = ScriptEvent::default();
+        let mut bump = |group| {
+            let key = ChunkKey::Group(GroupId(group));
+            vm.action(&key, "action_bump", &mut (), &context(), &event)
+                .unwrap()
+        };
+        assert_eq!([bump(1), bump(1), bump(2), bump(3)], [1, 2, 1, 1]);
+        assert_eq!(script.monsters[0].pos, Vec3::new(1.0, 2.0, 3.0));
     }
 
     #[test]
