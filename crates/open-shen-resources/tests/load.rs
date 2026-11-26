@@ -1987,6 +1987,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("Summon", (265, 0)),
         ("SwitchHealToHPDebtsMixin", (2, 0)),
         ("TriggerAttackEvent", (6_898, 0)),
+        ("TriggerAttackTargetMapEvent", (17, 0)),
         ("TriggerCreateGadgetToEquipPart", (24, 0)),
         ("TriggerDropEquipParts", (6, 0)),
         ("TriggerThrowEquipPart", (18, 0)),
