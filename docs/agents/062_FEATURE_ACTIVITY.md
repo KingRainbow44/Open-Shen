@@ -2753,8 +2753,10 @@ pub fn finish_flower_theme_by_gm(
 - 034: stock `irodori flowerfinish <theme_id>` (node `command.irodori`, Online, custom, with
   `feature-activity`), replying `finished flower theme <id>`, else
   `flower theme <id> refused: <retcode>`.
-- Not built: 061's `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watcher on the same event (each theme
-  row's `watcherId`), the GM's `CLEAR`, `MASTER` and `RESET_CG`, and `IRODORI_CHESS`.
+- 061's `TRIGGER_IRODORI_FINISH_FLOWER_THEME` leaf, reported beside the event (official
+  `IrodoriFinishFlowerThemeWatcher`: one step when `param[0]` is the theme; 061 Progress 11-26
+  16:25).
+- Not built: the GM's `CLEAR`, `MASTER` and `RESET_CG`, and `IRODORI_CHESS`.
 - Tests: `irodori.rs` (a finish publishes and records once; an unknown theme and a closed
   activity change nothing; the detail lists the satisfied themes); 017's row; 059's three
   contents; 034's parser. In-game: QST-58.

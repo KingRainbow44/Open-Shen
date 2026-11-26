@@ -764,6 +764,11 @@ tips (tutorial tips) are this crate's own and start at M5.
 (`VINTAGE_DECORATION_COMPLETE` 1); `VintageMarketContentFinishEvent`
 (`VINTAGE_MARKET_CONTENT_FINISH` 1); `RogueTriggerCurseEvent` (`ROGUE_CURSE_NUM` 0).
 
+Three of these are raised by core code, not an activity, and are built with their producers:
+`COLLECT_SET_OF_READINGS` (player-core's item adds), `GROUP_VARIABLE_SET_VALUE_TO` (world-group's
+`set_variable`) and `TAKE_GENERAL_REWARD` (048's general reward take). `TREASURE_MAP_DONE_REGION`
+and `IRODORI_FINISH_FLOWER_THEME` are leaves 062 reports (Progress, 11-26 16:25).
+
 #### 3.4 triggers with no event found (297 rows, M8+, the owning activity reports them)
 
 The official class exists but its event is raised inside the activity code; the activity's plan
@@ -1092,7 +1097,9 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened`,
   `VehicleEntered` (with `VEHICLE_FRIENDS`) and `VehicleExited` routes are built; every other
   kind with a producer on main is routed, `FETTER_LEVEL_AVATAR_NUM` and `VEHICLE_DASH` with
-  their new producers, the rest wait on theirs (Progress, 11-26).
+  their new producers, the rest wait on theirs (Progress, 11-26). Sweep 2 adds
+  `COLLECT_SET_OF_READINGS`, `GROUP_VARIABLE_SET_VALUE_TO`, `TAKE_GENERAL_REWARD` and the
+  `TREASURE_MAP_DONE_REGION` and `IRODORI_FINISH_FLOWER_THEME` leaves (Progress, 11-26 16:25).
 - [x] M8 vehicle entries: `ENTER_VEHICLE` and `VEHICLE_DURATION` as `Server` entries on
   `WatcherEvent::VehicleEntered` and `VehicleExited`, fed from 048's events for the 3.4 vehicle
   types; tests first.
@@ -2314,7 +2321,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
     the logic state setters) emits the new `GroupVariableSet { group_id, name, value }`; the seam
     feeds the world owner `WatcherEvent::GroupVariableSet`. Adds 1 when p0 lists the group, the
     name is p1 and the value p2.
-  - `TAKE_GENERAL_REWARD` (battle pass 75108 and 75109, activity watchers 1200110 to 1200132; p0
+  - `TAKE_GENERAL_REWARD` (battle pass 75108 and 75109, activity watchers 1200110 to 1200132, of which activity 2001 lists 1200131 and 1200132; p0
     the gadgets): official `GeneralRewardComp::interact` raises `TakeGeneralRewardEvent` (gadget,
     group) to the taker after the payment. The seam feeds world-gadget's `GeneralRewardTaken` to
     its uid as `WatcherEvent::GeneralRewardTaken { gadget_id }`; adds 1 when p0 lists the gadget.
@@ -2348,5 +2355,12 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   - Tests first, each against a `todo!()`: 017's `setID` read, the set check and its refresh,
     world-group's set event (also on an unchanged value, none from a change), the group variable
     and general reward steps against the harness, the two leaf entries, Irodori's report.
-    In-game: achievements 80072 and 81198, activity watchers 12012301 and 1200110, battle pass
+    In-game: achievements 80176 and 81198, activity watchers 12012301 and 1200131, battle pass
     75205.
+- [11-26-2026] (17:05:00) Built the 16:25 design on `feat/game-watcher-seam-routes`. Every new
+  test was seen failing first: 017's `setID` read on the serde default spelling, the step tests
+  on their `todo!()` stubs, the two leaves on a missing entry, world-group's set event and
+  Irodori's report on stubs. `setting_an_equal_value_raises_nothing` is now
+  `setting_an_equal_value_raises_only_the_set`, as every set now raises `GroupVariableSet`. The
+  seam's two routes are wiring, checked in-game. In-game checks under QST-270 and QST-271 in
+  `docs/CATALOGUE.md`, not run; the activity 2001 and treasure map ones wait on content.
