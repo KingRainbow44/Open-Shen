@@ -6986,8 +6986,11 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
 - [ ] **QST-216** The 3.4 objectives no 7.2 row uses: `OPEN_CHEST_WITH_GADGET_ID` (the quest content), `PATTERN_GROUP_CLEAR_MONSTER` and `UNLOCK_TRANS_POINT_WITH_TYPE`.
   - plan: 059 (the M5 content rows with no driver)
   - partial: nothing built / no 7.2 quest, talk or overlay row names them, so no main waits on them
-- [ ] **QST-58** The three `IRODORI_*` objectives, with the Irodori activity kinds (062).
-  - partial: nothing built / official 3.4 sets each to 1 on its theme id (`params[0]`), but 062 has no Irodori kind to raise them, so 10 steps of mains 72687 to 72693 stay gated
+- [ ] **QST-58** The three `IRODORI_*` objectives (with feature-activity): each sets 1 on its own Irodori event when the theme id is `params[0]` (10 steps of mains 72687 to 72693).
+  - unit-tested: player-quest `each_irodori_content_sets_1_on_its_own_event_and_theme_only`, `activity_entries_are_official_and_need_its_plugin`
+  - partial: the three contents, and the flower one raised by the GM `irodori flowerfinish` (FEA-355) / the poetry events and the flower edit request (FEA-356)
+  - blocked: client recovery (`IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq` have no 7.2 command id)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2012001 2012 <begin> <end>` (`<begin>` before now, `<end>` a month later, both like `2026-11-22T04:00:00Z`), log in, `quest accept 7268702 --force` (the first step has no accept data), then in chat `irodori flowerfinish 2`; step 7268702 stays open. Then `irodori flowerfinish 1`; it finishes and 7268703 starts.
 - [ ] **QST-260** The roguelike objective `ENTER_ROGUE_DUNGEON` (11 steps of mains 40020 to 40022): official 3.4 adds 1 when a roguelike dungeon's stage matches `params[0]`.
   - plan: 059, 062 (the `NEW_ACTIVITY_ROGUELIKE_DUNGEON` kind, not built)
   - blocked: server data (079 "Roguelike dungeon weights")
@@ -9987,6 +9990,13 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [ ] **FEA-347** The fungus fighter's runtime cultivation counting its cultivate row's `taskId` (the GM path already counts it).
   - plan: 062 (task "The runtime cultivation's cultivate row `taskId`", needs a runtime value)
   - blocked: client recovery (`FungusCultivateReq` has no 7.2 type)
+- [x] **FEA-355** Irodori (2012) flower themes: the GM `irodori flowerfinish <theme_id>` (official `IRODORI FLOWER_FINISH`) satisfies a theme with a row once, publishing the theme's quest event, and the detail lists the satisfied themes.
+  - unit-tested: feature-activity `a_finished_theme_is_published_and_recorded_once`, `an_unknown_theme_or_a_closed_activity_changes_nothing`, `the_detail_lists_the_satisfied_themes_and_nothing_else`; resources `an_irodori_flower_theme_is_keyed_by_its_theme_id`; game `irodori_parses_flowerfinish_and_refuses_a_bad_line`
+  - see also: QST-58
+  - [ ] **In-game:** with the 2012 calendar entry of QST-58, log in and in chat `irodori flowerfinish 1`; it replies `finished flower theme 1` and the gate trace shows `ActivityInfoNotify` for 2012 whose `irodori_info` lists finished theme 1. A second `irodori flowerfinish 1` sends no notify, `irodori flowerfinish 9` replies `flower theme 9 refused: Retcode(-1)`, and the `GetActivityInfoRsp` after a relog still lists theme 1.
+- [ ] **FEA-356** Irodori flower arranging, poetry scanning and filling, chess and master galleries by request (official `IrodoriActivity`'s requests).
+  - plan: 062 ("Irodori flower themes")
+  - blocked: client recovery (`IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq` have no 7.2 command id)
 
 ### 10.23 Exhibitions
 Crates: feature-activity (`exhibition.rs`, `watcher.rs`), script-feature-activity (`exhibition.rs`). Plans: 062, 053. Milestone: M8 (last).

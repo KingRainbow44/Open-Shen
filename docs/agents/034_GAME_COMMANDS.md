@@ -253,6 +253,7 @@ pub enum CommandError {
 | `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...] \| actdungeon fungus <dungeon_id> \| actdungeon fungusplot <dungeon_id> <fungus_id...>` | `command.actdungeon` | Online | custom | 062, 032 |
 | `fungus` | | `fungus capture\|cultivate <fungus_id>` | `command.fungus` | Online | custom | 062 |
 | `hideandseek` | | `hideandseek start <map_id> \| hideandseek endstage \| hideandseek end` | `command.hideandseek` | Online | custom | 062, 051, 032 |
+| `irodori` | | `irodori flowerfinish <theme_id>` | `command.irodori` | Online | custom | 062 |
 | `widget` | | `widget clearcd` | `command.widget` | Online | custom | 072 (with `feature-widget`) |
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `time` | | `time set <RFC 3339> \| time shift <+-duration> \| time reset` | `command.time` | None | `Clock` | router, sdk (035) |
@@ -1528,3 +1529,9 @@ None.
   <guest_id...>` (with `feature-gcg`) over 074's `week::pin_guests`, so the weekly guest checks
   start from a pinned week instead of a lucky roll or repeated `time shift`. Argument test written
   first, seen failing on a `todo!()` parser. In-game check under ACC-289, not run.
+- [11-26-2026] (15:29:23) On `feat/feature-activity-irodori-kinds`: the custom `irodori flowerfinish <theme_id>`
+  (node `command.irodori`, Online, with `feature-activity`), official GM `IRODORI
+  FLOWER_FINISH` over 062's `finish_flower_theme_by_gm`, replying `finished flower theme <id>`
+  or `flower theme <id> refused: <retcode>`, so QST-58's flower steps can be finished while the
+  flower edit request has no 7.2 command id. Parser test seen failing on a `todo!()` stub first.
+  In-game check under FEA-355, not run.

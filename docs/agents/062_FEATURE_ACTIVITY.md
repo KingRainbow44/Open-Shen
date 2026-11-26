@@ -2292,8 +2292,8 @@ no-play failure.
 
 ### Fleur fair and Irodori (not built, 053 batch 20)
 
-For 053's fleur fair and Irodori chess names. Neither `FLEUR_FAIR` (activity 2003) nor `IRODORI`
-(2012) gets a `KINDS` entry (agent, pending review); both run on the base.
+For 053's fleur fair and Irodori chess names. `FLEUR_FAIR` (activity 2003) gets no `KINDS`
+entry (agent, pending review) and runs on the base; `IRODORI` (2012) has one since QST-58 (below).
 
 - `GetFleurFairDungeonSectionId` is official `FleurFairActivity::getLastestDungeonSectionId`
   of the first player in a dungeon scene: the GM override, else the highest section whose
@@ -2308,7 +2308,67 @@ For 053's fleur fair and Irodori chess names. Neither `FLEUR_FAIR` (activity 200
 - Irodori's chess state (equipped cards, map scores, `IrodoriChessDungeonContext`) is set
   through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`, neither with a 7.2
   command id (009), so 051's Irodori chess play is never inited. Its flowers, poetry and master
-  galleries are out of this batch.
+  galleries are out of this batch; the flowers are designed under "Irodori flower themes".
+
+### Irodori flower themes (`irodori.rs`, agent, QST-58)
+
+Official `IrodoriActivity` (type `IRODORI` 2600) raises 059's three `IRODORI_*` contents through
+three player events, each carrying the theme id the content matches on `params[0]` and sets to 1
+(official `updateQuestContentProgress(.., UPDATE_SET, 1)`). The 7.2 pack uses them on 10 steps of
+mains 72687 to 72693 (themes 1 to 4 for the flowers, 1 to 3 for the poetry).
+
+| Official event | Raised by | Content |
+|---|---|---|
+| `IrodoriFinishFlowerThemeEvent` | `onEditFlowerCombinationReq` on a theme newly satisfied; GM `IRODORI FLOWER_FINISH` (`finishFlowerThemeByGm`) | `IRODORI_FINISH_FLOWER_COMBINATION` |
+| `IrodoriPoetryReachMinProgressEvent` | `onScanEntityReq`, when the theme's scanned index count reaches its `minInspiration` | `IRODORI_POETRY_REACH_MIN_PROGRESS` |
+| `IrodoriFinishPoetryThemeEvent` | `onFillPoetryReq` on a filled poem | `IRODORI_POETRY_FINISH_FILL_POETRY` |
+
+`IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq` have no 7.2
+command id (009 lists them as not recovered; only the flower reply, 27629, is mapped), so the
+three requests and their checks (the combination match, the used flower counts, the scanned
+index, the poetry lines and the quest var the fill writes) are not built: client recovery of the
+three command ids and their field numbers. The poetry contents can therefore not be raised on
+7.2, and the official GM is the only flower path. Built:
+
+```rust
+// kind.rs KINDS gains crate::irodori::KIND: detail only.
+
+// event.rs
+/// Official `IrodoriFinishFlowerThemeEvent`, once per theme a player satisfies.
+pub struct IrodoriFlowerThemeFinished { pub uid: Uid, pub theme_id: u32 }
+
+// irodori.rs
+/// Official GM `IRODORI FLOWER_FINISH` (`finishFlowerThemeByGm`).
+pub fn finish_flower_theme_by_gm(
+    world: &mut World,
+    player: Entity,
+    theme_id: u32,
+) -> Result<(), Retcode>;
+```
+
+- No opening `IRODORI` record: `ACTIVITY_CLOSE` (official's "activity is not open").
+- A theme with no `IrodoriFlowerThemeExcelConfigData` row changes nothing, as official; the
+  function answers `FAIL` so the console does not claim a finish (agent).
+- A theme already satisfied changes nothing and answers `Ok`, as official.
+- Else `IrodoriFlowerThemeFinished`, the theme appended to the record's
+  `IrodoriDetailBin.satisfied_themes` (official `satisfied_theme_id_vec`, in finish order), and an
+  `ActivityInfoNotify` (official `notifyClientData`).
+- `detail`: `irodori_info` with `flower_data.finished_theme_list` the satisfied themes. Official's
+  `used_flower_list` (the edit request's shelves) and the poetry, chess and master halves stay
+  empty, as nothing builds them (agent).
+- Save: `IrodoriDetailBin { repeated uint32 satisfied_themes = 1; }` in `save.proto`.
+- 017: `ActivityTables::irodori_flower_themes`, `IrodoriFlowerThemeExcelConfigData` keyed by
+  `themeId`, optional.
+- 032 seam: `IrodoriFlowerThemeFinished` to 059's
+  `QuestTrigger::Irodori { kind: IrodoriKind::FlowerCombination, theme_id }`.
+- 034: stock `irodori flowerfinish <theme_id>` (node `command.irodori`, Online, custom, with
+  `feature-activity`), replying `finished flower theme <id>`, else
+  `flower theme <id> refused: <retcode>`.
+- Not built: 061's `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watcher on the same event (each theme
+  row's `watcherId`), the GM's `CLEAR`, `MASTER` and `RESET_CG`, and `IRODORI_CHESS`.
+- Tests: `irodori.rs` (a finish publishes and records once; an unknown theme and a closed
+  activity change nothing; the detail lists the satisfied themes); 017's row; 059's three
+  contents; 034's parser. In-game: QST-58.
 
 ### Quest contents (`quest_content.rs`, M8 sweep batch 15)
 
@@ -2909,6 +2969,11 @@ entry, set through admin):
   described under "Fleur fair and Irodori"; tests first.
 - [ ] The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate and the
   `fleur_fair_info` detail.
+- [x] `irodori.rs`, a `KINDS` entry: the GM flower theme finish, its event, the detail's flower
+  themes and the save, as designed under "Irodori flower themes"; 017's theme rows, 059's three
+  contents, the seam and 034's `irodori`; tests first.
+- [ ] Irodori's flower edit, scan and fill poetry requests (FEA-356): client recovery of their
+  7.2 command ids first.
 - [x] `char_amusement.rs`, a `KINDS` entry, and `effigy_v2.rs`, as designed under "Char
   amusement stage records and effigy V2 rooms": stage records, the detail, both watcher reports
   and 061's two leaves; 017's V2 rows; tests first.
@@ -3596,3 +3661,10 @@ None.
   likely retired from the 7.2 bundles (not proven). The server's type codes match the 7.2 enum,
   and 5011 renders with no detail at all. The FEA-246, FEA-257 and PRO-127 page checks now read
   the packets.
+- [11-26-2026] (15:29:23) Designed and built "Irodori flower themes" on `feat/feature-activity-irodori-kinds`
+  (QST-58): `irodori.rs` with a `KINDS` entry, `finish_flower_theme_by_gm`,
+  `IrodoriFlowerThemeFinished`, the detail's finished themes and `IrodoriDetailBin` (lock
+  blessed); 017's `irodori_flower_themes`; the seam into 059's `QuestTrigger::Irodori` and 034's
+  `irodori flowerfinish`. Tests seen failing on `todo!()` stubs first. The flower edit, scan
+  and fill poetry requests stay unbuilt (client recovery, FEA-356), so the poetry contents
+  cannot be raised on 7.2. In-game checks under QST-58 and FEA-355, not run.
