@@ -86,6 +86,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   client places the marks only from a `WorldOwnerDailyTaskNotify` heard in a level, and it came in
   the login burst; it now goes first at the world enter (scene init, relogin, a guest joining), as
   official 3.4 `notifyWorldAndOwnerData` (060, 11-26 entry). Tests: QST-113, QST-121.
+- [ ] **L14-1** (fixed for rerun) F on the talk gadget "Strange Traces" (group 133107249, config
+  249005) sent `GadgetInteractReq` START, answered 802, and talk 1101925 never started. The 802 is
+  official 3.4 (`Gadget::interactCheck` refuses a gadget whose script sets `is_enable_interact =
+  false`, and nothing enables this one); the run lacked quest 1101923, which talk 1101925's begin
+  cond needs running, so no talk was offered. The check now accepts 1101929, 1101925 and 1101923
+  first (060, 11-26 entry). Tests: QST-227.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
