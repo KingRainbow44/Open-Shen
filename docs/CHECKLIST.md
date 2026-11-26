@@ -78,6 +78,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   across a reset); the step lands after the burst and a finished mission sends no update, so it
   showed one relog late. The checks now shift while logged out, and a login while the daily reset
   holds a later day counts nothing (061, 11-26 entry). Tests: QST-162.
+- [ ] **L13-2** (fixed for rerun) Dungeon 4012 (a 480 s `DUNGEON_COND_IN_TIME`) loaded with no
+  countdown: the init's `DungeonDataNotify` before `EnterSceneDoneRsp` was empty, and the end time
+  `{1: 488}` came only after it, from a run started on the first arrival. Official 3.4 starts the
+  clock when the instance is made (and again on a reset), so the init now sends the end time, the
+  way points, then the data, in official order (050, 11-26 entry). Tests: DUN-89.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
@@ -247,7 +252,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (7 tests): DUN-17, DUN-18, DUN-19, DUN-20
 - [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (1 test): DUN-85
-- [ ] **DUN 8.8** Dungeon instances, levels and pass rules (7 tests): DUN-30, DUN-31, DUN-32, DUN-89, DUN-91
+- [ ] **DUN 8.8** Dungeon instances, levels and pass rules (8 tests): DUN-30, DUN-31, DUN-32, DUN-89, DUN-91
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (2 tests): DUN-36, DUN-37
 - [ ] **DUN 8.11** Reward tree (statue) claims (1 test): DUN-42
 - [ ] **DUN 8.12** Co-op domains: candidate teams (1 test): DUN-46
