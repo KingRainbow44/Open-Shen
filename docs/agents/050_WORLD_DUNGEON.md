@@ -1138,16 +1138,49 @@ pub fn newly_explorable(data: &ResourcePack, scene_id: SceneId, held: &BTreeSet<
   `DungeonEntryToBeExploreNotify` (scene, config id, point; 7.2 26153, named by the
   maintainer-supplied 7.2 version dump, fields as AstaPS) and feeds 061's
   `DUNGEON_ENTRY_TO_BE_EXPLORED`, in official order.
-- Not built, client recovery: official's `to_be_explored_set` and the persisted
-  `interacted_to_be_explored_point_list` only feed `GetScenePointRsp`'s
-  `to_be_explore_dungeon_entry_list`, `not_explored_dungeon_entry_list` and
-  `not_interact_dungeon_entry_list`, which the 7.2 numbering leaves unmapped (three unnamed
-  repeated `uint32`s); `InteractDailyDungeonInfoNotify` and `GetDungeonEntryExploreConditionReq`
-  have no 7.2 cmd id the dump names (AstaPS alone gives the request 22287).
+- The rest reaches the 7.2 client (DUN-110; 009 mapped `GetScenePointRsp` 3, 5 and 10,
+  `InteractDailyDungeonInfoNotify` 23788 and `GetDungeonEntryExploreConditionReq` 22287):
+
+```rust
+/// Official login's other set: the explore entrances `explorable` passes, still locked.
+pub fn to_be_explored_at_login(data: &ResourcePack, scene_id: SceneId,
+    explorable: impl Fn(&DungeonEntryRow) -> bool, unlocked: impl Fn(PointId) -> bool)
+    -> BTreeSet<PointId>;
+
+/// Official `onGetDungeonEntryExploreConditionReq`'s `DungeonEntryCond`.
+pub enum ExploreHint { Unnamed, Level(u32), Quest, Several }
+
+/// None is official's `FAIL`: no condition left under `LOGIC_NONE`, or a comb past `LOGIC_OR`.
+pub fn explore_hint(row: &DungeonEntryRow) -> Option<ExploreHint>;
+```
+
+- `to_be_explored_at_login` is the other half of official's login walk; `explore_hint` follows
+  the comb: `LOGIC_OR` names its first level condition (`Level(param1)`) or nothing, `LOGIC_AND`
+  is `Several` (`MULIPLE`), `LOGIC_NONE` names its first condition (level with its `param1`,
+  quest without) and fails with none. The trailing padding drops as in `is_explorable`.
+- Resources' `DungeonTables::entry_at(scene, point)` is official `findDungeonEntryConfig`.
+- Player-core's `ScenePoints` gains `to_be_explored` (official `to_be_explored_set`, runtime like
+  `not_explored`) and `interacted` (official `interacted_to_be_explored_dungeon_entry_config_id_set_`,
+  config ids, saved as `ScenePointsBin` field 9). `set_to_be_explored` replaces the first at
+  login, `release_unexplored` moves its point there, and any unlock takes the point out (official
+  `Scene::unlockPoint`). `interact_to_be_explored` adds each to-be-explored entrance's config id
+  to `interacted` (official `clientInteractsDailyDungeonInfo`). `fill_scene_point_rsp` lists the
+  held entrances' config ids as `not_explored_dungeon_entry_list`, the to-be-explored ones as
+  `to_be_explore_dungeon_entry_list` and those of them not interacted as
+  `not_interact_dungeon_entry_list`; a point with no entry row is left out, as official.
+- The seam holds both sets on login. `InteractDailyDungeonInfoNotify` runs
+  `interact_to_be_explored` on the main world scene when the sender owns the world it is in
+  (official checks the owner of the sender's main world scene). `GetDungeonEntryExploreConditionReq`
+  answers `FAIL` unless `scene_id`'s `dungeon_entry_scene_point_id` is a `DungeonEntry` point the
+  sender holds, still locked, with an entry row and an `explore_hint`; official never reads
+  `dungeon_entry_config_id`.
 - Tests: world-dungeon `unexplorable` and `newly_explorable` on fixture rows (explore types only,
   the scene only, the default open and the reached ones out, a held entrance's config id);
-  player-core holding (relock, refused unlock, skipped by `unlock_all`, release) and the held
-  set never saved. The login hold and the notify are the seam's and checked in game.
+  `to_be_explored_at_login` (explorable and locked only) and `explore_hint` per comb, condition
+  type and padding; player-core holding (relock, refused unlock, skipped by `unlock_all`,
+  release) and the held set never saved, a released entrance to be explored until it unlocks,
+  the three point answer lists, the interaction, and `interacted` saved while `to_be_explored`
+  is not. The login hold, the notify, and both handlers are the seam's and checked in game.
 
 `PlayerEnterDungeonReq` first runs official `checkDungeonExists` on the requester's current
 scene, pure over the pack:
@@ -1456,6 +1489,8 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   and `dungeon_exists`'s roster leg (official `getDungeonRosterSet`).
 - [x] `entry.rs`: the explore state (`unexplorable`, `newly_explorable` over the held set),
   player-core's held entrances and the seam's login hold and `DungeonEntryToBeExploreNotify`.
+- [x] `entry.rs`: the to-be-explored set, the interacted set, the three `GetScenePointRsp`
+  explore lists, `InteractDailyDungeonInfoNotify` and `GetDungeonEntryExploreConditionReq`.
 - [ ] `entry.rs`: the `prevDungeonId` filter once `079#dungeon-previous-difficulty-gates`
   recovers the values.
 - [x] Enter path: official `checkDungeonExists` on `PlayerEnterDungeonReq`; the dungeon must be
@@ -2080,3 +2115,15 @@ None.
     and `PostEnterSceneReq` 1.6 s after the refusal. 041 refuses a dungeon entry while an entry
     past `Notified` is unfinished; official `enterDungeon` and `beginEnterScene` would replace it
     with a warning. Left as 041 decided; a rerun waits for the loading screen to clear.
+- [11-26-2026] (15:37:45) `feat/world-dungeon-entry-explore-handlers`, DUN-110, the rest of
+  official 3.4's explore state on 009's mapping, as the design above (read in full: the login
+  walk, `Scene::unlockPoint`, `clientInteractsDailyDungeonInfo`, the `GetScenePointRsp` fill,
+  `onInteractDailyDungeonInfoNotify` and `onGetDungeonEntryExploreConditionReq`):
+  - Login now also holds the to-be-explored entrances (explorable, still locked); a release
+    moves its entrance there and any unlock takes it out. `GetScenePointRsp` lists the three
+    sets by config id; `InteractDailyDungeonInfoNotify` saves the to-be-explored ones as seen.
+  - `GetDungeonEntryExploreConditionReq` answers its hint only for a held entrance still locked.
+    Official leaves an empty `dungeon_entry_cond` on the two refusals after the row is found;
+    ours carries none, which the in-game checks do not cover.
+  - Tests seen failing on `todo!()` stubs first (world-dungeon, player-core). In-game checks
+    under DUN-110 unticked, not run. No server-only data, so no 079 entry.
