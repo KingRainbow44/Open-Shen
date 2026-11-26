@@ -267,7 +267,7 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
   - see also: PLT-138
   - [x] **In-game:** with two players online in one world, run `time shift +169h`; neither session drops (no `ServerDisconnectClientNotify` 10, no `PingTimeout` in the gate log).
   - [x] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
-  - [ ] **In-game:** send an avatar on a four hour expedition and keep the expedition page open, then type `time shift +1h` on stdin; without a relog the page's countdown drops by an hour, and after `time reset` it keeps the time it had left at the reset, matching a relog.
+  - [x] **In-game:** send an avatar on a four hour expedition and keep the expedition page open, then type `time shift +1h` on stdin; without a relog the page's countdown drops by an hour, and after `time reset` it keeps the time it had left at the reset, matching a relog.
 
 ### 1.5 Game server startup and configuration
 Crates: game (`lib.rs`, `builder.rs`, `config.rs`, `preset.rs`, `main.rs`). Plans: 022, 030, 031. Milestones: M1, M8.
