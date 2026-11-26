@@ -5,21 +5,24 @@ use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::dungeon_records::{self, WeeklyBossRules, roster_dungeons};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::scene_progress::{
-    hold_unexplored, is_point_unlocked, release_unexplored, scene_points,
+    hold_unexplored, interact_to_be_explored, is_point_unlocked, release_unexplored, scene_points,
+    set_to_be_explored,
 };
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_player_quest::event::QuestStateChanged;
 use open_shen_player_quest::state::{QuestBook, QuestState, SubQuest};
 use open_shen_player_watcher::{WatcherEvent, feed};
 use open_shen_proto::game::{
-    DailyDungeonEntryInfo, DungeonEntryInfo, DungeonEntryInfoReq, DungeonEntryInfoRsp,
-    DungeonEntryToBeExploreNotify, GetDailyDungeonEntryInfoReq, GetDailyDungeonEntryInfoRsp,
+    DailyDungeonEntryInfo, DungeonEntryBlockReason, DungeonEntryCond, DungeonEntryInfo,
+    DungeonEntryInfoReq, DungeonEntryInfoRsp, DungeonEntryToBeExploreNotify,
+    GetDailyDungeonEntryInfoReq, GetDailyDungeonEntryInfoRsp, GetDungeonEntryExploreConditionReq,
+    GetDungeonEntryExploreConditionRsp, InteractDailyDungeonInfoNotify,
 };
-use open_shen_resources::DungeonEntryRow;
+use open_shen_resources::{DungeonEntryRow, ScenePointKind};
 use open_shen_types::{DungeonId, PointId, Retcode, SceneId, UnixMillis};
 use open_shen_world_dungeon::entry::{
-    DailyEntrance, ToBeExplored, daily_entrances, entrance_list, is_explorable, newly_explorable,
-    unexplorable,
+    DailyEntrance, ExploreHint, ToBeExplored, daily_entrances, entrance_list, explore_hint,
+    is_explorable, newly_explorable, to_be_explored_at_login, unexplorable,
 };
 use open_shen_world_scene::BIG_WORLD_MAIN_SCENE;
 use open_shen_world_scene::scene::scene_entity;
@@ -39,6 +42,8 @@ const REQUESTS_PER_WINDOW: u32 = 2;
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(dungeon_entry_info);
     r.on_request(daily_dungeon_entry_info);
+    r.on_request(dungeon_entry_explore_condition);
+    r.on_notify(interact_daily_dungeon_info);
     r.on_player(PlayerPhase::Login, hold_unexplored_on_login);
     r.on_event(level_up_explores);
     r.on_event(quest_finish_explores);
@@ -49,10 +54,95 @@ fn hold_unexplored_on_login(world: &mut World, player: Entity) {
     let level = world.get::<PlayerLevel>(player).map_or(0, |level| level.0);
     let finished = |quest| is_quest_finished(world, player, quest);
     let explorable = |row: &DungeonEntryRow| is_explorable(row, level, finished);
+    let unlocked = |point| is_point_unlocked(world, player, BIG_WORLD_MAIN_SCENE, point);
     let data = &world.resource::<GameData>().0;
     let held = unexplorable(data, BIG_WORLD_MAIN_SCENE, explorable);
+    let reachable = to_be_explored_at_login(data, BIG_WORLD_MAIN_SCENE, explorable, unlocked);
 
     hold_unexplored(world, player, BIG_WORLD_MAIN_SCENE, held);
+    set_to_be_explored(world, player, BIG_WORLD_MAIN_SCENE, reachable);
+}
+
+/// Official `onInteractDailyDungeonInfoNotify`: only the owner of the world marks its entrances.
+fn interact_daily_dungeon_info(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _notify: InteractDailyDungeonInfoNotify,
+) {
+    if world.resource::<WorldOwner>().uid != ctx.uid {
+        debug!("{} marks no domain seen: not the world's owner", ctx.uid);
+        return;
+    }
+    interact_to_be_explored(world, ctx.player, BIG_WORLD_MAIN_SCENE);
+}
+
+/// Official `onGetDungeonEntryExploreConditionReq`: only a held entrance still locked answers.
+fn dungeon_entry_explore_condition(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GetDungeonEntryExploreConditionReq,
+) -> GetDungeonEntryExploreConditionRsp {
+    let scene_id = SceneId(req.scene_id);
+    let point_id = PointId(req.dungeon_entry_scene_point_id);
+    let hint = match held_entrance_hint(world, ctx.player, scene_id, point_id) {
+        Ok(hint) => hint,
+        Err(refusal) => {
+            debug!(
+                "{} gets no explore condition at scene {scene_id} point {point_id}: {refusal}",
+                ctx.uid
+            );
+            return GetDungeonEntryExploreConditionRsp {
+                retcode: Retcode::FAIL.0,
+                ..GetDungeonEntryExploreConditionRsp::default()
+            };
+        }
+    };
+
+    GetDungeonEntryExploreConditionRsp {
+        dungeon_entry_cond: Some(entry_cond(hint)),
+        ..GetDungeonEntryExploreConditionRsp::default()
+    }
+}
+
+fn held_entrance_hint(
+    world: &World,
+    player: Entity,
+    scene_id: SceneId,
+    point_id: PointId,
+) -> Result<ExploreHint, &'static str> {
+    let data = &world.resource::<GameData>().0;
+    let config = data.scene().points.get(&scene_id);
+    let config = config.and_then(|points| points.get(point_id));
+    if config.is_none_or(|config| config.kind != ScenePointKind::DungeonEntry) {
+        return Err("no dungeon entry point");
+    }
+
+    let held = scene_points(world, player, scene_id)
+        .is_some_and(|points| points.not_explored.contains(&point_id));
+    if !held || is_point_unlocked(world, player, scene_id, point_id) {
+        return Err("not held, or unlocked");
+    }
+
+    let row = data
+        .dungeon()
+        .entry_at(scene_id, point_id)
+        .ok_or("no entry row")?;
+
+    explore_hint(row).ok_or("no condition under its comb")
+}
+
+fn entry_cond(hint: ExploreHint) -> DungeonEntryCond {
+    let (cond_reason, param1) = match hint {
+        ExploreHint::Unnamed => (DungeonEntryBlockReason::NONE, 0),
+        ExploreHint::Level(level) => (DungeonEntryBlockReason::LEVEL, level),
+        ExploreHint::Quest => (DungeonEntryBlockReason::QUEST, 0),
+        ExploreHint::Several => (DungeonEntryBlockReason::MULIPLE, 0),
+    };
+    DungeonEntryCond {
+        cond_reason,
+        param1,
+        ..DungeonEntryCond::default()
+    }
 }
 
 /// Official `Scene::onPlayerLevelUp` on the main world: what the new level opens.

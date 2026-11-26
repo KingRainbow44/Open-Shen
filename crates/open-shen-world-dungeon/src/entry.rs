@@ -212,15 +212,7 @@ pub fn is_explorable(
         return true;
     }
 
-    // Official's loader stops at the last condition present, so trailing padding counts as absent.
-    let present = |cond: &DungeonEntryCond| !cond.cond_type.is_empty() || cond.param1 != 0;
-    let used = row
-        .satisfied_cond
-        .iter()
-        .rposition(present)
-        .map_or(0, |last| last + 1);
-    let conds = &row.satisfied_cond[..used];
-
+    let conds = explore_conds(row);
     let holds = |cond: &DungeonEntryCond| match cond.cond_type.as_str() {
         DungeonEntryCond::LEVEL => player_level >= cond.param1,
         DungeonEntryCond::QUEST => finished(QuestId(cond.param1)),
@@ -232,6 +224,17 @@ pub fn is_explorable(
         LogicType::And => conds.iter().all(holds),
         _ => false,
     }
+}
+
+/// Official's loader stops at the last condition present, so trailing padding counts as absent.
+fn explore_conds(row: &DungeonEntryRow) -> &[DungeonEntryCond] {
+    let present = |cond: &DungeonEntryCond| !cond.cond_type.is_empty() || cond.param1 != 0;
+    let used = row
+        .satisfied_cond
+        .iter()
+        .rposition(present)
+        .map_or(0, |last| last + 1);
+    &row.satisfied_cond[..used]
 }
 
 /// Official `isExploreDungeonEntry`: the 3.4 entry types 1 to 6, three spelt `DUNGEN_`.
@@ -277,6 +280,54 @@ pub fn newly_explorable(
             point_id: row.dungeon_entry_id,
         })
         .collect()
+}
+
+/// Official login's other set: the explore entrances `explorable` passes, still locked.
+pub fn to_be_explored_at_login(
+    data: &ResourcePack,
+    scene_id: SceneId,
+    explorable: impl Fn(&DungeonEntryRow) -> bool,
+    unlocked: impl Fn(PointId) -> bool,
+) -> BTreeSet<PointId> {
+    explore_entrances(data, scene_id)
+        .filter(|row| explorable(row) && !unlocked(row.dungeon_entry_id))
+        .map(|row| row.dungeon_entry_id)
+        .collect()
+}
+
+/// Official `onGetDungeonEntryExploreConditionReq`'s `DungeonEntryCond`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExploreHint {
+    Unnamed,
+    Level(u32),
+    Quest,
+    /// `DUNGEON_ENTRY_BLOCK_REASON_MULIPLE`.
+    Several,
+}
+
+/// None is official's `FAIL`: no condition left under `LOGIC_NONE`, or a comb past `LOGIC_OR`.
+pub fn explore_hint(row: &DungeonEntryRow) -> Option<ExploreHint> {
+    let conds = explore_conds(row);
+    match row.cond_comb {
+        LogicType::None => conds.first().map(first_hint),
+        LogicType::Or => {
+            let level = conds
+                .iter()
+                .find(|cond| cond.cond_type == DungeonEntryCond::LEVEL);
+            Some(level.map_or(ExploreHint::Unnamed, |cond| ExploreHint::Level(cond.param1)))
+        }
+        LogicType::And => Some(ExploreHint::Several),
+        _ => None,
+    }
+}
+
+/// Official names a quest without its id here, unlike a level.
+fn first_hint(cond: &DungeonEntryCond) -> ExploreHint {
+    match cond.cond_type.as_str() {
+        DungeonEntryCond::LEVEL => ExploreHint::Level(cond.param1),
+        DungeonEntryCond::QUEST => ExploreHint::Quest,
+        _ => ExploreHint::Unnamed,
+    }
 }
 
 fn explore_entrances(
@@ -915,6 +966,62 @@ mod tests {
         let reached = newly_explorable(&data, SCENE, &held, at(10));
 
         assert!(reached.is_empty());
+    }
+
+    #[test]
+    fn only_the_scenes_explorable_explore_entrances_still_locked_are_to_be_explored() {
+        let data = explore_pack();
+        let default_open = PointId(48);
+        let locked = |_| false;
+
+        let at_10 = to_be_explored_at_login(&data, SCENE, at(10), locked);
+        let at_20 = to_be_explored_at_login(&data, SCENE, at(20), locked);
+        let unlocked = to_be_explored_at_login(&data, SCENE, at(20), |point| point != ENTRANCE);
+
+        assert_eq!(at_10, BTreeSet::from([ENTRANCE, default_open]));
+        assert_eq!(
+            at_20,
+            BTreeSet::from([ENTRANCE, default_open, DAILY_DOMAIN])
+        );
+        assert_eq!(unlocked, BTreeSet::from([ENTRANCE]));
+    }
+
+    #[test]
+    fn an_or_entrance_hints_its_first_level_condition_or_nothing() {
+        let quest_first = domain_row(LogicType::Or, level_or_quest().into_iter().rev().collect());
+        let quest_only = domain_row(LogicType::Or, vec![cond(DungeonEntryCond::QUEST, 35802)]);
+        let empty = domain_row(LogicType::Or, Vec::new());
+
+        assert_eq!(explore_hint(&quest_first), Some(ExploreHint::Level(10)));
+        assert_eq!(explore_hint(&quest_only), Some(ExploreHint::Unnamed));
+        assert_eq!(explore_hint(&empty), Some(ExploreHint::Unnamed));
+    }
+
+    #[test]
+    fn an_and_entrance_hints_several_conditions() {
+        let row = domain_row(LogicType::And, level_or_quest());
+
+        assert_eq!(explore_hint(&row), Some(ExploreHint::Several));
+    }
+
+    #[test]
+    fn without_a_comb_the_first_condition_is_hinted_and_padding_alone_fails() {
+        let level = domain_row(LogicType::None, level_or_quest());
+        let quest = domain_row(LogicType::None, vec![cond(DungeonEntryCond::QUEST, 35802)]);
+        let unknown = domain_row(LogicType::None, vec![cond("DUNGEON_ENTRY_CONDITION_X", 1)]);
+        let padding = domain_row(LogicType::None, vec![DungeonEntryCond::default()]);
+
+        assert_eq!(explore_hint(&level), Some(ExploreHint::Level(10)));
+        assert_eq!(explore_hint(&quest), Some(ExploreHint::Quest));
+        assert_eq!(explore_hint(&unknown), Some(ExploreHint::Unnamed));
+        assert_eq!(explore_hint(&padding), None);
+    }
+
+    #[test]
+    fn a_comb_past_or_hints_nothing() {
+        let row = domain_row(LogicType::AOrEtcAnd, level_or_quest());
+
+        assert_eq!(explore_hint(&row), None);
     }
 
     #[test]

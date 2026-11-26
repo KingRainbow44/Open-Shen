@@ -135,6 +135,7 @@ fn points_to_bin(points: &ScenePoints) -> ScenePointsBin {
         group_unlimit_points: ids(&points.group_unlimit),
         unlocked: points.unlocked,
         unlocked_forces: points.forces.iter().copied().collect(),
+        interacted_entries: points.interacted.iter().copied().collect(),
         ..Default::default()
     }
 }
@@ -154,6 +155,8 @@ fn points_from_bin(bin: ScenePointsBin) -> ScenePoints {
         unlocked: bin.unlocked,
         forces: bin.unlocked_forces.into_iter().collect(),
         not_explored: BTreeSet::new(),
+        to_be_explored: BTreeSet::new(),
+        interacted: bin.interacted_entries.into_iter().collect(),
     }
 }
 
@@ -165,7 +168,9 @@ mod tests {
     use super::*;
     use crate::basic::testing::{Harness, NOW};
     use crate::scene_progress::tests::{DOMAIN, DUNGEON, TEYVAT, WAYPOINT};
-    use crate::scene_progress::{hold_unexplored, is_point_unlocked, unlock_area, unlock_point};
+    use crate::scene_progress::{
+        hold_unexplored, is_point_unlocked, set_to_be_explored, unlock_area, unlock_point,
+    };
 
     #[test]
     fn scene_progress_comp_bin_encodes_to_the_golden_bytes() {
@@ -200,6 +205,7 @@ mod tests {
         teyvat.group_unlimit.insert(PointId(14));
         teyvat.unlocked = true;
         teyvat.forces.insert(4);
+        teyvat.interacted.insert(7);
         let saved = harness.world.get::<SceneProgress>(player).unwrap().clone();
 
         let envelope = harness.snapshot();
@@ -293,6 +299,21 @@ mod tests {
         let teyvat = &world.get::<SceneProgress>(player).unwrap().0[&TEYVAT];
         assert!(teyvat.not_explored.is_empty());
         assert_eq!(teyvat.points, BTreeSet::from([WAYPOINT]));
+    }
+
+    #[test]
+    fn the_to_be_explored_entrances_are_not_saved() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        set_to_be_explored(&mut harness.world, player, TEYVAT, BTreeSet::from([DOMAIN]));
+
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let (world, player) = (&restored.world, restored.player);
+        let teyvat = &world.get::<SceneProgress>(player).unwrap().0[&TEYVAT];
+        assert!(teyvat.to_be_explored.is_empty());
     }
 
     #[test]
