@@ -378,7 +378,9 @@ and info hooks, and the moderation callout.
   `refresh_all_monsters`). Quest dynamic groups register with their revise level, a
   `REGISTER_DYNAMIC_GROUP` one then refreshing the group, loaded if missing, to its init suite,
   unregister now or once out of range, and a world quest flow group, loaded if missing, takes its
-  forced flow suite. The owner's login, not a relogin, queues world-group's
+  forced flow suite. A pattern group is created on, or its parent quest's group of the pattern
+  removed from, the loaded main world scene (world-group's `create_pattern_group`,
+  `find_pattern_group`, `remove_pattern_group`). The owner's login, not a relogin, queues world-group's
   `clear_unregistered_dynamic_saves` behind the registrations its quest rollbacks pushed.
 - `quest_transmit.rs`: The `QuestTransmitReq` handler (official `onQuestTransmitReq`): the quest
   row's parent must be running, the point is `quest_data[quest].transmit_points` of the parent's
