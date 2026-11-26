@@ -139,11 +139,12 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
     init_props(world, entity, gadget_id, ctx.player, owner);
     init_gadget_abilities(world, entity, gadget_id);
 
+    let grouped_with = owner.filter(|_| notify.sight_group_with_owner);
     let spec = SpawnSpec {
         scene,
         category: EntityCategory::Gadget,
         transform,
-        visibility: Visibility::Range(level),
+        visibility: sight_visibility(world, grouped_with, level),
         authority: AuthorityRule::Owner(ctx.uid),
         id: SpawnId::FromClient(EntityId::from_raw(notify.entity_id)),
     };
@@ -263,6 +264,17 @@ fn client_gadget_level(
         LevelOption::None => property.level,
     };
     level.max(1)
+}
+
+/// Official `getOrCreateSightGroup`: an owner already in a group shares that group, not its own.
+fn sight_visibility(world: &World, owner: Option<Entity>, level: VisionLevel) -> Visibility {
+    let Some(owner) = owner else {
+        return Visibility::Range(level);
+    };
+    match world.get::<Visibility>(owner) {
+        Some(Visibility::WithOwner(root)) => Visibility::WithOwner(*root),
+        _ => Visibility::WithOwner(owner),
+    }
 }
 
 /// Official `Gadget::init` at the level `onEvtCreateGadgetNotify` picks for the sender.
@@ -1147,5 +1159,54 @@ mod tests {
 
         let arrow = entity_by_id(&harness.world, room, EntityId::from_raw(ARROW)).unwrap();
         assert_eq!(room_of(&harness.world, arrow), 2);
+    }
+
+    #[test]
+    fn a_sight_group_gadget_is_seen_exactly_with_its_owner() {
+        let mut field = field();
+        let mut grouped = field.arrow(ARROW);
+        grouped.sight_group_with_owner = true;
+
+        field.harness.notify(OWNER, grouped);
+
+        let arrow = field.gadget(ARROW).unwrap();
+        assert_eq!(
+            field.harness.world.get::<Visibility>(arrow),
+            Some(&Visibility::WithOwner(field.monster))
+        );
+    }
+
+    #[test]
+    fn a_sight_group_gadget_owned_by_a_member_joins_the_members_group() {
+        let mut field = field();
+        let mut grouped = field.arrow(ARROW);
+        grouped.sight_group_with_owner = true;
+        field.harness.notify(OWNER, grouped.clone());
+        grouped.entity_id = ARROW + 1;
+        grouped.owner_entity_id = ARROW;
+
+        field.harness.notify(OWNER, grouped);
+
+        let second = field.gadget(ARROW + 1).unwrap();
+        assert_eq!(
+            field.harness.world.get::<Visibility>(second),
+            Some(&Visibility::WithOwner(field.monster))
+        );
+    }
+
+    #[test]
+    fn a_sight_group_gadget_without_an_owner_is_seen_by_range() {
+        let mut field = field();
+        let mut grouped = field.arrow(ARROW);
+        grouped.sight_group_with_owner = true;
+        grouped.owner_entity_id = 0;
+
+        field.harness.notify(OWNER, grouped);
+
+        let arrow = field.gadget(ARROW).unwrap();
+        assert!(matches!(
+            field.harness.world.get::<Visibility>(arrow),
+            Some(Visibility::Range(_))
+        ));
     }
 }
