@@ -55,7 +55,7 @@ pub(crate) fn with_scene_zones<R>(
     Some(result)
 }
 
-/// Official `fromBin`'s day check: a login on another day than the last one clears every count.
+/// Official `fromBin`'s day check, but only a login on a later day clears every count.
 pub fn reset_env_animal_zones(
     world: &mut World,
     player: Entity,
@@ -65,7 +65,7 @@ pub fn reset_env_animal_zones(
     let zone = world
         .get_resource::<RefreshZone>()
         .map_or_else(TimeZone::default, |zone| zone.timezone);
-    if zone.local_day(last, DAY_START_MS) == zone.local_day(now, DAY_START_MS) {
+    if zone.local_day(last, DAY_START_MS) >= zone.local_day(now, DAY_START_MS) {
         return;
     }
     if world
@@ -196,5 +196,13 @@ mod tests {
             EnvAnimalZones::default()
         );
         assert_eq!(reset_after(0, day), EnvAnimalZones::default());
+    }
+
+    #[test]
+    fn a_relog_after_a_rewind_to_an_earlier_day_keeps_every_count() {
+        let day = 20_000 * DAY_MS;
+
+        assert_eq!(reset_after(day + 29 * HOUR_MS, day + 5 * HOUR_MS), counts());
+        assert_eq!(reset_after(day + 9 * DAY_MS, day + 5 * HOUR_MS), counts());
     }
 }
