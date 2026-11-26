@@ -8963,8 +8963,15 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - [ ] **In-game:** as host with a guest in the world, start a gallery draft;
     when the guest agrees the invite, both load onto their own draft
     transfer points before the second confirm shows.
-- [ ] **FEA-220** Executors for `StartMatchedPlay` and `RunDraftExec`'s `AutostartGallery`.
+- [x] **FEA-220** Executors for `StartMatchedPlay` and `RunDraftExec`'s `AutostartGallery`: a matched play that is not open is only logged, with no notify, as official (no 7.2 mp play, scene play battle or general match activity opens); a matched domain or card game never runs through it.
   - plan: 071 (task "Executors for `StartMatchedPlay`"), 051, 062
+  - partial: the `StartMatchedPlay` executor is built (log-only) / `AutostartGallery` is refused at the start with `FAIL`, and no 3.4 or 7.2 draft outside the island party reaches it
+  - blocked: server data (079 "Gallery transfer points and timeout")
+  - see also: FEA-210, FEA-212
+  - [ ] **In-game:** as host with a guest in the world, start a draft whose exec is
+    `DRAFT_EXEC_AUTOSTART_GALLERY` with no island party sub type; both load onto the gallery's
+    transfer points, the countdown shows, and the gallery starts when it ends.
+    - blocked: prerequisite (a 7.2 draft that autostarts a gallery outside the island party; none does)
 - [x] **FEA-332** Match bans and scene play records are saved in the `feature-match/match` save part.
   - unit-tested: feature-match `punish_and_play_records_round_trip`
 

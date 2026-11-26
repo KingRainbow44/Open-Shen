@@ -499,8 +499,9 @@ Each item: intent, who pushes it, what the executor calls.
   as the official `FurnitureMake::addHomeExp` does when `findMyHome` finds none. A level change
   comes back as 052's `HomeLevelChanged`, routed above.
 - `SetWorldMpMode { host }`, `PreApproveGuests`, `JoinHostWorld` (071): executed by 033.
-- `StartMatchedPlay` (071): answers the members with `PlayerMatchStopNotify {
-  MATCH_REASON_FAILED }` until 051 and 062 provide the plays.
+- `StartMatchedPlay` (071): `seam/matched_play.rs` logs it and sends nothing, as official
+  `onHostUnitMatchSucc` and `onGeneralMatchSucc` do for a play that is not open, until 051 and
+  062 provide the plays.
 - `RunDraftExec` (071): `seam/draft.rs`, with world-play, starts a `Gallery` exec's gallery through
   051's `gallery::start` on the host's scene, as official `onDraftProgressFinish`; other execs
   are logged and dropped.
