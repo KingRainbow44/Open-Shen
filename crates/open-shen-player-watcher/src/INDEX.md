@@ -106,7 +106,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table.rs`: `TriggerHandler`, `TriggerMode` (`Server` with an optional refresh, `Client`,
   `Leaf`, `Stage`), `Provenance`, `Cx`, the sorted `HANDLERS` and `handler`, `id_set` (a `;` or
   `,` separated param, public for leaf owners); `table/` holds the handlers. The 17 post-3.4
-  client types the 7.2 client reports by code are `Recovered` client entries.
+  client types the 7.2 client reports by code are `Recovered` client entries;
+  `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` is a `Recovered` server entry and
+  `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (feature-tower) and `FINISH_CHAPTER` (the game seam, which
+  installs its refresh) `Recovered` leaves, each on an assumed reading.
   `Leaf` kinds: `TRIGGER_GACHA_NUM`, reported by feature-gacha's wish, and
   `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OPEN_BLOSSOM_CHEST`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`,
@@ -171,7 +174,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
   only with trace back `1`), `SPECIFIED_WEAPON_UPGRADE` and `SPECIFIED_WEAPON_AWAKEN`
   (refreshes read the bag), and `ANY_WEAPON_UPGRADE_NUM`, `ANY_RELIQUARY_UPGRADE` and
-  `ANY_RELIQUARY_UPGRADE_NUM` (each enhance request, level-up or not), `WEAR_RELIQUARY` (a wear
+  `ANY_RELIQUARY_UPGRADE_NUM` (each enhance request, level-up or not),
+  `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` (the levels an artifact of rank p0 or above gains),
+  `WEAR_RELIQUARY` (a wear
   reaching p0 artifacts adds, a take-off leaving one below p0 subtracts) and `RELIQUARY_SET_NUM`
   (an avatar starting or stopping to wear the same-set count, empty read as 4, of one set at rank
   p0 or above), whose refreshes set progress to the formal avatars matching, and `worn_relics`.

@@ -99,6 +99,27 @@ const fn leaf(kind: WatcherTriggerType) -> TriggerHandler {
     }
 }
 
+const fn recovered_server(
+    kind: WatcherTriggerType,
+    on: EventKind,
+    step: StepFn,
+    refresh: Option<RefreshFn>,
+) -> TriggerHandler {
+    TriggerHandler {
+        kind,
+        provenance: Provenance::Recovered,
+        mode: TriggerMode::Server { on, step, refresh },
+    }
+}
+
+const fn recovered_leaf(kind: WatcherTriggerType) -> TriggerHandler {
+    TriggerHandler {
+        kind,
+        provenance: Provenance::Recovered,
+        mode: TriggerMode::Leaf,
+    }
+}
+
 use EventKind as On;
 use WatcherTriggerType as T;
 
@@ -709,6 +730,14 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_client(T::MusicGameBookModPageOpen),
     recovered_client(T::DungeonRewindHint),
     recovered_client(T::AdventureGlossaryUnlock),
+    recovered_server(
+        T::AnyRankLevelReliquaryUpgradeLevel,
+        On::RelicUpgraded,
+        equip::any_rank_level_relic_upgrade,
+        None,
+    ),
+    recovered_leaf(T::TowerStarsNumCrossBpSchedule),
+    recovered_leaf(T::FinishChapter),
     recovered_client(T::RoleCombatOpenShop),
     recovered_client(T::RoleCombatOpenBuildEventDetail),
     recovered_client(T::CharMasterOpenDetailPage),
@@ -771,6 +800,7 @@ mod tests {
         let recovered: Vec<&str> = HANDLERS
             .iter()
             .filter(|entry| entry.provenance == Provenance::Recovered)
+            .filter(|entry| matches!(entry.mode, TriggerMode::Client))
             .map(|entry| entry.kind.excel_name())
             .collect();
 
@@ -785,6 +815,20 @@ mod tests {
     fn an_unsupported_kind_has_no_handler() {
         assert!(handler(T::GadgetInteractable).is_none());
         assert!(handler(T::FinishQuestAnd).is_some());
+    }
+
+    #[test]
+    fn the_assumed_post_3_4_kinds_are_recovered_and_two_are_leaves() {
+        let provenance = |kind| handler(kind).map(|entry| entry.provenance);
+        let mode = |kind| handler(kind).map(|entry| &entry.mode);
+
+        let relic = T::AnyRankLevelReliquaryUpgradeLevel;
+        assert_eq!(provenance(relic), Some(Provenance::Recovered));
+        assert!(matches!(mode(relic), Some(TriggerMode::Server { .. })));
+        for kind in [T::TowerStarsNumCrossBpSchedule, T::FinishChapter] {
+            assert_eq!(provenance(kind), Some(Provenance::Recovered), "{kind:?}");
+            assert!(matches!(mode(kind), Some(TriggerMode::Leaf)), "{kind:?}");
+        }
     }
 
     #[test]
