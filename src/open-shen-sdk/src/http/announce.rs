@@ -19,6 +19,10 @@ use crate::http::envelope::Api;
 const ASSET_DIR: &str = "announcement";
 const ASSET_ROUTE: &str = "/announcement/assets";
 
+/// Where the 7.2 client opens the board as a web page.
+pub(crate) const PAGE_PATH: &str = "/hk4e/announcement/index.html";
+const PAGE: &str = include_str!("../../static/announcement.html");
+
 /// `[sdk.announcements]`; content and banner files live in `<static_dir>/announcement/`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -389,6 +393,11 @@ pub(crate) async fn ann_content(
     let base = base_url(&state.config.http, peer, &headers);
     let now_s = UnixMillis::now().as_secs().try_into().unwrap_or(i64::MAX);
     Api::ok(state.announcements.content(now_s, &query.lang, &base))
+}
+
+/// `GET PAGE_PATH`.
+pub(crate) async fn page() -> Response {
+    ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], PAGE).into_response()
 }
 
 /// `GET /announcement/assets/{*path}` from `<static_dir>/announcement/` only.

@@ -38,7 +38,8 @@ and the registration page.
   `load_password_key`.
 - `src/http/announce.rs`: `[sdk.announcements]` (`AnnouncementsConfig`, `EntryConfig`, `AnnKind`),
   `Announcements` (`getAnnList` and `getAnnContent` bodies), `board_time`, the
-  `/announcement/assets/{*path}` route over `<static_dir>/announcement/`.
+  `/announcement/assets/{*path}` route over `<static_dir>/announcement/`, `page` (the board page
+  at `PAGE_PATH`, `/hk4e/announcement/index.html`).
 - `src/http/device.rs`: `POST /device-fp/api/getFp` (echo or 13 random hex) and `GET /_ts`.
 - `src/http/envelope.rs`: `Api<T>` (`retcode`, `message`, `data`), `ApiRetcode` and
   `PassportRetcode` with the `AccountError` mapping, the ban and throttle answer texts.
@@ -92,6 +93,8 @@ and the registration page.
   then `http::unknown` for every route's wrong methods).
 - `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
 - `src/settings.rs`: `SettingKey`, `Settings` over the `setting` table (JSON values, 16 KiB).
+- `static/announcement.html`: The Notices board page, calling `getAnnList` and `getAnnContent`
+  with its own query; titles as text, content as the operator's HTML.
 - `static/free_pay.html`: The free top-up pay page, reporting `pay_ready` then `pay_success`
   through a hidden `uniwebview://` iframe.
 - `static/gacha_details.html`: The wish details page, with `{{message}}`, `{{rates}}` and
@@ -107,7 +110,7 @@ and the registration page.
 - `tests/fixtures/keys/password.der`: Test-only 2048-bit key from `openssl genpkey` (PKCS#8 DER).
 - `tests/fixtures/turnstile.secret`: Test-only Turnstile secret file, with its trailing newline.
 - `tests/http.rs`: The client routes through `router` on in-memory SQLite: logins, refusals,
-  stubs, body limit, patch config, board, the free top-up pay chain.
+  stubs, body limit, patch config, board and its page, the free top-up pay chain.
 - `tests/register.rs`: The registration routes against a local siteverify stand-in.
 - `tests/settings.rs`: `Settings` put, list by prefix and delete.
 - `tests/start.rs`: `start` registering with each region's node, a superseded presence stopping

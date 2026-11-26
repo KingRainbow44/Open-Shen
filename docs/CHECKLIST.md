@@ -69,6 +69,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   claimed one (its save holds none), and the 7.2 client shows its Adventure Rank tip on every
   level load whatever the rewards. ACC-3's check is reworded to a claim and relog; rerun it.
   Tests: ACC-3.
+- [ ] **L11-7** The Notices board shows "Failed to load Notices": sdk answered 404 to
+  `GET /hk4e/announcement/index.html`. Fixed for rerun: sdk serves its own board page there.
+  Tests: PLT-43.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
