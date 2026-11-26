@@ -227,7 +227,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.11** HP debts (Bond of Life) (3 tests): CMB-67, CMB-68, CMB-69
 - [ ] **CMB 7.12** Elemental auras and reactions (3 tests): CMB-74
 - [ ] **CMB 7.14** Chairs (1 test): CMB-80
-- [ ] **CMB 7.15** Skill cooldowns and share cooldowns (7 tests): CMB-82, CMB-83, CMB-84, CMB-153
+- [ ] **CMB 7.15** Skill cooldowns and share cooldowns (6 tests): CMB-82, CMB-83, CMB-84, CMB-153
 - [ ] **CMB 7.16** Fight statistics (2 tests): CMB-85, CMB-86
 - [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (6 tests): CMB-88, CMB-89, CMB-90, CMB-91, CMB-95
 - [ ] **CMB 7.18** Ability actions and values (5 tests): CMB-104, CMB-105, CMB-106, CMB-111
