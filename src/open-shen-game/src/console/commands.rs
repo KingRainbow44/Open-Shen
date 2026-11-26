@@ -365,6 +365,16 @@ pub fn stock() -> Vec<CommandSpec> {
         target: TargetRule::Online,
         kind: SpecKind::Custom(fungus),
     });
+    #[cfg(feature = "feature-activity")]
+    specs.push(CommandSpec {
+        name: "irodori",
+        aliases: &[],
+        usage: IRODORI_USAGE,
+        summary: "finish a flower theme of the opening Irodori activity",
+        node: Some("command.irodori"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(irodori),
+    });
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     specs.push(CommandSpec {
         name: "hideandseek",
@@ -804,6 +814,35 @@ fn fungus_arg(args: &[String]) -> Result<(bool, u32), String> {
         return Err(usage());
     }
     Ok((cultivate, id))
+}
+
+#[cfg(feature = "feature-activity")]
+const IRODORI_USAGE: &str = "irodori flowerfinish <theme_id>";
+
+/// Official GM `IRODORI FLOWER_FINISH`.
+#[cfg(feature = "feature-activity")]
+fn irodori(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use open_shen_feature_activity::irodori::finish_flower_theme_by_gm;
+
+    let theme = irodori_arg(args)?;
+    let finished = finish_flower_theme_by_gm(world, player, theme);
+    finished.map_err(|retcode| format!("flower theme {theme} refused: {retcode:?}"))?;
+    Ok(vec![format!("finished flower theme {theme}")])
+}
+
+/// The flower theme id.
+#[cfg(feature = "feature-activity")]
+fn irodori_arg(args: &[String]) -> Result<u32, String> {
+    let usage = || format!("usage: {IRODORI_USAGE}");
+    let [action, theme] = args else {
+        return Err(usage());
+    };
+    if !action.eq_ignore_ascii_case("flowerfinish") {
+        return Err(usage());
+    }
+
+    let mut reader = ArgReader::new(std::slice::from_ref(theme));
+    reader.u32("theme_id").map_err(|error| error.to_string())
 }
 
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
@@ -1912,6 +1951,20 @@ mod tests {
         for refused in ["capture x", "cultivate 1 2"] {
             assert!(parse(refused).is_err(), "{refused}");
         }
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn irodori_parses_flowerfinish_and_refuses_a_bad_line() {
+        let parse = |line: &str| irodori_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("flowerfinish 3"), Ok(3));
+        assert_eq!(parse("FLOWERFINISH 1"), Ok(1));
+        let usage = Err(format!("usage: {IRODORI_USAGE}"));
+        for refused in ["", "clear", "flowerfinish", "3", "flowerfinish 1 2"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+        assert!(parse("flowerfinish x").is_err());
     }
 
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
