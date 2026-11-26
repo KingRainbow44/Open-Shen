@@ -36,6 +36,8 @@ pub struct InfoHooks {
     pub player_leaving: Vec<fn(&mut World, Entity)>,
     /// Run on each non-avatar before its disappear goes out, as official `onBeforeLeaveScene`.
     pub leaving: Vec<fn(&mut World, Entity)>,
+    /// Asked for each leaving entity: what leaves in the same disappear, as `onBeforeLeaveScene`.
+    pub leaving_with: Vec<fn(&World, Entity) -> Vec<Entity>>,
     /// Run by `despawn_scene` while the scene and its members still exist.
     pub despawning: Vec<fn(&mut World, Entity)>,
     /// Asked by `begin_transfer` for the destination scene; one false refuses with `FAIL`.
