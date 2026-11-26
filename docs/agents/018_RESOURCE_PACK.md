@@ -246,6 +246,7 @@ entry exists its consumer runs on its configured fallback.
 | `ForgeExcelConfigData`, `CombineExcelConfigData` | none by the 3.4 name | `unlockMethod`, `unlockParam` | not in the 7.2 data; the pack tool seeds both columns from the official 3.4 values (format 2.13), a row newer than 3.4 reading `FORMULA` when a 7.2 material's unlock item names it, `NONE` otherwise (`079#forge-and-combine-unlock-methods`) | 068 |
 | `DungeonChallengeConfigData` | none by the 3.4 name | `isSettleWhenAllRelatedPlayerExitSightAsChild` | to locate through the 3.4 name; reads false until then | 047 |
 | `DungeonChallengeConfigData` | none | `isSettleWhenAllRelatedPlayerExitSightAsChild` | not in the 7.2 data: the 7.2 table has no obfuscated key, and the official 3.4 data sets the column on challenges 235 and 236 only, so it is server data (`079#challenge-settle-and-counting`); reads false | 047 |
+| `DungeonChallengeConfigData` | none by the 3.4 name | `isSettleWhenAllRelatedPlayerExitSightAsChild` | not in the 7.2 data (the 7.2 table has no obfuscated key); the pack tool seeds the column from the official 3.4 values, true on challenges 235 and 236 (format 2.14, `079#challenge-settle-and-counting`) | 047 |
 | `GCGRuleExcelConfigData` | `NHAGNPBLKNA`, `EGFNJPBJFGM` | `initTimeOut`, `disconnectTimeOut` | added, located by value: 7.2 rule 1 matches AstaPS-Resource's rule 1 (100, `disconnectTimeOut` 120) | 037, 074 |
 | `GCGRuleExcelConfigData` | none | the monster think time | not in the 7.2 client: its rule class holds no list or scalar a think time could be (037, 11-24-2026), so it is server data (`079#gcg-ai-trees-and-timing`); 037's 1 s config stands in | 037 |
 | `GCGRuleExcelConfigData` | `GGMHGAOOLCH`, `AGHKEPGNNDE`, `NMIOMMNKBEF` | `handCardLimit`, `firstDrawNum`, `secondDrawNum` | located by value against AstaPS-Resource's rules 1 to 3 (10, 5, 5; the only key at 10 on rules 2 and 3); the two draw counts are 5 on every row, so their order is to confirm on the 7.2 client before a row tells them apart; not yet in the map, 017 reads them through aliases meanwhile | 076 |
@@ -1232,3 +1233,13 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   not in the 7.2 data at all. The M1 and M2 tables' other obfuscated keys stay unnamed, since no
   plan reads them. No Open Shen loader changed: 017 reads the special energy keys by name already,
   and nothing reads the filter or map mark fields yet.
+- [11-26-2026] (08:30:00) The exit-sight settle column seeded (resource pack repository branch
+  `feat/resources-named-key-readers`, unmerged): the pack tool's seeded bool columns are one list
+  (`SeededFlag`), `autoEnterBag` and now `DungeonChallengeConfigData`'s
+  `isSettleWhenAllRelatedPlayerExitSightAsChild` from `seeds/DungeonChallengeSettleOnExitSight.json`
+  (235 and 236, the official 3.4 rows that set it), every other row false; pack format 2.14, which
+  follows the 2.13 `MaterialDelete` overlay of `feat/resources-pack-seed-leftovers`. Open Shen
+  reads it already (047). Resources also reads the names that branch gave:
+  `RandomQuestEntranceExcelConfigData`'s filter list (058) and `SceneExcelConfigData`'s
+  `isDeleteMapMarkPoint` (057), and a real-pack test checks the 98 `Server/MaterialDelete.json`
+  rows load.

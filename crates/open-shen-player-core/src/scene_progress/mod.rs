@@ -698,6 +698,7 @@ const CHAIN_RANK: LoginRank = LoginRank(600);
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(SCENE_PROGRESS);
     registrar.on_request(marks::on_mark_map);
+    registrar.on_player(PlayerPhase::Login, marks::clear_deleting_scenes);
     registrar.on_player(PlayerPhase::Login, chains::init_chains);
     registrar.login_notify(CHAIN_RANK, chains::notify_all);
 }
@@ -722,6 +723,8 @@ pub(crate) mod tests {
     pub(crate) const OTHER_WORLD: SceneId = SceneId(101);
     /// A dungeon without the persistent subtype, as in the 7.2 pack.
     pub(crate) const DUNGEON: SceneId = SceneId(20116);
+    /// Like 7.2 scene 4: its row allows marks and deletes them.
+    pub(crate) const MARKS_DELETED: SceneId = SceneId(4);
     pub(crate) const WAYPOINT: PointId = PointId(10);
     pub(crate) const STATUE: PointId = PointId(11);
     pub(crate) const OPEN_FROM_START: PointId = PointId(12);
@@ -814,8 +817,14 @@ pub(crate) mod tests {
             is_allow_map_mark_point: true,
             ..scene(TEYVAT, SceneType::World)
         };
+        let marks_deleted = SceneRow {
+            is_allow_map_mark_point: true,
+            is_delete_map_mark_point: true,
+            ..scene(MARKS_DELETED, SceneType::World)
+        };
         let scenes = vec![
             teyvat,
+            marks_deleted,
             scene(DUNGEON, SceneType::Dungeon),
             scene(OTHER_WORLD, SceneType::World),
         ];

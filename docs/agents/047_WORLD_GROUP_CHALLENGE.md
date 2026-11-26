@@ -544,8 +544,10 @@ No request is handled here.
   `interruptButtonType`, `isSuccessWhenNotSettled`, `teamAbilityGroupList`, text hashes): new
   `DungeonChallengeRow` in 017's `Dungeon` area, fields `id`, `challenge_type`, `record_type`,
   `is_success_when_not_settled`, `team_ability_group_list`, `interrupt_button_type`,
-  `is_trans_back_when_interrupt`, `is_settle_when_all_related_player_exit_sight_as_child`. That last field is the 3.4 name; no
-  7.2 row carries a key by that name, so it reads false until 018's name map finds it.
+  `is_trans_back_when_interrupt`, `is_settle_when_all_related_player_exit_sight_as_child`. That last field is the 3.4 name; the
+  7.2 data has no such column, so the resource pack seeds it from the official 3.4 server values
+  (pack format 2.14: true on challenges 235 and 236, the temari ball rounds) and an older pack
+  reads false.
 - `DungeonPassExcelConfigData` (7.2: 405 rows): read by 050, not here.
 - Types present in 7.2 data, by row count: `TriggerInTime` 314, `TriggerCount` 207,
   `KillCountInTime` 134, `FatherSuccInTime` 116; every type above appears except `ElementTrial`.
@@ -951,3 +953,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   normal watchers, else `FAIL`; no arena gallery running, else
   `ARENA_ACTIVITY_ALREADY_STARTED`; the gadget, else `ENTITY_NOT_EXIST`), gallery 5001 started,
   then the event on the gallery's group. DUN-8's check stays unticked, not run.
+- [11-26-2026] (08:30:00) On `feat/resources-named-key-readers`: the exit-sight settle flag is
+  server data after all (the 7.2 table has no column for it, see 018), so the resource pack seeds
+  `isSettleWhenAllRelatedPlayerExitSightAsChild` on every `DungeonChallengeConfigData` row from
+  the official 3.4 values, true on 235 and 236 (`TemariChallenge.lua`'s hide and find ball
+  children), pack format 2.14. The settle rule already read the row; resources test
+  `a_challenge_row_reads_the_exit_sight_settle_flag_under_its_3_4_name`. In-game check under
+  DUN-14, unticked.

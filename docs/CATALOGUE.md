@@ -626,8 +626,8 @@ Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), r
   - [x] **In-game:** `give 100011 5 @100000005`, then destroy two from the bag's material page; three are left and nothing is added.
   - [x] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and `Server/ReliquarySubStatWeight.json`, `give 51110 1 @100000005` (a one-star artifact), then destroy it from the bag's artifact page; it leaves the bag and Mora rises by 420.
 - [x] **ACC-124** Expiring materials disappear at their time and return what their delete row gives (`TakeMaterialDeleteReturnReq` 5678, `MaterialDeleteReturnNotify` 25858, `delete_info` in the bag), as official 3.4: count down and delay week batches, a date time stack at once, the earliest batch spent first, returns owed until taken, seed returns never granted.
-  - unit-tested: player-core `returns_round_by_the_round_type_on_the_whole_count`, `a_count_down_batch_expires_its_seconds_after_it_was_obtained`, `a_delay_week_batch_expires_in_the_later_week`, `a_date_time_material_expires_all_at_once`, `spending_takes_the_earliest_batch_first`, `taking_returns_grants_only_the_requested_type`, `a_relog_after_the_delete_time_expires_on_spawn`, `the_bag_shows_each_batch_and_the_row_s_config`; resources `each_expire_type_reads_its_params`, `rows_official_refuses_fail_the_load`
   - partial: built on the `Server/MaterialDelete.json` overlay, which ships the official 3.4 server's 98 rows (PLT-285) / rows for materials newer than 3.4 are server-side and the 7.2 client holds only the Beyond ones; `MaterialDeleteUpdateNotify` has no 7.2 id and is not sent
+  - unit-tested: player-core `returns_round_by_the_round_type_on_the_whole_count`, `a_count_down_batch_expires_its_seconds_after_it_was_obtained`, `a_delay_week_batch_expires_in_the_later_week`, `a_date_time_material_expires_all_at_once`, `spending_takes_the_earliest_batch_first`, `taking_returns_grants_only_the_requested_type`, `a_relog_after_the_delete_time_expires_on_spawn`, `the_bag_shows_each_batch_and_the_row_s_config`; resources `each_expire_type_reads_its_params`, `rows_official_refuses_fail_the_load`, `the_real_pack_material_delete_rows_load_from_the_seed`
   - blocked: server data (079 "Expiring material delete rows")
   - [ ] **In-game:** add a `Server/MaterialDelete.json` row `{"id": 101001, "expireType": "CountDown", "expireTimeParam": ["120"], "returnItemMap": {"202": 2}}`, restart, grant ten Crystal Chunks (101001); the bag shows them with a two-minute expiry, after two minutes they leave the bag, and the bag's expired items dialog shows the ten chunks and 20 Mora, which taking it grants.
   - [ ] **In-game:** with the same row, grant ten chunks, relog after the two minutes; they are gone on login and the expired items dialog still offers the 20 Mora.
@@ -1000,6 +1000,11 @@ Crates: player-core (`scene_progress/marks.rs`, `scene_progress/mod.rs`), game (
   - [x] **In-game:** add, rename and remove a custom map pin; each change shows on the map and the pins survive a relog.
   - [x] **In-game:** add a custom map pin, relog, then open the map; the pin is still there without adding it again, and it still shows after teleporting into a domain and back out.
   - [x] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin still shows on the map afterwards.
+- [x] **ACC-290** Map pins on a scene whose row sets `isDeleteMapMarkPoint` (7.2 scenes 4, 7, 9 and 74 others), as official 3.4: adding, moving or removing one is refused (`MARK_INVALID_SCENE_ID`, 552), and a login clears every pin saved there.
+  - unit-tested: player-core `a_scene_whose_row_deletes_marks_refuses_every_op_on_them`, `login_clears_the_marks_saved_on_a_scene_that_deletes_them`; resources `a_scene_row_reads_whether_it_deletes_map_marks`, `the_real_pack_deletes_map_marks_on_scenes_4_7_and_9`
+  - see also: ACC-197
+  - [ ] **In-game:** `tp -220 121 -501 9` (scene 9, the Golden Apple islands) and try to place a custom pin on its map; the pin is refused (`MarkMapRsp` retcode 552 in the trace) and no pin shows.
+  - [ ] **In-game:** with a save holding a pin on scene 9 (placed before this change, or written into the save), log out and back in; the pin is gone from the scene's map and from `AllMarkPointNotify`, while pins in scene 3 stay.
 - [x] **ACC-198** Map areas (`GetMapAreaReq`): the world owner's states, `MistOpen` rows open from the start, a changed area kept over its row and saved (`MapAreaChangeNotify`); `open_all` opens every row with one notify.
   - unit-tested: player-core `only_mist_open_map_areas_start_open`, `a_changed_map_area_keeps_its_state_over_its_row_and_tells_the_world`, `open_all_opens_every_row_with_one_notify`, `changed_map_areas_round_trip`
   - see also: WLD-22
@@ -6400,6 +6405,10 @@ Crates: world-group (`challenge/father.rs`, `mod.rs`). Plans: 047. Milestones: M
   - [ ] **In-game:** at the sandworm worktop of group 133314102 (scene 3, near x -1287, z 5241), pick option 177 and let the whole team die inside the 30 seconds with fewer than 5 sandworm hits (lower HP first with `prop`). Run this before the next item: a finished run spends the worktop. Father 2012004 fails through `fail_on_wipe` as the last avatar falls, its children go without their own fail (both carry `isSuccessWhenNotSettled`, so each sends a success finish with no banner, `noSuccessHint`), no chest appears and the worktop shows no option until the group reloads.
   - [ ] **In-game:** after leaving until group 133314102 unloads and coming back (the wipe leaves the worktop without option 177), start the same sandworm challenge with option 177, stay alive and take fewer than 5 sandworm hits; at 30 seconds the `CHALLENGE_SURVIVE_IN_TIME` child 2012003 ends without a banner (`noFailHint`), father 2012004 shows its fail banner, and the group's chest still appears. The still running dodge child 2012002 ends with a success finish (no banner, `noSuccessHint`; the server log shows challenge 668 finished `Success`), the `isSuccessWhenNotSettled` best guess.
   - [ ] **In-game:** at the same worktop (group 133314102 freshly loaded), pick option 177 and take 5 sandworm hits inside the 30 seconds; the dodge child 2012002 fails and the script stops father 2012004 as a fail, the still running child 2012003 ends with a success finish (no banner, `noSuccessHint`; the server log shows challenge 667 finished `Success`) and no chest appears. Checks the `isSuccessWhenNotSettled` best guess, not official behaviour.
+- [x] **DUN-111** A child challenge whose row sets `isSettleWhenAllRelatedPlayerExitSightAsChild` fails once its last related player leaves the group's sight, other viewers or not; the pack seeds the flag from the official 3.4 rows (challenges 235 and 236, the temari ball rounds; format 2.14) and an older pack reads false.
+  - unit-tested: resources `a_challenge_row_reads_the_exit_sight_settle_flag_under_its_3_4_name`; world-group `a_flagged_child_fails_when_its_last_related_player_leaves`
+  - see also: DUN-14, PLT-309
+  - [ ] **In-game:** on a pack of format 2.14, in co-op at the temari ball of group 133220185 (`tp -3040 204 -4232 3`), the host starts the hide ball round (child challenge 236) with the guest standing near, then walks out of the group's range while the guest stays; the round fails at once (its banner goes, `DungeonChallengeFinishNotify` 5786 in the trace) though the guest still sees the group.
 - [ ] **DUN-15** Settle which 7.2 row byte is `isSuccessWhenNotSettled` and what the client does with a father ending over a running flagged child, to confirm or replace the best guess.
   - blocked: human decision (047 open question: `isSuccessWhenNotSettled`)
   - blocked: client recovery (the row reader's byte for the flag)
@@ -6830,6 +6839,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
 - [x] **QST-15** The quest book is saved (`player-quest/quests`) with each parent's time vars and the last dungeon settles; a step whose row left the pack is dropped and progress counters are fitted to the row on load.
   - unit-tested: player-quest `quest_book_round_trips_through_its_save_bin`, `a_saved_quest_whose_row_vanished_is_dropped_on_load`, `short_progress_vectors_are_padded_on_load`, `a_state_outside_the_enum_fails_the_part`, `a_first_login_loads_an_empty_book`, `schema_matches_the_lock_file`, `a_main_quest_walks_to_its_end_and_the_save_keeps_it`, `state_reads_a_removed_child_from_its_parent`, `state_codes_round_trip_and_reject_values_outside_the_enum`
 - [ ] **QST-16** Random parent quests (`random.rs`): random quest templates rolled into run-time parents.
+  - partial: the entrance rows and their typed filters are read (resources `an_entrance_reads_its_filters_under_their_named_keys`, `padding_and_unknown_filter_types_read_as_none`, `the_real_pack_random_entrances_read_their_filters`) / evaluating the filters, the roll and the run-time parents (`random.rs`)
   - blocked: human decision (058 open question "Random parent quests": official creates them only from scene encounters)
   - blocked: server data (079 "Random tasks and encounter quests")
   - [ ] **In-game:** accept a random quest through its entrance; the quest log shows it with its rolled target filled in (no `{Name}` text) and the objective can be finished.
@@ -12300,6 +12310,10 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - see also: ACC-124
   - [ ] **In-game:** on a pack carrying the seeded `Server/MaterialDelete.json`, `give 101801 1 @100000005` (Asterism Shard, a `DateTime` row whose time has passed); it leaves the bag at once and the bag's expired items dialog lists it.
   - plan: 018, 055, 063
+- [ ] **PLT-309** The pack tool seeds `DungeonChallengeConfigData`'s `isSettleWhenAllRelatedPlayerExitSightAsChild` on every row from the official 3.4 values (`seeds/DungeonChallengeSettleOnExitSight.json`), pack format 2.14.
+  - partial: built on the resource pack repository's `feat/resources-named-key-readers` / not merged, and no released pack carries it
+  - plan: 018, 047
+  - see also: DUN-111
 - [ ] **PLT-286** `Server/ViewpointOneoff.json` is generated in the build.
   - plan: 018, 048
 - [ ] **PLT-287** `names/SOURCES.md` exists and carries the name entries server plans asked for, each with its evidence.

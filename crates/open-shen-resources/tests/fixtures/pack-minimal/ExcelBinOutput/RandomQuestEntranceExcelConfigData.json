@@ -1,0 +1,7 @@
+[
+  {"id": 1, "templateId": 1, "weight": 10, "filterList": [{"filterFactor": "", "filterParamList": []}]},
+  {"id": 1, "templateId": 2, "weight": 30, "filterLogicType": "LOGIC_OR", "filterList": [
+    {"filterType": "RQ_FILTER_PLAYER_LEVEL", "filterFactor": "{Level}", "filterParamList": []},
+    {"filterFactor": "", "filterParamList": []}
+  ]}
+]

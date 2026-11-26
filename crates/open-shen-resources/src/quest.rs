@@ -18,6 +18,7 @@ use crate::excel::quest::{
 };
 use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType};
 use crate::excel::rand_task::RandTaskTables;
+use crate::excel::random_quest::RandomEntranceRow;
 use crate::excel::talk::TalkTables;
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
@@ -26,7 +27,7 @@ use crate::server::daily_task_finish_exec::read_finish_execs;
 use crate::server::daily_task_pool::read_pool;
 use crate::server::quest_accept::{GainItem, QuestAcceptRow};
 use crate::server::video_key::attach_video_keys;
-use crate::table::{Row, Table};
+use crate::table::{MultiTable, Row, Table};
 
 const MAIN_QUEST_EXCEL: &str = "ExcelBinOutput/MainQuestExcelConfigData.json";
 const CHAPTER_EXCEL: &str = "ExcelBinOutput/ChapterExcelConfigData.json";
@@ -50,6 +51,7 @@ const COOP_CHAPTER_EXCEL: &str = "ExcelBinOutput/CoopChapterExcelConfigData.json
 const COOP_POINT_EXCEL: &str = "ExcelBinOutput/CoopPointExcelConfigData.json";
 const COOP_REWARD_EXCEL: &str = "ExcelBinOutput/CoopRewardExcelConfigData.json";
 const PERSONAL_LINE_EXCEL: &str = "ExcelBinOutput/PersonalLineExcelConfigData.json";
+const RANDOM_ENTRANCE_EXCEL: &str = "ExcelBinOutput/RandomQuestEntranceExcelConfigData.json";
 const QUEST_DIR: &str = "BinOutput/Quest";
 const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
 const VIDEO_KEY_OVERLAY: &str = "Server/QuestVideoKey.json";
@@ -70,6 +72,8 @@ pub struct QuestTables {
     pub rand_task: RandTaskTables,
     pub coop: CoopTables,
     pub personal_lines: Table<PersonalLineRow>,
+    /// Official `findEntranceConfigVec`: an entrance's templates, in file order.
+    pub random_entrances: MultiTable<RandomEntranceRow>,
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
@@ -326,6 +330,10 @@ impl QuestTables {
             configs,
         };
         let personal_lines = read_table(pack, PERSONAL_LINE_EXCEL, &mut errors);
+        let random_entrances = MultiTable::from_rows(
+            RANDOM_ENTRANCE_EXCEL,
+            read_list(pack, RANDOM_ENTRANCE_EXCEL, &mut errors),
+        );
 
         let mut subs = Vec::new();
         match read_dir::<QuestFile>(pack, QUEST_DIR) {
@@ -355,6 +363,7 @@ impl QuestTables {
                 rand_task,
                 coop,
                 personal_lines,
+                random_entrances,
                 tribal_chapters,
                 ..Self::new(mains, subs, chapters, global_vars)
             })
@@ -389,6 +398,7 @@ impl QuestTables {
             self.coop.points.len(),
             self.coop.rewards.len(),
             self.personal_lines.len(),
+            self.random_entrances.len(),
         ]
     }
 }

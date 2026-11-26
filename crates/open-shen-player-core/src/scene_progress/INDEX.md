@@ -16,8 +16,9 @@ map pins, gadget chain levels and tree hits a player owns.
   `send_owner_levels`, 7.2's `SceneOwnerGadgetChainLevelNotify` with the owner's levels for a guest
   entering the world.
 - `marks.rs`: `MapMarks`, `MapMark` (positions compared by bits), `MarkOp`, `mark_map` (official
-  `onMarkMapReq` without the word filter, `MAX_MAP_MARKS` 350), the `MarkMapReq` handler and
-  `notify_all_marks` (`AllMarkPointNotify`, which the seam sends on each scene entry).
+  `onMarkMapReq` without the word filter, `MAX_MAP_MARKS` 350), the `MarkMapReq` handler,
+  `notify_all_marks` (`AllMarkPointNotify`, which the seam sends on each scene entry) and the
+  login hook clearing pins on scenes whose row deletes them.
 - `mod.rs`: `SceneProgress` (`iter`), `is_point_unlocked` (official `Scene::isPointUnlocked`),
   `is_area_unlocked`, `check_client_unlock`, `unlock_point` with `ScenePointUnlockNotify`
   (refused for a point `hold_unexplored` holds until `release_unexplored`, official

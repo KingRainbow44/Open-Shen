@@ -1358,3 +1358,14 @@ None.
   Tests `a_claim_at_a_rewound_clock_counts_for_the_later_week_it_holds` and
   `a_take_at_a_rewound_clock_counts_for_the_later_week_it_holds`, seen failing first. In-game
   checks under ACC-205 and ACC-206, not run.
+- [11-26-2026] (08:30:00) On `feat/resources-named-key-readers`: `SceneRow` reads
+  `isDeleteMapMarkPoint` (018's name; 77 7.2 scenes, 4, 7 and 9 among them). As official 3.4:
+  `onMarkMapReq` refuses an add, modify or delete whose mark is on such a scene with
+  `MARK_INVALID_SCENE_ID` (552), after the name check and before the op's own checks (a `Get`
+  carries no mark here), and `clearDeprecatedSceneMarkPoint` drops every saved mark on such a
+  scene at login (`scene_progress::marks::clear_deleting_scenes`, a `Login` hook; official skips
+  a relogin, where nothing can have been added since). Official clears them at login, not on
+  leaving the scene. Tests `a_scene_whose_row_deletes_marks_refuses_every_op_on_them`,
+  `login_clears_the_marks_saved_on_a_scene_that_deletes_them`,
+  `a_scene_row_reads_whether_it_deletes_map_marks`,
+  `the_real_pack_deletes_map_marks_on_scenes_4_7_and_9`. In-game checks under ACC-197, unticked.

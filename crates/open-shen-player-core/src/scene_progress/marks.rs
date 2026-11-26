@@ -62,6 +62,11 @@ pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<Vec<Map
     if let MarkOp::Add(mark) | MarkOp::Modify { new: mark, .. } = &op {
         check_name(world, &mark.name)?;
     }
+    if let MarkOp::Add(mark) | MarkOp::Modify { new: mark, .. } | MarkOp::Delete(mark) = &op
+        && deletes_marks(world, mark.scene_id)
+    {
+        return Err(Retcode::MARK_INVALID_SCENE_ID);
+    }
 
     let mut marks = world.get::<MapMarks>(player).cloned().unwrap_or_default();
     match op {
@@ -104,6 +109,24 @@ pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<Vec<Map
     let all = marks.0.clone();
     world.entity_mut(player).insert(marks);
     Ok(all)
+}
+
+/// Official `clearDeprecatedSceneMarkPoint`, which skips a relogin; adds there are refused anyway.
+pub(crate) fn clear_deleting_scenes(world: &mut World, player: Entity) {
+    let Some(marks) = world.get::<MapMarks>(player) else {
+        return;
+    };
+    let kept: Vec<MapMark> = marks
+        .0
+        .iter()
+        .filter(|mark| !deletes_marks(world, mark.scene_id))
+        .cloned()
+        .collect();
+
+    // Left alone when nothing goes, so a login does not dirty the save.
+    if kept.len() != marks.0.len() {
+        world.entity_mut(player).insert(MapMarks(kept));
+    }
 }
 
 /// Official `notifyAllMarkPoint`, sent on every scene entry.
@@ -180,6 +203,15 @@ fn check_scene(world: &World, scene: SceneId) -> Result<(), Retcode> {
     Ok(())
 }
 
+/// Official `isSceneDeleteMapMarkPoint`; an unknown scene deletes nothing.
+fn deletes_marks(world: &World, scene: SceneId) -> bool {
+    let data = &world.resource::<GameData>().0;
+    data.scene()
+        .scenes
+        .get(scene)
+        .is_some_and(|row| row.is_delete_map_mark_point)
+}
+
 fn all_points(world: &World, player: Entity) -> Vec<MapMarkPoint> {
     world
         .get::<MapMarks>(player)
@@ -222,7 +254,7 @@ fn to_point(mark: MapMark) -> MapMarkPoint {
 mod tests {
     use super::*;
     use crate::basic::testing::Harness;
-    use crate::scene_progress::tests::{DUNGEON, TEYVAT};
+    use crate::scene_progress::tests::{DUNGEON, MARKS_DELETED, TEYVAT};
 
     fn mark(name: &str, x: f32) -> MapMark {
         MapMark {
@@ -328,6 +360,51 @@ mod tests {
 
         assert_eq!(refused, Err(Retcode::MARK_INVALID_SCENE_ID));
         assert_eq!(get, Ok(Vec::new()));
+    }
+
+    #[test]
+    fn a_scene_whose_row_deletes_marks_refuses_every_op_on_them() {
+        let mut harness = Harness::spawned();
+        let (world, player) = (&mut harness.world, harness.player);
+        let deleted = MapMark {
+            scene_id: MARKS_DELETED,
+            ..mark("camp", 0.0)
+        };
+
+        let added = mark_map(world, player, MarkOp::Add(deleted.clone()));
+        let moved = MarkOp::Modify {
+            old: Some(mark("camp", 0.0)),
+            new: deleted.clone(),
+        };
+        let moved = mark_map(world, player, moved);
+        let removed = mark_map(world, player, MarkOp::Delete(deleted));
+        let kept = mark_map(world, player, MarkOp::Add(mark("camp", 0.0)));
+
+        assert_eq!(added, Err(Retcode::MARK_INVALID_SCENE_ID));
+        assert_eq!(moved, Err(Retcode::MARK_INVALID_SCENE_ID));
+        assert_eq!(removed, Err(Retcode::MARK_INVALID_SCENE_ID));
+        assert_eq!(kept.map(|marks| marks.len()), Ok(1));
+    }
+
+    #[test]
+    fn login_clears_the_marks_saved_on_a_scene_that_deletes_them() {
+        let mut harness = Harness::spawned();
+        let saved = vec![
+            mark("home", 0.0),
+            MapMark {
+                scene_id: MARKS_DELETED,
+                ..mark("camp", 0.0)
+            },
+        ];
+        harness
+            .world
+            .entity_mut(harness.player)
+            .insert(MapMarks(saved));
+
+        harness.login();
+
+        let marks = harness.world.get::<MapMarks>(harness.player).unwrap();
+        assert_eq!(marks.0, [mark("home", 0.0)]);
     }
 
     #[test]

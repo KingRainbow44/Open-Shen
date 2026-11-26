@@ -203,7 +203,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   rows), `day` and `days_of`, and `quests_failed_by` (official
   `daily_delivery_watcher_quest_map` over the day's quests).
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
-  and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
+  (seeded by the pack) and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
   `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, `is_story` for the
   plot, quest and big world mirror types), `DungeonEntryRow`
   (the entrance point, its type, a trial entry's weekly boss dungeons, the handbook flag and the
@@ -354,6 +354,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   with its client code; `TypeName`, a known variant or the raw string.
 - `excel/rand_task.rs`: `RandTaskRow`, `RandTaskRewardRow` and `RandTaskTables` with official
   `findDropId`.
+- `excel/random_quest.rs`: 058's `RandomEntranceRow` (`RandomQuestEntranceExcelConfigData`, one
+  row per template of an entrance) with `RandomQuestFilter` and `RandomQuestFilterType`.
 - `excel/region_search.rs`: 069's `RegionSearchRow` and `RegionSearchCondRow`, both files
   optional.
 - `excel/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest, item, pre-quest) and
@@ -364,7 +366,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `RoutineType` with its 3.4 code, `RoutineDetailRow` and its finish content.
 - `excel/salvage.rs`: 062's `SalvageTables`: Lantern Rite salvage stage rows (the scrambled
   challenge list read as an alias) and challenge rows, `SalvagePlayType` with its 3.4 code.
-- `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint`, `levelEntityConfig`,
+- `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint`, `isDeleteMapMarkPoint`,
+  `levelEntityConfig`,
   `specifiedAvatarList`, `maxSpecifiedAvatarNum`, `mpType` (`SceneMpType`) and
   `is_transient_dungeon`, `WorldAreaRow` and
   `WorldAreaType`, `CityRow` (`CityConfigData`),
@@ -447,7 +450,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `accept_candidates_of`, `post_quests` (official `findPostQuestSet`), `entrances_of` (official
   `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`, `locks_point` (a step's
   `LOCK_POINT` exec) and `enters_dungeon` (a step's `ENTER_DUNGEON` goal), the inference tables, and
-  the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables.
+  the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables
+  and `random_entrances` (official `findEntranceConfigVec`).
 - `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
   `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.
 - `server/activity_cond_server.rs`: `ActivityCondDefaultState`, `ActivityCondExec` and

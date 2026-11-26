@@ -10,17 +10,17 @@ use open_shen_resources::{
     AnimalEntity, Area, AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType,
     BuffStackType, CombatProperty, CombineUnlockMethod, ConfigPredicate, CookFoodType, CountRange,
     DailyAttendanceConfig, DailyTaskActionType, DailyTaskConditionType, DestroyRule, DropEntry,
-    DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, ForgeUnlockMethod, GivingMethod,
-    HideAndSeekCamp, HideAndSeekSlot, HuntingDifficulty, HuntingPointType, ItemUseOp,
+    DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, ExpireRule, ForgeUnlockMethod,
+    GivingMethod, HideAndSeekCamp, HideAndSeekSlot, HuntingDifficulty, HuntingPointType, ItemUseOp,
     ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType,
     MistTrialStatType, MixinKind, MixinParams, MonsterCategory, NameKind, NameMatch,
     OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
     PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
-    QuestExecType, QuestTables, REACTION_DAMAGE_SUFFIX, RecipeType, RefreshType, ResourcePack,
-    ResourcesConfig, RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType,
-    Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
-    WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
-    ZONE_ANIMAL, key_hash, monster_base_props,
+    QuestExecType, QuestTables, REACTION_DAMAGE_SUFFIX, RandomQuestFilterType, RecipeType,
+    RefreshType, ResourcePack, ResourcesConfig, RoutineType, SceneMpType, ScenePointKind,
+    SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin,
+    TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaAction,
+    WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -385,6 +385,15 @@ fn assert_fixture_quest_rows(resources: &ResourcePack) {
         quest.personal_lines.get(1).unwrap().start_quest_id,
         QuestId(90201)
     );
+    let templates: Vec<_> = quest
+        .random_entrances
+        .get(1)
+        .iter()
+        .map(|row| row.template_id)
+        .collect();
+    assert_eq!(templates, [1, 2]);
+    let level = &quest.random_entrances.get(1)[1].filter_list[0];
+    assert_eq!(level.filter_type, RandomQuestFilterType::PlayerLevel);
 }
 
 fn assert_fixture_monster_rows(resources: &ResourcePack) {
@@ -4344,4 +4353,77 @@ fn the_real_pack_activity_shop_sheets_match_the_7_2_data() {
             .is_ahead_preview
     });
     assert_eq!(previews, [true, false]);
+}
+
+#[test]
+fn the_real_pack_random_entrances_read_their_filters() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Quest]).unwrap();
+
+    let entrances = &resources.quest().random_entrances;
+    assert_eq!(entrances.len(), 32);
+    assert_eq!(entrances.get(101).len(), 9);
+    let filtered = entrances.iter().filter(|row| {
+        row.filter_list
+            .iter()
+            .any(|filter| filter.filter_type != RandomQuestFilterType::None)
+    });
+    assert_eq!(filtered.count(), 31);
+    let ring = &entrances.get(102)[0].filter_list[0];
+    assert_eq!(ring.filter_type, RandomQuestFilterType::PlayerPosRing);
+    assert_eq!(
+        (
+            ring.filter_factor.as_str(),
+            ring.filter_param_list.as_slice()
+        ),
+        ("{QuestRescuePos}", &[40, 100][..])
+    );
+    assert_eq!(entrances.get(102)[0].filter_logic_type, LogicType::And);
+}
+
+#[test]
+fn the_real_pack_deletes_map_marks_on_scenes_4_7_and_9() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
+
+    let scenes = &resources.scene().scenes;
+    let deleting = |id| scenes.get(SceneId(id)).unwrap().is_delete_map_mark_point;
+    assert!(deleting(4) && deleting(7) && deleting(9));
+    assert!(!deleting(3));
+    let flagged = scenes.iter().filter(|row| row.is_delete_map_mark_point);
+    assert_eq!(flagged.count(), 77);
+}
+
+#[test]
+fn the_real_pack_material_delete_rows_load_from_the_seed() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Item]).unwrap();
+
+    let deletes = &resources.item().material_deletes;
+    assert_eq!(deletes.len(), 98);
+    let resin = deletes.get(ItemId(107012)).unwrap();
+    assert_eq!(
+        resin.rule,
+        ExpireRule::DelayWeekCountDown {
+            weeks: 1,
+            secs: 604_800
+        }
+    );
+    let event = deletes.get(ItemId(101582)).unwrap();
+    let at = LocalTime::parse("2021-11-15 04:00:00").unwrap();
+    assert_eq!(event.rule, ExpireRule::DateTime { at });
+    let dated = deletes
+        .iter()
+        .filter(|row| matches!(row.rule, ExpireRule::DateTime { .. }));
+    assert_eq!(dated.count(), 97);
+    assert!(deletes.iter().all(|row| row.returns.is_empty()));
 }
