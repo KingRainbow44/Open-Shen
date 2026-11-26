@@ -1343,3 +1343,10 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   `--force`. The pack's seeded accept for 1101923 (1101929 finished) is circular with 1101929's
   finish (four talks that need 1101923 running), so main 11019 cannot reach these talks without
   `--force` (079 "Quest accept data"). In-game check under QST-227, not run.
+- [11-26-2026] (03:32:00) Talk gadget interact re-check on `fix/world-gadget-talk-gadget-interact`
+  (CHECKLIST L14-1, QST-227): re-read against hk4e-sources, the 802 stands. Letting the interact
+  through would be wrong as well as unofficial: `QuestGadgetComp::interact` raises
+  `InteractGadgetEvent` and kills the gadget, so the traces would vanish without a talk. All five
+  trace gadgets of group 133107249 are `is_enable_interact = false`, and talk 1101925 reaches the
+  server only as `NpcTalkReq` on the gadget entity. No code changed; the in-game check under
+  QST-227 is not run.
