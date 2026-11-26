@@ -95,16 +95,21 @@ pub(crate) fn record_batch(world: &mut World, player: Entity, item: ItemId, coun
     *batch = batch.saturating_add(count);
 }
 
-/// Official `Material::subCount`: spending takes the earliest batches first.
-pub(crate) fn take_batches(world: &mut World, player: Entity, item: ItemId, count: u32) {
+/// Official `Material::subCount`: spends the earliest batches first, drops all with the stack.
+pub(crate) fn take_batches(world: &mut World, player: Entity, item: ItemId, taken: u32) {
+    let emptied = count(world, player, item) == 0;
     let Some(mut deletes) = world.get_mut::<MaterialDeletes>(player) else {
         return;
     };
+    if emptied {
+        deletes.0.remove(&item);
+        return;
+    }
     let Some(batches) = deletes.0.get_mut(&item) else {
         return;
     };
 
-    let mut rest = count;
+    let mut rest = taken;
     while rest > 0 {
         let Some(mut batch) = batches.first_entry() else {
             break;
@@ -551,6 +556,23 @@ mod tests {
             batches(&harness, EXPIRING),
             BTreeMap::from([(secs(NOW) + 70, 2)])
         );
+    }
+
+    #[test]
+    fn paying_the_whole_stack_drops_batches_it_did_not_cover() {
+        let mut harness = Harness::spawned();
+        give(&mut harness, EXPIRING, 2);
+        let player = harness.player;
+        let mut deletes = harness.world.get_mut::<MaterialDeletes>(player).unwrap();
+        deletes.0.get_mut(&EXPIRING).unwrap().insert(secs(NOW) + 30, 1);
+
+        spend(&mut harness, EXPIRING, 2);
+        assert!(batches(&harness, EXPIRING).is_empty());
+        harness.set_now(NOW.saturating_add(Duration::from_secs(45)));
+        give(&mut harness, EXPIRING, 1);
+
+        assert_eq!(count(&harness.world, player, EXPIRING), 1);
+        assert_eq!(owed(&harness), DeleteReturns::default());
     }
 
     #[test]
