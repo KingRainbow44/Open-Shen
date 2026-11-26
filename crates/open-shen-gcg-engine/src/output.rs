@@ -60,6 +60,13 @@ impl ActionKind {
     }
 }
 
+/// A skill that changed a hit, on the card holding it; a reaction skill is on no card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DamageDetail {
+    pub card: Option<CardGuid>,
+    pub skill: SkillId,
+}
+
 /// `GCGReason`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
@@ -246,6 +253,8 @@ pub enum Msg {
         damage: u32,
         hp_before: u32,
         hp_after: u32,
+        /// The skills that changed the hit, in official `doDamage` order.
+        details: Vec<DamageDetail>,
     },
     /// An attach that reacted; official keeps reaction skills on no card, so none is named.
     NoDamageSkillResult {

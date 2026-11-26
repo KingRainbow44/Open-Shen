@@ -426,13 +426,15 @@ pub(crate) struct Damage {
 pub enum DamageElement { Physical, Piercing, Of(Element) }
 ```
 
-Pipeline, in order:
+Pipeline, in order, as official `GCGSkillLogic::doDamage` (`skill/gcg_skill_logic.cpp`):
 
-1. Element change modifiers (`SetDamageElement`, `AttachPhysicDamageToElement`).
+1. Element change: `AttachPhysicDamageToElement` turns Physical damage only, as official
+   `getElementRevise` runs only for `GCG_ELEMENT_PHYSIC`; `SetDamageElement` (a summon's own
+   element) turns any non-piercing damage of the card.
 2. Aura and reaction (`reaction.rs`): the target's aura and the incoming element look up
    `GCGElementReactionExcelConfigData` (`elementType1`, `elementType2` to a reaction id), limited to
    the rule's `elementReactionList`. A reaction adds the `DamageRevise` effects of the reaction
-   skill's script (`skillId` of the row) to this hit, before steps 3 to 6, as official
+   skill's script (`skillId` of the row) to this hit's flat sum (step 3), as official
    `GCGSkillLogic::doDamage` reads them through `getSkillDamageRevise`
    (`skill/gcg_skill_logic.cpp`); the skill's other effects (side effects, spread damage, the
    statuses it creates) run after this hit's `SkillResult`, as official
@@ -446,12 +448,35 @@ Pipeline, in order:
    `AttachElement` that reacts queues the same three steps per target. With no
    reaction the element is applied to the aura. Cryo and Dendro may coexist; Anemo and Geo never
    stay on a character.
-3. Additive revisions (`DamageRevise`), then multiplicative (`DamageMultiple`, rounded up).
-4. Being-hit modifiers on the target (`BeingHitDamageRevise`, `BeingHitDamageReduceToHalf`).
-5. Shields: character statuses with shield points, then combat status shields, in board order;
-   combat statuses shield the active character only (official `GCGEffectAddShield`, which takes a
-   shield not attached to a character only when the target `isOnStage`).
-6. HP. Piercing damage skips steps 2 to 5. HP at 0 marks `Defeated` (revive effects are triggers).
+3. Flat sum: the attacker side's `DamageRevise` (`getDamageRevise`), the target side's
+   `BeingHitDamageRevise` (`getBeingHitDamageRevise`) and the reaction skill's bonus
+   (`getSkillDamageRevise`) add up to one fix.
+4. Multiply: the attacker side's `DamageMultiply` factors add up (official
+   `GCGExecEffectDamageMultiple` sums into `damage_multiple_revise_opt`, none counts as 1), and
+   the hit is `(amount + fix) * factors`.
+5. Halving: `n` `BeingHitDamageReduceToHalf` that hold make it `ceil(hit / 2^n)`
+   (`getBeingHitDamageReduceToHalf`, at most 1 past 30); below 0 it is 0. Steps 3's being-hit part
+   and 5 act only on a hit from the other side: official asks for them only when the target's
+   controller is `getOtherControllerId` of the skill's. Every modifier that holds acts and takes
+   its usage, even once the hit is at 0, as no official damage effect reads the amount. A
+   condition reading the amount (`DamageAmount`) sees the amount so far: the base and the
+   reaction bonus, then each flat revision in board order, attacker's first (agent; no official
+   condition reads it). An `ElementShell` of the hit's element takes it to 0 and leaves the
+   target's being-hit modifiers and halving unused (agent).
+6. Shields (`tryDuductionByShield`): character statuses with shield points, then combat status
+   shields, in board order; combat statuses shield the active character only (official
+   `GCGEffectAddShield`, which takes a shield not attached to a character only when the target
+   `isOnStage`). A shield gives its points up with reason `EFFECT`, as `GCGEffectAddShield`'s
+   `subToken`. The target side's shield absorption stat counts the shields' points and what
+   halving took off, as official reports both to `SHIELD_REDUCE_SUM`.
+7. HP. Piercing damage skips steps 1 to 6. HP at 0 marks `Defeated` (revive effects are
+   triggers).
+
+`SkillResult.details` lists the skills that changed the hit in that order (official
+`damage_detail_vec` to `skill_detail_vec`): the element change, the flat revisions, the reaction
+skill on no card, the multiplies, the halvings, the shields that absorbed, each on the card
+holding it; multi sends them as `detail_list`. A shield with points but no `AddShield` skill (a
+`CreateCard.shield`) is left out.
 
 `reaction.rs` holds only aura bookkeeping and the table lookup; what each reaction does (melt's
 bonus, frozen, crystallize's shield, the summons of burning) is the reaction skills' scripts, so
@@ -1624,9 +1649,7 @@ Overloaded too) is `SelectOnStageByEffect` naming the skill running the effect, 
 engine keeps sending it). Known differences left as they are: the on-stage reasons
 (`InitOnStage`, `DieOnStage`, `SelectOnStage`, ticked in-game) where official `setOnStage` passes
 `DEFAULT` or `QUICKLY_ONSTAGE`; `SkillResult` sends `before_hp`, which official leaves unset and
-the 7.2 codec drops; `SkillResult.detail_list` (official: the skills that revised the damage, in
-`doDamage` order, the reaction's on no card) is not built, as the engine revises in another order
-and records no shield; `GCGCard.skill_limits_list` and `SkillLimitsChange` wait on stage 5 and on
+the 7.2 codec drops; `GCGCard.skill_limits_list` and `SkillLimitsChange` wait on stage 5 and on
 the 7.2 `GCGLimitsInfo` fields, which no capture has mapped.
 
 `CostRevise` is official `notifyCost`: each time a Main turn waits (`hand_turn`, after a fast
@@ -1999,6 +2022,9 @@ Unit tests:
 - `a_reaction_runs_the_reaction_skill_named_by_the_matrix`
 - `piercing_damage_skips_shields_and_reactions`
 - `shields_absorb_before_hp_in_board_order`
+- `the_target_sides_being_hit_revise_joins_the_flat_sum_before_the_multiply`
+- `halving_follows_the_multiply_and_counts_with_the_shields_points_as_absorbed`
+- `a_hits_result_lists_the_skills_that_changed_it_in_official_order`
 - `triggered_effects_resolve_before_the_rest_of_the_skill`
 - `an_effect_loop_past_the_action_cap_ends_the_duel_with_effect`
 - `generic_damage_skill_names_synthesise_one_damage_effect`
@@ -2167,6 +2193,17 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
    character skill of the pack spends points, only Techniques (her Flamestriders among them) and
    statuses (her Ring). Built on keyword 58, so the line acts on nothing: does it cover the
    Flamestrider Techniques, or the Ring's spend?
+4. Under the official `doDamage` order, the pack scripts that read as official shields (the
+   `GCG_TAG_SUB_HURT` cards on `_Global_LifeAsShield_Once`, `_Global_LifeAsShield_Once_Least2`,
+   `_Global_LifeAsShield_Once_Least3`, `_Global_ShieldAsShield_Once`,
+   `_Global_ShieldAsShield_Once_Per2`, `_Global_InfinityShield_Once_Least3` and
+   `_Attached_LifeAsShield_Once`) are written as `BeingHitDamageRevise`, so they now act before
+   a multiply or halving and take a usage on a hit already at 0, where an official
+   `GCGEffectAddShield` (`min_damage_limit`, `limit_one_times`, `deduction_per_shield`, a token
+   as shield) would act after both and only on damage left. Should the vocabulary gain those
+   `AddShield` fields and the scripts move to them? Full Plate (116021) also starts with 1 shield
+   point, not its script's 2, as the built-in `_Global_LifeAsShield` on the same card sets
+   `SHIELD` after it.
 
 ## Progress
 
@@ -2678,3 +2715,15 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   `skill_limits_list`, `SkillResult.detail_list` and `before_hp`, the on-stage reasons, and the
   redraw's `DRAW` pack (CHECKLIST section 1). `RULES_REVISION` stays: only packs and fields
   change. In-game checks under GCG-96 to GCG-99 unticked.
+- [11-26-2026] (06:51:03) Fix on `fix/gcg-engine-damage-revise-order` (GCG-100, GCG-101): a hit
+  resolves in official `doDamage` order (Damage and reactions, steps 1 to 7): one flat sum of the
+  attacker's revisions, the target's being-hit revisions and the reaction's bonus, then the summed
+  multiply factors, halving, shields. Being-hit revisions and halving act only on a hit from the
+  other side and take their usage even at 0; a shield gives its points up as `EFFECT`, and the
+  part halving takes off counts as shield absorption. `SkillResult.details` (multi's
+  `detail_list`) names the skills that changed the hit. Golden tests on hand-computed official
+  results, unit and on pack cards (Illusory Bubble, Day of Resistance, Full Plate, Melt).
+  `RULES_REVISION` is 20. Agent picks: `DamageAmount` reads the amount so far (base, reaction
+  bonus, then each flat revision in board order); an `ElementShell` hit leaves the being-hit
+  modifiers unused, as before. Pack scripts whose results change are under Open question 4.
+  In-game checks under GCG-100 and GCG-101 unticked.

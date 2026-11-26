@@ -37,10 +37,12 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   (xxh3 over the defs, the skill scripts, the declared values and `RULES_REVISION`); a script
   reading a declared key its set lacks, or holding a `DamageRevise` outside a reaction skill's
   `on_use`, fails the load.
-- `src/damage.rs`: `DamageElement` and `Duel::deal`: element modifiers, reaction with its
-  skill's `DamageRevise` bonus, damage modifiers, shields (combat statuses for the active
-  character only), HP and its `TokenChange` (official `subToken`), then `SkillResult`, the
-  reaction (`ReactionBegin`, its skill, `ReactionEnd`) and the damage events.
+- `src/damage.rs`: `DamageElement` and `Duel::deal` in official `doDamage` order: element
+  change, reaction, the flat sum (revisions, being-hit revisions, the reaction skill's
+  `DamageRevise` bonus), summed multiply factors, halving, shields (combat statuses for the active
+  character only, given up as `EFFECT`), HP and its `TokenChange` (official `subToken`), then
+  `SkillResult` with the skills that changed the hit, the reaction (`ReactionBegin`, its skill,
+  `ReactionEnd`) and the damage events; the golden tests of that order.
 - `src/dice.rs`: `Element`, `DieFace` (`GCGDiceSideType` values), `Dice` with `roll`, the display
   `sort`, `remove`, `set`, `push` and each die's client slot (kept through costs, as official);
   `Cost`, `CostKind` (`GCGCostType` values), `pay` (exact cover only) and `Payment`.
@@ -54,8 +56,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
   `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
 - `src/lib.rs`: Re-exports only.
-- `src/modifier.rs`: `Modifier`s in play: damage element and amount revisions, being-hit
-  modifiers, element shells, skill, card and switch cost revisions with `apply_delta`, quick
+- `src/modifier.rs`: `Modifier`s in play: damage element and amount revisions with
+  `HitRevision` (being-hit ones only on a hit from the other side), element shells, skill, card and switch cost revisions with `apply_delta`, quick
   switches, fixed dice, extra rerolls and `NoEnergyGain`; `revise_heal` for `NoHealing` and
   `NegateHealing`, `heal_conversion` for `ConvertHealing`.
 - `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack (refused
@@ -65,13 +67,13 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   changes nothing; an Untunable hand card is refused for tuning and an Empowered one tunes to Omni.
   A combat action or pass ends the turn (`UpdateController` allowing nobody before its pack) and
   the next turn opens with a change from `Main` to `Main`, as official `toNextPhase`.
-- `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof, `NoDamageSkillResult` for an attach
-  that reacted, `CardHenshin` with the new id's skills, `SelectOnStageByEffect` for an effect's
-  switch, `CharDie` with its controller), `CostRevise`, `ActionKind`, `Reason`,
-  `PerformKind`, `CardSnapshot`.
+- `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof, `SkillResult` with its
+  `DamageDetail`s, `NoDamageSkillResult` for an attach that reacted, `CardHenshin` with the new
+  id's skills, `SelectOnStageByEffect` for an effect's switch, `CharDie` with its controller),
+  `CostRevise`, `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
 - `src/pack_cards.rs`: Under `OPEN_SHEN_TEST_PACK`: one test per random-pool Event, Artifact,
   Weapon, Arcane Legend and Technique script, per talent and per guest character's skills, played
-  on a table against the pack's catalog.
+  on a table against the pack's catalog; golden tests of the official damage order on pack cards.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end (the round turning in a `PhaseExit` pack after the
   End Phase draws), round start and end phase triggers, the `Reroll`

@@ -70,7 +70,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/gcg/wire.rs`: Engine packs, views and operations as base `GCGMessagePackNotify`,
   `GCGDuel` (its phase's allowed seats given by the room), `GCGGameBriefData` (each seat's
   characters and their faces only) and `GCGOperation`; an `OpTimer` stop carries only its
-  controller, a `NoDamageSkillResult` names its reaction skill on no card, an `UpdateController`
+  controller, a `NoDamageSkillResult` names its reaction skill on no card, a `SkillResult` lists
+  the skills that changed the hit as its `detail_list`, an `UpdateController`
   lists its allowed seats both as the 7.2 pair list and the map, and a `CostRevise` sends its
   skill and switch costs as pair lists (with `GCGDuel` carrying the viewer's); every shown card,
   new, updated, turned by a henshin or in the snapshot, lists its skills and its tags (client

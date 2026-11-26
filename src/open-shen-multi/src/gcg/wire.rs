@@ -263,7 +263,16 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             damage,
             hp_before,
             hp_after,
+            details,
         } => Out::SkillResult(GCGMsgSkillResult {
+            detail_list: details
+                .iter()
+                .map(|detail| GCGDamageDetail {
+                    skill_id: detail.skill.0,
+                    card_guid: detail.card.map_or(0, CardGuid::get),
+                    ..GCGDamageDetail::default()
+                })
+                .collect(),
             from_result_seq: *from_seq,
             last_hp: *hp_after,
             result_seq: *seq,
@@ -958,7 +967,7 @@ fn enum_value(wire: u32) -> i32 {
 #[cfg(test)]
 mod tests {
     use open_shen_gcg_engine::{
-        ActionKind, CardId, CostItem, Element, Reason, TestCatalog, TokenKey,
+        ActionKind, CardId, CostItem, DamageDetail, Element, Reason, TestCatalog, TokenKey,
     };
     use open_shen_proto::game::{
         GCGOperationAttack, GCGOperationDiscover, GCGOperationDiscoverRefresh,
@@ -1082,6 +1091,42 @@ mod tests {
         };
         assert_eq!(message(&owner, &test_catalog(), 0), expected(1, Some(info)));
         assert_eq!(message(&opponent, &test_catalog(), 0), expected(2, None));
+    }
+
+    #[test]
+    fn a_skill_result_lists_the_skills_that_changed_the_hit_with_a_reaction_on_no_card() {
+        let hit = Msg::SkillResult {
+            seq: 2,
+            from_seq: 0,
+            source: guid(3),
+            target: guid(9),
+            skill: SkillId(13011),
+            element: DamageElement::Of(Element::Pyro),
+            damage: 4,
+            hp_before: 10,
+            hp_after: 6,
+            details: vec![
+                DamageDetail {
+                    card: Some(guid(12)),
+                    skill: SkillId(3033181),
+                },
+                DamageDetail {
+                    card: None,
+                    skill: SkillId(101),
+                },
+            ],
+        };
+
+        let gcg_message::Message::SkillResult(result) = message(&hit, &test_catalog(), 0) else {
+            panic!("a skill result");
+        };
+
+        let detail = |card_guid, skill_id| GCGDamageDetail {
+            card_guid,
+            skill_id,
+            ..GCGDamageDetail::default()
+        };
+        assert_eq!(result.detail_list, [detail(12, 3033181), detail(0, 101)]);
     }
 
     #[test]

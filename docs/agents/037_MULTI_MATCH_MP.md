@@ -1328,3 +1328,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   the controller and `GCGMsgSelectOnStageByEffect` the switching skill. `skill_limits_list` stays
   empty: 7.2's `GCGLimitsInfo` has no mapped field (009, PRO-143), so entries would read as zero
   uses left.
+- [11-26-2026] (06:51:03) Fix on `fix/gcg-engine-damage-revise-order` (GCG-100, GCG-101, 076):
+  `GCGMsgSkillResult.detail_list` names the skills that changed the hit (the reaction skill on
+  card 0), as official `doDamage` fills `skill_detail_vec`. The engine's damage order now follows
+  official, so `RULES_REVISION` is 20 and rooms of an older revision settle on start.
