@@ -930,9 +930,9 @@ area after `close_weather_area` with their `prev` (`WeatherArea::removeAllPlayer
 053's `EnterWeatherArea` through `enter_weather_area`, which gives a player an open height area
 of the scene wherever it stands (`WeatherAreaNotOpen` otherwise). There is no
 per-player set: official `SetWeatherAreaState` opens and closes the scene's area (053). The
-climate is the row's `defaultClimate` (7.2's `CLIMATE_VOLCANO_OUTSIDE` has no recovered code
-and stays `CLIMATE_NONE`), or the forecast's rolled one (below). The weather lock is the owner's;
-official reads it only to hold the forecast refresh. 045's `ChangeEnviroWeather` opens no
+climate is the row's `defaultClimate` (7.2's `CLIMATE_VOLCANO_OUTSIDE` is the 7.2 client's
+code 8; an unknown name stays `CLIMATE_NONE`), or the forecast's rolled one (below). The weather
+lock is the owner's; official reads it only to hold the forecast refresh. 045's `ChangeEnviroWeather` opens no
 area: official `changeEnviroWeatherHander` sets `abilityClimateType` and `transDuration` on the
 action's area (else the player's current one) and notifies, which needs a climate setter on the
 weather area, not built yet. The notify follows official `WeatherArea::toClient`:
@@ -2450,3 +2450,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `a_trace_effect_change_sends_one_trace_effect_notify_and_no_costume_notify` and
   `a_costume_and_trace_effect_change_together_sends_each_notify_once`, seen failing first. WLD-38's
   co-op check stays unticked, not run.
+- [11-26-2026] (06:53:09) On `fix/resources-post-34-enum-codes`, from static analysis of the 7.2 client: `ClimateType`
+  reads `CLIMATE_VOLCANO_OUTSIDE` as 8, the client's code, so weather areas 6151, 6170 and 10548
+  send it instead of `CLIMATE_NONE` (WLD-398). Test seen failing first; in-game check under
+  WLD-398, not run.
