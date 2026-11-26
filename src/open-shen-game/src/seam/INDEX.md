@@ -131,7 +131,8 @@ and info hooks, and the moderation callout.
   the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
   world, each gadget of the old id in a loaded group of the city removed and made again from its
   config), world-gadget's `CityLevelRead` over the owner's statue levels, and the
-  `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
+  `NotifyOfferingGroup`, `GroupRequest` (a refresh sent on as `RefreshGroupSuite` in the group's
+  scene) and `BlossomReads`
   (`can_register_groups`, the scene tag read over world-scene's `active_scene_tags`) wiring; the
   blossom feeds (`SceneTagChanged` and `GroupsReplaced` to the owner's camps, world-gadget's
   `BlossomChestOpened` to its claimer's watchers) and the `GrantBlossomBagReward` executor (one

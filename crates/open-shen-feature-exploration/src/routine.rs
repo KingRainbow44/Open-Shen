@@ -603,7 +603,7 @@ mod tests {
         let requests = harness.intents_of::<GroupRequest>();
         let groups = requests.into_iter().filter_map(|request| match request {
             GroupRequest::Register { groups, .. } => Some(groups),
-            GroupRequest::Unregister { .. } => None,
+            _ => None,
         });
         groups
             .flatten()
