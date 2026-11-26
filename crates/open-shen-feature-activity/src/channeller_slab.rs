@@ -20,6 +20,7 @@ use open_shen_resources::{
 use open_shen_types::{GadgetId, GroupId, UnixMillis, Vec3};
 use tracing::debug;
 
+use crate::cond::{Notify, update_record_conds};
 use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
 use crate::info::send_info;
@@ -144,6 +145,7 @@ fn take_camp_reward(
     unregister(world, player, vec![group_id], GroupUnload::WhenOutOfRange);
     let next = take_camp(slab, &mut detail, camp);
     write_detail(world, player, activity, &detail);
+    update_record_conds(world, player, activity, Notify::Send);
     report_finish_all_camp(world, player, activity);
     match next {
         Some(next) => register(world, player, next),
@@ -424,10 +426,12 @@ fn camp_at(slab: &SlabTables, stage_id: u32, round_id: u32, index: u32) -> Optio
 #[cfg(test)]
 mod tests {
     use open_shen_player_watcher::{WatcherId, WatcherKind};
+    use open_shen_proto::MessageKind;
     use open_shen_proto::game::ActivityInfoNotify;
 
     use super::*;
     use crate::lifecycle::on_general_reward_taken;
+    use crate::record::CondState;
     use crate::testing::*;
 
     fn registered_groups(harness: &Harness) -> Vec<GroupId> {
@@ -738,6 +742,29 @@ mod tests {
 
         assert_eq!(watcher_cur(&harness, SLAB_ALL_CAMP_WATCHER), 1);
         assert_eq!(watcher_cur(&harness, SLAB_OTHER_SCHEDULE_WATCHER), 0);
+    }
+
+    #[test]
+    fn a_camp_take_rechecks_the_slab_conds_before_its_info() {
+        let mut harness = Harness::open(SLAB);
+        let tomorrow = UnixMillis(NOW.0 + DAY_MS);
+        harness.world.resource_mut::<WallClock>().set(tomorrow);
+
+        take(&mut harness, FIRST_CAMP_GROUP, CAMP_REWARD_GADGET);
+
+        let sent = harness.sent();
+        let kinds: Vec<MessageKind> = sent.iter().map(|packet| packet.kind()).collect();
+        let at = |wanted| kinds.iter().position(|kind| *kind == wanted);
+        let cond = at(MessageKind::ActivityCondStateChangeNotify);
+        let info = at(MessageKind::ActivityInfoNotify);
+        assert!(
+            matches!((cond, info), (Some(cond), Some(info)) if cond < info),
+            "{kinds:?}"
+        );
+        assert_eq!(
+            harness.record(SLAB).conds_in(CondState::Met),
+            [COND_SLAB_DAY_TWO]
+        );
     }
 
     #[test]

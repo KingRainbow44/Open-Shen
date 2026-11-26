@@ -39,7 +39,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   each login and daily refresh, all unregistered at settle. The camp rotation on 048's
   `GeneralRewardTaken` of the activity's `levelRewardGadgetID`: the taken camp unregistered when
   out of range, the round's next camp registered, the index kept in `ChannellerSlabDetailBin`,
-  and the `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` watchers set to whether every camp is done.
+  the activity's conds rechecked, and the `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` watchers set
+  to whether every camp is done.
   The detail (official `toClient`): every stage with a chapter row, its rounds' camps (group,
   reward, block position) and active camp index, open from its `openDay` (079); the loop dungeon
   stage and each loop dungeon a difficulty row names, at no score; the play end time; resent on
@@ -115,14 +116,16 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/fungus_fighter.rs`: The `FUNGUS_FIGHTER` kind (official `FungusFighterActivity`, reduced):
   held fungus with their capture order and cultivation in the record's detail, `is_captured` by
   capture monster, `capture` (a camp open by its row's `unlockDay`,
-  `079#fungus-fighter-opening-execs`), the GM `capture_by_gm` and `cultivate_by_gm`,
+  `079#fungus-fighter-opening-execs`), the GM `capture_by_gm` and `cultivate_by_gm` (a
+  cultivate row and step),
   `start_training` and `start_plot` with official's checks and the `FungusFighterDungeon`
   context, and the detail's fungus and stage lists. Each open camp's `groupLinkId` bundle groups
   register per scene at start, login and each daily refresh (vintage's `unregister` and
   `group_scene`), all unregistered at once at settle; the daily refresh also sends the info.
   Each login counts every finished camp's `taskId` once (official
   `updateFinishedCampQuestProgress`), and the GM's first cultivation of a fungus its cultivate
-  row's `taskId`. A newly held fungus moves its `FUNGUS_FIGHTER_CAPTURE_FUNGUS` watchers.
+  row's `taskId`. A newly held fungus moves its `FUNGUS_FIGHTER_CAPTURE_FUNGUS` watchers, every
+  GM cultivation the `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` ones its row and step match.
   Cultivation by request, the training runtime and round settle are not built.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
   and `unregister`, run by the seam), `GroupBundleReads` (069's held and finished answers), the

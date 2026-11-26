@@ -251,7 +251,7 @@ pub enum CommandError {
 | `weather` | | `weather sunny\|cloudy\|rain\|thunderstorm\|snow\|mist\|desert [forecasts] \| weather clear` | `command.weather` | Online | custom | 039, 049 |
 | `grouplink` | | `grouplink register <bundle_id> <activity_id> \| grouplink unregister <bundle_id> [force] \| grouplink activate\|finish <bundle_id> \| grouplink clear` | `command.grouplink` | Online | custom | 069 (with `feature-exploration`) |
 | `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...] \| actdungeon fungus <dungeon_id> \| actdungeon fungusplot <dungeon_id> <fungus_id...>` | `command.actdungeon` | Online | custom | 062, 032 |
-| `fungus` | | `fungus capture\|cultivate <fungus_id>` | `command.fungus` | Online | custom | 062 |
+| `fungus` | | `fungus capture <fungus_id> \| cultivate <cultivate_id> <step>` | `command.fungus` | Online | custom | 062 |
 | `hideandseek` | | `hideandseek start <map_id> \| hideandseek endstage \| hideandseek end` | `command.hideandseek` | Online | custom | 062, 051, 032 |
 | `irodori` | | `irodori flowerfinish <theme_id>` | `command.irodori` | Online | custom | 062 |
 | `widget` | | `widget clearcd` | `command.widget` | Online | custom | 072 (with `feature-widget`) |
@@ -1542,3 +1542,10 @@ None.
   or `flower theme <id> refused: <retcode>`, so QST-58's flower steps can be finished while the
   flower edit request has no 7.2 command id. Parser test seen failing on a `todo!()` stub first.
   In-game check under FEA-357, not run.
+- [11-26-2026] (17:29:46) `fungus cultivate` takes official GM `FUNGUS_FIGHTER CULTIVATE`'s
+  arguments, `<cultivate_id> <step>` (a `FungusCultivateExcelConfigData` row), for 062's
+  `cultivate_by_gm`, which now raises the cultivate watcher event on every call (062 open question,
+  official reading taken pending human confirmation). Replies `cultivated row <id> at step <step>`
+  or `cultivate row <id> refused: <retcode>`; `fungus capture <fungus_id>` is unchanged. The parser
+  returns `FungusAction`; `fungus_parses_capture_and_cultivate_and_refuses_a_bad_line` covers both
+  forms. In-game checks under FEA-254, FEA-266 and QST-273, not run.

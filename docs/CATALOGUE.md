@@ -1258,9 +1258,9 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
 - [x] **ACC-277** `actdungeon fungus <dungeon>` and `actdungeon fungusplot <dungeon> <fungus...>` enter the fungus fighter training or plot dungeon; FEA-254 holds the in-game checks.
   - unit-tested: game `actdungeon_parses_each_kind_and_refuses_a_bad_line`
   - see also: FEA-245, FEA-246, FEA-247, FEA-249, FEA-266, FEA-275
-- [x] **ACC-278** `fungus capture|cultivate <fungus_id>` captures or cultivates a fungus as official GM `FUNGUS_FIGHTER`; FEA-266 and FEA-254 hold the in-game checks.
+- [x] **ACC-278** `fungus capture <fungus_id>` captures a fungus and `fungus cultivate <cultivate_id> <step>` cultivates a cultivate row's fungus at a step, as official GM `FUNGUS_FIGHTER`; FEA-266, FEA-254 and QST-273 hold the in-game checks.
   - unit-tested: game `fungus_parses_capture_and_cultivate_and_refuses_a_bad_line`
-  - see also: FEA-245, FEA-246, FEA-247, FEA-249, FEA-275
+  - see also: FEA-245, FEA-246, FEA-247, FEA-249, FEA-275, QST-273
 - [x] **ACC-279** `hideandseek start <map_id> | endstage | end` drives the hide and seek play as official GM; FEA-275 holds the in-game check.
   - unit-tested: game `hideandseek_parses_each_action_and_refuses_a_bad_line`
   - see also: FEA-245, FEA-246, FEA-247, FEA-249, FEA-254, FEA-266
@@ -7992,8 +7992,7 @@ Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 
 - [x] **QST-180** Leaf kinds their owners report move their watchers: wishes (FEA-29), shop buys (FEA-39), cooking (FEA-104), forging (FEA-117), combining (FEA-119), statue levels (FEA-125), blossoms (FEA-137, FEA-138), offering levels (FEA-144), routines (`FINISH_ROUTINE`, FEA-146), reputation (FEA-158), bounties (FEA-166), fishing counts (FEA-320; `FISHING_KEEP_BONUS` stays a client entry), the animal codex (QST-191), activity play kinds (FEA-272, FEA-282, FEA-289), tower kinds (DUN-72), the realm's kinds (HOM-82 to HOM-86 and HOM-108, among them `HOME_GATHER_COUNT`, `HOME_FIELD_GATHER_COUNT`, `OBTAIN_WOOD_TYPE` and `OBTAIN_WOOD_COUNT`), the card game kinds (GCG-82, GCG-83, among them `GCG_OBTAIN_CARD`), treasure map regions and Irodori flower themes (QST-271).
 - [ ] **QST-181** Kinds still waiting on their owners (`HOME_DO_PLANT` is HOM-108, `KILL_MONSTERS_WITHOUT_VEHICLE` QST-263, `RAND_TASK` QST-269): `MP_PLAY_*` and `REACH_MP_PLAY_*` (no scene play battle can start), the custom dungeon and music game kinds (073's UGC answers stubs only), `CAPTURE_ANIMAL` (FEA-195, its param layout awaits a ruling), the miracle ring kinds (the widget is stub-only), `UNLOCK_SPECIFIC_FORGE_OR` (FEA-100, the forge unlock work's; no row fixes its slot), `GCG_OBTAIN_COIN` (3.4 never raises it) and 58 3.4 activity kinds only 7.2 battle pass rows use (`ACTIVITY_SCORE_EXCEED_VALUE`, `DELIVER_ITEM_TO_SALESMAN`, `FUNGUS_FIGHTER_CULTIVATE_FUNGUS`, `TREASURE_SEELIE_DONE_REGION` and the rest, listed in 061 Progress 11-26 16:25), each waiting on its 062 play.
   - unit-tested: player-watcher `gacha_num_is_a_leaf_the_wish_reports`, `a_gacha_num_report_adds_its_pulls`, `the_shop_buys_are_leaves_the_shop_reports`, `the_fishing_counts_are_leaves_and_keep_bonus_stays_client`, `the_card_game_kinds_are_leaves_and_the_unraised_ones_have_no_entry`, `the_animal_codex_and_reputation_level_reports_are_leaves`, `home_do_plant_is_a_leaf_the_home_sowing_reports`
-  - partial: of the 58 3.4 activity kinds only 7.2 battle pass missions use, `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` is built (QST-272) and `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_ONEOFF_DUNGEON` needs no entry (3.4 never raises it) / `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` waits on a ruling and the other 55 (`ACTIVITY_SCORE_EXCEED_VALUE`, `DELIVER_ITEM_TO_SALESMAN`, `TREASURE_SEELIE_DONE_REGION` and the rest, listed in 061 Progress 11-26 17:00) on their 062 play
-  - blocked: human decision (whether the GM fungus cultivation takes official's cultivate row and step, so it can report the cultivate watcher; 062 Open questions)
+  - partial: of the 58 3.4 activity kinds only 7.2 battle pass missions use, `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` (QST-272) and `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` (QST-273) are built and `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_ONEOFF_DUNGEON` needs no entry (3.4 never raises it) / the other 55 (`ACTIVITY_SCORE_EXCEED_VALUE`, `DELIVER_ITEM_TO_SALESMAN`, `TREASURE_SEELIE_DONE_REGION` and the rest, listed in 061 Progress 11-26 17:00) wait on their 062 play
   - plan: 061 (tasks "M8 leaf entries with no table entry on main" and "M8 battle pass activity kinds"), 062
 - [x] **QST-269** `RAND_TASK` moves its watcher as official `SceneEncounterRandTask::finishRandTask`: each player a successful random task pays under the daily reward cap gets one count, after the drop; a failed task, or a player at the cap, moves nothing.
   - unit-tested: player-watcher `rand_task_counts_every_paid_random_task`; player-quest `a_reward_is_paid_and_counted_only_under_the_cap`
@@ -8014,8 +8013,17 @@ Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 
   - unit-tested: player-watcher `the_slab_finish_all_camp_kind_is_a_leaf_and_the_unraised_oneoff_kind_has_no_entry`; feature-activity `the_finish_all_camp_watcher_completes_only_on_the_last_camp_of_the_last_stage`
   - plan: 061 (task "M8 battle pass activity kinds"), 062 ("Slab camp rotation")
   - crates: player-watcher (`table.rs`), feature-activity (`channeller_slab.rs`)
-  - see also: FEA-256, QST-181
+  - see also: FEA-256, QST-181, QST-273
   - [ ] **In-game:** with a pack edit setting activity 2004's `levelRewardGadgetID` (`ChannellerSlabPreviewExcelConfigData` row 1) to 70210114, a `battle-pass` calendar entry on schedule 1500 and `open-shen-cli activity calendar set activity 2004001 2004 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` begun at least five days back, clear each camp of stages 1 to 3 in turn (from `tp 1145 212 849 3`, group 133104674) and take its reward gadget; mission 75503 stays open through the eighth take and completes on the ninth.
+- [x] **QST-273** `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` moves its watcher as official `FungusFighterCultivateFungusWatcher`: every GM `fungus cultivate <cultivate_id> <step>`, the fungus cultivated before or not, adds 1 to a watcher whose p0 is the row and whose p1 is 0 (any step) or at least the step.
+  - unit-tested: player-watcher `fungus_cultivate_is_a_leaf_the_gm_cultivation_reports`; feature-activity `every_gm_cultivation_moves_the_watchers_its_row_and_step_match`
+  - partial: the GM cultivation reports it / the cultivate request (`FungusCultivateReq`, no 7.2 command id) does not
+  - blocked: human decision (062 open question: confirm the GM cultivation taking official's cultivate row and step, built on that reading)
+  - plan: 061 (task "M8 battle pass activity kinds"), 062 ("Fungus fighter")
+  - crates: player-watcher (`table.rs`), feature-activity (`fungus_fighter.rs`), game (`console/commands.rs`)
+  - see also: ACC-278, FEA-266, QST-181, QST-272
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin> <end>`, `<begin>` four days before now and `<end>` a month later (both like `2026-11-22T05:00:00Z`), log in; in chat `fungus capture 1` and `fungus cultivate 1 9`; the gate trace shows `ActivityUpdateWatcherNotify` with watcher 1201711 at 1 of 1 and none for 1201721 (step limit 7). Then `fungus cultivate 1 7`; 1201721 goes to 1 of 1.
+  - [ ] **In-game:** with that entry and a `battle-pass` calendar entry on schedule 3200, in chat `fungus capture 8` and `fungus cultivate 10 1`; battle pass mission 76805 (cultivate row 10, any step) completes.
 - [ ] **QST-240** `ELEMENT_REACTION` (29 7.2 rows, all Imaginarium Theater targets of `RoleCombatExtraLevelTargetExcelConfigData`): no 3.4 type and no watcher row, so those targets never move.
   - plan: 061 (task "`ELEMENT_REACTION`")
   - blocked: client recovery (who counts a `TRIGGER_ELEMENT_REACTION` target and what its params mean: the 7.2 version dump has no Theater level, target or reaction message, and no 7.2 database was open to read the client's target code; 061 "`ELEMENT_REACTION`")
@@ -10011,12 +10019,13 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
 - [x] **FEA-254** Fungus fighter training and plot dungeons (`actdungeon fungus`, `fungusplot`): `start_training` takes the held cultivated fungus as candidates and `start_plot` the picks, with official's checks; the dungeon scripts read and set the training params and plot config ids.
   - unit-tested: feature-activity `start_training_takes_the_held_cultivated_valid_fungus_as_candidates`, `start_training_refuses_no_activity_an_unknown_dungeon_or_a_closed_stage`, `start_plot_keeps_the_picked_fungus_and_their_config_ids`, `start_plot_refuses_each_bad_pick_with_officials_retcode`; script-feature-activity `plot_config_ids_read_the_plot_context_only`, `training_params_read_the_context_and_fail_as_three_zeros`, `set_training_params_writes_the_index_and_appends_the_pool`, `set_training_params_takes_an_empty_pool`, `set_training_params_refuses_a_missing_key_or_a_bad_pool`, `valid_backup_fungus_is_empty_with_or_without_the_context`
   - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279
-  - [x] **In-game:** with that entry, in chat `fungus capture 1`, `fungus cultivate 1`, then
+  - [ ] **In-game:** with that entry, in chat `fungus capture 1`, `fungus cultivate 1 1`, then
     `actdungeon fungus 8101`; dungeon 8101 (scene 47101) loads and the server log has no
     `ScriptLib.GetCurFungusFighterTrainingParams` or `SetCurFungusFighterTrainingParams` failure for
     group 247101001, whose load picks the round 1 pools.
-  - [ ] **In-game:** with that entry, in chat `fungus capture 5`, `fungus cultivate 5` and the same
-    for 9 and 10, then `actdungeon fungusplot 8111 1 5 9 10`; dungeon 8111 (scene 47103) loads and,
+  - [ ] **In-game:** with that entry, in chat `fungus capture 5`, `fungus capture 9`, `fungus
+    capture 10`, then `fungus cultivate 4 1`, `fungus cultivate 3 1` and `fungus cultivate 2 1`
+    (their cultivate rows), then `actdungeon fungusplot 8111 1 5 9 10`; dungeon 8111 (scene 47103) loads and,
     with `RUST_LOG=open_shen_script=debug`, group 247103001 logs both its `TD: group load` lines.
     The four picked partners spawn only from quest 4008206's `EVENT_QUEST_START`, which needs its
     server-only begin exec (079#quest-accept-data), so `quest accept 4008206 --force` alone spawns
@@ -10028,8 +10037,8 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
 ### 10.22 Open-world activities
 Crates: feature-activity (the `KINDS`), script-feature-activity, feature-exploration (group link bundles), game (`seam/fungus_fighter.rs`, `seam/luminance.rs`, `seam/hide_and_seek.rs`, `seam/exploration.rs`). Plans: 062, 069, 051, 053, 058. Milestone: M8 (last).
 
-- [x] **FEA-256** Channeller slab (Energy Amplifier Initiation, 2004 and 5053): each open stage's active camp of each round loads (registered dynamic groups), stages opening from their chapter's open day at login and each daily refresh; taking a camp's reward gadget unregisters it out of range and registers the round's next camp, kept across a relog; all unregistered at settle.
-  - unit-tested: feature-activity `active_camp_groups_take_each_open_rounds_active_camp`, `the_open_stages_register_their_first_camps_until_settle`, `taking_a_camp_reward_moves_the_round_to_its_next_camp`, `the_last_camp_of_a_round_registers_nothing_and_stays_done_after_a_relog`, `another_gadget_or_a_group_that_is_no_camp_moves_nothing`; script-feature-activity `create_channeller_slab_camp_reward_gadget_makes_the_camp_gadget_with_its_reward`, `create_channeller_slab_camp_reward_gadget_refuses_no_activity_and_a_loop_dungeon`
+- [x] **FEA-256** Channeller slab (Energy Amplifier Initiation, 2004 and 5053): each open stage's active camp of each round loads (registered dynamic groups), stages opening from their chapter's open day at login and each daily refresh; taking a camp's reward gadget unregisters it out of range, rechecks the activity's conds (official `updateAllConds`) and registers the round's next camp, kept across a relog; all unregistered at settle.
+  - unit-tested: feature-activity `active_camp_groups_take_each_open_rounds_active_camp`, `the_open_stages_register_their_first_camps_until_settle`, `taking_a_camp_reward_moves_the_round_to_its_next_camp`, `the_last_camp_of_a_round_registers_nothing_and_stays_done_after_a_relog`, `another_gadget_or_a_group_that_is_no_camp_moves_nothing`, `a_camp_take_rechecks_the_slab_conds_before_its_info`; script-feature-activity `create_channeller_slab_camp_reward_gadget_makes_the_camp_gadget_with_its_reward`, `create_channeller_slab_camp_reward_gadget_refuses_no_activity_and_a_loop_dungeon`
   - blocked: server data (079 "Activity group loading execs")
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in, then `tp 1145 212 849 3`; group 133104674
@@ -10164,10 +10173,10 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with activity 5079 at its final stage, finish final gallery 19001 by time up in
     your own world with 2000 points or more; the event page shows the best score and the 2000 point
     watcher (1507905) completes, and a lower score later keeps the best.
-- [x] **FEA-266** Fungus fighter (2017) camps: each open camp's bundle groups register from its unlock day (also at login and each daily refresh) and spawn their fungus; capturing (the capture gallery, or the GM `fungus capture`) holds a fungus once, which no longer spawns there, and moves `FUNGUS_FIGHTER_CAPTURE_FUNGUS`; the GM `fungus cultivate` cultivates it and counts its cultivate task; each login counts every finished camp's task once.
-  - unit-tested: feature-activity `capture_holds_a_fungus_of_an_open_camp_once`, `a_new_capture_moves_its_fungus_watcher_once`, `capture_refuses_a_closed_camp_an_unknown_monster_or_no_activity`, `is_captured_reads_the_record_by_capture_monster`, `gm_capture_skips_the_camp_and_cultivate_needs_a_held_fungus`, `gm_cultivation_counts_the_cultivate_task_once`, `the_detail_lists_held_fungus_and_stages`, `the_open_camps_register_their_bundle_groups_until_settle`, `a_login_before_the_first_calendar_registers_the_camps_once_it_lands`, `the_daily_refresh_sends_the_newly_open_stages`, `a_login_counts_each_finished_camp_s_task_once`; script-feature-activity `is_fungus_captured_reads_the_owners_record_and_is_minus_one_for_an_unknown_monster`
+- [x] **FEA-266** Fungus fighter (2017) camps: each open camp's bundle groups register from its unlock day (also at login and each daily refresh) and spawn their fungus; capturing (the capture gallery, or the GM `fungus capture`) holds a fungus once, which no longer spawns there, and moves `FUNGUS_FIGHTER_CAPTURE_FUNGUS`; the GM `fungus cultivate <cultivate_id> <step>` cultivates the row's held fungus and counts its cultivate task; each login counts every finished camp's task once.
+  - unit-tested: feature-activity `capture_holds_a_fungus_of_an_open_camp_once`, `a_new_capture_moves_its_fungus_watcher_once`, `capture_refuses_a_closed_camp_an_unknown_monster_or_no_activity`, `is_captured_reads_the_record_by_capture_monster`, `gm_capture_skips_the_camp_and_cultivate_needs_a_held_fungus`, `gm_cultivation_counts_the_cultivate_task_once`, `gm_cultivation_refuses_an_unknown_row_or_a_step_under_its_min`, `the_detail_lists_held_fungus_and_stages`, `the_open_camps_register_their_bundle_groups_until_settle`, `a_login_before_the_first_calendar_registers_the_camps_once_it_lands`, `the_daily_refresh_sends_the_newly_open_stages`, `a_login_counts_each_finished_camp_s_task_once`; script-feature-activity `is_fungus_captured_reads_the_owners_record_and_is_minus_one_for_an_unknown_monster`
   - blocked: server data (079 "Fungus fighter opening execs")
-  - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279
+  - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279, QST-273
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin> <end>`
     with `<begin>` today's 04:00 reset and `<end>` a month later (both like `2026-11-22T04:00:00Z`),
     log in, then `tp -858 235 3897 3`; group 133301512 (camp 5, open from day 4) does not load. Set
@@ -10175,14 +10184,14 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with `<begin>` at the last 04:00 reset, log in; stay logged in across the next
     04:00 reset; without a relog the next `ActivityInfoNotify` for 2017 shows training dungeon 8102
     and plot stage 1 open (the 7.2 client has no events page for 2017, R12-1).
-  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin> <end>`,
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin> <end>`,
     `<begin>` four days before now and `<end>` a month later (both like `2026-11-22T05:00:00Z`), log
-    in; in chat `fungus capture 1` and `fungus cultivate 1`; the gate trace shows
+    in; in chat `fungus capture 1` and `fungus cultivate 1 1`; the gate trace shows
     `ActivityInfoNotify` for 2017 listing fungus 1 with `is_cultivate`, and the `GetActivityInfoRsp`
     after a relog still does.
   - [ ] **In-game:** with the same calendar entry and sub quest 4008116 (waiting on
     `ACTIVITY_TRIGGER_UPDATE [2017, 4008120]`) in progress, in chat `fungus capture 1` and `fungus
-    cultivate 1`; the step finishes.
+    cultivate 1 1`; the step finishes.
   - [x] **In-game:** with the same calendar entry, in chat `fungus capture 1`; the gate trace shows
     `ActivityUpdateWatcherNotify` with watcher 1201701 at 1 of 1 without a relog, and a second
     `fungus capture 1` sends no watcher update.

@@ -2052,9 +2052,10 @@ pub fn is_captured(world: &World, player: Entity, activity: ActivityId, monster_
     -> Option<bool>;
 /// Official `fungusCapture`, from the capture gallery's score update.
 pub fn capture(world: &mut World, player: Entity, monster_id: MonsterId) -> Result<(), Retcode>;
-/// Official GM `FUNGUS_FIGHTER CAPTURE` and `CULTIVATE` (by fungus id here).
+/// Official GM `FUNGUS_FIGHTER CAPTURE` and `CULTIVATE` (a cultivate row and a step).
 pub fn capture_by_gm(world: &mut World, player: Entity, fungus_id: u32) -> Result<(), Retcode>;
-pub fn cultivate_by_gm(world: &mut World, player: Entity, fungus_id: u32) -> Result<(), Retcode>;
+pub fn cultivate_by_gm(world: &mut World, player: Entity, cultivate_id: u32, step: u32)
+    -> Result<(), Retcode>;
 /// Official `enterFungusFighterTrainingDungeon`'s checks and `fillTrainingDungeonContext`.
 pub fn start_training(world: &World, player: Entity, dungeon_id: DungeonId)
     -> Result<DungeonStart, Retcode>;
@@ -2098,12 +2099,19 @@ message FungusBin { uint32 id = 1; bool is_cultivate = 2; uint32 capture_order =
   `FungusFighterCaptureFungusEvent` watcher event, the camp finish (its group link bundle, the
   `FUNGUS_FIGHTER_FINISH_CAMP` cond, the camp's initial names).
 - `capture_by_gm`: as official, no camp check: an unknown fungus id is `FAIL`, a held one `SUCC`.
-  `cultivate_by_gm`: a fungus not held is `FAIL`, else `is_cultivate` (official takes a
-  `FungusCultivateExcelConfigData` id and step; the console takes the fungus id). The first
-  cultivation counts the fungus's cultivate row `taskId` with `update_quest_content`, as official
-  `cultivateByGm` (7.2: rows 1 to 4, `4008120`, `4008121`, `4008102`, `4008104`; a row without one
-  counts nothing). 017 reads the rows as `FungusCultivateRow` (`cultivateId`, `fungusId`,
-  `taskId`) into `FungusTables.cultivates`.
+  `cultivate_by_gm` takes official `cultivateByGm`'s `FungusCultivateExcelConfigData` id and
+  step: no such row, a step under the row's `minStep` or the row's fungus not held is `FAIL`.
+  Else the fungus is `is_cultivate`, and the first cultivation counts the row's `taskId` with
+  `update_quest_content` and sends the record's `ActivityInfoNotify` (7.2: rows 1 to 4,
+  `4008120`, `4008121`, `4008102`, `4008104`; a row without one counts nothing). Every call,
+  cultivated before or not, then reports 061's `TRIGGER_FUNGUS_FIGHTER_CULTIVATE_FUNGUS` leaf
+  with (row, step), as official raises `FungusFighterCultivateFungusEvent`: official
+  `FungusFighterCultivateFungusWatcher` adds 1 when `param[0]` is the row and `param[1]` is 0
+  (any step) or at least the step (7.2: activity watchers 1201711 to 1201720 any step, 1201721
+  to 1201730 a limit of 7; battle pass 76805 row 10, any step). 017 reads the rows as
+  `FungusCultivateRow` (`cultivateId`, `fungusId`, `minStep`, `taskId`) into
+  `FungusTables.cultivates`. Not built: official's `min_cultivate_step` (the least step
+  cultivated, `FungusDetail.min_cultivate_step`), neither saved nor sent.
 - `start_training`: no opening activity `ACTIVITY_CLOSE`; no `FungusTrainingDungeonExcelConfigData`
   row `FAIL`; a stage not open `FUNGUS_FIGHTER_TRAINING_DUNGEON_NOT_OPEN` (10414). The context's
   `candidates` are the row's `validFungusIdList` entries held and cultivated (official
@@ -2121,12 +2129,15 @@ message FungusBin { uint32 id = 1; bool is_cultivate = 2; uint32 capture_order =
 - `detail`: `FungusFighterDetailInfo` with every held fungus (`fungus_id`, `is_cultivate`,
   `name_id` 0), every plot stage and training dungeon with its open state; no progress list.
 - Not built: cultivation and renaming, the training runtime (fungus select, backups, monster
-  spawning, round settle and score), coins, watchers and the capture gallery's settle notify.
+  spawning, round settle and score), coins, the training watchers and the capture gallery's
+  settle notify.
   Their requests stay stubbed, their command ids not in the maintainer-supplied 7.2 version dump.
 - Tests (`fungus_fighter.rs`): `capture_holds_a_fungus_of_an_open_camp_once`,
   `capture_refuses_a_closed_camp_an_unknown_monster_or_no_activity`,
   `is_captured_reads_the_record_by_capture_monster`, `gm_capture_skips_the_camp_and_cultivate_needs_a_held_fungus`,
   `gm_cultivation_counts_the_cultivate_task_once`,
+  `gm_cultivation_refuses_an_unknown_row_or_a_step_under_its_min`,
+  `every_gm_cultivation_moves_the_watchers_its_row_and_step_match`,
   `start_training_takes_the_held_cultivated_valid_fungus_as_candidates`,
   `start_training_refuses_no_activity_an_unknown_dungeon_or_a_closed_stage`,
   `start_plot_keeps_the_picked_fungus_and_their_config_ids`,
@@ -2237,7 +2248,12 @@ fn take_camp(slab: &SlabTables, detail: &mut ChannellerSlabDetailBin, camp: &Sla
   passes no force), `take_camp` moves the round's index one past it and hands back the camp now
   at the index, which is registered; none means the round's camps are all done.
 - Official advances the index whichever camp of the round was taken; so does `take_camp`.
-- After the index is saved and before the next camp registers, the take reports 061's
+- After the index is saved, the take re-evaluates the activity's conds (`update_record_conds`,
+  sent), as official `onTakeGeneralRewardEvent` calls `updateAllConds` there, so a changed cond
+  and its execs land before the finish all camp report, the next camp and the info; the base's
+  recheck after every kind's hook then finds the slab unchanged. Test:
+  `a_camp_take_rechecks_the_slab_conds_before_its_info`.
+- After the conds and before the next camp registers, the take reports 061's
   `TRIGGER_ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` leaf, as official
   `triggerChannellerSlabFinishAllCamp(activity, schedule)`: a watcher whose p0 is the activity
   and p1 its schedule is set to 1 when official `isFinishAllCamp` holds for the opening slab
@@ -3497,8 +3513,9 @@ entry, set through admin):
 - `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` (battle pass 76805, activity watchers 1201711 to 1201730):
   should the console's `fungus cultivate` take official GM's cultivate row id and step, so
   `cultivate_by_gm` can raise the watcher event (row, step) on every call as official does, or
-  keep the fungus id and report some fixed step? Until answered the kind has no entry (061
-  Progress 11-26 17:00).
+  keep the fungus id and report some fixed step? Awaiting human confirmation; the coordinator
+  took the official reading meanwhile, and it is built: `fungus cultivate <cultivate_id> <step>`
+  and the leaf (under "Fungus fighter" above; 061 Progress 11-26 17:00).
 
 ## Progress
 
@@ -4230,3 +4247,21 @@ entry, set through admin):
   `TRIGGER_ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` (under "Slab camp rotation"). The rest wait
   on a play or part of one not built here; `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` waits on a ruling,
   as `cultivate_by_gm` has no step to report and official's GM does. Test seen failing first.
+- [11-26-2026] (17:29:46) `cultivate_by_gm` takes official `cultivateByGm`'s cultivate row and
+  step (the open question's official reading, taken by the coordinator pending human
+  confirmation): an unknown row, a step under its `minStep` (017's `FungusCultivateRow` gains
+  `min_step`) or the row's fungus not held is `FAIL`; the first cultivation counts the row's
+  `taskId` and sends the info; every call reports 061's new
+  `TRIGGER_FUNGUS_FIGHTER_CULTIVATE_FUNGUS` leaf with (row, step), as designed under "Fungus
+  fighter". 034's `fungus cultivate <cultivate_id> <step>` follows. Tests seen failing first:
+  `gm_cultivation_refuses_an_unknown_row_or_a_step_under_its_min`,
+  `every_gm_cultivation_moves_the_watchers_its_row_and_step_match` and the reworked GM tests.
+  Not built: official's `min_cultivate_step`. In-game checks under QST-273, not run; the
+  FEA-254 and FEA-266 checks that cultivate are unticked for a rerun with the new arguments.
+- [11-26-2026] (17:29:46) The slab's camp take re-evaluates the activity's conds after saving the
+  index, as official `onTakeGeneralRewardEvent`'s `updateAllConds` (under "Slab camp rotation").
+  The base already rechecked every record after the kinds' hooks, so this only moves the slab's
+  cond changes ahead of the take's watcher report, next camp and info. Test
+  `a_camp_take_rechecks_the_slab_conds_before_its_info` seen failing first. No in-game check:
+  the 7.2 conds a take moves, 5053's `FINISH_CHANNELLER_SLAB_ANY_STAGE_ALL_CAMP` and
+  `..._APPOINTED_STAGE_ALL_CAMP`, have no kind cond hook yet, so they never meet.

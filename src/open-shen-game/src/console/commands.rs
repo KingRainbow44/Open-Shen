@@ -789,40 +789,57 @@ fn fungus_dungeon_arg(args: &[String]) -> Result<Option<FungusDungeonArg>, Strin
 }
 
 #[cfg(feature = "feature-activity")]
-const FUNGUS_USAGE: &str = "fungus capture|cultivate <fungus_id>";
+const FUNGUS_USAGE: &str = "fungus capture <fungus_id> | fungus cultivate <cultivate_id> <step>";
 
-/// Official GM `FUNGUS_FIGHTER` `CAPTURE` and `CULTIVATE`, the latter by fungus id.
+#[cfg(feature = "feature-activity")]
+#[derive(Debug, PartialEq, Eq)]
+enum FungusAction {
+    Capture { fungus_id: u32 },
+    Cultivate { cultivate_id: u32, step: u32 },
+}
+
+/// Official GM `FUNGUS_FIGHTER` `CAPTURE` and `CULTIVATE`.
 #[cfg(feature = "feature-activity")]
 fn fungus(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_feature_activity::fungus_fighter::{capture_by_gm, cultivate_by_gm};
 
-    let (cultivate, id) = fungus_arg(args)?;
-    let (done, result) = match cultivate {
-        false => ("captured", capture_by_gm(world, player, id)),
-        true => ("cultivated", cultivate_by_gm(world, player, id)),
-    };
-    result.map_err(|retcode| format!("fungus {id} refused: {retcode:?}"))?;
-    Ok(vec![format!("{done} fungus {id}")])
+    match fungus_arg(args)? {
+        FungusAction::Capture { fungus_id } => {
+            capture_by_gm(world, player, fungus_id)
+                .map_err(|retcode| format!("fungus {fungus_id} refused: {retcode:?}"))?;
+            Ok(vec![format!("captured fungus {fungus_id}")])
+        }
+        FungusAction::Cultivate { cultivate_id, step } => {
+            cultivate_by_gm(world, player, cultivate_id, step)
+                .map_err(|retcode| format!("cultivate row {cultivate_id} refused: {retcode:?}"))?;
+            Ok(vec![format!(
+                "cultivated row {cultivate_id} at step {step}"
+            )])
+        }
+    }
 }
 
-/// Whether it cultivates, and the fungus id.
 #[cfg(feature = "feature-activity")]
-fn fungus_arg(args: &[String]) -> Result<(bool, u32), String> {
+fn fungus_arg(args: &[String]) -> Result<FungusAction, String> {
     let usage = || format!("usage: {FUNGUS_USAGE}");
-    let [action, id, rest @ ..] = args else {
+    let Some((action, rest)) = args.split_first() else {
         return Err(usage());
     };
-    let cultivate = match action.to_ascii_lowercase().as_str() {
-        "capture" => false,
-        "cultivate" => true,
-        _ => return Err(usage()),
+    let number = |arg: &String, what| {
+        let mut reader = ArgReader::new(std::slice::from_ref(arg));
+        reader.u32(what).map_err(|error| error.to_string())
     };
-    let mut reader = ArgReader::new(std::slice::from_ref(id));
-    let id = reader.u32("fungus_id").map_err(|error| error.to_string())?;
-    if !rest.is_empty() {
-        return Err(usage());
+
+    match (action.to_ascii_lowercase().as_str(), rest) {
+        ("capture", [fungus_id]) => Ok(FungusAction::Capture {
+            fungus_id: number(fungus_id, "fungus_id")?,
+        }),
+        ("cultivate", [cultivate_id, step]) => Ok(FungusAction::Cultivate {
+            cultivate_id: number(cultivate_id, "cultivate_id")?,
+            step: number(step, "step")?,
+        }),
+        _ => Err(usage()),
     }
-    Ok((cultivate, id))
 }
 
 #[cfg(feature = "feature-activity")]
@@ -1951,13 +1968,28 @@ mod tests {
     fn fungus_parses_capture_and_cultivate_and_refuses_a_bad_line() {
         let parse = |line: &str| fungus_arg(&super::super::args::tokenize(line).unwrap());
 
-        assert_eq!(parse("capture 4"), Ok((false, 4)));
-        assert_eq!(parse("CULTIVATE 1"), Ok((true, 1)));
+        assert_eq!(
+            parse("capture 4"),
+            Ok(FungusAction::Capture { fungus_id: 4 })
+        );
+        let cultivate = FungusAction::Cultivate {
+            cultivate_id: 10,
+            step: 3,
+        };
+        assert_eq!(parse("CULTIVATE 10 3"), Ok(cultivate));
         let usage = Err(format!("usage: {FUNGUS_USAGE}"));
-        for refused in ["", "rename 1", "capture", "4"] {
+        for refused in [
+            "",
+            "rename 1",
+            "capture",
+            "4",
+            "capture 4 1",
+            "cultivate 1",
+            "cultivate 1 2 3",
+        ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
-        for refused in ["capture x", "cultivate 1 2"] {
+        for refused in ["capture x", "cultivate 1 x"] {
             assert!(parse(refused).is_err(), "{refused}");
         }
     }

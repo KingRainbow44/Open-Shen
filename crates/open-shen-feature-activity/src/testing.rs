@@ -277,6 +277,8 @@ pub(crate) const FIRST_CAMP_GROUP: GroupId = GroupId(133_104_674);
 pub(crate) const SECOND_CAMP_GROUP: GroupId = GroupId(133_104_668);
 /// The slab activity's `levelRewardGadgetID`.
 pub(crate) const CAMP_REWARD_GADGET: GadgetId = GadgetId(70_360_163);
+/// The slab's one cond: day 2 onward.
+pub(crate) const COND_SLAB_DAY_TWO: u32 = 2_004_002;
 /// The slab's finish all camp watcher on its own schedule, 1.
 pub(crate) const SLAB_ALL_CAMP_WATCHER: u32 = 7_550_301;
 /// The slab's finish all camp watcher on schedule 2.
@@ -295,10 +297,16 @@ pub(crate) const IRODORI_THEME_WATCHER: u32 = 12_012_303;
 pub(crate) const FUNGUS: u32 = 2017;
 /// Camp 1's `taskId`, counted once fungus 1, 5, 9 and 11 are all held; camp 3 has none.
 pub(crate) const FUNGUS_CAMP_TASK: u32 = 4_008_106;
-/// Fungus 1's cultivate `taskId`; fungus 2's cultivate row has none.
+/// Cultivate row 1's `taskId`, of fungus 1; the other rows have none.
 pub(crate) const FUNGUS_CULTIVATE_TASK: u32 = 4_008_120;
 /// The fungus fighter's capture watcher on fungus 1, two steps long.
 pub(crate) const FUNGUS_CAPTURE_WATCHER: u32 = 1_201_701;
+/// The cultivate watcher on fungus 1's row at any step, two steps long.
+pub(crate) const FUNGUS_CULTIVATE_WATCHER: u32 = 1_201_711;
+/// The cultivate watcher on fungus 10's row at any step.
+pub(crate) const FUNGUS_OTHER_CULTIVATE_WATCHER: u32 = 1_201_712;
+/// The cultivate watcher on fungus 1's row at step 7 or less, two steps long.
+pub(crate) const FUNGUS_CULTIVATE_STEP_WATCHER: u32 = 1_201_721;
 /// A `TREASURE_MAP`: one region of one spot group, one bonus spot with one solution.
 pub(crate) const TREASURE_MAP: u32 = 5011;
 pub(crate) const TREASURE_SPOT_GROUP: GroupId = GroupId(133_220_219);
@@ -632,6 +640,10 @@ pub(crate) fn activity_tables() -> ActivityTables {
             SALVAGE_UNLOCK_CONDS[2],
             vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
         ),
+        cond(
+            COND_SLAB_DAY_TWO,
+            vec![cond_item(NewActivityCondType::DaysGreatEqual, &["2"])],
+        ),
     ];
     let disused = ActivityWatcherRow {
         is_disuse: true,
@@ -647,6 +659,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let room = WatcherTriggerType::EffigyChallengeV2FinishRoom;
     let finish_level = WatcherTriggerType::FinishFindHilichurlLevel;
     let capture = WatcherTriggerType::FungusFighterCaptureFungus;
+    let cultivate = WatcherTriggerType::FungusFighterCultivateFungus;
     let finish_camp = WatcherTriggerType::VintageFinishCamp;
     let collect_deco = WatcherTriggerType::VintageCollectDecorationNum;
     let coin_a = WatcherTriggerType::VintageMarketCoinA;
@@ -671,6 +684,9 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(HILICHURL_DAY_WATCHER, finish_level, [2, 0], 1),
         exhibition_watcher(HILICHURL_ANY_WATCHER, finish_level, [0, 0], 3),
         exhibition_watcher(FUNGUS_CAPTURE_WATCHER, capture, [1, 0], 2),
+        exhibition_watcher(FUNGUS_CULTIVATE_WATCHER, cultivate, [1, 0], 2),
+        exhibition_watcher(FUNGUS_OTHER_CULTIVATE_WATCHER, cultivate, [2, 0], 1),
+        exhibition_watcher(FUNGUS_CULTIVATE_STEP_WATCHER, cultivate, [1, 7], 2),
         exhibition_watcher(VINTAGE_CAMP_WATCHER, finish_camp, [2, 0], 2),
         exhibition_watcher(VINTAGE_DECO_WATCHER, collect_deco, [3, 0], 1),
         exhibition_watcher(VINTAGE_COIN_WATCHER, coin_a, [5_000, 0], 1),
@@ -772,11 +788,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::EffigyChallengeV2,
             vec![V2_ROOM_WATCHER, V2_HARD_ROOM_WATCHER],
         ),
-        with_watchers(
-            SLAB,
-            NewActivityType::ChannelerSlab,
-            vec![SLAB_ALL_CAMP_WATCHER, SLAB_OTHER_SCHEDULE_WATCHER],
-        ),
+        NewActivityRow {
+            cond_group: vec![COND_SLAB_DAY_TWO],
+            ..with_watchers(
+                SLAB,
+                NewActivityType::ChannelerSlab,
+                vec![SLAB_ALL_CAMP_WATCHER, SLAB_OTHER_SCHEDULE_WATCHER],
+            )
+        },
         with_watchers(
             AMUSEMENT,
             NewActivityType::CharAmusement,
@@ -808,7 +827,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
         with_watchers(
             FUNGUS,
             NewActivityType::FungusFighter,
-            vec![FUNGUS_CAPTURE_WATCHER],
+            vec![
+                FUNGUS_CAPTURE_WATCHER,
+                FUNGUS_CULTIVATE_WATCHER,
+                FUNGUS_OTHER_CULTIVATE_WATCHER,
+                FUNGUS_CULTIVATE_STEP_WATCHER,
+            ],
         ),
         kind(SEELIE, NewActivityType::TreasureSeelie),
         kind(SUMMER_TIME, NewActivityType::SummerTime),
@@ -1453,6 +1477,7 @@ fn fungus_tables() -> FungusTables {
     let cultivate = |cultivate_id, fungus_id, task_id| FungusCultivateRow {
         cultivate_id,
         fungus_id,
+        min_step: 1,
         task_id,
     };
     let base = FungusBaseRow {
@@ -1472,7 +1497,13 @@ fn fungus_tables() -> FungusTables {
         .unwrap(),
         cultivates: Table::from_rows(
             "cultivates",
-            vec![cultivate(1, 1, FUNGUS_CULTIVATE_TASK), cultivate(5, 2, 0)],
+            vec![
+                cultivate(1, 1, FUNGUS_CULTIVATE_TASK),
+                cultivate(2, 10, 0),
+                cultivate(3, 9, 0),
+                cultivate(4, 5, 0),
+                cultivate(5, 2, 0),
+            ],
         )
         .unwrap(),
         bases: Table::from_rows("bases", vec![base]).unwrap(),
