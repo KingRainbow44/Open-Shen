@@ -202,6 +202,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/feature-match-matched-play-executors`).
 - [11-26-2026] (00:31:02) The distance check const slot order entry (048,
   `feat/world-gadget-init-tags-and-distance-consts`).
+- [11-26-2026] (06:26:30] The security channel decrypt tables entry (031, `fix/world-scene-m6-leftovers`).
 
 ## Entries
 
@@ -3258,3 +3259,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown: an unmodified client offers an interaction only inside the gadget's
   trigger (50 m at most), so the request must be sent deliberately from farther away.
 - **Recorded:** `[11-26-2026]` plan 048, `feat/world-gadget-init-tags-and-distance-consts`.
+
+### Security channel decrypt tables
+
+- **Plans:** `031_GAME_LOGIN_SAVE.md` (`open-shen-game` `login/ping.rs`, `login/enter.rs`).
+- **Missing:** the white-box table official `SCSimpleWBDecrypt` reads, which
+  `DecryptClientReport` needs to open a `PingReq.sc_data` report, and the server half of
+  `InitChannelInfo` that seals the channel info sent as `PlayerLoginRsp.sc_info`. Without them
+  the server never opens the channel (`is_sc_open` false, `sc_info` empty) and the security
+  channel check of official `onPingReq` never runs.
+- **Why server-side:** the table is static data compiled into the official server binary;
+  hk4e-sources references it (`hk4e_common/src/envcheck/secChannelEncryption.cpp`) but holds no
+  copy, and no client file carries the decrypt side.
+- **Packets:** `PlayerLoginRsp` (down) with `is_sc_open` and `sc_info`, and the next `PingReq`
+  (up) carrying `sc_data`, both at a normal login.
+- **Derivation:** none from packets alone: a captured `sc_info` and `sc_data` pair is ciphertext
+  under the table, so it can check a recovered table but not yield one.
+- **Recoverable:** unknown: settled only if the 7.2 client's report cipher turns out to be a
+  standard cipher under a fixed key, from which the server table would follow.
+- **Recorded:** `[11-26-2026]` plan 031, `fix/world-scene-m6-leftovers`.

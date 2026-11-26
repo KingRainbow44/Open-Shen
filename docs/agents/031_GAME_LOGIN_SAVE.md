@@ -657,7 +657,8 @@ answers each one, as the official `PlayerMiscHandler::onPingReq` and `Player::on
     0, as official is (human). The new values are kept either way.
   - Security channel, the official `security_config.is_sec_channel_open` branch: a non-empty
     `sc_data` is checked by the official `SecurityUtils::verifySecurityChannelReportOnPingReq`
-    rule, ported in `ping.rs`, and each report it yields is logged.
+    rule, ported in `ping.rs`, and each report it yields is logged. Not portable yet: the decrypt
+    tables are server-only ([079](079_SERVER_DATA.md#security-channel-decrypt-tables)).
   - Total tick time, the official `PlayerBasicComp::checkAndUpdateClientTotalTickTime`: a
     non-zero `total_tick_time` is compared with the wall clock as that function does. The pivot
     and the highest total move on every ping, as official `onPingReq` calls it unconditionally;
@@ -1951,3 +1952,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `save/INDEX.md`, not run.
 - [11-26-2026] (02:33:08) on `fix/game-world-worker-spin-after-clock-move` (ACC-42): the save and ping stamps were rechecked against
   a +8 h shift and a reset; they follow both (030's progress), no change here.
+- [11-26-2026] (06:26:30] on `fix/world-scene-m6-leftovers` (ACC-17): the security channel check stays
+  unbuilt. `DecryptClientReport` runs `SCSimpleWBDecrypt`, whose white-box table hk4e-sources only
+  references, and `InitChannelInfo` would have to seal `PlayerLoginRsp.sc_info` with the same
+  tables; recorded as 079's "Security channel decrypt tables". No code change.

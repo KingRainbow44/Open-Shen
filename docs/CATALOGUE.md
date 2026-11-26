@@ -140,6 +140,7 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - [ ] **In-game:** with `[game.login_save] ping_checks = true`, play a minute, kill the client, restart it and log in before the hold ends, play a minute; the log shows no `total_tick_time` failure after the second login.
 - [ ] **ACC-17** The security channel report on `PingReq` is checked as official `verifySecurityChannelReportOnPingReq`.
   - partial: the tick time and timescale checks are built / the security channel check is not ported (031 task `login/ping.rs`)
+  - blocked: server data (079 "Security channel decrypt tables")
 - [x] **ACC-18** `PlayerSetLanguageReq` sets the player's client language (zero or unknown refused); the player carries it and its creation time, and the chat console answers in that language.
   - unit-tested: game `set_language_zero_or_unknown_is_refused`, `set_language_updates_client_language`, `the_player_carries_its_creation_time_and_client_language`, `every_client_language_reads_its_own_text_map`
   - [ ] **In-game:** switch the client to another text language, then send the server contact `help`; the reply comes in that language.

@@ -183,7 +183,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (M5): QST-17
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-88, QST-224, QST-225, QST-91, QST-92, QST-93, QST-94
 - [ ] **QST 9.20** Global watchers and tips (M5): QST-238
-- [ ] **ACC 1.1** Logging in and the login burst (M1, M6): ACC-17
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
 - [ ] **WLD 2.6** Movement, position and the speed check (M1, M2, M6): WLD-53
 - [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (M1, M3, M6): WLD-263
@@ -762,6 +761,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Scene environment zones"): WLD-286
 - [ ] server data (079 "Scene nav data"): WLD-105
 - [ ] server data (079 "Scene point arrays"): WLD-102, WLD-275
+- [ ] server data (079 "Security channel decrypt tables"): ACC-17
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324
 - [ ] server data (079 "Server group, block and scene Lua"), server data (079 "Common Lua module bodies"): PLT-164
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243
