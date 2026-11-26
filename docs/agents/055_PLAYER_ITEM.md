@@ -952,25 +952,31 @@ pub enum ExpireRule {
     CountDown { secs: u32 },
     /// Each batch expires `secs` into the week `weeks` after the one it was obtained in.
     DelayWeekCountDown { weeks: u32, secs: u32 },
-    /// Every unit expires at one time.
-    DateTime { at: UnixMillis },
+    /// Every unit expires at one time, server local.
+    DateTime { at: LocalTime },
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RoundType { Floor = 0, Round = 1, Ceil = 2 }   // ratio first rounded to 1/1000
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RoundType { #[default] Floor, Round, Ceil }   // ratio first rounded to 1/1000
 
 /// Per expiring stack: delete time in Unix seconds to count, the wire `delete_time_num_map`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub struct MaterialDeletes(pub BTreeMap<ItemId, BTreeMap<u32, u32>>);
+pub(crate) struct MaterialDeletes(pub(crate) BTreeMap<ItemId, BTreeMap<u32, u32>>);
 /// Deleted counts and owed returns waiting for `TakeMaterialDeleteReturnReq`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub struct DeleteReturns { pub deleted: BTreeMap<ItemId, u32>, pub returns: BTreeMap<ItemId, u32> }
+pub(crate) struct DeleteReturns {
+    pub(crate) deleted: BTreeMap<ItemId, u32>,
+    pub(crate) returns: BTreeMap<ItemId, u32>,
+}
 
-/// Pure: the delete time of a batch obtained at `at`.
-pub fn delete_time(rule: ExpireRule, at: UnixMillis, week_start: &dyn Fn(UnixMillis) -> UnixMillis)
-    -> UnixMillis;
 /// Pure: return items for `count` expired units.
-pub fn returns_for(row: &MaterialDeleteRow, count: u32) -> Vec<ItemCount>;
-pub fn expire_due(world: &mut World, player: Entity, now: UnixMillis) -> bool;
+fn returns_for(row: &MaterialDeleteRow, count: u32) -> Vec<ItemCount>;
+pub(crate) fn record_batch(world: &mut World, player: Entity, item: ItemId, count: u32);
+pub(crate) fn take_batches(world: &mut World, player: Entity, item: ItemId, taken: u32);
+pub(crate) fn check_material_delete(world: &mut World, player: Entity, items: &[ItemId]);
+pub(crate) fn check_all(world: &mut World, player: Entity);
+fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnType);
+pub fn on_take_material_delete_return(world: &mut World, ctx: &HandlerCtx,
+    req: TakeMaterialDeleteReturnReq) -> TakeMaterialDeleteReturnRsp;
 ```
 
 - `grant` records each batch of an expiring material under its delete time (official
