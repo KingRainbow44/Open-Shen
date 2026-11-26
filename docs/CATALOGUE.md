@@ -8162,14 +8162,14 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
 
 - [x] **FEA-98** The login burst lists learned recipes, forges and combines (`CookRecipeDataNotify`, `ForgeFormulaDataNotify`, `CombineFormulaDataNotify`), the cook data, the compound queues and the forge queue cap (ranks 1300, 2100, 4300); the cook, forge and combine open states match the 7.2 rows.
   - unit-tested: feature-craft `burst_ranks_match_the_game_table`, `the_login_notify_lists_default_compounds_and_live_queues`, `the_login_notify_lists_default_forges_and_the_queue_cap`, `open_state_ids_match_the_7_2_open_state_rows`
-  - [ ] **In-game:** on an account past the cooking unlock, open a cooking pot, the blacksmith and the crafting bench after a relog; each lists the recipes learned before the relog.
+  - [x] **In-game:** on an account past the cooking unlock, open a cooking pot, the blacksmith and the crafting bench after a relog; each lists the recipes learned before the relog.
 - [x] **FEA-99** Learning a recipe, forge or combine from its item (`ItemUsed`): the recipe starts at zero proficiency, a forge or combine shows with the new mark (`MarkNewNotify`); an item naming an unknown row unlocks nothing, and a learned recipe is published as `RecipeUnlocked` for quests.
   - unit-tested: feature-craft `using_a_recipe_item_unlocks_its_recipe_at_zero_proficiency`, `an_unlocked_recipe_keeps_its_proficiency_and_sends_nothing`, `a_forge_formula_unlocks_its_forge_once_with_the_formula_and_mark_new_notifies`, `a_forge_unlock_marks_the_forge_new`, `a_combine_formula_unlocks_its_combine_with_the_formula_and_mark_new_notifies`, `an_item_naming_an_unknown_row_unlocks_nothing`, `a_learned_recipe_is_published_for_the_quests`
-  - [ ] **In-game:** with `openstate 9 1`, `give 109303 1` and use Recipe: Mondstadt Hash Brown from
+  - [x] **In-game:** with `openstate 9 1`, `give 109303 1` and use Recipe: Mondstadt Hash Brown from
     the bag, then open a cooking pot without relogging; Mondstadt Hash Brown is listed as learned.
-  - [ ] **In-game:** use a forge formula item, then open the blacksmith; the new forge item shows
+  - [x] **In-game:** use a forge formula item, then open the blacksmith; the new forge item shows
     with the new mark and can be forged.
-  - [ ] **In-game:** use a combine formula item (for example 221001), then open the crafting bench;
+  - [x] **In-game:** use a combine formula item (for example 221001), then open the crafting bench;
     the new combine shows with the new mark and can be crafted.
 - [ ] **FEA-100** The rest of official unlocks: the `UNLOCK_SPECIFIC_FORGE_OR` watcher report, the `unlock_method == FORMULA` check on forge and combine rows, and refusing an unlock op whose param names no row.
   - plan: 068 (task "The rest of official unlocks")
