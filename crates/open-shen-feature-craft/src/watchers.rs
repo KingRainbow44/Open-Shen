@@ -9,6 +9,7 @@ use open_shen_resources::{CookRecipeRow, ResourcePack, Table, WatcherTriggerType
 use open_shen_types::ItemCount;
 
 use crate::cook::Cooking;
+use crate::forge;
 
 /// Official `PlayerCookEvent`: the answered quality, 3 for an auto cook.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +57,11 @@ pub(crate) fn install_refreshes(world: &mut World) {
         unlock_specific_recipe_now,
     );
     set_leaf_refresh(world, WatcherTriggerType::SkilledAtRecipe, skilled_now);
+    set_leaf_refresh(
+        world,
+        WatcherTriggerType::UnlockSpecificForgeOr,
+        unlock_specific_forge_now,
+    );
 }
 
 pub(crate) fn cooked(world: &mut World, player: Entity, report: &CookReport) {
@@ -116,6 +122,13 @@ pub(crate) fn recipe_unlocked(world: &mut World, player: Entity) {
     report_with(world, player, kind, &unlocked, listed_unlocked);
 }
 
+/// Official `triggerUnlockForge`, after the forge is stored.
+pub(crate) fn forge_unlocked(world: &mut World, player: Entity) {
+    let unlocked = unlocked_forges(world, player);
+    let kind = WatcherTriggerType::UnlockSpecificForgeOr;
+    report_with(world, player, kind, &unlocked, listed_unlocked);
+}
+
 /// A player who never learned or cooked anything holds no `Cooking` yet.
 static NOTHING_STORED: Cooking = Cooking {
     grade: 0,
@@ -128,6 +141,16 @@ fn cooking(world: &World, player: Entity) -> &Cooking {
 
 fn recipes(world: &World) -> &Table<CookRecipeRow> {
     &world.resource::<GameData>().0.craft().recipes
+}
+
+/// Official `isForgeUnlocked` over every row; no 3.4 forge row unlocks by quest.
+fn unlocked_forges(world: &World, player: Entity) -> BTreeSet<u32> {
+    let forges = &world.resource::<GameData>().0.craft().forges;
+    forges
+        .iter()
+        .filter(|row| forge::is_unlocked(world, player, row))
+        .map(|row| row.id)
+        .collect()
 }
 
 fn add_one(_: &WatcherConfig, _: &()) -> Option<Step> {
@@ -168,7 +191,7 @@ fn combine_item(config: &WatcherConfig, combined: &CombineReport) -> Option<Step
     matches.then_some(Step::Add(combined.count))
 }
 
-/// Official `UnlockSpecificRecipeOrWatcher`: how many listed recipes are unlocked, which can fall.
+/// Official `UnlockSpecificRecipeOrWatcher` and its forge twin: how many listed ids are unlocked.
 fn listed_unlocked(config: &WatcherConfig, unlocked: &BTreeSet<u32>) -> Option<Step> {
     let listed: BTreeSet<u32> = id_set(config, 0).into_iter().collect();
     let count = listed.intersection(unlocked).count();
@@ -184,6 +207,10 @@ fn unlock_recipe_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
 fn unlock_specific_recipe_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let unlocked = cooking(cx.world, cx.player).unlocked(recipes(cx.world));
     listed_unlocked(config, &unlocked)
+}
+
+fn unlock_specific_forge_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    listed_unlocked(config, &unlocked_forges(cx.world, cx.player))
 }
 
 /// Official `SkilledAtRecipeWatcher::refreshProgressImpl`.
