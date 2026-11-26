@@ -1,17 +1,17 @@
-//! Official `DeliveryActivity`'s failed watchers and day index; its rewards are not built.
+//! Official `DeliveryActivity`'s failed watchers, finished quests and day; no daily reward.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::api::state;
-use open_shen_player_quest::event::QuestStateChanged;
-use open_shen_player_quest::state::QuestState;
+use open_shen_player_quest::event::{ParentQuestStateChanged, QuestStateChanged};
+use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_player_quest::trigger::finish_plot;
 use open_shen_player_watcher::{
-    self as watcher, WatcherConfig, WatcherId, WatcherKind, WatcherProgressed,
+    self as watcher, Step, WatcherConfig, WatcherId, WatcherKind, WatcherProgressed,
 };
 use open_shen_proto::game::DeliveryActivityDetailInfo;
 use open_shen_proto::game::activity_info::Detail;
-use open_shen_resources::NewActivityType;
-use open_shen_types::{QuestId, TalkId};
+use open_shen_resources::{NewActivityType, WatcherTriggerType};
+use open_shen_types::{MainQuestId, QuestId, TalkId};
 
 use crate::ActivityRules;
 use crate::calendar::schedule_day_index;
@@ -19,7 +19,8 @@ use crate::dungeon_context::opening_of_type;
 use crate::event::ActivityTriggerFailed;
 use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::kind::ActivityKind;
-use crate::record::Activities;
+use crate::proto::DeliveryDetailBin;
+use crate::record::{Activities, read_detail, write_detail};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start: add_watchers,
@@ -169,7 +170,60 @@ fn raise_failed(
     }
 }
 
-/// Official `toClient`, day index only: no finished quest or daily reward is kept.
+/// Official `onFinishParentQuestEvent`; `FinishDeliveryNotify` has no 7.2 command id.
+pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged) {
+    if event.state != ParentQuestState::Finished {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let Some((activity, schedule)) = opening_of_type(world, player, NewActivityType::Delivery)
+    else {
+        return;
+    };
+    let day = schedule_day_index(world, schedule).unwrap_or(0);
+    let Some(index) = parent_index(world, schedule, day, event.main_id) else {
+        return;
+    };
+
+    let mut detail = read_detail::<DeliveryDetailBin>(world, player, activity).unwrap_or_default();
+    if detail.day_index != day {
+        detail = DeliveryDetailBin {
+            day_index: day,
+            ..DeliveryDetailBin::default()
+        };
+    }
+    if !detail.finished_quest_indexes.contains(&index) {
+        detail.finished_quest_indexes.push(index);
+    }
+    write_detail(world, player, activity, &detail);
+
+    let kind = WatcherTriggerType::FinishDailyDeliveryNum;
+    watcher::report_with(world, player, kind, &(), finish_step);
+}
+
+/// Official `findDeliveryParentQuestIdVecByDayIndex`: the parent's position in the day's row.
+fn parent_index(
+    world: &World,
+    schedule: ActivityScheduleId,
+    day: u32,
+    parent: MainQuestId,
+) -> Option<u32> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.activity().delivery.day(schedule.0, day)?;
+    let mut quests = row.delivery_quest_config.iter();
+    let position = quests.position(|quest| quest.parent_quest_id == parent)?;
+
+    u32::try_from(position).ok()
+}
+
+/// Official `DeliveryFinishWatcher`: one per finish, whatever its params.
+fn finish_step(_: &WatcherConfig, _: &()) -> Option<Step> {
+    Some(Step::Add(1))
+}
+
+/// Official `toClient`; the stored indexes count only on their own day, and no reward is kept.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let schedule = record.schedule_id;
@@ -179,8 +233,16 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     let listed = data.activity().delivery.day(schedule.0, day).is_some();
     let day_index = if listed { day } else { 0 };
 
+    let stored = read_detail::<DeliveryDetailBin>(world, player, activity).unwrap_or_default();
+    let finished_delivery_quest_index = if stored.day_index == day_index {
+        stored.finished_quest_indexes
+    } else {
+        Vec::new()
+    };
+
     Some(Detail::DeliveryInfo(DeliveryActivityDetailInfo {
         day_index,
+        finished_delivery_quest_index,
         ..DeliveryActivityDetailInfo::default()
     }))
 }
@@ -356,5 +418,86 @@ mod tests {
         harness.settle();
 
         assert!(harness.caught().trigger_failures.is_empty());
+    }
+
+    fn end_parent(harness: &mut Harness, main_id: MainQuestId, state: ParentQuestState) {
+        let event = ParentQuestStateChanged {
+            uid: UID,
+            main_id,
+            state,
+        };
+
+        emit(&mut harness.world, event);
+        harness.settle();
+    }
+
+    fn finish_parent(harness: &mut Harness, main_id: MainQuestId) {
+        end_parent(harness, main_id, ParentQuestState::Finished);
+    }
+
+    fn finished_indexes(harness: &Harness) -> Vec<u32> {
+        let detail = detail(&harness.world, harness.player, ActivityId(DELIVERY));
+        match detail {
+            Some(Detail::DeliveryInfo(info)) => info.finished_delivery_quest_index,
+            other => panic!("no delivery detail: {other:?}"),
+        }
+    }
+
+    fn stored(harness: &Harness) -> DeliveryDetailBin {
+        let stored = read_detail(&harness.world, harness.player, ActivityId(DELIVERY));
+        stored.unwrap_or_default()
+    }
+
+    fn finish_watcher(harness: &Harness) -> u32 {
+        let id = WatcherId::new(WatcherKind::Activity, DELIVERY_FINISH_WATCHER);
+        let progress = watcher::progress(&harness.world, harness.player, id);
+        progress.map_or(0, |progress| progress.cur)
+    }
+
+    #[test]
+    fn a_finished_parent_of_today_records_its_index_once_and_steps_the_watcher_each_time() {
+        let mut harness = open_delivery();
+        let [first, second, _] = DELIVERY_PARENTS;
+
+        finish_parent(&mut harness, second);
+        finish_parent(&mut harness, first);
+        finish_parent(&mut harness, second);
+
+        assert_eq!(finished_indexes(&harness), [1, 0]);
+        assert_eq!(finish_watcher(&harness), 3);
+    }
+
+    #[test]
+    fn only_a_finished_parent_of_today_in_an_open_delivery_counts() {
+        let mut harness = open_delivery();
+        let [first, _, late] = DELIVERY_PARENTS;
+
+        finish_parent(&mut harness, late);
+        finish_parent(&mut harness, MainQuestId(41_122));
+        end_parent(&mut harness, first, ParentQuestState::Failed);
+        assert!(finished_indexes(&harness).is_empty());
+        assert_eq!(finish_watcher(&harness), 0);
+
+        harness.apply_next(Vec::new());
+        finish_parent(&mut harness, first);
+        assert!(stored(&harness).finished_quest_indexes.is_empty());
+    }
+
+    #[test]
+    fn a_new_day_clears_the_finished_indexes_and_the_detail_shows_only_today_s() {
+        let mut harness = open_delivery();
+        let [first, _, late] = DELIVERY_PARENTS;
+        finish_parent(&mut harness, first);
+
+        harness.advance_to(UnixMillis(BEGIN.0 + DAY_MS + 3_600_000));
+        assert!(finished_indexes(&harness).is_empty());
+        finish_parent(&mut harness, late);
+
+        assert_eq!(finished_indexes(&harness), [0]);
+        let stored = stored(&harness);
+        assert_eq!(
+            (stored.day_index, stored.finished_quest_indexes),
+            (2, vec![0])
+        );
     }
 }

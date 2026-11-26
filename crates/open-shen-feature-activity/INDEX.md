@@ -23,7 +23,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   and `TreasureMapBonusBin`, the winter camp's
   `WinterCampDetailBin`, `WinterCampExploreBin`, `WinterCampBattleBin` and `WinterCampRaceBin`, `FindHilichurlDetailBin`, and the char
   amusement's `CharAmusementDetailBin` (best finish time by stage), the Irodori's
-  `IrodoriDetailBin` (satisfied flower themes); pinned by
+  `IrodoriDetailBin` (satisfied flower themes), the delivery's `DeliveryDetailBin` (today's
+  finished quests); pinned by
   `proto/schema.lock`.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
@@ -63,8 +64,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/delivery.rs`: The `DELIVERY` kind (official `DeliveryActivity`, reduced): its watcher
   table added on start and login and removed at settle; a progress of one raises
   `ActivityTriggerFailed` for each unfinished quest of the current day listing it. The detail
-  carries the day index (0 past the last daily row); no finished quests, daily reward or day
-  storage. `lists_talk` tells `retired_page.rs` which talks open the retired delivery page.
+  carries the day index (0 past the last daily row) and today's finished quests: a day's parent
+  quest finished records its position once (cleared on a new day) and steps
+  `TRIGGER_FINISH_DAILY_DELIVERY_NUM` watchers. No daily reward. `lists_talk` tells `retired_page.rs` which talks open the retired delivery page.
   The 7.2 stand-in (`ActivityRules`, looser than official) reports today's running
   `startQuestId` steps' `FINISH_PLOT` once they are accepted or at login.
 - `src/dig.rs`: `DigTargets` (official `DigActivity`'s searching targets by group link bundle,

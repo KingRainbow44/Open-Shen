@@ -248,3 +248,11 @@ message IrodoriDetailBin {
   // In finish order.
   repeated uint32 satisfied_themes = 1;
 }
+
+// `ActivityRecordBin.detail` of a delivery; official `DeliveryScheduleBin` without its reward.
+message DeliveryDetailBin {
+  // The day the indexes belong to, from 1.
+  uint32 day_index = 1;
+  // Positions in that day's daily row, in finish order.
+  repeated uint32 finished_quest_indexes = 2;
+}
