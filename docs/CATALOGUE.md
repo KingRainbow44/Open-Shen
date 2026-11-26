@@ -1696,7 +1696,7 @@ Crates: world-scene (`ids.rs`, `entity.rs`, `scene.rs`, `kind.rs`). Plans: 039. 
     `a_dummy_point_resolves_to_its_pos_and_rot_and_a_missing_one_is_not_found_config`
 - [x] **WLD-46** Scene errors answer with the protocol's retcodes.
   - unit-tested: world-scene `scene_retcodes_match_the_protocol`
-- [x] **WLD-397** Every appear carries official 3.4 `Entity::toClient`'s base: the AI open at the
+- [x] **WLD-401** Every appear carries official 3.4 `Entity::toClient`'s base: the AI open at the
   born pos (`ai_info`), `born_pos`, `client_extra_info` with the skill anchor (0 until one is
   synced), an empty `entity_client_data` and renderer info, and the one animator pair official
   always adds. Monsters, NPCs and gadgets are born where they spawn; avatars and client gadgets

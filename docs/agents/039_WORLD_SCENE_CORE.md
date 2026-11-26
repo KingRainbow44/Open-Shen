@@ -2472,4 +2472,4 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   names per kind and per gadget type, a debug string), the AI skill CDs, threat map and tactic,
   and stored client data (nothing handles `SetEntityClientDataNotify` or the AI sync notifies
   yet), and cached animator and renderer state. Tests seen failing on `todo!()` first. In-game
-  checks under WLD-397, not run.
+  checks under WLD-401, not run.
