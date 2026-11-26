@@ -738,6 +738,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::VintageFinishCamp),
     leaf(T::VintageMarketCoinA),
     leaf(T::FungusFighterCaptureFungus),
+    leaf(T::FungusFighterCultivateFungus),
     leaf(T::EffigyChallengeV2FinishRoom),
     leaf(T::CharAmusementFinishStageId),
     leaf(T::GcgObtainCard),
@@ -898,6 +899,13 @@ mod tests {
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
         assert!(handler(T::ActivityChannellerSlabFinishAllOneoffDungeon).is_none());
+    }
+
+    #[test]
+    fn fungus_cultivate_is_a_leaf_the_gm_cultivation_reports() {
+        let mode = handler(T::FungusFighterCultivateFungus).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 
     #[test]
