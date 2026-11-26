@@ -155,7 +155,11 @@ impl TransferReason {
     /// Vision of the arriving avatar.
     pub const fn vision(self) -> VisionType {
         match self {
-            Self::Login | Self::TeamJoin | Self::TeamBack | Self::TeamKick => VisionType::MEET,
+            Self::Login
+            | Self::TeamJoin
+            | Self::TeamBack
+            | Self::TeamKick
+            | Self::ForceDragBack => VisionType::MEET,
             Self::Revival | Self::DungeonReviveOnWaypoint => VisionType::REBORN,
             _ => VisionType::TRANSPORT,
         }

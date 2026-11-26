@@ -163,7 +163,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `place_player`,
   `set_last_valid` (the script `UpdatePlayerValidPos` checks), `AvatarOutOfBounds` for an own
   avatar's move out of the layout or to `die_y` and below (official `Avatar::checkPosition`, the
-  team killed in world-combat; none during a transfer), the speed drag-back, the official speed check (`MoveType`,
+  team killed in world-combat; none during a transfer), the speed drag-back and the
+  `ForceDragBackTransferNotify` handler (official `onForceDragBackTransferNotify`: with
+  enforcement on, an in-place transfer to the last drag's server position), the official speed check (`MoveType`,
   `speed_step`, `SpeedSamples`, `over_limit`), `valid_pos` and `valid_rot` (official
   `isPosValid` and `isValidRot`).
 - `src/peer.rs`: `Peer`, `Peers`, `assign_peer`, `release_peer`, `host_peer`, `peer_of`.
