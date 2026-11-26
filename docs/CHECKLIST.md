@@ -53,7 +53,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   rerun: field weapons hold their gadget config abilities and both enter infos carry the weapon
   entity's ability state (WLD-395). Tests: PRO-27, WLD-268.
 - [ ] **R14-3** Activity 5049's cond group has no row on the 7.2.0 pack. Tests: FEA-231.
-- [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Tests: DUN-85.
+- [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Reworded: the 7.2
+  client sends no quit for console-entered char master 10001 (client side; the server follows
+  official 3.4), so the 999 s check now runs on `DUNGEON_FIGHT` 2182 and the char master check
+  is blocked on client recovery. Tests: DUN-85.
 - [ ] **CAT-3** The ore detector shows no cooldown ring. Tests: FEA-197.
 - [ ] **B-21** With the Gnostic Hymn bought and its paid reward claimed, the purchase page stays
   open and the level page still offers "Unlock Gnostic Hymn" after a relog (T2-1 on a later
@@ -272,7 +275,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.3** Father and child challenges (4 tests): DUN-13, DUN-14
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (7 tests): DUN-17, DUN-18, DUN-19, DUN-20
-- [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (1 test): DUN-85
+- [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (2 tests): DUN-85
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (6 tests): DUN-30, DUN-31, DUN-32, DUN-89
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (2 tests): DUN-36, DUN-37
 - [ ] **DUN 8.11** Reward tree (statue) claims (1 test): DUN-42
@@ -374,6 +377,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (060 open question 2: notify fields 1 and 13, reply field 9): QST-122
 - [ ] client recovery (060 open question 3: what the "Use Long-Term Encounter Points" button sends): QST-125
 - [ ] client recovery (6.5 to 7.0 scene entity id): WLD-356
+- [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
 - [ ] client recovery (7.2 Sennight Gauntlet progress bar source): GCG-42 (test)
 - [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields): ACC-129
 - [ ] client recovery (7.2 `AvatarChangeElementTypeRsp`): ACC-149
