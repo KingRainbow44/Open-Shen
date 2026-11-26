@@ -2446,3 +2446,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   (row 10, any step). Tests seen failing first: `fungus_cultivate_is_a_leaf_the_gm_cultivation_reports`
   here, `every_gm_cultivation_moves_the_watchers_its_row_and_step_match` in 062. In-game checks
   under QST-273, not run.
+- [11-26-2026] (18:13:33) on `fix/game-coop-join-kick-world-hold` (ACC-42, 030's progress): the
+  global login pass holds the `COMBAT_CONFIG_COMMON` grant refresh (`client::holding_grants`)
+  and refreshes once at its end, instead of once per combat row it enables or disables. Tests
+  `a_held_refresh_grants_the_group_once_the_hold_ends`,
+  `a_hold_without_a_combat_change_leaves_the_avatars_untouched`, seen failing first.

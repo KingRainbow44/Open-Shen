@@ -1584,3 +1584,7 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   it finishes. A random task's finish creates no quest. Still not built: the open question
   "Random parent quests" is unanswered, and 079 "Random tasks and encounter quests" holds the
   pattern scripts its quests use.
+- [11-26-2026] (18:13:33) on `fix/game-coop-join-kick-world-hold` (ACC-42, 030's progress):
+  `SubQuest` carries `mp_block`, the row's `isMpBlock` copied at accept and at load (runtime
+  only, not saved), so the game's co-op checks walk the book without a sub quest table lookup.
+  Test `a_loaded_quest_carries_its_rows_mp_block_flag`, seen failing first.
