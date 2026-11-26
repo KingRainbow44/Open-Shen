@@ -7766,7 +7766,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     Chunk daily on the next two server days. Claim the level 1 free reward; the items arrive and the
     reward shows as claimed after a relog.
   - [x] **In-game:** with a battle pass season open and daily mission 72001 done, log out, run `time shift` past the next daily reset and log back in (the world unloaded); the login's `BattlePassAllDataNotify` already lists 72001 at 1/1 for the new day, no update right after.
-  - [ ] **In-game:** with a battle pass season open, `time shift` past the next Monday reset and `give 204 500` (weekly mission 73017 shows 500/1000), then `time reset` and relog; 73017 still shows 500/1000, not 0.
+  - [x] **In-game:** with a battle pass season open, `time shift` past the next Monday reset and `give 204 500` (weekly mission 73017 shows 500/1000), then `time reset` and relog; 73017 still shows 500/1000, not 0.
 - [x] **FEA-47** Monster-death and weekly boss missions count for every player who fought the monster, host and guest alike in co-op (`MpMonsterKilled`, `BossKilledByHate`).
   - crates: player-watcher, game (`seam/watcher.rs`)
   - [ ] **In-game:** in co-op, defeat the open-world weekly boss of scene 3 group 133002259 (config
@@ -10139,7 +10139,7 @@ Crates: feature-home (`wood.rs`). Plans: 075. Milestone: M8.
   - partial: every wood has its limit / the 7.2-only woods 101318 to 101334 take the seeded 50
   - see also: PRO-139
   - [x] **In-game:** open Convert Wood in the realm; each wood shows its weekly limit (e.g. 0/50) and converting one raises the count.
-  - [ ] **In-game:** `time shift +7d` (past the next Monday reset) and convert one wood up to 50/50, then `time reset` and relog; Convert Wood still shows that wood at 50/50 and refuses another conversion.
+  - [x] **In-game:** `time shift +7d` (past the next Monday reset) and convert one wood up to 50/50, then `time reset` and relog; Convert Wood still shows that wood at 50/50 and refuses another conversion.
 
 ### 11.15 Home galleries and group records
 Crates: world-home (`handlers.rs`, unbuilt `groups.rs`, `galleries.rs`), script-world-home. Plans: 052, 051, 053. Milestone: M8.
