@@ -8247,7 +8247,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     collect it; the weapon arrives and the queue empties.
 - [x] **FEA-299** The forge queue cap grows with the player level (the highest queue row reached) and each queue holds its capacity.
   - unit-tested: feature-craft `max_queues_takes_the_highest_row_reached_and_zero_below_the_first`, `the_queue_cap_and_the_per_queue_capacity_are_enforced`
-  - [ ] **In-game:** at a player level whose forge queue row allows N queues, fill N queues at the blacksmith; the blacksmith offers no further queue, and after `prop player_level` past the next row it offers one more.
+  - [x] **In-game:** at a player level whose forge queue row allows N queues, fill N queues at the blacksmith; the blacksmith offers no further queue, and after `prop player_level` past the next row it offers one more.
 - [x] **FEA-300** A forge row outside the player's world levels is refused before paying.
   - unit-tested: feature-craft `a_forge_outside_its_world_levels_is_refused`
   - [ ] **In-game:** at a world level below a forge row's range, try that forge; it is refused and nothing is taken.

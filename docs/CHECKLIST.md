@@ -284,7 +284,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.4** Top-up and recharge (2 tests): FEA-294, FEA-295
 - [ ] **FEA 10.5** Mail (10 tests): FEA-69, FEA-70, FEA-71, FEA-72, FEA-74, FEA-76
 - [ ] **FEA 10.6** Friends, profiles and private chat (14 tests): FEA-80, FEA-82, FEA-83, FEA-87, FEA-90, FEA-91, FEA-96
-- [ ] **FEA 10.7** Cooking, processing, forging and crafting (21 tests): FEA-98, FEA-99, FEA-101, FEA-102, FEA-103, FEA-296, FEA-298, FEA-104, FEA-109, FEA-111, FEA-299, FEA-300, FEA-302, FEA-114, FEA-115, FEA-117, FEA-303, FEA-119
+- [ ] **FEA 10.7** Cooking, processing, forging and crafting (20 tests): FEA-98, FEA-99, FEA-101, FEA-102, FEA-103, FEA-296, FEA-298, FEA-104, FEA-109, FEA-111, FEA-300, FEA-302, FEA-114, FEA-115, FEA-117, FEA-303, FEA-119
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
 - [ ] **FEA 10.9** Ley line blossoms (2 tests): FEA-134, FEA-139
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (2 tests): FEA-149, FEA-304
