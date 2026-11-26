@@ -167,7 +167,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.24** Character stats and the character screen (1 test): ACC-142
 - [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (4 tests): ACC-151, ACC-153, ACC-155, ACC-266, ACC-157
 - [ ] **ACC 1.27** Friendship (1 test): ACC-160
-- [ ] **ACC 1.28** Expeditions (9 tests): ACC-162, ACC-165, ACC-267, ACC-166, ACC-167, ACC-268, ACC-269
+- [ ] **ACC 1.28** Expeditions (8 tests): ACC-162, ACC-165, ACC-267, ACC-166, ACC-167, ACC-268, ACC-269
 - [ ] **ACC 1.29** Trial and mirror characters (2 tests): ACC-169, ACC-171
 - [ ] **ACC 1.30** Renames and recommendations (1 test): ACC-174
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
