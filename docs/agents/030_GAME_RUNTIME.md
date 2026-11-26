@@ -1274,3 +1274,17 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   `debug!` lines, now behind the same writer; saves seal on `spawn_blocking` and go to dbgate
   over the broker; console replies `println!` from their own task, rare and off the tick. In-game
   check under ACC-42, not run.
+- [11-26-2026] (15:20:03) on `fix/game-coop-worker-load` (ACC-42): the world's per-input and
+  per-tick paths were audited for work that grows with the loaded entity count. Per input:
+  `begin_wake` (clock query kept across wakes), the handler, one react pass of about twenty
+  change-filtered systems, the flush and the deferred calls; a combat or ability entry reads its
+  viewers with one small player query. Per tick: `update_sight` (cell crossings only),
+  `refresh_authority` (one `Players` read), the group load and region passes and the modifier
+  expiry, each linear. The one quadratic step was 040's `entity_diff`, which deduplicated through
+  `Vec::contains`; it now keeps a seen set, same order and output. Redundant but small:
+  `publish_changed` rebuilds every player's co-op listing on each react pass, `claim_before_appear`
+  reads `Players` once per unheld entity on a spawn. The last co-op server log after the log
+  writer fix ran 450 inputs a second at 10 ticks a second with ping replies under 15 ms, so the
+  near 100% worker was not reproduced from the log and still wants a profile of a loaded run; the
+  ignored input cost bench was not run. No new test: the diff's behaviour is unchanged and its
+  order tests cover it.
