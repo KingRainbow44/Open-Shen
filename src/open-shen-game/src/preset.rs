@@ -24,6 +24,7 @@ use open_shen_world_gadget::gather::GatherConfig;
 use open_shen_world_gadget::interact::InteractLogLimit;
 use open_shen_world_gadget::trifle::DropConfig;
 use open_shen_world_group::ScriptInputs;
+use open_shen_world_group::dynamic::{PatternScripts, load_pattern_scripts};
 use open_shen_world_group::load::{GroupLoadConfig, OverlayGroups, RefreshZone};
 use open_shen_world_group::pool_tide::{MonsterPools, load_monster_pools};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, SceneScripts, load_scene_scripts};
@@ -98,6 +99,7 @@ pub struct GroupScripts {
     pub inputs: ScriptInputs,
     pub scenes: SceneScripts,
     pub pools: MonsterPools,
+    pub patterns: PatternScripts,
     pub dummy_points: SceneDummyPoints,
     /// 049's `WorldSpawns` groups, built only with `[game.world] world_spawns` on.
     pub overlays: Option<OverlayGroups>,
@@ -269,6 +271,7 @@ impl WorldPreset {
             world.insert_resource(scripts.inputs.clone());
             world.insert_resource(scripts.scenes.clone());
             world.insert_resource(scripts.pools.clone());
+            world.insert_resource(scripts.patterns.clone());
             world.insert_resource(scripts.dummy_points.clone());
             if let Some(overlays) = &scripts.overlays {
                 world.insert_resource(overlays.clone());
@@ -406,15 +409,18 @@ pub fn group_scripts(
         ]
         .concat(),
     };
+    let paths: Vec<String> = scripts.iter().map(|(path, _)| path.clone()).collect();
     let cache = ScriptCache::preload(scripts);
     let mut vm = Vm::new(cache.clone(), &sandbox, limits).map_err(SceneScriptError::Vm)?;
     let dummy_points = dummy_points(&mut vm, scenes)?;
     let scenes = load_scene_scripts(&mut vm, scenes, levels, vision, config);
     let pools = load_monster_pools(&mut vm);
+    let patterns = load_pattern_scripts(&mut vm, paths.iter().map(String::as_str));
     Ok(GroupScripts {
         inputs: ScriptInputs { cache, limits },
         scenes,
         pools,
+        patterns,
         dummy_points,
         overlays: None,
     })
@@ -690,6 +696,7 @@ mod tests {
             },
             scenes: SceneScripts::default(),
             pools: MonsterPools::default(),
+            patterns: PatternScripts::default(),
             dummy_points: SceneDummyPoints::default(),
             overlays: None,
         }
