@@ -240,6 +240,11 @@ pub enum WatcherEvent {
         describe_id: u32,
         monster_id: MonsterId,
     },
+    /// Official `KillMonstersWithoutVehicleEvent`, to each hater riding no vehicle.
+    KilledWithoutVehicle {
+        group_id: GroupId,
+        monster_id: MonsterId,
+    },
     /// Official `WeeklyBossKillEvent`.
     WeeklyBossKilled(WeeklyBoss),
     /// Official `BossChestTakeEvent`, once per open-world boss chest take.
@@ -362,6 +367,7 @@ pub enum EventKind {
     MonsterDied,
     MpAreaGathered,
     MpMonsterKilled,
+    KilledWithoutVehicle,
     WeeklyBossKilled,
     BossChestTaken,
     LoggedIn,
@@ -429,6 +435,7 @@ impl WatcherEvent {
             Self::MonsterDied { .. } => EventKind::MonsterDied,
             Self::MpAreaGathered { .. } => EventKind::MpAreaGathered,
             Self::MpMonsterKilled { .. } => EventKind::MpMonsterKilled,
+            Self::KilledWithoutVehicle { .. } => EventKind::KilledWithoutVehicle,
             Self::WeeklyBossKilled(_) => EventKind::WeeklyBossKilled,
             Self::BossChestTaken => EventKind::BossChestTaken,
             Self::LoggedIn { .. } => EventKind::LoggedIn,

@@ -476,6 +476,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     server(
+        T::KillMonstersWithoutVehicle,
+        On::KilledWithoutVehicle,
+        world::kill_monsters_without_vehicle,
+        None,
+    ),
+    server(
         T::KillMonsterInArea,
         On::MonsterDied,
         world::kill_monster_in_area,

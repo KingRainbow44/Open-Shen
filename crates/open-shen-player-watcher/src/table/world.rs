@@ -324,6 +324,28 @@ pub(super) fn mp_kill_monster_id_num(
         .then_some(Step::Add(1))
 }
 
+/// Official `KillMonstersWithoutVehicleWatcher`: p0 the monsters, p1 the groups, empty any.
+pub(super) fn kill_monsters_without_vehicle(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::KilledWithoutVehicle {
+        group_id,
+        monster_id,
+    } = *event
+    else {
+        return None;
+    };
+    let monsters = id_set(config, 0);
+    let groups = id_set(config, 1);
+
+    let monster = monsters.is_empty() || monsters.contains(&monster_id.0);
+    let group = groups.is_empty() || groups.contains(&group_id.0);
+
+    (monster && group).then_some(Step::Add(1))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::dungeon_records::RunMode;
@@ -766,5 +788,28 @@ mod tests {
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
         assert_eq!(harness.progress(any).unwrap().cur, 4);
+    }
+
+    #[test]
+    fn kill_monsters_without_vehicle_counts_a_kill_every_filled_param_lists() {
+        let mut harness = Harness::new();
+        let kind = WatcherTriggerType::KillMonstersWithoutVehicle;
+        let any = WatcherId::new(WatcherKind::Achievement, 2);
+        harness.add(
+            ID,
+            &config(kind, ["21010101", "144001074,144001102", "", "", ""], 5),
+        );
+        harness.add(any, &config(kind, ["", "", "", "", ""], 5));
+        let killed = |monster_id, group_id| WatcherEvent::KilledWithoutVehicle {
+            group_id: GroupId(group_id),
+            monster_id,
+        };
+
+        harness.feed(killed(HILICHURL, 144_001_102));
+        harness.feed(killed(MonsterId(21_010_201), 144_001_102));
+        harness.feed(killed(HILICHURL, 144_001_200));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(any).unwrap().cur, 3);
     }
 }
