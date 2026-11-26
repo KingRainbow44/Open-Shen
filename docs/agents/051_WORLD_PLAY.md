@@ -832,10 +832,14 @@ pub struct HideAndSeekEnded { pub owner: Uid, pub play_index: u32 }
   `play_index`, so the owner's activity never stays in play; the game seam clears the activity
   only while it holds that play index and no play of it runs (the index starts over at login,
   so a new play may carry the dropped one's).
-- Not built: avatar and skill selection, the ready flow, settle notifies and rewards, exhibition
-  writes, hider chat channels, disappear and quit punishments, leave and disconnect handling,
-  the end kick or transfer, the single avatar scene team, `HideAndSeekGallery`'s score kind (the
-  gallery runs on the base) and match ids.
+- Not built: avatar and skill selection and the ready flow (no 7.2 command id for
+  `HideAndSeekSelectAvatarReq`, `HideAndSeekSetReadyReq` or `HideAndSeekSelectSkillReq`: client
+  recovery), the skills' ability groups (079#hide-and-seek-skill-gallery-indexes), settle
+  notifies and rewards, exhibition writes, hider chat channels, `NpcTalkStateNotify` bans,
+  disappear and quit punishments, leave and disconnect handling, the end kick or transfer,
+  `HideAndSeekGallery`'s score kind (the gallery runs on the base) and match ids. The single
+  avatar scene team and the hider count hunter pick are built under "Hide and seek roles and
+  single avatar".
 - Tests (`multistage/hide_and_seek.rs`, on the crate harness with a map row on group 9 and four
   transport points, group 9 `dynamic_load` where the unregister is checked): the start
   refusals and the forced unregister on a late refusal; born order; the first stage is
@@ -846,6 +850,71 @@ pub struct HideAndSeekEnded { pub owner: Uid, pub play_index: u32 }
   `HideAndSeekEnded` while the group stays registered; a new play on the removed group's map
   left alone;
   `entered`, `prey_uids` and `camp`; a re-entry's scene-wide info; the info.
+
+### Hide and seek roles and single avatar (agent, H26)
+
+The human's 7.2 run of WLD-347 (2026-11-26) reported three gaps: nothing keeps players in the
+play area or the hunter penned (H26-1), avatars keep their own abilities and team (H26-2), and
+no visible hider and hunter assignment (H26-3). Read against official 3.4
+`HideAndSeekMultistagePlay` (`initByParamMap`, `setSceneTeamSingeAvatar`, `onPostEnterScene`,
+`addAndLogPlayerIndentity`, `onEnd`), `SceneTeam` (`getAllowAvatarNum`, `resizeAvatarTeam`),
+`HideAndSeekActivity` (`startHideAndSeekByGm`, `getPlayerHiderCount`, `hider_count_` in its
+schedule bin) and map 1001039's group 133002118 (`V3_3/HideAndSeek_Gallery_V3`).
+
+```rust
+// world-scene team/mod.rs
+/// Official `SceneTeam::is_in_singe_avatar_mode_`: hide and seek fields one avatar per player.
+#[derive(Resource)] pub struct SingleAvatarMode(pub bool);
+/// Official member `getAllowAvatarNum`: 1 in `SingleAvatarMode`, else `allowed_avatars`.
+pub fn allowed_avatars_now(world: &World, players: u32, host: Host) -> u32;
+
+// world-play events.rs
+/// Official `onPostEnterScene`'s first entry: the game seam counts the player's identity.
+pub struct HideAndSeekEntered { pub uid: Uid, pub activity_id: u32, pub camp: HideAndSeekCamp }
+
+// 062 hide_and_seek.rs
+pub fn hider_count(world: &World, player: Entity) -> u32;            // official getPlayerHiderCount
+pub fn count_identity(world: &mut World, player: Entity, activity: ActivityId, camp: Camp);
+pub fn choose_hunter(counts: &BTreeMap<Uid, u32>) -> Option<Uid>;
+```
+
+- Single avatar (H26-2): the play's start sets `SingleAvatarMode` once its checks pass (official
+  sets it in `initByParamMap`). Every field size world-scene reads (the entry's
+  `place_field_avatars`, `sync_player_team`, `grow_field`, `resize_field`) and the game seam's
+  `ChangeMpTeamAvatarReq` share go through `allowed_avatars_now`, so the prepare's born point
+  transfer fields only the current avatar, as official `Scene::playerEnter` resizes the scene
+  team (`resizeAvatarTeam` keeps the current avatar). The end (`onEnd`) clears it; custom: each
+  world player's field grows back in place (`grow_field`), as official's end transfer that
+  re-enters them is not built, and a dropped play clears it too.
+- Skills (H26-2): official gives each player its camp's skills only through the group's
+  `LF_Init_Player_Skill` (`GetHideAndSeekPlayerSkillList`, then `AttachGalleryAbilityGroup` per
+  index), which waits on 079's gallery indexes; the battle info's `skill_list` already carries
+  the camp defaults. The avatar, skill and ready requests have no 7.2 command id (client
+  recovery), so nothing changes the current avatar or the defaults.
+- Roles (H26-3): official picks the hunter as the world player with the highest hider count,
+  the lowest uid on a tie (strictly greater replaces, over the uid-ordered set), where the seam
+  took the lowest uid. A player's count (062, persisted in the record's detail as official's
+  schedule bin) starts over when it first enters a play as the hunter and grows by one as a
+  hider (`HideAndSeekEntered`, raised before the stage info goes out, as official). What the
+  client is told is unchanged and matches official: `hunter_uid` and `hider_uid_list` in every
+  stage info, and at the hide stage the group's `AssignPlayerUidOpNotify` banners 16 and 17.
+- Barrier (H26-1): server-side, official holds players only through the group: its load bakes
+  suite 3's walls and the bait gadgets, the hide stage puts the hunter's `gadget_prison` (118001)
+  to state 0 with the team values `SGV_HideAndSeek_PlayerState_Play` (4 for the hunter, 3 for a
+  hider), the seek frees it (state 201, authority to the hunter); gallery 7055's `limitRegion`
+  (`BigWorld_HideAndSeekArea_V3_QQZ_01`) is client data from the gallery start. The 7.2 run's
+  log shows all of these sent. During prepare and pick official has nothing server-side but the
+  client's skill pick page, which the 7.2 client never opened (L18-2); what it waits for is
+  client recovery. No server change for H26-1 beyond the single avatar team.
+- Tests: world-scene `single_avatar_mode_allows_one_avatar_whatever_the_player_count`;
+  world-play `every_player_fields_one_avatar_from_the_start_to_the_end`,
+  `each_players_first_entry_reports_its_camp_once`, the refused start and the dropped play
+  leaving the mode off; 062
+  `the_hunter_has_the_most_plays_as_a_hider_and_the_lowest_uid_breaks_a_tie`,
+  `a_hider_entry_counts_up_and_a_hunter_entry_starts_the_count_over`,
+  `the_count_reads_0_without_an_opening_activity`; the seam
+  `a_start_takes_the_player_with_the_most_plays_as_a_hider_as_hunter`. In-game: one check per
+  gap under WLD-347.
 
 ### Mechanicus kind (agent, 053 batch 19)
 
@@ -1688,3 +1757,10 @@ None.
   pick fills it and counts down its last 5 seconds (only for a uid in `battle_info_map`), hide
   closes it and counts down its last 3 seconds, seek and settle draw none (the seek's timer is
   the group's 240 s challenge). No server change; WLD-347's check is reworded to that.
+- [11-26-2026] (18:08:48) H26 on `feat/world-play-hide-and-seek-roles-and-skills`, as designed under
+  "Hide and seek roles and single avatar": world-scene's `SingleAvatarMode` from the play's start
+  to its end or drop (fields grow back), the hunter picked by 062's hider counts, each first entry
+  counted (`HideAndSeekEntered`). The barrier (H26-1) needs no server change past that: the 7.2
+  run's log shows the group's walls, cage states and team values sent as official; the pick page
+  (L18-2), the selection requests and the skill ability groups stay client recovery and 079.
+  Tests seen failing on `todo!()` stubs, then passing. In-game checks under WLD-347, not run.

@@ -80,6 +80,28 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   draws no full stage countdown: the prepare shows the pick page waiting, the pick counts down its
   last 5 s, the hide its last 3 s, and the seek's timer is the group's challenge. No server
   change; the check is reworded to what 7.2 draws (051, 11-26 16:33 entry). Tests: WLD-347.
+- [ ] **H26-1** (blocked) Hide and seek: nothing keeps players in the play area or the hunter
+  penned during prepare, pick and hide (reported by the human 2026-11-26). Official 3.4 holds them
+  only through the group (suite 3's walls, cage 118001 at state 0 with the hunter's team value 4
+  from the hide, state 201 at the seek), gallery 7055's client-side `limitRegion` from the hide,
+  and during prepare and pick the client's skill pick page; the 7.2 run's log shows the group part
+  sent as official. What the 7.2 client needs to open the pick page and hold its area is client
+  recovery (shared with L18-2); the single avatar team (H26-2) is the only server change. Tests:
+  WLD-347.
+- [ ] **H26-2 / L18-2** (fixed for rerun, partly blocked) Hide and seek players keep their own
+  team and abilities, and neither client opens the skill pick page or draws its countdowns
+  (reported by the human 2026-11-26; L18-2 from the in-game lead). Cause: the single avatar scene
+  team was not built; official 3.4 sets it at the start, so the prepare's move fields only each
+  player's current avatar, and clears it at the end; ours now does too (051, "Hide and seek roles
+  and single avatar"). Still blocked: the skills' ability groups need 079's gallery indexes, and
+  the avatar, skill and ready requests the pick page sends have no 7.2 command id (client
+  recovery). Tests: WLD-347, WLD-386.
+- [ ] **H26-3** (fixed for rerun) Hide and seek shows no explicit hider and hunter assignment
+  (reported by the human 2026-11-26). Cause: the hunter was always the lowest uid; official 3.4
+  picks the player with the most plays as a hider (lowest uid on a tie) and counts each player's
+  identity on its first entry, which ours now does. The client is told the roles as official:
+  `hunter_uid` and `hider_uid_list` in each stage info and the group's role banners at the hide;
+  the pick page that lists them before the hide is L18-2's. Tests: WLD-347.
 - [ ] **T2-8** A face-the-avatar region spawn refuses with no zone after a console `tp` (fix on
   main, rerun). Tests: WLD-205.
 - [ ] **B-9** (fixed for rerun) The gather point detector finds the point but no hint circle

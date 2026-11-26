@@ -2669,10 +2669,11 @@ pub fn skill_gallery_indexes(data: &ResourcePack, activity: ActivityId, camp: Hi
   camp and slot (official `getDefaultSkillConfigId`). Official prefers a selected skill, which
   only `HideAndSeekSelectSkillReq` records; that request is not built, so the defaults are all
   there is.
-- Not built: map unlocks and choices, skill selection, avatar selection, ready, hider counts
-  (the hunter pick uses them; 032 picks the lowest uid), disappear times, the detail info's map
-  and skill lists, the draft and match starts (071 refuses activity draft execs), and the GM
-  sub-commands other than 034's `hideandseek`.
+- Hider counts (H26-3, 051's "Hide and seek roles and single avatar"): `hider_count`,
+  `count_identity` and `choose_hunter`, the count in the record's `HideAndSeekDetailBin`.
+- Not built: map unlocks and choices, skill selection, avatar selection, ready, disappear times, the
+  detail info's map and skill lists, the draft and match starts (071 refuses activity draft execs),
+  and the GM sub-commands other than 034's `hideandseek`.
 - Tests: the counter, its refusal in play, the clear on a new schedule; the defaults of 5111's
   skill list per camp; `None` for a skill without an index.
 
