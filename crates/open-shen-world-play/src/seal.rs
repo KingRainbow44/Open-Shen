@@ -538,6 +538,7 @@ mod tests {
             drop_tag: None,
             level: 1,
             kill_drop: None,
+            kill_score: 0,
         }
     }
 

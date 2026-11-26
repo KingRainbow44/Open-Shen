@@ -20,7 +20,7 @@ use open_shen_world_scene::ids::InScene;
 use crate::gadget::DIE;
 use crate::monster::hate::{engaged_players, in_monster_scene};
 use crate::monster::summon::on_summon_died;
-use crate::monster::{Monster, MonsterKind, leaving_with, summons_alive_by};
+use crate::monster::{KillScore, Monster, MonsterKind, leaving_with, summons_alive_by};
 
 /// The kill event quests (`KillMonster`) and the watcher read; ids are 0 outside any group.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,6 +46,8 @@ pub struct MonsterDied {
     pub level: u32,
     /// The excel `killDropId`, dropped on top of `drop`.
     pub kill_drop: Option<DropId>,
+    /// The script's `kill_score`, 0 without one.
+    pub kill_score: u32,
 }
 
 impl Event for MonsterDied {}
@@ -132,6 +134,7 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         drop_tag: state.drop_tag.clone(),
         level: state.level,
         kill_drop: kill_drop(world, state.monster_id),
+        kill_score: world.get::<KillScore>(monster).map_or(0, |score| score.0),
     };
     crate::boss_chest::on_boss_died(world, monster, died.level, &died.owners);
     emit(world, died);
