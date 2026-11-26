@@ -38,6 +38,7 @@ message GcgProgressCompBin {
   repeated uint32 level_rewards_taken = 3;
   repeated GcgMatchRecordBin matches = 4;
   uint64 ban_match_until_ms = 5;
+  uint64 ban_invite_until_ms = 6;
 }
 
 message GcgMatchRecordBin {

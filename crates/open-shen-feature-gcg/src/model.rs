@@ -81,6 +81,7 @@ pub struct GcgProgress {
     /// By `GCGMatchExcelConfigData` id.
     pub matches: BTreeMap<u32, MatchRecord>,
     pub ban_match_until: UnixMillis,
+    pub ban_invite_until: UnixMillis,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

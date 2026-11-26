@@ -180,6 +180,7 @@ fn progress_bin(progress: &GcgProgress) -> GcgProgressCompBin {
         level_rewards_taken: progress.level_rewards.iter().copied().collect(),
         matches: matches.collect(),
         ban_match_until_ms: progress.ban_match_until.0,
+        ban_invite_until_ms: progress.ban_invite_until.0,
         ..GcgProgressCompBin::default()
     }
 }
@@ -199,6 +200,7 @@ fn progress(bin: GcgProgressCompBin) -> GcgProgress {
         level_rewards: bin.level_rewards_taken.into_iter().collect(),
         matches: matches.collect(),
         ban_match_until: UnixMillis(bin.ban_match_until_ms),
+        ban_invite_until: UnixMillis(bin.ban_invite_until_ms),
     }
 }
 
@@ -444,6 +446,7 @@ mod tests {
             level_rewards: BTreeSet::from([1]),
             matches: BTreeMap::from([(1, record)]),
             ban_match_until: UnixMillis(0),
+            ban_invite_until: UnixMillis(0),
         };
         let golden = [
             0x08, 0x02, 0x10, 0x05, 0x1A, 0x01, 0x01, 0x22, 0x04, 0x08, 0x01, 0x10, 0x01,

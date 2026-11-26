@@ -53,6 +53,7 @@ message GcgProgressCompBin
   field 3 level_rewards_taken uint32 repeated
   field 4 matches GcgMatchRecordBin repeated
   field 5 ban_match_until_ms uint64 implicit
+  field 6 ban_invite_until_ms uint64 implicit
 message GcgTavernCharacterBin
   field 1 character_id uint32 implicit
   field 2 unlocked_levels uint32 repeated
