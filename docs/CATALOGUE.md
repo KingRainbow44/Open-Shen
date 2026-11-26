@@ -8560,9 +8560,9 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - unit-tested: feature-social `the_friend_list_holds_the_contact_then_friends_and_askers`, `a_friend_list_without_multi_holds_the_contact_alone`, `a_failed_refetch_over_a_ready_cache_still_lists_the_cached_friends`, `spawning_fetches_the_record_and_the_reply_fills_the_cache`, `a_failed_spawn_fetch_is_retried_on_the_next_social_request`
   - [x] **In-game:** open the friend list; the server contact is first, online, with the
     `[game.console]` nickname, head icon and name card.
-- [x] **FEA-79** The 7.2 friends page's `GetBeyondPlayerInfoReq` (reason echoed) and `GetBeyondPlayerSocialInfoReq` (param echoed) are answered empty.
+- [x] **FEA-79** The 7.2 friends page's `GetBeyondPlayerInfoReq` is answered with its reason echoed and each player's online state (FEA-81), no Miliastra Wonderland data; `GetBeyondPlayerSocialInfoReq` (param echoed) is answered empty.
   - unit-tested: feature-social `beyond_social_info_echoes_the_param_with_no_player`
-  - [x] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` answered
+  - [ ] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` answered
     by `GetBeyondPlayerInfoRsp` and no undecodable frame.
 - [x] **FEA-80** Friend requests: `AskAddFriendReq` reaches the target through multi (asking yourself or an existing friend answers at once), the target sees the request badge and list, and `DealAddFriendReq` accepts (both lists show each other) or rejects.
   - unit-tested: feature-social `asking_yourself_answers_at_once`, `asking_a_friend_answers_already_friends_without_calling_multi`, `an_accept_reply_adds_the_friend_and_answers_alone`, `pushes_keep_the_cache_current_and_reach_the_client`
@@ -8571,11 +8571,14 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     in the request list (read from the friend list's `ask_friend_list`), accepts, and both lists
     show each other online.
   - [ ] **In-game:** B rejects a request from A; it leaves B's request list and A is not added.
-- [x] **FEA-81** Friends' online state: a friend who logs out shows offline when the client re-requests the list, with days since logout counted in local midnights of the region's time zone (up to 31).
-  - unit-tested: feature-social `days_offline_count_local_midnights_up_to_31`, `days_offline_turn_at_the_region_midnight_not_utc_midnight`, `only_an_offline_friend_brief_carries_its_days_offline`, `only_an_offline_players_detail_carries_its_days_offline`
-  - [ ] **In-game:** with a friend logged out, keep the friend list open; within a few minutes the
-    client re-requests it and the friend shows offline without reopening the list.
+- [x] **FEA-81** Friends' online state: the friend list request carries each friend's state, with days since logout counted in local midnights of the region's time zone (up to 31); an open 7.2 list polls `GetBeyondPlayerInfoReq` (reason 2) every 2 s and the reply carries each uid's online state, the contact always online. Official 3.4 pushes nothing on a logout.
     - FAIL 2026-11-26 L16-8: list held open about 6 min after the friend was kicked; the 7.2 client sent no `GetPlayerFriendListReq` (only `GetBeyondPlayerInfoReq`) and the friend stayed Online.
+  - unit-tested: feature-social `days_offline_count_local_midnights_up_to_31`, `days_offline_turn_at_the_region_midnight_not_utc_midnight`, `only_an_offline_friend_brief_carries_its_days_offline`, `only_an_offline_players_detail_carries_its_days_offline`, `online_states_keep_the_request_order_with_the_contact_online_and_unknown_uids_out`, `a_beyond_info_poll_asks_multi_and_answers_the_states_with_the_reason`, `a_beyond_info_poll_without_multi_answers_the_contact_alone`
+  - see also: PRO-72
+  - [ ] **In-game:** with A's friend list open and friend B online, log B out (or `open-shen-cli
+    player kick`); within a few seconds the gate trace shows A's `GetBeyondPlayerInfoRsp` (22697)
+    with B's `online_state` 0, and B's row shows offline without reopening the list.
+    - FAIL 2026-11-26 L16-8: with the list open ~6 min after the kick, the 7.2 client sent no `GetPlayerFriendListReq` and B stayed Online; its 2 s `GetBeyondPlayerInfoReq` poll was answered with no player info (fixed for rerun: the reply now carries each uid's state).
   - [ ] **In-game:** log a friend out, then open the list the next day; the friend shows offline for
     one day (`param`).
   - [ ] **In-game:** with `[game.daily] timezone = "Etc/GMT+5"`, log friend B out in the afternoon
@@ -13127,10 +13130,10 @@ Crates: proto, player-core, game. Plans: 009, 054, 057. Milestones: M1, M4.
 ### 15.10 Friends, chat and profiles
 Crates: proto, feature-social, game (chat), multi. Plans: 009, 066. Milestones: M2, M6.
 
-- [x] **PRO-72** Friend list messages decode: `GetPlayerFriendListReq` (1684, empty) and `Rsp` (29281), `GetPlayerAskFriendListReq` (21795), `GetPlayerBlacklistReq` (20276), `GetRecentMpPlayerListReq` (3402) and `GetBeyondPlayerInfoReq` (25656, uids 5) with `Rsp` (22697).
-  - unit-tested: proto-v72 `v72_get_player_friend_list_req_is_the_empty_class_at_1684`, `v72_social_list_requests_are_the_empty_classes`, `v72_beyond_player_info_takes_25656_and_22697`
+- [x] **PRO-72** Friend list messages decode: `GetPlayerFriendListReq` (1684, empty) and `Rsp` (29281), `GetPlayerAskFriendListReq` (21795), `GetPlayerBlacklistReq` (20276), `GetRecentMpPlayerListReq` (3402) and `GetBeyondPlayerInfoReq` (25656, uids 5) with `Rsp` (22697, its `BeyondPlayerInfo` list at 12: uid 1, online state 2, world type 3).
+  - unit-tested: proto-v72 `v72_get_player_friend_list_req_is_the_empty_class_at_1684`, `v72_social_list_requests_are_the_empty_classes`, `v72_beyond_player_info_takes_25656_and_22697`, `v72_beyond_player_info_list_is_at_12_with_uid_online_state_and_world_type_at_1_to_3`
   - [x] **In-game:** open the friend list; the gate trace shows `GetPlayerFriendListReq` on 1684 answered by `GetPlayerFriendListRsp` on 29281, and the list shows the server contact.
-  - [x] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` on 25656 with the friends' uids at 5, answered by `GetBeyondPlayerInfoRsp` on 22697, neither undecodable.
+  - [ ] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` on 25656 with the friends' uids at 5, answered by `GetBeyondPlayerInfoRsp` on 22697 with one entry per known uid at 12, neither undecodable.
 - [x] **PRO-73** Friend and blacklist actions carry the target uid: `AskAddFriendReq` (29876, uid 4, source 13), `DeleteFriendReq` (29990), `AddBlacklistReq` (27219, uid 7), `RemoveBlacklistReq` (20093, uid 1).
   - unit-tested: proto-v72 `v72_friend_and_blacklist_requests_carry_the_target_uid`
   - partial: `AskAddFriendReq`'s request source at 13 has no base field

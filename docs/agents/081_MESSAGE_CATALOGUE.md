@@ -1778,8 +1778,8 @@ Folder `crates/open-shen-feature-social`. Friends, chat, profiles, blacklist and
 | `DeleteFriendNotify` | S->C | 23556 | target_uid | mapped | id and fields: dump name | `src/friends.rs` `on_removed_push` |
 | `DeleteFriendReq` | C->S | 29990 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, dump name (target_uid) | `src/friends.rs` `on_delete_friend` |
 | `DeleteFriendRsp` | S->C | 22275 | target_uid, retcode | mapped | id and fields: dump name | `src/friends.rs` `respond_delete` |
-| `GetBeyondPlayerInfoReq` | C->S | 25656 | reason | mapped | id: cmd id getter; fields: writer tags (reason) | `src/friends.rs` `on_get_beyond_player_info` (`player_uid_list` unread) |
-| `GetBeyondPlayerInfoRsp` | S->C | 22697 | reason | mapped | id: cmd id getter; fields: writer tags, dump name (reason) | `src/friends.rs` `on_get_beyond_player_info` |
+| `GetBeyondPlayerInfoReq` | C->S | 25656 | player_uid_list, reason | mapped | id: cmd id getter; fields: writer tags | `src/friends.rs` `on_get_beyond_player_info` |
+| `GetBeyondPlayerInfoRsp` | S->C | 22697 | reason, player_info_list | mapped | id: cmd id getter; fields: writer tags, dump name (reason), parser tag and reply handler (player_info_list) | `src/friends.rs` `on_online_briefs` |
 | `GetChatEmojiCollectionReq` | C->S | 27745 | none | mapped | id: cmd id getter, sender match against an older client | `src/chat.rs` `on_get_emoji_collection` |
 | `GetChatEmojiCollectionRsp` | S->C | 9375 | none | mapped | id: dump name | `src/chat.rs` `on_get_emoji_collection` |
 | `GetFriendShowAvatarInfoReq` | C->S | 5651 | uid | mapped | id: cmd id getter, sender match against an older client; fields: dump name, field shape (uid) | `src/showcase.rs` `on_get_show_avatar_info` |

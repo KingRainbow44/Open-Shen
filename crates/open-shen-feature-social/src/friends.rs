@@ -2,9 +2,10 @@
 
 use open_shen_common::proto::PlayerBrief;
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::beyond_player_info::OnlineState;
 use open_shen_proto::game::{
     AddBlacklistReq, AddBlacklistRsp, AddFriendNotify, AskAddFriendNotify, AskAddFriendReq,
-    AskAddFriendRsp, DealAddFriendReq, DealAddFriendResultType, DealAddFriendRsp,
+    AskAddFriendRsp, BeyondPlayerInfo, DealAddFriendReq, DealAddFriendResultType, DealAddFriendRsp,
     DeleteFriendNotify, DeleteFriendReq, DeleteFriendRsp, FriendBrief, FriendOnlineState,
     GetBeyondPlayerInfoReq, GetBeyondPlayerInfoRsp, GetBeyondPlayerSocialInfoReq,
     GetBeyondPlayerSocialInfoRsp, GetPlayerBlacklistReq, GetPlayerBlacklistRsp,
@@ -482,16 +483,65 @@ pub(crate) fn on_get_recent_mp_players(
     GetRecentMpPlayerListRsp::default()
 }
 
-/// The friends list's Miliastra Wonderland data; that mode is not built, so no player has any.
+/// The 7.2 friends list polls this every 2 s while open instead of asking for the list again.
 pub(crate) fn on_get_beyond_player_info(
-    _: &mut World,
-    _: &HandlerCtx,
+    world: &mut World,
+    ctx: &HandlerCtx,
     req: GetBeyondPlayerInfoReq,
-) -> GetBeyondPlayerInfoRsp {
-    GetBeyondPlayerInfoRsp {
-        reason: req.reason,
-        ..Default::default()
-    }
+) {
+    let request = SocialRequest::Briefs {
+        uids: req.player_uid_list.into_iter().map(Uid).collect(),
+        purpose: BriefPurpose::Online { reason: req.reason },
+    };
+    call::call(world, ctx, request);
+}
+
+pub(crate) fn on_online_briefs(
+    world: &mut World,
+    ctx: Option<HandlerCtx>,
+    uids: &[Uid],
+    reason: u32,
+    entries: Result<Vec<BriefEntry>, Retcode>,
+) {
+    let Some(ctx) = ctx else {
+        return;
+    };
+    let entries = entries.unwrap_or_else(|retcode| {
+        debug!("online state briefs failed with retcode {}", retcode.0);
+        Vec::new()
+    });
+
+    let rsp = GetBeyondPlayerInfoRsp {
+        reason,
+        player_info_list: online_states(uids, &entries),
+        ..GetBeyondPlayerInfoRsp::default()
+    };
+    world.resource_mut::<Outbox>().respond(&ctx, rsp);
+}
+
+/// No Miliastra Wonderland data; a uid multi left out stays out, so the client keeps its own.
+fn online_states(uids: &[Uid], entries: &[BriefEntry]) -> Vec<BeyondPlayerInfo> {
+    let online = |uid: Uid| {
+        if uid == SERVER_CONTACT_UID {
+            return Some(true);
+        }
+        let entry = entries.iter().find(|entry| entry.brief.uid == uid.0)?;
+        Some(entry.online)
+    };
+
+    uids.iter()
+        .filter_map(|&uid| {
+            let online_state = match online(uid)? {
+                true => OnlineState::ONLINE,
+                false => OnlineState::OFFLINE,
+            };
+            Some(BeyondPlayerInfo {
+                uid: uid.0,
+                online_state,
+                ..BeyondPlayerInfo::default()
+            })
+        })
+        .collect()
 }
 
 /// Miliastra Wonderland social data, which no player has; the client pairs the reply by `param`.
@@ -605,6 +655,85 @@ mod tests {
             ..GetBeyondPlayerSocialInfoRsp::default()
         };
         assert_eq!(rsp, expected);
+    }
+
+    #[test]
+    fn online_states_keep_the_request_order_with_the_contact_online_and_unknown_uids_out() {
+        let mut offline = entry(FRIEND.0, "Aether", true);
+        offline.online = false;
+        let entries = [entry(ASKER.0, "Paimon", false), offline];
+        let uids = [FRIEND, Uid(100_000_404), SERVER_CONTACT_UID, ASKER];
+
+        let states = online_states(&uids, &entries);
+
+        let state = |uid: Uid, online_state| BeyondPlayerInfo {
+            uid: uid.0,
+            online_state,
+            ..BeyondPlayerInfo::default()
+        };
+        let expected = [
+            state(FRIEND, OnlineState::OFFLINE),
+            state(SERVER_CONTACT_UID, OnlineState::ONLINE),
+            state(ASKER, OnlineState::ONLINE),
+        ];
+        assert_eq!(states, expected);
+    }
+
+    fn beyond_poll(uids: &[Uid]) -> GetBeyondPlayerInfoReq {
+        GetBeyondPlayerInfoReq {
+            player_uid_list: uids.iter().map(|uid| uid.0).collect(),
+            reason: 2,
+            ..GetBeyondPlayerInfoReq::default()
+        }
+    }
+
+    fn states_of(rsp: &GetBeyondPlayerInfoRsp) -> Vec<(u32, OnlineState)> {
+        let infos = rsp.player_info_list.iter();
+        infos.map(|info| (info.uid, info.online_state)).collect()
+    }
+
+    #[test]
+    fn a_beyond_info_poll_asks_multi_and_answers_the_states_with_the_reason() {
+        let (mut world, player) = world_with_player();
+        let mut friend = entry(FRIEND.0, "Aether", true);
+        friend.online = false;
+
+        let req = beyond_poll(&[FRIEND, SERVER_CONTACT_UID]);
+        on_get_beyond_player_info(&mut world, &ctx(player), req);
+        let asked = answer(&mut world, player, Ok(SocialReply::Briefs(vec![friend])));
+
+        let expected = SocialRequest::Briefs {
+            uids: vec![FRIEND, SERVER_CONTACT_UID],
+            purpose: BriefPurpose::Online { reason: 2 },
+        };
+        assert_eq!(asked, expected);
+        let Packet::GetBeyondPlayerInfoRsp(rsp) = only(&mut world) else {
+            panic!("a beyond info response expected");
+        };
+        assert_eq!((rsp.reason, rsp.retcode), (2, 0));
+        let expected = [
+            (FRIEND.0, OnlineState::OFFLINE),
+            (SERVER_CONTACT_UID.0, OnlineState::ONLINE),
+        ];
+        assert_eq!(states_of(&rsp), expected);
+    }
+
+    #[test]
+    fn a_beyond_info_poll_without_multi_answers_the_contact_alone() {
+        let (mut world, player) = world_with_player();
+
+        let req = beyond_poll(&[FRIEND, SERVER_CONTACT_UID]);
+        on_get_beyond_player_info(&mut world, &ctx(player), req);
+        answer(&mut world, player, Err(Retcode::SVR_ERROR));
+
+        let Packet::GetBeyondPlayerInfoRsp(rsp) = only(&mut world) else {
+            panic!("a beyond info response expected");
+        };
+        assert_eq!((rsp.reason, rsp.retcode), (2, 0));
+        assert_eq!(
+            states_of(&rsp),
+            [(SERVER_CONTACT_UID.0, OnlineState::ONLINE)]
+        );
     }
 
     fn kinds(packets: &[Packet]) -> Vec<open_shen_proto::MessageKind> {
