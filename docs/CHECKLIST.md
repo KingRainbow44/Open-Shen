@@ -22,6 +22,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
+- [ ] **L17-6** (fixed for rerun) The realm merchant never showed in the realm: its
+  `HomeBasicInfoNotify` carried no `djinn_pos`/`djinn_rot`, as the in-realm shop info sent the
+  spot only while the shop was open. The 7.2 client builds the merchant itself from that pose and
+  the shop times, so a realm entered before the opening never got one. Official 3.4 always sends
+  the realm's spot; ours now does too. Tests: HOM-60.
 - [ ] **L17-5** (fixed for rerun) After the last fruit of tree crop 130001 is picked, the tree
   base gets a DIE disappear but the 7.2 client keeps drawing it until the realm is re-entered.
   Official 3.4 kills each crop gadget (`LifeStateChangeNotify`, dead) before its disappear, base
