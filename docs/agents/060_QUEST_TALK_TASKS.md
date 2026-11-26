@@ -1271,7 +1271,7 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   `points_dated_on_a_later_day_hold_until_that_day_has_passed` and
   `rewards_dated_on_a_later_day_count_until_that_day_has_passed` replace the stale ones, seen
   failing first. In-game check under QST-113, not run.
-- [11-26-2026] (01:59:46) On `feat/player-quest-talk-gadget-state-exec` (QST-227, QST-255,
+- [11-26-2026] (01:59:46) On `feat/player-quest-talk-gadget-state-exec` (QST-227, QST-257,
   QST-102), official 3.4 `PlayerTalkComp::execTalk` where it disagrees with the table above:
   - `on_talk` takes the `NpcTalkReq`'s `entity_id` (official `onTalk(entity_id, talk_id)`) and
     hands it to the execs in `TalkCx::entity`.
@@ -1299,4 +1299,4 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
     0 or 1; no server weapon mode), `FINISH_ANECDOTE` (44, no anecdote system). The 7.2 client
     holds no code naming them (its string table has none; the enum lives only in metadata), so
     079's capture decides them. `quest-report` now lists recovered talk execs per main.
-  - Tests seen failing on `todo!()` stubs first. In-game (QST-227, QST-255), not run.
+  - Tests seen failing on `todo!()` stubs first. In-game (QST-227, QST-257), not run.
