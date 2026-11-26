@@ -3,8 +3,9 @@
 use open_shen_resources::QuestContent;
 use open_shen_types::{ConfigId, GroupId};
 
-use super::{ContentCx, ContentEvent, Step, first_is};
+use super::{ContentCx, ContentEvent, MAIN_WORLD_SCENE, Step, city_of_area, first_is};
 use crate::reads::WorldReads;
+use crate::tables;
 use crate::trigger::QuestTrigger;
 
 /// Group, config, then the state, which 7.2 rows carry in `param_str` (official `params[2]`).
@@ -59,6 +60,47 @@ pub(super) fn clear_group_monster(
         return None;
     };
     first_is(content, group_id.0).then_some(Step::Add(1))
+}
+
+/// Official `isParamMatch`: `params[0]` the pattern, owned by this quest's own parent.
+pub(super) fn pattern_group_clear_monster(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::PatternGroupCleared {
+        pattern_id,
+        parent_quest,
+    }) = *event
+    else {
+        return None;
+    };
+    (first_is(content, pattern_id) && parent_quest == cx.main).then_some(Step::Add(1))
+}
+
+/// Official `isParamMatch`: scene 3, `params[0]` a city (0 any), the `param_str` gadget list.
+pub(super) fn open_chest_with_gadget_id(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::ChestOpened {
+        scene_id,
+        gadget_id,
+        area_id,
+    }) = *event
+    else {
+        return None;
+    };
+    if scene_id != MAIN_WORLD_SCENE {
+        return None;
+    }
+    let city = u32::try_from(*content.params.first()?).ok()?;
+    let in_city = city == 0 || city_of_area(&tables(cx.world), area_id) == Some(city);
+    let mut listed = content.param_str.split(',');
+    let listed = listed.any(|gadget| gadget.trim().parse() == Ok(gadget_id.0));
+
+    (in_city && listed).then_some(Step::Add(1))
 }
 
 pub(super) fn monster_die(
@@ -158,10 +200,10 @@ pub(super) fn kill_monster(
 mod tests {
     use open_shen_resources::{QuestContentType, TypeName};
 
-    use open_shen_types::{GadgetId, MonsterId, SceneId};
+    use open_shen_types::{GadgetId, MainQuestId, MonsterId, SceneId};
 
     use super::*;
-    use crate::testing::{Harness, MAIN, QUEST, content};
+    use crate::testing::{CITY, CITY_AREA, Harness, MAIN, QUEST, content};
 
     fn cx(harness: &Harness) -> ContentCx<'_> {
         ContentCx {
@@ -420,5 +462,61 @@ mod tests {
             clear_group_monster(&cx(&harness), &camp, &cleared(133003052)),
             None
         );
+    }
+
+    #[test]
+    fn pattern_group_clear_monster_needs_the_pattern_and_the_quest_s_own_parent() {
+        let harness = Harness::new();
+        let rescue = content(QuestContentType::PatternGroupClearMonster, &[40, 0]);
+        let cleared = |pattern_id, parent_quest| {
+            world(QuestTrigger::PatternGroupCleared {
+                pattern_id,
+                parent_quest,
+            })
+        };
+        let step = |event| pattern_group_clear_monster(&cx(&harness), &rescue, &event);
+
+        assert_eq!(step(cleared(40, MAIN)), Some(Step::Add(1)));
+        assert_eq!(step(cleared(41, MAIN)), None);
+        assert_eq!(step(cleared(40, MainQuestId(MAIN.0 + 1))), None);
+        assert_eq!(
+            step(world(QuestTrigger::GroupCleared {
+                group_id: GroupId(40)
+            })),
+            None
+        );
+    }
+
+    #[test]
+    fn open_chest_with_gadget_id_counts_a_listed_chest_of_scene_3_in_its_city() {
+        let harness = Harness::new();
+        let chests = |city: u32, gadgets: &str| QuestContent {
+            kind: TypeName::Known(QuestContentType::OpenChestWithGadgetId),
+            params: vec![i64::from(city)],
+            param_str: gadgets.into(),
+            ..QuestContent::default()
+        };
+        let opened = |scene, gadget, area_id| {
+            world(QuestTrigger::ChestOpened {
+                scene_id: SceneId(scene),
+                gadget_id: GadgetId(gadget),
+                area_id,
+            })
+        };
+        let anywhere = chests(0, "70210001,70210002");
+        let in_city = chests(CITY, "70210002");
+        let step = |content: &QuestContent, event| {
+            open_chest_with_gadget_id(&cx(&harness), content, &event)
+        };
+
+        assert_eq!(step(&anywhere, opened(3, 70210001, 0)), Some(Step::Add(1)));
+        assert_eq!(step(&anywhere, opened(3, 70210003, 0)), None);
+        assert_eq!(step(&anywhere, opened(20299, 70210001, 0)), None);
+        assert_eq!(
+            step(&in_city, opened(3, 70210002, CITY_AREA)),
+            Some(Step::Add(1))
+        );
+        assert_eq!(step(&in_city, opened(3, 70210002, 0)), None);
+        assert_eq!(step(&chests(0, ""), opened(3, 70210001, 0)), None);
     }
 }

@@ -236,7 +236,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 content rows whose driver is built.
-    const M5_CONTENTS: [QuestContentType; 44] = [
+    const M5_CONTENTS: [QuestContentType; 47] = [
         QuestContentType::CompleteTalk,
         QuestContentType::LuaNotify,
         QuestContentType::CompleteAnyTalk,
@@ -281,10 +281,6 @@ mod tests {
         QuestContentType::TimeVarPassDay,
         QuestContentType::LeaveSceneRangeAndRoom,
         QuestContentType::ObtainMaterialWithSubtype,
-    ];
-
-    /// Plan 059's M5 content rows with no driver on main and no 7.2 row using them.
-    const M5_CONTENTS_WAITING: [QuestContentType; 3] = [
         QuestContentType::OpenChestWithGadgetId,
         QuestContentType::PatternGroupClearMonster,
         QuestContentType::UnlockTransPointWithType,
@@ -528,12 +524,6 @@ mod tests {
         );
         for kind in M5_CONTENTS {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
-        }
-        for kind in M5_CONTENTS_WAITING {
-            assert!(
-                handlers.content(kind).is_none(),
-                "{kind:?} has no driver yet"
-            );
         }
         for kind in TALK_CONTENTS.into_iter().chain(DUNGEON_CONTENTS) {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");

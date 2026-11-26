@@ -69,7 +69,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`, `DESTROY_GADGET` (the gadget id),
   `LUA_NOTIFY` (its `param_str` key), `WORKTOP_SELECT` (`"scene,group,config"` in `param_str`),
   `SEAL_BATTLE_RESULT` (the win as `params[0]`, the seal's `"scene,group,config"` in
-  `param_str`), `INTERACT_GADGET` (the quest gadget's id).
+  `param_str`), `INTERACT_GADGET` (the quest gadget's id), `PATTERN_GROUP_CLEAR_MONSTER` (the
+  pattern, owned by the step's parent) and `OPEN_CHEST_WITH_GADGET_ID` (scene 3, the city of the
+  chest group's area unless `params[0]` is 0, the `param_str` gadget list).
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list), `OBTAIN_MATERIAL_WITH_SUBTYPE` (a 3.4 material type number),
   `USE_ITEM`, `USE_WIDGET` (the widget's material), `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST`
@@ -78,8 +80,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the held count `==`, `>` or `<` `params[1]`,
   rewritten on every change of the item).
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
-  `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, and `CITY_LEVEL_UP` (feature-exploration's city level
-  through `WorldReads`; 1 once the level is reached, or on the step that crosses it).
+  `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, `CITY_LEVEL_UP` (feature-exploration's city level
+  through `WorldReads`; 1 once the level is reached, or on the step that crosses it), and
+  `UNLOCK_TRANS_POINT_WITH_TYPE` (a plain waypoint of scene 3 by 3.4 point type code and city,
+  refreshed to the city's unlocked points of the type).
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
   `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
@@ -317,7 +321,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `TribalQuestChapterExcelConfigData` row; a begun chapter is `UNLOCK`, an ended one `FINISH`,
   any other is left out.
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
-  battle ends, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters and activity trigger counts too), `Entered` (the own home world as well), `trigger`
+  battle ends, chest opens, cleared pattern groups, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters and activity trigger counts too), `Entered` (the own home world as well), `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it; any scene entry registers the scene and room ranges again and re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a region enter only `PLAYER_ENTER_REGION` accepts, for a region an accept cond names; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only

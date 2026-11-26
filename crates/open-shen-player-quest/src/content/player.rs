@@ -1,12 +1,18 @@
 //! Contents on the player: level, nickname, skills, team wipe, unlocked points and areas.
 
-use open_shen_player_core::basic::props;
-use open_shen_player_core::scene_progress::{is_area_unlocked, is_point_unlocked};
-use open_shen_resources::QuestContent;
-use open_shen_types::{PointId, SceneId};
+use std::collections::BTreeSet;
 
-use super::{ContentCx, ContentEvent, Step, first_is};
+use open_shen_player_core::basic::props;
+use open_shen_player_core::scene_progress::{is_area_unlocked, is_point_unlocked, scene_points};
+use open_shen_resources::{
+    QuestContent, ResourcePack, ScenePointKind, TransPointType, WorldAreaType,
+};
+use open_shen_types::{PointId, SceneId};
+use tracing::warn;
+
+use super::{ContentCx, ContentEvent, MAIN_WORLD_SCENE, Step, city_of_area, first_is};
 use crate::reads::WorldReads;
+use crate::tables;
 use crate::trigger::QuestTrigger;
 
 /// The counter is the level itself, so `count` is the level asked for.
@@ -73,6 +79,87 @@ pub(super) fn unlock_trans_point_now(cx: &ContentCx, content: &QuestContent) -> 
     is_point_unlocked(cx.world, cx.player, scene, PointId(point)).then_some(1)
 }
 
+/// Official `isParamMatch`: scene 3, `params[0]` the point type code, `params[1]` a city (0 any).
+pub(super) fn unlock_trans_point_with_type(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::PointUnlocked { scene_id, point_id } = *event else {
+        return None;
+    };
+    if scene_id != MAIN_WORLD_SCENE {
+        return None;
+    }
+    let [code, city, ..] = content.params[..] else {
+        return None;
+    };
+    let data = tables(cx.world);
+    let (point_code, point_city) = plain_trans_point(&data, scene_id, point_id)?;
+    let in_city = city == 0 || point_city.map(i64::from) == Some(city);
+
+    (in_city && i64::from(point_code) == code).then_some(Step::Add(1))
+}
+
+/// Official `refreshProgress`: the saved unlocks of that type over the city's scenes.
+pub(super) fn unlock_trans_point_with_type_now(
+    cx: &ContentCx,
+    content: &QuestContent,
+) -> Option<u32> {
+    let [code, city] = content.params[..] else {
+        return None;
+    };
+    let (code, city) = (u32::try_from(code).ok()?, u32::try_from(city).ok()?);
+    let data = tables(cx.world);
+    let Some(scenes) = city_scenes(&data, city) else {
+        warn!("quest {}: invalid city_id {city}", cx.quest);
+        return None;
+    };
+
+    let mut count = 0;
+    for scene in scenes {
+        let Some(recorded) = scene_points(cx.world, cx.player, scene) else {
+            continue;
+        };
+        for &point in &recorded.points {
+            let found = plain_trans_point(&data, scene, point);
+            count += u32::from(found == Some((code, Some(city))));
+        }
+    }
+
+    Some(count)
+}
+
+/// A plain `SceneTransPoint`'s 3.4 `ScenePointType` code and its area's city.
+fn plain_trans_point(
+    data: &ResourcePack,
+    scene: SceneId,
+    point: PointId,
+) -> Option<(u32, Option<u32>)> {
+    let found = data.scene().points.get(&scene)?.get(point)?;
+    if found.kind != ScenePointKind::SceneTransPoint {
+        return None;
+    }
+    let code = match found.trans_type {
+        TransPointType::Normal => 0,
+        TransPointType::Tower => 1,
+        TransPointType::Portal => 2,
+        TransPointType::Other => 3,
+    };
+    Some((code, city_of_area(data, found.area_id)))
+}
+
+/// Official `city_to_scene_ids_map`: the scenes of the city's level 1 areas.
+fn city_scenes(data: &ResourcePack, city: u32) -> Option<BTreeSet<SceneId>> {
+    let scene = data.scene();
+    let areas = &scene.cities.get(city)?.area_id_vec;
+    let level1 = scene
+        .world_areas
+        .iter()
+        .filter(|row| row.area_type == WorldAreaType::Level1 && areas.contains(&row.area_id1));
+    Some(level1.map(|row| row.scene_id).collect())
+}
+
 pub(super) fn unlock_area(
     _: &ContentCx,
     content: &QuestContent,
@@ -124,11 +211,22 @@ fn city_and_level(content: &QuestContent) -> Option<(u32, u32)> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::scene_progress::unlock_point;
     use open_shen_resources::QuestContentType;
     use open_shen_types::SkillId;
 
     use super::*;
-    use crate::testing::{Harness, MAIN, QUEST, content};
+    use crate::testing::{
+        CITY, CITY_STATUE, CITY_VIRTUAL_STATUE, CITY_WAYPOINT, Harness, MAIN, QUEST, content,
+    };
+
+    const TOWER: i64 = 1;
+    const NORMAL: i64 = 0;
+
+    fn typed(code: i64, city: u32) -> QuestContent {
+        let city = i64::from(city);
+        content(QuestContentType::UnlockTransPointWithType, &[code, city])
+    }
 
     #[test]
     fn player_level_up_counts_the_level_itself() {
@@ -230,5 +328,73 @@ mod tests {
         assert_eq!(skill(&cx, &palm_vortex, &cast(10067)), Some(Step::Add(1)));
         assert_eq!(skill(&cx, &palm_vortex, &cast(10068)), None);
         assert_eq!(skill(&cx, &palm_vortex, &ContentEvent::Nickname), None);
+    }
+
+    #[test]
+    fn unlock_trans_point_with_type_counts_a_plain_point_of_its_type_and_city() {
+        let harness = Harness::new();
+        let cx = ContentCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+            start_game_minutes: 0,
+        };
+        let unlocked = |point| ContentEvent::PointUnlocked {
+            scene_id: SceneId(3),
+            point_id: point,
+        };
+        let step = |content: &QuestContent, point| {
+            unlock_trans_point_with_type(&cx, content, &unlocked(point))
+        };
+
+        assert_eq!(step(&typed(TOWER, 0), CITY_STATUE), Some(Step::Add(1)));
+        assert_eq!(step(&typed(TOWER, CITY), CITY_STATUE), Some(Step::Add(1)));
+        assert_eq!(
+            step(&typed(NORMAL, CITY), CITY_WAYPOINT),
+            Some(Step::Add(1))
+        );
+        assert_eq!(step(&typed(TOWER, CITY + 1), CITY_STATUE), None);
+        assert_eq!(step(&typed(NORMAL, CITY), CITY_STATUE), None);
+        assert_eq!(step(&typed(TOWER, CITY), CITY_VIRTUAL_STATUE), None);
+        let one_param = content(QuestContentType::UnlockTransPointWithType, &[TOWER]);
+        assert_eq!(step(&one_param, CITY_STATUE), None);
+    }
+
+    #[test]
+    fn unlock_trans_point_with_type_refreshes_to_the_city_s_saved_unlocks_of_its_type() {
+        let mut harness = Harness::new();
+        let before = {
+            let cx = ContentCx {
+                world: &harness.world,
+                player: harness.player,
+                quest: QUEST,
+                main: MAIN,
+                start_game_minutes: 0,
+            };
+            unlock_trans_point_with_type_now(&cx, &typed(TOWER, CITY))
+        };
+        for point in [CITY_STATUE, CITY_WAYPOINT, CITY_VIRTUAL_STATUE] {
+            unlock_point(&mut harness.world, harness.player, SceneId(3), point);
+        }
+        let cx = ContentCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+            start_game_minutes: 0,
+        };
+        let now = |content: &QuestContent| unlock_trans_point_with_type_now(&cx, content);
+        let three_params = content(
+            QuestContentType::UnlockTransPointWithType,
+            &[TOWER, i64::from(CITY), 0],
+        );
+
+        assert_eq!(before, Some(0));
+        assert_eq!(now(&typed(TOWER, CITY)), Some(1));
+        assert_eq!(now(&typed(NORMAL, CITY)), Some(1));
+        assert_eq!(now(&typed(2, CITY)), Some(0));
+        assert_eq!(now(&typed(TOWER, CITY + 1)), None);
+        assert_eq!(now(&three_params), None);
     }
 }

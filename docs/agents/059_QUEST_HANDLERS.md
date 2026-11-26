@@ -1085,10 +1085,12 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   - [x] `CUR_CLIMATE` on 039's climate meter, as designed under "Climate cond"; tests first.
   - [x] `PLAYER_ENTER_REGION` on world-group's region enters (Progress, 11-25); tests first.
 - [x] The M5 contents the 7.2 data uses with no driver on main: `LEAVE_SCENE_RANGE_AND_ROOM` and
-  `OBTAIN_MATERIAL_WITH_SUBTYPE` (Progress, 11-25); tests first. `OPEN_CHEST_WITH_GADGET_ID`,
-  `PATTERN_GROUP_CLEAR_MONSTER` and `UNLOCK_TRANS_POINT_WITH_TYPE` stay unbuilt: no 7.2 row uses
-  them, nor the execs `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and
-  `OPEN_BORED`.
+  `OBTAIN_MATERIAL_WITH_SUBTYPE` (Progress, 11-25); tests first. The execs
+  `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` stay
+  unbuilt: no 7.2 row uses them.
+  - [x] `OPEN_CHEST_WITH_GADGET_ID`, `PATTERN_GROUP_CLEAR_MONSTER` and
+    `UNLOCK_TRANS_POINT_WITH_TYPE`, which no 7.2 quest row uses, as official 3.4 (Progress,
+    11-26); tests first.
   - [x] `CREATE_PATTERN_GROUP` and `REMOVE_PATTERN_GROUP`, which the 7.2 random quest templates use
     (Progress, 11-25); tests first.
 - [x] `content.rs` `apply_update` and `refresh`: rule tests, then code.
@@ -2363,3 +2365,34 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   built on CMB-80's lock. The same random quest templates finish on `PATTERN_GROUP_CLEAR_MONSTER`,
   which QST-216 still lists as unused. In-game checks recorded on QST-222 (blocked on QST-16) and
   QST-223, not run.
+- [11-26-2026] (08:36:24) QST-216 on `feat/player-quest-unused-objectives-and-element-reaction`,
+  design. No 7.2 quest row uses the three contents, but the random quest templates finish on
+  `PATTERN_GROUP_CLEAR_MONSTER`, so all three are built as official 3.4 drives them
+  (`Quest::isParamMatch`, `Quest::refreshProgress`, `PlayerQuestComp::onChestOpen`,
+  `onClearGroupMonster` and `onUnlockPoint`), each adding 1:
+  - `OPEN_CHEST_WITH_GADGET_ID` (`content/group.rs`): new `QuestTrigger::ChestOpened { scene_id,
+    gadget_id, area_id }` (official `ChestOpenEvent`), which the seam raises for the world owner
+    with the opener's scene and the chest group's block entry area (official
+    `deprecated_group_city_id` is `Group::getCityId`, the city of that area; 0 outside a group).
+    Counts only in scene 3, when `params[0]` is 0 or the area's city, and the gadget is in the
+    `param_str` list (`"70210001,70210002"`, official `rewriteQuestContent` builds `param_map`
+    from it). No refresh.
+  - `PATTERN_GROUP_CLEAR_MONSTER` (`content/group.rs`): new `QuestTrigger::PatternGroupCleared {
+    pattern_id, parent_quest }`. The seam raises it after `GroupCleared` when the cleared id is a
+    pattern group of the world's scene 3 (official looks the id up in the main world scene's
+    pattern groups whatever scene cleared it). Counts when `params[0]` is the pattern and the
+    quest's own parent is the group's parent quest. No refresh.
+  - `UNLOCK_TRANS_POINT_WITH_TYPE` (`content/player.rs`): on the existing `PointUnlocked`. The
+    point must be a plain `SceneTransPoint` (official compares the type name, so no virtual point
+    or domain entry); counts in scene 3 when `params[1]` (the city) is 0 or the point area's city
+    and `params[0]` is the point's 3.4 `ScenePointType` code (`NORMAL` 0, `TOWER` 1, `PORTAL` 2,
+    `Other` 3). Refresh only with exactly two params: the count of the player's saved unlocks over
+    the city's scenes (official `city_to_scene_ids_map`, the scenes of the city's level 1 areas)
+    whose point is such a point of that city and type; an unknown city writes nothing.
+  - Tests: each handler's matching and its refusals, and the refresh count, against the harness
+    pack grown by a city, its level 1 area and three typed points. The two seam routes are
+    wiring: in-game checks on QST-216, which no 7.2 row reaches, so they wait on content.
+- [11-26-2026] (08:56:27) QST-216 built as designed above: the three handlers, the two triggers
+  and the seam routes. Every new test was seen failing on a `todo!()` stub first, then passing.
+  In-game checks recorded on QST-216, unticked and not run: the pattern one waits on QST-16, the
+  other two need a pack edit giving a live step the content.

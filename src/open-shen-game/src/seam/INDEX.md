@@ -365,7 +365,9 @@ and info hooks, and the moderation callout.
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
   `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), `VehicleEntered`
   (`EnterVehicle` to the rider), `GadgetStateChanged`, `GroupMonstersCleared`,
-  `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner), and with world-play
+  `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner), a cleared pattern
+  group of scene 3 as `PatternGroupCleared` and `ChestOpened` (the chest group's block entry
+  area) to the owner, and with world-play
   `SealBattleEnded` (`SealBattle` to the battle's starter) as `QuestTrigger`s; with feature-gcg,
   `register_gcg` routes `GcgExpOverflowed` as `GcgExpOverflow` and installs the
   `gcg_exp_overflow` read;

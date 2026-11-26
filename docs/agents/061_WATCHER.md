@@ -1066,6 +1066,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
     `WORLD_GATHER` and the `ANY_*_UPGRADE*` kinds stay out (Progress, 11-22).
 - [ ] `ELEMENT_REACTION` (29 7.2 rows): no 3.4 type and no watcher row, all 29 are
   `RoleCombatExtraLevelTargetExcelConfigData` targets; out of this crate's scope.
+  Blocked on client recovery (Progress, 11-26).
 - [x] `client.rs`: tests, then `WatcherEventNotify`, the change and all-data notifies and the
   `COMBAT_CONFIG_COMMON` ability grant under `AbilitySource::Watcher`.
 - [x] `WatcherEventTypeNotify`: tests, then the handler.
@@ -2232,3 +2233,21 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `TRIGGER_UNLOCK_SPECIFIC_FORGE_OR` is a refreshable `Leaf` entry, reported by 068's
   `watchers::forge_unlocked` (official `triggerUnlockForge`). No 7.2 row has the kind; its slot is
   param 0, the only field of official `UnlockSpecificForgeOrWatcherParam`. Test is 068's.
+- [11-26-2026] (08:50:00) `ELEMENT_REACTION` (QST-240), static recovery on
+  `feat/player-quest-unused-objectives-and-element-reaction`, blocked. The 29 rows are
+  `RoleCombatExtraLevelTargetExcelConfigData` targets whose `type` is `TRIGGER_ELEMENT_REACTION`
+  (a watcher-style name with no 3.4 or 7.2 `WatcherTriggerType` value). Each carries only the
+  scrambled `IIMMOBMABBK` (20 on all 86 non-time targets, whatever their type) and its text
+  params, `descParamList` `["{1}", "20"]`: a braced set of 1 to 3 codes from 1 to 11 (`{1,3,10}`
+  the widest) and a count from 5 to 30. The table's other types (`KILL_MONSTER`, `TIME`,
+  `ANNIHILATE`, `FROZEN_TIMES`, `KEEP_TEAM_HP` and the rest) read as challenge conditions of a
+  Theater act, and `RoleCombatLevelExcelConfigData` lists target ids per act. Not settled: whether
+  the client reports the reactions (no 7.2 message for a Theater level, target or reaction exists
+  in the maintainer-supplied 7.2 version dump, which names only `RoleCombatSettleInfo` and three
+  `role_combat_*` fields of the online player info) or the server counts them as a challenge,
+  and whether the braced codes are 3.4 `ElementReactionType` values (their text needs the 7.2
+  text map, absent from the pack). No 7.2 database was open in another session, so the client's
+  target code was not read. Nothing is built: the Theater itself is FUT-11 (client recovery of its
+  rules and messages), so even a recovered count would have nothing to report to. Recovery
+  needs: the client class that evaluates an extra level target of this type (its event source
+  and the field it compares with the count), and the request or notify, if any, that carries it.
