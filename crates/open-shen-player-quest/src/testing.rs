@@ -12,7 +12,7 @@ use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
     AcceptData, AvatarInappropriateNameRow, AvatarRenameRow, AvatarRow, AvatarSkillDepotRow,
-    AvatarSkillRow, AvatarTables, ChapterRow, CityTaskOpenRow, ConstValueRow, ConstValues,
+    AvatarSkillRow, AvatarTables, ChapterRow, CityRow, CityTaskOpenRow, ConstValueRow, ConstValues,
     CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
     CoopTempVar, DailyAttendanceConfig, DailyFinishType, DailyTaskAction, DailyTaskActionType,
     DailyTaskCondType, DailyTaskDrop, DailyTaskFinishExecRow, DailyTaskLevelRow, DailyTaskPoolRow,
@@ -23,8 +23,8 @@ use open_shen_resources::{
     OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
     ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
     QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, ScenePoint,
-    ScenePointKind, ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TribalChapterRow,
-    TypeName, WeaponTables,
+    ScenePointKind, ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TransPointType,
+    TribalChapterRow, TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ConfigId, ElementType, ItemCount, ItemId, ItemType,
@@ -1546,16 +1546,56 @@ fn cricket_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<Su
     ]
 }
 
-/// A waypoint of scene 3, the one point the test pack's scene config has.
+/// A waypoint of scene 3 outside every city.
 pub(crate) const SCENE_POINT: PointId = PointId(10);
+
+/// The test pack's one city and its one level 1 area, on scene 3.
+pub(crate) const CITY: u32 = 1;
+pub(crate) const CITY_AREA: u32 = 301;
+
+/// Scene 3 points of `CITY_AREA`: a statue, a waypoint and a virtual statue.
+pub(crate) const CITY_STATUE: PointId = PointId(20);
+pub(crate) const CITY_WAYPOINT: PointId = PointId(21);
+pub(crate) const CITY_VIRTUAL_STATUE: PointId = PointId(22);
 
 fn scene_tables() -> SceneTables {
     let waypoint = ScenePoint {
         kind: ScenePointKind::SceneTransPoint,
         ..ScenePoint::default()
     };
+    let in_city = |kind, trans_type| ScenePoint {
+        kind,
+        trans_type,
+        area_id: CITY_AREA,
+        ..ScenePoint::default()
+    };
     let points = ScenePoints {
-        points: BTreeMap::from([(SCENE_POINT, waypoint)]),
+        points: BTreeMap::from([
+            (SCENE_POINT, waypoint),
+            (
+                CITY_STATUE,
+                in_city(ScenePointKind::SceneTransPoint, TransPointType::Tower),
+            ),
+            (
+                CITY_WAYPOINT,
+                in_city(ScenePointKind::SceneTransPoint, TransPointType::Normal),
+            ),
+            (
+                CITY_VIRTUAL_STATUE,
+                in_city(ScenePointKind::VirtualTransPoint, TransPointType::Tower),
+            ),
+        ]),
+    };
+    let city = CityRow {
+        city_id: CITY,
+        area_id_vec: vec![CITY_AREA],
+    };
+    let city_area = WorldAreaRow {
+        id: 1,
+        scene_id: SceneId(3),
+        area_type: WorldAreaType::Level1,
+        area_id1: CITY_AREA,
+        area_id2: 0,
     };
     let map_area = MapAreaRow {
         id: MAP_AREA,
@@ -1577,6 +1617,8 @@ fn scene_tables() -> SceneTables {
         scenes: Table::from_rows("scenes", scenes).unwrap(),
         points: HashMap::from([(SceneId(3), points)]),
         map_areas: Table::from_rows("map areas", vec![map_area]).unwrap(),
+        world_areas: Table::from_rows("world areas", vec![city_area]).unwrap(),
+        cities: Table::from_rows("cities", vec![city]).unwrap(),
         ..SceneTables::default()
     }
 }

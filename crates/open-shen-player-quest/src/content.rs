@@ -16,7 +16,7 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game as wire;
-use open_shen_resources::{PlayMode, QuestContent, QuestContentType, SubQuestRow};
+use open_shen_resources::{PlayMode, QuestContent, QuestContentType, ResourcePack, SubQuestRow};
 use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
 use crate::handler::{ACTIVITY, CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, TOWER};
@@ -260,6 +260,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         refresh: Some(player::city_level_up_now),
     },
     official(
+        QuestContentType::PatternGroupClearMonster,
+        group::pattern_group_clear_monster,
+        None,
+    ),
+    official(
         QuestContentType::ItemLessThan,
         items::item_less_than,
         Some(items::item_less_than_now),
@@ -273,6 +278,16 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         QuestContentType::UnlockArea,
         player::unlock_area,
         Some(player::unlock_area_now),
+    ),
+    official(
+        QuestContentType::OpenChestWithGadgetId,
+        group::open_chest_with_gadget_id,
+        None,
+    ),
+    official(
+        QuestContentType::UnlockTransPointWithType,
+        player::unlock_trans_point_with_type,
+        Some(player::unlock_trans_point_with_type_now),
     ),
     official(
         QuestContentType::QuestVarEqual,
@@ -472,6 +487,16 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
 
 pub fn content_handler(kind: QuestContentType) -> Option<&'static ContentHandler> {
     Handlers::BUILT.content(kind)
+}
+
+/// Official `getDefaultWorldMainSceneId`; the chest and typed point contents count only here.
+const MAIN_WORLD_SCENE: SceneId = SceneId(3);
+
+/// Official `findAreaCityId`.
+fn city_of_area(data: &ResourcePack, area: u32) -> Option<u32> {
+    let mut cities = data.scene().cities.iter();
+    let city = cities.find(|city| city.area_id_vec.contains(&area))?;
+    Some(city.city_id)
 }
 
 /// Official default `isParamMatch`: `params[0]` names the event's first param.

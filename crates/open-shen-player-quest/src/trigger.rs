@@ -44,6 +44,11 @@ pub enum QuestTrigger {
     GroupCleared {
         group_id: GroupId,
     },
+    /// Official `onClearGroupMonster`'s pattern half: a pattern group of scene 3 was cleared.
+    PatternGroupCleared {
+        pattern_id: u32,
+        parent_quest: MainQuestId,
+    },
     /// To the killer.
     KillMonster {
         monster_id: MonsterId,
@@ -59,6 +64,12 @@ pub enum QuestTrigger {
     /// Official `QuestGadgetComp::interact`, to the interacting player.
     InteractGadget {
         gadget_id: GadgetId,
+    },
+    /// Official `ChestOpenEvent`, to the scene owner; the chest group's block entry area, else 0.
+    ChestOpened {
+        scene_id: SceneId,
+        gadget_id: GadgetId,
+        area_id: u32,
     },
     /// The level tag a change made active.
     LevelTag {
