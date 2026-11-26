@@ -48,7 +48,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **R03-28** The 7.2 client shows no pickup popup for Mora granted with adventure exp.
   Tests: ACC-76.
 - [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Tests: PRO-27.
-- [ ] **R14-3** Activity 5049's cond group has no row on the 7.2.0 pack. Tests: FEA-231.
+- [ ] **R14-3** (fixed for rerun) Activity 5049's cond group had no row on the pack of the run,
+  built before pack format 2.10. The live 7.2.0 pack carries official 3.4's group 504901 with
+  50490402, pinned by a real-pack test; no rebuild needed. Tests: FEA-231.
 - [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Tests: DUN-85.
 - [ ] **CAT-3** The ore detector shows no cooldown ring. Tests: FEA-197.
 - [ ] **B-21** With the Gnostic Hymn bought and its paid reward claimed, the purchase page stays

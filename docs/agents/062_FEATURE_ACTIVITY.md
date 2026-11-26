@@ -3575,3 +3575,10 @@ None.
   Vintage scene tags 152 and 153, while monsters of the same appear batch draw. Client recovery:
   the 7.2 client's rule for showing a server-sent NPC (its `NpcActor` binding). The FEA-348 check
   is reworded to the packets; talk 7368201 stays unplayable on 7.2.
+- [11-26-2026] (03:41:26) R14-3, 5049's bundle finish cond 50490402 never met, on
+  `fix/feature-activity-cond-group-and-overview-checks`: no code change. The run's pack predates
+  pack format 2.10, so it had no `Server/NewActivityCondGroupExcelConfigData.json`; the live 7.2.0
+  pack carries official 3.4's table, group 504901 listing 50490402, and 7.2's 5049 names group
+  504901. Real-pack test `activity_5049_reads_its_bundle_finish_cond_through_the_official_3_4_group_row`
+  seen failing on the older pack and passing on the live one. No pack rebuild; the FEA-231 check
+  is to be run again.
