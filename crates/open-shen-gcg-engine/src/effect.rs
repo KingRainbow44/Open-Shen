@@ -310,7 +310,8 @@ impl Duel {
                 let picked = self.highest_cost(catalog, hand, count);
                 self.hand_to_deck_bottom(owner, &picked);
                 let before = self.fields[owner.index()].hand.len();
-                self.draw(owner, picked.len());
+                let top = self.deck_top(owner, picked.len());
+                self.draw_cards(owner, top, Reason::Effect);
                 let draws = self.draw_events(owner, before);
                 draws.into_iter().map(Action::Fire).collect()
             }
@@ -560,7 +561,7 @@ impl Duel {
                     false => self.pick_draws(catalog, drawer, count, filter.as_ref()),
                 };
                 let before = self.fields[drawer.index()].hand.len();
-                self.draw_cards(drawer, drawn);
+                self.draw_cards(drawer, drawn, Reason::Effect);
                 let draws = self.draw_events(drawer, before);
                 draws.into_iter().map(Action::Fire).collect()
             }

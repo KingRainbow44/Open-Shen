@@ -232,7 +232,9 @@ impl Duel {
                 reason: Reason::Default,
             });
             let picks = self.redraw_picks(who, &cards);
-            self.draw_cards(who, picks);
+            // Official 3.4 sends these in the `Redraw` pack; 7.2 was only seen with a `Draw` one.
+            self.open_pack(ActionKind::Draw, Some(who));
+            self.draw_cards(who, picks, Reason::Default);
         }
 
         self.done_waiting(who);
@@ -1396,6 +1398,76 @@ mod tests {
         );
         assert_eq!(duel.character(attacker).unwrap().energy, 1);
         assert_eq!(duel.character(target).unwrap().hp, 8);
+    }
+
+    #[test]
+    fn a_skill_that_draws_keeps_its_draws_and_its_end_in_its_attack_pack() {
+        let script = r#"{"name": "Test_Drawing_Skill", "on_use": [
+            {"type": "Damage", "element": "Physical", "amount": 1, "target": "OpponentActive"},
+            {"type": "Draw", "count": 2}]}"#;
+        let cryo = &[(CostKind::Element(Element::Cryo), 3)];
+        let catalog = CardCatalog::for_tests()
+            .skill(11012, "Test_Drawing_Skill", SkillTag::Elemental, cryo, 1)
+            .script("Test_Drawing_Skill", script)
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let attacker = duel.active(Controller::A).unwrap();
+        let drawn = duel.deck_top(Controller::A, 2);
+
+        let attack = Operation::Attack {
+            skill: SkillId(11012),
+            dice: vec![0, 1, 2],
+        };
+        let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+
+        assert!(packs.iter().all(|pack| pack.action != ActionKind::Draw));
+        let attack = packs
+            .iter()
+            .find(|pack| pack.action == ActionKind::Attack)
+            .unwrap();
+        assert_eq!(attack.controller, Some(Controller::A));
+        let names: Vec<String> = attack
+            .msgs
+            .iter()
+            .map(|msg| {
+                format!("{msg:?}")
+                    .split([' ', '{'])
+                    .next()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        let golden = [
+            "CostDice",
+            "UseSkill",
+            "TokenChange",
+            "SkillResult",
+            "NewCard",
+            "NewCard",
+            "MoveCard",
+            "TokenChange",
+            "UseSkillEnd",
+        ];
+        assert_eq!(names, golden);
+        assert_eq!(
+            attack.msgs[6],
+            Msg::MoveCard {
+                controller: Controller::A,
+                from: Zone::Deck,
+                to: Zone::Hand,
+                cards: drawn,
+                failed: Vec::new(),
+                reason: Reason::Effect,
+            }
+        );
+        assert_eq!(
+            attack.msgs[8],
+            Msg::UseSkillEnd {
+                card: attacker,
+                skill: SkillId(11012)
+            }
+        );
     }
 
     #[test]

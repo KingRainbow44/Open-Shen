@@ -97,7 +97,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `FirstHand`, `PhaseTimers` (official turn time and bonus pools).
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
   `Outcome`, `DuelStats`; `Duel::new` checks decks, places characters and shuffles; draws stop at
-  the rule's hand limit and the rest leave play.
+  the rule's hand limit and the rest leave play; only a phase draw or a redraw opens its own
+  `Draw` pack, an effect's draws join the open one.
 - `src/store.rs`: `DuelSetup` and `Operation` to and from their store messages, and the replay
   tests.
 - `src/testing.rs`: `TestCatalog`, the hand-made catalog builder with scripts and card tags
