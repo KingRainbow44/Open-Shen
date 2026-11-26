@@ -1995,7 +1995,7 @@ None.
     some; 108 differ from `born_pos` by over 5 m and 52 by over 20 m (scene 36105 has born pos 0,
     0, 0 against a first point 15 km off), the same fall into the void. lua's `SceneScript`
     reads `born_points`, the game loads each scene's first into world-scene's `SceneBornPoints`,
-    and `resolve` lands a dungeon scene's `Born` and arrival-less `Dungeon` there (DUN-109).
+    and `resolve` lands a dungeon scene's `Born` and arrival-less `Dungeon` there (DUN-112).
     Rooms and the big world keep `born_pos`, as official. The co-op turn is not built: the
     `isInMpMode` reading of the vtable slot is inferred, and co-op players share the first point.
     `reborn_point_list` is not read either.
