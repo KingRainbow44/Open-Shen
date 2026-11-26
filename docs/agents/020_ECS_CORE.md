@@ -914,3 +914,7 @@ None.
   went (the API block above still shows the unit struct), and `back_secs` rounds it down for
   seconds stamps, so a stamp moved back by it never ends early. 056, 068, 069, 072, 075, 052 and
   051 answer it as resin does. Tests written before the code and seen failing.
+- [11-25-2026] (19:40:00) on `fix/game-clock-shift-time-notify` (L11-9): `clock.rs` gains `WallClockShifted`, a unit
+  event 030's runtime queues when the region's admin offset moved since the world's last wake,
+  either way (`WallClockRewound` only covers a lowered one, and only when the clock went back).
+  054 answers it with the login time notifies. No ecs logic changes, so no ecs test.

@@ -234,8 +234,10 @@ pub fn daily_offers_due(
     now: UnixMillis,
     rules: DailyRules,
 ) -> bool {
-    let same_day = daily::last_boundary(offers.cleared, rules) == daily::last_boundary(now, rules);
-    !same_day && run.state != RunState::InLevel
+    // A clear stamped at a later clock, which only a rewind leaves, holds through its own day.
+    let cleared_today =
+        daily::last_boundary(offers.cleared, rules) >= daily::last_boundary(now, rules);
+    !cleared_today && run.state != RunState::InLevel
 }
 
 /// Resets a run a rollover found inside a level, once it is out of it; true when it did.
@@ -767,6 +769,21 @@ mod tests {
         ];
 
         assert_eq!(due, [true, true]);
+    }
+
+    #[test]
+    fn offers_cleared_at_a_later_clock_stay_until_that_day_has_passed() {
+        let offers = offers_cleared_at(at("2026-11-19 12:00:00"));
+        let rules = DailyRules::default();
+
+        let due = [
+            at("2026-11-18 13:00:00"),
+            at("2026-11-19 12:00:00"),
+            at("2026-11-20 04:00:00"),
+        ]
+        .map(|now| daily_offers_due(&offers, &chosen(), now, rules));
+
+        assert_eq!(due, [false, false, true]);
     }
 
     #[test]

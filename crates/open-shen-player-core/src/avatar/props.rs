@@ -361,9 +361,20 @@ pub fn equip_props(pack: &ResourcePack, weapon: Option<&Weapon>, relics: &[&Reli
         add_weapon(pack, weapon, &mut props);
     }
 
-    let mut sets: Vec<(u32, u32)> = Vec::new();
     for relic in relics {
         add_relic(pack, relic, &mut props);
+    }
+    for affix in active_set_affixes(&set_counts(pack, relics), &pack.item().reliquary_sets) {
+        add_affix(pack, affix, &mut props);
+    }
+
+    props
+}
+
+/// Pieces worn of each set; set id 0 is no set.
+fn set_counts(pack: &ResourcePack, relics: &[&Reliquary]) -> Vec<(u32, u32)> {
+    let mut sets: Vec<(u32, u32)> = Vec::new();
+    for relic in relics {
         let Some(row) = pack.item().reliquaries.get(relic.item_id) else {
             continue;
         };
@@ -373,11 +384,41 @@ pub fn equip_props(pack: &ResourcePack, weapon: Option<&Weapon>, relics: &[&Reli
             None => {}
         }
     }
-    for affix in active_set_affixes(&sets, &pack.item().reliquary_sets) {
-        add_affix(pack, affix, &mut props);
+    sets
+}
+
+/// Official `getAllTargetAbilitiesFromEquipComp`: weapon affixes, then set bonuses, each by id.
+fn equip_affix_grants(
+    pack: &ResourcePack,
+    weapon: Option<&Weapon>,
+    relics: &[&Reliquary],
+) -> (Vec<GrantedTalent>, Vec<AbilityHash>) {
+    let mut weapon_ids = weapon.map_or_else(Vec::new, |weapon| weapon_affixes(pack, weapon));
+    weapon_ids.sort_unstable();
+    let mut set_ids = active_set_affixes(&set_counts(pack, relics), &pack.item().reliquary_sets);
+    set_ids.sort_unstable();
+
+    let open_configs = &pack.avatar().open_configs;
+    let mut talents = Vec::new();
+    let mut abilities = Vec::new();
+    for row in weapon_ids
+        .iter()
+        .chain(&set_ids)
+        .filter_map(|id| pack.item().equip_affixes.get(*id))
+        .filter(|row| !row.open_config.is_empty())
+    {
+        for mixin in open_configs.get(&row.open_config) {
+            if let TalentMixin::AddAbility { ability_name } = mixin {
+                abilities.push(AbilityHash::of(ability_name));
+            }
+        }
+        talents.push(GrantedTalent {
+            open_config: row.open_config.clone(),
+            params: row.param_list.clone(),
+        });
     }
 
-    props
+    (talents, abilities)
 }
 
 /// Bonus `i` of a set, affix `equipAffixId * 10 + i`, is active from `setNeedNum[i]` pieces.
@@ -403,7 +444,6 @@ fn add(props: &mut PropMap, prop: FightProp, value: f32) {
     }
 }
 
-/// A refinement's affix is `skillAffix * 10 + refinement`.
 fn add_weapon(pack: &ResourcePack, weapon: &Weapon, props: &mut PropMap) {
     let base = weapon_base_props(
         pack.weapon(),
@@ -414,12 +454,21 @@ fn add_weapon(pack: &ResourcePack, weapon: &Weapon, props: &mut PropMap) {
     for (prop, value) in base.unwrap_or_default() {
         add(props, prop, value);
     }
-    let Some(row) = pack.weapon().weapons.get(weapon.item_id) else {
-        return;
-    };
-    for affix in row.skill_affix.iter().filter(|affix| **affix != 0) {
-        add_affix(pack, affix * 10 + weapon.refinement, props);
+    for affix in weapon_affixes(pack, weapon) {
+        add_affix(pack, affix, props);
     }
+}
+
+/// A refinement's affix is `skillAffix * 10 + refinement`.
+fn weapon_affixes(pack: &ResourcePack, weapon: &Weapon) -> Vec<u32> {
+    let Some(row) = pack.weapon().weapons.get(weapon.item_id) else {
+        return Vec::new();
+    };
+    row.skill_affix
+        .iter()
+        .filter(|affix| **affix != 0)
+        .map(|affix| affix * 10 + weapon.refinement)
+        .collect()
 }
 
 fn add_affix(pack: &ResourcePack, affix_id: u32, props: &mut PropMap) {
@@ -454,7 +503,7 @@ fn add_relic(pack: &ResourcePack, relic: &Reliquary, props: &mut PropMap) {
     }
 }
 
-/// The worn weapon's and artifacts' `equip_props`.
+/// The worn weapon's and artifacts' `equip_props`, and their affixes' grants under `EquipAffix`.
 pub(crate) fn rebuild_equip(world: &mut World, avatar: Entity) {
     let equipment = world.get::<Equipment>(avatar).copied().unwrap_or_default();
     let weapon = equipment
@@ -471,10 +520,15 @@ pub(crate) fn rebuild_equip(world: &mut World, avatar: Entity) {
     let relics: Vec<&Reliquary> = relics.iter().collect();
     let data = world.resource::<GameData>().0.clone();
     let props = equip_props(&data, weapon.as_ref(), &relics);
+    let (talents, abilities) = equip_affix_grants(&data, weapon.as_ref(), &relics);
 
     let mut entity = world.entity_mut(avatar);
     let mut sources = entity.entry::<PropSources>().or_default().into_mut();
     PropSources::set(&mut sources, PropSource::Equip, props);
+    let mut granted = entity.entry::<GrantedAbilities>().or_default().into_mut();
+    GrantedAbilities::set(&mut granted, AbilitySource::EquipAffix, abilities);
+    let mut granted = entity.entry::<GrantedTalents>().or_default().into_mut();
+    GrantedTalents::set(&mut granted, AbilitySource::EquipAffix, talents);
 }
 
 #[cfg(test)]
@@ -490,10 +544,10 @@ mod tests {
     use crate::avatar::{AddNotify, ProudSkillId, TalentId, check_unlock_talent, unlock_talent};
     use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{
-        AETHER, AETHER_DEPOT_ABILITY, AETHER_WIND_ABILITIES, AETHER_WIND_DEPOT, AQUILA_FAVONIA,
-        CONSTELLATION, GEM, Harness, NOW, OTHER_AVATAR, OTHER_SKILL_LEVEL_ABILITY, PASSIVE_ABILITY,
-        PROMOTE_PASSIVE_ABILITY, RELIC, RELIC_NECKLACE, RELIC_SET, SKILL_LEVEL_ABILITY,
-        TALENT_ABILITY, TALENTS,
+        AETHER, AETHER_DEPOT_ABILITY, AETHER_WIND_ABILITIES, AETHER_WIND_DEPOT, AQUILA_AFFIX,
+        AQUILA_FAVONIA, CONSTELLATION, DULL_BLADE, GEM, Harness, NOW, OTHER_AVATAR,
+        OTHER_SKILL_LEVEL_ABILITY, PASSIVE_ABILITY, PROMOTE_PASSIVE_ABILITY, RELIC, RELIC_NECKLACE,
+        RELIC_SET, SET_BONUS_2, SET_BONUS_4, SKILL_LEVEL_ABILITY, TALENT_ABILITY, TALENTS,
     };
 
     fn value(props: &PropMap, prop: FightProp) -> f32 {
@@ -687,6 +741,72 @@ mod tests {
         let sets = &pack.item().reliquary_sets;
         let active = active_set_affixes(&[(RELIC_SET, 5)], sets);
         assert_eq!(active, [2_900_010, 2_900_011]);
+    }
+
+    fn aquila(refinement: u32) -> Weapon {
+        Weapon {
+            item_id: AQUILA_FAVONIA,
+            level: 1,
+            exp: 0,
+            promote_level: 0,
+            refinement,
+        }
+    }
+
+    fn affix_talent(open_config: &str, params: &[f32]) -> GrantedTalent {
+        GrantedTalent {
+            open_config: open_config.to_owned(),
+            params: params.to_vec(),
+        }
+    }
+
+    #[test]
+    fn equip_affixes_grant_the_weapon_affix_then_the_set_bonuses() {
+        let pack = pack();
+        let relics = [
+            relic(RELIC, 90001, Vec::new()),
+            relic(RELIC_NECKLACE, 90002, Vec::new()),
+            relic(RELIC, 90001, Vec::new()),
+            relic(RELIC_NECKLACE, 90002, Vec::new()),
+        ];
+        let relics: Vec<&Reliquary> = relics.iter().collect();
+
+        let (talents, abilities) = equip_affix_grants(&pack, Some(&aquila(0)), &relics);
+
+        let expected = [
+            affix_talent(AQUILA_AFFIX, &[0.2, 1.0, 2.0, 15.0]),
+            affix_talent(SET_BONUS_2, &[0.18]),
+            affix_talent(SET_BONUS_4, &[]),
+        ];
+        assert_eq!(talents, expected);
+        let names = [AQUILA_AFFIX, SET_BONUS_2, SET_BONUS_4];
+        assert_eq!(abilities, names.map(AbilityHash::of));
+    }
+
+    #[test]
+    fn a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none() {
+        let pack = pack();
+        let (talents, abilities) = equip_affix_grants(&pack, Some(&aquila(1)), &[]);
+        assert_eq!(
+            talents,
+            [affix_talent(AQUILA_AFFIX, &[0.25, 1.15, 2.3, 15.0])]
+        );
+        assert_eq!(abilities, [AbilityHash::of(AQUILA_AFFIX)]);
+
+        let blade = Weapon {
+            item_id: DULL_BLADE,
+            ..aquila(0)
+        };
+        let (talents, abilities) = equip_affix_grants(&pack, Some(&blade), &[]);
+        assert!(talents.is_empty() && abilities.is_empty());
+    }
+
+    #[test]
+    fn one_piece_of_a_set_grants_no_bonus() {
+        let pack = pack();
+        let bracer = relic(RELIC, 90001, Vec::new());
+        let (talents, abilities) = equip_affix_grants(&pack, None, &[&bracer]);
+        assert!(talents.is_empty() && abilities.is_empty());
     }
 
     #[test]

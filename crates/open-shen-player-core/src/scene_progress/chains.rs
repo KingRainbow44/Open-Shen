@@ -64,6 +64,16 @@ pub fn set_chain_level(
     Some(level)
 }
 
+/// Official `INTERACT_ACTION_SET_GADGET_CHAIN_BUFF`: `buffList[level - 1]`, none at 0 or past it.
+pub fn chain_buff(world: &World, owner: Entity, chain_id: u32) -> Option<u32> {
+    let level = chain_level(world, owner, chain_id)?;
+    let data = &world.resource::<GameData>().0;
+    let row = data.try_gadget()?.chains.get(chain_id)?;
+    let index = usize::try_from(level.checked_sub(1)?).ok()?;
+
+    row.buff_list.get(index).copied()
+}
+
 /// Official `initGagdetChain`: a record per row at its init level, none for a removed row.
 pub(crate) fn init_chains(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
@@ -109,6 +119,7 @@ mod tests {
     const SEEDED: u32 = 100001;
     const REVISABLE: u32 = 100004;
     const REMOVED: u32 = 100099;
+    const SEEDED_BUFFS: [u32; 2] = [500301, 500302];
 
     fn chain_rows() -> Table<GadgetChainRow> {
         let row = |chain_id, init_level, max_level| GadgetChainRow {
@@ -116,8 +127,13 @@ mod tests {
             init_level,
             max_level,
             is_allow_lua_revise: chain_id == REVISABLE,
+            ..GadgetChainRow::default()
         };
-        Table::from_rows("chains", vec![row(SEEDED, 2, 5), row(REVISABLE, 0, 5)]).unwrap()
+        let seeded = GadgetChainRow {
+            buff_list: SEEDED_BUFFS.to_vec(),
+            ..row(SEEDED, 2, 5)
+        };
+        Table::from_rows("chains", vec![seeded, row(REVISABLE, 0, 5)]).unwrap()
     }
 
     /// A first login with the chain rows, `Login` run once.
@@ -213,6 +229,22 @@ mod tests {
             .into_iter()
             .any(|kind| matches!(kind, PlayerEventKind::GadgetChainLevelChanged { .. }));
         assert!(!changed);
+    }
+
+    #[test]
+    fn the_chain_buff_is_the_levels_entry_and_none_at_0_or_past_the_list() {
+        let mut harness = logged_in(None);
+        let player = harness.player;
+        let buff = |harness: &Harness| chain_buff(&harness.world, player, SEEDED);
+
+        assert_eq!(buff(&harness), Some(500302));
+        set_chain_level(&mut harness.world, player, SEEDED, 1, ChainNotify::Silent);
+        assert_eq!(buff(&harness), Some(500301));
+        set_chain_level(&mut harness.world, player, SEEDED, 0, ChainNotify::Silent);
+        assert_eq!(buff(&harness), None);
+        set_chain_level(&mut harness.world, player, SEEDED, 3, ChainNotify::Silent);
+        assert_eq!(buff(&harness), None);
+        assert_eq!(chain_buff(&harness.world, player, REMOVED), None);
     }
 
     #[test]

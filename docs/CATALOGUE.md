@@ -82,7 +82,7 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
 - [x] **ACC-3** The burst carries the configured `[game] region_id` and the taken adventure rank rewards.
   - unit-tested: player-core `the_burst_sends_the_region_id_and_the_taken_level_rewards`; game `a_preset_world_carries_the_region_id_and_the_legendary_key_limit`
   - [x] **In-game:** set `[game] region_id = 1` and log in with an existing account; the login completes and the paimon menu opens as it does with 0.
-  - [ ] **In-game:** claim an Adventure Rank reward at Katheryne, relog and open her Adventure Rank
+  - [x] **In-game:** claim an Adventure Rank reward at Katheryne, relog and open her Adventure Rank
     Rewards again; that level shows as claimed and cannot be claimed twice. The top-centre
     "Adventure Rank N" circle after every loading screen is the 7.2 client's own load tip, not a
     reward reminder.
@@ -262,11 +262,12 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
 - [x] **ACC-47** The game's `/metrics` export the world, login, save, ping check and AOI counters.
   - unit-tested: game `aoi_counters_grow_by_the_aoi_stats_delta_of_each_wake`, `each_ack_outcome_has_its_own_saves_total_label`
   - [ ] **In-game:** log in fresh and walk across a few AOI cells while reading the game's `/metrics`; `aoi_relocations_total`, `aoi_appears_total` and `aoi_disappears_total` grow.
-- [x] **ACC-48** The region clock follows the admin offset (`clock/<region>`): every world, wall timer, save and ping stamp moves with it, a lowered offset never fires timers early (and queues `WallClockRewound`, which resin answers, ACC-79) and a raised one never trips the ping timeout.
-  - unit-tested: ecs `only_a_clock_that_moved_back_queues_the_rewound_event`; game `the_offset_moves_now_and_instant_at_for_every_clone`, `a_negative_offset_never_reads_before_1970`, `a_running_world_follows_a_lowered_offset_and_keeps_firing_timers`, `the_save_and_ping_stamps_follow_a_lowered_offset`, `a_raised_offset_leaves_the_ping_stamp_as_fresh_as_it_was`
+- [x] **ACC-48** The region clock follows the admin offset (`clock/<region>`): every world, wall timer, save and ping stamp moves with it, a lowered offset never fires timers early (and queues `WallClockRewound`, which resin answers, ACC-79), a raised one never trips the ping timeout, and a change either way sends every online player the login's `ServerTimeNotify` and `PlayerTimeNotify`.
+  - unit-tested: ecs `only_a_clock_that_moved_back_queues_the_rewound_event`; game `the_offset_moves_now_and_instant_at_for_every_clone`, `a_negative_offset_never_reads_before_1970`, `a_running_world_follows_a_lowered_offset_and_keeps_firing_timers`, `the_save_and_ping_stamps_follow_a_lowered_offset`, `a_raised_offset_leaves_the_ping_stamp_as_fresh_as_it_was`, `a_changed_offset_queues_one_shift_event_either_way`; player-core `a_clock_shift_sends_every_player_the_time_notifies_of_a_login`
   - see also: PLT-138
   - [x] **In-game:** with two players online in one world, run `time shift +169h`; neither session drops (no `ServerDisconnectClientNotify` 10, no `PingTimeout` in the gate log).
   - [x] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
+  - [ ] **In-game:** send an avatar on a four hour expedition and keep the expedition page open, then type `time shift +1h` on stdin; without a relog the page's countdown drops by an hour, and after `time reset` it reads the time left as before the shift.
 
 ### 1.5 Game server startup and configuration
 Crates: game (`lib.rs`, `builder.rs`, `config.rs`, `preset.rs`, `main.rs`). Plans: 022, 030, 031. Milestones: M1, M8.
@@ -984,9 +985,13 @@ Crates: player-core (`scene_progress/chains.rs`, `scene_progress/trees.rs`), gam
   - unit-tested: player-core `login_seeds_every_row_at_its_init_level_and_drops_removed_chains`, `set_chain_level_clamps_notifies_and_emits_the_change`, `the_login_burst_sends_every_chain_level`, `gadget_chains_round_trip`
   - see also: WLD-188, WLD-369
   - [ ] **In-game:** with the Sacred Sakura offering at the Grand Narukami Shrine raised to level 3 (FEA-142), relog; the gate trace shows `GadgetChainLevelUpdateNotify` in the login burst carrying chain 100002 at level 2.
-- [ ] **ACC-200** Chain items (`ADD_GADGET_CHAIN_LEVEL`) raise a gadget chain level and the interact buff (`INTERACT_ACTION_SET_GADGET_CHAIN_BUFF`) reads it.
-  - partial: offerings (FEA-142), the weather wizard (FEA-200) and ScriptLib (WLD-188) set or read chain levels / the item effect and the interact buff are not built (057 tasks)
-  - see also: WLD-369
+- [x] **ACC-200** Chain items (`ADD_GADGET_CHAIN_LEVEL`) raise a gadget chain level and the interact buff (`INTERACT_ACTION_SET_GADGET_CHAIN_BUFF`) reads it.
+  - partial: the item op and the interact buff (the world owner's level picks the chain row's `buffList` entry as a team buff) / no 7.2 item reaches the op through `UseItemReq`: its six rows (121615 to 121620) carry no `maxUseCount` and pair it with the unbuilt 7.2-only `ITEM_USE_UPGRADE_ITEM`
+  - unit-tested: player-core `a_chain_item_raises_its_chain_by_its_levels_and_tells_the_player`, `a_chain_item_stops_at_its_chains_max_level`, `the_chain_buff_is_the_levels_entry_and_none_at_0_or_past_the_list`; world-gadget `a_chain_buff_row_sets_its_state_and_names_the_gadgets_chain_on_finish`; resources `a_chain_item_reads_its_gadget_chain_op`, `a_gadget_chain_row_reads_its_levels_buffs_and_lua_revise_flag`
+  - see also: FEA-142, WLD-369
+  - [ ] **In-game:** with chain 100002 at level 1 (a fresh account's Sacred Sakura level), `tp -2187 200 -3485 3` (group 133209010) and interact with the Thunder Sakura seed (config 10053, gadget 70330064, interact 35); the seed turns to `GearStart`, the gate trace shows `ServerBuffChangeNotify` adding team buff 500301, and the party shows the buff for about 15 seconds. In co-op, a guest interacting with one gets the host's level's buff.
+  - [ ] **In-game:** use chain item 121615 from the quest bag; chain 100010 rises by one with a `GadgetChainLevelChangeNotify`.
+    - blocked: prerequisite (a 7.2 path that uses the chain items: their rows carry no `maxUseCount` and pair the op with `ITEM_USE_UPGRADE_ITEM`)
 - [ ] **ACC-271** A guest entering the world gets the owner's chain levels (`SceneOwnerGadgetChainLevelNotify`).
   - partial: not built / the notify's 7.2 id is unrecovered (057 task)
   - blocked: client recovery (7.2 `SceneOwnerGadgetChainLevelNotify`)
@@ -3857,11 +3862,23 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     players qualify for (one made by `CreateAsterMidGeneralRewardGadget`, once a 7.2 script calls
     it); it stays for the guest for 10 seconds and then goes, and a second take by the host is
     refused.
-- [ ] **WLD-243** Reward points hold a co-op reward for its remaining players until the reserved
-  time, so a kick or quit waits for them.
-  - partial: reward points kept / `latest_reserved_time` has no reader yet (033's kick check)
+- [x] **WLD-243** Reward points hold a co-op reward for its remaining players until the reserved
+  time, so a kick or quit waits for them (`MP_GUEST_HAS_REWARD_REMAINED`, and the host's
+  `quit_mp_valid_time` on `ChangeWorldToSingleModeRsp` and `GetWorldMpInfoRsp`).
   - unit-tested: world-gadget `a_point_reserves_its_remaining_players_until_the_reserved_time`,
-    `taking_or_destroying_an_unknown_point_changes_nothing`
+    `taking_or_destroying_an_unknown_point_changes_nothing`; game
+    `a_guest_a_reward_point_still_holds_cannot_be_kicked`,
+    `only_a_host_in_co_op_waits_for_its_guests_last_reward_point`
+  - see also: MP-28, MP-30
+  - [ ] **In-game:** with A in B's world at the Mondstadt ley line blossom (group 133001375, scene
+    3, `tp 1561 268 -1325 3`, on a day it sits there), defeat its monsters so the chest appears and
+    let only B claim it; within 30 seconds B kicks A. The kick is refused
+    (`SceneKickPlayerRsp` retcode 1229 in the gate trace) and A stays; 30 seconds after the chest
+    appeared the same kick sends A home.
+  - [ ] **In-game:** as above, within 30 seconds of the chest appearing and A not having claimed
+    it, B presses "Return to Single-Player"; `ChangeWorldToSingleModeRsp` answers 1230 with
+    `quit_mp_valid_time` at the chest's appearance plus 30 seconds, A stays, and the same press
+    after that time sends A home and turns B's world single.
 
 ### 4.4 Gathering, trees and ore
 Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`interact.rs`, `tree.rs`). Plans: 048, 049. Milestones: M2, M3, M8.
@@ -5699,12 +5716,16 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
     - blocked: prerequisite (a reachable Pitch Pot or toy brick gadget)
 - [x] **CMB-84** The `EquipAffixStart` executor notifies the owner with the passive's cooldown and restarts it on a start inside the cooldown.
   - unit-tested: world-ability `equip_affix_start_notifies_the_owner_with_the_cd`, `a_start_inside_the_cooldown_restarts_it`
-  - partial: the executor and its runtime cooldowns are built / nothing reaches it until CMB-153's grants land
-  - [ ] **In-game:** once `AbilitySource::EquipAffix` grants land (plans 056 and 044), equip a weapon whose passive has a cooldown (Favonius Sword) and land a crit that procs it; particles drop, and the passive does not proc again until its 12 s cooldown ends.
-    - blocked: prerequisite (CMB-153)
-- [ ] **CMB-153** Weapon passives and artifact set bonuses grant their abilities to the wielder (`AbilitySource::EquipAffix`, with their talents).
-  - partial: the source is declared / nothing grants it, so `EquipAffixStart` and `GetTeamTotalMaxEnergyToOverridemap` never run
+  - [ ] **In-game:** equip a weapon whose passive has a cooldown (Favonius Sword) and land a crit that procs it; particles drop, and the passive does not proc again until its 12 s cooldown ends.
+- [x] **CMB-153** Weapon passives and artifact set bonuses grant their abilities and talents to the wielder (`AbilitySource::EquipAffix`): the weapon's affixes, then the active set bonuses, each by affix id, refreshed on wear, take-off, refinement and set count changes.
+  - partial: the grants are built / official's platform-exclusive weapon affix rules (server data, 079 "Platform exclusive weapon affixes": every passive applies on every platform) and `AvatarInfo.equip_affix_list` (each affix's left cooldown)
+  - unit-tested: player-core `equip_affixes_grant_the_weapon_affix_then_the_set_bonuses`, `a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none`, `one_piece_of_a_set_grants_no_bonus`, `a_worn_weapon_grants_its_affix_and_a_swap_moves_it`, `a_set_bonus_applies_at_two_pieces_and_drops_when_one_comes_off`, `refining_a_worn_weapon_grants_the_new_refinement_s_affix_params`
   - plan: 044, 056
+  - crates: player-core (`avatar/props.rs`)
+  - [ ] **In-game:** equip Aquila Favonia on a sword user and let a hilichurl hit them below full HP; the passive heals them and hits nearby enemies, and does not trigger again for 15 s. Swap Aquila to another avatar; the first no longer triggers it.
+  - [ ] **In-game:** wear 4-piece Noblesse Oblige and use the burst; the party shows the Noblesse ATK buff icon. Take one piece off and burst again; no buff icon appears.
+  - [ ] **In-game:** note the heal of the Aquila Favonia check, refine the worn Aquila to refinement 2 and trigger the passive again at the same HP; the heal number is larger.
+  - [ ] **In-game:** with Wavebreaker's Fin on a polearm user, use the burst on a training dummy with a four-member team, then swap two members for avatars with lower max energy (team change) and burst again; the second burst's damage is lower.
 - [ ] **CMB-154** Decide whether the seam drops its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146); until answered it stays.
   - blocked: human decision (045 open question: `AvatarSkillInfoNotify` on a full entry)
 
@@ -5842,7 +5863,6 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - unit-tested: world-ability `a_limited_value_is_clamped_into_the_server_map_only`, `set_global_value_to_override_map_reads_the_target_global_value`, `from_owner_reads_the_top_owner_and_a_missing_value_writes_nothing`, `dummy_throw_speed_converts_the_global_value`, `a_random_override_value_outside_the_range_is_refused`, `reset_ability_special_copies_the_config_special`
 - [x] **CMB-158** Reads into the server map: `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`, `SetTeamFightPropertyToOverrideMapKey` and `GetFightProperty`.
   - unit-tested: world-ability `set_global_value_by_target_distance_writes_the_distance_on_the_source`, `team_total_max_energy_sums_the_players_field_avatars`, `team_fight_property_takes_the_largest_field_avatar_value`, `get_fight_property_writes_global_override_and_sgv`
-  - partial: all four are built / `GetTeamTotalMaxEnergyToOverridemap` runs only on weapon affix abilities, unreachable until CMB-153
 - [x] **CMB-159** `SetCrashDamage` writes the crash damage and its hit position.
   - unit-tested: world-ability `set_crash_damage_writes_damage_and_hit_position`
 - [x] **CMB-160** `SetGlobalValueV2` sets the value and sends `ServerUpdateGlobalValueNotify` to the scene for each one without `randomInRange` (a limited value clamped, a random one left to the client).
@@ -6243,7 +6263,7 @@ Crates: feature-tower (`team.rs`, `progress.rs`), game seam (`tower.rs`). Plans:
 - [x] **DUN-106** A guest's world refuses Abyss entry.
   - unit-tested: feature-tower `a_guest_world_refuses_the_entry`
 - [x] **DUN-59** Blessings: each offer list gives one weighted pick, cached per level for the day (a new team select or a relog the same day offers the same, the daily reset rolls new ones); a pick must be among the offers and is made once per level; a retry drops the pick and offers again.
-  - unit-tested: feature-tower `each_offer_list_gives_one_weighted_pick`, `an_offer_list_that_does_not_parse_offers_nothing`, `entering_keeps_the_offers_by_level_id`, `a_new_team_select_the_same_day_offers_the_same_buffs`, `a_pick_must_be_among_the_cached_offers`, `a_retry_keeps_the_offers_and_takes_a_new_attempt`, `a_retry_drops_the_pick_and_takes_a_new_one`, `a_buff_is_picked_once_per_level_from_the_offers`, `offers_cleared_today_are_not_due_again`, `offers_from_yesterday_are_due_after_the_reset_hour`, `offers_are_never_due_inside_a_level`, `the_daily_refresh_clears_the_offers_and_stamps_now`, `a_daily_refresh_inside_a_level_keeps_the_offers`
+  - unit-tested: feature-tower `each_offer_list_gives_one_weighted_pick`, `an_offer_list_that_does_not_parse_offers_nothing`, `entering_keeps_the_offers_by_level_id`, `a_new_team_select_the_same_day_offers_the_same_buffs`, `a_pick_must_be_among_the_cached_offers`, `a_retry_keeps_the_offers_and_takes_a_new_attempt`, `a_retry_drops_the_pick_and_takes_a_new_one`, `a_buff_is_picked_once_per_level_from_the_offers`, `offers_cleared_today_are_not_due_again`, `offers_from_yesterday_are_due_after_the_reset_hour`, `offers_cleared_at_a_later_clock_stay_until_that_day_has_passed`, `offers_are_never_due_inside_a_level`, `the_daily_refresh_clears_the_offers_and_stamps_now`, `a_daily_refresh_inside_a_level_keeps_the_offers`
   - [ ] **In-game:** pick a blessing in a chamber; it applies to the team, and picking again is refused.
   - [x] **In-game:** pick a blessing in a chamber, fail it and retry; the retry offers the blessing choice again and the old pick is not on the team.
   - [ ] **In-game:** enter chamber 1 of a floor and note the blessings offered; surrender, pick the teams again, relog and enter chamber 1 again; the same blessings show. After the daily reset (admin-set clock) and reopening the Abyss menu, chamber 1 rolls a new offer.
@@ -6364,12 +6384,15 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
 - [x] **QST-10** Rolling back to a rewind step removes the later steps and accepts the target again (begin exec or not); the rolled-back step drops its scene range and its removals accept no post steps.
   - unit-tested: player-quest `rollback_removes_later_children_and_accepts_the_target_again`, `a_rolled_back_step_drops_its_scene_range`, `a_rollback_s_removals_accept_no_post_quests`, `rollback_to_a_finished_step_with_no_begin_exec_accepts_it_again`, `a_step_failing_into_a_rollback_accepts_its_rewind_entrance_again`, `rollback_refuses_a_target_that_is_not_a_rewind_step`, `rollback_to_a_step_never_accepted_only_removes_the_live_steps`
   - [ ] **In-game:** in main 381, enter Hidden Tears (dungeon 10, scene 3 point 40) and quit it alone from the pause menu; 38103 fails inside, 381 rolls back to 38101 before the loading screen, and back at the ruins 38101's scene plays again and 38102 follows.
-- [x] **QST-207** A rollback whose target's accept conds now refuse it keeps the target with only its progress reset.
-  - unit-tested: player-quest `a_rollback_target_its_conds_refuse_again_stays_with_its_progress_reset`
+- [x] **QST-207** A rollback whose target's accept conds now refuse it removes the target, which stays out of the book (official's unforced accept).
+  - unit-tested: player-quest `a_rollback_target_its_conds_refuse_again_leaves_the_book`
+  - [ ] **In-game:** on an account with 39401 finished and 39303 not (uid 100000012's save), `quest accept 39404 --force` and relog; entering the own world fails 39404, and both 39404 and 39401 leave the quest log (L11-5).
 - [x] **QST-208** A single-mode rollback is refused in multiplayer.
   - unit-tested: player-quest `rollback_is_refused_in_multiplayer_for_single_mode_quests`
-- [x] **QST-11** The login refresh (official `checkAndUpdateState`) refreshes every live step's contents, accepts the entrances and steps whose conds hold (a forced main's steps too), leaves blocked mains alone and sends no quest packet before the burst.
-  - unit-tested: player-quest `login_accepts_what_holds_and_leaves_blocked_mains_alone`, `login_tries_only_the_entrances_of_a_main_with_no_parent`, `login_accepts_the_steps_of_a_forced_main`, `the_login_refresh_sends_no_quest_packets`
+- [x] **QST-11** The login refresh (official `checkAndUpdateState`) refreshes every live step's contents, rolls each main back to its last live rewind step (official `tryRollbackAllParentQuest`), then accepts the entrances and steps whose conds hold (a forced main's steps too), leaves blocked mains alone and sends no quest packet before the burst.
+  - unit-tested: player-quest `login_accepts_what_holds_and_leaves_blocked_mains_alone`, `login_tries_only_the_entrances_of_a_main_with_no_parent`, `login_accepts_the_steps_of_a_forced_main`, `the_login_refresh_sends_no_quest_packets`, `login_rolls_a_parent_back_to_its_last_live_rewind_step`, `login_drops_a_rewind_step_whose_conds_no_longer_hold_before_accepting_its_next`, `the_login_rollback_runs_before_the_login_accepts`, `login_leaves_a_parent_with_no_live_rewind_step_alone`
+  - [ ] **In-game:** on an account with 39401 finished, 39303 not and 39404 not live (uid 100000012's save), relog; 39404 is not accepted at login (absent from `QuestListNotify` and from the quest log) and 39401 is gone too (L11-5).
+  - [ ] **In-game:** on the same account, relog with the gate trace on; the login burst's `IS_MP_MODE_AVAILABLE` (prop 10018) is 1, no later notify flips it to 0 and back, and the Co-Op Mode button is active after the loading screen (L11-5).
 - [x] **QST-12** The Statues of the Seven: all 63 statue resonance steps are accepted at login past 35205, or live on 353's finish, none before; a statue talk finishes only its own step, unlocks its waypoint and reveals its map area, then the statue offers its offering talk.
   - unit-tested: player-quest `the_statues_of_the_seven_are_startable`, `a_save_past_the_first_statue_accepts_every_statue_at_login`, `finishing_the_first_statue_accepts_every_statue_and_the_next_act_one_steps`, `a_save_before_the_first_statue_holds_no_statue_step`, `a_statue_talk_finishes_its_own_step_while_the_others_wait`
   - [x] **In-game:** on an account past Act I's first statue (35205 finished), log in, run `tp 1934 196 -1266 3` and walk to the Galesong Hill statue (NPC 1203); it offers its resonate talk with Paimon. Finish it: point 4 unlocks as a waypoint and the map reveals area 2. Talk to the statue again; it now offers the Anemoculus offering talk.
@@ -6420,7 +6443,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - unit-tested: player-quest `a_clock_set_back_keeps_a_time_var_its_age_and_resends_the_map`, `init_time_var_marks_now_on_the_exec_s_parent_and_sends_the_whole_map`, `init_time_var_refuses_a_key_past_nine_and_a_parent_never_accepted`, `clear_time_var_reads_parent_0_as_its_own_and_notifies_only_a_cleared_key`, `clear_time_var_clears_another_parent_s_key`, `time_var_gt_eq_holds_once_the_hours_pass_and_never_while_unset`, `time_var_pass_day_counts_daily_reset_boundaries_not_24_hours`, `a_time_var_content_moves_on_the_check_timer_and_not_on_start`, `the_check_timer_accepts_quests_waiting_on_a_time_var_cond`, `starting_the_check_timer_checks_at_once_without_a_timer_firing`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`, `a_time_var_content_with_an_unreadable_param_str_matches_as_official`, `a_parent_carries_its_time_vars_to_the_client`
   - partial: time vars ride `ParentQuest` / `QuestUpdateQuestTimeVarNotify` has no 7.2 cmd id and is dropped at the gate
   - [x] **In-game:** `quest accept 7080401 --force` and `quest finish 7080401` (its exec `INIT_TIME_VAR` key 0 of parent 70804), then `quest accept 7080201 --force` (`TIME_VAR_PASS_DAY` on 70804 key 0, one day); it stays open; `time shift +1d` past the daily reset; within five minutes 7080201 finishes without a relog.
-  - [ ] **In-game:** type `time shift +1d` on stdin, `quest accept 7080401 --force` and `quest finish
+  - [x] **In-game:** type `time shift +1d` on stdin, `quest accept 7080401 --force` and `quest finish
     7080401`, then type `time reset` while staying logged in and `quest accept 7080201 --force`;
     type `time shift +1d`; within five minutes 7080201 finishes without a relog (it stays open when
     the time var kept the later clock).
@@ -7587,7 +7610,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - unit-tested: feature-shop `opening_the_battle_pass_mid_session_starts_the_running_season`, `a_closed_battle_pass_open_state_starts_nothing`
   - [ ] **In-game:** on an account below the battle pass unlock with a season set, the Paimon menu has no Battle Pass; reach the unlock (or `openstate 1300 1`) and it appears without a relog.
 - [x] **FEA-46** Missions are watchers: daily missions come back each day, weekly (cycle) missions and points reset at each cycle boundary from the Monday of the season begin at 04:00 local, and cross missions restart weekly even without a season.
-  - unit-tested: feature-shop `cycles_count_from_the_monday_of_the_season_begin`, `a_cycle_ends_at_four_local_across_both_dst_changes`, `a_mission_at_its_target_is_finished`, `daily_missions_come_back_on_a_new_day`, `a_finished_daily_mission_restarts_after_a_relog_and_a_new_day`, `a_relog_on_a_new_day_drops_the_old_watchers_finished_event`, `cycle_missions_and_points_reset_at_each_cycle_boundary`, `without_a_season_the_cross_watchers_restart_weekly_and_add_no_missions`, `a_season_opening_mid_week_gets_fresh_cross_missions`, `a_cross_mission_whose_watcher_is_done_this_week_starts_finished`
+  - unit-tested: feature-shop `cycles_count_from_the_monday_of_the_season_begin`, `a_cycle_ends_at_four_local_across_both_dst_changes`, `a_mission_at_its_target_is_finished`, `daily_missions_come_back_on_a_new_day`, `a_finished_daily_mission_restarts_after_a_relog_and_a_new_day`, `a_relog_on_a_new_day_drops_the_old_watchers_finished_event`, `a_daily_refresh_at_a_later_clock_holds_through_that_day_after_a_rewind`, `cycle_missions_and_points_reset_at_each_cycle_boundary`, `without_a_season_the_cross_watchers_restart_weekly_and_add_no_missions`, `a_season_opening_mid_week_gets_fresh_cross_missions`, `a_cross_mission_whose_watcher_is_done_this_week_starts_finished`
   - partial: daily refresh of missions whose row has no `refreshType` is an agent pick / the official refresh
   - blocked: server data (079 "Battle pass seasons")
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
@@ -7880,7 +7903,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     unavailable; after leaving the domain it shows available again.
 - [x] **FEA-89** Profile changes (signature, picture, showcase) republish the player's brief, so friends see them; multi keeps the brief of the newest login and publish, whatever the region clock says.
   - unit-tested: feature-social `the_brief_carries_the_showcase_in_display_order`; multi `an_old_sessions_late_leave_is_older_than_a_new_logins_brief`, `a_restarted_games_reset_count_wins_under_its_newer_epoch`, `within_a_login_the_count_orders_and_a_redelivery_is_not_older`, `a_row_from_before_the_version_loses_even_with_a_later_last_active`, `a_brief_older_than_the_stored_one_is_dropped`; game `a_brief_is_stamped_with_its_sessions_login_epoch_and_count`
-  - [ ] **In-game:** with a friend online, run `time shift +1d`, change the signature, run `time reset`, relog and change the signature again; the friend reopens this profile and sees the second signature, and the server log shows no "older than the stored one dropped" line for this uid.
+  - [x] **In-game:** with a friend online, run `time shift +1d`, change the signature, run `time reset`, relog and change the signature again; the friend reopens this profile and sees the second signature, and the server log shows no "older than the stored one dropped" line for this uid.
   - [ ] **In-game:** change the signature with a friend online; the friend reopens this profile and
     sees the new signature.
   - [ ] **In-game:** change the profile picture with a friend online; the friend's list and this
@@ -8568,7 +8591,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
 - [x] **FEA-184** Cooldown groups (official `checkWidgetGroupCoolDown`, 60 s and 5 s defaults; an `isUnderTimeScale` group counts the player's game time): a group's cooldown blocks every widget of it, a failed detection uses the fail cooldown, and a use stamped on a clock later rewound is clamped at login; setting the clock back while online keeps every wall clock group the cooldown it had left and resends it (`WidgetCoolDownNotify`); `widget clearcd` clears them all.
   - unit-tested: feature-widget `a_clock_set_back_keeps_a_wall_group_its_remaining_cooldown_and_resends_it`, `a_group_cooldown_blocks_every_widget_of_the_group`, `a_failed_detection_uses_the_fail_cooldown`, `a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group`, `settling_keeps_a_use_stamped_before_now`, `settling_a_player_keeps_the_clamped_uses`, `a_relog_after_a_rewind_restarts_a_later_stamped_use_at_now`, `a_wall_stamped_use_of_a_game_time_group_restarts_at_the_game_time`, `a_relog_settles_a_game_time_group_on_the_player_time`, `clearing_drops_every_cooldown_and_sends_each_group_ready`, `a_group_without_a_config_row_is_not_found`, `stock_is_checked_before_the_group_cooldown`
   - see also: ACC-242
-  - [ ] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then `time
+  - [x] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then `time
     reset` and relog; the widget's cooldown ring shows at most its own length, not 8 h more.
   - [ ] **In-game:** type `time shift +1d` on stdin, quick-use the widget in slot (e.g. 220027) and
     type `time reset` while staying logged in; without a relog the cooldown ring shows at most the
@@ -10477,7 +10500,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - [x] **In-game:** with accounts A and B online, A opens the Paimon menu's co-op screen and searches B's UID; B's card shows with B's name, level, head image and the join button.
   - [x] **In-game:** A searches a UID that is offline, then one no account has; each shows the client's player-not-found message.
   - [ ] **In-game:** with B online but co-op not yet unlocked (below its adventure rank or quest), A searches B's UID; A sees the not-found message, and B is not in A's nearby list.
-  - [ ] **In-game:** with B logged in and B's Co-Op Mode button active, restart the server; B's client reconnects on its own, then B confirms the "Server restarting" dialog and logs in again; A logs in and searches B's UID; B's card shows (L11-5).
+  - [ ] **In-game:** with B logged in and B's Co-Op Mode button active, restart the server; B confirms the "Server restarting" dialog and logs in again; A logs in and searches B's UID; B's card shows (L11-5).
 - [x] **MP-5** The co-op screen's nearby players list (`GetOnlinePlayerListReq`) shows a sample of listed players from multi's directory, leaving out the viewer and the viewer's blacklist.
   - unit-tested: game `the_list_answers_one_card_per_listing`; multi `joinable_drops_only_the_viewer_and_the_viewers_blacklist`, `joinable_samples_at_most_the_limit`, `published_listings_are_listed_to_others_and_a_guest_is_got_with_its_host`, `the_head_picture_survives_the_bin`
   - [x] **In-game:** B logs in fresh, so B's world is in single-player mode with no guest since, and

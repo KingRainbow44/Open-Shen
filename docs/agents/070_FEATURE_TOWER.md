@@ -900,3 +900,8 @@ None.
   `strengthen_point_data_map` stays empty. Its values are server-only
   (`079#dungeon-strengthen-points`) and 7.2's `StrengthenPointData` fields 1 and 4 are not told
   apart; details in 050's progress.
+- [11-25-2026] (19:40:00) on `fix/game-clock-shift-time-notify`: the L11-8 follow-up. `daily_offers_due` compared the
+  reset boundaries of `cleared` and now for equality, so offers cleared at a later clock (the wall
+  clock set back since) were due again. They are due only when `cleared` falls before today's
+  boundary, as the daily clear above says. Test
+  `offers_cleared_at_a_later_clock_stay_until_that_day_has_passed`, seen failing first; gate green.

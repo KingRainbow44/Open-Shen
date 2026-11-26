@@ -309,12 +309,10 @@ Rollback (`internalRollbackParentQuest`, exec `ROLLBACK_QUEST` and login): refus
 has other players and the main quest is single mode, and when the target is not `isRewind`. Live
 children are removed (`QuestDelNotify`) from the highest `order` down until the target is reached,
 so every live child goes when the target was never accepted. A live target that is not `Unstarted`
-is then removed and accepted again through the normal accept checks, begin exec or not (a
-deviation: official does this only for a target with a `beginExec`; see the 11-21 Progress
-entries). When those checks would refuse it (no accept row, conds not met, a gate-blocked main),
-it stays and only has its counters zeroed in place, with a warn naming it (official
-`resetProgress`; its `QuestProgressUpdateNotify` has no 7.2 fail list, so a
-`QuestListUpdateNotify` carries both).
+is then removed and accepted again unforced, begin exec or not (a deviation: official does this
+only for a target with a `beginExec` and resets one without in place; see the 11-21 Progress
+entries). When the accept checks refuse it (no accept row, conds not met, a gate-blocked main),
+it stays out of the book, as official's unforced `acceptQuest` leaves it (11-25 Progress).
 Quest vars return to the rewind snapshot in `QuestScripts` when one exists, and when the share
 config names a rewind position the player is moved there with `TransferPlayer { reason: Quest }`
 (official `movePosAfterRollbackQuest`). A rollback's removals push no post quests.
@@ -329,13 +327,14 @@ finish removes it.
   `RegisterDynamicGroup` for every `dynamic_groups` entry (046 asks for this); schedule the
   time-var timers.
 - `PlayerPhase::Login` (official `refreshQuestComp`, in this order): refresh every live quest's
-  state-driven contents; roll back every unfinished parent whose current child has `isRewind`
-  (official `tryRollbackAllParentQuest`, the checkpoint return players see after logging out
-  mid-quest); accept with no event (`tryAcceptQuestByCond(QUEST_COND_NONE)`) the entrances of
-  every main with no parent (`QuestTables::entrances_of`, official `findParentQuestEntrance`) and
-  every child of the others, skipping finished non-repeatable parents, with every check run
-  before the first accept (`QuestOperatorGuard`), which is how a new pack's quests reach old saves;
-  start every `Unstarted` quest. The refresh runs with `is_notify = false`: the `Refreshing`
+  state-driven contents; roll back every main with a step in the book to its highest-order
+  live `isRewind` step, a main with none left alone (official `tryRollbackAllParentQuest`, the
+  checkpoint return players see after logging out mid-quest); accept with no event
+  (`tryAcceptQuestByCond(QUEST_COND_NONE)`) the entrances of every main with no parent
+  (`QuestTables::entrances_of`, official `findParentQuestEntrance`) and every child of the
+  others, skipping finished non-repeatable parents, with every check run before the first accept
+  (`QuestOperatorGuard`), which is how a new pack's quests reach old saves; start every
+  `Unstarted` quest. The refresh runs with `is_notify = false`: the `Refreshing`
   marker silences every quest notify, and the burst below carries the state.
 - Login burst, rank 700 (031 lists three of these; the cond-meet and chapter notifies are added
   here): `FinishedParentQuestNotify` (every parent, official `notifyAllFinishedParentQuest` has no
@@ -1006,6 +1005,12 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - The 7.2 tribal chapter list: which rule sends `NOT_OPEN` and `LOCK`, and what `start_time`
   holds (079#tribal-chapter-states). The cmd ids and the `UNLOCK` (begun) and `FINISH` (ended)
   rule are settled (Progress 11-21, 18:04:10); `tribal.rs` sends the list and carries the check.
+- Rollback targets with no accept row. The `7.2.0-gacha-next` pack has 3,106 `isRewind` steps
+  with no accept row (in 2,159 mains, 1,462 with rows on other steps); such a step is live only
+  through a GM force, and official's unforced re-accept refuses it, so a rollback, and now every
+  login while it is the main's last live rewind step, removes it for good and the main stalls.
+  Default until answered: official, as built on 11-25. The alternative keeps the 11-21
+  `resetProgress` for a target with no accept row only.
 
 ## Progress
 
@@ -1497,3 +1502,35 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   into a later main never finishes 356 and still leaves the flag unset; `prop is_flyable 1` covers
   it. Tests: `a_gm_finish_that_ends_a_main_runs_the_glider_flag_of_the_step_it_skipped` (`api.rs`, a
   new fixture main 953 in 356's shape) and the real-pack pair in `tests/pack.rs`.
+- [11-25-2026] (19:33:58) Design on `fix/player-quest-parent-rollback` (seen live on uid
+  100000012: 39404, `isMpBlock`, accepted at every login and failed on every scene entry by
+  `QUEST_CONTENT_ENTER_MY_WORLD`, so `IS_MP_MODE_AVAILABLE` flipped 0 then 1 each login). Its fail
+  exec rolls 394 back to 39401, whose accept cond (39303 finished) no longer holds, so the 11-21
+  `resetProgress` fallback kept 39401 `Finished` and the next login accepted 39404 on it again.
+  - Rollback matches official `internalRollbackParentQuest` for a target whose accept is refused:
+    a live target that is not `Unstarted` is removed (`QuestDelNotify`) and accepted again
+    unforced, so a refused accept leaves it out of the book; 39401 has a begin exec, so this is
+    official's own branch. The begin exec deviation stays: a target without one takes the same
+    path instead of official's `resetProgress`. `reset_progress` and `check_accept_again` go.
+  - Login rollback, official `tryRollbackAllParentQuest`, now built inside `refresh_on_login`
+    after the progress refresh and before `accept_by_cond`: every main with a step in the book
+    and a rewind step (official `min_rewind_quest`, the lowest-order `isRewind` child, so non-zero
+    exactly when one exists) rolls back with no target, which official resolves to its
+    highest-order live `isRewind` step; a main with none is left alone. Silent like the rest of
+    the refresh (`is_notify = false`). The rule the 11-19 entry called unverified is read from
+    hk4e-sources `player_quest_comp.cpp`. Still not built: the login's rewind position move
+    (`movePosAfterRollbackQuest`, under the quest scripts open question).
+  - Tests (`lifecycle.rs`): `a_rollback_target_its_conds_refuse_again_stays_with_its_progress_reset`
+    becomes `a_rollback_target_its_conds_refuse_again_leaves_the_book`;
+    `login_rolls_a_parent_back_to_its_last_live_rewind_step`,
+    `login_drops_a_rewind_step_whose_conds_no_longer_hold_before_accepting_its_next`,
+    `the_login_rollback_runs_before_the_login_accepts` and
+    `login_leaves_a_parent_with_no_live_rewind_step_alone`, against a `todo!()` `rollback_all`.
+    The in-game checks (relog uid 100000012: 39404 not accepted, `IS_MP_MODE_AVAILABLE` 1 in the
+    burst) are on `lifecycle.rs`, not run.
+  - All five seen failing first (the four login ones on the stub's panic). The login rollback
+    also rolled back `exec/trial.rs`'s `a_login_silently_takes_back_the_trial_avatars_no_quest_keeps`
+    fixture (main 901's first step is a rewind step), so its kept trial now hangs off the
+    single-step main 903 instead; the property it pins is unchanged. The real-pack tests in
+    `tests/pack.rs` pass on the `7.2.0-gacha-next` pack. In-game checks on QST-11 and QST-207
+    (L11-5), not run.

@@ -9,8 +9,8 @@ use std::task::Poll;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::{
-    Mut, PlayerIndex, SettleReport, SignalQueue, WallClock, World, WorldInit, WorldParts,
-    advance_clocks, fire_due, next_deadline, rewind_wall_clock, settle,
+    Mut, PlayerIndex, SettleReport, SignalQueue, WallClock, WallClockShifted, World, WorldInit,
+    WorldParts, advance_clocks, emit, fire_due, next_deadline, rewind_wall_clock, settle,
 };
 use open_shen_transport::tunnel::CloseReason;
 use open_shen_types::Uid;
@@ -233,9 +233,12 @@ impl WorldTask {
         }
 
         let offset = self.env.clock.offset_ms();
-        let raised = offset.saturating_sub(self.offset_seen);
+        let moved = offset.saturating_sub(self.offset_seen);
         self.offset_seen = offset;
-        if let Ok(raised) = u64::try_from(raised)
+        if moved != 0 {
+            emit(world, WallClockShifted);
+        }
+        if let Ok(raised) = u64::try_from(moved)
             && raised > 0
         {
             advance_pings(world, Duration::from_millis(raised));
@@ -737,6 +740,43 @@ mod tests {
             .unwrap();
 
         assert!(now.saturating_since(pinged) < Duration::from_secs(1));
+    }
+
+    #[derive(Resource, Default)]
+    struct Shifts(u32);
+
+    fn shifted(world: &mut World, _: &WallClockShifted) {
+        world.resource_mut::<Shifts>().0 += 1;
+    }
+
+    /// The count after a wake of its own, whose settle delivers what that wake queued.
+    async fn shifts(world: &WorldHandle) -> u32 {
+        world.run(|_| ()).await.unwrap();
+        world
+            .run(|cx| cx.world.resource::<Shifts>().0)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_changed_offset_queues_one_shift_event_either_way() {
+        let mut registrar = Registrar::new();
+        registrar.init_world(|world, _| {
+            world.init_resource::<Shifts>();
+        });
+        registrar.on_event(shifted);
+        let env = env(registrar.finish().unwrap());
+        let world = env.directory.get_or_start(big(1), &env);
+        add_player(&world, 1).await;
+        let unmoved = shifts(&world).await;
+
+        env.clock.set_offset_ms(HOUR_MS);
+        let raised = shifts(&world).await;
+        env.clock.set_offset_ms(0);
+        let lowered = shifts(&world).await;
+        let kept = shifts(&world).await;
+
+        assert_eq!((unmoved, raised, lowered, kept), (0, 1, 2, 2));
     }
 
     #[tokio::test(start_paused = true)]

@@ -127,6 +127,8 @@ pub struct InteractPlan {
     pub cost: Option<InteractCost>,
     pub reward: InteractReward,
     pub effect: InteractEffect,
+    /// The gadget's chain on a `SET_GADGET_CHAIN_BUFF` row's Finish; the seam grants its buff.
+    pub chain_buff: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -150,6 +152,7 @@ pub struct GadgetInteracted {
 impl Event for GadgetInteracted {}
 
 const STATE_ACTION: &str = "INTERACT_ACTION_STATE";
+const CHAIN_BUFF_ACTION: &str = "INTERACT_ACTION_SET_GADGET_CHAIN_BUFF";
 
 /// Official handler's checks before any comp: unseen is `ENTITY_NOT_EXIST`, far `DISTANCE_LONG`.
 pub fn reachable(
@@ -198,6 +201,7 @@ pub fn plan(
         cost: None,
         reward: InteractReward::None,
         effect: InteractEffect::None,
+        chain_buff: None,
     };
     if let Some(chest) = world.get::<Chest>(gadget) {
         chest::check(world, uid, gadget, chest)?;
@@ -238,6 +242,7 @@ pub fn plan(
     if op == InteractOp::Start {
         plan.reward = InteractReward::None;
         plan.effect = InteractEffect::None;
+        plan.chain_buff = None;
     }
     Ok(plan)
 }
@@ -272,6 +277,7 @@ fn pick_up_plan(
         } else {
             InteractEffect::None
         },
+        chain_buff: None,
     }
 }
 
@@ -310,6 +316,18 @@ fn interact_row(
         .and_then(|action| u32::try_from(*action.param.first()?).ok());
     if let (Some(state), InteractEffect::None) = (state, &plan.effect) {
         plan.effect = InteractEffect::SetState(state);
+    }
+    let chain_buff = row
+        .action_list
+        .iter()
+        .any(|action| action.action_type == CHAIN_BUFF_ACTION);
+    let chain_id = data
+        .gadget()
+        .gadgets
+        .get(plan.gadget_id)
+        .map_or(0, |gadget| gadget.chain_id);
+    if chain_buff && chain_id != 0 {
+        plan.chain_buff = Some(chain_id);
     }
     Ok(())
 }
@@ -394,7 +412,9 @@ mod tests {
     use super::*;
     use crate::consts::GadgetState;
     use crate::state::gadget_state;
-    use crate::testing::{CHEST, GEAR, Harness, OWNER, PLAIN, QUEST_HARP, SHRINE_KEY};
+    use crate::testing::{
+        CHEST, GEAR, Harness, OWNER, PLAIN, QUEST_HARP, SAKURA_CHAIN, SHRINE_KEY, THUNDER_SEED,
+    };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -414,9 +434,13 @@ mod tests {
                   level = 1 }},\n\
                {{ config_id = 7, gadget_id = {GEAR}, pos = {{ x = 150, y = 0, z = 150 }}, \
                   level = 1, interact_id = 3 }},\n\
+               {{ config_id = 8, gadget_id = {THUNDER_SEED}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                  level = 1, interact_id = 4 }},\n\
+               {{ config_id = 9, gadget_id = {GEAR}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                  level = 1, interact_id = 4 }},\n\
              }}\n\
              init_config = {{ suite = 1 }}\n\
-             suites = {{ {{ gadgets = {{ 1, 2, 3, 4, 5, 6, 7 }}, rand_weight = 100 }} }}\n"
+             suites = {{ {{ gadgets = {{ 1, 2, 3, 4, 5, 6, 7, 8, 9 }}, rand_weight = 100 }} }}\n"
         )
     }
 
@@ -556,6 +580,27 @@ mod tests {
         assert_eq!(interacted.len(), 1);
         assert_eq!(interacted[0].config_id, ConfigId(2));
         assert_eq!(interacted[0].interact_id, Some(1));
+    }
+
+    #[test]
+    fn a_chain_buff_row_sets_its_state_and_names_the_gadgets_chain_on_finish() {
+        let fixture = fixture();
+        let started = fixture.plan(8, InteractOp::Start).unwrap();
+        let used = fixture.plan(8, InteractOp::Finish).unwrap();
+        let chainless = fixture.plan(9, InteractOp::Finish).unwrap();
+
+        assert_eq!(started.chain_buff, None);
+        assert_eq!(used.gadget_id, THUNDER_SEED);
+        assert_eq!(used.chain_buff, Some(SAKURA_CHAIN));
+        assert_eq!(
+            used.effect,
+            InteractEffect::SetState(GadgetState::GEAR_START)
+        );
+        assert_eq!(chainless.chain_buff, None);
+        assert_eq!(
+            chainless.effect,
+            InteractEffect::SetState(GadgetState::GEAR_START)
+        );
     }
 
     #[test]

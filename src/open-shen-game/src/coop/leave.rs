@@ -19,7 +19,7 @@ use tracing::debug;
 
 use super::admit::left_unentered;
 use super::chat::{Hint, hint};
-use super::judge::{Back, QuitMp, can_back, can_kick, quit_mp};
+use super::judge::{Back, QuitMp, can_back, can_kick, quit_mp, quit_mp_valid_time};
 use super::{PlayerLeftWorld, Return, Target, send_now};
 use crate::runtime::{WorldCx, WorldKey, defer};
 use crate::save::{LeaveReason, leave_world};
@@ -44,8 +44,17 @@ fn on_change_world_to_single_mode(
     ctx: &HandlerCtx,
     _: ChangeWorldToSingleModeReq,
 ) -> ChangeWorldToSingleModeRsp {
+    let retcode = back(world, ctx);
+    // Official fills the time only on a refusal.
+    let quit_mp_valid_time = if retcode.is_success() {
+        0
+    } else {
+        quit_mp_valid_time(world, ctx.uid)
+    };
+
     ChangeWorldToSingleModeRsp {
-        retcode: back(world, ctx).0,
+        retcode: retcode.0,
+        quit_mp_valid_time,
         ..ChangeWorldToSingleModeRsp::default()
     }
 }

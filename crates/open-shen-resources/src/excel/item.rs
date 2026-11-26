@@ -327,6 +327,9 @@ pub enum ItemUseOp {
     /// The field is the `GCGDeckFieldExcelConfigData` row whose `itemId` is the item.
     #[serde(rename = "ITEM_USE_GAIN_GCG_CARD_FIELD")]
     GainGcgCardField,
+    /// 7.2 only; the chain, then the levels each use adds.
+    #[serde(rename = "ITEM_USE_ADD_GADGET_CHAIN_LEVEL")]
+    AddGadgetChainLevel,
     #[serde(other)]
     Other,
 }
@@ -1004,6 +1007,20 @@ mod tests {
 
         assert_eq!(row.item_use[0].use_op, ItemUseOp::AddCurHp);
         assert_eq!(row.use_target, ItemUseTarget::CurTeam);
+    }
+
+    #[test]
+    fn a_chain_item_reads_its_gadget_chain_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 121615, "itemUse": [
+                {"useOp": "ITEM_USE_ADD_GADGET_CHAIN_LEVEL", "useParam": ["100010", "1", ""]},
+                {"useOp": "ITEM_USE_UPGRADE_ITEM", "useParam": ["121616", "121630", "1"]}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::AddGadgetChainLevel);
+        assert_eq!(row.item_use[0].use_param[..2], ["100010", "1"]);
+        assert_eq!(row.item_use[1].use_op, ItemUseOp::Other);
     }
 
     #[test]
