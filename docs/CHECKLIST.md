@@ -101,7 +101,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181, QST-240
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.2** Shops (M8): FEA-40, FEA-41
-- [ ] **FEA 10.12** City reputation, requests and bounties (M8): FEA-167
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-205
 - [ ] **FEA 10.17** Matching and drafts (M6, M7 (matched domain entry), M8 (card game matching)): FEA-220
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-263, FEA-341, FEA-273, FEA-343, FEA-344, FEA-281, FEA-285
@@ -588,6 +587,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (shelved 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
 - [ ] prerequisite (067's achievements): QST-149 (test), QST-166 (test)
 - [ ] prerequisite (CMB-98): CMB-97 (test)
+- [ ] prerequisite (FEA-169: the client learns tribe levels): FEA-167 (test)
 - [ ] prerequisite (FEA-220): FEA-328 (test)
 - [ ] prerequisite (QST-16): QST-222 (test)
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
@@ -675,6 +675,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Mist trial exhibition server keys"): FEA-253
 - [ ] server data (079 "Mist trial level execs"): FEA-250
 - [ ] server data (079 "Monster drop tags"): WLD-315
+- [ ] server data (079 "Natlan bounty fights and rewards"): FEA-352
+- [ ] server data (079 "Natlan donation rules"): FEA-353
 - [ ] server data (079 "Parent quest video keys"): QST-28 (test), PLT-266
 - [ ] server data (079 "Platform exclusive gliders"): ACC-285
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159, WLD-364

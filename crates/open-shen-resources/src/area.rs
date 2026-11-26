@@ -90,7 +90,10 @@ use crate::excel::scene::{
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
 };
-use crate::excel::tribal::{TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow};
+use crate::excel::tribal::{
+    NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow,
+    TribeRow,
+};
 use crate::excel::watcher::{CatalogRow, GlobalWatcherRow, PushTipsRow};
 use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
@@ -245,6 +248,8 @@ const TRIBE_EXCEL: &str = "ExcelBinOutput/TribalReputationExcelConfigData.json";
 const TRIBE_LEVEL_EXCEL: &str = "ExcelBinOutput/TribalReputationLevelExcelConfigData.json";
 const TRIBE_EXPLORE_EXCEL: &str = "ExcelBinOutput/TribalReputationExploreExcelConfigData.json";
 const TRIBE_QUEST_EXCEL: &str = "ExcelBinOutput/TribalReputationQuestExcelConfigData.json";
+const TRIBE_ENTRANCE_EXCEL: &str = "ExcelBinOutput/TribalReputationEntranceExcelConfigData.json";
+const NATLAN_BOUNTY_REGION_EXCEL: &str = "ExcelBinOutput/HuntingV2RegionExcelConfigData.json";
 const REVISE_LEVEL_GROW_EXCEL: &str = "ExcelBinOutput/ReviseLevelGrowExcelConfigData.json";
 const INVESTIGATION_EXCEL: &str = "ExcelBinOutput/InvestigationConfigData.json";
 const INVESTIGATION_TARGET_EXCEL: &str = "ExcelBinOutput/InvestigationTargetConfigData.json";
@@ -665,6 +670,10 @@ pub struct ExplorationTables {
     pub tribe_levels: Table<TribeLevelRow>,
     pub tribe_explores: Table<TribeExploreRow>,
     pub tribe_quests: Table<TribeQuestRow>,
+    /// Keyed by tribe and entrance; optional, as no other table needs it.
+    pub tribe_entrances: Table<TribeEntranceRow>,
+    /// Optional, as no other table needs it.
+    pub natlan_bounty_regions: Table<NatlanBountyRegionRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1488,6 +1497,8 @@ impl ExplorationTables {
             tribe_levels: load.read_table(TRIBE_LEVEL_EXCEL),
             tribe_explores: load.read_table(TRIBE_EXPLORE_EXCEL),
             tribe_quests: load.read_table(TRIBE_QUEST_EXCEL),
+            tribe_entrances: load.optional_table(TRIBE_ENTRANCE_EXCEL),
+            natlan_bounty_regions: load.optional_table(NATLAN_BOUNTY_REGION_EXCEL),
         };
 
         load.finish(tables)
@@ -1535,6 +1546,8 @@ impl ExplorationTables {
             self.tribe_levels.len(),
             self.tribe_explores.len(),
             self.tribe_quests.len(),
+            self.tribe_entrances.len(),
+            self.natlan_bounty_regions.len(),
         ]
     }
 

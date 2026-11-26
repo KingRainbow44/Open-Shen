@@ -100,6 +100,10 @@ message InvestigationCompBin
   field 1 chapters InvestigationBin repeated
   field 2 finished_targets uint32 repeated
   field 3 rewarded_targets uint32 repeated
+message NatlanBountyCompBin
+  field 1 taken_region_id uint32 implicit
+  field 2 taken_tribe_id uint32 implicit
+  field 3 last_refresh_time uint32 implicit
 message OfferingBin
   field 1 offering_id uint32 implicit
   field 2 level uint32 implicit

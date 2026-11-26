@@ -13,6 +13,7 @@ pub mod group_link;
 pub mod groups;
 pub mod hunting;
 pub mod investigation;
+pub mod natlan_bounty;
 pub mod offering;
 mod open_state;
 mod persist;
@@ -69,6 +70,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::INVESTIGATION);
     r.persist(persist::TRIBAL);
     r.persist(persist::HUNTING);
+    r.persist(persist::NATLAN_BOUNTY);
     r.persist(persist::ARANARA);
     r.persist(persist::FISHING);
     r.persist(persist::ROUTINE);
@@ -86,6 +88,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, investigation::on_login);
     r.on_player(PlayerPhase::Login, tribal::on_login);
     r.on_player(PlayerPhase::Login, hunting::on_login);
+    r.on_player(PlayerPhase::Login, natlan_bounty::on_login);
     r.on_player(PlayerPhase::Login, routine::on_login);
     r.on_player(PlayerPhase::Login, group_link::on_login);
     r.on_player(PlayerPhase::Login, death_zone::on_login);
@@ -124,6 +127,9 @@ fn build(r: &mut Registrar) {
     r.on_request(hunting::on_take_offer);
     r.on_request(hunting::on_get_reward);
     r.on_request(hunting::on_give_up);
+    r.on_request(natlan_bounty::on_get_offer);
+    r.on_request(natlan_bounty::on_take_offer);
+    r.on_request(natlan_bounty::on_give_up);
     r.on_request(investigation::on_take_reward);
     r.on_request(investigation::on_take_target_reward);
     r.on_notify(blossom::on_open_guide);

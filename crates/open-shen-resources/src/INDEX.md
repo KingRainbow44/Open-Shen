@@ -388,7 +388,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `TreasureMapRegionRow` (spot and token tiers, misc drop), `TreasureMapBonusRegionRow` and
   `BonusTreasureSolutionRow` (the scrambled `solution` key read as an alias); every file optional.
 - `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
-  4), `TribeExploreRow` and `TribeQuestRow` (keyed by parent quest).
+  4), `TribeExploreRow`, `TribeQuestRow` (keyed by parent quest), `TribeEntranceRow` (keyed by
+  tribe and page) and `NatlanBountyRegionRow` (`HuntingV2Region`, its bundles read from the
+  obfuscated key).
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
   `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow` (with its
   `groupId`), `CatalogRow`

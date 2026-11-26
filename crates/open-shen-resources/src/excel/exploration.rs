@@ -797,6 +797,9 @@ pub enum ReputationEntrance {
     Explore,
     #[serde(rename = "REPUTATION_ENTRANCE_QUEST")]
     Quest,
+    /// Natlan's tribes only.
+    #[serde(rename = "REPUTATION_ENTRANCE_DONATION")]
+    Donation,
     #[serde(other)]
     Unknown,
 }
@@ -820,11 +823,14 @@ pub enum EntranceCondType {
     ReputationLevel,
     #[serde(rename = "REPUTATION_ENTRANCE_COND_PLAYER_LEVEL")]
     PlayerLevel,
+    /// The tribe's own level, on Natlan's tribe entrances.
+    #[serde(rename = "REPUTATION_ENTRANCE_COND_TRIBAL_REPUTATION_LEVEL")]
+    TribalReputationLevel,
     #[serde(other)]
     Unknown,
 }
 
-fn entrance_conds<'de, D: Deserializer<'de>>(
+pub(crate) fn entrance_conds<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<EntranceCond>, D::Error> {
     let conds = Vec::<EntranceCond>::deserialize(deserializer)?;

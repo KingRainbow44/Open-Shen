@@ -8,7 +8,7 @@ use open_shen_player_core::basic::is_open as is_state_open;
 use open_shen_player_core::basic::open_state;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::ActionReasonType;
-use open_shen_resources::{ExplorationTables, ResourcePack};
+use open_shen_resources::{EntranceCondType, ExplorationTables, ReputationEntrance, ResourcePack};
 use open_shen_types::{ItemCount, ItemId, MainQuestId, Retcode};
 use tracing::warn;
 
@@ -167,7 +167,7 @@ fn store(world: &mut World, player: Entity, tribe: TribeId, record: TribeReputat
 }
 
 /// An unknown open state name counts as open: the 7.2 client gates the tribe page itself.
-fn check_open(world: &World, player: Entity, tribe: TribeId) -> Result<(), Retcode> {
+pub(crate) fn check_open(world: &World, player: Entity, tribe: TribeId) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .exploration()
@@ -183,6 +183,24 @@ fn check_open(world: &World, player: Entity, tribe: TribeId) -> Result<(), Retco
     }
 
     Ok(())
+}
+
+/// A tribe page with no entrance row is open, as a city's is.
+pub(crate) fn is_entrance_open(
+    world: &World,
+    player: Entity,
+    tribe: TribeId,
+    entrance: ReputationEntrance,
+) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.exploration().tribe_entrances.get((tribe.0, entrance)) else {
+        return true;
+    };
+    let tribe_level = level(world, player, tribe).unwrap_or(0);
+    row.cond_vec.iter().all(|cond| match cond.kind {
+        EntranceCondType::TribalReputationLevel => tribe_level >= cond.param1,
+        _ => false,
+    })
 }
 
 /// As official `takeLevelReward`; the 7.2 request carrying it is not recovered yet.

@@ -1,6 +1,7 @@
 use open_shen_types::{ItemId, MainQuestId, RewardId};
 use serde::Deserialize;
 
+use super::exploration::{EntranceCond, ReputationEntrance, entrance_conds};
 use crate::table::Row;
 
 /// `TribalReputationExcelConfigData`: one Natlan tribe; post-3.4, its rules are recovered.
@@ -78,6 +79,45 @@ impl Row for TribeQuestRow {
     }
 }
 
+/// `TribalReputationEntranceExcelConfigData`: a tribe's hunter, donation, explore and quest pages.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TribeEntranceRow {
+    pub tribe_id: u32,
+    #[serde(rename = "CLBLDHDHKDE")]
+    pub entrance: ReputationEntrance,
+    /// Padding dropped; every cond must hold.
+    #[serde(deserialize_with = "entrance_conds")]
+    pub cond_vec: Vec<EntranceCond>,
+}
+
+impl Row for TribeEntranceRow {
+    type Key = (u32, ReputationEntrance);
+
+    fn key(&self) -> (u32, ReputationEntrance) {
+        (self.tribe_id, self.entrance)
+    }
+}
+
+/// `HuntingV2RegionExcelConfigData`: one Natlan bounty board slot.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct NatlanBountyRegionRow {
+    pub id: u32,
+    pub city_id: u32,
+    /// `HuntingV2MonsterBundleExcelConfigData` ids; one on every 7.2 row.
+    #[serde(rename = "GKBGLPFNIHO")]
+    pub bundle_ids: Vec<u32>,
+}
+
+impl Row for NatlanBountyRegionRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,5 +156,39 @@ mod tests {
         assert_eq!((explore.key(), explore.explore_progress), (1, 20));
         assert_eq!(quest.key(), MainQuestId(15000));
         assert_eq!(quest.tribe_id, 1);
+    }
+
+    #[test]
+    fn natlan_bounty_rows_read_their_obfuscated_7_2_keys() {
+        use super::super::exploration::EntranceCondType;
+
+        let hunter: TribeEntranceRow = serde_json::from_str(
+            r#"{"CLBLDHDHKDE": "REPUTATION_ENTRANCE_HUNTER", "condNameVec": [913739503],
+                "condVec": [{"param1": 1,
+                "type": "REPUTATION_ENTRANCE_COND_TRIBAL_REPUTATION_LEVEL"}],
+                "iconName": "UI_ReputationPic_Natlan_Hookwalker_1", "id": 1, "tribeId": 1}"#,
+        )
+        .unwrap();
+        let donation: TribeEntranceRow = serde_json::from_str(
+            r#"{"CLBLDHDHKDE": "REPUTATION_ENTRANCE_DONATION", "condVec": [{}], "id": 2,
+                "tribeId": 1}"#,
+        )
+        .unwrap();
+        let region: NatlanBountyRegionRow = serde_json::from_str(
+            r#"{"FJEMPICPCKO": 100, "GKBGLPFNIHO": [10001], "centerPosList": [-2198.2, 250.0,
+                7735.6], "centerRadius": 40, "cityId": 6, "groupId": 133503164, "id": 101}"#,
+        )
+        .unwrap();
+
+        assert_eq!(hunter.key(), (1, ReputationEntrance::Hunter));
+        let level = EntranceCond {
+            kind: EntranceCondType::TribalReputationLevel,
+            param1: 1,
+        };
+        assert_eq!(hunter.cond_vec, [level]);
+        assert_eq!(donation.key(), (1, ReputationEntrance::Donation));
+        assert!(donation.cond_vec.is_empty());
+        assert_eq!((region.key(), region.city_id), (101, 6));
+        assert_eq!(region.bundle_ids, [10001]);
     }
 }

@@ -36,13 +36,14 @@ use open_shen_resources::{
     HuntingDifficulty, HuntingFinishType, HuntingGroupRow, HuntingMonsterRow, HuntingPointType,
     HuntingRefreshCond, HuntingRefreshCondType, HuntingRefreshRow, HuntingRegionRow,
     InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, ItemTables,
-    MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction,
-    OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
-    OfferingVersionRow, OpenStateRow, ProudSkillRow, QuestTables, RefreshPolicyRow, RefreshType,
-    ReputationCityRow, ReputationEntrance, ReputationEntranceRow, ReputationExploreRow,
-    ReputationLevelRow, ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow,
-    RewardRow, RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType,
-    RoutineTypeRow, ScenePoint, ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table,
+    MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow,
+    NatlanBountyRegionRow, OfferingAction, OfferingActionType, OfferingLevelRow,
+    OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow, OpenStateRow, ProudSkillRow,
+    QuestTables, RefreshPolicyRow, RefreshType, ReputationCityRow, ReputationEntrance,
+    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
+    ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow,
+    RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow, ScenePoint,
+    ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TribeEntranceRow,
     TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig, TypeName,
     WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction, WorldAreaRow,
     WorldAreaType,
@@ -254,6 +255,11 @@ pub(crate) const TRIBE_EXP_ITEM: ItemId = ItemId(319);
 pub(crate) const TRIBE_EXPLORE_20: u32 = 201;
 pub(crate) const TRIBE_PARENT_QUEST: u32 = 15000;
 const TRIBE_EXPLORE_REWARD: RewardId = RewardId(8108);
+/// `TRIBE_CITY`'s two bounty regions; `TRIBE`'s hunter page needs tribe level 1.
+pub(crate) const NATLAN_REGION: u32 = 101;
+pub(crate) const NATLAN_REGION_2: u32 = 102;
+pub(crate) const NATLAN_BUNDLE: u32 = 10001;
+pub(crate) const NATLAN_BUNDLE_2: u32 = 10002;
 
 /// Locked behind `MONSTER_UNLOCK_QUEST`.
 pub(crate) const MONSTER_LOCKED: u32 = 1;
@@ -739,6 +745,26 @@ fn tribal_tables(tables: &mut ExplorationTables) {
     tables.tribe_levels = Table::from_rows("tribe levels", levels).unwrap();
     tables.tribe_explores = Table::from_rows("tribe explores", vec![explore]).unwrap();
     tables.tribe_quests = Table::from_rows("tribe quests", vec![quest]).unwrap();
+
+    let hunter = TribeEntranceRow {
+        tribe_id: TRIBE,
+        entrance: ReputationEntrance::Hunter,
+        cond_vec: vec![EntranceCond {
+            kind: EntranceCondType::TribalReputationLevel,
+            param1: 1,
+        }],
+    };
+    let region = |id, bundle| NatlanBountyRegionRow {
+        id,
+        city_id: TRIBE_CITY,
+        bundle_ids: vec![bundle],
+    };
+    let regions = vec![
+        region(NATLAN_REGION, NATLAN_BUNDLE),
+        region(NATLAN_REGION_2, NATLAN_BUNDLE_2),
+    ];
+    tables.tribe_entrances = Table::from_rows("tribe entrances", vec![hunter]).unwrap();
+    tables.natlan_bounty_regions = Table::from_rows("natlan bounty regions", regions).unwrap();
 }
 
 /// Draws `ROUTINE_SPECIAL_NUM` of the two tagged, then the normal one, then the backup.

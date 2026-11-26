@@ -8537,8 +8537,26 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
     bounty completes neither.
 - [x] **FEA-314** City reputation, requests and bounties are saved in the `feature-exploration/reputation` and `/hunting` save parts (relog check: FEA-164's taken bounty).
   - unit-tested: feature-exploration `city_reputation_round_trips`, `bounties_round_trip`
-- [ ] **FEA-167** Natlan bounties (`HuntingV2*`) and reputation donations behind the tribal hunter and donation entrances.
-  - plan: 069 (a later plan)
+- [x] **FEA-167** Natlan bounty board (`GetHuntingV2OfferReq`): one offer per region of the city with its bundle; taking one (`TakeHuntingV2OfferReq`) starts it under a tribe whose hunter page is open, the same one twice is refused, giving up (`HuntingV2GiveUpReq`) needs the taken one, and a new week drops it; saved in the `feature-exploration/natlan-bounty` part.
+  - crates: feature-exploration (`natlan_bounty.rs`, `tribal.rs`)
+  - unit-tested: feature-exploration `the_board_offers_each_region_of_the_city_with_its_bundle`, `taking_a_bounty_starts_it_under_the_tribe`, `a_closed_tribe_or_hunter_entrance_refuses_the_take`, `taking_the_same_bounty_twice_is_refused`, `giving_up_needs_the_taken_region`, `a_new_week_drops_the_taken_bounty`, `natlan_bounties_round_trip`; resources `natlan_bounty_rows_read_their_obfuscated_7_2_keys`; proto-v72 `v72_natlan_bounties_take_on_27080_and_list_on_22591`
+  - partial: board, take and give up / the difficulty pick, the fight and the reward are FEA-352
+  - [ ] **In-game:** with a Natlan tribe at level 1 or more, open its reputation page, then its
+    bounty board; one bounty per region shows, each with its bundle's monster.
+    - blocked: prerequisite (FEA-169: the client learns tribe levels)
+  - [ ] **In-game:** on that board, accept a bounty; it shows as taken, still after a relog. Give
+    it up from the board; it shows as not taken again.
+    - blocked: prerequisite (FEA-169: the client learns tribe levels)
+- [ ] **FEA-352** Natlan bounty fights and rewards: the difficulty pick at the region's board, the bounty monster's fight, its success, fail and time limit, the reward and the weekly cap.
+  - plan: 069
+  - blocked: server data (079 "Natlan bounty fights and rewards")
+  - [ ] **In-game:** take a Natlan bounty, go to its region, pick a difficulty at the board and
+    defeat the bounty monster; the bounty succeeds and its reward arrives once.
+- [ ] **FEA-353** Natlan reputation donations: the tribe donation page's rows, a donation paying its cost for the tribe's reward, and the limit.
+  - plan: 069
+  - blocked: server data (079 "Natlan donation rules")
+  - [ ] **In-game:** with a Natlan tribe's donation page open, donate one row's items; the cost is
+    taken, the tribe's reward arrives and the row shows as donated.
 
 ### 10.13 Tribal reputation (Natlan)
 Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Milestone: M8.

@@ -274,7 +274,10 @@ pub use excel::treasure_map::{
     BonusTreasureSolutionRow, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow,
     TreasureMapTables,
 };
-pub use excel::tribal::{TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow};
+pub use excel::tribal::{
+    NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow,
+    TribeRow,
+};
 pub use excel::watcher::{
     CatalogRow, CatalogType, GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig,
     WatcherPredicate, WatcherPredicateType,

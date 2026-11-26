@@ -3057,3 +3057,61 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   list length minus one. One response settles it.
 - **Recoverable:** unknown (settled once a recording shows the client asking for a forecast).
 - **Recorded:** `[11-25-2026]` plan 039, `feat/world-weather-forecast-refresh`.
+
+### Natlan bounty fights and rewards
+
+- **Plans:** `069_FEATURE_EXPLORATION.md` (`open-shen-feature-exploration`, `natlan_bounty.rs`).
+- **Missing:** what a taken Natlan bounty does after the take: the difficulty pick's checks, which
+  `HuntingV2Monster` row (bundle and difficulty) it starts, how the bounty monster spawns in the
+  region's group, the fail time, the success rule, the reward each bounty pays (and how much tribe
+  exp, to which tribe), and the weekly finish count. The server answers the board, take and give
+  up only; nothing spawns, succeeds or pays.
+- **Why server-side:** the rule postdates hk4e-sources (3.4); `HuntingV2Monster`,
+  `HuntingV2MonsterBundle` and `HuntingV2Region` carry no reward or drop column, and the 7.2 pack
+  has no group script for any `HuntingV2Region.groupId` (133503164 and the other eleven).
+- **Packets:**
+  - `TakeHuntingV2OfferReq` (up, 27080) and `TakeHuntingV2OfferRsp` (down, 28842): taking a bounty
+    at a tribe's hunter page; the region and tribe.
+  - The difficulty pick (up, 26913, unnamed: group id at 15, difficulty at 9) and its answer (down,
+    8205): interacting with the region's board gadget and picking a difficulty.
+  - The fight start (down, 1078: fail time at 6, monster config id at 11, region at 12), success
+    (down, 5171: region at 1, monster config id at 10), fail (down, 20770: region, monster config
+    id and a reason from give up to avatar death), ongoing (down, 25214) and the offer update
+    (down, 23694): during and after the fight.
+  - `SceneEntityAppearNotify` (down) for the bounty monster when it spawns, and the region group's
+    entities.
+  - `ItemAddHintNotify` (down) with reason `ACTION_REASON_HUNTING_V2_OFFER_REWARD` (1189) after a
+    win, and `GetHuntingV2OfferRsp` (down, 22591) before and after it (`cur_week_finished_count`,
+    `next_refresh_time`).
+- **Derivation:** the start notify's monster config id against `HuntingV2Monster.id` gives the
+  row picked for each difficulty; the fail time minus the capture time gives the limit against
+  `limitTime`; the appear notify gives the spawn point, level and affixes per difficulty; the hint
+  items per bundle and difficulty give the reward (one win of each of the 36 rows); the board's
+  count and refresh time across a week give the cap and the refresh. The region groups' scripts
+  come from the group block entry (`079#server-group-block-and-scene-lua`).
+- **Recoverable:** partial (the success rule and a fight's script logic stay a guess beyond what
+  the notifies show).
+- **Recorded:** `[11-25-2026]` plan 069, `feat/feature-exploration-natlan-bounties`.
+
+### Natlan donation rules
+
+- **Plans:** `069_FEATURE_EXPLORATION.md` (`open-shen-feature-exploration`, not built).
+- **Missing:** which `ReputationDonation` rows each tribe offers and when they refresh, what a
+  donation pays (the rows carry only their cost and an unnamed `HCGOAMBFGDM` of 10), and the
+  donation limit. The donation page is not answered.
+- **Why server-side:** the rule postdates hk4e-sources (3.4) and the rows name no tribe, reward or
+  schedule; the client shows only what the info answer sends.
+- **Packets:**
+  - The donation info (up, 5202, city at 1) and its answer (down, 20272): opening a tribe's
+    donation page; per row the donation id, the tribe and a finished flag, two unnamed counts and
+    the refresh time at 14.
+  - The donation (up, 9391: donation id at 7, city at 5, tribe at 3) and its answer (down, 21715):
+    donating once.
+  - `ItemAddHintNotify` (down) with reason `ACTION_REASON_CITY_REPUTATION_DONATION` (1182), and
+    the tribe's level and exp notify (down, 9664), after a donation.
+- **Derivation:** the info answers across refreshes give each tribe's rows and the refresh time;
+  the hint items and the tribe exp change per donation give the pay; donating until a
+  `CITY_REPUTATION_DONATION_LIMIT` (7206) refusal gives the limit. One recording per tribe per
+  refresh, over two refreshes.
+- **Recoverable:** partial (a row never offered to the recorded account stays a guess).
+- **Recorded:** `[11-25-2026]` plan 069, `feat/feature-exploration-natlan-bounties`.
