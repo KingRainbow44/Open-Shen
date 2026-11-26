@@ -6749,9 +6749,9 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - blocked: human decision (058 open question "Random parent quests": official creates them only from scene encounters)
   - blocked: server data (079 "Random tasks and encounter quests")
   - [ ] **In-game:** accept a random quest through its entrance; the quest log shows it with its rolled target filled in (no `{Name}` text) and the objective can be finished.
-- [ ] **QST-17** The `Spawned` hook re-registers a quest's dynamic groups and restarts its time-var timers when the player spawns.
-  - partial: the time-var check timer starts at login and the owner's login clears unregistered dynamic saves (see QST-71) / the spawn-time re-registration task of 058 is open
-  - [ ] **In-game:** in main 427 at step 42702 (group 133004148 of scene 3 loaded), relog; the group is still there after the login, without replaying the step.
+- [x] **QST-17** A login registers a quest's dynamic groups again and restarts the time-var check timer, as official 3.4: the login rollback re-accepts each main's last live rewind step, whose begin exec registers its groups again, and the owner's login then clears the dynamic saves nothing registered (QST-71); official has no spawn-time re-registration.
+  - unit-tested: player-quest `login_runs_the_begin_exec_of_the_live_rewind_step_again`, `login_rolls_a_parent_back_to_its_last_live_rewind_step`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`; world-group `a_login_clears_the_save_of_a_dynamic_group_left_unregistered`
+  - [ ] **In-game:** in main 427 at step 42702 (group 133004148 of scene 3 loaded), relog; the group is still there after the login and 42702 is still the current step.
 - [ ] **QST-18** Quest share config types (`scripts.rs`): avatar points, NPCs, monsters, gadgets, items, transmit points and quest vars of each `Q<main>ShareConfig.lua`, resolved at load, so a rollback restores its rewind vars and position.
   - partial: the seam reads the share configs for quest entities and transmit points (QST-78 to QST-82) / no typed reader; a rollback keeps no rewind vars or position
   - blocked: human decision (058 open question "Quest scripts")

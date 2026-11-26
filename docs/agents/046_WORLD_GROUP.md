@@ -1179,7 +1179,8 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
   registration loads it fresh. A `dynamic_load` group nobody holds is cleared the same way, as
   official clears every dynamic group it is asked to unregister (a login's daily reset finds no
   registration). No save stores a group marked unregister cleared (official `saveGroupToBin`).
-  Runtime only, as official: quest state re-registers on `PlayerPhase::Spawned` (058).
+  Runtime only, as official: 058's login rollback re-registers a quest's groups through the begin
+  exec of each main's last live rewind step.
 - Daily task groups (060's `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`) are dynamic
   groups owned by the uid: `register_daily_task_groups(world, uid, scene, groups: &[GroupId],
   revise_level)` and `unregister_daily_task_groups(world, uid, scene, groups)` call the two

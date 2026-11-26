@@ -1532,6 +1532,23 @@ mod tests {
         assert!(deleted(&harness.sent()).is_empty());
     }
 
+    /// How a login registers a live step's dynamic groups again: official has no spawn-time redo.
+    #[test]
+    fn login_runs_the_begin_exec_of_the_live_rewind_step_again() {
+        let mut harness = Harness::new();
+        harness.push(accept_op(REWIND, AcceptSource::Cond));
+        assert_eq!(harness.book().global_vars.get(&9001), Some(&7));
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.global_vars.insert(9001, 0);
+
+        harness.login();
+
+        let book = harness.book();
+        assert_eq!(book.global_vars.get(&9001), Some(&7));
+        assert_eq!(book.quest(REWIND).unwrap().state, QuestState::Unfinished);
+    }
+
     /// 39404's save: the rewind entrance finished, its conds gone, the step after it not live.
     #[test]
     fn login_drops_a_rewind_step_whose_conds_no_longer_hold_before_accepting_its_next() {
