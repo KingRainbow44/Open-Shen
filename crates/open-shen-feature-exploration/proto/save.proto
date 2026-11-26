@@ -150,6 +150,13 @@ message HuntingOfferBin {
   uint32 state = 4;
 }
 
+// The `feature-exploration/natlan-bounty` part; region 0 is no taken bounty.
+message NatlanBountyCompBin {
+  uint32 taken_region_id = 1;
+  uint32 taken_tribe_id = 2;
+  uint32 last_refresh_time = 3;
+}
+
 // The `feature-exploration/aranara` part, official `PlayerAranaraCollectionCompBin`.
 message AranaraCompBin {
   repeated AranaraSuiteBin suites = 1;

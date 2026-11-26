@@ -17,15 +17,16 @@ use crate::fishing::FishingRecord;
 use crate::group_link::{FinishedBundles, GroupLinks, LinkedBundle};
 use crate::hunting::{Hunting, HuntingOffer, HuntingPair, OfferState};
 use crate::investigation::{ChapterRecord, Investigations};
+use crate::natlan_bounty::{NatlanBounties, TakenBounty};
 use crate::offering::{OfferingRecord, Offerings};
 use crate::proto::{
     AranaraCompBin, AranaraSuiteBin, AreaBin, AreaTempleBin, BlossomCampBin,
     BlossomInitialSectionBin, BlossomRefreshBin, BlossomsCompBin, CitiesCompBin, CityBin,
     CityReputationBin, CityReputationRequestBin, DeathZoneBin, DeathZoneCompBin, ExploreCompBin,
     FishingCompBin, GroupLinkBundleBin, GroupLinkCompBin, GroupLinkFinishBin, HuntingCompBin,
-    HuntingOfferBin, HuntingPairBin, InvestigationBin, InvestigationCompBin, OfferingBin,
-    OfferingsCompBin, ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin,
-    TribesCompBin,
+    HuntingOfferBin, HuntingPairBin, InvestigationBin, InvestigationCompBin, NatlanBountyCompBin,
+    OfferingBin, OfferingsCompBin, ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin,
+    TribeBin, TribesCompBin,
 };
 use crate::reputation::{CityReputation, Reputation};
 use crate::request::RequestSlot;
@@ -182,6 +183,29 @@ pub const HUNTING: PersistEntry = PersistEntry {
     load: |cx, bytes| {
         let root = cx.root();
         let loaded = hunting_from_bin(HuntingCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+pub const NATLAN_BOUNTY: PersistEntry = PersistEntry {
+    tag: "feature-exploration/natlan-bounty",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<NatlanBounties>(cx),
+    save: |cx, out| {
+        let bounties = cx
+            .root()
+            .get::<NatlanBounties>()
+            .cloned()
+            .unwrap_or_default();
+        natlan_bounties_to_bin(&bounties).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = natlan_bounties_from_bin(NatlanBountyCompBin::decode(bytes)?);
         cx.world().entity_mut(root).insert(loaded);
         Ok(())
     },
@@ -681,6 +705,27 @@ fn pair_from_bin(bin: Option<HuntingPairBin>) -> HuntingPair {
     }
 }
 
+fn natlan_bounties_to_bin(bounties: &NatlanBounties) -> NatlanBountyCompBin {
+    let taken = bounties.taken;
+    NatlanBountyCompBin {
+        taken_region_id: taken.map_or(0, |bounty| bounty.region),
+        taken_tribe_id: taken.map_or(0, |bounty| bounty.tribe.0),
+        last_refresh_time: bounties.last_refresh,
+        ..NatlanBountyCompBin::default()
+    }
+}
+
+fn natlan_bounties_from_bin(bin: NatlanBountyCompBin) -> NatlanBounties {
+    let taken = (bin.taken_region_id != 0).then_some(TakenBounty {
+        region: bin.taken_region_id,
+        tribe: TribeId(bin.taken_tribe_id),
+    });
+    NatlanBounties {
+        taken,
+        last_refresh: bin.last_refresh_time,
+    }
+}
+
 fn hunting_to_bin(hunting: &Hunting) -> HuntingCompBin {
     let offers = hunting.offers.iter().map(|offer| HuntingOfferBin {
         pair: Some(pair_to_bin(offer.pair)),
@@ -1017,6 +1062,25 @@ mod tests {
     }
 
     #[test]
+    fn natlan_bounties_round_trip() {
+        let taken = TakenBounty {
+            region: 101,
+            tribe: TribeId(2),
+        };
+        let bounties = NatlanBounties {
+            taken: Some(taken),
+            last_refresh: 1_795_003_200,
+        };
+        let empty = NatlanBounties::default();
+
+        let loaded = natlan_bounties_from_bin(decode(natlan_bounties_to_bin(&bounties)));
+        let loaded_empty = natlan_bounties_from_bin(decode(natlan_bounties_to_bin(&empty)));
+
+        assert_eq!(loaded, bounties);
+        assert_eq!(loaded_empty, empty);
+    }
+
+    #[test]
     fn aranara_states_round_trip() {
         let record = AranaraCollections(BTreeMap::from([(1, BTreeMap::from([(1, 1), (15, 3)]))]));
 
@@ -1099,6 +1163,7 @@ mod tests {
         assert_eq!(INVESTIGATION.scope, PersistScope::Player);
         assert_eq!(TRIBAL.scope, PersistScope::Player);
         assert_eq!(HUNTING.scope, PersistScope::Player);
+        assert_eq!(NATLAN_BOUNTY.scope, PersistScope::Player);
         assert_eq!(ARANARA.scope, PersistScope::Player);
         assert_eq!(FISHING.scope, PersistScope::Player);
         assert_eq!(ROUTINE.scope, PersistScope::Player);

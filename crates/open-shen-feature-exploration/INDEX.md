@@ -12,7 +12,8 @@ list).
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_exploration`.
 - `proto/save.proto`: Save messages `BlossomsCompBin`, `CitiesCompBin`, `OfferingsCompBin`, `ExploreCompBin`,
-  `ReputationCompBin`, `InvestigationCompBin`, `TribesCompBin`, `HuntingCompBin`, `AranaraCompBin`,
+  `ReputationCompBin`, `InvestigationCompBin`, `TribesCompBin`, `HuntingCompBin`,
+  `NatlanBountyCompBin`, `AranaraCompBin`,
   `FishingCompBin`, `RoutineCompBin`, `GroupLinkCompBin` and `DeathZoneCompBin`; pinned by
   `proto/schema.lock`.
 - `src/aranara.rs`: `AranaraCollections` (official `PlayerAranaraCollectionComp`): `set_state`,
@@ -74,6 +75,9 @@ list).
   `monster_listing`, the tracked enemy and `retrack`, `PlayerInvestigationAllInfoNotify` (rank
   2200), the take reward requests.
 - `src/lib.rs`: `PLUGIN` (`feature-exploration`), `CityId` and the burst ranks.
+- `src/natlan_bounty.rs`: `NatlanBounties`, Natlan's recovered bounty board: one offer per
+  `HuntingV2Region` row, `GetHuntingV2OfferReq`, `TakeHuntingV2OfferReq` (the tribe's hunter page)
+  and `HuntingV2GiveUpReq`; a new week drops the taken bounty.
 - `src/offering.rs`: `Offerings` (official `PlayerOfferingComp`), `PlayerOfferingReq`,
   `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400),
   the routine open and close, `SET_GADGET_CHAIN_LEVEL`, `SET_QUEST_GLOBAL_VAR` and
@@ -104,7 +108,7 @@ list).
   handbook, tribe, bounty, Aranara, routine, group link, death zone and enemy pack, recording this crate's events and intents.
 - `src/tribal.rs`: `Tribes`, Natlan's recovered tribe reputation: `add_exp` (fed by tribe exp
   items), `finish_num`, the level, explore and parent quest claims (an unknown open state name
-  counts as open).
+  counts as open), the tribe pages' entrance conds.
 - `src/watchers.rs`: Leaf reports of `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`,
   `TRIGGER_OPEN_BLOSSOM_CHEST`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER`
