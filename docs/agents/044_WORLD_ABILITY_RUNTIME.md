@@ -1869,3 +1869,18 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   groups attach heard nothing, and the groups never reached the 7.2 client. Grants keep their
   init check. Test `a_group_attached_after_a_swap_reaches_the_avatar_that_joined`, seen failing
   first.
+- [11-26-2026] (18:15:24) On `fix/world-ability-monster-modifier-local-id` (V1-1, CMB-89), design
+  step: the 7.2 client builds a monster's ability list itself (no control block reaches it) and
+  builds a repeated name and override once, without spending an id on it. Ice hilichurl 21010901's
+  config lists `TurnToSleep`, `OutOfSleep`, `TurnToSit` and `OutOfSit` twice, so from the repeats
+  on its ids ran one ahead of ours: its init added `UNIQUE_MonsterEliteAffix_DefaultState`
+  (local id 0 of `Monster_Hili_Ice_EliteSet`, its id 20) where we held the second
+  `Hili_None_TurnToSit`, which has no modifiers. The captured fails of Fatuus Maiden, the ice
+  Brute, Dvalin and the Regisvines fit the same shift, each after its config's first repeat.
+  Official 3.4 `addTargetAbility` numbers a repeat and logs "duplicate ability"; ours now follows
+  the 7.2 client instead: `init_monster_abilities` drops every repeated name and override from the
+  whole list (pre-affixes through affixes; agent pick, the captures show only config repeats).
+  Gadgets keep official numbering: six 7.2 gadget configs repeat an entry and no capture shows
+  their ids. Tests `a_monster_skips_a_repeated_entry_so_its_ids_match_the_7_2_client` and, against
+  the pack, `an_ice_hilichurl_holds_its_elite_set_at_the_id_its_7_2_client_names`; the CMB-89
+  hilichurl check reruns in-game.
