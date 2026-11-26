@@ -1228,7 +1228,7 @@ trigger heard on either side, `EventOnSide` opponent and `HitReactionIn`.
 Furina needed a character changing its card id mid-duel; that is built under "Character change
 vocabulary (stage 3)" below, and with it weekly guest 268 and Clorinde's invitation games.
 
-Cicin's Cold Glare is built on an assumption pending the human (open question 1): Cryo Cicins'
+Cicin's Cold Glare follows the human's answer to open question 1: Cryo Cicins'
 Normal Attack gain is no longer capped at 3, and once their usages are above 3 the talent deals 2
 Cryo after its holder's skill and leaves the usages as they are.
 
@@ -1407,7 +1407,7 @@ Agent picks:
   gauge to 6 and the points to 0 as round 1's action phase begins.
 - Crucible of Death and Life's +1 to own Normal Attacks takes one usage per hit. Its first line
   acts on nothing: keyword 58 says using a Technique is not using a skill, and no character skill
-  of the pack spends Nightsoul points (open question 3).
+  of the pack spends Nightsoul points, as the human confirmed (open question 3).
 - All-Fire Armaments: Ring of Searing Radiance hears another own character's Normal Attack and
   Technique, and hits before it spends Mavuika's point, so the Blessing leaving at 0, and the Ring
   with it, cuts no part of its effect short. Her Nightsoul's Blessing leaves by its own script at
@@ -1508,7 +1508,8 @@ Varka's. They need (agent, unless an official source is named):
 - `Effect::HenshinInHand`: this card, while in its owner's hand, takes another id, one
   `CardHenshin` (Shadowhunt Shell turning to the active character's element).
 - `Target::OpponentPrevious`: the opponent's living character before its active one, wrapping,
-  none when it stands alone, as `OpponentNext` (Cacucu's Supporting Fire).
+  none when it stands alone, as `OpponentNext` (Cacucu's Supporting Fire); the human confirmed
+  none for both (11-26-2026).
 
 Everything else is existing vocabulary. `RULES_REVISION` stays 20: the new names were unknown
 before and `card` defaults to none, so no existing script replays differently. Tests:
@@ -1849,7 +1850,7 @@ Message fields follow each official `toClient`. A switch an effect makes (`Chang
 Overloaded too) is `SelectOnStageByEffect` naming the skill running the effect, as official
 `setOnStageBySkill`; a player's, the opening's and a defeat's choice stay `SelectOnStage`.
 `CharDie` names the defeated character's controller (official 3.4 builds no `CharDie` at all; the
-engine keeps sending it). Known differences left as they are: the on-stage reasons
+engine keeps sending it). Known differences, kept by the human (11-26-2026): the on-stage reasons
 (`InitOnStage`, `DieOnStage`, `SelectOnStage`, ticked in-game) where official `setOnStage` passes
 `DEFAULT` or `QUICKLY_ONSTAGE`; `SkillResult` sends `before_hp`, which official leaves unset and
 the 7.2 codec drops; `GCGCard.skill_limits_list` and `SkillLimitsChange` wait on stage 5 and on
@@ -2385,19 +2386,21 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 
 1. Cicin's Cold Glare deals 2 Cryo after its holder's skill "if Cryo Cicins' Usages have exceeded
    their upper limit" (3). Does official let Cryo Cicins' Normal Attack gain pass 3, and does the
-   talent then take the usages back down? Built on an assumption pending the human: the gain
-   passes 3, the talent deals 2 Cryo while the usages are above 3, and the usages stay.
+   talent then take the usages back down? Answered (human, 11-26-2026): the gain passes 3, the
+   talent deals 2 Cryo while the usages are above 3, and the usages stay, as built.
 2. Iansan's Caloric Balancing Plan (14144 to 14146): 7.2's text reads "after your character
    performs $[K53] or switches 2 times, if their Nightsoul points are 2, heal the most damaged
    character on your side for 1 HP, otherwise gain 1 Nightsoul point", and keyword 53 is Prepare
    Skill. Is the action a prepared skill or a Plunging Attack, whose Nightsoul points are read
    and gained (Iansan's or the acting character's), and does her Kinetic Energy Scale's
-   `$[C113151]` mean her own Nightsoul's Blessing (114141)? Iansan waits on the answer.
+   `$[C113151]` mean her own Nightsoul's Blessing (114141)? Answered (human, 11-26-2026): a
+   prepared skill, Iansan's own Nightsoul points, and 113151 is her Blessing 114141.
 3. Mavuika's Crucible of Death and Life (113152) reads "All your characters' Skills no longer
    consume Nightsoul points", and keyword 58 says using a Technique is not using a skill. No
    character skill of the pack spends points, only Techniques (her Flamestriders among them) and
    statuses (her Ring). Built on keyword 58, so the line acts on nothing: does it cover the
-   Flamestrider Techniques, or the Ring's spend?
+   Flamestrider Techniques, or the Ring's spend? Answered (human, 11-26-2026): neither, per
+   keyword 58, as built.
 4. Under the official `doDamage` order, the pack scripts that read as official shields (the
    `GCG_TAG_SUB_HURT` cards on `_Global_LifeAsShield_Once`, `_Global_LifeAsShield_Once_Least2`,
    `_Global_LifeAsShield_Once_Least3`, `_Global_ShieldAsShield_Once`,
@@ -2413,8 +2416,9 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
    this character uses Normal Attack this turn costs 2 fewer Unaligned Element", and his talent
    "triggering Soulwind will cause the next Normal Attack by that character this turn to deal
    Physical +2 DMG". A Normal Attack ends the turn, so "this turn" never comes. Which Normal Attack
-   does Soulwind cut, whose is "this character", and when does the talent's +2 land? Mika (weekly
-   guest 288) waits on the answer.
+   does Soulwind cut, whose is "this character", and when does the talent's +2 land? Answered
+   (human, 11-26-2026): the next Normal Attack of the character that set Soulwind off, on any
+   later turn, and the +2 lands on that attack.
 
 ## Progress
 
@@ -2957,3 +2961,6 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   the six characters' invitation games. Left: 280, 282 and 285 (Iansan, open question 2; Varesa
   and Gaming not built since every deck holding them holds Iansan), 288 (Mika, open question 4)
   and 297 (Varka). Agent picks as listed under the vocabulary.
+- [11-26-2026] (18:36:42) Human answers applied (11-26-2026): open questions 1 and 3 confirmed as
+  built, open question 2 (Iansan) and open question 4 (Mika's Soulwind) answered; on-stage
+  reasons, `CharDie` and `OpponentPrevious` alone kept as built.
