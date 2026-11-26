@@ -464,6 +464,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     server(
+        T::KillGadgetsBySpecificSkill,
+        On::GadgetKilledByAbility,
+        world::kill_gadgets_by_specific_skill,
+        None,
+    ),
+    server(
         T::KillMonsterInArea,
         On::MonsterDied,
         world::kill_monster_in_area,

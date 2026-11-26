@@ -149,6 +149,12 @@ pub enum WatcherEvent {
     GadgetInteractable {
         gadget_id: GadgetId,
     },
+    /// Official `KillGadgetsBySpecificSkillEvent`: the killing change carried this ability.
+    GadgetKilledByAbility {
+        ability: String,
+        gadget_id: GadgetId,
+        group_id: GroupId,
+    },
     /// Official `WorldGatherEvent`, raised for the scene's own player.
     WorldGathered {
         group_id: GroupId,
@@ -328,6 +334,7 @@ pub enum EventKind {
     ChestOpened,
     GadgetInteractConsumed,
     GadgetInteractable,
+    GadgetKilledByAbility,
     WorldGathered,
     PlatformStarted,
     TalkCompleted,
@@ -392,6 +399,7 @@ impl WatcherEvent {
             Self::ChestOpened { .. } => EventKind::ChestOpened,
             Self::GadgetInteractConsumed { .. } => EventKind::GadgetInteractConsumed,
             Self::GadgetInteractable { .. } => EventKind::GadgetInteractable,
+            Self::GadgetKilledByAbility { .. } => EventKind::GadgetKilledByAbility,
             Self::WorldGathered { .. } => EventKind::WorldGathered,
             Self::PlatformStarted { .. } => EventKind::PlatformStarted,
             Self::TalkCompleted => EventKind::TalkCompleted,

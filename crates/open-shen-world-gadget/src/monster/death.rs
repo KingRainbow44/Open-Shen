@@ -362,6 +362,7 @@ mod tests {
             attack_tag: None,
             kill_self_type: KillSelfType::None,
             hit_element: Some(ElementType::Fire),
+            ability: None,
         };
 
         on_creature_died(&mut harness.world, &died);
@@ -397,6 +398,7 @@ mod tests {
             attack_tag: None,
             kill_self_type: KillSelfType::Disappear,
             hit_element: None,
+            ability: None,
         };
 
         on_creature_died(&mut harness.world, &died);
@@ -669,6 +671,7 @@ mod tests {
             attack_tag: None,
             kill_self_type: KillSelfType::None,
             hit_element: None,
+            ability: None,
         };
         on_creature_died(&mut harness.world, &died);
         harness.settle();
@@ -750,6 +753,7 @@ mod tests {
             attack_tag: None,
             kill_self_type: KillSelfType::Disappear,
             hit_element: None,
+            ability: None,
         };
 
         on_creature_died(&mut harness.world, &died);
@@ -799,6 +803,7 @@ mod tests {
             attack_tag: None,
             kill_self_type: KillSelfType::None,
             hit_element: None,
+            ability: None,
         };
 
         on_creature_died(&mut harness.world, &died);

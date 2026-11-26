@@ -80,6 +80,8 @@ pub struct CreatureDied {
     pub kill_self_type: KillSelfType,
     /// The killing hit's element; `None` for a death by anything but a hit.
     pub hit_element: Option<ElementType>,
+    /// The killing change's ability, official `ChangeHpContext::ability_wtr`.
+    pub ability: Option<Arc<ConfigAbility>>,
 }
 
 impl Event for CreatureDied {}
@@ -181,6 +183,7 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
         attack_tag: change.attack_tag.clone(),
         kill_self_type: change.kill_self_type,
         hit_element: change.hit_element,
+        ability: change.ability.clone(),
     };
     emit(world, died);
     statistic::on_killed(world, in_scene.scene, entity, change.source);
@@ -419,8 +422,25 @@ mod tests {
                 attack_tag: None,
                 kill_self_type: KillSelfType::None,
                 hit_element: None,
+                ability: None,
             }]
         );
+    }
+
+    #[test]
+    fn creature_died_carries_the_killing_change_s_ability() {
+        let mut scene = Scene::new();
+        let monster = scene.monster(props());
+        let ability = crate::reaction::tests::ability("SwordDamage");
+        let change = HpChange {
+            ability: Some(ability.clone()),
+            ..HpChange::new(-100.0, HpReason::SubAvatar)
+        };
+
+        change_hp(&mut scene.world, monster, change);
+
+        let died = scene.events::<CreatureDied>();
+        assert_eq!(died[0].ability, Some(ability));
     }
 
     #[test]

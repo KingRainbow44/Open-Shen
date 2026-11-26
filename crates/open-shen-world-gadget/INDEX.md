@@ -89,7 +89,7 @@ monster weapons and the monster death pipeline.
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
   tables and `SANDBOX_TABLES`.
 - `src/death.rs`: `GadgetDied` (room, killer, owners: the killer else the world owner, the
-  script's drop) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
+  script's drop, the killing ability's name) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
   gadget killed through its HP: the event, `GadgetDieHooks` (053's controller `OnDie`) while the
   gadget is still there, a gather point's refresh time, `VISION_DIE`, then `ANY_GADGET_DIE`
   naming the killer.

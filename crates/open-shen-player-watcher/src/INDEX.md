@@ -46,7 +46,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   weekly boss domain's `DungeonFinished` or by the seam for an open-world kill, `LoggedIn`,
   `WorldLevelLimitChanged` from the `WorldLevelLimit` prop, `ElementEnergyItemUsed`,
   `GadgetInteractConsumed` (with the interact id), `GadgetInteractable` (official
-  `GadgetInteractableEvent`) from the game seam, `MpAreaGathered` (official
+  `GadgetInteractableEvent`) and `GadgetKilledByAbility` (official
+  `KillGadgetsBySpecificSkillEvent`) from the game seam, `MpAreaGathered` (official
   `MpAreaGatherTimesEvent`), `WorldGathered` (official `WorldGatherEvent`), `PlatformStarted`,
   `TalkCompleted` and `ClimateAreaEntered` from the game seam, `AvatarPromoted` with the avatar's
   element (none for the traveler), `AvatarObtained` (official `ObtainAvatarEvent` with the row's
@@ -215,6 +216,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `MP_KILL_MONSTER_ID_NUM`, `ELEMENT_BALL`, `UNLOCK_GATE_TEMPLE` (the gadgets, the area's city and the listed areas; with no city its
   refresh reads the interact counts), `KILL_MONSTER_IN_AREA` (the script areas, describe ids),
   `INTERACT_GADGET_WITH_INTERACT_ID`, `GADGET_INTERACTABLE` (gadget p0),
+  `KILL_GADGETS_BY_SPECIFIC_SKILL` (p0 the abilities, p1 the gadgets, p2 the groups, empty any),
   `WORLD_GATHER` (groups or point types, never both),
   `PLATFORM_START_MOVE`, `TALK_NUM` and `ENTER_CLIMATE_AREA`.
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
