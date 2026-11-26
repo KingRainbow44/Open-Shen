@@ -312,6 +312,7 @@ pub use server::gadget_controller::GadgetControllerRow;
 pub use server::gcg_card_limit::GcgCardLimitRow;
 pub use server::home_auto_gen::HomeBlockCenter;
 pub use server::home_group::HomeGroupConfig;
+pub use server::material_delete::{ExpireRule, MaterialDeleteRow, RoundType};
 pub use server::quest_accept::{AcceptData, OverlaySource};
 pub use server::reward_plan::{RewardPlan, RewardPlanOption};
 pub use server::subfield::{

@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{GadgetChainLevelChangeNotify, GadgetChainLevelUpdateNotify};
+use open_shen_proto::game::{
+    GadgetChainLevelChangeNotify, GadgetChainLevelUpdateNotify, SceneOwnerGadgetChainLevelNotify,
+};
+use open_shen_types::Uid;
 use tracing::debug;
 
 use crate::event::{PlayerEventKind, emit_player};
@@ -106,6 +109,17 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     };
 
     send(world, Recipient::Player(uid), notify);
+}
+
+/// 7.2 only: a guest entering the world gets the owner's levels, flagged so it fires no change.
+pub fn send_owner_levels(world: &mut World, owner: Entity, guest: Uid) {
+    let chains = world.get::<GadgetChains>(owner);
+    let notify = SceneOwnerGadgetChainLevelNotify {
+        gadget_chain_level_map: chains.map(|chains| chains.0.clone()).unwrap_or_default(),
+        is_enter_world: true,
+        ..SceneOwnerGadgetChainLevelNotify::default()
+    };
+    send(world, Recipient::Player(guest), notify);
 }
 
 #[cfg(test)]
@@ -274,6 +288,26 @@ mod tests {
         let all = BTreeMap::from([(SEEDED, 2), (REVISABLE, 0)]);
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].gadget_chain_level_map, all);
+    }
+
+    #[test]
+    fn a_guest_entering_gets_the_owner_s_levels_flagged_as_the_world_enter() {
+        let mut harness = logged_in(None);
+        let owner = harness.player;
+        let guest = Uid(30001);
+
+        send_owner_levels(&mut harness.world, owner, guest);
+
+        let sent = harness.world.resource_mut::<Outbox>().take();
+        let expected = SceneOwnerGadgetChainLevelNotify {
+            gadget_chain_level_map: BTreeMap::from([(SEEDED, 2), (REVISABLE, 0)]),
+            is_enter_world: true,
+            ..SceneOwnerGadgetChainLevelNotify::default()
+        };
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].to, Recipient::Player(guest));
+        let notify = SceneOwnerGadgetChainLevelNotify::try_from(sent[0].packet.clone());
+        assert_eq!(notify.ok(), Some(expected));
     }
 
     #[test]

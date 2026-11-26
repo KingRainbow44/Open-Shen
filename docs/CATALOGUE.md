@@ -600,19 +600,23 @@ Crates: player-core (`item/relic.rs`, `item/relic_upgrade.rs`, `item/equipment.r
   - [x] **In-game:** feed an artifact with another artifact; the fed one leaves the bag and the level bar rises.
 
 ### 1.19 Destroying, converting and expiring items
-Crates: player-core (`item/destroy.rs`). Plans: 055. Milestones: M4, M8.
+Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), resources (`server/material_delete.rs`). Plans: 055. Milestones: M4, M8.
 
 - [x] **ACC-123** Destroying items (`DestroyMaterialReq`): a weapon returns its ores, an artifact its Mora, a destroyable material returns nothing; a refused entry destroys nothing; a return past its stack is cut.
   - unit-tested: player-core `destroying_a_weapon_removes_it_and_returns_its_ores`, `destroying_an_artifact_removes_it_and_returns_its_mora`, `a_destroyable_material_is_paid_and_returns_nothing`, `a_refused_entry_destroys_nothing`, `a_return_past_its_stack_limit_is_cut_and_an_unknown_one_left_out`
   - [x] **In-game:** `give 11301 1 @100000005` (Cool Steel), then destroy it from the bag's weapon page; it leaves the bag and three Enhancement Ore (104011) are added.
   - [x] **In-game:** `give 100011 5 @100000005`, then destroy two from the bag's material page; three are left and nothing is added.
   - [x] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and `Server/ReliquarySubStatWeight.json`, `give 51110 1 @100000005` (a one-star artifact), then destroy it from the bag's artifact page; it leaves the bag and Mora rises by 420.
-- [ ] **ACC-124** Expiring materials disappear at their time and return what their delete row gives (`TakeMaterialDeleteReturnReq`, `delete_info` in the bag).
-  - partial: none built (055 `expire.rs`) / the 7.2 material delete rows still need recovering from the client
-  - [ ] **In-game:** grant an expiring material with a two-minute overlay row; after two minutes it leaves the bag and the return dialog grants its return items.
-- [ ] **ACC-125** Exchanging Genesis Crystals for Primogems (`McoinExchangeHcoinReq`).
-  - partial: none built / the 7.2 response is mapped (9352), the request is not
-  - blocked: client recovery (7.2 `McoinExchangeHcoinReq`)
+- [x] **ACC-124** Expiring materials disappear at their time and return what their delete row gives (`TakeMaterialDeleteReturnReq` 5678, `MaterialDeleteReturnNotify` 25858, `delete_info` in the bag), as official 3.4: count down and delay week batches, a date time stack at once, the earliest batch spent first, returns owed until taken, seed returns never granted.
+  - unit-tested: player-core `returns_round_by_the_round_type_on_the_whole_count`, `a_count_down_batch_expires_its_seconds_after_it_was_obtained`, `a_delay_week_batch_expires_in_the_later_week`, `a_date_time_material_expires_all_at_once`, `spending_takes_the_earliest_batch_first`, `taking_returns_grants_only_the_requested_type`, `a_relog_after_the_delete_time_expires_on_spawn`, `the_bag_shows_each_batch_and_the_row_s_config`; resources `each_expire_type_reads_its_params`, `rows_official_refuses_fail_the_load`
+  - partial: built on the `Server/MaterialDelete.json` overlay / no rows ship: the general rows are server-side and the 7.2 client holds only the Beyond ones; `MaterialDeleteUpdateNotify` has no 7.2 id and is not sent
+  - blocked: server data (079 "Expiring material delete rows")
+  - [ ] **In-game:** add a `Server/MaterialDelete.json` row `{"id": 101001, "expireType": "CountDown", "expireTimeParam": ["120"], "returnItemMap": {"202": 2}}`, restart, grant ten Crystal Chunks (101001); the bag shows them with a two-minute expiry, after two minutes they leave the bag, and the bag's expired items dialog shows the ten chunks and 20 Mora, which taking it grants.
+  - [ ] **In-game:** with the same row, grant ten chunks, relog after the two minutes; they are gone on login and the expired items dialog still offers the 20 Mora.
+- [x] **ACC-125** Exchanging Genesis Crystals for Primogems (`McoinExchangeHcoinReq` 6708, `McoinExchangeHcoinRsp` 9352), as official 3.4: the ratio is `CONST_VALUE_PRODUCT_PARAM`'s third value (1 in 7.2), an off-ratio or zero count is `FAIL`, short or owed crystals `MCOIN_NOT_ENOUGH`, a Primogem count past u32 `HCOIN_EXCEED_LIMIT`; the Primogems arrive with no add hint.
+  - unit-tested: player-core `exchanging_pays_the_crystals_and_adds_the_primogems_without_a_hint`, `a_zero_count_or_a_count_off_the_ratio_fails_and_still_echoes`, `short_crystals_or_crystal_debt_is_not_enough`, `primogems_that_would_wrap_past_u32_are_refused_before_paying`
+  - [ ] **In-game:** with 100 Genesis Crystals (console), exchange 60 in the shop's Genesis Crystal panel; the panel closes without an error, the crystals read 40 and the Primogems rise by 60.
+  - [ ] **In-game:** with 10 Genesis Crystals, try to exchange 20; the client shows the not enough crystals message and nothing changes.
 - [x] **ACC-263** Dropping an item from the bag (`DropItemReq`) answers success and drops nothing, as official 3.4 (no ground drop exists there).
   - unit-tested: player-core `dropping_an_item_answers_success_and_keeps_it`
   - [ ] **In-game:** with the gate trace on, look for a 7.2 bag action that sends `DropItemReq` (3858); if one does, `DropItemRsp` answers retcode 0 and the item stays in the bag with its count.
@@ -992,9 +996,10 @@ Crates: player-core (`scene_progress/chains.rs`, `scene_progress/trees.rs`), gam
   - [ ] **In-game:** with chain 100002 at level 1 (a fresh account's Sacred Sakura level), `tp -2187 200 -3485 3` (group 133209010) and interact with the Thunder Sakura seed (config 10053, gadget 70330064, interact 35); the seed turns to `GearStart`, the gate trace shows `ServerBuffChangeNotify` adding team buff 500301, and the party shows the buff for about 15 seconds. In co-op, a guest interacting with one gets the host's level's buff.
   - [ ] **In-game:** use chain item 121615 from the quest bag; chain 100010 rises by one with a `GadgetChainLevelChangeNotify`.
     - blocked: prerequisite (a 7.2 path that uses the chain items: their rows carry no `maxUseCount` and pair the op with `ITEM_USE_UPGRADE_ITEM`)
-- [ ] **ACC-271** A guest entering the world gets the owner's chain levels (`SceneOwnerGadgetChainLevelNotify`).
-  - partial: not built / the notify's 7.2 id is unrecovered (057 task)
-  - blocked: client recovery (7.2 `SceneOwnerGadgetChainLevelNotify`)
+- [x] **ACC-271** A guest entering the world gets the owner's chain levels (`SceneOwnerGadgetChainLevelNotify` 29077, `is_enter_world` set) on its first scene init there.
+  - unit-tested: player-core `a_guest_entering_gets_the_owner_s_levels_flagged_as_the_world_enter`
+  - partial: sent on the guest's world enter / not resent to guests when the owner's levels change (7.2 only, no official 3.4 rule)
+  - [ ] **In-game:** as the host, raise a chain level (a chain worktop or the console), then have a second client join; the guest's gate trace shows `SceneOwnerGadgetChainLevelNotify` (29077) with the host's levels and `is_enter_world` true right after its scene init, and the chain-gated worktops show the host's level to the guest.
   - see also: FEA-142, FEA-200, WLD-188
 - [x] **ACC-201** Hitting a tree remembers it, drops wood by its chance after the cooldown (least recently hit trees forgotten), and saves the wood types obtained (the in-game tree check is the seam's tree item under WLD).
   - unit-tested: player-core `a_new_tree_is_remembered_and_its_first_hit_drops`, `a_hit_inside_the_cooldown_since_the_last_drop_is_ignored`, `the_chance_follows_the_trees_drops_and_holds_at_the_last`, `a_full_memory_forgets_the_least_recently_hit_tree`, `obtained_wood_types_round_trip`

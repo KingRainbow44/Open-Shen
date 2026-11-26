@@ -411,7 +411,9 @@ and info hooks, and the moderation callout.
   `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid` (with feature-exploration, the
   city levels too), `GetMapAreaReq` from
   player-core's `map_areas` of the world owner, and player-core's `notify_all_marks` on each
-  `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included);
+  `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included),
+  player-core's `send_owner_levels` (the owner's chain levels) to a guest on co-op's
+  `PlayerJoinedWorld`;
   `map_dest` and `map_reason` from player-core's transfer types to world-scene's. With
   world-gadget, `CreateVehicleReq` (official `onCreateVehicleReq`: the point unlocked on the world
   owner's record, else `VEHICLE_POINT_NOT_UNLOCK`, then the point's config and world-gadget's

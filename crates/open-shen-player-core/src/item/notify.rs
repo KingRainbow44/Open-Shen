@@ -101,10 +101,17 @@ fn reliquary_detail(world: &World, relic: &Reliquary) -> Option<equip::Detail> {
     }))
 }
 
-fn stack_item(item_id: ItemId, stack: Stack, class: ItemClass) -> Option<Item> {
+fn stack_item(
+    world: &World,
+    player: Entity,
+    item_id: ItemId,
+    stack: Stack,
+    class: ItemClass,
+) -> Option<Item> {
     let detail = match class {
         ItemClass::Material => item::Detail::Material(Material {
             count: stack.count,
+            delete_info: super::expire::delete_info(world, player, item_id),
             ..Default::default()
         }),
         ItemClass::Furniture => item::Detail::Furniture(Furniture {
@@ -126,7 +133,7 @@ fn stack_proto(world: &World, player: Entity, item_id: ItemId) -> Option<Item> {
     let data = world.resource::<GameData>().0.clone();
     let class = classify(&data, item_id)?;
     let stack = world.get::<ItemStacks>(player)?.stack(item_id)?;
-    stack_item(item_id, stack, class)
+    stack_item(world, player, item_id, stack, class)
 }
 
 /// Official `is_show_gadget_auto_pick_drop_info_notify`: stored items by guid, the rest per id.
@@ -156,7 +163,7 @@ pub fn auto_pick_drop_info(
                     count: line.count,
                     ..stack
                 };
-                stack_item(line.item_id, added, class)
+                stack_item(world, player, line.item_id, added, class)
             });
         match item {
             Some(item) => item_list.push(item),
@@ -392,9 +399,9 @@ fn store_items(world: &World, player: Entity) -> Vec<Item> {
         .collect();
     let data = world.resource::<GameData>().0.clone();
     if let Some(stacks) = world.get::<ItemStacks>(player) {
-        let shown = stacks
-            .iter()
-            .filter_map(|(item_id, stack)| stack_item(item_id, stack, classify(&data, item_id)?));
+        let shown = stacks.iter().filter_map(|(item_id, stack)| {
+            stack_item(world, player, item_id, stack, classify(&data, item_id)?)
+        });
         items.extend(shown);
     }
     items.sort_unstable_by_key(|item| item.guid);

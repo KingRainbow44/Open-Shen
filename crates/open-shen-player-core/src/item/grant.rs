@@ -86,11 +86,14 @@ pub fn grant(
     mark_new(world, player, &mut report.obtained);
     queue_hint(world, player, reason, &report.obtained);
     let items = report.obtained.clone();
+    let added: Vec<ItemId> = items.iter().map(|item| item.item_id).collect();
     emit_player(
         world,
         player,
         PlayerEventKind::ItemsObtained { items, reason },
     );
+    super::expire::check_material_delete(world, player, &added);
+
     report
 }
 
@@ -482,6 +485,12 @@ fn add_currency(
     store_currency(world, player, currency, wanted, report);
 }
 
+/// Official `addHcoin`: debt first, then the balance; props notify, no hint.
+pub(super) fn add_hcoin(world: &mut World, player: Entity, hcoin: u32) {
+    let mut report = GrantReport::default();
+    store_currency(world, player, Currency::Primogem, hcoin, &mut report);
+}
+
 /// Repays debt, then stores the rest up to the cap.
 fn store_currency(
     world: &mut World,
@@ -803,6 +812,10 @@ fn add_stack(
     if kept > 0 && !add_to_stack(world, player, item, kept) {
         report.lost.push(ItemCount { item, count: added });
         return;
+    }
+    if class == ItemClass::Material {
+        let stored = count(world, player, item) - held;
+        super::expire::record_batch(world, player, item, stored);
     }
     if held.saturating_add(kept) > limit {
         debug!("item {item} kept past its stack limit {limit}");

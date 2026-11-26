@@ -11,15 +11,15 @@ use open_shen_resources::{
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
     AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CurveInfo, DestroyRule, DropEntry,
     DropRow, DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond, ExpeditionOpenCondType,
-    ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond, FetterCondType, FetterLevelRow,
-    FetterRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget,
-    LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
-    OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
-    ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, QuestTables,
-    ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
-    ResourcePack, RewardRow, SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow,
-    TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp,
-    WeaponRow, WeaponTables,
+    ExpeditionRow, ExpeditionTimeReward, ExpireRule, FetterCardRow, FetterCond, FetterCondType,
+    FetterLevelRow, FetterRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse,
+    ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime, MaterialDeleteRow, MaterialRow,
+    MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType, OpenStateRow,
+    OverflowTransformRow, PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType,
+    PropGrowCurve, ProudSkillRow, QualityType, QuestTables, ReliquaryAffixRow, ReliquaryLevelRow,
+    ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack, RewardRow, RoundType,
+    SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow,
+    TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -108,6 +108,20 @@ pub(crate) const CHAIN_ITEM: ItemId = ItemId(900_005);
 pub(crate) const ITEM_CHAIN: u32 = 100_010;
 /// A made-up material with `stackLimit` 1.
 pub(crate) const SINGLE: ItemId = ItemId(900_001);
+
+/// Goes 60 s after it is obtained; returns 1.5 Mora and 0.1 ore a unit, the total rounded down.
+pub(crate) const EXPIRING: ItemId = ItemId(900_401);
+
+/// Goes an hour into the week after the one it was obtained in.
+pub(crate) const WEEKLY: ItemId = ItemId(900_402);
+
+/// Goes all at once at `DATED_AT`, server local time.
+pub(crate) const DATED: ItemId = ItemId(900_403);
+
+pub(crate) const DATED_AT: LocalTime = LocalTime(1_795_147_200_000);
+
+/// A seed that goes 60 s after it is obtained, with no returns.
+pub(crate) const EXPIRING_SEED: ItemId = ItemId(900_404);
 /// A made-up material with `useOnGain`, which nothing applies yet.
 pub(crate) const ON_GAIN: ItemId = ItemId(900_002);
 /// A made-up artifact: two weighted main props, three sub stats, two of them to start with.
@@ -367,6 +381,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         reliquary_powerups: Vec::new(),
         buffs: Table::default(),
         share_cds: Table::default(),
+        material_deletes: Table::from_rows("deletes", material_delete_rows()).unwrap(),
     });
     pack
 }
@@ -749,6 +764,33 @@ fn material_rows() -> Vec<MaterialRow> {
             }],
             ..material(GCG_CARD, 1, true)
         },
+        material(EXPIRING, 2000, false),
+        material(WEEKLY, 2000, false),
+        material(DATED, 2000, false),
+        MaterialRow {
+            material_type: MaterialType::HomeSeed,
+            ..material(EXPIRING_SEED, 2000, false)
+        },
+    ]
+}
+
+fn material_delete_rows() -> Vec<MaterialDeleteRow> {
+    let row = |item_id, rule, returns: &[(ItemId, f32)]| MaterialDeleteRow {
+        item_id,
+        rule,
+        returns: returns.to_vec(),
+        round: RoundType::Floor,
+    };
+    let count_down = ExpireRule::CountDown { secs: 60 };
+    let weekly = ExpireRule::DelayWeekCountDown {
+        weeks: 1,
+        secs: 3600,
+    };
+    vec![
+        row(EXPIRING, count_down, &[(ItemId(202), 1.5), (ORE, 0.1)]),
+        row(WEEKLY, weekly, &[]),
+        row(DATED, ExpireRule::DateTime { at: DATED_AT }, &[]),
+        row(EXPIRING_SEED, count_down, &[]),
     ]
 }
 
@@ -1506,6 +1548,17 @@ fn const_values() -> ConstValues {
         row("CONST_VALUE_RELIQUARY_ITEM_LIMIT", &["2700", "2900"]),
         row("CONST_VALUE_FURNITURE_ITEM_LIMIT", &["2600", "3000"]),
         row("CONST_VALUE_PACK_MAX_WEIGHT", &["30000"]),
+        row(
+            "CONST_VALUE_PRODUCT_PARAM",
+            &[
+                "2020-04-26 19:00:00",
+                "10",
+                "1",
+                "320000",
+                "1790118000",
+                "1790118000",
+            ],
+        ),
         row(
             "CONST_VALUE_AVATAR_UPGRADE_COST_RATIO",
             &["0.2", "0.2", "0.2"],
