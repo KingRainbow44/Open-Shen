@@ -107,6 +107,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   false`, and nothing enables this one); the run lacked quest 1101923, which talk 1101925's begin
   cond needs running, so no talk was offered. The check now accepts 1101929, 1101925 and 1101923
   first (060, 11-26 entry). Tests: QST-227.
+- [ ] **O-1** (fixed for rerun) The deck builder's View Sharing Code sent an unknown 27768 and
+  spun on "Creating Sharing Code"; a deck save right after a rename check answered
+  `GCG_DS_DECK_SAVE_CD`. 27768 is now `GCGDSDeckCodeReq`, answered on 5218 with the code; both
+  deck cooldowns read their 300 as milliseconds, as official, the save one per session (074,
+  11-26 entry). Tests: GCG-94, PRO-303, GCG-11, GCG-12.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25

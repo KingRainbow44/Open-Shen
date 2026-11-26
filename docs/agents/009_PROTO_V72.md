@@ -2543,3 +2543,14 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   so the guest now gets it back. Its meaning is not recovered. Golden test
   `v72_enter_focus_carries_the_7_2_int32_at_1_as_sent`, seen failing first; the PRO-49 check is
   reworded, not run.
+- [11-26-2026] (04:50:18) `fix/feature-gcg-deck-share-code`, in-game note O-1: the deck
+  builder's View Sharing Code sends 27768 with a base64 string at 1 and spins until its answer.
+  Static analysis of the 7.2 client: the deck system module's code step packs the deck into
+  bytes, sends their base64 in the class the 27768 getter belongs to and sets a waiting flag; the
+  module's dispatch hands 5218 to the handler that clears it, keeps the string at 11 on retcode 13
+  being 0 and resends a changed code on `GCG_DS_DECK_CODE_ILLEGAL`. Mapped as the Open Shen names
+  `GCGDSDeckCodeReq` (base 1837, code 1) and `GCGDSDeckCodeRsp` (base 1838; 7.2 code 11, retcode
+  13), guessed from the `GCG_DS_DECK_CODE_*` retcodes. Golden test
+  `v72_deck_code_req_is_27768_answered_on_5218_with_the_code_at_11`, seen failing first; PRO-303's
+  check not run. The dump's other pair with the same string name (7984, answered on 9237 by the
+  same module) stays unmapped.

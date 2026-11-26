@@ -10438,11 +10438,13 @@ Crates: feature-gcg (`deck.rs`). Plans: 074. Milestone: M8.
   - unit-tested: feature-gcg `slots_without_a_cond_unlock_at_once_and_duel_level_slots_at_their_level`, `the_7_2_deck_slots_unlock_four_at_once_and_the_other_sixteen_by_duel_level`
   - [ ] **In-game:** reach Invokation level 3; the deck builder's slots for level 3 open without a relog.
 - [x] **GCG-11** Saving a deck (`GCGDSDeckSaveReq`) keeps it with its name; a deck breaking the limits is saved but marked invalid; a locked slot, a long name, a wrong card kind, more copies than owned and the save cooldown are refused.
-  - unit-tested: feature-gcg `a_deck_with_one_card_too_many_is_saved_but_not_valid`, `a_third_copy_of_a_card_makes_the_deck_invalid`, `saving_a_deck_inside_the_cooldown_fails_with_cooldown`, `a_deck_using_more_copies_than_owned_fails_with_not_enough_copies`, `saving_refuses_a_locked_slot_a_long_name_and_a_card_of_the_wrong_kind`
-  - [x] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
+  - unit-tested: feature-gcg `a_deck_with_one_card_too_many_is_saved_but_not_valid`, `a_third_copy_of_a_card_makes_the_deck_invalid`, `a_save_inside_the_cooldown_fails_whichever_slot_it_names`, `deck_limits_read_the_save_and_rename_cooldowns_as_milliseconds`, `a_deck_using_more_copies_than_owned_fails_with_not_enough_copies`, `saving_refuses_a_locked_slot_a_long_name_and_a_card_of_the_wrong_kind`
+  - [ ] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
+  - [ ] **In-game:** save a deck, then within a few seconds edit and save it again, then save another deck; each save answers 0 and none `GCG_DS_DECK_SAVE_CD` (12219), since the 300 ms cooldown has passed.
 - [x] **GCG-12** Renaming a deck (`GCGDSChangeDeckNameReq` 2004) with its cooldown.
-  - unit-tested: feature-gcg `renaming_inside_the_cooldown_fails_with_change_name_cd`
-  - [x] **In-game:** rename a deck (7.2: `GCGDSChangeDeckNameReq` 2004), relog; the new name shows at once and is kept.
+  - unit-tested: feature-gcg `renaming_inside_the_cooldown_fails_with_change_name_cd`, `deck_limits_read_the_save_and_rename_cooldowns_as_milliseconds`
+  - [ ] **In-game:** rename a deck (7.2: `GCGDSChangeDeckNameReq` 2004), relog; the new name shows at once and is kept.
+  - [ ] **In-game:** type a new deck name (the client's `is_only_check` rename), then save the deck at once; the save answers 0, not `GCG_DS_DECK_SAVE_CD` (12219), and a second rename a few seconds later answers 0.
 - [x] **GCG-13** Deleting a deck (never the last) and choosing the current deck.
   - unit-tested: feature-gcg `deleting_the_last_deck_is_refused_and_the_current_deck_moves`
   - [ ] **In-game:** in the deck builder give a deck another card back and field, make another deck current and delete a third, then relog; every change is kept and the deleted deck's slot is empty.
@@ -10451,6 +10453,11 @@ Crates: feature-gcg (`deck.rs`). Plans: 074. Milestone: M8.
   - [x] **In-game:** in a deck's design settings pick another card back, then another field; the tick moves to each at once (7.2: `GCGDSChangeCardBackRsp` 22760, `GCGDSChangeFieldRsp` 4848).
 - [x] **GCG-15** Switching an owned card face on and off (`GCGDSChangeCardFaceReq`).
   - [x] **In-game:** switch an owned golden card face on and off in the collection; the card shows the chosen face, also after a relog.
+- [x] **GCG-94** A deck's sharing code (`GCGDSDeckCodeReq`, built by the client) is answered with success and the same code.
+  - unit-tested: feature-gcg `a_deck_code_is_answered_with_success_and_the_same_code`
+  - partial: the code is echoed / no code check (word filter, `CONST_VALUE_GCG_DECK_CODE_CD`), which official 3.4 lacks
+  - see also: PRO-303
+  - [ ] **In-game:** in the deck builder pick View Sharing Code on a deck; "Creating Sharing Code" clears and the code shows, the same string the client sent at 1 of 27768.
 
 ### 12.4 Starting a duel
 Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.rs`), world-dungeon. Plans: 074, 037, 050. Milestone: M8.
@@ -13287,6 +13294,9 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - [ ] **In-game:** invite a guest to a card game duel; the gate trace shows `GCGInviteGuestBattleReq` on 8032 with the guest's uid at 4.
 - [x] **PRO-285** The rest of the deck messages decode on their 7.2 ids: `GCGDSChangeCurDeckRsp` (9624), `GCGDSChangeDeckNameRsp` (24095), `GCGDSDeckSaveReq` (24208), `GCGDSDeckSaveRsp` (8471), `GCGDSDeckUpdateNotify` (28711), `GCGDSDeleteDeckRsp` (25230). Behaviour: GCG-11.
   - [ ] **In-game:** save a deck in the deck builder, make another deck current and delete one; the gate trace shows `GCGDSDeckSaveReq` (24208) answered on 8471, `GCGDSChangeCurDeckRsp` (9624), `GCGDSDeleteDeckRsp` (25230) and `GCGDSDeckUpdateNotify` (28711), none undecodable.
+- [x] **PRO-303** `GCGDSDeckCodeReq` decodes on 27768 with the code at 1 (base 1837), answered by `GCGDSDeckCodeRsp` on 5218 with the code at 11 and the retcode at 13 (base 1838). Behaviour: GCG-94.
+  - unit-tested: proto-v72 `v72_deck_code_req_is_27768_answered_on_5218_with_the_code_at_11`
+  - [ ] **In-game:** pick View Sharing Code in the deck builder; the gate trace shows `GCGDSDeckCodeReq` on 27768 with the code at 1 answered once by `GCGDSDeckCodeRsp` on 5218, none undecodable.
 - [x] **PRO-286** The rest of the duel start messages decode on their 7.2 ids: `GCGAskDuelReq` (21866), `GCGInitFinishRsp` (6879), `GCGStartChallengeByCheckRewardRsp` (730), `GCGStartChallengeRsp` (20162), `GCGHeartBeatNotify` (5990). Behaviour: GCG-24, GCG-25.
   - [x] **In-game:** challenge a world card game NPC; the gate trace shows `GCGStartChallengeByCheckRewardRsp` (730), `GCGInitFinishRsp` (6879) and `GCGHeartBeatNotify` (5990) during the duel, none undecodable. `GCGStartChallengeRsp` (20162) answers only a `GCGStartChallengeReq` 28796, which the 7.2 client does not send for a world duel.
 - [x] **PRO-287** Card game progression decodes on their 7.2 ids: `GCGBasicDataNotify` (26708), `GCGBossChallengeUpdateNotify` (29369), `GCGGrowthLevelNotify` (6893), `GCGGrowthLevelRewardNotify` (4434), `GCGLevelChallengeNotify` (20732), `GCGLevelChallengeFinishNotify` (7313), `GCGTCTavernChallengeDataNotify` (22616), `GCGWeekChallengeInfoNotify` (9792). Behaviour: GCG-17, GCG-2, GCG-4, GCG-34, GCG-42.
