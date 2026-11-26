@@ -2,11 +2,12 @@ use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
-    AvatarChangeCostumeNotify, AvatarEnterSceneInfo, EntityAuthorityInfo, MPLevelEntityInfo,
-    MotionInfo, ProtEntityType, SceneEntityInfo, ScenePlayerLocationNotify, SceneTeamAvatar,
-    TeamEnterSceneInfo, scene_entity_info,
+    AvatarChangeCostumeNotify, AvatarChangeTraceEffectNotify, AvatarEnterSceneInfo,
+    EntityAuthorityInfo, InterpolateMoveInfo, MPLevelEntityInfo, MotionInfo, MotionState,
+    ProtEntityType, SceneEntityInfo, ScenePlayerLocationNotify, SceneTeamAvatar, TeamEnterSceneInfo,
+    Vector3Int, scene_entity_info, scene_gadget_info,
 };
-use open_shen_types::{DungeonId, LifeState, SceneId};
+use open_shen_types::{DungeonId, LifeState, SceneId, Vec3};
 
 use crate::entity::{BornPos, EntityKind, Motion, Transform};
 use crate::ids::InScene;
@@ -32,6 +33,8 @@ pub struct InfoHooks {
     pub entry_avatar_rows: Vec<fn(&World, Entity) -> Option<Packet>>,
     /// Run on each avatar right before it loses `InScene`, as official `delAvatarAndWeaponEntity`.
     pub avatar_left: Vec<fn(&mut World, Entity)>,
+    /// Run on an avatar hidden while it stays in the scene, as official `entityDisappear`.
+    pub avatar_hidden: Vec<fn(&mut World, Entity)>,
     /// Run on a leaving player after its avatars disappear, while they still hold the field.
     pub player_leaving: Vec<fn(&mut World, Entity)>,
     /// Run on each non-avatar before its disappear goes out, as official `onBeforeLeaveScene`.
@@ -103,7 +106,46 @@ pub fn build_entity_info(world: &World, entity: Entity) -> SceneEntityInfo {
     for hook in &world.resource::<InfoHooks>().entity {
         hook(world, entity, &mut info);
     }
+
+    if info.entity_id != 0 && carries_int_motion(&info) {
+        info.interpolate_move_info = Some(int_motion(info.entity_id, transform, motion.state));
+    }
     info
+}
+
+/// The appears AstaPS fills `interpolate_move_info` on; other gadgets go without.
+fn carries_int_motion(info: &SceneEntityInfo) -> bool {
+    use scene_entity_info::Entity;
+    use scene_gadget_info::Content;
+
+    match &info.entity {
+        Some(Entity::Avatar(_) | Entity::Monster(_) | Entity::Npc(_)) => true,
+        Some(Entity::Gadget(gadget)) => matches!(
+            gadget.content,
+            Some(Content::VehicleInfo(_) | Content::TrifleItem(_))
+        ),
+        None => false,
+    }
+}
+
+fn int_motion(entity_id: u32, transform: Transform, state: MotionState) -> InterpolateMoveInfo {
+    InterpolateMoveInfo {
+        entity_id,
+        pos: Some(to_thousandths(transform.pos)),
+        rot: Some(to_thousandths(transform.rot)),
+        state,
+        ..InterpolateMoveInfo::default()
+    }
+}
+
+fn to_thousandths(v: Vec3) -> Vector3Int {
+    let thousandths = |value: f32| (value * 1000.0).round() as i32;
+    Vector3Int {
+        x: thousandths(v.x),
+        y: thousandths(v.y),
+        z: thousandths(v.z),
+        ..Vector3Int::default()
+    }
 }
 
 pub(crate) fn run_spawned_hooks(world: &mut World, entity: Entity, kind: ServerEntity) {
@@ -122,6 +164,13 @@ pub(crate) fn run_avatar_entered_hooks(world: &mut World, avatar: Entity) {
 
 pub(crate) fn run_avatar_left_hooks(world: &mut World, avatar: Entity) {
     let hooks = world.resource::<InfoHooks>().avatar_left.clone();
+    for hook in hooks {
+        hook(world, avatar);
+    }
+}
+
+pub(crate) fn run_avatar_hidden_hooks(world: &mut World, avatar: Entity) {
+    let hooks = world.resource::<InfoHooks>().avatar_hidden.clone();
     for hook in hooks {
         hook(world, avatar);
     }
@@ -161,15 +210,22 @@ pub(crate) fn sync_avatar_look(world: &mut World, avatars: &mut QueryState<LookQ
         let Some(shown) = shown else {
             continue;
         };
-        // Trace effects are only remembered: the base schema has no trace effect notify yet.
-        if shown.costume_id == look.costume_id {
-            continue;
+        if shown.costume_id != look.costume_id {
+            let notify = AvatarChangeCostumeNotify {
+                entity_info: Some(build_entity_info(world, avatar)),
+                ..AvatarChangeCostumeNotify::default()
+            };
+            send(world, Recipient::World { except: None }, notify);
         }
-        let notify = AvatarChangeCostumeNotify {
-            entity_info: Some(build_entity_info(world, avatar)),
-            ..AvatarChangeCostumeNotify::default()
-        };
-        send(world, Recipient::World { except: None }, notify);
+
+        // Newer than 3.4, so it follows official `notifyCostumeChange`.
+        if shown.trace_effect_id != look.trace_effect_id {
+            let notify = AvatarChangeTraceEffectNotify {
+                entity_info: Some(build_entity_info(world, avatar)),
+                ..AvatarChangeTraceEffectNotify::default()
+            };
+            send(world, Recipient::World { except: None }, notify);
+        }
     }
 }
 
@@ -315,6 +371,89 @@ mod tests {
         assert_eq!((born.x, born.y, born.z), (4.0, 5.0, 6.0));
     }
 
+    fn as_monster(_: &World, _: Entity, info: &mut SceneEntityInfo) {
+        info.entity = Some(scene_entity_info::Entity::Monster(Default::default()));
+    }
+
+    #[test]
+    fn a_monster_appear_carries_its_int_motion_under_its_entity_id() {
+        let mut harness = testing::harness();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .entity
+            .push(as_monster);
+        let scene = harness.big_world();
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::new(1.5, 2.0, -3.25));
+
+        let info = build_entity_info(&harness.world, monster);
+        let motion = info.interpolate_move_info.unwrap();
+        assert_eq!(motion.entity_id, info.entity_id);
+        let pos = motion.pos.unwrap();
+        assert_eq!((pos.x, pos.y, pos.z), (1500, 2000, -3250));
+    }
+
+    #[test]
+    fn int_motion_carries_position_and_rotation_in_thousandths() {
+        let transform = Transform {
+            pos: Vec3::new(1831.932, 234.387, -931.851),
+            rot: Vec3::new(0.0, 90.0, 359.9996),
+        };
+
+        let motion = int_motion(5, transform, MotionState::STANDBY);
+        let expected = InterpolateMoveInfo {
+            entity_id: 5,
+            pos: Some(Vector3Int {
+                x: 1_831_932,
+                y: 234_387,
+                z: -931_851,
+                ..Vector3Int::default()
+            }),
+            rot: Some(Vector3Int {
+                x: 0,
+                y: 90_000,
+                z: 360_000,
+                ..Vector3Int::default()
+            }),
+            state: MotionState::STANDBY,
+            ..InterpolateMoveInfo::default()
+        };
+        assert_eq!(motion, expected);
+    }
+
+    #[test]
+    fn avatars_monsters_npcs_vehicles_and_items_carry_the_int_motion() {
+        use open_shen_proto::game::{Item, SceneGadgetInfo, VehicleInfo, WorktopInfo};
+        use scene_entity_info::Entity;
+        use scene_gadget_info::Content;
+
+        let gadget = |content| {
+            Some(Entity::Gadget(SceneGadgetInfo {
+                content,
+                ..SceneGadgetInfo::default()
+            }))
+        };
+        let carries = |entity| {
+            carries_int_motion(&SceneEntityInfo {
+                entity,
+                ..SceneEntityInfo::default()
+            })
+        };
+
+        assert!(carries(Some(Entity::Avatar(Default::default()))));
+        assert!(carries(Some(Entity::Monster(Default::default()))));
+        assert!(carries(Some(Entity::Npc(Default::default()))));
+        assert!(carries(gadget(Some(Content::VehicleInfo(
+            VehicleInfo::default()
+        )))));
+        assert!(carries(gadget(Some(Content::TrifleItem(Item::default())))));
+        assert!(!carries(gadget(Some(Content::Worktop(
+            WorktopInfo::default()
+        )))));
+        assert!(!carries(gadget(None)));
+        assert!(!carries(None));
+    }
+
     #[test]
     fn avatar_info_carries_the_owner_peer() {
         let mut harness = testing::harness();
@@ -410,6 +549,44 @@ mod tests {
                 trace_effect_id: 0
             })
         );
+    }
+
+    #[test]
+    fn a_trace_effect_change_sends_one_trace_effect_notify_and_no_costume_notify() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.settle();
+        harness.sent::<AvatarChangeCostumeNotify>();
+        harness.sent::<AvatarChangeTraceEffectNotify>();
+
+        costume(&mut harness.world, avatar, 0, 801);
+        harness.settle();
+        assert!(harness.sent::<AvatarChangeCostumeNotify>().is_empty());
+        let sent = harness.sent::<AvatarChangeTraceEffectNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::World { except: None });
+        let Some(scene_entity_info::Entity::Avatar(info)) =
+            sent[0].1.entity_info.clone().unwrap().entity
+        else {
+            panic!("no avatar member");
+        };
+        assert_eq!(info.trace_effect_id, 801);
+    }
+
+    #[test]
+    fn a_costume_and_trace_effect_change_together_sends_each_notify_once() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.settle();
+        harness.sent::<AvatarChangeCostumeNotify>();
+        harness.sent::<AvatarChangeTraceEffectNotify>();
+
+        costume(&mut harness.world, avatar, 203, 801);
+        harness.settle();
+        assert_eq!(harness.sent::<AvatarChangeCostumeNotify>().len(), 1);
+        assert_eq!(harness.sent::<AvatarChangeTraceEffectNotify>().len(), 1);
     }
 
     #[test]

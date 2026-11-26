@@ -77,19 +77,21 @@ monster weapons and the monster death pipeline.
   with no appear to its creator (official `exclude_uid`), forwarded by `forward_type`;
   `EvtDestroyGadgetNotify` from the creator only (forwarded even once gone, official), the
   creator's `LeftScene`, and a `ByOwner` gadget's owner dying despawn them. `LocalGadgetOwner`
-  marks a `ByOwner` gadget's owner; its death, its despawn or an avatar owner leaving the scene
-  sends the scene `EvtLocalGadgetOwnerLeaveSceneNotify`. The gadget gets its fight props at the
+  marks a `ByOwner` gadget's owner; its death, its despawn, an avatar owner leaving the scene in
+  view or each hiding of one (`InfoHooks::avatar_hidden`) sends the scene
+  `EvtLocalGadgetOwnerLeaveSceneNotify`. The gadget gets its fight props at the
   config's `levelOption` level (`client_gadget_level`: owner's `CreatureLevel`, which an avatar
   lacks so it reads 1, sender's world level, sender's dungeon revise level or config). An id must
   carry the client mark of the sender's `ProtocolVersion` (`sender_mark`), the common mark when
   the version is unknown. It spawns in the notify's `room_id`, which the 7.2 mapping lacks, so a
-  7.2 gadget lands in the lobby.
+  7.2 gadget lands in the lobby, and under `sight_group_with_owner` (unmapped in 7.2) joins its
+  owner's sight group (`Visibility::WithOwner`).
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes, `IMMOVABLE` as official
   `Entity::isMovable`), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
   tables and `SANDBOX_TABLES`.
 - `src/death.rs`: `GadgetDied` (room, killer, owners: the killer else the world owner, the
-  script's drop) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
+  script's drop, the killing ability's name) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
   gadget killed through its HP: the event, `GadgetDieHooks` (053's controller `OnDie`) while the
   gadget is still there, a gather point's refresh time, `VISION_DIE`, then `ANY_GADGET_DIE`
   naming the killer.
@@ -162,7 +164,8 @@ monster weapons and the monster death pipeline.
   trifle, as official skips `INTERACT_TYPE_PICK_ITEM`), `flush_logs`.
 - `src/interact/mod.rs`: `InteractPlan`, `plan` and `apply`, the two halves of 032's
   `GadgetInteractReq`, `reachable` (the visibility and distance checks alone, for the seam's
-  statue and blossom chest paths) and `GadgetInteracted` (with the script's interact row); a
+  statue and blossom chest paths), `GadgetInteracted` (with the script's interact row) and
+  `EnvAnimalCaught` (a finished env animal catch, the gadget or monster id); a
   monster target goes to `monster/env_animal.rs`, a gadget env animal to `env_animal.rs`, and a
   trifle plans its pickup (`PickItem`) with no distance check; a quest gadget (`QuestGadget`) dies on a `Finish`, out of its group, and its
   `GadgetInteracted` drives 059's `INTERACT_GADGET`; a viewpoint (`View`) goes to `view.rs`.
@@ -332,7 +335,8 @@ monster weapons and the monster death pipeline.
   `fireWormEscapeBlink`) spawns the blinked fireworm with `VISION_MEET`. Zone counts live in
   `env_zones.rs`.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
-  `state_begin_time`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on a
+  `state_begin_time`, `set_interactable` (`InteractEnabled` when it turns the flag on, official
+  `GadgetInteractableEvent`), `set_talk_state` (`GadgetTalkChangeNotify` on a
   change), `revert_to_script`, `GadgetStateChanged` (with the gadget entity), the
   `GadgetStateNotify` send and the `ChangeGadgetState` ability action registered in `lib.rs`.
 - `src/subfield.rs`: `drop_subfield`, official `Creature::internalDropSubfield`: the entity's

@@ -222,12 +222,14 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.add(crate::PLUGIN);
         r.on_event(record::<crate::gear::GearTicked>);
         r.on_event(record::<crate::state::GadgetStateChanged>);
+        r.on_event(record::<crate::state::InteractEnabled>);
         r.on_event(record::<crate::chest::ChestOpened>);
         r.on_event(record::<crate::blossom_chest::BlossomChestOpened>);
         r.on_event(record::<crate::gather::Gathered>);
         r.on_event(record::<crate::platform::PlatformStarted>);
         r.on_event(record::<crate::worktop::WorktopSelected>);
         r.on_event(record::<crate::interact::GadgetInteracted>);
+        r.on_event(record::<crate::interact::EnvAnimalCaught>);
         r.on_event(record::<crate::reward::GeneralRewardTaken>);
         r.on_event(record::<crate::view::SceneryViewed>);
         r.on_event(record::<crate::monster::death::MonsterDied>);

@@ -1316,3 +1316,15 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   274 and 277 and the character invitation games of Kachina, Xilonen and Citlali; 296 and the
   other later guests stay refused. `RULES_REVISION` stays 19; the catalog fingerprint changes with
   the new scripts, so rooms stored before them settle.
+- [11-26-2026] (04:53:00) L15-3 fix on `fix/gcg-engine-draw-action-packs` (GCG-29, 076): a live
+  `GCGMsgNewCard` or `GCGMsgCardUpdate` now lists the card's skills as the ask snapshot does
+  (official `GCGCardDetailInfo::toClient` fills `skill_id_list` on every shown card), so a
+  Technique on an attached card shows its button without a relog; `pack_notify` and
+  `message_pack` take the catalog for it.
+- [11-26-2026] (06:13:21) Fix on `fix/multi-gcg-card-tags-and-skill-limits` (GCG-96 to GCG-98,
+  076): every shown `GCGCard` (new, updated, henshin, the ask snapshot and its history cards)
+  lists its tags in client `GCGTagType` values, ascending and once each, as official
+  `GCGCardDetailInfo::toClient` (`card_with_skills` is now `shown_card`); `GCGMsgCharDie` carries
+  the controller and `GCGMsgSelectOnStageByEffect` the switching skill. `skill_limits_list` stays
+  empty: 7.2's `GCGLimitsInfo` has no mapped field (009, PRO-143), so entries would read as zero
+  uses left.

@@ -81,7 +81,8 @@ mod tests {
 
     use super::*;
     use crate::interact::{
-        self, GadgetInteracted, InteractEffect, InteractKind, InteractReward, ItemLimit,
+        self, EnvAnimalCaught, GadgetInteracted, InteractEffect, InteractKind, InteractReward,
+        ItemLimit,
     };
     use crate::monster::death::MonsterDied;
     use crate::testing::{HILI, Harness, LIZARD, LIZARD_TAIL, OWNER, ROWLESS_ANIMAL};
@@ -170,6 +171,20 @@ mod tests {
         assert!(records.oneoff_dead.is_empty());
         assert!(harness.events::<MonsterDied>().is_empty());
         assert!(harness.events::<GadgetInteracted>().is_empty());
+    }
+
+    #[test]
+    fn a_caught_env_animal_tells_its_catcher_its_monster_id() {
+        let (mut harness, _, lizard) = loaded(LIZARD);
+        let planned = try_catch(&harness, lizard, InteractOp::Finish).unwrap();
+        interact::apply(&mut harness.world, planned);
+        harness.settle();
+
+        let caught = EnvAnimalCaught {
+            uid: OWNER,
+            animal_id: LIZARD.0,
+        };
+        assert_eq!(harness.events::<EnvAnimalCaught>(), [caught]);
     }
 
     #[test]

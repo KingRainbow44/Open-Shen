@@ -208,6 +208,9 @@ fn build(r: &mut Registrar) {
         if r.has(open_shen_player_quest::PLUGIN.name) {
             quest::register_gcg(r);
         }
+        if r.has(open_shen_player_watcher::PLUGIN.name) {
+            watcher::register_gcg(r);
+        }
         if r.has(open_shen_world_group::PLUGIN.name) && r.has(open_shen_world_dungeon::PLUGIN.name)
         {
             tavern::register(r);

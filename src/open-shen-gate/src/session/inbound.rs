@@ -17,6 +17,8 @@ pub(crate) struct ClientHead {
     pub seq: ClientSeq,
     /// `None` for a head whose `sent_ms` is 0.
     pub sent_ms: Option<UnixMillis>,
+    /// KCP's round trip, on the packets `rtt_stamp` names; `None` on the rest.
+    pub rtt_ms: Option<u32>,
 }
 
 /// What the session task does with one client frame or union entry.
@@ -97,6 +99,7 @@ fn process(
     let head = ClientHead {
         seq: ClientSeq(head.client_sequence_id),
         sent_ms: (head.sent_ms != 0).then_some(UnixMillis(head.sent_ms)),
+        rtt_ms: None,
     };
     let Some(&version) = core.handle.version.get() else {
         return detect_first(core, frame.cmd_id, frame.body, head, actions);
@@ -163,10 +166,20 @@ fn deliver(
     match packet {
         Packet::UnionCmdNotify(union) => split(core, version, *union, head, actions),
         packet => {
+            let head = ClientHead {
+                rtt_ms: rtt_stamp(&packet, core.handle.rtt_ms()),
+                ..head
+            };
             actions.push(InboundAction::Forward(packet, head));
             Ok(())
         }
     }
+}
+
+/// Official gate stamps its KCP rtt on these two only, and the game skips a 0.
+fn rtt_stamp(packet: &Packet, rtt_ms: u32) -> Option<u32> {
+    let stamped = matches!(packet, Packet::PingReq(_) | Packet::SceneInitFinishReq(_));
+    (stamped && rtt_ms != 0).then_some(rtt_ms)
 }
 
 /// Entries share the outer head; the union was one hit on the rate limit, as official counts it.
@@ -678,6 +691,29 @@ mod tests {
             panic!("{unstamped:?}");
         };
         assert_eq!(head.sent_ms, None);
+    }
+
+    #[test]
+    fn only_a_ping_or_scene_init_finish_carries_a_nonzero_rtt() {
+        let scene_init = Packet::SceneInitFinishReq(Box::default());
+
+        assert_eq!(rtt_stamp(&ping(1), 87), Some(87));
+        assert_eq!(rtt_stamp(&scene_init, 87), Some(87));
+        assert_eq!(rtt_stamp(&ready(1), 87), None);
+        assert_eq!(rtt_stamp(&ping(1), 0), None);
+    }
+
+    #[test]
+    fn a_forwarded_ping_carries_the_sessions_kcp_rtt() {
+        let mut core = detected(LimitsConfig::default());
+        core.handle.set_rtt(Duration::from_millis(87));
+
+        let actions = run(&mut core, client_frame(&ping(1), 1));
+
+        let [InboundAction::Forward(_, head)] = actions[..] else {
+            panic!("{actions:?}");
+        };
+        assert_eq!(head.rtt_ms, Some(87));
     }
 
     #[test]

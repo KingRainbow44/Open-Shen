@@ -78,13 +78,14 @@ pub fn grant(
         );
         report.lost.push(line);
     }
+    let quest_id = reason.quest_id;
     let reason = reason.reason_type;
     add_lines(world, player, &lines, reason, &mut report);
     if report.obtained.is_empty() {
         return report;
     }
     mark_new(world, player, &mut report.obtained);
-    queue_hint(world, player, reason, &report.obtained);
+    queue_hint(world, player, reason, quest_id, &report.obtained);
     let items = report.obtained.clone();
     let added: Vec<ItemId> = items.iter().map(|item| item.item_id).collect();
     emit_player(

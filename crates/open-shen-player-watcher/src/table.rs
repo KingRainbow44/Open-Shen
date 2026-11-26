@@ -11,7 +11,7 @@ mod scene;
 mod stats;
 mod world;
 
-pub(crate) use avatar::{cur_element, non_main_element};
+pub(crate) use avatar::{AVATAR_FILTER_TYPES, avatar_filter_param, cur_element, non_main_element};
 pub(crate) use equip::worn_relics;
 
 use open_shen_ecs::prelude::*;
@@ -154,6 +154,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         Some(player::world_level_up_refresh),
     ),
     server(
+        T::DungeonEntryToBeExplored,
+        On::DungeonEntryToBeExplored,
+        dungeon::dungeon_entry_to_be_explored,
+        None,
+    ),
+    server(
         T::UnlockGateTemple,
         On::GadgetInteractConsumed,
         world::unlock_gate_temple,
@@ -195,6 +201,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         T::ElementTypeChange,
         On::ElementTypeChanged,
         avatar::element_type_change,
+        None,
+    ),
+    server(
+        T::GadgetInteractable,
+        On::GadgetInteractable,
+        world::gadget_interactable,
         None,
     ),
     server(
@@ -458,6 +470,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     server(
+        T::KillGadgetsBySpecificSkill,
+        On::GadgetKilledByAbility,
+        world::kill_gadgets_by_specific_skill,
+        None,
+    ),
+    server(
         T::KillMonsterInArea,
         On::MonsterDied,
         world::kill_monster_in_area,
@@ -655,6 +673,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         stats::max_fly_map_distance,
         Some(stats::max_fly_map_distance_refresh),
     ),
+    leaf(T::SitDownInPoint),
     server(T::Dash, On::Interval, stats::dash, None),
     server(T::Climb, On::Interval, stats::climb, None),
     server(T::Fly, On::Interval, stats::fly, None),
@@ -697,6 +716,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::EmptyFishPool),
     leaf(T::FishingFailNum),
     leaf(T::ShockFishNum),
+    server(
+        T::CaptureEnvAnimalReachNum,
+        On::EnvAnimalCaught,
+        world::capture_env_animal_reach_num,
+        None,
+    ),
     leaf(T::LuminanceStoneChallengeScoreReach),
     leaf(T::VintageCollectDecorationNum),
     leaf(T::VintageFinishCamp),
@@ -819,7 +844,7 @@ mod tests {
 
     #[test]
     fn an_unsupported_kind_has_no_handler() {
-        assert!(handler(T::GadgetInteractable).is_none());
+        assert!(handler(T::LevelAvatarFinishDungeonCount).is_none());
         assert!(handler(T::FinishQuestAnd).is_some());
     }
 
@@ -852,6 +877,12 @@ mod tests {
     fn coin_collect_result_reach_is_a_leaf_the_gallery_settle_reports() {
         let mode = handler(T::CoinCollectResultReach).map(|entry| &entry.mode);
 
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn sit_down_in_point_is_a_leaf_the_seam_reports() {
+        let mode = handler(T::SitDownInPoint).map(|entry| &entry.mode);
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 

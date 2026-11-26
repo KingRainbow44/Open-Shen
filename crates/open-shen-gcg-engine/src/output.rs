@@ -189,6 +189,12 @@ pub enum Msg {
         card: CardGuid,
         reason: Reason,
     },
+    /// A switch an effect made, official `setOnStageBySkill`; `skill` is the one running it.
+    SelectOnStageByEffect {
+        controller: Controller,
+        card: CardGuid,
+        skill: SkillId,
+    },
     /// `faces` is emptied for the opponent; `count` stays.
     DiceRoll {
         controller: Controller,
@@ -285,6 +291,7 @@ pub enum Msg {
         params: Vec<u32>,
     },
     CharDie {
+        controller: Controller,
         card: CardGuid,
     },
     /// A stop, official `tryStop`, has `begin` and `deadline` 0; official leaves its phase unset.

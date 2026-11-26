@@ -1338,6 +1338,22 @@ mod tests {
     }
 
     #[test]
+    fn each_move_type_reads_its_own_limit_and_the_skiff_types_read_the_first() {
+        let limits = limits();
+        let all = [
+            MoveType::Normal,
+            MoveType::Dash,
+            MoveType::Swim,
+            MoveType::Fly,
+            MoveType::PoweredFly,
+            MoveType::SkiffDash,
+            MoveType::SkiffPoweredDash,
+        ];
+        let read = all.map(|move_type| move_type.limit(&limits));
+        assert_eq!(read, [10.0, 20.0, 30.0, 40.0, 50.0, 10.0, 10.0]);
+    }
+
+    #[test]
     fn over_limit_uses_the_fastest_move_type_since_the_last_check() {
         let limits = limits();
         let mut sample = Sample {

@@ -1369,3 +1369,32 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   dated line). No code change. Test: player-quest
   `a_3_4_line_s_first_step_also_waits_on_its_global_var`, seen failing on the current pack and
   passing once its rows carry the vars. In-game check under QST-137, not run.
+- [11-26-2026] (05:23:56) `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN` on
+  `fix/player-quest-unhandled-contents` (QST-259): official `isPlayerItemLessThanBargainLimit`
+  as `bargain::below_limit` (a known row with two expected values, its bargain in `Bargains` and
+  not succeeded or failed, the held count of the row's item under the top value); the content sets
+  1 on any lost item while that holds and refreshes to 1 at start, nothing writes 0 back, as
+  official's `onLoseItem` and `refreshProgress`. Main 1013 was gated on it alone (080's audit), so
+  101301 now accepts once 101407 finishes. Tests seen failing on `todo!()` stubs first, and the
+  two real pack tests (`the_bargain_main_is_startable`,
+  `finishing_main_1014_s_last_step_accepts_the_bargain_main_s_entrance`) seen failing without the
+  table entry. In-game checks under QST-259, not run.
+- [11-26-2026] (05:23:56) Sweep of the 7.2.0 pack (every feature plugin present) for accept cond and
+  finish or fail content types with no handler, steps per type. Before: 4,543 mains, 1,962
+  startable; after: 1,963. Handled now: `ITEM_LESS_THAN_BARGAIN` (3 steps, main 1013). Official 3.4
+  handles, not built: `ENTER_ROGUE_DUNGEON` (11 steps, mains 40020 to 40022; no roguelike dungeon
+  can be entered, 079 "Roguelike dungeon weights", QST-260) and the three `IRODORI_*` contents
+  (`FINISH_FLOWER_COMBINATION` 4, `POETRY_REACH_MIN_PROGRESS` 3, `POETRY_FINISH_FILL_POETRY` 3; 062
+  has no Irodori kind to raise them, QST-58); a handler with nothing to raise it would lift the gate
+  on finish steps that can never finish. 3.4 names it with no handler: the cond `IS_DAYTIME` (3
+  steps, main 20742, QST-261). Post-3.4, no official handler, 26 contents over 205 steps (QST-59):
+  `SCENERY_STATE_EQUAL` 50, `LEAVE_VEHICLE` 19, `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` 18,
+  `PARENT_QUEST_STATE_EQUAL` 16, `QUEST_GLOBAL_VAR_NOT_EQUAL` 16, `ABYSS_WAR_LEVEL_STATE_EQUAL` 14,
+  `TIME_VAR_PASS_REFRESH_POLICY` 10, `FINISH_ANY_FOOD_COOK` 7, `EVENTS_ITEM_STATUS` 6,
+  `LEAVE_FEATURE_TAG_VEHICLE` 5, `QUEST_CHECK_EQUAL` 5, `SHOP_SELL_OUT` 5, `UNLOCK_ANY_TRANS_POINT`
+  5, `ENTER_FEATURE_TAG_VEHICLE` 4, `EXHIBITION_ACCUMULATE_GT_EQ` 4, `ACTIVITY_END` 3,
+  `AVATAR_CAPTURE_ANIMAL` 3, `PLACE_NOT_OCCUPIED` 3, `PLACE_OCCUPIED` 3,
+  `CALL_PLAYER_TRAIN_IN_RANGE` 2, `GCG_GUIDE_PROGRESS` 2, `ACHIEVEMENT_ISACHIEVED` 1,
+  `ACHIEVEMENT_STATE_EQUAL` 1, `MISC_RENAME_COMPLETE` 1, `QUEST_VAR_NOT_EQUAL` 1,
+  `SPECIFIC_WIDGET_ATTACHED` 1. No unparsed type name. No wiki page: `docs/wiki/missing-resources/`
+  lists pack rows, and these are handlers.

@@ -270,8 +270,12 @@ impl Reader {
                 client_seq,
                 body,
                 sent_ms,
+                rtt_ms,
                 ..
-            } => self.on_frame(self.key(session), kind, client_seq, sent_ms, body),
+            } => {
+                let key = self.key(session);
+                self.on_frame(key, kind, client_seq, sent_ms, rtt_ms, body);
+            }
             TunnelEvent::Closed { session, reason } => {
                 let key = self.key(session);
                 if let Some(closed) = self.env.sessions.close(key, self.id) {
@@ -298,6 +302,7 @@ impl Reader {
         kind: MessageKind,
         client_seq: ClientSeq,
         sent_ms: Option<UnixMillis>,
+        rtt_ms: Option<u32>,
         body: Bytes,
     ) {
         static NO_ROUTE: AtomicU32 = AtomicU32::new(0);
@@ -324,6 +329,7 @@ impl Reader {
             uid,
             client_seq,
             sent_ms,
+            rtt_ms,
             kind,
             body,
             received: Instant::now(),
@@ -402,7 +408,7 @@ fn leave(
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::{
-        HandlerCtx, PlayerIndex, Registrar, Resource, World, spawn_player,
+        HandlerCtx, PlayerIndex, PlayerRtt, Registrar, Resource, World, spawn_player,
     };
     use open_shen_proto::game::PingReq;
     use open_shen_transport::tunnel::OutFrame;
@@ -418,12 +424,17 @@ mod tests {
     #[derive(Resource, Default)]
     struct SeenSentMs(Vec<Option<UnixMillis>>);
 
+    #[derive(Resource, Default)]
+    struct SeenRtt(Vec<Option<PlayerRtt>>);
+
     fn record(world: &mut World, ctx: &HandlerCtx, _: PingReq) {
         world
             .resource_mut::<Seen>()
             .0
             .push((ctx.uid, ctx.client_seq.0));
         world.resource_mut::<SeenSentMs>().0.push(ctx.sent_ms);
+        let rtt = world.get::<PlayerRtt>(ctx.player).copied();
+        world.resource_mut::<SeenRtt>().0.push(rtt);
     }
 
     fn registry() -> open_shen_ecs::prelude::Registry {
@@ -431,6 +442,7 @@ mod tests {
         registrar.init_world(|world, _| {
             world.init_resource::<Seen>();
             world.init_resource::<SeenSentMs>();
+            world.init_resource::<SeenRtt>();
         });
         registrar.on_notify(record);
         registrar.finish().unwrap()
@@ -485,6 +497,32 @@ mod tests {
         let sent_ms = || world.run(|cx| cx.world.resource::<SeenSentMs>().0.clone());
         within(async {
             while sent_ms().await.unwrap() != expected {
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+
+        env.shutdown.cancel();
+        within(reader).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_frame_rtt_is_the_players_rtt_from_its_handler_on() {
+        let env = env(registry());
+        let mut link = Link::new().await;
+        let (gate, game_end) = link.gate(2).await;
+        let reader = spawn_reader(game_end, &env);
+        let world = in_world(&env, &gate, 7, 10001).await;
+
+        let stamped = OutFrame {
+            rtt_ms: Some(87),
+            ..ping(2)
+        };
+        gate.send(7, &[ping(1), stamped, ping(3)]);
+        let expected = [None, Some(PlayerRtt(87)), Some(PlayerRtt(87))];
+        let rtts = || world.run(|cx| cx.world.resource::<SeenRtt>().0.clone());
+        within(async {
+            while rtts().await.unwrap() != expected {
                 tokio::time::sleep(std::time::Duration::from_millis(1)).await;
             }
         })

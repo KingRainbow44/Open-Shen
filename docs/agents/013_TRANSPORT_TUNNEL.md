@@ -94,7 +94,7 @@ enum TunnelOpenRefusal {
   TUNNEL_OPEN_REFUSAL_DRAINING = 2;            // game is shutting down, take no new tunnel
 }
 message TunnelOpenReq {
-  uint32 protocol_version = 1;         // 2 since `SENT_MS`, 3 since `TRACE_ID`
+  uint32 protocol_version = 1;         // 2 since `SENT_MS`, 3 since `TRACE_ID`, 4 since `RTT`
 }
 message TunnelOpenRsp {
   int32 retcode = 1;                   // Retcode: SUCC, or FAIL with refusal set
@@ -298,6 +298,12 @@ body, counted in `frame_len`; no trace, no flag. `TRACE_ID` on any other frame t
 body shorter than 8 bytes, is a protocol error; a flagged trace of 0 is read as none. The game
 gets it as `TunnelEvent::Opened.trace`. The flag raised the tunnel protocol version to 3, so a
 version 2 gate is refused at `tunnel.open` with `PROTOCOL_MISMATCH`.
+
+A gate `Data` frame of `PingReq` or `SceneInitFinishReq` carries the session's KCP round trip in
+ms when it is not 0 (041's route start, official gate's `setExt(1, rtt)` on those two): `RTT`
+(0x08) set, then 4 big-endian bytes after `SENT_MS`'s 8 when both are set, counted in
+`frame_len`. `RTT` on any other frame type, or on a body too short for its stamps, is a protocol
+error. Received frames hand it on as `rtt_ms`. The flag raised the tunnel protocol version to 4.
 
 Any unknown flag bit, unknown frame type, a frame in the wrong direction, a zero session id where
 one is required, a `DataFanout` with `count = 0`, or a length outside the bounds is a protocol
@@ -948,3 +954,8 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
 - [11-24-2026] (23:16:36) `TransferTarget` gains `enter_reason` (3) and `from_own_home` (4) for a
   return to the own world out of a home (033, R13-1). The gate passes the message through
   unchanged and still routes on `player_uid` alone. Schema lock updated.
+- [11-26-2026] (06:26:24] on `fix/world-scene-m6-leftovers` (041's WLD-12): `FrameFlags::RTT` (0x08) puts the
+  gate's KCP round trip as a big-endian u32 after `SENT_MS` on a `Data` frame; `OutFrame` and
+  `TunnelEvent::Frame` carry `rtt_ms`, `fits` counts both stamps. Tunnel protocol version 4, so a
+  version 3 gate is refused at `tunnel.open`. Golden-byte, rejection and fit tests, seen failing
+  first, and a listener test refusing a version 3 gate.

@@ -56,6 +56,16 @@ pub struct GcgExpOverflowed {
 
 impl Event for GcgExpOverflowed {}
 
+/// Official `GCGLevelUpEvent`, from `onLevelUp`; the seam hands it to the global watchers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GcgLeveledUp {
+    pub uid: Uid,
+    pub before: u32,
+    pub after: u32,
+}
+
+impl Event for GcgLeveledUp {}
+
 /// Official `GCGBasic::addExp`, the bar capped at the max level; `None` where it skips the notify.
 pub fn add_exp(progress: &mut GcgProgress, growth: &Growth, exp: u32) -> Option<ExpGain> {
     progress.level = progress.level.max(1);
@@ -267,8 +277,8 @@ fn growth_notify(progress: &GcgProgress) -> GCGGrowthLevelNotify {
 }
 
 fn after_gain(world: &mut World, player: Entity, uid: Uid, gain: &ExpGain) {
-    if !gain.levels.is_empty() {
-        on_level_up(world, player, uid);
+    if let (Some(first), Some(last)) = (gain.levels.first(), gain.levels.last()) {
+        on_level_up(world, player, uid, first - 1, *last);
     }
     if gain.overflow == ExpOverflow::AtLevelLock {
         emit(world, GcgExpOverflowed { uid });
@@ -277,7 +287,7 @@ fn after_gain(world: &mut World, player: Entity, uid: Uid, gain: &ExpGain) {
 
 /// Official `onLevelStateOpen` after it raised the level to 1.
 pub(crate) fn on_level_opened(world: &mut World, player: Entity, uid: Uid) {
-    on_level_up(world, player, uid);
+    on_level_up(world, player, uid, 0, 1);
 
     let progress = world
         .get::<GcgProgress>(player)
@@ -287,7 +297,7 @@ pub(crate) fn on_level_opened(world: &mut World, player: Entity, uid: Uid) {
 }
 
 /// Official `GCGBasic::onLevelUp`: deck slots, world and boss challenges, tavern, open states.
-fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
+fn on_level_up(world: &mut World, player: Entity, uid: Uid, before: u32, after: u32) {
     if crate::unlock_slots(world, player) {
         crate::send_deck_data(world, player, uid);
     }
@@ -295,6 +305,7 @@ fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
     crate::tavern::on_level_up(world, player, uid);
     crate::week::on_level_up(world, player, uid);
     open_state::recheck(world, player, CondKind::GcgLevel);
+    emit(world, GcgLeveledUp { uid, before, after });
 }
 
 /// Official `GCGBasic::takeLevelReward`'s checks, in its order: the reward of a reached level.

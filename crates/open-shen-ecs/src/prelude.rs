@@ -36,8 +36,9 @@ pub use crate::plugin::{
 pub use crate::rng::WorldRng;
 pub use crate::seam::{
     AbilitySource, ActiveTeam, Avatar, AvatarSceneInfo, EquipSummary, Equipment, EquippedBy,
-    GrantedAbilities, GrantedTalent, GrantedTalents, PlayerCard, PlayerLevel, PropMap, PropSource,
-    PropSources, ProtocolVersion, SkillCooldown, SkillCooldowns, Stamina, StaminaValue, WorldLevel,
+    GrantedAbilities, GrantedTalent, GrantedTalents, PlayerCard, PlayerLevel, PlayerRtt, PropMap,
+    PropSource, PropSources, ProtocolVersion, SkillCooldown, SkillCooldowns, Stamina, StaminaValue,
+    WorldLevel,
 };
 pub use crate::signal::{
     Event, GuardTrip, Intent, Routes, SettleLimits, SettleReport, SignalQueue, emit, request,

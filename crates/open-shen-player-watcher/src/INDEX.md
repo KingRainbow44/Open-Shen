@@ -29,11 +29,12 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   level, weapon promote level and artifact rank's level a change passed, capped as official,
   and each gadget's finished interacts (official `PlayerSceneComp`'s); only refreshes read them.
 - `event.rs`: `WatcherProgressed`, `PushTipsChanged`.
-- `global.rs`: Global watchers: the login pass (official `onLogin`), `on_quest_finished` (official
-  `onFinishQuest`), `finish` (official `finishGlobalWatcher`, which starts the push tips and sends
+- `global.rs`: Global watchers: the login pass (official `onLogin`, every predicate kind as
+  `checkGlobalWatcherPredicateConfig`), `on_quest_finished`, `on_current_avatar_changed` and
+  `on_gcg_level_up` (official `onFinishQuest`, `onChangeAvatar`, `onGCGLevelUp`), `finish`
+  (official `finishGlobalWatcher`, which starts the push tips and sends
   `CataLogNewFinishedGlobalWatcherNotify` for a watcher a catalog syncs) and `catalog_all_data`
-  (the burst's `CataLogFinishedGlobalWatcherAllDataNotify`); only `PREDICATE_QUEST_FINISH` is
-  evaluated, so current avatar and card game level rows stay off.
+  (the burst's `CataLogFinishedGlobalWatcherAllDataNotify`).
 - `input.rs`: `WatcherEvent` (`BossKilledByHate` is official `MonsterBeKilledByHateListEvent`,
   `GalleryTimeUp` official `GalleryTimeUpEvent`, `VehicleEntered` and `VehicleExited` official
   `EnterVehicleEvent` and `ExitVehicleEvent` with the 3.4 vehicle type code, `VehicleDashed`
@@ -45,16 +46,20 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   official `MpKillMonsterNumEvent`, `WeeklyBossKilled` official `WeeklyBossKillEvent`, fed after a
   weekly boss domain's `DungeonFinished` or by the seam for an open-world kill, `LoggedIn`,
   `WorldLevelLimitChanged` from the `WorldLevelLimit` prop, `ElementEnergyItemUsed`,
-  `GadgetInteractConsumed` (with the interact id), `MpAreaGathered` (official
+  `GadgetInteractConsumed` (with the interact id), `GadgetInteractable` (official
+  `GadgetInteractableEvent`) and `GadgetKilledByAbility` (official
+  `KillGadgetsBySpecificSkillEvent`) from the game seam, `MpAreaGathered` (official
   `MpAreaGatherTimesEvent`), `WorldGathered` (official `WorldGatherEvent`), `PlatformStarted`,
-  `TalkCompleted` and `ClimateAreaEntered` from the game seam, `AvatarPromoted` with the avatar's
+  `TalkCompleted`, `ClimateAreaEntered` and `EnvAnimalCaught` (official `EnvAnimalEvent`) from the
+  game seam, `AvatarPromoted` with the avatar's
   element (none for the traveler), `AvatarObtained` (official `ObtainAvatarEvent` with the row's
   weapon type and the avatar's current element), `ElementTypeChanged`, `ExpeditionStarted`, `ExpeditionFinished`
   with the row's city,
   `SkillUpgraded`, `FetterLevelUpdated` from player-core's `FetterLevelUp`, `RelicChanged`
   (official `WearOrTakeOffEquipEvent` for a formal avatar's
   artifact, with what it wears after that step), `DungeonTeamDone` (fed after a `DungeonFinished`,
-  the most of the player's field avatars sharing a current element), `PointJumped` from the game
+  the most of the player's field avatars sharing a current element), `DungeonEntryToBeExplored`
+  (official `DungeonEntryChangeToBeExploredEvent`) and `PointJumped` from the game
   seam, `ShieldSourceNumUpdated` (official `ShieldSourceNumUpdateEvent`) from the game seam, and
   `stats.rs`'s `Interval`,
   `IntervalAbilityStates`, `IntervalHurtByAbility` and `RecordRaised`, `KilledByAbility` official
@@ -133,8 +138,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_LUMINANCE_STONE_CHALLENGE_SCORE_REACH`, reported by feature-activity. `TRIGGER_QUEST_GLOBAL_VAR_EQUAL`,
   `TRIGGER_DAILY_TASK_VAR_EQUAL`, `TRIGGER_GALLERY_BALLOON_REACH_SCORE`,
   `TRIGGER_GALLERY_FALL_REACH_SCORE`, `TRIGGER_COIN_COLLECT_RESULT_REACH` and
-  `TRIGGER_FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` and
-  `TRIGGER_FULL_SATIATION_TEAM_AVATAR_NUM` are the game seam's, which installs the first two's
+  `TRIGGER_FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN`, `TRIGGER_SIT_DOWN_IN_POINT`
+  and `TRIGGER_FULL_SATIATION_TEAM_AVATAR_NUM` are the game seam's, which installs the first two's
   refreshes and the last's; `TRIGGER_USE_ENERGY_SKILL_NUM_TIMELIMIT` and
   the three `TRIGGER_ELEMENT_REACTION_TIMELIMIT_*` kinds are moved by `stats.rs`. `TRIGGER_DO_COOK`,
   `TRIGGER_SKILLED_AT_RECIPE`, `TRIGGER_DO_COMPOUND`, `TRIGGER_DO_FORGE`, `TRIGGER_FORGE_WEAPON`,
@@ -153,7 +158,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   character and boss challenge kinds, each with its refresh, are feature-gcg's;
   `TRIGGER_GCG_OBTAIN_COIN`, `_FINISH_WEEK_CHALLENGE` and `_CHALLENGE_PROGRESS` have no entry,
   as nothing raises them yet.
-- `table/avatar.rs`: `OBTAIN_AVATAR` (p0 the filter type, 1 avatar id, 2 weapon type, 3 element,
+- `table/avatar.rs`: `avatar_filter_param` (official `getAvatarFilterParam` on the formal avatar,
+  shared with the global predicates), `OBTAIN_AVATAR` (p0 the filter type, 1 avatar id, 2 weapon type, 3 element,
   p1 the value; the slot order is an assumption), `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE`,
   `AVATAR_PROMOTE_EXCLUDING_PLAYER` (p0 the promote level, p1 the element; the traveler never
   counts) and their refreshes, `ELEMENT_TYPE_CHANGE` (the new element), `AVATAR_EXPEDITION` (an
@@ -170,8 +176,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   player-core's passed dungeons) and `MP_DUNGEON_TIMES` (co-op runs), on `DungeonFinished`, and
   `WEEKLY_BOSS_KILL` (any weekly boss domain run, or an open-world kill whose `group:config` p0
   lists), `WORLD_BOSS_REWARD` (each open-world boss chest take; with p0 set its refresh raises
-  it to player-core's lifetime takes) and `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` (p0 or more
-  field avatars of one element at the win).
+  it to player-core's lifetime takes), `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` (p0 or more
+  field avatars of one element at the win) and `DUNGEON_ENTRY_TO_BE_EXPLORED` (entrance p0).
 - `table/equip.rs`: `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`,
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
   only with trace back `1`), `SPECIFIED_WEAPON_UPGRADE` and `SPECIFIED_WEAPON_AWAKEN`
@@ -213,8 +219,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `STEAL_FOOD_TIMES` (`MpAreaGathered` in a listed area), `MP_KILL_MONSTER_NUM` (describe ids),
   `MP_KILL_MONSTER_ID_NUM`, `ELEMENT_BALL`, `UNLOCK_GATE_TEMPLE` (the gadgets, the area's city and the listed areas; with no city its
   refresh reads the interact counts), `KILL_MONSTER_IN_AREA` (the script areas, describe ids),
-  `INTERACT_GADGET_WITH_INTERACT_ID`, `WORLD_GATHER` (groups or point types, never both),
-  `PLATFORM_START_MOVE`, `TALK_NUM` and `ENTER_CLIMATE_AREA`.
+  `INTERACT_GADGET_WITH_INTERACT_ID`, `GADGET_INTERACTABLE` (gadget p0),
+  `KILL_GADGETS_BY_SPECIFIC_SKILL` (p0 the abilities, p1 the gadgets, p2 the groups, empty any),
+  `WORLD_GATHER` (groups or point types, never both), `PLATFORM_START_MOVE`, `TALK_NUM`,
+  `ENTER_CLIMATE_AREA` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (the gadget or monster ids).
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city
   and a dungeon scene, a weekly boss dungeon, two avatars with two watcher ability groups, one

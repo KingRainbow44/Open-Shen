@@ -24,7 +24,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `onEvtAvatarStandUpNotify`: `SitOnChair` on the current avatar (a lock's three-second unlock
   timer kept as a deadline), held and checked only in co-op (`Scene::isInMpMode`: the world's
   mode, or a home), `FAIL` for a chair another current avatar in the scene holds or without a
-  current avatar; the sit-down and stand-up then go to the whole scene, sender included. Leaving
+  current avatar; a sit-down emits `AvatarSatDown`, then the sit-down and stand-up go to the
+  whole scene, sender included. Leaving
   the scene frees the chair (`InfoHooks::avatar_left`).
 - `src/config.rs`: `CombatConfig`, the `[game.combat] abyss_kill_limbo_monster` switch.
 - `src/debt.rs`: HP debts on avatars (Starlight rules): `HpDebtLimit`, `split_heal`,
@@ -51,8 +52,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `SkillSucceeded` (an avatar caster's `EvtDoSkillSuccNotify`), `AvatarMotionChanged` (an
   accepted motion change of an owned avatar, for the watcher stats, with how long the state it
   left was kept by the client's scene clock), `AvatarFellHurt`,
-  `AvatarSatiationFull` (official `FullSatiationEvent`) and `ElementEnergyItemUsed` (official
-  `UseElementEnergyItemEvent`).
+  `AvatarSatiationFull` (official `FullSatiationEvent`), `ElementEnergyItemUsed` (official
+  `UseElementEnergyItemEvent`) and `AvatarSatDown` (official `triggerSitDown`'s scene and
+  position).
 - `src/evt.rs`: `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`: each hit through `take_hit`,
   then the notify forwarded whole about no creature (the combined one always `TO_ALL`, its hits
   taken only up to official's 50, and only those forwarded under a strict switch). A dropped hit
@@ -86,7 +88,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `SKILL_ANCHOR_POSITION_NTF` route (a finite `SkillAnchor` on any entity, never forwarded,
   returned in the authority info's `client_extra_info`).
 - `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied` (with the
-  killing hit's element, `HpChange::hit_element`),
+  killing hit's element, `HpChange::hit_element`, and the killing change's ability),
   `AvatarDied`, `all_avatar_die` (official `allAvatarDie`: living field avatars dead with HP
   kept under the reason's die type, `DRAWN` or `ABYSS`, then `LastDeath`; `FAIL` without a
   current avatar in a scene), the `AvatarOutOfBounds` answer (official `Avatar::checkPosition`:

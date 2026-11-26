@@ -173,6 +173,7 @@ mod tests {
             attack_tag: Some(tag.to_owned()),
             kill_self_type,
             hit_element: None,
+            ability: None,
         }
     }
 

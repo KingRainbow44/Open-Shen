@@ -345,7 +345,10 @@ impl Duel {
     /// Strips the character; its attachments' `LeavePlay` triggers come back (`onDelCard`).
     fn defeat(&mut self, catalog: &CardCatalog, guid: CardGuid) -> Vec<Action> {
         let owner = self.owner(guid);
-        self.emit(Msg::CharDie { card: guid });
+        self.emit(Msg::CharDie {
+            controller: owner,
+            card: guid,
+        });
         self.stats[owner.index()].defeated_characters += 1;
         self.fields[owner.index()].round_vars.defeats += 1;
 
@@ -426,7 +429,10 @@ mod tests {
             .apply(&catalog, Controller::A, normal_attack(), T0)
             .unwrap();
 
-        assert!(msgs(&packs).contains(&&Msg::CharDie { card: victim }));
+        assert!(msgs(&packs).contains(&&Msg::CharDie {
+            controller: Controller::B,
+            card: victim
+        }));
         assert_eq!(duel.phase(), Phase::Die);
         assert_eq!(
             duel.awaiting(),

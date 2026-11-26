@@ -111,7 +111,9 @@ and info hooks, and the moderation callout.
   level, point unlocks and finished quests, each recommendation filled by
   `dungeon_records::entry_info` for the requester, the 7.2 `is_explorable` set from the
   entrance's explore conditions and `dungeon_id_list` the entrance's dungeons of the day, whose
-  reward previews the 7.2 row shows.
+  reward previews the 7.2 row shows. A level up or a finished quest feeds the player
+  `DungeonEntryToBeExplored` for each main world entrance world-dungeon's
+  `entry::newly_explorable` names (official `onTriggerDungeonEntryEvent`; no notify).
 - `effigy_v2.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_EFFIGY_CHALLENGE_V2`
   kind (official `EffigyChallengeV2Gallery`) on 062's `ActivityDungeon::EffigyV2`: the start reads
   the level's difficulty row (T uses), the dungeon creator as host and the room's skill (a normal
@@ -276,8 +278,8 @@ and info hooks, and the moderation callout.
   not granted: an energy particle or orb goes to world-combat's `use_energy_item`. A reward statue
   takes world-dungeon's statue path first (`OPEN_STATUE`): world-gadget's `interact::reachable`
   (`ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` too far, either with interact type `NONE`),
-  `statue::plan`, `check_cost` (Primogems at player-core's `resin::purchase_price`), the
-  statue's drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll,
+  `statue::plan`, `check_cost` (Primogems at player-core's `resin::purchase_price`),
+  `statue::op_activity_drop_count` for an op activity claim, the statue's drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll,
   `check_loose`, then `pay` (a Primogem claim counted as the day's resin purchase), `grant` under
   `DUNGEON_STATUE_DROP`, `GadgetAutoPickDropInfoNotify` with what was granted (official's statue
   drop reason shows it) and `statue::apply`; a `Start` op only checks.
@@ -485,7 +487,9 @@ and info hooks, and the moderation callout.
   feature-home, report `watchers::wood_obtained` with the `MATERIAL_WOOD` count.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
-- `watcher.rs`: Routes into player-watcher's `feed`, and world-gadget's `WatcherProgressAdded`
+- `watcher.rs`: World-scene's `AvatarSwitched` and feature-gcg's `GcgLeveledUp` into
+  player-watcher's `on_current_avatar_changed` and `on_gcg_level_up`. Routes into player-watcher's
+  `feed`, and world-gadget's `WatcherProgressAdded`
   into `add_raw` (one step): a finished quest or parent quest, a monster
   death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it
   (with `MpMonsterKilled` when it lists several, then `MonsterDied` with the world's mode, the
@@ -499,6 +503,8 @@ and info hooks, and the moderation callout.
   world-combat's `ElementEnergyItemUsed`, a `Gathered` in another player's world or dungeon as
   `MpAreaGathered` (the gather row's area) to the player and every `Gathered` as `WorldGathered`
   (group and point type) to the world owner, world-gadget's `PlatformStarted` to the world owner,
+  world-gadget's `InteractEnabled` as `GadgetInteractable` to the world owner, a `GadgetDied`
+  with a killing ability as `GadgetKilledByAbility` to every player in its scene,
   player-quest's `TalkFinished` as `TalkCompleted`, world-scene's `ClimateAreaEntered` and
   `PointJumpStarted` (as `PointJumped`) to the player, a won `DungeonSettled` to each settled
   player as the `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` report (p0 the dungeon,
@@ -529,7 +535,10 @@ and info hooks, and the moderation callout.
   `DAILY_TASK_VAR_EQUAL` get their refreshes here, rerun on `QuestGlobalVarChanged` and
   `DailyTaskVarChanged`; `FULL_SATIATION_TEAM_AVATAR_NUM` gets its refresh too (the player's own
   `FieldAvatars` that are full), rerun on world-combat's `AvatarSatiationFull`, and
-  world-ability's `ShieldSourceNumUpdated` reaches its player as `ShieldSourceNumUpdated`. Player-quest's `MainCoopSaved` feeds `MAIN_COOP_SAVE_POINT_AND` (each
+  world-ability's `ShieldSourceNumUpdated` reaches its player as `ShieldSourceNumUpdated`.
+  World-combat's `AvatarSatDown` is the `SIT_DOWN_IN_POINT` report (p0 the scene, p1 its dummy
+  point, sat within 10 of it), and world-gadget's `EnvAnimalCaught` reaches its catcher as
+  `EnvAnimalCaught`. Player-quest's `MainCoopSaved` feeds `MAIN_COOP_SAVE_POINT_AND` (each
   save point marked) and `MAIN_COOP_SAVE_POINT_OR`, and `MainCoopVarSet` feeds
   `MAIN_COOP_VAR_EQUAL`.
 - `widget.rs`: With feature-widget and world-gadget, `QuickUseWidgetReq`, `WidgetDoBagReq`,

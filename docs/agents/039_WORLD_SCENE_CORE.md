@@ -477,6 +477,8 @@ pub struct InfoHooks {
     pub avatar_entered: Vec<fn(&mut World, Entity)>,                         // 044
     /// Run on each avatar right before it loses `InScene`, as official `delAvatarAndWeaponEntity`.
     pub avatar_left: Vec<fn(&mut World, Entity)>,                            // 044, 048
+    /// Run on an avatar hidden while it stays in the scene, as official `entityDisappear`.
+    pub avatar_hidden: Vec<fn(&mut World, Entity)>,                          // 048
     /// Run on a leaving player after its avatars disappear, while they still hold the field.
     pub player_leaving: Vec<fn(&mut World, Entity)>,                         // 048
     /// Run on each non-avatar before its disappear goes out, as official `onBeforeLeaveScene`.
@@ -503,6 +505,11 @@ pub fn build_entity_info(world: &World, entity: Entity) -> SceneEntityInfo;
 (`Team`) and `ensure_mp_level` (`MpLevel`), so 044 builds their abilities before the burst names
 them.
 
+`hide_avatar(world, avatar, vision)` sets an avatar `Visibility::Hidden` while it keeps `InScene`,
+then runs the `avatar_hidden` hooks: the old current avatar of a switch (`REPLACE`) and the
+current avatar at a same-scene `EnterSceneReadyReq` (`MISS`), where official runs `leaveScene` and
+so `Scene::entityDisappear` on it.
+
 `build_entity_info` fills `entity_type`, `entity_id`, `motion_info` (pos, rot, speed, state from
 `Transform` and `Motion`), `life_state = 1` (alive; 042 overwrites), `last_move_scene_time_ms`,
 `last_move_reliable_seq`, `entity_authority_info.born_pos`, and the `avatar` member from the
@@ -523,12 +530,11 @@ pub(crate) fn sync_avatar_look(world: &mut World);
 
 - An avatar without `ShownLook` gets it from its `AvatarSceneInfo` and nothing is sent (the first
   change is the avatar's creation).
-- Otherwise, when the avatar is on the field (it has `InScene`): a different `costume_id` sends
-  `AvatarChangeCostumeNotify { entity_info: build_entity_info(avatar) }`, a different
-  `trace_effect_id` sends `AvatarChangeTraceEffectNotify { entity_info }`, each to
+- Otherwise, on the field or not (official notifies off-field avatars too): a different
+  `costume_id` sends `AvatarChangeCostumeNotify { entity_info: build_entity_info(avatar) }`, a
+  different `trace_effect_id` sends `AvatarChangeTraceEffectNotify { entity_info }`, each to
   `Recipient::World` (official `FashionComp::notifyCostumeChange` sends to every world player;
-  the trace effect, newer than 3.4, follows it). Off the field nothing is sent, since the avatar
-  has no entity id. Either way `ShownLook` takes the new values.
+  the trace effect, newer than 3.4, follows it). Either way `ShownLook` takes the new values.
 
 ### Peers (`peer.rs`)
 
@@ -765,8 +771,8 @@ pub struct SpeedCheckConfig { pub enforce: bool, pub kick: bool }
   samples on the first move in another scene, and `place_player` (below) restarts them on every
   entry and transfer, a same-scene one included.
 - `SpeedLimits` comes from `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` (7.2: `1000, 40, 40, 40, 40, 40`),
-  read as value 0 the window in ms and values 1 to 5 the limits of move types 0 to 4. The 3.4
-  loader of the five limits is not in the decompiled code, so that reading is a task to confirm.
+  read as value 0 the window in ms and values 1 to 5 the limits of move types 0 to 4, checked
+  against the 3.4 reader (Progress, 11-26 05:50).
 - Over the limit: log uid, speed, limit, move type and motion state. With
   `[game.world.speed_check] enforce = true` (official `is_move_speed_check_drag_player`) the move
   is not applied and the avatar is dragged to its server position as in step 5; with
@@ -1729,7 +1735,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [x] `ids.rs`: tests first (wrap, skip, index move), then `EntityIdAlloc`, `InScene` hooks,
   `EntityIndex`.
 - [x] `scene.rs` and `world.rs`: tests, then scenes, `SceneLayouts`, `WorldState`, `OwnedWorld`.
-- [ ] Follow-up for 050: world-dungeon's `enter.rs` still spawns its scene through
+- [x] Follow-up for 050: world-dungeon's `enter.rs` still spawns its scene through
   `get_or_spawn_scene_of_kind` with `SceneKind::Dungeon` picked there; switch it to
   `get_or_spawn_scene`, which reads the kind from the scene row (041's enter path already does).
 - [x] `peer.rs` tests and implementation.
@@ -1740,7 +1746,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [x] `invoke.rs`: `plan_forwards` tests, then routes and the handler.
 - [x] `movement.rs`: `check_move`, `speed_step`, `over_limit` and handler tests, then
   implementation and `SpeedCheckConfig`.
-- [ ] Confirm the `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` value-to-limit reading against the 3.4
+- [x] Confirm the `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` value-to-limit reading against the 3.4
   `ConstValueExcelConfigMgr` (`move_speed_limits_`), else against the enforcement in-game check.
 - [x] `location.rs`, `area.rs`, `weather.rs`, `time.rs`, `tags.rs`: tests, then each.
 - [x] The polygon half of `area_polygon_check`, once 017 loads `BinOutput/Scene/WorldArea`.
@@ -2402,4 +2408,45 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   a relogin or `ENTER_GOTO_RECREATE` (which nothing here sends). `scene_init_burst` already does
   this for every enter type (self, jump, goto, other), so nothing changed; WLD-5's text says so
   and gains an unticked same-scene check, not run.
+- [11-26-2026] (05:39:30) For 048's client gadgets on `feat/world-gadget-owner-rules`:
+  `InfoHooks::avatar_hidden` and `hide_avatar`, used by a switch's old avatar and by the current
+  avatar at a same-scene `EnterSceneReadyReq`, so 048 can send the owner-left notify official
+  `entityDisappear` sends there. Tests `switching_runs_the_avatar_hidden_hooks_on_the_old_avatar`
+  and `a_same_scene_transfer_runs_the_avatar_hidden_hooks_on_the_current_avatar`, seen failing
+  first.
+- [11-26-2026] (04:58:26) `fix/proto-v72-scene-entity-motion-field`, in-game failures L3-4 and
+  L10-5: `build_entity_info` fills the 7.2 int motion `interpolate_move_info` (009 Progress) after
+  the entity hooks, on avatar, monster and NPC appears and on gadgets whose content is a vehicle or
+  a trifle item, as AstaPS does; other gadgets and an entity without a scene id go without. It
+  carries the entity id, the transform's position and rotation times 1000 rounded, and the motion
+  state; `scene_time` stays 0 as AstaPS leaves it. Three `info.rs` tests, seen failing on
+  `todo!()` stubs first. In-game checks under WLD-291 and FEA-348, not run.
+- [11-26-2026] (05:54:38) `fix/world-scene-int-motion-scale`: the 7.2 client was read for the
+  int motion fill (009 Progress). Thousandths and Euler degrees match its reader, so the fill
+  stays as built. Its avatar, monster and gadget appear paths place the entity from `motion_info`
+  and never read 25, so `scene_time` 0 is harmless and the fill is a hint only; the NPC appear
+  branch has no native body to check. No code change.
+- [11-26-2026] (05:45:00) On `feat/world-scene-open-leftovers`: the 050 follow-up is done.
+  World-dungeon's `enter` spawns its scene with `get_or_spawn_scene`, the kind read from the
+  scene row. No behaviour changes: `check_enter` already refuses a row that is not
+  `SCENE_DUNGEON`, so the existing enter tests cover it (WLD-44).
+- [11-26-2026] (05:50:00) On `feat/world-scene-open-leftovers`: the
+  `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` reading is confirmed (WLD-53). The 3.4
+  `ConstValueExcelConfigMgr::loadConfig` body is not in the decompiled code, but its readers are:
+  `getMoveSpeedLimit` indexes `move_speed_limits_`, a `std::array<float, 5>`, by move type and
+  falls back to entry 0 past it; `getMoveSpeedCheckIntervalTimeMs` is a separate value in ms.
+  The row holds `1000, 40, 40, 40, 40, 40` in 7.2 and in AstaPS-Resource alike. Six slots for one
+  window and five limits leave slot 0 as the window: the other order would give walking a limit
+  of 1000 and every faster type 40. Pinned with
+  `speed_limits_take_the_window_first_then_one_limit_per_move_type` (resources) and
+  `each_move_type_reads_its_own_limit_and_the_skiff_types_read_the_first` (world-scene), both
+  passing on the existing reader, which already matched. In-game check under WLD-53 in
+  `docs/CATALOGUE.md`, not run.
 
+- [11-26-2026] (06:26:30] on `fix/world-scene-m6-leftovers` (WLD-38): `sync_avatar_look` now sends
+  `AvatarChangeTraceEffectNotify` (in the base schema since 009) for a changed `trace_effect_id`,
+  beside the costume notify, each once; the design bullet now says off-field avatars are told
+  too, as the code already did for costumes. Tests
+  `a_trace_effect_change_sends_one_trace_effect_notify_and_no_costume_notify` and
+  `a_costume_and_trace_effect_change_together_sends_each_notify_once`, seen failing first. WLD-38's
+  co-op check stays unticked, not run.

@@ -166,7 +166,8 @@ authorities read.
   owner only, a team entity's included),
   `PoseParameters` (replayed in `name_id` order in `pose_para_list`), and the entity, avatar enter,
   team avatar, team enter and mp level enter info hooks (the entity and team avatar ones send an
-  avatar's state not inited, so a peer's 7.2 client builds it from the embryos), and
+  avatar's state not inited, so a peer's 7.2 client builds it from the embryos; the entity one
+  also fills an avatar appear's `SceneWeaponInfo.ability_info` from its weapon entity), and
   `on_transfer_finished` (to an arriving player, peers' team entity abilities as their owners'
   init adds, then their override maps by name, then their live modifiers as their owners' adds).
 - `src/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on

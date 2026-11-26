@@ -27,6 +27,7 @@ pub struct InboundPacket {
     pub uid: Uid,
     pub client_seq: ClientSeq,
     pub sent_ms: Option<UnixMillis>,
+    pub rtt_ms: Option<u32>,
     pub kind: MessageKind,
     pub body: Bytes,
     pub received: Instant,

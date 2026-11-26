@@ -337,17 +337,28 @@ Global watchers are owned by this crate: the 973 rows of `GlobalWatcherConfigDat
 `isDisuse`, never added). A finished global watcher is never added again. Disabling one (its
 predicate stopped holding at login) keeps its progress dormant for a later enable.
 
-1. At `PlayerPhase::Login` and when a predicate input changes (quest finished, GCG level, current
-   avatar), each row whose `predicateConfigs` all hold is added as
-   `WatcherId::new(WatcherKind::Global, row id)` and each that stopped holding is removed (official `tryEnableGlobalWatcher`, `tryDisableGlobalWatcher`).
+1. At `PlayerPhase::Login` each row whose `predicateConfigs` all hold is added as
+   `WatcherId::new(WatcherKind::Global, row id)` and each that stopped holding is removed (official `tryEnableGlobalWatcher`, `tryDisableGlobalWatcher`);
+   a predicate input changing (quest finished, GCG level, current avatar) enables or disables
+   only the rows keyed on it, below.
    Predicates: `PREDICATE_QUEST_FINISH` (72 uses), `PREDICATE_CURRENT_AVATAR` (3),
    `PREDICATE_GCG_LEVEL` (2); a row with an unknown predicate stays off. Trailing zeros of each
    param list are stripped, as the official load does (`[35101, 0]` is one param). The login pass
    runs the full AND check; a finished quest (`WatcherEvent::QuestFinished`, through the seam)
    enables every row naming it in a `QUEST_FINISH` predicate without checking the others, as
    official `onFinishQuest`. Quest state is read through player-core's `QuestFinished` cond, not a
-   `GlobalFacts` component (agent). `CURRENT_AVATAR` (avatar id, weapon type or element of the
-   current avatar) and `GCG_LEVEL` have no source yet, so those rows stay off.
+   `GlobalFacts` component (agent). Official `checkGlobalWatcherPredicateConfig` needs exactly one
+   param for `QUEST_FINISH` and `GCG_LEVEL` and two for `CURRENT_AVATAR`, else the row is off.
+   `CURRENT_AVATAR` `[filter type, value]` holds when official `getAvatarFilterParam` of
+   `ActiveTeam.current`'s avatar id equals the value: type 1 the avatar id, 2 the row's weapon
+   type, 3 the formal avatar's current element, 0 when the player has no formal avatar of that id
+   (a trial). `GCG_LEVEL` `[level]` holds from that card game level (player-core's `GcgLevel`
+   cond, feature-gcg's evaluator). A current avatar switch (world-scene's `AvatarSwitched`, seam
+   to `on_current_avatar_changed`) disables the rows keyed on the old avatar's three filter values
+   that the new one's do not share and enables the new one's, with no check of other predicates,
+   as official `onChangeAvatar`. A card game level-up (feature-gcg's `GcgLeveledUp`, seam to
+   `on_gcg_level_up`) enables each level's rows from `before + 1` to `after`, stopping at the
+   first level no row names, as official `onGCGLevelUp`'s `break`.
 2. A finished global watcher is recorded in `finished_global` and removed at once, listed as
    removed in its change notify (official `finishGlobalWatcher` runs
    `internalDisableGlobalWatcher`, whose `delWatcher` erases it from the watcher map); every
@@ -950,7 +961,13 @@ Unit tests:
 - `global.rs`: `a_global_watcher_is_enabled_when_its_quest_predicate_holds`,
   `a_row_with_no_predicate_is_live_from_login`, `finishing_a_global_watcher_starts_its_push_tips`,
   `a_dormant_global_watcher_at_its_target_retires_on_login`,
-  `a_finished_global_watcher_is_never_added_again`, `an_unknown_predicate_keeps_the_row_off`,
+  `a_finished_global_watcher_is_never_added_again`,
+  `a_current_avatar_row_is_off_without_a_matching_current_avatar`,
+  `a_current_avatar_row_is_live_at_login_while_a_bow_user_leads`,
+  `switching_the_current_avatar_turns_its_rows_on_and_off`,
+  `a_card_game_level_row_is_live_at_login_from_its_level`,
+  `a_card_game_level_up_turns_on_the_rows_of_the_level_reached`,
+  `a_level_up_past_a_level_no_row_names_stops_there_as_official`,
   `a_disabled_global_watcher_keeps_its_progress`.
 - `push_tips.rs`: `a_state_code_round_trips`, `taking_a_reward_finishes_the_tips_and_grants_once`,
   `one_bad_tip_refuses_the_whole_batch`.
@@ -1141,10 +1158,16 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [x] M8 avatar kinds (Progress, 11-25, 22:58): `START_AVATAR_EXPEDITION`,
   `FULL_SATIATION_TEAM_AVATAR_NUM` and `SHIELD_SOURCE_NUM`, with their producers; tests first.
 - [ ] The 3.4 kinds the 7.2 rows use that still have no entry, most used first:
-  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3), `SIT_DOWN_IN_POINT`,
-  `CAPTURE_ENV_ANIMAL_REACH_NUM`, `GADGET_INTERACTABLE`, `KILL_GADGETS_BY_SPECIFIC_SKILL` and
-  `DUNGEON_ENTRY_TO_BE_EXPLORED` (1 each). `OBTAIN_AVATAR` (open question 1) and
-  `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` have no 7.2 row and stay out.
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3), `GADGET_INTERACTABLE`,
+  `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` (1 each);
+  `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` are built (Progress, 11-26 06:30).
+  `OBTAIN_AVATAR` (open question 1) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` have no 7.2 row and
+  stay out.
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3, waits on an arena challenge activity),
+  `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 each); `GADGET_INTERACTABLE`,
+  `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` are built (Progress,
+  11-26 05:37). `OBTAIN_AVATAR` (open question 1) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (open
+  question 2) have no 7.2 row and stay out.
 
 ## Open questions
 
@@ -1154,6 +1177,11 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
    no 3.4 or 7.2 row uses the kind. Recommended: p0 the type, p1 the value.
    Built on the orchestrator's assumption q153 (p0 the type, p1 the value), pending the human; the
    element filter reads the avatar's current element.
+2. `LEVEL_AVATAR_FINISH_DUNGEON_COUNT`: which params hold the least level, the avatar ids and the
+   dungeon ids? Official `LevelAvatarFinishDungeonCountWatcher` adds 1 on a listed dungeon's
+   `FinishDungeonEvent` when an avatar of the player's scene team is at that level or above and
+   listed; the param struct holds the level first, but the parser has no body and no 3.4 or 7.2
+   row uses the kind. Recommended: p0 the level, p1 the avatars, p2 the dungeons. Not built.
 
 ## Progress
 
@@ -2117,3 +2145,86 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `a_relog_after_a_shift_and_a_reset_counts_no_second_day` pins the shift, login, reset, relogin
   case. Sign-in rewards are an empty stub (`SignInInfoRsp`), so no other path counts logins. The
   QST-162 checks shift while logged out now; in-game, not run.
+- [11-26-2026] (05:40:00) Design, QST-235's last two kinds (`feat/world-scene-open-leftovers`), each
+  official 3.4 (`player/watcher/watcher.cpp`, the fire sites named).
+  - `SIT_DOWN_IN_POINT` (1 achievement, 81005: p0 `3`, p1 `SitPointOnStatue_ForAchievement`):
+    official `FightHandler::onEvtAvatarSitDownNotify`, past its scene and current avatar checks,
+    calls `triggerSitDown` with the player's scene id and the notify's `position`, and the
+    watcher adds 1 when the scene is p0 and that position lies within 10 (3D `getDistance`) of
+    the param position. The param parser has no body; its struct keeps a scene id and a position,
+    so p1 is read as the scene's dummy point of that name (the 7.2 row, like AstaPS-Resource's,
+    names one of scene 3's dummy points). World-combat's `on_sit_down` emits the new
+    `AvatarSatDown { player, scene_id, pos }` after seating the avatar. Player-watcher cannot read
+    the scene's dummy points, so the kind is a `Leaf` the seam reports with `report_with_cx`; a
+    missing dummy point never counts.
+  - `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 activity watcher, 12011305 under activity 2011: p0
+    `28050105`): official `GadgetEnvAnimalComp::interact` and `MonsterEnvAnimalComp::interact`
+    raise `EnvAnimalEvent` with the gadget or monster id to the catching player once the items
+    are granted; the watcher adds 1 when p0's id set holds it. World-gadget's `interact::apply`
+    emits the new `EnvAnimalCaught { uid, animal_id }` for a finished catch of either kind; the
+    seam feeds it as `WatcherEvent::EnvAnimalCaught { animal_id }` to a `Server` entry.
+  - Tests first, each against a `todo!()`: world-combat's sit-down event, world-gadget's catch
+    event for both kinds, the capture step against the harness, the seam's sit-down step over a
+    dummy point. In-game: achievement 81005; the 12011305 check waits on activity 2011.
+- [11-26-2026] (06:30:00) Built the 05:40 design on `feat/world-scene-open-leftovers`. Every new
+  step and event test was seen failing on its `todo!()` stub first; the `SIT_DOWN_IN_POINT`
+  table entry is its own implementation, so its leaf check passed once added. In-game checks
+  under QST-235 in `docs/CATALOGUE.md`, not run; the 12011305 one waits on activity 2011.
+- [11-26-2026] (05:37:43) Design, the gadget and domain kinds still waiting (QST-236, QST-237,
+  `feat/player-quest-gadget-and-domain-watchers`), each official 3.4 (`watcher.cpp`, the fire
+  sites named).
+  - `GADGET_INTERACTABLE` (achievement 80001, p0 the gadget): official `Gadget::setEnableInteract`
+    raises `GadgetInteractableEvent` to the scene's own player when the flag turns on; only
+    ScriptLib `SetGadgetEnableInteract` and the tower defense foundation (none on main) call it
+    with `true`, and `initEnableInteract`, `fromBin` and `revertInitState` write the flag without
+    it. World-gadget's `set_interactable` (the ScriptLib path) emits the new
+    `InteractEnabled { gadget, gadget_id }` on a change to `Enabled`; the seam feeds the world
+    owner `WatcherEvent::GadgetInteractable { gadget_id }`, as `PLATFORM_START_MOVE`. Adds 1 when
+    the gadget is p0.
+  - `KILL_GADGETS_BY_SPECIFIC_SKILL` (activity watcher 1200524, p0 the ability names, p1 the
+    gadgets, p2 the groups, each empty for any; the slots are read off that row): official
+    `Gadget::onDie` raises `KillGadgetsBySpecificSkillEvent` to every player in the scene when
+    the killing change carries an ability (`ChangeHpContext::ability_wtr`).
+    World-combat's `CreatureDied` gains `ability` (the killing change's, as `AvatarDied`'s);
+    world-gadget's `GadgetDied` carries its name; the seam feeds `players_in_scene` each
+    `WatcherEvent::GadgetKilledByAbility { ability, gadget_id, group_id }`.
+  - `DUNGEON_ENTRY_TO_BE_EXPLORED` (global watcher 3009, p0 the entrance's scene point): official
+    `Scene::onTriggerDungeonEntryEvent`, run on the main world scene on the owner's
+    `PlayerLevelupEvent` and `FinishQuestEvent`, moves each entrance of its login-time
+    `not_explored_set` (the explore types 1 to 6, `isExploreDungeonEntry`, not explorable at
+    login) that `checkDungeonEntryCanBeExplore` now passes to `to_be_explored_set`, then sends
+    `DungeonEntryToBeExploreNotify` and raises `DungeonEntryChangeToBeExploredEvent` with the
+    point. Level and finished quests only grow, so that set is the entrances not explorable just
+    before the change: world-dungeon's `entry::newly_explorable` lists the explore-type entrances
+    of a scene that `is_explorable` refuses before and passes after, and the seam's dungeon entry
+    crossing feeds each as `WatcherEvent::DungeonEntryToBeExplored { point_id }` on player-core's
+    `LevelUp` and player-quest's finished `QuestStateChanged`, for the main world scene. Adds 1
+    when the point is p0. The notify, the relock of an entrance unlocked while not explorable and
+    the refused unlock stay out (the explore state, not a watcher).
+  - Stays out: `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (official reads the open
+    `ArenaChallengeActivity`, `ActivityArenaChallengeExcelConfig`'s level by challenge index and
+    the activity's finished watchers; feature-activity has no arena challenge activity and the
+    resources load no arena table, and the three 7.2 rows belong to battle pass schedules 1400,
+    2000 and 2800, which never run) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (no 7.2 row, and
+    which slot holds the level, the avatars and the dungeons is unknown: the parser has no body).
+  - Tests first, each against a `todo!()`: every step against the harness, world-gadget's
+    interact event, world-combat's killing ability, world-gadget's death name, world-dungeon's
+    `newly_explorable`. In-game: 80001, 1200524 and 3009 (the seam routes).
+- [11-26-2026] (06:21:31) Built the 05:37 design on
+  `feat/player-quest-gadget-and-domain-watchers`; every test was seen failing first, on its
+  `todo!()` stub or, for the new event fields, an emit of none. World-gadget's `set_interactable`
+  now returns early on an unchanged flag. The tests that used `GADGET_INTERACTABLE` as the kind
+  no handler drives use `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` now. In-game checks under QST-236 and
+  QST-262 in `docs/CATALOGUE.md`, not run; QST-236's two wait on content 7.2 lacks.
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` stay
+  out (QST-237; open question 2).
+- [11-26-2026] (06:26:42] on `fix/world-scene-m6-leftovers` (QST-238): the `CURRENT_AVATAR` and `GCG_LEVEL`
+  global predicates are evaluated as official `checkGlobalWatcherPredicateConfig` (param counts
+  included), and the rows keyed on them follow official `onChangeAvatar` and `onGCGLevelUp`
+  through two new pub functions, `on_current_avatar_changed` and `on_gcg_level_up`, which the game
+  seam calls on world-scene's `AvatarSwitched` and feature-gcg's new `GcgLeveledUp` (official
+  `GCGLevelUpEvent`, raised from `onLevelUp` with the levels before and after).
+  `an_unknown_predicate_keeps_the_row_off` is now
+  `a_current_avatar_row_is_off_without_a_matching_current_avatar`; the five new tests were seen
+  failing first.
+  Three in-game checks on QST-238, unticked, not run.

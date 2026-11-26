@@ -2574,3 +2574,34 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   would move `VehicleInfo` out of the shared `define.proto` for no wire change. Golden test
   `v72_vehicle_info_keeps_the_shared_numbering_at_gadget_46`; it passes without a mapping change,
   as a pin. L3-4 is not a field mapping (048 Progress).
+- [11-26-2026] (04:58:26) `fix/proto-v72-scene-entity-motion-field`, in-game failures L3-4 and
+  L10-5: the 7.2 `SceneEntityInfo` has a message at 25 that Open Shen never sent. Base gains
+  `InterpolateMoveInfo` (`entity_id` 1, entity id marked, `pos` 2 and `rot` 3 as `Vector3Int`,
+  `state` 4, `scene_time` 5) and `SceneEntityInfo.interpolate_move_info` (24); lock blessed. The
+  names are Starlight (kitkat-multiverse)'s 7.0 ones (`names.toml`); the 7.2 version dump has the
+  message at 25 with those five fields named at those numbers. Its `ref_id` 6, `params` 8 and
+  three unnamed fields (a uint32 at 7, two `Vector3Int` at 9 and 10) stay out: nothing fills them.
+  AstaPS fills 1 to 4 on avatar, monster, NPC, vehicle and item appears, position and rotation
+  times 1000 rounded (039 Progress). Golden test
+  `v72_scene_entity_info_carries_the_int_motion_at_25_with_its_named_fields`, seen failing first.
+  The scale is AstaPS's; the 7.2 client's reader was not read. In-game checks under WLD-291 and
+  FEA-348, not run.
+- [11-26-2026] (05:54:38) `fix/world-scene-int-motion-scale`, the 7.2 client's reader of
+  `InterpolateMoveInfo` (PRO-304), from static analysis of the 7.2 client. No code change.
+  - The scale holds. The client's int vector reader divides each axis by a static float its class
+    constructor sets to 1000, `x` from field 1, `y` 2, `z` 3. Rotation is Euler degrees: each axis
+    over 1000, then to radians, then to a quaternion. Thousandths rounded, as filled, match.
+  - The appear path never reads 25. `SceneEntityAppearNotify` dispatches each entity on its
+    `entity_type`; the avatar (own and other), monster and gadget create paths place the entity
+    from `motion_info` 4 and never load 25. So 25 does not take precedence over `motion_info`,
+    `scene_time` 0 on an appear is never looked at, and the fill is a harmless hint, kept as
+    AstaPS sends it. It is not expected to fix L3-4 or L10-5.
+  - Where the client does read one: a standalone `InterpolateMoveInfo` from the combat invoke
+    path is looked up by `entity_id` 1 and queued on that entity's move sync: `pos` 2, `rot` 3,
+    `state` 4 (states 29 to 33 remapped), `scene_time` 5 kept as the sample time, `ref_id` 6
+    makes the position relative to that entity and is cleared when 0, with 7 and `params` 8
+    carried along. `AttackResult`'s copy is read the same way.
+  - The NPC (`entity_type` 3) branch of the appear dispatch and the `SceneEntityMoveNotify` (1647)
+    handler have no native body in the 7.2 client: both only forward to the client's hotfix patch
+    layer, so whether NPCs are created from an appear, or field 8 of the move notify is read,
+    cannot be seen statically. That bears on L10-5 more than 25 does.

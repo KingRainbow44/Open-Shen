@@ -66,13 +66,15 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   A combat action or pass ends the turn (`UpdateController` allowing nobody before its pack) and
   the next turn opens with a change from `Main` to `Main`, as official `toNextPhase`.
 - `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof, `NoDamageSkillResult` for an attach
-  that reacted, `CardHenshin` with the new id's skills), `CostRevise`, `ActionKind`, `Reason`,
+  that reacted, `CardHenshin` with the new id's skills, `SelectOnStageByEffect` for an effect's
+  switch, `CharDie` with its controller), `CostRevise`, `ActionKind`, `Reason`,
   `PerformKind`, `CardSnapshot`.
 - `src/pack_cards.rs`: Under `OPEN_SHEN_TEST_PACK`: one test per random-pool Event, Artifact,
   Weapon, Arcane Legend and Technique script, per talent and per guest character's skills, played
   on a table against the pack's catalog.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
-  the phase steps from opening to round end, round start and end phase triggers, the `Reroll`
+  the phase steps from opening to round end (the round turning in a `PhaseExit` pack after the
+  End Phase draws), round start and end phase triggers, the `Reroll`
   and `Redraw` phases an effect grants, a prepared skill spending its side's next turn (a
   script's `prepare` or one its creator named), and `BeforeAction` triggers as a turn opens.
   Each side done with a shared wait (redraw, opening character, reroll, defeat replacement) sends
@@ -97,9 +99,11 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `FirstHand`, `PhaseTimers` (official turn time and bonus pools).
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
   `Outcome`, `DuelStats`; `Duel::new` checks decks, places characters and shuffles; draws stop at
-  the rule's hand limit and the rest leave play.
+  the rule's hand limit and the rest leave play; only a phase draw or a redraw opens its own
+  `Draw` pack, an effect's draws join the open one.
 - `src/store.rs`: `DuelSetup` and `Operation` to and from their store messages, and the replay
   tests.
+- `src/tag.rs`: `CardTag::wire`, a tag name's client `GCGTagType` value, and the test pinning it.
 - `src/testing.rs`: `TestCatalog`, the hand-made catalog builder with scripts and card tags
   (tests and the `test-catalog` feature).
 - `src/trigger.rs`: `Event`, `ScriptCtx`, board order, trigger collection and runs, `Condition`

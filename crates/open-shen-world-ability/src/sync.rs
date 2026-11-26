@@ -9,6 +9,7 @@ use open_shen_proto::game::{
     AvatarEnterSceneInfo, ClientAbilityChangeNotify, ForwardType, MPLevelEntityInfo,
     ModifierDurability, SceneEntityInfo, SceneTeamAvatar, TeamEnterSceneInfo,
     ability_invoke_entry::AbilityData, ability_scalar_value_entry, ability_string,
+    scene_entity_info,
 };
 use open_shen_resources::AbilityKey;
 use open_shen_types::Uid;
@@ -207,6 +208,11 @@ pub(crate) fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityI
     authority.ability_info = Some(shared_sync_state(world, entity));
     if let Some(poses) = world.get::<PoseParameters>(entity) {
         authority.pose_para_list = poses.0.values().cloned().collect();
+    }
+    if let Some(scene_entity_info::Entity::Avatar(avatar)) = info.entity.as_mut()
+        && let Some(weapon) = avatar.weapon.as_mut()
+    {
+        weapon.ability_info = Some(weapon_sync_state(world, entity));
     }
 }
 
@@ -902,6 +908,42 @@ mod tests {
         assert!(expected.is_inited);
         assert_eq!(enter.weapon_ability_info.as_ref(), Some(&expected));
         assert_eq!(team.weapon_ability_info, Some(expected));
+    }
+
+    #[test]
+    fn an_avatars_appear_carries_its_weapon_entitys_sync_state() {
+        use open_shen_proto::game::{SceneAvatarInfo, SceneWeaponInfo};
+
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let weapon = harness.field_weapon(avatar, OWNER);
+        add_ability(
+            &mut harness.world,
+            weapon,
+            SWORD,
+            DEFAULT_OVERRIDE,
+            Origin::Config,
+        )
+        .unwrap();
+        harness.world.get_mut::<Abilities>(weapon).unwrap().init = InitState::Finished;
+        let shown = SceneAvatarInfo {
+            weapon: Some(SceneWeaponInfo::default()),
+            ..SceneAvatarInfo::default()
+        };
+        harness
+            .world
+            .entity_mut(avatar)
+            .insert(AvatarSceneInfo(shown));
+
+        let info = open_shen_world_scene::info::build_entity_info(&harness.world, avatar);
+
+        let Some(scene_entity_info::Entity::Avatar(shown)) = info.entity else {
+            panic!("the avatar appears as no avatar");
+        };
+        let expected = ability_sync_state(&harness.world, weapon);
+        assert!(expected.is_inited);
+        assert_eq!(shown.weapon.unwrap().ability_info, Some(expected));
     }
 
     #[test]

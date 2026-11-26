@@ -4,6 +4,8 @@ use open_shen_ecs::prelude::{
     Avatar, Entity, GameData, PausableClock, PlayerIndex, PlayerUid, Registrar, World, WorldOwner,
     owner_of,
 };
+#[cfg(feature = "feature-gcg")]
+use open_shen_feature_gcg::progress::GcgLeveledUp;
 use open_shen_player_core::avatar::AvatarDepots;
 use open_shen_player_core::dungeon_records::RunMode;
 use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
@@ -14,11 +16,13 @@ use open_shen_player_quest::event::{
 };
 use open_shen_player_quest::state::{ChapterState, ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::vars::quest_global_var;
+#[cfg(feature = "feature-gcg")]
+use open_shen_player_watcher::on_gcg_level_up;
 use open_shen_player_watcher::stats::{self, Activity, MotionStep};
 use open_shen_player_watcher::table::{Cx, RefreshFn, id_set};
 use open_shen_player_watcher::{
     ChallengeSuccess, SceneClass, Step, WatcherConfig, WatcherEvent, WeeklyBoss, add_raw, feed,
-    report_with, report_with_cx, set_leaf_refresh,
+    on_current_avatar_changed, report_with, report_with_cx, set_leaf_refresh,
 };
 use open_shen_proto::game::MotionState;
 use open_shen_resources::{AvatarTables, WatcherTriggerType};
@@ -30,20 +34,21 @@ use open_shen_world_ability::{
     StateChange, StateTimerHooks,
 };
 use open_shen_world_combat::{
-    AvatarDied, AvatarFellHurt, AvatarMotionChanged, AvatarSatiationFull, CreatureDamaged,
-    ElementEnergyItemUsed, ReactionSite, WatchedReaction, satiation_full,
+    AvatarDied, AvatarFellHurt, AvatarMotionChanged, AvatarSatDown, AvatarSatiationFull,
+    CreatureDamaged, ElementEnergyItemUsed, ReactionSite, WatchedReaction, satiation_full,
 };
 use open_shen_world_dungeon::{ChallengeLeftTimes, DungeonOutcome, DungeonScene, DungeonSettled};
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::gather::Gathered;
-use open_shen_world_gadget::interact::GadgetInteracted;
+use open_shen_world_gadget::interact::{EnvAnimalCaught, GadgetInteracted};
 use open_shen_world_gadget::platform::PlatformStarted;
+use open_shen_world_gadget::state::InteractEnabled;
 use open_shen_world_gadget::vehicle::{
     Vehicle, VehicleEntered, VehicleExitHooks, VehicleExited, VehicleKilled, rider_vehicle_type,
     riding,
 };
 use open_shen_world_gadget::{
-    BossKilledByHate, Gadget, Monster, MonsterDied, MonsterKind, WatcherProgressAdded,
+    BossKilledByHate, Gadget, GadgetDied, Monster, MonsterDied, MonsterKind, WatcherProgressAdded,
 };
 use open_shen_world_group::api::find_group;
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
@@ -55,14 +60,19 @@ use open_shen_world_play::{
 };
 use open_shen_world_scene::enter::{ScenePresence, is_entering};
 use open_shen_world_scene::entity::Transform;
-use open_shen_world_scene::events::{ClimateAreaEntered, EnteredScene, PointJumpStarted};
+use open_shen_world_scene::events::{
+    AvatarSwitched, ClimateAreaEntered, EnteredScene, PointJumpStarted,
+};
 use open_shen_world_scene::kind::SceneKind;
-use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::scene::{dummy_point, scene_entity};
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::trace;
 
 /// Official `findTopOwner` gives up after ten owners.
 const OWNER_HOPS: usize = 10;
+
+/// Official `SitDownInPointWatcher` counts a seat closer than this to its point.
+const SIT_DOWN_RADIUS_M: f32 = 10.0;
 
 pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(quest_state_changed);
@@ -113,11 +123,16 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(gathered);
     r.on_event(world_gathered);
     r.on_event(platform_started);
+    r.on_event(interact_enabled);
+    r.on_event(gadget_died);
     r.on_event(climate_area_entered);
     r.on_event(point_jump_started);
     r.on_event(dungeon_settled);
     r.on_event(shield_source_num_updated);
     r.on_event(avatar_satiation_full);
+    r.on_event(avatar_sat_down);
+    r.on_event(env_animal_caught);
+    r.on_event(avatar_switched);
 
     r.init_world(|world, _| {
         set_leaf_refresh(
@@ -129,6 +144,11 @@ pub(super) fn register_world(r: &mut Registrar) {
         hooks.0.push(vehicle_exited);
         world.resource_mut::<StateTimerHooks>().timed = Some(is_non_animal_monster);
     });
+}
+
+#[cfg(feature = "feature-gcg")]
+pub(super) fn register_gcg(r: &mut Registrar) {
+    r.on_event(gcg_leveled_up);
 }
 
 #[cfg(feature = "world-play")]
@@ -450,6 +470,30 @@ fn platform_started(world: &mut World, event: &PlatformStarted) {
     feed_uid(world, owner, &input);
 }
 
+/// Official `GadgetInteractableEvent` reaches the scene's own player.
+fn interact_enabled(world: &mut World, event: &InteractEnabled) {
+    let input = WatcherEvent::GadgetInteractable {
+        gadget_id: event.gadget_id,
+    };
+    let owner = world.resource::<WorldOwner>().uid;
+    feed_uid(world, owner, &input);
+}
+
+/// Official `Gadget::onDie` tells every player in the scene which ability killed the gadget.
+fn gadget_died(world: &mut World, event: &GadgetDied) {
+    let Some(ability) = &event.ability else {
+        return;
+    };
+    let input = WatcherEvent::GadgetKilledByAbility {
+        ability: ability.clone(),
+        gadget_id: event.gadget_id,
+        group_id: event.group_id,
+    };
+    for uid in open_shen_world_scene::scene::players_in_scene(world, event.scene) {
+        feed_uid(world, uid, &input);
+    }
+}
+
 fn climate_area_entered(world: &mut World, event: &ClimateAreaEntered) {
     let input = WatcherEvent::ClimateAreaEntered {
         climate_type: event.climate_type,
@@ -463,6 +507,28 @@ fn point_jump_started(world: &mut World, event: &PointJumpStarted) {
         point_id: event.point_id,
     };
     feed_uid(world, event.uid, &input);
+}
+
+fn env_animal_caught(world: &mut World, event: &EnvAnimalCaught) {
+    let input = WatcherEvent::EnvAnimalCaught {
+        animal_id: event.animal_id,
+    };
+    feed_uid(world, event.uid, &input);
+}
+
+fn avatar_sat_down(world: &mut World, event: &AvatarSatDown) {
+    let kind = WatcherTriggerType::SitDownInPoint;
+    report_with_cx(world, event.player, kind, event, sit_down_in_point);
+}
+
+/// Official `SitDownInPointWatcher`: p0 the scene, p1 the dummy point its parser reads as a spot.
+fn sit_down_in_point(cx: &Cx, config: &WatcherConfig, sat: &AvatarSatDown) -> Option<Step> {
+    let scene_id = SceneId(config.param(0)?);
+    if scene_id != sat.scene_id {
+        return None;
+    }
+    let point = dummy_point(cx.world, scene_id, config.params[1].trim())?;
+    (point.pos.distance(sat.pos) < SIT_DOWN_RADIUS_M).then_some(Step::Add(1))
 }
 
 fn talk_finished(world: &mut World, event: &TalkFinished) {
@@ -876,6 +942,19 @@ fn shield_source_num_updated(world: &mut World, event: &ShieldSourceNumUpdated) 
     feed_uid(world, event.uid, &input);
 }
 
+fn avatar_switched(world: &mut World, event: &AvatarSwitched) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        on_current_avatar_changed(world, player, event.from, event.to);
+    }
+}
+
+#[cfg(feature = "feature-gcg")]
+fn gcg_leveled_up(world: &mut World, event: &GcgLeveledUp) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        on_gcg_level_up(world, player, event.before, event.after);
+    }
+}
+
 /// Official `FullSatiationTeamAvatarNumWatcher`'s step is its refresh.
 fn avatar_satiation_full(world: &mut World, event: &AvatarSatiationFull) {
     let kind = WatcherTriggerType::FullSatiationTeamAvatarNum;
@@ -969,7 +1048,7 @@ mod tests {
         AbilityTables, AvatarSkillDepotRow, FeatureTagGroupRow, FeatureTagGroups,
         MonsterDescribeRow, MonsterRow, MonsterTables, ResourcePack, Table,
     };
-    use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, SceneId, SkillDepotId};
+    use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, SceneId, SkillDepotId, Vec3};
     use open_shen_world_gadget::vehicle::Rider;
     use open_shen_world_gadget::{Gadget, GadgetType};
     use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex};
@@ -1255,6 +1334,45 @@ mod tests {
         let config = coop_config(WatcherTriggerType::FullSatiationTeamAvatarNum, ["", "", ""]);
 
         assert_eq!(full_satiation_team(&cx, &config), Some(Step::Set(2)));
+    }
+
+    #[test]
+    fn a_sit_down_counts_within_ten_of_the_named_dummy_point_of_its_scene() {
+        let mut world = World::new();
+        let statue = open_shen_world_scene::scene::DummyPoint {
+            pos: Vec3::new(2317.717, 270.421, -754.95),
+            rot: Vec3::ZERO,
+        };
+        let points = [(Arc::from("SitPointOnStatue_ForAchievement"), statue)].into();
+        let scenes = [(SceneId(3), points)].into();
+        world.insert_resource(open_shen_world_scene::scene::SceneDummyPoints(Arc::new(
+            scenes,
+        )));
+        let vars = Default::default();
+        let cx = Cx {
+            world: &world,
+            player: Entity::PLACEHOLDER,
+            cur: 0,
+            vars: &vars,
+        };
+        let kind = WatcherTriggerType::SitDownInPoint;
+        let config = coop_config(kind, ["3", "SitPointOnStatue_ForAchievement", ""]);
+        let unnamed = coop_config(kind, ["3", "SitPointOnBench", ""]);
+        let sat = |scene_id, pos| AvatarSatDown {
+            player: Entity::PLACEHOLDER,
+            scene_id: SceneId(scene_id),
+            pos,
+        };
+        let near = Vec3::new(2317.717, 276.421, -747.05);
+        let above = Vec3::new(2317.717, 280.5, -754.95);
+
+        let on_it = sit_down_in_point(&cx, &config, &sat(3, near));
+        let too_high = sit_down_in_point(&cx, &config, &sat(3, above));
+        let other_scene = sit_down_in_point(&cx, &config, &sat(5, near));
+        let no_point = sit_down_in_point(&cx, &unnamed, &sat(3, near));
+
+        assert_eq!(on_it, Some(Step::Add(1)));
+        assert_eq!((too_high, other_scene, no_point), (None, None, None));
     }
 
     #[test]

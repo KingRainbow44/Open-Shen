@@ -139,11 +139,12 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
     init_props(world, entity, gadget_id, ctx.player, owner);
     init_gadget_abilities(world, entity, gadget_id);
 
+    let grouped_with = owner.filter(|_| notify.sight_group_with_owner);
     let spec = SpawnSpec {
         scene,
         category: EntityCategory::Gadget,
         transform,
-        visibility: Visibility::Range(level),
+        visibility: sight_visibility(world, grouped_with, level),
         authority: AuthorityRule::Owner(ctx.uid),
         id: SpawnId::FromClient(EntityId::from_raw(notify.entity_id)),
     };
@@ -200,9 +201,17 @@ pub(crate) fn on_owner_died(world: &mut World, died: &CreatureDied) {
     despawn_entities(world, &owned, MISS);
 }
 
-/// 039's `InfoHooks::avatar_left`: an avatar owner leaving notifies, as official `entityDisappear`.
+/// 039's `InfoHooks::avatar_left`: an avatar owner leaving in view notifies, as `entityDisappear`.
 pub(crate) fn on_avatar_left(world: &mut World, avatar: Entity) {
     world.entity_mut(avatar).remove::<LocalGadgetOwner>();
+}
+
+/// 039's `InfoHooks::avatar_hidden`: official never clears the flag, so each switch-out tells.
+pub(crate) fn on_avatar_hidden(world: &mut World, avatar: Entity) {
+    let Some(owner) = world.get::<LocalGadgetOwner>(avatar).copied() else {
+        return;
+    };
+    notify_owner_left(&mut world.resource_mut::<Outbox>(), owner.scene, owner.id);
 }
 
 /// Official `notifyLocalGadgetOwnerLeaveScene`, run from `Scene::entityDisappear`.
@@ -210,6 +219,10 @@ fn owner_left_scene(mut world: DeferredWorld, context: HookContext) {
     let Some(owner) = world.get::<LocalGadgetOwner>(context.entity).copied() else {
         return;
     };
+    // A hidden avatar told the scene when it was hidden; official has it off the scene since.
+    if world.get::<Visibility>(context.entity) == Some(&Visibility::Hidden) {
+        return;
+    }
     notify_owner_left(&mut world.resource_mut::<Outbox>(), owner.scene, owner.id);
 }
 
@@ -263,6 +276,17 @@ fn client_gadget_level(
         LevelOption::None => property.level,
     };
     level.max(1)
+}
+
+/// Official `getOrCreateSightGroup`: an owner already in a group shares that group, not its own.
+fn sight_visibility(world: &World, owner: Option<Entity>, level: VisionLevel) -> Visibility {
+    let Some(owner) = owner else {
+        return Visibility::Range(level);
+    };
+    match world.get::<Visibility>(owner) {
+        Some(Visibility::WithOwner(root)) => Visibility::WithOwner(*root),
+        _ => Visibility::WithOwner(owner),
+    }
 }
 
 /// Official `Gadget::init` at the level `onEvtCreateGadgetNotify` picks for the sender.
@@ -367,8 +391,8 @@ mod tests {
     use open_shen_world_combat::{
         AcceptedHit, CombatLimits, FightProps, HitVerdict, HpReason, kill, validate_hit,
     };
-    use open_shen_world_scene::aoi::{reset_view, room_of, viewers_of};
-    use open_shen_world_scene::entity::Transform;
+    use open_shen_world_scene::aoi::{reset_view, room_of, set_visibility, viewers_of};
+    use open_shen_world_scene::entity::{Transform, hide_avatar};
     use open_shen_world_scene::ids::entity_by_id;
     use open_shen_world_scene::invoke::InvokeCtx;
 
@@ -379,6 +403,10 @@ mod tests {
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     /// A 7.2 arrow's id as the client sends it: category 4 under the client's top bit.
     const ARROW: u32 = 0xA030_0444;
+    const REPLACE: VisionContext = VisionContext {
+        kind: VisionType::REPLACE,
+        param: 0,
+    };
 
     struct Field {
         harness: Harness,
@@ -444,6 +472,22 @@ mod tests {
             let sent = self.harness.sent::<EvtLocalGadgetOwnerLeaveSceneNotify>();
             assert!(sent.iter().all(|(to, _)| *to == scene));
             sent.into_iter().map(|(_, left)| left.entity_id).collect()
+        }
+
+        /// The avatar's id once a by-owner arrow names it as owner.
+        fn avatar_owned_arrow(&mut self) -> u32 {
+            let marker = Avatar {
+                avatar_id: open_shen_types::AvatarId(10000007),
+            };
+            self.harness.world.entity_mut(self.avatar).insert(marker);
+            let avatar = self.harness.entity_id(self.avatar).raw();
+            let mut by_owner = self.arrow(ARROW);
+            by_owner.is_true_life_time_by_owner = true;
+            by_owner.owner_entity_id = avatar;
+            by_owner.prop_owner_entity_id = avatar;
+            self.harness.notify(OWNER, by_owner);
+
+            avatar
         }
 
         /// `entity_id`'s arrow from a sender on `version`; the spawned gadget, if any.
@@ -983,6 +1027,40 @@ mod tests {
     }
 
     #[test]
+    fn a_switched_out_avatar_owner_tells_the_scene_each_time_it_leaves_view() {
+        let mut field = field();
+        let avatar = field.avatar_owned_arrow();
+
+        hide_avatar(&mut field.harness.world, field.avatar, REPLACE);
+        field.harness.settle();
+        assert_eq!(field.owner_left(), [avatar]);
+
+        set_visibility(
+            &mut field.harness.world,
+            field.avatar,
+            Visibility::Always,
+            REPLACE,
+        );
+        hide_avatar(&mut field.harness.world, field.avatar, REPLACE);
+        field.harness.settle();
+        assert_eq!(field.owner_left(), [avatar]);
+    }
+
+    #[test]
+    fn a_switched_out_avatar_owner_leaving_the_scene_stays_silent() {
+        let mut field = field();
+        field.avatar_owned_arrow();
+        hide_avatar(&mut field.harness.world, field.avatar, REPLACE);
+        field.harness.settle();
+        field.owner_left();
+
+        despawn_entities(&mut field.harness.world, &[field.avatar], MISS);
+        field.harness.settle();
+
+        assert!(field.owner_left().is_empty());
+    }
+
+    #[test]
     fn a_by_owner_gadgets_owner_leaving_the_scene_tells_the_scene_once() {
         let mut field = field();
         let mut by_owner = field.arrow(ARROW);
@@ -1147,5 +1225,54 @@ mod tests {
 
         let arrow = entity_by_id(&harness.world, room, EntityId::from_raw(ARROW)).unwrap();
         assert_eq!(room_of(&harness.world, arrow), 2);
+    }
+
+    #[test]
+    fn a_sight_group_gadget_is_seen_exactly_with_its_owner() {
+        let mut field = field();
+        let mut grouped = field.arrow(ARROW);
+        grouped.sight_group_with_owner = true;
+
+        field.harness.notify(OWNER, grouped);
+
+        let arrow = field.gadget(ARROW).unwrap();
+        assert_eq!(
+            field.harness.world.get::<Visibility>(arrow),
+            Some(&Visibility::WithOwner(field.monster))
+        );
+    }
+
+    #[test]
+    fn a_sight_group_gadget_owned_by_a_member_joins_the_members_group() {
+        let mut field = field();
+        let mut grouped = field.arrow(ARROW);
+        grouped.sight_group_with_owner = true;
+        field.harness.notify(OWNER, grouped.clone());
+        grouped.entity_id = ARROW + 1;
+        grouped.owner_entity_id = ARROW;
+
+        field.harness.notify(OWNER, grouped);
+
+        let second = field.gadget(ARROW + 1).unwrap();
+        assert_eq!(
+            field.harness.world.get::<Visibility>(second),
+            Some(&Visibility::WithOwner(field.monster))
+        );
+    }
+
+    #[test]
+    fn a_sight_group_gadget_without_an_owner_is_seen_by_range() {
+        let mut field = field();
+        let mut grouped = field.arrow(ARROW);
+        grouped.sight_group_with_owner = true;
+        grouped.owner_entity_id = 0;
+
+        field.harness.notify(OWNER, grouped);
+
+        let arrow = field.gadget(ARROW).unwrap();
+        assert!(matches!(
+            field.harness.world.get::<Visibility>(arrow),
+            Some(Visibility::Range(_))
+        ));
     }
 }

@@ -328,7 +328,7 @@ impl PreviewResult {
                     .map(|guid| card(*guid, *controller, Zone::Modify, Some(*owner)));
                 self.removed.extend(left);
             }
-            Msg::SelectOnStage {
+            Msg::SelectOnStageByEffect {
                 controller, card, ..
             } => {
                 let before = actives.insert(*controller, Some(*card)).flatten();

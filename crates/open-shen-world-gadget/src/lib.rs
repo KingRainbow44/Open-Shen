@@ -92,8 +92,8 @@ pub use reward::{GeneralReward, RewardDrop};
 pub use rotation::child_pose;
 pub use scene_env_animal::{on_weather_change, switch_scene_env_animals};
 pub use state::{
-    GadgetStateChanged, gadget_state, reset_state, revert_to_script, set_interactable, set_state,
-    set_talk_state, state_begin_time,
+    GadgetStateChanged, InteractEnabled, gadget_state, reset_state, revert_to_script,
+    set_interactable, set_state, set_talk_state, state_begin_time,
 };
 pub use subfield::{SubfieldDropCount, SubfieldDropped, drop_subfield};
 pub use vehicle::{Vehicle, VehicleSpawn, create_player_vehicle};
@@ -188,6 +188,7 @@ fn init(world: &mut World, _: &WorldInit) {
         fish_pool::fish_info,
     ]);
     info_hooks.avatar_left.push(client::on_avatar_left);
+    info_hooks.avatar_hidden.push(client::on_avatar_hidden);
     info_hooks.player_leaving.push(vehicle::on_leaving);
     info_hooks.player_leaving.push(fish_pool::on_player_leaving);
     info_hooks.leaving.push(vehicle::exit_all);

@@ -104,7 +104,9 @@ mod tests {
         assert!(obtain.rows >= 1);
         let unsupported = lines
             .iter()
-            .find(|line| line.trigger == TypeName::Known(WatcherTriggerType::GadgetInteractable))
+            .find(|line| {
+                line.trigger == TypeName::Known(WatcherTriggerType::LevelAvatarFinishDungeonCount)
+            })
             .unwrap();
         assert_eq!(unsupported.provenance, None);
     }
@@ -117,15 +119,15 @@ mod tests {
         render_text("7.2.0", &lines, &mut text);
 
         assert!(
-            text.starts_with("pack 7.2.0: 4 global watchers in 3 trigger types, 1 never progress"),
+            text.starts_with("pack 7.2.0: 5 global watchers in 3 trigger types, 1 never progress"),
             "{text}"
         );
         assert!(
-            text.contains("TRIGGER_OBTAIN_MATERIAL_NUM: 2 rows, Official"),
+            text.contains("TRIGGER_OBTAIN_MATERIAL_NUM: 3 rows, Official"),
             "{text}"
         );
         assert!(
-            text.contains("TRIGGER_GADGET_INTERACTABLE: 1 rows, unsupported"),
+            text.contains("TRIGGER_LEVEL_AVATAR_FINISH_DUNGEON_COUNT: 1 rows, unsupported"),
             "{text}"
         );
     }
@@ -141,7 +143,7 @@ mod tests {
         assert_eq!(types.len(), 3);
         let unsupported = types
             .iter()
-            .find(|line| line["trigger"] == "TRIGGER_GADGET_INTERACTABLE")
+            .find(|line| line["trigger"] == "TRIGGER_LEVEL_AVATAR_FINISH_DUNGEON_COUNT")
             .unwrap();
         assert_eq!(unsupported["rows"], 1);
         assert!(unsupported["provenance"].is_null());

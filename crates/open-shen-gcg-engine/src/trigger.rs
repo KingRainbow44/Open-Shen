@@ -1656,7 +1656,10 @@ mod tests {
         };
         let packs = duel.apply(&catalog, Controller::A, normal, T0).unwrap();
 
-        assert!(msgs(&packs).contains(&&Msg::CharDie { card: foes[0] }));
+        assert!(msgs(&packs).contains(&&Msg::CharDie {
+            controller: Controller::B,
+            card: foes[0]
+        }));
         assert_eq!(duel.outcome(), None);
         assert_eq!(duel.character(foes[0]).unwrap().hp, 1);
         assert_eq!(duel.life(foes[0]), Some(Life::Alive));
@@ -1680,7 +1683,10 @@ mod tests {
         };
         let packs = duel.apply(&catalog, Controller::A, normal, T0).unwrap();
 
-        assert!(!msgs(&packs).contains(&&Msg::CharDie { card: b }));
+        assert!(!msgs(&packs).contains(&&Msg::CharDie {
+            controller: Controller::B,
+            card: b
+        }));
         assert_eq!(duel.life(b), Some(Life::Alive));
         assert_eq!(duel.field(Controller::B).round_vars.defeats, 0);
     }

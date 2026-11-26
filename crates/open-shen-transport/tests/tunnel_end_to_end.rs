@@ -47,6 +47,7 @@ fn out(client_seq: ClientSeq) -> OutFrame {
         client_seq,
         body: body(),
         sent_ms: None,
+        rtt_ms: None,
     }
 }
 

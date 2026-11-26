@@ -14,11 +14,11 @@ use open_shen_proto::game::{
     SceneInitFinishRsp,
 };
 use open_shen_resources::{
-    AbilityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow, ConstValueRow,
-    ConstValues, DropTables, DungeonPassCond, DungeonPassRow, DungeonRow, DungeonTables,
-    GadgetTables, ItemTables, MonsterRow, MonsterTables, NpcTables, ResourcePack, ScenePoint,
-    ScenePointKind, ScenePoints, SceneRow, SceneTables, ServerBuffType, Table as ResourceTable,
-    WeaponTables,
+    AbilityTables, ActivityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow,
+    ConstValueRow, ConstValues, DropTables, DungeonPassCond, DungeonPassRow, DungeonRow,
+    DungeonTables, GadgetTables, ItemTables, MonsterRow, MonsterTables, NpcTables,
+    OpActivityBonusRow, ResourcePack, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
+    SceneTables, ServerBuffType, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, DropId, DungeonId, ElementType, FightProp, GadgetId, GroupId, Guid, ItemId,
@@ -465,7 +465,25 @@ fn pack(dungeon_subtype: &str) -> ResourcePack {
     pack.set_npc(NpcTables::default());
     pack.set_drops(DropTables::default());
     pack.set_dungeon(dungeon_tables());
+    pack.set_activity(activity_tables());
     pack
+}
+
+/// One double drop bonus, over `FIGHT`.
+fn activity_tables() -> ActivityTables {
+    let bonus = OpActivityBonusRow {
+        bonus_id: 1005,
+        source_type: "SOURCE_TYPE_DUNGEON".to_owned(),
+        source_param: FIGHT.0.to_string(),
+    };
+    ActivityTables {
+        op_activity_bonuses: ResourceTable::from_rows(
+            "OpActivityBonusExcelConfigData.json",
+            vec![bonus],
+        )
+        .unwrap(),
+        ..ActivityTables::default()
+    }
 }
 
 fn sources() -> Vec<(String, Vec<u8>)> {

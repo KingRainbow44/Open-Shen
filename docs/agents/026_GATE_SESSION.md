@@ -532,7 +532,10 @@ and owns the 120 s ping timeout (031 `login/ping.rs`, the official `PlayerMiscHa
 and `Player::onPingReq`). What the gate cannot route yet is 027's: a ping before `PlayerLoginReq`
 is dropped with the other early packets, and one during a transfer is dropped like any client
 packet there. The game drops a ping that reaches it while the player is still logging in (031).
-RTT for 027 comes from `SessionStats::srtt`.
+RTT for 027 comes from `SessionStats::srtt`. The UDP driver stores each delivery's `srtt` on the
+`SessionHandle`, and a forwarded `PingReq` or `SceneInitFinishReq` carries it to the game as the
+tunnel's `rtt_ms` when it is not 0 (official `PlayerSession::onRecv`'s `setExt(1, rtt)`, 041's
+route start).
 
 ### Outbound (`outbound.rs`)
 
@@ -1173,3 +1176,8 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
   move sync task whose seq is 0 and orders a remote entity's tasks by it, so the per-receiver
   counter is a 7.2 client requirement, verified in game both ways. Step 3's debug lines log the
   head seq used. Details and tests are in 039's progress entry of the same date.
+- [11-26-2026] (06:26:24] on `fix/world-scene-m6-leftovers` (041's WLD-12): `SessionHandle::rtt_ms` holds
+  the KCP `srtt` the UDP driver saw last; `inbound.rs`'s `rtt_stamp` puts it on a forwarded
+  `PingReq` or `SceneInitFinishReq` only, a 0 left off, as official. Tests
+  `only_a_ping_or_scene_init_finish_carries_a_nonzero_rtt` and
+  `a_forwarded_ping_carries_the_sessions_kcp_rtt`, seen failing first.

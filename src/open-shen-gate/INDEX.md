@@ -28,7 +28,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   loading behind the off-by-default `runtime-schema` feature, else refused as `NotBuilt`),
   `ProtoService` answering `R.gate.{id}.proto.remap`, `.clear_remaps` and `.load_schema`, the
   stdin `proto remap|clear|load` lines.
-- `src/routing/forward.rs`: Client packets to the game's tunnel with their head's `sent_ms` (`Raw`
+- `src/routing/forward.rs`: Client packets to the game's tunnel with their head's `sent_ms` and the
+  KCP rtt (`Raw`
   invoke entries counted per argument), game frames and fan-out bodies back to the client in its
   own version.
 - `src/routing/kick.rs`: `game_kick` (`ServerDisconnectClientNotify`, then a 5 s close after
@@ -72,7 +73,7 @@ detection, the per-version decode and encode, limits and the operator protocol c
 - `src/session/frame.rs`: The client frame codec (`0x4567`, cmd id, head and body lengths,
   `0x89AB`), `FrameError`, golden bytes.
 - `src/session/inbound.rs`: `process_inbound`: size, rate, keys, `PacketHead` (kept as
-  `ClientHead`: the seq and `sent_ms`), compressed and chunked drops, detection, decode,
+  `ClientHead`: the seq, `sent_ms` and, on a ping or scene init finish, the rtt), compressed and chunked drops, detection, decode,
   `UnionCmdNotify` split, and with `log_packets` every undecodable frame or entry as hex.
 - `src/session/limits.rs`: `RateWindow` and `Judged`, official's per-session receive count: a
   window from its first frame, judged by the first frame past its end, the limit pro-rated.
@@ -88,7 +89,7 @@ detection, the per-version decode and encode, limits and the operator protocol c
   `log_packets`, a fan-out body is decoded back for its log line, kind and body included.
 - `src/table.rs`: `SessionTable` (with the `load` watch), `SessionLease` (drop removes the
   entry) and `SessionHandle` (session id from 1 skipping live ids, the current peer, version,
-  the ticket's client version, uid, account, KCP token, routed game).
+  the ticket's client version, uid, account, KCP token, routed game, last KCP rtt).
 - `src/throttle.rs`: `Throttle`, the power-of-two gate for hot-path log lines.
 - `src/udp.rs`: `UdpDriver`: the socket and `KcpServer`, connects to session tasks with their KCP
   token, peer address moves, full inbox closes, `DriverCmd`s, rejection counters, connects

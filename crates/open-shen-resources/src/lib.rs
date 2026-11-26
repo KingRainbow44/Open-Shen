@@ -104,8 +104,8 @@ pub use excel::activity::{
     AsterMidDifficultyRow, CoinCollectLevelRow, CoinCollectSkillRow, ExpeditionChallengeRow,
     FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, LuminanceOverallRow,
     LuminanceStageRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
-    ScoreRewardRow, SummerTimeFloatSignalRow, TreasureSeelieRegionRow, VintageCampRow,
-    VintageDecoRow, VintagePresentRow,
+    OpActivityBonusRow, ScoreRewardRow, SummerTimeFloatSignalRow, TreasureSeelieRegionRow,
+    VintageCampRow, VintageDecoRow, VintagePresentRow,
 };
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};

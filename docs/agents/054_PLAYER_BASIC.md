@@ -2021,3 +2021,17 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `currency_props_precede_the_store_change_and_the_hint`). The 7.2 client shows no popup for a
   plain GM `give 202 1000` either, while a quest reward's Mora shows, so ACC-76's check now
   grants the exp through world quest 21023's reward (100 exp, 4000 Mora). Not run.
+- [11-26-2026] (05:09:42) on `fix/player-core-overflow-mora-popup`, in-game failure L15-5 (ACC-76
+  rerun: world quest 21023's reward at rank 60 shows only the 20 Primogems, no Mora): the hint
+  matched official 3.4's shape (reason 2, Mora 5000 in `item_list` with the 1000 converted merged
+  in, 1000 in `overflow_transformed_item_list`), but official's `ParentQuest::finish` also sets
+  the reason's `quest_id` to the parent, which the hint carries; Open Shen sent 0.
+  `ActionReason` now has `quest_id` (0 by default), `grant` passes it to the hint and the quest
+  reward sets the parent (`the_reward_hint_names_its_parent_quest`, seen failing first).
+  Client side, static only: the 7.2 hint handler walks `item_list` alone (never the overflow
+  list), runs the same per-item filter for Primogem and Mora (both `MATERIAL_ADSORBATE`) and
+  queues every surviving line of a reason 2 or 38 hint for the Obtained popup, so nothing read
+  statically drops the Mora; the handler and its filter have hotfix hooks, so a patched method
+  or the popup itself is left. The v72 mapping matches the 7.2 layout for every mapped field;
+  four bools (7, 12, 13, 14; 7 hides the popup) and `ItemHint` field 5 stay unmapped. Rerun
+  ACC-76; if the Mora still misses, trace the popup's list at runtime (client recovery). Not run.

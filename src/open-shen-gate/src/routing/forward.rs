@@ -32,6 +32,7 @@ pub(crate) fn to_game(tunnel: &TunnelTx, session: SessionId, packet: &Packet, he
 pub(crate) fn out_frame(packet: &Packet, head: ClientHead) -> OutFrame {
     OutFrame {
         sent_ms: head.sent_ms,
+        rtt_ms: head.rtt_ms,
         ..OutFrame::encode(packet, head.seq)
     }
 }

@@ -145,6 +145,16 @@ pub enum WatcherEvent {
         area_id: u32,
         interact_id: u32,
     },
+    /// Official `GadgetInteractableEvent`: a script turned the gadget interactable.
+    GadgetInteractable {
+        gadget_id: GadgetId,
+    },
+    /// Official `KillGadgetsBySpecificSkillEvent`: the killing change carried this ability.
+    GadgetKilledByAbility {
+        ability: String,
+        gadget_id: GadgetId,
+        group_id: GroupId,
+    },
     /// Official `WorldGatherEvent`, raised for the scene's own player.
     WorldGathered {
         group_id: GroupId,
@@ -159,6 +169,10 @@ pub enum WatcherEvent {
     /// Official `EnterClimateAreaEvent`: the area's climate type changed to this nonzero one.
     ClimateAreaEntered {
         climate_type: u32,
+    },
+    /// Official `EnvAnimalEvent`: a caught env animal's gadget or monster id.
+    EnvAnimalCaught {
+        animal_id: u32,
     },
     /// Official `EnterVehicleEvent`; `vehicle_type` is resources' `VehicleType::code`.
     VehicleEntered {
@@ -197,6 +211,10 @@ pub enum WatcherEvent {
     /// Official `DoneDungeonWithSameElementAvatarsEvent`: the most team avatars of one element.
     DungeonTeamDone {
         most_of_one_element: u32,
+    },
+    /// Official `DungeonEntryChangeToBeExploredEvent`: the entrance's scene point.
+    DungeonEntryToBeExplored {
+        point_id: PointId,
     },
     /// Official `TeleportWithCertainPortalEvent`: a transfer to a scene point started.
     PointJumped {
@@ -323,10 +341,13 @@ pub enum EventKind {
     ChallengeSucceeded,
     ChestOpened,
     GadgetInteractConsumed,
+    GadgetInteractable,
+    GadgetKilledByAbility,
     WorldGathered,
     PlatformStarted,
     TalkCompleted,
     ClimateAreaEntered,
+    EnvAnimalCaught,
     VehicleEntered,
     VehicleExited,
     VehicleFriends,
@@ -335,6 +356,7 @@ pub enum EventKind {
     GroupActionMarked,
     DungeonFinished,
     DungeonTeamDone,
+    DungeonEntryToBeExplored,
     PointJumped,
     DailyTaskFinished,
     MonsterDied,
@@ -386,10 +408,13 @@ impl WatcherEvent {
             Self::ChallengeSucceeded(_) => EventKind::ChallengeSucceeded,
             Self::ChestOpened { .. } => EventKind::ChestOpened,
             Self::GadgetInteractConsumed { .. } => EventKind::GadgetInteractConsumed,
+            Self::GadgetInteractable { .. } => EventKind::GadgetInteractable,
+            Self::GadgetKilledByAbility { .. } => EventKind::GadgetKilledByAbility,
             Self::WorldGathered { .. } => EventKind::WorldGathered,
             Self::PlatformStarted { .. } => EventKind::PlatformStarted,
             Self::TalkCompleted => EventKind::TalkCompleted,
             Self::ClimateAreaEntered { .. } => EventKind::ClimateAreaEntered,
+            Self::EnvAnimalCaught { .. } => EventKind::EnvAnimalCaught,
             Self::VehicleEntered { .. } => EventKind::VehicleEntered,
             Self::VehicleExited { .. } => EventKind::VehicleExited,
             Self::VehicleFriends { .. } => EventKind::VehicleFriends,
@@ -398,6 +423,7 @@ impl WatcherEvent {
             Self::GroupActionMarked { .. } => EventKind::GroupActionMarked,
             Self::DungeonFinished { .. } => EventKind::DungeonFinished,
             Self::DungeonTeamDone { .. } => EventKind::DungeonTeamDone,
+            Self::DungeonEntryToBeExplored { .. } => EventKind::DungeonEntryToBeExplored,
             Self::PointJumped { .. } => EventKind::PointJumped,
             Self::DailyTaskFinished => EventKind::DailyTaskFinished,
             Self::MonsterDied { .. } => EventKind::MonsterDied,

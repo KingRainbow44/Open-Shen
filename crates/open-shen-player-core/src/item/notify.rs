@@ -283,6 +283,7 @@ pub(super) fn queue_hint(
     world: &mut World,
     player: Entity,
     reason: ActionReasonType,
+    quest_id: u32,
     obtained: &[ObtainedItem],
 ) {
     if reason == ActionReasonType::AUTO_RECOVER || reason == ActionReasonType::BUY_RESIN {
@@ -309,6 +310,7 @@ pub(super) fn queue_hint(
     let hint = ItemAddHintNotify {
         item_list,
         overflow_transformed_item_list,
+        quest_id,
         reason: reason.0 as u32,
         ..Default::default()
     };

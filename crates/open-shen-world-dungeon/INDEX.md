@@ -63,7 +63,8 @@ settle and its countdown.
   unlocked `isShowInAdvHandbook` entrances by config id, each with its `recommend` of the day,
   `explorable` and the day's `dungeons`) for its `GetDailyDungeonEntryInfoReq`; `is_explorable` (official
   `checkDungeonEntryCanBeExplore`: `isDefaultOpen`, else the level and quest conditions by
-  `condComb`).
+  `condComb`); `newly_explorable` (official `onTriggerDungeonEntryEvent`'s entrances: a scene's
+  explore types, `isExploreDungeonEntry`, that a level or quest change made explorable).
 - `src/error.rs`: `DungeonError` and its retcodes.
 - `src/events.rs`: `DungeonStarted`, `DungeonLeft`, `DungeonStatueClaimed`.
 - `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (`restart.rs`),
@@ -117,7 +118,9 @@ settle and its countdown.
   statue active state 401, one claim per player, the row's statue cost for one roll (twice the
   cost for two on a 7.2 double claim) or a stand-in for three, the 7.2 client's promise, where it
   replaces exactly 20 original resin: one Condensed, Fragile or Transient Resin, or the day's
-  resin purchase in Primogems), `apply` (world-gadget's `StatueClaims` on the gadget, `EVENT_DUNGEON_REWARD_GET` with
+  resin purchase in Primogems; a Reunion privilege refused, an op activity bonus priced as
+  original resin), `op_activity_drop_count` (official `tryGetMaxDropCountInDungeon` with no op
+  activity open: `FAIL` or `OP_ACTIVITY_NOT_OPEN`), `apply` (world-gadget's `StatueClaims` on the gadget, `EVENT_DUNGEON_REWARD_GET` with
   the uid, `DungeonStatueClaimed`), `StatuePlan`.
 - `src/testing.rs`: The test world: the real plugins, a big world, a dungeon scene and a second
   one with a slime group (a tower level, a revised daily domain and a foggy maze), players

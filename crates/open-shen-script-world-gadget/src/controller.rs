@@ -332,6 +332,7 @@ mod tests {
             attack_tag: None,
             kill_self_type: KillSelfType::None,
             hit_element: Some(ElementType::Ice),
+            ability: None,
         };
 
         emit(&mut harness.world, died);

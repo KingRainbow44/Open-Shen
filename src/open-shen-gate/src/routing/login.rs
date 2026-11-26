@@ -649,6 +649,7 @@ mod tests {
         let head = |seq, sent_ms| ClientHead {
             seq: ClientSeq(seq),
             sent_ms: Some(UnixMillis(sent_ms)),
+            rtt_ms: None,
         };
 
         assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
