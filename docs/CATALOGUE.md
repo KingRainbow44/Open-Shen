@@ -10751,10 +10751,12 @@ Crates: world-home (`frames.rs`, `custom_tree.rs`), game seam `home_world.rs`. P
 Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `home_world.rs`. Plans: 052, 075. Milestone: M8.
 
 - [x] **HOM-60** The realm merchant's shop opens Friday 04:00 to Monday 04:00 (visitors from Saturday 04:00); the merchant appears and goes by timer without leaving the realm.
-  - unit-tested: world-home `the_week_starts_on_monday_in_the_configured_time_zone`, `a_visitor_cannot_buy_before_the_guest_open_time`, `the_shop_timer_fires_at_each_close_and_open`, `a_refresh_stamped_in_a_later_week_holds_its_goods_until_that_week_has_passed`
+  - unit-tested: world-home `the_week_starts_on_monday_in_the_configured_time_zone`, `a_visitor_cannot_buy_before_the_guest_open_time`, `the_shop_timer_fires_at_each_close_and_open`, `a_refresh_stamped_in_a_later_week_holds_its_goods_until_that_week_has_passed`, `a_spot_pose_is_read_from_the_scenes_default_save`, `the_shop_info_in_the_home_carries_the_merchant_spot_outside_the_window`
   - partial: the window and timer work / `HomeLimitedShopInfoReq` has no 7.2 id
   - [ ] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor; the goods count matches the trust rank's shop slots, a buy lowers the remaining count for both, and a visitor cannot open it before Saturday 04:00.
-  - [ ] **In-game:** stay in the realm across the shop's Friday 04:00 opening; the merchant appears without leaving the realm, and is gone after the Monday 04:00 close.
+  - [ ] **In-game:** enter the realm before the shop's Friday 04:00 opening and stay; every `HomeBasicInfoNotify` in the realm carries `djinn_pos` and `djinn_rot`, at 04:00 exactly one merchant appears there without leaving the realm, and it is gone after the Monday 04:00 close.
+    - FAIL 2026-11-26 L17-6: the merchant never showed in the realm; the realm's `HomeBasicInfoNotify` went out without `djinn_pos`/`djinn_rot`, while the copies sent in Teyvat carried them.
+      - Fixed for rerun: the in-realm shop info gated the pose on the shop being open; it now always sends the current realm's spot from the scene's default save, as official `HomeLimitedShopComp::fillShopInfo`.
 - [x] **HOM-98** The merchant rolls as many goods as the trust rank's pool count, without repeating recorded goods.
   - unit-tested: world-home `a_roll_picks_the_pool_count_without_repeating_recorded_goods`
   - [ ] **In-game:** on a weekend, open the realm merchant's shop at two different trust ranks; the goods count matches each rank's shop slots.

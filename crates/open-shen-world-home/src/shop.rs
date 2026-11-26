@@ -150,13 +150,12 @@ pub fn goods_list(world: &World) -> Vec<(u32, u32)> {
     })
 }
 
-/// Official `fillShopInfo`: this week's times and, while open, where the merchant stands.
+/// Official `fillShopInfo`: this week's times and the realm's merchant spot, open or not.
 pub fn shop_info(world: &World) -> HomeLimitedShopInfo {
     let owner = world.resource::<WorldOwner>().uid;
-    let pose = current_module(world).and_then(|module| {
-        let mut live = module.live_scenes().into_iter();
-        live.find_map(|scene| merchant_pose(world, module.scenes.get(&scene)?))
-    });
+    let data = world.resource::<GameData>().0.clone();
+    let spot = current_module(world).and_then(|module| shop(world)?.djinn.get(&module.module_id));
+    let pose = spot.and_then(|spot| spot_pose(data.home(), *spot));
 
     fill_info(owner, shop_time_now(world), pose)
 }
@@ -208,7 +207,8 @@ pub fn owner_shop_info(
         _ => None,
     };
     let spot = kept.or(rolled.map(|roll| roll.spot));
-    let pose = spot.and_then(|spot| default_djinn_pose(world, spot));
+    let data = world.resource::<GameData>().0.clone();
+    let pose = spot.and_then(|spot| spot_pose(data.home(), spot));
 
     (fill_info(uid, time, pose), rolled)
 }
@@ -232,12 +232,12 @@ fn spot_seed(owner: Uid, module_id: u32, week: UnixMillis) -> u64 {
 }
 
 /// Official `findWeekendDjinnPosConfig`: the spot in the scene's default save.
-fn default_djinn_pose(world: &World, spot: DjinnSpot) -> Option<Pose> {
-    let data = world.resource::<GameData>().0.clone();
-    let save = data.home().default_saves.get(&spot.scene_id)?;
+fn spot_pose(tables: &HomeTables, spot: DjinnSpot) -> Option<Pose> {
+    let save = tables.default_saves.get(&spot.scene_id)?;
     let blocks = &save.block_arrangement_info_list;
     let block = blocks.iter().find(|block| block.block_id == spot.block)?;
     let djinn = block.weekend_djinn_info_list.get(spot.index as usize)?;
+
     Some(Pose {
         pos: djinn.pos,
         rot: djinn.rot,
@@ -684,6 +684,39 @@ mod tests {
         assert_eq!(info.next_close_time, secs(WEEK_MS + 4 * HOUR_MS));
         assert_eq!(goods.len(), goods_of(&world).len());
         assert!(goods.iter().all(|goods| goods.bought_num == 0));
+    }
+
+    #[test]
+    fn a_spot_pose_is_read_from_the_scenes_default_save() {
+        let tables = tables();
+        let missing = DjinnSpot {
+            index: 1,
+            ..spot(2)
+        };
+
+        let pose = spot_pose(&tables, spot(2)).unwrap();
+
+        assert_eq!(pose.pos, Vec3::new(2.0, 0.0, 0.0));
+        assert_eq!(spot_pose(&tables, missing), None);
+        assert_eq!(spot_pose(&tables, spot(9)), None);
+    }
+
+    #[test]
+    fn the_shop_info_in_the_home_carries_the_merchant_spot_outside_the_window() {
+        let mut world = shop_world();
+        let thursday = at(3 * DAY_MS);
+        world.resource_mut::<WallClock>().set(thursday);
+        check_refresh(&mut world, thursday);
+        let spot = shop(&world).unwrap().djinn[&1];
+
+        let info = shop_info(&world);
+
+        assert_eq!(
+            check_open(&world, OWNER, thursday),
+            Err(Retcode::HOME_LIMITED_SHOP_CLOSE)
+        );
+        assert_eq!(info.djinn_pos.map(|pos| pos.x), Some(spot.block as f32));
+        assert!(info.djinn_rot.is_some());
     }
 
     fn copy(last_refresh: UnixMillis, spot: Option<DjinnSpot>) -> OwnerShopCopy {

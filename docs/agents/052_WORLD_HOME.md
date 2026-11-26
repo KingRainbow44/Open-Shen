@@ -1037,6 +1037,11 @@ pub fn apply_buy(world: &mut World, uid: Uid, plan: &BuyPlan);
   pick is seeded as official `randomModuleIndex` seeds it: owner uid plus module id plus the
   week start in seconds (of the current window's open), wrapping in `u32`, so the same owner,
   realm and week always pick the same spot inside the home and outside it.
+- Shop info in the home (official `HomeLimitedShopComp::fillShopInfo`, `shop_info`): the window's
+  times, the owner's uid and the current realm's spot pose from the scene's default save
+  (`findWeekendDjinnPosConfig`, `spot_pose`), open or not, the same for owner and visitors. The
+  7.2 client builds the merchant itself from that pose and the times, so a realm entered before
+  the opening needs the pose already (L17-6).
 - Requests, each a 032 crossing run in the home world for the sender, owner or visitor, after
   `check_refresh`: `HomeLimitedShopInfoReq` (`check_open`'s times and the module's spot),
   `HomeLimitedShopGoodsListReq` (`check_open`, then `goods_list`), `HomeLimitedShopBuyGoodsReq {
@@ -1485,7 +1490,9 @@ Unit tests:
   `a_missing_copy_spot_rolls_one_and_hands_it_back`,
   `a_stale_copy_spot_rerolls_with_the_new_weeks_refresh`,
   `a_fresh_copy_spot_is_kept_without_a_roll`, `a_copy_without_a_realm_rolls_nothing`,
-  `the_outside_roll_stays_among_the_unlocked_blocks_spots`.
+  `the_outside_roll_stays_among_the_unlocked_blocks_spots`,
+  `a_spot_pose_is_read_from_the_scenes_default_save`,
+  `the_shop_info_in_the_home_carries_the_merchant_spot_outside_the_window`.
 - `edit.rs`: `edit_mode_is_refused_with_visitors`, `an_update_outside_edit_mode_is_refused`,
   `a_second_update_inside_the_cooldown_is_refused`, `cooldowns_come_from_the_home_cd_constant`.
 - `persist.rs`: `every_home_tag_round_trips` (the fish tag too),
@@ -1604,8 +1611,9 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
   - [ ] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor;
     the goods count matches the trust rank's shop slots, a buy lowers the remaining count for
     both, and a visitor cannot open it before Saturday 04:00.
-  - [ ] **In-game:** stay in the realm across the shop's Friday 04:00 opening; the merchant
-    appears without leaving the realm, and is gone after the Monday 04:00 close.
+  - [ ] **In-game:** enter the realm before the shop's Friday 04:00 opening and stay; every
+    `HomeBasicInfoNotify` in the realm carries `djinn_pos` and `djinn_rot`, at 04:00 exactly one
+    merchant appears there without leaving the realm, and it is gone after the Monday 04:00 close.
   - [ ] **In-game:** on a Saturday, enter the realm for the first time that week, then change
     the realm layout; the merchant stands in the realm both times.
 - `root.rs`:
@@ -2271,3 +2279,14 @@ None.
   last harvest kills it before the base and any harvest before the field notify (official: after
   both); the 7.2 client's disappear handling was not read. In-game: HOM-48 tree check rerun, and
   the HOM-47 sprout swap and HOM-50 weeding checks unticked; none run.
+- [11-26-2026] (16:26:57) On `fix/home-realm-djinn-pos`: L17-6. In the realm `shop_info` took the
+  merchant pose from `merchant_pose`, which needs the shop open, so the realm's
+  `HomeBasicInfoNotify` carried no `djinn_pos`/`djinn_rot` outside the window while the copies
+  sent outside the home did. Official 3.4 `HomeLimitedShopComp::fillShopInfo` always fills the
+  current realm's spot from the scene config; `shop_info` now reads the stored spot through
+  `spot_pose`, shared with `owner_shop_info`. Official spawns no merchant entity (the client
+  builds its own); the server-side merchant gadget (`spawn.rs`) is left as is and the reworded
+  HOM-60 check looks for exactly one merchant. Tests
+  `a_spot_pose_is_read_from_the_scenes_default_save` and
+  `the_shop_info_in_the_home_carries_the_merchant_spot_outside_the_window`, seen failing first.
+  In-game: HOM-60 rerun, not run.
