@@ -459,6 +459,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::FinishSpecifedTypeBlossomClimateMeter),
     leaf(T::FinishBlossomGroupVariableGt),
     leaf(T::FinishRoutine),
+    leaf(T::ActivityChannellerSlabFinishAllCamp),
     server(
         T::WeeklyBossKill,
         On::WeeklyBossKilled,
@@ -889,6 +890,14 @@ mod tests {
         let mode = handler(T::CoinCollectResultReach).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_slab_finish_all_camp_kind_is_a_leaf_and_the_unraised_oneoff_kind_has_no_entry() {
+        let mode = handler(T::ActivityChannellerSlabFinishAllCamp).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+        assert!(handler(T::ActivityChannellerSlabFinishAllOneoffDungeon).is_none());
     }
 
     #[test]
