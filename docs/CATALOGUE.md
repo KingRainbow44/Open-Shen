@@ -10975,13 +10975,16 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - [ ] **In-game:** put unscripted Event card 332020 (in the 076 wave 15 hand-off list) into a valid deck and challenge a world NPC with it; the start is refused with 12111 and no table loads.
 - [x] **GCG-23** A duel start naming an activity level type (`JOURNEY` 10, `PVE` 11) answers `FEATURE_CLOSED` and creates nothing. Official 3.4 has no arena or activity duel; their own entry requests are GCG-102 to GCG-104.
 - [ ] **GCG-102** Arena duels (business type `ARENA`): the arena deck (`GCGSetArenaDeckReq`), the start and cancel (`GCGStartArenaChallengeReq`, `GCGCancelArenaChallengeReq`), the schedule and history requests and the arena settle (`GCGArenaSettle`).
-  - blocked: client recovery (`GCGStartArenaChallengeReq`, `GCGCancelArenaChallengeReq` and `GCGSetArenaDeckReq` have no 7.2 command id)
+  - blocked: human decision (074: official 3.4 has no card game arena, PvE activity or pick duel; each needs a design)
+  - blocked: client recovery (`GCGArenaSettle`'s win and fail counts, so `GCGSettleNotify.arena_settle`)
   - [ ] **In-game:** with an arena schedule open, set an arena deck and start the arena challenge; the duel table loads, and the settle shows the arena result.
 - [ ] **GCG-103** Card game PvE activity duels (business type `PVE_ACTIVITY`, activity kinds `GCG_PVE`, `GCG_PVE_INFINITE`, `GCG_PVE_PUZZLE`): `GCGPVEStartGameReq` with its affixes and the PvE settle (`GCGPVEActivitySettle`).
-  - blocked: client recovery (`GCGPVEStartGameReq` has no 7.2 command id or fields)
+  - blocked: human decision (074: official 3.4 has no card game arena, PvE activity or pick duel; each needs a design)
+  - blocked: client recovery (`GCGPVEStartGameRsp` has no 7.2 command id)
   - [ ] **In-game:** with a card game PvE activity open, start one of its levels with an affix chosen; the duel table loads, and the settle shows the level's score.
 - [ ] **GCG-104** Activity journey pick duels (business type `ACTIVITY_JOURNEY`, level type `JOURNEY`): `JourneyStartPickGameReq`, `JourneyInvitePickGameReq` and the `GCGPick*` draft requests.
-  - blocked: client recovery (`JourneyStartPickGameReq`, `JourneyInvitePickGameReq` and the `GCGPick*` requests have no 7.2 command id)
+  - blocked: human decision (074: official 3.4 has no card game arena, PvE activity or pick duel; each needs a design)
+  - blocked: client recovery (`JourneyStartPickGameReq`, `JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id)
   - [ ] **In-game:** with the journey activity open, start a pick game, pick and confirm the cards; the duel table loads with the picked deck.
   - partial: they answer feature closed, and a start of no level type answers `FAIL` as official
     `startLevel`'s default does / not built
