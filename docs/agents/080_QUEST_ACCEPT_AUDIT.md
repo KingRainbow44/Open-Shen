@@ -155,16 +155,21 @@ principles: official behaviour first, never a guess past the evidence):
 
 1. **Captured**: a recording of the official server (below). Settles anything, combs and entrance
    conds included.
-2. **Repaired**: a non-chain `FanSeed` row (three-param state conds, AstaPS-Resource's repairs
+2. **Official 3.4**: official 3.4's accept row for a step (conds and comb), taken for every step
+   whose seed row differs, but only in mains whose 7.2 step set (`subId`s) equals official
+   3.4's; a main 7.2 reworked or added keeps the seed and falls to the classes below. Settles the
+   step as `Official`; no rule runs over it (decided 11-26 under the standing rule "official 3.4
+   wins, 7.2 where they disagree").
+3. **Repaired**: a non-chain `FanSeed` row (three-param state conds, AstaPS-Resource's repairs
    from older binouts). Kept as is; a finding on one goes to capture.
-3. **Derived**: a mechanical rule from client data official reads (D1 to D5, rules R1 to R6
+4. **Derived**: a mechanical rule from client data official reads (D1 to D5, rules R1 to R4
    below), the official 3.4 semantics of the content or cond involved, and the main's own data.
-   Settles the finding offline.
-4. **Hint**: D3's weak cases, D6 to D8, `subIdSet`, the two-param tell, guide data (several
+   Settles the finding offline, only in mains official 3.4 does not hold.
+5. **Hint**: D3's weak cases, D6 to D8, `subIdSet`, the two-param tell, guide data (several
    steps guiding to different NPCs at once), the client's quest Lua (`luaPath`, not in the pack;
    client recovery from the 7.2 client). Never settles a row alone; it picks capture targets or
    backs a derived rule.
-5. **Reported**: what players saw on official (the maintainer's reports, quest log screenshots,
+6. **Reported**: what players saw on official (the maintainer's reports, quest log screenshots,
    videos showing several objectives at once), as the ascension rows already use. Backs a derived
    rule or a hint; alone it settles only a cond no other evidence touches, as with the ascension
    adventure ranks, and the row's provenance says so.
@@ -173,8 +178,8 @@ AstaPS and Grasscutter force or re-check steps at login for some mains (AstaPS's
 support classes, 303's statues); their choices count as Reported, never as Derived.
 
 Settled offline: every strong finding whose rule (below) yields one answer, 910 mains. Needs a
-capture: the 881 hint-only mains, every finding a rule leaves open (R5 without a counter, a comb
-choice, an entrance cond), every finding on a Repaired row, and every EQ main whose event has
+capture: the 881 hint-only mains, every finding a rule leaves open (every `ParallelTalk` group, a
+comb choice, an entrance cond), every finding on a Repaired row, and every EQ main whose event has
 closed on official, which no recording can reach any more (those stay on their derived rows, or
 blocked).
 
@@ -189,7 +194,8 @@ same event.
   S. Applied first, so S's anchors no longer wait on S.
 - **R1 Counter.** A step consuming progress id `p` is co-accepted with the earliest producer of
   `p` in its main (the producer the others are ordered after). A begin exec producer counts as
-  producing at its own accept. 398 precedent: 39805 and 39806 wait on 39801, as 39802 does.
+  producing at its own accept. 398: official 3.4 accepts 39805 and 39806 earlier still, on
+  99902's finish.
 - **R2 Talk gate.** A step finished by a talk whose begin conds need step A live is co-accepted
   with A. A hidden `finishParent` step that finishes on the same talk as a visible step is the
   common case (1014, 1015).
@@ -200,15 +206,36 @@ same event.
 - **R4 Branch.** A step failed by the talk that finishes sibling C is co-accepted with C.
   Several `finishParent` steps the rows chain are co-accepted with the first of them; each is an
   alternative ending.
-- **R5 Parallel group.** Steps sharing an `LOGIC_OR` talk group are co-accepted with the group's
-  first step by `order`. The step after the group keeps its cond only when a counter (R1) or a
-  state content (R3) ties the group's ends together; otherwise what it waits on (all, or any, of
-  the group) is a capture question.
+- **R5 Parallel group.** Withdrawn (C2's rule, against official 3.4's rows): steps sharing an
+  `LOGIC_OR` talk group were to be co-accepted with the group's first step by `order`, but in the
+  mains official 3.4 holds it accepts 904 of 1,048 such steps only after the anchor finishes
+  (table below). `ParallelTalk` findings stay as they are.
 - **R6 Rollback.** A rollback target with no row is 079's placeholder problem, not a shape
   finding; nothing here.
 
-A batch is applied when, after it, the shape check shows the main's strong findings gone, no new
-finding, and the `finishParent` path free of cycles. A rule that would rewrite a Repaired or
+How official 3.4 treats each finding in the mains it holds: the seed's findings there (7.2.0 pack
+of 11-24 with the 748 cycle rows), each step's official `finished_before` set against its
+anchor's (the last five columns count findings with an anchor; "live with" means
+accepted after the anchor is but before it finishes, "before" ahead of it, "after" only once it
+has finished, "other" neither set holding the other):
+
+| Kind | Cleared by official | Co-accepted | Live with | Before | After | Other |
+|---|---|---|---|---|---|---|
+| `LateCounter` (R1) | 88 of 88 | 77 | 7 | 3 | 0 | 1 |
+| `TalkGate` (R2) | 259 of 271 | 101 | 22 | 87 | 12 | 17 |
+| `ParallelTalk` (R5) | 117 of 1,048 | 70 | 28 | 19 | 904 | 27 |
+| `StateDeadlock` (R3) | 51 of 52 | 28 | 17 | 5 | 0 | 2 |
+| `FailAtAccept` (R3) | 55 of 56 | 45 | 9 | 0 | 1 | 1 |
+| `StateNeverHolds` (R3) | 4 of 4 | 3 | 1 | 0 | 0 | 0 |
+| `BranchTalk` (R4) | 125 of 127 | 92 | 13 | 17 | 0 | 5 |
+| `UnreachableFinishParent` (R4) | 238 of 241 | 61 | 23 | 15 | 3 | 139 |
+
+So every strong detector but `ParallelTalk` names a real fault, and R1, R3 and the branch half
+of R4 mostly prescribe what official does; R2 and the `finishParent` half of R4 fix the fault in
+a different way than official most of the time, which is why they stay `Inferred` until seen.
+
+A batch is applied when, after it, the shape check shows the main's strong findings other than
+`ParallelTalk` gone, no new finding, and the `finishParent` path free of cycles. A rule that would rewrite a Repaired or
 `Curated` row stops the batch for that main and sends it to capture.
 
 ### Curated rows
@@ -377,7 +404,7 @@ None sent or handled. The recorded set is in Design, "Capture".
 | `BinOutput/Quest/<id>.json` | animegamedata2 | present; `order`, `showType`, `finishParent`, `subIdSet`, finish and fail contents and execs read |
 | `ExcelBinOutput/TalkExcelConfigData.json` | animegamedata2 | present, 45,699 talks with `beginCond` and `beginCondComb`; the server reads neither yet |
 | `ExcelBinOutput/MainQuestExcelConfigData.json` | animegamedata2 | present; `type` (blank for AQ) orders the batches |
-| Official accept conds, combs, begin execs | official server only | missing; `079_SERVER_DATA.md#quest-accept-data` |
+| Official accept conds, combs, begin execs | official server only | official 3.4's in the overlay for the mains it holds unchanged (Evidence, class 2); missing for the rest, `079_SERVER_DATA.md#quest-accept-data` |
 | Client quest Lua (`luaPath`) | 7.2 client | not in the pack; client recovery, a hint at most |
 
 ## Tests
@@ -435,13 +462,15 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
 - [x] **T1.** `TalkRow` begin conds; `shape.rs` with its tests seen failing first; `quest-report
   --shape`; the `quest_accept_shape` example and its wiki page; check the counts above (they may
   move by the batches already applied, record both).
-- [ ] **B2 (P0).** Main 371 (R2: 37115 with 37109; 37114 is a hint and goes to capture), 398's
-  talk group (R5: 39802 to 39804 with 39802, whose counter 39805 ties the group), 1029 and 11014
-  (R5 where a counter or state content ties the group, else to capture). D8-only 306, 351, 356,
-  370 and 20101: no change; their hints go to the capture queue.
-- [ ] **B3 (P1).** The other AQ mains with a strong finding (the AQ list in Measurements less B1
-  and B2), blocking ones first, then those lacking only their entrance row before those lacking
-  more. Tests drive them from a `force` accepted entrance, as
+- [x] **B2 (P0).** Mains 371, 398, 1029 and 11014 all take official 3.4's rows (Evidence, class
+  2), so no rule runs over them: 371's `TalkGate` clears, and 398's, 1029's and 11014's
+  `ParallelTalk` findings stay, as official 3.4 serializes those steps too. 398's counters 39805
+  and 39806 take official's rows over their `Inferred` ones (on 99902's finish). D8-only 306,
+  351, 356, 370 and 20101: no change; their hints go to the capture queue.
+- [x] **B3 (P1).** The post-3.4 AQ mains official 3.4 does not hold, by R0 to R4 (R5 withdrawn):
+  109 `Inferred` rows over 39 mains; the 13 a rule could not settle go to C1 (Progress, 11-26).
+  The 7.2 reworks of mains official 3.4 holds (3022, 3031, 8009, 8011) keep the seed and go to
+  C1 as well. Tests drive each main from a `force` accepted first step, as
   `a_forced_main_s_next_step_accepts_on_its_own` does.
 - [ ] **B4 (P1).** LQ, 137 mains with a strong finding (82 blocking).
 - [ ] **B5 (P2).** IQ (129, 63 blocking) and EQ (70, 50 blocking).
@@ -463,14 +492,20 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 - Per-row provenance: a row field (`curatedFrom`, accepted and ignored by the server like
   `seededFrom`, behind a pack format bump) or the README sentence per batch (default until
   answered).
-- R5 successors with no counter or state content tying the group: wait on all of the group
-  (`LOGIC_AND`) or on any. Default until answered: leave the main to capture.
-- Mains whose official 3.4 accept rows differ from the seed (371, 398, 3007 and 3022 among the
-  AQ list): take official's rows before any rule runs, or run the rules over the seed. Default
-  until answered: B2 and B3 wait.
 - `TalkGate` (D2) fires on 1014, 1015 and 2009, whose rows official holds as they are: keep it
   `Derived`, demote it to `Hint`, or narrow it to talks whose gating step does not finish on
-  its own plot. Default until answered: `Derived`, as designed.
+  its own plot. Default until answered: `Derived`, as designed. Official 3.4 clears 259 of the
+  271 it holds rows for, but co-accepts as R2 says in only 101 of 239 (Offline rules, table).
+- `ParallelTalk` (D2b): official 3.4 serializes 904 of the 1,048 steps it holds rows for, so R5
+  is withdrawn; demote the kind to `Hint` (a change to `shape.rs` and the wiki page) or keep it
+  `Derived`. Default until answered: `Derived`, left unfixed by any batch.
+- Steps of a main official 3.4 holds whole that have an official 3.4 row but no seed row (2,368,
+  entrances among them): fill them with official's row, or leave them to 079's placeholders.
+  Default until answered: left without a row.
+- Hand-authored rows official 3.4 holds with other conds: the four ascension first steps
+  (2500101, 2500501, 2500901, 2501101, `Curated` on the maintainer's word) also wait on the
+  previous ascension step finished there, and 11 personal line first steps leave out official's
+  pre quest, adventure rank or placeholder conds by 060's design. Default until answered: kept.
 
 ## Progress
 
@@ -518,3 +553,45 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   3007: 10, 3022: 28), so where official holds a main its rows, not R1 to R5, settle it. Which
   source wins is a question for the human before B2 and B3 go on; the post-3.4 AQ mains (600 to 606, 3035, 3036, 4001 and later) have no
   official row and stay on the rules.
+- [11-26-2026] (06:05:00) Official 3.4 over the seed on `fix/resources-official-quest-accepts`
+  (both repositories; decided 11-26 under the standing rule "official 3.4 wins, 7.2 where they
+  disagree"): official 3.4's quest data, every accept table it holds (the 748 cycle rows read only
+  one of them), the first branch holding a step. Of its 2,171 mains, 2,094 have the 7.2.0 step
+  set; in 1,021 of them 5,485 seeded steps differ and take official's row (with its comb: 252
+  `LOGIC_OR`, 73 `LOGIC_A_AND_ETCOR`, 20 `LOGIC_A_AND_B_AND_ETCOR`, 14 `LOGIC_A_OR_ETCAND`; 225
+  with no cond), as do 398's `Inferred` counters 39805 and 39806; 77 mains 7.2 reworked keep the
+  seed. Accept cycles: 62 of the 279 go, one comes, 7308708, whose official row waits on its own
+  finish (listed in the fixture with that cause), 218 left. Shape check, same 7.2.0 pack (11-24,
+  748 cycle rows) before and after: 7,749 findings in 1,725 mains to 5,752 in 1,335; mains with a
+  derived finding 1,128 to 861 (AQ 120 to 117, LQ 214 to 172, IQ 155 to 74, EQ 86 to 78, WQ 553
+  to 420); blocking mains 351 to 259 (findings 839 to 615); by kind LateCounter 135 to 47,
+  TalkGate 592 to 333, ParallelTalk 1,855 to 1,733, StateDeadlock 337 to 286, StateNeverHolds 5
+  to 1, FailAtAccept 284 to 229, BranchTalk 218 to 92, UnreachableFinishParent 429 to 191,
+  LateWatcher 1,142 to 867, LostFail 417 to 360, SerializedSubIdSet 730 to 476, HiddenWorldStep
+  1,605 to 1,137. The official-row table in "Offline rules" comes from the same run.
+  The cycle and shape checks ran on that pack with only `Server/QuestAccept.json` replaced.
+  Found on the way: with these rows a fresh login settles about 835 to 877 capped signals in one
+  round (375 to 415 before) and 99902's finish 1,079, over the 800 `SettleLimits` default, so
+  `settle` drops the rest; the real pack tests that log in fresh, and 398's, trip it until the
+  limit or the login pass changes (outside this plan; reported).
+- [11-26-2026] (06:05:00) B2 done by official 3.4's rows (Tasks): no rule rows; 371 keeps no
+  derived finding, 398, 1029 and 11014 only `ParallelTalk`. 398's counter test now finishes 99902
+  first, then checks 39805 and 39806 live before 39801 accepts; seen failing on the pack before
+  the rows (39805 not live after 99902) and passing with them once the settle limit is lifted
+  (with the 800 default it trips at 99902's finish, as above).
+- [11-26-2026] (06:05:00) B3 on the same branches: R0 to R4 over the 52 post-3.4 AQ mains with a
+  strong finding other than `ParallelTalk`, 109 `Inferred` rows in 39 mains (QST-91 lists them),
+  each main checked after its rows: no strong finding but `ParallelTalk` left, no new finding,
+  and no accept cycle through it (24 cycles go). To C1: 601 (its rows leave it in the cycle with
+  605 to 608), 605 (anchor 60505 has no row), 4005 (anchor 400501 has no row), 4012 (401217 has
+  two anchors, 401203 and 401216), 4015 (401504 has four), 5018 (501801 has no row), 5024 and
+  6001 (a talk needing a step finished that the rows accept later: 502421, 600115), 6000 (600012
+  has two anchors), 6011 (its rows raise a new `SerializedSubIdSet` hint on 601110), 6015 (601521
+  has two anchors), 6026 (anchor 602637 has no row), 8022 (anchor 802201 has no row). Tests:
+  `the_b2_and_b3_mains_keep_no_derived_finding_but_parallel_talk` and
+  `each_b3_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`, seen failing
+  on the pack with only the official rows (derived findings left in B3 mains; 4004, 4006, 5000,
+  5017, 6007, 6027 and 7014 left open) and passing with the B3 rows too (settle limits lifted
+  for that run); 7011 is left out of the second, since its 701139 and 701138 roll 701103 and
+  701105 back as they finish and the seed chains 701105 after 701139. In-game checks: one per
+  main under QST-91, none run.
