@@ -7723,8 +7723,10 @@ Crates: feature-shop (`recharge.rs`), game (console `recharge`), admin (`GrantPr
 - [x] **FEA-62** Once `CONST_VALUE_PRODUCT_PARAM`'s refresh time passes, crystal pack purchase counts clear and the first-purchase bonus returns.
   - unit-tested: feature-shop `the_const_refresh_time_clears_the_purchase_counts_once`
   - [ ] **In-game:** on a pack whose `CONST_VALUE_PRODUCT_PARAM` slot 4 (unix seconds; 1790118000 on 7.2) is set a few minutes ahead, buy a crystal pack's first purchase, wait past that time, relog and reopen Crystal Top-Up; the first-purchase bonus shows on that pack again.
-- [x] **FEA-63** Blessing of the Welkin Moon: buying or granting it pays 300 crystals and the day's 90 primogems, its page reads the card's terms (`card_product_type` 1), and the card pays 90 primogems once per reset day with `CardProductRewardNotify` until it runs out.
-  - unit-tested: feature-shop `a_free_welkin_runs_the_card_and_pays_its_crystals_and_todays_primogems`, `a_card_grant_runs_the_card_and_gives_its_crystals_and_todays_primogems`, `a_card_renewed_the_day_before_its_expiry_day_pays_that_day_once`, `the_card_daily_reward_is_granted_once_per_reset_day`, `an_expired_card_gives_nothing_and_a_new_grant_starts_over`, `the_welkin_card_is_listed_as_an_hcoin_card`, `the_7_2_welkin_card_has_a_product_id`
+- [x] **FEA-63** Blessing of the Welkin Moon: buying or granting it pays 300 crystals and the day's 90 primogems, its page reads the card's terms (`card_product_type` 1), and the card pays 90 primogems once per reset day with `CardProductRewardNotify` until it runs out; a day claimed at a later clock stays claimed after the clock is set back.
+  - unit-tested: feature-shop `a_free_welkin_runs_the_card_and_pays_its_crystals_and_todays_primogems`, `a_card_grant_runs_the_card_and_gives_its_crystals_and_todays_primogems`, `a_card_renewed_the_day_before_its_expiry_day_pays_that_day_once`, `the_card_daily_reward_is_granted_once_per_reset_day`, `an_expired_card_gives_nothing_and_a_new_grant_starts_over`, `the_welkin_card_is_listed_as_an_hcoin_card`, `the_7_2_welkin_card_has_a_product_id`,
+    `a_claim_at_a_later_clock_blocks_a_relog_after_the_clock_went_back`,
+    `a_claim_at_a_later_clock_blocks_through_that_day_after_a_live_rewind`
   - [x] **In-game:** with `sdk.pack_path` set and `free_recharge` on, buy the Blessing of the Welkin
     Moon; 300 Genesis Crystals and the day's 90 primogems arrive, the purchase page closes, and the
     Welkin page shows its days left.
@@ -7733,6 +7735,9 @@ Crates: feature-shop (`recharge.rs`), game (console `recharge`), admin (`GrantPr
   - [x] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals
     at once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template,
     which needs `card_product_type` 1.
+  - [ ] **In-game:** with a Welkin card that has already paid today, type `time shift +1d` on
+    stdin; the day's 90 primogems and the card notice arrive. Type `time reset` and relog; no
+    second reward arrives and the Welkin page's days left stay at the shifted day's count.
 - [x] **FEA-294** Past the Welkin's `totalLimitDays` a console or admin grant pays replacement crystals (and still the unclaimed days' primogems) instead of more days; a free purchase past it is refused.
   - unit-tested: feature-shop `a_card_grant_past_the_total_limit_gives_its_replacement_crystals`, `a_card_grant_past_the_total_limit_still_pays_the_unclaimed_days_primogems`, `a_free_welkin_past_the_total_limit_is_refused_rather_than_replaced`
   - [ ] **In-game:** run `recharge card 101 @<uid>` until the Welkin's days left reach its total limit, then once more; the replacement crystals arrive and the days left stop growing.
