@@ -1640,9 +1640,11 @@ Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
   - see also: ACC-190
   - [x] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then out;
     the Pyro resonance shows at once and goes at once, without another team change.
-- [ ] **WLD-38** A trace effect change on a field avatar reaches the co-op partner.
-  - partial: the trace effect is kept in the avatar's look and appear info / no change notify is
-    sent (`AvatarChangeTraceEffectNotify` not in the base schema)
+- [x] **WLD-38** A trace effect change on any owned avatar sends one `AvatarChangeTraceEffectNotify`
+  to the scene, as WLD-36 does for a costume, so it reaches the co-op partner.
+  - unit-tested: world-scene
+    `a_trace_effect_change_sends_one_trace_effect_notify_and_no_costume_notify`,
+    `a_costume_and_trace_effect_change_together_sends_each_notify_once`
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's trace effect; the guest sees
     the new effect on the next attack without a relog.
 

@@ -523,12 +523,11 @@ pub(crate) fn sync_avatar_look(world: &mut World);
 
 - An avatar without `ShownLook` gets it from its `AvatarSceneInfo` and nothing is sent (the first
   change is the avatar's creation).
-- Otherwise, when the avatar is on the field (it has `InScene`): a different `costume_id` sends
-  `AvatarChangeCostumeNotify { entity_info: build_entity_info(avatar) }`, a different
-  `trace_effect_id` sends `AvatarChangeTraceEffectNotify { entity_info }`, each to
+- Otherwise, on the field or not (official notifies off-field avatars too): a different
+  `costume_id` sends `AvatarChangeCostumeNotify { entity_info: build_entity_info(avatar) }`, a
+  different `trace_effect_id` sends `AvatarChangeTraceEffectNotify { entity_info }`, each to
   `Recipient::World` (official `FashionComp::notifyCostumeChange` sends to every world player;
-  the trace effect, newer than 3.4, follows it). Off the field nothing is sent, since the avatar
-  has no entity id. Either way `ShownLook` takes the new values.
+  the trace effect, newer than 3.4, follows it). Either way `ShownLook` takes the new values.
 
 ### Peers (`peer.rs`)
 
@@ -2402,4 +2401,10 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   a relogin or `ENTER_GOTO_RECREATE` (which nothing here sends). `scene_init_burst` already does
   this for every enter type (self, jump, goto, other), so nothing changed; WLD-5's text says so
   and gains an unticked same-scene check, not run.
-
+- [11-26-2026] (06:26:30] on `fix/world-scene-m6-leftovers` (WLD-38): `sync_avatar_look` now sends
+  `AvatarChangeTraceEffectNotify` (in the base schema since 009) for a changed `trace_effect_id`,
+  beside the costume notify, each once; the design bullet now says off-field avatars are told
+  too, as the code already did for costumes. Tests
+  `a_trace_effect_change_sends_one_trace_effect_notify_and_no_costume_notify` and
+  `a_costume_and_trace_effect_change_together_sends_each_notify_once`, seen failing first. WLD-38's
+  co-op check stays unticked, not run.
