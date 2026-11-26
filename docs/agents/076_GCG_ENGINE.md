@@ -1015,10 +1015,10 @@ official source is named):
 - `TriggerPoint::AddSummon` (official `GCG_TRIGGER_ON_ADD_SUMMON`): a summon newly entered its
   side's zone (a refreshed one does not), the cur card that summon; `Target::EventCard`, the
   event's cur card.
-- `TokenKey::NYX_VALUE` (25, `GCG_TOKEN_NYX_VALUE`, from the 7.1 client's `GCGTokenType` order) holds
-  Nightsoul points on a Nightsoul's Blessing; `TriggerPoint::NightsoulSpent` (the lowering half
-  of official `GCG_TRIGGER_ON_NYX_VALUE_CHANGE`): the token went down, about the card's holder,
-  the card the cur card, the points spent the amount.
+- `TokenKey::NYX_VALUE` (27, `GCG_TOKEN_NYX_VALUE` in the 7.2 client's `GCGTokenType`, which
+  skips 24 and 25) holds Nightsoul points on a Nightsoul's Blessing; `TriggerPoint::NightsoulSpent`
+  (the lowering half of official `GCG_TRIGGER_ON_NYX_VALUE_CHANGE`): the token went down, about the
+  card's holder, the card the cur card, the points spent the amount.
 - `Effect::TriggerEndPhase { target, random, tag }`: the End Phase triggers of the summons `target`
   names (only those whose rows carry `tag`), or of one of them at random, run now.
 - `Condition::DamagedBy { cards }`: the hit was dealt by a character, summon or card of one of
@@ -2560,3 +2560,13 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   play, as do the character invitation games of Kachina, Xilonen and Citlali. Iansan waits on open
   question 2, Lauma, Ineffa and Aino on Lunar reactions or Moonsign. Agent picks as listed under
   the vocabulary.
+- [11-26-2026] (04:27:42) `TokenKey::NYX_VALUE` was 25, an ordinal count past 17; the 7.2 client's
+  `GCGTokenType` gives `GCG_TOKEN_NYX_VALUE` 27 (24 and 25 unused, as in the 5.8 to 7.1 dumps), so
+  Nightsoul points went out under a key the client does not know. It is 27 now, and a table test
+  pins every `TokenKey` to its 7.2 number. The other wire enums the engine sends agree with the 7.2
+  client: `GCGCostType` (Energy 1, Same 3, Legend 6, Void 10, elements 11 to 17),
+  `GCGDiceSideType`, `GCGElement` (through `die_side`), and the proto enums `GCGPhaseType`,
+  `GCGReason`, `GCGActionType`, `GCGClientPerformType`, `GCGZoneType`, `GCGEndReason` and
+  `GCGControllerValue`. Scripts name tokens by number, so authored scripts holding `"token": 25`
+  now write a key no trigger reads; they move to 27 with it. A stored room replays differently
+  under the new key, so `RULES_REVISION` is 20.

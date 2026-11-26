@@ -107,6 +107,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   false`, and nothing enables this one); the run lacked quest 1101923, which talk 1101925's begin
   cond needs running, so no talk was offered. The check now accepts 1101929, 1101925 and 1101923
   first (060, 11-26 entry). Tests: QST-227.
+- [ ] **B-32** (fixed for rerun) Nightsoul points went out as token key 25; the 7.2 client's
+  `GCG_TOKEN_NYX_VALUE` is 27, so the client never showed them. The engine sends 27 now; rerun on
+  a pack whose authored scripts write 27 too (076, 11-26 entry). Tests: GCG-73, GCG-75, GCG-80.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
