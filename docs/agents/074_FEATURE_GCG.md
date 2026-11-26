@@ -1413,6 +1413,11 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   tavern scene builder's NPCs reach a 7.2 client only through them. Static: the client's reader
   fills field 5 and field 9 with `GCGTavernNpcInfo` entries, and its handler places field 5's as
   tavern NPC kind 2 (`Week`) and field 9's as kind 3 (`Const`); mapped in the v72 overrides.
+- [ ] Recover from the 7.2 client the command ids and fields of the arena, PvE activity and
+  journey duel entries (GCG-102 to GCG-104): `GCGSetArenaDeckReq`, `GCGStartArenaChallengeReq`,
+  `GCGCancelArenaChallengeReq`, `GCGPVEStartGameReq`, `JourneyStartPickGameReq`,
+  `JourneyInvitePickGameReq` and the `GCGPick*` requests. Official 3.4 has none of these duels, so
+  each also needs its design before it is built.
 
 ## Open questions
 
@@ -1976,3 +1981,20 @@ None.
   `deck_limits_read_the_save_and_rename_cooldowns_as_milliseconds`,
   `a_deck_code_is_answered_with_success_and_the_same_code`, seen failing first. In-game checks
   under GCG-11, GCG-12, GCG-94 and PRO-303, not run.
+- [11-26-2026] (07:54:21) GCG-23 on `feat/feature-gcg-arena-and-activity-duels`: official 3.4 has
+  no arena or activity duel. Its business types end at `GUIDE_GROUP` (11) and its level types at
+  `GUIDE_GROUP` (8); `startLevel` answers any other level type -1, and neither its card game
+  handlers nor its activities start a duel any other way. The post-3.4 entries and their 7.2 state:
+  - Arena: `GCGSetArenaDeckReq` (base 603) is named in the 7.2 name translation but has no 7.2
+    command id or fields; `GCGStartArenaChallengeReq` and `GCGCancelArenaChallengeReq` have no
+    base command id and no 7.2 name. The settle's `GCGArenaSettle` is named, not mapped.
+  - PvE activity: `GCGPVEStartGameReq` (base 598) is named but has no 7.2 command id or fields;
+    `GCGPVEActivitySettle` is named, not mapped. Only the activity detail (`GCGPVEDetailInfo`)
+    reaches a 7.2 client.
+  - Activity journey: `JourneyStartPickGameReq`, `JourneyInvitePickGameReq` and the `GCGPick*`
+    requests have no base command id and no 7.2 name.
+  - `GCG_FESTIVAL` carries only its mode flag (`is_gcg_festival_mode_open`); base holds no entry
+    request of its own for it.
+  Nothing built: every entry waits on client recovery (task above) and a design. GCG-23 is the
+  start request's `FEATURE_CLOSED` for `JOURNEY` and `PVE`, already built; the entries are
+  GCG-102 to GCG-104, blocked, with one in-game check each.

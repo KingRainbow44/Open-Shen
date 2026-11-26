@@ -10624,9 +10624,17 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
 - [x] **GCG-22** A deck or rule the engine cannot run is refused at the start with its retcode (12111 for a seat's unplayable cards, 12114 for an unknown game or a refused catalog).
   - unit-tested: feature-gcg `an_unplayable_deck_reply_answers_the_start_with_its_retcode`; multi `a_refused_player_deck_is_the_deck_retcode_and_an_npc_deck_the_games`, `game_zero_is_the_default_pvp_game_and_an_unknown_game_is_refused`; gcg-engine `a_deck_with_an_unplayable_card_is_refused_at_setup`, `a_rule_enabling_an_unwritten_reaction_is_refused_at_setup`
   - [ ] **In-game:** put unscripted Event card 332020 (in the 076 wave 15 hand-off list) into a valid deck and challenge a world NPC with it; the start is refused with 12111 and no table loads.
-- [ ] **GCG-23** Arena and activity card duels.
-  - partial: they answer feature closed / not built
+- [x] **GCG-23** A duel start naming an activity level type (`JOURNEY` 10, `PVE` 11) answers `FEATURE_CLOSED` and creates nothing. Official 3.4 has no arena or activity duel; their own entry requests are GCG-102 to GCG-104.
   - unit-tested: feature-gcg `an_arena_or_activity_duel_answers_feature_closed`
+- [ ] **GCG-102** Arena duels (business type `ARENA`): the arena deck (`GCGSetArenaDeckReq`), the start and cancel (`GCGStartArenaChallengeReq`, `GCGCancelArenaChallengeReq`), the schedule and history requests and the arena settle (`GCGArenaSettle`).
+  - blocked: client recovery (`GCGStartArenaChallengeReq`, `GCGCancelArenaChallengeReq` and `GCGSetArenaDeckReq` have no 7.2 command id)
+  - [ ] **In-game:** with an arena schedule open, set an arena deck and start the arena challenge; the duel table loads, and the settle shows the arena result.
+- [ ] **GCG-103** Card game PvE activity duels (business type `PVE_ACTIVITY`, activity kinds `GCG_PVE`, `GCG_PVE_INFINITE`, `GCG_PVE_PUZZLE`): `GCGPVEStartGameReq` with its affixes and the PvE settle (`GCGPVEActivitySettle`).
+  - blocked: client recovery (`GCGPVEStartGameReq` has no 7.2 command id or fields)
+  - [ ] **In-game:** with a card game PvE activity open, start one of its levels with an affix chosen; the duel table loads, and the settle shows the level's score.
+- [ ] **GCG-104** Activity journey pick duels (business type `ACTIVITY_JOURNEY`, level type `JOURNEY`): `JourneyStartPickGameReq`, `JourneyInvitePickGameReq` and the `GCGPick*` draft requests.
+  - blocked: client recovery (`JourneyStartPickGameReq`, `JourneyInvitePickGameReq` and the `GCGPick*` requests have no 7.2 command id)
+  - [ ] **In-game:** with the journey activity open, start a pick game, pick and confirm the cards; the duel table loads with the picked deck.
 
 ### 12.5 The duel table link
 Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg/room.rs`, `gcg/wire.rs`), proto v72. Plans: 074, 037, 009. Milestone: M8.
