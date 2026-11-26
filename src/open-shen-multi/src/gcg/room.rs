@@ -783,6 +783,7 @@ pub(crate) mod tests {
             card_back: 0,
             field_show: 0,
             hp_override: Vec::new(),
+            intentions: Vec::new(),
         }
     }
 

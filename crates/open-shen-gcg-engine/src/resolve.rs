@@ -196,6 +196,9 @@ impl Duel {
             reacted,
             targets,
         } = run;
+        if use_kind == SkillUse::Active {
+            self.use_intended(source, skill);
+        }
         if use_kind != SkillUse::Effect {
             self.emit(Msg::UseSkill {
                 card: source,
@@ -349,6 +352,7 @@ impl Duel {
             controller: owner,
             card: guid,
         });
+        self.drop_intentions(guid);
         self.stats[owner.index()].defeated_characters += 1;
         self.fields[owner.index()].round_vars.defeats += 1;
 

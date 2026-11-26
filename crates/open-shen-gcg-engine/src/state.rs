@@ -12,7 +12,7 @@ use crate::preview::Attach;
 use crate::reaction::{Aura, attach_token};
 use crate::rng::DuelRng;
 use crate::script::{CardMark, Place};
-use crate::setup::{DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
+use crate::setup::{DuelSetup, FirstHand, PhaseTimers, PlannedIntention, SeatKind, SeatSetup};
 use crate::trigger::ScriptCtx;
 
 /// Official `character_zone_max_size`.
@@ -126,6 +126,8 @@ pub struct Field {
     pub played: BTreeMap<CardId, u32>,
     /// Supports that left play this match.
     pub supports_discarded: u32,
+    /// A PvE side's skills each character intends to use this round.
+    pub intentions: BTreeMap<CardGuid, Vec<SkillId>>,
 }
 
 /// `GCGEndReason` without `DEFAULT` and `GM`.
@@ -189,6 +191,7 @@ pub(crate) struct Seat {
     pub(crate) card_faces: BTreeMap<CardId, u32>,
     pub(crate) card_back: u32,
     pub(crate) field_show: u32,
+    pub(crate) intentions: Vec<PlannedIntention>,
 }
 
 /// A wait's start and its end, set only while a duration is configured.
@@ -286,6 +289,7 @@ impl Duel {
                 card_faces: seat.card_faces,
                 card_back: seat.card_back,
                 field_show: seat.field_show,
+                intentions: seat.intentions,
             }),
             first_hand: setup.first,
             round: 1,

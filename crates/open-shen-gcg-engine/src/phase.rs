@@ -336,6 +336,8 @@ impl Duel {
             });
         }
 
+        self.plan_intentions();
+
         self.set_clocks(|timers| timers.roll_bonus_ms);
         let left = Controller::ALL.map(|side| self.rerolls(catalog, side, REROLLS));
         self.wait(Awaiting::Reroll { who: both(), left });

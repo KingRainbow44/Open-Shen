@@ -42,7 +42,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `load_config` and its checks; `[broker] heartbeat_interval_ms` as `heartbeat_interval`,
   `[resources]` as `resources`.
 - `src/gcg/create.rs`: `plan`: a `CreateGcgDuelReq` into a `DuelSetup` and seats (a lone player
-  against the game row's enemy deck or the match's AI deck, game 0 as the default PvP game),
+  against the game row's enemy deck or the match's AI deck, game 0 as the default PvP game; the AI
+  seat carries the game's `Server/Gcg/PveIntention.json` rows),
   `room_times` from the rule's init and disconnect timeouts, `setup_retcode`.
 - `src/gcg/mod.rs`: `start`: loads `Area::Gcg` and the engine catalog, restores each partition's
   rooms, runs `gcg.shards` actors per partition and serves the `gcg.duel.*` subjects.
@@ -76,7 +77,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   skill and switch costs as pair lists (with `GCGDuel` carrying the viewer's); every shown card,
   new, updated, turned by a henshin or in the snapshot, lists its skills and its tags (client
   `GCGTagType` values, ascending); a skill preview as
-  official `GCGSkillPreviewInfo::toClient` fills it (the 7.2 codec keeps only side and active).
+  official `GCGSkillPreviewInfo::toClient` fills it (the 7.2 codec keeps only side and active);
+  PvE intentions as `GCGMsgPVEIntentionInfo`, `GCGMsgPVEIntentionChange` (`RM`) and the snapshot's
+  `intention_list`.
 - `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item
   and dungeon areas read into `Limits` on a blocking thread, the mail, social
   and offline services, the calendar, the blueprint index, the co-op directory and the match

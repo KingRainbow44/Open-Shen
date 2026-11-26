@@ -314,6 +314,14 @@ pub enum Msg {
         winner: Option<Controller>,
         reason: EndReason,
     },
+    /// Every current intention of a PvE side, sent each round it has a plan.
+    PveIntentionInfo {
+        intentions: Vec<(CardGuid, Vec<SkillId>)>,
+    },
+    /// `GCG_INTENTION_CHANGE_TYPE_RM`: the skills taken off each card's intention.
+    PveIntentionChange {
+        removed: Vec<(CardGuid, Vec<SkillId>)>,
+    },
     /// `revise` is `None` for the opponent, as official sends them only the controller.
     CostRevise {
         controller: Controller,
