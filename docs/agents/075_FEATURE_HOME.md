@@ -389,7 +389,7 @@ pub(crate) fn apply_wood_server_rows(path: &str, woods: &mut [HomeWoodRow],
 /// Official `HomeWorldWoodExchangeData`.
 pub struct WoodRecord { pub exchanged: u32, pub last_refresh_secs: u32 }
 #[derive(Component)] pub struct WoodExchanges(pub BTreeMap<ItemId, WoodRecord>);
-/// Official `refreshWoodExchangeData`: a record of an earlier week restarts at 0 now.
+/// Official `refreshWoodExchangeData`: an earlier week's record restarts at 0, a later one holds.
 pub fn refreshed(record: WoodRecord, now_secs: u32, rules: DailyRules) -> WoodRecord;
 /// Official `getWeekTime(now + 604800)`: next Monday's daily reset, unix seconds.
 pub fn next_refresh_secs(now_secs: u32, rules: DailyRules) -> u32;
@@ -403,7 +403,8 @@ pub fn exchange(world, player, wood, materials) -> Result<Exchanged, Retcode>;
   `checkHomeWoodExcelConfig` refuses the last two). The excel's `materialList` wins; the
   overlay's fills only a row whose list is empty (7.2 rows list more materials than 3.4's).
 - `refreshed` is official `isSameWeek` on 054's daily reset clock (weeks start Monday at the
-  reset hour).
+  reset hour), but a record stamped in a later week, which only a clock rewind leaves, holds
+  through its own week.
 - Exchange, in official order: unknown wood `NOT_FOUND_CONFIG`, empty map `MATERIAL_EMPTY`, then
   per line the wood itself `FAIL`, a material off the row `MATERIAL_NOT_FOUND`, 0 lots or more
   lots than the limit `MATERIAL_COUNT_INVALID`; then the refreshed count plus the wood gained
@@ -1311,3 +1312,9 @@ marked blocked in the crate's `INDEX.md`.
   `check_finish` (official sends no slot notify; the page's next `FurnitureMakeReq` shows it).
   Agent: keep the time left, never grant time. Tests seen failing first; in-game checks under
   HOM-37 and HOM-41, not run.
+- [11-25-2026] (21:30:00) on `fix/clock-rewind-weekly-boss-and-wood`: `wood::refreshed` restarted
+  a record whenever its week differed from now's, so a `time reset` after a `time shift` into a
+  later week let a wood's weekly limit be converted twice. A record stamped in this week or a later
+  one now holds through its own week, the rule 057's weekly boss discount follows. Test
+  `a_record_at_a_later_clock_holds_through_its_own_week_after_a_rewind`, seen failing first.
+  In-game check under HOM-91, not run.

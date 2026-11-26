@@ -1019,12 +1019,14 @@ Crates: player-core (`dungeon_records/`), game (seam `dungeon.rs`, `dungeon_entr
   - blocked: server data (079 "Dungeon first pass rewards")
   - [ ] **In-game:** blocked until a pack has the first pass reward rows (none of the 36 7.2 dungeon rows' `firstPassRewardPreviewID` is in `RewardExcelConfigData`): clear a domain for the first time alone; the first clear reward shows, and clearing it again grants no first clear reward, also after a relog.
 - [x] **ACC-205** Weekly bosses cost half resin (rounded up) for the week's first three claims; the entry panel shows the discount left and the next week's start (Monday at the daily reset).
-  - unit-tested: player-core `the_first_three_weekly_boss_claims_cost_half`, `weekly_boss_cost_rounds_up`, `the_discount_info_counts_the_week_and_keeps_the_discounted_price_past_the_limit`, `the_next_week_starts_at_the_coming_monday_reset`, `the_weekly_counter_resets_on_monday`, `a_weekly_boss_entry_carries_the_week_discount`
+  - unit-tested: player-core `the_first_three_weekly_boss_claims_cost_half`, `weekly_boss_cost_rounds_up`, `the_discount_info_counts_the_week_and_keeps_the_discounted_price_past_the_limit`, `the_next_week_starts_at_the_coming_monday_reset`, `the_weekly_counter_resets_on_monday`, `claims_at_a_later_clock_hold_through_their_own_week_after_a_rewind`, `a_weekly_boss_entry_carries_the_week_discount`
   - see also: WLD-240, DUN-44
   - [ ] **In-game:** defeat Andrius (scene 3, group 133002259) and claim his chest; 30 of the 60 resin goes (the week's first discounted claim), and the chest's dialog showed 30.
+  - [ ] **In-game:** `time shift +7d` (past the next Monday reset) and claim three weekly boss domain rewards at 30 resin each, then `time reset` and relog; a weekly boss domain's entry panel shows no discounts left and the next claim costs the full 60.
 - [x] **ACC-206** Open-world boss chest takes are counted per chest per week (restarting in a new week) and in total, for the boss chest claim.
-  - unit-tested: player-core `a_take_counts_for_its_chest_and_the_total_and_raises_the_event`, `takes_of_an_earlier_week_count_none_and_start_over_but_stay_in_the_total`, `boss_chest_takes_encode_to_the_golden_bytes`
+  - unit-tested: player-core `a_take_counts_for_its_chest_and_the_total_and_raises_the_event`, `takes_of_an_earlier_week_count_none_and_start_over_but_stay_in_the_total`, `takes_at_a_later_clock_hold_through_their_own_week_after_a_rewind`, `boss_chest_takes_encode_to_the_golden_bytes`
   - see also: WLD-240
+  - [ ] **In-game:** `time shift +7d` (past the next Monday reset), defeat Andrius (scene 3, group 133002259) and claim his chest, then `time reset` and relog; defeat him again and the claim is refused with the weekly limit message, charging nothing.
 - [x] **ACC-207** Domain rosters and daily domains rotate by time in the daily zone (a roster's pool for the current cycle, an entrance's domains by week day turning at the reset).
   - unit-tested: player-core `each_whole_cycle_since_the_open_moves_to_the_next_pool_and_wraps`, `the_open_time_is_read_in_the_daily_zone`, `the_week_day_turns_at_the_daily_reset_not_at_midnight`, `the_week_day_follows_the_region_time_zone`
   - [ ] **In-game:** open the Forsaken Rift's domain list in Mondstadt, then `time set` past the next 4 am reset and relog; the list shows the next week day's domains.
@@ -7153,9 +7155,10 @@ Crates: player-watcher (`table/item.rs`, `table/player.rs`, `table/quest.rs`), g
 
 - [x] **QST-161** Item kinds: `OBTAIN_MATERIAL_NUM` (only the named materials), `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM` (the held count), `OBTAIN_RELIQUARY_NUM` (rank exact or at least), `COST_MATERIAL` and `USE_ITEM`.
   - unit-tested: player-watcher `obtain_material_num_counts_only_the_named_materials`, `possess_material_num_reads_the_held_count`, `cost_material_counts_what_was_paid`, `obtain_reliquary_num_matches_the_rank_exactly_or_at_least`
-- [x] **QST-162** `LOGIN` and `ACCUMULATE_DAILY_LOGIN` count a login (the login event is ACC-83) on another reset day than the last (the login a watcher was added in counts once); `WORLD_LEVEL_UP` counts the limit crossing its level.
-  - unit-tested: player-watcher `login_counts_its_own_add_then_each_login_on_another_reset_day`, `a_login_watcher_added_during_a_login_counts_that_login_once`, `a_login_watcher_re_added_with_progress_gains_nothing_from_the_add`, `world_level_up_counts_the_limit_crossing_its_level`, `world_level_up_refreshes_from_the_stored_limit_and_follows_its_prop`
+- [x] **QST-162** `LOGIN` and `ACCUMULATE_DAILY_LOGIN` count a login (the login event is ACC-83) on a later reset day than the last (a login at a rewound clock counts none) (the login a watcher was added in counts once); `WORLD_LEVEL_UP` counts the limit crossing its level.
+  - unit-tested: player-watcher `login_counts_its_own_add_then_each_login_on_another_reset_day`, `a_login_after_a_rewind_counts_no_day_until_a_later_one`, `a_login_watcher_added_during_a_login_counts_that_login_once`, `a_login_watcher_re_added_with_progress_gains_nothing_from_the_add`, `world_level_up_counts_the_limit_crossing_its_level`, `world_level_up_refreshes_from_the_stored_limit_and_follows_its_prop`
   - [x] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out before the daily reset and log in after it; `BattlePassAllDataNotify` and the page show 72001 at 1/1, done. Relog the same day; it stays at 1. (A session left open across the reset reads 2 after the next relog, as official 3.4 does.)
+  - [ ] **In-game:** with battle pass mission 72001 (`LOGIN`) open, `time shift +1d` and relog (72001 at 1/1), then `time reset` and relog; 72001 still reads 1, not 2.
   - [ ] **In-game:** on an account about to reach world level 3, raise adventure rank past it (`prop player_level 25`, finish its ascension quest); the burst no longer lists global watcher 3003 (`WORLD_LEVEL_UP` 3) after a relog.
 - [x] **QST-163** Quest kinds: `FINISH_QUEST_AND` (each listed quest once; done at once when added after them), `FINISH_QUEST_OR`, `FINISH_PARENT_QUEST_AND`, `FINISH_PARENT_QUEST_OR` and `DAILY_TASK` (every finished commission).
   - unit-tested: player-watcher `finish_quest_and_counts_each_listed_quest_once`, `finish_quest_or_finishes_on_any_listed_quest`, `an_and_watcher_added_after_its_quests_finished_is_done_at_once`, `daily_task_counts_every_finished_commission`
@@ -9958,10 +9961,11 @@ Crates: feature-home (`wood.rs`). Plans: 075. Milestone: M8.
   - see also: PRO-139
   - [x] **In-game:** at the wood exchange, trade exchange materials (ores) for a wood; the costs and gains match the row.
 - [x] **HOM-91** Each wood's weekly exchange limit (50) and count are kept and shown, refused past the limit, and refreshed on Monday at the daily reset.
-  - unit-tested: feature-home `the_weekly_limit_refuses_an_exchange_past_it_until_the_week_turns`, `the_info_reports_each_woods_limit_count_and_next_refresh`, `the_next_refresh_is_the_next_mondays_daily_reset`, `a_record_of_an_earlier_week_restarts_at_zero_now`
+  - unit-tested: feature-home `the_weekly_limit_refuses_an_exchange_past_it_until_the_week_turns`, `the_info_reports_each_woods_limit_count_and_next_refresh`, `the_next_refresh_is_the_next_mondays_daily_reset`, `a_record_of_an_earlier_week_restarts_at_zero_now`, `a_record_at_a_later_clock_holds_through_its_own_week_after_a_rewind`
   - partial: every wood has its limit / the 7.2-only woods 101318 to 101334 take the seeded 50
   - see also: PRO-139
   - [x] **In-game:** open Convert Wood in the realm; each wood shows its weekly limit (e.g. 0/50) and converting one raises the count.
+  - [ ] **In-game:** `time shift +7d` (past the next Monday reset) and convert one wood up to 50/50, then `time reset` and relog; Convert Wood still shows that wood at 50/50 and refuses another conversion.
 
 ### 11.15 Home galleries and group records
 Crates: world-home (`handlers.rs`, unbuilt `groups.rs`, `galleries.rs`), script-world-home. Plans: 052, 051, 053. Milestone: M8.

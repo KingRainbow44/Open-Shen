@@ -580,7 +580,8 @@ pub fn roster_dungeons(data: &ResourcePack, roster_id: u32, now: UnixMillis, rul
   `scene_boss_chest_map_` and `total_boss_chest_take_num_`): `DungeonRecords::boss_chests`, per
   scene the time of its last take and the takes of each `(group, config)` chest, plus the total.
   `boss_chest_takes(world, player, scene, group, config)` is 0 once the scene's last take is in
-  an earlier week (official `refreshAndGetBossChestTakeNum`, `isSameWeek` at the daily reset);
+  an earlier week (official `refreshAndGetBossChestTakeNum`, `isSameWeek` at the daily reset; a
+  take stamped in a later week, which only a clock rewind leaves, holds through its own week);
   `count_boss_chest_take` clears a stale week, adds one, raises the total and emits
   `PlayerEventKind::BossChestTaken` (official `BossChestTakeEvent`, the open world's only). Saved
   in `DungeonRecordsCompBin` fields 5 and 6. Tests: the week reset, the total and event, the
@@ -733,6 +734,7 @@ Rows for 017, named in the 7.2 dump unless marked:
   `a_trial_entry_dungeon_chest_is_a_weekly_boss_chest`,
   `an_open_world_chest_in_a_listed_group_is_a_weekly_boss_chest`,
   `the_discount_group_list_parses_scene_and_group_pairs`, `the_weekly_counter_resets_on_monday`,
+  `claims_at_a_later_clock_hold_through_their_own_week_after_a_rewind`,
   `a_dungeon_above_the_player_level_cannot_be_entered`.
 - `persist.rs` files: `team_comp_bin_encodes_to_the_golden_bytes`,
   `teams_round_trip_with_their_active_team`, `an_empty_blob_loads_no_teams`,
@@ -1327,3 +1329,11 @@ None.
     `a_chain_item_stops_at_its_chains_max_level`, world-gadget's
     `a_chain_buff_row_sets_its_state_and_names_the_gadgets_chain_on_finish`. In-game checks on
     ACC-200 unticked, not run.
+- [11-25-2026] (21:30:00) on `fix/clock-rewind-weekly-boss-and-wood`: the weekly boss discount
+  count and the boss chest takes restarted whenever their stamp's week differed from now's, so a
+  `time reset` after a `time shift` into a later week paid the discount and the weekly take again.
+  `weekly_boss::this_week_or_later` replaces `same_week` for both: a stamp in a later week holds
+  through its own week, the rule 048, 064 and 074 follow. Tests
+  `claims_at_a_later_clock_hold_through_their_own_week_after_a_rewind` and
+  `takes_at_a_later_clock_hold_through_their_own_week_after_a_rewind`, seen failing first.
+  In-game checks under ACC-205 and ACC-206, not run.
