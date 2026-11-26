@@ -1108,7 +1108,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-229** The `unlockmap` command runs ACC-195's rule on every scene (every unlockable point and level 1 area, quest doors left out) and opens the map, each point and area event in its own deferred call so achievements count them all.
   - unit-tested: game `unlock_map_unlocks_every_point_of_the_tables`
   - [x] **In-game:** on a fresh account, type `unlockmap @<uid>` on stdin; the map shows every waypoint unlocked and no fog, and teleporting to a far waypoint works.
-  - [ ] **In-game:** on a fresh account with the Achievements menu opened once, type `unlockmap @<uid>` on stdin; "Brush of a Thousand Winds" (80031) pops up finished at 23/23 without a relog, and the server log shows no `settle guard tripped` line.
+  - [x] **In-game:** on an account past the prologue with no waypoints unlocked and the Achievements menu opened once, type `unlockmap @<uid>` on stdin; "Brush of a Thousand Winds" (80031) pops up finished at 23/23 without a relog, and the server log shows no `settle guard tripped` line.
 - [x] **ACC-230** `lockpoint <scene> <point...>` relocks points `unlockmap` opened and answers how many it found unlocked.
   - unit-tested: game `lockpoint_relocks_the_listed_points_and_refuses_a_bad_line`
   - [ ] **In-game:** on the account that `unlockmap` gave Eula's door, run `lockpoint 3 262 1862 113 @<uid>` (leave out 113 when quest 37706 is finished and 2010151 is not) and `relog @<uid>`, then `tp 1762 238 -962 3 @<uid>`; the reply said `locked 3 of 3 points of scene 3` (`2 of 2` without 113), and the Fatui hideout door no longer offers Eula's domain, dungeon 1302 or, when 113 was locked, Chasing Shadows.
@@ -7016,7 +7016,8 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
 - [x] **QST-246** The 3.4 world and map kinds move their watchers as official: `WORLD_GATHER` (a gather in a listed group or of a listed point type, to the world owner), `UNLOCK_SCENE_POINT` (a listed domain entry of the scene; the refresh counts scene 3's unlocked ones), `ENTER_CLIMATE_AREA` (the area's climate type turning to a listed one, behind `[game.world] climate_meter`) and `TALK_NUM` (every finished talk).
   - unit-tested: player-watcher `world_gather_counts_a_listed_group_or_a_listed_point_type`, `unlock_scene_point_counts_a_listed_domain_entry_of_its_scene`, `unlock_scene_point_refreshes_from_the_main_world_s_unlocked_entries`, `enter_climate_area_counts_a_listed_climate_type`, `talk_num_counts_every_finished_talk`; world-gadget `gathering_records_the_time_and_despawns_the_point`; world-scene `only_a_move_into_another_nonzero_climate_type_emits_an_area_entry`
   - [x] **In-game:** with achievement 81023 (`TALK_NUM`, 10000) open, note its count, then finish one talk with any NPC; the count rises by one.
-  - [ ] **In-game:** with achievement 81155 (`UNLOCK_SCENE_POINT` scene 3, point 351) open, walk up to domain entry 351 in scene 3 (area 17) until it unlocks; 81155 completes, and on an account that already unlocked 351 it shows complete after a relog.
+  - [x] **In-game:** with achievement 81155 (`UNLOCK_SCENE_POINT` scene 3, point 351) open, walk up to domain entry 351 in scene 3 (area 17) until it unlocks; 81155 completes.
+  - [ ] **In-game:** on an account that unlocked domain entry 351 while 81155 was not yet counted, relog; 81155 shows complete.
   - [ ] **In-game:** with `[game.world] climate_meter` on and push tip 1107 not yet shown (global watcher 1107, `ENTER_CLIMATE_AREA` 8), walk into a Tatarasuna climate area (`TatariRegion`, type 8); tip 1107 enters the tips list.
   - [ ] **In-game:** once an activity lists watchers 1200101 to 1200106 (activity 2001's `WORLD_GATHER` rows; no 7.2 activity does), gather a point in group 302001005; watcher 1200101 moves by one.
     - blocked: prerequisite (an activity listing the 1200101 watchers, with group 302001005 in the pack)
@@ -9502,7 +9503,7 @@ Crates: feature-home (`unlock.rs`, `enter.rs`, `lib.rs`, `persist.rs`), game sea
   - [x] **In-game:** use a furnishing blueprint; the item is consumed and the furnishing shows as craftable at the craft screen.
 - [x] **HOM-6** A newly unlocked realm is marked seen once viewed (`HomeModuleSeenReq`), only when unlocked.
   - unit-tested: feature-home `a_module_is_seen_once_and_only_when_unlocked`
-  - [ ] **In-game:** unlock a second realm, open the realm list in the pot menu; its new marker clears once viewed and stays cleared after a relog.
+  - [x] **In-game:** unlock another realm with its layout item (Silken Print 222001), open Tubby's realm layout list (the 7.2 pot menu has none); its new marker clears once viewed and stays cleared after a relog.
 - [x] **HOM-7** Using the pot (`TryEnterHomeReq`) checks the entry open state, a chosen realm, the pot open state for a friend's home and that the player is not already in that home, answered here; anything else goes to the home entry.
   - unit-tested: feature-home `entering_needs_the_entry_open_state_and_a_chosen_realm`, `a_friends_home_needs_the_pot_open_state_too`, `entering_the_home_already_stood_in_is_refused`
   - [ ] **In-game:** on an account past `quest accept 1100801 --force` but before sub quest 1100811 opens state 1502, use the Serenitea Pot; `TryEnterHomeRsp` answers `HOME_STATE_NOT_OPEN` and no loading screen shows.
