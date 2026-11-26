@@ -2186,9 +2186,8 @@ answer lets calendar batches add per-activity logic). Each kind keeps only the s
   `spot_reward` returns the group's tokens and the misc drop: for the tier whose token count
   equals the group's, `miscDropId` when a roll in 1..=10000 is at most `miscDropProbList` of
   that tier (official `queryGeneralRewardAddTokens`). `treasure_map_row` is the activity's
-  `TreasureMapExcelConfigData` row. Not built: regions and their unlock, the detector, fragments,
-  the mp groups (none drawn, so official's mp branch never runs), the bonus challenge, tokens as
-  currency, quests and the detail info.
+  `TreasureMapExcelConfigData` row. Built past this under "Treasure map regions, detector and
+  bonus spots".
 - `WINTER_CAMP` (2301, official `WinterCampActivity`, `winter_camp.rs`, `WinterCampDetailBin`).
   At start `drop_gen_index` is a `WorldRng` draw. At start, login and each daily refresh, official
   `tryStartNextExplore` and `tryStartNextBattle`: while the content is open and the current stage
@@ -2217,6 +2216,103 @@ answer lets calendar batches add per-activity logic). Each kind keeps only the s
 - `CRYSTAL_LINK` and `DIG` get no kind: the crystal link dungeon context comes only from
   `CrystalLinkEnterDungeonReq` (7.2 has its command; its level and team data are not built), so
   053 answers official's no-context -1.
+
+### Treasure map regions, detector and bonus spots (`treasure_map.rs`, agent, FEA-273)
+
+Official `TreasureMapActivity` past its draws, read in full from hk4e-sources. Official redraws
+the groups at every load from a seed of uid, activity and schedule; the saved draw stands in.
+
+```rust
+// save.proto, TreasureMapDetailBin 3..=6 (official TreasureMapScheduleBin without the mp fields)
+message TreasureMapRegionBin { region_id = 1; current_progress = 2; repeated done_groups = 3;
+    is_region_detected = 4; fragment_share = 5; }
+message TreasureMapBonusBin { config_id = 1; is_active = 2; is_done = 3; is_challenge_open = 4;
+    map<uint32, uint32> fragments = 5; }    // fragment index to the region that gave it
+// treasure_map.rs
+pub struct TreasureReads { pub worktop_pos: fn(&mut World, GroupId, GadgetId) -> Option<Vec3> }
+pub fn add_tokens(world: &mut World, player: Entity, count: u32);
+pub fn detect(world: &mut World, player: Entity, from: Vec3, probe: Probe)
+    -> Result<TreasureMapDetectorData, Retcode>;
+pub struct Probe { pub radius: u32, pub range: u32 }    // the widget's radiusSucc, detectRange
+pub fn on_challenge_finished(world: &mut World, player: Entity, group: GroupId, index: u32,
+    success: bool);
+```
+
+- Start (official `compatibleInit`): one region bin per `TreasureMapRegionExcelConfigData` row
+  by id, one bonus bin per `TreasureMapBonusRegionExcelConfigData` row by id. Each region's
+  `fragment_share` is official `randomSelectRegionBonusFragments`: a bonus's `fragmentNum` split
+  evenly over the regions whose `fragmentBonusId` names it, the remainder to that many of them
+  drawn with `WorldRng`.
+- The active region (official `getActiveRegion`): the region at `active_region_index`, while now
+  lies from the begin of its `unlockDay` to the begin of day `treasureDays + 1` (official
+  `getBeginTimeByOpenDay` from the record's begin). The guide quest only logs, as official.
+- Start, login and each daily refresh (official `tryRegisterActiveRegionGroups` and `doRefresh`):
+  while the treasure lasts, the active region's drawn groups not yet done are registered at the
+  region's `reviseLevel`; once it is over, every region and bonus group is unregistered at once.
+  Start, login, a region finished and every cond recheck (standing in for official's guide quest
+  finish, which the recheck follows) run official `tryUnlockBonusRegions`: a bonus whose
+  `unlockRegionId` is 0 once the guide quest is finished, or whose region is done (official
+  `isRegionDone`: `active_region_index` at or past the region's index), and that is neither
+  active nor done, has its group registered at level 0 and turns active.
+- Tokens (official `addToken`, the virtual item 114 of `PlayerItemComp::addVirtualItem`): player
+  core reports item 114 obtained as `AppliedVirtual::TreasureMapToken`, and the kind's
+  `ItemsObtained` reader adds them. With an active region, its progress grows by at most what
+  is left of its `tokenNum` and the currency by the same; with the region full, the whole count
+  goes to the currency; with no active region nothing is added (official 860).
+- A reward take (official `onTakeGeneralRewardEvent`), after the grant that added its tokens:
+  a bonus group opens that bonus's challenge and broadcasts `TreasureMapDetectorDataNotify` with
+  region id `regions + bonus id`; a group of the active region is unregistered when out of range
+  and recorded done; then, with progress at `tokenNum`, the region's groups are unregistered at
+  once, the detector notify is broadcast with `is_region_detected` false, the active index moves
+  on, `TRIGGER_TREASURE_MAP_DONE_REGION` reports (params activity, schedule, region; official
+  `tryCorrectProgress(1)`), bonuses unlock and the next region's groups register. Fragments
+  (official `tryGrantRandomFragments`) are granted when the region finishes: what is left of
+  its share, at free indices drawn with `WorldRng`, resending the detail. Last the detector
+  notify of the active region is broadcast.
+- `queryGeneralRewardAddTokens`: a bonus group pays no tokens.
+- The detector (official `WidgetTreasureMapDetector::onQuickUse`, then `detectTreasureSpot`):
+  the widget's refusals as before, `ACTIVITY_CLOSE` without an opening treasure map; then each
+  active bonus neither done nor open whose group's reward worktop gadget (the activity's
+  `rewardWorktopGadgetId`, its first in config id order) lies within `range` answers that spot;
+  else no active region is 1584, the avatar past `regionRadius + radius` on the plane 1583 and in
+  3D 1581; else every undone group's worktop is a spot, and one within `range` marks the region
+  detected (saved), else 1581. A success broadcasts `TreasureMapDetectorDataNotify` (9329) to
+  the world; the widget's cooldown group starts on success or failure.
+- Bonus challenge (official `onChallengeFinishEvent`): a successful challenge of index
+  `bonusChallengeIndex` in a bonus group whose bonus is not done grants the bonus's `rewardId`
+  drop, marks it done and unregisters the group; official's `TreasureMapBonusChallengeNotify`
+  has no 7.2 command, so the detail is resent (agent pick, as `channeller_slab.rs`).
+- Cond `TREASURE_MAP_BONUS_SPOT_GOT_ANY_FRAGMENT`: param 1's bonus holds a fragment.
+- The detail (official `toClient`): the record's regions with id, start time (the begin of
+  `unlockDay`), centre and radius; the bonuses with id, active, done, fragment indices and the
+  drawn solution; `treasure_close_time` (day `treasureDays + 1`), `preview_reward_id`,
+  `min_open_player_level` (a schedule's `PLAYER_LEVEL_GREATER` param plus 1, read from the
+  activity's open conds) and `is_mp_challenge_touched` false.
+- Not built: the mp groups (the 7.2 region rows carry no `mpGroupId`, so official's mp branch
+  never runs on 7.2 data), the fragment drawn mid-region (its probability is lost in the
+  hk4e-sources decompile), the detector's play team entity and its timer, the detector's removal
+  once the treasure ends (official `checkAndRemoveDetector`, which clears the widget slot), the
+  token spend (shop costs, 064), the currency, region active, pre and guide task notifies (no
+  7.2 command), and the detail's progress, goal, currency and active index (client recovery:
+  `TreasureMapRegionInfo` 6, 7, 9 and 10 and `TreasureMapActivityDetailInfo` 2, 6 and 9 are
+  unnamed in the maintainer-supplied 7.2 version dump).
+- Tests (`treasure_map.rs`): `regions_and_bonuses_get_their_bins_and_fragment_shares_at_start`,
+  `fragments_split_evenly_with_the_remainder_drawn`,
+  `the_active_region_is_the_indexed_one_inside_its_days`,
+  `the_start_registers_the_active_regions_undone_groups_at_its_revise_level`,
+  `tokens_fill_the_active_region_and_the_currency`,
+  `a_full_region_keeps_its_tokens_as_currency_only`, `obtained_token_items_are_added`,
+  `taking_a_spot_records_it_done_and_unregisters_it`,
+  `the_last_spot_finishes_the_region_grants_its_fragments_and_registers_the_next`,
+  `a_bonus_unlocks_once_its_region_is_reached`, `the_bonus_gate_needs_the_guide_quest_or_its_region`,
+  `taking_a_bonus_reward_opens_its_challenge`,
+  `a_won_bonus_challenge_pays_once_and_unregisters_its_group`,
+  `the_detector_finds_a_spot_in_range_and_marks_the_region`,
+  `the_detector_answers_far_away_not_found_and_finished_today`,
+  `the_detail_lists_regions_bonuses_and_the_close_time`,
+  `the_fragment_cond_reads_the_bonus_fragments`; 017's rows read their 7.2 fields; player core's
+  `classify` knows item 114. In-game: the detector shows the region and a spot, a dug spot adds
+  tokens, finishing a region opens the next.
 
 ### Dig search targets
 
@@ -2904,6 +3000,8 @@ entry, set through admin):
 - [ ] The treasure map, winter camp and find hilichurl kinds past their reduced state ("Treasure
   map, winter camp and find hilichurl kinds"), and a seam for a kind to register its group link
   bundles with 069.
+  - [x] The treasure map kind's regions, tokens, bonuses, detector and detail ("Treasure map
+    regions, detector and bonus spots"); its mp groups and the token spend are not built.
 - [ ] The crystal link entry (`CrystalLinkEnterDungeonReq`) and its dungeon context.
 - [x] `fleur_fair.rs`: `latest_dungeon_section` over 017's day execs and section rows, as
   described under "Fleur fair and Irodori"; tests first.
@@ -3596,3 +3694,10 @@ None.
   likely retired from the 7.2 bundles (not proven). The server's type codes match the 7.2 enum,
   and 5011 renders with no detail at all. The FEA-246, FEA-257 and PRO-127 page checks now read
   the packets.
+- [11-26-2026] (08:18:12) FEA-273, the treasure map kind past its reduced state, as designed
+  under "Treasure map regions, detector and bonus spots": regions, their unlock and revised
+  registration, tokens as currency, region finish with its fragments and watcher, bonus unlock,
+  challenge and reward, the fragment cond, the detector (FEA-205's widget now asks the kind) and
+  the detail. The mp groups, the mid-region fragment draw, the detector's play team entity and
+  removal, the token spend and the notifies without a 7.2 command are not built. Unit tests in
+  `treasure_map.rs`; in-game checks recorded unticked under FEA-273 and FEA-205.
