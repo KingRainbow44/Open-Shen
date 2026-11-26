@@ -1381,3 +1381,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
   The buff toy keeps its own `buff_effect` rather than world-combat's `add_server_buff`: the type
   check has to stay in the use plan to refuse before the cooldown, and `add_server_buff` takes an
   avatar, so a team buff would newly need a current avatar.
+- [11-26-2026] (18:21:55) From 009 (`fix/proto-v72-recover-fields-b`): 7.2 carries the portable waypoint cooldown as
+  `anchor_point_material_next_usable_time_list`, a `Uint32Pair` list (`AnchorPointDataNotify`
+  13, `AllWidgetDataNotify` 696, now in base), instead of `next_usable_time`; nothing fills it
+  yet, and what the pair's key holds is not recovered (PRO-104). `QuickUseWidgetReq`'s
+  `is_force_ignore_cd` decodes at 758.
