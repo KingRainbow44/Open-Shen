@@ -2791,3 +2791,11 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
 - [11-26-2026] (02:08:55) `SummonParams.alive_by_owner` takes 7.2's `ODMJLJOHHCN` as an alias
   (orchestrator assumption q162, pending the human): the key is set on the 7.2 Summon rows whose
   official 3.4 rows set `aliveByOwner`. Test `a_7_2_summon_reads_its_alive_by_owner_key`.
+- [11-26-2026] (13:42:32) On `fix/world-ability-entity-tag-removal` (L17-2): Columbina's burst
+  field sent no `EntityTagChangeNotify` `is_add` false when it ended. Official 3.4 matches the
+  build: `Creature::changeTag` is called only from `AbilityComp::changeTag` (the `ChangeTag`
+  action, notify on) and the gadget and monster init tags (notify off); no death, destroy or
+  modifier removal path erases `tag_set_`. The 7.2 field ability
+  (`Avatar_Columbina_ElementalBurst_MoonField`) runs `ChangeTag` only with `isAdd` true, and its
+  life timer ends in `KillSelf`, so official sends no removal either. No behaviour change; the
+  `EntityTags` doc names the trap and CMB-110's check is reworded to expect none.

@@ -137,6 +137,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **GCG-95** (official shape untried) The redraw's drawn cards go out in a `DRAW` pack of
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
+- [ ] **L17-2** (fixed for rerun) Columbina's burst field sent no `EntityTagChangeNotify` `is_add`
+  false to either client when it ended. Not a server bug: official 3.4's `Creature::changeTag` is
+  reached only from the `ChangeTag` action (spawn's init tags add without a notify), nothing
+  clears tags at death, and the field's ability only adds its tag. Check reworded to official
+  (045, 11-26 entry). Tests: CMB-110.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
