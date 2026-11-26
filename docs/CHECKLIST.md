@@ -175,7 +175,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-13, PRO-14, PRO-153, PRO-15
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-177, PLT-178, PLT-281, PLT-282, PLT-283, PLT-284, PLT-285, PLT-286, PLT-287, PLT-180
 
-- [ ] **DUN 8.2** Group challenge conditions (M2, M3): DUN-8, DUN-80
+- [ ] **DUN 8.2** Group challenge conditions (M2, M3): DUN-80
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (M4): FEA-100
 - [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (M1, M2, M5): WLD-361
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
@@ -491,6 +491,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`RedeemLegendaryKeyReq` cmd id): PRO-166
 - [ ] client recovery (`RedeemLegendaryKeyReq` command id): QST-233
 - [ ] client recovery (`SceneGalleryLuminanceStoneChallengeInfo` counts and `LuminanceStoneChallengeGallerySettleInfo`): WLD-341
+- [ ] client recovery (`StartArenaChallengeLevelReq` has no 7.2 command id): DUN-8
 - [ ] client recovery (`StartEffigyChallengeReq` has no 7.2 command id; only the console enters): FEA-245
 - [ ] client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message): FEA-340
 - [ ] client recovery (`WorldRoutineTypeInfo` progress fields): PRO-168

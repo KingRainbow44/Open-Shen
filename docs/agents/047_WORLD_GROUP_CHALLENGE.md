@@ -661,9 +661,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
     240021019's `CHALLENGE_SURVIVE`; one avatar down keeps it running, a full wipe fails it.
   - [ ] **In-game:** group 133001576 at difficulty 2 (father index 506 (challenge 110151), its
     `CHALLENGE_DIE_LESS_IN_TIME` child 110154 (index 110254)): the first death raises the
-    counter to 1, the second fails the child. Blocked: groups 133001575 and 133001576 are
-    `dynamic_load` with nothing in 7.2 registering them, and the server does not raise
-    `EVENT_SELECT_DIFFICULTY`.
+    counter to 1, the second fails the child. Needs schedule 5019001 on the operator calendar,
+    which loads groups 133001575 and 133001576. Blocked: the server does not raise
+    `EVENT_SELECT_DIFFICULTY` until `StartArenaChallengeLevelReq` has a 7.2 command id.
   - [ ] **In-game:** group 133004441 with suite 1 added by hand, option on gadget 441004 starts
     `CHALLENGE_KILL_COUNT_FROZEN_LESS`; each freeze raises the counter, the third fails it.
     Blocked until a suite can be added (no command adds one).
@@ -934,3 +934,20 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   challenge 259, and a co-op guest refused) and DUN-74 (dungeon 7703's challenge 2010037),
   unticked; none for DUN-75 (no 7.2 spot found where a player starts a second challenge with
   one running in view) or DUN-76 (no 7.2 activity listens to the event yet).
+- [11-26-2026] (06:45:12) on `fix/world-gadget-blossom-claims-and-difficulty` (DUN-8): the 11-19
+  note was wrong that no activity owns group 133001575. Official 3.4 raises its
+  `EVENT_SELECT_DIFFICULTY` from `StartArenaChallengeLevelReq` (`ArenaChallengeActivity::
+  startArenaChallengeLevel`, then `ArenaChallengeGallery::notifySelectDifficultyEvent`: `param1`
+  the gadget's config id, `param2` the level, `param3` the arena challenge id, as the group's
+  conditions read 575010, the difficulty and 1). The 7.2 data keeps the whole selector: the
+  group's Lua, `ActivityArenaChallengeExcelConfigData` arena challenge 1 on gallery 5001 under
+  schedule 5019001, its preview row centred on gadget 575010, and cond 5019001, whose meet exec
+  loads 133001575 and 133001576 (062's cond execs run it once the operator calendar opens
+  activity 5019, `NEW_ACTIVITY_ARENA_CHALLENGE`). Not built: 081 pairs no 7.2 type with
+  `StartArenaChallengeLevelReq`, so no client request can reach the raise. Once it is recovered,
+  the build is official's checks in order (the activity open, else `ACTIVITY_CLOSE`; own world,
+  else `NOT_IN_SELF_SCENE`; not co-op, else `MP_IN_MP_MODE`; the arena row by schedule, id and
+  level and its gallery row, else `NOT_FOUND_CONFIG`; the level's open time and an extra level's
+  normal watchers, else `FAIL`; no arena gallery running, else
+  `ARENA_ACTIVITY_ALREADY_STARTED`; the gadget, else `ENTITY_NOT_EXIST`), gallery 5001 started,
+  then the event on the gallery's group. DUN-8's check stays unticked, not run.
