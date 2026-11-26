@@ -119,12 +119,14 @@ Talk exec table (same shape as 059's, `TalkExecHandler { kind, provenance, run }
 | `SAVE_TALK_ID` | 143 | insert into `finished`, `FinishedTalkIdListNotify` delta | M5 |
 | `NOTIFY_GROUP_LUA` | 26 | intent `NotifyGroupLua` | M5 |
 | `TRANS_SCENE_DUMMY_POINT` | 30 | intent `TransferToScenePoint` to a dummy point or a 7.2 placed point | M5 |
-| `TRANSFER` | 0 | intent `TransferPlayer` to a scene point | M5 |
+| `TRANSFER` | 0 | nothing: official 3.4 has no case for it, so `default:` skips it | M5 |
 | `SET_GAME_TIME` | 3 | intent `SetGameTime` (059; 032 calls 039) | M5 |
-| `SET_GADGET_STATE` | 0 | intent `SetGadgetState { uid, group_id, config_id, state }` (048) | M5 |
+| `SET_GADGET_STATE` | 347 | intent `SetGadgetTalkState { uid, entity_id, talk, state }`: the talked-to gadget's talk state (048), then `EVENT_GADGETTALK_DONE` | M5 |
 | `SET_DAILY_TASK_VAR`, `INC_..`, `DEC_..` | 6, 1, 0 | daily task var write | M5+ |
 | `NOTIFY_GROUP_LUA_TALK_FINISH` | 47 | added after 3.4: recovered per 059's rule (7.2 rows carry one param, a group id or a comma list of them; sibling `NOTIFY_GROUP_LUA`), else blocked | recovery |
 | `UNLOCK_EVENTS_ITEM`, `CHANGE_WEAPON_MODE` | 15, 2 | added after 3.4: recovered per 059's rule (`UNLOCK_EVENTS_ITEM` rows carry two ids, a group of 4001 or 4004 then an entry; `CHANGE_WEAPON_MODE` an id and 0 or 1), else blocked | recovery |
+| `FINISH_ANECDOTE` | 44 | added after 3.4: an anecdote id; blocked (no anecdotes) | recovery |
+| `CHANGE_OPENSTATE` | 2 | added after 3.4, recovered: open state, then 0 or 1, set as quest exec `SET_OPEN_STATE` | M5 |
 
 A talk with an exec that has no entry, official or recovered, blocks the main quest that owns it
 (058's gate reads `TalkRow`); a recovered talk exec is listed by `quest-report` like 059's.
@@ -1269,3 +1271,32 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   `points_dated_on_a_later_day_hold_until_that_day_has_passed` and
   `rewards_dated_on_a_later_day_count_until_that_day_has_passed` replace the stale ones, seen
   failing first. In-game check under QST-113, not run.
+- [11-26-2026] (01:59:46) On `feat/player-quest-talk-gadget-state-exec` (QST-227, QST-255,
+  QST-102), official 3.4 `PlayerTalkComp::execTalk` where it disagrees with the table above:
+  - `on_talk` takes the `NpcTalkReq`'s `entity_id` (official `onTalk(entity_id, talk_id)`) and
+    hands it to the execs in `TalkCx::entity`.
+  - `SET_GADGET_STATE`: `params[0]` the talk state (a bad number fails the talk); the talked-to
+    entity must be a gadget of the player's scene (`WorldReads::talk_gadget`, the seam's
+    `entity_by_id` and `FromGroup`) whose group and config equal the row's `extraLoadMarkId`
+    (config, then group; fewer than two fails), else the talk fails. Then intent
+    `SetGadgetTalkState`: the seam calls world-gadget's `set_talk_state`
+    (`GadgetTalkChangeNotify` on a change) and, for a non-zero state, raises
+    `EVENT_GADGETTALK_DONE` on the gadget's group at once (`raise_now`, official
+    `Group::handleEvent`) with `source_name` the talk id, `param1` the config, `param2` the
+    state, the gadget as source and, as official, the current avatar's avatar id, not its entity
+    id, as target. A gadget off any group reads as group 0 and config 0: it gets the state and
+    then fails the talk (official's null owner group). Talk 6865001 (main 76089) names 0 and 0.
+    `TalkRow` gains `extra_load_mark_id`. The 7.2 data has 347 such talks, 18 owned by mains
+    11019, 13024, 74217, 75121, 76089 and 79029.
+  - `TRANSFER`: official 3.4 has no case for it in `execTalk`, so it is an `Official` entry that
+    does nothing and the talk goes on.
+  - Post-3.4 (`Recovered`): `CHANGE_OPENSTATE` (talks 6716706 and 6716708, open state 6328 to 0
+    and 1) sets the open state like the quest exec `SET_OPEN_STATE` (`params[1]` 0 or 1).
+    Evidence: talk 6716705 begins only while 6328 equals 0 and leads into 6716708, which sets it
+    to 1. Not recovered, the meaning not given by the data: `NOTIFY_GROUP_LUA_TALK_FINISH` (55
+    uses; a group event 3.4 lacks, and none of the 18 shipped groups of its 41 has a trigger),
+    `UNLOCK_EVENTS_ITEM` (a 4001 or 4004 table 3.4 lacks), `CHANGE_WEAPON_MODE` (weapon 11428,
+    0 or 1; no server weapon mode), `FINISH_ANECDOTE` (44, no anecdote system). The 7.2 client
+    holds no code naming them (its string table has none; the enum lives only in metadata), so
+    079's capture decides them. `quest-report` now lists recovered talk execs per main.
+  - Tests seen failing on `todo!()` stubs first. In-game (QST-227, QST-255), not run.

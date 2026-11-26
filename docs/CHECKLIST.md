@@ -103,7 +103,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **WLD 6.4** Seal battles (M5): WLD-351
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (M5): QST-17
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-88, QST-224, QST-225, QST-89, QST-91, QST-92, QST-93, QST-94
-- [ ] **QST 9.8** NPC talks (M5): QST-227
 - [ ] **QST 9.20** Global watchers and tips (M5): QST-238
 - [ ] **ACC 1.1** Logging in and the login burst (M1, M6): ACC-17
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
@@ -262,7 +261,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.5** Quest effects (execs) (23 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223
 - [ ] **QST 9.6** Quest entities, quest teleports and world routes (5 tests): QST-79, QST-81, QST-84
 - [ ] **QST 9.7** The startability gate and quest accept data (1 test): QST-85
-- [ ] **QST 9.8** NPC talks (3 tests): QST-97, QST-99, QST-100
+- [ ] **QST 9.8** NPC talks (5 tests): QST-97, QST-99, QST-100, QST-227, QST-255
 - [ ] **QST 9.9** Bargains (3 tests): QST-103, QST-104, QST-105
 - [ ] **QST 9.10** Item giving (5 tests): QST-106, QST-107, QST-108
 - [ ] **QST 9.11** Sumeru deduction pages (2 tests): QST-110, QST-111
