@@ -47,7 +47,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   with no module row check; `actdungeon
   effigy|effigy2|slab|amusement|fungus|fungusplot`, with
   feature-activity, is custom, feature-activity's start
-  checks then the seam's `enter_activity_dungeon` with point 0; `fungus capture|cultivate <fungus_id>`, with
+  checks then the seam's `enter_activity_dungeon` with point 0; `fungus capture <fungus_id> | cultivate <cultivate_id> <step>`, with
   feature-activity, is custom, official GM `FUNGUS_FIGHTER` over feature-activity's
   `capture_by_gm` and `cultivate_by_gm`; `hideandseek start <map_id>|endstage|end`, with world-play
   and feature-activity, is custom, official GM `HIDE_AND_SEEK` over the seam's

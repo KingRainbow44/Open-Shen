@@ -89,31 +89,54 @@ pub fn capture_by_gm(world: &mut World, player: Entity, fungus_id: u32) -> Resul
     Ok(())
 }
 
-/// Official GM `FUNGUS_FIGHTER CULTIVATE`, by fungus id rather than cultivate row.
-pub fn cultivate_by_gm(world: &mut World, player: Entity, fungus_id: u32) -> Result<(), Retcode> {
+/// Official GM `FUNGUS_FIGHTER CULTIVATE`: the cultivate event goes out on every call.
+pub fn cultivate_by_gm(
+    world: &mut World,
+    player: Entity,
+    cultivate_id: u32,
+    step: u32,
+) -> Result<(), Retcode> {
     let (activity, _) = opening(world, player)?;
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.activity().fungus.cultivates.get(cultivate_id);
+    let row = row.ok_or(Retcode::FAIL)?;
+    if step < row.min_step {
+        return Err(Retcode::FAIL);
+    }
+
     let mut detail = read(world, player, activity).unwrap_or_default();
-    let held = detail.fungus.iter_mut().find(|held| held.id == fungus_id);
+    let held = detail
+        .fungus
+        .iter_mut()
+        .find(|held| held.id == row.fungus_id);
     let held = held.ok_or(Retcode::FAIL)?;
-    if held.is_cultivate {
-        return Ok(());
+    if !held.is_cultivate {
+        held.is_cultivate = true;
+        write(world, player, activity, &detail);
+        if row.task_id != 0 {
+            update_quest_content(world, player, activity, row.task_id);
+        }
+        send_info(world, player, activity);
     }
-    held.is_cultivate = true;
-    write(world, player, activity, &detail);
-    if let Some(task) = cultivate_task(world, fungus_id) {
-        update_quest_content(world, player, activity, task);
-    }
-    send_info(world, player, activity);
+
+    let kind = WatcherTriggerType::FungusFighterCultivateFungus;
+    let cultivated = Cultivated { cultivate_id, step };
+    watcher::report_with(world, player, kind, &cultivated, cultivate_step);
 
     Ok(())
 }
 
-/// The fungus's cultivate row `taskId`, which official counts on the first cultivation.
-fn cultivate_task(world: &World, fungus_id: u32) -> Option<u32> {
-    let data = world.resource::<GameData>().0.clone();
-    let mut rows = data.activity().fungus.cultivates.iter();
-    let row = rows.find(|row| row.fungus_id == fungus_id)?;
-    (row.task_id != 0).then_some(row.task_id)
+/// Official `FungusFighterCultivateFungusEvent`.
+struct Cultivated {
+    cultivate_id: u32,
+    step: u32,
+}
+
+/// Official `FungusFighterCultivateFungusWatcher`: `param[0]` the row, `param[1]` a step limit.
+fn cultivate_step(config: &WatcherConfig, cultivated: &Cultivated) -> Option<Step> {
+    let limit = config.param(1).unwrap_or(0);
+    let within = limit == 0 || cultivated.step <= limit;
+    (config.param(0) == Some(cultivated.cultivate_id) && within).then_some(Step::Add(1))
 }
 
 /// Official `enterFungusFighterTrainingDungeon`'s checks and `fillTrainingDungeonContext`.
@@ -441,11 +464,27 @@ mod tests {
         for &id in fungus {
             capture_by_gm(&mut harness.world, player, id).unwrap();
             if cultivate {
-                cultivate_by_gm(&mut harness.world, player, id).unwrap();
+                let row = cultivate_row(harness, id);
+                cultivate_by_gm(&mut harness.world, player, row, 1).unwrap();
             }
         }
         harness.settle();
         harness.sent();
+    }
+
+    fn cultivate_row(harness: &Harness, fungus_id: u32) -> u32 {
+        let data = harness.world.resource::<GameData>().0.clone();
+        let mut rows = data.activity().fungus.cultivates.iter();
+        let row = rows.find(|row| row.fungus_id == fungus_id);
+        row.expect("the test pack has a cultivate row per cultivated fungus")
+            .cultivate_id
+    }
+
+    fn cultivate(harness: &mut Harness, cultivate_id: u32, step: u32) -> Result<(), Retcode> {
+        let player = harness.player;
+        let cultivated = cultivate_by_gm(&mut harness.world, player, cultivate_id, step);
+        harness.settle();
+        cultivated
     }
 
     fn registered_groups(harness: &Harness) -> Vec<GroupId> {
@@ -547,11 +586,8 @@ mod tests {
             capture_by_gm(&mut harness.world, player, 404),
             Err(Retcode::FAIL)
         );
-        assert_eq!(cultivate_by_gm(&mut harness.world, player, 2), Ok(()));
-        assert_eq!(
-            cultivate_by_gm(&mut harness.world, player, 5),
-            Err(Retcode::FAIL)
-        );
+        assert_eq!(cultivate(&mut harness, 5, 1), Ok(()));
+        assert_eq!(cultivate(&mut harness, 4, 1), Err(Retcode::FAIL));
 
         assert_eq!(held(&harness), [(2, true, 1)]);
     }
@@ -561,15 +597,47 @@ mod tests {
         let mut harness = Harness::new();
         open(&mut harness);
         gm(&mut harness, &[1, 2], true);
-        let player = harness.player;
 
-        cultivate_by_gm(&mut harness.world, player, 1).unwrap();
-        harness.settle();
+        cultivate(&mut harness, 1, 1).unwrap();
 
         let counts = harness.record(FUNGUS).quest_contents;
         assert_eq!(counts, BTreeMap::from([(FUNGUS_CULTIVATE_TASK, 1)]));
         let published = &harness.caught().trigger_updates;
         assert_eq!(published.len(), 1);
+    }
+
+    #[test]
+    fn gm_cultivation_refuses_an_unknown_row_or_a_step_under_its_min() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        gm(&mut harness, &[1], false);
+
+        assert_eq!(cultivate(&mut harness, 404, 1), Err(Retcode::FAIL));
+        assert_eq!(cultivate(&mut harness, 1, 0), Err(Retcode::FAIL));
+
+        assert_eq!(held(&harness), [(1, false, 1)]);
+    }
+
+    #[test]
+    fn every_gm_cultivation_moves_the_watchers_its_row_and_step_match() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        gm(&mut harness, &[1], false);
+        let cur = |harness: &Harness, watcher: u32| {
+            let watcher_id = WatcherId::new(WatcherKind::Activity, watcher);
+            let progress = watcher::progress(&harness.world, harness.player, watcher_id);
+            progress.map_or(0, |progress| progress.cur)
+        };
+
+        cultivate(&mut harness, 1, 9).unwrap();
+        assert_eq!(cur(&harness, FUNGUS_CULTIVATE_WATCHER), 1);
+        assert_eq!(cur(&harness, FUNGUS_CULTIVATE_STEP_WATCHER), 0);
+        cultivate(&mut harness, 1, 7).unwrap();
+        cultivate(&mut harness, 2, 1).unwrap_err();
+
+        assert_eq!(cur(&harness, FUNGUS_CULTIVATE_WATCHER), 2);
+        assert_eq!(cur(&harness, FUNGUS_CULTIVATE_STEP_WATCHER), 1);
+        assert_eq!(cur(&harness, FUNGUS_OTHER_CULTIVATE_WATCHER), 0);
     }
 
     #[test]
