@@ -581,6 +581,28 @@ mod tests {
     }
 
     #[test]
+    fn refining_a_worn_weapon_grants_the_new_refinement_s_affix_params() {
+        let (mut harness, _, guid) = with_weapon(AQUILA_FAVONIA, &[(MORA, 3000)]);
+        let fodder = copy(&mut harness, AQUILA_FAVONIA, 0);
+        let avatar = wearer(&mut harness);
+        let player = harness.player;
+        let avatar_guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
+        let plan = crate::equip::check_wear(&harness.world, player, avatar_guid, guid).unwrap();
+        crate::equip::wear(&mut harness.world, plan);
+
+        let plan = check_awaken(&harness.world, player, guid, &[fodder], 0).unwrap();
+        awaken(&mut harness.world, plan);
+
+        let talents = harness.world.get::<GrantedTalents>(avatar).unwrap();
+        let params: Vec<&[f32]> = talents
+            .iter()
+            .filter(|(source, _)| *source == AbilitySource::EquipAffix)
+            .map(|(_, talent)| talent.params.as_slice())
+            .collect();
+        assert_eq!(params, [&[0.25, 1.15, 2.3, 15.0][..]]);
+    }
+
+    #[test]
     fn an_awaken_refusal_echoes_the_guids_only_once_the_target_is_owned() {
         let (mut harness, entity, guid) = with_weapon(AQUILA_FAVONIA, &[(MORA, 1999)]);
         let fodder = copy(&mut harness, AQUILA_FAVONIA, 0);

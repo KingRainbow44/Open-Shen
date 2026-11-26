@@ -743,8 +743,8 @@ World-side checks are the seam's (`seam/equip.rs`), in official order: `isCurAva
    (weapons always have one; an empty relic slot leaves B's slot empty).
 2. Update 020's `Equipment` of both and `EquippedBy` on the moved items (removed from an item
    that is now unworn).
-3. `props::rebuild_equip` on each affected avatar (`PropSource::Equip`; `AbilitySource::EquipAffix`
-   and `GrantedTalents[EquipAffix]` wait for 044), and their `AvatarSceneInfo` weapon and relic
+3. `props::rebuild_equip` on each affected avatar (`PropSource::Equip`, and `EquipAffix` in
+   `GrantedAbilities` and `GrantedTalents`), and their `AvatarSceneInfo` weapon and relic
    fields.
 4. Emit `EquipChanged` per avatar and slot. The seam sends `AvatarEquipChangeNotify` to every
    player in the world for each returned avatar (official `Avatar::notifySceneTeam`), the weapon's
@@ -772,9 +772,13 @@ pub fn special_energy(avatars: &AvatarTables, depot: SkillDepotId)
 /// Every source summed, then official `refreshCalProp`'s `MAX_HP`, `CUR_ATTACK`, `CUR_DEFENSE`.
 pub fn fight_prop_map(sources: &PropSources) -> BTreeMap<u32, f32>;
 /// Weapon base and sub stat, refinement affix props, artifact main stat by level, sub stats,
-/// and active set bonuses. The affix ids for 044's abilities are added with 044.
+/// and active set bonuses.
 pub fn equip_props(pack: &ResourcePack, weapon: Option<&Weapon>, relics: &[&Reliquary])
     -> PropMap;
+/// Official `getAllTargetAbilitiesFromEquipComp`: each active affix's talent and `AddAbility`
+/// entries, the weapon's affixes then the set bonuses, each by affix id.
+fn equip_affix_grants(pack: &ResourcePack, weapon: Option<&Weapon>, relics: &[&Reliquary])
+    -> (Vec<GrantedTalent>, Vec<AbilityHash>);
 /// Set bonuses: affix `equipAffixId * 10 + i` is active when the set count reaches
 /// `setNeedNum[i]`.
 pub fn active_set_affixes(sets: &[(u32, u32)], set_rows: &Table<ReliquarySetRow>) -> Vec<u32>;
@@ -795,9 +799,14 @@ pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity);
   `getCurSkillDepotAbilitiesFromAbilityGroup`); official 3.4 adds no skill `abilityName`,
   `extraAbilities` or leader talent here (its `getAllSkillDepotExtraAbilities` has no caller);
   `Talent`: unlocked talents' `AddAbility` entries in talent id order, then
-  the inherent proud skills' (level 1, by proud skill id), as above; `EquipAffix`: affix open
-  configs; `Trial`: none beyond the avatar's own. Embryo ids are positional, so 044 relies on
-  this order.
+  the inherent proud skills' (level 1, by proud skill id), as above; `EquipAffix`: each active
+  affix row's `openConfig` as a talent with its `paramList`, and that config's `AddAbility`
+  entries, the weapon's affixes (`skillAffix * 10 + refinement`) then the active set bonuses,
+  each sorted by affix id (official keeps both in maps keyed by it); a row with no `openConfig`
+  grants nothing. Official `calcWeaponEquipAffix` also drops the affixes of a weapon whose
+  `EXCLUSIVE_RULE_WEAPON_AFFIX` rule excludes the player's platform; those rules are server
+  data (079#platform-exclusive-weapon-affixes), so every weapon's affixes apply everywhere;
+  `Trial`: none beyond the avatar's own. Embryo ids are positional, so 044 relies on this order.
 - Writes go through 020's `PropSources::set` and `GrantedAbilities::set`, so an unchanged rebuild
   trips no change detection. Totals are world-combat's (`recalc_fight_props`).
 - Until world-combat has summed an avatar (before its first recalc, so in a fresh login's burst
@@ -1336,6 +1345,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] M4: `EquipSlot`, `WearPlan`, `TakeoffPlan`; `equip_props` (weapon refinement affix,
     artifact main and sub stats, set bonuses), `active_set_affixes`, `rebuild_equip`.
   - [x] The `SkillDepot` source: `depot_abilities`, `rebuild_depot` on obtain and `Spawned`.
+  - [x] The `EquipAffix` source: `equip_affix_grants` in `rebuild_equip` (CMB-153).
+  - [ ] The platform-exclusive weapon affix rules (079#platform-exclusive-weapon-affixes) and
+    `AvatarInfo.equip_affix_list`.
 - [x] `obtain.rs`: tests, then `obtain`, `add_talent_material`; unstub 055's use-on-gain call.
 - [x] `level.rs`: golden tests, then upgrade, promote, rewards and handlers.
   - [x] M4: exp walk, `check_upgrade` and `upgrade`, `check_promote` and `promote`, the
@@ -2121,3 +2133,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   official cannot set its clock back) and resends `AvatarExpeditionDataNotify` per owner; the
   rewound timer then finishes it at the new end. Test seen failing first; in-game check under
   ACC-163, not run.
+- [11-25-2026] (19:31:07) On `feat/combat-equip-affix-abilities` (CMB-153): `rebuild_equip` now
+  writes `EquipAffix` into `GrantedAbilities` and `GrantedTalents` from `equip_affix_grants`, so
+  wear, take-off, refinement, artifact upgrades, obtain, the `Spawned` rebuild, trial and mirror
+  avatars all refresh it through the existing callers; world-ability's `sync_granted_abilities`
+  adds and removes the embryos and sends `AbilityChangeNotify` as for any grant, and the affix
+  abilities' `EquipAffixStart` and `GetTeamTotalMaxEnergyToOverridemap` now have something to
+  run on. A team change needs nothing more: the grants live on the avatar entity. Not built:
+  official `EquipComp::toClient`'s `AvatarInfo.equip_affix_list` (each affix's left cooldown).
+  Tests seen failing on a `todo!()` stub first; in-game checks under CMB-153, unticked.

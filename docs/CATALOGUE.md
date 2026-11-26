@@ -5715,12 +5715,16 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
     - blocked: prerequisite (a reachable Pitch Pot or toy brick gadget)
 - [x] **CMB-84** The `EquipAffixStart` executor notifies the owner with the passive's cooldown and restarts it on a start inside the cooldown.
   - unit-tested: world-ability `equip_affix_start_notifies_the_owner_with_the_cd`, `a_start_inside_the_cooldown_restarts_it`
-  - partial: the executor and its runtime cooldowns are built / nothing reaches it until CMB-153's grants land
-  - [ ] **In-game:** once `AbilitySource::EquipAffix` grants land (plans 056 and 044), equip a weapon whose passive has a cooldown (Favonius Sword) and land a crit that procs it; particles drop, and the passive does not proc again until its 12 s cooldown ends.
-    - blocked: prerequisite (CMB-153)
-- [ ] **CMB-153** Weapon passives and artifact set bonuses grant their abilities to the wielder (`AbilitySource::EquipAffix`, with their talents).
-  - partial: the source is declared / nothing grants it, so `EquipAffixStart` and `GetTeamTotalMaxEnergyToOverridemap` never run
+  - [ ] **In-game:** equip a weapon whose passive has a cooldown (Favonius Sword) and land a crit that procs it; particles drop, and the passive does not proc again until its 12 s cooldown ends.
+- [x] **CMB-153** Weapon passives and artifact set bonuses grant their abilities and talents to the wielder (`AbilitySource::EquipAffix`): the weapon's affixes, then the active set bonuses, each by affix id, refreshed on wear, take-off, refinement and set count changes.
+  - partial: the grants are built / official's platform-exclusive weapon affix rules (server data, 079 "Platform exclusive weapon affixes": every passive applies on every platform) and `AvatarInfo.equip_affix_list` (each affix's left cooldown)
+  - unit-tested: player-core `equip_affixes_grant_the_weapon_affix_then_the_set_bonuses`, `a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none`, `one_piece_of_a_set_grants_no_bonus`, `a_worn_weapon_grants_its_affix_and_a_swap_moves_it`, `a_set_bonus_applies_at_two_pieces_and_drops_when_one_comes_off`, `refining_a_worn_weapon_grants_the_new_refinement_s_affix_params`
   - plan: 044, 056
+  - crates: player-core (`avatar/props.rs`)
+  - [ ] **In-game:** equip Aquila Favonia on a sword user and let a hilichurl hit them below full HP; the passive heals them and hits nearby enemies, and does not trigger again for 15 s. Swap Aquila to another avatar; the first no longer triggers it.
+  - [ ] **In-game:** wear 4-piece Noblesse Oblige and use the burst; the party shows the Noblesse ATK buff icon. Take one piece off and burst again; no buff icon appears.
+  - [ ] **In-game:** note the heal of the Aquila Favonia check, refine the worn Aquila to refinement 2 and trigger the passive again at the same HP; the heal number is larger.
+  - [ ] **In-game:** with Wavebreaker's Fin on a polearm user, use the burst on a training dummy with a four-member team, then swap two members for avatars with lower max energy (team change) and burst again; the second burst's damage is lower.
 - [ ] **CMB-154** Decide whether the seam drops its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146); until answered it stays.
   - blocked: human decision (045 open question: `AvatarSkillInfoNotify` on a full entry)
 
@@ -5858,7 +5862,6 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - unit-tested: world-ability `a_limited_value_is_clamped_into_the_server_map_only`, `set_global_value_to_override_map_reads_the_target_global_value`, `from_owner_reads_the_top_owner_and_a_missing_value_writes_nothing`, `dummy_throw_speed_converts_the_global_value`, `a_random_override_value_outside_the_range_is_refused`, `reset_ability_special_copies_the_config_special`
 - [x] **CMB-158** Reads into the server map: `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`, `SetTeamFightPropertyToOverrideMapKey` and `GetFightProperty`.
   - unit-tested: world-ability `set_global_value_by_target_distance_writes_the_distance_on_the_source`, `team_total_max_energy_sums_the_players_field_avatars`, `team_fight_property_takes_the_largest_field_avatar_value`, `get_fight_property_writes_global_override_and_sgv`
-  - partial: all four are built / `GetTeamTotalMaxEnergyToOverridemap` runs only on weapon affix abilities, unreachable until CMB-153
 - [x] **CMB-159** `SetCrashDamage` writes the crash damage and its hit position.
   - unit-tested: world-ability `set_crash_damage_writes_damage_and_hit_position`
 - [x] **CMB-160** `SetGlobalValueV2` sets the value and sends `ServerUpdateGlobalValueNotify` to the scene for each one without `randomInRange` (a limited value clamped, a random one left to the client).
