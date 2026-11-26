@@ -101,7 +101,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **WLD 2.6** Movement, position and the speed check (M1, M2, M6): WLD-53
 - [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (M1, M3, M6): WLD-263, WLD-265, WLD-269, WLD-270
 - [ ] **MP 13.1** Co-op availability and the co-op screen (M6): MP-7
-- [ ] **WLD 5.1** Monster spawn, names and levels (M2, M3, M7): WLD-302, WLD-304, WLD-305, WLD-306
+- [ ] **WLD 5.1** Monster spawn, names and levels (M2, M3, M7): WLD-302, WLD-304, WLD-306
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (M7): DUN-89, DUN-90, DUN-91
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (M7): DUN-94
 - [ ] **DUN 8.11** Reward tree (statue) claims (M7): DUN-96
@@ -194,10 +194,10 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 3.15** ScriptLib: gadgets and gadget controllers (8 tests): WLD-190, WLD-191, WLD-192, WLD-197, WLD-198, WLD-199, WLD-200, WLD-201
 - [ ] **WLD 3.16** ScriptLib: monsters and tides (6 tests): WLD-206, WLD-207, WLD-208
 - [ ] **WLD 4.1** Gadget spawn, state and interaction (8 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-217, WLD-219
-- [ ] **WLD 4.2** Chests and search points (8 tests): WLD-223, WLD-225, WLD-226, WLD-227, WLD-229, WLD-230
+- [ ] **WLD 4.2** Chests and search points (9 tests): WLD-223, WLD-225, WLD-226, WLD-227, WLD-229, WLD-230
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (8 tests): WLD-234, WLD-235, WLD-236, WLD-240
 - [ ] **WLD 4.4** Gathering, trees and ore (8 tests): WLD-244, WLD-248, WLD-249
-- [ ] **WLD 4.5** Ground drops and energy particles (6 tests): WLD-253, WLD-255, WLD-256, WLD-257
+- [ ] **WLD 4.5** Ground drops and energy particles (7 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257
 - [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (4 tests): WLD-261, WLD-264, WLD-266, WLD-268
 - [ ] **WLD 4.7** Platforms, routes and seelies (8 tests): WLD-271, WLD-272, WLD-277, WLD-278
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
@@ -349,7 +349,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 coop var field): QST-239
 - [ ] client recovery (7.2 entity type codes): WLD-220
 - [ ] client recovery (7.2 fishing exits on the first cast, R01-6): WLD-290, FEA-177, FEA-318, FEA-319, FEA-320
-- [ ] client recovery (7.2 material `autoEnterBag` column), server data (079 "Drop landing and spread constants"): WLD-254
 - [ ] client recovery (7.2 names only `GearActivityFinishPlayPictureRsp`): FEA-286
 - [ ] client recovery (7.2 reaction to `AvatarWeaponSkinDataNotify`, its timestamp and the use time type key): ACC-156
 - [ ] client recovery (7.2 team counter notifies): ACC-191
@@ -567,6 +566,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 gadget config that lists `entityTags.initTags`; none does): WLD-221 (test)
 - [ ] prerequisite (a 7.2 group that sets `is_trigger_reload_group`; none does): WLD-113 (test)
 - [ ] prerequisite (a 7.2 matched play that opens; none does): FEA-328 (test)
+- [ ] prerequisite (a 7.2 monster config that lists `entityTags.initTags`; none does): WLD-305 (test)
+- [ ] prerequisite (a 7.2 monster drop holding an `autoEnterBag` material; none does): WLD-254 (test)
 - [ ] prerequisite (a 7.2 play that spawns the `TowerDefenceV4` towers): CMB-128 (test)
 - [ ] prerequisite (a 7.2 script that starts a handball gallery): WLD-340 (test)
 - [ ] prerequisite (a 7.2 team that puts `TeamAbility_StarSuperconductor_Buff_AddHurt` on the active avatar): CMB-132 (test)
@@ -605,7 +606,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Daily commission pools"): QST-114, PLT-270
 - [ ] server data (079 "Death zone and regional play configs"): FEA-173, FEA-174, FEA-176, FEA-204, PLT-272
 - [ ] server data (079 "Distance check const slot order"): WLD-218
-- [ ] server data (079 "Drop landing and spread constants"): WLD-252
+- [ ] server data (079 "Drop landing and spread constants"): WLD-252, WLD-254
 - [ ] server data (079 "Drop trees"): WLD-222
 - [ ] server data (079 "Drop trees"), server data (079 "Chest drop tags"), server data (079 "Monster drop tags"), server data (079 "Subfield drops"): PLT-264
 - [ ] server data (079 "Dungeon first pass rewards"): ACC-204

@@ -3714,8 +3714,9 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   - [x] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as `解谜低级蒙德`); it
     plays the open animation, fades, and its loot falls around it.
   - [ ] **In-game:** open the level 21 common Mondstadt chest at scene 3 group 133007023 config 344
-    (`解谜低级蒙德`, drop 52010400); its 3 Anemo Sigils (305, `autoPick` in `Server/DropMaterial.json`) go
-    straight to the bag while the rest falls.
+    (`解谜低级蒙德`, drop 52010400); its 3 Anemo Sigils (305, `autoEnterBag` in the material excel, or
+    `autoPick` in `Server/DropMaterial.json` on a pack without that column) go straight to the bag
+    while the rest falls.
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a common
     chest whose script names `chest_drop_id = 1002000` (Mora only in the AstaPS-Resource seed); it
     opens and the Mora falls beside it, and picking it adds it to the bag. A Mondstadt common chest
@@ -3725,9 +3726,9 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   beside it and its sparkle goes at once, a spincrystal goes straight to the bag.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`, gadget
     70210101); its loot falls beside it and can be picked into the bag.
-  - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001 (gadget
+  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001 (gadget
     70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal (141001,
-    `autoPick` in `Server/DropMaterial.json`) goes straight to the bag.
+    `autoEnterBag` in the material excel) goes straight to the bag.
   - [ ] **In-game:** investigate the search point at scene 3 group 133001126 config 1841 (`drop_tag`
     `搜刮点解谜通用蒙德`); its sparkle is gone at once.
 - [x] **WLD-224** A chest with neither `chest_drop_id` nor `drop_tag` (or a tag below its lowest
@@ -4053,7 +4054,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
 ### 4.5 Ground drops and energy particles
 Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). Plans: 048, 049. Milestones: M3.
 - [x] **WLD-252** World drops (chest and monster loot) land as owner-only trifles inside the
-  official scatter ring; Mora, exp and `autoPick` materials go straight to the bag; weapons and
+  official scatter ring; Mora, exp and `autoEnterBag` materials go straight to the bag; weapons and
   artifacts drop one per piece and stacks split up to `max_split_count`.
   - unit-tested: world-gadget `items_101_102_and_105_and_auto_enter_bag_materials_land_in_the_bag`,
     `a_fake_absorbate_or_wood_bag_item_is_shown_in_the_bag`,
@@ -4068,8 +4069,8 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     `a_drop_takes_the_room_of_its_source`
   - blocked: server data (079 "Drop landing and spread constants")
   - [ ] **In-game:** open a common Mondstadt chest; its materials, artifacts, weapons and Mora fall
-    around it, only adventure and character exp and the `autoPick` materials (Anemo Sigils) reach
-    the bag at once, and walking to each drop picks it into the bag.
+    around it, only adventure and character exp and the `autoEnterBag` materials (Anemo Sigils)
+    reach the bag at once, and walking to each drop picks it into the bag.
   - [ ] **In-game:** open a chest whose loot holds an ore stack; it lies as single pieces up to
     `max_split_count`, plus one piece holding the rest.
   - [ ] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
@@ -4083,9 +4084,20 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
   - [ ] **In-game:** open a chest that can drop an energy particle (material 2024); it opens, the
     particle lies on the ground and touching it removes it (no energy until 042).
 - [ ] **WLD-254** `MAX_SPLIT_COUNT` and the `autoEnterBag` flag come from official data.
-  - partial: 10 and the pack's `DropMaterial.json` stand in (048 task)
+  - unit-tested: resources `a_material_row_reads_auto_enter_bag_under_its_3_4_name`,
+    `a_pack_with_the_auto_enter_bag_column_leaves_auto_pick_unread`,
+    `auto_pick_marks_its_material_auto_enter_bag`; world-gadget
+    `a_material_whose_column_says_no_auto_enter_bag_lands_on_the_ground`
+  - partial: `autoEnterBag` built, read from the pack's material column (format 2.12, seeded by
+    the pack tool from the official 3.4 values, false on later materials), `Server/DropMaterial.json`
+    only on a pack without it; 10 stands in for `MAX_SPLIT_COUNT` (048 task)
   - blocked: server data (079 "Drop landing and spread constants")
-  - blocked: client recovery (7.2 material `autoEnterBag` column)
+  - [ ] **In-game:** on a pack of format 2.12 or later, open the level 21 common Mondstadt chest at
+    scene 3 group 133007023 config 344; its 3 Anemo Sigils (305, `autoEnterBag` true in the
+    material excel) go straight to the bag with a drop hint and leave no trifle.
+  - [ ] **In-game:** kill a monster whose drop holds a material the pack marks `autoEnterBag`; it
+    goes straight to the bag with a drop hint and leaves no trifle, while the rest falls.
+    - blocked: prerequisite (a 7.2 monster drop holding an `autoEnterBag` material; none does)
 - [x] **WLD-255** Elemental skills that make particles drop `ceil(baseEnergy * ratio / per_ball)`
   balls per scene player (owner-only), each pickup filling the picker's burst; more than 20 is
   refused and big-world-only balls skip dungeons.
@@ -4790,8 +4802,12 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   - unit-tested: world-gadget `summons_living_by_their_owner_leave_the_scene_with_it`,
     `a_silent_removal_takes_the_weapons_and_raises_no_die`
   - partial: the owner-leave handling built / nothing summons (045's summon action, WLD-265)
-- [ ] **WLD-305** Monster spawns carry their config's initial entity tags.
-  - partial: not inserted (049 task, needs 045's `EntityTags`)
+- [x] **WLD-305** Monster spawns carry their config's initial entity tags.
+  - unit-tested: world-gadget `a_group_monster_appears_with_its_config_initial_tags_and_no_tag_notify`
+  - [ ] **In-game:** blocked until a 7.2 monster config lists `entityTags.initTags` (none does);
+    then load the group holding such a monster; its appear carries the tags in `tag_list` and no
+    `EntityTagChangeNotify` follows.
+    - blocked: prerequisite (a 7.2 monster config that lists `entityTags.initTags`; none does)
 - [ ] **WLD-306** Monster and equip part weapons get their props and HP at spawn (avatar weapons:
   WLD-269).
   - partial: not built (049 task, with 048's weapon props)

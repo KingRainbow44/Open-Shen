@@ -572,7 +572,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Server/DropMaterial.json`, `[game.world.drop]`).
 - **Missing:** `MAX_SPLIT_COUNT` (10 today, agent); the range of `getDropSurroundPlayers` (owners
   are the killer or the world owner today); `KillDropSightRange`. The material `autoEnterBag`
-  flag is a 7.2 client column under an unlocated name, so it is client recovery (048).
+  flag is not here: the pack seeds its column (018, format 2.12).
 - **Why server-side:** server code constants.
 - **Packets:** trifles in `SceneEntityAppearNotify` (down, 4469) after a kill or chest, counted
   per item line; in co-op between two clients the recorder runs, which client receives the
