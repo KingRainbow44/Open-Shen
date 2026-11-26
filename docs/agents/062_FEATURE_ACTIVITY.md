@@ -2344,15 +2344,19 @@ pub fn finish_flower_theme_by_gm(
     player: Entity,
     theme_id: u32,
 ) -> Result<(), Retcode>;
+
+/// Official `IrodoriFinishFlowerThemeWatcher`: `param[0]` the theme.
+fn flower_theme_step(config: &WatcherConfig, theme_id: &u32) -> Option<Step>;
 ```
 
 - No opening `IRODORI` record: `ACTIVITY_CLOSE` (official's "activity is not open").
 - A theme with no `IrodoriFlowerThemeExcelConfigData` row changes nothing, as official; the
   function answers `FAIL` so the console does not claim a finish (agent).
 - A theme already satisfied changes nothing and answers `Ok`, as official.
-- Else `IrodoriFlowerThemeFinished`, the theme appended to the record's
-  `IrodoriDetailBin.satisfied_themes` (official `satisfied_theme_id_vec`, in finish order), and an
-  `ActivityInfoNotify` (official `notifyClientData`).
+- Else `IrodoriFlowerThemeFinished` and a `TRIGGER_IRODORI_FINISH_FLOWER_THEME` report (one
+  step when `param[0]` is the theme; the same event drives both in official), the theme appended
+  to the record's `IrodoriDetailBin.satisfied_themes` (official `satisfied_theme_id_vec`, in
+  finish order), and an `ActivityInfoNotify` (official `notifyClientData`).
 - `detail`: `irodori_info` with `flower_data.finished_theme_list` the satisfied themes. Official's
   `used_flower_list` (the edit request's shelves) and the poetry, chess and master halves stay
   empty, as nothing builds them (agent).
@@ -2364,11 +2368,15 @@ pub fn finish_flower_theme_by_gm(
 - 034: stock `irodori flowerfinish <theme_id>` (node `command.irodori`, Online, custom, with
   `feature-activity`), replying `finished flower theme <id>`, else
   `flower theme <id> refused: <retcode>`.
-- Not built: 061's `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watcher on the same event (each theme
-  row's `watcherId`), the GM's `CLEAR`, `MASTER` and `RESET_CG`, and `IRODORI_CHESS`.
+- 061: `HANDLERS` gains `IRODORI_FINISH_FLOWER_THEME` as a leaf. Each theme row's `watcherId`
+  names the watcher whose `param[0]` is that theme (7.2's 12012301 to 12012304, themes 1 to 4),
+  so the step matches on the param and 017 loads no `watcherId` (agent: official's param rewrite
+  for the kind has no body in the 3.4 source).
+- Not built: the GM's `CLEAR`, `MASTER` and `RESET_CG`, and `IRODORI_CHESS`.
 - Tests: `irodori.rs` (a finish publishes and records once; an unknown theme and a closed
-  activity change nothing; the detail lists the satisfied themes); 017's row; 059's three
-  contents; 034's parser. In-game: QST-58.
+  activity change nothing; the detail lists the satisfied themes; a newly satisfied theme moves
+  its flower theme watcher once); 017's row; 059's three contents; 034's parser. In-game: QST-58,
+  FEA-357.
 
 ### Quest contents (`quest_content.rs`, M8 sweep batch 15)
 
@@ -2972,6 +2980,8 @@ entry, set through admin):
 - [x] `irodori.rs`, a `KINDS` entry: the GM flower theme finish, its event, the detail's flower
   themes and the save, as designed under "Irodori flower themes"; 017's theme rows, 059's three
   contents, the seam and 034's `irodori`; tests first.
+- [x] The `TRIGGER_IRODORI_FINISH_FLOWER_THEME` report and 061's leaf, as designed under "Irodori
+  flower themes"; tests first.
 - [ ] Irodori's flower edit, scan and fill poetry requests (FEA-358): client recovery of their
   7.2 command ids first.
 - [x] `char_amusement.rs`, a `KINDS` entry, and `effigy_v2.rs`, as designed under "Char
@@ -3668,3 +3678,9 @@ None.
   `irodori flowerfinish`. Tests seen failing on `todo!()` stubs first. The flower edit, scan
   and fill poetry requests stay unbuilt (client recovery, FEA-358), so the poetry contents
   cannot be raised on 7.2. In-game checks under QST-58 and FEA-357, not run.
+- [11-26-2026] (16:09:41) Built the `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watcher on
+  `feat/player-watcher-irodori-flower-theme`: `finish_flower_theme_by_gm` reports it beside
+  `IrodoriFlowerThemeFinished` (official `IrodoriFinishFlowerThemeWatcher`, `param[0]` the
+  theme) and 061's `HANDLERS` gains the leaf. Test
+  `a_newly_satisfied_theme_moves_its_flower_theme_watcher_once` seen failing first. The 7.2
+  rows 12012301 to 12012304 use it; in-game check under FEA-357, not run.

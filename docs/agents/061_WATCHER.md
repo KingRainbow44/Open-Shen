@@ -1140,6 +1140,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   first.
 - [x] M8 luminance leaf: `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` as a `Leaf` entry 062 reports,
   as designed there under "Luminance stone final gallery score"; tests first.
+- [x] Irodori flower theme leaf: `IRODORI_FINISH_FLOWER_THEME` as a `Leaf` entry 062 reports on
+  each newly satisfied theme, as designed there under "Irodori flower themes"; tests first.
 - [x] M8 world leftovers 2 (Progress, 11-24, sweep E): `MONSTER_CATEGORY_DIE`,
   `STEAL_FOOD_TIMES`, `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` and
   `UPGRADE_TALENT`'s refresh, as designed there; tests first. `WORLD_BOSS_REWARD` and
@@ -2228,3 +2230,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `a_current_avatar_row_is_off_without_a_matching_current_avatar`; the five new tests were seen
   failing first.
   Three in-game checks on QST-238, unticked, not run.
+- [11-26-2026] (16:09:41) `IRODORI_FINISH_FLOWER_THEME` is a `Leaf` entry in enum order, on
+  `feat/player-watcher-irodori-flower-theme`; 062's `finish_flower_theme_by_gm` reports it
+  through `report_with` beside `IrodoriFlowerThemeFinished`, one step when `param[0]` is the
+  theme (official `IrodoriFinishFlowerThemeWatcher`). The 7.2 rows 12012301 to 12012304 name
+  themes 1 to 4. Test seen failing first; in-game check under FEA-357, not run.
