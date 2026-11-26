@@ -267,7 +267,7 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
   - see also: PLT-138
   - [x] **In-game:** with two players online in one world, run `time shift +169h`; neither session drops (no `ServerDisconnectClientNotify` 10, no `PingTimeout` in the gate log).
   - [x] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
-  - [ ] **In-game:** send an avatar on a four hour expedition and keep the expedition page open, then type `time shift +1h` on stdin; without a relog the page's countdown drops by an hour, and after `time reset` it keeps the time it had left at the reset, matching a relog.
+  - [x] **In-game:** send an avatar on a four hour expedition and keep the expedition page open, then type `time shift +1h` on stdin; without a relog the page's countdown drops by an hour, and after `time reset` it keeps the time it had left at the reset, matching a relog.
 
 ### 1.5 Game server startup and configuration
 Crates: game (`lib.rs`, `builder.rs`, `config.rs`, `preset.rs`, `main.rs`). Plans: 022, 030, 031. Milestones: M1, M8.
@@ -5818,9 +5818,9 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
   - unit-tested: player-core `equip_affixes_grant_the_weapon_affix_then_the_set_bonuses`, `a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none`, `one_piece_of_a_set_grants_no_bonus`, `a_worn_weapon_grants_its_affix_and_a_swap_moves_it`, `a_set_bonus_applies_at_two_pieces_and_drops_when_one_comes_off`, `refining_a_worn_weapon_grants_the_new_refinement_s_affix_params`; world-ability `the_equip_affix_list_holds_each_cooling_affix_with_its_left_time`, `an_avatar_without_affix_cooldowns_lists_none`; player-core `cooling_equip_affixes_round_trip_and_finished_ones_drop`
   - plan: 044, 045, 056
   - crates: player-core (`avatar/props.rs`, `avatar/persist.rs`), world-ability (`exec/actions/affix.rs`), game (`seam/avatar.rs`)
-  - [ ] **In-game:** equip Aquila Favonia on a sword user and let a hilichurl hit them below full HP; the passive heals them and hits nearby enemies, and does not trigger again for 15 s. Swap Aquila to another avatar; the first no longer triggers it.
-  - [ ] **In-game:** wear 4-piece Noblesse Oblige and use the burst; the party shows the Noblesse ATK buff icon. Take one piece off and burst again; no buff icon appears.
-  - [ ] **In-game:** note the heal of the Aquila Favonia check, refine the worn Aquila to refinement 2 and trigger the passive again at the same HP; the heal number is larger.
+  - [x] **In-game:** equip Aquila Favonia on a sword user and let a hilichurl hit them below full HP; the passive heals them and hits nearby enemies, and does not trigger again for 15 s. Swap Aquila to another avatar; the first no longer triggers it.
+  - [x] **In-game:** wear 4-piece Noblesse Oblige and use the burst; the party shows the Noblesse ATK buff icon. Take one piece off and burst again; no buff icon appears.
+  - [x] **In-game:** note the heal of the Aquila Favonia check, refine the worn Aquila to refinement 2 and trigger the passive again at the same HP; the heal number is larger.
   - [ ] **In-game:** with Wavebreaker's Fin on a polearm user, use the burst on a training dummy with a four-member team, then swap two members for avatars with lower max energy (team change) and burst again; the second burst's damage is lower.
   - [ ] **In-game:** capturing packets in co-op, let a hilichurl trigger the Aquila Favonia passive of the host's field avatar, then within 15 s have the host swap another member of the team out (team change); the guest's `SceneTeamUpdateNotify` carries that avatar's `avatar_info.equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000. A team update more than 15 s after the trigger lists none.
   - [ ] **In-game:** capturing packets, let a hilichurl trigger the Aquila Favonia passive of the field avatar, then log out at once and log back in; the login's `AvatarDataNotify` carries that avatar's `equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000, and getting hit below full HP again before that time is up does not trigger the passive.
@@ -6484,13 +6484,13 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [ ] **In-game:** in main 381, enter Hidden Tears (dungeon 10, scene 3 point 40) and quit it alone from the pause menu; 38103 fails inside, 381 rolls back to 38101 before the loading screen, and back at the ruins 38101's scene plays again and 38102 follows.
 - [x] **QST-207** A rollback whose target's accept conds now refuse it removes the target, which stays out of the book (official's unforced accept).
   - unit-tested: player-quest `a_rollback_target_its_conds_refuse_again_leaves_the_book`
-  - [ ] **In-game:** on an account with 39401 finished and 39303 not (uid 100000012's save), `quest accept 39404 --force` and relog; entering the own world fails 39404, and both 39404 and 39401 leave the quest log (L11-5).
+  - [x] **In-game:** on an account with 39401 finished and 39303 not (uid 100000012's save), `quest accept 39404 --force` and relog; entering the own world fails 39404, and both 39404 and 39401 leave the quest log (L11-5).
 - [x] **QST-208** A single-mode rollback is refused in multiplayer.
   - unit-tested: player-quest `rollback_is_refused_in_multiplayer_for_single_mode_quests`
 - [x] **QST-11** The login refresh (official `checkAndUpdateState`) refreshes every live step's contents, rolls each main back to its last live rewind step (official `tryRollbackAllParentQuest`), then accepts the entrances and steps whose conds hold (a forced main's steps too), leaves blocked mains alone and sends no quest packet before the burst.
   - unit-tested: player-quest `login_accepts_what_holds_and_leaves_blocked_mains_alone`, `login_tries_only_the_entrances_of_a_main_with_no_parent`, `login_accepts_the_steps_of_a_forced_main`, `the_login_refresh_sends_no_quest_packets`, `login_rolls_a_parent_back_to_its_last_live_rewind_step`, `login_drops_a_rewind_step_whose_conds_no_longer_hold_before_accepting_its_next`, `the_login_rollback_runs_before_the_login_accepts`, `login_leaves_a_parent_with_no_live_rewind_step_alone`
-  - [ ] **In-game:** on an account with 39401 finished, 39303 not and 39404 not live (uid 100000012's save), relog; 39404 is not accepted at login (absent from `QuestListNotify` and from the quest log) and 39401 is gone too (L11-5).
-  - [ ] **In-game:** on the same account, relog with the gate trace on; the login burst's `IS_MP_MODE_AVAILABLE` (prop 10018) is 1, no later notify flips it to 0 and back, and the Co-Op Mode button is active after the loading screen (L11-5).
+  - [x] **In-game:** on an account with 39401 finished, 39303 not and 39404 not live (uid 100000012's save), relog; 39404 is not accepted at login (absent from `QuestListNotify` and from the quest log) and 39401 is gone too (L11-5).
+  - [x] **In-game:** on the same account, relog with the gate trace on; the login burst's `IS_MP_MODE_AVAILABLE` (prop 10018) is 1, no later notify flips it to 0 and back, and the Co-Op Mode button is active after the loading screen (L11-5).
 - [x] **QST-12** The Statues of the Seven: all 63 statue resonance steps are accepted at login past 35205, or live on 353's finish, none before; a statue talk finishes only its own step, unlocks its waypoint and reveals its map area, then the statue offers its offering talk.
   - unit-tested: player-quest `the_statues_of_the_seven_are_startable`, `a_save_past_the_first_statue_accepts_every_statue_at_login`, `finishing_the_first_statue_accepts_every_statue_and_the_next_act_one_steps`, `a_save_before_the_first_statue_holds_no_statue_step`, `a_statue_talk_finishes_its_own_step_while_the_others_wait`
   - [x] **In-game:** on an account past Act I's first statue (35205 finished), log in, run `tp 1934 196 -1266 3` and walk to the Galesong Hill statue (NPC 1203); it offers its resonate talk with Paimon. Finish it: point 4 unlocks as a waypoint and the map reveals area 2. Talk to the statue again; it now offers the Anemoculus offering talk.
@@ -7867,7 +7867,7 @@ Crates: feature-shop (`recharge.rs`), game (console `recharge`), admin (`GrantPr
   - [x] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals
     at once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template,
     which needs `card_product_type` 1.
-  - [ ] **In-game:** with a Welkin card that has already paid today, type `time shift +1d` on
+  - [x] **In-game:** with a Welkin card that has already paid today, type `time shift +1d` on
     stdin; the day's 90 primogems and the card notice arrive. Type `time reset` and relog; no
     second reward arrives and the Welkin page's days left stay at the shifted day's count.
 - [x] **FEA-294** Past the Welkin's `totalLimitDays` a console or admin grant pays replacement crystals (and still the unclaimed days' primogems) instead of more days; a free purchase past it is refused.
@@ -8072,7 +8072,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     send fails with the client's unsupported-content message and no command runs.
 - [x] **FEA-351** Chat emoji favourites: `SetChatEmojiCollectionReq` stores the list as sent in the `feature-social/emoji-collection` save part, past `CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT` (32 in 7.2) it answers 7037 and keeps the stored list, and `GetChatEmojiCollectionReq` lists it, as official 3.4.
   - unit-tested: feature-social `a_stored_emoji_collection_is_listed_as_sent`, `an_emoji_collection_past_the_limit_is_refused_and_the_stored_one_kept`, `an_empty_emoji_collection_clears_the_stored_one`, `a_pack_without_the_limit_refuses_any_favourite`, `the_emoji_collection_matches_golden_bytes`, `a_save_without_the_emoji_part_loads_no_favourites`
-  - [ ] **In-game:** in the chat's emoji panel, favourite an emoji and save, then relog; the favourites tab still shows it, not only "+ Edit".
+  - [x] **In-game:** in the chat's emoji panel, favourite an emoji and save, then relog; the favourites tab still shows it, not only "+ Edit".
 - **FEA-97** World chat: see MP-34 (emoji favourites: FEA-351).
 ### 10.7 Cooking, processing, forging and crafting
 Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers), 055. Milestone: M4.
@@ -8714,7 +8714,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - see also: ACC-242
   - [x] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then `time
     reset` and relog; the widget's cooldown ring shows at most its own length, not 8 h more.
-  - [ ] **In-game:** type `time shift +1d` on stdin, quick-use the widget in slot (e.g. 220027) and
+  - [x] **In-game:** type `time shift +1d` on stdin, quick-use the widget in slot (e.g. 220027) and
     type `time reset` while staying logged in; without a relog the cooldown ring shows at most the
     widget's own length, not a day more, and the widget can be used again once it ends.
   - [x] **In-game:** on an account whose capture net E button showed a huge number, relog, slot
@@ -8780,10 +8780,10 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     remove it from the map; the waypoint gadget vanishes with it.
   - [x] **In-game:** place a portable waypoint, enter a domain and
     leave it; the waypoint gadget stands again where it was placed.
-  - [ ] **In-game:** type `time shift +1d` on stdin, place a portable waypoint, note its time left
+  - [x] **In-game:** type `time shift +1d` on stdin, place a portable waypoint, note its time left
     on the map, wait a minute and type `time reset`; the map shows about a minute less than noted,
     not a day more.
-  - [ ] **In-game:** type `time shift +1d` on stdin, place a portable waypoint and type `time reset`
+  - [x] **In-game:** type `time shift +1d` on stdin, place a portable waypoint and type `time reset`
     at once; the portable waypoint's cooldown ring in the gadget bag shows at most its own length,
     not a day more.
 - [x] **FEA-192** Ability group generators in the attach-avatar slot (the seelie) add their group, follow the active character, come back at login and are replaced by a second one; feathers and attach ability triggers carry their group in quick use, also after a relog.
@@ -10613,7 +10613,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - unit-tested: game `the_login_burst_sends_mp_mode_available`, `a_plot_dungeon_flips_mp_mode_off_and_leaving_flips_it_back`, `a_quest_dropped_from_the_book_without_an_event_flips_mp_mode_back`, `an_unchanged_availability_sends_no_notify`, `nothing_is_sent_before_the_login_burst`, `a_plot_dreamland_or_banned_dungeon_makes_mp_mode_unavailable`, `a_started_mp_block_quest_makes_mp_mode_unavailable`, `the_login_burst_sends_mp_mode_off_while_a_blocking_quest_runs`, `a_failed_blocking_quest_flips_mp_mode_back`
   - [x] **In-game:** log in fresh; the Paimon menu's Co-Op Mode button is active, with no red badge.
   - [ ] **In-game:** enter a story (plot) domain; the Co-Op Mode button shows the red badge, and after leaving the domain it is active again.
-  - [ ] **In-game:** on an account with 39401 finished, run `quest accept 39404 --force`; the Co-Op Mode button shows the red badge and a second account's UID search answers not found. Relog: the quest fails on entering the own world, the button is active again after the loading screen, and the search finds the player (L11-5).
+  - [x] **In-game:** on an account with 39401 finished, run `quest accept 39404 --force`; the Co-Op Mode button shows the red badge and a second account's UID search answers not found. Relog: the quest fails on entering the own world, the button is active again after the loading screen, and the search finds the player (L11-5).
 - [x] **MP-2** Pressing Co-Op Mode while it is unavailable (`GetPlayerMpModeAvailabilityReq`) answers the official refusal retcode with its parameters (the blocking quest ids or the domain id).
   - unit-tested: game `the_availability_probe_answers_the_refusal_with_its_params`, `the_availability_probe_ignores_the_applicant_checks`, `the_availability_probe_is_answered_over_the_wire`
   - [ ] **In-game:** inside a story domain, press Co-Op Mode in the Paimon menu; the client shows the co-op-unavailable message instead of opening the co-op screen.
@@ -11096,7 +11096,7 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
   - unit-tested: sdk `board_time_formats_at_the_configured_offset`, `the_board_lists_only_entries_live_now_grouped_by_kind`, `entries_with_another_lang_are_left_out`, `a_banner_file_name_becomes_an_asset_url`, `the_content_body_carries_the_content_file`, `the_asset_route_refuses_dot_dot_and_unknown_extensions`, `an_empty_board_answers_without_entries`, `the_board_page_is_html_that_calls_the_board_apis`
   - [ ] **In-game:** with no announcement entries, open the paimon menu announcement board and the shop's top-up tab; both open empty without hanging.
   - [ ] **In-game:** configure one system and one activity entry with a banner file and a content file; the board shows both under their tabs with the banner, and opening one shows its content.
-  - [ ] **In-game:** open the Notices board from the paimon menu; it shows our page (tabs, "No notices." with no entries) instead of "Failed to load Notices", and closes again.
+  - [x] **In-game:** open the Notices board from the paimon menu; it shows our page (tabs, "No notices." with no entries) instead of "Failed to load Notices", and closes again.
 - [x] **PLT-44** `listPriceTier` answers every crystal, card and battle pass product's tier from the `sdk.pack_path` pack in USD (`Tier_N` and `Tier_bp_N`), so the top-up tab and the battle pass purchase page show prices (shop side: FEA-56, FEA-59).
   - unit-tested: sdk `tier_cents_follows_the_usd_ladder`, `a_battle_pass_discount_tier_follows_the_same_ladder`, `a_tier_entry_carries_its_price_in_cents`, `tiers_are_distinct_cheapest_first_and_unpriced_ones_are_skipped`, `every_product_tier_of_the_test_pack_has_a_price`, `the_price_tier_body_carries_the_tiers_it_is_given`
   - [x] **In-game:** with `sdk.pack_path` set to the 7.2 pack, open the mall's crystal top-up tab; each crystal pack shows its USD price (the 60 crystal pack $0.99) instead of being hidden.
@@ -12095,7 +12095,7 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
 - [x] **PRO-39** `SceneEntityDrownReq` (1724) carries the drowning entity at 4, and `SceneEntityDrownRsp` (21549, picked by elimination) holds an entity id at 10 and `retcode` at 4; the server fills only `retcode`, as official 3.4.
   - unit-tested: proto-v72 `v72_scene_entity_drown_req_reads_a_captured_request_at_1724`, `v72_scene_entity_drown_rsp_is_21549_with_the_entity_at_10`
   - [x] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownReq` on 1724 with the hilichurl's entity id at 4.
-  - [ ] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownRsp` on 21549 back with only `retcode` at 4 and no entity id, as official 3.4 never sets it (a `SUCC` answer is an empty body), and the client logs no unknown command. 21549 is picked by elimination, not read from a client reader: of the six 7.2 commands holding only an entity id and a retcode, 3800 and 20461 are mapped to other messages and 26119, 1003 and 28220 have client readers.
+  - [x] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownRsp` on 21549 back with only `retcode` at 4 and no entity id, as official 3.4 never sets it (a `SUCC` answer is an empty body), and the client logs no unknown command. 21549 is picked by elimination, not read from a client reader: of the six 7.2 commands holding only an entity id and a retcode, 3800 and 20461 are mapped to other messages and 26119, 1003 and 28220 have client readers.
 - [x] **PRO-40** `EntityForceSyncReq` (25153) carries the client-moved entity at 3 and its motion at 10.
   - unit-tested: proto-v72 `v72_entity_force_sync_req_reads_the_client_numbering`
   - [ ] **In-game:** play a quest step that moves an NPC on the client; the gate trace shows `EntityForceSyncReq` on 25153 with the entity at 3 and its motion at 10.
@@ -12335,7 +12335,7 @@ Crates: proto, feature-social, game (chat), multi. Plans: 009, 066. Milestones: 
 - [x] **PRO-221** The profile card and report replies decode on their 7.2 ids: `GetPlayerSocialDetailReq` (533), `GetPlayerSocialDetailRsp` (9233), `UpdatePlayerShowAvatarListRsp` (29078), `PlayerReportRsp` (6611). Behaviour: FEA-87.
   - [x] **In-game:** open another player's profile card from the friend list; the gate trace shows `GetPlayerSocialDetailReq` (533) answered on 9233, none undecodable, and the card shows their level, signature and namecard.
 - [x] **PRO-222** The emoji collection decodes on their 7.2 ids: `GetChatEmojiCollectionRsp` (9375), `SetChatEmojiCollectionReq` (2125), `SetChatEmojiCollectionRsp` (9390). Behaviour: FEA-351.
-  - [ ] **In-game:** add an emoji to the chat favourites; the gate trace shows `SetChatEmojiCollectionReq` (2125) answered on 9390, and after a relog `GetChatEmojiCollectionRsp` (9375) lists it.
+  - [x] **In-game:** add an emoji to the chat favourites; the gate trace shows `SetChatEmojiCollectionReq` (2125) answered on 9390, and after a relog `GetChatEmojiCollectionRsp` (9375) lists it.
 - [x] **PRO-223** Private chat decodes on their 7.2 ids: `PrivateChatReq` (2018), `PrivateChatRsp` (24603), `PrivateChatNotify` (28274), `PullPrivateChatReq` (9281), `PullRecentChatReq` (1556), `ReadPrivateChatReq` (22944), `ReadPrivateChatRsp` (23267). Behaviour: FEA-93, FEA-94.
   - [x] **In-game:** send the server contact a line and read its answer; the gate trace shows `PrivateChatReq` (2018) answered on 24603, `PrivateChatNotify` (28274) and `ReadPrivateChatReq` (22944), none undecodable.
 - [x] **PRO-224** Co-op world chat decodes on their 7.2 ids: `PlayerChatReq` (8841), `PlayerChatRsp` (996), `PlayerChatNotify` (21635), `PlayerChatCDNotify` (21023). Behaviour: MP-34, MP-36.
@@ -12569,7 +12569,7 @@ Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M
   - unit-tested: proto-v72 `v72_gather_detector_data_reads_the_scene_at_4_and_the_map_layer_at_7`
   - [ ] **In-game:** `give 220002 2`, slot the Geoculus Resonance Stone near Liyue Harbor and use it; the map and minimap draw the hint circle, from `OneoffGatherPointDetectorDataNotify` on 3178 with the scene at 4 and the map layer at 7, and after a relog the circle is still drawn.
 - [x] **PRO-251** Gadget slots and quick use decode on their 7.2 ids: `GetWidgetSlotRsp` (8352), `SetWidgetSlotReq` (9432), `SetWidgetSlotRsp` (29458), `WidgetSlotChangeNotify` (3081), `WidgetDoBagReq` (8050), `WidgetDoBagRsp` (5379), `QuickUseWidgetRsp` (27638), `WidgetCoolDownNotify` (6894), `WidgetUpdateExtraCDReq` (23717), `WidgetUpdateExtraCDRsp` (2955), `WidgetReportRsp` (5758), `WidgetUseAttachAbilityGroupChangeNotify` (3683), `SkyCrystalDetectorDataUpdateNotify` (7152). Behaviour: ACC-42, FEA-183, FEA-186, FEA-194, FEA-193.
-  - [ ] **In-game:** slot a gadget in the gadget wheel, use it and wait out its cooldown; the gate trace shows `SetWidgetSlotReq` (9432) answered on 29458, `WidgetDoBagReq` (8050) answered on 5379, `QuickUseWidgetRsp` (27638) and `WidgetCoolDownNotify` (6894), none undecodable.
+  - [x] **In-game:** slot a gadget in the gadget wheel, use it and wait out its cooldown; the gate trace shows `SetWidgetSlotReq` (9432) answered on 29458, `WidgetDoBagReq` (8050) answered on 5379, `QuickUseWidgetRsp` (27638) and `WidgetCoolDownNotify` (6894), none undecodable.
 - [x] **PRO-252** Placed gadgets decode on their 7.2 ids: `UseWidgetCreateGadgetReq` (361), `UseWidgetCreateGadgetRsp` (8019), `WidgetGadgetAllDataNotify` (6583), `WidgetGadgetDataNotify` (22808), `WidgetGadgetDestroyNotify` (4046), `ClientCollectorDataNotify` (1432), `SetUpLunchBoxWidgetReq` (670), `SetUpLunchBoxWidgetRsp` (8439). Behaviour: FEA-189, FEA-202.
   - [ ] **In-game:** place a Crystalfly Trap and a lunch box; the gate trace shows `UseWidgetCreateGadgetReq` (361) answered on 8019, `WidgetGadgetDataNotify` (22808) and `SetUpLunchBoxWidgetReq` (670) answered on 8439, none undecodable.
 - [x] **PRO-253** Capture nets decode on their 7.2 ids: `WidgetCaptureAnimalReq` (29287), `WidgetCaptureAnimalRsp` (24436). Behaviour: FEA-194.
