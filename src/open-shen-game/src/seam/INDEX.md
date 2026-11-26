@@ -529,7 +529,10 @@ and info hooks, and the moderation callout.
   `DAILY_TASK_VAR_EQUAL` get their refreshes here, rerun on `QuestGlobalVarChanged` and
   `DailyTaskVarChanged`; `FULL_SATIATION_TEAM_AVATAR_NUM` gets its refresh too (the player's own
   `FieldAvatars` that are full), rerun on world-combat's `AvatarSatiationFull`, and
-  world-ability's `ShieldSourceNumUpdated` reaches its player as `ShieldSourceNumUpdated`. Player-quest's `MainCoopSaved` feeds `MAIN_COOP_SAVE_POINT_AND` (each
+  world-ability's `ShieldSourceNumUpdated` reaches its player as `ShieldSourceNumUpdated`.
+  World-combat's `AvatarSatDown` is the `SIT_DOWN_IN_POINT` report (p0 the scene, p1 its dummy
+  point, sat within 10 of it), and world-gadget's `EnvAnimalCaught` reaches its catcher as
+  `EnvAnimalCaught`. Player-quest's `MainCoopSaved` feeds `MAIN_COOP_SAVE_POINT_AND` (each
   save point marked) and `MAIN_COOP_SAVE_POINT_OR`, and `MainCoopVarSet` feeds
   `MAIN_COOP_VAR_EQUAL`.
 - `widget.rs`: With feature-widget and world-gadget, `QuickUseWidgetReq`, `WidgetDoBagReq`,
