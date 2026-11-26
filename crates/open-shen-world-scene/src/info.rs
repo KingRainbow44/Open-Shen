@@ -4,8 +4,8 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::{
     AvatarChangeCostumeNotify, AvatarChangeTraceEffectNotify, AvatarEnterSceneInfo,
     EntityAuthorityInfo, InterpolateMoveInfo, MPLevelEntityInfo, MotionInfo, MotionState,
-    ProtEntityType, SceneEntityInfo, ScenePlayerLocationNotify, SceneTeamAvatar, TeamEnterSceneInfo,
-    Vector3Int, scene_entity_info, scene_gadget_info,
+    ProtEntityType, SceneEntityInfo, ScenePlayerLocationNotify, SceneTeamAvatar,
+    TeamEnterSceneInfo, Vector3Int, scene_entity_info, scene_gadget_info,
 };
 use open_shen_types::{DungeonId, LifeState, SceneId, Vec3};
 
