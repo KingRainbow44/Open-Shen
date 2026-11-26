@@ -2025,3 +2025,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [11-25-2026] (12:15:42) `MailExcelConfigData` now loads in 017's `Drop` area as
   `DropTables.mails` (`id`, `rewardId` only), for the game's template reward attach (065). Multi
   still loads only `Area::Item` and `Area::Dungeon`, so template `expireDays` is still not read.
+- [11-25-2026] (18:16:28) 066's L11-5 fix on `fix/multi-brief-login-generation`: `brief.update`
+  drops a brief only when its `(login_epoch, sequence)` is below the stored one's, no longer by
+  `last_active_ms`, superseding the "Briefs" paragraph's drop rule. `PlayerBrief` gains
+  `login_epoch = 18` (fixed64) and `sequence = 19`; a row stored before them reads (0, 0) and
+  loses to any versioned publish.

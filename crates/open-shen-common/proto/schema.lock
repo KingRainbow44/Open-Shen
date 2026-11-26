@@ -91,6 +91,8 @@ message PlayerBrief
   field 15 stats BriefStat repeated
   field 16 mp_available bool implicit
   field 17 head_picture_id uint32 implicit
+  field 18 login_epoch fixed64 implicit
+  field 19 sequence uint64 implicit
 message ShowAvatar
   field 1 avatar_id uint32 implicit
   field 2 level uint32 implicit

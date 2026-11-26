@@ -898,3 +898,20 @@ None.
   official 3.4 `fillSocialDetail` always fills it. Test
   `every_detail_carries_a_birthday_empty_when_unset` seen failing first. In-game check on
   `profile.rs`, not run.
+- [11-25-2026] (18:16:28) L11-5 on `fix/multi-brief-login-generation`: briefs are ordered by the
+  login generation, not by `last_active_ms`, superseding the stamp in "The game publishes it"
+  above. `PlayerBrief` gains `login_epoch` (node's, fixed64) and `sequence`, the game's count
+  within it, stamped from 033's per-session `StatusVersion` (the counter the mp status uses, so a
+  rebind's new epoch restarts it). Multi drops a brief only when its `(login_epoch, sequence)` is
+  below the stored one's, so an older session's late leave never beats a newer login, a restarted
+  game's reset count still wins under its newer epoch, and a row from before the fields (0, 0)
+  loses to any versioned publish. `last_active_ms` is plain wall time again (`LastPublished` is
+  gone): a region clock moved ahead and back (console `clock`) had stored briefs stamped in the
+  future, and every later publish was dropped until real time caught up, across relogs and
+  restarts. Design: the ordering is a plain multi function (`brief::older`), unit-tested for an
+  old session's leave after a new login, a restart's reset count and a pre-version row; the game
+  stamp gets one test; the end to end is an in-game check on MP-4. The co-op search's 140 in the
+  same report is not the brief: `GetOnlinePlayerInfoReq` reads 033's mp directory, which already
+  orders by login epoch, and uid 100000012 was unlisted because prop `IS_MP_MODE_AVAILABLE` went
+  to 0 after a console `quest` (official deletes the mp status of an unenterable player, so 140 is
+  official), back to 1 only on the relog's scene entry.
