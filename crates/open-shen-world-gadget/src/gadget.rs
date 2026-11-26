@@ -169,7 +169,7 @@ pub(crate) fn leave_dead(world: &mut World, gadget: Entity) {
 }
 
 /// `leave_dead` with another disappear, as official env animals leave with `VISION_PICKUP`.
-pub(crate) fn leave_dead_as(world: &mut World, gadget: Entity, vision: VisionContext) {
+pub fn leave_dead_as(world: &mut World, gadget: Entity, vision: VisionContext) {
     if world.get::<InScene>(gadget).is_none() {
         return;
     }

@@ -7,8 +7,8 @@ use open_shen_proto::game::{GadgetBornType, VisionType};
 use open_shen_resources::HomePlantRow;
 use open_shen_types::{GadgetId, ItemId, SceneId, Vec3};
 use open_shen_world_gadget::gather::Gathered;
-use open_shen_world_gadget::{GadgetSpawn, Interactable, child_pose, spawn_gadget};
-use open_shen_world_scene::entity::{VisionContext, despawn_entities};
+use open_shen_world_gadget::{GadgetSpawn, Interactable, child_pose, leave_dead_as, spawn_gadget};
+use open_shen_world_scene::entity::VisionContext;
 use tracing::{debug, warn};
 
 use crate::arrangement::Pose;
@@ -255,20 +255,24 @@ pub(crate) fn clear_sub(world: &mut World, sub: SubKey) {
     clear_sub_with(world, sub, MISS);
 }
 
+/// Official `HomeSubFieldData::clearGadget`: in spawn order, each gadget dies and then leaves.
 fn clear_sub_with(world: &mut World, sub: SubKey, vision: VisionContext) {
     let Some(mut crops) = home_root(world).and_then(|root| world.get_mut::<HomeCrops>(root)) else {
         return;
     };
     crops.shown.remove(&sub);
-    let gone: Vec<Entity> = crops
+    let mut gone: Vec<(Option<u32>, Entity)> = crops
         .spots
         .iter()
         .filter(|(_, spot)| spot.sub == sub)
-        .map(|(entity, _)| *entity)
+        .map(|(entity, spot)| (spot.point, *entity))
         .collect();
+    gone.sort();
     crops.spots.retain(|_, spot| spot.sub != sub);
 
-    despawn_entities(world, &gone, vision);
+    for (_, gadget) in gone {
+        leave_dead_as(world, gadget, vision);
+    }
 }
 
 /// Official `createHomePlantGadget`: nothing for a seed, the sprout, or the crop by its points.
@@ -424,10 +428,14 @@ mod tests {
     use std::collections::BTreeSet;
     use std::time::Duration;
 
+    use open_shen_proto::Packet;
     use open_shen_proto::game::HomePlantFieldNotify;
-    use open_shen_types::{ConfigId, GroupId, UnixMillis};
+    use open_shen_types::{ConfigId, GroupId, LifeState, UnixMillis};
     use open_shen_world_gadget::Gadget;
+    use open_shen_world_scene::aoi::{PlayerView, ViewState};
     use open_shen_world_scene::entity::Transform;
+    use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::peer::assign_peer;
 
     use super::*;
     use crate::arrangement::PlacedField;
@@ -525,6 +533,54 @@ mod tests {
             .filter_map(|entry| HomePlantFieldNotify::try_from(entry.packet).ok())
             .filter_map(|notify| notify.field.map(|field| field.field_guid))
             .collect()
+    }
+
+    #[derive(Debug, PartialEq)]
+    enum Seen {
+        Died(u32),
+        Left(VisionType, u32),
+    }
+
+    /// The owner, with every entity of the live exterior in view.
+    fn watch_exterior(world: &mut World) {
+        let scene = live_scene(world, EXTERIOR).unwrap();
+        let mut query = world.query::<(Entity, &InScene)>();
+        let visible = query
+            .iter(world)
+            .filter(|(_, in_scene)| in_scene.scene == scene)
+            .map(|(entity, in_scene)| (entity, in_scene.id))
+            .collect();
+        let view = PlayerView {
+            scene: Some(scene),
+            state: ViewState::Active,
+            eye: None,
+            visible,
+        };
+
+        let player = spawn_player(world, OWNER).unwrap();
+        world.entity_mut(player).insert(view);
+        assign_peer(world, player).unwrap();
+    }
+
+    /// Each death and disappear sent, in send order.
+    fn deaths_and_leaves(world: &mut World) -> Vec<Seen> {
+        let sent = world.resource_mut::<Outbox>().take();
+        let mut seen = Vec::new();
+        for entry in sent {
+            match entry.packet {
+                Packet::LifeStateChangeNotify(notify) => {
+                    assert_eq!(notify.life_state, LifeState::Dead.code());
+                    seen.push(Seen::Died(notify.entity_id));
+                }
+                Packet::SceneEntityDisappearNotify(notify) => {
+                    let vision = notify.disappear_type;
+                    seen.extend(notify.entity_list.iter().map(|id| Seen::Left(vision, *id)));
+                }
+                _ => {}
+            }
+        }
+
+        seen
     }
 
     #[test]
@@ -653,6 +709,30 @@ mod tests {
 
         assert_eq!(sub(&world), SubField::default());
         assert!(ids(&mut world).is_empty());
+    }
+
+    #[test]
+    fn the_last_harvest_kills_the_tree_base_then_its_fruit_each_before_it_leaves() {
+        let mut world = crop_world(TREE_GATHER, &[2], GROW_SECS);
+        refresh_crops(&mut world, EXTERIOR, Refresh::All);
+        watch_exterior(&mut world);
+        world.resource_mut::<Outbox>().take();
+        let [(FRUIT, _, fruit), (TREE_BASE, _, base)] = shown(&mut world)[..] else {
+            panic!("the tree and one fruit should stand");
+        };
+        let [base_id, fruit_id] =
+            [base, fruit].map(|gadget| world.get::<InScene>(gadget).unwrap().id.raw());
+        let event = gathered(&world, fruit);
+
+        on_gathered(&mut world, &event);
+
+        let died_then_left = [
+            Seen::Died(base_id),
+            Seen::Left(VisionType::DIE, base_id),
+            Seen::Died(fruit_id),
+            Seen::Left(VisionType::DIE, fruit_id),
+        ];
+        assert_eq!(deaths_and_leaves(&mut world), died_then_left);
     }
 
     #[test]

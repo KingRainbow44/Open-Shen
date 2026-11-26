@@ -22,8 +22,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **L17-5** A tree crop's tree stays drawn after its last fruit is picked, until the realm is
-  entered again. Tests: HOM-48.
+- [ ] **L17-5** (fixed for rerun) After the last fruit of tree crop 130001 is picked, the tree
+  base gets a DIE disappear but the 7.2 client keeps drawing it until the realm is re-entered.
+  Official 3.4 kills each crop gadget (`LifeStateChangeNotify`, dead) before its disappear, base
+  first; ours sent the disappear alone. Every crop clear now does the same, so the sprout swap and
+  weeding checks are unticked for a rerun too. Tests: HOM-48, HOM-47, HOM-50.
 - [ ] **L17-4** (fixed for rerun) Gathering the point a detector hint marks sent an empty
   `OneoffGatherPointDetectorDataNotify` and the map and minimap kept the circle. Official 3.4
   sends the cleared detector back with `is_hint_valid` false; the notify now does too (072,
