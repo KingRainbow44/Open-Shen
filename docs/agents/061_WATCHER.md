@@ -647,7 +647,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `RoutineFinishEvent` | 1 | `FINISH_ROUTINE` 1 | 069 `report` | M8+ |
 | `UnlockCodexEvent` | 1 | `UNLOCK_SPECIFIC_ANIMAL_CODEX` 1 | 067 `report` | M8+ |
 | `VehicleDashEvent` | 1 | `VEHICLE_DASH` 1 | 051 vehicle (route; assumed) | M8+ |
-| `VehicleFriendsEvent` | 1 | `VEHICLE_FRIENDS` 1 | 051 vehicle (route; assumed) | M8+ |
+| `VehicleFriendsEvent` | 1 | `VEHICLE_FRIENDS` 1 | 048 `VehicleEntered` of a swap (route); built | M8+ |
 | `VehicleKilledEvent` | 1 | `VEHICLE_KILLED_BY_MONSTER` 1 | 051 vehicle (route; assumed) | M8+ |
 | `FishingEmptyPoolEvent` | 0 | `EMPTY_FISH_POOL` 0 | 069 `report` | M8+ |
 | `HomeDoPlantEvent` | 0 | `HOME_DO_PLANT` 0 | 075 `report` | M8+ |
@@ -1065,7 +1065,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [x] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
 - [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog. The quest,
   `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened`,
-  `VehicleEntered` and `VehicleExited` routes are built.
+  `VehicleEntered` (with `VEHICLE_FRIENDS`) and `VehicleExited` routes are built; every other
+  kind with a producer on main is routed, the rest wait on theirs (Progress, 11-26).
 - [x] M8 vehicle entries: `ENTER_VEHICLE` and `VEHICLE_DURATION` as `Server` entries on
   `WatcherEvent::VehicleEntered` and `VehicleExited`, fed from 048's events for the 3.4 vehicle
   types; tests first.
@@ -2017,3 +2018,30 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   test was seen failing on its `todo!()` stub first (the expedition start test on the missing
   event). In-game checks under QST-253 in `docs/CATALOGUE.md`, not run. `OBTAIN_AVATAR` waits on
   open question 1 (QST-234).
+- [11-26-2026] (00:45:53) Design, the rest of 032's routes (QST-146, `feat/game-watcher-routes-rest`).
+  A sweep of every trigger type on the 7.2 achievement, battle pass, investigation, global and
+  world watcher rows against `HANDLERS` and the events on main: every `Server` entry's
+  `WatcherEvent` is already built from player-core or a seam route, and every `Leaf` entry has a
+  reporter. One 3.4 kind has a producer on main that no route reads:
+  - `VEHICLE_FRIENDS` (achievement 81076, p0 the vehicle type; the row's p1 is unread, as
+    `VEHICLE_KILLED_BY_MONSTER`'s): official `enterVehicle` calls `triggerVehicleFriends` after
+    `EnterVehicleEvent`. When the rider boarded a vehicle another player owns, and that owner
+    rides a vehicle the rider owns (`getCurVehicle`, then that vehicle's owner), both players get
+    `VehicleFriendsEvent` with the boarded vehicle's type; the watcher adds 1 when it equals p0.
+    The seam's `vehicle_entered` route (world-gadget's `VehicleEntered`) feeds
+    `WatcherEvent::VehicleFriends { vehicle_type }` to both after `VehicleEntered`, reading the
+    seats through world-gadget's `riding`.
+  - Tests first, each against a `todo!()`: the handler against the harness, the seam's swap
+    check over two vehicles. In-game: 81076 in co-op, under QST-171 (held by L3-4).
+  - Not routed, no producer on main: `VEHICLE_DASH` (official takes the seconds since the
+    avatar's last motion state change on the scene clock and the rider's vehicle type; neither
+    rides on world-combat's `AvatarMotionChanged`), `FETTER_LEVEL_AVATAR_NUM` (player-core's
+    `fetter::add_exp` raises no level event), `GADGET_INTERACTABLE`, `SIT_DOWN_IN_POINT`,
+    `DUNGEON_ENTRY_TO_BE_EXPLORED`, `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (each above,
+    11-25), `MP_PLAY_BATTLE_WIN` and `REACH_MP_PLAY_SCORE` (world-play has no scene play battle
+    settle).
+  - Producer on main, but post-3.4 with more than one reading (recovery, not a route):
+    `FINISH_CHAPTER` (52 investigation rows, p0 a chapter; player-quest's `ChapterStateChanged`;
+    whether it refreshes from chapters finished before the target opens),
+    `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` (60 battle pass rows, p0 `5`; a level or a rank),
+    `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (16 battle pass rows; what crossing the schedule counts).
