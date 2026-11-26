@@ -345,6 +345,8 @@ impl Harness {
             stars: Vec::new(),
             monster_level: 0,
             teams,
+            monthly_level_config_id: 0,
+            floor_level_config_id: 0,
         };
         let run = TowerRun::new(OWNER, plan);
         self.world.entity_mut(self.scene).insert(run);

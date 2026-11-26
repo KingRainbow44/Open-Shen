@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    TowerLevelStarCondData, TowerLevelStarCondNotify, TowerMiddleLevelChangeTeamNotify,
+    DungeonDataType, TowerLevelStarCondData, TowerLevelStarCondNotify,
+    TowerMiddleLevelChangeTeamNotify,
 };
 use open_shen_resources::TowerCond;
 use open_shen_types::{
@@ -32,6 +33,7 @@ use open_shen_world_scene::scene::{SceneLayouts, scene_entity};
 use open_shen_world_scene::team::current_avatar;
 use tracing::warn;
 
+use crate::data::data_key;
 use crate::def::DungeonDef;
 use crate::enter::{EnterPlan, ReturnPoint, check_enter, enter};
 use crate::error::DungeonError;
@@ -55,6 +57,10 @@ pub struct TowerLevelPlan {
     pub monster_level: u32,
     /// 070's chosen tower teams, team 1 first.
     pub teams: Vec<Vec<Guid>>,
+    /// The schedule row's `monthlyLevelConfigId`, 0 without a schedule.
+    pub monthly_level_config_id: u32,
+    /// The floor row's `floorLevelConfigId`.
+    pub floor_level_config_id: u32,
 }
 
 /// Official `TowerCondType`, as `isTowerConditionMeet` reads it.
@@ -358,6 +364,9 @@ fn try_enter(
     }
     // Official clears them before the entry; after it here, so a refusal keeps the live ones.
     del_all_buffs(world, player);
+    if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
+        instance.level_config_ids = level_config_ids(&plan);
+    }
     // After `enter`: the level's revise level wins over the instance's; groups load on arrival.
     let revise = SceneReviseLevel(plan.monster_level);
     let fight = DungeonFightStatistic::default();
@@ -365,6 +374,20 @@ fn try_enter(
         .entity_mut(scene)
         .insert((revise, TowerRun::new(uid, plan), fight));
     Ok(scene)
+}
+
+/// Official `enterTowerLevelDungeon`'s map, both entries even when 0.
+fn level_config_ids(plan: &TowerLevelPlan) -> BTreeMap<u32, u32> {
+    BTreeMap::from([
+        (
+            data_key(DungeonDataType::DUNGEON_DATA_TOWER_MONTHLY_LEVEL_CONFIG_ID),
+            plan.monthly_level_config_id,
+        ),
+        (
+            data_key(DungeonDataType::DUNGEON_DATA_TOWER_FLOOR_LEVEL_CONFIG_ID),
+            plan.floor_level_config_id,
+        ),
+    ])
 }
 
 fn leave_level(world: &mut World, player: Entity) -> Option<Left> {
@@ -864,7 +887,9 @@ pub(crate) fn on_settled(world: &mut World, settled: &DungeonSettled) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::GadgetBornType;
+    use std::collections::BTreeMap;
+
+    use open_shen_proto::game::{DungeonDataNotify, GadgetBornType};
     use open_shen_types::{ElementType, EntityCategory, EntityId, Vec3};
     use open_shen_world_combat::add_team_buff;
     use open_shen_world_gadget::GadgetType;
@@ -976,7 +1001,31 @@ mod tests {
             stars,
             monster_level: 24,
             teams: Vec::new(),
+            monthly_level_config_id: 0,
+            floor_level_config_id: 0,
         }
+    }
+
+    #[test]
+    fn a_tower_level_s_arrival_gets_its_level_config_ids() {
+        let mut harness = Harness::new();
+        let level = TowerLevelPlan {
+            monthly_level_config_id: 2209,
+            floor_level_config_id: 1313,
+            ..plan(TOWER, Vec::new())
+        };
+        let player = harness.player(OWNER);
+        enter_level(&mut harness.world, player, level).unwrap();
+        harness.settle();
+
+        harness.init_scene(OWNER);
+
+        let sent = harness.sent::<DungeonDataNotify>();
+        let maps: Vec<BTreeMap<u32, u32>> = sent
+            .into_iter()
+            .map(|(_, notify)| notify.dungeon_data_map)
+            .collect();
+        assert_eq!(maps, [BTreeMap::from([(4, 2209), (5, 1313)])]);
     }
 
     fn teams() -> Vec<Vec<Guid>> {

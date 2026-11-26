@@ -330,6 +330,9 @@ pub enum ItemUseOp {
     /// 7.2 only; the chain, then the levels each use adds.
     #[serde(rename = "ITEM_USE_ADD_GADGET_CHAIN_LEVEL")]
     AddGadgetChainLevel,
+    /// The dungeon play type (0 any), then the seconds each use adds to the run's time limit.
+    #[serde(rename = "ITEM_USE_ADD_DUNGEON_COND_TIME")]
+    AddDungeonCondTime,
     #[serde(other)]
     Other,
 }
@@ -1021,6 +1024,20 @@ mod tests {
         assert_eq!(row.item_use[0].use_op, ItemUseOp::AddGadgetChainLevel);
         assert_eq!(row.item_use[0].use_param[..2], ["100010", "1"]);
         assert_eq!(row.item_use[1].use_op, ItemUseOp::Other);
+    }
+
+    #[test]
+    fn a_maze_time_item_reads_its_dungeon_cond_time_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 2026, "useOnGain": true, "materialType": "MATERIAL_ADSORBATE",
+                "itemUse": [{"useOp": "ITEM_USE_ADD_DUNGEON_COND_TIME",
+                "useParam": ["1", "20", "", "", ""]}, {"useParam": ["", "", ""]}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use.len(), 1);
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::AddDungeonCondTime);
+        assert_eq!(row.item_use[0].use_param[..2], ["1", "20"]);
     }
 
     #[test]

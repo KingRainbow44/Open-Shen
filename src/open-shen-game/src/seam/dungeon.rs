@@ -8,6 +8,7 @@ use open_shen_feature_activity::DungeonStart;
 use open_shen_player_core::avatar::avatar_info;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::dungeon_records::{self, RunMode, roster_dungeons};
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::intent::EnterDungeon;
 use open_shen_player_core::team::lock;
 use open_shen_player_quest::event::QuestStateChanged;
@@ -16,12 +17,14 @@ use open_shen_proto::game::{
     DungeonCandidateTeamAvatar, DungeonCandidateTeamInfoNotify, DungeonCandidateTeamPlayerState,
     DungeonSettleNotify, PlayerEnterDungeonReq, PlayerEnterDungeonRsp,
 };
+use open_shen_resources::{ItemUse, ItemUseOp};
 use open_shen_types::{DungeonId, Guid, PointId, Retcode, Uid};
 use open_shen_world_dungeon::candidate::{self, MATCH_TYPE_REQUEST, MemberState};
 use open_shen_world_dungeon::entry::dungeon_exists;
 use open_shen_world_dungeon::{
     CandidateTeam, CandidateTeamChanged, DungeonLeft, DungeonOutcome, DungeonScene, DungeonSettled,
-    EnterPlan, PassInput, RestartReason, check_enter, dungeon_of, enter, pass_input, restart,
+    EnterPlan, PassInput, RestartReason, check_enter, dungeon_of, enter, pass_input, relax_time,
+    restart,
 };
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use tracing::{debug, warn};
@@ -34,6 +37,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(candidate_team_changed);
     r.on_event(dungeon_left);
     r.on_event(dungeon_settled);
+    r.on_event(item_used);
 }
 
 pub(super) fn register_quest(r: &mut Registrar) {
@@ -340,6 +344,42 @@ fn dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     }
 }
 
+/// Official `useItemAddDungeonCondTime`, for 7.2's maze time items that are used on gain.
+fn item_used(world: &mut World, event: &PlayerEvent) {
+    let PlayerEventKind::ItemUsed { item, count } = event.kind else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.item().materials.get(item) else {
+        return;
+    };
+
+    for (play_type, seconds) in cond_time_relaxes(&row.item_use, count) {
+        if let Err(error) = relax_time(world, event.player, play_type, seconds) {
+            debug!(
+                "item {item} relaxed no dungeon time for {}: {error}",
+                event.uid
+            );
+        }
+    }
+}
+
+/// `["1", "20"]`: the play type (0 any), then the seconds each use adds; unreadable lines skipped.
+fn cond_time_relaxes(item_uses: &[ItemUse], count: u32) -> Vec<(u32, u32)> {
+    let mut relaxes = Vec::new();
+    for item_use in item_uses {
+        if item_use.use_op != ItemUseOp::AddDungeonCondTime {
+            continue;
+        }
+        let param = |slot: usize| item_use.use_param.get(slot)?.parse::<u32>().ok();
+        if let (Some(play_type), Some(seconds)) = (param(0), param(1)) {
+            relaxes.push((play_type, seconds.saturating_mul(count)));
+        }
+    }
+
+    relaxes
+}
+
 /// Without settle shows or play details, which nothing fills yet.
 fn settle_notify(settled: &DungeonSettled) -> DungeonSettleNotify {
     let result = &settled.result;
@@ -386,6 +426,22 @@ mod tests {
     const OWNER: Uid = Uid(1);
     const GUEST: Uid = Uid(2);
     const PASS_QUEST: QuestId = QuestId(30_610);
+
+    #[test]
+    fn a_cond_time_item_relaxes_its_seconds_times_the_count() {
+        let item_use = |use_op, params: &[&str]| ItemUse {
+            use_op,
+            use_param: params.iter().map(|param| (*param).to_owned()).collect(),
+        };
+        let uses = [
+            item_use(ItemUseOp::AddDungeonCondTime, &["1", "20", "", "", ""]),
+            item_use(ItemUseOp::AddItem, &["106", "60"]),
+            item_use(ItemUseOp::AddDungeonCondTime, &["0", ""]),
+            item_use(ItemUseOp::AddDungeonCondTime, &["0", "15"]),
+        ];
+
+        assert_eq!(cond_time_relaxes(&uses, 3), [(1, 60), (0, 45)]);
+    }
 
     fn world() -> World {
         let mut pack = ResourcePack::for_tests("7.2.0");

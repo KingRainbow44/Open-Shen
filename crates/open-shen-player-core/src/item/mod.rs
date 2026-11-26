@@ -97,8 +97,8 @@ pub enum ItemClass {
     UsedOnGain,
 }
 
-/// The `useOnGain` ops; the codex and card game run theirs on `ItemUsed`. Others stay unclassified.
-const ON_GAIN_OPS: [ItemUseOp; 12] = [
+/// The `useOnGain` ops; the codex, card game and dungeon run theirs on `ItemUsed`.
+const ON_GAIN_OPS: [ItemUseOp; 13] = [
     ItemUseOp::GainNameCard,
     ItemUseOp::UnlockProfilePicture,
     ItemUseOp::GainAvatar,
@@ -111,6 +111,7 @@ const ON_GAIN_OPS: [ItemUseOp; 12] = [
     ItemUseOp::GainGcgCardFace,
     ItemUseOp::GainGcgCardBack,
     ItemUseOp::GainGcgCardField,
+    ItemUseOp::AddDungeonCondTime,
 ];
 
 /// Virtual items that are applied on gain and never stored.
@@ -345,12 +346,13 @@ mod tests {
     }
 
     #[test]
-    fn every_card_game_gain_op_is_used_on_gain() {
+    fn every_card_game_gain_op_and_the_dungeon_time_op_are_used_on_gain() {
         let ops = [
             ItemUseOp::GainGcgCard,
             ItemUseOp::GainGcgCardFace,
             ItemUseOp::GainGcgCardBack,
             ItemUseOp::GainGcgCardField,
+            ItemUseOp::AddDungeonCondTime,
         ];
         let row = |(id, use_op)| MaterialRow {
             id: ItemId(id),

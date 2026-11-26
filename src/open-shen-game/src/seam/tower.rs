@@ -4,13 +4,13 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_tower::StarMask;
 use open_shen_feature_tower::mirror::{AvatarState, OverworldAvatars};
 use open_shen_feature_tower::progress::{
     self, EnterTowerLevel, SelectTowerBuff, SurrenderTowerLevel, TowerProgress, on_enter_failed,
 };
-use open_shen_feature_tower::record::{FightPair, FightStatistic};
+use open_shen_feature_tower::record::{FightPair, FightStatistic, TowerRecords};
 use open_shen_feature_tower::settle::{LevelOutcome, TowerSettle, on_dungeon_settled};
+use open_shen_feature_tower::{StarMask, TowerScheduleId};
 use open_shen_player_core::avatar;
 use open_shen_player_core::team::lock;
 use open_shen_proto::game::dungeon_settle_notify::Detail;
@@ -49,6 +49,7 @@ struct TowerTeamLocked;
 fn level_plan(
     tables: &TowerTables,
     intent: &EnterTowerLevel,
+    schedule: Option<TowerScheduleId>,
     entry_point: Option<(SceneId, PointId)>,
 ) -> TowerLevelPlan {
     let stars = tables
@@ -62,6 +63,14 @@ fn level_plan(
         .filter_map(|buff| tables.buffs.get(buff.0))
         .map(|row| BuffId(row.buff_id))
         .collect();
+    let monthly_level_config_id = schedule
+        .and_then(|id| tables.schedules.get(id.0))
+        .map_or(0, |row| row.monthly_level_config_id);
+    let floor_level_config_id = tables
+        .floors
+        .get(intent.floor.0)
+        .map_or(0, |row| row.floor_level_config_id);
+
     TowerLevelPlan {
         attempt: intent.attempt,
         dungeon_id: intent.dungeon_id,
@@ -72,6 +81,8 @@ fn level_plan(
         stars,
         monster_level: intent.monster_level,
         teams: intent.teams.clone(),
+        monthly_level_config_id,
+        floor_level_config_id,
     }
 }
 
@@ -110,7 +121,10 @@ fn enter_tower_level(
 ) -> Result<(), Retcode> {
     let entry_point = entry_point(world, player, intent.enter_point_id);
     let data = world.resource::<GameData>().0.clone();
-    let plan = level_plan(data.tower(), intent, entry_point);
+    let schedule = world
+        .get::<TowerRecords>(player)
+        .and_then(|records| records.schedule);
+    let plan = level_plan(data.tower(), intent, schedule, entry_point);
 
     let guids = intent.avatars.iter().map(|(guid, _)| *guid);
     let overworld = read_avatars(world, player, guids);
@@ -381,7 +395,9 @@ mod tests {
     use std::collections::BTreeSet;
 
     use open_shen_feature_tower::{TowerBuffId, TowerFloorId};
-    use open_shen_resources::{Table, TowerBuffRow, TowerCond, TowerLevelRow};
+    use open_shen_resources::{
+        Table, TowerBuffRow, TowerCond, TowerFloorRow, TowerLevelRow, TowerScheduleRow,
+    };
     use open_shen_types::{AvatarId, DungeonId, GadgetId};
     use open_shen_world_dungeon::FailReason;
     use open_shen_world_group::challenge::ChallengeIndex;
@@ -404,7 +420,19 @@ mod tests {
             buff_id: 701_004,
             lasting_type: "TOWER_BUFF_LASTING_LEVEL".to_owned(),
         };
+        let schedule = TowerScheduleRow {
+            schedule_id: 126,
+            monthly_level_config_id: 2209,
+            ..TowerScheduleRow::default()
+        };
+        let floor = TowerFloorRow {
+            floor_id: 1001,
+            floor_level_config_id: 1313,
+            ..TowerFloorRow::default()
+        };
         TowerTables {
+            schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
+            floors: Table::from_rows("floors", vec![floor]).unwrap(),
             levels: Table::from_rows("levels", vec![level]).unwrap(),
             buffs: Table::from_rows("buffs", vec![buff]).unwrap(),
             ..TowerTables::default()
@@ -429,7 +457,7 @@ mod tests {
 
     #[test]
     fn the_level_plan_takes_the_level_conds_and_the_buff_rows() {
-        let plan = level_plan(&tables(), &intent(), None);
+        let plan = level_plan(&tables(), &intent(), None, None);
 
         assert_eq!(plan.buffs, [BuffId(701_004)]);
         let left_time = StarCond::LeftTime {
@@ -441,6 +469,19 @@ mod tests {
         assert_eq!((plan.attempt, plan.monster_level), (3, 24));
         assert_eq!((plan.floor_id, plan.dungeon_id), (1001, DungeonId(3310)));
         assert_eq!(plan.teams, [vec![Guid(7)], vec![Guid(8)]]);
+    }
+
+    #[test]
+    fn the_level_plan_takes_the_schedule_s_and_the_floor_s_level_config_ids() {
+        let schedule = Some(TowerScheduleId(126));
+
+        let plan = level_plan(&tables(), &intent(), schedule, None);
+        let unscheduled = level_plan(&tables(), &intent(), None, None);
+
+        let ids =
+            |plan: &TowerLevelPlan| (plan.monthly_level_config_id, plan.floor_level_config_id);
+        assert_eq!(ids(&plan), (2209, 1313));
+        assert_eq!(ids(&unscheduled), (0, 1313));
     }
 
     #[test]
