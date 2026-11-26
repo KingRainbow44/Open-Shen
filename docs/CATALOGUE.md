@@ -12083,7 +12083,7 @@ Crates: proto, player-core, game (item seam). Plans: 009, 055. Milestones: M2, M
 - [x] **PRO-215** The rest of the weapon messages decode on their 7.2 ids: `WeaponUpgradeRsp` (26830), `WeaponPromoteReq` (2437), `WeaponAwakenRsp` (6841). Behaviour: ACC-118.
   - [ ] **In-game:** level, ascend and refine a weapon; the gate trace shows `WeaponUpgradeRsp` (26830), `WeaponPromoteReq` (2437) and `WeaponAwakenRsp` (6841), none undecodable.
 - [x] **PRO-216** Bag changes, item use and drop hints decode on their 7.2 ids: `StoreItemChangeNotify` (7608), `StoreItemDelNotify` (24980), `ItemAddHintNotify` (5662), `DropHintNotify` (24196), `UseItemReq` (2122), `UseItemRsp` (24995), `ItemCdGroupTimeNotify` (1609), `MarkNewNotify` (21109). Behaviour: ACC-103, ACC-107, ACC-113, FEA-99.
-  - [ ] **In-game:** pick up a material, use a food from the bag and open a chest; the gate trace shows `StoreItemChangeNotify` (7608), `ItemAddHintNotify` (5662), `UseItemReq` (2122) answered on 24995 and `DropHintNotify` (24196), none undecodable, and the pickup hints show.
+  - [x] **In-game:** pick up a material, use a food from the bag and open a chest; the gate trace shows `StoreItemChangeNotify` (7608), `ItemAddHintNotify` (5662), `UseItemReq` (2122) answered on 24995 and `DropHintNotify` (24196), none undecodable, and the pickup hints show.
 
 ### 15.9 Player profile, progression and open states
 Crates: proto, player-core, game. Plans: 009, 054, 057. Milestones: M1, M4.
