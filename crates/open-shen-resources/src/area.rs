@@ -1,7 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
 
 use open_shen_types::{
-    ElementType, EquipType, FightProp, GroupId, ItemType, MonsterId, SceneId, SceneType, WeaponType,
+    ElementType, EquipType, FightProp, GroupId, ItemType, MonsterId, PointId, SceneId, SceneType,
+    WeaponType,
 };
 use serde::de::DeserializeOwned;
 use tracing::{debug, warn};
@@ -1598,6 +1599,13 @@ impl DungeonTables {
             galleries: load.read_table(GALLERY_EXCEL),
         };
         load.finish(tables)
+    }
+
+    /// Official `findDungeonEntryConfig`: the entry row standing on the scene's point.
+    pub fn entry_at(&self, scene_id: SceneId, point_id: PointId) -> Option<&DungeonEntryRow> {
+        self.entries
+            .iter()
+            .find(|row| row.scene_id == scene_id && row.dungeon_entry_id == point_id)
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
