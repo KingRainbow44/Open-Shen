@@ -437,6 +437,67 @@ mod tests {
     }
 
     #[test]
+    fn an_activity_shop_with_no_opening_schedule_refuses_get_shop_and_buy() {
+        let mut harness = Harness::new();
+        harness.open_schedules(&[(
+            ACTIVITY_SCHEDULE,
+            "2026-11-01 10:00:00",
+            "2026-11-15 04:00:00",
+        )]);
+        harness.give(GEM, 10);
+        let ctx = harness.ctx();
+        let get = GetShopReq {
+            shop_type: ACTIVITY_SHOP,
+            ..GetShopReq::default()
+        };
+        let goods = ShopGoods {
+            goods_id: ACTIVITY_GOODS,
+            ..ShopGoods::default()
+        };
+        let buy = BuyGoodsReq {
+            goods: Some(goods),
+            shop_type: ACTIVITY_SHOP,
+            buy_count: 1,
+            ..BuyGoodsReq::default()
+        };
+
+        let shop = on_get_shop(&mut harness.world, &ctx, get);
+        let bought = on_buy_goods(&mut harness.world, &ctx, buy);
+
+        assert_eq!(shop.retcode, Retcode::SHOP_NOT_OPEN.0);
+        assert_eq!(bought.retcode, Retcode::SHOP_NOT_OPEN.0);
+        assert_eq!(harness.count(GEM), 10);
+    }
+
+    #[test]
+    fn an_activity_shop_lists_goods_of_open_and_previewed_sheets() {
+        let mut harness = Harness::new();
+        harness.open_schedules(&[(
+            ACTIVITY_SCHEDULE,
+            "2026-11-16 10:00:00",
+            "2026-11-30 04:00:00",
+        )]);
+        let ctx = harness.ctx();
+        let req = GetShopReq {
+            shop_type: ACTIVITY_SHOP,
+            ..GetShopReq::default()
+        };
+
+        let rsp = on_get_shop(&mut harness.world, &ctx, req);
+
+        let mut listed: Vec<_> = rsp
+            .shop
+            .unwrap()
+            .goods_list
+            .iter()
+            .map(|goods| (goods.goods_id, goods.secondary_sheet_id))
+            .collect();
+        listed.sort_unstable();
+        let previewed = (PREVIEW_GOODS, PREVIEW_SHEET);
+        assert_eq!(listed, [(ACTIVITY_GOODS, FIRST_SHEET), previewed]);
+    }
+
+    #[test]
     fn mall_tabs_list_only_open_shops() {
         let mut harness = Harness::new();
         let ctx = harness.ctx();

@@ -64,10 +64,11 @@ free behind `[game.shop] free_recharge` or granted by admin.
   `TakeResinCardDailyRewardReq`.
 - `src/save.rs`: The `feature-shop/shop`, `feature-shop/battle-pass` and `feature-shop/recharge`
   save parts; unknown track and status codes are dropped on load.
-- `src/shop/buy.rs`: `check_buy` (official `checkBuyGoods` order) and `apply_buy` (pay, grant,
-  record, the purchase to the shop watchers and the save request).
-- `src/shop/goods.rs`: `goods_view`: visibility, level range and quest preconditions, the bought
-  count of the current cycle and what is left.
+- `src/shop/buy.rs`: `check_shop_open` (official `isShopOpen`, its activity clause first),
+  `check_buy` (official `checkBuyGoods` order; goods of an activity sheet not open are `FAIL`) and
+  `apply_buy` (pay, grant, record, the purchase to the shop watchers and the save request).
+- `src/shop/goods.rs`: `goods_view`: visibility, level range, quest preconditions and the
+  activity sheet's display, the bought count of the current cycle and what is left.
 - `src/shop/handlers.rs`: `GetShopmallDataReq`, `GetShopReq` (with the mall products on the
   package and crystal tabs, and the recommend tab built from `ShopmallRecommendRow`s),
   `BuyGoodsReq` (the recommend tab buys from the goods' own shop), `BatchBuyGoodsReq` (card shop
@@ -78,14 +79,18 @@ free behind `[game.shop] free_recharge` or granted by admin.
   `next_refresh` and the day, week and wall clock helpers.
 - `src/shop/rotate.rs`: `Window` and `selling_item`, official `getSellingItemId`.
 - `src/shop/sheets.rs`: `ScheduleReads` and `ScheduleWindow` (the activity calendar's schedule
-  windows, which the game installs) and official `onGetActivityShopSheetInfoReq`: an activity
-  shop with no opening schedule is 706, a shop no schedule sells for `FAIL`, else each sheet of
-  the opening schedule from its open day's reset (the schedule begin on day 1) to the schedule end.
+  windows, which the game installs), `activity_shop_closed` (an activity shop with no opening
+  schedule), `SheetGate` and `sheet_gate` (official `isActivityGoodsDisplaySatisfied` and
+  `checkBuyActivityGoods`: a sheet whose conds hold sells, an ahead preview one only shows) and
+  official `onGetActivityShopSheetInfoReq`: an activity shop with no opening schedule is 706, a
+  shop no schedule sells for `FAIL`, else each sheet of the opening schedule from its open day's
+  reset (the schedule begin on day 1) to the schedule end.
 - `src/shop/watchers.rs`: `ShopBuy` (official `PlayerBuyShopEvent`) and `report_buy` to the
   `TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID` and `_AND` leaves; a row naming material types
   counts a material whose 3.4 type code it lists.
-- `src/testing.rs`: Test-only shop, activity shop, battle pass and product tables over made-up
-  items, and a `Harness` with one level 30 player that catches its mails.
+- `src/testing.rs`: Test-only shop, activity shop (sheets and their goods), battle pass and
+  product tables over made-up items, and a `Harness` with one level 30 player that catches its
+  mails and can install schedule windows.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 rotating goods, the
   battle pass reward lists and schedule fields, the Welkin card's product id and the recommend
   tab's row.

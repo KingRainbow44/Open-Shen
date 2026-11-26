@@ -1,9 +1,12 @@
-//! Activity shop sheets: the sheets of an activity shop's opening schedule, with their times.
+//! Activity shops: their opening schedule, the sheets it lists and the sheet gate of their goods.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
 use open_shen_proto::game::ActivityShopSheetInfo;
-use open_shen_resources::ActivityShopOverallRow;
+use open_shen_resources::{
+    ActivityShopOverallRow, ActivityShopSheetCond, ActivityShopSheetCondType, ActivityShopSheetRow,
+    ShopGoodsRow, ShopTables,
+};
 use open_shen_types::{Retcode, UnixMillis};
 
 use super::buy::check_shop_open;
@@ -21,27 +24,68 @@ pub struct ScheduleReads {
     pub window: fn(&World, u32) -> Option<ScheduleWindow>,
 }
 
+/// Official `isActivityGoodsDisplaySatisfied` and `checkBuyActivityGoods` of one goods row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SheetGate {
+    /// Not an activity shop's goods.
+    Free,
+    Hidden,
+    /// Shown ahead of its sheet's opening, not sold yet.
+    Preview,
+    Open,
+}
+
+impl SheetGate {
+    pub(crate) fn shows(self) -> bool {
+        self != Self::Hidden
+    }
+
+    pub(crate) fn sells(self) -> bool {
+        matches!(self, Self::Free | Self::Open)
+    }
+}
+
+/// Official `isShopOpen`'s activity clause: an activity shop none of whose schedules is open.
+pub(crate) fn activity_shop_closed(world: &World, shop_type: u32) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    let shops = data.shop();
+    is_activity_shop(shops, shop_type) && opening_schedule(world, shops, shop_type).is_none()
+}
+
+/// The gate of `row`'s `secondary_sheet_id` on its shop's opening schedule.
+pub(crate) fn sheet_gate(world: &World, row: &ShopGoodsRow) -> SheetGate {
+    let data = world.resource::<GameData>().0.clone();
+    let shops = data.shop();
+    if !is_activity_shop(shops, row.shop_type) {
+        return SheetGate::Free;
+    }
+
+    let opening = opening_schedule(world, shops, row.shop_type);
+    let sheet = shops.activity_shop_sheets.get(row.secondary_sheet_id);
+    let (Some((_, window)), Some(sheet)) = (opening, sheet) else {
+        return SheetGate::Hidden;
+    };
+
+    if sheet_valid(world, sheet, window) {
+        SheetGate::Open
+    } else if sheet.is_ahead_preview {
+        SheetGate::Preview
+    } else {
+        SheetGate::Hidden
+    }
+}
+
 /// Official `onGetActivityShopSheetInfoReq`; a closed activity shop is 706, as `isShopOpen` says.
 pub(crate) fn sheet_infos(
     world: &World,
     player: Entity,
     shop_type: u32,
 ) -> Result<Vec<ActivityShopSheetInfo>, Retcode> {
+    check_shop_open(world, player, shop_type)?;
+
     let data = world.resource::<GameData>().0.clone();
     let shops = data.shop();
-    let mut schedules = shops
-        .activity_shop_overalls
-        .iter()
-        .filter(|row| row.shop_type == shop_type)
-        .peekable();
-    let is_activity_shop = schedules.peek().is_some();
-    let opening = schedules.find_map(|row| opening(world, row));
-    if is_activity_shop && opening.is_none() {
-        return Err(Retcode::SHOP_NOT_OPEN);
-    }
-
-    check_shop_open(world, player, shop_type)?;
-    let Some((overall, window)) = opening else {
+    let Some((overall, window)) = opening_schedule(world, shops, shop_type) else {
         return Err(Retcode::FAIL);
     };
 
@@ -60,6 +104,22 @@ pub(crate) fn sheet_infos(
     Ok(overall.sheet_list.iter().map(sheet).collect())
 }
 
+fn is_activity_shop(shops: &ShopTables, shop_type: u32) -> bool {
+    let mut overalls = shops.activity_shop_overalls.iter();
+    overalls.any(|row| row.shop_type == shop_type)
+}
+
+/// Official `findOpeningActivityScheduleId`: the shop's first schedule open now.
+fn opening_schedule<'data>(
+    world: &World,
+    shops: &'data ShopTables,
+    shop_type: u32,
+) -> Option<(&'data ActivityShopOverallRow, ScheduleWindow)> {
+    let overalls = shops.activity_shop_overalls.iter();
+    let mut schedules = overalls.filter(|row| row.shop_type == shop_type);
+    schedules.find_map(|row| opening(world, row))
+}
+
 /// Official `findOpeningActivityScheduleId`'s test: `isScheduleBeginning` with no end offset.
 fn opening<'row>(
     world: &World,
@@ -71,36 +131,34 @@ fn opening<'row>(
     (window.begin <= now && now < window.end).then_some((row, window))
 }
 
+/// Official `isActivitySheetValid`: every cond holds, as no row names a `condComb`.
+fn sheet_valid(world: &World, sheet: &ActivityShopSheetRow, window: ScheduleWindow) -> bool {
+    let rules = *world.resource::<DailyRules>();
+    let now = secs(world.resource::<WallClock>().now());
+    let holds = |cond: &ActivityShopSheetCond| match cond.cond_type {
+        ActivityShopSheetCondType::None => true,
+        ActivityShopSheetCondType::TimeEqualGreater => cond
+            .param
+            .first()
+            .is_some_and(|&day| now >= begin_secs_by_open_day(day, window.begin, rules)),
+        // No 7.2 sheet has a 3.4 quest or sea lamp cond; its one alchemy phase cond stays shut.
+        ActivityShopSheetCondType::Other => false,
+    };
+    sheet.cond.iter().all(holds)
+}
+
 fn secs(at: UnixMillis) -> u32 {
     u32::try_from(at.as_secs()).unwrap_or(u32::MAX)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use super::*;
     use crate::testing::*;
 
-    #[derive(Resource, Default)]
-    struct Windows(BTreeMap<u32, ScheduleWindow>);
-
-    fn window(world: &World, schedule: u32) -> Option<ScheduleWindow> {
-        world.resource::<Windows>().0.get(&schedule).copied()
-    }
-
     fn with_windows(windows: &[(u32, &str, &str)]) -> Harness {
         let mut harness = Harness::new();
-        let windows = windows.iter().map(|&(schedule, begin, end)| {
-            let window = ScheduleWindow {
-                begin: at(begin),
-                end: at(end),
-            };
-            (schedule, window)
-        });
-        harness.world.insert_resource(Windows(windows.collect()));
-        harness.world.insert_resource(ScheduleReads { window });
-
+        harness.open_schedules(windows);
         harness
     }
 
