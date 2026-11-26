@@ -11,6 +11,11 @@ message BossChestPartBin
   field 2 dead_time uint32 implicit
   field 3 dead_level uint32 implicit
   field 4 qualify_uid_list uint32 repeated
+message EnvAnimalZonesCompBin
+  field 1 scenes map<uint32,SceneEnvAnimalPartBin> repeated
+message EnvZonePartBin
+  field 1 last_refresh_time uint32 implicit
+  field 2 animal_num uint32 implicit
 message FishPoolPartBin
   field 1 fish_stock_list FishStockPartBin repeated
   field 2 today_fish_num uint32 implicit
@@ -40,5 +45,7 @@ message PlatformPartBin
   field 2 point_index int32 implicit
   field 3 running bool implicit
   field 4 point_id uint32 implicit
+message SceneEnvAnimalPartBin
+  field 1 zone_info_map map<uint32,EnvZonePartBin> repeated
 message WorktopPartBin
   field 1 options uint32 repeated

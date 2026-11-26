@@ -1,5 +1,6 @@
 //! Official `GadgetEnvAnimalComp`: butterflies and fireflies, caught or gone on their own.
 
+use std::f32::consts::TAU;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
@@ -8,23 +9,26 @@ use open_shen_resources::{AnimalEntity, ConstValues, ResourcePack};
 use open_shen_types::{GadgetId, Vec3};
 use open_shen_world_scene::entity::{Transform, VisionContext, despawn_entities};
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::CurrentAvatar;
 use tracing::warn;
 
 use crate::error::NoEnvAnimalRefresh;
 use crate::gadget::{Gadget, PICKUP, leave_dead, leave_dead_as, record_left};
 use crate::interact::{InteractReward, ItemLimit};
-use crate::scene_env_animal::release_zone;
+use crate::scene_env_animal::{fireworm_blink, release_zone, ring_point};
+use crate::trifle::unit;
 
 /// Official hard-codes the fireworm's blink to this id, not to its sibling 70590040.
-const FIREWORM: GadgetId = GadgetId(70590008);
+pub(crate) const FIREWORM: GadgetId = GadgetId(70590008);
 
 const REFRESH: &str = "CONST_VALUE_ENV_ANIMAL_REFRESH";
 const FIREWORM_ESCAPE: &str = "CONST_VALUE_FIREWORM_ESCAPE_PARMA";
 
 const PASS_EVERY: Duration = Duration::from_secs(1);
 
-const ESCAPE: VisionContext = VisionContext {
+pub(crate) const ESCAPE: VisionContext = VisionContext {
     kind: VisionType::GATHER_ESCAPE,
     param: 0,
 };
@@ -35,14 +39,15 @@ pub struct EnvAnimal {
     far_away_since_s: u64,
     escape_since_s: u64,
     disappear_at_s: u64,
+    /// Official `escape_num_`: how many blinks made this fireworm.
+    pub(crate) blinks: u32,
 }
 
 /// Both read once from `ConstValueExcelConfigData`; absent only in a test world.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EnvAnimalRules {
     pub far_away: FarAway,
-    /// Every `CONST_VALUE_FIREWORM_ESCAPE_PARMA` slot is set.
-    pub fireworm_blinks: bool,
+    pub fireworm: FirewormEscape,
 }
 
 /// `CONST_VALUE_ENV_ANIMAL_REFRESH` slots 1 and 2.
@@ -52,6 +57,21 @@ pub struct FarAway {
     pub after_s: u32,
 }
 
+/// `CONST_VALUE_FIREWORM_ESCAPE_PARMA` slots 0, 1 and 2, by official `checkEnvAnimalConfig`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FirewormEscape {
+    pub radius_m: u32,
+    pub appear_radius_m: u32,
+    pub max_blinks: u32,
+}
+
+impl FirewormEscape {
+    /// Official `onUpdateTimer`'s blink branch for a fireworm made by `blinks` blinks.
+    fn blinks_after(self, blinks: u32) -> bool {
+        self.max_blinks > blinks && self.radius_m != 0 && self.appear_radius_m != 0
+    }
+}
+
 impl EnvAnimalRules {
     /// The game calls it at pack load, so a pack without the refresh row never serves.
     pub fn from_const_values(values: &ConstValues) -> Result<Self, NoEnvAnimalRefresh> {
@@ -59,15 +79,16 @@ impl EnvAnimalRules {
         let (Some(radius_m), Some(after_s)) = (refresh(1), refresh(2)) else {
             return Err(NoEnvAnimalRefresh);
         };
-        let fireworm_blinks = (0..3).all(|slot| {
-            values
-                .u32_at(FIREWORM_ESCAPE, slot)
-                .is_some_and(|value| value > 0)
-        });
+        let fireworm = |slot| values.u32_at(FIREWORM_ESCAPE, slot).unwrap_or(0);
+        let fireworm = FirewormEscape {
+            radius_m: fireworm(0),
+            appear_radius_m: fireworm(1),
+            max_blinks: fireworm(2),
+        };
 
         Ok(Self {
             far_away: FarAway { radius_m, after_s },
-            fireworm_blinks,
+            fireworm,
         })
     }
 }
@@ -80,6 +101,8 @@ enum Leave {
     Escape,
     /// `Escape` once the alive time is over, handing back a scene spawn's zone slot.
     Timeout,
+    /// A new fireworm farther off, then `Escape`.
+    Blink,
 }
 
 /// What one official `onUpdateTimer` pass sees.
@@ -92,6 +115,8 @@ struct Pass {
     /// `None` without a gather row, or for a fireworm that blinks instead.
     near_escape: Option<bool>,
     escape_after_s: u32,
+    /// `Some` for a fireworm that blinks: an avatar is within its blink radius.
+    blink_near: Option<bool>,
 }
 
 impl EnvAnimal {
@@ -116,6 +141,10 @@ impl EnvAnimal {
             return Some(Leave::Timeout);
         }
 
+        if let Some(near) = pass.blink_near {
+            return near.then_some(Leave::Blink);
+        }
+
         let near = pass.near_escape?;
         if self.escape_since_s == 0 && near {
             self.escape_since_s = now_s;
@@ -138,6 +167,7 @@ pub(crate) fn far_away_due(since_s: &mut u64, now_s: u64, far: bool, after_s: u3
         far_after_s: after_s,
         near_escape: None,
         escape_after_s: 0,
+        blink_near: None,
     };
     let due = animal.step(&pass) == Some(Leave::Die);
     *since_s = animal.far_away_since_s;
@@ -229,19 +259,24 @@ fn run_pass(world: &mut World, fired: Fired) {
         let radius_m = far_away.radius_m as f32;
         !avatars.iter().any(|avatar| avatar.distance(at) < radius_m)
     });
-    let blinks = gadget_id == FIREWORM && rules.is_some_and(|rules| rules.fireworm_blinks);
-    let near_escape = row.filter(|_| !blinks).map(|row| {
-        let radius_m = row.escape_radius_m as f32;
+    let fireworm = rules
+        .map(|rules| rules.fireworm)
+        .filter(|fireworm| gadget_id == FIREWORM && fireworm.blinks_after(animal.blinks));
+    let near_on_plane = |radius_m: u32| {
         avatars
             .iter()
-            .any(|avatar| avatar.xz().distance(at.xz()) < radius_m)
-    });
+            .any(|avatar| avatar.xz().distance(at.xz()) < radius_m as f32)
+    };
+    let near_escape = row
+        .filter(|_| fireworm.is_none())
+        .map(|row| near_on_plane(row.escape_radius_m));
     let pass = Pass {
         now_s: world.resource::<WallClock>().now().as_secs(),
         far_from_all,
         far_after_s: far_away.map_or(0, |far_away| far_away.after_s),
         near_escape,
         escape_after_s: row.map_or(0, |row| row.escape_time_s),
+        blink_near: fireworm.map(|fireworm| near_on_plane(fireworm.radius_m)),
     };
 
     let leave = animal.step(&pass);
@@ -262,8 +297,43 @@ fn run_pass(world: &mut World, fired: Fired) {
             record_left(world, gadget);
             despawn_entities(world, &[gadget], ESCAPE);
         }
+        Some(Leave::Blink) => {
+            let appear_radius_m = fireworm.map_or(0, |fireworm| fireworm.appear_radius_m);
+            blink(
+                world,
+                gadget,
+                in_scene.scene,
+                at,
+                animal.blinks,
+                appear_radius_m,
+            );
+        }
         None => {}
     }
+}
+
+/// Official `firewormSpecialEscape`: only a big world's fireworm blinks, then leaves.
+fn blink(
+    world: &mut World,
+    gadget: Entity,
+    scene: Entity,
+    at: Vec3,
+    blinks: u32,
+    appear_radius_m: u32,
+) {
+    let big_world = world
+        .get::<SceneRoot>(scene)
+        .is_some_and(|root| root.kind == SceneKind::BigWorld);
+    if !big_world {
+        return;
+    }
+
+    let angle = unit(&mut world.resource_mut::<WorldRng>()) * TAU;
+    let pos = ring_point(at, appear_radius_m, angle);
+    fireworm_blink(world, scene, pos, blinks + 1);
+
+    record_left(world, gadget);
+    despawn_entities(world, &[gadget], ESCAPE);
 }
 
 /// Current avatars only, as official `foreachPlayer` reads `getCurAvatar`.
@@ -278,13 +348,16 @@ fn avatars_in(world: &mut World, scene: Entity) -> Vec<Vec3> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify};
+    use open_shen_proto::game::{
+        GadgetBornType, LifeStateChangeNotify, SceneEntityAppearNotify, SceneEntityDisappearNotify,
+    };
     use open_shen_resources::ConstValueRow;
     use open_shen_types::{ConfigId, ItemCount};
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::records::GroupRecords;
 
     use super::*;
+    use crate::gadget::{GadgetSpawn, Interactable, spawn_gadget};
     use crate::interact::{
         self, GadgetInteracted, InteractEffect, InteractKind, InteractOp, InteractPlan,
     };
@@ -300,8 +373,15 @@ mod tests {
             far_after_s: 5,
             near_escape: Some(near_escape),
             escape_after_s: 1,
+            blink_near: None,
         }
     }
+
+    const FIREWORM_RULES: FirewormEscape = FirewormEscape {
+        radius_m: 3,
+        appear_radius_m: 5,
+        max_blinks: 2,
+    };
 
     #[test]
     fn an_animal_far_from_every_avatar_dies_strictly_after_the_far_away_time() {
@@ -354,6 +434,7 @@ mod tests {
             far_away_since_s: T,
             escape_since_s: T,
             disappear_at_s: T,
+            blinks: 0,
         };
         assert_eq!(animal.step(&seen(T + 6, true, true)), Some(Leave::Die));
     }
@@ -398,14 +479,66 @@ mod tests {
         };
         let expected = EnvAnimalRules {
             far_away,
-            fireworm_blinks: true,
+            fireworm: FIREWORM_RULES,
         };
         assert_eq!(read, Ok(expected));
         let still = EnvAnimalRules::from_const_values(&const_values(vec![
             const_row(REFRESH, &["6", "40", "5"]),
-            const_row(FIREWORM_ESCAPE, &["3", "0", "2"]),
+            const_row(FIREWORM_ESCAPE, &["3", "0"]),
         ]));
-        assert!(!still.unwrap().fireworm_blinks);
+        let still = still.unwrap().fireworm;
+        assert_eq!((still.appear_radius_m, still.max_blinks), (0, 0));
+        assert!(!still.blinks_after(0));
+    }
+
+    #[test]
+    fn a_fireworm_blinks_under_its_count_only_with_both_radii_set() {
+        assert!(FIREWORM_RULES.blinks_after(0));
+        assert!(FIREWORM_RULES.blinks_after(1));
+        assert!(!FIREWORM_RULES.blinks_after(2));
+        let no_radius = FirewormEscape {
+            radius_m: 0,
+            ..FIREWORM_RULES
+        };
+        assert!(!no_radius.blinks_after(0));
+        let no_appear = FirewormEscape {
+            appear_radius_m: 0,
+            ..FIREWORM_RULES
+        };
+        assert!(!no_appear.blinks_after(0));
+    }
+
+    #[test]
+    fn a_blinking_pass_blinks_with_an_avatar_near_and_never_starts_the_escape_clock() {
+        let blinking = |now_s, near| Pass {
+            near_escape: None,
+            blink_near: Some(near),
+            ..seen(now_s, false, false)
+        };
+        let mut animal = EnvAnimal::default();
+
+        assert_eq!(animal.step(&blinking(T, false)), None);
+        assert_eq!(animal.escape_since_s, 0);
+        assert_eq!(animal.step(&blinking(T + 1, true)), Some(Leave::Blink));
+    }
+
+    #[test]
+    fn the_far_away_death_and_the_alive_time_come_before_the_blink() {
+        let blinking = |now_s, far| Pass {
+            near_escape: None,
+            blink_near: Some(true),
+            ..seen(now_s, far, false)
+        };
+        let mut dying = EnvAnimal {
+            far_away_since_s: T,
+            ..EnvAnimal::default()
+        };
+        assert_eq!(dying.step(&blinking(T + 6, true)), Some(Leave::Die));
+        let mut old = EnvAnimal {
+            disappear_at_s: T,
+            ..EnvAnimal::default()
+        };
+        assert_eq!(old.step(&blinking(T + 1, false)), Some(Leave::Timeout));
     }
 
     #[test]
@@ -567,16 +700,99 @@ mod tests {
         assert_eq!(fixture.left(), VisionType::GATHER_ESCAPE);
     }
 
+    fn fireworms(harness: &mut Harness) -> Vec<(Entity, Vec3, u32)> {
+        let mut gadgets = harness
+            .world
+            .query::<(Entity, &Gadget, &Transform, &EnvAnimal)>();
+        gadgets
+            .iter(&harness.world)
+            .filter(|(_, gadget, _, _)| gadget.gadget_id == FIREFLY)
+            .map(|(entity, _, transform, animal)| (entity, transform.pos, animal.blinks))
+            .collect()
+    }
+
+    fn with_rules(harness: &mut Harness) {
+        let far_away = FarAway {
+            radius_m: 40,
+            after_s: 5,
+        };
+        let rules = EnvAnimalRules {
+            far_away,
+            fireworm: FIREWORM_RULES,
+        };
+        harness.world.insert_resource(rules);
+    }
+
     #[test]
-    fn a_fireworm_near_an_avatar_neither_blinks_nor_escapes() {
+    fn a_fireworm_near_an_avatar_blinks_five_metres_away_then_leaves() {
         let mut fixture = fixture(FIREFLY, AT);
-        fixture.harness.advance(Duration::from_secs(10));
-        assert!(fixture.harness.world.get_entity(fixture.animal).is_ok());
-        assert!(
-            fixture
-                .harness
-                .sent::<SceneEntityDisappearNotify>()
-                .is_empty()
-        );
+        with_rules(&mut fixture.harness);
+        fixture.harness.sent::<SceneEntityAppearNotify>();
+
+        fixture.harness.advance(Duration::from_secs(1));
+
+        assert_eq!(fixture.left(), VisionType::GATHER_ESCAPE);
+        let [(blinked, pos, blinks)] = fireworms(&mut fixture.harness)[..] else {
+            panic!("one new fireworm");
+        };
+        assert_eq!(blinks, 1);
+        assert_eq!(pos.y, AT.y);
+        assert!((pos.xz().distance(AT.xz()) - 5.0).abs() < 1e-3, "{pos:?}");
+        let id = fixture.harness.entity_id(blinked).raw();
+        let appeared = fixture.harness.sent::<SceneEntityAppearNotify>();
+        let meet = appeared.iter().any(|(_, notify)| {
+            notify.appear_type == VisionType::MEET
+                && notify.entity_list.iter().any(|info| info.entity_id == id)
+        });
+        assert!(meet, "{appeared:?}");
+    }
+
+    #[test]
+    fn a_fireworm_past_its_blinks_escapes_like_any_env_animal() {
+        let mut fixture = fixture(FIREFLY, AT);
+        with_rules(&mut fixture.harness);
+        let animal = fixture.animal;
+        fixture
+            .harness
+            .world
+            .get_mut::<EnvAnimal>(animal)
+            .unwrap()
+            .blinks = 2;
+
+        fixture.harness.advance(Duration::from_secs(4));
+        assert!(fixture.harness.world.get_entity(animal).is_ok());
+        fixture.harness.advance(Duration::from_secs(1));
+
+        assert_eq!(fixture.left(), VisionType::GATHER_ESCAPE);
+        assert!(fireworms(&mut fixture.harness).is_empty());
+    }
+
+    #[test]
+    fn a_fireworm_outside_a_big_world_neither_blinks_nor_escapes() {
+        let mut harness = Harness::new(&[]);
+        with_rules(&mut harness);
+        let room = harness.room();
+        harness.enter(OWNER, room, AT);
+        let spawn = GadgetSpawn {
+            entity: None,
+            scene: room,
+            gadget_id: FIREFLY,
+            pos: AT,
+            rot: Vec3::ZERO,
+            born: GadgetBornType::NONE,
+            state: 0,
+            interact: Interactable::Enabled,
+            owner: None,
+            script: None,
+            level: 1,
+        };
+        let fireworm = spawn_gadget(&mut harness.world, spawn).unwrap();
+        harness.sent::<SceneEntityDisappearNotify>();
+
+        harness.advance(Duration::from_secs(10));
+
+        assert!(harness.world.get_entity(fireworm).is_ok());
+        assert_eq!(fireworms(&mut harness).len(), 1);
+        assert!(harness.sent::<SceneEntityDisappearNotify>().is_empty());
     }
 }
