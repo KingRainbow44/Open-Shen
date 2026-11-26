@@ -44,6 +44,8 @@ pub struct StaminaMotion {
     pub in_dash: bool,
     /// Points the last motion change took, official `last_sub_stamina_`.
     pub last_sub: f32,
+    /// Client scene ms `state` was entered at, official `last_motion_state_change_time_ms_`.
+    pub changed_ms: u32,
 }
 
 /// Stamina points from `ConstValueExcelConfigData`; per second where the name says so.
@@ -599,8 +601,16 @@ pub(crate) fn on_entity_move(
         next.state = cost.kept;
         next.last_sub = cost.last_sub;
     }
+    let left = next.state != prev.state;
+    if left {
+        next.changed_ms = info.scene_time;
+    }
     world.entity_mut(avatar).insert(next);
     if cost.is_some() {
+        let held = info
+            .scene_time
+            .checked_sub(prev.changed_ms)
+            .filter(|_| left);
         let changed = AvatarMotionChanged {
             player: ctx.player,
             avatar,
@@ -608,6 +618,7 @@ pub(crate) fn on_entity_move(
             from: prev.state,
             to: next.state,
             in_dash: next.in_dash,
+            held: held.map(|ms| Duration::from_millis(u64::from(ms))),
         };
         emit(world, changed);
     }
@@ -903,6 +914,7 @@ mod tests {
             state: MotionState::DASH,
             in_dash: true,
             last_sub: 0.0,
+            changed_ms: 0,
         };
         scene
             .world
@@ -920,6 +932,7 @@ mod tests {
             state: MotionState::DASH,
             in_dash: true,
             last_sub: 0.0,
+            changed_ms: 0,
         };
         scene
             .world
@@ -936,6 +949,7 @@ mod tests {
             state: MotionState::DASH,
             in_dash: true,
             last_sub: 18.0,
+            changed_ms: 0,
         };
         scene
             .world
@@ -961,6 +975,7 @@ mod tests {
             state: MotionState::STANDBY,
             in_dash: false,
             last_sub: 18.0,
+            changed_ms: 0,
         };
         assert_eq!(standing(&scene, avatar), (cleared, MotionState::STANDBY));
         tick(&mut scene);
@@ -1056,6 +1071,7 @@ mod tests {
             state: MotionState::DASH,
             in_dash: true,
             last_sub: 0.0,
+            changed_ms: 0,
         };
         scene
             .world
@@ -1071,6 +1087,10 @@ mod tests {
     }
 
     fn move_to(scene: &mut Scene, avatar: Entity, state: MotionState) {
+        move_at(scene, avatar, state, 0);
+    }
+
+    fn move_at(scene: &mut Scene, avatar: Entity, state: MotionState, scene_time: u32) {
         let mut entry = CombatInvokeEntry {
             combat_data: CombatData::EntityMove(EntityMoveInfo {
                 entity_id: scene.entity_id(avatar),
@@ -1078,6 +1098,7 @@ mod tests {
                     state,
                     ..MotionInfo::default()
                 }),
+                scene_time,
                 ..EntityMoveInfo::default()
             }),
             ..CombatInvokeEntry::default()
@@ -1121,8 +1142,34 @@ mod tests {
             from: MotionState::NONE,
             to: MotionState::DASH,
             in_dash: true,
+            held: Some(Duration::ZERO),
         };
         assert_eq!(scene.events::<AvatarMotionChanged>(), [changed]);
+    }
+
+    #[test]
+    fn a_change_tells_how_long_the_state_it_left_was_kept_by_the_scene_clock() {
+        let mut scene = Scene::new();
+        let avatar = player(&mut scene, stamina(10_000, 0), 10_000);
+        let held = |scene: &mut Scene| {
+            let events = scene.events::<AvatarMotionChanged>();
+            events
+                .iter()
+                .map(|changed| changed.held)
+                .collect::<Vec<_>>()
+        };
+
+        move_at(&mut scene, avatar, MotionState::SKIFF_DASH, 1_000);
+        scene.events::<AvatarMotionChanged>();
+        move_at(&mut scene, avatar, MotionState::NONE, 9_000);
+        move_at(&mut scene, avatar, MotionState::SKIFF_NORMAL, 16_500);
+        assert_eq!(
+            held(&mut scene),
+            [None, Some(Duration::from_millis(15_500))]
+        );
+        move_at(&mut scene, avatar, MotionState::SKIFF_DASH, 10_000);
+
+        assert_eq!(held(&mut scene), [None]);
     }
 
     #[test]
