@@ -222,6 +222,12 @@ pub(crate) const V2_LATE_LEVEL: u32 = 2;
 pub(crate) const V2_SKILL: u32 = 11;
 pub(crate) const V2_NORMAL_DUNGEON: DungeonId = DungeonId(4052);
 pub(crate) const V2_CHALLENGE_DUNGEON: DungeonId = DungeonId(4048);
+/// `V2_LATE_LEVEL`'s normal and challenge dungeon.
+pub(crate) const V2_LATE_DUNGEON: DungeonId = DungeonId(4053);
+/// An effigy V2 dungeon no level lists.
+pub(crate) const V2_UNLISTED_DUNGEON: DungeonId = DungeonId(4099);
+/// A `DUNGEON_CHESS` dungeon.
+pub(crate) const CHESS_DUNGEON: DungeonId = DungeonId(20_021);
 pub(crate) const V2_REVISE_LEVEL: u32 = 38;
 pub(crate) const V2_ROOM_GALLERY: u32 = 29_015;
 /// `EFFIGY_V2`'s finish room watchers on `V2_ROOM_GALLERY`, from difficulty 0 and from `HARD`.
@@ -1098,6 +1104,12 @@ fn dungeon_tables() -> DungeonTables {
         dungeon(5300, 51008, "DUNGEON_FIGHT"),
         dungeon(5311, 51008, "DUNGEON_CHAR_AMUSEMENT"),
         dungeon(5312, 47608, "DUNGEON_CHAR_AMUSEMENT"),
+        dungeon(V2_NORMAL_DUNGEON.0, 0, "DUNGEON_EFFIGY_CHALLENGE_V2"),
+        dungeon(V2_CHALLENGE_DUNGEON.0, 0, "DUNGEON_EFFIGY_CHALLENGE_V2"),
+        dungeon(V2_LATE_DUNGEON.0, 0, "DUNGEON_EFFIGY_CHALLENGE_V2"),
+        dungeon(V2_UNLISTED_DUNGEON.0, 0, "DUNGEON_EFFIGY_CHALLENGE_V2"),
+        dungeon(LOOP_DUNGEON.0, 0, "DUNGEON_CHANNELLER_SLAB_LOOP"),
+        dungeon(CHESS_DUNGEON.0, 0, "DUNGEON_CHESS"),
     ];
     DungeonTables {
         galleries: Table::from_rows("galleries", galleries).unwrap(),
@@ -1135,6 +1147,11 @@ fn effigy_tables() -> EffigyTables {
         challenge_skill_id_list: vec![V2_SKILL],
         ..EffigyV2LevelRow::default()
     };
+    let late_level = EffigyV2LevelRow {
+        normal_dungeon_id: V2_LATE_DUNGEON,
+        challenge_dungeon_id: V2_LATE_DUNGEON,
+        ..level(V2_LATE_LEVEL, 3)
+    };
     let monster = EffigyConditionType::MonsterConfig;
     let conditions = vec![
         condition(TIME_300, EffigyConditionType::TimeLimit, 300, &[], 1),
@@ -1169,11 +1186,7 @@ fn effigy_tables() -> EffigyTables {
         )
         .unwrap(),
         conditions: Table::from_rows("effigy conditions", conditions).unwrap(),
-        v2_levels: Table::from_rows(
-            "v2 levels",
-            vec![level(V2_LEVEL, 1), level(V2_LATE_LEVEL, 3)],
-        )
-        .unwrap(),
+        v2_levels: Table::from_rows("v2 levels", vec![level(V2_LEVEL, 1), late_level]).unwrap(),
         v2_difficulties: Table::from_rows("v2 difficulties", difficulties).unwrap(),
         ..EffigyTables::default()
     }
