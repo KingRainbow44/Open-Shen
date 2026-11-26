@@ -311,8 +311,8 @@ mod tests {
         assert_eq!(
             scene.kinds(),
             [
-                MessageKind::EntityFightPropUpdateNotify,
                 MessageKind::AvatarFightPropUpdateNotify,
+                MessageKind::EntityFightPropUpdateNotify,
                 MessageKind::EntityFightPropChangeReasonNotify,
             ]
         );
