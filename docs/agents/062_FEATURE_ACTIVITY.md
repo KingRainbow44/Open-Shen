@@ -2184,9 +2184,9 @@ fn signal_groups(tables: &ActivityTables) -> Vec<GroupId>;
   `stageID` has an `openDay` at most the schedule's day (7.2: stages 1 to 3 on days 1, 3 and 5).
   `on_start`, `on_login` and `on_daily_refresh` register the open stages' first camps;
   `on_settle` unregisters every stage's active camp. The camp rotation is under "Slab camp
-  rotation" below. Not built: `ChannelerSlabStageActiveChallengeIndexNotify` (no 7.2 command
-  id), the `TRIGGER_ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` watcher, the camp done log, buffs
-  and tokens; the detail is under "Slab detail".
+  rotation" below, with its `TRIGGER_ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` report. Not
+  built: `ChannelerSlabStageActiveChallengeIndexNotify` (no 7.2 command id), the camp done log,
+  buffs and tokens; the detail is under "Slab detail".
 - `SUMMER_TIME` (`summer_time.rs`, official `SummerTimeActivity`): `on_start` and `on_login`
   register each `ActivitySummerTimeFloatSignalExcelConfigData` row's `groupId` once (60 signals,
   60 scene 4 groups in 7.2); `on_settle` unregisters them. These are the only groups the
@@ -2237,6 +2237,15 @@ fn take_camp(slab: &SlabTables, detail: &mut ChannellerSlabDetailBin, camp: &Sla
   passes no force), `take_camp` moves the round's index one past it and hands back the camp now
   at the index, which is registered; none means the round's camps are all done.
 - Official advances the index whichever camp of the round was taken; so does `take_camp`.
+- After the index is saved and before the next camp registers, the take reports 061's
+  `TRIGGER_ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` leaf, as official
+  `triggerChannellerSlabFinishAllCamp(activity, schedule)`: a watcher whose p0 is the activity
+  and p1 its schedule is set to 1 when official `isFinishAllCamp` holds for the opening slab
+  (every round but round 0 of every stage but stage 0 at or past its camp count), else to 0
+  (official `ActivityChannellerSlabFinishAllCampWatcher`, a `ServerWatcher`, so nothing on add).
+  Battle pass 75503 names 2004, which rotates nothing in 7.2 (below). Test:
+  `the_finish_all_camp_watcher_completes_only_on_the_last_camp_of_the_last_stage` (061 Progress
+  11-26 17:00).
 - In 7.2 the camp groups (133104674 and the rest) make reward gadget 70210114, which is activity
   5053's `levelRewardGadgetID`; activity 2004's is 70360163, so under 2004 official rotates
   nothing, and neither does this.
@@ -3447,7 +3456,11 @@ entry, set through admin):
 
 ## Open questions
 
-None.
+- `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` (battle pass 76805, activity watchers 1201711 to 1201730):
+  should the console's `fungus cultivate` take official GM's cultivate row id and step, so
+  `cultivate_by_gm` can raise the watcher event (row, step) on every call as official does, or
+  keep the fungus id and report some fixed step? Until answered the kind has no entry (061
+  Progress 11-26 17:00).
 
 ## Progress
 
@@ -4165,3 +4178,8 @@ None.
   theme) and 061's `HANDLERS` gains the leaf. Test
   `a_newly_satisfied_theme_moves_its_flower_theme_watcher_once` seen failing first. The 7.2
   rows 12012301 to 12012304 use it; in-game check under FEA-357, not run.
+- [11-26-2026] (17:00:20) The 3.4 activity kinds only 7.2 battle pass missions use, against
+  this plan's plays (061 Progress 11-26 17:00 lists each): `take_camp_reward` reports
+  `TRIGGER_ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` (under "Slab camp rotation"). The rest wait
+  on a play or part of one not built here; `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` waits on a ruling,
+  as `cultivate_by_gm` has no step to report and official's GM does. Test seen failing first.

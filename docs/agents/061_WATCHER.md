@@ -1115,6 +1115,11 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   dungeon and music game kinds (073, stubs only), `CAPTURE_ANIMAL` (072 open question) and the
   miracle ring kinds (072, stub-only widget) and `UNLOCK_SPECIFIC_FORGE_OR` (068, no row fixes
   its slot). `RAND_TASK` is built (Progress, 11-26 15:36).
+- [ ] M8 battle pass activity kinds (QST-181): the 58 3.4 activity kinds only 7.2 battle pass
+  missions use, each a `Leaf` entry its 062 play reports, tests first.
+  `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` is built; `..._FINISH_ALL_ONEOFF_DUNGEON` gets no
+  entry (3.4 never raises it); `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` waits on 062's open question;
+  the rest wait on their plays (Progress, 11-26 17:00).
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
@@ -2302,3 +2307,55 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   through `report_with` beside `IrodoriFlowerThemeFinished`, one step when `param[0]` is the
   theme (official `IrodoriFinishFlowerThemeWatcher`). The 7.2 rows 12012301 to 12012304 name
   themes 1 to 4. Test seen failing first; in-game check under FEA-357, not run.
+- [11-26-2026] (17:00:20) Design, the 3.4 activity kinds only 7.2 battle pass missions use
+  (QST-181, `feat/feature-activity-battle-pass-watcher-kinds`). Of the 64 3.4 kinds on a 7.2
+  `BattlePassMissionExcelConfigData` row with no entry on main, six are routed or listed
+  elsewhere (`TAKE_GENERAL_REWARD`, `TREASURE_MAP_DONE_REGION`, `MP_PLAY_BATTLE_WIN`,
+  `REACH_MP_PLAY_SCORE`, `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`,
+  `FINISH_CUSTOM_DUNGEON_OFFICIAL`). Each of the other 58 was read against its official class in
+  `watcher.cpp` or `watcher_for_activity.cpp` and the code raising its event, then against 062's
+  plays on main:
+  - Built: `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` (battle pass 75503: p0 the activity, p1
+    the schedule). Official `ChannellerSlabActivity::onTakeGeneralRewardEvent`, after a camp take
+    moves its round's index and before the next camp registers, calls
+    `triggerChannellerSlabFinishAllCamp(activity, schedule)`; the `ServerWatcher` (no refresh on
+    add), when both params match, corrects its progress to `isFinishAllCamp` of the opening
+    `ChannellerSlabActivity`: 1 once every round but round 0 of every stage but stage 0 has its
+    active index at or past its camp count, else 0. A `Leaf` entry in enum order that 062's
+    `take_camp_reward` reports through `report_with` (`Step::Set`).
+  - 3.4 never raises it: `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_ONEOFF_DUNGEON` (official
+    `triggerChannellerSlabFinishAllOneoffDungeon` has no caller), so it gets no entry, as
+    `GCG_OBTAIN_COIN`.
+  - Open question, not built: `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` (battle pass 76805, activity
+    watchers 1201711 to 1201730). Official raises `FungusFighterCultivateFungusEvent` (cultivate
+    row, step) from the cultivate request, which is not built, and from GM `cultivateByGm`,
+    which takes a cultivate row and a step and raises it on every call, cultivated before or not;
+    the watcher adds 1 when p0 is the row and p1 is 0 or at least the step. 062's
+    `cultivate_by_gm` takes a fungus id and no step and does nothing for a fungus already
+    cultivated, so the event's step is not there to report.
+  - Waiting on a part of their play that main lacks: `ACTIVITY_EXPEDITION_FINISH` (expedition
+    paths, `checkAndDealWithFinishedPath`), `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE`
+    (the loop dungeon settle score), `EFFIGY_CHALLENGE_SCORE` (the effigy loop challenge
+    settle), `FINISH_DAILY_DELIVERY_NUM` (delivery's finished daily quests,
+    `onFinishParentQuestEvent`), `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` (summer time races),
+    `TREASURE_SEELIE_DONE_REGION` (the region chests), `WINTER_CAMP_SNOWMAN_COMPLEIET` (snowmen),
+    `VINTAGE_HUNTING_FINISH_BOSS` (vintage hunting), `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the
+    training runtime), the other three `IRODORI_*` (master stages, chess, poetry) and
+    `ACTIVITY_SCORE_EXCEED_VALUE` (3.4 adds activity score only in the lan V3 boat play; the hide
+    and seek play never records score).
+  - Waiting on a 062 kind main does not have: `GROUP_FLIGHT_CHALLENGE_REACH_POINTS`,
+    `BOUNCE_CONJURING_SCORE`, the two `CRUCIBLE_*`, `SEA_LAMP_MINI_QUEST`,
+    `DELIVER_ITEM_TO_SALESMAN`, the two `MECHANICUS_*`, the two `FLEUR_FAIR_*`, the two `CHESS_*`,
+    `SUMO_TOTAL_MAX_SCORE_REACH`, the three `ROGUE_*`, the two `BLESSING_*`,
+    `BUOYANT_COMBAT_REACH_NEW_SCORE_LEVEL`, `LUNA_RITE_SEARCH`, `POTION_STAGE_LEVEL_PASS_NUM`,
+    `BARTENDER_CHALLENGE_MODULE_LEVEL_SCORE`, `SPICE_MAKE_FORMULA_TIMES`, `PHOTO_FINISH_POS_ID`,
+    the two `CRYSTAL_LINK_*`, `GACHA_MAKE_ROBOT_NUM`, `FINISH_ROGUE_DIARY_STAGE`,
+    `GEAR_FINISH_JIGSAW_PICTURE`, `ISLAND_PARTY_REACH_SCORE`,
+    `GRAVEN_INNOCENCE_CARVE_COMPLETE_NUM`, `INSTABLE_SPRAY_REACH_SCORE`,
+    `MUQADAS_POTION_LEVEL_WEAKNESS_NUM`, `ROCK_BOARD_EXPLORE_FINISH_STAGE_ID`, the three
+    `BRICK_BREAKER_*`, `DUEL_HEART_FINISH_LEVEL`, `TEAM_CHAIN_SCORE_REACH`,
+    `ELECTROHERCULES_BATTLE_FINISH_LEVEL` and the two `LAN_V3_*`.
+  - Tests first, each against a `todo!()` or a missing entry: the leaf entry (with the one-off
+    kind's absence) in `table.rs`; in `channeller_slab.rs`, the watcher completing only on the
+    last camp of the last stage, and one of another schedule staying. In-game: battle pass 75503,
+    which needs a pack edit, as 2004's `levelRewardGadgetID` is not the 7.2 camps' reward gadget.
