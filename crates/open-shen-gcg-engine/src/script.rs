@@ -194,6 +194,8 @@ pub enum TriggerPoint {
     AddSummon,
     /// A card's `GCG_TOKEN_NYX_VALUE` went down; about its holder, the points spent the amount.
     NightsoulSpent,
+    /// A card's `GCG_TOKEN_NYX_VALUE` went up; about its holder, the points gained the amount.
+    NightsoulGained,
     /// A card gained a mark, on its owner's side, the card the cur card.
     Marked,
     /// A card that prepares a skill entered play, about its holder, that card the cur card.
@@ -343,6 +345,12 @@ pub enum Effect {
         /// Only cards of this id: attachments of the characters `target` names, else the targets.
         #[serde(default)]
         card: Option<CardId>,
+        /// Only attachments of the characters `target` names whose rows carry this tag.
+        #[serde(default)]
+        tag: Option<CardTag>,
+        /// An `Add` stops here; a value already above it stays.
+        #[serde(default)]
+        max: Option<Value>,
     },
     /// A reaction skill's bonus to the hit that set it off; the load refuses it anywhere else.
     DamageRevise {
@@ -606,7 +614,7 @@ impl Effect {
             Self::Reroll { times } => out.push(*times),
             Self::Discover { offer, .. } => out.push(*offer),
             Self::AbsorbUnusedDice { max, .. } => out.push(*max),
-            Self::ChangeCardVar { value, .. } => out.push(*value),
+            Self::ChangeCardVar { value, max, .. } => out.extend(max.iter().chain([value])),
             Self::DamageRevise { delta } => out.push(*delta),
             Self::CreateCard {
                 max_stack,
@@ -1657,6 +1665,8 @@ mod tests {
                 },
                 target: Target::This,
                 card: None,
+                tag: None,
+                max: None,
             }
         );
         assert_eq!(

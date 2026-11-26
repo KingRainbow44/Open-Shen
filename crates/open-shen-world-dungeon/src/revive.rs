@@ -688,7 +688,7 @@ mod tests {
         harness.settle();
 
         assert_eq!(harness.dungeon_scene(), Some(scene));
-        assert_eq!(harness.instance().phase, DungeonPhase::Created);
+        assert_eq!(harness.instance().phase, DungeonPhase::Running);
         assert!(field_hp(&harness).iter().all(|hp| *hp > 0.0));
     }
 }

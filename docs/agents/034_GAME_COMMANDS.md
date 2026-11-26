@@ -254,6 +254,7 @@ pub enum CommandError {
 | `fungus` | | `fungus capture\|cultivate <fungus_id>` | `command.fungus` | Online | custom | 062 |
 | `hideandseek` | | `hideandseek start <map_id> \| hideandseek endstage \| hideandseek end` | `command.hideandseek` | Online | custom | 062, 051, 032 |
 | `widget` | | `widget clearcd` | `command.widget` | Online | custom | 072 (with `feature-widget`) |
+| `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `time` | | `time set <RFC 3339> \| time shift <+-duration> \| time reset` | `command.time` | None | `Clock` | router, sdk (035) |
 | `suite` | | `suite <group_id> <suite_id>` | `command.suite` | Online | custom | 046 |
 | `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]` | `command.group` | Online | custom | 046 |
@@ -380,6 +381,13 @@ is not loaded in the player's scene`, and gains the suite through 046's `add_ext
 every widget cooldown group and the anchor and bonfire uses of the target, sends each group as
 ready, and answers `cleared <n> widget cooldown groups`. Testers use it for a cooldown they cannot
 wait out, such as one stamped before a `time reset` and saved by a world that ended first.
+
+`gcg week <guest_id...>` (with `feature-gcg`) has no official GM twin (official `GCG
+REFRESH_WEEK_CHALLENGE` only rolls again): 074's `week::pin_guests` makes the ids, in order, the
+target's weekly guests for this week, refused with 074's `PinError` while 3308 is closed and for
+an id that is no weekly guest, a repeated id or more ids than the week holds, and answers `pinned
+<n> weekly guests, unlocked now: <ids>`. Testers use it to meet a given guest without waiting on
+the roll or moving the clock; listed first, a guest unlocks at once.
 
 `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]` has no official GM
 twin: it lets a tester fire an event the pack never raises (a quest whose `beginExec` naming the
@@ -929,6 +937,7 @@ Unit tests:
   `time_shift_refuses_a_bare_number_an_unknown_unit_or_an_overflow`,
   `time_reset_takes_no_arguments`.
 - `commands.rs` (with `feature-widget`): `widget_takes_only_clearcd`.
+- `commands.rs` (with `feature-gcg`): `gcg_takes_week_and_one_or_more_guest_ids`.
 - `scene.rs`: `suite_takes_a_group_and_a_suite_id`, `leveltag_and_dungeon_take_one_id`,
   `group_event_takes_a_group_an_event_name_and_optional_params_and_source`,
   `group_event_refuses_an_unknown_event_or_a_bad_param`.
@@ -1085,6 +1094,8 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [x] `scene.rs`: argument tests, then the stock `group event` custom command over 046's `raise`.
 - [x] `commands.rs`: the argument test, then the stock `widget clearcd` custom command over 072's
   `cooldown::clear`.
+- [x] `commands.rs`: the argument test, then the stock `gcg week` custom command over 074's
+  `week::pin_guests`.
 - [ ] `exec.rs`: `unlockmap` emits each point and area event from its own deferred call (the
   full map tripped the settle guard and left achievement 80031 at 0/23); compile and gate.
 
@@ -1513,3 +1524,7 @@ None.
   overwrote any. `clear` takes no count; a count that is no number is refused. Test
   `weather_takes_a_climate_name_in_any_case_and_a_forecast_count_or_clear`, seen failing on a
   `todo!()` stub first. In-game check added under ACC-231, not run.
+- [11-26-2026] (03:00:31) On `feat/feature-gcg-pin-week-guests`: the custom `gcg week
+  <guest_id...>` (with `feature-gcg`) over 074's `week::pin_guests`, so the weekly guest checks
+  start from a pinned week instead of a lucky roll or repeated `time shift`. Argument test written
+  first, seen failing on a `todo!()` parser. In-game check under ACC-289, not run.

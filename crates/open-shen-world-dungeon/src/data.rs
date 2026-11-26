@@ -11,6 +11,7 @@ use open_shen_world_scene::scene::scene_entity;
 use crate::def::PlayType;
 use crate::error::DungeonError;
 use crate::instance::{DungeonPhase, DungeonScene, dungeon_of, scene_ms, schedule_time_limit};
+use crate::points::notify_way_points;
 
 /// A base `DungeonDataType` as a map key; 7.2 has no such enum, so its 3.4 numbers are assumed.
 pub(crate) const fn data_key(kind: DungeonDataType) -> u32 {
@@ -39,6 +40,7 @@ pub(crate) fn on_scene_init_finished(world: &mut World, finished: &SceneInitFini
     if let Some(end) = end {
         send(world, me.clone(), end);
     }
+    notify_way_points(world, scene, finished.uid);
     send(world, me, data);
 }
 
@@ -166,12 +168,15 @@ mod tests {
     use std::collections::BTreeMap;
     use std::time::Duration;
 
-    use open_shen_types::ConfigId;
+    use open_shen_proto::Command;
+    use open_shen_proto::game::DungeonWayPointNotify;
+    use open_shen_types::{ConfigId, DungeonId};
     use open_shen_world_gadget::kill_monster;
     use open_shen_world_group::group::{GroupMembers, MemberKind};
     use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer};
 
     use super::*;
+    use crate::enter::{RestartReason, restart};
     use crate::settle::{DungeonOutcome, FailReason};
     use crate::testing::*;
 
@@ -196,17 +201,44 @@ mod tests {
         u32::try_from(started_ms / 1000).unwrap()
     }
 
-    #[test]
-    fn an_arrival_gets_the_dungeon_data_before_its_enter_scene_done() {
-        let mut harness = Harness::new();
+    #[derive(Debug, PartialEq, Eq)]
+    enum Init {
+        Data(BTreeMap<u32, u32>),
+        WayPoints,
+    }
+
+    /// The dungeon packets of `uid`'s scene init, in send order; earlier packets are dropped.
+    fn init_packets(harness: &mut Harness, uid: Uid) -> Vec<Init> {
+        harness.world.resource_mut::<Outbox>().take();
+        harness.init_scene(uid);
+
+        let sent = harness.world.resource_mut::<Outbox>().take();
+        sent.into_iter()
+            .filter_map(|entry| match entry.packet.kind() {
+                DungeonWayPointNotify::KIND => Some(Init::WayPoints),
+                DungeonDataNotify::KIND => DungeonDataNotify::try_from(entry.packet)
+                    .ok()
+                    .map(|notify| Init::Data(notify.dungeon_data_map)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn enter_alone(harness: &mut Harness, dungeon_id: DungeonId) {
         let plan = crate::EnterPlan {
-            dungeon_id: FIGHT,
+            dungeon_id,
             entry_point: Some((BIG_WORLD, ENTRANCE)),
             arrival: None,
             players: vec![harness.player(OWNER)],
         };
         crate::enter(&mut harness.world, plan).unwrap();
         harness.settle();
+    }
+
+    #[test]
+    fn an_arrival_gets_the_dungeon_data_before_its_enter_scene_done() {
+        let mut harness = Harness::new();
+        enter_alone(&mut harness, FIGHT);
 
         let token = harness.init_scene(OWNER);
 
@@ -216,17 +248,34 @@ mod tests {
     }
 
     #[test]
-    fn the_start_tells_the_scene_its_end_time() {
+    fn a_timed_first_arrival_gets_the_end_time_the_way_points_then_the_data_at_its_init() {
         let mut harness = Harness::new();
-        let scene = harness.enter(OWNER, PLOT);
+        enter_alone(&mut harness, PLOT);
+        let created = started_s(&harness);
+        harness.advance(Duration::from_secs(8));
 
-        let started = started_s(&harness);
-        let to = Recipient::Scene {
-            scene,
-            except: None,
-        };
-        let end = BTreeMap::from([(END_TIME, started + 60)]);
-        assert!(maps(&mut harness).contains(&(to, end)));
+        let sent = init_packets(&mut harness, OWNER);
+
+        let end = BTreeMap::from([(END_TIME, created + 60)]);
+        let data = Init::Data(BTreeMap::new());
+        assert_eq!(sent, [Init::Data(end), Init::WayPoints, data]);
+    }
+
+    #[test]
+    fn a_restart_s_arrival_gets_the_end_time_from_the_reset() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, PLOT);
+        harness.advance(Duration::from_secs(5));
+        let player = harness.player(OWNER);
+
+        restart(&mut harness.world, player, RestartReason::Reenter).unwrap();
+        harness.settle();
+        let reset = started_s(&harness);
+        harness.advance(Duration::from_secs(2));
+        maps(&mut harness);
+        harness.init_scene(OWNER);
+
+        assert_eq!(end_times(&mut harness), [reset + 60]);
     }
 
     #[test]

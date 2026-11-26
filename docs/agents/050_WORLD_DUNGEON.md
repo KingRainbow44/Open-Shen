@@ -241,13 +241,12 @@ member of the candidate team enters together (below), so they share the one inst
 State machine:
 
 ```
-Created  --first player finished entering (EnteredScene)--> Running   emit DungeonStarted
+Created  --the creating enter, once its requester is moving--> Running   emit DungeonStarted
 Running  --PassTracker Passed or CauseDungeonSuccess-------> Settled(Success)
 Running  --Failed, CauseDungeonFail, a lone player giving up-----> Settled(Fail)
 Running  --a lone player quitting or logging out----------------> Settled(Cancel)
-Created  --CauseDungeonSuccess or CauseDungeonFail--------> Settled  (no start on arrival)
 Settled  --countdown timer (success, fail or quit length)-> Closing  quit every player
-Running | Settled --restart---------------------------------> Created (reset in place)
+Running | Settled --restart---------------------------------> Running (reset in place, emit DungeonStarted)
 any      --no players left (LeftScene)---------------------> destroy: drop groups, despawn scene
 ```
 
@@ -438,8 +437,9 @@ transfer guard and multistage positions, the `AfterLastValid` slot to plays and 
 `DungeonWayPointActivateReq { way_point_id }`: the point must exist in the scene's points and be a
 dungeon way point, and none is taken while `reset_ban` is set (`FAIL`); append it, broadcast
 `DungeonWayPointNotify { active_way_point_list, is_add }` to the instance, respond.
-`DungeonSlipRevivePointActivateReq` the same for slip points. Persistent dungeons keep the list per
-owner (below).
+`DungeonSlipRevivePointActivateReq` the same for slip points. Each arrival's `SceneInitFinished`
+sends the whole list (`is_add` false) between the end time and the data notify (`data.rs`).
+Persistent dungeons keep the list per owner (below).
 
 `activate_check_point(world, scene, point_id) -> Result<(), DungeonError>` is the scene-keyed
 activation Lua `ActivateDungeonCheckPoint` runs (official `activateWayPoint` and
@@ -462,14 +462,18 @@ config ids); the 7.2 dump has no such enum, so the 3.4 numbers are assumed (081)
 
 - On `SceneInitFinished` into a scene with an instance (official `notifySceneAndHostData` ends
   with `notifyDungeonData`), the arriving player gets, before its `EnterSceneDoneRsp`: the end
-  time notify `{1: end}` when the run has started and its rule has an `InTime`, then the data
-  notify (official sends it even when empty): `{2: kills}` in a `DUNGEON_PLAY_TYPE_FOGGY_MAZE`
-  run, and the instance's `level_config_ids`. The way points stay on the arrival (`points.rs`).
+  time notify `{1: end}` when its rule has an `InTime` (official asks each condition first), the
+  whole way point list (official `notifyActivatedWayPoints`, `points.rs`), then the data notify
+  (official sends it even when empty): `{2: kills}` in a `DUNGEON_PLAY_TYPE_FOGGY_MAZE` run, and
+  the instance's `level_config_ids`.
 - The end time is in scene seconds: the scene clock second the run started plus the `InTime`
-  seconds and every relax (official `start_time_ + param + relax_secs_`). Official starts the
-  clock when the instance is made, ours on the first arrival (agent pick in slice A), so the
-  first arrival's init has no end time yet: `start` sends the end time notify to every player in
-  the scene, as official `notifyEndTime` (agent pick).
+  seconds and every relax (official `start_time_ + param + relax_secs_`). Official sets
+  `start_time_` when the instance is made and again on a reset (`DungeonCondition::clear`), so
+  the run starts in `enter` once the creating requester is moving, and at the end of `reset`;
+  the first arrival's init already carries the end time. The start itself sends nothing
+  (official `notifyEndTime` runs only from the init's data and a relax). Before L13-2 the run
+  started on the first arrival's `TransferFinished`, after its `EnterSceneDoneRsp`, and the
+  7.2 client drew no countdown from the later end time notify.
 - A kill counted in a running foggy maze run sends `{2: kills}` to every player in the scene
   (official `onMonsterDie`).
 - `level_config_ids: BTreeMap<u32, u32>` on `DungeonScene` (official `level_config_id_map_`,
@@ -496,8 +500,9 @@ config ids); the 7.2 dump has no such enum, so the 3.4 numbers are assumed (081)
   seconds, the seconds times the count). 7.2's only such items, 2026 and 2027 (foggy maze, 20
   and 15 s), are `useOnGain`, so player-core lists the op among its used on gain ops and the
   grant itself fires `ItemUsed`.
-- Tests: the data notify before `EnterSceneDoneReq` is played, the end time at the start and on a
-  later arrival, a foggy maze kill, a tower level's ids; the revise notify of a revised domain;
+- Tests: the data notify before `EnterSceneDoneReq` is played, a timed first arrival's init
+  sending the end time (the creation second plus the limit), the way points and the data in that
+  order, the end time on a later arrival and after a restart, a foggy maze kill, a tower level's ids; the revise notify of a revised domain;
   `PassTracker::relax` (pure), a relaxed run failing only at the new end, a play type refused;
   032's param reading (pure); player-core's classify. The client side (the 7.2 client's
   countdown and kill counter, the revise level display) is in-game only.
@@ -542,7 +547,7 @@ pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome);
 `settle` order, each step pushing its own packets (matches 032's worked example):
 
 1. Phase guard (`Created` or `Running`, as official settles any instance without a result, so a
-   script settle before the first arrival counts and that arrival starts nothing); set
+   script settle before the first arrival counts); set
    `Settled(outcome)`; cancel the time limit timer.
 2. On success only, revive every dead avatar in the instance (official `settle` calls
    `reviveAllDeathPlayer` in the success branch).
@@ -1139,8 +1144,7 @@ Handled by 032 with this crate's checks: `DungeonEntryInfoReq` (world part:
 `TowerEnterLevelReq` with 070's checks.
 
 Sent here: `DungeonDataNotify` (end time, monster count, level config ids; on
-`SceneInitFinished`, before `EnterSceneDoneRsp`, and at the start, on a foggy maze kill and on a
-relax; `data.rs`),
+`SceneInitFinished`, before `EnterSceneDoneRsp`, on a foggy maze kill and on a relax; `data.rs`),
 `DungeonPlayerDieNotify`, `DungeonWayPointNotify`, `DungeonReviseLevelNotify`,
 `TowerLevelStarCondNotify`, `TowerMiddleLevelChangeTeamNotify`, `DungeonShowReminderNotify`,
 `DungeonCandidateTeamInfoNotify`, `DungeonCandidateTeamInviteNotify`,
@@ -1890,3 +1894,39 @@ None.
   - Tests seen failing on `todo!()` stubs first (world-dungeon, resources, player-core, game).
     In-game checks recorded unticked under DUN-89, DUN-90, DUN-91 and DUN-94, not run; DUN-94's
     is blocked: no 7.2 row with the flag can fail while a die prompt is up without a script.
+- [11-26-2026] (03:04:36) L13-3 on `fix/world-dungeon-maze-born-point`, DUN-89 and DUN-91: dungeon
+  3001 (scene 30001, the only foggy maze) dropped the team from (-4.706, 0.016, 4.189) into the
+  abyss over and over. No server or pack change:
+  - The born point is scene 30001's `born_pos`, which official `enterDungeon` takes when the
+    entry has no `EnterDungeonOption` pos.
+  - The maze floor is the scene's own level, not a gadget: none of the 21 groups has a gadget
+    within 40 m of the born point, and group 230001019 (the nearest) holds only an NPC, chests
+    and regions.
+  - Client recovery: the 7.2 client draws only fog there, shows the open-world "Down" prompt
+    instead of the dungeon one and no Leave Domain icon, so it does not treat 30001 as a
+    dungeon. Its scene row (comment "test", `scriptData` `LevelTest_CurseMaze`) carries the
+    usage enum value `NotUse` (Server, NotUse, Client), and the dungeon row is
+    `DUNGEON_STATE_TEST` and in no entrance. Read as: 7.2 ships no level for 30001.
+  - The drops already end as official: `reviveBySlip` with the 10 % no-hurt cut each time, the
+    die prompt's 10 revives (`reviveMaxCount`), and the 240 s `DUNGEON_COND_IN_TIME` failing
+    the run.
+  - Both 3001 checks blocked as a prerequisite (a foggy maze the 7.2 client draws); maze time
+    items 2026 and 2027 relax only play type 1, so DUN-91 has no other dungeon to run in.
+- [11-26-2026] (03:11:51) `fix/world-dungeon-in-time-countdown`, L13-2 (DUN-89): dungeon 4012
+  loaded with no countdown. The init's `DungeonDataNotify` was empty and `{1: 488}` came after
+  `EnterSceneDoneRsp`, from a run started on the first arrival's `TransferFinished`. Official 3.4
+  sets `DungeonCondInTime::start_time_` (scene seconds) when the instance is made and in
+  `DungeonCondition::clear` on a reset, and `notifySceneAndHostData` sends each condition's end
+  time, then `notifyActivatedWayPoints`, then the data notify, all before `EnterSceneDoneRsp`; no
+  other notify (no challenge, no `DungeonShowReminderNotify`) draws a pass rule's countdown. Now:
+  - `start` runs in `enter` once the creating requester is moving and at the end of `reset`, and
+    sends nothing; `TransferFinished` no longer starts the run or sends the way points.
+  - `SceneInitFinished` sends the end time, the way point list, then the data, so a timed
+    first arrival's init carries key 1 at the creation second plus the limit. The settle's use
+    time counts from the creation too, as official `dungeon_begin_time_`.
+  - The 7.2 client's reading of key 1 (a scene second against `SceneTimeNotify`) is assumed from
+    3.4; a client trace of its dungeon data handler and countdown init is requested.
+  - Tests seen failing first: `a_timed_first_arrival_gets_the_end_time_the_way_points_then_the_data_at_its_init`,
+    `a_restart_s_arrival_gets_the_end_time_from_the_reset`,
+    `the_entry_starts_the_instance_before_any_arrival`, and the restart, replay and pre-arrival
+    settle tests now reading `Running`. In-game checks under DUN-89 unticked, not run.

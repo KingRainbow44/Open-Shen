@@ -2930,3 +2930,293 @@ fn hear_me_uses_salon_solitaire_and_center_of_attention_turns_the_next_normal_at
     assert_eq!(pneuma, 4);
     assert_eq!(own_hp(&duel), [8, 6, 5]);
 }
+
+/// Xilonen with Hydro Barbara and Pyro Diluc, so two Geo stacks become Source Samples.
+const XILONEN: [u32; 3] = [1611, 1201, 1301];
+const XILONEN_BLESSING: u32 = 116111;
+const BLADING_GEAR: u32 = 116112;
+const GEO_SAMPLE: u32 = 116113;
+const HIGH_SPEED_LEAP: u32 = 1161121;
+
+fn usable(duel: &Duel, catalog: &CardCatalog, skill: u32) -> bool {
+    duel.cost_revise(catalog, A)
+        .usable_skills
+        .contains(&SkillId(skill))
+}
+
+/// The Nightsoul points of A's first card of id `blessing`, 0 when it has none.
+fn nightsoul(duel: &Duel, blessing: u32) -> i32 {
+    in_play(duel, A, blessing)
+        .first()
+        .map_or(0, |card| token(duel, *card, TokenKey::NYX_VALUE))
+}
+
+/// A passes after B did, so the round ends; the next one opens rich again.
+fn a_ends_round(duel: &mut Duel, catalog: &CardCatalog) {
+    duel.apply(catalog, A, Operation::Pass, T0).unwrap();
+    for who in [A, B] {
+        if duel.awaiting().waits_for(who) {
+            let reroll = Operation::Reroll { dice: Vec::new() };
+            duel.apply(catalog, who, reroll, T0).unwrap();
+        }
+    }
+
+    give_omni(duel, A, DICE);
+    give_omni(duel, B, DICE);
+}
+
+#[test]
+fn source_sample_starts_three_geo_stacks_and_converts_one_per_teammate_element() {
+    let catalog = pack!();
+    let duel = table(catalog, XILONEN, FOES);
+    let geo = in_play(&duel, A, GEO_SAMPLE);
+    let converted = [116114, 116115, 116116, 116117].map(|id| in_play(&duel, A, id).len());
+
+    assert_eq!(geo.len(), 1);
+    assert_eq!(token(&duel, geo[0], TokenKey::LIFE), 1);
+    assert_eq!(converted, [1, 1, 0, 0]);
+}
+
+#[test]
+fn yohuals_scratch_enters_nightsouls_blessing_once_and_the_gear_turns_physical_to_geo() {
+    let catalog = pack!();
+    let mut duel = table(catalog, XILONEN, FOES);
+
+    let scratch = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let entered = nightsoul(&duel, XILONEN_BLESSING);
+    let gear = in_play(&duel, A, BLADING_GEAR).len();
+    let again = usable(&duel, catalog, 16112);
+    let leap = usable(&duel, catalog, HIGH_SPEED_LEAP);
+    b_passes(&mut duel, catalog);
+    aura(&mut duel, B, Element::Cryo);
+    let normal = skill_loss(&mut duel, catalog, SkillTag::Normal);
+
+    assert_eq!((scratch, entered, gear), (0, 1, 1));
+    assert!(!again && leap);
+    assert!(!usable(&duel, catalog, 1161131));
+    assert_eq!(normal, 3);
+    assert_eq!(nightsoul(&duel, XILONEN_BLESSING), 2);
+}
+
+#[test]
+fn high_speed_leap_draws_three_and_its_last_point_ends_the_gear_and_the_blessing() {
+    let catalog = pack!();
+    let mut duel = table(catalog, XILONEN, FOES);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    b_passes(&mut duel, catalog);
+    let before = hand_size(&duel, A);
+
+    use_technique(&mut duel, catalog, A, HIGH_SPEED_LEAP);
+
+    assert_eq!(hand_size(&duel, A), before + 3);
+    assert!(in_play(&duel, A, BLADING_GEAR).is_empty());
+    assert!(in_play(&duel, A, XILONEN_BLESSING).is_empty());
+}
+
+#[test]
+fn ocelotlicue_point_draws_per_geo_stack_and_heals_per_other_source_sample() {
+    let catalog = pack!();
+    let mut duel = table(catalog, XILONEN, FOES);
+    set_own_hp(&mut duel, [12, 4, 9]);
+    let before = hand_size(&duel, A);
+
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+
+    assert_eq!(burst, 2);
+    assert_eq!(hand_size(&duel, A), before + 2);
+    assert_eq!(own_hp(&duel), [12, 7, 9]);
+}
+
+#[test]
+fn source_samples_put_take_extra_dmg_on_the_opponent_at_two_points_then_spend_them() {
+    let catalog = pack!();
+    let mut duel = table(catalog, XILONEN, FOES);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    b_passes(&mut duel, catalog);
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+
+    a_ends_round(&mut duel, catalog);
+    let extra = [216113, 216114, 216115, 216116, 216117].map(|id| in_play(&duel, B, id).len());
+    let geo = loss(&mut duel, catalog, A, &damage("Geo", 1, "OpponentActive"));
+    let pyro = loss(&mut duel, catalog, A, &damage("Pyro", 1, "OpponentActive"));
+
+    assert_eq!(extra, [1, 1, 1, 0, 0]);
+    assert!(in_play(&duel, A, BLADING_GEAR).is_empty());
+    assert!(in_play(&duel, A, XILONEN_BLESSING).is_empty());
+    assert_eq!((geo, pyro), (2, 2));
+}
+
+#[test]
+fn tour_of_tepeilhuitl_uses_yohuals_scratch_and_regains_a_point_switching_to_the_blessed() {
+    let catalog = pack!();
+    let mut duel = table(catalog, XILONEN, FOES);
+    let fresh = refused_on(&duel, catalog, 216111, 0);
+
+    equip(&mut duel, catalog, 216111, 0);
+    let entered = nightsoul(&duel, XILONEN_BLESSING);
+    let refused = refused_on(&duel, catalog, 216111, 0);
+    b_passes(&mut duel, catalog);
+    switch_to(&mut duel, catalog, 1);
+    let away = nightsoul(&duel, XILONEN_BLESSING);
+    switch_to(&mut duel, catalog, 0);
+
+    assert_eq!((entered, away), (1, 1));
+    assert!(!fresh && refused);
+    assert_eq!(nightsoul(&duel, XILONEN_BLESSING), 2);
+}
+
+const CITLALI: [u32; 3] = [1114, 1301, 1201];
+const CITLALI_BLESSING: u32 = 111141;
+const OPAL_SHIELD: u32 = 111142;
+const ITZPAPA: u32 = 111143;
+
+#[test]
+fn dawnfrost_darkstar_enters_the_blessing_once_with_an_opal_shield_and_itzpapa() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CITLALI, FOES);
+
+    let darkstar = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let opal = in_play(&duel, A, OPAL_SHIELD);
+
+    assert_eq!(darkstar, 1);
+    assert_eq!(nightsoul(&duel, CITLALI_BLESSING), 1);
+    assert_eq!(opal.len(), 1);
+    assert_eq!(token(&duel, opal[0], TokenKey::SHIELD), 1);
+    assert_eq!(in_play(&duel, A, ITZPAPA).len(), 1);
+    assert!(!usable(&duel, catalog, 11142));
+}
+
+#[test]
+fn itzpapa_trades_a_point_for_an_opal_shield_when_hit_and_hits_cryo_on_reaching_two() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CITLALI, FOES);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let hit = damage("Physical", 2, "OpponentActive");
+
+    effect(&mut duel, catalog, B, &hit);
+    let spent = nightsoul(&duel, CITLALI_BLESSING);
+    let opal = in_play(&duel, A, OPAL_SHIELD);
+    b_passes(&mut duel, catalog);
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let standby = [FOE_HP - hp(&duel, B, 1), FOE_HP - hp(&duel, B, 2)];
+
+    assert_eq!((spent, opal.len()), (0, 1));
+    assert_eq!(token(&duel, opal[0], TokenKey::SHIELD), 1);
+    assert_eq!((burst, standby), (3, [1, 1]));
+    assert_eq!(nightsoul(&duel, CITLALI_BLESSING), 2);
+}
+
+#[test]
+fn songs_of_profound_mystery_gains_a_point_on_a_reaction_once_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CITLALI, FOES);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let hit = damage("Physical", 2, "OpponentActive");
+
+    aura(&mut duel, B, Element::Pyro);
+    effect(&mut duel, catalog, A, &damage("Hydro", 1, "OpponentActive"));
+    let gained = nightsoul(&duel, CITLALI_BLESSING);
+    effect(&mut duel, catalog, B, &hit);
+    aura(&mut duel, B, Element::Pyro);
+    effect(&mut duel, catalog, A, &damage("Hydro", 1, "OpponentActive"));
+
+    assert_eq!(gained, 2);
+    assert_eq!(nightsoul(&duel, CITLALI_BLESSING), 1);
+}
+
+#[test]
+fn mamaloacos_frigid_rain_adds_to_two_hydro_or_pyro_hits_and_a_point_after_a_melt() {
+    let catalog = pack!();
+    let mut duel = table(catalog, CITLALI, FOES);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    b_passes(&mut duel, catalog);
+    equip(&mut duel, catalog, 211141, 0);
+    let foe = character(&duel, B, 0);
+    set_hp(&mut duel, foe, FOE_HP);
+
+    aura(&mut duel, B, Element::Pyro);
+    effect(&mut duel, catalog, A, &damage("Cryo", 1, "OpponentActive"));
+    let points = nightsoul(&duel, CITLALI_BLESSING);
+    duel.character_mut(foe).unwrap().aura.clear();
+    let hits = [(); 3].map(|()| loss(&mut duel, catalog, A, &damage("Hydro", 1, "OpponentActive")));
+
+    assert_eq!(points, 2);
+    assert_eq!(hits, [2, 2, 1]);
+}
+
+const KACHINA: [u32; 3] = [1610, 1301, 1201];
+const KACHINA_BLESSING: u32 = 116104;
+const TURBO_TWIRLY: u32 = 116102;
+const LET_IT_RIP: u32 = 116103;
+const TWIRLY_BAM_BAM: u32 = 1161021;
+
+#[test]
+fn go_go_turbo_twirly_attaches_the_twirly_and_two_points_once() {
+    let catalog = pack!();
+    let mut duel = table(catalog, KACHINA, FOES);
+
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+
+    assert_eq!(nightsoul(&duel, KACHINA_BLESSING), 2);
+    assert_eq!(in_play(&duel, A, TURBO_TWIRLY).len(), 1);
+    assert!(!usable(&duel, catalog, 16102));
+    assert!(usable(&duel, catalog, TWIRLY_BAM_BAM));
+}
+
+#[test]
+fn twirly_twirly_bam_bam_hits_and_pierces_the_next_one_harder_on_the_drill_field() {
+    let catalog = pack!();
+    let mut duel = table(catalog, KACHINA, FOES);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    b_passes(&mut duel, catalog);
+
+    use_technique(&mut duel, catalog, A, TWIRLY_BAM_BAM);
+    let first = [FOE_HP - hp(&duel, B, 0), FOE_HP - hp(&duel, B, 1)];
+    let point = nightsoul(&duel, KACHINA_BLESSING);
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let field = in_play(&duel, A, 116101);
+    use_technique(&mut duel, catalog, A, TWIRLY_BAM_BAM);
+
+    assert_eq!((first, point, burst), ([2, 1], 1, 3));
+    assert_eq!(FOE_HP - hp(&duel, B, 0), 2 + 3 + 3);
+    assert_eq!(FOE_HP - hp(&duel, B, 1), 1 + 2);
+    assert_eq!(token(&duel, field[0], TokenKey::LIFE), 2);
+    assert!(in_play(&duel, A, TURBO_TWIRLY).is_empty());
+    assert!(in_play(&duel, A, KACHINA_BLESSING).is_empty());
+}
+
+#[test]
+fn turbo_twirly_summons_let_it_rip_switched_out_which_hits_and_pierces_at_the_end_phase() {
+    let catalog = pack!();
+    let mut duel = table(catalog, KACHINA, FOES);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    b_passes(&mut duel, catalog);
+
+    switch_to(&mut duel, catalog, 1);
+    let rip = in_play(&duel, A, LET_IT_RIP).len();
+    let point = nightsoul(&duel, KACHINA_BLESSING);
+    a_ends_round(&mut duel, catalog);
+
+    assert_eq!((rip, point), (1, 1));
+    assert_eq!([FOE_HP - hp(&duel, B, 0), FOE_HP - hp(&duel, B, 1)], [1, 1]);
+    assert!(in_play(&duel, A, LET_IT_RIP).is_empty());
+}
+
+#[test]
+fn heart_of_unity_draws_once_a_round_when_the_twirly_or_let_it_rip_triggers() {
+    let catalog = pack!();
+    let mut duel = table(catalog, KACHINA, FOES);
+    equip(&mut duel, catalog, 216101, 0);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    b_passes(&mut duel, catalog);
+
+    let before = hand_size(&duel, A);
+    switch_to(&mut duel, catalog, 1);
+    let switched = hand_size(&duel, A) - before;
+    switch_to(&mut duel, catalog, 0);
+    let before = hand_size(&duel, A);
+    use_technique(&mut duel, catalog, A, TWIRLY_BAM_BAM);
+
+    assert_eq!(switched, 1);
+    assert_eq!(hand_size(&duel, A), before);
+}

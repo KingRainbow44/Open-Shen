@@ -22,7 +22,7 @@ use crate::config::DungeonConfig;
 use crate::def::{DungeonDef, DungeonKind, Involve};
 use crate::error::DungeonError;
 use crate::events::DungeonLeft;
-use crate::instance::{DungeonPhase, DungeonScene, create, dungeon_of, reset};
+use crate::instance::{DungeonPhase, DungeonScene, create, dungeon_of, reset, start};
 use crate::revive::revives_left;
 use crate::settle::{DungeonOutcome, FailReason, settle};
 use crate::tower::TowerRun;
@@ -218,8 +218,11 @@ pub fn enter(world: &mut World, plan: EnterPlan) -> Result<Entity, DungeonError>
             debug!("{player} cannot enter dungeon {id}: {retcode:?}");
         }
     }
-    if created && let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
-        instance.multi_player = instance.players.len() > 1;
+    if created {
+        if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
+            instance.multi_player = instance.players.len() > 1;
+        }
+        start(world, scene);
     }
     Ok(scene)
 }

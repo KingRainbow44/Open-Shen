@@ -24,7 +24,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`,
   `announce`, `mail`, `recharge`, `time`, `suite`, `group`, `leveltag`, `dungeon`, `permission`,
-  `openstate`, `relog`, `avatar`, `weather`, `grouplink`, `widget`,
+  `openstate`, `relog`, `avatar`, `weather`, `grouplink`, `widget`, `gcg`,
   `home`, `actdungeon`, `fungus`, `hideandseek`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
   <point_id...>` is custom, player-core's `relock_points`, undoing `unlockmap` on those points
@@ -40,6 +40,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   then world-gadget's `on_weather_change` on the target's scene (official GM does not);
   `grouplink` (with feature-exploration) is custom, official GM `GROUP_LINK` over 069's
   `group_link`, only for a target in its own world; `widget clearcd` (with feature-widget) is custom, 072's `cooldown::clear` on the target;
+  `gcg week <guest_id...>` (with feature-gcg) is custom, 074's `week::pin_guests`, a test hook
+  pinning this week's weekly guests;
   `home unlock_module <module_id>` (with
   feature-home) is custom, official GM `HOME UNLOCK_MODULE` through 075's `unlock_module`,
   with no module row check; `actdungeon
