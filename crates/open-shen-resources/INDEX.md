@@ -28,7 +28,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   two band rows in
   `Server/DropSubfield.json` and one ore row in `Server/EntityDropSubfield.json`, three in
   `Server/ReliquaryPowerupWeight.json`, two in `Server/ChestDrop.json`, two main quests with three
-  sub quests, made-up daily task, city, rand task, coop (with one `BinOutput/Coop` config) and personal line rows, a chapter with its tribal chapter row, two quest global vars and two rows in `Server/QuestAccept.json` and one row per craft
+  sub quests, made-up daily task, city, rand task, coop (with one `BinOutput/Coop` config) and personal line rows, a chapter with its tribal chapter row, two quest global vars and two rows in `Server/QuestAccept.json`, two random quest entrance rows and one row per craft
   table (two forge update rows), two global watcher, two push tip and two catalog rows, two achievement and goal rows and one or two rows per codex table, a tower schedule with
   three floors, one row per other tower table and one `Server/TowerScheduleOverride.json` row,
   one city's reputation, request, explore and entrance rows, one tribe with its level, explore and
@@ -49,7 +49,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   gather rows, story Dvalin's flat bases, material, reliquary, main prop, affix, artifact level,
   set, equip affix and
   furniture rows, the card game rows, the vision, drop and drop material overlay seeds, the 7.2 quest rows (daily task, coop and
-  personal line counts among them) with the quest accept seed, no accept cycle the fixture lacks, main 303's hand-written statue
+  personal line counts among them) with the quest accept seed, the random entrances' filters, the map mark deleting scenes, the material delete seed, no accept cycle the fixture lacks, main 303's hand-written statue
   rows (two `Curated`, 61 `Inferred`) and, on a format 2.2 pack, its
   gain items, the 7.2 craft rows, the 7.2 global watcher and push tip rows, the 7.2 achievement and codex rows, the world spawn seed, the 7.2 tower rows, the 7.2 exploration rows (tribes grouped by `tribeId` among them), the 7.2 vintage present and camp, luminance stage, salvage stage and challenge and region search rows, the 7.2 coin collect skill and instable spray buff rows, the 7.2 activity sale rows, the 7.2 activity shop sheets, the 7.2 gallery ability lists and mist trial levels, the Anemo Traveler skill's invoke
   sites, the 7.2 heal tags and the other-player revive), skipped
