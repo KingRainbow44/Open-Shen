@@ -192,6 +192,8 @@ fn init(world: &mut World, _: &WorldInit) {
     info_hooks.player_leaving.push(fish_pool::on_player_leaving);
     info_hooks.leaving.push(vehicle::exit_all);
     info_hooks.leaving.push(fish_pool::on_leaving);
+    info_hooks.leaving_with.push(ability::leaving_with_owner);
+    info_hooks.leaving_with.push(monster::summons_alive_by);
     info_hooks.despawning.push(vehicle::on_scene_despawning);
     info_hooks.movable.push(gadget::movable);
     info_hooks.scene_locations.push(vehicle::vehicle_locations);

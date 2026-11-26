@@ -30,7 +30,9 @@ monster weapons and the monster death pipeline.
   and `CreateMovingPlatform` ones are first held by their owner's authority peer
   (`force_authority`) and move on when that peer leaves. Its
   `on_creature_died`, subscribed before the death handlers, kills alive-by-owner sub creatures and
-  runs world-ability's `owner_killed`. `spawn_at_avatar` (`ITEM_USE_MAKE_GADGET`) has no caller.
+  runs world-ability's `owner_killed`; `leaving_with_owner`, 039's `InfoHooks::leaving_with`, takes
+  the living alive-by-owner ones out in their owner's disappear. `spawn_at_avatar`
+  (`ITEM_USE_MAKE_GADGET`) has no caller.
 - `src/amber_wind.rs`: Official `getAmberWindNewGadgetId`: a group `AmberWind` gadget in a group
   with an area spawns as the id its city's reached statue level names (`new_gadget_id`), the level
   read through `CityLevelRead`, which the game installs.
@@ -223,7 +225,8 @@ monster weapons and the monster death pipeline.
   `ai_config_id` and the `LevelRoute` as `level_route_id`) and `force_alert`
   (`MonsterForceAlertNotify` to group viewers), `spawn_monster` gives each monster its config's
   `SummonSlots`, `leaving_with` (the weapons and the living summons alive by it leave with a
-  monster), and the saved `DroppedHpPercent` restored at the group's load.
+  monster; `summons_alive_by` is also 039's `InfoHooks::leaving_with`), and the saved
+  `DroppedHpPercent` restored at the group's load.
 - `src/monster/route.rs`: `MonsterRoute` and `set_monster_route`, official
   `Monster::setupMonsterRoute`: a point array route built as a platform's, with reach events, speed
   level and arrive range, sent to viewers in `MonsterPointArrayRouteUpdateNotify` and on appear in
