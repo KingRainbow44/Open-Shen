@@ -72,6 +72,8 @@ pub enum StartError {
     RegularNotSeated(u32),
     #[error("const level {0:?} cannot start")]
     ConstLocked(GameId),
+    #[error("level type {0:?} is none of the duel kinds")]
+    UnknownLevelType(GCGLevelType),
 }
 
 impl StartError {
@@ -91,6 +93,7 @@ impl StartError {
             Self::WeekGuestNotReady(_) => Retcode::FAIL,
             Self::RegularNotSeated(_) => Retcode::FAIL,
             Self::ConstLocked(_) => Retcode::GCG_CONST_LEVEL_LOCKED,
+            Self::UnknownLevelType(_) => Retcode::FAIL,
         }
     }
 }
@@ -127,8 +130,8 @@ impl DuelProfile {
     }
 }
 
-/// `None` for the activity kinds, which answer `FEATURE_CLOSED`.
-pub fn business_of(level_type: GCGLevelType) -> Option<BusinessType> {
+/// Activity kinds answer `FEATURE_CLOSED`, other unknown kinds `FAIL` (official `startLevel`).
+pub fn business_of(level_type: GCGLevelType) -> Result<BusinessType, StartError> {
     let business = match level_type {
         GCGLevelType::CONST => BusinessType::ConstChallenge,
         GCGLevelType::WEEK => BusinessType::WeekChallenge,
@@ -139,9 +142,10 @@ pub fn business_of(level_type: GCGLevelType) -> Option<BusinessType> {
         GCGLevelType::QUEST => BusinessType::Quest,
         GCGLevelType::GUIDE_GROUP => BusinessType::GuideGroup,
         GCGLevelType::OTHER => BusinessType::Other,
-        _ => return None,
+        GCGLevelType::JOURNEY | GCGLevelType::PVE => return Err(StartError::Closed),
+        _ => return Err(StartError::UnknownLevelType(level_type)),
     };
-    Some(business)
+    Ok(business)
 }
 
 /// The player's side of a duel start, before multi checks the decks.
@@ -168,7 +172,7 @@ pub fn plan_start(
     tables: &GcgTables,
     limits: &DeckLimits,
 ) -> Result<DuelPlan, StartError> {
-    let business = business_of(level_type).ok_or(StartError::Closed)?;
+    let business = business_of(level_type)?;
     let game_id = start_level(view, business, level_id, config_id, tables)?;
     let can_start = |level| unlock::can_start(view.challenges, tables, view.progress, level);
     let custom_params = match business {
@@ -1473,6 +1477,27 @@ mod tests {
 
         assert_eq!(refused, Err(StartError::Closed));
         assert_eq!(StartError::Closed.retcode(), Retcode::FEATURE_CLOSED);
+    }
+
+    #[test]
+    fn a_duel_of_no_level_type_answers_fail() {
+        let view = StartView {
+            sys: &owner(),
+            progress: &GcgProgress::default(),
+            challenges: &GcgChallenges::default(),
+            is_open: &all_open,
+            creating_duel: true,
+            invite: None,
+            quest_running: &never,
+            week: &WeekState::default(),
+            scene: &TavernScene::default(),
+        };
+        let none = GCGLevelType::NONE;
+
+        let refused = plan_start(&view, none, GameId(1), 0, &start_tables(), &limits());
+
+        assert_eq!(refused, Err(StartError::UnknownLevelType(none)));
+        assert_eq!(refused.unwrap_err().retcode(), Retcode::FAIL);
     }
 
     #[test]
