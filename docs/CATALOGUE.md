@@ -8024,7 +8024,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     send fails with the client's unsupported-content message and no command runs.
 - [x] **FEA-351** Chat emoji favourites: `SetChatEmojiCollectionReq` stores the list as sent in the `feature-social/emoji-collection` save part, past `CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT` (32 in 7.2) it answers 7037 and keeps the stored list, and `GetChatEmojiCollectionReq` lists it, as official 3.4.
   - unit-tested: feature-social `a_stored_emoji_collection_is_listed_as_sent`, `an_emoji_collection_past_the_limit_is_refused_and_the_stored_one_kept`, `an_empty_emoji_collection_clears_the_stored_one`, `a_pack_without_the_limit_refuses_any_favourite`, `the_emoji_collection_matches_golden_bytes`, `a_save_without_the_emoji_part_loads_no_favourites`
-  - [ ] **In-game:** in the chat's emoji panel, favourite an emoji and save, then relog; the favourites tab still shows it, not only "+ Edit".
+  - [x] **In-game:** in the chat's emoji panel, favourite an emoji and save, then relog; the favourites tab still shows it, not only "+ Edit".
 - **FEA-97** World chat: see MP-34 (emoji favourites: FEA-351).
 ### 10.7 Cooking, processing, forging and crafting
 Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers), 055. Milestone: M4.
@@ -12282,7 +12282,7 @@ Crates: proto, feature-social, game (chat), multi. Plans: 009, 066. Milestones: 
 - [x] **PRO-221** The profile card and report replies decode on their 7.2 ids: `GetPlayerSocialDetailReq` (533), `GetPlayerSocialDetailRsp` (9233), `UpdatePlayerShowAvatarListRsp` (29078), `PlayerReportRsp` (6611). Behaviour: FEA-87.
   - [x] **In-game:** open another player's profile card from the friend list; the gate trace shows `GetPlayerSocialDetailReq` (533) answered on 9233, none undecodable, and the card shows their level, signature and namecard.
 - [x] **PRO-222** The emoji collection decodes on their 7.2 ids: `GetChatEmojiCollectionRsp` (9375), `SetChatEmojiCollectionReq` (2125), `SetChatEmojiCollectionRsp` (9390). Behaviour: FEA-351.
-  - [ ] **In-game:** add an emoji to the chat favourites; the gate trace shows `SetChatEmojiCollectionReq` (2125) answered on 9390, and after a relog `GetChatEmojiCollectionRsp` (9375) lists it.
+  - [x] **In-game:** add an emoji to the chat favourites; the gate trace shows `SetChatEmojiCollectionReq` (2125) answered on 9390, and after a relog `GetChatEmojiCollectionRsp` (9375) lists it.
 - [x] **PRO-223** Private chat decodes on their 7.2 ids: `PrivateChatReq` (2018), `PrivateChatRsp` (24603), `PrivateChatNotify` (28274), `PullPrivateChatReq` (9281), `PullRecentChatReq` (1556), `ReadPrivateChatReq` (22944), `ReadPrivateChatRsp` (23267). Behaviour: FEA-93, FEA-94.
   - [x] **In-game:** send the server contact a line and read its answer; the gate trace shows `PrivateChatReq` (2018) answered on 24603, `PrivateChatNotify` (28274) and `ReadPrivateChatReq` (22944), none undecodable.
 - [x] **PRO-224** Co-op world chat decodes on their 7.2 ids: `PlayerChatReq` (8841), `PlayerChatRsp` (996), `PlayerChatNotify` (21635), `PlayerChatCDNotify` (21023). Behaviour: MP-34, MP-36.
