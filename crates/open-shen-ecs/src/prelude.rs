@@ -14,7 +14,8 @@ pub use bevy_ecs::{
 };
 
 pub use crate::clock::{
-    ClockState, PausableClock, WallClock, WallClockRewound, advance_clocks, rewind_wall_clock,
+    ClockState, PausableClock, WallClock, WallClockRewound, WallClockShifted, advance_clocks,
+    rewind_wall_clock,
 };
 pub use crate::convert::{from_vector, to_vector};
 pub use crate::ids::{

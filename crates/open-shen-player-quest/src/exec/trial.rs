@@ -198,7 +198,7 @@ mod tests {
     use crate::ops::{AcceptSource, QuestOp};
     use crate::testing::{
         BEGIN_TRIAL, BEGIN_TRIAL_END, Harness, MAIN, NEXT, OTHER_TRIAL, QUEST, REWIND, REWIND_MAIN,
-        TRIAL, kinds, run_exec,
+        SINGLE, SINGLE_QUEST, TRIAL, kinds, run_exec,
     };
 
     fn trials(harness: &Harness) -> Vec<TrialAvatar> {
@@ -362,9 +362,12 @@ mod tests {
 
     #[test]
     fn a_login_silently_takes_back_the_trial_avatars_no_quest_keeps() {
-        let mut harness = Harness::with_live_quest();
-        harness.push(QuestOp::Finish { quest: QUEST });
-        grant_under(&mut harness, TRIAL, MAIN, QUEST);
+        let mut harness = Harness::new();
+        harness.push(accept(SINGLE_QUEST));
+        harness.push(QuestOp::Finish {
+            quest: SINGLE_QUEST,
+        });
+        grant_under(&mut harness, TRIAL, SINGLE, SINGLE_QUEST);
         grant_under(
             &mut harness,
             OTHER_TRIAL,

@@ -300,13 +300,13 @@ pub fn equip_change_notify(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ActionReasonType;
-    use open_shen_types::{FightProp, ItemId};
+    use open_shen_types::{AbilityHash, FightProp, ItemId};
 
     use super::*;
     use crate::avatar::{AddNotify, by_id, obtain};
     use crate::basic::testing::{
-        AETHER, AQUILA_FAVONIA, DULL_BLADE, HUNTERS_BOW, Harness, OTHER_AVATAR, RELIC,
-        RELIC_NECKLACE, UID,
+        AETHER, AQUILA_AFFIX, AQUILA_FAVONIA, DULL_BLADE, HUNTERS_BOW, Harness, OTHER_AVATAR,
+        RELIC, RELIC_NECKLACE, SET_BONUS_2, UID,
     };
     use crate::item::{EquipInit, grant_equipment};
 
@@ -594,6 +594,65 @@ mod tests {
             change: EquipChange::TakenOff,
         };
         assert_eq!(party.changes().last(), Some(&taken_off));
+    }
+
+    fn affix_configs(world: &World, avatar: Entity) -> Vec<String> {
+        let talents = world.get::<GrantedTalents>(avatar).unwrap();
+        talents
+            .iter()
+            .filter(|(source, _)| *source == AbilitySource::EquipAffix)
+            .map(|(_, talent)| talent.open_config.clone())
+            .collect()
+    }
+
+    fn has_ability(world: &World, avatar: Entity, name: &str) -> bool {
+        let granted = world.get::<GrantedAbilities>(avatar).unwrap();
+        granted
+            .all()
+            .any(|ability| ability == AbilityHash::of(name))
+    }
+
+    #[test]
+    fn a_worn_weapon_grants_its_affix_and_a_swap_moves_it() {
+        let mut party = Party::new();
+        let (first, second) = (party.first, party.second);
+        assert!(affix_configs(&party.harness.world, first).is_empty());
+        let (_, aquila_guid) = party.grant(AQUILA_FAVONIA);
+
+        party.wear(first, aquila_guid).unwrap();
+        let world = &party.harness.world;
+        assert_eq!(affix_configs(world, first), [AQUILA_AFFIX]);
+        assert!(has_ability(world, first, AQUILA_AFFIX));
+
+        party.wear(second, aquila_guid).unwrap();
+        let world = &party.harness.world;
+        assert!(affix_configs(world, first).is_empty());
+        assert!(!has_ability(world, first, AQUILA_AFFIX));
+        assert_eq!(affix_configs(world, second), [AQUILA_AFFIX]);
+    }
+
+    #[test]
+    fn a_set_bonus_applies_at_two_pieces_and_drops_when_one_comes_off() {
+        let mut party = Party::new();
+        let first = party.first;
+        let (_, bracer_guid) = party.grant(RELIC);
+        let (_, necklace_guid) = party.grant(RELIC_NECKLACE);
+        party.wear(first, bracer_guid).unwrap();
+        assert!(affix_configs(&party.harness.world, first).is_empty());
+
+        party.wear(first, necklace_guid).unwrap();
+        let world = &party.harness.world;
+        assert_eq!(affix_configs(world, first), [SET_BONUS_2]);
+        assert!(has_ability(world, first, SET_BONUS_2));
+
+        let player = party.harness.player;
+        let first_guid = party.guid(first);
+        let necklace = EquipSlot::Necklace.code();
+        let plan = check_takeoff(&party.harness.world, player, first_guid, necklace).unwrap();
+        takeoff(&mut party.harness.world, plan);
+        let world = &party.harness.world;
+        assert!(affix_configs(world, first).is_empty());
+        assert!(!has_ability(world, first, SET_BONUS_2));
     }
 
     #[test]

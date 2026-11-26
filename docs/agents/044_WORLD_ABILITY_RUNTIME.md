@@ -309,7 +309,8 @@ player side owns (056).
       `AddAbility` entries of each talent in 056's official `foreachMyTalent` order (unlocked
       talents, inherent proud skills, then each skill's proud skill at its level plus its
       talents' extra levels, by skill id);
-      `EquipAffix` holds the weapon affix's.
+      `EquipAffix` holds the weapon's affixes then the active set bonuses, each by affix id
+      (056's `equip_affix_grants`).
 2. Diff against instances with `Origin::Default`, `Config` or `Granted`: add missing, remove
    extra. A missing config logs `warn!` once per hash and is skipped (the client may still have
    it; it then shows in the forward stream only).
@@ -1832,4 +1833,6 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   still handles `ServerUpdateGlobalValueNotify`: its cmd id getter returns 26688 and the entity
   message dispatch routes it to a handler that finds the entity by `entity_id` and applies
   `key_hash`, `value`, `delta` and `update_type`. Nothing built.
-
+- [11-25-2026] (19:31:07) On `feat/combat-equip-affix-abilities` (CMB-153): 056 now writes the
+  `EquipAffix` grants and talents, so weapon passive and set bonus abilities reach
+  `sync_granted_abilities` like any other source; no change in this crate.

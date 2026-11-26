@@ -1,5 +1,7 @@
 //! Accept, start, finish, fail, remove, parent ends and rollback, in the official order.
 
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::CondKind;
 use open_shen_player_core::basic::{open_state, profile};
@@ -84,20 +86,6 @@ pub(crate) fn check_accept(
     if book.quest(quest).is_some() {
         return Err(QuestError::Exists(quest));
     }
-    check_accept_again(world, player, quest, source, gate)
-}
-
-/// `check_accept` for a quest that may still be live, as a rollback target about to be removed.
-fn check_accept_again(
-    world: &World,
-    player: Entity,
-    quest: QuestId,
-    source: AcceptSource,
-    gate: Gate,
-) -> Result<(), QuestError> {
-    let book = world
-        .get::<QuestBook>(player)
-        .ok_or(QuestError::NotLive(quest))?;
     let data = tables(world);
     let row = data
         .quest()
@@ -651,12 +639,7 @@ fn rollback_parent(
     if target.is_none_or(|state| state == QuestState::Unstarted) {
         return Ok(());
     }
-    // Official re-accepts only targets with a begin exec; we do whenever its accept would pass.
-    if let Err(error) = check_accept_again(world, player, to, AcceptSource::Exec, Gate::Honour) {
-        warn!("rollback target {to} cannot be accepted again ({error}); only its progress resets");
-        reset_progress(world, player, to);
-        return Ok(());
-    }
+    // Official resets a target with no begin exec in place; we take its begin exec branch for all.
     let again = [
         QuestOp::Remove {
             quest: to,
@@ -671,20 +654,6 @@ fn rollback_parent(
     ];
     push_all(world, player, again);
     Ok(())
-}
-
-/// Official `Quest::resetProgress`; its `QuestProgressUpdateNotify` lacks a 7.2 fail list.
-fn reset_progress(world: &mut World, player: Entity, quest: QuestId) {
-    let Some(mut book) = world.get_mut::<QuestBook>(player) else {
-        return;
-    };
-    let Some(live) = book.quests.get_mut(&quest) else {
-        return;
-    };
-    live.finish_progress.fill(0);
-    live.fail_progress.fill(0);
-
-    notify::send_list_update(world, player, quest);
 }
 
 /// Official `Quest::checkAndUpdateState` on a live quest whose counters moved.
@@ -752,6 +721,7 @@ pub(crate) fn refresh_on_login(world: &mut World, player: Entity) {
         refresh_all(world, player);
         clear_last_dungeon_settle(world, player);
     });
+    rollback_all(world, player);
     accept_by_cond(world, player);
     crate::cond_meet::check_all(world, player);
     start_all(world, player);
@@ -764,6 +734,31 @@ fn clear_last_dungeon_settle(world: &mut World, player: Entity) {
     if let Some(mut book) = world.get_mut::<QuestBook>(player) {
         book.last_dungeon_settle.clear();
     }
+}
+
+/// Official `tryRollbackAllParentQuest`: each main goes back to its last live rewind step.
+fn rollback_all(world: &mut World, player: Entity) {
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return;
+    };
+    let mains: BTreeSet<MainQuestId> = book.quests().map(|quest| quest.main).collect();
+    let data = tables(world);
+
+    for main in mains {
+        let to = world
+            .get::<QuestBook>(player)
+            .and_then(|book| last_live_rewind(data.quest(), book, main));
+        if let Some(to) = to {
+            push(world, player, QuestOp::RollbackParent { main, to });
+        }
+    }
+}
+
+/// Official's rollback with no target: the highest-order rewind step still in the book.
+fn last_live_rewind(quests: &QuestTables, book: &QuestBook, main: MainQuestId) -> Option<QuestId> {
+    quests.subs_of(main).iter().rev().copied().find(|&quest| {
+        book.quest(quest).is_some() && quests.subs.get(quest).is_some_and(|row| row.is_rewind)
+    })
 }
 
 /// Official `refreshAllQuestProgress`: every live quest's refresh, silent like the rest.
@@ -1503,7 +1498,7 @@ mod tests {
     }
 
     #[test]
-    fn a_rollback_target_its_conds_refuse_again_stays_with_its_progress_reset() {
+    fn a_rollback_target_its_conds_refuse_again_leaves_the_book() {
         let mut harness = rollback_harness();
         let player = harness.player;
         let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
@@ -1515,14 +1510,73 @@ mod tests {
 
         let book = harness.book();
         assert!(book.quest(ROLLBACK_FIGHT).is_none());
-        let entrance = book.quest(ROLLBACK_ENTRANCE).unwrap();
-        assert_eq!(
-            (entrance.state, &entrance.finish_progress[..]),
-            (QuestState::Finished, &[0][..])
-        );
+        assert!(book.quest(ROLLBACK_ENTRANCE).is_none());
+        assert!(book.parent(ROLLBACK_MAIN).is_some());
         let sent = harness.sent();
-        assert_eq!(deleted(&sent), [ROLLBACK_FIGHT.0]);
-        assert_eq!(updates(&sent).last(), Some(&(ROLLBACK_ENTRANCE.0, 3)));
+        assert_eq!(deleted(&sent), [ROLLBACK_FIGHT.0, ROLLBACK_ENTRANCE.0]);
+    }
+
+    #[test]
+    fn login_rolls_a_parent_back_to_its_last_live_rewind_step() {
+        let mut harness = Harness::new();
+        harness.push(accept_op(REWIND, AcceptSource::Cond));
+        harness.push(QuestOp::Finish { quest: REWIND });
+        assert!(harness.book().quest(REWIND_NEXT).is_some());
+        harness.sent();
+
+        harness.login();
+
+        let book = harness.book();
+        assert!(book.quest(REWIND_NEXT).is_none());
+        assert_eq!(book.quest(REWIND).unwrap().state, QuestState::Unfinished);
+        assert!(deleted(&harness.sent()).is_empty());
+    }
+
+    /// 39404's save: the rewind entrance finished, its conds gone, the step after it not live.
+    #[test]
+    fn login_drops_a_rewind_step_whose_conds_no_longer_hold_before_accepting_its_next() {
+        let mut harness = rollback_harness();
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.global_vars.remove(&ROLLBACK_VAR);
+        book.quests.remove(&ROLLBACK_FIGHT);
+
+        harness.login();
+
+        let book = harness.book();
+        assert!(book.quest(ROLLBACK_ENTRANCE).is_none());
+        assert!(book.quest(ROLLBACK_FIGHT).is_none());
+    }
+
+    #[test]
+    fn the_login_rollback_runs_before_the_login_accepts() {
+        let mut harness = rollback_harness();
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.quests.remove(&ROLLBACK_FIGHT);
+        harness.clear_events();
+
+        harness.login();
+
+        let book = harness.book();
+        let entrance = book.quest(ROLLBACK_ENTRANCE).unwrap();
+        assert_eq!(entrance.state, QuestState::Unfinished);
+        assert!(book.quest(ROLLBACK_FIGHT).is_none());
+        let states = harness.quest_states();
+        assert!(states.iter().all(|&(quest, _)| quest != ROLLBACK_FIGHT));
+    }
+
+    #[test]
+    fn login_leaves_a_parent_with_no_live_rewind_step_alone() {
+        let mut harness = Harness::new();
+        harness.handlers(TestHandlers::Refuse);
+        harness.push(accept_op(REWIND_NEXT, AcceptSource::Gm));
+
+        harness.login();
+
+        let book = harness.book();
+        assert!(book.quest(REWIND).is_none());
+        assert!(book.quest(REWIND_NEXT).is_some());
     }
 
     #[test]

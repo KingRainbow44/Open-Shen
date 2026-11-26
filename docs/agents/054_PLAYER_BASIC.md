@@ -1965,3 +1965,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   player now lowers to 2 (in-game L6-21 was refused with -1) and raises back to 3; a refused
   target stays `FAIL` (official -1). Tests renamed and re-pinned to the 7.2 order, seen failing
   first.
+- [11-25-2026] (19:40:00) on `fix/game-clock-shift-time-notify` (L11-9): `time::on_clock_shifted` answers 020's
+  `WallClockShifted` (030 queues it on any admin offset change) by sending every player in the
+  world what official sends it after login: `ServerTimeNotify { server_time }` (official
+  `notifyServerTime`, on `SceneInitFinishReq`) then `PlayerTimeNotify { is_paused, player_time,
+  server_time }` (official `notifyPlayerTime`, from `PausableTimerMgr::update` on the first update
+  after login), so client countdowns follow the shifted clock without a relog (agent: official
+  never moves its offset at runtime). `follow_request` and it share one notify builder. Test
+  `a_clock_shift_sends_every_player_the_time_notifies_of_a_login`, seen failing first; gate green.
+  Official also resends `PlayerTimeNotify` every 10 s while the clock runs; not built here.

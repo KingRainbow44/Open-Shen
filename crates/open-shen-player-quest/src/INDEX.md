@@ -228,10 +228,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   post quests and the chapter end, remove (its scene range dropped), parent finish with the
   child states recorded and its profile pictures unlocked (`unlock_finished_pictures` repairs
   them at `Login`), parent fail and cancel that drop the parent, rollback of a rewind step
-  (a live target removed and accepted again, begin exec or not, or only its progress reset when
-  its accept would be refused),
+  (a live target removed and accepted again, begin exec or not, and left out when its accept is
+  refused),
   `settle` (official `checkAndUpdateState`), every state change as a content event, and the
-  `Login` refresh that refreshes contents, clears the last dungeon settles, accepts entrances and children whose conds hold, and
+  `Login` refresh that refreshes contents, clears the last dungeon settles, rolls each main back
+  to its last live rewind step, accepts entrances and children whose conds hold, and
   `start_all` (official `tryStartAllQuest`, at login and on every level-up).
 - `notify.rs`: `quest_proto`, `parent_proto` (with its time vars, accept time and, while it runs, its video key), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel

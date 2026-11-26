@@ -192,6 +192,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/world-script-variable-bindings`).
 - [11-25-2026] (16:36:09) A dated line under the home reward event conditions entry: the summon
   rows' check (052, `feat/world-home-companion-summon`).
+- [11-25-2026] (19:31:07) The platform exclusive weapon affixes entry (056,
+  `feat/combat-equip-affix-abilities`).
 
 ## Entries
 
@@ -2917,3 +2919,26 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   needs one duel where it sits in the hand on a turn that opens.
 - **Recoverable:** full (for cards held in recorded duels).
 - **Recorded:** `[11-25-2026]` plan 076, `feat/gcg-engine-skill-preview`.
+
+### Platform exclusive weapon affixes
+
+- **Plans:** `056_PLAYER_AVATAR.md` (`open-shen-player-core` `avatar/props.rs`,
+  `equip_affix_grants`).
+- **Missing:** the `EXCLUSIVE_RULE_WEAPON_AFFIX` rows of official `ExclusiveRuleExcelConfig`
+  (the same table as 079 "Platform exclusive gliders"). Official `calcWeaponEquipAffix` grants a
+  weapon's passive only when `isExclusiveObjectCanUse` allows the player's platform; without the
+  rows every weapon's passive applies on every platform.
+- **Why server-side:** official reads them from the server's txt config; neither the 7.2 client's
+  excel nor its BinOutput carries an exclusive rule table.
+- **Packets:**
+  - `SceneTeamUpdateNotify` (down, 1144): each `SceneTeamAvatar`'s ability control block, on
+    scene entry, for a team whose avatar wears the weapon, on each platform recorded.
+  - `AbilityChangeNotify` (down, 3232): the wearer's control block after `WearEquipReq` puts the
+    weapon on.
+  - `PlayerLoginReq` (up, 23172): its `platform_type`, to tell which platform each run used.
+- **Derivation:** the weapon's affix abilities are the `AddAbility` names of its affix rows'
+  `openConfig`. A weapon whose wearer's embryo list lacks them on platform P has a rule excluding
+  P; one whose list holds them on P has none against P. One wear per weapon per platform.
+- **Recoverable:** partial (only weapons a recorded account owns; the owning platform stays a
+  guess unless it is recorded too).
+- **Recorded:** `[11-25-2026]` plan 056, `feat/combat-equip-affix-abilities`.

@@ -41,7 +41,8 @@ packets to it, dispatch, settle and the flush back to the gates.
   running and sleeping, idle unload, tick and timer wakes, the AOI counter growth after each wake,
   the panic guard and schedule rebuild, deferred calls, `supervise`; a lowered admin offset takes
   the world's clock, wall timers and save and ping stamps back with it, and a raised one moves the
-  ping stamps forward, so the ping timeout never reads the jump; a stopping world leaves every
+  ping stamps forward, so the ping timeout never reads the jump; an offset moved either way queues
+  `WallClockShifted`; a stopping world leaves every
   present player through `leave_stopping_world`, the owner first so its dissolve sends the guests
   home, then a home world saves its home (`home_save::on_stop`); a dead one reports them to node.
 - `testing.rs`: Test-only: `RuntimeEnv` builders, `test_pack`, `fixture_pack` (the resources
