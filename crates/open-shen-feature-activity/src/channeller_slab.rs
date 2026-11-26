@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
 use open_shen_player_quest::WorldReads;
 use open_shen_player_quest::intent::GroupUnload;
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
     ChannelerSlabActivityDetailInfo, ChannelerSlabBuffInfo, ChannelerSlabCamp,
@@ -14,10 +15,12 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     NewActivityType, SlabCampRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabTables,
+    WatcherTriggerType,
 };
 use open_shen_types::{GadgetId, GroupId, UnixMillis, Vec3};
 use tracing::debug;
 
+use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::kind::ActivityKind;
@@ -141,6 +144,7 @@ fn take_camp_reward(
     unregister(world, player, vec![group_id], GroupUnload::WhenOutOfRange);
     let next = take_camp(slab, &mut detail, camp);
     write_detail(world, player, activity, &detail);
+    report_finish_all_camp(world, player, activity);
     match next {
         Some(next) => register(world, player, next),
         None => debug!(
@@ -151,6 +155,60 @@ fn take_camp_reward(
 
     // Official's active camp index notify has no 7.2 command.
     send_info(world, player, activity);
+}
+
+/// Official `ActivityChannellerSlabFinishAllCampWatcher`'s params, then its verdict.
+struct FinishAllCamp {
+    activity: u32,
+    schedule: u32,
+    finished: bool,
+}
+
+/// Official `triggerChannellerSlabFinishAllCamp`, judged on the opening slab as its watcher is.
+fn report_finish_all_camp(world: &mut World, player: Entity, activity: ActivityId) {
+    let record = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity));
+    let Some(schedule) = record.map(|record| record.schedule_id) else {
+        return;
+    };
+    let Some((opening, _)) = opening_of_type(world, player, NewActivityType::ChannelerSlab) else {
+        return;
+    };
+
+    let detail = read_detail::<ChannellerSlabDetailBin>(world, player, opening);
+    let data = world.resource::<GameData>().0.clone();
+    let done = FinishAllCamp {
+        activity: activity.0,
+        schedule: schedule.0,
+        finished: is_finish_all_camp(&data.activity().slab, &detail.unwrap_or_default()),
+    };
+
+    let kind = WatcherTriggerType::ActivityChannellerSlabFinishAllCamp;
+    watcher::report_with(world, player, kind, &done, finish_all_camp_step);
+}
+
+/// Official `tryCorrectProgress` to the verdict, once p0 is the activity and p1 its schedule.
+fn finish_all_camp_step(config: &WatcherConfig, done: &FinishAllCamp) -> Option<Step> {
+    let params = [config.param(0), config.param(1)];
+    let wanted = [Some(done.activity), Some(done.schedule)];
+
+    (params == wanted).then_some(Step::Set(u32::from(done.finished)))
+}
+
+/// Official `isFinishAllCamp`: every round but round 0 of every stage but stage 0 past its camps.
+fn is_finish_all_camp(slab: &SlabTables, detail: &ChannellerSlabDetailBin) -> bool {
+    for (stage_id, rounds) in stage_rounds(slab) {
+        for (round_id, camps) in rounds {
+            let index = active_index(detail, stage_id, round_id);
+            let past = usize::try_from(index).is_ok_and(|index| index >= camps.len());
+            if stage_id != 0 && round_id != 0 && !past {
+                return false;
+            }
+        }
+    }
+
+    true
 }
 
 /// Official `toClient`; no detail without the activity's preview row, as official fails it.
@@ -365,6 +423,7 @@ fn camp_at(slab: &SlabTables, stage_id: u32, round_id: u32, index: u32) -> Optio
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::ActivityInfoNotify;
 
     use super::*;
@@ -660,6 +719,25 @@ mod tests {
         assert_eq!(rounds(&harness)[0].active_camp_index, 2);
         harness.relog();
         assert!(registered_groups(&harness).is_empty());
+    }
+
+    fn watcher_cur(harness: &Harness, watcher: u32) -> u32 {
+        let watcher_id = WatcherId::new(WatcherKind::Activity, watcher);
+        let progress = watcher::progress(&harness.world, harness.player, watcher_id);
+        progress.map_or(0, |progress| progress.cur)
+    }
+
+    #[test]
+    fn the_finish_all_camp_watcher_completes_only_on_the_last_camp_of_the_last_stage() {
+        let mut harness = Harness::open(SLAB);
+
+        take(&mut harness, FIRST_CAMP_GROUP, CAMP_REWARD_GADGET);
+        take(&mut harness, SECOND_CAMP_GROUP, CAMP_REWARD_GADGET);
+        assert_eq!(watcher_cur(&harness, SLAB_ALL_CAMP_WATCHER), 0);
+        take(&mut harness, CAMP_GROUP, CAMP_REWARD_GADGET);
+
+        assert_eq!(watcher_cur(&harness, SLAB_ALL_CAMP_WATCHER), 1);
+        assert_eq!(watcher_cur(&harness, SLAB_OTHER_SCHEDULE_WATCHER), 0);
     }
 
     #[test]
