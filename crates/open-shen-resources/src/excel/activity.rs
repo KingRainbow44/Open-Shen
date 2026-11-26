@@ -59,6 +59,7 @@ const FIND_HILICHURL_ASSIGNMENT_EXCEL: &str =
     "ExcelBinOutput/FindHilichurlAssignmentExcelConfigData.json";
 const ASTER_MID_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/AsterMidDifficultyExcelConfigData.json";
 const FLEUR_FAIR_DUNGEON_EXCEL: &str = "ExcelBinOutput/FleurFairDungeonExcelConfigData.json";
+const IRODORI_FLOWER_THEME_EXCEL: &str = "ExcelBinOutput/IrodoriFlowerThemeExcelConfigData.json";
 const SALE_EXCEL: &str = "ExcelBinOutput/NewActivitySaleExcelConfigData.json";
 const DAY_EXEC_OVERLAY: &str = "Server/NewActivityExec.json";
 const COND_GROUP_OVERLAY: &str = "Server/NewActivityCondGroupExcelConfigData.json";
@@ -800,6 +801,21 @@ impl Row for FindHilichurlAssignmentRow {
     }
 }
 
+/// `IrodoriFlowerThemeExcelConfigData`, official `findIrodoriFlowerThemeExcelConfig`'s rows.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct IrodoriFlowerThemeRow {
+    pub theme_id: u32,
+}
+
+impl Row for IrodoriFlowerThemeRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.theme_id
+    }
+}
+
 /// `AsterMidDifficultyExcelConfigData`, read by `CreateAsterMidGeneralRewardGadget`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -902,6 +918,7 @@ pub struct ActivityTables {
     /// Empty when the pack has no `Server/NewActivityExec.json`.
     pub day_execs: MultiTable<ActivityDayExec>,
     pub fleur_fair_dungeons: Table<FleurFairDungeonRow>,
+    pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
     pub sales: Table<ActivitySaleRow>,
     pub effigy: EffigyTables,
     pub slab: SlabTables,
@@ -967,6 +984,7 @@ impl ActivityTables {
             op_activity_bonuses: table(pack, OP_ACTIVITY_BONUS_EXCEL, &mut errors),
             day_execs,
             fleur_fair_dungeons,
+            irodori_flower_themes: table(pack, IRODORI_FLOWER_THEME_EXCEL, &mut errors),
             sales,
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
@@ -1016,6 +1034,7 @@ impl ActivityTables {
             self.op_activity_bonuses.len(),
             self.day_execs.len(),
             self.fleur_fair_dungeons.len(),
+            self.irodori_flower_themes.len(),
             self.sales.len(),
         ];
         counts.extend(self.effigy.row_counts());
@@ -1362,6 +1381,19 @@ mod tests {
         assert_eq!(row.id, 1);
         assert_eq!(row.drop_id, DropId(210_010_000));
         assert_eq!((row.reward_id, row.resin), (RewardId(9101), 20));
+    }
+
+    #[test]
+    fn an_irodori_flower_theme_is_keyed_by_its_theme_id() {
+        let json = r#"[{"flowerId": [373841, 373842, 373843], "gadgetId": 70290313,
+            "questId": 72687, "themeId": 1, "timeLimit": 60, "unlockDay": 5,
+            "watcherId": 12012301}]"#;
+
+        let rows: Vec<IrodoriFlowerThemeRow> = serde_json::from_str(json).unwrap();
+        let themes = Table::from_rows(IRODORI_FLOWER_THEME_EXCEL, rows).unwrap();
+
+        assert!(themes.get(1).is_some());
+        assert!(themes.get(72687).is_none());
     }
 
     #[test]

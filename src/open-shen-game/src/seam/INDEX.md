@@ -20,6 +20,7 @@ and info hooks, and the moderation callout.
   calendar (a schedule the calendar lacks has ended once a calendar arrived), the
   `ACTIVITY_TRIGGER_UPDATE` count read and `ActivityTriggerUpdated` as its trigger,
   `ActivityTriggerFailed` as the `ACTIVITY_TRIGGER_FAILED` trigger,
+  `IrodoriFlowerThemeFinished` as the `IRODORI_FINISH_FLOWER_COMBINATION` trigger,
   `ActivitySettled` as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState`
   executor (an opening record of an activity listing the cond, then feature-activity's
   `set_cond_state`). The treasure map's `TreasureReads` (a group's first worktop gadget from its

@@ -319,7 +319,7 @@ pub enum QuestTrigger {
     UseWidget { widget_id: u32 },
     Capture { capture_id: u32, tags: Vec<u32>, materials: Vec<ItemId> },
     SealBattle { id: u32, result: Arc<str> },
-    Irodori { kind: IrodoriKind, param: u32 },
+    Irodori { kind: IrodoriKind, theme_id: u32 },
 }
 
 pub enum SceneKind { World, Room, Dungeon, Home, Other }
@@ -593,10 +593,10 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list in `param_str` | `EnterScene` with `Entered::MyHomeWorld` (the owner's own home world scene); built | M8+ | - |
 | `ENTER_VEHICLE` | 9 | State | vehicle gadget id, 0 for any | `QuestTrigger::EnterVehicle` (seam from 048's `VehicleEntered`), refresh `WorldReads::cur_vehicle` (riding a match sets 1); built | M8+ | GA |
 | `FISHING_SUCC` | 4 | Event | param 0: 1 refuses a furniture fish, 2 refuses any other, else any; an empty list never counts (official); param 1 unread | `QuestTrigger::FishingSucc` (069's seam on each caught fish, `furniture` from the fish row's `fishCateId`); +1 | M8+ | - |
-| `IRODORI_FINISH_FLOWER_COMBINATION` | 4 | Event | activity param | 062 calls `trigger` | M8+ | - |
+| `IRODORI_FINISH_FLOWER_COMBINATION` | 4 | Event | theme id | `QuestTrigger::Irodori` `FlowerCombination` (seam from 062's `IrodoriFlowerThemeFinished`, only its GM finish while the edit request has no 7.2 id), sets 1, needs feature-activity; built | M8+ | - |
 | `UNLOCKED_RECIPE` | 4 | Event and refresh | `param_str` recipe id list | `QuestTrigger::RecipeUnlocked` (seam from 068 `RecipeUnlocked`), refresh `WorldReads::recipe_unlocked`, needs feature-craft; built | M8+ | - |
-| `IRODORI_POETRY_FINISH_FILL_POETRY` | 3 | Event | activity param | 062 calls `trigger` | M8+ | - |
-| `IRODORI_POETRY_REACH_MIN_PROGRESS` | 3 | Event | activity param | 062 calls `trigger` | M8+ | - |
+| `IRODORI_POETRY_FINISH_FILL_POETRY` | 3 | Event | theme id | `QuestTrigger::Irodori` `PoetryFilled`, sets 1, needs feature-activity; built, but nothing raises it until `IrodoriFillPoetryReq` has a 7.2 id (062) | M8+ | - |
+| `IRODORI_POETRY_REACH_MIN_PROGRESS` | 3 | Event | theme id | `QuestTrigger::Irodori` `PoetryMinProgress`, sets 1, needs feature-activity; built, but nothing raises it until `IrodoriScanEntityReq` has a 7.2 id (062) | M8+ | - |
 | `NOT_UNLOCKED_RECIPE` | 3 | Refresh | `param_str` recipe id list | refresh `WorldReads::recipe_unlocked` only, needs feature-craft; built | M8+ | - |
 | `CITY_LEVEL_UP` | 2 | Event and refresh | city id, level | `QuestTrigger::CityLevelUp` (seam from 069 `CityLevelChanged`), refresh `WorldReads::city_level`, needs feature-exploration; built | M8+ | - |
 | `AVATAR_RENAME_COMPLETE` | 1 | State | rename id (`AvatarRenameExcelConfigData`) | `QuestRenameAvatarReq` (`rename.rs`, adds 1), refresh: the row's avatar was renamed by quest (056's `AvatarRenames`); built | M8+ | - |
@@ -1116,7 +1116,8 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   - [x] `ENTER_VEHICLE` content with 048's vehicles; tests first.
   - [x] `GCG_LEVEL_WIN` content and the `GCG_EXP_OVERFLOW` cond's fact, with 074's reports.
   - [x] `FISHING_SUCC` with 048's fish pool (069's seam raises it); tests first.
-  - [ ] The three `IRODORI_*` contents with 062's Irodori kinds.
+  - [x] The three `IRODORI_*` contents with 062's Irodori kind; tests first. The poetry ones are
+    raised only once 062's scan and fill requests are recovered (062's task).
   - [x] `ACTIVITY_TRIGGER_UPDATE` and `ACTIVITY_TRIGGER_FAILED` with 062's quest contents, and
     `AVATAR_RENAME_COMPLETE` with `QuestRenameAvatarReq` and 056's renames, as designed under
     "Quest avatar rename"; tests first.
@@ -2396,3 +2397,9 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   and the seam routes. Every new test was seen failing on a `todo!()` stub first, then passing.
   In-game checks recorded on QST-216, unticked and not run: the pattern one waits on QST-16, the
   other two need a pack edit giving a live step the content.
+- [11-26-2026] (15:29:23) `feat/feature-activity-irodori-kinds`: the three `IRODORI_*` contents built in
+  `content/activity.rs` as official 3.4 (`onIrodori*Event`: set 1 when the event's theme id is
+  `params[0]`), needing feature-activity, on `QuestTrigger::Irodori { kind, theme_id }`. 062's
+  GM flower finish raises the flower one; the poetry ones wait on client recovery of 062's scan
+  and fill requests. Test seen failing on a `todo!()` stub first. In-game check under QST-58,
+  not run.

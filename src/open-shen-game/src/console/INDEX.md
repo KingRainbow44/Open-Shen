@@ -25,7 +25,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`,
   `announce`, `mail`, `recharge`, `time`, `suite`, `group`, `leveltag`, `dungeon`, `permission`,
   `openstate`, `relog`, `avatar`, `weather`, `grouplink`, `widget`, `gcg`,
-  `home`, `actdungeon`, `fungus`, `hideandseek`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
+  `home`, `actdungeon`, `fungus`, `hideandseek`, `irodori`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
   <point_id...>` is custom, player-core's `relock_points`, undoing `unlockmap` on those points
   and answering how many of the distinct points it found unlocked;
@@ -51,7 +51,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   feature-activity, is custom, official GM `FUNGUS_FIGHTER` over feature-activity's
   `capture_by_gm` and `cultivate_by_gm`; `hideandseek start <map_id>|endstage|end`, with world-play
   and feature-activity, is custom, official GM `HIDE_AND_SEEK` over the seam's
-  `start_hide_and_seek` and `running_play`, `end` leaving a settling play alone.
+  `start_hide_and_seek` and `running_play`, `end` leaving a settling play alone; `irodori
+  flowerfinish <theme_id>`, with feature-activity, is custom, official GM `IRODORI FLOWER_FINISH`
+  over feature-activity's `finish_flower_theme_by_gm`.
 - `exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
   spawn, prop, godmode, quest, heal, custom), `ExecError` and its `AdminError` mapping. `prop` sets every prop:
   a currency by granting or paying the difference, a debt through `CurrencyDebt`, persist stamina

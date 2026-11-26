@@ -4,7 +4,7 @@ use open_shen_resources::QuestContent;
 
 use super::{ContentCx, ContentEvent, Step, first_is};
 use crate::reads::WorldReads;
-use crate::trigger::QuestTrigger;
+use crate::trigger::{IrodoriKind, QuestTrigger};
 
 /// Official `isParamMatch`: `params` is exactly the activity and the key; official adds 1.
 pub(super) fn activity_trigger_update(
@@ -35,6 +35,38 @@ pub(super) fn activity_trigger_failed(
         return None;
     };
     first_is(content, activity_id).then_some(Step::Set(1))
+}
+
+pub(super) fn irodori_finish_flower_combination(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    irodori(content, event, IrodoriKind::FlowerCombination)
+}
+
+pub(super) fn irodori_poetry_reach_min_progress(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    irodori(content, event, IrodoriKind::PoetryMinProgress)
+}
+
+pub(super) fn irodori_poetry_finish_fill_poetry(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    irodori(content, event, IrodoriKind::PoetryFilled)
+}
+
+/// Official default `isParamMatch` on the theme id, set to 1.
+fn irodori(content: &QuestContent, event: &ContentEvent, wanted: IrodoriKind) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::Irodori { kind, theme_id }) = *event else {
+        return None;
+    };
+    (kind == wanted && first_is(content, theme_id)).then_some(Step::Set(1))
 }
 
 /// Official checks for exactly two params.
@@ -118,6 +150,42 @@ mod tests {
         assert_eq!(activity_trigger_update_now(&cx, &camp), Some(2));
         assert_eq!(activity_trigger_update_now(&cx, &other), Some(0));
         assert_eq!(activity_trigger_update_now(&cx, &closed), None);
+    }
+
+    #[test]
+    fn each_irodori_content_sets_1_on_its_own_event_and_theme_only() {
+        let harness = Harness::new();
+        let cx = cx(&harness);
+        let irodori =
+            |kind, theme_id| ContentEvent::World(QuestTrigger::Irodori { kind, theme_id });
+        let contents = [
+            (
+                QuestContentType::IrodoriFinishFlowerCombination,
+                irodori_finish_flower_combination as fn(&_, &_, &_) -> _,
+                IrodoriKind::FlowerCombination,
+            ),
+            (
+                QuestContentType::IrodoriPoetryReachMinProgress,
+                irodori_poetry_reach_min_progress,
+                IrodoriKind::PoetryMinProgress,
+            ),
+            (
+                QuestContentType::IrodoriPoetryFinishFillPoetry,
+                irodori_poetry_finish_fill_poetry,
+                IrodoriKind::PoetryFilled,
+            ),
+        ];
+
+        for (kind, update, own) in contents {
+            let theme_2 = content(kind, &[2, 0]);
+            let step = |event| update(&cx, &theme_2, &event);
+            assert_eq!(step(irodori(own, 2)), Some(Step::Set(1)), "{kind:?}");
+            assert_eq!(step(irodori(own, 1)), None, "{kind:?}");
+            for (_, _, other) in contents.iter().filter(|(_, _, other)| *other != own) {
+                assert_eq!(step(irodori(*other, 2)), None, "{kind:?} on {other:?}");
+            }
+            assert_eq!(step(updated(2, 0)), None, "{kind:?}");
+        }
     }
 
     #[test]

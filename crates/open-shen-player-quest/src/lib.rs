@@ -60,7 +60,7 @@ pub use ops::AcceptSource;
 pub use persist::QUEST_BOOK;
 pub use persist_tasks::{COOP, DAILY_TASKS, GIVINGS, PERSONAL_LINES, RAND_TASKS, TALKS};
 pub use reads::WorldReads;
-pub use trigger::{Entered, QuestTrigger, lua_notify, trigger};
+pub use trigger::{Entered, IrodoriKind, QuestTrigger, lua_notify, trigger};
 pub use vars::{quest_global_var, quest_var, set_global_var};
 
 pub const PLUGIN: Plugin = Plugin {

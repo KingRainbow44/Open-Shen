@@ -27,17 +27,18 @@ use open_shen_resources::{
     FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow,
     FungusCultivateRow, FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow,
     GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, ItemTables, LogicType, LuminanceOverallRow,
-    LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
-    NewActivityRow, NewActivitySaleType, NewActivityType, QuestTables, ResourcePack, RewardRow,
-    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreRewardRow,
-    SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
-    SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
-    SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
-    TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarRow, TriggerConfig,
-    TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow, VintagePresentRow,
-    VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
+    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, LogicType,
+    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
+    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, QuestTables,
+    ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
+    ScoreRewardRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
+    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
+    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
+    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
+    TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow,
+    VintageDecoRow, VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
+    WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MainQuestId,
@@ -47,7 +48,7 @@ use open_shen_types::{
 use crate::calendar::{RawActivityEntry, apply_calendar};
 use crate::event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
-    ActivityTriggerFailed, ActivityTriggerUpdated,
+    ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished,
 };
 use crate::group_bundle::{GroupBundleReads, RegisterGroupBundle, UnregisterGroupBundle};
 use crate::ids::ActivityId;
@@ -277,6 +278,8 @@ pub(crate) const LOOP_STAGE_OPEN_DAY: u32 = 3;
 pub(crate) const ONEOFF_DUNGEON: DungeonId = DungeonId(7201);
 pub(crate) const ONEOFF_REWARD: RewardId = RewardId(3_015_101);
 
+/// An `IRODORI`, with flower themes 1 to 4.
+pub(crate) const IRODORI: u32 = 2012;
 pub(crate) const FUNGUS: u32 = 2017;
 /// Camp 1's `taskId`, counted once fungus 1, 5, 9 and 11 are all held; camp 3 has none.
 pub(crate) const FUNGUS_CAMP_TASK: u32 = 4_008_106;
@@ -787,6 +790,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             )
         },
         kind(DELIVERY, NewActivityType::Delivery),
+        kind(IRODORI, NewActivityType::Irodori),
     ];
     let level =
         |id, schedule_id, dungeon_id, open_day, trial_avatar_id_list| ActivityMistTrialLevelRow {
@@ -913,8 +917,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
         salvage: salvage_tables(),
         delivery: delivery_tables(),
         sales: Table::from_rows("sales", sales()).unwrap(),
+        irodori_flower_themes: Table::from_rows("flower themes", flower_themes()).unwrap(),
         ..ActivityTables::default()
     }
+}
+
+fn flower_themes() -> Vec<IrodoriFlowerThemeRow> {
+    let theme = |theme_id| IrodoriFlowerThemeRow { theme_id };
+    (1..=4).map(theme).collect()
 }
 
 fn sales() -> Vec<ActivitySaleRow> {
@@ -1622,6 +1632,7 @@ pub(crate) struct Caught {
     pub plays: Vec<ActivityPlaySettled>,
     pub trigger_updates: Vec<ActivityTriggerUpdated>,
     pub trigger_failures: Vec<ActivityTriggerFailed>,
+    pub flower_themes: Vec<IrodoriFlowerThemeFinished>,
     pub registered: Vec<RegisterDynamicGroup>,
     pub unregistered: Vec<UnregisterDynamicGroup>,
     pub scene_tags: Vec<SetSceneTag>,
@@ -1673,6 +1684,9 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_event::<ActivityTriggerFailed>(|world, event| {
             world.resource_mut::<Caught>().trigger_failures.push(*event)
+        });
+        r.on_event::<IrodoriFlowerThemeFinished>(|world, event| {
+            world.resource_mut::<Caught>().flower_themes.push(*event)
         });
         r.on_intent(|world, intent: RegisterDynamicGroup| {
             world.resource_mut::<Caught>().registered.push(intent)

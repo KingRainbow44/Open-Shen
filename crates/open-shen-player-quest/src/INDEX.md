@@ -53,7 +53,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and `refresh_quest` (official `refreshProgress`, on start and at login).
 - `content/activity.rs`: Through `WorldReads`, each needing feature-activity:
   `ACTIVITY_TRIGGER_UPDATE` (exactly the activity and key; refreshed to the record's count while
-  it is opening) and `ACTIVITY_TRIGGER_FAILED` (no producer: the delivery kind is not built).
+  it is opening), `ACTIVITY_TRIGGER_FAILED` (no producer: the delivery kind is not built) and
+  the three `IRODORI_*` contents (set to 1 on their own event's theme id).
 - `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
 - `content/craft.rs`: `UNLOCKED_RECIPE` and `NOT_UNLOCKED_RECIPE` (the recipes in `param_str`,
   feature-craft's learned recipes through `WorldReads`; 1 once every listed one is learned, or
@@ -323,6 +324,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   any other is left out.
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
   battle ends, chest opens, cleared pattern groups, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters and activity trigger counts too), `Entered` (the own home world as well), `trigger`
+  battle ends, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters, activity trigger counts and Irodori themes too), `IrodoriKind`, `Entered` (the own home world as well), `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it; any scene entry registers the scene and room ranges again and re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a region enter only `PLAYER_ENTER_REGION` accepts, for a region an accept cond names; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only

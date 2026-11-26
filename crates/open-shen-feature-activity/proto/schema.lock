@@ -56,6 +56,8 @@ message FungusBin
 message FungusFighterDetailBin
   field 1 fungus FungusBin repeated
   field 2 capture_order uint32 implicit
+message IrodoriDetailBin
+  field 1 satisfied_themes uint32 repeated
 message LanternRiteDetailBin
   field 1 open_salvage_stages uint32 repeated
   field 2 finished_salvage_bundles uint32 repeated

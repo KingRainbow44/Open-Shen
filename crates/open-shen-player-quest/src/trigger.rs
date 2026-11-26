@@ -169,6 +169,19 @@ pub enum QuestTrigger {
     ActivityTriggerFailed {
         activity_id: u32,
     },
+    /// Official `IrodoriFinishFlowerThemeEvent` and the two poetry events, by theme.
+    Irodori {
+        kind: IrodoriKind,
+        theme_id: u32,
+    },
+}
+
+/// Which of official's three Irodori events, one per `IRODORI_*` content.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IrodoriKind {
+    FlowerCombination,
+    PoetryMinProgress,
+    PoetryFilled,
 }
 
 /// Official scene types of `triggerEnterSceneEvent`, as seen by the entering player.
