@@ -175,8 +175,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   p0 or above), whose refreshes set progress to the formal avatars matching, and `worn_relics`.
 - `table/item.rs`: `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM`,
   `OBTAIN_RELIQUARY_NUM`, `COST_MATERIAL`, `USE_ITEM`.
-- `table/player.rs`: `LOGIN` and `ACCUMULATE_DAILY_LOGIN` (a login on another reset day than the
-  last; the refresh counts the login a watcher was added in), `WORLD_LEVEL_UP` (the limit crossing
+- `table/player.rs`: `LOGIN` and `ACCUMULATE_DAILY_LOGIN` (a login on a later reset day than the
+  last, none while the daily reset holds a later day; the refresh counts the login a watcher was added in), `WORLD_LEVEL_UP` (the limit crossing
   p0; the refresh reads the stored limit).
 - `table/quest.rs`: `FINISH_QUEST_AND`, `FINISH_QUEST_OR`, `FINISH_PARENT_QUEST_AND`,
   `FINISH_PARENT_QUEST_OR`, through player-core's quest conds, and `DAILY_TASK`.
