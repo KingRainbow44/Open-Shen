@@ -6,5 +6,6 @@
   { "name": "CONST_VALUE_GCG_DECK_LIMIT_SIZE", "value": ["30", "", "", "", "", ""] },
   { "name": "CONST_VALUE_GCG_CHAR_LIMIT_SIZE", "value": ["3", "", "", "", "", ""] },
   { "name": "CONST_VALUE_GCG_CARD_LIMIT", "value": ["2", "", "", "", "", ""] },
-  { "name": "CONST_VALUE_GCG_ROUND_LIMIT", "value": ["15", "", "", "", "", ""] }
+  { "name": "CONST_VALUE_GCG_ROUND_LIMIT", "value": ["15", "", "", "", "", ""] },
+  { "name": "CONST_VALUE_MP_REWARD_RESERVED_TIME_CONFIG", "value": ["30", "", "", "", "", ""] }
 ]

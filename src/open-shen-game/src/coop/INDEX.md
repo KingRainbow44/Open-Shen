@@ -83,31 +83,32 @@ and the world chat channel.
   `HomeOwnerLeft` saves a dirty home at once), `on_stop` (the world task's stop always saves, with
   `AfterAck::ReleaseHome`), `redirty`.
 - `judge.rs`: The official guest and host apply checks (`guest_can_apply`, `host_judges`,
-  `agree_slots`, `host_takes_guests`), `can_kick`, `can_back` (a multiplayer host's `BackMyWorldReq`
-  or `ChangeWorldToSingleModeReq` asks for single mode; anyone in a home quits it), `quit_mp` and
-  `QuitMp` (official `changeMyWorldToSingleMode`'s checks), `mp_mode_available` and its `MpRefusal`
-  (official `checkMpModeAvailability` as far as built: a started `isMpBlock` sub quest refuses with
-  the quest ids, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its id),
-  `blocking_quests` (those started sub quests, which the home entry refuses on too);
+  `agree_slots`, `host_takes_guests`), `can_kick` (a guest a reward point holds is
+  `MP_GUEST_HAS_REWARD_REMAINED`), `quit_mp_valid_time`, `can_back` (a multiplayer host's
+  `BackMyWorldReq` or `ChangeWorldToSingleModeReq` asks for single mode; anyone in a home quits it),
+  `quit_mp` and `QuitMp` (official `changeMyWorldToSingleMode`'s checks), `mp_mode_available` and
+  its `MpRefusal` (official `checkMpModeAvailability` as far as built: a started `isMpBlock` sub
+  quest refuses with the quest ids, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its
+  id), `blocking_quests` (those started sub quests, which the home entry refuses on too);
   `OPEN_STATE_MULTIPLAYER`, `MAX_WORLD_PLAYERS`.
-- `leave.rs`: `BackMyWorldReq` and `ChangeWorldToSingleModeReq` (both through `can_back`; in a
-  home, `home.rs`'s quit) and `SceneKickPlayerReq` handlers,
-  `dissolve` (guests sent home before the host leaves), `to_single` (the host's single mode: at
-  once when alone, with `WorldDataNotify`, `PlayerQuitFromMpNotify` and `ClientReconnectNotify`;
-  else every guest is kicked first and the quit ends with the last one out), `left`
-  (`PlayerLeftWorld` and the world chat's leave line, or for a guest gone before its world enter
-  the facts refresh and the monster rescale, its TIMEOUT left to the slot timer; then every field
-  grown back; the world stays multiplayer until the host asks or leaves it for good).
+- `leave.rs`: `BackMyWorldReq` and `ChangeWorldToSingleModeReq` (both through `can_back`; in a home,
+  `home.rs`'s quit; a refusal carries `quit_mp_valid_time`) and `SceneKickPlayerReq` handlers,
+  `dissolve` (guests sent home before the host leaves), `to_single` (the host's single mode: at once
+  when alone, with `WorldDataNotify`, `PlayerQuitFromMpNotify` and `ClientReconnectNotify`; else
+  every guest is kicked first and the quit ends with the last one out), `left` (`PlayerLeftWorld`
+  and the world chat's leave line, or for a guest gone before its world enter the facts refresh and
+  the monster rescale, its TIMEOUT left to the slot timer; then every field grown back; the world
+  stays multiplayer until the host asks or leaves it for good).
 - `matchjoin.rs`: `pre_approve` and `set_world_mp_mode` for match joins, and the executors of
   071's `SetWorldMpMode`, `PreApproveGuests` and `JoinHostWorld` (the guest's checks, else
   `REASON_SELF_MP_UNAVAILABLE`, then its host asked over `mp.match_join`); `serve_match_join`,
   `host_answers` and `HostRefusal` (official `onPlayerApplyEnterMpAfterMatchAgreedNotify`: a pass
   allows the guest and turns the world multiplayer, a refusal is
   `REASON_TARGET_SCENE_CANNOT_ENTER`), and the guest's `answered`, which moves it on a success.
-- `search.rs`: `GetWorldMpInfoReq` (in co-op from the world mode), and `GetOnlinePlayerInfoReq`
-  and `GetOnlinePlayerListReq`, answered from multi's co-op directory (`mp.status.get`,
-  `mp.status.list`): the target's retcode in official order and the `OnlinePlayerInfo` card built
-  from a listing.
+- `search.rs`: `GetWorldMpInfoReq` (in co-op from the world mode, with `quit_mp_valid_time`), and
+  `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq`, answered from multi's co-op directory
+  (`mp.status.get`, `mp.status.list`): the target's retcode in official order and the
+  `OnlinePlayerInfo` card built from a listing.
 - `service.rs`: `CoopService`, `start`: the `mp.apply`, `mp.apply_result`, `mp.match_join`,
   `home.drop`, `home.enter` and `home.owner_facts` subjects of this game.
 - `testing.rs`: Test-only: co-op test worlds and players, `into_dungeon`, the queued packets
