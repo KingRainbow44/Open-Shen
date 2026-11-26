@@ -57,6 +57,7 @@ impl Row for FungusCampRow {
 pub struct FungusCultivateRow {
     pub cultivate_id: u32,
     pub fungus_id: u32,
+    pub min_step: u32,
     /// The `ACTIVITY_TRIGGER_UPDATE` key counted on first cultivation; 0 for none.
     pub task_id: u32,
 }
@@ -223,7 +224,8 @@ mod tests {
         assert_eq!(camps.get(1).unwrap().task_id, 4_008_106);
         assert_eq!(bases.get(2017).unwrap().fungus_fighter_team_num, 4);
         let cultivate = cultivates.get(1).unwrap();
-        assert_eq!((cultivate.fungus_id, cultivate.task_id), (1, 4_008_120));
+        let read = (cultivate.fungus_id, cultivate.min_step, cultivate.task_id);
+        assert_eq!(read, (1, 1, 4_008_120));
         assert_eq!(cultivates.get(5).unwrap().task_id, 0);
     }
 }
