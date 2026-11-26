@@ -96,12 +96,15 @@ pub struct RefreshGroupMonster {
 impl Intent for RefreshGroupMonster {}
 
 /// Official `createPatternGroup` in the player's own world; one live group per parent and pattern.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CreatePatternGroup {
     pub uid: Uid,
     pub scene_id: SceneId,
     pub pattern_id: u32,
     pub parent_quest: MainQuestId,
+    pub pos: Vec3,
+    /// `None` takes the scene encounter's last zone level, as official.
+    pub revise_level: Option<u32>,
 }
 
 impl Intent for CreatePatternGroup {}
