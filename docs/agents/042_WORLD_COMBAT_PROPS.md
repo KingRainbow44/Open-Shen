@@ -690,8 +690,9 @@ Sent:
   avatar unlock. A reconnect to a held player re-runs the login burst with no recalc, so a login
   burst hook at the game's `RANK_COMBAT` (550, after `RANK_AVATAR`) sends it for every avatar
   that already has `FightProps`; on a fresh login none has them yet, so it sends nothing there.
-- On every diff: `EntityFightPropUpdateNotify` to viewers, then `AvatarFightPropUpdateNotify` to
-  the owner, then `EntityFightPropChangeReasonNotify` for HP and energy changes with a reason.
+- On every diff, as official `FightPropComp::notifyDiffProp`: `AvatarFightPropUpdateNotify` to
+  the owner, then `EntityFightPropUpdateNotify` to viewers, then
+  `EntityFightPropChangeReasonNotify` for HP and energy changes with a reason.
 - `LifeStateChangeNotify` to viewers, then `AvatarLifeStateChangeNotify` to scene players. The
   combat and ability forwards of the same input already went out before either (life.rs step 2).
 - `PlayerPropNotify` (`PROP_CUR_PERSIST_STAMINA`, `PROP_CUR_TEMPORARY_STAMINA`) to the owner.
@@ -1089,3 +1090,9 @@ None.
   as official. Not changed here: official `notifyDiffProp` sends the avatar notify before the
   entity notify, while `send_diff` (and its tests in `notify.rs`, `hp.rs`, `debt.rs`) sends the
   entity notify first, as this plan's text says; left for this plan's owner.
+- [11-26-2026] (06:58:00) On `feat/feature-craft-formula-unlock-method`: `send_diff` sends
+  `AvatarFightPropUpdateNotify` to the owner before `EntityFightPropUpdateNotify` to the viewers,
+  as official `notifyDiffProp` (`notifySelf`, then `notifyViewingPlayers` when on a scene). The
+  order tests in `notify.rs`, `hp.rs` and `debt.rs` were flipped first and seen failing. Revive's
+  own HP notify (`revive.rs`) is not `send_diff` and is unchanged. In-game check under CMB-120
+  reworded, not run.

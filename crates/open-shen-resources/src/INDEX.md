@@ -189,7 +189,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`chapter_points`, `start_point`, `is_edge`, `point_of_end_quest`, `end_point`).
 - `excel/craft.rs`: The craft area's cook recipe, cook bonus, compound, compound boost, forge,
   forge update and combine rows; `CookFoodType`, `CookMethodType`, `CookBonusType`,
-  `CompoundType`, `RecipeType`.
+  `CompoundType`, `RecipeType`, and the pack's 3.4-seeded `ForgeUnlockMethod` and
+  `CombineUnlockMethod` (`None` on a pack without the column).
 - `excel/daily_task.rs`: `DailyTaskRow` (quest tasks finish on one notify), `DailyTaskType`,
   `DailyFinishType`, `DailyTaskLevelRow`, `DailyTaskRewardRow`, `CityTaskOpenRow` (its scrambled
   backup list) and `DailyTaskTables` with official `findTaskReward` (and `reward_drop`, its band

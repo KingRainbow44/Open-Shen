@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     CombineFormulaDataNotify, CookRecipeData, CookRecipeDataNotify, ForgeFormulaDataNotify,
     MarkNewNotify, MarkNewType,
 };
-use open_shen_resources::ItemUseOp;
+use open_shen_resources::{CombineUnlockMethod, ForgeUnlockMethod, ItemUseOp};
 use open_shen_types::ItemId;
 use tracing::{debug, warn};
 
@@ -85,9 +85,16 @@ pub(crate) fn unlock_recipe(world: &mut World, player: Entity, recipe_id: u32) {
 /// Official `unlockForgeByFormula`: only a stored forge counts as unlocked here.
 pub(crate) fn unlock_forge(world: &mut World, player: Entity, forge_id: u32) {
     let data = world.resource::<GameData>().0.clone();
-    if data.craft().forges.get(forge_id).is_none() {
+    let Some(row) = data.craft().forges.get(forge_id) else {
         return warn!("unlock of unknown forge {forge_id} skipped");
+    };
+    if row
+        .unlock_method
+        .is_some_and(|method| method != ForgeUnlockMethod::Formula)
+    {
+        return warn!("forge {forge_id} can not be unlocked by formula");
     }
+
     let mut entity = world.entity_mut(player);
     let mut queues = entity.entry::<ForgeQueues>().or_default().into_mut();
     if !queues.unlocked.insert(forge_id) {
@@ -107,9 +114,16 @@ pub(crate) fn unlock_forge(world: &mut World, player: Entity, forge_id: u32) {
 /// Official `unlockCombineByFormula`: only a stored combine counts as unlocked here.
 pub(crate) fn unlock_combine(world: &mut World, player: Entity, combine_id: u32) {
     let data = world.resource::<GameData>().0.clone();
-    if data.craft().combines.get(combine_id).is_none() {
+    let Some(row) = data.craft().combines.get(combine_id) else {
         return warn!("unlock of unknown combine {combine_id} skipped");
+    };
+    if row
+        .unlock_method
+        .is_some_and(|method| method != CombineUnlockMethod::Formula)
+    {
+        return warn!("combine {combine_id} can not be unlocked by formula");
     }
+
     let mut entity = world.entity_mut(player);
     let mut unlocked = entity.entry::<UnlockedCombines>().or_default().into_mut();
     if !unlocked.0.insert(combine_id) {
@@ -290,6 +304,44 @@ mod tests {
                 .is_none_or(|cooking| cooking.recipes.is_empty())
         );
         assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_formula_unlocks_no_forge_or_combine_whose_method_is_not_formula() {
+        let mut harness = Harness::new();
+
+        unlock_forge(&mut harness.world, harness.player, FORGE);
+        unlock_combine(&mut harness.world, harness.player, COMBINE);
+
+        assert!(
+            harness
+                .world
+                .get::<ForgeQueues>(harness.player)
+                .is_none_or(|queues| queues.unlocked.is_empty())
+        );
+        assert!(
+            harness
+                .world
+                .get::<UnlockedCombines>(harness.player)
+                .is_none_or(|unlocked| unlocked.0.is_empty())
+        );
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_row_without_the_seeded_method_still_unlocks_by_formula() {
+        let mut harness = Harness::new();
+
+        unlock_forge(&mut harness.world, harness.player, HIGH_FORGE);
+        unlock_combine(&mut harness.world, harness.player, CONVERT);
+
+        let queues = harness.world.get::<ForgeQueues>(harness.player).unwrap();
+        assert!(queues.unlocked.contains(&HIGH_FORGE));
+        let unlocked = harness
+            .world
+            .get::<UnlockedCombines>(harness.player)
+            .unwrap();
+        assert!(unlocked.0.contains(&CONVERT));
     }
 
     #[test]

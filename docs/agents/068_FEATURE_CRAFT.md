@@ -521,9 +521,11 @@ each; an empty cook filter list matches every food type or method, as official.
 - A stored forge raises official `triggerUnlockForge` after its `MarkNewNotify` (see Watcher
   reports). Player-core's `check_use` refuses an unlock item whose param 0 is not an id naming a
   row of its table with `FAIL`, before the item is paid (official `checkItemUseConfig`).
-- Not built: the official `unlock_method == FORMULA` check on forge and combine rows. The 7.2 rows
-  carry no unlock method (the obfuscated flag does not match the 3.4 formula rows), so it is
-  server-side data (`079#forge-and-combine-unlock-methods`).
+- A formula refuses a forge or combine row whose `unlock_method` is not `FORMULA`, logged at
+  `warn!` before the already-unlocked check (official `unlockForgeByFormula`,
+  `unlockCombineByFormula`). The pack seeds the column from official 3.4, rows newer than 3.4
+  reading `FORMULA` when a 7.2 formula item names them (`079#forge-and-combine-unlock-methods`); a
+  pack without the column reads `None` and keeps the unchecked unlock.
 - Quest-gated forge and combine locks (`lockForgeByQuest`) are not built: the 7.2 tables carry no
   named quest field (Data).
 
@@ -928,10 +930,10 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   with their refreshes, and `cook::RecipeUnlocked` to player-quest for
   `QUEST_CONTENT_UNLOCKED_RECIPE` (the finish condition of 7.2 quests 40015, subquests 4001503 and
   4001530, and 77681, subquests 7768109 and 7768110) through the seam; tests first.
-- [ ] The rest of official unlocks: the `triggerUnlockForge` watcher report
-  (`UNLOCK_SPECIFIC_FORGE_OR`) and player-core's `check_op` refusing an unlock op whose param
-  names no recipe, forge or combine row are built; the `unlock_method == FORMULA` check on forge
-  and combine rows waits on server data (`079#forge-and-combine-unlock-methods`).
+- [x] The rest of official unlocks: the `triggerUnlockForge` watcher report
+  (`UNLOCK_SPECIFIC_FORGE_OR`), player-core's `check_op` refusing an unlock op whose param names
+  no recipe, forge or combine row, and the `unlock_method == FORMULA` check on forge and combine
+  rows over the pack's 3.4-seeded column.
 - [x] `persist.rs` and `proto/save.proto`: the three entries, with round-trip tests written
   alongside them.
 - [x] Login notifies through `login_notify` at ranks 1300, 2100, 4300; record the in-game items in
@@ -1152,3 +1154,13 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   added). Tests `a_specific_forge_watcher_counts_its_listed_forges_unlocked` and player-core's
   `an_unlock_item_naming_no_row_is_refused_and_kept`, `an_unlock_item_naming_a_row_is_used`,
   seen failing on `todo!()` stubs first. In-game check under FEA-100, not run.
+- [11-26-2026] (06:57:00) On `feat/feature-craft-formula-unlock-method`, the `FORMULA` method
+  check, as official 3.4: `unlock_forge` and `unlock_combine` refuse a row whose seeded
+  `unlock_method` is not `FORMULA` before the already-unlocked check; a pack without the column
+  (`None`) unlocks as before. The resource pack tool seeds `unlockMethod` and `unlockParam` from
+  official 3.4 (format 2.13), rows newer than 3.4 reading `FORMULA` when a 7.2 material's unlock
+  item names them, `NONE` otherwise (agent pick, 079 entry reworked into a seed note). Tests
+  `a_formula_unlocks_no_forge_or_combine_whose_method_is_not_formula` and
+  `a_row_without_the_seeded_method_still_unlocks_by_formula`, the first seen failing before the
+  check; resources' loader tests and the real pack craft test. In-game check under FEA-100, not
+  run.

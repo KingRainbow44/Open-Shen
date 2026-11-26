@@ -31,31 +31,31 @@ pub fn diff(before: &BTreeMap<u32, f32>, after: &BTreeMap<u32, f32>) -> PropDiff
     PropDiff(changed)
 }
 
-/// The entity notify to its viewers, then for an avatar the avatar notify to its owner.
+/// For an avatar the avatar notify to its owner, then the entity notify to its viewers.
 pub fn send_diff(world: &mut World, entity: Entity, diff: PropDiff) {
     if diff.0.is_empty() {
         return;
+    }
+
+    if let Some((guid, uid)) = avatar_owner(world, entity) {
+        let notify = AvatarFightPropUpdateNotify {
+            fight_prop_map: diff.0.clone(),
+            avatar_guid: guid,
+            ..AvatarFightPropUpdateNotify::default()
+        };
+        send(world, Recipient::Player(uid), notify);
     }
 
     if let Some(in_scene) = world.get::<InScene>(entity).copied() {
         let viewers = viewers_of(world, entity);
         if !viewers.is_empty() {
             let notify = EntityFightPropUpdateNotify {
-                fight_prop_map: diff.0.clone(),
+                fight_prop_map: diff.0,
                 entity_id: in_scene.id.raw(),
                 ..EntityFightPropUpdateNotify::default()
             };
             send(world, Recipient::Players(viewers), notify);
         }
-    }
-
-    if let Some((guid, uid)) = avatar_owner(world, entity) {
-        let notify = AvatarFightPropUpdateNotify {
-            fight_prop_map: diff.0,
-            avatar_guid: guid,
-            ..AvatarFightPropUpdateNotify::default()
-        };
-        send(world, Recipient::Player(uid), notify);
     }
 }
 
@@ -167,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn a_field_avatar_gets_the_entity_notify_then_the_avatar_notify() {
+    fn a_field_avatar_gets_the_avatar_notify_then_the_entity_notify() {
         let mut scene = Scene::new();
         let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 10.0)]));
         scene.show(avatar);
@@ -178,8 +178,8 @@ mod tests {
         assert_eq!(
             scene.kinds(),
             [
-                MessageKind::EntityFightPropUpdateNotify,
-                MessageKind::AvatarFightPropUpdateNotify
+                MessageKind::AvatarFightPropUpdateNotify,
+                MessageKind::EntityFightPropUpdateNotify
             ]
         );
         let entity_id = scene.entity_id(avatar);

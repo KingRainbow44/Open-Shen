@@ -8,19 +8,19 @@ use open_shen_resources::formula::accept_cycle;
 use open_shen_resources::{
     AbilityState, AbilityTables, ActionKind, ActionParams, ActionTarget, AnimalCodexCountType,
     AnimalEntity, Area, AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType,
-    BuffStackType, CombatProperty, ConfigPredicate, CookFoodType, CountRange,
+    BuffStackType, CombatProperty, CombineUnlockMethod, ConfigPredicate, CookFoodType, CountRange,
     DailyAttendanceConfig, DailyTaskActionType, DailyTaskConditionType, DestroyRule, DropEntry,
-    DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp,
-    HideAndSeekSlot, HuntingDifficulty, HuntingPointType, ItemUseOp, ItemUseTarget, Lang,
-    LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType, MistTrialStatType, MixinKind,
-    MixinParams, MonsterCategory, NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType,
-    OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind, PredicateParams,
-    QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
-    REACTION_DAMAGE_SUFFIX, RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType,
-    SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType,
-    SubfieldEntityType, TalentMixin, TalentType, Token, TypeName, WatcherPredicateType,
-    WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash,
-    monster_base_props,
+    DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, ForgeUnlockMethod, GivingMethod,
+    HideAndSeekCamp, HideAndSeekSlot, HuntingDifficulty, HuntingPointType, ItemUseOp,
+    ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType,
+    MistTrialStatType, MixinKind, MixinParams, MonsterCategory, NameKind, NameMatch,
+    OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
+    PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
+    QuestExecType, QuestTables, REACTION_DAMAGE_SUFFIX, RecipeType, RefreshType, ResourcePack,
+    ResourcesConfig, RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType,
+    Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
+    WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
+    ZONE_ANIMAL, key_hash, monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -3210,6 +3210,36 @@ fn the_real_pack_craft_rows_match_the_7_2_data() {
     let convert = craft.combines.get(51001).unwrap();
     assert_eq!(convert.recipe_type, RecipeType::Convert);
     assert_eq!(convert.drop_id, DropId(22005000));
+    // The seeded column: 3.4's own rows, then a post-3.4 row a formula item names.
+    let formula_forges = craft
+        .forges
+        .iter()
+        .filter(|row| row.unlock_method == Some(ForgeUnlockMethod::Formula));
+    assert_eq!(formula_forges.count(), 43);
+    for (id, method) in [
+        (11001, ForgeUnlockMethod::None),
+        (13011, ForgeUnlockMethod::Formula),
+        (17001, ForgeUnlockMethod::Formula),
+        (11006, ForgeUnlockMethod::None),
+    ] {
+        assert_eq!(
+            craft.forges.get(id).unwrap().unlock_method,
+            Some(method),
+            "{id}"
+        );
+    }
+    let quest = craft.combines.get(16003).unwrap();
+    assert_eq!(quest.unlock_method, Some(CombineUnlockMethod::Quest));
+    assert_eq!(quest.unlock_param, ["101210", "101215"]);
+    for (id, method) in [
+        (11001, CombineUnlockMethod::None),
+        (22001, CombineUnlockMethod::Formula),
+        (22038, CombineUnlockMethod::Formula),
+        (16008, CombineUnlockMethod::None),
+    ] {
+        let row = craft.combines.get(id).unwrap();
+        assert_eq!(row.unlock_method, Some(method), "{id}");
+    }
 }
 
 #[test]

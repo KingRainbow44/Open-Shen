@@ -164,6 +164,20 @@ pub struct ForgeRow {
     pub effective_world_levels: Vec<u32>,
     pub forge_point: u32,
     pub is_default_show: bool,
+    /// The pack's 3.4-seeded column; `None` on an older pack without it.
+    pub unlock_method: Option<ForgeUnlockMethod>,
+    pub unlock_param: Vec<String>,
+}
+
+/// Official `ForgeUnlockMethod`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum ForgeUnlockMethod {
+    #[serde(rename = "FORGE_UNLOCK_NONE")]
+    None,
+    #[serde(rename = "FORGE_UNLOCK_QUEST")]
+    Quest,
+    #[serde(rename = "FORGE_UNLOCK_FORMULA")]
+    Formula,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -201,6 +215,24 @@ pub struct CombineRow {
     pub drop_id: DropId,
     pub player_level: u32,
     pub is_default_show: bool,
+    /// The pack's 3.4-seeded column; `None` on an older pack without it.
+    pub unlock_method: Option<CombineUnlockMethod>,
+    pub unlock_param: Vec<String>,
+}
+
+/// Official `CombineUnlockMethod`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum CombineUnlockMethod {
+    #[serde(rename = "COMBINE_UNLOCK_NONE")]
+    None,
+    #[serde(rename = "COMBINE_UNLOCK_QUEST")]
+    Quest,
+    #[serde(rename = "COMBINE_UNLOCK_FORMULA")]
+    Formula,
+    #[serde(rename = "COMBINE_UNLOCK_SEA_LAMP_QUEST")]
+    SeaLampQuest,
+    #[serde(rename = "COMBINE_UNLOCK_ACTIVITY_COND_MEET")]
+    ActivityCondMeet,
 }
 
 /// Like `item_counts`, but a `{}` keeps its slot, since the index is the quality.
@@ -355,5 +387,33 @@ mod tests {
         assert_eq!(row.recipe_type, RecipeType::Convert);
         assert_eq!(row.drop_id, DropId(22005000));
         assert_eq!(row.result_item_id, ItemId(0));
+    }
+
+    #[test]
+    fn a_forge_row_reads_its_seeded_unlock_method_and_none_without_the_column() {
+        let rows: Vec<ForgeRow> = serde_json::from_str(
+            r#"[{"id": 13011, "unlockMethod": "FORGE_UNLOCK_FORMULA", "unlockParam": []},
+                {"id": 11001}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].unlock_method, Some(ForgeUnlockMethod::Formula));
+        assert_eq!(rows[1].unlock_method, None);
+    }
+
+    #[test]
+    fn a_combine_row_reads_its_seeded_unlock_method_and_params() {
+        let rows: Vec<CombineRow> = serde_json::from_str(
+            r#"[{"combineId": 16003, "unlockMethod": "COMBINE_UNLOCK_QUEST",
+                "unlockParam": ["101210", "101215"]},
+                {"combineId": 220029, "unlockMethod": "COMBINE_UNLOCK_ACTIVITY_COND_MEET",
+                "unlockParam": ["2005", "2005041"]}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].unlock_method, Some(CombineUnlockMethod::Quest));
+        assert_eq!(rows[0].unlock_param, ["101210", "101215"]);
+        let activity = Some(CombineUnlockMethod::ActivityCondMeet);
+        assert_eq!(rows[1].unlock_method, activity);
     }
 }
