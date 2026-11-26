@@ -5597,7 +5597,7 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
   of its group, inside the ring or not, and a win opens the seal (`SealBattleEndNotify`,
   `EVENT_SEAL_BATTLE_END`).
   - unit-tested: world-play `a_kill_monster_seal_counts_kills_of_its_group_only`,
-    `a_second_battle_on_one_seal_and_energy_charge_are_refused`, `a_non_seal_entity_is_refused`;
+    `a_second_battle_on_one_seal_is_refused`, `a_non_seal_entity_is_refused`;
     script-world-play `start_seal_battle_starts_a_kill_monster_battle_on_the_own_groups_seal`,
     `start_seal_battle_reads_a_missing_battle_type_as_keep_alive`,
     `start_seal_battle_refuses_a_missing_field_a_non_seal_and_no_uid`
@@ -5632,8 +5632,33 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
   - [ ] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
     `tp 1564 254 -1641 3`) alone and let the whole party die; the ring and timer go and the seal
     stays closed.
-- [ ] **WLD-351** Energy charge seals.
-  - partial: refused (051)
+- [x] **WLD-351** Energy charge seals (official `SealEnergyChargeBattle`): each kill of the seal's
+  monster group adds the monster's `kill_score`, else the seal's `default_kill_charge`; staying in
+  the ring adds `auto_charge` a second, staying out takes `auto_decline` (floor 0), and the last
+  player leaving the ring raises `EVENT_SEAL_BATTLE_PROGRESS_DECREASE`; reaching `max_energy` wins.
+  Past `battle_time`, or with the starter (or a transfer's destination) 50 m from the seal, it is
+  lost. Dead avatars do not hold the ring.
+  - unit-tested: world-play
+    `an_energy_charge_seal_charges_by_kill_score_else_its_default_from_its_group_only`,
+    `a_kill_worth_no_charge_leaves_an_energy_charge_seal_as_it_was`,
+    `an_energy_charge_seal_charges_while_someone_stays_inside_and_declines_while_nobody_is`,
+    `an_energy_charge_seal_is_won_once_charged_to_its_max_energy`,
+    `a_dead_avatar_in_the_ring_leaves_an_energy_charge_seal`,
+    `an_energy_charge_seal_is_lost_past_its_battle_time`,
+    `an_energy_charge_seal_is_lost_with_its_starter_50_m_away`,
+    `a_starter_bound_50_m_away_is_out_of_an_energy_charge_seals_reach`; script-world-play
+    `start_seal_battle_starts_an_energy_charge_battle_with_max_energy_as_its_max`; lua
+    `monster_extraction_reads_its_kill_score_absent_as_zero`
+  - [ ] **In-game:** no 7.2 group starts an energy charge seal, so in the pack's
+    `Scripts/Scene/3/scene3_group133001106.lua` replace the `StartSealBattle` table of worktop 1817
+    with `{radius = 18, battle_time = 100, monster_group_id = 133001275, max_energy = 10,
+    auto_charge = 0, auto_decline = 1, default_kill_charge = 1, battle_type =
+    SealBattleType.ENERGY_CHARGE}`; `prop player_world_level 0`, `tp 1564 254 -1641 3`, pick "Into
+    the Fray" and stay in the 18 m ring; the ring shows 0 of 10 and a 100 second timer, each kill of
+    the wave adds one, and at 10 of 10 the seal opens and the four chests around it unlock.
+  - [ ] **In-game:** with the same pack edit, start the seal, kill two of the wave, then step out of
+    the ring; the count drops by one a second to 0, and walking 50 m from the seal loses the battle:
+    the ring and timer go and the seal stays closed.
 
 ### 6.5 Scene play battles
 Crates: script-world-play (`scene_play.rs`). Plans: 053. Milestones: M8.
