@@ -8666,7 +8666,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - see also: ACC-242
   - [x] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then `time
     reset` and relog; the widget's cooldown ring shows at most its own length, not 8 h more.
-  - [ ] **In-game:** type `time shift +1d` on stdin, quick-use the widget in slot (e.g. 220027) and
+  - [x] **In-game:** type `time shift +1d` on stdin, quick-use the widget in slot (e.g. 220027) and
     type `time reset` while staying logged in; without a relog the cooldown ring shows at most the
     widget's own length, not a day more, and the widget can be used again once it ends.
   - [x] **In-game:** on an account whose capture net E button showed a huge number, relog, slot
@@ -8732,10 +8732,10 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     remove it from the map; the waypoint gadget vanishes with it.
   - [x] **In-game:** place a portable waypoint, enter a domain and
     leave it; the waypoint gadget stands again where it was placed.
-  - [ ] **In-game:** type `time shift +1d` on stdin, place a portable waypoint, note its time left
+  - [x] **In-game:** type `time shift +1d` on stdin, place a portable waypoint, note its time left
     on the map, wait a minute and type `time reset`; the map shows about a minute less than noted,
     not a day more.
-  - [ ] **In-game:** type `time shift +1d` on stdin, place a portable waypoint and type `time reset`
+  - [x] **In-game:** type `time shift +1d` on stdin, place a portable waypoint and type `time reset`
     at once; the portable waypoint's cooldown ring in the gadget bag shows at most its own length,
     not a day more.
 - [x] **FEA-192** Ability group generators in the attach-avatar slot (the seelie) add their group, follow the active character, come back at login and are replaced by a second one; feathers and attach ability triggers carry their group in quick use, also after a relog.
@@ -12516,7 +12516,7 @@ Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M
   - unit-tested: proto-v72 `v72_gather_detector_data_reads_the_scene_at_4_and_the_map_layer_at_7`
   - [ ] **In-game:** `give 220002 2`, slot the Geoculus Resonance Stone near Liyue Harbor and use it; the map and minimap draw the hint circle, from `OneoffGatherPointDetectorDataNotify` on 3178 with the scene at 4 and the map layer at 7, and after a relog the circle is still drawn.
 - [x] **PRO-251** Gadget slots and quick use decode on their 7.2 ids: `GetWidgetSlotRsp` (8352), `SetWidgetSlotReq` (9432), `SetWidgetSlotRsp` (29458), `WidgetSlotChangeNotify` (3081), `WidgetDoBagReq` (8050), `WidgetDoBagRsp` (5379), `QuickUseWidgetRsp` (27638), `WidgetCoolDownNotify` (6894), `WidgetUpdateExtraCDReq` (23717), `WidgetUpdateExtraCDRsp` (2955), `WidgetReportRsp` (5758), `WidgetUseAttachAbilityGroupChangeNotify` (3683), `SkyCrystalDetectorDataUpdateNotify` (7152). Behaviour: ACC-42, FEA-183, FEA-186, FEA-194, FEA-193.
-  - [ ] **In-game:** slot a gadget in the gadget wheel, use it and wait out its cooldown; the gate trace shows `SetWidgetSlotReq` (9432) answered on 29458, `WidgetDoBagReq` (8050) answered on 5379, `QuickUseWidgetRsp` (27638) and `WidgetCoolDownNotify` (6894), none undecodable.
+  - [x] **In-game:** slot a gadget in the gadget wheel, use it and wait out its cooldown; the gate trace shows `SetWidgetSlotReq` (9432) answered on 29458, `WidgetDoBagReq` (8050) answered on 5379, `QuickUseWidgetRsp` (27638) and `WidgetCoolDownNotify` (6894), none undecodable.
 - [x] **PRO-252** Placed gadgets decode on their 7.2 ids: `UseWidgetCreateGadgetReq` (361), `UseWidgetCreateGadgetRsp` (8019), `WidgetGadgetAllDataNotify` (6583), `WidgetGadgetDataNotify` (22808), `WidgetGadgetDestroyNotify` (4046), `ClientCollectorDataNotify` (1432), `SetUpLunchBoxWidgetReq` (670), `SetUpLunchBoxWidgetRsp` (8439). Behaviour: FEA-189, FEA-202.
   - [ ] **In-game:** place a Crystalfly Trap and a lunch box; the gate trace shows `UseWidgetCreateGadgetReq` (361) answered on 8019, `WidgetGadgetDataNotify` (22808) and `SetUpLunchBoxWidgetReq` (670) answered on 8439, none undecodable.
 - [x] **PRO-253** Capture nets decode on their 7.2 ids: `WidgetCaptureAnimalReq` (29287), `WidgetCaptureAnimalRsp` (24436). Behaviour: FEA-194.
