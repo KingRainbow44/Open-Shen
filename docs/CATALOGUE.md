@@ -12130,6 +12130,7 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - plan: 018, 055, 063
 - [ ] **PLT-286** `Server/ViewpointOneoff.json` is generated in the build.
   - plan: 018, 048
+  - partial: the pack branch `feat/resources-viewpoint-oneoff-build` generates it (73 rows on the 7.2.0 pack, pack format 2.15) / not merged, and no live pack is rebuilt with it yet
 - [ ] **PLT-287** `names/SOURCES.md` exists and carries the name entries server plans asked for, each with its evidence.
   - plan: 018
 - [ ] **PLT-179** Card-game-only text strings are extracted from the 7.2 rows (`gcg-text`).

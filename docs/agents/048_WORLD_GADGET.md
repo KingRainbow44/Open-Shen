@@ -3728,3 +3728,6 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     `a_moving_platform_with_its_owners_sight_group_is_seen_exactly_with_the_owner`,
     `a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget` and 009's golden test,
     each seen failing first. In-game checks under WLD-263 and WLD-264, unticked, not run.
+- [11-26-2026] (09:27:15) The pack generator for `Server/ViewpointOneoff.json` is built on the pack
+  branch `feat/resources-viewpoint-oneoff-build` (018, PLT-286): 73 rows on the 7.2.0 pack, the
+  73 viewpoints above. Until a pack built from it is live, the overlay in-game check still waits.

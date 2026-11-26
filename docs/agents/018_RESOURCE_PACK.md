@@ -1199,3 +1199,12 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   the 7.2.0 table; any other row reads false, and a dump field the name maps call `autoEnterBag`
   would win. Pack format 2.12. The `Server/DropMaterial` overlay stays for older servers; 017
   reads it only on a pack without the column. Three tool tests seen failing on a `todo!()` first.
+- [11-26-2026] (09:27:15) `Server/ViewpointOneoff.json` generated on the pack branch
+  `feat/resources-viewpoint-oneoff-build` (PLT-286), in its own build step after the overlay, by
+  the rule under the overlay table: a block of the scene script's `blocks` list names the group,
+  as the server loads blocks. No pack before held the file (no pack repository commit, overlay
+  file or script ever wrote it), so there is no live file to match; the 7.2.0 pack's scripts give
+  73 rows, the same 73 an independent count over the live pack's scripts gives. An overlay layer
+  carrying the table fails the build. Pack format 2.15, since the build adds a file; other pack
+  branches hold 2.13 and 2.14, so the number may move at merge. Four tool tests seen failing on a
+  `todo!()` first. Not merged, no pack rebuilt with it.
