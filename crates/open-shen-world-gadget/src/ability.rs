@@ -14,7 +14,7 @@ use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, PeerId, Vec
 use open_shen_world_ability::exec::owner_killed;
 use open_shen_world_ability::{ExecCtx, ExecError, MixinSlot, init_gadget_abilities};
 use open_shen_world_combat::{CreatureDied, HpOutcome, HpReason, Life, init_gadget_props, kill};
-use open_shen_world_scene::aoi::{SpawnRoom, Visibility, room_of};
+use open_shen_world_scene::aoi::{SpawnRoom, room_of};
 use open_shen_world_scene::authority::{Authority, AuthorityRule, force_authority};
 use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
@@ -459,6 +459,7 @@ mod tests {
     use open_shen_types::{AbilityHash, AvatarId, Vec3};
     use open_shen_world_ability::{DEFAULT_OVERRIDE, InstancedAbilityId, Origin, add_ability};
     use open_shen_world_combat::{FightProps, HpReason, kill};
+    use open_shen_world_scene::aoi::Visibility;
     use open_shen_world_scene::authority::Authority;
     use open_shen_world_scene::enter::leave_world;
     use open_shen_world_scene::entity::Transform;
