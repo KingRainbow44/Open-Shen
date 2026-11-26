@@ -543,13 +543,18 @@ pub struct SpawnRules {
 }
 impl SpawnRules { pub fn from_const_values(values: &ConstValues) -> Option<Self>; }
 
-/// On the scene root: official `env_animal_map_` and `env_zone_info_map_`; runtime only.
+/// On the scene root: official `env_animal_map_`; runtime only.
 #[derive(Component, Default)]
-pub struct SceneEnvAnimals {
-    animals: Vec<Tracked>, zones: HashMap<usize, ZoneCount>, disabled: bool,
-}
+pub struct SceneEnvAnimals { animals: Vec<Tracked>, disabled: bool }
 struct Tracked { entity: Entity, far_away_since_s: u64 }
-struct ZoneCount { last_refresh_s: u64, animals: u32 }
+pub(crate) struct ZoneCount { last_refresh_s: u64, animals: u32 }
+
+/// On the world owner (`env_zones.rs`): official `env_zone_info_map_` of each scene; saved.
+#[derive(Component, Default)]
+pub struct EnvAnimalZones(BTreeMap<SceneId, BTreeMap<usize, ZoneCount>>);
+pub const ENV_ANIMAL_ZONES: PersistEntry;   // `world-gadget/env-animals`, WorldOwner
+/// Official `fromBin`'s day check, run by the game on player-core's `LoggedIn`.
+pub fn reset_env_animal_zones(world: &mut World, player: Entity, last: UnixMillis, now: UnixMillis);
 /// On a spawned gadget, official `GadgetEnvAnimalComp::zone_index_`.
 #[derive(Component)]
 pub(crate) struct EnvAnimalZone(usize);
@@ -561,6 +566,11 @@ fn release(zones: &mut HashMap<usize, ZoneCount>, index: usize);
 pub fn switch_scene_env_animals(world: &mut World, scene: Entity, kind: u32);
 fn enable_scene_env_animals(world: &mut World, scene: Entity, enabled: bool);
 fn clear_scene_env_animals(world: &mut World, scene: Entity);
+/// Official `onWeatherChange`; 034's `weather` command runs it.
+pub fn on_weather_change(world: &mut World, scene: Entity);
+fn escape_excluded(world: &mut World, scene: Entity, climate_at: impl Fn(&World, Vec3) -> ClimateType);
+/// Official `fireWormEscapeBlink`, from 048's fireworm pass.
+pub(crate) fn fireworm_blink(world: &mut World, scene: Entity, pos: Vec3, blinks: u32);
 
 impl ZoneCount { fn admit(&mut self, now_s: u64, refresh_time_s: u32, max: u32) -> bool; }
 fn group_avatars(avatars: &[Vec3], distance_m: f32) -> Vec<Vec<usize>>;
@@ -570,6 +580,9 @@ fn candidates(weights: &[EnvAnimalWeight], hour: u32, excluded: impl Fn(&EnvAnim
     -> Vec<((AnimalEntity, u32), u32)>;   // then `WorldRng::pick_weighted`
 fn ring_point(center: Vec3, radius_m: u32, angle: f32) -> Vec3;
 fn excludes(names: &str, climate: ClimateType) -> bool;
+/// Official `checkEnvAnimalWeather`'s negation over the monster and gather rows of `id`.
+fn weather_excludes(tables: &MonsterTables, entity: AnimalEntity, id: u32, climate: ClimateType)
+    -> bool;
 ```
 
 - Slots: official reads four `REFRESH` slots in `checkEnvAnimalConfig` in the order interval, max
@@ -626,12 +639,36 @@ fn excludes(names: &str, climate: ClimateType) -> bool;
   timeouts included. `clear_scene_env_animals` sends every tracked animal still
   there off with `VISION_MISS` (a monster with its weapons and summons) and empties the list;
   the zone counts stay, as official.
-- Not built: `onWeatherChange` (a weather change makes a gadget whose climate is now excluded
-  escape), the fireworm blink, the zone counts' save (`SceneEnvAnimalCompBin`), and official's
-  `VISION_MEET` appear (spawns go out as `BORN`).
+- Weather change (official `onWeatherChange`): `on_weather_change(world, scene)` sends every
+  tracked gadget whose id excludes the climate at its own position (039's `climate_at` through
+  the scene's weather cells, `weather_excludes` over the same rows as the draw, official
+  `checkEnvAnimalWeather`) off with `VISION_GATHER_ESCAPE`, through `record_left` as 048's
+  escape. Monsters stay, no zone slot comes back and the list keeps the gone ones until the next
+  pass drops them, as official. Official calls it only from `WeatherArea::refreshWeatherArea`
+  when a forecast changes an area's climate, which is not built here (039), and its GM `WEATHER`
+  does not call it; 034's `weather` command runs it on the player's scene after forcing or
+  clearing a climate (agent pick, so the escape can be checked in-game).
+- Fireworm blink (official `fireWormEscapeBlink`): `fireworm_blink(world, scene, pos, blinks)`
+  spawns 70590008 at `pos` (level 1, state 0, no script or owner, official `GadgetParam`'s
+  defaults) with `VISION_MEET` (`spawn_gadget_as`), sets its 048 `EnvAnimal` blink count to
+  `blinks` and tracks it; it has no zone index, so its alive-time leave hands nothing back. A
+  failed spawn is logged.
+- Zone counts' save (official `SceneEnvAnimalCompBin.zone_info_map`, `EnvZoneInfoBin`): the
+  counts live on the world owner's root in `EnvAnimalZones`, by scene id and zone index, and the
+  pass, `release_zone` and the spawn count read and write them there, marking the owner changed
+  only when a count changes. Save part `world-gadget/env-animals` (scope WorldOwner,
+  `EnvAnimalZonesCompBin`: each scene's map of index to last refresh time in unix seconds and
+  animal count). A scene whose owner is not in the world admits nothing. Official `fromBin`
+  clears the scene's counts when the owner's last login (`getLastLoginTime`, the previous
+  session's login, as player-core's `LoggedIn.last`) is not on today's day by the 4 am day start
+  (`getTimeOffsetSec`) in `RefreshZone`'s time zone; the game's seam calls
+  `reset_env_animal_zones` on `LoggedIn`, which clears every scene's counts of that player then.
+- Not built: official's `VISION_MEET` appear of a spawned animal (spawns go out as `BORN`).
 - Tests: the rules' slots, `admit`, `release`, `group_avatars`, `count_by_group`,
-  `candidates`, `ring_point` and `excludes` as plain functions; the disabled pass and the clear
-  on a test world. The pass and the spawns are in-game checks.
+  `candidates`, `ring_point`, `excludes` and `weather_excludes` as plain functions; the disabled
+  pass, the clear, the weather escape (`escape_excluded` with a fixed climate), the blink spawn
+  and the owner's zone counts on a test world; the save part's round trip and the login reset.
+  The pass, the spawns and the forecast-free weather trigger are in-game checks.
 
 ### World spawns overlay (`world_spawns.rs`)
 
@@ -957,7 +994,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] 046: `PLATFORM_ARRIVAL` from `ClientScriptEventNotify` on a monster with a route.
 - [x] M8: the scene env animal spawner (`SceneEnvAnimalComp`) on the pack's 7.1-era zones.
 - [x] Scene env animals: the switch behind 053's `SwitchSceneEnvAnimal`.
-- [ ] Scene env animals: `onWeatherChange`, the fireworm blink and the zone counts' save.
+- [x] Scene env animals: `onWeatherChange`, the fireworm blink and the zone counts' save.
 - [x] `equip_parts.rs` (S2 of 045): the three executors with their test.
 - [ ] Monster and equip part weapons get their props and HP at spawn (048's weapon props task).
 - [ ] Weapons follow their monster's authority: `spawn_monster`'s weapons start on the monster's
@@ -1513,3 +1550,13 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `open-shen-script` (the context's target the monster, the scene and owner uid set), the `OnDie`
   call from this plan's death step, and the `ScriptLib.DropSubfield` binding (053), which no
   crate has yet. Left for its own branch.
+- [11-25-2026] (20:31:25) WLD-288 on `feat/world-env-animal-escape`, official 3.4 `SceneEnvAnimalComp`
+  `onWeatherChange`, `fireWormEscapeBlink`, `fromBin` and `toBin`, as the spawner section now
+  describes: `on_weather_change` (the climate at each tracked gadget's spot through the scene's
+  weather cells, `weather_excludes` shared with the draw), `fireworm_blink`, and the zone counts
+  moved from `SceneEnvAnimals` to the world owner's `EnvAnimalZones` (`env_zones.rs`, save part
+  `world-gadget/env-animals`, `reset_env_animal_zones` on `LoggedIn` through the game's seam).
+  Finding: official calls `onWeatherChange` only from `WeatherArea::refreshWeatherArea` when a
+  forecast changes the climate (039's forecast refresh, not built), never from GM `WEATHER`; the
+  console `weather` runs it here (agent pick, see 034). Tests seen failing on `todo!()` stubs
+  first. In-game checks under WLD-288, not run.

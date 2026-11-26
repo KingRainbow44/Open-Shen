@@ -109,7 +109,7 @@ pub(crate) const ORE_VEIN_POINT: u32 = 7002;
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
 /// Attaches to `equip03`, like 7.2's Cryo Hilichurl spear.
 pub(crate) const MONSTER_SPEAR: GadgetId = GadgetId(42101019);
-/// Typed `EnvAnimal`: 60 s alive, a 4 m escape radius, 1 s to escape, one `BUTTERFLY_WING`.
+/// Typed `EnvAnimal`: 60 s alive, a 4 m escape radius, 1 s to escape, one `BUTTERFLY_WING`, no rain.
 pub(crate) const BUTTERFLY: GadgetId = GadgetId(70590006);
 pub(crate) const BUTTERFLY_WING: ItemId = ItemId(100072);
 /// Typed `EnvAnimal` without a gather row.
@@ -688,7 +688,7 @@ fn monster_tables() -> MonsterTables {
         alive_time_s: 60,
         escape_radius_m: 4,
         escape_time_s: 1,
-        ..EnvAnimalGatherRow::default()
+        exclude_weathers: "雨,雷雨".to_owned(),
     };
     let firefly = EnvAnimalGatherRow {
         animal_id: FIREFLY.0,

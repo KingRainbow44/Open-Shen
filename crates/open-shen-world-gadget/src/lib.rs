@@ -10,6 +10,7 @@ pub mod consts;
 pub mod death;
 mod elem_ball;
 pub mod env_animal;
+pub mod env_zones;
 pub mod equip_parts;
 pub mod error;
 pub mod fish_pool;
@@ -89,7 +90,7 @@ pub use platform::{
 };
 pub use reward::{GeneralReward, RewardDrop};
 pub use rotation::child_pose;
-pub use scene_env_animal::switch_scene_env_animals;
+pub use scene_env_animal::{on_weather_change, switch_scene_env_animals};
 pub use state::{
     GadgetStateChanged, gadget_state, reset_state, revert_to_script, set_interactable, set_state,
     set_talk_state, state_begin_time,
@@ -143,6 +144,7 @@ fn build(r: &mut Registrar) {
     r.on_event(fish_pool::on_creature_hurt);
     r.persist(persist::GADGET_PARTS);
     r.persist(persist::MONSTER_PARTS);
+    r.persist(env_zones::ENV_ANIMAL_ZONES);
 }
 
 fn init(world: &mut World, _: &WorldInit) {

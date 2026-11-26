@@ -39,7 +39,8 @@ and info hooks, and the moderation callout.
   multiplayer only. The `InfoHooks::entity` hook: an avatar's `PROP_LEVEL` pair; world-combat's
   hook fills the fight props. `WorldAvatarView`: the avatar's entity id and scene from world-scene's
   `InScene`, and its fill: world-combat's saved state (`saved_view`) before the first recalc, then
-  its live fight props and life state, in `AvatarInfo`, and the same life state alone for
+  its live fight props and life state, in `AvatarInfo` with world-ability's
+  `equip_affix_list` (official `EquipComp::toClient`), and the same life state alone for
   player-core's expedition check. Both use `appear_map`, so ability buffs
   stay out but for max HP and max energy, as official. `DamageHooks::avatar_level`: the
   avatar's level from `AvatarCore`, for world-combat's damage recompute. The
@@ -415,8 +416,10 @@ and info hooks, and the moderation callout.
   `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included),
   player-core's `send_owner_levels` (the owner's chain levels) to a guest on co-op's
   `PlayerJoinedWorld`;
-  `map_dest` and `map_reason` from player-core's transfer types to world-scene's. With
-  world-gadget, `CreateVehicleReq` (official `onCreateVehicleReq`: the point unlocked on the world
+  `map_dest` and `map_reason` from player-core's transfer types to world-scene's. On
+  player-core's `LoggedIn`, world-gadget's `reset_env_animal_zones` (official
+  `SceneEnvAnimalComp::fromBin`'s day check). With world-gadget, `CreateVehicleReq` (official
+  `onCreateVehicleReq`: the point unlocked on the world
   owner's record, else `VEHICLE_POINT_NOT_UNLOCK`, then the point's config and world-gadget's
   `create_player_vehicle`; no distance or cooldown check, their const slots are unrecovered).
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
