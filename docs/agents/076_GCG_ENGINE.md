@@ -1084,6 +1084,37 @@ Tests: one per item in its module, each watched failing against a `todo!()` stub
 adventure spot's offer and rise, Roulette Special's buffs and a Melusine Support in the hand are
 in-game checks.
 
+### Random pool vocabulary (stage 3)
+
+The random-pool Events, Artifacts, Weapons and Arcane Legends behind Mamere's pool need (agent,
+unless an official source is named):
+
+- A hand card hears its own `Discard`, as it hears its own `Draw` (Flying Squad, Attack!; An
+  Adventure Through the Morning Mist).
+- `Effect::SetHp { hp, target }`: each living target's HP becomes `hp`, capped at its maximum
+  (Plan to Save the World).
+- `Effect::HandToDeckBottom { count, pick, side }`: the `count` hand cards of `side` with the
+  `Lowest` or `Highest` current dice cost, ties at random, go under the deck with no draw;
+  `CycleHand` puts its cards under the deck the same way.
+- `Effect::SwapHands`: the two hands change sides as fresh copies, as `StealHand` moves a card.
+- `Effect::EqualizeHp`: the owner's living characters share their HP out evenly, the remainder
+  one each in slot order from the active character on (Water and Justice).
+- `Invalidate.kind`: every open hand card of that kind is invalidated. `MarkCards.filter`: only
+  the cards the filter takes are picked.
+- `SwitchTo::Holder`: the character the card is attached to (Four-Leaf Sigil).
+- `Condition::HandCards { tags, cmp, value }`: the owner's hand cards carrying any of `tags`.
+  `Condition::Marked { mark }`: this card holds the mark. `Condition::EventAboutHolder`: the
+  event's character is the one this card is attached to.
+- `Count::Defeated`: the owner's defeated characters. `Count::HandMarkKinds`: the kinds of mark
+  on the owner's hand, Invalidation among them.
+- `Value::Card { card, token }`: the token of the first card `card` names. `Value::InPlay {
+  in_play, token, side }`: the token of `side`'s first in-play card of that id.
+
+`RULES_REVISION` is 17. Tests: one per item in its module, and `src/pack_cards.rs` plays each
+scripted pool card under `OPEN_SHEN_TEST_PACK`, each of those seen failing before its script
+existed. A card whose pool or Adventure spots still reach an unscripted card stays unplayable, so
+its pack test runs its script as a combat status or status instead.
+
 ### Catalog
 
 ```rust
@@ -2220,3 +2251,20 @@ None.
   no such list; the old list stays for base. `079#gcg-card-preview-flags` stays server-only:
   the 7.2 card table's flag columns match no talent card. Test seen failing first; GCG-68's
   hover check stays unticked, not run.
+- [11-25-2026] (21:31:13) Stage 3 random pool on `feat/gcg-engine-random-pool-cards` (GCG-80): 80
+  of the 88 random-pool Events, Artifacts, Weapons and Arcane Legends behind Mamere's pool are
+  scripted, with the In Effect statuses they create (vocabulary under "Random pool vocabulary
+  (stage 3)", `RULES_REVISION` 17). No weekly guest becomes playable: 246, 248, 264 and 269 wait
+  on the last 8 alone, 261, 273, 281, 283, 285 and 296 on them and characters. Left, with what
+  each needs: Vortex Vanquisher (a shield status check and a shield point on a combat status),
+  Nature and Wisdom (a mid-turn redraw), Moon and Homeland (a remembered played card), Return of
+  the Three Moons (remembered discarded cards), Art of Sleepy Meditation (its Technique pool,
+  313001 and 313004 to 313010, is unscripted), Lil' Fungi's Fun-Tastic Fiesta (a hand card
+  hearing monster skills, a random monster target), Fresh Wind of Freedom (an extra action after
+  a defeat) and Pilgrimage of the Return of the Sacred Flame (damage events carry no amount).
+  Agent picks: Cleaning Time's random basic dice are of different elements; Plan to Save the
+  World arms at the next round start and fires at that round's End Phase; Fell Dragon's
+  Awakening hits the opposing active character and grows LIFE and COUNTER up to 4 each; Fruits of
+  Training hears a teammate's prepare on its own side only; Passing of Judgment invalidates once
+  and puts two cards under the deck after each discard that round; Water and Justice's remainder
+  rule as above.

@@ -80,6 +80,8 @@ impl SkillScript {
                 | Value::Var { .. }
                 | Value::Attached { .. }
                 | Value::Count { .. }
+                | Value::Card { .. }
+                | Value::InPlay { .. }
                 | Value::Event { .. } => None,
             })
             .collect()
@@ -397,9 +399,11 @@ pub enum Effect {
     },
     /// A copy of the event's card goes to the owner's hand.
     CopyEventCard,
-    /// One random card of `side`'s hand without Invalidation gains it.
+    /// One random card of `side`'s hand without Invalidation gains it, or with `kind` every one.
     Invalidate {
         side: Side,
+        #[serde(default)]
+        kind: Option<CardKind>,
     },
     /// The owner's dice, or that many of them, become `face`.
     ConvertDice {
@@ -445,7 +449,33 @@ pub enum Effect {
         side: Side,
         #[serde(default = "once")]
         count: Value,
+        /// Only cards this filter takes are picked.
+        #[serde(default)]
+        filter: Option<CardFilter>,
     },
+    /// Living targets' HP becomes `hp`, at most their maximum, as no heal or damage.
+    SetHp {
+        hp: Value,
+        target: Target,
+    },
+    /// Up to `count` of `side`'s hand cards picked by current cost go to its deck's bottom.
+    HandToDeckBottom {
+        count: Value,
+        pick: HandPick,
+        #[serde(default)]
+        side: Side,
+    },
+    /// The two hands change sides.
+    SwapHands,
+    /// The owner's living characters share their HP out equally, the remainder from the active on.
+    EqualizeHp,
+}
+
+/// Which hand cards a `HandToDeckBottom` takes; ties at random.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+pub enum HandPick {
+    Highest,
+    Lowest,
 }
 
 const fn one() -> u8 {
@@ -536,6 +566,8 @@ impl Effect {
             }
             Self::CreateRandomCard { count, .. } => out.push(*count),
             Self::CycleHand { highest } | Self::StealHand { highest } => out.push(*highest),
+            Self::SetHp { hp, .. } => out.push(*hp),
+            Self::HandToDeckBottom { count, .. } => out.push(*count),
             Self::MarkCards { count, .. } => out.push(*count),
             Self::DiscardHand { highest, random } => {
                 out.extend(highest.iter().chain(random).copied());
@@ -581,6 +613,8 @@ impl Effect {
             | Self::RestoreLegend
             | Self::CopyEventCard
             | Self::Invalidate { .. }
+            | Self::SwapHands
+            | Self::EqualizeHp
             | Self::TriggerEndPhase { .. } => {}
         }
     }
@@ -1030,6 +1064,18 @@ pub enum Condition {
     CurCharacterElement {
         element: Element,
     },
+    /// The owner's hand cards carrying any of `tags`.
+    HandCards {
+        tags: Vec<CardTag>,
+        cmp: Cmp,
+        value: Value,
+    },
+    /// This card holds `mark`, as a played card may.
+    Marked {
+        mark: CardMark,
+    },
+    /// The event is about the character this card is attached to.
+    EventAboutHolder,
 }
 
 impl Condition {
@@ -1060,7 +1106,8 @@ impl Condition {
             | Self::CurCardCost { value, .. }
             | Self::CharactersHolding { value, .. }
             | Self::CharacterHp { value, .. }
-            | Self::CostDice { value, .. } => {
+            | Self::CostDice { value, .. }
+            | Self::HandCards { value, .. } => {
                 out.push(*value);
             }
             Self::Always
@@ -1102,6 +1149,8 @@ impl Condition {
             | Self::Active { .. }
             | Self::EventBySummon
             | Self::DamagedBy { .. }
+            | Self::Marked { .. }
+            | Self::EventAboutHolder
             | Self::CurCharacterElement { .. } => {}
         }
     }
@@ -1123,6 +1172,19 @@ pub enum Value {
         #[serde(default = "character")]
         target: Target,
     },
+    /// A token of the first card `card` names, 0 when it names none.
+    Card {
+        card: Target,
+        token: TokenKey,
+    },
+    /// A token of `side`'s first card in play of id `in_play`, 0 when there is none.
+    InPlay {
+        in_play: CardId,
+        token: TokenKey,
+        #[serde(default)]
+        side: Side,
+    },
+    /// Untagged, so it comes after every other variant holding a `token`.
     Var {
         token: TokenKey,
     },
@@ -1305,6 +1367,8 @@ pub enum SwitchTo {
     Character(CardId),
     /// The played card's first target, the owner's living character.
     Selected,
+    /// The living character this card is attached to.
+    Holder,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -1370,6 +1434,10 @@ pub enum Count {
     Supports,
     /// Cards the owner discarded or tuned this round.
     Discards,
+    /// The owner's defeated characters.
+    Defeated,
+    /// Kinds of mark, Invalidation included, on the owner's hand cards.
+    HandMarkKinds,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

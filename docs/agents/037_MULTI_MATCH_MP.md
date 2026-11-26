@@ -1285,3 +1285,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   it loads now carries the history.
 - [11-25-2026] (21:14:30) On `feat/proto-v72-preview-and-session-recoveries`: `skill_preview_notify` fills `skill_target_preview_list` with each
   skill preview at target 0 (076's GCG-68 entry). Test seen failing first.
+- [11-25-2026] (21:31:13) Card scripts on `feat/gcg-engine-random-pool-cards` (GCG-80, 076): 80
+  of the 88 random-pool cards behind Mamere's pool are scripted; no further weekly guest becomes
+  playable, so rooms keep refusing 246, 248, 256, 260, 261, 264, 268, 269, 296 and the later
+  ones not yet scripted. `RULES_REVISION` is 17, so rooms of an older revision settle on start.

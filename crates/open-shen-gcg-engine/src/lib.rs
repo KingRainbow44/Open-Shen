@@ -11,6 +11,8 @@ mod ids;
 mod modifier;
 mod ops;
 mod output;
+#[cfg(test)]
+mod pack_cards;
 mod phase;
 mod preview;
 pub mod proto;
