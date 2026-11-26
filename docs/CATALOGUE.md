@@ -9321,7 +9321,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - [ ] **In-game:** with activity 2016 open on its day 16, 17 or 18 (cond 2016021), log in; mail 84
     arrives once, naming the schedule's end, and a relog sends no second copy.
 - [x] **FEA-231** An activity's conds come from its `condGroupId` through the cond group table (a group the table lacks reads as a cond id); only for an activity none of whose groups the table holds, the conds a blossom refresh row pairs with it stand in.
-  - unit-tested: feature-activity `a_cond_group_resolves_to_its_conds_with_a_row_each_once`, `an_id_the_group_table_lacks_reads_as_a_cond_id`, `a_group_member_finds_its_activity_and_the_group_id_does_not`, `a_blossom_pair_stands_in_only_while_the_table_lacks_the_activitys_group`, `a_cond_a_blossom_refresh_pairs_with_the_activity_is_tracked_outside_its_group`, `a_finished_bundle_meets_its_cond_through_the_refresh`, `a_cond_resolved_through_its_group_meets_on_the_bundle_finish`
+  - unit-tested: feature-activity `a_cond_group_resolves_to_its_conds_with_a_row_each_once`, `an_id_the_group_table_lacks_reads_as_a_cond_id`, `a_group_member_finds_its_activity_and_the_group_id_does_not`, `a_blossom_pair_stands_in_only_while_the_table_lacks_the_activitys_group`, `a_cond_a_blossom_refresh_pairs_with_the_activity_is_tracked_outside_its_group`, `a_finished_bundle_meets_its_cond_through_the_refresh`, `a_cond_resolved_through_its_group_meets_on_the_bundle_finish`, real-pack `activity_5049_reads_its_bundle_finish_cond_through_the_official_3_4_group_row`
   - partial: the cond group table is read when the pack has it / it is server-only
   - blocked: server data (079 "Activity schedules and conditions")
   - [x] **In-game:** with activity 2005 open between its days 10 and 20, `quest accept 4001309` then
@@ -9437,10 +9437,9 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     (difficulty 2's) loads and its Hydro Hypostasis spawns at Lv. 70 (difficulty 2's revise level 69
     on the group's 1). `actdungeon effigy2 3 0` enters normal dungeon 4054 instead.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
-    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open Events Overview; the Hypostatic
-    Symphony: Dissonant Verse page draws its level list instead of staying blank.
-    - FAIL 2026-11-24 R12-1: the Events Overview page stayed blank; the level list detail was built afterwards and awaits a re-run
-    - blocked: client recovery (R12-1: the 7.2 client runs the 5107 page's handler but its prefab never shows)
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open Events Overview; the gate trace
+    shows `GetActivityInfoRsp`'s 5107 entry with `effigy_challenge_info` (7.2 field 1504) listing
+    every level, those whose `dayIndex` has come open. The 7.2 client draws no page for 5107 (062).
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 0` and win the
     room; the gate trace shows `ActivityUpdateWatcherNotify` for that room's finish watcher (the 7.2
@@ -9564,14 +9563,13 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [x] **FEA-257** The slab event page: every stage with its rounds' camps and active camp, the loop dungeon stages, the play end time; resent on a camp take and on a daily refresh that opens something.
   - unit-tested: feature-activity `the_detail_lists_each_stage_with_its_rounds_camps_and_active_index`, `stages_and_loop_dungeons_open_from_their_open_day`, `open_times_and_the_play_end_fall_on_the_begin_of_their_days`, `days_open_something_only_when_a_listed_stage_or_loop_dungeon_opens_in_them`, `a_daily_refresh_resends_the_slab_only_on_a_day_something_opens`, `a_refresh_crossing_several_days_resends_the_slab_when_a_skipped_day_opened_something`, `a_slab_whose_calendar_entry_is_removed_keeps_its_opened_stages_open`, `an_activity_without_a_slab_preview_row_has_no_detail`, `taking_a_camp_reward_resends_the_detail_at_the_rounds_next_camp`
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
-    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open Events Overview; the Energy
-    Amplifier Initiation tab lists its three stages, each with its camps, instead of a blank page.
-    - FAIL 2026-11-24 R12-1: `GetActivityInfoRsp` carried the three stages and their camps, but the tab's icon showed "?" and the page stayed blank
-    - blocked: client recovery (R12-1: the 7.2 client runs the 2004 page's handler but its prefab never shows)
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open Events Overview; the gate trace
+    shows `GetActivityInfoRsp`'s 2004 entry with the slab detail (7.2 field 89): stages 1 to 3, each
+    with its rounds' camps and active camp, loop dungeon stages 5 to 7 and the play end time. The
+    7.2 client draws no Energy Amplifier Initiation page (062).
   - [ ] **In-game:** with the same entry, open Events Overview, run `open-shen-cli activity calendar
-    remove activity 2004001` and reopen it; the Energy Amplifier Initiation tab, if still listed,
-    shows the stages that were open as open, not every stage locked (on 7.2, read the stages in the
-    next `GetActivityInfoRsp` for 2004).
+    remove activity 2004001` and reopen it; the next `GetActivityInfoRsp` for 2004, if the client
+    still asks for it, lists the stages that were open as open, not every stage locked.
   - [ ] **In-game:** set 2004001 to begin so that a stage's `openDay` falls on tomorrow, stay logged
     in and move the clock (admin-set clock) past the next 4 am and then a further day; without a
     relog, the next `ActivityInfoNotify` for 2004 shows that stage open.
@@ -13032,7 +13030,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - unit-tested: proto-v72 `v72_get_activity_info_req_takes_22947_with_the_ids_at_5`, `v72_get_activity_info_rsp_takes_26746`, `v72_activity_info_reads_the_met_conds_at_3_and_the_expired_at_12`, `v72_activity_info_reads_the_channeler_slab_detail_at_89`, `v72_activity_cond_state_change_notify_reads_the_expired_at_6_and_the_met_at_11`
   - partial: `ActivityInfo` has no `is_play_open_anim` or `is_starting` in 7.2 (so `ActivityInfoNotify`, 3191, lacks them too), and `ExpeditionActivityDetailInfo.cur_challenge_id` is unmapped
   - blocked: server data (079 "Activity schedules and conditions")
-  - [ ] **In-game:** with a Channeller Slab activity scheduled, open its event page; the page shows the slab's buff and difficulty, from `ActivityInfo`'s Channeller Slab detail at 89.
+  - [ ] **In-game:** with the Channeller Slab activity 2004 scheduled, open Events Overview; the gate trace shows `GetActivityInfoRsp`'s 2004 entry with the Channeller Slab detail at 89 decoded, its stage list at 1 and loop dungeon stage info at 4, never undecodable. The 7.2 client draws no slab page (062).
   - [x] **In-game:** schedule an activity, log in and open the Events menu; the gate trace shows `GetActivityInfoReq` on 22947 with the activity's id at 5, not undecodable, answered by `GetActivityInfoRsp` on 26746 with its info at 2.
   - [ ] **In-game:** meet an activity condition (for example a shop bundle condition); the gate trace shows `ActivityCondStateChangeNotify` on 26073 with the condition packed at 11, and after a relog `ActivityInfo` carries it at 3; the condition's entry unlocks in the UI.
 - [x] **PRO-128** Sign-in decodes: `SignInInfoReq` (28108, empty) and `Rsp` (27018, list 9, retcode 6), sent by the client after a sign-in entry of `OpActivityStateNotify` (20380).

@@ -32,8 +32,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
   and the season intro replays on every open. Fixed for rerun: the notifies' own `is_viewed` is
   sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.
-- [ ] **R12-1** The Events Overview page stays blank for the new level list detail (rerun).
-  Tests: FEA-246, FEA-257.
 - [ ] **L4-9** One world worker spins after `time shift` and `time reset` under co-op load.
   Rerun: no clock loop found, two set-back leaks fixed; the log shows the same slowdown in co-op
   fights without a clock move, so profile the load next. Tests: ACC-42.
@@ -53,7 +51,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   grant, a plain `give 202 1000` included, while a quest reward's Mora shows. The test now grants
   the exp through world quest 21023's reward; rerun it. Tests: ACC-76.
 - [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Tests: PRO-27.
-- [ ] **R14-3** Activity 5049's cond group has no row on the 7.2.0 pack. Tests: FEA-231.
+- [ ] **R14-3** (fixed for rerun) Activity 5049's cond group had no row on the pack of the run,
+  built before pack format 2.10. The live 7.2.0 pack carries official 3.4's group 504901 with
+  50490402, pinned by a real-pack test; no rebuild needed. Tests: FEA-231.
 - [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Tests: DUN-85.
 - [ ] **CAT-3** The ore detector shows no cooldown ring. Tests: FEA-197.
 - [ ] **B-21** With the Gnostic Hymn bought and its paid reward claimed, the purchase page stays

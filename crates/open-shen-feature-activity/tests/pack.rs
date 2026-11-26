@@ -1,3 +1,5 @@
+use open_shen_feature_activity::ids::{ActivityCondId, ActivityId};
+use open_shen_feature_activity::index::ActivityIndex;
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig, TypeName};
 use open_shen_types::GroupId;
 
@@ -7,7 +9,7 @@ fn real_pack() -> Option<ResourcePack> {
         return None;
     };
     let config = ResourcesConfig { path: pack.into() };
-    Some(ResourcePack::load(&config, &[Area::Activity]).unwrap())
+    Some(ResourcePack::load(&config, &[Area::Activity, Area::Exploration]).unwrap())
 }
 
 #[test]
@@ -45,4 +47,19 @@ fn the_7_2_activity_tables_load_with_their_scrambled_cond_params() {
     let unparsed =
         known.filter(|item| (0..item.params.len()).any(|slot| item.param(slot).is_none()));
     assert_eq!(unparsed.count(), 0);
+}
+
+#[test]
+fn activity_5049_reads_its_bundle_finish_cond_through_the_official_3_4_group_row() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let row = data.activity().activities.get(5049).unwrap();
+    let index = ActivityIndex::build(&data);
+    let conds = index.activity_conds(ActivityId(5049));
+    let bundle_finish = ActivityCondId(50490402);
+
+    assert_eq!(row.cond_group, [504901]);
+    assert!(conds.contains(&bundle_finish));
+    assert_eq!(index.cond(bundle_finish), [ActivityId(5049)]);
 }
