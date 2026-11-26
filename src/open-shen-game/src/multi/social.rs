@@ -4,11 +4,15 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use bevy_ecs::query::QueryState;
-use open_shen_common::proto::{PlayerBrief, ShowAvatarBlobs};
+use open_shen_common::proto::{PlayerBrief, PlayerHomeBrief, ShowAvatarBlobs};
 use open_shen_ecs::prelude::{
     Component, Entity, IntoScheduleConfigs, Phase, PlayerIndex, PlayerPhase, PlayerUid, Registrar,
     With, World,
 };
+#[cfg(feature = "feature-home")]
+use open_shen_feature_home::FriendEnterHomeOptionChanged;
+#[cfg(feature = "feature-home")]
+use open_shen_feature_home::unlock::HomeUnlock;
 use open_shen_feature_social::call::{
     self as social, BriefEntry, ChatBody, Deal, FriendRecord, RecentChat, SocialCall, SocialPush,
     SocialReply, SocialRequest,
@@ -49,6 +53,8 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_intent(social_call);
     r.on_event::<ShowcaseChanged>(on_showcase_changed);
     r.on_event::<PlayerEvent>(on_player_event);
+    #[cfg(feature = "feature-home")]
+    r.on_event::<FriendEnterHomeOptionChanged>(on_friend_option_changed);
     r.on_player(PlayerPhase::Login, publish_brief);
     r.on_player(PlayerPhase::Leaving, publish_brief);
     r.react(|schedule| {
@@ -417,6 +423,14 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
+/// Official `onSetFriendEnterHomeOptionReq` republishes the brief that offline visits read.
+#[cfg(feature = "feature-home")]
+fn on_friend_option_changed(world: &mut World, changed: &FriendEnterHomeOptionChanged) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(changed.owner) {
+        mark_changed(world, player);
+    }
+}
+
 fn mark_changed(world: &mut World, player: Entity) {
     if let Ok(mut player) = world.get_entity_mut(player) {
         player.insert(BriefChanged);
@@ -473,8 +487,27 @@ fn publish_brief(world: &mut World, player: Entity) {
 fn brief_of(world: &World, player: Entity) -> PlayerBrief {
     PlayerBrief {
         mp_available: mp_mode_available(world, player).is_ok(),
+        home: home_brief(world, player),
         ..profile::brief(world, player)
     }
+}
+
+/// Official `fillHomeBriefData`, as far as an offline owner's visit reads it.
+#[cfg(feature = "feature-home")]
+fn home_brief(world: &World, player: Entity) -> Option<PlayerHomeBrief> {
+    let unlock = world.get::<HomeUnlock>(player);
+    let option = unlock
+        .map(|unlock| unlock.friend_option)
+        .unwrap_or_default();
+    Some(PlayerHomeBrief {
+        enter_option: option.0 as u32,
+        ..PlayerHomeBrief::default()
+    })
+}
+
+#[cfg(not(feature = "feature-home"))]
+fn home_brief(_: &World, _: Entity) -> Option<PlayerHomeBrief> {
+    None
 }
 
 /// Strictly after the last publish, so multi orders two publishes made in one tick.
@@ -548,6 +581,32 @@ mod tests {
         assert!(world.get::<BriefChanged>(host).is_none());
 
         on_player_event(&mut world, &flip(PlayerProp::IsMpModeAvailable));
+        assert!(world.get::<BriefChanged>(host).is_some());
+    }
+
+    #[cfg(feature = "feature-home")]
+    #[test]
+    fn the_brief_carries_the_friend_option_and_a_change_republishes_it() {
+        use open_shen_proto::game::FriendEnterHomeOption;
+
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let direct = FriendEnterHomeOption::DIRECT;
+        let unlock = HomeUnlock {
+            friend_option: direct,
+            ..HomeUnlock::default()
+        };
+        world.entity_mut(host).insert(unlock);
+        let changed = FriendEnterHomeOptionChanged {
+            owner: HOST,
+            option: direct,
+        };
+
+        on_friend_option_changed(&mut world, &changed);
+
+        let home = brief_of(&world, host).home;
+        assert_eq!(home.map(|home| home.enter_option), Some(direct.0 as u32));
         assert!(world.get::<BriefChanged>(host).is_some());
     }
 

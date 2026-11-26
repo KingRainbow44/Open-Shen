@@ -83,8 +83,9 @@ The game server: world tasks, login and save, offline operations.
   subscriptions (`push.rs`), and with `feature-social` the
   `SocialCall` executor,
   the brief publish (once per react pass, each stamped past the last, carrying
-  `mp_mode_available` as `mp_available` and the showcase's `ShowAvatarInfo` list, again when the
-  stored `IsMpModeAvailable` prop flips), another player's show avatar details from
+  `mp_mode_available` as `mp_available`, the showcase's `ShowAvatarInfo` list and with
+  `feature-home` the friend entry option as `home`, again when the stored `IsMpModeAvailable` prop
+  flips or the friend entry option changes), another player's show avatar details from
   `social.brief.avatars`
   and the social push shapes (`social.rs`), and with `feature-gcg` the card game glue
   (`gcg.rs`: feature-gcg's duel intents on `gcg.duel.*`, create on the player's partition and
