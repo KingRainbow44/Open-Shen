@@ -2791,3 +2791,6 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
 - [11-26-2026] (02:08:55) `SummonParams.alive_by_owner` takes 7.2's `ODMJLJOHHCN` as an alias
   (orchestrator assumption q162, pending the human): the key is set on the 7.2 Summon rows whose
   official 3.4 rows set `aliveByOwner`. Test `a_7_2_summon_reads_its_alive_by_owner_key`.
+- [11-26-2026] (16:10:00) `exec/damage.rs` `hit_source` searches the server buff scope when the
+  hit's `AbilityIdentifier.is_serverbuff_modifier` is set, now that 7.2 maps it at 1 (009's batch
+  4 entry); test `a_server_buff_hit_finds_its_modifier_in_the_server_buff_scope`.

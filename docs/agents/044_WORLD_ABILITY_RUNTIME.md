@@ -1845,3 +1845,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   reads `entityTags.initTags` as `entity_tags: ConfigEntityTags { init_tags }`, for gadgets and
   monsters alike; test `a_gadget_config_reads_its_initial_entity_tags_in_file_order`, seen failing
   first. 048's gadget spawn inserts them; 049's monster spawn does not yet.
+- [11-26-2026] (14:20:00) On `fix/proto-v72-field-audit-batch-2` (009's batch 3 entry): 7.2 now
+  maps `is_serverbuff_modifier` on `AbilityAppliedModifier` (16), `AbilityAttachedModifier` (6)
+  and `AbilityMixinRecoverInfo` (10), so E35c's server buff flag reaches the 7.2 client; the
+  applied modifier's flag sat at 14, a durability bool. No change in this crate.
