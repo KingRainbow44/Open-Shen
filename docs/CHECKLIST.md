@@ -46,7 +46,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L15-3** A card game skill that draws (Xilonen's Burst, High-Speed Leap) freezes the 7.2
   table at the state before the skill: its draws go out as their own `DRAW` packs carrying the
   skill's `use_skill_end`. A relog and back to duel redraws the right state; the Technique button
-  also shows only after that relog. Tests: GCG-80.
+  also shows only after that relog. Weekly guest 264 (Chiori) stalls the same way. Tests: GCG-80.
 - [ ] **L15-5** World quest 21023 at adventure rank 60: Mora rose by 5000 and `ItemAddHintNotify`
   reason 2 carried Mora 5000 with 1000 transformed, but the reward popup showed only the
   Primogems. Find the hint shape the 7.2 popup draws Mora from. Tests: ACC-76.
