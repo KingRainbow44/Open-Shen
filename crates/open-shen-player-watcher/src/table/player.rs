@@ -7,7 +7,7 @@ use crate::api::Step;
 use crate::input::WatcherEvent;
 use crate::state::WatcherConfig;
 
-/// Official `LoginWatcher` and `AccumulateDailyLoginWatcher`: a login on another reset day.
+/// Official `LoginWatcher` and `AccumulateDailyLoginWatcher`, but only a later reset day counts.
 pub(super) fn login(cx: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::LoggedIn { last, now } = *event else {
         return None;
@@ -17,7 +17,7 @@ pub(super) fn login(cx: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<
         .get_resource::<DailyRules>()
         .copied()
         .unwrap_or_default();
-    let new_day = last_boundary(last, rules) != last_boundary(now, rules);
+    let new_day = last_boundary(last, rules) < last_boundary(now, rules);
     new_day.then_some(Step::Add(1))
 }
 
@@ -84,6 +84,21 @@ mod tests {
 
             assert_eq!(harness.progress(ID).unwrap().cur, 3, "{kind:?}");
         }
+    }
+
+    #[test]
+    fn a_login_after_a_rewind_counts_no_day_until_a_later_one() {
+        let mut harness = Harness::new();
+        harness.add(
+            ID,
+            &config(WatcherTriggerType::Login, ["", "", "", "", ""], 7),
+        );
+
+        logged_in(&mut harness, hours_after(40), hours_after(20));
+        let rewound = harness.progress(ID).unwrap().cur;
+        logged_in(&mut harness, hours_after(20), hours_after(40));
+
+        assert_eq!((rewound, harness.progress(ID).unwrap().cur), (1, 2));
     }
 
     #[test]
