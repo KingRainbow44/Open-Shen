@@ -346,8 +346,10 @@ impl Duel {
         index: usize,
         event: Event,
     ) -> Vec<Action> {
-        let drawn = event.point == TriggerPoint::Draw && event.card == Some(card);
-        if event.point != TriggerPoint::LeavePlay && !drawn && !self.in_play(card) {
+        let own_card = event.card == Some(card);
+        let drawn = own_card && event.point == TriggerPoint::Draw;
+        let discarded = own_card && event.point == TriggerPoint::Discard;
+        if event.point != TriggerPoint::LeavePlay && !drawn && !discarded && !self.in_play(card) {
             return Vec::new();
         }
         let trigger = &catalog
@@ -623,6 +625,18 @@ impl Duel {
             Condition::EventByCharacter => event
                 .and_then(|event| event.character)
                 .is_some_and(|character| self.cards[&character].character.is_some()),
+            Condition::HandCards { tags, cmp, value } => {
+                let held = self.fields[owner.index()].hand.iter().filter(|guid| {
+                    let id = self.cards[*guid].id;
+                    tags.iter().any(|tag| card_has(catalog, id, tag))
+                });
+                cmp.holds(count(held.count()), self.value(catalog, ctx, *value))
+            }
+            Condition::Marked { mark } => self.cards[&ctx.this].marks.contains_key(mark),
+            Condition::EventAboutHolder => {
+                let holder = self.cards[&ctx.this].attached_to;
+                holder.is_some() && event.and_then(|event| event.character) == holder
+            }
             Condition::CardInHand { card } => self.fields[owner.index()]
                 .hand
                 .iter()
@@ -789,6 +803,21 @@ impl Duel {
             Count::SupportsDiscarded => field.supports_discarded as usize,
             Count::Supports => field.supports.len(),
             Count::Discards => field.round_vars.discards as usize,
+            Count::Defeated => field
+                .characters
+                .iter()
+                .filter(|guid| self.life(**guid) == Some(Life::Defeated))
+                .count(),
+            Count::HandMarkKinds => {
+                let mut kinds: BTreeSet<Option<CardMark>> = BTreeSet::new();
+                for card in field.hand.iter().map(|guid| &self.cards[guid]) {
+                    kinds.extend(card.marks.keys().copied().map(Some));
+                    if card.invalidated {
+                        kinds.insert(None);
+                    }
+                }
+                kinds.len()
+            }
             Count::ElementKinds => {
                 let elements: BTreeSet<Element> = field
                     .characters
@@ -875,6 +904,28 @@ impl Duel {
 
                 attachment
                     .and_then(|guid| self.cards[guid].tokens.get(&token).copied())
+                    .unwrap_or(0)
+            }
+            Value::Card { card, token } => self
+                .targets(ctx, card)
+                .first()
+                .and_then(|guid| self.cards[guid].tokens.get(&token).copied())
+                .unwrap_or(0),
+            Value::InPlay {
+                in_play,
+                token,
+                side,
+            } => {
+                let owner = self.owner(ctx.this);
+                let whose = match side {
+                    Side::Own => owner,
+                    Side::Opponent => owner.other(),
+                };
+                let first = self.cards.values().find(|card| {
+                    card.owner == whose && card.id == in_play && self.in_play(card.guid)
+                });
+                first
+                    .and_then(|card| card.tokens.get(&token).copied())
                     .unwrap_or(0)
             }
             Value::Var { token } => self
@@ -2680,5 +2731,124 @@ mod tests {
         assert!(holds_on(&duel, &catalog, &taken, cryo));
         assert!(!holds_on(&duel, &catalog, &taken, hydro));
         assert!(holds_on(&duel, &catalog, &revised, cryo));
+    }
+
+    #[test]
+    fn hand_cards_counts_the_owners_hand_cards_carrying_any_of_the_tags() {
+        let food = TestCatalog::EVENT.0 + 4;
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        duel.fields[0].hand.clear();
+        for _ in 0..2 {
+            create(&mut duel, &catalog, Controller::A, food, Place::Hand);
+        }
+        create(
+            &mut duel,
+            &catalog,
+            Controller::A,
+            TestCatalog::EVENT.0,
+            Place::Hand,
+        );
+        let foods = r#"{"type": "HandCards", "tags": ["GCG_TAG_FOOD", "GCG_TAG_WEAPON"],
+            "cmp": "Eq", "value": 2}"#;
+
+        assert!(holds_on(&duel, &catalog, &ctx, foods));
+    }
+
+    #[test]
+    fn marked_reads_the_marks_this_card_holds() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let empowered = r#"{"type": "Marked", "mark": "Empowerment"}"#;
+        let before = holds_on(&duel, &catalog, &ctx, empowered);
+
+        let marks = &mut duel.cards.get_mut(&ctx.this).unwrap().marks;
+        marks.insert(crate::script::CardMark::Empowerment, 1);
+
+        assert!(!before);
+        assert!(holds_on(&duel, &catalog, &ctx, empowered));
+    }
+
+    #[test]
+    fn event_about_holder_holds_only_for_the_character_the_card_is_attached_to() {
+        let catalog = holding(GcgCardType::State, "");
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let status = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+        let about = |character| ScriptCtx {
+            event: Some(Event {
+                character: Some(character),
+                ..any_event()
+            }),
+            ..ScriptCtx::new(status, SkillId(0))
+        };
+
+        assert!(duel.holds(&catalog, &about(own[0]), &Condition::EventAboutHolder));
+        assert!(!duel.holds(&catalog, &about(own[1]), &Condition::EventAboutHolder));
+    }
+
+    #[test]
+    fn defeated_and_hand_mark_kinds_count_the_owners_fallen_and_its_kinds_of_hand_mark() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let own = duel.field(Controller::A).characters.clone();
+        set_hp(&mut duel, own[2], 0);
+        let hand = duel.field(Controller::A).hand.clone();
+        duel.cards
+            .get_mut(&hand[0])
+            .unwrap()
+            .marks
+            .insert(crate::script::CardMark::CostReduction, 2);
+        duel.cards
+            .get_mut(&hand[1])
+            .unwrap()
+            .marks
+            .insert(crate::script::CardMark::CostReduction, 1);
+        duel.cards.get_mut(&hand[2]).unwrap().invalidated = true;
+        let count = |count| {
+            duel.value(
+                &catalog,
+                &ctx,
+                Value::Count {
+                    count,
+                    of: Side::Own,
+                },
+            )
+        };
+
+        assert_eq!(count(crate::script::Count::Defeated), 1);
+        assert_eq!(count(crate::script::Count::HandMarkKinds), 2);
+    }
+
+    #[test]
+    fn card_and_in_play_values_read_a_token_of_a_named_card_or_of_a_sides_card() {
+        let catalog = holding(GcgCardType::Summon, "");
+        let mut duel = in_main(&catalog, [0, 0]);
+        let ours = create(
+            &mut duel,
+            &catalog,
+            Controller::A,
+            CARD,
+            Place::Summon { side: Side::Own },
+        );
+        let theirs = create(
+            &mut duel,
+            &catalog,
+            Controller::B,
+            CARD,
+            Place::Summon { side: Side::Own },
+        );
+        duel.cards.get_mut(&ours).unwrap().tokens.insert(STAT, 3);
+        duel.cards.get_mut(&theirs).unwrap().tokens.insert(STAT, 5);
+        let ctx = ScriptCtx {
+            targets: vec![ours],
+            ..ScriptCtx::new(ours, SkillId(0))
+        };
+        let read = |json: &str| duel.value(&catalog, &ctx, serde_json::from_str(json).unwrap());
+
+        assert_eq!(read(r#"{"card": "Selected", "token": 100}"#), 3);
+        assert_eq!(
+            read(r#"{"in_play": 900001, "token": 100, "side": "Opponent"}"#),
+            5
+        );
+        assert_eq!(read(r#"{"in_play": 900001, "token": 100}"#), 3);
+        assert_eq!(read(r#"{"token": 100}"#), 3);
     }
 }
