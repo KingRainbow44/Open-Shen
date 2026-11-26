@@ -54,14 +54,11 @@ impl DieRecords {
         })
     }
 
+    /// A record stamped after this death was left by a clock set back, and would block the front.
     fn push(&mut self, record: DieRecord) {
-        while self
-            .0
-            .front()
-            .is_some_and(|oldest| expired(oldest, record.died_at))
-        {
-            self.0.pop_front();
-        }
+        let now = record.died_at;
+        self.0
+            .retain(|kept| !expired(kept, now) && kept.died_at <= now);
         self.0.push_back(record);
     }
 }
@@ -602,6 +599,23 @@ mod tests {
         let now = scene.world.resource::<WallClock>().now();
         let records = scene.world.resource::<DieRecords>();
         assert!(records.find(scene.scene, first_id, now).is_none());
+        assert_eq!(records.0.len(), 1);
+    }
+
+    #[test]
+    fn a_death_after_a_clock_set_back_drops_the_records_stamped_later() {
+        let mut scene = Scene::new();
+        let (first, second) = (scene.monster(props()), scene.monster(props()));
+        let first_id = EntityId::from_raw(scene.entity_id(first));
+        let start = scene.world.resource::<WallClock>().now();
+        advance(&mut scene, Duration::from_secs(8 * 3600));
+        kill(&mut scene.world, first, HpReason::SubAvatar, None);
+
+        rewind_wall_clock(&mut scene.world, start);
+        kill(&mut scene.world, second, HpReason::SubAvatar, None);
+
+        let records = scene.world.resource::<DieRecords>();
+        assert!(records.find(scene.scene, first_id, start).is_none());
         assert_eq!(records.0.len(), 1);
     }
 
