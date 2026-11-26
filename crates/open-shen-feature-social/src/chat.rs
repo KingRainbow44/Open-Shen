@@ -4,10 +4,10 @@ use open_shen_common::proto::{ChatMessageBin, chat_message_bin};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::private_chat_req::Content;
 use open_shen_proto::game::{
-    ChatInfo, GetChatEmojiCollectionReq, GetChatEmojiCollectionRsp, PrivateChatNotify,
-    PrivateChatReq, PrivateChatRsp, PullPrivateChatReq, PullPrivateChatRsp, PullRecentChatReq,
-    PullRecentChatRsp, ReadPrivateChatReq, ReadPrivateChatRsp, SetChatEmojiCollectionReq,
-    SetChatEmojiCollectionRsp, chat_info,
+    ChatEmojiCollectionData, ChatInfo, GetChatEmojiCollectionReq, GetChatEmojiCollectionRsp,
+    PrivateChatNotify, PrivateChatReq, PrivateChatRsp, PullPrivateChatReq, PullPrivateChatRsp,
+    PullRecentChatReq, PullRecentChatRsp, ReadPrivateChatReq, ReadPrivateChatRsp,
+    SetChatEmojiCollectionReq, SetChatEmojiCollectionRsp, chat_info,
 };
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::debug;
@@ -18,6 +18,14 @@ use crate::contact::{self, ContactChat, ContactMessage, SERVER_CONTACT_UID};
 
 /// The official multi caps `pull_num` at 100.
 const MAX_PULL: u32 = 100;
+
+const EMOJI_COLLECT_NUM_LIMIT: &str = "CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT";
+
+/// The chat favourites in the client's order.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct EmojiCollection {
+    pub emoji_ids: Vec<u32>,
+}
 
 /// Echo, response, then the line for the game's console, so its answer follows both.
 pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateChatReq) {
@@ -246,20 +254,55 @@ pub(crate) fn on_read_private_chat(
 }
 
 pub(crate) fn on_get_emoji_collection(
-    _: &mut World,
-    _: &HandlerCtx,
+    world: &mut World,
+    ctx: &HandlerCtx,
     _: GetChatEmojiCollectionReq,
 ) -> GetChatEmojiCollectionRsp {
-    GetChatEmojiCollectionRsp::default()
+    let emoji_id_list = world
+        .get::<EmojiCollection>(ctx.player)
+        .map(|collection| collection.emoji_ids.clone())
+        .unwrap_or_default();
+    let data = ChatEmojiCollectionData {
+        emoji_id_list,
+        ..ChatEmojiCollectionData::default()
+    };
+    GetChatEmojiCollectionRsp {
+        chat_emoji_collection_data: Some(data),
+        ..GetChatEmojiCollectionRsp::default()
+    }
 }
 
-/// Accepted and not stored: emoji collections are not planned.
+/// Official `onSetChatEmojiCollectionReq` checks only the count; ids and repeats stay as sent.
 pub(crate) fn on_set_emoji_collection(
-    _: &mut World,
-    _: &HandlerCtx,
-    _: SetChatEmojiCollectionReq,
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: SetChatEmojiCollectionReq,
 ) -> SetChatEmojiCollectionRsp {
-    SetChatEmojiCollectionRsp::default()
+    let emoji_ids = req
+        .chat_emoji_collection_data
+        .map(|data| data.emoji_id_list)
+        .unwrap_or_default();
+    let retcode = if emoji_ids.len() > emoji_limit(world) {
+        Retcode::EMOJI_COLLECTION_NUM_EXCEED_LIMIT
+    } else {
+        let collection = EmojiCollection { emoji_ids };
+        world.entity_mut(ctx.player).insert(collection);
+        Retcode::SUCC
+    };
+
+    SetChatEmojiCollectionRsp {
+        retcode: retcode.0,
+        ..SetChatEmojiCollectionRsp::default()
+    }
+}
+
+/// A pack without the row refuses any favourite.
+fn emoji_limit(world: &World) -> usize {
+    let limit = world.get_resource::<GameData>().and_then(|data| {
+        let consts = &data.0.item().const_values;
+        consts.u32(EMOJI_COLLECT_NUM_LIMIT)
+    });
+    limit.map_or(0, |limit| limit as usize)
 }
 
 fn contact_lines(world: &World, player: Entity, count: usize) -> Vec<ChatInfo> {
@@ -303,7 +346,10 @@ fn content(body: ChatBody) -> chat_info::Content {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_proto::{Command, MessageKind, Packet};
+    use open_shen_resources::{ConstValueRow, ConstValues, ItemTables, ResourcePack};
     use open_shen_types::ClientSeq;
 
     use super::*;
@@ -641,6 +687,78 @@ mod tests {
             (line.uid, line.to_uid, line.is_read),
             (UID.0, FRIEND.0, true)
         );
+    }
+
+    /// A pack holding only the 7.2 emoji collection limit.
+    fn emoji_limit_data(limit: u32) -> GameData {
+        let row = ConstValueRow {
+            name: EMOJI_COLLECT_NUM_LIMIT.to_owned(),
+            value: vec![limit.to_string(), "10".to_owned()],
+        };
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_item(ItemTables {
+            const_values: ConstValues::from_rows("constants", vec![row]).unwrap(),
+            ..ItemTables::default()
+        });
+        GameData(Arc::new(pack))
+    }
+
+    fn set_emojis(world: &mut World, player: Entity, ids: &[u32]) -> i32 {
+        let req = SetChatEmojiCollectionReq {
+            chat_emoji_collection_data: Some(ChatEmojiCollectionData {
+                emoji_id_list: ids.to_vec(),
+                ..ChatEmojiCollectionData::default()
+            }),
+            ..SetChatEmojiCollectionReq::default()
+        };
+        on_set_emoji_collection(world, &ctx(player), req).retcode
+    }
+
+    fn get_emojis(world: &mut World, player: Entity) -> Option<Vec<u32>> {
+        let req = GetChatEmojiCollectionReq::default();
+        let rsp = on_get_emoji_collection(world, &ctx(player), req);
+        assert_eq!(rsp.retcode, 0);
+        rsp.chat_emoji_collection_data
+            .map(|data| data.emoji_id_list)
+    }
+
+    #[test]
+    fn a_stored_emoji_collection_is_listed_as_sent() {
+        let (mut world, player) = world_with_player();
+        world.insert_resource(emoji_limit_data(32));
+        assert_eq!(set_emojis(&mut world, player, &[1001, 7, 1001]), 0);
+        assert_eq!(get_emojis(&mut world, player), Some(vec![1001, 7, 1001]));
+    }
+
+    #[test]
+    fn an_emoji_collection_past_the_limit_is_refused_and_the_stored_one_kept() {
+        let (mut world, player) = world_with_player();
+        world.insert_resource(emoji_limit_data(2));
+        set_emojis(&mut world, player, &[1001, 1002]);
+
+        let retcode = set_emojis(&mut world, player, &[1001, 1002, 1003]);
+
+        assert_eq!(retcode, Retcode::EMOJI_COLLECTION_NUM_EXCEED_LIMIT.0);
+        assert_eq!(get_emojis(&mut world, player), Some(vec![1001, 1002]));
+    }
+
+    #[test]
+    fn an_empty_emoji_collection_clears_the_stored_one() {
+        let (mut world, player) = world_with_player();
+        world.insert_resource(emoji_limit_data(32));
+        set_emojis(&mut world, player, &[1001]);
+
+        assert_eq!(set_emojis(&mut world, player, &[]), 0);
+
+        assert_eq!(get_emojis(&mut world, player), Some(Vec::new()));
+    }
+
+    #[test]
+    fn a_pack_without_the_limit_refuses_any_favourite() {
+        let (mut world, player) = world_with_player();
+        let retcode = set_emojis(&mut world, player, &[1001]);
+        assert_eq!(retcode, Retcode::EMOJI_COLLECTION_NUM_EXCEED_LIMIT.0);
+        assert_eq!(get_emojis(&mut world, player), Some(Vec::new()));
     }
 
     #[test]

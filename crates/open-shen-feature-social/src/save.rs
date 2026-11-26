@@ -1,10 +1,11 @@
-//! The `feature-social/showcase` save part.
+//! The `feature-social/showcase` and `feature-social/emoji-collection` save parts.
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, ItemId};
 
-use crate::proto::ShowcaseCompBin;
+use crate::chat::EmojiCollection;
+use crate::proto::{ChatEmojiCollectionBin, ShowcaseCompBin};
 use crate::showcase::{Showcase, Visibility};
 
 pub const SHOWCASE: PersistEntry = PersistEntry {
@@ -15,6 +16,16 @@ pub const SHOWCASE: PersistEntry = PersistEntry {
     changed: |cx| changed_on_root::<Showcase>(cx),
     save: save_showcase,
     load: load_showcase,
+};
+
+pub const EMOJI_COLLECTION: PersistEntry = PersistEntry {
+    tag: "feature-social/emoji-collection",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<EmojiCollection>(cx),
+    save: save_emoji_collection,
+    load: load_emoji_collection,
 };
 
 fn save_showcase(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -29,6 +40,32 @@ fn load_showcase(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let showcase = from_bin(ShowcaseCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(showcase);
     Ok(())
+}
+
+fn save_emoji_collection(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let collection = cx.root().get::<EmojiCollection>().cloned();
+    emoji_to_bin(&collection.unwrap_or_default()).encode(out);
+    Ok(())
+}
+
+fn load_emoji_collection(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let collection = emoji_from_bin(ChatEmojiCollectionBin::decode(bytes)?);
+    cx.world().entity_mut(root).insert(collection);
+    Ok(())
+}
+
+fn emoji_to_bin(collection: &EmojiCollection) -> ChatEmojiCollectionBin {
+    ChatEmojiCollectionBin {
+        emoji_id_list: collection.emoji_ids.clone(),
+        ..ChatEmojiCollectionBin::default()
+    }
+}
+
+fn emoji_from_bin(bin: ChatEmojiCollectionBin) -> EmojiCollection {
+    EmojiCollection {
+        emoji_ids: bin.emoji_id_list,
+    }
 }
 
 fn to_bin(showcase: &Showcase) -> ShowcaseCompBin {
@@ -79,6 +116,27 @@ mod tests {
             from_bin(ShowcaseCompBin::decode(GOLDEN).unwrap()),
             showcase()
         );
+    }
+
+    #[test]
+    fn the_emoji_collection_matches_golden_bytes() {
+        let collection = EmojiCollection {
+            emoji_ids: vec![1001, 7, 1001],
+        };
+        let golden = b"\x0a\x05\xe9\x07\x07\xe9\x07";
+
+        let mut bytes = Vec::new();
+        emoji_to_bin(&collection).encode(&mut bytes);
+
+        assert_eq!(bytes, golden);
+        let decoded = ChatEmojiCollectionBin::decode(&golden[..]).unwrap();
+        assert_eq!(emoji_from_bin(decoded), collection);
+    }
+
+    #[test]
+    fn a_save_without_the_emoji_part_loads_no_favourites() {
+        let loaded = emoji_from_bin(ChatEmojiCollectionBin::decode(&[][..]).unwrap());
+        assert_eq!(loaded, EmojiCollection::default());
     }
 
     #[test]

@@ -11,7 +11,8 @@ game's chat commands talk through.
 ---
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_social`.
-- `proto/save.proto`: Save message `ShowcaseCompBin`; pinned by `proto/schema.lock`.
+- `proto/save.proto`: Save messages `ShowcaseCompBin` and `ChatEmojiCollectionBin`; pinned by
+  `proto/schema.lock`.
 - `src/cache.rs`: `SocialCache` (friend, asker and blacklist uids, runtime only, fetched on every
   spawn, again after a failed fetch, and a stale fetch dropped by `generation`), `CacheState`,
   `is_friend`, `is_blocked`, `blacklist`.
@@ -23,7 +24,8 @@ game's chat commands talk through.
   local friend checks and common's `check_chat_text`, the official 80 characters with no control
   character or emoji), `PullPrivateChatReq`, `PullRecentChatReq` (the contact's last
   line first, then each conversation's), `ReadPrivateChatReq`, the chat push, and the emoji
-  collection requests answered empty.
+  favourites (`EmojiCollection`, `GetChatEmojiCollectionReq`, `SetChatEmojiCollectionReq` with
+  official 3.4's `CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT` check).
 - `src/contact.rs`: `SERVER_CONTACT_UID` (99), `ContactProfile`, `ContactChat` (the last 100
   lines, runtime only), the `ContactMessage` intent, `reply` and the shared `record`.
 - `src/friends.rs`: `GetPlayerFriendListReq` (record refetch, then briefs: the contact first,
@@ -40,7 +42,8 @@ game's chat commands talk through.
   (own, the contact's at level 60 and world level 8 with its head avatar's picture, or multi's
   brief; `PLAYER_NOT_EXIST`). Every detail carries `birthday`, zeroes when unset.
 - `src/proto.rs`: The generated save messages and the schema lock test.
-- `src/save.rs`: `SHOWCASE`, the `feature-social/showcase` save part.
+- `src/save.rs`: `SHOWCASE` and `EMOJI_COLLECTION`, the `feature-social/showcase` and
+  `feature-social/emoji-collection` save parts.
 - `src/showcase.rs`: `Showcase`, `Visibility`, `MAX_SHOW_AVATARS`, `MAX_SHOW_NAME_CARDS`, the
   official 3.4 checks, `UpdatePlayerShowAvatarListReq` and `UpdatePlayerShowNameCardListReq`, the
   `ShowcaseChanged` event; `show_avatar_info` (a shown avatar's `ShowAvatarInfo`, its `excel_info`
