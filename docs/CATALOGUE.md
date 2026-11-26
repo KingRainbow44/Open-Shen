@@ -4276,7 +4276,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - unit-tested: world-gadget `a_weapon_entity_appears_with_the_id_041_allocated`,
     `changing_equipment_replaces_the_weapon_entity`, `a_relic_change_keeps_the_weapon_entity`,
     `leaving_the_field_despawns_the_weapon`, `a_taken_weapon_id_spawns_no_weapon`
-  - [ ] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
+  - [x] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
     hand changes for the player and for a co-op partner.
   - [ ] **In-game:** hit a hilichurl with a catalyst or bow normal attack whose hit names the weapon
     entity; the hilichurl takes damage and the server log has no unknown attacker line.
@@ -4284,7 +4284,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   full HP at spawn, as official (monster and equip part weapons: WLD-306).
   - unit-tested: world-scene `renewing_a_weapon_id_reserves_a_new_one_and_frees_the_old`;
     world-gadget `a_field_weapon_spawns_with_its_config_props_at_full_hp`
-  - [ ] **In-game:** switch the current avatar's weapon; the gate trace's `AvatarEquipChangeNotify`
+  - [x] **In-game:** switch the current avatar's weapon; the gate trace's `AvatarEquipChangeNotify`
     names a weapon entity id other than the one before, and the new weapon shows in hand for the
     player and for a co-op partner.
 - [x] **WLD-270** Monster weapons follow their monster's authority.
