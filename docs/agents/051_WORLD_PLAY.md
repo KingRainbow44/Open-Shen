@@ -377,7 +377,7 @@ Galleries:
   check (a home kind's `can_start` checks its furniture scene, as official `isCurSceneValid`),
   then the same `init`, `can_start` and prepare as `start`.
 - `any_running(world, scene)` is official `isAnyGalleryStarted` (a prepare counts), for 050's
-  candidate team create.
+  candidate team create: `init_world` pushes it onto 050's `CandidateChecks::gallery_started`.
 - Prepare: alone in the world with `isEnableSinglePrepare` and a non-zero `singlePrepareTime`.
   The mp prepare switch is scrambled in 7.2 (the field the pack names `isEnableMpPrepare` holds
   3.4's `isPermitInputInPrepare`), so a co-op start never prepares.

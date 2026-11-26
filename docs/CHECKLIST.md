@@ -217,7 +217,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-88, QST-224, QST-225, QST-90, QST-91, QST-92, QST-93, QST-94
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
 
-- [ ] **DUN 8.12** Co-op domains: candidate teams (M7): DUN-49
+
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-147, PRO-148
 
 ## 3. Test batches
@@ -351,7 +351,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (6 tests): DUN-30, DUN-31, DUN-32, DUN-89
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (2 tests): DUN-36, DUN-37
 - [ ] **DUN 8.11** Reward tree (statue) claims (1 test): DUN-42
-- [ ] **DUN 8.12** Co-op domains: candidate teams (1 test): DUN-46
+- [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
 - [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (6 tests): DUN-52, DUN-53, DUN-54, DUN-102, DUN-55, DUN-56
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (4 tests): DUN-57, DUN-58, DUN-59, DUN-60
@@ -589,7 +589,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (their 7.2 inputs, see 045's progress): CMB-109
 - [ ] client recovery (their command ids): HOM-57
 - [ ] client recovery (v72 field for `murderer_entity_id`): DUN-38
-- [ ] client recovery (v72 field for `valid_deadline_time_sec`): DUN-50
 - [ ] client recovery (v72 numbers of `invoke1st` to `invoke6th`): CMB-92
 - [ ] client recovery (what drives the 7.2 host HUD 1P marker, 033 Q3): MP-16
 - [ ] client recovery (what makes the 7.2 client give a monster its named top bar): WLD-300

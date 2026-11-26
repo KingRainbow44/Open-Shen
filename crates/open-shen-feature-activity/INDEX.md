@@ -76,7 +76,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `FAIL`; char amusement's dungeon is the one on its first level's gallery scene, and a first
   level with no trial avatars is refused), and the
   reads 053's bindings answer from: time limits, monster level, affixes by pool, V2 difficulty,
-  camp reward.
+  camp reward; `check_enter_activity_dungeon` (official `checkEnterActivityDungeon` for 050's
+  candidate team).
 - `src/effigy_v2.rs`: `room_finished`, official
   `EffigyChallengeV2Activity::onGallerySettleEvent`: with the activity open and the dungeon some
   V2 level's, the room's `EFFIGY_CHALLENGE_V2_FINISH_ROOM` watchers for its gallery at its

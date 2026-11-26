@@ -71,6 +71,8 @@ pub(crate) const TEAM_JUMP: DungeonId = DungeonId(16);
 pub(crate) const FOGGY: DungeonId = DungeonId(17);
 /// As `FIGHT`, with `isBanDieOptionReviveAfterSettle`.
 pub(crate) const BANNED: DungeonId = DungeonId(18);
+/// Co-op; official lists an invitee its activity check refuses as invalid.
+pub(crate) const HACHI_DUNGEON: DungeonId = DungeonId(19);
 /// `SECOND_SCENE`'s group: one `SLIME` at script level 1, config id 1.
 pub(crate) const MONSTER_GROUP_ID: GroupId = GroupId(8);
 pub(crate) const SLIME: MonsterId = MonsterId(20010101);
@@ -344,6 +346,7 @@ fn dungeon_tables() -> DungeonTables {
             ..dungeon(COOP, "DUNGEON_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
         },
         dungeon(CHESS, "DUNGEON_CHESS", "INVOLVE_SINGLE_MULTIPLE"),
+        dungeon(HACHI_DUNGEON, "DUNGEON_HACHI", "INVOLVE_SINGLE_MULTIPLE"),
         DungeonRow {
             level_revise: 23,
             ..dungeon(TOWER, "DUNGEON_TOWER", "INVOLVE_ONLY_SINGLE")

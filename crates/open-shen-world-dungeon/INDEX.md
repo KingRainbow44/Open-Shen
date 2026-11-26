@@ -24,8 +24,8 @@ settle and its countdown.
   for the seam's team lock) and `disband_entered`; `CandidateTeamChanged` for the
   seam's info notify, then the queued leave notify; `CandidateTeamStarted` after an invite; on
   accept, `InviteAcceptMove` to the entry point (`TransferReason::DungeonInviteAccept`) from
-  another scene or beyond `CONST_VALUE_DUNGEON_INVITE_NEED_TRANS_DISTANCE`. No activity or
-  gallery checks.
+  another scene or beyond `CONST_VALUE_DUNGEON_INVITE_NEED_TRANS_DISTANCE`; `CandidateChecks`, the
+  gallery and activity hooks the create and invite ask (a refused Hachi invitee listed invalid).
 - `src/config.rs`: `DungeonConfig` (`[game.dungeon]`, both switches stricter than official and
   off by default).
 - `src/data.rs`: Official `notifyDungeonData`, `notifyReviseLevel` and
@@ -33,7 +33,7 @@ settle and its countdown.
   maze kill count and level config ids), on a counted foggy maze kill and on a relax;
   `DungeonReviseLevelNotify` on each arrival; `relax_time` (the time limit timer moved).
 - `src/def.rs`: `DungeonDef` and `resolve` (017's `DungeonRow` joined with its `DungeonPassRow`),
-  `DungeonKind` (`Other` for unnamed types), `SubKind`, `PlayType`, `Involve`,
+  `DungeonKind` (`Other` for unnamed types; `runs_candidate_activity_check`), `SubKind`, `PlayType`, `Involve`,
   `SettleCountdowns`, `ReviveRule` (one shared pool, absent is 0), `StatueDef`, `SettleShow`,
   official `isSpecialReplayDungeon`, `PlayType::code` (official `DungeonPlayType`).
 - `src/enter.rs`: `EnterPlan` (with an optional arrival pos and rot), `check_enter` (official `enterDungeon`'s world checks: the

@@ -73,6 +73,53 @@ pub fn opening_of_type(
     opening.next().map(|(id, record)| (*id, record.schedule_id))
 }
 
+/// Official `checkEnterActivityDungeon` for the eight kinds a candidate team asks about.
+pub fn check_enter_activity_dungeon(
+    world: &World,
+    player: Entity,
+    dungeon_id: DungeonId,
+) -> Result<(), Retcode> {
+    let data = &world.resource::<GameData>().0;
+    let row = data
+        .dungeon()
+        .dungeons
+        .get(dungeon_id)
+        .ok_or(Retcode::FAIL)?;
+    let activity_type = candidate_activity_type(&row.dungeon_type).ok_or(Retcode::FAIL)?;
+    let (_, schedule) = opening_of_type(world, player, activity_type).ok_or(Retcode::FAIL)?;
+    if activity_type != NewActivityType::EffigyChallengeV2 {
+        return Ok(());
+    }
+
+    let effigy = &data.activity().effigy;
+    let level = effigy
+        .v2_level_of_dungeon(dungeon_id)
+        .ok_or(Retcode::FAIL)?;
+    // Official reads the level record's `is_level_open`; `dayIndex` stands in, as in the detail.
+    let day = schedule_day_index(world, schedule).unwrap_or(0);
+    if day < level.day_index {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(())
+}
+
+/// Official's activity factory: the type each kind's activity class is built for.
+fn candidate_activity_type(dungeon_type: &str) -> Option<NewActivityType> {
+    let activity_type = match dungeon_type {
+        "DUNGEON_FLEUR_FAIR" => NewActivityType::FleurFair,
+        "DUNGEON_CHANNELLER_SLAB_LOOP" => NewActivityType::ChannelerSlab,
+        "DUNGEON_BLITZ_RUSH" => NewActivityType::BlitzRush,
+        "DUNGEON_CHESS" => NewActivityType::Chess,
+        "DUNGEON_HACHI" => NewActivityType::Hachi,
+        "DUNGEON_SUMMER_V2" => NewActivityType::SummerTime28,
+        "DUNGEON_WIND_FIELD" => NewActivityType::WindField,
+        "DUNGEON_EFFIGY_CHALLENGE_V2" => NewActivityType::EffigyChallengeV2,
+        _ => return None,
+    };
+    Some(activity_type)
+}
+
 /// Official `EffigyActivity::startEffigyChallenge`'s checks.
 pub fn start_effigy(
     world: &World,
@@ -430,6 +477,39 @@ mod tests {
         assert_eq!(start(V2_LEVEL, 2, 99), Err(Retcode::FAIL));
         assert_eq!(start(V2_LATE_LEVEL, 0, 0), Err(Retcode::FAIL));
         assert_eq!(start(99, 0, 0), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn an_activity_dungeon_needs_its_activity_open() {
+        let check = |harness: &Harness, dungeon| {
+            check_enter_activity_dungeon(&harness.world, harness.player, dungeon)
+        };
+        let closed = Harness::new();
+        let open = Harness::open(SLAB);
+
+        assert_eq!(check(&closed, LOOP_DUNGEON), Err(Retcode::FAIL));
+        assert_eq!(check(&open, LOOP_DUNGEON), Ok(()));
+        assert_eq!(check(&open, CHESS_DUNGEON), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn an_effigy_v2_dungeon_needs_a_level_whose_day_is_reached() {
+        let harness = Harness::open(EFFIGY_V2);
+        let check = |dungeon| check_enter_activity_dungeon(&harness.world, harness.player, dungeon);
+
+        assert_eq!(check(V2_NORMAL_DUNGEON), Ok(()));
+        assert_eq!(check(V2_CHALLENGE_DUNGEON), Ok(()));
+        assert_eq!(check(V2_LATE_DUNGEON), Err(Retcode::FAIL));
+        assert_eq!(check(V2_UNLISTED_DUNGEON), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_dungeon_of_no_candidate_activity_kind_is_refused() {
+        let harness = Harness::open(AMUSEMENT);
+        let check = |dungeon| check_enter_activity_dungeon(&harness.world, harness.player, dungeon);
+
+        assert_eq!(check(AMUSEMENT_DUNGEON), Err(Retcode::FAIL));
+        assert_eq!(check(DungeonId(1)), Err(Retcode::FAIL));
     }
 
     #[test]

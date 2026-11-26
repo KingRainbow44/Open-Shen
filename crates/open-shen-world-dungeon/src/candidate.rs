@@ -1,6 +1,6 @@
 //! Official `DungeonCandidateTeam`: the host's co-op domain lobby, one per world.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
@@ -28,7 +28,7 @@ use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::team::current_avatar;
 use tracing::debug;
 
-use crate::def::{DungeonDef, DungeonKind, Involve};
+use crate::def::{DungeonDef, DungeonKind, HACHI, Involve};
 use crate::instance::dungeon_of;
 
 const INVITE_VALID_PARAM: &str = "CONST_VALUE_DUNGEON_CANDIDATE_INVITE_VAILD_TIME_SEC";
@@ -80,6 +80,18 @@ pub enum InviteState {
     Sent,
     Accepted,
     Refused,
+}
+
+/// Official `checkEnterActivityDungeon` for a player.
+pub type ActivityCheck = fn(&World, Entity, DungeonId) -> Result<(), Retcode>;
+
+/// Crates above this one register in their `init_world`; with none, nothing refuses.
+#[derive(Resource, Default)]
+pub struct CandidateChecks {
+    /// Official `isAnyGalleryStarted`, asked of the creator's scene.
+    pub gallery_started: Vec<fn(&World, Entity) -> bool>,
+    /// Asked only for `runs_candidate_activity_check` kinds.
+    pub activity: Vec<ActivityCheck>,
 }
 
 /// Official `notifyTeamInfo`: the seam sends `DungeonCandidateTeamInfoNotify` with avatar infos.
@@ -306,6 +318,29 @@ fn invite_valid_ms(world: &World) -> i64 {
     i64::from(sec) * 1000
 }
 
+fn gallery_started(world: &World, player: Entity) -> bool {
+    let Some(presence) = world.get::<ScenePresence>(player) else {
+        return false;
+    };
+    let hooks = &world.resource::<CandidateChecks>().gallery_started;
+    hooks.iter().any(|started| started(world, presence.scene))
+}
+
+fn check_activity(
+    world: &World,
+    player: Entity,
+    dungeon_id: DungeonId,
+    kind: &DungeonKind,
+) -> Result<(), Retcode> {
+    if !kind.runs_candidate_activity_check() {
+        return Ok(());
+    }
+    for check in &world.resource::<CandidateChecks>().activity {
+        check(world, player, dungeon_id)?;
+    }
+    Ok(())
+}
+
 fn retcode(result: Result<(), Retcode>) -> i32 {
     result.err().unwrap_or(Retcode::SUCC).0
 }
@@ -323,7 +358,6 @@ pub(crate) fn on_create(
     }
 }
 
-/// Activity entry checks and the gallery check are not built.
 fn create(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -354,6 +388,10 @@ fn create(
     if !entrance {
         return Err(Retcode::FAIL);
     }
+    check_activity(world, ctx.player, dungeon_id, &def.kind)?;
+    if gallery_started(world, ctx.player) {
+        return Err(Retcode::ANY_GALLERY_STARTED);
+    }
 
     let player_limit = match def.kind {
         DungeonKind::Chess | DungeonKind::WindField => 2,
@@ -378,17 +416,21 @@ pub(crate) fn on_invite(
     ctx: &HandlerCtx,
     req: DungeonCandidateTeamInviteReq,
 ) -> DungeonCandidateTeamInviteRsp {
-    let retcode = retcode(invite(world, ctx, &req));
+    let mut invalid = BTreeSet::new();
+    let retcode = retcode(invite(world, ctx, &req, &mut invalid));
     DungeonCandidateTeamInviteRsp {
         retcode,
+        invalid_player_uids: invalid.into_iter().map(|uid| uid.0).collect(),
         ..DungeonCandidateTeamInviteRsp::default()
     }
 }
 
+/// Official lists only a refused `DUNGEON_HACHI` invitee in `invalid`.
 fn invite(
     world: &mut World,
     ctx: &HandlerCtx,
     req: &DungeonCandidateTeamInviteReq,
+    invalid: &mut BTreeSet<Uid>,
 ) -> Result<(), Retcode> {
     let team = world.resource::<CandidateTeam>();
     let Some(dungeon_id) = team.dungeon_id else {
@@ -400,6 +442,8 @@ fn invite(
     if is_full(team) {
         return Err(Retcode::DUNGEON_CANDIDATE_TEAM_IS_FULL);
     }
+    let def =
+        DungeonDef::resolve(world.resource::<GameData>(), dungeon_id).map_err(|_| Retcode::FAIL)?;
 
     let now = world.resource::<WallClock>().now();
     let valid_ms = invite_valid_ms(world);
@@ -414,6 +458,13 @@ fn invite(
         }
         if !has_valid_avatar(world, invitee) {
             result = Err(Retcode::DUNGEON_BE_INVITE_PLAYER_AVATAR_ALL_DIE);
+            continue;
+        }
+        if let Err(refused) = check_activity(world, invitee, dungeon_id, &def.kind) {
+            if def.kind == DungeonKind::Other(HACHI.to_owned()) {
+                invalid.insert(uid);
+            }
+            result = Err(refused);
             continue;
         }
         let invite = Invite {
@@ -893,7 +944,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        BIG_WORLD, CHESS, COOP, ENTRANCE, ENTRANCE_TRAN_POS, GUEST, Harness, OWNER,
+        BIG_WORLD, CHESS, COOP, ENTRANCE, ENTRANCE_TRAN_POS, GUEST, HACHI_DUNGEON, Harness, OWNER,
     };
 
     const THIRD: Uid = Uid(3);
@@ -987,6 +1038,37 @@ mod tests {
 
     fn enter_check(harness: &Harness, dungeon: DungeonId) -> Result<Option<Vec<Entity>>, Retcode> {
         team_players(&harness.world, harness.player(OWNER), dungeon)
+    }
+
+    fn checks(harness: &mut Harness) -> Mut<'_, CandidateChecks> {
+        harness.world.resource_mut::<CandidateChecks>()
+    }
+
+    fn running_in_the_owners_scene(world: &World, scene: Entity) -> bool {
+        let owner = world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        world
+            .get::<ScenePresence>(owner)
+            .map(|presence| presence.scene)
+            == Some(scene)
+    }
+
+    fn refuse_everyone(_: &World, _: Entity, _: DungeonId) -> Result<(), Retcode> {
+        Err(Retcode::ACTIVITY_CLOSE)
+    }
+
+    fn refuse_the_guest(world: &World, player: Entity, _: DungeonId) -> Result<(), Retcode> {
+        match world.get::<PlayerUid>(player) {
+            Some(uid) if uid.0 == GUEST => Err(Retcode::ACTIVITY_CLOSE),
+            _ => Ok(()),
+        }
+    }
+
+    fn invite_rsp(harness: &mut Harness, uid: Uid) -> DungeonCandidateTeamInviteRsp {
+        let req = DungeonCandidateTeamInviteReq {
+            player_uids: vec![uid.0],
+            ..DungeonCandidateTeamInviteReq::default()
+        };
+        harness.request(OWNER, req)
     }
 
     #[test]
@@ -1343,6 +1425,82 @@ mod tests {
         let chosen = chosen_avatars(&harness.world);
 
         assert_eq!(chosen, BTreeMap::from([(OWNER, vec![ice])]));
+    }
+
+    #[test]
+    fn a_running_gallery_in_the_scene_refuses_the_create() {
+        let mut harness = co_op();
+        checks(&mut harness)
+            .gallery_started
+            .push(running_in_the_owners_scene);
+
+        let refused = create(&mut harness, OWNER, COOP);
+
+        assert_eq!(refused, Retcode::ANY_GALLERY_STARTED);
+        assert_eq!(team(&harness).dungeon_id, None);
+    }
+
+    #[test]
+    fn an_activity_kind_create_answers_the_activity_refusal() {
+        let mut harness = co_op();
+        checks(&mut harness).activity.push(refuse_everyone);
+
+        let refused = create(&mut harness, OWNER, CHESS);
+
+        assert_eq!(refused, Retcode::ACTIVITY_CLOSE);
+        assert_eq!(team(&harness).dungeon_id, None);
+    }
+
+    #[test]
+    fn a_dungeon_of_no_activity_kind_skips_the_activity_check() {
+        let mut harness = co_op();
+        checks(&mut harness).activity.push(refuse_everyone);
+
+        assert_eq!(create(&mut harness, OWNER, COOP), Retcode::SUCC);
+    }
+
+    #[test]
+    fn an_invitee_refused_by_the_activity_check_gets_no_invite() {
+        let mut harness = co_op();
+        checks(&mut harness).activity.push(refuse_the_guest);
+        assert_eq!(create(&mut harness, OWNER, CHESS), Retcode::SUCC);
+
+        let rsp = invite_rsp(&mut harness, GUEST);
+
+        assert_eq!(Retcode(rsp.retcode), Retcode::ACTIVITY_CLOSE);
+        assert!(rsp.invalid_player_uids.is_empty());
+        assert!(team(&harness).invites.is_empty());
+        assert!(
+            harness
+                .sent::<DungeonCandidateTeamInviteNotify>()
+                .is_empty()
+        );
+        assert!(harness.events::<CandidateTeamStarted>().is_empty());
+    }
+
+    #[test]
+    fn a_refused_hachi_invitee_is_listed_invalid() {
+        let mut harness = co_op();
+        checks(&mut harness).activity.push(refuse_the_guest);
+        assert_eq!(create(&mut harness, OWNER, HACHI_DUNGEON), Retcode::SUCC);
+
+        let rsp = invite_rsp(&mut harness, GUEST);
+
+        assert_eq!(Retcode(rsp.retcode), Retcode::ACTIVITY_CLOSE);
+        assert_eq!(rsp.invalid_player_uids, [GUEST.0]);
+    }
+
+    #[test]
+    fn the_invite_notify_carries_its_deadline_in_unix_seconds() {
+        let mut harness = co_op();
+        create(&mut harness, OWNER, COOP);
+        let now = harness.world.resource::<WallClock>().now();
+
+        invite(&mut harness, GUEST);
+
+        let notifies = harness.sent::<DungeonCandidateTeamInviteNotify>();
+        let deadline = u64::from(notifies[0].1.valid_deadline_time_sec);
+        assert_eq!(deadline, now.0 / 1000 + 10);
     }
 
     #[test]

@@ -6789,11 +6789,14 @@ Crates: world-dungeon (`candidate.rs`), game seam (`dungeon.rs`). Plans: 050, 03
   - unit-tested: world-dungeon `chosen_avatars_keep_each_members_filled_slots_that_still_exist`, `the_entry_team_keeps_a_player_who_left_and_survives_a_reset`
   - [x] **In-game:** in co-op, both players pick avatars on the team panel other than their field party (two slots each), press ready and enter; inside, each player fields exactly their picks. Leaving the domain, each player's own co-op party is back.
   - [x] **In-game:** with two 7.2 clients, B in A's world fielding a co-op party it set itself, take the matched entry into Domain 5008 at Valley of Remembrance (point 42) with B swapping one avatar on the domain panel, then both leave from the pause menu; back in A's world B fields the party it had before the domain, not its selected team's first avatars, and A fields its own pre-domain party.
-- [ ] **DUN-49** The candidate invite's activity and gallery checks (an activity dungeon's lobby).
-  - partial: no activity or gallery checks / waits on 062 and 051
-- [ ] **DUN-50** `DungeonCandidateTeamInviteNotify` carries its deadline on 7.2.
-  - blocked: client recovery (v72 field for `valid_deadline_time_sec`)
-  - [ ] **In-game:** in co-op, the host invites the guest to a domain team; the guest's invite prompt counts down to its deadline.
+- [x] **DUN-49** The candidate team's activity and gallery checks (an activity dungeon's lobby): the create refuses while a gallery runs in the host's scene (`ANY_GALLERY_STARTED`); for the eight official activity kinds the create and each invitee run the activity check (the activity open; an effigy V2 level whose day is reached), a refused invitee gets no invite and a refused Hachi invitee is listed invalid.
+  - partial: the gallery check, the activity open check, the effigy V2 level check / each other kind's own stage, map and unlock checks (062 keeps no such state; fleur fair's section row has no 7.2 `dungeonId`), the Theatre Mechanicus invite check (no mechanicus player state)
+  - unit-tested: world-dungeon `a_running_gallery_in_the_scene_refuses_the_create`, `an_activity_kind_create_answers_the_activity_refusal`, `a_dungeon_of_no_activity_kind_skips_the_activity_check`, `an_invitee_refused_by_the_activity_check_gets_no_invite`, `a_refused_hachi_invitee_is_listed_invalid`, `the_candidate_activity_check_runs_for_the_eight_official_kinds`; feature-activity `an_activity_dungeon_needs_its_activity_open`, `an_effigy_v2_dungeon_needs_a_level_whose_day_is_reached`, `a_dungeon_of_no_candidate_activity_kind_is_refused`
+  - [ ] **In-game:** in co-op, start a gallery in the big world as the host (a challenge or a world play that runs a gallery), then open a co-op domain's panel and form a team; the team is refused with the gallery-started message and no team panel opens.
+  - [ ] **In-game:** in co-op, after the gallery has ended, form a team at a regular co-op domain and invite the guest; the team forms and the guest's invite prompt shows, as before the checks.
+- [x] **DUN-50** `DungeonCandidateTeamInviteNotify` carries its deadline on 7.2 (field 14, recovered statically; the 7.2 client's invite handler reads only the uid and the dungeon).
+  - unit-tested: world-dungeon `the_invite_notify_carries_its_deadline_in_unix_seconds`; proto v72 `v72_dungeon_candidate_team_invite_notify_carries_its_deadline_at_14`
+  - [ ] **In-game:** in co-op, the host invites the guest to a domain team; the guest's invite prompt shows with the inviter and the domain, and the client log has no decode error for cmd 22038.
 
 ### 8.13 Persistent dungeons
 Crates: world-dungeon (`persistent.rs`), script-world-dungeon. Plans: 050. Milestones: M7.

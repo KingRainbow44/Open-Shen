@@ -33,7 +33,8 @@ and info hooks, and the moderation callout.
   `WorldState.owner`): feature-activity's start checks (the slab request also
   needs its point to be a `DungeonEntry` of the current scene listing the dungeon, as official),
   then `dungeon.rs`'s `enter_activity_dungeon`; each answer echoes the request with the retcode. The 7.2 client has
-  no cmd id for the first three, so the console's `actdungeon` drives the same path.
+  no cmd id for the first three, so the console's `actdungeon` drives the same path. Registers
+  feature-activity's `check_enter_activity_dungeon` in world-dungeon's `CandidateChecks`.
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language), `http_client` (no
   redirects), the JSON audit body, `submit`, `born_action`, `PostFailure`, the
   `open_shen_game_audit_submit_failures_total` counter; `on_audit_result`, the `AuditResult`

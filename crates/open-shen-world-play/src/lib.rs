@@ -12,6 +12,7 @@ mod team;
 mod testing;
 
 use open_shen_ecs::prelude::*;
+use open_shen_world_dungeon::CandidateChecks;
 use open_shen_world_scene::info::InfoHooks;
 
 pub use error::PlayError;
@@ -76,4 +77,7 @@ fn init(world: &mut World, _: &WorldInit) {
     hooks.despawning.push(gallery::on_scene_despawning);
     hooks.despawning.push(multistage::on_scene_despawning);
     hooks.leaving.push(seal::on_leaving);
+
+    let mut checks = world.resource_mut::<CandidateChecks>();
+    checks.gallery_started.push(gallery::any_running);
 }

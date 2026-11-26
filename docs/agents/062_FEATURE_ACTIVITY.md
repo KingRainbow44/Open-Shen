@@ -829,6 +829,34 @@ pub fn slab_camp_reward(tables: &ActivityTables, oneoff_dungeon: Option<DungeonI
   configs; 051's stage B `EFFIGY_CHALLENGE_V2` gallery. Each waits on its 7.2 command ids, and
   the 1.x and 2.x pages are gone from 7.2.
 
+### The candidate team's activity check (`dungeon_context.rs`, for 050)
+
+```rust
+/// Official `PlayerActivityComp::checkEnterActivityDungeon` for the kinds 050's team asks about.
+pub fn check_enter_activity_dungeon(world: &World, player: Entity, dungeon_id: DungeonId)
+    -> Result<(), Retcode>;
+```
+
+- No dungeon row, or a `dungeonType` outside the eight 050's candidate team asks about, `FAIL`
+  (official's default).
+- The dungeon type picks the activity type, as official's activity factory pairs them:
+  `FLEUR_FAIR` 1400, `CHANNELLER_SLAB_LOOP` `CHANNELER_SLAB` 1502, `BLITZ_RUSH` 2001, `CHESS`
+  2002, `HACHI` 2302, `SUMMER_V2` `SUMMER_TIME_2_8` 2801, `WIND_FIELD` 3101,
+  `EFFIGY_CHALLENGE_V2` 3203. No opening record of that type, `FAIL` (official
+  `internalCheckEnterActivityDungeon`'s `findOpenningActivity`).
+- `EFFIGY_CHALLENGE_V2`: no level row whose normal or challenge dungeon it is, or a level whose
+  `dayIndex` the schedule has not reached, `FAIL` (official `checkEnterDungeon` and `isLevelOpen`,
+  with `start_effigy_v2`'s `dayIndex` stand-in for the level record).
+- Not built, as this crate keeps none of the state they read: each other kind's own
+  `checkEnterDungeon` (blitz rush, chess and hachi stages and maps, the slab loop stage, summer
+  time V2 and wind field stages, the fleur fair dungeon unlock). Fleur fair's section check also
+  needs the section row's `dungeonId`, which the 7.2 row does not carry. An opening activity of
+  those kinds passes.
+- Called by the game seam, which registers it in 050's `CandidateChecks::activity`.
+- Tests: `an_activity_dungeon_needs_its_activity_open`,
+  `an_effigy_v2_dungeon_needs_a_level_whose_day_is_reached`,
+  `a_dungeon_of_no_candidate_activity_kind_is_refused`.
+
 ### Char amusement dungeons (`dungeon_context.rs`, 053 batch 12)
 
 For 053's char amusement names. Official enters the dungeon from a draft
@@ -3144,7 +3172,10 @@ Unit tests:
   `limit_time_is_the_first_time_condition_0_without_one_and_minus_one_for_an_unknown_id`,
   `effigy_affixes_map_each_monster_condition_onto_its_pools`,
   `effigy_v2_difficulty_needs_a_challenge_dungeon_and_a_difficulty_up_to_the_highest`,
-  `slab_camp_reward_reads_the_one_off_dungeon_or_the_camp_group`.
+  `slab_camp_reward_reads_the_one_off_dungeon_or_the_camp_group`,
+  `an_activity_dungeon_needs_its_activity_open`,
+  `an_effigy_v2_dungeon_needs_a_level_whose_day_is_reached`,
+  `a_dungeon_of_no_candidate_activity_kind_is_refused`.
 - `exhibition.rs`: `a_key_write_adds_to_its_field_and_saturates`,
   `an_unknown_key_is_refused_and_writes_nothing`,
   `an_activity_series_takes_writes_only_while_its_activity_is_opening`,
@@ -4110,3 +4141,11 @@ None.
   `irodori flowerfinish`. Tests seen failing on `todo!()` stubs first. The flower edit, scan
   and fill poetry requests stay unbuilt (client recovery, FEA-358), so the poetry contents
   cannot be raised on 7.2. In-game checks under QST-58 and FEA-357, not run.
+- [11-26-2026] (15:32:49) On `feat/world-dungeon-candidate-activity-checks` (DUN-49):
+  `check_enter_activity_dungeon`, as designed under "The candidate team's activity check", for
+  050's candidate team through the seam. Built: the dungeon type to activity type map of
+  official's factory, the opening check and the effigy V2 level check. Not built: the other
+  kinds' own checks, as this crate keeps none of their state (blitz rush, chess, hachi, summer
+  time V2 and wind field stages and maps, the slab loop stage, the fleur fair unlock); fleur
+  fair's section check also needs the section row's `dungeonId`, which the 7.2 row lacks. Tests
+  seen failing on `todo!()` first.

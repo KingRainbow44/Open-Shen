@@ -2,7 +2,9 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::DungeonStart;
-use open_shen_feature_activity::dungeon_context::{start_effigy, start_effigy_v2, start_slab_loop};
+use open_shen_feature_activity::dungeon_context::{
+    check_enter_activity_dungeon, start_effigy, start_effigy_v2, start_slab_loop,
+};
 use open_shen_feature_activity::mist_trial::start_mist_trial;
 use open_shen_proto::game::{
     ChannellerSlabEnterLoopDungeonReq, ChannellerSlabEnterLoopDungeonRsp,
@@ -12,6 +14,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{ScenePoint, ScenePointKind};
 use open_shen_types::{DungeonId, PointId, Retcode};
+use open_shen_world_dungeon::CandidateChecks;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
@@ -23,6 +26,20 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(effigy_challenge_v2_enter_dungeon);
     r.on_request(channeller_slab_enter_loop_dungeon);
     r.on_request(mist_trial_select_avatar_and_enter_dungeon);
+    r.init_world(|world, _| {
+        let mut checks = world.resource_mut::<CandidateChecks>();
+        checks.activity.push(candidate_activity_check);
+    });
+}
+
+/// 062's check for 050's candidate team, which answers in the protocol's retcode.
+fn candidate_activity_check(
+    world: &World,
+    player: Entity,
+    dungeon_id: DungeonId,
+) -> Result<(), open_shen_proto::game::Retcode> {
+    check_enter_activity_dungeon(world, player, dungeon_id)
+        .map_err(|code| open_shen_proto::game::Retcode(code.0))
 }
 
 fn enter(
