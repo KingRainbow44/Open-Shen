@@ -350,6 +350,18 @@ pub fn start(world: &mut World, plan: StartPlan) {
     };
     world.entity_mut(plan.avatar).insert(expedition);
     schedule_finish(world, plan.avatar, expedition.ends());
+
+    let (Some((player, _)), Some(guid)) = (
+        owner_of(world, plan.avatar),
+        world.get::<ObjectGuid>(plan.avatar),
+    ) else {
+        return;
+    };
+    let started = PlayerEventKind::ExpeditionStarted {
+        guid: guid.0,
+        expedition_id: plan.id,
+    };
+    emit_player(world, player, started);
 }
 
 fn avatar_shorten_ratio(world: &World, avatar: Entity, id: u32) -> f32 {
@@ -1104,6 +1116,29 @@ mod tests {
             expedition_id: EXPEDITION,
         };
         assert!(harness.events().contains(&finished));
+    }
+
+    #[test]
+    fn each_avatar_sent_out_tells_the_watchers() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let (_, guid) = obtained(&mut harness, OTHER_AVATAR);
+
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+        harness.settle();
+
+        let started = PlayerEventKind::ExpeditionStarted {
+            guid,
+            expedition_id: EXPEDITION,
+        };
+        assert_eq!(
+            harness
+                .events()
+                .iter()
+                .filter(|kind| **kind == started)
+                .count(),
+            1
+        );
     }
 
     #[test]
