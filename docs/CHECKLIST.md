@@ -37,12 +37,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
   and the season intro replays on every open. Fixed for rerun: the notifies' own `is_viewed` is
   sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.
-- [ ] **L4-9** One world worker spins after `time shift` and `time reset` under co-op load.
-  Rerun: no clock loop found, two set-back leaks fixed; the log shows the same slowdown in co-op
-  fights without a clock move, so profile the load next. L15-1 caught a 4.3 s stall with the
-  busiest worker in disk wait on the debug log; fixed for rerun: log lines are written by a lossy
-  non-blocking writer on its own thread, so a stalled stdout drops lines instead of a runtime
-  worker. Tests: ACC-42.
 - [ ] **L15-3** A card game skill that draws (Xilonen's Burst, High-Speed Leap) freezes the 7.2
   table at the state before the skill: its draws go out as their own `DRAW` packs carrying the
   skill's `use_skill_end`. A relog and back to duel redraws the right state; the Technique button
