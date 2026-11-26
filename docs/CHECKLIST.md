@@ -22,6 +22,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
+- [ ] **V1-2** (fixed for rerun) `JoinPlayerSceneRsp` (5538) was never sent: the guest's
+  transfer started on the agreed apply result, so its `JoinPlayerSceneReq` came after it had
+  left. Official 3.4 starts the transfer from that request and answers it first; ours now does
+  too, with the other-server retcode 509. Tests: PRO-226.
 - [ ] **L17-6** (fixed for rerun) The realm merchant never showed in the realm: its
   `HomeBasicInfoNotify` carried no `djinn_pos`/`djinn_rot`, as the in-realm shop info sent the
   spot only while the shop was open. The 7.2 client builds the merchant itself from that pose and

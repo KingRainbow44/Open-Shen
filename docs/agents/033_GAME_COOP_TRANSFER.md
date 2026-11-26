@@ -2334,3 +2334,15 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
     `onServerBlockPlayerMpNotify`; the admin ban here is a login ban, not a co-op block.
   - 1227: `checkHasBattleWithDirectType` reads the owner's open scene play battles, which cannot
     start on 7.2 (051 Progress 11-22, client recovery).
+- [11-26-2026] (18:40:00) on `fix/game-coop-join-kick-world-hold` (V1-2, PRO-226):
+  `JoinPlayerSceneRsp` was never sent. The agreed apply result started the guest's transfer, so
+  the guest's `JoinPlayerSceneReq`, which the 7.2 client sends on that result, reached a world it
+  had already left. Official 3.4's `onPlayerApplyEnterMpResultNotify` only notifies, and
+  `onJoinPlayerSceneReq` moves the guest: 104 without a current avatar, 102 when it is dead, else
+  on another gameserver a `PLAYER_TRANSFER` logout queued behind the response, answered
+  `JOIN_OTHER_WAIT` (509), or on the same one `joinPlayerScene` answered 0. Every join here is a
+  transfer, so ours follows the other-server branch: the result only notifies, and the request
+  answers 509 and defers the guest's `leave_world`, so the response goes out first; the host's
+  admission still decides at the transfer login. The match join's own move is unchanged. Test
+  `an_agreed_guests_join_request_is_answered_then_moves_it`, seen failing first; the co-op tests
+  that join now send the request after the result. In-game check under PRO-226, not run.
