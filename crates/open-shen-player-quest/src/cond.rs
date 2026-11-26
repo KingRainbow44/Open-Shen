@@ -88,6 +88,18 @@ pub(crate) static CONDS: &[CondHandler] = &[
     official(QuestCondType::StateEqual, state::state_equal),
     official(QuestCondType::StateNotEqual, state::state_not_equal),
     official(QuestCondType::PackHaveItem, items::pack_have_item),
+    official(
+        QuestCondType::AvatarElementEqual,
+        player::avatar_element_equal,
+    ),
+    official(
+        QuestCondType::AvatarElementNotEqual,
+        player::avatar_element_not_equal,
+    ),
+    official(
+        QuestCondType::AvatarCanChangeElement,
+        player::avatar_can_change_element,
+    ),
     exploration(
         QuestCondType::CityLevelEqualGreater,
         exploration::city_level_equal_greater,
@@ -204,7 +216,7 @@ mod tests {
     use crate::handler::is_sorted_without_repeats;
 
     /// Plan 059's M5 cond rows whose driver is built.
-    const M5_CONDS: [QuestCondType; 21] = [
+    const M5_CONDS: [QuestCondType; 24] = [
         QuestCondType::CompleteTalk,
         QuestCondType::LuaNotify,
         QuestCondType::StateEqual,
@@ -226,10 +238,6 @@ mod tests {
         QuestCondType::TimeVarPassDay,
         QuestCondType::CurClimate,
         QuestCondType::PlayerEnterRegion,
-    ];
-
-    /// Plan 059's M5 cond rows no 7.2 accept row uses; only talk begin conds name them.
-    const M5_CONDS_WAITING: [QuestCondType; 3] = [
         QuestCondType::AvatarCanChangeElement,
         QuestCondType::AvatarElementEqual,
         QuestCondType::AvatarElementNotEqual,
@@ -506,9 +514,6 @@ mod tests {
 
         for kind in M5_CONDS {
             assert!(handlers.cond(kind).is_some(), "{kind:?} has no handler");
-        }
-        for kind in M5_CONDS_WAITING {
-            assert!(handlers.cond(kind).is_none(), "{kind:?} has no driver yet");
         }
         for kind in TALK_CONDS {
             assert!(handlers.cond(kind).is_some(), "{kind:?} has no handler");

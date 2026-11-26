@@ -365,6 +365,10 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::OpenStateChanged { .. } => {
             accept_by_cond(world, player, QuestCondType::OpenStateEqual, None);
         }
+        PlayerEventKind::ElementChanged { .. } => {
+            accept_by_cond(world, player, QuestCondType::AvatarElementEqual, None);
+            accept_by_cond(world, player, QuestCondType::AvatarElementNotEqual, None);
+        }
         PlayerEventKind::ProfileChanged {
             field: ProfileField::Nickname,
         } => update(world, player, ContentEvent::Nickname),
@@ -393,12 +397,15 @@ fn item_changed(world: &mut World, player: Entity, item: ItemId, change: ItemCha
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
+    use open_shen_player_core::avatar::AvatarDepots;
     use open_shen_player_core::basic::props::PlayerProp;
     use open_shen_player_core::basic::set_prop;
     use open_shen_player_core::item::grant;
     use open_shen_player_core::team::facts::WorldFacts;
     use open_shen_proto::game::ActionReasonType;
-    use open_shen_types::{ItemCount, Vec3};
+    use open_shen_types::{ElementType, Guid, ItemCount, Vec3};
 
     use super::*;
     use crate::api::state;
@@ -409,10 +416,11 @@ mod tests {
     use crate::reads::WorldReads;
     use crate::state::QuestState;
     use crate::testing::{
-        ACTIVITY_END_QUEST, ARANARA_QUEST, CITY_QUEST, CLIMATE_QUEST, CRICKET, CRICKET_OR_QUEST,
-        CRICKET_QUEST, ENDED_SCHEDULE, FAN_FOLLOW, FAN_GATE, FAN_STEPS, GCG_LOCK_LEVEL, GCG_QUEST,
-        HISTORY_QUEST, Harness, LUA_QUEST, MATERIAL, PRESENT_QUEST, QUEST, REGION, REGION_GROUP,
-        REGION_QUEST, ROOM_QUEST, TAG_QUEST, fan_step, plot,
+        ACTIVITY_END_QUEST, ARANARA_QUEST, CITY_QUEST, CLIMATE_QUEST, COMMON_DEPOT, CRICKET,
+        CRICKET_OR_QUEST, CRICKET_QUEST, ELEMENT_QUEST, ENDED_SCHEDULE, FAN_FOLLOW, FAN_GATE,
+        FAN_STEPS, GCG_LOCK_LEVEL, GCG_QUEST, HISTORY_QUEST, Harness, LUA_QUEST, MATERIAL,
+        PRESENT_QUEST, QUEST, REGION, REGION_GROUP, REGION_QUEST, ROOM_QUEST, TAG_QUEST, TRAVELER,
+        UID, WIND_DEPOT, fan_step, plot,
     };
 
     fn with_built_conds() -> Harness {
@@ -511,6 +519,55 @@ mod tests {
 
         assert_eq!(
             state(&harness.world, harness.player, ARANARA_QUEST),
+            QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn an_element_change_accepts_quests_waiting_on_the_new_element() {
+        let mut harness = with_built_conds();
+        let depots = AvatarDepots {
+            current: COMMON_DEPOT,
+            depots: BTreeMap::new(),
+        };
+        let avatar_id = TRAVELER;
+        let avatar = harness.world.spawn((Avatar { avatar_id }, depots)).id();
+        let team = ActiveTeam {
+            avatars: vec![avatar],
+            current: avatar,
+        };
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(team);
+        let changed = |old, new| PlayerEvent {
+            uid: UID,
+            player,
+            kind: PlayerEventKind::ElementChanged {
+                guid: Guid(1),
+                old,
+                new,
+            },
+        };
+
+        on_player_event(
+            &mut harness.world,
+            &changed(ElementType::Wind, ElementType::None),
+        );
+        harness.settle();
+        assert!(harness.book().quest(ELEMENT_QUEST).is_none());
+
+        harness
+            .world
+            .get_mut::<AvatarDepots>(avatar)
+            .unwrap()
+            .current = WIND_DEPOT;
+        on_player_event(
+            &mut harness.world,
+            &changed(ElementType::None, ElementType::Wind),
+        );
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, ELEMENT_QUEST),
             QuestState::Unfinished
         );
     }

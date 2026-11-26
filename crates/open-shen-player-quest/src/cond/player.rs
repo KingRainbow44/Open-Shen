@@ -1,14 +1,15 @@
-//! Accept conds on the player: level, open states, born avatar, climate area, level tags, regions.
+//! Accept conds on the player: level, open states, avatars, climate area, level tags, regions.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::avatar;
+use open_shen_player_core::avatar::{self, AvatarDepots};
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::{self, PlayerProp};
 use open_shen_resources::QuestCond;
-use open_shen_types::{AvatarId, ConfigId, GroupId};
+use open_shen_types::{AvatarId, ConfigId, ElementType, GroupId};
 
 use crate::cond::CondCx;
 use crate::reads::WorldReads;
+use crate::tables;
 
 /// Official `getPlayerGenderType`: the born avatar decides, and only 10000005 is male.
 const MALE_TRAVELER: AvatarId = AvatarId(10000005);
@@ -46,6 +47,58 @@ pub(super) fn player_choose_male(cx: &CondCx, cond: &QuestCond) -> bool {
         (0, Some(born)) => born != MALE_TRAVELER,
         _ => false,
     }
+}
+
+/// Official `checkCond`: `params[0]` is the current avatar's element; no current avatar is false.
+pub(super) fn avatar_element_equal(cx: &CondCx, cond: &QuestCond) -> bool {
+    let (Some(&element), Some(current)) = (cond.params.first(), cur_element(cx.world, cx.player))
+    else {
+        return false;
+    };
+    element == i64::from(current.code())
+}
+
+/// Official `checkCond`: `params[0]` differs from the current avatar's element; none is false.
+pub(super) fn avatar_element_not_equal(cx: &CondCx, cond: &QuestCond) -> bool {
+    let (Some(&element), Some(current)) = (cond.params.first(), cur_element(cx.world, cx.player))
+    else {
+        return false;
+    };
+    element != i64::from(current.code())
+}
+
+/// Official `checkCond`: `params[0]` 1 asks that the current avatar can change element, 0 not.
+pub(super) fn avatar_can_change_element(cx: &CondCx, cond: &QuestCond) -> bool {
+    let Some(&want) = cond.params.first() else {
+        return false;
+    };
+    let Some(team) = cx.world.get::<ActiveTeam>(cx.player) else {
+        return false;
+    };
+    let Some(avatar) = cx.world.get::<Avatar>(team.current) else {
+        return false;
+    };
+
+    let data = tables(cx.world);
+    let row = data.avatar().avatars.get(avatar.avatar_id);
+    let can_change = row.is_some_and(|row| !row.cand_skill_depot_ids.is_empty());
+
+    (want != 0) == can_change
+}
+
+/// Official `getElemType`: the current depot's energy skill element, `None` with no current avatar.
+fn cur_element(world: &World, player: Entity) -> Option<ElementType> {
+    let current = world.get::<ActiveTeam>(player)?.current;
+    let depot = world.get::<AvatarDepots>(current)?.current;
+    let data = tables(world);
+    let avatars = data.avatar();
+
+    let skill = avatars
+        .skill_depots
+        .get(depot)
+        .and_then(|depot| avatars.skills.get(depot.energy_skill));
+
+    Some(skill.map_or(ElementType::None, |skill| skill.cost_elem_type))
 }
 
 /// Official `getCurLevelTagIdVec` of the player's scene.
@@ -93,11 +146,13 @@ pub(super) fn present_at_specific_scene(cx: &CondCx, cond: &QuestCond) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use open_shen_resources::{QuestCondType, TypeName};
-    use open_shen_types::{SceneId, Vec3};
+    use open_shen_types::{SceneId, SkillDepotId, Vec3};
 
     use super::*;
-    use crate::testing::{Harness, MAIN, QUEST};
+    use crate::testing::{COMMON_DEPOT, Harness, MAIN, QUEST, TRAVELER, WIND_DEPOT};
 
     fn cond(kind: QuestCondType, params: &[i64]) -> QuestCond {
         QuestCond {
@@ -105,6 +160,120 @@ mod tests {
             params: params.to_vec(),
             ..QuestCond::default()
         }
+    }
+
+    fn field(harness: &mut Harness, avatar_id: AvatarId, depot: SkillDepotId) {
+        let depots = AvatarDepots {
+            current: depot,
+            depots: BTreeMap::new(),
+        };
+        let avatar = harness.world.spawn((Avatar { avatar_id }, depots)).id();
+        let team = ActiveTeam {
+            avatars: vec![avatar],
+            current: avatar,
+        };
+        harness.world.entity_mut(harness.player).insert(team);
+    }
+
+    fn holds(harness: &Harness, eval: fn(&CondCx, &QuestCond) -> bool, cond: &QuestCond) -> bool {
+        let cx = CondCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+        };
+        eval(&cx, cond)
+    }
+
+    #[test]
+    fn the_element_conds_read_the_current_depot_s_energy_skill() {
+        let mut harness = Harness::new();
+        let equal = |params: &[i64]| cond(QuestCondType::AvatarElementEqual, params);
+        let not_equal = |params: &[i64]| cond(QuestCondType::AvatarElementNotEqual, params);
+        let wind = i64::from(ElementType::Wind.code());
+        let rock = i64::from(ElementType::Rock.code());
+        assert!(!holds(&harness, avatar_element_equal, &equal(&[wind])));
+        assert!(!holds(
+            &harness,
+            avatar_element_not_equal,
+            &not_equal(&[rock])
+        ));
+
+        field(&mut harness, TRAVELER, WIND_DEPOT);
+        assert!(holds(&harness, avatar_element_equal, &equal(&[wind])));
+        assert!(!holds(&harness, avatar_element_equal, &equal(&[rock])));
+        assert!(holds(
+            &harness,
+            avatar_element_not_equal,
+            &not_equal(&[rock])
+        ));
+        assert!(!holds(
+            &harness,
+            avatar_element_not_equal,
+            &not_equal(&[wind])
+        ));
+        assert!(!holds(&harness, avatar_element_equal, &equal(&[])));
+        assert!(!holds(&harness, avatar_element_not_equal, &not_equal(&[])));
+
+        field(&mut harness, TRAVELER, COMMON_DEPOT);
+        assert!(holds(&harness, avatar_element_equal, &equal(&[0])));
+        assert!(holds(
+            &harness,
+            avatar_element_not_equal,
+            &not_equal(&[wind])
+        ));
+    }
+
+    #[test]
+    fn can_change_element_asks_whether_the_current_avatar_has_candidate_depots() {
+        let mut harness = Harness::new();
+        let can_change = |params: &[i64]| cond(QuestCondType::AvatarCanChangeElement, params);
+        assert!(!holds(
+            &harness,
+            avatar_can_change_element,
+            &can_change(&[1])
+        ));
+        assert!(!holds(
+            &harness,
+            avatar_can_change_element,
+            &can_change(&[0])
+        ));
+
+        field(&mut harness, TRAVELER, WIND_DEPOT);
+        assert!(holds(
+            &harness,
+            avatar_can_change_element,
+            &can_change(&[1])
+        ));
+        assert!(!holds(
+            &harness,
+            avatar_can_change_element,
+            &can_change(&[0])
+        ));
+        assert!(!holds(
+            &harness,
+            avatar_can_change_element,
+            &can_change(&[])
+        ));
+
+        field(&mut harness, AvatarId(10000021), SkillDepotId(90101));
+        assert!(holds(
+            &harness,
+            avatar_can_change_element,
+            &can_change(&[0])
+        ));
+        assert!(!holds(
+            &harness,
+            avatar_can_change_element,
+            &can_change(&[1])
+        ));
+
+        field(&mut harness, AvatarId(404), SkillDepotId(90101));
+        assert!(holds(
+            &harness,
+            avatar_can_change_element,
+            &can_change(&[0])
+        ));
     }
 
     #[test]

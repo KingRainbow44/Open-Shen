@@ -237,6 +237,9 @@ const CRICKET_MAIN: MainQuestId = MainQuestId(957);
 /// The same step with the comb 3.4 gives 40702, `LOGIC_OR`.
 pub(crate) const CRICKET_OR_QUEST: QuestId = QuestId(95801);
 const CRICKET_OR_MAIN: MainQuestId = MainQuestId(958);
+/// Accepted while the current avatar's element is wind.
+pub(crate) const ELEMENT_QUEST: QuestId = QuestId(95901);
+const ELEMENT_MAIN: MainQuestId = MainQuestId(959);
 
 /// A closed map area of scene 3.
 pub(crate) const MAP_AREA: u32 = 7;
@@ -574,6 +577,9 @@ pub(crate) fn test_tables() -> QuestTables {
         &[i64::from(REGION_GROUP.0), i64::from(REGION.0), 0, 0, 0],
     )];
     subs.push(sub(REGION_QUEST, REGION_MAIN, 1, in_region));
+    let wind = i64::from(ElementType::Wind.code());
+    let in_wind = vec![cond(QuestCondType::AvatarElementEqual, &[wind])];
+    subs.push(sub(ELEMENT_QUEST, ELEMENT_MAIN, 1, in_wind));
     let mut room = sub(
         ROOM_QUEST,
         ROOM_MAIN,
@@ -666,6 +672,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(GCG_MAIN, PlayMode::All),
         main_row(CLIMATE_MAIN, PlayMode::All),
         main_row(REGION_MAIN, PlayMode::All),
+        main_row(ELEMENT_MAIN, PlayMode::All),
         main_row(ROOM_MAIN, PlayMode::All),
         main_row(RANGE_MAIN, PlayMode::All),
         main_row(FORCED_MAIN, PlayMode::All),
