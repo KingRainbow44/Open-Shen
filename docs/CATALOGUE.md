@@ -82,7 +82,7 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
 - [x] **ACC-3** The burst carries the configured `[game] region_id` and the taken adventure rank rewards.
   - unit-tested: player-core `the_burst_sends_the_region_id_and_the_taken_level_rewards`; game `a_preset_world_carries_the_region_id_and_the_legendary_key_limit`
   - [x] **In-game:** set `[game] region_id = 1` and log in with an existing account; the login completes and the paimon menu opens as it does with 0.
-  - [ ] **In-game:** claim an Adventure Rank reward at Katheryne, relog and open her Adventure Rank
+  - [x] **In-game:** claim an Adventure Rank reward at Katheryne, relog and open her Adventure Rank
     Rewards again; that level shows as claimed and cannot be claimed twice. The top-centre
     "Adventure Rank N" circle after every loading screen is the 7.2 client's own load tip, not a
     reward reminder.
@@ -6436,7 +6436,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - unit-tested: player-quest `a_clock_set_back_keeps_a_time_var_its_age_and_resends_the_map`, `init_time_var_marks_now_on_the_exec_s_parent_and_sends_the_whole_map`, `init_time_var_refuses_a_key_past_nine_and_a_parent_never_accepted`, `clear_time_var_reads_parent_0_as_its_own_and_notifies_only_a_cleared_key`, `clear_time_var_clears_another_parent_s_key`, `time_var_gt_eq_holds_once_the_hours_pass_and_never_while_unset`, `time_var_pass_day_counts_daily_reset_boundaries_not_24_hours`, `a_time_var_content_moves_on_the_check_timer_and_not_on_start`, `the_check_timer_accepts_quests_waiting_on_a_time_var_cond`, `starting_the_check_timer_checks_at_once_without_a_timer_firing`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`, `a_time_var_content_with_an_unreadable_param_str_matches_as_official`, `a_parent_carries_its_time_vars_to_the_client`
   - partial: time vars ride `ParentQuest` / `QuestUpdateQuestTimeVarNotify` has no 7.2 cmd id and is dropped at the gate
   - [x] **In-game:** `quest accept 7080401 --force` and `quest finish 7080401` (its exec `INIT_TIME_VAR` key 0 of parent 70804), then `quest accept 7080201 --force` (`TIME_VAR_PASS_DAY` on 70804 key 0, one day); it stays open; `time shift +1d` past the daily reset; within five minutes 7080201 finishes without a relog.
-  - [ ] **In-game:** type `time shift +1d` on stdin, `quest accept 7080401 --force` and `quest finish
+  - [x] **In-game:** type `time shift +1d` on stdin, `quest accept 7080401 --force` and `quest finish
     7080401`, then type `time reset` while staying logged in and `quest accept 7080201 --force`;
     type `time shift +1d`; within five minutes 7080201 finishes without a relog (it stays open when
     the time var kept the later clock).
@@ -7896,7 +7896,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     unavailable; after leaving the domain it shows available again.
 - [x] **FEA-89** Profile changes (signature, picture, showcase) republish the player's brief, so friends see them; multi keeps the brief of the newest login and publish, whatever the region clock says.
   - unit-tested: feature-social `the_brief_carries_the_showcase_in_display_order`; multi `an_old_sessions_late_leave_is_older_than_a_new_logins_brief`, `a_restarted_games_reset_count_wins_under_its_newer_epoch`, `within_a_login_the_count_orders_and_a_redelivery_is_not_older`, `a_row_from_before_the_version_loses_even_with_a_later_last_active`, `a_brief_older_than_the_stored_one_is_dropped`; game `a_brief_is_stamped_with_its_sessions_login_epoch_and_count`
-  - [ ] **In-game:** with a friend online, run `time shift +1d`, change the signature, run `time reset`, relog and change the signature again; the friend reopens this profile and sees the second signature, and the server log shows no "older than the stored one dropped" line for this uid.
+  - [x] **In-game:** with a friend online, run `time shift +1d`, change the signature, run `time reset`, relog and change the signature again; the friend reopens this profile and sees the second signature, and the server log shows no "older than the stored one dropped" line for this uid.
   - [ ] **In-game:** change the signature with a friend online; the friend reopens this profile and
     sees the new signature.
   - [ ] **In-game:** change the profile picture with a friend online; the friend's list and this
@@ -8584,7 +8584,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
 - [x] **FEA-184** Cooldown groups (official `checkWidgetGroupCoolDown`, 60 s and 5 s defaults; an `isUnderTimeScale` group counts the player's game time): a group's cooldown blocks every widget of it, a failed detection uses the fail cooldown, and a use stamped on a clock later rewound is clamped at login; setting the clock back while online keeps every wall clock group the cooldown it had left and resends it (`WidgetCoolDownNotify`); `widget clearcd` clears them all.
   - unit-tested: feature-widget `a_clock_set_back_keeps_a_wall_group_its_remaining_cooldown_and_resends_it`, `a_group_cooldown_blocks_every_widget_of_the_group`, `a_failed_detection_uses_the_fail_cooldown`, `a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group`, `settling_keeps_a_use_stamped_before_now`, `settling_a_player_keeps_the_clamped_uses`, `a_relog_after_a_rewind_restarts_a_later_stamped_use_at_now`, `a_wall_stamped_use_of_a_game_time_group_restarts_at_the_game_time`, `a_relog_settles_a_game_time_group_on_the_player_time`, `clearing_drops_every_cooldown_and_sends_each_group_ready`, `a_group_without_a_config_row_is_not_found`, `stock_is_checked_before_the_group_cooldown`
   - see also: ACC-242
-  - [ ] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then `time
+  - [x] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then `time
     reset` and relog; the widget's cooldown ring shows at most its own length, not 8 h more.
   - [ ] **In-game:** type `time shift +1d` on stdin, quick-use the widget in slot (e.g. 220027) and
     type `time reset` while staying logged in; without a relog the cooldown ring shows at most the
