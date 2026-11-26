@@ -14,6 +14,7 @@ use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::debug;
 
+use crate::events::AvatarSatDown;
 use crate::forward::on_to_whole_scene;
 
 /// Official `startUnlockChairTimer`: a lock no sit-down follows frees the chair after this.
@@ -131,7 +132,7 @@ fn chair_of(world: &World, avatar: Entity, now: UnixMillis) -> u64 {
         .map_or(0, |sit| sit.chair_at(now))
 }
 
-/// Official `onEvtAvatarSitDownNotify`; its watcher trigger is not built.
+/// Official `onEvtAvatarSitDownNotify`, which tells the watchers before the scene.
 fn on_sit_down(world: &mut World, ctx: &HandlerCtx, msg: EvtAvatarSitDownNotify) {
     let Some(avatar) = current_in_scene(world, ctx.player) else {
         return;
@@ -139,7 +140,20 @@ fn on_sit_down(world: &mut World, ctx: &HandlerCtx, msg: EvtAvatarSitDownNotify)
     world
         .entity_mut(avatar)
         .insert(SitOnChair::seated(msg.chair_id));
+    if let Some(sat) = sat_down(world, ctx.player, &msg) {
+        emit(world, sat);
+    }
     on_to_whole_scene(world, ctx, msg);
+}
+
+fn sat_down(world: &World, player: Entity, msg: &EvtAvatarSitDownNotify) -> Option<AvatarSatDown> {
+    let scene_id = world.get::<ScenePresence>(player)?.scene_id;
+    let pos = msg.position.as_ref().map(from_vector).unwrap_or_default();
+    Some(AvatarSatDown {
+        player,
+        scene_id,
+        pos,
+    })
 }
 
 /// Official `onEvtAvatarStandUpNotify`.
@@ -165,7 +179,7 @@ pub(crate) fn on_avatar_left(world: &mut World, avatar: Entity) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::Vector;
-    use open_shen_types::{FightProp, Guid, Uid};
+    use open_shen_types::{FightProp, Guid, SceneId, Uid, Vec3};
     use open_shen_world_scene::peer::{Peers, assign_peer};
 
     use super::*;
@@ -371,6 +385,27 @@ mod tests {
     }
 
     #[test]
+    fn a_sit_down_tells_who_sat_where_in_which_scene() {
+        let Coop {
+            mut scene, guest, ..
+        } = coop();
+        let notify = EvtAvatarSitDownNotify {
+            chair_id: CHAIR,
+            position: Some(by_amber()),
+            ..EvtAvatarSitDownNotify::default()
+        };
+
+        on_sit_down(&mut scene.world, &guest, notify);
+
+        let sat = AvatarSatDown {
+            player: guest.player,
+            scene_id: SceneId(3),
+            pos: Vec3::new(2242.0, 216.0, -895.0),
+        };
+        assert_eq!(scene.events::<AvatarSatDown>(), [sat]);
+    }
+
+    #[test]
     fn a_sit_down_without_a_current_avatar_is_dropped() {
         let mut scene = Scene::new();
         world_in(&mut scene, WorldMode::Single);
@@ -379,6 +414,7 @@ mod tests {
         sit(&mut scene, &owner, CHAIR);
 
         assert!(scene.sent::<EvtAvatarSitDownNotify>().is_empty());
+        assert!(scene.events::<AvatarSatDown>().is_empty());
     }
 
     #[test]

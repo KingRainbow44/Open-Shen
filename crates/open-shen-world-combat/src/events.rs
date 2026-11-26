@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::MotionState;
-use open_shen_types::{Guid, LifeState, SkillId, Uid};
+use open_shen_types::{Guid, LifeState, SceneId, SkillId, Uid, Vec3};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LifeStateChanged {
@@ -81,6 +81,16 @@ pub struct AvatarSatiationFull {
 }
 
 impl Event for AvatarSatiationFull {}
+
+/// Official `triggerSitDown`: the sit-down notify's position, in its sender's scene.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AvatarSatDown {
+    pub player: Entity,
+    pub scene_id: SceneId,
+    pub pos: Vec3,
+}
+
+impl Event for AvatarSatDown {}
 
 /// Official `UseElementEnergyItemEvent`: once per team energy gain of a used or picked item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
