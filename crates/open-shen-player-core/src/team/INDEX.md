@@ -16,7 +16,9 @@ The `player-core/teams` part: team presets and the active team written into the 
   snapshot of the
   selected team, dropped on leaving co-op), `write_active` (the mode's list led by its lead; for
   a preset official `getAvatarTeamWithTempAvatar`: the preset less avatars a trial stands in for,
-  then the trial avatars; a lock or co-op list with no avatar left falls back to it),
+  then the trial avatars; a lock or co-op list with no avatar left falls back to it; a new
+  current avatar raises `CurrentAvatarChanged`), `place_active` (the same write without the
+  event, for the death swap and the scene entry),
   `write_active_without` (a removed lead's `last_current` moved to the new lead), `set_lead`
   (official `changeCurAvatar`, the preset's `last_current` untouched in co-op), `lead_with`
   (official `syncCurAvatarTeamToSceneTeam`: in co-op the selected team and its trials replace

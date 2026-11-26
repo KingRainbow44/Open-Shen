@@ -7,9 +7,10 @@ use open_shen_types::Guid;
 use tracing::warn;
 
 use super::facts::WorldFacts;
-use super::presets::{check_can_take_field, check_change_current};
+use super::presets::{check_can_take_field, check_change_current, current_avatar};
 use super::{TeamId, TeamPreset, TeamRules, Teams, lock, specified};
 use crate::avatar;
+use crate::event::{PlayerEventKind, emit_player};
 
 /// Which list `ActiveTeam` shows, in priority order from the last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -166,8 +167,22 @@ fn shown_guids(world: &World, player: Entity, guids: &[Guid]) -> Vec<u64> {
         .collect()
 }
 
-/// The mode's list led by its lead, else the preset's `last_current`, else its first avatar.
+/// `place_active`, raising `CurrentAvatarChanged` when an existing current avatar is replaced.
 pub(crate) fn write_active(world: &mut World, player: Entity) {
+    let old = current_avatar(world, player).map(|(_, guid)| guid);
+    place_active(world, player);
+
+    let new = current_avatar(world, player).map(|(_, guid)| guid);
+    if let (Some(old), Some(new)) = (old, new)
+        && old != new
+    {
+        let changed = PlayerEventKind::CurrentAvatarChanged { old, new };
+        emit_player(world, player, changed);
+    }
+}
+
+/// The mode's list led by its lead, else the preset's `last_current`, else its first avatar.
+pub(super) fn place_active(world: &mut World, player: Entity) {
     let Some(preset) = current_preset(world, player) else {
         return;
     };

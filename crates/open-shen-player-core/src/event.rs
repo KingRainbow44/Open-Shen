@@ -149,6 +149,11 @@ pub enum PlayerEventKind {
         item: ItemId,
         change: EquipChange,
     },
+    /// Official `changeCurAvatar`: never for the first team, a death swap or a scene entry.
+    CurrentAvatarChanged {
+        old: Guid,
+        new: Guid,
+    },
     PointUnlocked {
         scene_id: SceneId,
         point_id: PointId,
