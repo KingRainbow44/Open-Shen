@@ -148,7 +148,9 @@ and info hooks, and the moderation callout.
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
   unregistering the settled activity's group link bundles; with feature-activity also the
   blossom activity cond read (official `isActivityCondMeet`) and 062's `ActivityCondChanged` to
-  the player's own blossoms; `PlayerJoinedWorld` sends the guest
+  the player's own blossoms, 062's `UnregisterGroupBundle` executor, the winter camp's
+  `WinterCampReads` (a group's gadget count from its script) and a successful
+  `ChallengeFinished` to the scene owner's winter camp battle stage with the group's bundle; `PlayerJoinedWorld` sends the guest
   the host's `WorldOwnerDailyTaskNotify` (player-quest's `daily::world_notify`),
   `WorldAllRoutineTypeNotify`, `WorldOwnerBlossomBriefInfoNotify`, `GroupLinkAllNotify` and
   `DeathZoneInfoNotify`, the owner's first `SceneInitFinished` (again after a `Login`) the first
