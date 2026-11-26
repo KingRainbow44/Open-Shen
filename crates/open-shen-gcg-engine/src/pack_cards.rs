@@ -3448,3 +3448,51 @@ fn humanitys_name_unfettered_offers_a_flamestrider_and_regains_a_point_once_a_ro
     assert_eq!((offer, first), (FLAMESTRIDERS.to_vec(), 2));
     assert_eq!(nightsoul(&duel, MAVUIKA_BLESSING), 1);
 }
+
+/// Day of Resistance's status: being hit, -1, four usages.
+const DAY_OF_RESISTANCE: u32 = 300004;
+/// Illusory Bubble: Mona's combat status, the next hit times 2.
+const ILLUSORY_BUBBLE: u32 = 112032;
+/// Full Plate: Noelle's combat status, a 2 point shield and Physical hits halved.
+const FULL_PLATE: u32 = 116021;
+/// A status adding 1 to its character's hits, two usages.
+const PLUS_ONE: u32 = 303318;
+const OWN_COMBAT: Place = Place::CombatStatus { side: Side::Own };
+const ON_ACTIVE: Place = Place::Status { on: Target::Active };
+
+#[test]
+fn illusory_bubble_doubles_the_flat_sum_then_full_plate_halves_and_shields_it() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    create(&mut duel, catalog, A, PLUS_ONE, ON_ACTIVE);
+    create(&mut duel, catalog, A, ILLUSORY_BUBBLE, OWN_COMBAT);
+    create(&mut duel, catalog, B, DAY_OF_RESISTANCE, ON_ACTIVE);
+    let plate = create(&mut duel, catalog, B, FULL_PLATE, OWN_COMBAT);
+    let shield = u32::try_from(token(&duel, plate, TokenKey::SHIELD)).unwrap();
+
+    let lost = loss(
+        &mut duel,
+        catalog,
+        A,
+        &damage("Physical", 2, "OpponentActive"),
+    );
+
+    let doubled: u32 = (2 + 1 - 1) * 2;
+    let halved = doubled / 2;
+    assert_eq!(lost, halved.saturating_sub(shield));
+    let absorbed = (doubled - halved) + shield.min(halved);
+    assert_eq!(duel.stats[B.index()].shield_absorbed, absorbed);
+}
+
+#[test]
+fn melt_joins_the_flat_sum_before_illusory_bubble_doubles_it() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    aura(&mut duel, B, Element::Cryo);
+    create(&mut duel, catalog, A, ILLUSORY_BUBBLE, OWN_COMBAT);
+    create(&mut duel, catalog, B, DAY_OF_RESISTANCE, ON_ACTIVE);
+
+    let lost = loss(&mut duel, catalog, A, &damage("Pyro", 1, "OpponentActive"));
+
+    assert_eq!(lost, (1 + 2 - 1) * 2);
+}

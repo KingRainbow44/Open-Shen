@@ -29,6 +29,12 @@ pub(crate) struct Damage {
     pub(crate) from_seq: u32,
 }
 
+/// What shields left of a hit, and the ones it emptied.
+struct Absorbed {
+    left: u32,
+    emptied: Vec<CardGuid>,
+}
+
 impl Duel {
     /// Element modifiers, reaction, revisions, shields, then HP; piercing goes straight to HP.
     pub(crate) fn deal(&mut self, catalog: &CardCatalog, mut damage: Damage) -> Vec<Action> {
@@ -53,25 +59,32 @@ impl Duel {
             DamageElement::Of(element) => self.react(catalog, damage.target, element),
             DamageElement::Physical | DamageElement::Piercing => None,
         };
-        if let Some(reaction) = reaction {
+        let bonus = reaction.map(|reaction| {
             self.stats[source_side].reactions += 1;
             self.skill_reactions.push(reaction.skill);
-            let bonus = self.reaction_revise(catalog, &damage, reaction.skill);
-            damage.amount = damage.amount.saturating_add_signed(bonus);
-        }
+
+            (
+                reaction.skill,
+                self.reaction_revise(catalog, &damage, reaction.skill),
+            )
+        });
         let mut actions = Vec::new();
         let amount = if piercing {
             damage.amount
         } else {
-            let reacted = reaction.map(|reaction| reaction.skill);
-            used.extend(self.revise_damage(catalog, &mut damage, reacted, &aura));
-            let (left, emptied) = self.absorb(damage.target, damage.amount);
-            for shield in emptied {
+            let revision = self.revise_damage(catalog, &damage, bonus, &aura);
+            used.extend(revision.added);
+            used.extend(revision.scaled);
+
+            self.stats[target_side].shield_absorbed += revision.halved;
+            let absorbed = self.absorb(damage.target, revision.amount);
+            for shield in absorbed.emptied {
                 if self.leaves_when_emptied(catalog, shield) {
                     actions.extend(self.leave_play(catalog, shield, Reason::EffectDamage));
                 }
             }
-            left
+
+            absorbed.left
         };
 
         self.skill_hits.push(damage.element);
@@ -190,13 +203,18 @@ impl Duel {
 
     /// A shield card leaves once emptied, unless it still prepares a skill.
     fn leaves_when_emptied(&self, catalog: &CardCatalog, card: CardGuid) -> bool {
-        let shields = self
-            .scripted_skills(catalog, card)
-            .into_iter()
-            .filter_map(|skill| catalog.script(skill))
-            .any(|script| script.adds_shield());
+        self.shield_skill(catalog, card).is_some() && self.prepared_skill(catalog, card).is_none()
+    }
 
-        shields && self.prepared_skill(catalog, card).is_none()
+    /// The skill of `card` whose script adds its shield.
+    fn shield_skill(&self, catalog: &CardCatalog, card: CardGuid) -> Option<SkillId> {
+        self.scripted_skills(catalog, card)
+            .into_iter()
+            .find(|skill| {
+                catalog
+                    .script(*skill)
+                    .is_some_and(|script| script.adds_shield())
+            })
     }
 
     /// Applies `element` to the target's aura; the caller queues the reaction it returns.
@@ -245,7 +263,7 @@ impl Duel {
     }
 
     /// Statuses, then combat statuses if the target is active (official `GCGEffectAddShield`).
-    fn absorb(&mut self, target: CardGuid, amount: u32) -> (u32, Vec<CardGuid>) {
+    fn absorb(&mut self, target: CardGuid, amount: u32) -> Absorbed {
         let owner = self.owner(target);
         let mut shields = self
             .character(target)
@@ -281,7 +299,7 @@ impl Duel {
                 TokenKey::SHIELD,
                 points,
                 points - absorbed,
-                Reason::EffectDamage,
+                Reason::Effect,
             );
             self.stats[owner.index()].shield_absorbed += absorbed;
             if absorbed == points {
@@ -289,19 +307,113 @@ impl Duel {
             }
         }
 
-        (left, emptied)
+        Absorbed { left, emptied }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::GcgCardType;
+
     use super::*;
     use crate::catalog::SkillTag;
-    use crate::ids::Controller;
+    use crate::ids::{CardId, Controller};
     use crate::ops::Operation;
     use crate::output::Msg;
+    use crate::script::{Place, Target, Value};
     use crate::state::Zone;
-    use crate::testing::{T0, give_omni, in_main, msgs};
+    use crate::testing::{T0, TestCatalog, create, give_omni, in_main, msgs, run, with_card};
+
+    const ADD: u32 = 900_001;
+    const DOUBLE: u32 = 900_002;
+    const TRIPLE: u32 = 900_003;
+    const LESSEN: u32 = 900_004;
+    const LESSEN_TOO: u32 = 900_005;
+    const HALVE: u32 = 900_006;
+    const GUARD: u32 = 900_007;
+    const ON_ACTIVE: Place = Place::Status { on: Target::Active };
+
+    /// One status per id above, each holding its one modifier and two usages.
+    fn modifiers(catalog: TestCatalog) -> CardCatalog {
+        let cards = [
+            (ADD, r#"{"type": "DamageRevise", "delta": 1}"#),
+            (DOUBLE, r#"{"type": "DamageMultiply", "factor": 2}"#),
+            (TRIPLE, r#"{"type": "DamageMultiply", "factor": 3}"#),
+            (LESSEN, r#"{"type": "BeingHitDamageRevise", "delta": -1}"#),
+            (
+                LESSEN_TOO,
+                r#"{"type": "BeingHitDamageRevise", "delta": -1}"#,
+            ),
+            (HALVE, r#"{"type": "BeingHitDamageReduceToHalf"}"#),
+            (GUARD, r#"{"type": "AddShield", "points": 2}"#),
+        ];
+        let mut catalog = catalog;
+        for (id, modifier) in cards {
+            let body = format!(r#""modifiers": [{modifier}], "usage": {{"count": 2}}"#);
+            catalog = with_card(catalog, id, GcgCardType::State, &body);
+        }
+
+        catalog.build()
+    }
+
+    /// Puts each status of `ids` on `owner`'s active character.
+    fn statuses(
+        duel: &mut Duel,
+        catalog: &CardCatalog,
+        owner: Controller,
+        ids: &[u32],
+    ) -> Vec<CardGuid> {
+        ids.iter()
+            .map(|id| create(duel, catalog, owner, *id, ON_ACTIVE))
+            .collect()
+    }
+
+    /// HP `target`'s active character loses to `amount` of `element` from `from`'s active one.
+    fn loss(
+        duel: &mut Duel,
+        catalog: &CardCatalog,
+        from: Controller,
+        target: Target,
+        element: DamageElement,
+        amount: i32,
+    ) -> u32 {
+        let struck = match target {
+            Target::Active => duel.active(from).unwrap(),
+            _ => duel.active(from.other()).unwrap(),
+        };
+        let before = duel.character(struck).unwrap().hp;
+        let effect = Effect::Damage {
+            element,
+            amount: Value::Const(amount),
+            target,
+        };
+        let source = duel.active(from).unwrap();
+        run(duel, catalog, source, effect);
+
+        before - duel.character(struck).unwrap().hp
+    }
+
+    fn physical_hit(duel: &mut Duel, catalog: &CardCatalog, amount: i32) -> u32 {
+        let physical = DamageElement::Physical;
+        loss(
+            duel,
+            catalog,
+            Controller::A,
+            Target::OpponentActive,
+            physical,
+            amount,
+        )
+    }
+
+    fn usages(duel: &Duel, owner: Controller, id: u32) -> i32 {
+        let active = duel.active(owner).unwrap();
+        let attachments = &duel.character(active).unwrap().attachments;
+        let card = attachments
+            .iter()
+            .find(|card| duel.cards[*card].id == CardId(id))
+            .expect("the status is on the active character");
+        duel.cards[card].tokens[&TokenKey::LIFE]
+    }
 
     fn hit(duel: &Duel, element: DamageElement, amount: u32) -> Damage {
         Damage {
@@ -323,6 +435,15 @@ mod tests {
             .insert(TokenKey::SHIELD, points);
 
         guid
+    }
+
+    fn reaction_bonus(catalog: TestCatalog) -> TestCatalog {
+        catalog
+            .skill(101, "Test_Reaction", SkillTag::Passive, &[], 0)
+            .script(
+                "Test_Reaction",
+                r#"{"name": "Test_Reaction", "on_use": [{"type": "DamageRevise", "delta": 2}]}"#,
+            )
     }
 
     fn cryo_aura(duel: &mut Duel, catalog: &CardCatalog, target: CardGuid) {
@@ -575,5 +696,117 @@ mod tests {
                 (TriggerPoint::TakeDamage, None)
             ]
         );
+    }
+
+    #[test]
+    fn the_target_sides_being_hit_revise_joins_the_flat_sum_before_the_multiply() {
+        let catalog = modifiers(CardCatalog::for_tests());
+        let mut duel = in_main(&catalog, [0, 0]);
+        statuses(&mut duel, &catalog, Controller::A, &[ADD, DOUBLE]);
+        statuses(&mut duel, &catalog, Controller::B, &[LESSEN]);
+
+        let lost = physical_hit(&mut duel, &catalog, 2);
+
+        assert_eq!(lost, (2 + 1 - 1) * 2);
+    }
+
+    #[test]
+    fn a_reactions_bonus_joins_the_flat_sum_before_the_multiply() {
+        let catalog = modifiers(reaction_bonus(CardCatalog::for_tests()));
+        let mut duel = in_main(&catalog, [0, 0]);
+        let target = duel.active(Controller::B).unwrap();
+        cryo_aura(&mut duel, &catalog, target);
+        statuses(&mut duel, &catalog, Controller::A, &[DOUBLE]);
+        statuses(&mut duel, &catalog, Controller::B, &[LESSEN]);
+
+        let pyro = DamageElement::Of(Element::Pyro);
+        let lost = loss(
+            &mut duel,
+            &catalog,
+            Controller::A,
+            Target::OpponentActive,
+            pyro,
+            1,
+        );
+
+        assert_eq!(lost, (1 + 2 - 1) * 2);
+    }
+
+    #[test]
+    fn multiply_factors_add_up_before_they_multiply() {
+        let catalog = modifiers(CardCatalog::for_tests());
+        let mut duel = in_main(&catalog, [0, 0]);
+        statuses(&mut duel, &catalog, Controller::A, &[DOUBLE, TRIPLE]);
+
+        let lost = physical_hit(&mut duel, &catalog, 1);
+
+        assert_eq!(lost, 2 + 3);
+    }
+
+    #[test]
+    fn halving_follows_the_multiply_and_counts_with_the_shields_points_as_absorbed() {
+        let catalog = modifiers(CardCatalog::for_tests());
+        let mut duel = in_main(&catalog, [0, 0]);
+        statuses(&mut duel, &catalog, Controller::A, &[DOUBLE]);
+        statuses(&mut duel, &catalog, Controller::B, &[HALVE, GUARD]);
+
+        let lost = physical_hit(&mut duel, &catalog, 3);
+
+        assert_eq!(lost, 1);
+        assert_eq!(duel.stats[1].shield_absorbed, 3 + 2);
+    }
+
+    #[test]
+    fn every_being_hit_revise_that_holds_acts_even_once_the_hit_is_at_zero() {
+        let catalog = modifiers(CardCatalog::for_tests());
+        let mut duel = in_main(&catalog, [0, 0]);
+        statuses(&mut duel, &catalog, Controller::B, &[LESSEN, LESSEN_TOO]);
+
+        let lost = physical_hit(&mut duel, &catalog, 1);
+
+        assert_eq!(lost, 0);
+        assert_eq!(usages(&duel, Controller::B, LESSEN), 1);
+        assert_eq!(usages(&duel, Controller::B, LESSEN_TOO), 1);
+    }
+
+    #[test]
+    fn a_hit_on_its_own_side_takes_no_being_hit_revise_or_halving() {
+        let catalog = modifiers(CardCatalog::for_tests());
+        let mut duel = in_main(&catalog, [0, 0]);
+        statuses(&mut duel, &catalog, Controller::B, &[LESSEN, HALVE]);
+
+        let physical = DamageElement::Physical;
+        let lost = loss(
+            &mut duel,
+            &catalog,
+            Controller::B,
+            Target::Active,
+            physical,
+            3,
+        );
+
+        assert_eq!(lost, 3);
+        assert_eq!(usages(&duel, Controller::B, LESSEN), 2);
+    }
+
+    #[test]
+    fn a_shield_gives_up_its_points_as_an_effect() {
+        let catalog = modifiers(CardCatalog::for_tests());
+        let mut duel = in_main(&catalog, [0, 0]);
+        statuses(&mut duel, &catalog, Controller::B, &[GUARD]);
+        duel.take_log();
+
+        physical_hit(&mut duel, &catalog, 1);
+
+        let reasons: Vec<Reason> = msgs(&duel.take_log())
+            .into_iter()
+            .filter_map(|msg| match msg {
+                Msg::TokenChange { token, reason, .. } if *token == TokenKey::SHIELD => {
+                    Some(*reason)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(reasons, [Reason::Effect]);
     }
 }

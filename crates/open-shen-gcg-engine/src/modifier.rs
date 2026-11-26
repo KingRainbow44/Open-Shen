@@ -70,6 +70,18 @@ impl CostChange {
     }
 }
 
+/// A hit as official `doDamage` revises it, and the modifiers that acted, in its order.
+#[derive(Debug)]
+pub(crate) struct HitRevision {
+    pub(crate) amount: u32,
+    /// The attacker's flat revisions, then the target's; official lists the reaction next.
+    pub(crate) added: Vec<Used>,
+    /// Multiplies, then halvings.
+    pub(crate) scaled: Vec<Used>,
+    /// What halving took off; official counts it as shield absorption.
+    pub(crate) halved: u32,
+}
+
 /// A revised cost and the modifiers that changed it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Revised {
@@ -172,124 +184,122 @@ impl Duel {
         })
     }
 
-    /// `DamageRevise` of cards covering the source, then the target's being-hit modifiers.
+    /// Official `doDamage`: `(amount + bonus + revisions) * factors`, halved, never below 0.
     pub(crate) fn revise_damage(
         &self,
         catalog: &CardCatalog,
-        damage: &mut Damage,
-        reaction: Option<SkillId>,
+        damage: &Damage,
+        reaction: Option<(SkillId, i32)>,
         aura: &[Element],
-    ) -> Vec<Used> {
-        let mut used = Vec::new();
+    ) -> HitRevision {
         let source_side = self.owner(damage.source);
-        let at = |damage: &Damage| Event {
+        let target_side = self.owner(damage.target);
+        let bonus = reaction.map_or(0, |(_, bonus)| bonus);
+        let at = |sum: i64| Event {
             character: Some(damage.source),
             skill: Some(damage.skill),
             element: Some(damage.element),
             target: Some(damage.target),
-            amount: Some(damage.amount),
-            reaction,
+            amount: Some(u32::try_from(sum.max(0)).unwrap_or(u32::MAX)),
+            reaction: reaction.map(|(skill, _)| skill),
             aura: aura.to_vec(),
             ..Event::at(TriggerPoint::DealDamage, source_side)
         };
-        let mut multiplies = Vec::new();
+
+        let mut sum = i64::from(damage.amount) + i64::from(bonus);
+        let mut added = Vec::new();
+        let mut factor = 0;
+        let mut scaled = Vec::new();
         for held in self.held(catalog, source_side) {
-            let ctx = self.ctx(&held, at(damage));
-            let (delta, when, scope, keep_usage) = match &held.modifier {
+            let ctx = self.ctx(&held, at(sum));
+            match &held.modifier {
                 Modifier::DamageRevise {
                     delta,
                     when,
                     scope,
                     keep_usage,
-                } => (delta, when, scope, *keep_usage),
-                Modifier::DamageMultiply { factor, when } => {
-                    let applies =
-                        self.covers(held.card, damage.source) && self.holds(catalog, &ctx, when);
-                    if applies {
-                        multiplies.push((self.value(catalog, &ctx, *factor), Used::of(&held)));
-                    }
-                    continue;
-                }
-                _ => continue,
-            };
-            let covered = match scope {
-                ReviseScope::Covered => self.covers(held.card, damage.source),
-                ReviseScope::OwnSide => true,
-            };
-            if !covered || !self.holds(catalog, &ctx, when) {
-                continue;
-            }
-            let delta = self.value(catalog, &ctx, *delta);
-            damage.amount = damage.amount.saturating_add_signed(delta);
-            used.push(match keep_usage {
-                true => Used::sparing(&held),
-                false => Used::of(&held),
-            });
-        }
-        for (factor, multiply) in multiplies {
-            damage.amount = damage
-                .amount
-                .saturating_mul(u32::try_from(factor).unwrap_or(0));
-            used.push(multiply);
-        }
-
-        if let DamageElement::Of(element) = damage.element
-            && self.shell(catalog, damage.target) == Some(element)
-        {
-            damage.amount = 0;
-        }
-        let target_side = self.owner(damage.target);
-        let mut halves = Vec::new();
-        for held in self.held(catalog, target_side) {
-            if damage.amount == 0 {
-                break;
-            }
-            match &held.modifier {
-                Modifier::BeingHitDamageRevise {
-                    delta,
-                    when,
-                    scope,
-                    spend,
-                    keep_usage,
                 } => {
                     let covered = match scope {
-                        HitScope::Covered => self.covers(held.card, damage.target),
-                        HitScope::OwnActive => self.active(target_side) == Some(damage.target),
+                        ReviseScope::Covered => self.covers(held.card, damage.source),
+                        ReviseScope::OwnSide => true,
                     };
-                    let ctx = self.ctx(&held, at(damage));
                     if !covered || !self.holds(catalog, &ctx, when) {
                         continue;
                     }
-                    let delta = self.value(catalog, &ctx, *delta);
-                    damage.amount = damage.amount.saturating_add_signed(delta);
-                    let spend = match (keep_usage, spend) {
-                        (true, _) => Spend::Nothing,
-                        (false, None) => Spend::Usage,
-                        (false, Some(token)) => Spend::Token(*token, 1),
-                    };
-                    used.push(Used {
-                        spend,
-                        ..Used::of(&held)
+                    sum += i64::from(self.value(catalog, &ctx, *delta));
+                    added.push(match keep_usage {
+                        true => Used::sparing(&held),
+                        false => Used::of(&held),
                     });
                 }
-                Modifier::BeingHitDamageReduceToHalf { when }
-                    if self.covers(held.card, damage.target)
-                        && self.holds(catalog, &self.ctx(&held, at(damage)), when) =>
-                {
-                    halves.push(Used::of(&held));
+                Modifier::DamageMultiply {
+                    factor: times,
+                    when,
+                } if self.covers(held.card, damage.source) && self.holds(catalog, &ctx, when) => {
+                    factor += i64::from(self.value(catalog, &ctx, *times));
+                    scaled.push(Used::of(&held));
                 }
                 _ => {}
             }
         }
-        for half in halves {
-            if damage.amount == 0 {
-                break;
-            }
-            damage.amount = damage.amount.div_ceil(2);
-            used.push(half);
-        }
 
-        used
+        let shelled = matches!(damage.element, DamageElement::Of(element)
+            if self.shell(catalog, damage.target) == Some(element));
+        let mut halvings = 0;
+        let mut halves = Vec::new();
+        // Official revises and halves only a hit from the other side, by `getOtherControllerId`.
+        if target_side != source_side && !shelled {
+            for held in self.held(catalog, target_side) {
+                let ctx = self.ctx(&held, at(sum));
+                match &held.modifier {
+                    Modifier::BeingHitDamageRevise {
+                        delta,
+                        when,
+                        scope,
+                        spend,
+                        keep_usage,
+                    } => {
+                        let covered = match scope {
+                            HitScope::Covered => self.covers(held.card, damage.target),
+                            HitScope::OwnActive => self.active(target_side) == Some(damage.target),
+                        };
+                        if !covered || !self.holds(catalog, &ctx, when) {
+                            continue;
+                        }
+                        sum += i64::from(self.value(catalog, &ctx, *delta));
+                        let spend = match (keep_usage, spend) {
+                            (true, _) => Spend::Nothing,
+                            (false, None) => Spend::Usage,
+                            (false, Some(token)) => Spend::Token(*token, 1),
+                        };
+                        added.push(Used {
+                            spend,
+                            ..Used::of(&held)
+                        });
+                    }
+                    Modifier::BeingHitDamageReduceToHalf { when }
+                        if self.covers(held.card, damage.target)
+                            && self.holds(catalog, &ctx, when) =>
+                    {
+                        halvings += 1;
+                        halves.push(Used::of(&held));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        scaled.extend(halves);
+
+        let factor = if factor == 0 { 1 } else { factor };
+        let multiplied = u32::try_from((sum * factor).max(0)).unwrap_or(u32::MAX);
+        let amount = halve(multiplied, halvings);
+
+        HitRevision {
+            amount: if shelled { 0 } else { amount },
+            added,
+            scaled,
+            halved: multiplied - amount,
+        }
     }
 
     /// The card of the first `ConvertHealing` covering `target` that holds for this heal.
@@ -638,6 +648,15 @@ impl Duel {
         }
 
         faces
+    }
+}
+
+/// `ceil(amount / 2^times)`, as official `doDamage`; past 30 halvings a hit is at most 1.
+fn halve(amount: u32, times: u32) -> u32 {
+    match times {
+        0 => amount,
+        1..=30 => amount.div_ceil(1 << times),
+        _ => amount.min(1),
     }
 }
 
