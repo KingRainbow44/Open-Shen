@@ -5914,7 +5914,7 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
   - [x] **In-game:** note the heal of the Aquila Favonia check, refine the worn Aquila to refinement 2 and trigger the passive again at the same HP; the heal number is larger.
   - [ ] **In-game:** with Wavebreaker's Fin on a polearm user, use the burst on a training dummy with a four-member team, then swap two members for avatars with lower max energy (team change) and burst again; the second burst's damage is lower.
   - [x] **In-game:** capturing packets in co-op, let a hilichurl trigger the Aquila Favonia passive of the host's field avatar, then within 15 s have the host swap another member of the team out (team change); the guest's `SceneTeamUpdateNotify` carries that avatar's `avatar_info.equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000. A team update more than 15 s after the trigger lists none.
-  - [ ] **In-game:** capturing packets, let a hilichurl trigger the Aquila Favonia passive of the field avatar, then log out at once and log back in; the login's `AvatarDataNotify` carries that avatar's `equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000, and getting hit below full HP again before that time is up does not trigger the passive.
+  - [x] **In-game:** capturing packets, let a hilichurl trigger the Aquila Favonia passive of the field avatar, then log out at once and log back in; the login's `AvatarDataNotify` carries that avatar's `equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000, and getting hit below full HP again before that time is up does not trigger the passive.
     - FAIL 2026-11-25 L12-4: the login `AvatarDataNotify` carried `{111501, left_cd_time 11600}`, yet a hit 4 s after login healed again and the server restarted the cooldown (`AvatarEquipAffixStartNotify` 15000). Fixed for rerun: the cooldown is re-sent after the avatar appears.
   - [ ] **In-game:** let a hilichurl trigger the Aquila Favonia passive of the field avatar, then enter a domain at once; if the load ends inside the 15 s, getting hit below full HP before they are up does not trigger the passive.
 - [ ] **CMB-154** Decide whether the seam drops its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146); until answered it stays.
@@ -8198,14 +8198,14 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
 
 - [x] **FEA-98** The login burst lists learned recipes, forges and combines (`CookRecipeDataNotify`, `ForgeFormulaDataNotify`, `CombineFormulaDataNotify`), the cook data, the compound queues and the forge queue cap (ranks 1300, 2100, 4300); the cook, forge and combine open states match the 7.2 rows.
   - unit-tested: feature-craft `burst_ranks_match_the_game_table`, `the_login_notify_lists_default_compounds_and_live_queues`, `the_login_notify_lists_default_forges_and_the_queue_cap`, `open_state_ids_match_the_7_2_open_state_rows`
-  - [ ] **In-game:** on an account past the cooking unlock, open a cooking pot, the blacksmith and the crafting bench after a relog; each lists the recipes learned before the relog.
+  - [x] **In-game:** on an account past the cooking unlock, open a cooking pot, the blacksmith and the crafting bench after a relog; each lists the recipes learned before the relog.
 - [x] **FEA-99** Learning a recipe, forge or combine from its item (`ItemUsed`): the recipe starts at zero proficiency, a forge or combine shows with the new mark (`MarkNewNotify`); an item naming an unknown row unlocks nothing, and a learned recipe is published as `RecipeUnlocked` for quests.
   - unit-tested: feature-craft `using_a_recipe_item_unlocks_its_recipe_at_zero_proficiency`, `an_unlocked_recipe_keeps_its_proficiency_and_sends_nothing`, `a_forge_formula_unlocks_its_forge_once_with_the_formula_and_mark_new_notifies`, `a_forge_unlock_marks_the_forge_new`, `a_combine_formula_unlocks_its_combine_with_the_formula_and_mark_new_notifies`, `an_item_naming_an_unknown_row_unlocks_nothing`, `a_learned_recipe_is_published_for_the_quests`
-  - [ ] **In-game:** with `openstate 9 1`, `give 109303 1` and use Recipe: Mondstadt Hash Brown from
+  - [x] **In-game:** with `openstate 9 1`, `give 109303 1` and use Recipe: Mondstadt Hash Brown from
     the bag, then open a cooking pot without relogging; Mondstadt Hash Brown is listed as learned.
-  - [ ] **In-game:** use a forge formula item, then open the blacksmith; the new forge item shows
+  - [x] **In-game:** use a forge formula item, then open the blacksmith; the new forge item shows
     with the new mark and can be forged.
-  - [ ] **In-game:** use a combine formula item (for example 221001), then open the crafting bench;
+  - [x] **In-game:** use a combine formula item (for example 221001), then open the crafting bench;
     the new combine shows with the new mark and can be crafted.
 - [ ] **FEA-100** The rest of official unlocks: the `UNLOCK_SPECIFIC_FORGE_OR` watcher report, the `unlock_method == FORMULA` check on forge and combine rows, and refusing an unlock op whose param names no row.
   - plan: 068 (task "The rest of official unlocks")
@@ -8259,7 +8259,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - [x] **In-game:** start processing two meat at the cooking pot, wait for the timer, collect; the
     processed items arrive and the queue empties. While one item waits and one is ready, the pot
     shows one ready and one waiting, not the reverse.
-  - [ ] **In-game:** type `time shift +1d` on stdin, start processing meat at the cooking pot and
+  - [x] **In-game:** type `time shift +1d` on stdin, start processing meat at the cooking pot and
     type `time reset` while staying logged in; `CompoundDataNotify` arrives after the reset and the
     pot shows the time the item had left, not a day more, and the item finishes when it ends.
 - [x] **FEA-108** Collecting processed items (`TakeCompoundOutputReq`) by group, and the 7.2 claim all: every finished output in one response, unfinished items kept, a full bag keeping that output in the pot with the bag-full notice; nothing ready answers not finished.
@@ -8273,7 +8273,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     second message, 068 Open question 1).
 - [x] **FEA-109** Boosting processing (`PlayerCompoundMaterialBoostReq`) shortens the waiting items, never before now; without the boost item it is refused.
   - unit-tested: feature-craft `boosting_never_moves_an_item_before_now`, `a_partial_boost_shortens_the_waiting_items_and_takes_nothing`, `boosting_without_the_boost_item_is_refused`
-  - [ ] **In-game:** queue several items at the cooking pot and use the boost; the waiting time drops and the boost item is taken.
+  - [x] **In-game:** queue several items at the cooking pot and use the boost; the waiting time drops and the boost item is taken.
 - [x] **FEA-110** A compound unlocked from outside (a caught fish's compound, official `unlockCompoundId`) is stored once with `CompoundUnlockNotify` (its in-game check is FEA-319's catch).
   - unit-tested: feature-craft `a_locked_compound_unlocks_once_and_notifies`
 - [x] **FEA-111** Each processing request counts one toward `DO_COMPOUND`.
@@ -8282,25 +8282,25 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     the cooking pot three times; the target completes.
 - [x] **FEA-112** Forging (`ForgeStartReq`, open state 37) pays materials, Mora and forge points and opens a queue; a closed forge is refused.
   - unit-tested: feature-craft `a_closed_forge_is_refused`, `starting_pays_materials_mora_and_points_and_opens_a_queue`, `queue_ids_restart_at_one_once_every_queue_is_collected`, `no_queue_id_past_the_highest_live_one_is_refused_before_paying`
-  - [ ] **In-game:** forge a weapon at the Mondstadt blacksmith, wait past the shown time and
+  - [x] **In-game:** forge a weapon at the Mondstadt blacksmith, wait past the shown time and
     collect it; the weapon arrives and the queue empties.
 - [x] **FEA-299** The forge queue cap grows with the player level (the highest queue row reached) and each queue holds its capacity.
   - unit-tested: feature-craft `max_queues_takes_the_highest_row_reached_and_zero_below_the_first`, `the_queue_cap_and_the_per_queue_capacity_are_enforced`
-  - [ ] **In-game:** at a player level whose forge queue row allows N queues, fill N queues at the blacksmith; the blacksmith offers no further queue, and after `prop player_level` past the next row it offers one more.
+  - [x] **In-game:** at a player level whose forge queue row allows N queues, fill N queues at the blacksmith; the blacksmith offers no further queue, and after `prop player_level` past the next row it offers one more.
 - [x] **FEA-300** A forge row outside the player's world levels is refused before paying.
   - unit-tested: feature-craft `a_forge_outside_its_world_levels_is_refused`
   - [ ] **In-game:** at a world level below a forge row's range, try that forge; it is refused and nothing is taken.
 - [x] **FEA-301** Too few forge points refuse a forge before anything is paid.
   - unit-tested: feature-craft `too_few_forge_points_is_refused_before_any_payment`
-  - [ ] **In-game:** run `prop player_forge_point 0`, then forge a row with a `forgePoint` cost; it is refused and no material or Mora is taken.
+  - [x] **In-game:** run `prop player_forge_point 0`, then forge a row with a `forgePoint` cost; it is refused and no material or Mora is taken.
 - [x] **FEA-302** A reduce-time forging talent of the selected character halves the item time.
   - unit-tested: feature-craft `a_reduce_time_talent_halves_the_item_time`, `forge_reduce_time_reads_types_and_ratio_from_row_22501`
   - [ ] **In-game:** forge a row the talent covers with the character of the 7.2 talent row 22501 selected; the shown time is half the row's.
 - [x] **FEA-113** Forge queues finish on the wall clock with `ForgeDataNotify` per finished item, keep running while logged out (rescheduled on spawn), and a queue stamped before the clock went back keeps its finished items; setting the clock back while online keeps every queue the time it had left and resends it.
   - unit-tested: feature-craft `a_clock_set_back_keeps_each_queue_its_remaining_time_and_resends_it`, `finished_items_follow_the_single_time_and_stop_at_the_count`, `a_queue_stamped_before_the_clock_went_back_keeps_its_finished_items`, `the_timer_notifies_each_finished_item_and_taking_all_removes_the_queue`, `the_timer_is_rescheduled_from_saved_start_times_on_spawn`
-  - [ ] **In-game:** start forging enhancement ores at the blacksmith, log out, wait past the shown
+  - [x] **In-game:** start forging enhancement ores at the blacksmith, log out, wait past the shown
     time, log in; the queue shows finished and claiming grants the ores.
-  - [ ] **In-game:** type `time shift +1d` on stdin, start forging enhancement ores at the blacksmith, wait a minute and type `time reset` while staying logged in; the forge page shows the queue's countdown at the time it had left, not a day more, and the first ore finishes when it ends.
+  - [x] **In-game:** type `time shift +1d` on stdin, start forging enhancement ores at the blacksmith, wait a minute and type `time reset` while staying logged in; the forge page shows the queue's countdown at the time it had left, not a day more, and the first ore finishes when it ends.
 - [x] **FEA-114** `ForgeQueueManipulateReq` collects a queue's finished items or stops it, refunding the rest with forge points capped at the day limit; collecting before anything finishes answers queue empty.
   - unit-tested: feature-craft `taking_before_anything_finishes_is_forge_queue_empty`, `stopping_takes_the_finished_and_refunds_the_rest_with_points`, `stopping_returns_points_capped_at_the_day_limit`
   - [ ] **In-game:** cancel a forge before it finishes; materials and mora come back.
