@@ -1839,3 +1839,6 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   (`feat/proto-v72-item-recoveries`). The exchange and resources overlay tests were seen failing
   on `todo!()` stubs first; the `expire.rs` tests were written before its code but not run
   against stubs.
+- [11-25-2026] (21:14:30) On `feat/proto-v72-preview-and-session-recoveries`: `ITEM_USE_UPGRADE_ITEM` and `ITEM_USE_NOTIFY_UPGRADE_ITEM` are
+  server-driven: no 7.2 request uses an access card, so they stay unbuilt
+  (`079#access-card-upgrades`, owned by 057).

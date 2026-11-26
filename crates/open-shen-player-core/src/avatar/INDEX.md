@@ -108,7 +108,8 @@ the avatar save part and the avatar login notifies.
   levels and unlocked talents, the owned and worn trace effects and weapon skins and the worn
   weapon's and artifacts' links (`LinkSlot` index the `EquipType`) included; trial avatars as
   `TrialAvatarBin` (activity ones left out), an unknown grant reason dropped; skill cooldowns with
-  at least `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` left (`SkillCdBin`); costumes, friendship,
+  at least `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` left (`SkillCdBin`); equip affix cooldowns
+  still running (`EquipAffixCdBin`, official `avatar_equip_affix_list`); costumes, friendship,
   taken promote rewards, expeditions and renames; mirrors with their kind, source and gear by value
   (`MirrorBin`).
 - `props.rs`: `base_props`, `max_energy`, `special_energy` (a special energy burst's gauge size

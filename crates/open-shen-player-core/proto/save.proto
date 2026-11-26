@@ -123,6 +123,16 @@ message AvatarBin {
   MirrorBin mirror = 21;
   // Skill id to its queued cooldowns, only with the preserve time left, official `skill_map`.
   map<uint32, SkillCdBin> skill_cds = 22;
+  // Equip affixes still cooling, ascending by id, official `avatar_equip_affix_list`.
+  repeated EquipAffixCdBin equip_affix_cds = 23;
+}
+
+// Official `AvatarEquipAffixBin` keeps the passed time; as for `SkillCdBin`, a start holds.
+message EquipAffixCdBin {
+  uint32 id = 1;
+  uint32 cd_ms = 2;
+  // Player clock ms the cooldown started.
+  fixed64 cd_start_ms = 3;
 }
 
 // Official `AvatarSkillBin` keeps the passed time; the player clock stops offline, so a start holds.

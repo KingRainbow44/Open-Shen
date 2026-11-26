@@ -59,6 +59,7 @@ fn build(r: &mut Registrar) {
     r.on_request(unlock::on_set_friend_option);
     r.on_request(resource::on_take_coin);
     r.on_request(resource::on_take_fetter);
+    r.on_request(trust::on_level_reward);
     r.on_request(make::on_make);
     r.on_request(make::on_start);
     r.on_request(make::on_take);

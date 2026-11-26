@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
+use open_shen_ecs::seam::{AffixCooldown, AffixCooldowns};
 use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, Guid, ItemId, QuestId, SkillDepotId, SkillId, UnixMillis};
 use tracing::warn;
@@ -16,8 +17,8 @@ use super::{
 use crate::equip::EquipSlot;
 use crate::item::{Reliquary, TrialGear, Weapon};
 use crate::proto::{
-    AvatarBin, AvatarCompBin, AvatarRenameBin, DepotBin, ExpeditionBin, FetterBin, MirrorBin,
-    ReliquaryBin, SkillCdBin, TrialAvatarBin, WeaponBin,
+    AvatarBin, AvatarCompBin, AvatarRenameBin, DepotBin, EquipAffixCdBin, ExpeditionBin, FetterBin,
+    MirrorBin, ReliquaryBin, SkillCdBin, TrialAvatarBin, WeaponBin,
 };
 
 const SKILL_CD_MIN_PRESERVE_TIME: &str = "CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME";
@@ -46,6 +47,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_objects::<AvatarExpedition>(cx)
         || changed_on_objects::<MirrorAvatar>(cx)
         || changed_on_objects::<SkillCooldowns>(cx)
+        || changed_on_objects::<AffixCooldowns>(cx)
         || cooldown_running(cx)
 }
 
@@ -193,6 +195,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         }
         if !avatar.skill_cds.is_empty() {
             let cooldowns = skill_cds_from_bin(avatar.skill_cds);
+            cx.world().entity_mut(entity).insert(cooldowns);
+        }
+        if !avatar.equip_affix_cds.is_empty() {
+            let cooldowns = affix_cds_from_bin(avatar.equip_affix_cds);
             cx.world().entity_mut(entity).insert(cooldowns);
         }
         if !avatar.taken_promote_rewards.is_empty() {
@@ -402,8 +408,41 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
             .get::<SkillCooldowns>()
             .map(|cooldowns| skill_cds_to_bin(cx, cooldowns))
             .unwrap_or_default(),
+        equip_affix_cds: object
+            .get::<AffixCooldowns>()
+            .map(|cooldowns| affix_cds_to_bin(cx, cooldowns))
+            .unwrap_or_default(),
         ..Default::default()
     })
+}
+
+/// Official `EquipComp::toBin`, keeping only the affixes still cooling.
+fn affix_cds_to_bin(cx: &SaveCx, cooldowns: &AffixCooldowns) -> Vec<EquipAffixCdBin> {
+    let now = player_now(cx);
+
+    cooldowns
+        .0
+        .iter()
+        .filter(|(_, cooling)| now < cooling.end_ms())
+        .map(|(&id, cooling)| EquipAffixCdBin {
+            id,
+            cd_ms: cooling.cd_ms,
+            cd_start_ms: cooling.start_ms,
+            ..Default::default()
+        })
+        .collect()
+}
+
+fn affix_cds_from_bin(bins: Vec<EquipAffixCdBin>) -> AffixCooldowns {
+    let cooldowns = bins.into_iter().map(|bin| {
+        let cooling = AffixCooldown {
+            start_ms: bin.cd_start_ms,
+            cd_ms: bin.cd_ms,
+        };
+        (bin.id, cooling)
+    });
+
+    AffixCooldowns(cooldowns.collect())
 }
 
 /// Official `SkillComp::toBin`: only a skill with the preserve time or more left, settled.
@@ -749,6 +788,44 @@ mod tests {
         let expected = SkillCooldowns([(SkillId(90032), cooling(&[5_200, 6_000]))].into());
         assert_eq!(
             restored.world.get::<SkillCooldowns>(avatar),
+            Some(&expected)
+        );
+    }
+
+    #[test]
+    fn cooling_equip_affixes_round_trip_and_finished_ones_drop() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let wall = harness.world.resource::<WallClock>().now();
+        let clock = PausableClock::new(10_000, wall);
+        harness.world.entity_mut(player).insert(clock);
+        let cooling = AffixCooldown {
+            start_ms: 6_000,
+            cd_ms: 15_000,
+        };
+        let over = AffixCooldown {
+            start_ms: 6_000,
+            cd_ms: 3_000,
+        };
+        let cooldowns = AffixCooldowns([(111_401, cooling), (115_402, over)].into());
+        harness.world.entity_mut(avatar).insert(cooldowns);
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let avatar = by_id(&restored.world, restored.player, OTHER_AVATAR).unwrap();
+        let expected = AffixCooldowns([(111_401, cooling)].into());
+        assert_eq!(
+            restored.world.get::<AffixCooldowns>(avatar),
             Some(&expected)
         );
     }

@@ -43,7 +43,8 @@ and the save parts.
   `createPatternGroup`): `create_pattern_group` takes the script from `PatternScripts` (keyed by
   pattern id, filled only by tests until 079's recovery), refuses a second live group of one
   parent quest and pattern and allocates the scene's next id from 1 to 9999;
-  `remove_pattern_group` unloads it, freeing the id. They are never saved and never unload by
+  `find_pattern_group` (official `findPatternGroupByParentQuest`) finds a parent's live group of a
+  pattern; `remove_pattern_group` unloads it, freeing the id. They are never saved and never unload by
   range. A home world registers no group of a big world scene and its login cleanup keeps their
   saves: those belong to the owner's big world task (official `getPersonalScene`).
 - `src/error.rs`: `GroupError`, with the pattern group errors `NoPatternScript`,

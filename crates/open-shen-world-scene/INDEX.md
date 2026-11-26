@@ -12,7 +12,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_scene` with `InternalBuild`.
 - `proto/save.proto`: Save parts `ScenePresenceCompBin` and `OwnedWorldCompBin` (a scene's
-  weather and climate areas in `SceneWeatherAreasBin`); pinned by
+  weather and climate areas and its forecasts in `SceneWeatherAreasBin`); pinned by
   `proto/schema.lock`.
 - `src/aoi/anchor.rs`: `LoadAnchor` and `set_anchor`, where 046 loads groups for a player.
 - `src/aoi/batch.rs`: Appear and disappear pushes per player, background avatars and last
@@ -117,10 +117,14 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   its disappear), and their `_except` forms that leave one viewer's notify out.
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
-- `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`,
+- `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `WeatherChanged`, `LeftQuestSceneRange`,
   `AvatarOutOfBounds`, `SpeedKick`, `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
   `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateAreaEntered`, `ClimateMeterFull`, and the enter and team events (`EnteredScene`, `TransferFinished`,
   `PointJumpStarted` and others).
+- `src/forecast.rs`: The forecast refresh (official `refreshWeatherArea`, `randNextWeather`,
+  `refreshWeatherOnTime`): `AreaForecast`, `Refresh`, `roll`, `rand_next_weather` over 017's
+  weather templates every `CONST_VALUE_WEATHER_INTERVAL` game hours, `refresh_weather_areas`
+  (owner's weather lock, the hour notify, `WeatherChanged`) and `refresh_weather_on_time`.
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id` (the 7.2 client's `SCENE_ENTITY_ID` names the scene root),
   `CLIENT_ID_BIT` (the top bit the 7.2 client sets on its own ids) and `unmarked`, which
@@ -195,7 +199,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `force_set_game_time` and `skip_game_time` (with `PlayerGameTimeByLuaNotify`), `ChangeGameTimeReq`,
   the 7.2 wait-until clock's `ClientSetGameTimeReq`, the hour timer and the 10 s time sync, and a new
   owner's `FirstLogin` clock at `CONST_VALUE_INIT_GAME_TIME` (07:18 in 7.2), with game time and
-  weather locked.
+  weather locked; the hour and each time set run the forecast refresh.
 - `src/weather.rs`: `ClimateType`, `lock_weather`, the scene's open and closed `WeatherAreas`
   (`scene_weather_areas`; `init_scene_weather`, official `initWeatherArea` once at spawn and none
   in a room; `open_weather_area` and `close_weather_area`, official `addWeatherArea` and

@@ -12,6 +12,7 @@ pub mod enter;
 pub mod entity;
 pub mod error;
 pub mod events;
+pub mod forecast;
 pub mod ids;
 pub mod info;
 pub mod invoke;

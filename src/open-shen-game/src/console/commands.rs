@@ -549,13 +549,13 @@ fn home_arg(args: &[String]) -> Result<open_shen_feature_home::unlock::HomeModul
 
 const WEATHER_USAGE: &str = "weather sunny|cloudy|rain|thunderstorm|snow|mist|desert|clear";
 
-/// Official GM `WEATHER` with exact names; its forecast count is dropped, as no forecast runs.
+/// Official GM `WEATHER` with exact names; its forecast count is dropped.
 fn weather(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let climate = climate_arg(args)?;
     let area =
         force_climate(world, player, climate).ok_or("the player stands in no weather area")?;
 
-    // Official GM leaves env animals be; only the forecast, not built, runs `onWeatherChange`.
+    // Not official (GM leaves env animals be), so a forced climate moves them too.
     if let Some(scene) = world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene)

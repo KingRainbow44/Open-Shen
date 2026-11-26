@@ -364,6 +364,8 @@ mod tests {
             without_one_executor::<quest::UnregisterDynamicGroup>,
             without_one_executor::<quest::RefreshWorldQuestFlowSuite>,
             without_one_executor::<quest::RefreshGroupMonster>,
+            without_one_executor::<quest::CreatePatternGroup>,
+            without_one_executor::<quest::RemovePatternGroup>,
             without_one_executor::<quest::NotifyGroupLua>,
             without_one_executor::<quest::SetSceneTag>,
             without_one_executor::<quest::ChangeLevelTag>,

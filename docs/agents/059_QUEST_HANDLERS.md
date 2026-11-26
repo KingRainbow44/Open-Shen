@@ -678,14 +678,14 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `ADD_CUR_AVATAR_ENERGY` | 1 | none | intent `AddAvatarEnergy` (full) on the current avatar | M5 | GA |
 | `SET_IS_FLYABLE` | 1 | 0 or 1 | 054 `set_prop(IsFlyable)` | M5 | GA |
 | `SET_IS_WEATHER_LOCKED` | 1 | 0 or 1 | 054 `set_prop(IsWeatherLocked)`; intent `LockWeather` | M5 | A |
-| `CREATE_PATTERN_GROUP` | 0 | scene id, pattern id | intent `CreatePatternGroup` (046 `create_pattern_group`) | M5 | - |
+| `CREATE_PATTERN_GROUP` | 0 | pattern id, dummy point of scene 3, revise level | intent `CreatePatternGroup` (046 `create_pattern_group`); 14 random quest template uses | M5 | - |
 | `DEC_QUEST_GLOBAL_VAR` | 0 | key, delta | internal | M5 | GA |
 | `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM` | 0 | trial avatar ids, force flag | 056 `trial::grant`, 057 `team::lock::lock_guids` | M5 | - |
 | `LOCK_FORCE` | 0 | scene id, force ids | 057 `scene_progress::set_forces` | M5 | - |
 | `LOCK_PLAYER_WORLD_SCENE` | 0 | scene id | 057 `scene_progress::lock_scene` | M5 | - |
 | `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` | 0 | group id | intent `RefreshGroupSuite` | M5 | - |
 | `RELOAD_SCENE_TAG` | 0 | scene id | intent `SetSceneTag` | M5 | - |
-| `REMOVE_PATTERN_GROUP` | 0 | pattern group id | intent `RemovePatternGroup` | M5 | - |
+| `REMOVE_PATTERN_GROUP` | 0 | pattern id | intent `RemovePatternGroup` (046 `find_pattern_group`, `remove_pattern_group`); 18 random quest template uses | M5 | - |
 | `SET_IS_TRANSFERABLE` | 0 | 0 or 1 | 054 `set_prop(IsTransferable)` | M5 | - |
 | `UNLOCK_FORCE` | 0 | scene id, force ids | 057 `scene_progress::set_forces` | M5 | - |
 | `NOTIFY_DAILY_TASK` | 451 | task id, finish | 060 `daily::on_quest_notify` | M5+ | - |
@@ -1087,8 +1087,10 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [x] The M5 contents the 7.2 data uses with no driver on main: `LEAVE_SCENE_RANGE_AND_ROOM` and
   `OBTAIN_MATERIAL_WITH_SUBTYPE` (Progress, 11-25); tests first. `OPEN_CHEST_WITH_GADGET_ID`,
   `PATTERN_GROUP_CLEAR_MONSTER` and `UNLOCK_TRANS_POINT_WITH_TYPE` stay unbuilt: no 7.2 row uses
-  them, nor the execs `CREATE_PATTERN_GROUP`, `REMOVE_PATTERN_GROUP`, `RELOAD_SCENE_TAG`,
-  `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED`.
+  them, nor the execs `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and
+  `OPEN_BORED`.
+  - [x] `CREATE_PATTERN_GROUP` and `REMOVE_PATTERN_GROUP`, which the 7.2 random quest templates use
+    (Progress, 11-25); tests first.
 - [x] `content.rs` `apply_update` and `refresh`: rule tests, then code.
 - [x] Content groups, test-first, in usage order: talk and Lua and plot; quest state and vars;
   scene and region; items; gadgets, triggers and groups; time.
@@ -2330,3 +2332,34 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   parent's map as `init_time_var` does (`QuestUpdateQuestTimeVarNotify`, dropped at the gate
   until PRO-165). Agent: keep the age, never grant time. Test seen failing first; in-game check
   under QST-24, not run.
+- [11-25-2026] (20:49:12) on `feat/player-quest-chair-lock-and-execs`, design. QST-223: step
+  39808 of 398 needs no quest-side handler. Its finish is `FINISH_PLOT` 39808, sent by the client
+  once the player sits on the bench by `Q39808SitTarget`; the M5 exit run (11-22) saw the 7.2
+  client repeat `EvtAvatarLockChairReq` with nothing answering, then the step was forced. Official
+  3.4 answers the lock in `FightHandler` only (no gadget or interact side; `triggerSitDown` feeds
+  watchers, not quests), and world-combat's `chair.rs` (CMB-80) has done so since that run, so the
+  step finishes in play; the in-game check goes on QST-223. QST-222, use counts over the whole
+  7.2 pack again: `CREATE_PATTERN_GROUP` 14 (begin) and `REMOVE_PATTERN_GROUP` 18 (16 fail, 2
+  finish), all in `RandomQuestExcelConfigData`, the random quest templates of mains 30000 to
+  30033 (`{PatternID}` and `{QuestRescuePos}` placeholders); `RELOAD_SCENE_TAG`,
+  `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` none, so those three stay
+  unbuilt. The two pattern execs, as official `execCreatePatternGroup` and
+  `execRemovePatternGroup`, on the main world scene (3) of the player's own world:
+  - `CREATE_PATTERN_GROUP` (`exec/world.rs`): fewer than two params fails; `params[0]` the
+    pattern, `params[1]` a dummy point of scene 3 (`WorldReads::dummy_point`, none fails),
+    `params[2]` an optional revise level that must parse. Intent `CreatePatternGroup { uid,
+    scene_id, pattern_id, parent_quest }`; the seam calls world-group's `create_pattern_group`.
+    The point's position and the revise level (official falls back to the encounter's last zone
+    level) are not passed: world-group's pattern groups read neither yet (WLD-150).
+  - `REMOVE_PATTERN_GROUP`: `params[0]` the pattern. Intent `RemovePatternGroup { uid, scene_id,
+    pattern_id, parent_quest }`; the seam finds the group with world-group's new
+    `find_pattern_group` (official `findPatternGroupByParentQuest`, by parent quest and pattern)
+    and removes it.
+  - Tests: each exec's intent and its param failures; `find_pattern_group` by parent and
+    pattern. The executors are wiring. In-game: blocked on QST-16, since only random parents
+    hold these rows.
+- [11-25-2026] (21:00:15) Built as designed above; every new test was seen failing on a `todo!()` stub
+  first, and the seam's exactly-one-executor check on the two new intents. QST-223 is marked
+  built on CMB-80's lock. The same random quest templates finish on `PATTERN_GROUP_CLEAR_MONSTER`,
+  which QST-216 still lists as unused. In-game checks recorded on QST-222 (blocked on QST-16) and
+  QST-223, not run.

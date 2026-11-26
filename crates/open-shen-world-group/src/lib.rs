@@ -45,7 +45,7 @@ pub use api::{
 };
 pub use dynamic::{
     PatternScript, PatternScripts, Unload, clear_unregistered_dynamic_saves, create_pattern_group,
-    register_daily_task_groups, register_dynamic_group, remove_pattern_group,
+    find_pattern_group, register_daily_task_groups, register_dynamic_group, remove_pattern_group,
     unregister_daily_task_groups, unregister_dynamic_group,
 };
 pub use error::GroupError;

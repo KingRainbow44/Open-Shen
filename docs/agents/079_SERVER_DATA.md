@@ -2923,6 +2923,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   needs one duel where it sits in the hand on a turn that opens.
 - **Recoverable:** full (for cards held in recorded duels).
 - **Recorded:** `[11-25-2026]` plan 076, `feat/gcg-engine-skill-preview`.
+- `[11-25-2026]` (21:12:40) Confirmed server-only for 7.2: the 7.2 card table's three obfuscated
+  bool columns flag cards 111162, 112136, 116113 to 116117 and 301020, none a talent card, and the
+  7.2 client keys hand card previews only by the notify's play card list (13), so it holds no flag
+  of its own. The skill previews it draws come from the per-target list at 11 (PRO-298).
 
 ### Platform exclusive weapon affixes
 
@@ -3008,3 +3012,48 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (only materials a recorded account obtains; ratios and the round type
   need takes of known counts, one material at a time).
 - **Recorded:** `[11-25-2026]` plan 055, `feat/proto-v72-item-recoveries`.
+
+### Access card upgrades
+
+- **Plans:** `057_PLAYER_TEAM_PROGRESS.md` (ACC-200, chain 100010) and `055_PLAYER_ITEM.md` (item
+  use, `ADD_GADGET_CHAIN_LEVEL`).
+- **Missing:** the rule that runs the 7.2-only `ITEM_USE_UPGRADE_ITEM` and
+  `ITEM_USE_NOTIFY_UPGRADE_ITEM` ops. The six access cards (121615 to 121620) pair
+  `ADD_GADGET_CHAIN_LEVEL` (chain 100010, 1) with `UPGRADE_ITEM` (next card, cost material, count:
+  121615 costs one 121630, the others one 121622) and carry no `maxUseCount`; 121622 and 121630
+  carry `NOTIFY_UPGRADE_ITEM`. Nothing here upgrades a card or raises chain 100010.
+- **Why server-side:** the 7.2 client never uses these items: no request carries them, and on
+  obtaining one it only opens the access card dialog (notify type 300) with the item's
+  `AccessCardUpgradeExcelConfigData` texts. When the upgrade runs, what it consumes and whether the
+  card's other ops run with it are server rules official 3.4 lacks.
+- **Packets:** with an account holding 121615, record obtaining 121630 and later each
+  121622:
+  - `StoreItemChangeNotify` and `StoreItemDelNotify` (down) in the same tick: the card and the
+    material removed, the next card added.
+  - `GadgetChainLevelChangeNotify` (down) for chain 100010 and `ItemAddHintNotify` (down) with
+    its reason.
+  - Any `UseItemReq` (up) the client sends in between, which would show a client-driven use.
+- **Derivation:** the deleted card and material against the added card confirm the
+  `UPGRADE_ITEM` params; a chain change in the same tick confirms the card's own ops run on
+  upgrade; a material obtained without a card held shows whether it waits in the bag. One
+  recording per step of the chain (six).
+- **Recoverable:** full (one account taken through the whole chain: 121630, then five 121622).
+- **Recorded:** `[11-25-2026]` plan 057, `feat/proto-v72-preview-and-session-recoveries`.
+
+### Weather forecast count
+
+- **Plans:** `039_WORLD_SCENE_CORE.md` (`open-shen-world-scene` `forecast.rs`, `FORECAST_COUNT`).
+- **Missing:** official `ConstValueExcelConfigMgr::getWeatherForcastNum`, how many climates a
+  weather area keeps forecast after its current one. The server uses 12 (AGS-GC's value); the
+  roll is the same for any count of one or more, so it changes only the list length and how many
+  intervals a long absence replays before rolling from the default.
+- **Why server-side:** an inline getter of the 3.4 server's const config; no 7.2 const value row
+  names it (`CONST_VALUE_WEATHER_INTERVAL` carries only the interval).
+- **Packets:**
+  - `SceneWeatherForcastReq` (up, 23101): `weather_area_id`, if the 7.2 client sends it (unknown
+    which screen does).
+  - `SceneWeatherForcastRsp` (down, 2833): `forcast_climate_list` and `next_climate_time`.
+- **Derivation:** official puts the current climate first, then the forecast, so the count is the
+  list length minus one. One response settles it.
+- **Recoverable:** unknown (settled once a recording shows the client asking for a forecast).
+- **Recorded:** `[11-25-2026]` plan 039, `feat/world-weather-forecast-refresh`.

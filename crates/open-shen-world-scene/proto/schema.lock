@@ -35,3 +35,9 @@ message SceneWeatherAreasBin
   field 2 closed_weather_areas uint32 repeated
   field 3 climate_areas ClimateAreaBin repeated
   field 4 closed_climate_areas uint32 repeated
+  field 5 forecasts WeatherForecastBin repeated
+message WeatherForecastBin
+  field 1 height_area_id uint32 implicit
+  field 2 climate_type uint32 implicit
+  field 3 next_climate_time uint64 implicit
+  field 4 forecast_climates uint32 repeated

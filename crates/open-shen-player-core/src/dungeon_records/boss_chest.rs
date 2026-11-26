@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_types::{ConfigId, GroupId, SceneId};
 
 use super::DungeonRecords;
-use super::weekly_boss::same_week;
+use super::weekly_boss::this_week_or_later;
 use crate::event::{PlayerEventKind, emit_player};
 
 /// Official `refreshAndGetBossChestTakeNum`: 0 once the scene's last take is in an earlier week.
@@ -21,7 +21,7 @@ pub fn boss_chest_takes(
     let Some(chests) = records.boss_chests.scenes.get(&scene) else {
         return 0;
     };
-    if !same_week(world, chests.last_take) {
+    if !this_week_or_later(world, chests.last_take) {
         return 0;
     }
 
@@ -39,7 +39,7 @@ pub fn count_boss_chest_take(
     let stale = world
         .get::<DungeonRecords>(player)
         .and_then(|records| records.boss_chests.scenes.get(&scene))
-        .is_some_and(|chests| !same_week(world, chests.last_take));
+        .is_some_and(|chests| !this_week_or_later(world, chests.last_take));
     let now = world.resource::<WallClock>().now();
 
     let mut entity = world.entity_mut(player);
@@ -48,7 +48,8 @@ pub fn count_boss_chest_take(
     if stale {
         chests.takes.clear();
     }
-    chests.last_take = now;
+    // Never back: a later week a rewind left the stamp in keeps holding this take.
+    chests.last_take = chests.last_take.max(now);
     *chests.takes.entry((group, config)).or_default() += 1;
     records.boss_chests.total += 1;
 
@@ -114,5 +115,34 @@ mod tests {
         );
         let records = harness.world.get::<DungeonRecords>(player).unwrap();
         assert_eq!(records.boss_chests.total, 3);
+    }
+
+    #[test]
+    fn takes_at_a_later_clock_hold_through_their_own_week_after_a_rewind() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        harness.set_now(UnixMillis(MONDAY_RESET.0 + 86_400_000));
+        count_boss_chest_take(&mut harness.world, player, SCENE, GROUP, CHEST);
+
+        rewind_wall_clock(&mut harness.world, UnixMillis(MONDAY_RESET.0 - 86_400_000));
+        let rewound = takes(&harness, CHEST);
+        count_boss_chest_take(&mut harness.world, player, SCENE, GROUP, CHEST);
+
+        assert_eq!((rewound, takes(&harness, CHEST)), (1, 2));
+    }
+
+    #[test]
+    fn a_take_at_a_rewound_clock_counts_for_the_later_week_it_holds() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let later_week = UnixMillis(MONDAY_RESET.0 + 86_400_000);
+        harness.set_now(later_week);
+        count_boss_chest_take(&mut harness.world, player, SCENE, GROUP, CHEST);
+
+        rewind_wall_clock(&mut harness.world, UnixMillis(MONDAY_RESET.0 - 86_400_000));
+        count_boss_chest_take(&mut harness.world, player, SCENE, GROUP, CHEST);
+        harness.set_now(UnixMillis(later_week.0 + 86_400_000));
+
+        assert_eq!(takes(&harness, CHEST), 2);
     }
 }

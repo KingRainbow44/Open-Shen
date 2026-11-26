@@ -75,6 +75,14 @@ pub struct GameHourPassed {
 
 impl Event for GameHourPassed {}
 
+/// A forecast moved a big world area's climate on the hour or an entry (`onWeatherChange`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WeatherChanged {
+    pub scene: Entity,
+}
+
+impl Event for WeatherChanged {}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LeftQuestSceneRange {
     pub uid: Uid,

@@ -69,7 +69,8 @@ pub(crate) fn stamp_login(world: &mut World, player: Entity) {
     if times.cur != UnixMillis::default() {
         times.last = times.cur;
     }
-    times.cur = now;
+    // Never back, or the later day a rewind left in `cur` counts again once real time gets there.
+    times.cur = times.cur.max(now);
     world.entity_mut(player).insert(times);
 
     let kind = PlayerEventKind::LoggedIn {
@@ -288,6 +289,22 @@ mod tests {
             })
         );
         assert_eq!(logins(&harness), [(UnixMillis(0), NOW), (NOW, later)]);
+    }
+
+    #[test]
+    fn a_login_at_a_rewound_clock_keeps_the_later_login_as_the_current_one() {
+        let mut harness = Harness::spawned();
+        let later = NOW.saturating_add(Duration::from_secs(86_400));
+        harness.set_now(later);
+        harness.login();
+
+        rewind_wall_clock(&mut harness.world, NOW);
+        harness.login();
+        harness.set_now(later);
+        harness.login();
+
+        let expected = [(UnixMillis(0), later), (later, NOW), (later, later)];
+        assert_eq!(logins(&harness), expected);
     }
 
     #[test]

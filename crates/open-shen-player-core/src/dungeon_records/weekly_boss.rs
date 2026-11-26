@@ -134,7 +134,8 @@ pub fn count_weekly_discount(world: &mut World, player: Entity) {
     let mut records = entity.entry::<DungeonRecords>().or_default().into_mut();
     records.weekly_boss = WeeklyBoss {
         discounts_used: used + 1,
-        last_discount: now,
+        // Never back: a later week a rewind left the stamp in keeps holding this claim.
+        last_discount: records.weekly_boss.last_discount.max(now),
     };
 }
 
@@ -144,20 +145,20 @@ fn discounts_used(world: &World, player: Entity) -> u32 {
         return 0;
     };
     let weekly = records.weekly_boss;
-    if same_week(world, weekly.last_discount) {
+    if this_week_or_later(world, weekly.last_discount) {
         weekly.discounts_used
     } else {
         0
     }
 }
 
-/// Official `isSameWeek` against now; weeks start on Monday at the daily reset.
-pub(super) fn same_week(world: &World, at: UnixMillis) -> bool {
+/// Official `isSameWeek` against now, but a stamp at a later clock holds through its own week.
+pub(super) fn this_week_or_later(world: &World, at: UnixMillis) -> bool {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
     let monday = |at| rules.timezone.monday(at, reset_ms(rules));
 
-    monday(at) == monday(now)
+    monday(at) >= monday(now)
 }
 
 /// Official `getTimeWeekDay(now, time offset)`: Monday 1 to Sunday 7, days start at the reset.
@@ -313,6 +314,22 @@ mod tests {
     }
 
     #[test]
+    fn a_claim_at_a_rewound_clock_counts_for_the_later_week_it_holds() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let later_week = UnixMillis(MONDAY_RESET.0 + 86_400_000);
+        harness.set_now(later_week);
+        count_weekly_discount(&mut harness.world, player);
+
+        rewind_wall_clock(&mut harness.world, UnixMillis(MONDAY_RESET.0 - 1));
+        count_weekly_discount(&mut harness.world, player);
+        harness.set_now(UnixMillis(later_week.0 + 86_400_000));
+
+        let info = discount_info(&harness.world, player, &rules(), 60);
+        assert_eq!(info.discount_num, 2);
+    }
+
+    #[test]
     fn the_weekly_counter_resets_on_monday() {
         let mut harness = Harness::spawned();
         let player = harness.player;
@@ -326,6 +343,26 @@ mod tests {
         let monday = weekly_boss_cost(&harness.world, player, &rules(), 60);
 
         assert_eq!((sunday.resin, monday.resin), (60, 30));
+    }
+
+    #[test]
+    fn claims_at_a_later_clock_hold_through_their_own_week_after_a_rewind() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let next_week = MONDAY_RESET.0 + 7 * 86_400_000;
+        harness.set_now(UnixMillis(MONDAY_RESET.0 + 86_400_000));
+        for _ in 0..3 {
+            count_weekly_discount(&mut harness.world, player);
+        }
+
+        rewind_wall_clock(&mut harness.world, UnixMillis(MONDAY_RESET.0 - 1));
+        let mut costs = vec![weekly_boss_cost(&harness.world, player, &rules(), 60).resin];
+        for now in [next_week - 1, next_week] {
+            harness.set_now(UnixMillis(now));
+            costs.push(weekly_boss_cost(&harness.world, player, &rules(), 60).resin);
+        }
+
+        assert_eq!(costs, [60, 60, 30]);
     }
 
     #[test]

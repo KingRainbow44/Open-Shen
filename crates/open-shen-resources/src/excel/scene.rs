@@ -247,6 +247,39 @@ pub struct WeatherRow {
     /// `maxHeightStr`; unset is no ceiling, as official reads an empty one as `f32::MAX`.
     #[serde(rename = "maxHeightStr", deserialize_with = "max_height")]
     pub max_height: Option<f32>,
+    /// A `WeatherTemplateRow::template_name`; read only without `is_use_default`.
+    pub template_name: String,
+}
+
+/// `WeatherTemplateExcelConfigData`: the odds of each climate after `weather_type`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WeatherTemplateRow {
+    pub template_name: String,
+    /// The climate rolled from, a `CLIMATE_*` name.
+    pub weather_type: String,
+    pub sunny_prob: f32,
+    pub cloudy_prob: f32,
+    pub rain_prob: f32,
+    pub thunderstorm_prob: f32,
+    pub snow_prob: f32,
+    pub mist_prob: f32,
+    pub desert_prob: f32,
+}
+
+impl WeatherTemplateRow {
+    /// Official `rewriteWeatherTemplateExcelConfig`: `CLIMATE_SUNNY` (1) to `CLIMATE_DESERT` (7).
+    pub fn probs(&self) -> [f32; 7] {
+        [
+            self.sunny_prob,
+            self.cloudy_prob,
+            self.rain_prob,
+            self.thunderstorm_prob,
+            self.snow_prob,
+            self.mist_prob,
+            self.desert_prob,
+        ]
+    }
 }
 
 /// `"250"`; an empty string is no ceiling, anything else not a number fails the load.

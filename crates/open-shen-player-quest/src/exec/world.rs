@@ -7,14 +7,18 @@ use tracing::debug;
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::intent::{
-    AreaState, ChangeLevelTag, FillCurAvatarEnergy, GroupUnload, InitSuite, NotifyGroupLua,
-    QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
-    RegisterDynamicGroup, ReviveTeam, SetClimateArea, SetGameTime, SetSceneTag, SetWeatherArea,
-    TagOp, TeamRefill, UnregisterDynamicGroup,
+    AreaState, ChangeLevelTag, CreatePatternGroup, FillCurAvatarEnergy, GroupUnload, InitSuite,
+    NotifyGroupLua, QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite,
+    RefreshWorldQuestFlowSuite, RegisterDynamicGroup, RemovePatternGroup, ReviveTeam,
+    SetClimateArea, SetGameTime, SetSceneTag, SetWeatherArea, TagOp, TeamRefill,
+    UnregisterDynamicGroup,
 };
 use crate::reads::WorldReads;
 use crate::state::{QuestBook, QuestState};
 use crate::tables;
+
+/// Official `getMainWorldScene`, where the pattern execs place and find their groups.
+const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 /// `params[1]` is `group,suite;group,suite`; an odd trailing group is dropped, as official.
 pub(super) fn refresh_group_suite(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
@@ -78,6 +82,44 @@ pub(super) fn refresh_group_monster(cx: &mut ExecCx, exec: &QuestExec) -> Result
             group_id,
         },
     );
+    Ok(())
+}
+
+/// `params[0]` the pattern, `params[1]` a dummy point of the big world, `params[2]` a revise level.
+pub(super) fn create_pattern_group(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let pattern_id = params.u32(0)?;
+    let point = params.raw(1)?;
+    let dummy_point = WorldReads::of(cx.world).dummy_point;
+    if dummy_point(cx.world, MAIN_WORLD_SCENE, point).is_none() {
+        return Err(params.bad(1, "a dummy point of scene 3"));
+    }
+    // Checked as official, then dropped: world-group's pattern groups take no revise level yet.
+    if exec.params.len() > 2 {
+        params.u32(2)?;
+    }
+
+    let create = CreatePatternGroup {
+        uid: cx.uid,
+        scene_id: MAIN_WORLD_SCENE,
+        pattern_id,
+        parent_quest: cx.main,
+    };
+    request(cx.world, create);
+
+    Ok(())
+}
+
+/// `params[0]` the pattern whose group the exec's parent quest owns.
+pub(super) fn remove_pattern_group(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let pattern_id = ExecParams::of(exec).u32(0)?;
+    let remove = RemovePatternGroup {
+        uid: cx.uid,
+        scene_id: MAIN_WORLD_SCENE,
+        pattern_id,
+        parent_quest: cx.main,
+    };
+    request(cx.world, remove);
     Ok(())
 }
 
@@ -391,7 +433,7 @@ fn weather_area(cx: &mut ExecCx, area_id: u32, state: u32) {
 mod tests {
     use std::collections::BTreeSet;
 
-    use open_shen_types::QuestId;
+    use open_shen_types::{QuestId, Vec3};
 
     use super::*;
     use crate::gate::Gate;
@@ -692,6 +734,101 @@ mod tests {
         };
         assert_eq!(harness.intents(), [format!("{refresh:?}")]);
         assert!(matches!(padded, Err(ExecError::BadParam { index: 0, .. })));
+        assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
+    }
+
+    fn with_rescue_point() -> Harness {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(WorldReads {
+            dummy_point: |_, scene, name| {
+                let known = scene == SceneId(3) && name == "Q3000001RescuePos";
+                known.then_some(Vec3::new(1.0, 2.0, 3.0))
+            },
+            ..WorldReads::default()
+        });
+        harness
+    }
+
+    #[test]
+    fn create_pattern_group_asks_for_the_pattern_at_a_big_world_point() {
+        let mut harness = with_rescue_point();
+        let create = create_pattern_group;
+
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            create,
+            &["7", "Q3000001RescuePos"],
+        )
+        .unwrap();
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            create,
+            &["8", "Q3000001RescuePos", "35"],
+        )
+        .unwrap();
+
+        let created = |pattern_id| {
+            let create = CreatePatternGroup {
+                uid: UID,
+                scene_id: SceneId(3),
+                pattern_id,
+                parent_quest: MAIN,
+            };
+            format!("{create:?}")
+        };
+        assert_eq!(harness.intents(), [created(7), created(8)]);
+    }
+
+    #[test]
+    fn create_pattern_group_fails_on_a_missing_point_or_a_bad_param() {
+        let mut harness = with_rescue_point();
+        let create = create_pattern_group;
+
+        let short = run_exec(&mut harness, QUEST, MAIN, create, &["7"]);
+        let template = run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            create,
+            &["{PatternID}", "Q3000001RescuePos"],
+        );
+        let unknown = run_exec(&mut harness, QUEST, MAIN, create, &["7", "Q404Pos"]);
+        let level = run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            create,
+            &["7", "Q3000001RescuePos", "x"],
+        );
+
+        assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
+        assert!(matches!(
+            template,
+            Err(ExecError::BadParam { index: 0, .. })
+        ));
+        assert!(matches!(unknown, Err(ExecError::BadParam { index: 1, .. })));
+        assert!(matches!(level, Err(ExecError::BadParam { index: 2, .. })));
+        assert!(harness.intents().is_empty());
+    }
+
+    #[test]
+    fn remove_pattern_group_names_the_pattern_of_the_exec_s_parent() {
+        let mut harness = Harness::new();
+
+        run_exec(&mut harness, QUEST, MAIN, remove_pattern_group, &["7"]).unwrap();
+        let missing = run_exec(&mut harness, QUEST, MAIN, remove_pattern_group, &[]);
+
+        let remove = RemovePatternGroup {
+            uid: UID,
+            scene_id: SceneId(3),
+            pattern_id: 7,
+            parent_quest: MAIN,
+        };
+        assert_eq!(harness.intents(), [format!("{remove:?}")]);
         assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
     }
 

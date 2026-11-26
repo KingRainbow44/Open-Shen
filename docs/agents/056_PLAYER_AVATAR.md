@@ -930,7 +930,8 @@ Player-owned `AvatarInfo` fields: `avatar_id`, `guid`, `prop_map`, `equip_guid_l
 `team_resonance_list` (057), and the 7.2 fields for the trace effect, the weapon skin, the extra
 level tier and the effective max level. World-owned and filled through `WorldAvatarView`:
 `life_state`, `fight_prop_map`, `equip_affix_list`. `equip_affix_list` is world-ability's
-`equip_affix_list(world, avatar)`: each affix of 045's `AffixCooldowns` still cooling at the
+`equip_affix_list(world, avatar)`: each affix of the seam's `AffixCooldowns` (045 starts them,
+`AvatarBin.equip_affix_cds` saves them) still cooling at the
 owner's player clock, by affix id, `left_cd_time` its end minus now (official
 `EquipComp::toClient`'s `cd - pass`, after `notifyAllData`'s `updateAffixCdTime` drops the ended
 ones; official's other callers skip that update and list stale values). The `skill_map` cooldowns come from 045's
@@ -989,7 +990,11 @@ message AvatarBin {
   repeated uint32 taken_promote_rewards = 16;  uint32 repeat_count = 17;
   uint32 trace_effect_id = 19;  uint32 weapon_skin_id = 20;
   MirrorBin mirror = 21;                                         // set only for mirror avatars
+  map<uint32, SkillCdBin> skill_cds = 22;
+  repeated EquipAffixCdBin equip_affix_cds = 23;                 // still cooling, ascending id
 }
+// Official `AvatarEquipAffixBin` keeps the passed time; the player clock stops offline, so a start holds.
+message EquipAffixCdBin { uint32 id = 1; uint32 cd_ms = 2; fixed64 cd_start_ms = 3; }
 message DepotBin { uint32 depot_id = 1; map<uint32, uint32> skill_levels = 2;
   repeated uint32 talents = 3; repeated uint32 inherent_proud = 4; }
 message FetterBin { uint32 level = 1; uint32 exp = 2; repeated uint32 rewarded_levels = 3; }
@@ -2153,3 +2158,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   Not built: official saves the cooldowns (`AvatarBin.avatar_equip_affix_list`, id, passed time
   and cd); `AffixCooldowns` is runtime, so after a relog the list is empty. Tests seen failing on
   a `todo!()` stub first; in-game check under CMB-153, not run.
+- [11-25-2026] (21:12:44) On `feat/world-weather-forecast-refresh`: the equip affix cooldowns
+  are saved, official `AvatarBin.avatar_equip_affix_list` (`EquipComp::toBin` and `fromBin`):
+  `AffixCooldowns` is now an ecs seam component, and `AvatarBin.equip_affix_cds` (23) holds each
+  affix still cooling at the save as `EquipAffixCdBin { id, cd_ms, cd_start_ms }`, the start in
+  player time as `SkillCdBin` does where official keeps the passed time (the player clock is
+  saved and stops offline, so both give the same left time). A relog lists them again in
+  `AvatarInfo.equip_affix_list`. Test
+  `cooling_equip_affixes_round_trip_and_finished_ones_drop`, seen failing on a `todo!()` stub
+  first; in-game check under CMB-153, not run.

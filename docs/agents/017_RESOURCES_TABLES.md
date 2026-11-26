@@ -593,8 +593,10 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `weatherAreaId`) with `weather_area_id`, `scene_id`, `gadget_id`, `default_climate` (the
   `CLIMATE_*` string), `is_default_valid`, `is_use_default` and `priority`. Official
   `refreshWeatherArea` keeps a row with `isUseDefault` on `defaultClimate` and forecasts the
-  others from their `templateName`; the 685 7.2 rows without it carry one, and `templateName` is
-  not read since 039 lists no weather template. The 7.2 columns `sceneID`, `areaID1`, `areaID2`,
+  others from their `templateName`; the 685 7.2 rows without it carry one. `templateName` is
+  read, and `SceneTables.weather_templates` holds `WeatherTemplateExcelConfigData` as
+  `WeatherTemplateRow` (`template_name`, `weather_type`, the seven `*_prob` odds, several rows
+  per template), found by `weather_template(name, weather_type)`, for 039's forecast refresh. The 7.2 columns `sceneID`, `areaID1`, `areaID2`,
   `areaID` and `gadgetID` are upper case and read as spelt.
 - 056's avatar rows in `excel/avatar.rs`, area `Avatar`: `AvatarRow` `quality_type`
   (`qualityType`, a `QualityType` enum with `Unknown`; `QUALITY_ORANGE` and `QUALITY_ORANGE_SP`
@@ -1738,3 +1740,7 @@ In-game checks:
 - [11-25-2026] (15:05:41) `MailRow` gains `expire_days` (`expireDays`) and `is_star` (`isStar`,
   7.2 `OAOJAGPMNPM`: true on the same seven ids as 3.4's `isStar`), for 065's official
   `addExcelMail` expiry and star (`fix/game-template-mail-content`).
+- [11-25-2026] (21:12:44) For 039's forecast refresh on `feat/world-weather-forecast-refresh`:
+  `WeatherRow.template_name` and `SceneTables.weather_templates` (`WeatherTemplateRow`,
+  `weather_template`, `probs` in climate order), required in the pack; the fixture pack gains two
+  template rows, checked by the load test.
