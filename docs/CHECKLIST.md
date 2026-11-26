@@ -87,9 +87,29 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   tabs, close and Craft, its tab hints read "En", and only a relog leaves it. Not a server fix
   yet: the client sends nothing after `NpcTalkRsp` (not even the page's pause), and the login
   burst matches official 3.4 (`CombineDataNotify` only, open states 30, 37, 5102 and 5708 on).
-  The 7.2 page context drops every input action while its sub-panel lock is set, which only
-  client callbacks set and clear; next step is reading that lock on a stuck page. Tests: PRO-264,
-  FEA-118, FEA-98.
+  The sub-panel lock (context +0x3B5) reads 0 on a stuck page, so it is not the blocker. Static
+  trace of the 7.2 client (RVAs, image base 0x140000000): the base page start-up (0x127F8F50)
+  runs the input-disable step (0x127F7630), then the page's `SetupView` (0x7C88930, called from
+  0x127F90C5, which is the caller the runtime trace saw), then 0x12805D00(ctx, 1), then a tail
+  call through vtable slot +0x298 at 0x127F90FA. The page's `BindViewCallbacks` (0x7C92B60) adds
+  every button listener through the base bind helper (0x127EEC90, which clears the runtime calls
+  and adds one), BtnSynthesis and BtnReturn included, with no condition. So an empty `onClick` on
+  both, unset key hints ("En" is the prefab text) and a dead input handler mean start-up stopped
+  inside or right after `SetupView`. No packet is sent or awaited in that stretch, and the client
+  log shows no exception at either open (other NullReferenceExceptions do get logged), so nothing
+  the server sends is known to gate it. `MonoUIDisableInput` is never removed: the base reads it
+  into context +0x28 and, unless client code switch 3802 is on, turns UI input off
+  (0xA1FE6F0(mgr, 0, 0, 0)) for its `disableDuration` with a timer at +0x130 and flag +0x1C1
+  that turns it back on. Next runtime probe, opening the bench once, then the bag for
+  comparison: trace 0x127F8F50, 0x7C88930 (entry and return), 0x12805D00, 0x7C92B60 and
+  0x127EEC90 (count, `this`); if `SetupView` returns, read the qwords at the context class
+  +0x240 and +0x298 (expected the `SetupView` and `BindViewCallbacks` pointers) and the
+  BtnSynthesis `onClick` call list again a few frames later; if it does not, trace its callees
+  0x7C794E0, 0x7C6FA60, 0x7C97360, 0xEE7D690, 0x11B27580 and 0x117C21E0 and the
+  null-reference raise 0x4C3A80 (return address = the faulting site). Also trace 0xA1FE6F0 and
+  log its second argument (expected a 0 then a 1), and read the `MonoUIDisableInput` at context
+  +0x28 (+0x18 `disableOnSetup`, +0x19 `disableOnActive`, +0x1C `disableDuration`) and +0x1C1.
+  Tests: PRO-264, FEA-118, FEA-98.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
