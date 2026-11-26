@@ -1752,3 +1752,10 @@ In-game checks:
   7.2 client has and it lacked (`HCOIN` 901 to `ACTIVITY_LANTERN_RITE_V6` 63001), 16 of them
   named by 7.2 shops that were dropped before (FEA-355); its 184 earlier codes all match the
   client. Tests seen failing first.
+- [11-26-2026 (15:37:55)] For 062's vintage market (`feat/feature-activity-vintage-market`): `ActivityTables`
+  gains `vintage_bargains` (`VintageBargainRow`, `VintageMarketBargainExcelConfigData`: the
+  scrambled `OEOGFELFNOD`, `HEIFLGOBHPF` and `HMAMKCBOLJC` read as hk4e-sources' `bargain_id`,
+  `quest_item_id` and `fail_coin_num`, placed by value against `BargainExcelConfigData`, and
+  `questId`) and `vintage_deals` (`VintageDealRow`, `VintageMarketDealExcelConfigData`: `itemId`
+  and `traderConfig`'s `id` and `num`, the `{}` padding dropped), both optional. Row tests seen failing
+  first; `the_real_pack_vintage_market_rows_match_the_7_2_data` passes on the 7.2.0 pack.

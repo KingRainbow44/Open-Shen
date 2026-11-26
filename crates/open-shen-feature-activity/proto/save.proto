@@ -105,6 +105,16 @@ message VintageDetailBin {
   uint32 collected_item_num = 7;
   // Official `booth_data_.is_open`, set by the server-only `OPEN_VINTAGE_OPEN_BOOTH` exec.
   bool booth_open = 8;
+  // Official `activity_coin_map_`, by virtual item id.
+  map<uint32, uint32> coins = 9;
+  // Official `bargain_price_map_`, by market bargain id.
+  map<uint32, VintageBargainBin> bargains = 10;
+}
+
+// A finished market bargain's coin and whether its parent quest paid it.
+message VintageBargainBin {
+  uint32 price = 1;
+  bool rewarded = 2;
 }
 
 // `ActivityRecordBin.detail` of a Lantern Rite; official `LanternRiteScheduleBin`'s salvage stages.

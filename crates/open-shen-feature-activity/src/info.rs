@@ -3,8 +3,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, last_boundary};
 use open_shen_proto::game::{
-    ActivityInfo, ActivityInfoNotify, ActivityPushTipsData, ActivityPushTipsState,
-    ActivityScheduleInfo,
+    ActivityCoinInfoNotify, ActivityInfo, ActivityInfoNotify, ActivityPushTipsData,
+    ActivityPushTipsState, ActivityScheduleInfo,
 };
 use open_shen_types::UnixMillis;
 
@@ -25,6 +25,7 @@ pub(crate) fn activity_info(
     let row = data.activity().activities.get(activity.0)?;
     let codes = open_shen_proto::client_codes(CLIENT_VERSION);
     let rules = *world.resource::<DailyRules>();
+    let kind = kind_of(world, &row.activity_type);
     let finished = record.phase == ActivityPhase::Settled;
     // Official `isFinished` is `isScheduleEnd`, so a finished info never ends after now.
     let end = if finished {
@@ -60,7 +61,8 @@ pub(crate) fn activity_info(
         is_play_open_anim: record.open_anim == OpenAnim::Played,
         is_banner_cleared: record.banner == BannerState::Cleared,
         selected_avatar_reward_id: record.selected_avatar_reward.unwrap_or(0),
-        detail: (kind_of(world, &row.activity_type).detail)(world, player, activity),
+        detail: (kind.detail)(world, player, activity),
+        activity_coin_map: (kind.coins)(world, player, activity),
         activity_push_tips_data_list: record.push_tips.iter().map(started_tip).collect(),
         ..ActivityInfo::default()
     })
@@ -74,6 +76,20 @@ pub(crate) fn send_info(world: &mut World, player: Entity, activity: ActivityId)
     let notify = ActivityInfoNotify {
         activity_info: Some(info),
         ..ActivityInfoNotify::default()
+    };
+    crate::send_to(world, player, notify);
+}
+
+/// Official `notifyActivityCoinInfo`.
+pub(crate) fn send_coin_info(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(info) = activity_info(world, player, activity) else {
+        return;
+    };
+    let notify = ActivityCoinInfoNotify {
+        activity_id: info.activity_id,
+        schedule_id: info.schedule_id,
+        activity_coin_map: info.activity_coin_map,
+        ..ActivityCoinInfoNotify::default()
     };
     crate::send_to(world, player, notify);
 }

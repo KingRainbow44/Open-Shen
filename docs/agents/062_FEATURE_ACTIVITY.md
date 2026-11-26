@@ -1095,6 +1095,103 @@ message VintageDetailBin { ..; bool booth_open = 8; }
   detail has `booth_data.is_open`. Clear camp 1; the event page offers watcher 12016018's reward
   and claiming it grants reward 3057201.
 
+### Vintage market (`vintage_market.rs`, agent, FEA-341)
+
+Official 3.4 `VintageActivity`'s market, cut to what the 7.2 client can reach. The store play
+(`VintageMarketStartStorePlayReq`, `VintageMarketFinishStorePlayReq`), the trader delivery
+(`VintageMarketDeliverItemReq`) and the store strategy and slot requests
+(`VintageMarketStoreChooseStrategyReq`, `VintageMarketStoreViewStrategyReq`,
+`VintageMarketStoreUnlockSlotReq`) have no 7.2 command id (PRO-175, client recovery), so they stay
+in `stubs.rs` and everything only they change (store rounds, attributes, strategies, env and npc
+events, help skills, dividends, coins B and C) stays unbuilt. The 7.2 `VintageMarketInfo` maps
+three fields only: `open_store_list` (7), `deal_info` (2) and `bargain_info_map` (4); the content
+flags, rounds and lists the base schema carries are client recovery too. What the client can
+reach is the bargain half: the market's bargain quests (058's bargains, `BargainOfferPriceReq`
+mapped) pay coin A, which meets `NEW_ACTIVITY_COND_VINTAGE_MARKET_COIN_A` (2016024, 32000, the
+"raise money" cond of market stage 1) and moves the `TRIGGER_VINTAGE_MARKET_COIN_A` watchers.
+
+```rust
+// open-shen-resources, ActivityTables::vintage_bargains, keyed by `bargain_id`
+pub struct VintageBargainRow { pub bargain_id: u32, pub quest_id: MainQuestId,
+    pub quest_item_id: ItemId, pub fail_coin_num: u32 }
+// open-shen-resources, ActivityTables::vintage_deals, keyed by `item_id`
+pub struct VintageDealRow { pub item_id: ItemId, pub trader_config: Vec<VintageTraderDemand> }
+pub struct VintageTraderDemand { pub id: u32, pub num: u32 }
+// kind.rs, ActivityKind
+/// Official `fillActivityCoinInfo`: the record's activity coins by virtual item id.
+pub coins: fn(&World, Entity, ActivityId) -> BTreeMap<u32, u32>,
+// info.rs
+/// Official `notifyActivityCoinInfo`.
+pub(crate) fn send_coin_info(world: &mut World, player: Entity, activity: ActivityId);
+// vintage_market.rs
+pub(crate) fn on_bargain_finished(world: &mut World, event: &BargainFinished);
+pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged);
+pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32>;
+pub(crate) fn coin_a_met(detail: &VintageDetailBin, item: &ActivityCondItem) -> bool;
+pub(crate) fn market_info(data: &ResourcePack, detail: &VintageDetailBin) -> VintageMarketInfo;
+```
+
+State in `VintageDetailBin`: `coins` (field 8, official `activity_coin_map_`, by virtual item
+id) and `bargains` (field 9, official `bargain_price_map_`, by bargain id:
+`VintageBargainBin { price, rewarded }`).
+
+- 017 reads `VintageMarketBargainExcelConfigData` (3 rows) and `VintageMarketDealExcelConfigData`
+  (11 rows). The bargain table's columns are scrambled in 7.2; hk4e-sources'
+  `VintageMarketBargainExcelConfig` gives the 3.4 names `bargain_id`, `quest_id`,
+  `quest_item_id` and `fail_coin_num`, placed by value against `BargainExcelConfigData`: the
+  `OEOGFELFNOD` values 7 to 9 are bargain ids whose own `questId` matches the row's `questId` and
+  whose `itemId` matches `HEIFLGOBHPF`; `HMAMKCBOLJC` (3000, 7000, 6000) is the fail coin. The
+  deal table is named (`itemId`, `traderConfig` of `id`, `num`, `price`); an empty trader slot
+  (no `id`) is dropped. `price` serves the delivery only, so it is not read.
+- On 058's `BargainFinished`, with a `VINTAGE` record opening (official registers its observers
+  only then) and a bargain row of that id: official `onBargainFinishEvent` records the price, the
+  player's bag count of the row's `quest_item_id` on a win (058 pays the bargain's item before the
+  event) and `fail_coin_num` on a loss, not rewarded. A bargain already recorded keeps its first
+  price, logged at `debug!`. No row: nothing.
+- On 058's `ParentQuestStateChanged` to `Finished`, with a `VINTAGE` record opening: official
+  `onFinishParentQuestEvent`. The bargain row whose `quest_id` is the parent quest; its recorded
+  bargain not yet rewarded adds the price to coin A (148, official
+  `ITEM_VIRTUAL_VINTAGE_MARKET_COIN_A`, `addActivityCoin`), refused on overflow as official
+  `checkAddActivityCoin` (logged at `warn!`, nothing marked). Then the bargain is rewarded, the
+  new coin A total is reported to `TRIGGER_VINTAGE_MARKET_COIN_A` (061 leaf; the step adds 1 when
+  the total is at least `param[0]`, official `VintageMarketCoinAWatcher`), the record's conds
+  update, its `ActivityInfoNotify` and its `ActivityCoinInfoNotify` go out. A bargain not
+  recorded or already rewarded logs at `debug!` and pays nothing. Official skips random parent
+  quests; no bargain row names one. The coin is the activity's, not a bag item, so no item hint
+  is sent (agent pick: official's `addItem` path for a virtual coin is not built here).
+- `cond`: `NEW_ACTIVITY_COND_VINTAGE_MARKET_COIN_A` holds when `param[0]` is at most coin A; no
+  param is unmet. `VINTAGE_STORE_ROUND` (`param[0]` below the store round) and
+  `VINTAGE_STORE_ROUND_SETTLE` (inside a store settle) stay on the base's unknown reading, false,
+  which is official's answer at store round 0.
+- `ActivityInfo.activity_coin_map` (7.2 field 1208) is the kind's `coins` hook; the base hook is
+  empty. `ActivityCoinInfoNotify` (7.2 command 2175) carries the activity, its schedule and the
+  same map.
+- `detail`'s `market_info`, official `marketToClient` cut to the three 7.2 fields:
+  `deal_info.trader_item_info_map` by trader id, each trader's `available_item_list` its demands
+  in item order with `count` the row's `num` (official subtracts what was delivered, and nothing
+  can be in 7.2); `bargain_info_map` each recorded bargain's `rewarded`; `open_store_list` empty,
+  since stores open only through server-only execs (below).
+- Official opens the market and its stores with `NEW_ACTIVITY_ACTION_VINTAGE_OPEN_MARKET_CONTENT`,
+  `VINTAGE_OPEN_MARKET_SHOP` and `VINTAGE_OPEN_MARKET_SHOP_CONTENT` `meetExec`s
+  (`079#activity-schedules-and-conditions`). No stand-in: an open store could still not be
+  played, and its open flag has no 7.2 field.
+- Tests (each against a `todo!()` first): resources
+  `a_vintage_bargain_row_reads_its_scrambled_keys`,
+  `a_vintage_deal_row_drops_its_empty_trader_slot`,
+  `the_real_pack_vintage_market_rows_match_the_7_2_data`; `vintage_market.rs`
+  `a_won_bargain_pays_its_leftover_coin_when_its_parent_quest_finishes`,
+  `a_lost_bargain_pays_its_fail_coin`, `a_parent_quest_pays_only_a_recorded_bargain_and_only_once`,
+  `a_bargain_finished_twice_keeps_its_first_price`,
+  `a_bargain_without_a_row_or_an_open_vintage_records_nothing`,
+  `the_coin_a_cond_meets_once_coin_a_reaches_it`,
+  `a_coin_a_watcher_moves_once_the_total_reaches_it`,
+  `the_detail_lists_trader_demands_and_recorded_bargains`,
+  `coin_a_is_virtual_item_148_in_the_base_schema`; the save round trip rides on a relog in the
+  first test.
+- In-game, unticked under FEA-356: the gate trace shows the coin and the cond after the three
+  bargain quests (70518, 70522, 70523). The 7.2 Events Overview draws no `VINTAGE` page (R12-1),
+  so the checks read packets.
+
 ### Exhibitions (`exhibition.rs`)
 
 Official 3.4 `PlayerExhibitionComp`, for 053's exhibition bindings (human, 2026-11-21: every
@@ -1508,6 +1605,8 @@ for calendar batches). Three `KINDS` entries, each official's class cut to what 
   present half (seek presents), and `vintage_camp.rs`, the camp challenges' bundles (under "Group
   link bundles"). Hunting, the booth edit and market are not built and stay stubbed; the booth
   opening is under "Vintage booth opening and camp rewards".
+  link bundles"). Hunting and the booth edit are not built; the market's bargain half is under
+  "Vintage market", its store requests stay stubbed.
 - `NEW_ACTIVITY_LUMINANCE_STONE_CHALLENGE` (2702, official `LuminanceStoneChallengeActivity`,
   activity 5079): `luminance.rs`, the stage track; the final gallery's best score is designed
   under "Luminance stone final gallery score".
@@ -2860,6 +2959,8 @@ settled.
 | `ExhibitionListExcelConfigData` | present, 84 rows | not read; its `id`/`seriesID` pairs give `exhibition.rs`'s series rule |
 | `ExpeditionChallengeExcelConfigData` | present, 7 rows, named (`id`, `groupId`, `unlockTime`, `rewardId`) | the expedition kind's daily challenges |
 | `ActivityVintagePresentExcelConfigData` | present, 24 rows, named (`presentId`, `openOrder`, `openDay`, `groupIdList`, `rewardId`) | the vintage kind's presents |
+| `VintageMarketBargainExcelConfigData` | present, 3 rows; all but `questId` scrambled (`OEOGFELFNOD`, `HEIFLGOBHPF`, `HMAMKCBOLJC`, placed by value) | the vintage market's bargain coins |
+| `VintageMarketDealExcelConfigData` | present, 11 rows, named (`itemId`, `traderConfig`) | the vintage market's trader demands |
 | `LuminanceStoneChallengeStageExcelConfigData` | present, 5 rows, named (`stageId`, `bundleID`, `dayIndex`) | the luminance kind's stage track |
 | `Fungus`, `FungusCamp`, `FungusBase`, `FungusTrainingDungeon`, `FungusPlotDungeon` excel | present, 10, 5, 1, 10 and 6 rows, named | the fungus fighter kind (`fungus_fighter.rs`) |
 | `Server/ActivitySchedule` | overlay, no source | pack calendar entries, read by multi (036) |
@@ -3234,6 +3335,9 @@ entry, set through admin):
   - [ ] The kinds listed there as not built, each with its play or settle.
   - [x] `VINTAGE_COLLECT_DECORATION_NUM`, as designed under "Vintage booth decorations"; tests
     first.
+  - [x] The vintage market's bargain coins, coin A cond and watchers and trader demands, as
+    designed under "Vintage market"; tests first. The store requests wait on their 7.2 command
+    ids (PRO-175).
 
 ## Open questions
 
@@ -3925,3 +4029,12 @@ None.
   are the camp watchers' rewards, already paid. `VintageDecorateBoothReq` (and so
   `VINTAGE_DECORATION_COMPLETE`) and the two camp notifies stay blocked on client recovery: none
   has a 7.2 command id. Tests seen failing first. In-game checks recorded unticked under FEA-263.
+- [11-26-2026 (15:37:55)] FEA-341 on `feat/feature-activity-vintage-market`: "Vintage market", official 3.4
+  `VintageActivity`'s market cut to what 7.2 can reach. 017's `vintage_bargains` and
+  `vintage_deals`, `VintageDetailBin` fields 8 and 9 with `VintageBargainBin` (lock blessed),
+  `ActivityKind::coins` and `ActivityInfo.activity_coin_map`, `send_coin_info`,
+  `vintage_market.rs` on 058's `BargainFinished` and `ParentQuestStateChanged`, the coin A cond,
+  061's `VINTAGE_MARKET_COIN_A` leaf and the detail's `market_info`. Tests seen failing against
+  `todo!()` stubs (resources: wrong keys) first. The store play, delivery, strategy and slot
+  requests have no 7.2 command id and stay stubbed (PRO-175); the market's open and store execs
+  are server-only (079). In-game checks recorded unticked under FEA-356, not run.

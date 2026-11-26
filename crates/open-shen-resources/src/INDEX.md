@@ -162,7 +162,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
   `ActivityMistTrialLevelRow` (with `openDay`, `trialAvatarIdList` and `statisticsIdList`),
   `ActivityMistTrialAvatarRow`, `ActivityMistTrialStatRow` and its `MistTrialStatType`,
-  `VintagePresentRow`, `VintageCampRow`, `LuminanceStageRow`, `LuminanceOverallRow` (activity
+  `VintagePresentRow`, `VintageCampRow`, `VintageBargainRow` (the scrambled bargain id, quest
+  item and fail coin), `VintageDealRow` and its `VintageTraderDemand` (empty slots dropped),
+  `LuminanceStageRow`, `LuminanceOverallRow` (activity
   and final gallery), `SummerTimeFloatSignalRow`, `FindHilichurlRow` (with its assignments and end quest),
   `FindHilichurlLevelRow`, `FindHilichurlAssignmentRow`, `AsterMidDifficultyRow`,
   `OpActivityBonusRow` (`dungeons` and `blossom_refreshes`, official's `dungeon_id_bonus_map`

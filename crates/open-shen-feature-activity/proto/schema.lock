@@ -101,6 +101,9 @@ message TreasureMapRegionBin
   field 3 done_groups uint32 repeated
   field 4 is_region_detected bool implicit
   field 5 fragment_share uint32 implicit
+message VintageBargainBin
+  field 1 price uint32 implicit
+  field 2 rewarded bool implicit
 message VintageDetailBin
   field 1 open_stages uint32 repeated
   field 2 taken_presents uint32 repeated
@@ -110,6 +113,8 @@ message VintageDetailBin
   field 6 finished_camps uint32 repeated
   field 7 collected_item_num uint32 implicit
   field 8 booth_open bool implicit
+  field 9 coins map<uint32,uint32> repeated
+  field 10 bargains map<uint32,VintageBargainBin> repeated
 message WinterCampBattleBin
   field 1 id uint32 implicit
   field 2 is_finished bool implicit
