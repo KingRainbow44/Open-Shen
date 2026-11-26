@@ -2248,7 +2248,12 @@ fn take_camp(slab: &SlabTables, detail: &mut ChannellerSlabDetailBin, camp: &Sla
   passes no force), `take_camp` moves the round's index one past it and hands back the camp now
   at the index, which is registered; none means the round's camps are all done.
 - Official advances the index whichever camp of the round was taken; so does `take_camp`.
-- After the index is saved and before the next camp registers, the take reports 061's
+- After the index is saved, the take re-evaluates the activity's conds (`update_record_conds`,
+  sent), as official `onTakeGeneralRewardEvent` calls `updateAllConds` there, so a changed cond
+  and its execs land before the finish all camp report, the next camp and the info; the base's
+  recheck after every kind's hook then finds the slab unchanged. Test:
+  `a_camp_take_rechecks_the_slab_conds_before_its_info`.
+- After the conds and before the next camp registers, the take reports 061's
   `TRIGGER_ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` leaf, as official
   `triggerChannellerSlabFinishAllCamp(activity, schedule)`: a watcher whose p0 is the activity
   and p1 its schedule is set to 1 when official `isFinishAllCamp` holds for the opening slab
@@ -4206,3 +4211,10 @@ entry, set through admin):
   `every_gm_cultivation_moves_the_watchers_its_row_and_step_match` and the reworked GM tests.
   Not built: official's `min_cultivate_step`. In-game checks under QST-273, not run; the
   FEA-254 and FEA-266 checks that cultivate are unticked for a rerun with the new arguments.
+- [11-26-2026] (17:29:46) The slab's camp take re-evaluates the activity's conds after saving the
+  index, as official `onTakeGeneralRewardEvent`'s `updateAllConds` (under "Slab camp rotation").
+  The base already rechecked every record after the kinds' hooks, so this only moves the slab's
+  cond changes ahead of the take's watcher report, next camp and info. Test
+  `a_camp_take_rechecks_the_slab_conds_before_its_info` seen failing first. No in-game check:
+  the 7.2 conds a take moves, 5053's `FINISH_CHANNELLER_SLAB_ANY_STAGE_ALL_CAMP` and
+  `..._APPOINTED_STAGE_ALL_CAMP`, have no kind cond hook yet, so they never meet.
