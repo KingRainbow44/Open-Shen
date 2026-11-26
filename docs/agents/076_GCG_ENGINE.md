@@ -1606,6 +1606,14 @@ pub enum Msg {                                  // GCGMessage oneof, same names
 `Reason` mirrors `GCGReason`. Stage 1 emits every variant above; `PVEIntention*`,
 `SkillLimitsChange` and `WaitingListChange` come with stage 5.
 
+A pack is one official action (`onActionBegin` to `onActionEnd`): an effect's draws go into the
+pack of the action running it with reason `EFFECT`, as `GCGExecEffectDraw` calls
+`GCGUtils::moveCard` and starts no action, so a skill that draws keeps its draws and its
+`UseSkillEnd` in its `ATTACK` pack; the 7.2 client froze the table when they came in a `DRAW` pack
+of their own (L15-3). Only `GCGActionDraw`, the opening and End Phase draws, opens a `DRAW` pack.
+The redraw's draw keeps the `DRAW` pack it had, seen working in-game, where official 3.4 sends it
+in the `REDRAW` pack.
+
 `CostRevise` is official `notifyCost`: each time a Main turn waits (`hand_turn`, after a fast
 action too) a `NotifyCost` pack carries one per side, `can_attack` (`GCGUtils::isCanAttack`), the
 revised cost of each skill of the active character (and of an attached Technique) and of the
@@ -2640,3 +2648,8 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   `GCGControllerValue`. Scripts name tokens by number, so authored scripts holding `"token": 25`
   now write a key no trigger reads; they move to 27 with it. A stored room replays differently
   under the new key, so `RULES_REVISION` is 20.
+- [11-26-2026] (04:53:00) L15-3 fix on `fix/gcg-engine-draw-action-packs` (GCG-95): an effect's
+  draws stay in the pack of the action running it, with reason `EFFECT`, as official
+  `GCGExecEffectDraw`; only the opening, End Phase and redraw draws open a `DRAW` pack (Output,
+  above). `RULES_REVISION` stays: the board is unchanged, only the packs. In-game checks under
+  GCG-95 unticked.

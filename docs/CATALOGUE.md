@@ -10572,10 +10572,11 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - [x] **In-game:** after a win pick exit on the settle screen (`GCGSettleNotify` 2722, `GCGSettleOptionReq` 27669); the player leaves the duel table.
   - [x] **In-game:** win or lose a world NPC duel and pick Try Again on the settle screen; `GCGSettleOptionRsp` (25780) answers retcode 0, a new `GCGGameBriefDataNotify` (8691) follows, the duel table loads again for the same level with a new opening hand, and exit after that duel returns the player to where the first duel was started.
 - [x] **GCG-29** Engine output maps onto the base client messages: elements in dice side order (physical and piercing 0), hidden cards with id 0, dice changes by index, a stopped timer, a discover offer.
-  - unit-tested: multi `pack_notify_encoding_matches_the_golden_bytes`, `a_hidden_card_keeps_its_guid_and_shows_id_zero`, `add_dice_maps_faces_by_index_and_counts_the_change`, `a_discover_phase_change_lists_the_allowed_side_and_offers_its_cards`, `a_stopped_timer_maps_to_a_zero_time_stamp_without_phase_or_begin`, `a_no_damage_result_names_the_reaction_skill_on_no_card`
+  - unit-tested: multi `pack_notify_encoding_matches_the_golden_bytes`, `a_hidden_card_keeps_its_guid_and_shows_id_zero`, `a_new_or_updated_card_lists_its_skills_as_the_snapshot_does`, `add_dice_maps_faces_by_index_and_counts_the_change`, `a_discover_phase_change_lists_the_allowed_side_and_offers_its_cards`, `a_stopped_timer_maps_to_a_zero_time_stamp_without_phase_or_begin`, `a_no_damage_result_names_the_reaction_skill_on_no_card`
   - [x] **In-game:** in a duel, deal elemental damage; the client shows the element the engine dealt
     (`GCGElement` read as the dice side order, physical and piercing as 0).
   - [ ] **In-game:** with Chiori in your deck, use Fluttering Hasode; the client shows the three offered dolls, and picking one (or the turn timer) summons it.
+  - [ ] **In-game:** with Xilonen active, use her Elemental Skill; the fourth skill button (High-Speed Leap, from Combat Blading Gear) shows at once, with no relog and back to duel.
 - [ ] **GCG-30** Technique (vehicle) operations, discover refresh and the change-character-index operation from the client.
   - partial: a Technique operation (`GCGOperationVehicle`) runs as the engine's attack with its skill and dice / discover refresh and change-character-index are refused as unsupported
   - blocked: human decision (037 open question 2: what discover refresh and change-character-index do)
@@ -10760,6 +10761,10 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
   - partial: a fallback trigger order / the official collection order is not recovered
   - blocked: client recovery (the trigger collection order)
   - [ ] **In-game:** play a card whose effect triggers a status on each side at once; the client shows the reactions in the order the engine resolved them, with no desync.
+- [x] **GCG-95** An effect's draws go out in the pack of the action running it, as official `GCGExecEffectDraw` (reason `EFFECT`), so a skill that draws keeps them and its `UseSkillEnd` in its `ATTACK` pack; only the opening and End Phase draws, and the redraw's, get their own `DRAW` pack.
+  - unit-tested: gcg-engine `a_skill_that_draws_keeps_its_draws_and_its_end_in_its_attack_pack`, `the_opening_deals_five_cards_each_with_the_first_side_first`
+  - [ ] **In-game:** with Xilonen at full energy, use Ocelotlicue Point!; the damage, her heal and the drawn cards show at once and the turn passes on, with no relog and back to duel.
+  - [ ] **In-game:** with Combat Blading Gear on Xilonen, use High-Speed Leap; the three drawn cards join the hand, Gear and Blessing leave, and the opponent's turn follows on the table without a relog.
 
 ### 12.11 Elemental reactions
 Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plans: 076. Milestone: M8.

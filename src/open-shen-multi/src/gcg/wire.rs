@@ -61,24 +61,29 @@ pub(crate) enum WireError {
 }
 
 /// One notify for `packs`, already rendered for its viewer.
-pub(crate) fn pack_notify(packs: &[Pack], epoch_ms: u64, server_seq: u32) -> GCGMessagePackNotify {
+pub(crate) fn pack_notify(
+    packs: &[Pack],
+    catalog: &CardCatalog,
+    epoch_ms: u64,
+    server_seq: u32,
+) -> GCGMessagePackNotify {
     GCGMessagePackNotify {
         msg_pack_list: packs
             .iter()
-            .map(|pack| message_pack(pack, epoch_ms))
+            .map(|pack| message_pack(pack, catalog, epoch_ms))
             .collect(),
         server_seq,
         ..GCGMessagePackNotify::default()
     }
 }
 
-pub(crate) fn message_pack(pack: &Pack, epoch_ms: u64) -> GCGMessagePack {
+pub(crate) fn message_pack(pack: &Pack, catalog: &CardCatalog, epoch_ms: u64) -> GCGMessagePack {
     GCGMessagePack {
         msg_list: pack
             .msgs
             .iter()
             .map(|msg| GCGMessage {
-                message: Some(message(msg, epoch_ms)),
+                message: Some(message(msg, catalog, epoch_ms)),
                 ..GCGMessage::default()
             })
             .collect(),
@@ -88,7 +93,7 @@ pub(crate) fn message_pack(pack: &Pack, epoch_ms: u64) -> GCGMessagePack {
     }
 }
 
-fn message(msg: &Msg, epoch_ms: u64) -> gcg_message::Message {
+fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Message {
     use gcg_message::Message as Out;
 
     match msg {
@@ -146,11 +151,11 @@ fn message(msg: &Msg, epoch_ms: u64) -> gcg_message::Message {
             ..GCGMsgMoveCard::default()
         }),
         Msg::NewCard { card } => Out::NewCard(GCGMsgNewCard {
-            card: Some(bare_card(card)),
+            card: Some(card_with_skills(card, catalog)),
             ..GCGMsgNewCard::default()
         }),
         Msg::CardUpdate { card } => Out::CardUpdate(GCGMsgCardUpdate {
-            card: Some(bare_card(card)),
+            card: Some(card_with_skills(card, catalog)),
             ..GCGMsgCardUpdate::default()
         }),
         Msg::CardHenshin { card, skills } => Out::CardHenshin(GCGMsgCardHenshin {
@@ -779,7 +784,7 @@ fn bare_card(card: &CardSnapshot) -> GCGCard {
     }
 }
 
-/// A shown card lists its skills, as official `GCGCard::toClient` does for the snapshot.
+/// A shown card lists its skills, as official `GCGCardDetailInfo::toClient`; 7.2 reads Techniques.
 pub(crate) fn card_with_skills(card: &CardSnapshot, catalog: &CardCatalog) -> GCGCard {
     let skills = catalog
         .character(card.id)
@@ -932,7 +937,9 @@ fn enum_value(wire: u32) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_gcg_engine::{ActionKind, CardId, CostItem, Element, Reason, TokenKey};
+    use open_shen_gcg_engine::{
+        ActionKind, CardId, CostItem, Element, Reason, TestCatalog, TokenKey,
+    };
     use open_shen_proto::game::{
         GCGOperationAttack, GCGOperationDiscover, GCGOperationDiscoverRefresh,
         GCGOperationPlayCard, GCGOperationReboot, GCGOperationVehicle,
@@ -941,6 +948,10 @@ mod tests {
     use open_shen_protobuf::Message;
 
     use super::*;
+
+    fn test_catalog() -> CardCatalog {
+        CardCatalog::for_tests().build()
+    }
 
     fn guid(raw: u32) -> CardGuid {
         CardGuid::new(raw).unwrap()
@@ -963,7 +974,7 @@ mod tests {
             }],
         };
 
-        let notify = pack_notify(&[pack], 0, 3);
+        let notify = pack_notify(&[pack], &test_catalog(), 0, 3);
 
         // msg_pack_list { msg_list { pass { controller_id 2 } } action_type 10 controller_id 2 }
         let golden = [
@@ -982,7 +993,7 @@ mod tests {
             }],
         };
 
-        let notify = pack_notify(&[pack], 0, 0);
+        let notify = pack_notify(&[pack], &test_catalog(), 0, 0);
 
         let mut out = Vec::new();
         Version::V72.encode(&notify.into(), &mut out).unwrap();
@@ -1049,8 +1060,8 @@ mod tests {
                 ..GCGMsgCostRevise::default()
             })
         };
-        assert_eq!(message(&owner, 0), expected(1, Some(info)));
-        assert_eq!(message(&opponent, 0), expected(2, None));
+        assert_eq!(message(&owner, &test_catalog(), 0), expected(1, Some(info)));
+        assert_eq!(message(&opponent, &test_catalog(), 0), expected(2, None));
     }
 
     #[test]
@@ -1065,7 +1076,9 @@ mod tests {
             reaction: SkillId(101),
         };
 
-        let gcg_message::Message::NoDamageSkillResult(result) = message(&reacted, 0) else {
+        let gcg_message::Message::NoDamageSkillResult(result) =
+            message(&reacted, &test_catalog(), 0)
+        else {
             panic!("a no damage result");
         };
 
@@ -1090,7 +1103,7 @@ mod tests {
             offered: vec![guid(21), guid(22)],
         };
 
-        let gcg_message::Message::PhaseChange(out) = message(&change, 0) else {
+        let gcg_message::Message::PhaseChange(out) = message(&change, &test_catalog(), 0) else {
             panic!("a phase change");
         };
 
@@ -1123,10 +1136,14 @@ mod tests {
             deadline: DuelTime(26_000),
         };
 
-        let gcg_message::Message::OpTimer(stopped) = message(&stop, 1_700_000_000_000) else {
+        let gcg_message::Message::OpTimer(stopped) =
+            message(&stop, &test_catalog(), 1_700_000_000_000)
+        else {
             panic!("an op timer");
         };
-        let gcg_message::Message::OpTimer(armed) = message(&running, 1_700_000_000_000) else {
+        let gcg_message::Message::OpTimer(armed) =
+            message(&running, &test_catalog(), 1_700_000_000_000)
+        else {
             panic!("an op timer");
         };
 
@@ -1157,11 +1174,13 @@ mod tests {
             ..hidden.clone()
         };
 
-        let gcg_message::Message::NewCard(hidden) = message(&Msg::NewCard { card: hidden }, 0)
+        let gcg_message::Message::NewCard(hidden) =
+            message(&Msg::NewCard { card: hidden }, &test_catalog(), 0)
         else {
             panic!("a new card");
         };
-        let gcg_message::Message::CardUpdate(shown) = message(&Msg::CardUpdate { card: shown }, 0)
+        let gcg_message::Message::CardUpdate(shown) =
+            message(&Msg::CardUpdate { card: shown }, &test_catalog(), 0)
         else {
             panic!("a card update");
         };
@@ -1180,6 +1199,34 @@ mod tests {
     }
 
     #[test]
+    fn a_new_or_updated_card_lists_its_skills_as_the_snapshot_does() {
+        let catalog = CardCatalog::for_tests().build();
+        let card = CardSnapshot {
+            guid: guid(4),
+            id: TestCatalog::EVENT,
+            controller: Controller::A,
+            zone: Zone::Hand,
+            face: 0,
+            tokens: Vec::new(),
+            show: true,
+            revealed: false,
+        };
+        let new = Msg::NewCard { card: card.clone() };
+        let update = Msg::CardUpdate { card };
+
+        let gcg_message::Message::NewCard(new) = message(&new, &catalog, 0) else {
+            panic!("a new card");
+        };
+        let gcg_message::Message::CardUpdate(update) = message(&update, &catalog, 0) else {
+            panic!("a card update");
+        };
+
+        let skills = [TestCatalog::EVENT_SKILL];
+        assert_eq!(new.card.unwrap().skill_id_list, skills);
+        assert_eq!(update.card.unwrap().skill_id_list, skills);
+    }
+
+    #[test]
     fn a_card_henshin_carries_the_new_id_its_skills_and_the_same_guid() {
         let card = CardSnapshot {
             guid: guid(3),
@@ -1194,7 +1241,7 @@ mod tests {
         let skills = vec![SkillId(12121), SkillId(12122)];
 
         let gcg_message::Message::CardHenshin(henshin) =
-            message(&Msg::CardHenshin { card, skills }, 0)
+            message(&Msg::CardHenshin { card, skills }, &test_catalog(), 0)
         else {
             panic!("a card henshin");
         };
@@ -1222,10 +1269,10 @@ mod tests {
             reason: Reason::Effect,
         };
 
-        let gcg_message::Message::AddDice(tune) = message(&tune, 0) else {
+        let gcg_message::Message::AddDice(tune) = message(&tune, &test_catalog(), 0) else {
             panic!("add dice");
         };
-        let gcg_message::Message::AddDice(gain) = message(&gain, 0) else {
+        let gcg_message::Message::AddDice(gain) = message(&gain, &test_catalog(), 0) else {
             panic!("add dice");
         };
 

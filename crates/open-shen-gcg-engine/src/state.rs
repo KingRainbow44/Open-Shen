@@ -506,16 +506,30 @@ impl Duel {
         std::mem::take(&mut self.log)
     }
 
-    /// Up to `count` from the top of the deck; an empty deck draws nothing.
+    /// A phase's draw from the deck top in its own `Draw` pack, as official `GCGActionDraw`.
     pub(crate) fn draw(&mut self, controller: Controller, count: usize) {
-        let deck = &self.fields[controller.index()].deck;
-        let top = deck.iter().rev().take(count).copied().collect();
+        let top = self.deck_top(controller, count);
+        if top.is_empty() {
+            return;
+        }
 
-        self.draw_cards(controller, top);
+        self.open_pack(ActionKind::Draw, Some(controller));
+        self.draw_cards(controller, top, Reason::Default);
     }
 
-    /// Moves these deck cards to the hand in order, as one `Draw` pack; past the limit they leave.
-    pub(crate) fn draw_cards(&mut self, controller: Controller, drawn: Vec<CardGuid>) {
+    pub(crate) fn deck_top(&self, controller: Controller, count: usize) -> Vec<CardGuid> {
+        let deck = &self.fields[controller.index()].deck;
+
+        deck.iter().rev().take(count).copied().collect()
+    }
+
+    /// Moves these deck cards to the hand in order, in the open pack; past the limit they leave.
+    pub(crate) fn draw_cards(
+        &mut self,
+        controller: Controller,
+        drawn: Vec<CardGuid>,
+        reason: Reason,
+    ) {
         if drawn.is_empty() {
             return;
         }
@@ -532,7 +546,6 @@ impl Duel {
             self.cards.get_mut(guid).expect("deck cards exist").zone = Zone::Removed;
         }
 
-        self.open_pack(ActionKind::Draw, Some(controller));
         // Official `GCGUtils::moveCard` shows each card as a hand card first, burned ones too.
         for guid in &drawn {
             let card = CardSnapshot {
@@ -547,7 +560,7 @@ impl Duel {
             to: Zone::Hand,
             cards: drawn.clone(),
             failed: failed.to_vec(),
-            reason: Reason::Default,
+            reason,
         });
     }
 

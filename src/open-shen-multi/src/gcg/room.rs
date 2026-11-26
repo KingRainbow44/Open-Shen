@@ -344,7 +344,10 @@ impl Room {
         duel.history_msg_pack_list = self
             .history
             .iter()
-            .map(|pack| wire::message_pack(&self.duel.render(pack, viewer), self.meta.epoch_ms))
+            .map(|pack| {
+                let rendered = self.duel.render(pack, viewer);
+                wire::message_pack(&rendered, catalog, self.meta.epoch_ms)
+            })
             .collect();
         duel.history_card_list = self.start_cards[viewer.index()]
             .iter()
@@ -598,6 +601,7 @@ impl Room {
                 .collect();
             let notify = wire::pack_notify(
                 &rendered,
+                catalog,
                 self.meta.epoch_ms,
                 self.server_seq[viewer.index()],
             );
