@@ -30,8 +30,8 @@ pub struct ClimateType(pub u32);
 impl ClimateType {
     pub const NONE: Self = Self(0);
 
-    /// Keep in order: the position is the official code. 7.2 adds names with no recovered code.
-    const NAMES: [&str; 8] = [
+    /// Keep in order: the position is the code; the last is the 7.2 client's.
+    const NAMES: [&str; 9] = [
         "CLIMATE_NONE",
         "CLIMATE_SUNNY",
         "CLIMATE_CLOUDY",
@@ -40,6 +40,7 @@ impl ClimateType {
         "CLIMATE_SNOW",
         "CLIMATE_MIST",
         "CLIMATE_DESERT",
+        "CLIMATE_VOLCANO_OUTSIDE",
     ];
 
     pub fn from_name(name: &str) -> Option<Self> {
@@ -49,7 +50,7 @@ impl ClimateType {
             .map(|(code, _)| Self(code))
     }
 
-    /// The official name, `None` for a code past `CLIMATE_DESERT`.
+    /// The official name, `None` for a code past `CLIMATE_VOLCANO_OUTSIDE`.
     pub fn name(self) -> Option<&'static str> {
         Self::NAMES.get(self.0 as usize).copied()
     }
@@ -374,7 +375,6 @@ fn ceiling(row: &WeatherRow) -> f32 {
     row.max_height.unwrap_or(f32::MAX)
 }
 
-/// 7.2's `CLIMATE_VOLCANO_OUTSIDE` has no recovered code and stays `NONE`.
 pub(crate) fn default_climate(row: &WeatherRow) -> ClimateType {
     ClimateType::from_name(&row.default_climate).unwrap_or_else(|| {
         debug!("climate {} has no known code", row.default_climate);
@@ -699,9 +699,13 @@ mod tests {
             ClimateType::from_name("CLIMATE_DESERT"),
             Some(ClimateType(7))
         );
-        assert_eq!(ClimateType::from_name("CLIMATE_VOLCANO_OUTSIDE"), None);
+        assert_eq!(
+            ClimateType::from_name("CLIMATE_VOLCANO_OUTSIDE"),
+            Some(ClimateType(8))
+        );
+        assert_eq!(ClimateType::from_name("CLIMATE_LATER"), None);
         assert_eq!(ClimateType(4).name(), Some("CLIMATE_THUNDERSTORM"));
-        assert_eq!(ClimateType(8).name(), None);
+        assert_eq!(ClimateType(9).name(), None);
     }
 
     fn fire_check(harness: &mut testing::Harness) -> WeatherAreaId {
