@@ -229,6 +229,25 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     owner_killed(world, died);
 }
 
+/// 039's `InfoHooks::leaving_with`: official `Creature::onBeforeLeaveScene`'s sub creatures.
+pub(crate) fn leaving_with_owner(world: &World, owner: Entity) -> Vec<Entity> {
+    let Some(mut query) = world.try_query::<(Entity, &Gadget, &SubCreature)>() else {
+        return Vec::new();
+    };
+    // A dying one leaves through its own death, which official runs before the owner's leave.
+    let dying = |gadget: Entity| {
+        world
+            .get::<Life>(gadget)
+            .is_some_and(|life| life.state != LifeState::Alive)
+    };
+    query
+        .iter(world)
+        .filter(|(_, gadget, sub)| gadget.owner == Some(owner) && sub.alive_by_owner)
+        .map(|(entity, _, _)| entity)
+        .filter(|entity| !dying(*entity))
+        .collect()
+}
+
 /// Official `useItemMakeGadget`: a metre ahead of the player's current avatar.
 pub fn spawn_at_avatar(
     world: &mut World,
@@ -794,6 +813,35 @@ mod tests {
         assert!(gone.iter().any(|(_, disappear)| {
             disappear.entity_list == [crate_id.raw()] && disappear.disappear_type == VisionType::DIE
         }));
+    }
+
+    #[test]
+    fn a_created_gadget_alive_by_its_owner_leaves_the_scene_with_it() {
+        let mut fixture = fixture();
+        let monster = fixture.monster;
+        let alive_by_owner = create(CRATE, |params| params.life_by_owner_v2 = true);
+        let independent = create(PLAIN, |_| {});
+        let at = payload(AHEAD, Vec3::ZERO);
+        fixture.run(create_gadget, (monster, monster), &alive_by_owner, &at);
+        fixture.run(create_gadget, (monster, monster), &independent, &at);
+        let created = fixture.created();
+        let companion = created.iter().find(|(_, gadget)| gadget.gadget_id == CRATE);
+        let ids = [monster, companion.unwrap().0].map(|entity| fixture.id(entity).raw());
+        fixture.harness.sent::<SceneEntityDisappearNotify>();
+
+        let miss = VisionContext {
+            kind: VisionType::MISS,
+            param: 0,
+        };
+        despawn_entities(&mut fixture.harness.world, &[monster], miss);
+        fixture.harness.settle();
+
+        let left: Vec<GadgetId> = fixture.created().iter().map(|(_, g)| g.gadget_id).collect();
+        assert_eq!(left, [PLAIN]);
+        let gone = fixture.harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].1.entity_list, ids);
+        assert_eq!(gone[0].1.disappear_type, VisionType::MISS);
     }
 
     #[test]

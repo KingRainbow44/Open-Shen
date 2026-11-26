@@ -1343,7 +1343,10 @@ mod tests {
 
         stage.invoke_head(avatar, head(of_modifier(1)), entering());
         let idle = MixinState::InCombat(false);
-        assert_eq!(held(&stage), [(ability_slot, idle), (modifier_slot, idle)]);
+        assert_eq!(
+            held(&stage),
+            [(ability_slot, idle.clone()), (modifier_slot, idle)]
+        );
         assert_eq!(fails(&mut stage).len(), 1);
 
         stage.invoke_head(avatar, head(of_modifier(0)), entering());
@@ -1351,7 +1354,7 @@ mod tests {
         let fighting = MixinState::InCombat(true);
         assert_eq!(
             held(&stage),
-            [(ability_slot, fighting), (modifier_slot, fighting)]
+            [(ability_slot, fighting.clone()), (modifier_slot, fighting)]
         );
     }
 

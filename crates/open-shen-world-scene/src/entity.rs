@@ -8,7 +8,7 @@ use crate::aoi::{Visibility, place_spawned, remove_despawned};
 use crate::authority::{Authority, AuthorityRule, initial_authority};
 use crate::error::SceneError;
 use crate::ids::{EntityIdAlloc, EntityIndex, InScene, unmarked};
-use crate::info::{run_avatar_entered_hooks, run_avatar_left_hooks, run_leaving_hooks};
+use crate::info::{InfoHooks, run_avatar_entered_hooks, run_avatar_left_hooks, run_leaving_hooks};
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Transform {
@@ -213,6 +213,7 @@ fn despawn(world: &mut World, entities: &[Entity], vision: VisionContext, except
         };
         leaving.push((*entity, *in_scene));
     }
+    add_companions(world, &mut leaving);
     for (entity, _) in &leaving {
         if world.get::<Avatar>(*entity).is_none() {
             run_leaving_hooks(world, *entity);
@@ -227,6 +228,33 @@ fn despawn(world: &mut World, entities: &[Entity], vision: VisionContext, except
                 .remove::<(InScene, Authority, Visibility)>();
         } else {
             world.despawn(entity);
+        }
+    }
+}
+
+/// `InfoHooks::leaving_with` on every listed entity, its finds included, each listed once.
+fn add_companions(world: &World, leaving: &mut Vec<(Entity, InScene)>) {
+    let Some(hooks) = world
+        .get_resource::<InfoHooks>()
+        .map(|hooks| &hooks.leaving_with)
+    else {
+        return;
+    };
+    if hooks.is_empty() {
+        return;
+    }
+
+    let mut next = 0;
+    while next < leaving.len() {
+        let entity = leaving[next].0;
+        next += 1;
+        for found in hooks.iter().flat_map(|hook| hook(world, entity)) {
+            if leaving.iter().any(|(listed, _)| *listed == found) {
+                continue;
+            }
+            if let Some(in_scene) = world.get::<InScene>(found) {
+                leaving.push((found, *in_scene));
+            }
         }
     }
 }
@@ -591,6 +619,47 @@ mod tests {
             .collect();
         assert_eq!(gone, [Recipient::Player(Uid(20))]);
         assert!(harness.world.get_entity(gadget).is_err());
+    }
+
+    #[derive(Component)]
+    struct Companion(Entity);
+
+    fn companions(world: &World, entity: Entity) -> Vec<Entity> {
+        world
+            .get::<Companion>(entity)
+            .map(|companion| companion.0)
+            .into_iter()
+            .collect()
+    }
+
+    #[test]
+    fn what_leaves_with_an_entity_shares_its_disappear_down_the_chain() {
+        let mut harness = testing::harness();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .leaving_with
+            .push(companions);
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let first = harness.spawn_in(scene, EntityCategory::Gadget, Vec3::ZERO);
+        let second = harness.spawn_in(scene, EntityCategory::Gadget, Vec3::ZERO);
+        let stays = harness.spawn_in(scene, EntityCategory::Gadget, Vec3::ZERO);
+        harness.world.entity_mut(avatar).insert(Companion(first));
+        harness.world.entity_mut(first).insert(Companion(second));
+        harness.world.entity_mut(second).insert(Companion(avatar));
+        let ids = [avatar, first, second]
+            .map(|entity| harness.world.get::<InScene>(entity).unwrap().id.raw());
+        harness.clear_sent();
+
+        despawn_entities(&mut harness.world, &[avatar], meet());
+
+        let sent = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.entity_list, ids);
+        assert!(harness.world.get_entity(first).is_err());
+        assert!(harness.world.get_entity(second).is_err());
+        assert!(harness.world.get::<InScene>(stays).is_some());
     }
 
     #[derive(Resource, Default)]

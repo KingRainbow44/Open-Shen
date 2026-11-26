@@ -19,6 +19,7 @@ use open_shen_world_scene::ids::InScene;
 
 use crate::gadget::DIE;
 use crate::monster::hate::{engaged_players, in_monster_scene};
+use crate::monster::summon::on_summon_died;
 use crate::monster::{Monster, MonsterKind, leaving_with, summons_alive_by};
 
 /// The kill event quests (`KillMonster`) and the watcher read; ids are 0 outside any group.
@@ -148,6 +149,7 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         emit(world, hated);
     }
     kill_summons(world, monster);
+    on_summon_died(world, monster);
     let event = |param2: i64| ScriptEvent {
         param1: from.map_or(0, |from| from.config_id.0.into()),
         param2,
@@ -863,6 +865,9 @@ mod tests {
             let link = Summoned {
                 summoner,
                 alive_by_owner,
+                tag: 0,
+                master: EntityId::from_raw(0),
+                born_slot_index: 0,
             };
             harness.world.entity_mut(summon).insert(link);
 
