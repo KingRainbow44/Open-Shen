@@ -4203,11 +4203,14 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     client controls shoots; the guest sees the arrows fly, and they vanish when they land.
   - [x] **In-game:** in co-op, the guest fires a charged shot with a bow; the host sees the arrow
     fly, and the server log has no `has no client mark, dropped` warning.
-- [ ] **WLD-371** A client gadget a monster fires in a room scene lands in its room and lives by its
+- [x] **WLD-371** A client gadget a monster fires in a room scene lands in its room and lives by its
   owner as the client says.
-  - partial: room and lifetime rules built / `room_id` and `is_true_life_time_by_owner` of
-    `EvtCreateGadgetNotify` unmapped for 7.2, so it lands in the lobby and is not tied to its owner
-  - blocked: client recovery (`EvtCreateGadgetNotify` `room_id` and `is_true_life_time_by_owner`)
+  - unit-tested: proto-v72 `v72_evt_create_gadget_notify_carries_the_room_at_1`,
+    `v72_evt_create_gadget_notify_carries_the_owner_rules_at_8_1817_and_126`; world-gadget
+    `a_client_gadget_spawns_in_the_notifys_room`
+  - [ ] **In-game:** in a room scene, stand in a room other than the lobby and let a monster there
+    fire at the avatar; the gate trace shows its `EvtCreateGadgetNotify` with that room's
+    non-zero `room_id`, and the arrow hits the avatar.
 - [x] **WLD-259** Client gadget ids must carry the sender version's client mark.
   - unit-tested: world-gadget `an_id_must_carry_the_client_mark_once_one_is_recovered`,
     `every_7_2_peer_id_carries_the_client_mark_and_no_server_id_does`,
@@ -4250,12 +4253,17 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `life_by_owners` stays empty as official 3.4 sends it; the owner lookup finds no hidden avatar;
     the dungeon revise level is WLD-302's; an avatar owner switched out, or hidden by a same-scene
     re-entry, tells the scene each time and a hidden one leaving says nothing more; a same-scene
-    re-entry destroys no client gadget (official 3.4 destroys them only on a scene change) /
+    re-entry destroys no client gadget (official 3.4 destroys them only on a scene change); a
+    client gadget of a monster or gadget owner is held by the owner's holder unless the 7.2
+    create sets `is_peer_id_from_player` (914), which the appear echoes /
     `EvtDestroyServerGadgetNotify` is not built
   - blocked: client recovery (a 7.2 `EvtDestroyServerGadgetNotify` cmd id: 29377, one entity id at
     9, is not told apart from `EntityAiKillSelfNotify`)
-  - unit-tested: proto-v72 `v72_evt_create_gadget_notify_carries_the_owner_rules_at_8_1817_and_126`;
-    world-gadget `a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget`,
+  - unit-tested: proto-v72 `v72_evt_create_gadget_notify_carries_the_owner_rules_at_8_1817_and_126`,
+    `v72_evt_create_gadget_notify_carries_the_peer_flag_at_914`; world-gadget
+    `a_client_gadget_is_held_by_its_monster_owners_holder_unless_the_sender_claims_it`,
+    `a_client_gadget_appears_to_every_viewer_but_its_creator`,
+    `a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget`,
     `a_sight_group_gadget_is_seen_exactly_with_its_owner`,
     `a_sight_group_gadget_owned_by_a_member_joins_the_members_group`,
     `a_sight_group_gadget_without_an_owner_is_seen_by_range`,
@@ -4275,10 +4283,14 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     an `EvtCreateGadgetNotify`, then teleports to a waypoint in the same scene before it ends; the
     guest's gate trace shows no server `SceneEntityDisappearNotify` for its id before the host's
     own `EvtDestroyGadgetNotify` for it.
+  - [ ] **In-game:** in co-op, the guest stands next to a hilichurl archer the host's client
+    holds (the gate trace's authority notify names the host's peer for it) and the archer fires at
+    the guest; each arrow's `EvtCreateGadgetNotify` comes from the host, its appear on the guest
+    carries the host's `authority_peer_id`, and the arrows hit the guest.
 - [x] **WLD-264** Ability gadgets (`CreateGadget` by server, `CreateMovingPlatform`,
   `KillServerGadget`, on-kill gadgets) spawn at the payload's pose and room, held by the owner's
-  authority, alive-by-owner ones die with it, and `sightGroupWithOwner` ones join the owner's
-  sight group.
+  authority, alive-by-owner ones die with it, `sightGroupWithOwner` ones join the owner's sight
+  group, and created gadgets and platforms take the owner's group vision type.
   - unit-tested: world-gadget `create_gadget_spawns_the_configured_gadget_at_the_target`,
     `create_gadget_not_run_by_server_spawns_nothing`,
     `create_gadget_owned_by_its_target_names_the_target_as_owner`,
@@ -4293,7 +4305,8 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `random_create_makes_one_gadget_of_the_list`,
     `create_gadget_places_the_gadget_in_the_actions_room`,
     `create_gadget_with_its_owners_sight_group_is_seen_exactly_with_the_owner`,
-    `a_moving_platform_with_its_owners_sight_group_is_seen_exactly_with_the_owner`
+    `a_moving_platform_with_its_owners_sight_group_is_seen_exactly_with_the_owner`,
+    `created_gadgets_and_moving_platforms_take_their_owners_group_vision_type`
   - [ ] **In-game:** cast Albedo's elemental skill; the Solar Isotoma platform appears for both
     co-op players and lifts the avatar standing on it. Cast it again; the first one vanishes.
   - [ ] **In-game:** defeat a Cryo Abyss Mage; its on-kill gadget (44000606) appears where it died,
@@ -4308,11 +4321,15 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [ ] **In-game:** in co-op, fight the Geo Hypostasis until it raises its stone pillars
     (42004201) while the guest stands far off; the pillars appear on the guest's screen exactly
     when the Hypostasis does and leave its view with it.
+  - [ ] **In-game:** in a group with a non-zero `vision_type`, fight a monster that casts a
+    `byServer` `CreateGadget` while holding that type, then walk out of the region that grants it;
+    the created gadget hides together with the monster.
 - [ ] **WLD-265** The rest of the ability gadget actions: `Summon`, `FieldEntityCountChangeMixin`,
   `ScenePropSyncMixin`, `WindSeedSpawnerMixin`, alive-by-owner sub creatures leaving with their
   owner (WLD-304, WLD-317), and an item that makes a gadget (`ITEM_USE_MAKE_GADGET`).
   - partial: `Summon` (the summoner's `summonTags` slots, `MonsterSummonTagNotify`, the appear's
-    summon fields, the HP drop ban), the two recover-only mixins, alive-by-owner gadgets and
+    summon fields, the HP drop ban, the summoner's sight group under `sightGroupWithOwner` and its
+    group vision type), the two recover-only mixins, alive-by-owner gadgets and
     summons leaving in their owner's disappear, and `ITEM_USE_MAKE_GADGET` built /
     `WindSeedSpawnerMixin` (no 7.2 site, no wind seed play) and the summon's `isElite` and
     `affixList` not built
@@ -4321,6 +4338,8 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - unit-tested: world-gadget
     `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`,
     `a_summon_appears_at_the_payload_naming_its_summoner_and_tag`,
+    `a_summon_with_its_owners_sight_group_is_seen_exactly_with_the_summoner`,
+    `a_summon_takes_its_summoners_group_vision_type`,
     `the_summoners_appear_lists_every_configured_tag_with_its_count`,
     `a_full_or_unconfigured_tag_summons_nothing`,
     `summon_needs_a_monster_host_a_payload_and_a_valid_place`,
@@ -4337,6 +4356,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [ ] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
     cicins (summon tag 26060301) appear where she casts, on both clients, and fly at the avatar,
     and the server log has no "ability Summon not implemented" line.
+  - [ ] **In-game:** in co-op, the guest stands far off while the host fights a monster whose
+    `Summon` sets `sightGroupWithOwner`, then the host lures it toward the guest; its summons
+    appear on the guest's screen together with their summoner, not before.
   - [ ] **In-game:** use item 100225 from the bag; gadget 70300080 appears a metre ahead of the
     current avatar.
   - [ ] **In-game:** in co-op, the host casts Dehya's elemental skill, then a guest joins the

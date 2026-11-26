@@ -2618,3 +2618,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   sent for a server entity by a collider component that destroys a client entity locally instead,
   but `EntityAiKillSelfNotify` is the other unmapped one-entity-id notify and nothing tells them
   apart.
+- [11-26-2026] (08:07:28) From 048's WLD-263 and WLD-371: `EvtCreateGadgetNotify` gains `room_id`
+  1, which the create sender fills from a room lookup on the gadget's position, and
+  `is_peer_id_from_player` 914, the gadget factory's peer flag; AstaPS names both. 11 (the async
+  load flag) stays unmapped, as nothing here reads it. Golden tests
+  `v72_evt_create_gadget_notify_carries_the_room_at_1` and
+  `v72_evt_create_gadget_notify_carries_the_peer_flag_at_914`, seen failing first.
