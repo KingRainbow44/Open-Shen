@@ -62,4 +62,5 @@ daily reset, registration time, guids, born data, the login burst and the save e
   saved; each `Login` moves `cur` to `last`, stamps now and emits `LoggedIn`), `TickPivot` (the
   game's total tick time pivot and highest total, saved here), `register_time`, the `FirstLogin`
   hook (also both game time and weather lock props at 1), `set_paused`,
-  `PlayerSetPauseReq` and the `Changed<WorldFacts>` system that resumes a clock in co-op.
+  `PlayerSetPauseReq`, the `Changed<WorldFacts>` system that resumes a clock in co-op, and
+  `on_clock_shifted` (login's `ServerTimeNotify` and `PlayerTimeNotify` to every player again).

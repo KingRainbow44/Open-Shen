@@ -73,6 +73,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(resin::on_buy_resin);
     registrar.on_event::<crate::event::PlayerEvent>(resin::on_player_event);
     registrar.on_event::<WallClockRewound>(resin::on_clock_rewound);
+    registrar.on_event::<WallClockShifted>(time::on_clock_shifted);
 }
 
 /// The world preset inserts the config-backed rules first; these defaults fill a bare world.
