@@ -43,9 +43,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   busiest worker in disk wait on the debug log; fixed for rerun: log lines are written by a lossy
   non-blocking writer on its own thread, so a stalled stdout drops lines instead of a runtime
   worker. Tests: ACC-42.
-- [ ] **L15-5** World quest 21023 at adventure rank 60: Mora rose by 5000 and `ItemAddHintNotify`
-  reason 2 carried Mora 5000 with 1000 transformed, but the reward popup showed only the
-  Primogems. Find the hint shape the 7.2 popup draws Mora from. Tests: ACC-76.
 - [ ] **L4-3** Hide and seek shows none of its stage countdowns. Tests: WLD-347.
 - [ ] **T2-8** A face-the-avatar region spawn refuses with no zone after a console `tp` (fix on
   main, rerun). Tests: WLD-205.
