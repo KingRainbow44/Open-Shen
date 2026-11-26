@@ -1027,7 +1027,7 @@ Crates: player-core (`scene_progress/chains.rs`, `scene_progress/trees.rs`), gam
 - [x] **ACC-199** Gadget chain levels are seeded at login from the chain table, clamped to their max, sent in the burst (`GadgetChainLevelUpdateNotify`) and on change (`GadgetChainLevelChangeNotify`), and saved.
   - unit-tested: player-core `login_seeds_every_row_at_its_init_level_and_drops_removed_chains`, `set_chain_level_clamps_notifies_and_emits_the_change`, `the_login_burst_sends_every_chain_level`, `gadget_chains_round_trip`
   - see also: WLD-188, WLD-369
-  - [ ] **In-game:** with the Sacred Sakura offering at the Grand Narukami Shrine raised to level 3 (FEA-142), relog; the gate trace shows `GadgetChainLevelUpdateNotify` in the login burst carrying chain 100002 at level 2.
+  - [x] **In-game:** with the Sacred Sakura offering at the Grand Narukami Shrine raised to level 3 (FEA-142), relog; the gate trace shows `GadgetChainLevelUpdateNotify` in the login burst carrying chain 100002 at level 2.
 - [x] **ACC-200** Chain items (`ADD_GADGET_CHAIN_LEVEL`) raise a gadget chain level and the interact buff (`INTERACT_ACTION_SET_GADGET_CHAIN_BUFF`) reads it.
   - partial: the item op and the interact buff (the world owner's level picks the chain row's `buffList` entry as a team buff) / no 7.2 item reaches the op: the client never uses the six access cards (121615 to 121620); the server upgrades the held card when an `ITEM_USE_NOTIFY_UPGRADE_ITEM` material (121622, 121630) is obtained, and the client only shows the access card dialog
   - unit-tested: player-core `a_chain_item_raises_its_chain_by_its_levels_and_tells_the_player`, `a_chain_item_stops_at_its_chains_max_level`, `the_chain_buff_is_the_levels_entry_and_none_at_0_or_past_the_list`; world-gadget `a_chain_buff_row_sets_its_state_and_names_the_gadgets_chain_on_finish`; resources `a_chain_item_reads_its_gadget_chain_op`, `a_gadget_chain_row_reads_its_levels_buffs_and_lua_revise_flag`
@@ -4131,7 +4131,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `a_broken_gather_gadget_waits_for_its_refresh`
   - [x] **In-game:** pick a plant, leave until its group unloads, wait past `respawn_after` and
     return; the plant is there as soon as the group loads.
-  - [ ] **In-game:** type `time shift +1d` on stdin, pick a plant, type `time reset` and stay near
+  - [x] **In-game:** type `time shift +1d` on stdin, pick a plant, type `time reset` and stay near
     it, then type `time shift +2d` (the default 48 h `respawn_after`); the plant is back within a
     minute (it stays gone when the pick kept the later clock).
 - [ ] **WLD-247** Gather points respawn by their save type (interval or day begin) as official.
@@ -4956,7 +4956,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     sail without dashing; the bar drains while dashing and refills about 1.5 s after the last dash.
     - FAIL 2026-11-26 L16-4: mid-dash, about 200 m out, the boat was missed to its own rider and
       vanished; the stamina notifies went on down to 0. Fixed for rerun: a vehicle's applied move now carries its riders' current avatars, player location and sight centre (WLD-400).
-  - [ ] **In-game:** in co-op, the host sails a Waverider while the guest opens the map; the
+  - [x] **In-game:** in co-op, the host sails a Waverider while the guest opens the map; the
     guest's map shows the host's boat moving.
   - [ ] **In-game:** on an account without achievement 81077, sail a Waverider into monsters and
     let them destroy the boat; hidden achievement 81077 (`VEHICLE_KILLED_BY_MONSTER` type 2)
@@ -6404,7 +6404,7 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - unit-tested: world-ability `set_crash_damage_writes_damage_and_hit_position`
 - [x] **CMB-160** `SetGlobalValueV2` sets the value and sends `ServerUpdateGlobalValueNotify` to the scene for each one without `randomInRange` (a limited value clamped, a random one left to the client).
   - unit-tested: world-ability `set_global_value_v2_sets_and_notifies_the_scene`, `set_global_value_v2_clamps_a_limited_value_and_leaves_a_random_one_to_the_client`
-  - [ ] **In-game:** in co-op, both players use their skills and bursts on a hilichurl camp; the
+  - [x] **In-game:** in co-op, both players use their skills and bursts on a hilichurl camp; the
     effects play on both clients, and the server log has no `AbilityInvocationFailNotify` other than
     - FAIL 2026-11-26 L16-7: effects show on both clients, but the team entity's REMOVED for instanced modifier 8 is refused (`has no modifier InstancedModifierId(8)`).
     `invoke target ... is not in the scene` for a monster or gadget that died a moment before, and
@@ -9015,9 +9015,9 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
 - [x] **FEA-145** World routines (the snow mountain kind) open from the offering's `OPEN_ROUTINE`: a special, normal and backup routine drawn, shown on the owner's map and a co-op guest's (`WorldAllRoutineTypeNotify`, rank 4600), and redrawn at the weekly reset.
   - unit-tested: feature-exploration `opening_draws_a_special_then_the_normal_then_the_backup_routine`, `an_unknown_type_does_not_open`, `the_weekly_refresh_redraws_and_resets_the_finished_count`, `a_refresh_stamped_in_a_later_week_holds_until_that_week_has_passed`, `a_relogin_before_the_refresh_registers_the_unfinished_groups_again`, `closing_unloads_every_group_and_tells_the_world`, `the_world_notify_lists_each_routine_and_the_next_refresh`, `the_offering_action_names_the_snow_mountain`
   - partial: `refreshNum` and `rewardLimitNum` are an agent pick of two unnamed 7.2 columns / their order from the client
-  - [ ] **In-game:** raise the Dragonspine tree to its routine level; the routine markers show,
+  - [x] **In-game:** raise the Dragonspine tree to its routine level; the routine markers show,
     clearing one pays its reward and the next 04:00 Monday redraws them.
-  - [ ] **In-game:** run `openstate 1406 1`, `give 107010 70`, `tp 1291 300 -1049 3`, `quest accept
+  - [x] **In-game:** run `openstate 1406 1`, `give 107010 70`, `tp 1291 300 -1049 3`, `quest accept
     7014118 --force` and `quest finish 7014118`, then offer to the Frostbearing Tree up to level 8
     (its `OPEN_ROUTINE`); `relog`; the routine markers show on the Dragonspine map, and a second
     account joining in co-op sees them too.
@@ -9575,7 +9575,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
 - [x] **FEA-207** Co-op matching for a domain (`PlayerStartMatchReq`, answered before multi is called): the whole world is sent host first, the matching banner shows an estimate and cancelling (`PlayerCancelMatchReq`) clears it.
   - unit-tested: feature-match `a_dungeon_start_sends_every_world_member_host_first`, `a_multi_reply_moves_starting_to_queued_and_broadcasts_the_info`, `a_failed_start_stops_the_match_and_resets_the_setting`, `a_start_multi_accepts_after_the_match_stopped_removes_the_unit_again`, `cancelling_while_idle_answers_without_calling_multi`, `a_cancel_calls_multi_and_a_cancel_multi_did_not_know_stops_at_once`, `a_target_fills_its_own_id_field_of_the_info_notify`
   - partial: `PlayerStartMatchReq` and `PlayerMatchInfoNotify` are partly mapped on 7.2
-  - [ ] **In-game:** at a domain entrance choose co-op matching; the matching banner with an
+  - [x] **In-game:** at a domain entrance choose co-op matching; the matching banner with an
     estimate shows. Cancel; the banner disappears.
 - [x] **FEA-327** Matching a domain without multiplayer, or one above the player's level, is refused.
   - unit-tested: feature-match `a_dungeon_without_multiplayer_or_above_the_level_is_refused`
@@ -9594,9 +9594,9 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
     Start card game matching; the setting does not change.
 - [x] **FEA-209** Multi's match pushes: a guest offer opens the confirm prompt (`PlayerConfirmMatchReq` relays the answer), a host event moves the unit to hosting, a requeue returns a confirming guest to the queue, and a removal stops the match with its reason; a queued unit syncs every 10 s.
   - unit-tested: feature-match `a_guest_offer_outside_queued_is_ignored`, `a_guest_offer_opens_the_confirm_prompt`, `requeued_returns_a_confirming_guest_to_queued`, `a_host_event_moves_queued_to_hosting`, `a_host_push_before_the_add_reply_hosts_and_takes_the_late_estimate`, `a_guest_offer_before_the_add_reply_opens_the_prompt_and_takes_the_late_estimate`, `removed_stops_the_match_with_its_reason`, `removed_maps_every_remove_reason_to_its_match_reason`, `a_general_refuser_is_stopped_without_a_ban`, `a_sync_answered_no_such_unit_stops_the_match`, `a_queued_unit_syncs_every_period_until_it_stops`, `a_confirm_of_another_match_type_is_refused`, `a_confirm_is_relayed_and_kept_on_the_prompt`
-  - [ ] **In-game:** as the guest, decline the confirm prompt; the prompt closes and the host's
+  - [x] **In-game:** as the guest, decline the confirm prompt; the prompt closes and the host's
     banner keeps matching.
-  - [ ] **In-game:** with two 7.2 clients at Valley of Remembrance (`tp 1710 258 -663 3`), B starts
+  - [x] **In-game:** with two 7.2 clients at Valley of Remembrance (`tp 1710 258 -663 3`), B starts
     matching Domain 5008 alone and cancels, then A starts matching 5008 and B starts again; B gets
     the confirm prompt for A's world instead of a host banner of its own.
 - [x] **FEA-210** A matched guest joins the host's world (`JoinHostWorld`, no pre-approval for a dungeon guest); a dungeon host with company turns its world multiplayer, members are reported to multi, and the host opens the domain team at the entrance so both enter together.
@@ -9608,7 +9608,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - [x] **In-game:** two clients, both AR 25, at domain 5008 (`tp 1699 257 -666 3`): both press Match on Dance of Steel I; the first shows the matching banner, the second the match found prompt and confirms; it loads into the first's world, the host opens the domain team at the entrance, both ready, and both load into scene 40508 together.
 - [x] **FEA-211** Opening the domain team (candidate team) while hosting interrupts the match: the banner goes and the team prompt shows.
   - unit-tested: feature-match `opening_the_candidate_team_while_hosting_interrupts_the_match`
-  - [ ] **In-game:** a host with one guest in the world invites the guest to the domain team while
+  - [x] **In-game:** a host with one guest in the world invites the guest to the domain team while
     still matching; the matching banner disappears and the team prompt shows.
 - [x] **FEA-212** Card game matching: a one-player unit checked through the game's `CardGameCheck` (a refusal answers with its retcode and `punish_end_time`), the team confirm lists every member (`GCGMatchInfo`), agree and dismiss notifies reach each member.
   - unit-tested: feature-match `a_card_game_start_is_a_one_player_unit`, `a_card_game_refusal_answers_the_start_with_its_retcode_and_punish_end`, `a_card_game_start_the_check_passes_is_answered_and_sent_to_multi`, `a_card_game_team_confirm_lists_every_member_in_gcg_match_info`, `a_card_game_agree_sends_the_gcg_confirm_notify_once_per_member`, `a_card_game_dismiss_sends_the_gcg_dismiss_notify`
@@ -13431,7 +13431,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
 - [x] **PRO-242** The rest of the handbook messages decode on their 7.2 ids: `PlayerInvestigationAllInfoNotify` (507), `PlayerInvestigationNotify` (27147), `PlayerInvestigationTargetNotify` (24668), `TakeInvestigationRewardRsp` (21327), `TakeInvestigationTargetRewardRsp` (21430), `GetInvestigationMonsterRsp` (22631), `InvestigationMonsterUpdateNotify` (26189). Behaviour: FEA-150, FEA-154.
   - [x] **In-game:** open the handbook's Experience tab and the map's investigation filter; the gate trace shows `PlayerInvestigationAllInfoNotify` (507) at login, `GetInvestigationMonsterRsp` (22631) and `TakeInvestigationTargetRewardRsp` (21430), none undecodable.
 - [x] **PRO-243** The rest of the offering messages decode on their 7.2 ids: `OfferingInteractRsp` (8177), `PlayerOfferingDataNotify` (8849), `PlayerOfferingRsp` (20556), `TakeOfferingLevelRewardReq` (26724), `TakeOfferingLevelRewardRsp` (24799). Behaviour: FEA-140, FEA-141.
-  - [ ] **In-game:** offer to a sacred tree and claim its level reward; the gate trace shows `OfferingInteractRsp` (8177), `PlayerOfferingRsp` (20556), `PlayerOfferingDataNotify` (8849) and `TakeOfferingLevelRewardReq` (26724) answered on 24799, none undecodable.
+  - [x] **In-game:** offer to a sacred tree and claim its level reward; the gate trace shows `OfferingInteractRsp` (8177), `PlayerOfferingRsp` (20556), `PlayerOfferingDataNotify` (8849) and `TakeOfferingLevelRewardReq` (26724) answered on 24799, none undecodable.
 - [x] **PRO-244** The rest of the ley line blossom messages decode on their 7.2 ids: `BlossomBriefInfoNotify` (4404), `GetBlossomBriefInfoListRsp` (20090), `WorldOwnerBlossomBriefInfoNotify` (20409), `BlossomChestCreateNotify` (1107), `WorldOwnerBlossomScheduleInfoNotify` (5954), `BlossomChestInfoNotify` (26105). Behaviour: FEA-128, FEA-129, FEA-130, WLD-237.
   - [ ] **In-game:** at adventure rank 12 or more, open the map; the gate trace shows `BlossomBriefInfoNotify` (4404) or `GetBlossomBriefInfoListRsp` (20090) listing the blossoms, and clearing one sends `BlossomChestCreateNotify` (1107) and `BlossomChestInfoNotify` (26105), none undecodable.
 - [x] **PRO-245** Daily routines decode on their 7.2 ids: `PlayerRoutineDataNotify` (2582), `WorldRoutineChangeNotify` (21220), `WorldRoutineTypeCloseNotify` (28414), `WorldRoutineTypeRefreshNotify` (28291).
