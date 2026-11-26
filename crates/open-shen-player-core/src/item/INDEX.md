@@ -65,8 +65,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   constellation material per use, and an avatar card runs 056's
   `gain_from_card` with the grant's reason and counts as one use per line; each is reported
   obtained at the used count and never stored, the rest of the line logged and reported lost.
-  A book's `ITEM_USE_UNLOCK_CODEX` and the four `ITEM_USE_GAIN_GCG_*` ops run nothing here: the
-  codex and feature-gcg unlock them on the `ItemUsed`.
+  A book's `ITEM_USE_UNLOCK_CODEX`, the four `ITEM_USE_GAIN_GCG_*` ops and a maze time item's
+  `ITEM_USE_ADD_DUNGEON_COND_TIME` run nothing here: the codex, feature-gcg and the game seam's
+  dungeon glue act on the `ItemUsed`.
 - `limits.rs`: `BagLimits` and `Limit`, the soft and hard limits from the four item limit
   constants and the pack weight, with the 7.2 values as defaults; `BagOverrides` and
   `BagLimits::overridden`, the configured store limits over them; `LegendaryKeyLimit`, default 3;
