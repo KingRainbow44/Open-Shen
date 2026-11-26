@@ -57,6 +57,12 @@ impl Duel {
                 let amount = amount(self, *value).unsigned_abs();
                 let mut actions = Vec::new();
                 for target in self.living(ctx, *target) {
+                    if amount > 0
+                        && let Some(card) = self.heal_conversion(catalog, ctx, target, amount)
+                    {
+                        actions.extend(self.convert_heal(catalog, ctx, target, card, amount));
+                        continue;
+                    }
                     let (amount, negated) = self.revise_heal(catalog, ctx, target, amount);
                     for (card, left) in negated {
                         actions.extend(self.set_token(
@@ -1364,6 +1370,33 @@ impl Duel {
         after - before
     }
 
+    /// A heal turned into `amount` more usages of a `card` status on `target`, no cap.
+    fn convert_heal(
+        &mut self,
+        catalog: &CardCatalog,
+        ctx: &ScriptCtx,
+        target: CardGuid,
+        card: CardId,
+        amount: u32,
+    ) -> Vec<Action> {
+        let holder = ScriptCtx::new(target, ctx.skill);
+        let created = Created {
+            id: card,
+            place: Place::Status {
+                on: Target::Character,
+            },
+            max_stack: Some(Value::Const(i32::MAX)),
+            duration: None,
+            counter: None,
+            one_per_side: false,
+            usage: Some(Value::Const(i32::try_from(amount).unwrap_or(i32::MAX))),
+            shield: None,
+            prepare: None,
+        };
+
+        self.create_card(catalog, &holder, created)
+    }
+
     fn revive(&mut self, target: CardGuid, hp: u32) {
         let Some(character) = self.character_mut(target) else {
             return;
@@ -1456,6 +1489,7 @@ impl Duel {
             && filter
                 .mark
                 .is_none_or(|mark| self.cards[&card].marks.contains_key(&mark))
+            && filter.card.is_none_or(|id| self.cards[&card].id == id)
     }
 
     fn pick_draws(
@@ -1860,12 +1894,12 @@ impl Duel {
             .find(|guid| self.cards[guid].id == id);
         if let Some(existing) = existing {
             let cap = max_stack.map(|max| self.value(catalog, ctx, max));
-            for (token, start) in self.starting_tokens(catalog, existing) {
+            let mut starts = self.starting_tokens(catalog, existing);
+            starts.retain(|(token, _)| overrides.iter().all(|(over, _)| over != token));
+            starts.extend(overrides);
+            for (token, start) in starts {
                 let held = self.cards[&existing].tokens.get(&token).copied();
                 let value = stacked(held.unwrap_or(0), start, cap);
-                actions.extend(self.set_token(catalog, existing, token, value, Reason::Effect));
-            }
-            for &(token, value) in &overrides {
                 actions.extend(self.set_token(catalog, existing, token, value, Reason::Effect));
             }
             if prepare.is_some() {
@@ -2628,6 +2662,7 @@ mod tests {
             kind: None,
             tag: Some(crate::script::CardTag("GCG_TAG_FOOD".into())),
             mark: None,
+            card: None,
         };
         run(
             &mut duel,
@@ -2652,6 +2687,37 @@ mod tests {
             .filter(|guid| duel.cards[guid].id.0 == food)
             .count();
         assert_eq!(drawn.len(), in_deck - top_two_food);
+    }
+
+    #[test]
+    fn a_draw_filtered_by_card_takes_only_copies_of_that_card() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let wanted = TestCatalog::EVENT.0 + 7;
+        let before = duel.field(Controller::A).hand.len();
+        let filter = crate::script::CardFilter {
+            kind: None,
+            tag: None,
+            mark: None,
+            card: Some(CardId(wanted)),
+        };
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            Effect::Draw {
+                count: Value::Const(3),
+                filter: Some(filter),
+                side: Side::Own,
+                extreme_cost: false,
+            },
+        );
+
+        let drawn = &duel.field(Controller::A).hand[before..];
+        assert_eq!(drawn.len(), 2);
+        assert!(drawn.iter().all(|guid| duel.cards[guid].id.0 == wanted));
     }
 
     #[test]
@@ -2930,6 +2996,33 @@ mod tests {
 
         assert_eq!(usages, [Some(2), Some(4), Some(5)]);
         assert_eq!(duel.character(a).unwrap().attachments.len(), 1);
+    }
+
+    #[test]
+    fn create_card_with_a_max_stack_adds_its_usage_override_up_to_it() {
+        let catalog = status(r#""usage": {"count": 1}"#);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let stacked = Effect::CreateCard {
+            card: CardId(STATUS),
+            place: ON_CHARACTER,
+            max_stack: Some(Value::Const(7)),
+            duration: None,
+            counter: None,
+            one_per_side: false,
+            usage: Some(Value::Const(3)),
+            shield: None,
+            prepare: None,
+        };
+
+        let mut usages = Vec::new();
+        for _ in 0..3 {
+            run(&mut duel, &catalog, a, stacked.clone());
+            let status = duel.character(a).unwrap().attachments[0];
+            usages.push(token(&duel, status, TokenKey::LIFE));
+        }
+
+        assert_eq!(usages, [Some(3), Some(6), Some(7)]);
     }
 
     #[test]
