@@ -2535,3 +2535,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     module reads as a total for a progress percent (0x153A2D6C0); another quest module request
     (0x153A3F300) lists that dictionary's keys. What fills the dictionary is not recovered, so
     the reply stays unknown. Log-only.
+- [11-26-2026] (03:43:27) `fix/player-core-mora-exp-popup-and-focus-field`, in-game failure L6-19:
+  the 7.2 `EvtAvatarEnterFocusNotify`'s field 1 (an int32 the client sends as -1) is the dump's
+  only int32 in the message, declared last (offset 0x34); base's only int32 is Starlight's
+  `unknown_01` and the 7.0 message's int32 is at 1 too, so it maps to `unknown_01`. Official 3.4
+  has no such field (13 fields, none an int32) and forwards the notify whole, as Open Shen does,
+  so the guest now gets it back. Its meaning is not recovered. Golden test
+  `v72_enter_focus_carries_the_7_2_int32_at_1_as_sent`, seen failing first; the PRO-49 check is
+  reworded, not run.

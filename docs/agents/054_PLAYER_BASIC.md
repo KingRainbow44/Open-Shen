@@ -2009,3 +2009,15 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `the_boundary_timer_waits_for_the_clock_to_pass_a_later_saved_boundary` and
   `a_relog_after_a_shift_and_a_reset_refreshes_only_once_the_shifted_day_passed` replace the
   stale rule's three, seen failing first. In-game checks under ACC-86 and QST-113, not run.
+- [11-26-2026] (03:43:27) on `fix/player-core-mora-exp-popup-and-focus-field`, in-game failure
+  R03-28 (no pickup popup for the Mora a rank 60 exp grant converts): no server change. Official
+  3.4's GM item grant (`PlayerGmComp`, `ACTION_REASON_GM`) runs `addItemBatch`, where
+  `internalCheckAndModifyOverflowedExp` adds the converted Mora with `OVERFLOW_TRANSFORM` into the
+  same result list and `triggerItemAddEvent` sends one `ItemAddHintNotify` with it in
+  `overflow_transformed_item_list` and merged into `item_list` (not new), reason 38, after the
+  Mora prop; the 102 line is left out once all of it spilled. Open Shen sends exactly that
+  (`adventure_exp_at_rank_sixty_is_granted_as_mora_by_overflow_transform`,
+  `an_overflow_transform_is_hinted_apart_and_merged_into_the_item_list`,
+  `currency_props_precede_the_store_change_and_the_hint`). The 7.2 client shows no popup for a
+  plain GM `give 202 1000` either, while a quest reward's Mora shows, so ACC-76's check now
+  grants the exp through world quest 21023's reward (100 exp, 4000 Mora). Not run.
