@@ -81,8 +81,11 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - [x] **In-game:** Login burst (`PlayerDataNotify`): log in with an existing account; the paimon menu shows its nickname, adventure rank and world level.
 - [x] **ACC-3** The burst carries the configured `[game] region_id` and the taken adventure rank rewards.
   - unit-tested: player-core `the_burst_sends_the_region_id_and_the_taken_level_rewards`; game `a_preset_world_carries_the_region_id_and_the_legendary_key_limit`
-  - [ ] **In-game:** set `[game] region_id = 1` and log in with an existing account; the login completes and the paimon menu opens as it does with 0.
-  - [ ] **In-game:** teleport between two waypoints after login; no Adventure Rank banner appears.
+  - [x] **In-game:** set `[game] region_id = 1` and log in with an existing account; the login completes and the paimon menu opens as it does with 0.
+  - [ ] **In-game:** claim an Adventure Rank reward at Katheryne, relog and open her Adventure Rank
+    Rewards again; that level shows as claimed and cannot be claimed twice. The top-centre
+    "Adventure Rank N" circle after every loading screen is the 7.2 client's own load tip, not a
+    reward reminder.
 - **ACC-4** `client_token` and the login reply fields: see PRO-17.
 - [x] **ACC-5** A session that never sends `PlayerLoginReq` within `[game.login_save] login_req_timeout_ms` (10 s) is closed; the whole login runs under `login_timeout_ms` (30 s).
   - unit-tested: game `no_login_request_within_ten_seconds_closes_the_session`
@@ -128,11 +131,11 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - [x] **In-game:** stay logged in and idle for five minutes; the session stays open and the ping display keeps updating.
 - [x] **ACC-15** The highest client total tick time seen on any ping is kept with the saved pivot and sent back in `PlayerLoginRsp.total_tick_time`, whether or not the ping checks are on.
   - unit-tested: game `ping_checks_off_still_track_the_highest_tick_time`, `the_highest_tick_time_seen_is_kept`, `the_login_response_carries_the_highest_total_tick_time_seen`; player-core `a_tick_pivot_moved_alone_reaches_the_next_save`
-  - [ ] **In-game:** with `ping_checks` left off, play a minute and log out; set `[game.login_save] ping_checks = true`, restart the game server, log in and play a minute; the log shows no `total_tick_time` failure.
+  - [x] **In-game:** with `ping_checks` left off, play a minute and log out; set `[game.login_save] ping_checks = true`, restart the game server, log in and play a minute; the log shows no `total_tick_time` failure.
 - [x] **ACC-16** With `[game.login_save] ping_checks` on, each ping runs the total tick time check and the timescale check on the gate's `sent_ms`; failures are counted in `open_shen_game_ping_check_failures_total` and the ping is still answered.
   - unit-tested: game `a_tick_time_ahead_of_the_wall_clock_past_the_delay_is_a_tick_time_failure`, `a_tick_time_behind_the_pivot_is_a_tick_time_failure`, `a_client_counting_on_from_the_saved_total_passes_against_the_saved_pivot`, `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_sent_ms_going_back_is_a_ue_time_failure`, `a_ping_check_failure_still_answers_the_ping`
-  - [ ] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide and idle for five minutes; the session stays open and the log shows no `total_tick_time` failure.
-  - [ ] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide, fight and idle for five minutes; the log shows no `failed the timescale check` line.
+  - [x] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide and idle for five minutes; the session stays open and the log shows no `total_tick_time` failure.
+  - [x] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide, fight and idle for five minutes; the log shows no `failed the timescale check` line.
   - [ ] **In-game:** with `[game.login_save] ping_checks = true`, play a minute, log out, wait for the save, close and restart the client, log in and play a minute; the log shows no `total_tick_time` or timescale failure after the second login.
   - [ ] **In-game:** with `[game.login_save] ping_checks = true`, play a minute, kill the client, restart it and log in before the hold ends, play a minute; the log shows no `total_tick_time` failure after the second login.
 - [ ] **ACC-17** The security channel report on `PingReq` is checked as official `verifySecurityChannelReportOnPingReq`.
@@ -199,7 +202,7 @@ Crates: game (`save/`, `login/node.rs`), dbgate. Plans: 031, 015, 021, 029, 036.
   - unit-tested: game `a_second_submit_waits_for_the_first_ack`, `a_newer_queued_job_replaces_an_older_one`, `transient_errors_back_off_doubling_up_to_the_cap`, `a_retry_resends_the_same_version`, `stale_above_the_highest_sent_version_is_foreign`, `a_save_is_sealed_and_acknowledged`, `a_lost_aggregate_stays_listed_until_a_later_save_is_acknowledged`
 - [x] **ACC-33** World state the player changed (opened chests, picked plants, searched points) is saved in the owner's block rows with the player and comes back after a restart of every server.
   - unit-tested: game `a_saved_block_comes_back_after_a_restart_and_a_login`, `player_data_encoding_matches_the_golden_bytes`, `block_data_encoding_matches_the_golden_bytes`
-  - [ ] **In-game:** open a chest, log out, restart every server, log in; the chest is still opened and the Mora from it is still in the bag.
+  - [x] **In-game:** open a chest, log out, restart every server, log in; the chest is still opened and the Mora from it is still in the bag.
   - [ ] **In-game:** as a guest, join another player's world, leave, return to your own world; a chest you opened in your world before joining is still opened.
   - [ ] **In-game:** pick an apple and investigate a search point, stop the game server with Ctrl-C, start it and log in; the apple and the search point are both still gone.
 - [x] **ACC-34** A shutdown (Ctrl-C) leaves every present player through the save, cuts save backoffs every second and waits up to `save_drain_timeout_ms`, reporting anything left unsaved; the clients show the server shutdown prompt.
@@ -1030,7 +1033,7 @@ Crates: game (`console/`), admin, feature-social (server contact). Plans: 034, 0
 - [x] **ACC-210** `[game.console] chat = false` turns the chat console off; the Server contact's profile comes from `[game.console]`.
   - unit-tested: game `a_contact_message_with_chat_off_is_ignored`, `the_contact_profile_is_filled_from_config`, `the_console_section_defaults_and_reads_its_language`
   - see also: FEA-95
-  - [ ] **In-game:** with `[game.console] chat = false`, send the server contact `help`; the line shows as sent and no reply arrives.
+  - [x] **In-game:** with `[game.console] chat = false`, send the server contact `help`; the line shows as sent and no reply arrives.
 - [x] **ACC-211** Commands are gated by the caller's permission nodes (`command.<name>`, `.others` for another player, a force node, `-` negation over a wildcard); the console holds every node; `help` lists only what the caller may run plus the other nodes it holds, `help <command>` prints that command's usage and summary, and an empty line says how to get help.
   - unit-tested: game `targeting_another_player_needs_the_others_node`, `force_needs_its_own_node`, `a_negated_node_refuses_what_a_wildcard_grants`, `a_player_without_any_permission_is_refused_the_command_node`, `a_chat_line_is_checked_against_the_players_online_permissions`, `help_lists_only_the_commands_the_caller_may_run`, `help_lists_the_other_nodes_the_caller_holds`, `an_empty_line_says_how_to_get_help`
   - [x] **In-game:** Chat console permissions: with no permissions, send the server contact `give 202 1000`; the reply says no permission and Mora is unchanged.
@@ -1068,7 +1071,7 @@ Crates: game (`console/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
 - [x] **ACC-272** `recharge mcoin <config_id>` grants a Genesis Crystal product as if bought, with its first-purchase bonus once.
   - unit-tested: game `recharge_parses_into_a_product_grant`, `a_product_the_shop_refuses_or_an_unset_kind_is_refused`
   - see also: FEA-61
-  - [ ] **In-game:** send `recharge mcoin <config_id>` for a Genesis Crystal product; the crystals appear in the wallet, with the first-purchase bonus the first time only.
+  - [x] **In-game:** send `recharge mcoin <config_id>` for a Genesis Crystal product; the crystals appear in the wallet, with the first-purchase bonus the first time only.
 - [x] **ACC-220** `mail <title> <text> [item:count...]` sends a mail to the target.
   - unit-tested: game `mail_attachments_parse_as_item_and_count_pairs`, `mail_and_kick_for_another_player_need_their_others_nodes`
   - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives in the client's mailbox, and claiming it raises the Mora count by 100.
@@ -3777,14 +3780,20 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
   - [ ] **In-game:** in co-op, with the guest at the host's world level, clear the ley line blossom
     of group 133001375 (scene 3); each player opens the chest once, and 10 s after the first claim
     the chest fades for both.
-- [x] **WLD-238** A blossom chest comes back with its claims and life timer after its group reloads.
-  - unit-tested: world-gadget `a_reloaded_group_brings_its_blossom_chest_back_with_its_claims`
+- [x] **WLD-238** A blossom chest comes back with its claims and life timer after its group reloads,
+  also after the clock was set back during its life (`BlossomChestInfoNotify` resent).
+  - unit-tested: world-gadget `a_reloaded_group_brings_its_blossom_chest_back_with_its_claims`,
+    `a_clock_set_back_keeps_a_claimed_chest_its_remaining_life_and_resends_it`
   - [ ] **In-game:** in co-op, clear a ley line blossom and have only the host open its chest, then
     the host walks away until the camp's group unloads and returns within the 10 s; the chest is
     still there, the host's second claim is refused as taken and the guest can still claim it.
+  - [ ] **In-game:** in co-op, type `time shift +1d` on stdin, clear a ley line blossom, have only
+    the host open its chest and type `time reset` at once; the host walks away until the camp's
+    group unloads and returns; the chest is gone 10 s after the claim, not a day later.
 - [x] **WLD-239** A world boss's chest outside dungeons activates on the boss's death (or waits up
   to 300 scene seconds for it), opens for the drop owners and the scene owner with the script's
-  resin and weekly take count, rolls at the boss's level, and goes unclaimed at its life time.
+  resin and weekly take count, rolls at the boss's level, and goes unclaimed at its life time, which
+  a clock set back keeps across a reload.
   - unit-tested: world-gadget
     `a_chest_made_after_its_boss_died_takes_the_death_and_shows_it_on_appear`,
     `a_death_older_than_five_scene_minutes_leaves_the_chest_locked`,
@@ -3793,7 +3802,8 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `a_claim_rolls_the_drop_tag_at_the_bosss_level_not_the_chests`,
     `each_claim_leaves_the_chest_opened_and_the_last_one_destroys_it`,
     `an_unclaimed_chest_goes_at_its_life_time`,
-    `a_reloaded_group_brings_its_boss_chest_back_with_its_claims_and_timer`
+    `a_reloaded_group_brings_its_boss_chest_back_with_its_claims_and_timer`,
+    `a_clock_set_back_keeps_a_boss_chest_its_remaining_life_across_a_reload`
   - blocked: server data (079 "Boss and blossom chests")
   - [ ] **In-game:** with at least 40 Original Resin, defeat the Electro Hypostasis (scene 3, group
     133001313); its chest (config 3279) appears, opens for 40 resin, the rewards reach the bag once
@@ -3802,6 +3812,9 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     fades unclaimed.
   - [ ] **In-game:** defeat the Electro Hypostasis, log out before claiming and log back in within
     ten minutes; the chest is still there and opens.
+  - [ ] **In-game:** type `time shift +1d` on stdin, defeat the Electro Hypostasis, type `time
+    reset`, relog and leave the chest unclaimed; it fades ten minutes after the defeat, not a day
+    later.
   - [ ] **In-game:** with less than 40 Original Resin, touch the Electro Hypostasis's chest (scene
     3, group 133001313); the resin shortage message shows and the chest stays.
 - [x] **WLD-240** Weekly bosses show the weekly discount (half resin) in the chest dialog for the
@@ -3883,8 +3896,10 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
   - [ ] **In-game:** in co-op, the guest tries to pick a plant the host's world marks as forbidden
     to guests; the guest's pick is refused and the plant stays for the host.
 - [x] **WLD-246** Picked plants respawn after `respawn_after`, also at group load when due; picked
-  extra-suite points stay gone.
+  extra-suite points stay gone; setting the clock back keeps a loaded group's picks their time to
+  respawn.
   - unit-tested: world-gadget `a_gather_point_respawns_after_its_refresh_period`,
+    `a_clock_set_back_keeps_a_picked_point_its_time_to_respawn`,
     `a_due_gather_point_is_back_as_soon_as_its_group_loads`,
     `a_dead_gather_point_without_a_refresh_record_is_back_when_its_group_loads`,
     `a_due_one_off_point_whose_record_expires_with_the_version_is_back_at_load`,
@@ -3892,6 +3907,9 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `a_broken_gather_gadget_waits_for_its_refresh`
   - [x] **In-game:** pick a plant, leave until its group unloads, wait past `respawn_after` and
     return; the plant is there as soon as the group loads.
+  - [ ] **In-game:** type `time shift +1d` on stdin, pick a plant, type `time reset` and stay near
+    it, then type `time shift +2d` (the default 48 h `respawn_after`); the plant is back within a
+    minute (it stays gone when the pick kept the later clock).
 - [ ] **WLD-247** Gather points respawn by their save type (interval or day begin) as official.
   - partial: a flat `respawn_after` / save type slots unrecovered (048 task)
   - blocked: server data (079 "Gather respawn and gather point lists")
@@ -5252,7 +5270,7 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
     `the_starter_leaving_the_scene_loses_the_battle`,
     `a_seal_battle_is_lost_at_once_when_its_gadget_despawns`,
     `a_seal_leaving_the_scene_ends_its_battle_for_its_viewers_before_the_disappear`
-  - [ ] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
+  - [x] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
     `tp 1564 254 -1641 3`) and walk out of the 18 m ring; the battle is lost within a second, the
     ring and timer go and the seal stays closed.
   - [ ] **In-game:** type `time shift +1d` on stdin, start the "Into the Fray" seal (worktop 1817
@@ -6398,10 +6416,14 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - [ ] **In-game:** play a main quest whose data writes a quest var at index 5 or above; the write lands, the client's quest var notify carries it and the step it gates advances.
 - [x] **QST-23** Quest global vars read their row default until set; a write sends `QuestGlobalVarNotify` and re-runs the accepts and contents of that key.
   - unit-tested: player-quest `an_unset_global_var_reads_its_row_default`, `a_global_var_write_moves_its_contents`, `global_var_conds_compare_signed_against_the_row_default`
-- [x] **QST-24** Quest time vars (`INIT_TIME_VAR` keys 0 to 9, `CLEAR_TIME_VAR`, the `TIME_VAR_GT_EQ` hours and `TIME_VAR_PASS_DAY` reset-day conds and contents) move on a 300 s check timer, started by the exec or at login with a first check at once, and reach the client inside `ParentQuest.time_var_map`.
-  - unit-tested: player-quest `init_time_var_marks_now_on_the_exec_s_parent_and_sends_the_whole_map`, `init_time_var_refuses_a_key_past_nine_and_a_parent_never_accepted`, `clear_time_var_reads_parent_0_as_its_own_and_notifies_only_a_cleared_key`, `clear_time_var_clears_another_parent_s_key`, `time_var_gt_eq_holds_once_the_hours_pass_and_never_while_unset`, `time_var_pass_day_counts_daily_reset_boundaries_not_24_hours`, `a_time_var_content_moves_on_the_check_timer_and_not_on_start`, `the_check_timer_accepts_quests_waiting_on_a_time_var_cond`, `starting_the_check_timer_checks_at_once_without_a_timer_firing`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`, `a_time_var_content_with_an_unreadable_param_str_matches_as_official`, `a_parent_carries_its_time_vars_to_the_client`
+- [x] **QST-24** Quest time vars (`INIT_TIME_VAR` keys 0 to 9, `CLEAR_TIME_VAR`, the `TIME_VAR_GT_EQ` hours and `TIME_VAR_PASS_DAY` reset-day conds and contents) move on a 300 s check timer, started by the exec or at login with a first check at once, and reach the client inside `ParentQuest.time_var_map`; setting the clock back keeps each time var the age it had.
+  - unit-tested: player-quest `a_clock_set_back_keeps_a_time_var_its_age_and_resends_the_map`, `init_time_var_marks_now_on_the_exec_s_parent_and_sends_the_whole_map`, `init_time_var_refuses_a_key_past_nine_and_a_parent_never_accepted`, `clear_time_var_reads_parent_0_as_its_own_and_notifies_only_a_cleared_key`, `clear_time_var_clears_another_parent_s_key`, `time_var_gt_eq_holds_once_the_hours_pass_and_never_while_unset`, `time_var_pass_day_counts_daily_reset_boundaries_not_24_hours`, `a_time_var_content_moves_on_the_check_timer_and_not_on_start`, `the_check_timer_accepts_quests_waiting_on_a_time_var_cond`, `starting_the_check_timer_checks_at_once_without_a_timer_firing`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`, `a_time_var_content_with_an_unreadable_param_str_matches_as_official`, `a_parent_carries_its_time_vars_to_the_client`
   - partial: time vars ride `ParentQuest` / `QuestUpdateQuestTimeVarNotify` has no 7.2 cmd id and is dropped at the gate
   - [x] **In-game:** `quest accept 7080401 --force` and `quest finish 7080401` (its exec `INIT_TIME_VAR` key 0 of parent 70804), then `quest accept 7080201 --force` (`TIME_VAR_PASS_DAY` on 70804 key 0, one day); it stays open; `time shift +1d` past the daily reset; within five minutes 7080201 finishes without a relog.
+  - [ ] **In-game:** type `time shift +1d` on stdin, `quest accept 7080401 --force` and `quest finish
+    7080401`, then type `time reset` while staying logged in and `quest accept 7080201 --force`;
+    type `time shift +1d`; within five minutes 7080201 finishes without a relog (it stays open when
+    the time var kept the later clock).
 - [x] **QST-25** Quest chapters: a chapter's state moves with its quests (`ChapterStateNotify`, sent once per state and for begun chapters only), its level gate holds back its first quest.
   - unit-tested: player-quest `a_chapter_moving_back_takes_the_new_state_and_is_told_again`, `a_chapter_already_told_its_state_is_not_told_again`, `begin_chapter_notifies_are_sent_once_at_login`, `an_unsent_chapter_that_is_not_begun_stays_silent_at_login`
   - partial: states are sent / `need_player_level` and `need_begin_time` have no 7.2 field number, so a locked chapter shows no requirement
@@ -7851,8 +7873,9 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - unit-tested: feature-social `the_own_detail_carries_the_players_co_op_availability`
   - [ ] **In-game:** open your own profile card while in a story quest domain; the co-op state shows
     unavailable; after leaving the domain it shows available again.
-- [x] **FEA-89** Profile changes (signature, picture, showcase) republish the player's brief, so friends see them.
-  - unit-tested: feature-social `the_brief_carries_the_showcase_in_display_order`
+- [x] **FEA-89** Profile changes (signature, picture, showcase) republish the player's brief, so friends see them; multi keeps the brief of the newest login and publish, whatever the region clock says.
+  - unit-tested: feature-social `the_brief_carries_the_showcase_in_display_order`; multi `an_old_sessions_late_leave_is_older_than_a_new_logins_brief`, `a_restarted_games_reset_count_wins_under_its_newer_epoch`, `within_a_login_the_count_orders_and_a_redelivery_is_not_older`, `a_row_from_before_the_version_loses_even_with_a_later_last_active`, `a_brief_older_than_the_stored_one_is_dropped`; game `a_brief_is_stamped_with_its_sessions_login_epoch_and_count`
+  - [ ] **In-game:** with a friend online, run `time shift +1d`, change the signature, run `time reset`, relog and change the signature again; the friend reopens this profile and sees the second signature, and the server log shows no "older than the stored one dropped" line for this uid.
   - [ ] **In-game:** change the signature with a friend online; the friend reopens this profile and
     sees the new signature.
   - [ ] **In-game:** change the profile picture with a friend online; the friend's list and this
@@ -8537,11 +8560,14 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     it after a relog.
   - [ ] **In-game:** run `openstate all` on an account in the opening quests; the gate trace shows
     each `GetWidgetQuickSlotListReq` answered and the burst stops short of the rate limit.
-- [x] **FEA-184** Cooldown groups (official `checkWidgetGroupCoolDown`, 60 s and 5 s defaults; an `isUnderTimeScale` group counts the player's game time): a group's cooldown blocks every widget of it, a failed detection uses the fail cooldown, and a use stamped on a clock later rewound is clamped at login; `widget clearcd` clears them all.
-  - unit-tested: feature-widget `a_group_cooldown_blocks_every_widget_of_the_group`, `a_failed_detection_uses_the_fail_cooldown`, `a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group`, `settling_keeps_a_use_stamped_before_now`, `settling_a_player_keeps_the_clamped_uses`, `a_relog_after_a_rewind_restarts_a_later_stamped_use_at_now`, `a_wall_stamped_use_of_a_game_time_group_restarts_at_the_game_time`, `a_relog_settles_a_game_time_group_on_the_player_time`, `clearing_drops_every_cooldown_and_sends_each_group_ready`, `a_group_without_a_config_row_is_not_found`, `stock_is_checked_before_the_group_cooldown`
+- [x] **FEA-184** Cooldown groups (official `checkWidgetGroupCoolDown`, 60 s and 5 s defaults; an `isUnderTimeScale` group counts the player's game time): a group's cooldown blocks every widget of it, a failed detection uses the fail cooldown, and a use stamped on a clock later rewound is clamped at login; setting the clock back while online keeps every wall clock group the cooldown it had left and resends it (`WidgetCoolDownNotify`); `widget clearcd` clears them all.
+  - unit-tested: feature-widget `a_clock_set_back_keeps_a_wall_group_its_remaining_cooldown_and_resends_it`, `a_group_cooldown_blocks_every_widget_of_the_group`, `a_failed_detection_uses_the_fail_cooldown`, `a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group`, `settling_keeps_a_use_stamped_before_now`, `settling_a_player_keeps_the_clamped_uses`, `a_relog_after_a_rewind_restarts_a_later_stamped_use_at_now`, `a_wall_stamped_use_of_a_game_time_group_restarts_at_the_game_time`, `a_relog_settles_a_game_time_group_on_the_player_time`, `clearing_drops_every_cooldown_and_sends_each_group_ready`, `a_group_without_a_config_row_is_not_found`, `stock_is_checked_before_the_group_cooldown`
   - see also: ACC-242
-  - [x] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then `time
+  - [ ] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then `time
     reset` and relog; the widget's cooldown ring shows at most its own length, not 8 h more.
+  - [ ] **In-game:** type `time shift +1d` on stdin, quick-use the widget in slot (e.g. 220027) and
+    type `time reset` while staying logged in; without a relog the cooldown ring shows at most the
+    widget's own length, not a day more, and the widget can be used again once it ends.
   - [x] **In-game:** on an account whose capture net E button showed a huge number, relog, slot
     220043 and press Z; E shows no ring or at most 10 s, then shoots and sends its extra CD.
   - [x] **In-game:** `give 220017 2`, slot the gadget builder 220017 in quick use and use it twice
@@ -8592,8 +8618,8 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     instead of dying.
   - [x] **In-game:** place a bonfire, `spawn monster 21010101 1` within 40 m of it and attack; when
     the character enters combat the bonfire vanishes.
-- [x] **FEA-191** Portable waypoints: placed at the avatar in the own world (capped, behind their own cooldown), teleported to from the map (`AnchorPointOpReq`), removed with their gadget, respawned on scene entry, and expired on a timer at their lasting time (`AnchorPointDataNotify`); setting the clock back keeps each the time it had left and resends them.
-  - unit-tested: feature-widget `a_clock_set_back_keeps_an_anchor_its_remaining_time_and_resends_it`, `placing_past_the_anchor_cap_is_refused`, `an_expired_anchor_no_longer_counts_toward_the_cap`, `placing_again_waits_for_the_anchor_cooldown`, `expired_anchors_are_dropped_at_login`, `using_an_anchor_returns_a_transfer_effect`, `the_expiry_timer_waits_for_the_earliest_live_end`, `the_expiry_timer_drops_the_anchor_at_its_end_and_tells_the_client`, `a_bag_use_places_the_anchor_point_at_the_avatar_whatever_the_request_says`, `an_anchor_point_outside_the_players_own_world_is_refused`, `an_anchor_point_needs_no_location_and_skips_the_group_cooldown`, `an_expired_anchor_point_makes_room_for_the_next`
+- [x] **FEA-191** Portable waypoints: placed at the avatar in the own world (capped, behind their own cooldown), teleported to from the map (`AnchorPointOpReq`), removed with their gadget, respawned on scene entry, and expired on a timer at their lasting time (`AnchorPointDataNotify`); setting the clock back keeps each, and the placing cooldown, the time it had left and resends them.
+  - unit-tested: feature-widget `a_clock_set_back_keeps_an_anchor_its_remaining_time_and_resends_it`, `a_clock_set_back_keeps_the_anchor_cooldown_its_remaining_time_and_resends_it`, `placing_past_the_anchor_cap_is_refused`, `an_expired_anchor_no_longer_counts_toward_the_cap`, `placing_again_waits_for_the_anchor_cooldown`, `expired_anchors_are_dropped_at_login`, `using_an_anchor_returns_a_transfer_effect`, `the_expiry_timer_waits_for_the_earliest_live_end`, `the_expiry_timer_drops_the_anchor_at_its_end_and_tells_the_client`, `a_bag_use_places_the_anchor_point_at_the_avatar_whatever_the_request_says`, `an_anchor_point_outside_the_players_own_world_is_refused`, `an_anchor_point_needs_no_location_and_skips_the_group_cooldown`, `an_expired_anchor_point_makes_room_for_the_next`
   - partial: `AnchorPointDataNotify` is partly mapped on 7.2
   - see also: PRO-104
   - [x] **In-game:** place a portable waypoint, walk
@@ -8607,6 +8633,9 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     leave it; the waypoint gadget stands again where it was placed.
   - [ ] **In-game:** type `time shift +1d` on stdin, place a portable waypoint, note its time left
     on the map, wait a minute and type `time reset`; the map shows about a minute less than noted,
+    not a day more.
+  - [ ] **In-game:** type `time shift +1d` on stdin, place a portable waypoint and type `time reset`
+    at once; the portable waypoint's cooldown ring in the gadget bag shows at most its own length,
     not a day more.
 - [x] **FEA-192** Ability group generators in the attach-avatar slot (the seelie) add their group, follow the active character, come back at login and are replaced by a second one; feathers and attach ability triggers carry their group in quick use, also after a relog.
   - unit-tested: feature-widget `a_second_attach_avatar_widget_replaces_the_first_and_its_other_slot`, `the_attach_avatar_slot_adds_and_removes_its_ability_group`, `a_slotted_generator_gets_its_group_back_when_the_player_spawns`, `a_slotted_feather_gets_its_group_back_with_the_seelie_when_the_player_spawns`, `a_feather_or_trigger_carries_its_ability_group_in_quick_use`, `a_feather_or_trigger_quick_use_starts_its_group_and_asks_for_nothing`, `a_team_row_adds_its_ability_group_to_the_team`
@@ -10439,6 +10468,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - [x] **In-game:** with accounts A and B online, A opens the Paimon menu's co-op screen and searches B's UID; B's card shows with B's name, level, head image and the join button.
   - [x] **In-game:** A searches a UID that is offline, then one no account has; each shows the client's player-not-found message.
   - [ ] **In-game:** with B online but co-op not yet unlocked (below its adventure rank or quest), A searches B's UID; A sees the not-found message, and B is not in A's nearby list.
+  - [ ] **In-game:** with B logged in and B's Co-Op Mode button active, restart the server; B's client reconnects on its own, then B confirms the "Server restarting" dialog and logs in again; A logs in and searches B's UID; B's card shows (L11-5).
 - [x] **MP-5** The co-op screen's nearby players list (`GetOnlinePlayerListReq`) shows a sample of listed players from multi's directory, leaving out the viewer and the viewer's blacklist.
   - unit-tested: game `the_list_answers_one_card_per_listing`; multi `joinable_drops_only_the_viewer_and_the_viewers_blacklist`, `joinable_samples_at_most_the_limit`, `published_listings_are_listed_to_others_and_a_guest_is_got_with_its_host`, `the_head_picture_survives_the_bin`
   - [x] **In-game:** B logs in fresh, so B's world is in single-player mode with no guest since, and
@@ -11199,7 +11229,7 @@ Crates: dbgate, data, transport (`proto/dbgate.proto`). Plans: 029, 014, 015, 03
   - [ ] **In-game:** log in on account A, note the uid in the bottom-right corner, log out, log in on account B, then on A again; A shows its original uid and B a different one.
 - [x] **PLT-112** Player, block and home saves are versioned: a save below the stored version is stale and names it, a retry at the same version is written again, a corrupt blob is rejected leaving the row unchanged, and one bad block does not stop the others.
   - unit-tested: dbgate `a_saved_player_loads_back_with_its_version_and_first_block_page`, `a_save_below_the_stored_version_is_stale_and_names_the_stored_version`, `a_retried_save_with_the_same_version_is_written_again`, `a_corrupt_blob_is_rejected_and_the_row_is_unchanged`, `one_rejected_block_does_not_stop_the_other_blocks`, `a_save_with_data_version_zero_is_invalid`, `a_block_listed_twice_in_one_save_is_invalid`
-  - [ ] **In-game:** with a world explored enough to touch several blocks (open three chests in different areas), log out, restart dbgate and game, log in; all three chests stay opened.
+  - [x] **In-game:** with a world explored enough to touch several blocks (open three chests in different areas), log out, restart dbgate and game, log in; all three chests stay opened.
 - [x] **PLT-113** A login loads its blocks in pages of up to 30 under the broker's 10 MiB cap.
   - unit-tested: dbgate `block_pages_walk_every_block_once_in_ascending_order`, `a_full_page_points_at_its_last_block`, `a_short_page_ends_the_paging`, `a_page_of_the_largest_block_page_fits_under_the_broker_cap`, `a_block_page_outside_one_to_thirty_fails_to_load`
 - [x] **PLT-114** Requests run on per-key lanes (player, home, account, multi blob) in submit order, an older queued save is superseded by a newer one, a full lane answers unavailable; several dbgate instances share the work without regressing a save.
@@ -11689,7 +11719,7 @@ Crates: bootstrap. Plans: 022, 030. Milestone: M1.
   - [ ] **In-game:** start the all-in-one with `OPEN_SHEN__GAME__RUNTIME__TICK_HZ=20` and log in; the startup log lists `game.runtime.tick_hz` as overridden and walking still works.
 - [x] **PLT-219** Config errors name the dotted path and the bad key; unknown keys are refused; `[server]`, `[logging]` and `[crypto]` are shared by every server.
   - unit-tested: bootstrap `a_section_error_names_the_dotted_path_and_the_bad_key`, `an_unknown_key_in_a_deny_unknown_fields_section_is_rejected`, `absent_common_sections_take_their_defaults`, `a_regional_kind_without_a_region_is_a_config_error`, `server_id_zero_is_rejected`
-  - [ ] **In-game:** add `bogus = 1` under `[gate]` and start the gate; it refuses to start and names `gate.bogus`.
+  - [x] **In-game:** add `bogus = 1` under `[gate]` and start the gate; it refuses to start and names `gate.bogus`.
 - [x] **PLT-220** Logging: `RUST_LOG` or `[logging] level`, one-line text (default), pretty or JSON to stdout, with the NATS client capped at `warn`.
   - unit-tested: bootstrap `an_empty_rust_log_falls_back_to_the_configured_level`, `async_nats_is_capped_at_warn_but_never_raised`, `logging_defaults_to_one_line_text_and_pretty_is_its_own_format`
   - [ ] **In-game:** set `[logging] format = "json"` and start a server; every stdout line is one JSON object.
@@ -11713,7 +11743,7 @@ Crates: open-shen (facade, `all_in_one/`, `bin/open-shen.rs`). Plans: 022, 030, 
   - blocked: human decision (022 open question: wait 60 s for the `World` stage's ping or 5 s for every stage)
 - [x] **PLT-226** The all-in-one runs multi with the example's `[multi]` services and admin (loopback, plaintext) when `[admin]` is present.
   - unit-tested: open-shen `plan_servers_starts_admin_in_services_only_when_its_section_is_present`, `a_non_loopback_admin_listen_without_tls_is_bad_config`, `admin_tokens_that_its_run_would_refuse_are_bad_config`, `the_example_admin_section_loads_once_uncommented`, `a_multi_section_listing_no_service_is_bad_config`
-  - [ ] **In-game:** in the all-in-one with the example's `[multi]`, log in, open the mailbox and the friend list; both answer at once instead of timing out, and the log shows multi serving its services and no social or mail request timing out.
+  - [x] **In-game:** in the all-in-one with the example's `[multi]`, log in, open the mailbox and the friend list; both answer at once instead of timing out, and the log shows multi serving its services and no social or mail request timing out.
   - [ ] **In-game:** with `[admin]` uncommented in the example file (loopback) and `OPEN_SHEN_ADMIN_TOKEN` set to a 32-byte token, start the all-in-one and run `open-shen-cli server list` with the same variable; it lists the region's servers with admin among them, and the log shows admin listening on `127.0.0.1:22400` (plaintext).
 - [x] **PLT-227** The published `open-shen` crate re-exports the logic crates and servers behind Cargo features matching the game crate's, with a changelog naming the plugin API version, so a custom game binary can be built from `GameBuilder::stock()` with features added or left out.
   - unit-tested: open-shen `every_server_library_is_a_feature_in_all_servers`, `facade_features_match_the_game_crate_features`, `every_script_binding_crate_has_a_feature_needing_world_group_and_its_provider`, `changelog_names_the_current_plugin_api`
@@ -12084,7 +12114,7 @@ Crates: proto, player-core, game (item seam). Plans: 009, 055. Milestones: M2, M
 - [x] **PRO-215** The rest of the weapon messages decode on their 7.2 ids: `WeaponUpgradeRsp` (26830), `WeaponPromoteReq` (2437), `WeaponAwakenRsp` (6841). Behaviour: ACC-118.
   - [ ] **In-game:** level, ascend and refine a weapon; the gate trace shows `WeaponUpgradeRsp` (26830), `WeaponPromoteReq` (2437) and `WeaponAwakenRsp` (6841), none undecodable.
 - [x] **PRO-216** Bag changes, item use and drop hints decode on their 7.2 ids: `StoreItemChangeNotify` (7608), `StoreItemDelNotify` (24980), `ItemAddHintNotify` (5662), `DropHintNotify` (24196), `UseItemReq` (2122), `UseItemRsp` (24995), `ItemCdGroupTimeNotify` (1609), `MarkNewNotify` (21109). Behaviour: ACC-103, ACC-107, ACC-113, FEA-99.
-  - [ ] **In-game:** pick up a material, use a food from the bag and open a chest; the gate trace shows `StoreItemChangeNotify` (7608), `ItemAddHintNotify` (5662), `UseItemReq` (2122) answered on 24995 and `DropHintNotify` (24196), none undecodable, and the pickup hints show.
+  - [x] **In-game:** pick up a material, use a food from the bag and open a chest; the gate trace shows `StoreItemChangeNotify` (7608), `ItemAddHintNotify` (5662), `UseItemReq` (2122) answered on 24995 and `DropHintNotify` (24196), none undecodable, and the pickup hints show.
 
 ### 15.9 Player profile, progression and open states
 Crates: proto, player-core, game. Plans: 009, 054, 057. Milestones: M1, M4.

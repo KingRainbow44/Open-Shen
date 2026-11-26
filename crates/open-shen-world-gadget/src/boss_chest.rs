@@ -120,6 +120,27 @@ pub(crate) fn start(world: &mut World, gadget: Entity) {
     }
 }
 
+/// A timed chest keeps the life it had left, so a reload's `start` does not add the rewind.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let back = rewound.back_secs();
+    if back == 0 {
+        return;
+    }
+
+    let mut chests = world.query::<(Entity, &mut BossChest)>();
+    let mut timed = Vec::new();
+    for (gadget, mut chest) in chests.iter_mut(world) {
+        if chest.dead_time != 0 {
+            chest.dead_time = chest.dead_time.saturating_sub(back);
+            timed.push((gadget, chest.dead_time));
+        }
+    }
+
+    for (gadget, dead_time) in timed {
+        start_life_timer(world, gadget, dead_time);
+    }
+}
+
 /// Official `Monster::dropDie`'s boss half, while the monster is still its group's member.
 pub(crate) fn on_boss_died(world: &mut World, monster: Entity, level: u32, surround: &[Uid]) {
     let (Some(from), Some(in_scene)) = (
@@ -630,6 +651,30 @@ mod tests {
         assert_ne!(back, gadget);
         assert_eq!(harness.world.get::<BossChest>(back), Some(&expected));
         harness.advance(Duration::from_secs(1800));
+        assert!(harness.world.get::<InScene>(back).is_none());
+    }
+    #[test]
+    fn a_clock_set_back_keeps_a_boss_chest_its_remaining_life_across_a_reload() {
+        let (mut harness, gadget) = activated();
+        let dead_time = chest(&harness, gadget).dead_time;
+        let scene = harness.world.get::<InScene>(gadget).unwrap().scene;
+        let group = harness.group(scene, 7).unwrap();
+        let now = harness.world.resource::<WallClock>().now();
+
+        rewind_wall_clock(
+            &mut harness.world,
+            now.saturating_sub(Duration::from_secs(3600)),
+        );
+        harness.settle();
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        let group = harness.load(scene, 7);
+
+        let back = harness.gadget(group, CHEST_CONFIG.0).unwrap();
+        assert_eq!(chest(&harness, back).dead_time, dead_time - 3600);
+        harness.advance(Duration::from_secs(1799));
+        assert!(harness.world.get::<InScene>(back).is_some());
+        harness.advance(Duration::from_secs(1));
         assert!(harness.world.get::<InScene>(back).is_none());
     }
 }

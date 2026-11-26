@@ -339,8 +339,8 @@ pub(crate) fn begin_session(world: &mut World, player: Entity, epoch: LoginEpoch
     world.entity_mut(player).insert(fresh);
 }
 
-/// Multi drops any status of this uid older than the last it saw, so this only counts up.
-fn next_version(world: &mut World, player: Entity) -> MpStatusVersion {
+/// Multi drops any status or brief of this uid older than the last it saw, so this only counts up.
+pub(super) fn next_version(world: &mut World, player: Entity) -> MpStatusVersion {
     let mut version = world
         .get::<StatusVersion>(player)
         .copied()
