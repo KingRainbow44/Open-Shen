@@ -14053,5 +14053,5 @@ Plans: 002 (After the roadmap), 079. Taken up only once every milestone is close
 Crates: client. Plans: 078. Milestones: none (shelved).
 
 - [ ] **FUT-14** `ServerKeyLoad` per-candidate site guard: each candidate carries its own offset, registers and site byte pattern, so a client build that keeps the routine's prologue but moves the site reaches the failure box instead of crashing on the hook.
-  - blocked: human decision (shelved 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site)
+  - shelved (human, 2026-11-17): "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site)
   - plan: 077, 078
