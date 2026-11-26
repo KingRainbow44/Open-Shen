@@ -877,8 +877,8 @@ Not built, so their items answer `ITEM_NOT_USABLE` until built or claimed:
   `ADD_TEMPORARY_STAMINA`, `GAIN_AVATAR`, `GAIN_AVATAR_TALENT_MATERIAL`, `GAIN_COSTUME`,
   `GAIN_FLYCLOAK`, `UNLOCK_AVATAR_TRACE`, `UNLOCK_PROFILE_PICTURE`,
   `ADD_AVATAR_EXTRA_PROPERTY`, `CHEST_SELECT_ITEM`, `GRANT_SELECT_REWARD`, `ADD_SELECT_ITEM`,
-  `MAKE_GADGET`, `ADD_DUNGEON_COND_TIME`, `ADD_REGIONAL_PLAY_VAR`, `ADD_GADGET_CHAIN_LEVEL`, and
-  the 7.2-only `SET_OPEN_STATE`, which 3.4's `internalUseItem` lacks.
+  `MAKE_GADGET`, `ADD_DUNGEON_COND_TIME`, `ADD_REGIONAL_PLAY_VAR`, and the 7.2-only
+  `SET_OPEN_STATE` and `UPGRADE_ITEM`, which 3.4's `internalUseItem` lacks.
 - Leaf ops, claimed by their features once they exist: furniture formulas and suites, card game
   cards, faces, backs and fields, cook recipes, codex (067; every 7.2 book is a `useOnGain`
   material, so its op runs on gain, grant step 3), home BGM and modules, forge and combine
@@ -1799,3 +1799,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   build (`feat/player-avatar-leftovers`). The test was seen failing on a `todo!()` stub first.
   `expire.rs` stays unbuilt: the 7.2 pack still holds no general material delete rows (only
   `BydMaterialDeleteExcelConfigData`) and no `Server/MaterialDelete` overlay.
+- [11-25-2026] (19:17:45) For 057's chain items (`feat/world-gadget-chain-items`): the 7.2-only
+  `ITEM_USE_ADD_GADGET_CHAIN_LEVEL` is a built op (`AddGadgetChainLevel`): param 0 the chain,
+  param 1 the levels each use adds, through 057's `set_chain_level`. 3.4's `internalUseItem`
+  has no such op. Its only 7.2 rows (121615 to 121620) also carry the unbuilt
+  `ITEM_USE_UPGRADE_ITEM` and no `maxUseCount`, so none is usable yet.

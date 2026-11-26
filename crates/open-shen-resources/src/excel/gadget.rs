@@ -16,6 +16,8 @@ pub struct GadgetRow {
     /// The `BinOutput/Gadget` config name; empty when absent.
     pub json_name: String,
     pub has_move: bool,
+    /// 0 for none.
+    pub chain_id: u32,
 }
 
 /// A base of 0 gets no prop; each curve is a `GadgetCurveExcelConfigData` type name.
@@ -57,14 +59,16 @@ impl GadgetCurveRow {
     }
 }
 
-/// Official `GadgetChainExcelConfig`; `buffList` is not read.
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+/// Official `GadgetChainExcelConfig`.
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GadgetChainRow {
     pub chain_id: u32,
     pub init_level: u32,
     pub max_level: u32,
     pub is_allow_lua_revise: bool,
+    /// The team buff each level grants, level 1 first.
+    pub buff_list: Vec<u32>,
 }
 
 /// Keyed by `pointType`, the key official `findGatherExcelConfig` looks up.
@@ -303,10 +307,11 @@ mod tests {
         let rows: Vec<GadgetRow> = serde_json::from_str(
             r#"[{"id": 70210101, "type": "Chest", "visionLevel": "VISION_LEVEL_LITTLE_REMOTE",
                  "jsonName": "SceneObj_Chest_Default_Lv1", "campID": 9999},
-                {"id": 70290001}]"#,
+                {"chainId": 100002, "id": 70290001}]"#,
         )
         .unwrap();
         assert_eq!(rows[0].id, GadgetId(70210101));
+        assert_eq!((rows[0].chain_id, rows[1].chain_id), (0, 100002));
         assert_eq!(rows[0].gadget_type, "Chest");
         assert_eq!(rows[0].vision_level, "VISION_LEVEL_LITTLE_REMOTE");
         assert_eq!(rows[0].json_name, "SceneObj_Chest_Default_Lv1");
@@ -355,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn a_gadget_chain_row_reads_its_levels_and_lua_revise_flag() {
+    fn a_gadget_chain_row_reads_its_levels_buffs_and_lua_revise_flag() {
         let rows: Vec<GadgetChainRow> = serde_json::from_str(
             r#"[{"chainId": 100001, "initLevel": 2, "maxLevel": 5},
                 {"buffList": [500301], "chainId": 100004, "isAllowLuaRevise": true,
@@ -367,6 +372,8 @@ mod tests {
         assert!(!rows[0].is_allow_lua_revise);
         assert_eq!((rows[1].key(), rows[1].init_level), (100004, 0));
         assert!(rows[1].is_allow_lua_revise);
+        assert!(rows[0].buff_list.is_empty());
+        assert_eq!(rows[1].buff_list, [500301]);
     }
 
     #[test]

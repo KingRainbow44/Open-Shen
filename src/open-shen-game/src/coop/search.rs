@@ -20,6 +20,7 @@ use open_shen_types::{Retcode, Uid};
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::warn;
 
+use super::judge::quit_mp_valid_time;
 use crate::multi::ServerCalls;
 use crate::multi::mp::blacklist;
 
@@ -31,10 +32,11 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_notify(on_list);
 }
 
-/// Official `onGetWorldMpInfoReq`; `quit_mp_valid_time` stays 0, as no reward point is reserved.
-fn on_world_info(world: &mut World, _: &HandlerCtx, _: GetWorldMpInfoReq) -> GetWorldMpInfoRsp {
+/// Official `onGetWorldMpInfoReq`.
+fn on_world_info(world: &mut World, ctx: &HandlerCtx, _: GetWorldMpInfoReq) -> GetWorldMpInfoRsp {
     GetWorldMpInfoRsp {
         is_in_mp_mode: world.resource::<WorldState>().mode == WorldMode::Multi,
+        quit_mp_valid_time: quit_mp_valid_time(world, ctx.uid),
         ..GetWorldMpInfoRsp::default()
     }
 }

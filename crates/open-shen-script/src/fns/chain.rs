@@ -70,7 +70,7 @@ fn set_chain_level(
 fn chain_row(cx: &ScriptCx, chain_id: u32) -> Result<GadgetChainRow, ScriptError> {
     let data = &cx.world.resource::<GameData>().0;
     let row = data.gadget().chains.get(chain_id);
-    row.copied().ok_or(ScriptError::BadArgument {
+    row.cloned().ok_or(ScriptError::BadArgument {
         name: "chain_id",
         message: format!("no gadget chain row {chain_id}"),
     })
@@ -166,6 +166,7 @@ mod tests {
             init_level: 0,
             max_level,
             is_allow_lua_revise,
+            ..GadgetChainRow::default()
         };
         let rows = vec![row(SEEDED, 5, false), row(REVISABLE, 5, true)];
         harness.set_gadget_tables(GadgetTables {

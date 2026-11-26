@@ -72,6 +72,9 @@ pub(crate) const NEARBY_PLANT: GadgetId = GadgetId(70520028);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 pub(crate) const PLATFORM: GadgetId = GadgetId(70310006);
 pub(crate) const QUEST_HARP: GadgetId = GadgetId(70700016);
+/// 7.2's Thunder Sakura seed, on chain `SAKURA_CHAIN`.
+pub(crate) const THUNDER_SEED: GadgetId = GadgetId(70330064);
+pub(crate) const SAKURA_CHAIN: u32 = 100002;
 /// Typed `ViewPoint`, 7.2's only viewpoint gadget; its config gives it 20 HP.
 pub(crate) const VIEWPOINT: GadgetId = GadgetId(70800028);
 /// Typed `Vehicle`, 7.2's skiff, with its config's level 30 and 240 stamina.
@@ -334,6 +337,10 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(WORKTOP, "Worktop", ""),
         gadget_row(PLATFORM, "Platform", ""),
         gadget_row(QUEST_HARP, "QuestGadget", ""),
+        GadgetRow {
+            chain_id: SAKURA_CHAIN,
+            ..gadget_row(THUNDER_SEED, "Gadget", "")
+        },
         hp_row(VIEWPOINT, "ViewPoint", "ViewPoint"),
         hp_row(MONSTER_WEAPON, "MonsterEquip", "MonEquip_Club"),
         hp_row(MONSTER_SPEAR, "MonsterEquip", "MonEquip_Spear"),
@@ -427,6 +434,22 @@ fn gadget_tables() -> GadgetTables {
             }],
             cost_items: vec![SHRINE_KEY],
             is_mp_mode_interact: true,
+            ..GadgetInteractRow::default()
+        },
+        GadgetInteractRow {
+            interact_id: 4,
+            action_list: vec![
+                InteractAction {
+                    action_type: "INTERACT_ACTION_STATE".into(),
+                    param: vec![201, 0],
+                },
+                InteractAction {
+                    action_type: "INTERACT_ACTION_SET_GADGET_CHAIN_BUFF".into(),
+                    param: vec![0, 0],
+                },
+            ],
+            is_mp_mode_interact: true,
+            is_guest_interact: true,
             ..GadgetInteractRow::default()
         },
     ];
