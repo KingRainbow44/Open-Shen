@@ -244,21 +244,50 @@ const EXPLORE_TYPES: [&str; 6] = [
     "DUNGEON_ENTRY_TYPE_OBSCURAE",
 ];
 
-/// Official `onTriggerDungeonEntryEvent`: the scene's explore entrances `was` refuses, `is` passes.
+/// An entrance that turned explorable: official `DungeonEntryToBeExploreNotify`'s ids.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ToBeExplored {
+    pub config_id: u32,
+    pub point_id: PointId,
+}
+
+/// Official `updateDungeonEntryExploreStateOnLogin`: the explore entrances `explorable` refuses.
+pub fn unexplorable(
+    data: &ResourcePack,
+    scene_id: SceneId,
+    explorable: impl Fn(&DungeonEntryRow) -> bool,
+) -> BTreeSet<PointId> {
+    explore_entrances(data, scene_id)
+        .filter(|row| !explorable(row))
+        .map(|row| row.dungeon_entry_id)
+        .collect()
+}
+
+/// Official `onTriggerDungeonEntryEvent`: the held entrances of the scene `explorable` now passes.
 pub fn newly_explorable(
     data: &ResourcePack,
     scene_id: SceneId,
-    was: impl Fn(&DungeonEntryRow) -> bool,
-    is: impl Fn(&DungeonEntryRow) -> bool,
-) -> Vec<PointId> {
+    held: &BTreeSet<PointId>,
+    explorable: impl Fn(&DungeonEntryRow) -> bool,
+) -> Vec<ToBeExplored> {
+    explore_entrances(data, scene_id)
+        .filter(|row| held.contains(&row.dungeon_entry_id) && explorable(row))
+        .map(|row| ToBeExplored {
+            config_id: row.id,
+            point_id: row.dungeon_entry_id,
+        })
+        .collect()
+}
+
+fn explore_entrances(
+    data: &ResourcePack,
+    scene_id: SceneId,
+) -> impl Iterator<Item = &DungeonEntryRow> {
     let explore_type = |row: &DungeonEntryRow| EXPLORE_TYPES.contains(&row.entry_type.as_str());
     data.dungeon()
         .entries
         .iter()
-        .filter(|row| row.scene_id == scene_id && explore_type(row))
-        .filter(|row| !was(row) && is(row))
-        .map(|row| row.dungeon_entry_id)
-        .collect()
+        .filter(move |row| row.scene_id == scene_id && explore_type(row))
 }
 
 #[cfg(test)]
@@ -812,14 +841,17 @@ mod tests {
         assert_eq!(explorable(10), [true, true]);
     }
 
-    #[test]
-    fn only_explore_entrances_of_the_scene_the_change_opened_are_newly_explorable() {
-        let gated = |id, point, entry_type: &str| DungeonEntryRow {
+    fn gated(id: u32, point: PointId, entry_type: &str) -> DungeonEntryRow {
+        DungeonEntryRow {
             entry_type: entry_type.to_owned(),
             cond_comb: LogicType::Or,
             satisfied_cond: level_or_quest(),
             ..entrance(id, point, true)
-        };
+        }
+    }
+
+    /// An explore entrance at ENTRANCE and DAILY_DOMAIN, the rest never held.
+    fn explore_pack() -> ResourcePack {
         let weapons = gated(2, ENTRANCE, "DUNGEN_ENTRY_TYPE_WEAPON_PROMOTE");
         let normal = gated(3, WAYPOINT, "DUNGEON_ENTRY_TYPE_NORMAL");
         let elsewhere = DungeonEntryRow {
@@ -828,16 +860,61 @@ mod tests {
         };
         let default_open = DungeonEntryRow {
             is_default_open: true,
-            ..gated(5, DAILY_DOMAIN, "DUNGEN_ENTRY_TYPE_AVATAR_TALENT")
+            ..gated(5, PointId(48), "DUNGEN_ENTRY_TYPE_RELIQUARY")
         };
-        let data = handbook(vec![weapons, normal, elsewhere, default_open]);
-        let at = |level| move |row: &DungeonEntryRow| is_explorable(row, level, nothing_finished);
+        let obscurae = DungeonEntryRow {
+            cond_comb: LogicType::None,
+            satisfied_cond: vec![cond(DungeonEntryCond::LEVEL, 20)],
+            ..gated(1001, DAILY_DOMAIN, "DUNGEON_ENTRY_TYPE_OBSCURAE")
+        };
+        handbook(vec![weapons, normal, elsewhere, default_open, obscurae])
+    }
 
-        let reached = newly_explorable(&data, SCENE, at(9), at(10));
-        let past = newly_explorable(&data, SCENE, at(10), at(11));
+    fn at(level: u32) -> impl Fn(&DungeonEntryRow) -> bool {
+        move |row| is_explorable(row, level, nothing_finished)
+    }
 
-        assert_eq!(reached, [ENTRANCE]);
-        assert!(past.is_empty());
+    #[test]
+    fn only_the_scenes_explore_entrances_short_of_their_conditions_are_unexplorable() {
+        let data = explore_pack();
+
+        let below_both = unexplorable(&data, SCENE, at(9));
+        let between = unexplorable(&data, SCENE, at(10));
+        let above_both = unexplorable(&data, SCENE, at(20));
+
+        assert_eq!(below_both, BTreeSet::from([ENTRANCE, DAILY_DOMAIN]));
+        assert_eq!(between, BTreeSet::from([DAILY_DOMAIN]));
+        assert!(above_both.is_empty());
+    }
+
+    #[test]
+    fn a_held_entrance_the_change_opened_is_to_be_explored_with_its_config_id() {
+        let data = explore_pack();
+        let held = BTreeSet::from([ENTRANCE, DAILY_DOMAIN]);
+
+        let reached = newly_explorable(&data, SCENE, &held, at(10));
+        let both = newly_explorable(&data, SCENE, &held, at(20));
+
+        let weapons = ToBeExplored {
+            config_id: 2,
+            point_id: ENTRANCE,
+        };
+        let obscurae = ToBeExplored {
+            config_id: 1001,
+            point_id: DAILY_DOMAIN,
+        };
+        assert_eq!(reached, [weapons]);
+        assert_eq!(both, [weapons, obscurae]);
+    }
+
+    #[test]
+    fn an_entrance_not_held_is_never_to_be_explored() {
+        let data = explore_pack();
+        let held = BTreeSet::from([DAILY_DOMAIN, WAYPOINT]);
+
+        let reached = newly_explorable(&data, SCENE, &held, at(10));
+
+        assert!(reached.is_empty());
     }
 
     #[test]

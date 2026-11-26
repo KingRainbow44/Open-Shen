@@ -63,8 +63,9 @@ settle and its countdown.
   unlocked `isShowInAdvHandbook` entrances by config id, each with its `recommend` of the day,
   `explorable` and the day's `dungeons`) for its `GetDailyDungeonEntryInfoReq`; `is_explorable` (official
   `checkDungeonEntryCanBeExplore`: `isDefaultOpen`, else the level and quest conditions by
-  `condComb`); `newly_explorable` (official `onTriggerDungeonEntryEvent`'s entrances: a scene's
-  explore types, `isExploreDungeonEntry`, that a level or quest change made explorable).
+  `condComb`); `unexplorable` (official `updateDungeonEntryExploreStateOnLogin`: a scene's
+  explore types, `isExploreDungeonEntry`, not yet explorable) and `newly_explorable` with
+  `ToBeExplored` (official `onTriggerDungeonEntryEvent`: the held ones now explorable).
 - `src/error.rs`: `DungeonError` and its retcodes.
 - `src/events.rs`: `DungeonStarted`, `DungeonLeft`, `DungeonStatueClaimed`.
 - `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (`restart.rs`),
