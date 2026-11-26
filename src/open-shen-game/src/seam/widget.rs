@@ -164,7 +164,7 @@ fn quick_use(
             answer.result
         }
         WidgetEffect::DetectTreasureSpots { .. } => {
-            Err(detect::refuse_treasure(world, ctx.player, cx.in_own_world))
+            detect::detect_treasure(world, ctx.player, cx.in_own_world, plan)
         }
         WidgetEffect::ScanEntity { entity_id } => {
             detect::scan(world, ctx.player, ctx.uid, &plan, entity_id)?;
