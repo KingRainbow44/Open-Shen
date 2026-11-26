@@ -4529,7 +4529,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
   - [ ] **In-game:** in scene 3, `spawn gadget 70590008` (a firefly, placed on the avatar); within a
     second it vanishes and a firefly appears 5 m away. Walk within 3 m of it; it blinks away again.
     Walk within 3 m of the third one; it stays 3 to 4 s without blinking, then flies off.
-  - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260, at most five crabs per 600 s), wait
+  - [x] **In-game:** `tp -2785 199 -4618 3` (crab zone 260, at most five crabs per 600 s), wait
     until five crabs have come out, walk more than 40 m from them for 12 s, then log out and back
     in (on a session begun after 4 am today) within 10 minutes of the first crab and return; no
     crab comes out until those 10 minutes are over.
