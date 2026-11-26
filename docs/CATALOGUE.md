@@ -7706,6 +7706,8 @@ Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 
   - plan: 061 (task "M8 leaf entries with no table entry on main")
 - [ ] **QST-240** `ELEMENT_REACTION` (29 7.2 rows, all Imaginarium Theater targets of `RoleCombatExtraLevelTargetExcelConfigData`): no 3.4 type and no watcher row, so those targets never move.
   - plan: 061 (task "`ELEMENT_REACTION`")
+  - blocked: client recovery (who counts a `TRIGGER_ELEMENT_REACTION` target and what its params mean: the 7.2 version dump has no Theater level, target or reaction message, and no 7.2 database was open to read the client's target code; 061 "`ELEMENT_REACTION`")
+  - see also: FUT-11
 
 ### 9.26 Achievements
 Crates: feature-achievement (`achievement/`), player-watcher. Plans: 067. Milestone: M8.

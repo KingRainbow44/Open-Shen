@@ -147,7 +147,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.4** Quest objectives (contents) (M5, M8 (leaf contents)): QST-215, QST-58
 - [ ] **QST 9.5** Quest effects (execs) (M5, M8 (the later feature execs)): QST-222
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146, QST-234, QST-237
-- [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181, QST-240
+- [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.2** Shops (M8): FEA-40
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-205
@@ -419,6 +419,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 team counter notifies): ACC-191
 - [ ] client recovery (7.x chunking rule and whether the client compresses its own frames): PLT-78
 - [ ] client recovery (70900006's obfuscated gear field, which may allow 8): WLD-215
+- [ ] client recovery (Imaginarium Theater extra targets: who counts `TRIGGER_ELEMENT_REACTION` and what its params mean): QST-240
 - [ ] client recovery (Imaginarium Theater rules and messages): FUT-11
 - [ ] client recovery (R12-1: every 7.2 activity with watchers except 5099 draws a blank events page, so nothing can be claimed there): FEA-337 (test), FEA-338 (test)
 - [ ] client recovery (Stygian Onslaught rules and messages): FUT-12
