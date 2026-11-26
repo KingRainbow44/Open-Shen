@@ -869,6 +869,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   account that unlocks it: the `UnlockPersonalLineRsp` (down, 27915) and the
   `QuestListUpdateNotify` (down, 24303) right after it naming the step that accepted; each later
   step's own accept follows from the `QuestListUpdateNotify` that first carries it.
+- [11-26-2026] plan 060: the `Inferred` rows for lines 1 to 29 now carry the
+  `QUEST_COND_QUEST_GLOBAL_VAR_EQUAL` conds of their official 3.4 rows (15 rows; 1104001 waits on
+  10002 at 1, which 38406's finish sets). Still missing: every accept cond of lines 30 to 50's
+  first steps, which step each line accepts, and the official rows of 1102701, 1301901 and
+  1302401 (lines 29, 28 and 27), which official 3.4 lacks. Every var cond of those 15 rows is one
+  their line's `preQuestId` finish execs set, though not every such var is a cond (lines 2, 4, 7,
+  12, 23, 24 and 26 have none, line 3 one of two); a recording settles only which held at the
+  unlock: the `QuestGlobalVarNotify` (down, 2810) state before the `UnlockPersonalLineRsp` (down,
+  27915). Official accepts inside the request handler, so the step's `QuestListUpdateNotify`
+  (down, 24303) goes out just before the reply, not after it.
 
 ### Post-3.4 quest, talk and watcher server types
 

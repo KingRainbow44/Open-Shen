@@ -1359,3 +1359,13 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   `every_3_4_line_in_the_pack_has_a_step_waiting_on_its_unlock` and
   `unlocking_albedo_s_story_spends_a_key_and_accepts_its_first_step`, seen failing on the old
   pack and passing on the current one. In-game check under QST-137, not run.
+- [11-26-2026] (03:51:16) Personal line global vars on `fix/player-quest-personal-line-accept-conds`
+  (QST-137): the resource pack's 27 `Inferred` first step rows gain the
+  `QUEST_COND_QUEST_GLOBAL_VAR_EQUAL` conds of their official 3.4 rows (15 rows, 16 conds, each a
+  var at 1 that a 7.2 finish exec sets; Albedo's 1104001 waits on 10002, set by 38406's finish) on
+  the resource pack repository's branch `fix/personal-line-accept-global-vars`; the pack needs a
+  rebuild. The official rows' pre quest state and adventure rank conds are left out, since the
+  unlock checks both first. Lines 27 to 29 have no official 3.4 row and 30 to 50 none at all (079,
+  dated line). No code change. Test: player-quest
+  `a_3_4_line_s_first_step_also_waits_on_its_global_var`, seen failing on the current pack and
+  passing once its rows carry the vars. In-game check under QST-137, not run.
