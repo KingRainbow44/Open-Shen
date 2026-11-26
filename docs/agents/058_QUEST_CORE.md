@@ -1577,3 +1577,10 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [11-26-2026] (10:30:31) On `feat/world-group-rand-task-patterns`: 059's `CreatePatternGroup` intent carries the dummy point's
   position and the exec's optional revise level; the seam places the pattern group there, with
   the scene encounter's last zone level when the exec gives none, as official (WLD-150, QST-128).
+- [11-26-2026] (15:36:43) QST-16 against official 3.4: random parents come only from
+  `SceneEncounterRandQuest`, run when the scene encounter (QST-128) rolls the random quest bit;
+  it picks an entrance of the zone's list (else a const row's), creates a run-time
+  parent while under the random quest count, saves its parents with the scene and drops one when
+  it finishes. A random task's finish creates no quest. Still not built: the open question
+  "Random parent quests" is unanswered, and 079 "Random tasks and encounter quests" holds the
+  pattern scripts its quests use.

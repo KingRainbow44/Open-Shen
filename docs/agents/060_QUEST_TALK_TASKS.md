@@ -368,7 +368,8 @@ reward_num }`); encounters are world-side scene content. Here: `RandTasks { rewa
 last_reward: UnixMillis }`, `can_reward(world, player) -> bool` against the daily cap of
 `RandTaskLevelConfigData` (agent, verify). As built: `reward(world, player, drop_id, cap,
 Payee) -> bool`, official `finishRandTask`'s per-player step: under the cap it grants the drop
-(`RAND_TASK_HOST` in the owner's world, `RAND_TASK_GUEST` otherwise) and counts it.
+(`RAND_TASK_HOST` in the owner's world, `RAND_TASK_GUEST` otherwise) and counts it; the seam
+then feeds 061's `RandTaskFinished` (official `RandTaskFinishEvent`) to that player.
 `RandTaskHooks::finish` lets 053's `FinishRandTask` reach the seam's encounter. The encounter
 itself (official `SceneEncounterComp` and `SceneEncounterRandTask`) is the seam's `rand_task.rs`:
 a 5 s check per big world scene, `AddRandTaskInfoNotify` and `RemoveRandTaskInfoNotify` to the
@@ -1418,3 +1419,8 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   agent pick (open question 4). Tests in the seam, `rand_task.rs` and 017's rand task tables, seen
   failing first. Not built: the random quest half, the `RandTaskFinishEvent` watcher route and
   official's feature switch. Both QST-128 in-game checks are recorded, not run.
+- [11-26-2026] (15:36:43) The `RandTaskFinishEvent` watcher route (QST-269): the seam's `pay`
+  feeds `WatcherEvent::RandTaskFinished` to each player `rand_task::reward` paid, as official
+  `finishRandTask` raises it after the drop and the count, for a successful task only. 061 holds
+  the `RAND_TASK` entry. The random quest half (QST-16, official `SceneEncounterRandQuest`) stays
+  unbuilt under 058's open question "Random parent quests". In-game check recorded, not run.
