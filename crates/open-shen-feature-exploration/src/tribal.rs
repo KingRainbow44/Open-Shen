@@ -7,14 +7,23 @@ use open_shen_player_core::basic::cond::CondKind;
 use open_shen_player_core::basic::is_open as is_state_open;
 use open_shen_player_core::basic::open_state;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-use open_shen_proto::game::ActionReasonType;
+use open_shen_proto::game::{
+    ActionReasonType, GetTribalReputationInfoReq, GetTribalReputationInfoRsp,
+    TakeTribalReputationExploreRewardReq, TakeTribalReputationExploreRewardRsp,
+    TakeTribalReputationLevelRewardReq, TakeTribalReputationLevelRewardRsp,
+    TakeTribalReputationParentQuestReq, TakeTribalReputationParentQuestRsp,
+    TribalReputationDataNotify, TribalReputationExpNotify, TribalReputationExploreInfo,
+    TribalReputationHuntInfo, TribalReputationInfo, TribalReputationQuestInfo,
+    TribalReputationSimpleInfo,
+};
 use open_shen_resources::{EntranceCondType, ExplorationTables, ReputationEntrance, ResourcePack};
 use open_shen_types::{ItemCount, ItemId, MainQuestId, Retcode};
 use tracing::warn;
 
 use crate::explore::{self, AreaExplore};
+use crate::reputation::{self, in_own_world};
 use crate::reward::{self, RewardPlan};
-use crate::{CityId, conds, open_state as names};
+use crate::{CityId, conds, open_state as names, send_to};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TribeId(pub u32);
@@ -87,12 +96,24 @@ pub fn add_exp(world: &mut World, player: Entity, tribe: TribeId, exp: u32) {
 
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
+    let before = (record.level, record.exp);
     let was_last = is_last_level(tables, tribe, &record);
     record.exp = record.exp.saturating_add(exp);
     level_up(tables, tribe, &mut record);
     let is_last = is_last_level(tables, tribe, &record);
+    let notify = TribalReputationExpNotify {
+        tribe_id: tribe.0,
+        level: record.level,
+        exp: record.exp,
+        old_level: before.0,
+        ..TribalReputationExpNotify::default()
+    };
+    let changed = (record.level, record.exp) != before;
     store(world, player, tribe, record);
 
+    if changed {
+        send_to(world, player, notify);
+    }
     if is_last && !was_last {
         open_state::recheck(world, player, CondKind::TribalReputationFinishNum);
     }
@@ -239,6 +260,9 @@ pub fn take_explore_reward(
     explore_id: u32,
 ) -> Result<Vec<ItemCount>, Retcode> {
     check_open(world, player, tribe)?;
+    if !is_entrance_open(world, player, tribe, ReputationEntrance::Explore) {
+        return Err(Retcode::CITY_REPUTATION_ENTRANCE_NOT_OPEN);
+    }
     let mut record = record(world, player, tribe).ok_or(Retcode::FAIL)?;
     if record.explore_rewards.contains(&explore_id) {
         return Err(Retcode::TRIBAL_REPUTATION_TAKEN_EXPLORE_REWARD);
@@ -271,6 +295,9 @@ pub fn take_parent_quest_reward(
     main: MainQuestId,
 ) -> Result<Vec<ItemCount>, Retcode> {
     check_open(world, player, tribe)?;
+    if !is_entrance_open(world, player, tribe, ReputationEntrance::Quest) {
+        return Err(Retcode::CITY_REPUTATION_ENTRANCE_NOT_OPEN);
+    }
     let mut record = record(world, player, tribe).ok_or(Retcode::FAIL)?;
     if record.parent_quest_rewards.contains(&main) {
         return Err(Retcode::TRIBAL_REPUTATION_PARENT_QUEST_TAKEN);
@@ -305,10 +332,190 @@ fn claim(
     plan.shown
 }
 
+pub(crate) fn on_get_info(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GetTribalReputationInfoReq,
+) -> GetTribalReputationInfoRsp {
+    let result = if in_own_world(world, ctx.player) {
+        info(world, ctx.player, TribeId(req.tribe_id))
+    } else {
+        Err(Retcode::NOT_IN_SELF_SCENE)
+    };
+
+    match result {
+        Ok(info) => GetTribalReputationInfoRsp {
+            tribal_reputation_info: Some(info),
+            ..GetTribalReputationInfoRsp::default()
+        },
+        Err(retcode) => GetTribalReputationInfoRsp {
+            retcode: retcode.0,
+            ..GetTribalReputationInfoRsp::default()
+        },
+    }
+}
+
+fn tribe_parent_quests(tables: &ExplorationTables, tribe: TribeId) -> Vec<MainQuestId> {
+    let rows = tables.tribe_quests.iter();
+    rows.filter(|row| row.tribe_id == tribe.0)
+        .map(|row| row.parent_quest_id)
+        .collect()
+}
+
+/// Official `CityReputation::toClient`'s shape, on the tribe's own pages.
+fn info(world: &World, player: Entity, tribe: TribeId) -> Result<TribalReputationInfo, Retcode> {
+    check_open(world, player, tribe)?;
+    let record = record(world, player, tribe).ok_or(Retcode::FAIL)?;
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.exploration();
+
+    let explore_open = is_entrance_open(world, player, tribe, ReputationEntrance::Explore);
+    let mut explore_info = TribalReputationExploreInfo {
+        is_open: explore_open,
+        ..TribalReputationExploreInfo::default()
+    };
+    if explore_open {
+        let areas = tables.tribes.get(tribe.0).ok_or(Retcode::FAIL)?;
+        let empty = AreaExplore::default();
+        let explored = world.get::<AreaExplore>(player).unwrap_or(&empty);
+        explore_info.taken_explore_reward_list = record.explore_rewards.iter().copied().collect();
+        explore_info.explore_percent = explore::percent(tables, explored, &areas.explore_area_vec);
+    }
+
+    let quest_open = is_entrance_open(world, player, tribe, ReputationEntrance::Quest);
+    let mut quest_info = TribalReputationQuestInfo {
+        is_open: quest_open,
+        ..TribalReputationQuestInfo::default()
+    };
+    if quest_open {
+        let taken = record.parent_quest_rewards.iter().map(|main| main.0);
+        quest_info.taken_parent_quest_reward_list = taken.collect();
+        quest_info.finished_parent_quest_list = tribe_parent_quests(tables, tribe)
+            .into_iter()
+            .filter(|main| conds::parent_quest_finished(world, player, *main))
+            .map(|main| main.0)
+            .collect();
+    }
+
+    let hunter_open = is_entrance_open(world, player, tribe, ReputationEntrance::Hunter);
+    let mut next_refresh_time = 0;
+    if hunter_open {
+        next_refresh_time = reputation::next_refresh_secs(world);
+    }
+
+    Ok(TribalReputationInfo {
+        tribe_id: tribe.0,
+        level: record.level,
+        exp: record.exp,
+        max_level: max_level(tables, tribe),
+        taken_level_reward_list: record.level_rewards.iter().copied().collect(),
+        explore_info: Some(explore_info),
+        quest_info: Some(quest_info),
+        hunt_info: Some(TribalReputationHuntInfo {
+            is_open: hunter_open,
+            ..TribalReputationHuntInfo::default()
+        }),
+        next_refresh_time,
+        ..TribalReputationInfo::default()
+    })
+}
+
+pub(crate) fn on_take_level_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: TakeTribalReputationLevelRewardReq,
+) -> TakeTribalReputationLevelRewardRsp {
+    let result = if in_own_world(world, ctx.player) {
+        take_level_reward(world, ctx.player, TribeId(req.tribe_id), req.level)
+    } else {
+        Err(Retcode::NOT_IN_SELF_SCENE)
+    };
+
+    TakeTribalReputationLevelRewardRsp {
+        tribe_id: req.tribe_id,
+        level: req.level,
+        retcode: result.err().unwrap_or(Retcode::SUCC).0,
+        ..TakeTribalReputationLevelRewardRsp::default()
+    }
+}
+
+fn shown_plan(items: Vec<ItemCount>) -> RewardPlan {
+    RewardPlan {
+        shown: items,
+        ..RewardPlan::default()
+    }
+}
+
+pub(crate) fn on_take_explore_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: TakeTribalReputationExploreRewardReq,
+) -> TakeTribalReputationExploreRewardRsp {
+    let tribe = TribeId(req.tribe_id);
+    let (taken, items, retcode) =
+        reputation::take_each(world, ctx.player, &req.explore_id_list, |world, id| {
+            take_explore_reward(world, ctx.player, tribe, id).map(shown_plan)
+        });
+
+    TakeTribalReputationExploreRewardRsp {
+        tribe_id: req.tribe_id,
+        explore_id_list: taken,
+        item_list: items,
+        retcode: retcode.0,
+        ..TakeTribalReputationExploreRewardRsp::default()
+    }
+}
+
+pub(crate) fn on_take_parent_quest_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: TakeTribalReputationParentQuestReq,
+) -> TakeTribalReputationParentQuestRsp {
+    let tribe = TribeId(req.tribe_id);
+    let (taken, items, retcode) =
+        reputation::take_each(world, ctx.player, &req.parent_quest_list, |world, id| {
+            take_parent_quest_reward(world, ctx.player, tribe, MainQuestId(id)).map(shown_plan)
+        });
+
+    TakeTribalReputationParentQuestRsp {
+        tribe_id: req.tribe_id,
+        parent_quest_list: taken,
+        item_list: items,
+        retcode: retcode.0,
+        ..TakeTribalReputationParentQuestRsp::default()
+    }
+}
+
+/// Every tribe's brief; the 7.2 client opens a tribe page's level conds from it.
+pub(crate) fn notify_all(world: &mut World, player: Entity) {
+    let tribes = world.get::<Tribes>(player).cloned().unwrap_or_default();
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.exploration();
+    let brief_info_list = tribes
+        .0
+        .iter()
+        .map(|(&tribe, record)| TribalReputationSimpleInfo {
+            tribe_id: tribe.0,
+            level: record.level,
+            max_level: max_level(tables, tribe),
+            is_open: check_open(world, player, tribe).is_ok(),
+            ..TribalReputationSimpleInfo::default()
+        })
+        .collect();
+
+    let notify = TribalReputationDataNotify {
+        brief_info_list,
+        ..TribalReputationDataNotify::default()
+    };
+    send_to(world, player, notify);
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::event::emit_player;
     use open_shen_player_core::item::ObtainedItem;
+    use open_shen_player_core::team::facts::WorldFacts;
+    use open_shen_proto::game::TribalReputationExpNotify;
 
     use super::*;
     use crate::testing::*;
@@ -455,5 +662,183 @@ mod tests {
         );
         assert!(harness.cond_holds(CondKind::TribalReputationFinishNum, [TRIBE_CITY, 1]));
         assert!(!harness.cond_holds(CondKind::TribalReputationFinishNum, [TRIBE_CITY, 2]));
+    }
+
+    fn info_req(tribe: u32) -> GetTribalReputationInfoReq {
+        GetTribalReputationInfoReq {
+            tribe_id: tribe,
+            ..GetTribalReputationInfoReq::default()
+        }
+    }
+
+    #[test]
+    fn the_info_shows_level_exp_claims_and_the_open_pages() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+        add_exp(world, player, tribe(), 130);
+        explore::add_points(world, player, AREA_2, 5);
+        take_level_reward(world, player, tribe(), 1).unwrap();
+        harness.finish_parent_quest(TRIBE_PARENT_QUEST);
+
+        let rsp = harness.call(on_get_info, info_req(TRIBE));
+
+        assert_eq!(rsp.retcode, 0);
+        let info = rsp.tribal_reputation_info.unwrap();
+        assert_eq!(
+            (info.tribe_id, info.level, info.exp, info.max_level),
+            (TRIBE, 1, 30, 2)
+        );
+        assert_eq!(info.taken_level_reward_list, [1]);
+        let explore = info.explore_info.unwrap();
+        assert!(explore.is_open);
+        assert_eq!(explore.explore_percent, 20);
+        assert!(explore.taken_explore_reward_list.is_empty());
+        let quest = info.quest_info.unwrap();
+        assert!(quest.is_open);
+        assert_eq!(quest.finished_parent_quest_list, [TRIBE_PARENT_QUEST]);
+        assert!(quest.taken_parent_quest_reward_list.is_empty());
+        assert!(info.hunt_info.unwrap().is_open);
+        assert!(info.next_refresh_time > 0);
+    }
+
+    #[test]
+    fn a_tribe_below_its_hunter_level_shows_the_hunter_page_closed() {
+        let mut harness = Harness::new();
+
+        let rsp = harness.call(on_get_info, info_req(TRIBE));
+
+        let info = rsp.tribal_reputation_info.unwrap();
+        assert!(!info.hunt_info.unwrap().is_open);
+        assert_eq!(info.next_refresh_time, 0);
+    }
+
+    #[test]
+    fn a_closed_tribe_or_another_world_refuses_the_info() {
+        let mut harness = Harness::new();
+
+        let closed = harness.call(on_get_info, info_req(TRIBE_CLOSED));
+        let guest = WorldFacts {
+            in_own_world: false,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(harness.player).insert(guest);
+        let away = harness.call(on_get_info, info_req(TRIBE));
+
+        assert_eq!(closed.retcode, Retcode::TRIBAL_REPUTATION_NOT_OPEN.0);
+        assert!(closed.tribal_reputation_info.is_none());
+        assert_eq!(away.retcode, Retcode::NOT_IN_SELF_SCENE.0);
+    }
+
+    #[test]
+    fn the_login_notify_lists_every_tribe_with_its_cap_and_open_flag() {
+        let mut harness = Harness::new();
+        add_exp(&mut harness.world, harness.player, tribe(), 100);
+        harness.sent();
+
+        notify_all(&mut harness.world, harness.player);
+
+        let notify = harness.sent_of::<TribalReputationDataNotify>();
+        assert_eq!(notify.len(), 1);
+        let briefs: Vec<_> = notify[0]
+            .brief_info_list
+            .iter()
+            .map(|brief| (brief.tribe_id, brief.level, brief.max_level, brief.is_open))
+            .collect();
+        assert_eq!(briefs, [(TRIBE, 1, 2, true), (TRIBE_CLOSED, 0, 0, false)]);
+    }
+
+    #[test]
+    fn every_exp_change_notifies_the_level_exp_and_the_level_before() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        add_exp(world, player, tribe(), 150);
+        add_exp(world, player, tribe(), 0);
+        add_exp(world, player, tribe(), 20);
+        add_exp(world, player, tribe(), 10_000);
+        add_exp(world, player, tribe(), 10);
+
+        let notifies: Vec<_> = harness
+            .sent_of::<TribalReputationExpNotify>()
+            .iter()
+            .map(|notify| (notify.tribe_id, notify.old_level, notify.level, notify.exp))
+            .collect();
+        assert_eq!(
+            notifies,
+            [(TRIBE, 0, 1, 50), (TRIBE, 1, 1, 70), (TRIBE, 1, 2, 0)]
+        );
+    }
+
+    #[test]
+    fn the_level_claim_echoes_its_tribe_and_level() {
+        let mut harness = Harness::new();
+        add_exp(&mut harness.world, harness.player, tribe(), 100);
+        let req = TakeTribalReputationLevelRewardReq {
+            tribe_id: TRIBE,
+            level: 1,
+            ..TakeTribalReputationLevelRewardReq::default()
+        };
+
+        let first = harness.call(on_take_level_reward, req.clone());
+        let again = harness.call(on_take_level_reward, req);
+
+        assert_eq!((first.tribe_id, first.level, first.retcode), (TRIBE, 1, 0));
+        assert_eq!(again.retcode, Retcode::TRIBAL_REPUTATION_LEVEL_TAKEN.0);
+        assert_eq!(harness.count(GEM), LEVEL_1_GEMS);
+    }
+
+    #[test]
+    fn the_explore_and_parent_quest_claims_answer_the_ids_paid_and_their_items() {
+        let mut harness = Harness::new();
+        explore::add_points(&mut harness.world, harness.player, AREA_2, 5);
+        harness.finish_parent_quest(TRIBE_PARENT_QUEST);
+        let explore_req = TakeTribalReputationExploreRewardReq {
+            explore_id_list: vec![TRIBE_EXPLORE_20, 999],
+            tribe_id: TRIBE,
+            ..TakeTribalReputationExploreRewardReq::default()
+        };
+        let quest_req = TakeTribalReputationParentQuestReq {
+            parent_quest_list: vec![TRIBE_PARENT_QUEST],
+            tribe_id: TRIBE,
+            ..TakeTribalReputationParentQuestReq::default()
+        };
+
+        let explored = harness.call(on_take_explore_reward, explore_req);
+        let quest = harness.call(on_take_parent_quest_reward, quest_req.clone());
+        let again = harness.call(on_take_parent_quest_reward, quest_req);
+
+        assert_eq!((explored.retcode, explored.tribe_id), (0, TRIBE));
+        assert_eq!(explored.explore_id_list, [TRIBE_EXPLORE_20]);
+        let items: Vec<_> = explored
+            .item_list
+            .iter()
+            .map(|item| (item.item_id, item.count))
+            .collect();
+        assert!(items.contains(&(TRIBE_EXP_ITEM.0, 50)));
+        assert!(items.contains(&(GEM.0, EXPLORE_GEMS)));
+        assert_eq!((quest.retcode, quest.tribe_id), (0, TRIBE));
+        assert_eq!(quest.parent_quest_list, [TRIBE_PARENT_QUEST]);
+        assert_eq!(quest.item_list.len(), 1);
+        assert_eq!(
+            again.retcode,
+            Retcode::TRIBAL_REPUTATION_PARENT_QUEST_TAKEN.0
+        );
+    }
+
+    #[test]
+    fn a_closed_entrance_refuses_the_explore_and_parent_quest_claims() {
+        let mut harness = Harness::new();
+        harness.close_entrances();
+        explore::add_points(&mut harness.world, harness.player, AREA_2, 5);
+        harness.finish_parent_quest(TRIBE_PARENT_QUEST);
+        let (world, player) = (&mut harness.world, harness.player);
+        let main = MainQuestId(TRIBE_PARENT_QUEST);
+
+        let explored = take_explore_reward(world, player, tribe(), TRIBE_EXPLORE_20);
+        let quest = take_parent_quest_reward(world, player, tribe(), main);
+
+        let refused = Err(Retcode::CITY_REPUTATION_ENTRANCE_NOT_OPEN);
+        assert_eq!(explored, refused);
+        assert_eq!(quest, refused);
     }
 }

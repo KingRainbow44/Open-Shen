@@ -274,6 +274,8 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
 - [ ] **FEA 10.9** Ley line blossoms (2 tests): FEA-134, FEA-139
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (2 tests): FEA-149, FEA-304
+- [ ] **FEA 10.12** City reputation, requests and bounties (Natlan bounty board) (2 tests): FEA-167
+- [ ] **FEA 10.13** Tribal reputation (Natlan) (4 tests): FEA-169
 - [ ] **FEA 10.16** Gadgets (widgets) (6 tests): FEA-186, FEA-322, FEA-191, FEA-193, FEA-196, FEA-202
 - [ ] **FEA 10.17** Matching and drafts (4 tests): FEA-218
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
@@ -459,7 +461,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the rule row's timer and draw fields): GCG-54
 - [ ] client recovery (the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`; `HomeSetBlueprintFriendOptionReq` and `PlayerApplyCreateBlueprintResultReq` command ids): HOM-77
 - [ ] client recovery (the three requests have no 7.2 command id): FEA-228
-- [ ] client recovery (the tribal reputation messages' names, cmd ids and fields): FEA-169
 - [ ] client recovery (the trigger collection order): GCG-58
 - [ ] client recovery (the unused `TribalReputation` fields, the rows' `LLJPGFLHBBJ` and the request that claims them): FEA-315
 - [ ] client recovery (their 7.2 command ids, 051 task): WLD-344
@@ -560,7 +561,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (shelved 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
 - [ ] prerequisite (067's achievements): QST-149 (test), QST-166 (test)
 - [ ] prerequisite (CMB-98): CMB-97 (test)
-- [ ] prerequisite (FEA-169: the client learns tribe levels): FEA-167 (test)
 - [ ] prerequisite (QST-16): QST-222 (test)
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
 - [ ] prerequisite (a 7.2 draft that autostarts a gallery outside the island party; none does): FEA-220 (test)
@@ -677,5 +677,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Trial avatar combat force"): ACC-147
 - [ ] server data (079 "Trial avatar loadouts"): ACC-172
 - [ ] server data (079 "Tribal chapter states"): QST-26
+- [ ] server data (079 "Tribal reputation refusals and info extras"): FEA-169
 - [ ] server data (079 "Vehicle const slot order"): WLD-294
 - [ ] server data (079 "Vision level grid widths and ranges"): WLD-62, WLD-108, PLT-278

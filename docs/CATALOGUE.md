@@ -8570,10 +8570,8 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - partial: board, take and give up / the difficulty pick, the fight and the reward are FEA-352
   - [ ] **In-game:** with a Natlan tribe at level 1 or more, open its reputation page, then its
     bounty board; one bounty per region shows, each with its bundle's monster.
-    - blocked: prerequisite (FEA-169: the client learns tribe levels)
   - [ ] **In-game:** on that board, accept a bounty; it shows as taken, still after a relog. Give
     it up from the board; it shows as not taken again.
-    - blocked: prerequisite (FEA-169: the client learns tribe levels)
 - [ ] **FEA-352** Natlan bounty fights and rewards: the difficulty pick at the region's board, the bounty monster's fight, its success, fail and time limit, the reward and the weekly cap.
   - plan: 069
   - blocked: server data (079 "Natlan bounty fights and rewards")
@@ -8591,14 +8589,20 @@ Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Mileston
 - [x] **FEA-168** Tribe records: every tribe starts at level 0, tribe exp items add exp, levels follow `nextLevelExp` and clamp at the last; level, explore (the tribe areas' percent) and parent quest rewards pay once; a closed tribe is refused, and an open state name with no known id counts as open (the 7.2 client gates the page); `TribalReputationFinishNum` counts tribes at their last level.
   - unit-tested: feature-exploration `login_gives_every_tribe_a_level_0_record`, `a_tribe_exp_item_adds_exp_to_its_tribe`, `exp_levels_up_through_next_level_exp`, `exp_past_the_last_level_is_clamped_and_the_level_stays`, `a_level_reward_needs_the_level_and_pays_once`, `an_explore_reward_needs_the_percent_of_the_tribe_areas`, `a_parent_quest_reward_needs_its_quest_finished`, `a_closed_tribe_is_refused_as_not_open`, `the_finish_num_cond_counts_tribes_at_their_last_level`, `tribal_reputation_names_resolve_to_their_7_2_ids`
   - partial: records, rules and all twelve open state ids resolved / the finish-num params' meaning is unconfirmed
-- [ ] **FEA-169** Tribal reputation reaches the client: info, data notify, level-up notify and the level, explore and parent quest claims, with the 7210 and 7203 refusals.
-  - blocked: client recovery (the tribal reputation messages' names, cmd ids and fields)
-  - [ ] **In-game:** once the tribal messages are recovered, in Natlan, open an unlocked tribe's
-    reputation page; its level and exp show. Claim an explore reward once the tribe's area percent
-    is met; the reward arrives once and the tribe's exp rises.
-  - [ ] **In-game:** once the tribal messages are recovered, claim a reached tribe level reward
-    before finishing quest 500119 (the 7.2 open state rows' cond); it is refused as not open. Finish
-    the quest and claim again; it arrives once.
+- [x] **FEA-169** Tribal reputation reaches the client: info (`GetTribalReputationInfoReq`), the login data notify (`TribalReputationDataNotify`), `TribalReputationExpNotify` on each exp change, and the level, explore and parent quest claims, with the 7210 and 7203 refusals.
+  - unit-tested: feature-exploration `the_info_shows_level_exp_claims_and_the_open_pages`, `a_tribe_below_its_hunter_level_shows_the_hunter_page_closed`, `a_closed_tribe_or_another_world_refuses_the_info`, `the_login_notify_lists_every_tribe_with_its_cap_and_open_flag`, `every_exp_change_notifies_the_level_exp_and_the_level_before`, `the_level_claim_echoes_its_tribe_and_level`, `the_explore_and_parent_quest_claims_answer_the_ids_paid_and_their_items`, `a_closed_entrance_refuses_the_explore_and_parent_quest_claims`; proto-v72 `v72_tribal_reputation_maps_its_info_brief_exp_and_claims`
+  - partial: info, notifies and claims / the 7210 and 7203 refusals and three unread info fields
+  - blocked: server data (079 "Tribal reputation refusals and info extras")
+  - [ ] **In-game:** in Natlan, open an unlocked tribe's reputation page; its level and exp show.
+    Claim an explore reward once the tribe's area percent is met; the reward arrives once and the
+    tribe's exp rises.
+  - [ ] **In-game:** claim a reached tribe level reward before finishing quest 500119 (the 7.2 open
+    state rows' cond); it is refused as not open. Finish the quest and claim again; it arrives once.
+  - [ ] **In-game:** with a tribe page open, run `give 319 150`; the tribe's level-up popup shows
+    and the page shows level 1 with the rest of the exp. Relog; the tribe page still shows that
+    level.
+  - [ ] **In-game:** with a tribe at level 1 or more, open its reputation page; its hunter entrance
+    shows as open and leads to the Natlan bounty board.
 - [ ] **FEA-315** The Natlan city total reward: the `ReputationCityTotalReward` rows' claim, with the unused `TribalReputation` fields.
   - plan: 069 (task "Recovery: the unused `TribalReputation` fields")
   - blocked: client recovery (the unused `TribalReputation` fields, the rows' `LLJPGFLHBBJ` and the request that claims them)
