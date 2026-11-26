@@ -30,11 +30,8 @@ pub use cooldown::{ItemCooldowns, notify_all_cooldowns};
 pub use destroy::{DestroyPlan, check_destroy, destroy, on_destroy_material};
 pub use equipment::{EquipInit, EquipLock, ItemError, Reliquary, TrialEquip, Weapon, set_lock};
 pub(crate) use equipment::{TrialGear, spawn_trial_equip, write_summaries};
-pub use exchange::{exchange_mcoin, on_mcoin_exchange_hcoin};
-pub use expire::{
-    DeleteReturns, MaterialDeletes, check_all as check_all_material_delete,
-    on_take_material_delete_return, take_returns,
-};
+pub use exchange::on_mcoin_exchange_hcoin;
+pub use expire::on_take_material_delete_return;
 pub(crate) use grant::add_to_stack;
 pub use grant::{
     GrantOrMail, GrantReport, ObtainedItem, add_mcoin, check_grant, check_loose, grant,

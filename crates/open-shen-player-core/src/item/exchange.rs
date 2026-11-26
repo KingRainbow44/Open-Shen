@@ -17,7 +17,7 @@ const RATIO_SLOT: usize = 2;
 const REASON: ActionReasonType = ActionReasonType::MCOIN_EXCHANGE_HCOIN;
 
 /// Official checks in order; Primogems go in as official `addHcoin`, debt first and no hint.
-pub fn exchange_mcoin(
+fn exchange_mcoin(
     world: &mut World,
     player: Entity,
     mcoin_cost: u32,

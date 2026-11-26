@@ -28,13 +28,13 @@ const HOUR_MS: i64 = 3_600_000;
 
 /// Official `delete_time_num_map_` per expiring material: delete time in Unix seconds to count.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub struct MaterialDeletes(pub BTreeMap<ItemId, BTreeMap<u32, u32>>);
+pub(crate) struct MaterialDeletes(pub(crate) BTreeMap<ItemId, BTreeMap<u32, u32>>);
 
 /// Official `MaterialDeleteReturnRecord`: what expired and what it returns, until taken.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub struct DeleteReturns {
-    pub deleted: BTreeMap<ItemId, u32>,
-    pub returns: BTreeMap<ItemId, u32>,
+pub(crate) struct DeleteReturns {
+    pub(crate) deleted: BTreeMap<ItemId, u32>,
+    pub(crate) returns: BTreeMap<ItemId, u32>,
 }
 
 /// Runtime only: the timer set for the earliest delete time, official `next_check_*_time_`.
@@ -45,7 +45,7 @@ struct DeleteTimer {
 }
 
 /// Official `multiplyFloatToUInt`: the ratio rounded to 1/1000 first, then by `round`.
-pub fn returns_for(row: &MaterialDeleteRow, count: u32) -> Vec<ItemCount> {
+fn returns_for(row: &MaterialDeleteRow, count: u32) -> Vec<ItemCount> {
     let mut returns = Vec::with_capacity(row.returns.len());
     for &(item, ratio) in &row.returns {
         let count = multiply(row.round, ratio, count);
@@ -158,7 +158,7 @@ pub fn check_material_delete(world: &mut World, player: Entity, items: &[ItemId]
 }
 
 /// Official `checkAllMaterialDelete`, over every row of the overlay.
-pub fn check_all(world: &mut World, player: Entity) {
+pub(crate) fn check_all(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let items: Vec<ItemId> = data
         .item()
@@ -170,7 +170,7 @@ pub fn check_all(world: &mut World, player: Entity) {
 }
 
 /// Official `takeMaterialDeleteReturnItem`; seed returns are never granted, as official.
-pub fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnType) {
+fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnType) {
     check_all(world, player);
     let Some(owed) = world.get::<DeleteReturns>(player).cloned() else {
         return;
