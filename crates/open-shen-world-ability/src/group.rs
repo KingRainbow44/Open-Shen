@@ -8,7 +8,7 @@ use open_shen_world_scene::team::entities::TeamEntity;
 use tracing::{debug, warn};
 
 use crate::grant::{Wanted, avatar_wanted, entries_wanted, reconcile};
-use crate::instance::{Abilities, InitState, Origin};
+use crate::instance::{Abilities, Origin};
 use crate::sync::send_ability_change;
 use crate::team::server_entity_wanted;
 
@@ -133,12 +133,8 @@ fn refresh(world: &mut World, player: Entity, target: GroupTarget) {
             GroupTarget::Team => server_entity_wanted(world, entity, ServerEntity::Team),
         };
         let changed = reconcile(world, entity, &wanted);
-
-        let initialized = world
-            .get::<Abilities>(entity)
-            .is_some_and(|abilities| abilities.init == InitState::Finished);
-        let in_scene = world.get::<InScene>(entity).is_some();
-        if changed && initialized && in_scene {
+        // Official needs only an entity id, so an avatar fielded before its client init hears it.
+        if changed && world.get::<InScene>(entity).is_some() {
             send_ability_change(world, entity);
         }
     }
@@ -204,9 +200,11 @@ pub fn set_allow_use_skill(world: &mut World, player: Entity, allowed: bool) -> 
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::AbilityChangeNotify;
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::{AbilityChangeNotify, AbilityControlBlock};
     use open_shen_types::{AbilityHash, Vec3};
     use open_shen_world_scene::info::ServerEntity;
+    use open_shen_world_scene::team::sync_player_team;
 
     use super::*;
     use crate::instance::{Abilities, InitState, Origin};
@@ -399,6 +397,65 @@ mod tests {
         assert!(!holds(&harness, avatar, AVATAR_GROUP_ABILITY));
         assert!(!holds(&harness, avatar, TEAM_GROUP_ABILITY));
         assert_eq!(harness.sent::<AbilityChangeNotify>().len(), 1);
+    }
+
+    /// Each team update's joiner entry or ability change: recipient, entity id, holds the group.
+    fn group_sends(harness: &mut Harness, joiner: u32) -> Vec<(Option<Recipient>, u32, bool)> {
+        let holds = |block: Option<AbilityControlBlock>| {
+            block.is_some_and(|block| {
+                block
+                    .ability_embryo_list
+                    .iter()
+                    .any(|embryo| embryo.ability_name_hash == AVATAR_GROUP_ABILITY.0)
+            })
+        };
+        let sent = harness.world.resource_mut::<Outbox>().take();
+
+        sent.into_iter()
+            .filter_map(|outbound| match outbound.packet {
+                Packet::SceneTeamUpdateNotify(update) => {
+                    let entry = update
+                        .scene_team_avatar_list
+                        .into_iter()
+                        .find(|entry| entry.entity_id == joiner)?;
+                    Some((None, joiner, holds(entry.ability_control_block)))
+                }
+                Packet::AbilityChangeNotify(change) => {
+                    let held = holds(change.ability_control_block);
+                    Some((Some(outbound.to), change.entity_id, held))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_group_attached_after_a_swap_reaches_the_avatar_that_joined() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let current = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.world.get_mut::<Abilities>(current).unwrap().init = InitState::Finished;
+        let joiner = harness.avatar(OWNER);
+        let player = harness.player(OWNER);
+        let team = ActiveTeam {
+            avatars: vec![current, joiner],
+            current: joiner,
+        };
+        harness.world.entity_mut(player).insert(team);
+        harness.clear_sent();
+
+        sync_player_team(&mut harness.world, player);
+        let groups = GroupTarget::Avatars;
+        attach_ability_groups(&mut harness.world, player, groups, [AVATAR_GROUP]);
+
+        let owner = || Some(Recipient::Player(OWNER));
+        let joiner = harness.entity_id(joiner);
+        let expected = [
+            (None, joiner, false),
+            (owner(), harness.entity_id(current), true),
+            (owner(), joiner, true),
+        ];
+        assert_eq!(group_sends(&mut harness, joiner), expected);
     }
 
     #[test]
