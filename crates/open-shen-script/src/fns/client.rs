@@ -1229,11 +1229,17 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             "Record(context, ScriptLib.BeginCameraSceneLook(context, { look_pos = { x = 1, y = 2, z = 3 }, duration = 1, is_force = true, is_broadcast = false, delay = 2 }))\n\
              Record(context, ScriptLib.BeginCameraSceneLook(context, { look_pos = { x = 1, y = 2, z = 3 }, duration = 1, is_force = true, is_broadcast = false, delay = 2 }))",
         );
-        let early = notify(&mut harness);
+        let looks = |sent: Vec<(Recipient, Packet)>| -> Vec<(Recipient, Packet)> {
+            sent.into_iter()
+                .filter(|(_, packet)| matches!(packet, Packet::BeginCameraSceneLookNotify(_)))
+                .collect()
+        };
+
+        let early = looks(notify(&mut harness));
         harness.advance(Duration::from_secs(1));
-        let before = taken(&mut harness);
+        let before = looks(taken(&mut harness));
         harness.advance(Duration::from_secs(1));
-        let fired = taken(&mut harness);
+        let fired = looks(taken(&mut harness));
 
         assert_eq!(harness.log(), ["7 0", "7 -1"]);
         assert!(

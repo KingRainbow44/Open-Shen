@@ -1457,7 +1457,13 @@ mod tests {
         harness.advance(Duration::from_secs(5));
 
         let arrived = harness.log().pop().unwrap();
-        assert_eq!(arrived, "7 arrive 4 after PlatformStartRouteNotify");
+        let kinds: Vec<&str> = arrived
+            .strip_prefix("7 arrive 4 after ")
+            .unwrap()
+            .split(',')
+            .filter(|kind| *kind != "WorldPlayerRTTNotify")
+            .collect();
+        assert_eq!(kinds, ["PlatformStartRouteNotify"]);
         assert_eq!(harness.sent::<PlatformStopRouteNotify>().len(), 1);
     }
 

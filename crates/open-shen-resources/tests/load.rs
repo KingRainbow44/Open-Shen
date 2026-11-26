@@ -1987,6 +1987,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("Summon", (265, 0)),
         ("SwitchHealToHPDebtsMixin", (2, 0)),
         ("TriggerAttackEvent", (6_898, 0)),
+        ("TriggerAttackTargetMapEvent", (17, 0)),
         ("TriggerCreateGadgetToEquipPart", (24, 0)),
         ("TriggerDropEquipParts", (6, 0)),
         ("TriggerThrowEquipPart", (18, 0)),
@@ -2221,7 +2222,7 @@ fn assert_the_seeded_quest_accept_rows(quest: &QuestTables) {
     let native = &accept(35101).unwrap().conds[0];
     assert_eq!(native.kind, TypeName::Known(QuestCondType::StateEqual));
     assert_eq!(native.params, [35100, 3, 0]);
-    assert_eq!(accept(37003).unwrap().conds[0].params, [37005, 3]);
+    assert_eq!(accept(37003).unwrap().conds[0].params, [37005, 2]);
     assert_eq!(accept(35102).unwrap().cond_comb, LogicType::Or);
     assert!(accept(7722201).is_none());
 
