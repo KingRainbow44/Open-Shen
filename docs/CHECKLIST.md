@@ -83,6 +83,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   accepted and dropped, and `GetChatEmojiCollectionRsp` came back empty. Fixed for rerun: the list
   is stored in the player's save and listed back, with official 3.4's count limit (7037).
   Tests: PRO-222, FEA-351.
+- [ ] **L12-1** The Mondstadt crafting bench page (talk 61025601) lists its recipes but ignores
+  tabs, close and Craft, its tab hints read "En", and only a relog leaves it. Not a server fix
+  yet: the client sends nothing after `NpcTalkRsp` (not even the page's pause), and the login
+  burst matches official 3.4 (`CombineDataNotify` only, open states 30, 37, 5102 and 5708 on).
+  The 7.2 page context drops every input action while its sub-panel lock is set, which only
+  client callbacks set and clear; next step is reading that lock on a stuck page. Tests: PRO-264,
+  FEA-118, FEA-98.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
