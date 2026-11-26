@@ -713,6 +713,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::HomeAvatarTalkFinishAllCount),
     leaf(T::HomeAvatarFetterGet),
     leaf(T::HomeAvatarInCount),
+    leaf(T::HomeDoPlant),
     leaf(T::ArrangementFurniture),
     leaf(T::HomeGatherCount),
     leaf(T::HomeFieldGatherCount),
@@ -947,6 +948,13 @@ mod tests {
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
         assert!(handler(T::GcgObtainCoin).is_none());
+    }
+
+    #[test]
+    fn home_do_plant_is_a_leaf_the_home_sowing_reports() {
+        let mode = handler(T::HomeDoPlant).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 
     #[test]
