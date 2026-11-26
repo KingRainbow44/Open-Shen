@@ -50,7 +50,7 @@ fn real_pack() -> Option<Arc<ResourcePack>> {
 
 fn settled(world: &mut World, registry: &Registry, react: &mut Schedule) {
     let report = settle(world, registry.routes(), react, SettleLimits::default());
-    assert!(report.tripped.is_none());
+    assert!(report.tripped.is_none(), "{:?}", report.tripped);
 }
 
 #[test]
@@ -373,8 +373,11 @@ const WIND_TALKS: [QuestId; 3] = [QuestId(39802), QuestId(39803), QuestId(39804)
 /// Chapter 1003's `needPlayerLevel`; below it 398's steps stay `Unstarted`.
 const WIND_CHAPTER_LEVEL: i64 = 18;
 
+/// Main 999's step whose finish official 3.4 accepts 398's counters on, long before 398 starts.
+const COUNTERS_ANCHOR: QuestId = QuestId(99902);
+
 #[test]
-fn quest_398_s_counters_finish_once_its_three_talk_steps_have() {
+fn quest_398_s_counters_accept_on_99902_and_finish_once_its_three_talk_steps_have() {
     let Some(data) = real_pack() else {
         return;
     };
@@ -389,6 +392,18 @@ fn quest_398_s_counters_finish_once_its_three_talk_steps_have() {
         WIND_CHAPTER_LEVEL,
     );
 
+    force_accept(&mut world, player, COUNTERS_ANCHOR, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    force_finish(&mut world, player, COUNTERS_ANCHOR).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let state_of = |world: &World, quest| {
+        let book = world.get::<QuestBook>(player).unwrap();
+        book.quest(QuestId(quest)).map(|quest| quest.state)
+    };
+    assert_eq!(state_of(&world, 39805), Some(QuestState::Unfinished));
+    assert_eq!(state_of(&world, 39806), Some(QuestState::Unfinished));
+
     force_accept(&mut world, player, QuestId(39801), Gate::Skip).unwrap();
     settled(&mut world, &registry, &mut react);
     for step in [QuestId(39801)].into_iter().chain(WIND_TALKS) {
@@ -396,11 +411,9 @@ fn quest_398_s_counters_finish_once_its_three_talk_steps_have() {
         settled(&mut world, &registry, &mut react);
     }
 
-    let book = world.get::<QuestBook>(player).unwrap();
-    let state = |quest| book.quest(QuestId(quest)).map(|quest| quest.state);
-    assert_eq!(state(39805), Some(QuestState::Finished));
-    assert_eq!(state(39806), Some(QuestState::Finished));
-    assert_eq!(state(39807), Some(QuestState::Unfinished));
+    assert_eq!(state_of(&world, 39805), Some(QuestState::Finished));
+    assert_eq!(state_of(&world, 39806), Some(QuestState::Finished));
+    assert_eq!(state_of(&world, 39807), Some(QuestState::Unfinished));
 }
 
 /// Main 356, Act I's glider main; official 3.4 sets the glider flag only in its step 35604.
