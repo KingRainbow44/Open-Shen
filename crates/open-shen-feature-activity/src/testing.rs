@@ -277,6 +277,8 @@ pub(crate) const FIRST_CAMP_GROUP: GroupId = GroupId(133_104_674);
 pub(crate) const SECOND_CAMP_GROUP: GroupId = GroupId(133_104_668);
 /// The slab activity's `levelRewardGadgetID`.
 pub(crate) const CAMP_REWARD_GADGET: GadgetId = GadgetId(70_360_163);
+/// The slab's one cond: day 2 onward.
+pub(crate) const COND_SLAB_DAY_TWO: u32 = 2_004_002;
 /// The slab's finish all camp watcher on its own schedule, 1.
 pub(crate) const SLAB_ALL_CAMP_WATCHER: u32 = 7_550_301;
 /// The slab's finish all camp watcher on schedule 2.
@@ -631,6 +633,10 @@ pub(crate) fn activity_tables() -> ActivityTables {
             SALVAGE_UNLOCK_CONDS[2],
             vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
         ),
+        cond(
+            COND_SLAB_DAY_TWO,
+            vec![cond_item(NewActivityCondType::DaysGreatEqual, &["2"])],
+        ),
     ];
     let disused = ActivityWatcherRow {
         is_disuse: true,
@@ -766,11 +772,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::EffigyChallengeV2,
             vec![V2_ROOM_WATCHER, V2_HARD_ROOM_WATCHER],
         ),
-        with_watchers(
-            SLAB,
-            NewActivityType::ChannelerSlab,
-            vec![SLAB_ALL_CAMP_WATCHER, SLAB_OTHER_SCHEDULE_WATCHER],
-        ),
+        NewActivityRow {
+            cond_group: vec![COND_SLAB_DAY_TWO],
+            ..with_watchers(
+                SLAB,
+                NewActivityType::ChannelerSlab,
+                vec![SLAB_ALL_CAMP_WATCHER, SLAB_OTHER_SCHEDULE_WATCHER],
+            )
+        },
         with_watchers(
             AMUSEMENT,
             NewActivityType::CharAmusement,
