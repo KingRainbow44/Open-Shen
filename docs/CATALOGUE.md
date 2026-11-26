@@ -13072,7 +13072,7 @@ Crates: proto, world-scene, script, player-quest. Plans: 009, 053, 054. Mileston
   - [ ] **In-game:** enter a group whose script shows a long template reminder (204, 212 or 214) and then revokes it; the reminder closes at once instead of staying up for its hour, which needs `ShowTemplateReminderNotify` on 23631 with `is_revoke` at 15 (`is_need_cache` is 12).
 - [ ] **PRO-45** `StopReminderNotify` stops a script reminder on the 7.2 client. 4838 (reminder at 14) is mapped, but whether 4838 stops a reminder or shows a second one is unsettled, so the mapping is unconfirmed and nothing sends it.
   - unit-tested: proto-v72 `v72_stop_reminder_notify_takes_4838_with_the_reminder_at_14`
-  - blocked: human decision (009 q6)
+  - blocked: client recovery (the real 7.2 stop reminder notify)
   - [ ] **In-game:** once 009 q6 is settled, enter a group whose script shows a reminder and then stops it; the reminder closes when the server sends `StopReminderNotify` on 4838.
 - [x] **PRO-198** The game clock replies and notifies decode on their 7.2 ids: `ChangeGameTimeRsp` (4965), `PlayerGameTimeNotify` (2518), `PlayerGameTimeByLuaNotify` (25690). Behaviour: WLD-89, WLD-94, WLD-177.
   - [ ] **In-game:** change the time from the Paimon menu clock; the gate trace shows `ChangeGameTimeRsp` (4965) and `PlayerGameTimeNotify` (2518), none undecodable, and the sky follows the new hour.
@@ -13350,7 +13350,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [ ] **In-game:** in a hangout chapter with a started act, cancel the act and confirm; the gate trace shows `CancelCoopTaskReq` on 26546 with the chapter id at 4, not undecodable.
   - [ ] **In-game:** take a hangout ending reward; the gate trace shows `TakeCoopRewardReq` on 2646 with the reward config id at 9, not undecodable.
 - [ ] **PRO-89** `SaveCoopDialogReq` and its `Rsp` have 7.2 commands, so a hangout dialog choice is saved. Behaviour: QST-135.
-  - blocked: human decision (009 q4: 9800 is the only candidate, unconfirmed)
+  - blocked: client recovery (`SaveCoopDialogReq` 7.2 command id; 9800 is the only candidate)
   - [ ] **In-game:** in Noelle's hangout (Act I, chapter 1), pick a dialogue option that branches the story, leave the hangout and resume it; the gate trace shows `SaveCoopDialogReq` decoded, and the hangout resumes after that choice.
 - [x] **PRO-90** `AddAranaraCollectionNotify` (870) carries the old state at 8 and the new at 12.
   - unit-tested: proto-v72 `v72_add_aranara_collection_notify_carries_from_state_at_8_and_target_state_at_12`

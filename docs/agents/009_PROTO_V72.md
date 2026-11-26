@@ -620,7 +620,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    and batch 4 found no coop request carrying a main coop id and a dialog id. 060's handler waits
    on this. Candidate: 9800, the hangout module's one unmapped request with two uint32s (13 and
    14), sent from a page's two record fields unless a saved check on the pair already passes. No
-   earlier client names it, so it stays unmapped.
+   earlier client names it, so it stays unmapped. Answered (human, 11-24-2026): recover it from
+   the 7.2 client statically first; an unmatched 7.2 counterpart counts as refactored (11-21).
 5. The co-op requests no server handler takes are not recovered: `PSPlayerApplyEnterMpReq`,
    `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq` and `MpPlayOwnerStartInviteReq`. Map
    each when a plan handles it? `PlayerApplyEnterHomeResultReq` was mapped in batch 7 (7623,
@@ -629,7 +630,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    handler fires the same show reminder event as 5471's (4838 only skips id 0) and no stop
    handler was found. Keep the mapping, or treat 4838 as a second show reminder notify and leave
    `StopReminderNotify` unmapped? Agent recommendation: keep it mapped but let nothing send it
-   until answered; 053's `StopReminder` stays unbound.
+   until answered; 053's `StopReminder` stays unbound. Answered (human, 11-23-2026): keep 4838
+   mapped as `StopReminderNotify` and keep looking for the real stop notify.
 7. Is `BackMyWorldReq` 6686 or 28289? Settled from the 7.2 client and a gate trace (11-25-2026
    progress entry): 28289 is `BackMyWorldReq`, the realm's own leave, and 6686 is
    `ChangeWorldToSingleModeReq`, the co-op menu's leave; 033 answers both.

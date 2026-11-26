@@ -554,6 +554,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`QuickUseWidgetReq.is_force_ignore_cd`): PRO-105
 - [ ] client recovery (`RedeemLegendaryKeyReq` cmd id): PRO-166
 - [ ] client recovery (`RedeemLegendaryKeyReq` command id): QST-233
+- [ ] client recovery (`SaveCoopDialogReq` 7.2 command id; 9800 is the only candidate): PRO-89
 - [ ] client recovery (`SceneGalleryLuminanceStoneChallengeInfo` counts and `LuminanceStoneChallengeGallerySettleInfo`): WLD-341
 - [ ] client recovery (`StartArenaChallengeLevelReq` has no 7.2 command id): DUN-8
 - [ ] client recovery (`StartEffigyChallengeReq` has no 7.2 command id; only the console enters): FEA-245
@@ -605,6 +606,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the listed card game message fields): PRO-143
 - [ ] client recovery (the loop dungeon requests have no 7.2 command id): FEA-247
 - [ ] client recovery (the mp play requests have no 7.2 command id): FEA-215
+- [ ] client recovery (the real 7.2 stop reminder notify): PRO-45
 - [ ] client recovery (the rogue diary start requests' 7.2 command ids): FEA-283
 - [ ] client recovery (the roguelike and rogue diary cmd ids): PRO-178
 - [ ] client recovery (the row reader's byte for the flag): DUN-15
@@ -630,9 +632,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (008 open questions 2 to 4: base names the 7.2 dump contradicts, the confidence tier of label-built names, contested same-label claims): PLT-194
 - [ ] human decision (009 q1): PRO-26
 - [ ] human decision (009 q2): PRO-149
-- [ ] human decision (009 q4: 9800 is the only candidate, unconfirmed): PRO-89
 - [ ] human decision (009 q5): PRO-81
-- [ ] human decision (009 q6): PRO-45
 - [ ] human decision (010 open question: renumber `AuditKind` behind an `AUDIT_KIND_NONE = 0` or record an exception): PLT-136
 - [ ] human decision (013 open question 1: past `max_handshakes`, close at once or queue with a bound): PLT-142
 - [ ] human decision (014 open question 2: keep refusing a standalone MongoDB server): PLT-125
