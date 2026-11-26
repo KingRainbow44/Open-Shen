@@ -5858,8 +5858,9 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
 - [x] **CMB-135** An entry revive with a dead current avatar tops stamina up to the hurt revive percent.
   - unit-tested: world-combat `an_entry_with_a_dead_current_avatar_tops_stamina_up_to_the_hurt_revive_percent`, `an_entry_leaves_stamina_above_the_floor_or_with_a_living_current_avatar`
   - [x] **In-game:** swim until stamina runs out and drown; after the loading screen the stamina wheel is about a third full, not empty.
-- [x] **CMB-136** Each avatar the entry revive touched has its HP and life state told to the owner after the login burst.
-  - unit-tested: world-combat `an_all_dead_entry_tells_the_owner_each_revived_avatar_after_the_burst`, `a_no_hurt_entry_tells_the_owner_every_avatar_the_cut_touched`, `an_entry_that_fields_a_living_avatar_tells_nothing_after_the_burst`
+- [x] **CMB-136** Each avatar the entry revive touched has its HP and life state told to the owner after the login burst; the current avatar's HP also goes to the other players viewing it, after the owner's (official `notifyProp`).
+  - unit-tested: world-combat `an_all_dead_entry_tells_the_owner_each_revived_avatar_after_the_burst`, `a_no_hurt_entry_tells_the_owner_every_avatar_the_cut_touched`, `an_entry_that_fields_a_living_avatar_tells_nothing_after_the_burst`, `the_entry_refresh_tells_the_owner_then_the_other_viewers_the_current_avatar_hp`
+  - [ ] **In-game:** in co-op, let monsters kill the host's whole team near the guest and let the host revive; on the guest's screen the host's avatar comes back with its HP bar at about a third, not empty.
 - [x] **CMB-44** A swimming avatar whose stamina reaches zero drowns the whole field team (`all_avatar_die` under `DRAWN`); on land it kills nobody unless the cost forces it.
   - unit-tested: world-combat `stamina_running_out_while_swimming_drowns_every_field_avatar`, `stamina_running_out_on_land_kills_nobody`, `a_forced_zero_die_cost_drowns_the_team_on_land`, `swimming_in_with_no_stamina_drowns_at_once`
   - [x] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation plays and the team loads back in at the shore.

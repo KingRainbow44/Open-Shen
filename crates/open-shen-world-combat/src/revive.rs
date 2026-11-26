@@ -8,6 +8,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::ConstValues;
 use open_shen_types::{FightProp, LifeState};
+use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::enter::{TeamDeath, is_no_hurt_die};
 use open_shen_world_scene::events::SceneInitFinished;
 use open_shen_world_scene::ids::InScene;
@@ -219,7 +220,7 @@ pub(crate) fn on_scene_init_finished(world: &mut World, event: &SceneInitFinishe
     }
 }
 
-/// `notifyProp(CUR_HP)`, as an entity notify for the current avatar, then the bare life state.
+/// `notifyProp(CUR_HP)`: the owner, then its other viewers on scene; then the bare life state.
 fn tell_refreshed(world: &mut World, avatar: Entity) {
     let Some((guid, uid)) = avatar_owner(world, avatar) else {
         return;
@@ -242,7 +243,13 @@ fn tell_refreshed(world: &mut World, avatar: Entity) {
                 entity_id: in_scene.id.raw(),
                 ..EntityFightPropUpdateNotify::default()
             };
-            send(world, Recipient::Player(uid), notify);
+            send(world, Recipient::Player(uid), notify.clone());
+
+            let mut others = viewers_of(world, avatar);
+            others.retain(|viewer| *viewer != uid);
+            if !others.is_empty() {
+                send(world, Recipient::Players(others), notify);
+            }
         }
         None => {
             let notify = AvatarFightPropUpdateNotify {
@@ -330,7 +337,7 @@ mod tests {
     use super::*;
     use crate::kill::kill;
     use crate::props::testing::with_base;
-    use crate::testing::{GUID, OWNER, Scene};
+    use crate::testing::{GUEST, GUID, OWNER, Scene};
 
     fn team(scene: &mut Scene) -> (Entity, Entity) {
         let base = || with_base(&[(FightProp::BaseHp, 1000.0)]);
@@ -810,6 +817,40 @@ mod tests {
 
         init_finished(&mut scene);
         assert!(scene.kinds().is_empty());
+    }
+
+    #[test]
+    fn the_entry_refresh_tells_the_owner_then_the_other_viewers_the_current_avatar_hp() {
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+        scene.guest();
+        scene.show(first);
+        die(&mut scene, first, HpReason::SubMonster);
+        die(&mut scene, second, HpReason::SubMonster);
+        scene.clear();
+
+        revive_on_entry(&mut scene.world, scene.player);
+        init_finished(&mut scene);
+
+        let pass = [
+            MessageKind::EntityFightPropUpdateNotify,
+            MessageKind::EntityFightPropUpdateNotify,
+            MessageKind::AvatarLifeStateChangeNotify,
+            MessageKind::AvatarFightPropUpdateNotify,
+            MessageKind::AvatarLifeStateChangeNotify,
+        ];
+        assert_eq!(scene.kinds(), pass.repeat(2));
+        let first_id = scene.entity_id(first);
+        let told: Vec<_> = scene
+            .sent::<EntityFightPropUpdateNotify>()
+            .into_iter()
+            .map(|(to, notify)| (to, notify.entity_id, notify.fight_prop_map))
+            .collect();
+        let pair = [
+            (Recipient::Player(OWNER), first_id, cur_hp(350.0)),
+            (Recipient::Players(vec![GUEST]), first_id, cur_hp(350.0)),
+        ];
+        assert_eq!(told, [&pair[..], &pair[..]].concat());
     }
 
     #[test]

@@ -1723,3 +1723,13 @@ None.
   queue grew with every death. `DieRecords::push` now drops every expired record and every one
   stamped after the new death. Test `a_death_after_a_clock_set_back_drops_the_records_stamped_later`,
   seen failing first.
+- [11-26-2026] (09:27:15) The entry refresh's HP notify checked against official 3.4
+  `notifyPropInternal`, which `playerEnterScene`'s `notifyProp(CUR_HP)` runs: an avatar on the
+  scene sends `EntityFightPropUpdateNotify` to its owner (`notifySelf`), then the same to the
+  players viewing it without the owner (`notifyEntityFightProp`, `include_me` false); one off the
+  scene sends `AvatarFightPropUpdateNotify` to its owner and nothing else, as `shouldNotify` is
+  false there. No `AvatarFightPropUpdateNotify` for the avatar on the scene, so this is not
+  `notifyDiffProp` and stays outside `send_diff`. `tell_refreshed` sent the owner's notify only;
+  it now sends the viewers' after it. The life state notify was already official (`sendProto` to
+  the owner, after the HP). Test `the_entry_refresh_tells_the_owner_then_the_other_viewers_the_current_avatar_hp`,
+  seen failing first. In-game check under CMB-136, not run.
