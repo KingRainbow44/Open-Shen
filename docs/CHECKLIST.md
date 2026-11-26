@@ -59,10 +59,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the fix has no scene, so gather its point before the rerun. Tests: FEA-196, PRO-152.
 - [ ] **B-13** The Anemoculus watcher event was never seen; the test now says to approach from out
   of sight, never by `tp` (the client reports it on sighting). Rerun QST-147.
-- [ ] **R01-7** Unlocking a character story spends the key but never accepts its first quest.
-  Fixed for rerun: the failed run's pack had no `PERSONAL_LINE_UNLOCK` accept row; the resource
-  pack's main now carries them for lines 1 to 29, and a pack test unlocks line 9 into 1104001.
-  Rerun on a current pack. Tests: QST-137.
 - [ ] **R03-28** The 7.2 client shows no pickup popup for Mora granted with adventure exp.
   Reworded to the client side: the props and the hint match official 3.4's for a GM grant (the
   converted Mora in both lists, reason 38), and the 7.2 client shows no popup for any GM Mora
