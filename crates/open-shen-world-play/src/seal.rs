@@ -1,4 +1,4 @@
-//! Official `GadgetSealComp` and `SealBattleBase`: keep-alive and kill-monster seal battles.
+//! Official `GadgetSealComp` and `SealBattleBase`: keep-alive, kill-monster, energy charge.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -10,14 +10,14 @@ use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
     SealBattleBeginNotify, SealBattleEndNotify, SealBattleProgressNotify, SealBattleType,
 };
-use open_shen_types::{ConfigId, EntityId, GroupId, SceneId, Uid};
-use open_shen_world_combat::AvatarDied;
+use open_shen_types::{ConfigId, EntityId, GroupId, LifeState, SceneId, Uid, Vec3};
+use open_shen_world_combat::{AvatarDied, Life};
 use open_shen_world_gadget::{Gadget, GadgetType, MonsterDied};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::aoi::viewers_of;
-use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::enter::{Entering, ScenePresence};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::ids::InScene;
@@ -62,7 +62,15 @@ pub enum SealParams {
         kill_time: u32,
         monster_group_id: GroupId,
     },
-    EnergyCharge,
+    EnergyCharge {
+        radius: u32,
+        max_energy: u32,
+        battle_time: u32,
+        monster_group_id: GroupId,
+        auto_charge: u32,
+        auto_decline: u32,
+        default_kill_charge: u32,
+    },
 }
 
 /// One battle per seal gadget, keyed by the gadget; kept apart so a gone gadget still ends it.
@@ -93,14 +101,15 @@ impl SealParams {
         match self {
             Self::KeepAlive { .. } => SealKind::KeepAlive,
             Self::KillMonster { .. } => SealKind::KillMonster,
-            Self::EnergyCharge => SealKind::EnergyCharge,
+            Self::EnergyCharge { .. } => SealKind::EnergyCharge,
         }
     }
 
     const fn radius(self) -> u32 {
         match self {
-            Self::KeepAlive { radius, .. } | Self::KillMonster { radius, .. } => radius,
-            Self::EnergyCharge => 0,
+            Self::KeepAlive { radius, .. }
+            | Self::KillMonster { radius, .. }
+            | Self::EnergyCharge { radius, .. } => radius,
         }
     }
 
@@ -109,7 +118,7 @@ impl SealParams {
             Self::KeepAlive { max_progress, .. } | Self::KillMonster { max_progress, .. } => {
                 max_progress
             }
-            Self::EnergyCharge => 0,
+            Self::EnergyCharge { max_energy, .. } => max_energy,
         }
     }
 }
@@ -121,9 +130,6 @@ pub fn start(
     uid: Uid,
     params: SealParams,
 ) -> Result<(), PlayError> {
-    if params == SealParams::EnergyCharge {
-        return Err(PlayError::EnergyChargeSeal);
-    }
     let is_seal = world
         .get::<Gadget>(gadget)
         .is_some_and(|held| held.kind == GadgetType::SealGadget);
@@ -189,29 +195,57 @@ pub fn battle(world: &World, gadget: Entity) -> Option<&SealBattle> {
     world.resource::<SealBattles>().0.get(&gadget)
 }
 
-/// Official's kill counter ignores the radius: any kill of the group counts.
+/// Official's kill counters ignore the radius: any kill of the group counts.
 pub(crate) fn on_monster_died(world: &mut World, event: &MonsterDied) {
+    let mut charged = Vec::new();
     let mut won = Vec::new();
     for (gadget, battle) in &mut world.resource_mut::<SealBattles>().0 {
-        let SealParams::KillMonster {
-            max_progress,
-            monster_group_id,
-            ..
-        } = battle.params
-        else {
-            continue;
-        };
-        if battle.scene != event.scene || monster_group_id != event.group_id {
+        if battle.scene != event.scene {
             continue;
         }
-        battle.progress += 1;
-        if battle.progress >= max_progress {
+        let Some(added) = kill_progress(battle.params, event) else {
+            continue;
+        };
+
+        battle.progress = battle.progress.saturating_add(added);
+        if battle.params.kind() == SealKind::EnergyCharge {
+            charged.push((*gadget, progress_notify(battle)));
+        }
+        if battle.progress >= battle.params.max_progress() {
             won.push(*gadget);
         }
     }
 
+    for (gadget, progress) in charged {
+        send(
+            world,
+            Recipient::Players(viewers_of(world, gadget)),
+            progress,
+        );
+    }
     for gadget in won {
         end(world, gadget, true);
+    }
+}
+
+/// A kill of the seal's group: 1 for kill monster, else the monster's `kill_score` or the default.
+fn kill_progress(params: SealParams, event: &MonsterDied) -> Option<u32> {
+    match params {
+        SealParams::KillMonster {
+            monster_group_id, ..
+        } if monster_group_id == event.group_id => Some(1),
+        SealParams::EnergyCharge {
+            monster_group_id,
+            default_kill_charge,
+            ..
+        } if monster_group_id == event.group_id => {
+            let charge = match event.kill_score {
+                0 => default_kill_charge,
+                score => score,
+            };
+            (charge != 0).then_some(charge)
+        }
+        _ => None,
     }
 }
 
@@ -249,6 +283,9 @@ pub(crate) fn on_leaving(world: &mut World, gadget: Entity) {
 
 const TICK: Duration = Duration::from_secs(1);
 
+/// Official energy charge's leash: the starter, and a transfer's destination, within 50 m.
+const ENERGY_CHARGE_REACH: f32 = 50.0;
+
 /// On a seal gadget that ran a battle: a despawn skipping `despawn_entities` still loses it.
 #[derive(Component)]
 #[component(on_despawn = lose_on_despawn)]
@@ -266,6 +303,10 @@ fn lose_on_despawn(mut world: DeferredWorld, context: HookContext) {
 enum Step {
     Skip,
     Continue,
+    /// Energy charge: everyone left the ring, `EVENT_SEAL_BATTLE_PROGRESS_DECREASE` goes first.
+    LeftRing,
+    /// Energy charge: the progress notify, then the win.
+    Charged,
     Win,
     Lose,
 }
@@ -310,11 +351,20 @@ fn on_tick(world: &mut World, fired: Fired) {
     let step = match battle.params {
         SealParams::KeepAlive { .. } => keep_alive_step(&mut battle, now, inside),
         SealParams::KillMonster { .. } => kill_monster_step(&battle, now, inside),
-        SealParams::EnergyCharge => Step::Lose,
+        SealParams::EnergyCharge { .. } => {
+            let near = starter_near(world, gadget, &battle);
+            energy_charge_step(&mut battle, now, near, inside)
+        }
     };
     match step {
-        Step::Skip => {}
-        Step::Continue => {
+        Step::Skip => {
+            world.resource_mut::<SealBattles>().0.insert(gadget, battle);
+        }
+        Step::Continue | Step::LeftRing | Step::Charged => {
+            if step == Step::LeftRing {
+                raise_progress_decrease(world, &battle);
+            }
+
             let progress = progress_notify(&battle);
             world.resource_mut::<SealBattles>().0.insert(gadget, battle);
             send(
@@ -322,6 +372,10 @@ fn on_tick(world: &mut World, fired: Fired) {
                 Recipient::Players(viewers_of(world, gadget)),
                 progress,
             );
+
+            if step == Step::Charged {
+                end(world, gadget, true);
+            }
         }
         Step::Win => end(world, gadget, true),
         Step::Lose => end(world, gadget, false),
@@ -354,8 +408,37 @@ fn anyone_inside(world: &World, gadget: Entity, battle: &SealBattle) -> bool {
         .into_iter()
         .filter_map(|uid| index.get(uid))
         .filter_map(|player| current_avatar(world, player))
+        .filter(|avatar| holds_ring(world, battle, *avatar))
         .filter_map(|avatar| world.get::<Transform>(avatar))
         .any(|at| at.pos.xz().distance(seal) < radius)
+}
+
+/// Only official's energy charge leaves a dead avatar out of the ring.
+fn holds_ring(world: &World, battle: &SealBattle, avatar: Entity) -> bool {
+    battle.params.kind() != SealKind::EnergyCharge
+        || world
+            .get::<Life>(avatar)
+            .is_some_and(|life| life.state == LifeState::Alive)
+}
+
+/// The starter's current avatar, and the destination of a transfer under way, near the seal.
+fn starter_near(world: &World, gadget: Entity, battle: &SealBattle) -> bool {
+    let Some(seal) = world.get::<Transform>(gadget).map(|at| at.pos.xz()) else {
+        return false;
+    };
+    let Some(player) = world.resource::<PlayerIndex>().get(battle.starter) else {
+        return false;
+    };
+
+    let near = |pos: Vec3| pos.xz().distance(seal) < ENERGY_CHARGE_REACH;
+    let avatar_near = current_avatar(world, player)
+        .and_then(|avatar| world.get::<Transform>(avatar))
+        .is_some_and(|at| near(at.pos));
+    let bound_away = world
+        .get::<Entering>(player)
+        .is_some_and(|entering| !near(entering.dest.pos));
+
+    avatar_near && !bound_away
 }
 
 /// Official `SealKeepAliveBattle::onTimer`; a tick that crosses the edge changes nothing.
@@ -426,10 +509,73 @@ fn kill_monster_step(battle: &SealBattle, now: u64, inside: bool) -> Step {
     Step::Continue
 }
 
+/// Official `SealEnergyChargeBattle::onTimer`: charge or decline only on staying in or out.
+fn energy_charge_step(battle: &mut SealBattle, now: u64, near: bool, inside: bool) -> Step {
+    let SealParams::EnergyCharge {
+        max_energy,
+        battle_time,
+        auto_charge,
+        auto_decline,
+        ..
+    } = battle.params
+    else {
+        return Step::Lose;
+    };
+    if battle.last_tick_s == 0 {
+        battle.last_tick_s = now;
+        return Step::Skip;
+    }
+    if battle.last_tick_s >= now {
+        return Step::Skip;
+    }
+    let timed_out = now > battle.start_s && now - battle.start_s > u64::from(battle_time);
+    if timed_out || !near {
+        return Step::Lose;
+    }
+
+    let elapsed = u32::try_from(now - battle.last_tick_s).unwrap_or(u32::MAX);
+    let left = battle.was_inside && !inside;
+    match (battle.was_inside, inside) {
+        (true, true) => {
+            let charge = auto_charge.saturating_mul(elapsed);
+            battle.progress = battle.progress.saturating_add(charge);
+        }
+        (false, false) => {
+            let decline = auto_decline.saturating_mul(elapsed);
+            battle.progress = battle.progress.saturating_sub(decline);
+        }
+        _ => {}
+    }
+    battle.was_inside = inside;
+    battle.last_tick_s = now;
+
+    if battle.progress >= max_energy {
+        Step::Charged
+    } else if left {
+        Step::LeftRing
+    } else {
+        Step::Continue
+    }
+}
+
+/// Official raises it on the seal's group with the seal as source and the starter as uid.
+fn raise_progress_decrease(world: &mut World, battle: &SealBattle) {
+    let evt = ScriptEvent {
+        param1: battle.config_id.0.into(),
+        source_eid: Some(battle.entity_id),
+        uid: Some(battle.starter),
+        ..ScriptEvent::default()
+    };
+    let target = GroupTarget::Group(battle.group);
+    let decrease = GroupEvent::new(EventType::SealBattleProgressDecrease, target, evt);
+    raise(world, decrease);
+}
+
 fn progress_notify(battle: &SealBattle) -> SealBattleProgressNotify {
     let end_s = match battle.params {
         SealParams::KillMonster { kill_time, .. } => battle.start_s + u64::from(kill_time),
-        SealParams::KeepAlive { .. } | SealParams::EnergyCharge => 0,
+        SealParams::EnergyCharge { battle_time, .. } => battle.start_s + u64::from(battle_time),
+        SealParams::KeepAlive { .. } => 0,
     };
 
     SealBattleProgressNotify {
@@ -492,6 +638,7 @@ mod tests {
     use open_shen_world_gadget::MonsterKind;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::member;
+    use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer};
     use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 
     use super::*;
@@ -521,6 +668,18 @@ mod tests {
         }
     }
 
+    fn energy_charge(auto_charge: u32, default_kill_charge: u32) -> SealParams {
+        SealParams::EnergyCharge {
+            radius: 10,
+            max_energy: 10,
+            battle_time: 100,
+            monster_group_id: GroupId(77),
+            auto_charge,
+            auto_decline: 1,
+            default_kill_charge,
+        }
+    }
+
     fn died(harness: &Harness, group_id: GroupId) -> MonsterDied {
         MonsterDied {
             scene: harness.scene(),
@@ -540,6 +699,10 @@ mod tests {
             kill_drop: None,
             kill_score: 0,
         }
+    }
+
+    fn progress(harness: &Harness, gadget: Entity) -> u32 {
+        battle(&harness.world, gadget).unwrap().progress
     }
 
     /// Puts the owner's current avatar `distance` metres from the seal on the plane.
@@ -726,18 +889,175 @@ mod tests {
     }
 
     #[test]
-    fn a_second_battle_on_one_seal_and_energy_charge_are_refused() {
+    fn a_second_battle_on_one_seal_is_refused() {
         let mut harness = Harness::new();
         let gadget = seal(&mut harness);
         start(&mut harness.world, gadget, OWNER, kill_monster(100)).unwrap();
         harness.settle();
         assert_eq!(harness.sent::<SealBattleBeginNotify>().len(), 1);
 
-        let busy = start(&mut harness.world, gadget, OWNER, keep_alive());
-        let energy = start(&mut harness.world, gadget, OWNER, SealParams::EnergyCharge);
+        let busy = start(&mut harness.world, gadget, OWNER, energy_charge(1, 1));
 
         assert!(matches!(busy, Err(PlayError::SealBusy)));
-        assert!(matches!(energy, Err(PlayError::EnergyChargeSeal)));
+    }
+
+    #[test]
+    fn an_energy_charge_seal_charges_by_kill_score_else_its_default_from_its_group_only() {
+        let mut harness = Harness::new();
+        let gadget = seal(&mut harness);
+        start(&mut harness.world, gadget, OWNER, energy_charge(0, 3)).unwrap();
+        let begin = harness.sent::<SealBattleBeginNotify>();
+        assert_eq!(
+            (begin[0].1.seal_max_progress, begin[0].1.seal_radius),
+            (10, 10)
+        );
+        harness.sequence();
+
+        let other = died(&harness, GroupId(5));
+        emit(&mut harness.world, other);
+        let unscored = died(&harness, GroupId(77));
+        emit(&mut harness.world, unscored);
+        harness.settle();
+        assert_eq!(progress(&harness, gadget), 3);
+        let charged = harness.sent::<SealBattleProgressNotify>();
+        assert_eq!(charged.len(), 1);
+        assert_eq!(
+            (charged[0].1.progress, charged[0].1.end_time),
+            (3, 1_700_000_100)
+        );
+
+        let scored = MonsterDied {
+            kill_score: 7,
+            ..died(&harness, GroupId(77))
+        };
+        emit(&mut harness.world, scored);
+        harness.settle();
+
+        assert_eq!(harness.sent::<SealBattleProgressNotify>()[0].1.progress, 10);
+        assert!(battle(&harness.world, gadget).is_none());
+        assert!(harness.events::<SealBattleEnded>()[0].win);
+        assert_eq!(harness.sequence(), ["9 19 91 1"]);
+    }
+
+    #[test]
+    fn a_kill_worth_no_charge_leaves_an_energy_charge_seal_as_it_was() {
+        let mut harness = Harness::new();
+        let gadget = seal(&mut harness);
+        start(&mut harness.world, gadget, OWNER, energy_charge(0, 0)).unwrap();
+
+        let ours = died(&harness, GroupId(77));
+        emit(&mut harness.world, ours);
+        harness.settle();
+
+        assert_eq!(progress(&harness, gadget), 0);
+        assert!(harness.sent::<SealBattleProgressNotify>().is_empty());
+    }
+
+    #[test]
+    fn an_energy_charge_seal_charges_while_someone_stays_inside_and_declines_while_nobody_is() {
+        let mut harness = Harness::new();
+        let gadget = seal(&mut harness);
+        start(&mut harness.world, gadget, OWNER, energy_charge(2, 0)).unwrap();
+        harness.sequence();
+
+        harness.advance(Duration::from_secs(1));
+        assert!(harness.sent::<SealBattleProgressNotify>().is_empty());
+        harness.advance(Duration::from_secs(1));
+        assert_eq!(harness.sent::<SealBattleProgressNotify>().len(), 1);
+        harness.advance(Duration::from_secs(2));
+        assert_eq!(progress(&harness, gadget), 4);
+
+        stand_at(&mut harness, 20.0);
+        harness.advance(Duration::from_secs(1));
+        assert_eq!(progress(&harness, gadget), 4);
+        assert_eq!(harness.sequence(), ["9 52 91 0"]);
+        harness.advance(Duration::from_secs(2));
+
+        assert_eq!(progress(&harness, gadget), 2);
+        assert!(harness.sequence().is_empty());
+    }
+
+    #[test]
+    fn an_energy_charge_seal_is_won_once_charged_to_its_max_energy() {
+        let mut harness = Harness::new();
+        let gadget = seal(&mut harness);
+        start(&mut harness.world, gadget, OWNER, energy_charge(5, 0)).unwrap();
+
+        harness.advance(Duration::from_secs(3));
+        assert_eq!(progress(&harness, gadget), 5);
+        harness.advance(Duration::from_secs(1));
+
+        let last = harness.sent::<SealBattleProgressNotify>().pop().unwrap();
+        assert_eq!(last.1.progress, 10);
+        assert!(battle(&harness.world, gadget).is_none());
+        assert!(harness.events::<SealBattleEnded>()[0].win);
+    }
+
+    #[test]
+    fn a_dead_avatar_in_the_ring_leaves_an_energy_charge_seal() {
+        let mut harness = Harness::new();
+        let gadget = seal(&mut harness);
+        start(&mut harness.world, gadget, OWNER, energy_charge(2, 0)).unwrap();
+        harness.advance(Duration::from_secs(2));
+        harness.sequence();
+
+        let player = harness.player(OWNER);
+        let avatar = current_avatar(&harness.world, player).unwrap();
+        harness.world.get_mut::<Life>(avatar).unwrap().state = LifeState::Dead;
+        harness.advance(Duration::from_secs(1));
+
+        assert_eq!(progress(&harness, gadget), 0);
+        assert_eq!(harness.sequence(), ["9 52 91 0"]);
+    }
+
+    #[test]
+    fn an_energy_charge_seal_is_lost_past_its_battle_time() {
+        let mut harness = Harness::new();
+        let gadget = seal(&mut harness);
+        start(&mut harness.world, gadget, OWNER, energy_charge(0, 0)).unwrap();
+
+        harness.advance(Duration::from_secs(100));
+        assert!(battle(&harness.world, gadget).is_some());
+        harness.advance(Duration::from_secs(1));
+
+        assert!(battle(&harness.world, gadget).is_none());
+        assert!(!harness.events::<SealBattleEnded>()[0].win);
+    }
+
+    #[test]
+    fn an_energy_charge_seal_is_lost_with_its_starter_50_m_away() {
+        let mut harness = Harness::new();
+        let gadget = seal(&mut harness);
+        start(&mut harness.world, gadget, OWNER, energy_charge(0, 0)).unwrap();
+        harness.advance(Duration::from_secs(1));
+        stand_at(&mut harness, 49.0);
+        harness.advance(Duration::from_secs(1));
+        assert!(battle(&harness.world, gadget).is_some());
+
+        stand_at(&mut harness, 50.0);
+        harness.advance(Duration::from_secs(1));
+
+        assert!(battle(&harness.world, gadget).is_none());
+        assert!(!harness.events::<SealBattleEnded>()[0].win);
+    }
+
+    #[test]
+    fn a_starter_bound_50_m_away_is_out_of_an_energy_charge_seals_reach() {
+        let mut harness = Harness::new();
+        let gadget = seal(&mut harness);
+        start(&mut harness.world, gadget, OWNER, energy_charge(0, 0)).unwrap();
+        let started = battle(&harness.world, gadget).cloned().unwrap();
+        assert!(starter_near(&harness.world, gadget, &started));
+
+        let player = harness.player(OWNER);
+        let dest = TransferDest::Pos {
+            scene_id: BIG_WORLD,
+            pos: Vec3::new(SEAL_POS.x + 50.0, 0.0, SEAL_POS.z),
+            rot: None,
+        };
+        begin_transfer(&mut harness.world, player, dest, TransferReason::Gm).unwrap();
+
+        assert!(!starter_near(&harness.world, gadget, &started));
     }
 
     #[test]

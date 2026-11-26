@@ -12,8 +12,6 @@ pub enum PlayError {
     NotASeal,
     #[error("a seal battle is already running on this gadget")]
     SealBusy,
-    #[error("energy charge seal battles are not built")]
-    EnergyChargeSeal,
     #[error("player {0:?} is not in this world")]
     NotInWorld(Uid),
     #[error("a multistage play needs at least one uid")]
@@ -33,9 +31,7 @@ impl PlayError {
         match self {
             Self::UnknownGallery(_) => Retcode::FAIL,
             Self::GalleryRefused { code, .. } => *code,
-            Self::NotASeal | Self::SealBusy | Self::EnergyChargeSeal | Self::NotInWorld(_) => {
-                Retcode::FAIL
-            }
+            Self::NotASeal | Self::SealBusy | Self::NotInWorld(_) => Retcode::FAIL,
             Self::NoMultistagePlayers
             | Self::MultistageExists { .. }
             | Self::MultistageKind(_)

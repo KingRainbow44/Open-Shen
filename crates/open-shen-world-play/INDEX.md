@@ -119,9 +119,9 @@ mechanicus kinds.
   raising and sending nothing); custom: a dropped hide and seek one sends `HideAndSeekEnded`,
   where official only clears it.
 - `src/seal.rs`: Official `GadgetSealComp`: `SealBattles` by seal gadget, `start` with
-  `SealParams` (keep alive, kill monster; energy charge refused), the one second tick,
-  `SealBattleBeginNotify`, `SealBattleProgressNotify`, `SealBattleEndNotify`,
-  `EVENT_SEAL_BATTLE_END`, and the losses on leaving, a lone team's death, a missing avatar on
+  `SealParams` (keep alive, kill monster, energy charge with its kill charges and 50 m reach),
+  the one second tick, `SealBattleBeginNotify`, `SealBattleProgressNotify`, `SealBattleEndNotify`,
+  `EVENT_SEAL_BATTLE_END`, `EVENT_SEAL_BATTLE_PROGRESS_DECREASE`, and the losses on leaving, a lone team's death, a missing avatar on
   the scene-owned tick, or the gadget leaving the scene (`on_leaving` on world-scene's `leaving`
   hook, so the end notify reaches its viewers before the disappear; a despawn past
   `despawn_entities` still loses at once, `SealWatch`), and `on_clock_rewound` (a live rewind

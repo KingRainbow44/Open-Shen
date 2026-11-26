@@ -61,7 +61,15 @@ fn seal_params(params: &Table) -> Result<SealParams, ScriptError> {
             kill_time: field("kill_time")?,
             monster_group_id: GroupId(field("monster_group_id")?),
         }),
-        2 => Ok(SealParams::EnergyCharge),
+        2 => Ok(SealParams::EnergyCharge {
+            radius: field("radius")?,
+            max_energy: field("max_energy")?,
+            battle_time: field("battle_time")?,
+            monster_group_id: GroupId(field("monster_group_id")?),
+            auto_charge: field("auto_charge")?,
+            auto_decline: field("auto_decline")?,
+            default_kill_charge: field("default_kill_charge")?,
+        }),
         other => Err(ScriptError::BadArgument {
             name: "battle_type",
             message: format!("{other} is no `SealBattleType`"),
@@ -99,6 +107,27 @@ mod tests {
         };
         assert_eq!(started.params, params);
         assert_eq!(started.starter, OWNER);
+    }
+
+    #[test]
+    fn start_seal_battle_starts_an_energy_charge_battle_with_max_energy_as_its_max() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.StartSealBattle(context, 91, { radius = 10, battle_time = 600,
+                monster_group_id = 302001143, default_kill_charge = 0, auto_charge = 0,
+                auto_decline = 30, max_energy = 300, battle_type = SealBattleType.ENERGY_CHARGE }))",
+        );
+
+        assert_eq!(harness.call(), ["0"]);
+        let params = SealParams::EnergyCharge {
+            radius: 10,
+            max_energy: 300,
+            battle_time: 600,
+            monster_group_id: GroupId(302001143),
+            auto_charge: 0,
+            auto_decline: 30,
+            default_kill_charge: 0,
+        };
+        assert_eq!(seal_battle(&harness).unwrap().params, params);
     }
 
     #[test]
