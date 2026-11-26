@@ -2453,3 +2453,25 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     the other way round).
   - Golden tests seen failing first; `cmd_gcg.proto` and `cmd_home.proto` edited by hand with
     their override entries.
+- [11-25-2026] (21:14:30) `feat/proto-v72-preview-and-session-recoveries`, from static analysis of the 7.2 client:
+  - `GCGSkillPreviewNotify`'s list at 11 is a per-target skill preview (base
+    `GCGSkillPreviewTargetInfo`, new: the preview at 1, `target_card_guid` at 12). The 20893
+    handler stores each one keyed by `(skill_id << 32) | target_card_guid` and the hover lookup
+    reads that key with the hovered card, 0 for a skill with no target choice; the list at 14 is
+    never read, which is why GCG-68 drew no number. Left unmapped: the list at 1 (same shape,
+    read the same way) and the wrapper's `uint32` at 14.
+  - `GetHomeLevelUpRewardReq` and `Rsp` get base commands 1811 and 1812 and map to 4857
+    (`level` 9) and 2562 (`level` 13, `retcode` 10).
+  - The periodic empty 6151 and 2343 are the leave requests of the client's two pathfinding
+    services (the flyer's and the walker's): new base `ToTheMoonLeaveSceneReq`/`Rsp` (1815,
+    1816; 6151 and 6112) and `PathfindingLeaveSceneReq`/`Rsp` (1813, 1814; 2343 and 2359), each
+    reply a lone `retcode` at 9. The client resends every 3 s until a 0 answers; it sends the
+    first once its idle interval passes, which starts at 1800 s, so something shortens it on
+    MAIN23 (not found).
+  - `PlayerLogoutReq` (22252) has two senders in the 7.2 client and neither has a caller, so no
+    client action sends it; Exit to Desktop closes the connection (PRO-187).
+  - Access cards 121615 to 121620: no 7.2 request carries them; the client only shows the access
+    card dialog when a `NOTIFY_UPGRADE_ITEM` material arrives. The upgrade is server data
+    (`079#access-card-upgrades`).
+  - Golden tests seen failing first; the v72 protos edited by hand with their override entries,
+    which the generator reproduces.

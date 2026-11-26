@@ -1311,3 +1311,8 @@ marked blocked in the crate's `INDEX.md`.
   `check_finish` (official sends no slot notify; the page's next `FurnitureMakeReq` shows it).
   Agent: keep the time left, never grant time. Tests seen failing first; in-game checks under
   HOM-37 and HOM-41, not run.
+- [11-25-2026] (21:14:30) On `feat/proto-v72-preview-and-session-recoveries`: `GetHomeLevelUpRewardReq` registered (`trust::on_level_reward`) on its
+  recovered 7.2 numbering (009); the reply echoes the asked level with the retcode, as official
+  `onGetHomeLevelUpRewardReq`, and `take_level_reward` now refuses before the home opens
+  (`HOME_STATE_NOT_OPEN`, official `getHomeLevelUpReward`). Test seen failing first; in-game
+  checks under HOM-36 and PRO-300, not run.
