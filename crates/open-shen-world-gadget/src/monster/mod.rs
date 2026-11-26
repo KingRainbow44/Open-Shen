@@ -275,11 +275,12 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
         Some(monster),
         spec(EntityCategory::Monster, Visibility::Range(level)),
     )];
+    let weapon_spec = SpawnSpec {
+        authority: AuthorityRule::Follow(monster),
+        ..spec(EntityCategory::Weapon, Visibility::Hidden)
+    };
     for weapon in &weapons {
-        specs.push((
-            Some(*weapon),
-            spec(EntityCategory::Weapon, Visibility::Hidden),
-        ));
+        specs.push((Some(*weapon), weapon_spec));
     }
     match spawn_entities(world, specs, BORN) {
         Ok(spawned) => Ok(spawned[0]),
