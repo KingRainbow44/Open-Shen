@@ -61,7 +61,8 @@ unbound name.
   suites, `GoBackGroupSuite`, `RefreshGroup`, group timers, time axes, dead groups,
   `CheckIsInGroup`, `GetGroupSuite`, `GetCurTriggerCount`, `CreateGroupTrigger`,
   `GetContextGroupId`, `SetGroupReplaceable` (true, or false for a group it cannot find, as
-  official).
+  official), and the reference-only `CreateVariable`, `GetVariableValue`, `SetVariableValue`
+  (always 0).
 - `src/fns/level_tag.rs`: `ChangeToTargetLevelTag` (world-scene's `change_level_tag` on the
   row's scene; 564 for a current tag, a series' untouched initial tag included, 563 in
   cooldown), `ChangeToTargetLevelTagWithParamTable` (the same with a `TerrainJump` to the four

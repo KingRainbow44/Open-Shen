@@ -706,7 +706,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (053 open question on `GetConfigIdByEntityId` for a missing entity, 0 or -1): WLD-167
 - [ ] human decision (053 open question on `StopReminderNotify` 4838 and `SetLimitOptimizationNotify`): WLD-160, WLD-365
 - [ ] human decision (053 open question on a fractional `delay_time`, truncated): WLD-204
-- [ ] human decision (053 open question on the reference-only names): WLD-161, WLD-366, WLD-367, WLD-368
 - [ ] human decision (054 open question 1): ACC-75
 - [ ] human decision (054 open question 2): ACC-64
 - [ ] human decision (054 open question 3): ACC-78

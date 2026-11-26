@@ -3052,18 +3052,18 @@ Crates: script. Plans: 053. Milestones: M2, M8.
 - [ ] **WLD-365** `SetLimitOptimization` sends its notify (`SetLimitOptimizationNotify`).
   - blocked: human decision (053 open question on `StopReminderNotify` 4838 and
     `SetLimitOptimizationNotify`)
-- [ ] **WLD-161** The reference-only name `CreateVariable` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
-  - blocked: human decision (053 open question on the reference-only names)
-- [ ] **WLD-366** The reference-only name `GetVariableValue` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
-  - blocked: human decision (053 open question on the reference-only names)
-- [ ] **WLD-367** The reference-only name `SetVariableValue` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
-  - blocked: human decision (053 open question on the reference-only names)
-- [ ] **WLD-368** The reference-only name `GetMonsterID` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
-  - blocked: human decision (053 open question on the reference-only names)
+- [x] **WLD-161** The reference-only name `CreateVariable` is bound as Grasscutter and AstaPS do:
+  it answers 0 for any arguments and changes nothing.
+  - unit-tested: script `create_variable_is_bound_and_answers_zero_without_creating_anything`
+- [x] **WLD-366** The reference-only name `GetVariableValue` is bound as Grasscutter and AstaPS do:
+  it answers 0 for any arguments and changes nothing.
+  - unit-tested: script `get_variable_value_is_bound_and_answers_zero`
+- [x] **WLD-367** The reference-only name `SetVariableValue` is bound as Grasscutter and AstaPS do:
+  it answers 0 for any arguments and changes nothing.
+  - unit-tested: script `set_variable_value_is_bound_and_answers_zero_without_writing_anything`
+- [x] **WLD-368** The reference-only name `GetMonsterID` is bound as Grasscutter and AstaPS do:
+  it answers 0 for any arguments and changes nothing.
+  - unit-tested: script-world-gadget `get_monster_id_is_bound_and_answers_zero_even_for_a_live_monster`
 
 ### 3.10 ScriptLib: groups, variables and suites
 Crates: script (`fns/group.rs`, `fns/log.rs`). Plans: 053. Milestones: M2.
