@@ -2287,3 +2287,13 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
     and returns the player to its world); this server has no feature block, a feature of its own.
   - 1227, `PlayerScenePlayComp::checkHasBattleWithDirectType`: scene play battles cannot start on
     7.2 (051 Progress 11-22, client recovery).
+- [11-26-2026] (13:46:31) On `feat/world-scene-player-rtt-notify`, `WorldPlayerRTTNotify` (MP-72),
+  as official 3.4 `notifyAllPlayerRttInfo`, which `PlayerWorld::onTimer` and
+  `HomeWorld::onTimer` both run once a second: world-scene's `players.rs` lists each player
+  holding a peer with its `PlayerRtt` (the gate's KCP rtt, stamped on `PingReq` and
+  `SceneInitFinishReq` as official, 041) and sends it to the whole world on a 1 s wall timer from
+  `plugin.rs`, which every world kind starts. Official sends it with one player too, and never
+  with an empty list. A player without a stamp reports official's initial `rtt_` of -1, a `u32`
+  4294967295. 7.2 numbering (cmd 28137, list 5, uid 10, rtt 5) was already mapped. Tests: the
+  timer's period and recipient, peer order and the unstamped value; the co-op list's ping is an
+  unticked check.

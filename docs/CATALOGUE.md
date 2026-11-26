@@ -11206,6 +11206,10 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - see also: ACC-78, PRO-71
   - [ ] **In-game:** as host, have a co-op match succeed and, before any guest arrives, open the Paimon menu; the in-world clock keeps running, and changing the world level is refused for co-op.
   - [ ] **In-game:** as a guest in another player's world, try to change the world level from the adventure rank screen; it is refused for co-op.
+- [x] **MP-72** Every world player hears each world player's ping every second (`WorldPlayerRTTNotify`, official `notifyAllPlayerRttInfo` from both world kinds' timer), alone included; the ping is the gate's KCP round trip from the last `PingReq` or `SceneInitFinishReq`, and a player the gate never stamped reports official's -1 (4294967295).
+  - unit-tested: world-scene `rtt_goes_out_every_second_to_the_world_even_alone`, `rtt_lists_every_peer_and_an_unstamped_one_as_official_minus_one`
+  - see also: WLD-24
+  - [ ] **In-game:** in co-op, open the co-op player list; each player's entry shows a ping, and it changes over a few seconds as the connection varies.
 
 ### 13.4 Leaving, kicking and the dissolve
 Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031. Milestone: M6.

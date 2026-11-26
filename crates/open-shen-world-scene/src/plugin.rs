@@ -31,6 +31,7 @@ use crate::movement::{
 };
 use crate::peer::{Peers, assign_peer};
 use crate::persist;
+use crate::players::{RTT_PERIOD, broadcast_rtt};
 use crate::scene::{SceneDummyPoints, SceneIndex, SceneLayouts};
 use crate::team::sync_scene_team;
 use crate::time::{
@@ -125,6 +126,7 @@ fn init(world: &mut World, init: &WorldInit) {
 
     for (period, callback) in [
         (LOCATION_PERIOD, broadcast_locations as TimerFn),
+        (RTT_PERIOD, broadcast_rtt),
         (TIME_SYNC_PERIOD, sync_game_time),
         (WEATHER_CHECK_PERIOD, check_weather),
     ] {
