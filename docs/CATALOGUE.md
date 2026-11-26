@@ -10635,11 +10635,16 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** with Kazuha, use Chihayaburu on a Cryo-affected character; the team switches to the next character, Kazuha shows Midare Ranzan: Cryo, switching back to him is a fast action, and he then uses a Cryo Normal Attack by himself.
   - [ ] **In-game:** with Nilou's party of Hydro and Dendro characters, use her Elemental Skill, then trigger Bloom on the opponent; Bountiful Core appears as your summon instead of Dendro Core.
   - [ ] **In-game:** with Hanachirusato in play, let summons of either side leave play; its Cleansing Ritual Progress counts up to 3, and the next weapon or artifact costs 2 less and discards it.
-- [ ] **GCG-80** The remaining weekly guests: 246, 248, 256, 260, 261, 264, 268, 269, 296 and those after 270.
-  - partial: the other weekly guests from 222 and the NPC guests are scripted, and 80 of the 88 random-pool cards behind Mamere's pool / these wait on the last 8 (Vortex Vanquisher, Nature and Wisdom, Moon and Homeland, Art of Sleepy Meditation, Lil' Fungi's Fun-Tastic Fiesta, Fresh Wind of Freedom, Pilgrimage of the Return of the Sacred Flame, Return of the Three Moons) and unscripted characters (Wriothesley, Chevreuse, Navia, Clorinde, Illuga)
-  - unit-tested: gcg-engine `pack_cards` (one test per scripted random-pool card, under `OPEN_SHEN_TEST_PACK`)
-  - [ ] **In-game:** in a week whose roll holds weekly guest 246, challenge it; the start is refused with the card game's error and no table loads.
+- [ ] **GCG-80** The remaining weekly guests: 256, 260, 261, 268, 296 and those after 270.
+  - partial: the other weekly guests from 222, the NPC guests, every random-pool card behind Mamere's pool and the Technique pool are scripted, so 246, 248, 264 and 269 play / these wait on unscripted characters (Wriothesley, Chevreuse, Navia, Clorinde, Illuga)
+  - unit-tested: gcg-engine `pack_cards` (one test per scripted random-pool and Technique card, under `OPEN_SHEN_TEST_PACK`), `tests/pack_decks.rs` (every deck of guests 246, 248, 264 and 269)
+  - [ ] **In-game:** in a week whose roll holds weekly guest 256, challenge it; the start is refused with the card game's error and no table loads.
   - [ ] **In-game:** `give` Revelrous Beats and two weapon cards, build a deck holding them and duel an NPC guest; played with both weapons in hand, it draws two cards and adds two Omni dice.
+  - [ ] **In-game:** in a week whose roll holds weekly guest 246, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** in a week whose roll holds weekly guest 248, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** in a week whose roll holds weekly guest 264, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** in a week whose roll holds weekly guest 269, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** `give` Nature and Wisdom, build a deck holding it and duel an NPC guest; played, it draws one card and opens Switch Hand, and after confirming two switched cards your turn goes on.
 - [ ] **GCG-81** Every other card, authored from its description, so any deck a player builds can duel.
   - partial: a deck with an unwritten card is refused at setup / the text map extraction for the card game tables (076 stage 3 pack task) and the remaining cards are not done
   - blocked: server data (079 "GCG skill configs")

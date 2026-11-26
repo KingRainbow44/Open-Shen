@@ -1115,6 +1115,39 @@ scripted pool card under `OPEN_SHEN_TEST_PACK`, each of those seen failing befor
 existed. A card whose pool or Adventure spots still reach an unscripted card stays unplayable, so
 its pack test runs its script as a combat status or status instead.
 
+### Last pool vocabulary (stage 3)
+
+The last eight random-pool cards behind Mamere's pool, and the Technique pool Art of Sleepy
+Meditation offers (313001 to 313010), need (agent, unless an official source is named):
+
+- `Effect::Redraw`: once the operation resolves, the owner switches any hand cards in a `Redraw`
+  phase of its own, as the opening redraw does and raising no `Draw`, then the turn goes on as
+  after a granted reroll (Nature and Wisdom).
+- `Condition::Shielded { target }`: the character holds a card with shield points, or while
+  active its side has a combat status with them. `Target::ShieldCombatStatus`: the owner's first
+  combat status with shield points (Vortex Vanquisher).
+- `EventValue::Card`: the id of the event's cur card, which `ChangeCardVar` keeps in a token.
+  `Effect::CreateFromToken { token, marks }`: the card whose id this card's token holds joins the
+  owner's hand with one of each mark, nothing for 0 (Moon and Homeland; Return of the Three
+  Moons, whose The Return keeps the three ids in scratch tokens 120 to 122).
+- A `Discard` an effect raises carries the effect's skill; a tune carries none.
+- `AfterPlayCard` is not heard by the cards the played card created, as `AfterSkill` already is.
+- `Trigger.in_hand`: heard only while the card is in its owner's hand, after the board's
+  triggers. `MarkPick::This`, `Condition::EventCharacterHasTag`, and `IncreaseMaxHp.tag` and
+  `.random` (Lil' Fungi's Fun-Tastic Fiesta).
+- `Effect::ActAgain` and `Condition::Acting`: the owner keeps the turn once its current combat
+  action ends; a fast action spends the grant (Fresh Wind of Freedom).
+- `DealDamage` and `TakeDamage` carry the damage dealt as their amount, and
+  `Condition::DamageToOpponent` (Pilgrimage of the Return of the Sacred Flame).
+- Techniques: `SkillScript.prepare_normal_attack` (Tatankasaurus), `Condition::SwitchedFromHolder`
+  (Waverider), `Condition::HandOutsideStartingDeck` (Tepetlisaurus), `Draw.extreme_cost`
+  (Blubberbeast), and `Condition::PlayedWithTag { tag, cmp, value }` over `Field.played`, now a
+  count per card id (Yikes!).
+
+`RULES_REVISION` is 18. Tests: one per item in its module, each seen failing against a stub, and
+`src/pack_cards.rs` plays each new script under `OPEN_SHEN_TEST_PACK`, each seen failing before
+its script existed.
+
 ### Catalog
 
 ```rust
@@ -1814,8 +1847,8 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [x] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  262 done but 246, 248, 256, 260, 261, 264 (Mamere's pool); NPC guests 101 to 120, 263, 265
-  to 267 and 270 done; 268 (also Mamere) and 269 (Iktomisaurus' pool) next.
+  270 done but 256, 260, 261 and 268, which wait on unscripted characters; NPC guests 101 to 120
+  done.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -2268,3 +2301,17 @@ None.
   Training hears a teammate's prepare on its own side only; Passing of Judgment invalidates once
   and puts two cards under the deck after each discard that round; Water and Justice's remainder
   rule as above.
+- [11-25-2026] (22:27:25) Stage 3 last pool on `feat/gcg-engine-last-pool-cards` (GCG-80): the
+  last 8 random-pool cards behind Mamere's pool and the Technique pool of Art of Sleepy
+  Meditation are scripted (vocabulary under "Last pool vocabulary (stage 3)", `RULES_REVISION`
+  18), so weekly guests 246, 248, 264 and 269 play; `tests/pack_decks.rs` runs each of their
+  decks. 261, 273, 281, 283, 285 and 296 now wait on characters alone. Agent picks: Vortex
+  Vanquisher's shielded bonus is its holder's damage; Nature and Wisdom's switched cards raise no
+  `Draw`; Moon and Homeland keeps the played id in scratch token 120 of its second status; The
+  Return counts its 2 rounds down in `COUNTER`; Lil' Fungi's Fun-Tastic Fiesta hears a tune as a
+  discard, as every discard trigger does; a defeat during a fast action spends Fresh Wind of
+  Freedom's usage with no extra action; the Flames of War ahead flags its round in scratch token
+  120 (cleared at the End Phase) so the other side's Flames, read after it, does not also win,
+  and a tie or 0 wins nothing; Flames of War (In Effect) stacks to 99; Yikes! counts the match's
+  Technique plays from the start and shows no `COUNTER`; Tatankasaurus's second preparation
+  follows when the first leaves with its holder still active.
