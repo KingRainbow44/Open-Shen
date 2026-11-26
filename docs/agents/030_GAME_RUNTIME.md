@@ -1248,3 +1248,17 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   16 s. The shift is queued before the rewind now, as the 19:40 entry meant. Test
   `a_lowered_offset_queues_the_shift_before_the_rewind`, seen failing first. In-game check under
   ACC-48, not run.
+- [11-26-2026] (02:33:08) on `fix/game-world-worker-spin-after-clock-move` (ACC-42): every timer, boundary and stamp a clock move
+  touches was audited for a busy loop. None was found: `fire_due` defers a timer scheduled
+  during a pass, repeats skip to the first period after now, every self re-arming callback either
+  re-arms past now or with a floor (forge and furniture crafts 1 s, tower 1 ms with a deadline
+  always after now), and the boundary timers (daily reset, calendar, home shop, tower) re-arm
+  strictly after now. Two set-back leftovers grew without bound and are fixed: the die records
+  (043) and the group unload deadlines (046). The server log of the failed run shows the tick rate
+  dropping in co-op fights with no clock move as well, so the load itself (the input cost bench)
+  is the remaining suspect. Test
+  `a_joined_world_keeps_its_pace_after_a_clock_shift_and_reset` (fixture pack: a minute after
+  the reset ticks 10 times a second, timers fire at the rate before the shift, a ping answers);
+  it passed before the fixes too. The ignored bench
+  `coop_inputs_near_a_camp_cost_the_same_after_a_clock_shift_and_reset` prints input cost,
+  ticks and timers per second before, during and after the moves on the real pack; not run.

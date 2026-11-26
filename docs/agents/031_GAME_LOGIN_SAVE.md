@@ -1949,3 +1949,5 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   stub first. Not built: the other official
   `onDisconnect` hooks, which this server does not have. In-game check added on
   `save/INDEX.md`, not run.
+- [11-26-2026] (02:33:08) on `fix/game-world-worker-spin-after-clock-move` (ACC-42): the save and ping stamps were rechecked against
+  a +8 h shift and a reset; they follow both (030's progress), no change here.
