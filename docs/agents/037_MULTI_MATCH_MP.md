@@ -740,6 +740,9 @@ pub enum WireError {
 ```
 
 Hidden information is decided by the engine's per-viewer view (076); `wire.rs` only maps fields.
+A `CardHenshin` (076 "Character change vocabulary") goes out as `GCGMsgCardHenshin`, its card
+filled as a card update's and its skill list from the message, which the 7.2 client files under
+the guid in place of the old card's.
 `GCGOperationVehicle` is the engine's `Operation::Attack` with its skill and dice, as 076 uses a
 Technique through `Attack`; its target list is dropped, since no Technique script reads
 `Selected` (agent). `Discover` is `Operation::Discover`. `DiscoverRefresh` and
@@ -1301,3 +1304,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   start weekly guests 256, 260 and 261 and the character invitation games of Wriothesley,
   Chevreuse, Zhongli and Navia; 268 waits on Furina, and 296 and the later guests stay refused.
   `RULES_REVISION` is 19, so rooms of an older revision settle on start.
+- [11-26-2026] (01:27:39) Card scripts on `feat/gcg-engine-character-change-and-natlan` (GCG-80,
+  076): Furina and her talent are scripted, her Arkhe switch sent as `GCGMsgCardHenshin` (wire
+  paragraph above), so rooms now start weekly guest 268 and Clorinde's character invitation games;
+  296 and the later guests stay refused. `RULES_REVISION` stays 19; the catalog fingerprint
+  changes with the new scripts, so rooms stored before them settle.
