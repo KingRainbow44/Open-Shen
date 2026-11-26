@@ -14,7 +14,7 @@ use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, PeerId, Vec
 use open_shen_world_ability::exec::owner_killed;
 use open_shen_world_ability::{ExecCtx, ExecError, MixinSlot, init_gadget_abilities};
 use open_shen_world_combat::{CreatureDied, HpOutcome, HpReason, Life, init_gadget_props, kill};
-use open_shen_world_scene::aoi::{SpawnRoom, room_of};
+use open_shen_world_scene::aoi::{GroupVisionType, SpawnRoom, room_of};
 use open_shen_world_scene::authority::{Authority, AuthorityRule, force_authority};
 use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
@@ -86,6 +86,7 @@ pub(crate) fn create_gadget(
         seed: owner_peer(world, owner),
         room,
         sight_owner: params.sight_group_with_owner.then_some(owner),
+        group_vision: owner_group_vision(world, owner),
     };
     let ability = AbilityGadget {
         camp_id: params.camp_id,
@@ -131,6 +132,7 @@ pub(crate) fn create_moving_platform(
         seed: owner_peer(world, owner),
         room: 0,
         sight_owner: params.sight_group_with_owner.then_some(owner),
+        group_vision: owner_group_vision(world, owner),
     };
     let ability = AbilityGadget {
         camp_id: params.camp_id,
@@ -214,6 +216,7 @@ pub(crate) fn create_on_kill(
             seed: None,
             room,
             sight_owner: None,
+            group_vision: None,
         };
         if let Err(error) = create(world, created, ability) {
             debug!("{actor}: on-kill gadget failed: {error}");
@@ -277,6 +280,7 @@ pub fn spawn_at_avatar(
         seed: None,
         room: 0,
         sight_owner: None,
+        group_vision: None,
     };
     create(world, created, ())
 }
@@ -299,6 +303,7 @@ struct Created {
     room: u32,
     /// Official `sightGroupWithOwner`: the owner whose sight group the gadget joins.
     sight_owner: Option<Entity>,
+    group_vision: Option<GroupVisionType>,
 }
 
 /// Official `EntityMgr::createGadget` then `enterScene` with `VISION_MEET`.
@@ -323,6 +328,9 @@ fn create(world: &mut World, created: Created, extra: impl Bundle) -> Result<Ent
     let entity = world
         .spawn((gadget, GadgetStateComp(0), begin, room, extra))
         .id();
+    if let Some(vision) = created.group_vision {
+        world.entity_mut(entity).insert(vision);
+    }
     init_gadget_props(world, entity, row, 1, created.owner);
     init_gadget_abilities(world, entity, created.gadget_id);
 
@@ -351,6 +359,11 @@ fn create(world: &mut World, created: Created, extra: impl Bundle) -> Result<Ent
     }
 
     Ok(entity)
+}
+
+/// Official `getGroupVisionType` of the owner, copied before the created entity enters.
+pub(crate) fn owner_group_vision(world: &World, owner: Entity) -> Option<GroupVisionType> {
+    world.get::<GroupVisionType>(owner).copied()
 }
 
 /// Official: the owner's authority peer, an avatar's own peer.
@@ -459,7 +472,7 @@ mod tests {
     use open_shen_types::{AbilityHash, AvatarId, Vec3};
     use open_shen_world_ability::{DEFAULT_OVERRIDE, InstancedAbilityId, Origin, add_ability};
     use open_shen_world_combat::{FightProps, HpReason, kill};
-    use open_shen_world_scene::aoi::Visibility;
+    use open_shen_world_scene::aoi::{SceneSight, Visibility};
     use open_shen_world_scene::authority::Authority;
     use open_shen_world_scene::enter::leave_world;
     use open_shen_world_scene::entity::Transform;
@@ -982,6 +995,35 @@ mod tests {
             } else {
                 assert!(matches!(seen, Some(Visibility::Range(_))), "{seen:?}");
             }
+        }
+    }
+
+    #[test]
+    fn created_gadgets_and_moving_platforms_take_their_owners_group_vision_type() {
+        let mut fixture = fixture();
+        let monster = fixture.monster;
+        let world = &mut fixture.harness.world;
+        world.entity_mut(monster).insert(GroupVisionType(9));
+        let mut platform = create(CRATE, |_| {});
+        platform.kind = ActionKind::CreateMovingPlatform;
+
+        let at = payload(AHEAD, Vec3::ZERO);
+        fixture.run(
+            create_gadget,
+            (monster, monster),
+            &create(PLAIN, |_| {}),
+            &at,
+        );
+        let none = AbilityData::default();
+        fixture.run(create_moving_platform, (monster, monster), &platform, &none);
+
+        let created = fixture.created();
+        assert_eq!(created.len(), 2);
+        let scene = fixture.harness.big_world();
+        let sight = fixture.harness.world.get::<SceneSight>(scene).unwrap();
+        for (entity, gadget) in created {
+            let vision_type = sight.group_vision_type(entity);
+            assert_eq!(vision_type, 9, "{:?}", gadget.gadget_id);
         }
     }
 
