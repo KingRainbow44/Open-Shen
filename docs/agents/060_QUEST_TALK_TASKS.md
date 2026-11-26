@@ -1327,3 +1327,26 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   - Tests seen failing first. fmt and workspace clippy pass; `open-shen-player-quest` and
     `open-shen-game` (with `feature-exploration`) tests pass; the workspace test run was not run.
     In-game checks not run.
+- [11-26-2026] (03:26:32) Talk gadget interact on `fix/world-gadget-talk-gadget-interact`
+  (CHECKLIST L14-1, QST-227): F on the fight traces (gadget 70710690, excel type `QuestGadget`,
+  script `is_enable_interact = false`) got `GadgetInteractRsp` 802 and no talk followed. Official
+  3.4 answers the same: `Gadget::interactCheck` and `Gadget::interact` return 802 while
+  `isEnableInteract` is false, before `QuestGadgetComp` runs; the flag starts from the script
+  (`initByConfigWithParam`) and only chests, boss and blossom chests, general rewards, foundations,
+  interact rows and `ScriptLib.SetGadgetEnableInteract` change it. No quest, talk or talk state
+  enables it, the group's Lua never calls `SetGadgetEnableInteract`, and `NpcTalkReq` checks no
+  interact flag. So 048's refusal stands (world-gadget `plan_refuses_a_disabled_gadget`) and no
+  code changed. The run never started quest 1101923, which talk 1101925's begin cond needs
+  running (`QUEST_COND_STATE_EQUAL` 1101923, 2; the group's `QUEST_START_249001` also listens on
+  it), so the 7.2 client had no talk to offer and the F was the gadget's own interact. The
+  QST-227 check now accepts 1101929 (registers group 133107249), 1101925 and 1101923 with
+  `--force`. The pack's seeded accept for 1101923 (1101929 finished) is circular with 1101929's
+  finish (four talks that need 1101923 running), so main 11019 cannot reach these talks without
+  `--force` (079 "Quest accept data"). In-game check under QST-227, not run.
+- [11-26-2026] (03:32:00) Talk gadget interact re-check on `fix/world-gadget-talk-gadget-interact`
+  (CHECKLIST L14-1, QST-227): re-read against hk4e-sources, the 802 stands. Letting the interact
+  through would be wrong as well as unofficial: `QuestGadgetComp::interact` raises
+  `InteractGadgetEvent` and kills the gadget, so the traces would vanish without a talk. All five
+  trace gadgets of group 133107249 are `is_enable_interact = false`, and talk 1101925 reaches the
+  server only as `NpcTalkReq` on the gadget entity. No code changed; the in-game check under
+  QST-227 is not run.
