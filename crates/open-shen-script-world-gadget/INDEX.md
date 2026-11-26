@@ -12,11 +12,14 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
 - `src/context.rs`: The functions on a controller call's context gadget: `GetContextGadgetConfigId`,
   `GetContextGadgetEntityId`, `GetGadgetState`, `SetGadgetState`, `ResetGadgetState`,
   `GetGadgetStateBeginTime`, `GetGadgetArguments`, the four gear values and `DropSubfield`
-  (world-gadget's `drop_subfield` on the context gadget, -1 without a `subfield_name`).
+  (world-gadget's `drop_subfield` on the context gadget, else the context monster, -1 without a
+  `subfield_name`).
 - `src/controller.rs`: `gadget_call` (017's `GadgetController` row), `execute_gadget_lua`
   (`OnClientExecuteReq`), the `ExecuteGadgetLuaReq` handler, the `ExecuteGadgetLua` ability
   action (on the ability's own gadget, the modifier owner as `param3`), the gear `OnTimer` on
   048's `GearTicked`, `OnDie(context, 0, 0)` from 048's `GadgetDieHooks` with no group,
+  a monster's `OnDie(context, element_type, strike_type)` from 049's `MonsterDieHooks` (the 7.2
+  excel's `serverScript`; the killing hit's element and 0, else 0 and 5),
   `OnBeHurt(context, element_type, 0, is_host)` with the attacker's uid on world-combat's
   `CreatureHurt` (every controller that has it, monuments, torches and trees among them), and `ScriptLib.ExecuteGadgetLua` inside a running call. No in-game check
   for `ScriptLib.ExecuteGadgetLua` or `GadgetLuaNotifyGroup`: their 7.2 callers (groups 133003554
@@ -66,7 +69,8 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   official's answer for a gadget without `GadgetPlayComp`: -1, 0 for `GetGadgetPlayUidValue`.
   Official adds the component only from a group script crucible config no 7.2 group carries.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small gadget and monster pack
-  with one area 4 ambush zone, controller scripts with their `Server/GadgetController.json` rows, the `Record` probe, the
+  with one area 4 ambush zone, controller scripts with their `Server/GadgetController.json` rows,
+  `MOLE`'s monster controller, the `Record` probe, the
   clock advance.
 - `src/vehicle.rs`: `CreateVehicle(context, uid, vehicle_id, pos, rot)`, world-gadget's
   `create_player_vehicle` for a player in the frame's scene: the gadget id, or 0 for any refusal.
