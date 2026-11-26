@@ -65,6 +65,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   the next turn opens with a change from `Main` to `Main`, as official `toNextPhase`.
 - `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof, `NoDamageSkillResult` for an attach
   that reacted), `CostRevise`, `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
+- `src/pack_cards.rs`: Under `OPEN_SHEN_TEST_PACK`: one test per random-pool Event, Artifact,
+  Weapon and Arcane Legend script, played on a table against the pack's catalog.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end, round start and end phase triggers, the `Reroll`
   phase an effect grants, a prepared skill spending its side's next turn (a script's `prepare` or
