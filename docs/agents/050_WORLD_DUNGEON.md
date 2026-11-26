@@ -704,16 +704,45 @@ pub fn slot_count(players: u32, is_leader: bool) -> u32;
 
 Every change below ends with `DungeonCandidateTeamInfoNotify` to the members.
 
+The gallery and activity checks live in crates above this one, so they come in as hooks, the
+`InfoHooks` pattern; with none registered nothing refuses:
+
+```rust
+/// Crates above this one register in their `init_world`.
+#[derive(Resource, Default)]
+pub struct CandidateChecks {
+    /// Official `isAnyGalleryStarted` on a scene: 051 pushes `gallery::any_running`.
+    pub gallery_started: Vec<fn(&World, Entity) -> bool>,
+    /// Official `checkEnterActivityDungeon` for a player: the seam pushes 062's
+    /// `check_enter_activity_dungeon` when the game is built with `feature-activity`.
+    pub activity: Vec<fn(&World, Entity, DungeonId) -> Result<(), Retcode>>,
+}
+
+impl DungeonKind {
+    /// Official's candidate create and invite run the activity check only for these kinds.
+    pub fn runs_candidate_activity_check(&self) -> bool;
+}
+```
+
+The kinds are `DUNGEON_FLEUR_FAIR`, `DUNGEON_CHANNELLER_SLAB_LOOP`, `DUNGEON_BLITZ_RUSH`,
+`DUNGEON_CHESS`, `DUNGEON_HACHI`, `DUNGEON_SUMMER_V2`, `DUNGEON_WIND_FIELD` and
+`DUNGEON_EFFIGY_CHALLENGE_V2`. Not built: the invite's `DUNGEON_THEATRE_MECHANICUS` check
+(`PlayerMechanicusComp::checkEnterDungeon` on the dungeon's difficulty), as no plan holds the
+Theatre Mechanicus player state.
+
 - `DungeonCandidateTeamCreateReq { point_id, dungeon_id }`: the sender is the host in its own
   world, the world has more than one player, the dungeon allows co-op (`isCanMulEnter`:
-  `SingleMultiple`), `point_id` is a dungeon entry of the sender's scene, the seam's activity
-  dungeon check passes, and no gallery runs in the scene (`RETCODE_ANY_GALLERY_STARTED`). The team
+  `SingleMultiple`), `point_id` is a dungeon entry of the sender's scene, the activity check
+  passes for the sender (below; its refusal is the answer), and no gallery runs in the sender's
+  scene (`RETCODE_ANY_GALLERY_STARTED`). The team
   is reset with `player_limit` 4, or 2 for `DUNGEON_CHESS` and `DUNGEON_WIND_FIELD` dungeons, and
   the leader joins ready.
 - `DungeonCandidateTeamInviteReq { player_uids }`: leader only; a full team
   `RETCODE_DUNGEON_CANDIDATE_TEAM_IS_FULL`. Each invitee must be in the world, not in a dungeon,
-  have a living avatar and pass the seam's activity checks, else it is listed in
-  `invalid_player_uids`; the invite expires after
+  have a living avatar (else `RETCODE_DUNGEON_BE_INVITE_PLAYER_AVATAR_ALL_DIE`) and pass the
+  activity check (else its refusal); a refused invitee gets no invite and the last refusal is the
+  answer, and a `DUNGEON_HACHI` refusal also lists the invitee in `invalid_player_uids`, as
+  official lists only that kind's; the invite expires after
   `CONST_VALUE_DUNGEON_CANDIDATE_INVITE_VAILD_TIME_SEC` (10 s in 7.2; 10 when the row is missing,
   as the official `resetAll`), and
   `DungeonCandidateTeamInviteNotify` goes to the invitee. When the request succeeds, emit
@@ -1249,8 +1278,13 @@ Unit tests:
   `a_refused_invite_emits_no_candidate_team_started`,
   `accepting_away_from_the_entrance_moves_the_guest_there_after_the_team_info`,
   `accepting_within_the_distance_of_the_entrance_moves_nobody`,
-  `chosen_avatars_keep_each_members_filled_slots_that_still_exist`. The seam's team lock is
-  wiring, checked in game.
+  `chosen_avatars_keep_each_members_filled_slots_that_still_exist`,
+  `a_running_gallery_in_the_scene_refuses_the_create`,
+  `an_activity_kind_create_answers_the_activity_refusal`,
+  `a_dungeon_of_no_activity_kind_skips_the_activity_check`,
+  `an_invitee_refused_by_the_activity_check_gets_no_invite`,
+  `a_refused_hachi_invitee_is_listed_invalid`. The seam's team lock and the hook registrations
+  are wiring, checked in game.
 - `statue.rs`: `a_statue_cannot_be_claimed_before_success`,
   `a_statue_cannot_be_claimed_twice_by_one_player`,
   `condensed_resin_is_refused_when_the_base_cost_is_not_twenty`.
@@ -1401,7 +1435,9 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   seam's quest team lock, dropped without a preset sync on `DungeonLeft`), the move to the
   entrance on accept (`TransferReason::DungeonInviteAccept`); 032 routes `CandidateTeamStarted`
   to 071.
-- [ ] `candidate.rs`: the activity and gallery checks (wait on 062 and 051).
+- [x] `candidate.rs`: the activity and gallery checks (`CandidateChecks`, 051's
+  `any_running`, 062's `check_enter_activity_dungeon` through the seam); the Theatre
+  Mechanicus invite check is not built.
 - [x] `enter.rs`: insert 047's `SceneDungeonType` once 047 defines it.
 - [x] `entry.rs`: `dungeons_at` and `recommend` for 032's `DungeonEntryInfoReq`, with a 7.2 pack
   test.
@@ -1977,3 +2013,17 @@ None.
   resources `OpActivityBonusRow` (`ActivityTables::op_activity_bonuses`, optional file). The
   claims themselves wait on 079's op activity schedules and FUT-13. The op activity and bonus
   row tests were seen failing first, the Reunion one pins the refusal kept; no in-game check, as no client offers either cost without an open bonus or privilege.
+- [11-26-2026] (15:32:49) On `feat/world-dungeon-candidate-activity-checks` (DUN-49, DUN-50):
+  the candidate team's activity and gallery checks, as designed under "Candidate teams", against
+  official 3.4 `onDungeonCandidateTeamCreateReq` and `onDungeonCandidateTeamInviteReq`:
+  - `CandidateChecks` holds the hooks: 051 registers `any_running`, the seam 062's
+    `check_enter_activity_dungeon`. The create asks both, the invite asks the activity check per
+    invitee after the dead check; a refused invitee gets no invite, a refused Hachi invitee is
+    listed invalid.
+  - Not built: the Theatre Mechanicus invite check, and each activity kind's own state checks
+    (062's progress says which).
+  - DUN-50: the 7.2 client's `DungeonCandidateTeamInviteNotify` keeps `valid_deadline_time_sec`
+    at field 14 (client recovery, static, recorded with the mapping in Open-Shen-Protocol's
+    overrides). Its invite handler reads only the uid and the dungeon, so the deadline draws no
+    countdown; the server's invite expiry is unchanged.
+  - Tests seen failing on `todo!()` first, then passing; in-game checks unticked, not run.
