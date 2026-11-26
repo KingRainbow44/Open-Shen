@@ -171,7 +171,7 @@ fn broadcast_new_point(world: &mut World, scene: Entity, point_id: PointId) {
     send(world, Recipient::Players(players), notify);
 }
 
-/// Official `notifyActivatedWayPoints` on arrival: the whole list, not an add.
+/// Official `notifyActivatedWayPoints` at the scene init: the whole list, not an add.
 pub(crate) fn notify_way_points(world: &mut World, scene: Entity, uid: Uid) {
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
