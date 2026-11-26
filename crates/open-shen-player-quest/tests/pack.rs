@@ -9,7 +9,7 @@ use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::item::{ActionReason, grant};
 use open_shen_player_quest::personal_line::unlock;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
-use open_shen_player_quest::shape::{ShapeFinding, ShapeKind, Strength, shape};
+use open_shen_player_quest::shape::{ShapeFinding, Strength, shape};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::talk::on_talk;
 use open_shen_player_quest::{
@@ -758,14 +758,14 @@ const B3_MAINS: [u32; 39] = [
 /// Its 701139 and 701138 roll 701103 and 701105 back as they finish, so forced play loops.
 const ROLLBACK_LOOP_MAIN: MainQuestId = MainQuestId(7011);
 
-/// Plan 080 B2's main that official 3.4's rows settle; 398, 1029 and 11014 keep `ParallelTalk`.
+/// Plan 080 B2's main official 3.4's rows clear; 398, 1029 and 11014 keep only hints.
 const B2_OFFICIAL_MAIN: u32 = 371;
 
 /// Above every chapter's `needPlayerLevel`, so the chapter never holds a step back.
 const ANY_CHAPTER_LEVEL: i64 = 60;
 
 #[test]
-fn the_b2_and_b3_mains_keep_no_derived_finding_but_parallel_talk() {
+fn the_b2_and_b3_mains_keep_no_derived_finding() {
     let Some(data) = real_pack() else {
         return;
     };
@@ -777,7 +777,6 @@ fn the_b2_and_b3_mains_keep_no_derived_finding_but_parallel_talk() {
         .iter()
         .filter(|finding| reshaped(finding.main))
         .filter(|finding| finding.kind.strength() == Strength::Derived)
-        .filter(|finding| finding.kind != ShapeKind::ParallelTalk)
         .collect();
     assert!(left.is_empty(), "{left:#?}");
 }

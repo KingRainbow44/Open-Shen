@@ -29,7 +29,7 @@ deduction pages, the quest notifies and the quest save part.
   step; a GM finish of 35604, or of 35606 past it, leaves the player flyable; every line from 1
   to 29 has a step waiting on its unlock, also on each global var official 3.4 gates it on, and
   unlocking line 9 spends the key and accepts 1104001; 080's B2 and B3 mains keep no derived
-  shape finding but `ParallelTalk`, and each B3 main ends once its steps finish in data order,
+  shape finding, and each B3 main ends once its steps finish in data order,
   any step with no row forced.
 - `tests/quest_flow.rs`: A two step main quest walked to its end, the second step accepted on the
   first's finish, the player extracted and restored, and the login notifies carry the parent.
