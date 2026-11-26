@@ -3,12 +3,12 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::Avatar;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_resources::{ActionParams, ConfigAction};
-use open_shen_world_combat::{self as combat, StaminaReason, change_stamina};
+use open_shen_world_combat::{self as combat, StaminaHooks, StaminaReason, change_stamina};
 use tracing::debug;
 
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// Official `reviveStaminaHandler`: a positive value, on an avatar's player.
+/// Official `reviveStaminaHandler`: a positive value, on an avatar's player or a vehicle.
 pub(super) fn revive_stamina(
     world: &mut World,
     ctx: &ExecCtx,
@@ -19,9 +19,21 @@ pub(super) fn revive_stamina(
     };
     if let Some((player, delta)) = player_delta(world, ctx.target, points) {
         change_stamina(world, player, delta, StaminaReason::Ability);
+    } else {
+        revive_vehicle_stamina(world, ctx.target, points);
     }
 
     Ok(())
+}
+
+/// The vehicle branch; a target that is neither an avatar nor a vehicle is only logged.
+fn revive_vehicle_stamina(world: &mut World, target: Entity, points: f32) {
+    let vehicles = world.resource::<StaminaHooks>().vehicles;
+    let Some(vehicles) = vehicles.filter(|hooks| (hooks.max)(world, target).is_some()) else {
+        debug!("{target}: stamina revive of neither an avatar nor a vehicle");
+        return;
+    };
+    (vehicles.change)(world, target, points);
 }
 
 /// Official `deductStaminaHandler`: the client's `is_swim` forces a drowning at zero.
@@ -83,11 +95,12 @@ fn player_delta(world: &World, avatar: Entity, points: f32) -> Option<(Entity, i
 
 #[cfg(test)]
 pub(crate) mod testing {
+    use open_shen_ecs::prelude::*;
     use open_shen_ecs::seam::{Stamina, StaminaValue};
     use open_shen_proto::game::AbilityInvokeArgument;
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_types::{LifeState, PlayerDieType};
-    use open_shen_world_combat::{Life, set_limit};
+    use open_shen_world_combat::{Life, StaminaHooks, VehicleStaminaHooks, set_limit};
 
     use crate::exec::testing::Stage;
     use crate::testing::OWNER;
@@ -123,6 +136,42 @@ pub(crate) mod testing {
             origin: 0,
             bytes: vec![0xff],
         }
+    }
+
+    /// Runtime only: a test vehicle's stamina, read and moved through world-combat's hooks.
+    #[derive(Component)]
+    pub(crate) struct TestVehicle {
+        cur: f32,
+        max: f32,
+    }
+
+    /// The stage's monster as a vehicle with full stamina, and the hooks that reach it.
+    pub(crate) fn with_vehicle(stage: &mut Stage, max: f32) -> Entity {
+        let hooks = VehicleStaminaHooks {
+            tick: |_, _, _| {},
+            max: |world, entity| world.get::<TestVehicle>(entity).map(|vehicle| vehicle.max),
+            change: |world, entity, points| {
+                if let Some(mut vehicle) = world.get_mut::<TestVehicle>(entity) {
+                    vehicle.cur = (vehicle.cur + points).clamp(0.0, vehicle.max);
+                }
+            },
+        };
+        let world = &mut stage.harness.world;
+        world.resource_mut::<StaminaHooks>().vehicles = Some(hooks);
+        let vehicle = stage.monster;
+        world
+            .entity_mut(vehicle)
+            .insert(TestVehicle { cur: max, max });
+        vehicle
+    }
+
+    pub(crate) fn set_vehicle_stamina(stage: &mut Stage, vehicle: Entity, cur: f32) {
+        let world = &mut stage.harness.world;
+        world.get_mut::<TestVehicle>(vehicle).unwrap().cur = cur;
+    }
+
+    pub(crate) fn vehicle_stamina(stage: &Stage, vehicle: Entity) -> f32 {
+        stage.harness.world.get::<TestVehicle>(vehicle).unwrap().cur
     }
 
     pub(crate) fn stamina(stage: &mut Stage) -> u32 {
@@ -169,6 +218,24 @@ mod tests {
         stage.invoke(avatar, id, on_added(2), None, AbilityData::default());
         stage.invoke(avatar, id, on_added(3), None, AbilityData::default());
         assert_eq!(stamina(&mut stage), 24_000 - 5_500);
+    }
+
+    #[test]
+    fn revive_fills_a_vehicles_own_stamina() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        full_stamina(&mut stage);
+        let vehicle = with_vehicle(&mut stage, 200.0);
+        set_vehicle_stamina(&mut stage, vehicle, 150.0);
+        let site = action(
+            ActionKind::ReviveStamina,
+            ActionParams::Value(DynamicFloat::Const(20.0)),
+        );
+        let id = stage.ability(vehicle, vec![(on_added(1), site)], &[]);
+
+        stage.invoke(vehicle, id, on_added(1), None, AbilityData::default());
+
+        assert_eq!(vehicle_stamina(&stage, vehicle), 170.0);
+        assert_eq!(stamina(&mut stage), 24_000);
     }
 
     #[test]
