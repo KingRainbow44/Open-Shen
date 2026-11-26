@@ -1151,6 +1151,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   as designed there under "Luminance stone final gallery score"; tests first.
 - [x] Irodori flower theme leaf: `IRODORI_FINISH_FLOWER_THEME` as a `Leaf` entry 062 reports on
   each newly satisfied theme, as designed there under "Irodori flower themes"; tests first.
+- [x] Delivery finish leaf: `FINISH_DAILY_DELIVERY_NUM` as a `Leaf` entry 062 reports on each
+  finished delivery parent quest, as designed there under "Delivery finished quests"; tests first.
 - [x] M8 world leftovers 2 (Progress, 11-24, sweep E): `MONSTER_CATEGORY_DIE`,
   `STEAL_FOOD_TIMES`, `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` and
   `UPGRADE_TALENT`'s refresh, as designed there; tests first. `WORLD_BOSS_REWARD` and
@@ -2302,3 +2304,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   through `report_with` beside `IrodoriFlowerThemeFinished`, one step when `param[0]` is the
   theme (official `IrodoriFinishFlowerThemeWatcher`). The 7.2 rows 12012301 to 12012304 name
   themes 1 to 4. Test seen failing first; in-game check under FEA-357, not run.
+- [11-26-2026] `FINISH_DAILY_DELIVERY_NUM` is a `Leaf` entry in enum order, on
+  `feat/feature-activity-delivery`; 062's delivery kind reports it through `report_with`, one step
+  per finished delivery parent quest whatever the params (official `DeliveryFinishWatcher`). 7.2's
+  battle pass mission 75105 uses it. Test seen failing first; in-game check under FEA-359, not run.

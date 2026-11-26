@@ -2887,10 +2887,7 @@ pub struct ActivityTriggerFailed { pub uid: Uid, pub activity_id: ActivityId }
   `Unfinished` raises `ActivityTriggerFailed`. 032 routes it to 059's
   `QuestTrigger::ActivityTriggerFailed`. Official keeps adding progress past a watcher's total
   and fires each time, as 061's `Step::Add` does, so a finished watcher keeps failing quests.
-- Not built: the record's day index, finished quest indexes and daily reward
-  (`DeliveryScheduleBin`), `DeliveryActivityDetailInfo`, the parent quest finish
-  (`onFinishParentQuestEvent`) and `TakeDeliveryDailyRewardReq` (no 7.2 command id), and
-  `needPlayerLevel`.
+- The finished quests, their day and the detail are under "Delivery finished quests" below.
 - Tests: the table lookup (a day's quests listing the watcher, another day, a day past the list);
   the kind adds every delivery watcher on start and login and removes them at settle; a delivery
   watcher's progress raises one event per unfinished quest of the day listing it, none for a
@@ -2900,6 +2897,41 @@ Tests: `update_quest_content` counts per key on the record, emits `ActivityTrigg
 counts nothing without a record; `quest_content` answers the count only while opening; the
 counts round-trip in the save part; the fungus login counts a finished camp's task once and
 skips an unfinished camp and a camp with no task.
+
+#### Delivery finished quests (`delivery.rs`, QST-215)
+
+Official `DeliveryActivity::onFinishParentQuestEvent` and the rest of its `toClient`, cut to what
+the 7.2 client can reach. 7.2 holds the whole delivery: activity 5006 is its only
+`NEW_ACTIVITY_DELIVERY` row, and the 21 steps using `ACTIVITY_TRIGGER_FAILED` (main quests 41121
+and 41141 to 41160) all name it.
+
+```rust
+// open-shen-resources, on DeliveryQuest
+pub parent_quest_id: MainQuestId,
+// save.proto, in ActivityRecordBin.detail
+message DeliveryDetailBin { uint32 day_index = 1; repeated uint32 finished_quest_indexes = 2; }
+// delivery.rs
+pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged);
+```
+
+- Finish: on 058's `ParentQuestStateChanged` to finished while the delivery is opening, the
+  parent's position (from 0) in today's daily row joins the finished indexes once. A stored
+  `day_index` other than today clears them first (official `resetDailyDeliveryData` on a day
+  change). Each such finish steps every `TRIGGER_FINISH_DAILY_DELIVERY_NUM` watcher by 1
+  (official `DeliveryFinishWatcher`, which reads no param), a 061 `Leaf`; 7.2's battle pass
+  mission 75105 uses it.
+- Detail: `finished_delivery_quest_index` lists the stored indexes while their day is today;
+  `is_taken_reward` stays false.
+- Agent pick: the stored day is checked when read, rather than refreshed on start, login and
+  refresh as official `refreshDayIndexByCurrentTime` does. Past the last daily row official sends
+  day 0 with the last day's indexes; ours sends day 0 with none.
+- Not built: `FinishDeliveryNotify` (no 7.2 message or command id, client recovery),
+  `TakeDeliveryDailyRewardReq` (no 7.2 command id, client recovery) and so the daily reward and
+  `is_taken_daily_reward`. Official's server never reads `needPlayerLevel`.
+- Tests: the row reads `parentQuestId`; a finished parent of today records its index once and
+  steps the watcher on each finish; another day's parent, a quest no day lists, a failed parent
+  and a closed delivery record nothing; a new day clears the indexes; the detail lists today's
+  indexes only.
 
 ### Stub rule for world-side activity play
 
@@ -3423,6 +3455,8 @@ entry, set through admin):
   - [x] The GM cultivation's cultivate row `taskId` (integration L review fix).
   - [x] The delivery kind's `ACTIVITY_TRIGGER_FAILED`, as designed under "Delivery failed
     watchers"; tests first.
+  - [x] The delivery's finished quests, their day and the detail's finished indexes, as designed
+    under "Delivery finished quests"; tests first.
   - [ ] The runtime cultivation's cultivate row `taskId` (needs a runtime value).
   - [ ] The gear, gacha and vintage hunting callers, each with its kind, once their requests'
     7.2 command ids are recovered (009).
@@ -4165,3 +4199,12 @@ None.
   theme) and 061's `HANDLERS` gains the leaf. Test
   `a_newly_satisfied_theme_moves_its_flower_theme_watcher_once` seen failing first. The 7.2
   rows 12012301 to 12012304 use it; in-game check under FEA-357, not run.
+- [11-26-2026] QST-215 on `feat/feature-activity-delivery`: reachable on 7.2 (5006 is the only
+  `NEW_ACTIVITY_DELIVERY` row; the 21 `ACTIVITY_TRIGGER_FAILED` steps of 41121 and 41141 to 41160
+  all name it), and its failed path was already built, so QST-215 is marked built. Built "Delivery
+  finished quests": 017's `parentQuestId`, `DeliveryDetailBin` (lock blessed), the parent quest
+  finish recording today's index and stepping 061's new `FINISH_DAILY_DELIVERY_NUM` leaf, and the
+  detail's finished indexes. Tests seen failing first (the resource read skipped, `todo!()`, then
+  the watcher assertion before the leaf existed). `FinishDeliveryNotify` and
+  `TakeDeliveryDailyRewardReq` stay unbuilt, client recovery (no 7.2 command id). In-game checks
+  under FEA-359 and QST-215, not run.

@@ -7183,9 +7183,11 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
 - [x] **QST-55** Activity objective `ACTIVITY_TRIGGER_UPDATE` (with feature-activity): exactly the activity and key; refreshed to the record's count while it is opening.
   - unit-tested: player-quest `an_update_adds_1_only_for_its_activity_and_key`, `an_update_content_without_exactly_two_params_never_steps`, `an_update_content_refreshes_to_the_record_s_count_while_opening`
   - [ ] **In-game:** with activity 2017 scheduled as in feature-activity's fungus checks, accept the quest whose step waits on `ACTIVITY_TRIGGER_UPDATE` [2017, 4008106], in chat `fungus capture <id>` for every fungus of camp 1, then relog; the step finishes after the relog and not before.
-- [ ] **QST-215** `ACTIVITY_TRIGGER_FAILED` steps on a failed activity delivery.
-  - unit-tested: player-quest `a_failed_trigger_sets_1_on_its_activity_only`
-  - partial: the content matches its activity / it has no producer (the delivery kind is not built)
+- [x] **QST-215** `ACTIVITY_TRIGGER_FAILED` steps on a failed activity delivery: the delivery kind (5006, 7.2's only `NEW_ACTIVITY_DELIVERY` row, named by all 21 such steps of main quests 41121 and 41141 to 41160) raises it for each unfinished delivery quest of the day a delivery watcher fails.
+  - unit-tested: player-quest `a_failed_trigger_sets_1_on_its_activity_only`; feature-activity `a_watcher_fails_each_unfinished_quest_of_the_day_that_lists_it`, `progress_with_no_running_delivery_quest_fails_nothing`
+  - see also: FEA-274, FEA-359
+  - [ ] **In-game:** with activity 5006 scheduled as in FEA-274 and a pack whose 4112102 row carries `failCondComb` `LOGIC_OR` (079 "Quest accept data"), take delivery 4112102 from its talk, then glide; 4112102 fails on its `ACTIVITY_TRIGGER_FAILED` cond and rolls back to 4112101.
+    - blocked: server data (079 "Quest accept data")
 - [x] **QST-56** Recipe objectives (with feature-craft): `UNLOCKED_RECIPE` (1 once every listed recipe is learned) and `NOT_UNLOCKED_RECIPE` (1 while none is).
   - unit-tested: player-quest `unlocked_recipe_steps_once_every_listed_recipe_is_learned`, `unlocked_recipe_waits_for_the_rest_of_its_list`, `unlocked_recipe_ignores_a_recipe_off_its_list`, `unlocked_recipe_refreshes_to_1_only_with_every_listed_recipe_learned`, `not_unlocked_recipe_refreshes_to_1_only_while_none_is_learned`, `recipe_contents_stay_put_until_the_read_is_installed`, `a_malformed_recipe_list_moves_nothing`, `craft_entries_are_official_and_need_its_plugin`
   - [ ] **In-game:** once main 77681 is startable, reach step 7768110 and use item 109655 (recipe 3701); the step finishes as the recipe is learned.
@@ -10259,11 +10261,17 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `is_content_closed` true and the quest log no longer lists main quest 70006.
 - [x] **FEA-274** Delivery (5006): its watcher table lives from start to settle; a failing watcher fails each unfinished quest of the day that lists it, rolling it back to its talk quest.
   - unit-tested: feature-activity `the_delivery_watchers_live_from_the_start_to_the_settle`, `a_watcher_fails_each_unfinished_quest_of_the_day_that_lists_it`, `progress_with_no_running_delivery_quest_fails_nothing`
-  - partial: no detail, daily reward or day storage
+  - partial: built, with the finished quests and day in FEA-359 / the daily reward (`TakeDeliveryDailyRewardReq` has no 7.2 command id)
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5006001 5006
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, take the first day's delivery 4112102 from its talk,
     then glide; the delivery fails and rolls back to its talk quest 4112101.
   - [x] **In-game:** in activity 5006, on the day whose delivery 4114102 lists watcher 5006005, take 4114102 from its talk, then get hit by a Cryo Slime until the Cryo aura shows; watcher 5006005 progresses and the delivery fails and rolls back to its talk quest 4114101.
+- [x] **FEA-359** Delivery (5006) finished quests: a delivery's parent quest finished while the event is open records its position in today's daily row once, cleared on a new day, and steps every `TRIGGER_FINISH_DAILY_DELIVERY_NUM` watcher (battle pass mission 75105); the detail lists today's finished positions.
+  - unit-tested: feature-activity `a_finished_parent_of_today_records_its_index_once_and_steps_the_watcher_each_time`, `only_a_finished_parent_of_today_in_an_open_delivery_counts`, `a_new_day_clears_the_finished_indexes_and_the_detail_shows_only_today_s`; resources `the_rows_read_their_7_2_shapes`
+  - partial: built / `FinishDeliveryNotify` (no 7.2 message) is not sent, and the daily reward is not built (`TakeDeliveryDailyRewardReq` has no 7.2 command id)
+  - see also: FEA-274, QST-215
+  - [ ] **In-game:** with activity 5006 scheduled as in FEA-274, on its first day play delivery 41121 through to its last step 4112103 (or `quest finish <id> @<uid>` each running step), so main quest 41121 finishes, then relog; the gate trace's `GetActivityInfoRsp` entry for 5006 carries `delivery_info` with `day_index` 1 and `finished_delivery_quest_index` [0].
+  - [ ] **In-game:** after the check above, move the entry's begin one day earlier and relog; `delivery_info` reads `day_index` 2 and no finished index.
 - [x] **FEA-348** Retired-page stand-in: a finished talk that opens a page the 7.2 client lacks (the
   delivery, chess and camp challenge pages) gets the `FINISH_PLOT` the client drops, behind
   `[game.activity] retired_page_stand_in` (on by default, looser than official).
