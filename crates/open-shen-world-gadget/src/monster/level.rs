@@ -38,6 +38,15 @@ pub(crate) fn group_spawn_level(world: &World, group: Entity, base_level: u32) -
     adjust(world, world_level, base_level)
 }
 
+/// The group spawn level capped at the top monster curve level, as official caps monsters only.
+pub(crate) fn monster_spawn_level(world: &World, group: Entity, base_level: u32) -> u32 {
+    let level = group_spawn_level(world, group, base_level);
+    let curves = &world.resource::<GameData>().0.monster().curves;
+    // Official caps at 0 without curves; a pack lacking them keeps the level instead.
+    let top = curves.iter().map(|curve| curve.level).max();
+    top.map_or(level, |top| level.min(top))
+}
+
 fn adjust(world: &World, world_level: u32, base_level: u32) -> u32 {
     let data = &world.resource::<GameData>().0;
     adjust_monster_level(data, world_level, base_level)
@@ -97,7 +106,7 @@ mod tests {
     use open_shen_world_scene::scene::get_or_spawn_scene_of_kind;
 
     use super::*;
-    use crate::testing::{BIG_WORLD, GUEST, Harness, MP_HILI, OWNER, SLIME};
+    use crate::testing::{BIG_WORLD, GUEST, Harness, MP_HILI, OWNER, SLIME, TOP_CURVE_LEVEL};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -217,6 +226,20 @@ mod tests {
         held.entry.is_ignore_world_level_revise = true;
 
         assert_eq!(group_spawn_level(&harness.world, group, 1), 1);
+    }
+
+    #[test]
+    fn a_group_monster_level_caps_at_the_highest_monster_curve_level() {
+        let mut harness = Harness::new(&[(7, AT, source(250).as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+
+        assert_eq!(group_spawn_level(&harness.world, group, 250), 250);
+        assert_eq!(
+            monster_spawn_level(&harness.world, group, 250),
+            TOP_CURVE_LEVEL
+        );
+        assert_eq!(monster_spawn_level(&harness.world, group, 30), 30);
     }
 
     fn mp_hili_camp() -> String {

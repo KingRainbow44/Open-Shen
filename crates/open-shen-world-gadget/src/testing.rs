@@ -106,6 +106,8 @@ pub(crate) const HP_CHEST: GadgetId = GadgetId(70210103);
 /// A `GatherObject` whose config gives it 99999 HP, like 7.2's ore vein; gather point 7002.
 pub(crate) const ORE_VEIN: GadgetId = GadgetId(70520005);
 pub(crate) const ORE_VEIN_POINT: u32 = 7002;
+/// 7.2's highest monster curve level, where official caps a group monster's level.
+pub(crate) const TOP_CURVE_LEVEL: u32 = 200;
 /// Attaches to `equip01`, by its config's `equipment.attachTo`; its config gives it 10 HP.
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
 /// Attaches to `equip03`, like 7.2's Cryo Hilichurl spear.
@@ -653,8 +655,8 @@ fn monster_tables() -> MonsterTables {
         grow_curve: grow_curve.to_owned(),
         value: 1.0,
     };
-    let curve = AvatarCurveRow {
-        level: 1,
+    let curve = |level| AvatarCurveRow {
+        level,
         curve_infos: ["GROW_CURVE_HP", "GROW_CURVE_ATTACK", "GROW_CURVE_DEFENSE"]
             .map(info)
             .into(),
@@ -714,7 +716,11 @@ fn monster_tables() -> MonsterTables {
     };
     MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", rows).unwrap(),
-        curves: ResourceTable::from_rows("MonsterCurveExcelConfigData.json", vec![curve]).unwrap(),
+        curves: ResourceTable::from_rows(
+            "MonsterCurveExcelConfigData.json",
+            vec![curve(1), curve(TOP_CURVE_LEVEL)],
+        )
+        .unwrap(),
         multi_players: ResourceTable::from_rows("MonsterMultiPlayerExcelConfigData.json", vec![mp])
             .unwrap(),
         env_animal_gathers: ResourceTable::from_rows(

@@ -331,7 +331,7 @@ pub(crate) fn build_member(
         monster_id: script.monster_id,
         pos: script.pos,
         rot: script.rot,
-        level: level::group_spawn_level(world, spec.group, spec.level),
+        level: level::monster_spawn_level(world, spec.group, spec.level),
         born,
         script: Some(script),
     };
