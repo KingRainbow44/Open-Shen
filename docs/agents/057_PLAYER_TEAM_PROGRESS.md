@@ -1345,3 +1345,7 @@ None.
   `claims_at_a_later_clock_hold_through_their_own_week_after_a_rewind` and
   `takes_at_a_later_clock_hold_through_their_own_week_after_a_rewind`, seen failing first.
   In-game checks under ACC-205 and ACC-206, not run.
+- [11-25-2026] (21:14:30) On `feat/proto-v72-preview-and-session-recoveries` (ACC-200): the 7.2 client never uses the six access cards; the server
+  upgrades the held card when an `ITEM_USE_NOTIFY_UPGRADE_ITEM` material (121622, 121630) is
+  obtained, a rule official 3.4 lacks (`079#access-card-upgrades`). Not built; ACC-200's check
+  stays blocked on that entry.
