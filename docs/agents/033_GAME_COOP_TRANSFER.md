@@ -1024,8 +1024,10 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, version: MpStatusVersion);
   is never listed.
 - Off, no fact on this server for them: the gallery transfer awaiter (1233, official
   `isForbidPlayerEnterBySceneTransferAwaiter`, which only the island party galleries set), the
-  transfer guard (1251), the mp block (1226) and a battle with a direct type (1227). 1212 (the
-  owner missing from its own world) cannot fail here.
+  transfer guard (1251), the mp block (1226) and a battle with a direct type (1227). Each waits on
+  a feature this server lacks (Progress 11-26): island party galleries, a play that starts a
+  transfer guard, an operator co-op block and scene play battles. 1212 (the owner missing from its
+  own world) cannot fail here.
 
 The handlers, `search.rs`, both `on_notify`, answered once multi replies:
 
@@ -1447,7 +1449,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `crates/open-shen-types/src/retcode.rs`.
 - [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: the gallery
   transfer awaiter 1233 (island party galleries only), transfer guard 1251, mp block 1226, direct
-  battle 1227. Each blocker is in Progress 11-26; none is a small change.
+  battle 1227. Each blocker is in Progress 11-26; none is a small change. Blocked until the
+  feature that sets each fact exists; rechecked 11-26, none does.
 - [x] `apply.rs`: rework the `GetPlayerMpModeAvailabilityReq` (3902) handler on the availability
   `fix/game-mp-mode-available` builds. Blocked until that branch is on main. Built:
   `src/open-shen-game/src/coop/apply.rs` answers it from `availability.rs` (11-20).
@@ -2315,3 +2318,19 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   4294967295. 7.2 numbering (cmd 28137, list 5, uid 10, rtt 5) was already mapped. Tests: the
   timer's period and recipient, peer order and the unstamped value; the co-op list's ping is an
   unticked check.
+- [11-26-2026] (15:14:32) On `feat/game-coop-listing-conditions`, the four listing conditions left
+  (MP-7) rechecked against official 3.4 and this server; none has a source here, so nothing is
+  built and MP-7 is now blocked on those features (CHECKLIST section 4):
+  - 1233: both forbidding awaiters are island party ones.
+    `IslandPartyDraftGallerySceneTransferAwaiter` (any uid while active) comes from
+    `PlayerDraftComp`, and feature-match refuses an island party draft as an activity;
+    `IslandPartyMatchGallerySceneTransferAwaiter` (a uid outside its set while active) comes
+    from `prepareAutoStartGalleryOnGeneralMatchSucc`, and here a general match success starts
+    no play (`seam/matched_play.rs`).
+  - 1251: `startTransferGuard` is called only by `CoinCollectActivity` (activities are stubs), the
+    brick breaker and lantern rite boat multistage plays (not built) and an official GM command;
+    the coin collect gallery world-play builds never starts one.
+  - 1226: `setMpBlockEndTime` only from `fromFeatureBlockBin` (`FeatureBlockInfo` type 2) and
+    `onServerBlockPlayerMpNotify`; the admin ban here is a login ban, not a co-op block.
+  - 1227: `checkHasBattleWithDirectType` reads the owner's open scene play battles, which cannot
+    start on 7.2 (051 Progress 11-22, client recovery).

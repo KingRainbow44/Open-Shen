@@ -236,8 +236,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-88, QST-224, QST-225, QST-90, QST-91, QST-92, QST-93, QST-94
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
 
-- [ ] **MP 13.1** Co-op availability and the co-op screen (M6): MP-7
-
 - [ ] **DUN 8.12** Co-op domains: candidate teams (M7): DUN-49
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-147, PRO-148
 
@@ -744,6 +742,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (an activity that lends mirror avatars): ACC-173 (test)
 - [ ] prerequisite (drowning that kills the whole team): CMB-134 (test)
 - [ ] prerequisite (something that pushes the `AddServerBuff` intent; nothing does yet): CMB-164 (test)
+- [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles): MP-7
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity group loading execs"): WLD-331, FEA-256
 - [ ] server data (079 "Activity schedules and conditions"): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127
