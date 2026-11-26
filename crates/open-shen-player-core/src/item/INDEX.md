@@ -61,7 +61,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `check_grant` refuses virtual furniture with `FAIL`. Artifacts are pieces under the artifact
   limits, as weapons under theirs. A `useOnGain` name card or profile picture item unlocks the
   card (with `UnlockNameCardNotify`) or the picture, a weapon skin item unlocks the skins its
-  param lists, a costume item its costume, a 7.2 talent material item adds its avatar's
+  param lists, a trace effect item the one its param names (with `AvatarGainTraceEffectNotify`), a
+  costume item its costume, a 7.2 talent material item adds its avatar's
   constellation material per use, and an avatar card runs 056's
   `gain_from_card` with the grant's reason and counts as one use per line; each is reported
   obtained at the used count and never stored, the rest of the line logged and reported lost.
@@ -75,7 +76,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   counts.
 - `mod.rs`: `register`, the burst rank (the store, the cooldowns, then 054's resin change),
   `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, `UsedOnGain` for the
-  name card, profile picture, gain avatar, weapon skin, book unlock codex and card game card,
+  name card, profile picture, gain avatar, weapon skin, trace effect, book unlock codex and card
+  game card,
   face, back and field ops,
   furniture, artifacts the pack's weights can roll, and a city's reputation exp item and the
   treasure map token, obtained for their feature to apply),

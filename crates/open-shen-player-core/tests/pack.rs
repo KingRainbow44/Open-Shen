@@ -116,6 +116,37 @@ fn every_7_2_weapon_skin_item_classifies_and_names_known_skins() {
 }
 
 #[test]
+fn every_7_2_trace_effect_item_classifies_and_unlocks_its_own_trace_effect() {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let config = ResourcesConfig { path: pack.into() };
+    let data = ResourcePack::load(&config, &[Area::Item, Area::Weapon, Area::Avatar]).unwrap();
+
+    let mut items = 0;
+    for row in data.item().materials.iter() {
+        let Some(trace) = row
+            .item_use
+            .iter()
+            .find(|item_use| item_use.use_op == ItemUseOp::UnlockAvatarTrace)
+        else {
+            continue;
+        };
+        items += 1;
+        assert_eq!(
+            classify(&data, row.id),
+            Some(ItemClass::UsedOnGain),
+            "{}",
+            row.id.0
+        );
+        assert_eq!(trace.use_param[0], row.id.0.to_string());
+        assert!(data.avatar().trace_effects.contains(row.id), "{}", row.id.0);
+    }
+    assert_eq!(items, 25);
+}
+
+#[test]
 fn every_7_2_book_item_is_used_on_gain() {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
