@@ -234,6 +234,7 @@ impl UdpDriver {
         };
         if let Some(stats) = self.kcp.stats(conv) {
             handle.set_peer(stats.peer);
+            handle.set_rtt(stats.srtt);
         }
         match handle.inbox.try_send(SessionInput::Client(message)) {
             Ok(()) => {}

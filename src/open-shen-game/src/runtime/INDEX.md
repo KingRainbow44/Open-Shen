@@ -19,7 +19,7 @@ packets to it, dispatch, settle and the flush back to the gates.
   `PendingHomeCalls` (the latest call per `HomeFact` for an unloaded home, in memory),
   `HomeHosts` (the per-owner home start lock holding the last home world started, and the
   epochs node granted here until each is released, `held` for an owner's).
-- `dispatch.rs`: `WorldTask::dispatch`: player lookup, base decode, handler, settle, the response
+- `dispatch.rs`: `WorldTask::dispatch`: player lookup, the frame's rtt kept as `PlayerRtt`, base decode, handler, settle, the response
   pushed behind everything the request caused.
 - `flush.rs`: `resolve` (recipient to attached uids, `Scene` through `players_in_scene`), `group`
   (one `GateBatch` per tunnel, entries in outbox order, one encode per entry, frames past the

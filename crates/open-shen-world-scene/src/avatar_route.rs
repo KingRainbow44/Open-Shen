@@ -16,6 +16,9 @@ use crate::team::current_avatar;
 /// Official `PlatformRoute::MAX_ROUTE_POINT_NUM`.
 const MAX_ROUTE_POINTS: usize = 1000;
 
+/// Official `internalMoveAvatarByPointArray` starts the route the player's rtt late, up to this.
+const MAX_START_DELAY_MS: u32 = 999;
+
 /// Official's lead point before each array point moves at this and arrives within 2 m.
 const LEAD_VELOCITY: f32 = 1.0;
 const LEAD_ARRIVE_RANGE: f32 = 2.0;
@@ -88,10 +91,11 @@ pub fn move_avatar_by_point_array(
         ..Route::default()
     };
 
-    // Official adds the player's round trip, capped at 999 ms; no RTT reaches the world.
+    let rtt_ms = world.get::<PlayerRtt>(player).map_or(0, |rtt| rtt.0);
     let start = world
         .get::<PausableClock>(scene)
-        .map_or(0, PausableClock::now_ms);
+        .map_or(0, PausableClock::now_ms)
+        + u64::from(rtt_ms.min(MAX_START_DELAY_MS));
     let notify = AvatarFollowRouteNotify {
         route: Some(route),
         client_params: mv.client_params,
@@ -315,6 +319,21 @@ mod tests {
         assert_eq!(notify.route.as_ref().unwrap().route_points.len(), 4);
         let now = harness.world.get::<PausableClock>(scene).unwrap().now_ms();
         assert_eq!(u64::from(notify.start_scene_time_ms), now);
+    }
+
+    #[test]
+    fn the_route_starts_the_players_rtt_late_capped_at_999_ms() {
+        for (rtt, delay) in [(87, 87), (1_500, 999)] {
+            let (mut harness, scene, _) = walking();
+            let player = harness.player(testing::OWNER);
+            harness.world.entity_mut(player).insert(PlayerRtt(rtt));
+
+            move_avatar_by_point_array(&mut harness.world, scene, mover(vec![1])).unwrap();
+
+            let sent = harness.sent::<AvatarFollowRouteNotify>();
+            let now = harness.world.get::<PausableClock>(scene).unwrap().now_ms();
+            assert_eq!(u64::from(sent[0].1.start_scene_time_ms), now + delay);
+        }
     }
 
     #[test]

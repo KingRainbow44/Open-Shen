@@ -54,7 +54,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   first appear so the appear carries it).
 - `src/avatar_route.rs`: `PointArrayMove`, `move_avatar_by_point_array` (official
   `internalMoveAvatarByPointArray`: a lead point facing each array point, the script speed over
-  each point's velocity, `AvatarFollowRouteNotify` to the avatar's viewers at the scene time).
+  each point's velocity, `AvatarFollowRouteNotify` to the avatar's viewers at the scene time plus
+  `min(PlayerRtt, 999)` ms).
 - `src/climate.rs`: `climate_area_type` and `modify_climate_area` (official
   `getClimateTypeByClimateAreaId` and `modifyClimateAreaType`) over 017's climate area types and
   the scene's `WeatherAreas` climate state; type 0 closes an area. `climate_area_at` (official

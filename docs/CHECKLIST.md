@@ -185,7 +185,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.20** Global watchers and tips (M5): QST-238
 - [ ] **ACC 1.1** Logging in and the login burst (M1, M6): ACC-17
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
-- [ ] **WLD 2.1** Scene entry and login placement (M1, M6): WLD-12
 - [ ] **WLD 2.4** Scene team and field avatars (M1, M4, M6): WLD-38
 - [ ] **WLD 2.6** Movement, position and the speed check (M1, M2, M6): WLD-53
 - [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (M1, M3, M6): WLD-263
@@ -253,7 +252,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.42** Quest commands (2 tests): ACC-274, ACC-235
 - [ ] **ACC 1.43** Session, server and clock commands (3 tests): ACC-236, ACC-275, ACC-239
 - [ ] **ACC 1.44** Feature commands (2 tests): ACC-244, ACC-276
-- [ ] **WLD 2.1** Scene entry and login placement (6 tests): WLD-3, WLD-4, WLD-5
+- [ ] **WLD 2.1** Scene entry and login placement (7 tests): WLD-3, WLD-4, WLD-5, WLD-12
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-20, WLD-21
 - [ ] **WLD 2.3** World and scene membership (2 tests): WLD-23, WLD-28
 - [ ] **WLD 2.4** Scene team and field avatars (3 tests): WLD-32, WLD-33

@@ -787,9 +787,10 @@ pub fn move_avatar_by_point_array(world: &mut World, scene: Entity, mv: PointArr
    check settles (Open questions).
 4. `AvatarFollowRouteNotify { entity_id, route, client_params, start_scene_time_ms, template_id }`
    goes to every viewer of the avatar, the owner included (official `notifyViewingPlayers`), with
-   the scene time as start. Official adds the player's round trip time, capped at 999 ms; no
-   round trip time reaches the world task, so the start is the bare scene time until a seam
-   provides one. The client moves the avatar and reports the moves through 039's movement path;
+   the scene time plus the player's round trip time, capped at 999 ms (official
+   `internalMoveAvatarByPointArray`), as start. The round trip is the ECS `PlayerRtt`, the gate's
+   KCP round trip from the last `PingReq` or `SceneInitFinishReq` (013's `RTT` flag); none yet is
+   0. The client moves the avatar and reports the moves through 039's movement path;
    the server does not move it.
 
 `template_id` names a `ConfigAvatarMoveByPointArrayData` entry (effects and play mode), which only
@@ -1084,7 +1085,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [x] `avatar_route.rs` (M5): tests, then `move_avatar_by_point_array`; copy the point list length
   cap from `internalMoveAvatarByPointArray`, and the route building from
   `PlatformRoute::initByPointArray`. Tell 053 the function (M5).
-- [ ] `avatar_route.rs`: add `min(rtt, 999)` ms to the start once a seam hands the world task the
+- [x] `avatar_route.rs`: add `min(rtt, 999)` ms to the start once a seam hands the world task the
   player's round trip time.
 - [x] Tell 031, 032 and 033 the final names (`LoginEnter`, `TransferDest`, `CrossWorldTransfer`,
   `begin_arrival`, `TransferFinished`, `is_entering`, `in_own_main_world`, `in_dungeon`) in their
@@ -1356,3 +1357,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   is the player), so a visit is never the login location. New test
   `a_guests_moves_in_another_players_world_never_touch_its_saved_login_location`, seen failing
   with either own-world guard removed. In-game checks on WLD-9 and HOM-64 unticked, not run.
+- [11-26-2026] (06:26:24] on `fix/world-scene-m6-leftovers` (WLD-12): the route start is the scene time
+  plus `min(PlayerRtt, 999)` ms. Official gate stamps its KCP rtt on `PingReq` and
+  `SceneInitFinishReq` only and the game keeps a non-zero one (`Player::setRtt`); here the gate
+  sets 013's new `RTT` tunnel flag on those two, the game's dispatch inserts `PlayerRtt` (ECS seam
+  component) before the handler runs. Tests in world-scene, gate, transport and game, seen failing
+  first. WLD-12's in-game check stays unticked, not run.

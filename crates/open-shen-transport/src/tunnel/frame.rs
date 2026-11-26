@@ -15,7 +15,9 @@ use crate::tunnel::{ProtocolError, Role};
 const LEN_PREFIX: usize = 4;
 pub(crate) const HEADER_LEN: usize = 16;
 /// `SENT_MS` and `TRACE_ID` each put one big-endian `u64` ahead of the body.
-const STAMP_LEN: usize = 8;
+pub(crate) const STAMP_LEN: usize = 8;
+/// `RTT` puts one big-endian `u32` after any `SENT_MS` stamp.
+pub(crate) const RTT_LEN: usize = 4;
 /// `frame_len` counts the bytes after itself, so a bare header is 12.
 const MIN_FRAME_LEN: u32 = (HEADER_LEN - LEN_PREFIX) as u32;
 /// The largest `frame_len` either end accepts; the peer loses the tunnel on a longer one.
@@ -75,7 +77,9 @@ impl FrameFlags {
     pub(crate) const SENT_MS: Self = Self(0x02);
     /// Gate to game `SessionOpen` only: the body opens with the gate session's trace, a `u64`.
     pub(crate) const TRACE_ID: Self = Self(0x04);
-    pub const KNOWN: u8 = 0x07;
+    /// Gate to game `Data` only: the session's KCP round trip in ms, a `u32` after `SENT_MS`'s.
+    pub(crate) const RTT: Self = Self(0x08);
+    pub const KNOWN: u8 = 0x0F;
 
     pub const fn is_batch_end(self) -> bool {
         self.0 & Self::BATCH_END.0 != 0
@@ -96,6 +100,7 @@ pub(crate) enum Frame {
         flags: FrameFlags,
         body: Bytes,
         sent_ms: Option<UnixMillis>,
+        rtt_ms: Option<u32>,
     },
     DataFanout {
         sessions: Arc<[SessionId]>,
@@ -145,6 +150,7 @@ pub(crate) struct WireFrame {
     pub(crate) target: Target,
     client_seq: ClientSeq,
     sent_ms: Option<UnixMillis>,
+    pub(crate) rtt_ms: Option<u32>,
     trace: Option<TraceId>,
     body: Bytes,
 }
@@ -158,6 +164,7 @@ impl WireFrame {
             target,
             client_seq: ClientSeq::NONE,
             sent_ms: None,
+            rtt_ms: None,
             trace: None,
             body,
         }
@@ -239,7 +246,8 @@ impl WireFrame {
     /// Bytes on the wire, length prefix included.
     pub(crate) fn len(&self) -> usize {
         let stamp_len = self.stamp().map_or(0, |_| STAMP_LEN);
-        HEADER_LEN + self.fanout_list_len() + stamp_len + self.body.len()
+        let rtt_len = self.rtt_ms.map_or(0, |_| RTT_LEN);
+        HEADER_LEN + self.fanout_list_len() + stamp_len + rtt_len + self.body.len()
     }
 
     pub(crate) fn encode(&self, out: &mut Vec<u8>) {
@@ -249,10 +257,13 @@ impl WireFrame {
         };
         let frame_len = u32::try_from(self.len() - LEN_PREFIX).unwrap_or(u32::MAX);
         let stamp = self.stamp();
-        let flags = match stamp {
+        let mut flags = match stamp {
             Some((stamp_flag, _)) => self.flags.0 | stamp_flag.0,
             None => self.flags.0,
         };
+        if self.rtt_ms.is_some() {
+            flags |= FrameFlags::RTT.0;
+        }
         out.reserve(self.len());
         out.put_u32(frame_len);
         out.put_u8(self.frame_type as u8);
@@ -262,6 +273,9 @@ impl WireFrame {
         out.put_u32(self.client_seq.0);
         if let Some((_, value)) = stamp {
             out.put_u64(value);
+        }
+        if let Some(rtt_ms) = self.rtt_ms {
+            out.put_u32(rtt_ms);
         }
         if let Target::Fanout(sessions) = &self.target {
             let count = u16::try_from(sessions.len()).expect("OutboundBatch splits fan-outs");
@@ -279,10 +293,9 @@ fn fanout_list_len(count: usize) -> usize {
 }
 
 /// `frame_len` of the `Data` frame, or for several targets the fullest fan-out, carrying `body`.
-pub(crate) fn data_frame_len(body: usize, targets: usize, sent_ms: bool) -> usize {
+pub(crate) fn data_frame_len(body: usize, targets: usize, stamps: usize) -> usize {
     let extra = match targets {
-        0 | 1 if sent_ms => STAMP_LEN,
-        0 | 1 => 0,
+        0 | 1 => stamps,
         targets => fanout_list_len(targets.min(MAX_FANOUT)),
     };
     MIN_FRAME_LEN as usize + extra + body
@@ -322,8 +335,10 @@ impl Frame {
                 flags,
                 body,
                 sent_ms,
+                rtt_ms,
             } => WireFrame {
                 flags: *flags,
+                rtt_ms: *rtt_ms,
                 ..WireFrame::data(*session, *kind, *client_seq, *sent_ms, body.clone())
             },
             Self::DataFanout {
@@ -378,8 +393,9 @@ fn parse(frame_len: u32, frame: Bytes) -> Result<Frame, ProtocolError> {
     let frame_type = FrameType::from_u8(type_byte).ok_or(ProtocolError::UnknownType(type_byte))?;
     let stamped = flags & FrameFlags::SENT_MS.0 != 0;
     let traced = flags & FrameFlags::TRACE_ID.0 != 0;
+    let timed = flags & FrameFlags::RTT.0 != 0;
     if flags & !FrameFlags::KNOWN != 0
-        || (stamped && frame_type != FrameType::Data)
+        || ((stamped || timed) && frame_type != FrameType::Data)
         || (traced && frame_type != FrameType::SessionOpen)
     {
         return Err(ProtocolError::UnknownFlags(flags));
@@ -399,6 +415,7 @@ fn parse(frame_len: u32, frame: Bytes) -> Result<Frame, ProtocolError> {
         FrameType::Pong => Frame::Pong(nonce()?),
         FrameType::Data => {
             let (sent_ms, body) = split_stamp(frame_len, stamped, body)?;
+            let (rtt_ms, body) = split_rtt(frame_len, timed, body)?;
             Frame::Data {
                 session: session()?,
                 kind,
@@ -406,6 +423,7 @@ fn parse(frame_len: u32, frame: Bytes) -> Result<Frame, ProtocolError> {
                 flags,
                 body,
                 sent_ms: sent_ms.map(UnixMillis),
+                rtt_ms,
             }
         }
         FrameType::DataFanout => parse_fanout(frame_len, kind, flags, body)?,
@@ -444,6 +462,23 @@ fn split_stamp(
     let stamp = u64::from_be_bytes(*stamp);
 
     Ok((Some(stamp), body.slice(STAMP_LEN..)))
+}
+
+fn split_rtt(
+    frame_len: u32,
+    timed: bool,
+    body: Bytes,
+) -> Result<(Option<u32>, Bytes), ProtocolError> {
+    if !timed {
+        return Ok((None, body));
+    }
+
+    let rtt = body
+        .first_chunk::<RTT_LEN>()
+        .ok_or(ProtocolError::Length(frame_len))?;
+    let rtt = u32::from_be_bytes(*rtt);
+
+    Ok((Some(rtt), body.slice(RTT_LEN..)))
 }
 
 fn parse_fanout(
@@ -531,6 +566,7 @@ mod tests {
                 flags: FrameFlags::BATCH_END,
                 body: Bytes::from_static(b"\x08\x01"),
                 sent_ms: None,
+                rtt_ms: None,
             },
             Frame::Data {
                 session: session(7),
@@ -539,6 +575,7 @@ mod tests {
                 flags: FrameFlags::default(),
                 body: Bytes::from_static(b"\x08\x02"),
                 sent_ms: Some(UnixMillis(1_795_046_400_123)),
+                rtt_ms: Some(87),
             },
             Frame::DataFanout {
                 sessions: Arc::from([session(1), session(2), session(3)]),
@@ -614,6 +651,7 @@ mod tests {
             flags: FrameFlags::BATCH_END,
             body: Bytes::from_static(&[0xAA, 0xBB, 0xCC]),
             sent_ms: None,
+            rtt_ms: None,
         };
         let golden = [
             0x00, 0x00, 0x00, 0x0F, // frame_len: 12 header bytes after it, 3 body bytes
@@ -635,6 +673,7 @@ mod tests {
             flags: FrameFlags::BATCH_END,
             body: Bytes::from_static(&[0xAA, 0xBB, 0xCC]),
             sent_ms: Some(UnixMillis(0x0000_0192_3456_789A)),
+            rtt_ms: None,
         };
         let golden = [
             0x00, 0x00, 0x00,
@@ -649,6 +688,68 @@ mod tests {
         assert_eq!(&encoded(&frame)[..], &golden);
         assert_eq!(frame.to_wire().len(), golden.len());
         assert_eq!(decode_all(&golden).unwrap(), Some(frame));
+    }
+
+    #[test]
+    fn an_rtt_data_frame_golden_bytes_put_the_rtt_after_sent_ms() {
+        let frame = Frame::Data {
+            session: session(0x0A0B_0C0D),
+            kind: 0x0102,
+            client_seq: ClientSeq(0x1122_3344),
+            flags: FrameFlags::default(),
+            body: Bytes::from_static(&[0xAA]),
+            sent_ms: Some(UnixMillis(0x0000_0192_3456_789A)),
+            rtt_ms: Some(0x0000_01F4),
+        };
+        let golden = [
+            0x00, 0x00, 0x00, 0x19, // frame_len: 12 header, 8 sent_ms, 4 rtt and 1 body bytes
+            0x05, 0x0A, 0x01, 0x02, // Data, SENT_MS | RTT, message_kind
+            0x0A, 0x0B, 0x0C, 0x0D, // session_id
+            0x11, 0x22, 0x33, 0x44, // client_seq
+            0x00, 0x00, 0x01, 0x92, 0x34, 0x56, 0x78, 0x9A, // sent_ms
+            0x00, 0x00, 0x01, 0xF4, // rtt: 500 ms
+            0xAA,
+        ];
+
+        assert_eq!(&encoded(&frame)[..], &golden);
+        assert_eq!(frame.to_wire().len(), golden.len());
+        assert_eq!(decode_all(&golden).unwrap(), Some(frame));
+    }
+
+    #[test]
+    fn an_rtt_alone_sits_right_after_the_header() {
+        let frame = Frame::Data {
+            session: session(1),
+            kind: 7,
+            client_seq: ClientSeq(2),
+            flags: FrameFlags::default(),
+            body: Bytes::from_static(&[0xAA]),
+            sent_ms: None,
+            rtt_ms: Some(87),
+        };
+
+        let bytes = encoded(&frame);
+
+        assert_eq!(bytes[5], FrameFlags::RTT.0);
+        assert_eq!(&bytes[HEADER_LEN..], &[0, 0, 0, 87, 0xAA]);
+        assert_eq!(decode_all(&bytes).unwrap(), Some(frame));
+    }
+
+    #[test]
+    fn decode_rejects_an_rtt_on_a_frame_other_than_data() {
+        let mut bytes = header(16, FrameType::SessionClose as u8, FrameFlags::RTT.0, 1);
+        bytes.extend_from_slice(&[0; 4]);
+        assert!(matches!(
+            decode_all(&bytes),
+            Err(ProtocolError::UnknownFlags(0x08))
+        ));
+    }
+
+    #[test]
+    fn decode_rejects_an_rtt_data_frame_too_short_for_its_rtt() {
+        let mut bytes = header(15, FrameType::Data as u8, FrameFlags::RTT.0, 1);
+        bytes.extend_from_slice(&[0; 3]);
+        assert!(matches!(decode_all(&bytes), Err(ProtocolError::Length(15))));
     }
 
     #[test]
@@ -760,10 +861,10 @@ mod tests {
 
     #[test]
     fn decode_rejects_unknown_flag_bits() {
-        let bytes = header(12, FrameType::Data as u8, 0x08, 1);
+        let bytes = header(12, FrameType::Data as u8, 0x10, 1);
         assert!(matches!(
             decode_all(&bytes),
-            Err(ProtocolError::UnknownFlags(0x08))
+            Err(ProtocolError::UnknownFlags(0x10))
         ));
     }
 

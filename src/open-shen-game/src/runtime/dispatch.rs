@@ -1,6 +1,6 @@
 use std::sync::atomic::AtomicU32;
 
-use open_shen_ecs::prelude::{Handler, HandlerCtx, Outbox, PlayerIndex};
+use open_shen_ecs::prelude::{Handler, HandlerCtx, Outbox, PlayerIndex, PlayerRtt};
 use open_shen_proto::Packet;
 use tracing::{debug, warn};
 
@@ -38,6 +38,12 @@ impl WorldTask {
             }
             return;
         };
+        if let Some(rtt_ms) = input.rtt_ms {
+            self.parts
+                .world
+                .entity_mut(player)
+                .insert(PlayerRtt(rtt_ms));
+        }
         let ctx = HandlerCtx {
             uid: input.uid,
             player,
@@ -130,6 +136,7 @@ mod tests {
             uid: Uid(uid),
             client_seq: ClientSeq(1),
             sent_ms: None,
+            rtt_ms: None,
             kind,
             body: Bytes::from(body),
             received: Instant::now(),

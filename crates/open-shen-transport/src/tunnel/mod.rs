@@ -242,6 +242,8 @@ pub struct OutFrame {
     pub body: Bytes,
     /// The client head's `sent_ms`; gate to game only, and a fan-out never carries it.
     pub sent_ms: Option<UnixMillis>,
+    /// The session's KCP round trip; gate to game only, and a fan-out never carries it.
+    pub rtt_ms: Option<u32>,
 }
 
 impl OutFrame {
@@ -253,13 +255,16 @@ impl OutFrame {
             client_seq,
             body: body.into(),
             sent_ms: None,
+            rtt_ms: None,
         }
     }
 
     /// Whether `frames` (one receiver) or `fanout` (two or more) stays within `MAX_FRAME`.
     pub fn fits(&self, receivers: usize) -> bool {
-        let sent_ms = self.sent_ms.is_some();
-        frame::data_frame_len(self.body.len(), receivers, sent_ms) <= MAX_FRAME as usize
+        let sent_ms = self.sent_ms.map_or(0, |_| frame::STAMP_LEN);
+        let rtt = self.rtt_ms.map_or(0, |_| frame::RTT_LEN);
+        let len = frame::data_frame_len(self.body.len(), receivers, sent_ms + rtt);
+        len <= MAX_FRAME as usize
     }
 }
 
@@ -278,13 +283,16 @@ impl OutboundBatch {
     pub fn frames(&mut self, session: SessionId, frames: &[OutFrame]) {
         for frame in frames {
             let kind = frame.kind.to_u16();
-            self.push(WireFrame::data(
+            let mut data = WireFrame::data(
                 session,
                 kind,
                 frame.client_seq,
                 frame.sent_ms,
                 frame.body.clone(),
-            ));
+            );
+
+            data.rtt_ms = frame.rtt_ms;
+            self.push(data);
         }
     }
 
@@ -339,6 +347,8 @@ pub enum TunnelEvent {
         body: Bytes,
         /// Game side: the client head's `sent_ms`, when the gate had one.
         sent_ms: Option<UnixMillis>,
+        /// Game side: the gate's KCP round trip, on the packets official stamps it on.
+        rtt_ms: Option<u32>,
     },
     /// Gate side.
     Fanout {
@@ -462,6 +472,7 @@ mod tests {
             client_seq: ClientSeq(seq),
             body: Bytes::from(vec![0; 64]),
             sent_ms: None,
+            rtt_ms: None,
         }
     }
 
@@ -488,6 +499,7 @@ mod tests {
             client_seq: ClientSeq::NONE,
             body: Bytes::from(vec![0; len]),
             sent_ms: None,
+            rtt_ms: None,
         }
     }
 
@@ -515,6 +527,22 @@ mod tests {
         let largest = with_sent_ms(MAX_FRAME as usize - 12 - 8);
         assert!(largest.fits(1));
         assert!(!with_sent_ms(largest.body.len() + 1).fits(1));
+
+        let mut batch = OutboundBatch::default();
+        batch.frames(session(1), std::slice::from_ref(&largest));
+        assert_eq!(frame_lens(&batch), [MAX_FRAME as usize]);
+    }
+
+    #[test]
+    fn a_body_with_sent_ms_and_rtt_fits_less_their_twelve_bytes() {
+        let stamped = |len| OutFrame {
+            sent_ms: Some(UnixMillis(1)),
+            rtt_ms: Some(87),
+            ..sized(len)
+        };
+        let largest = stamped(MAX_FRAME as usize - 12 - 8 - 4);
+        assert!(largest.fits(1));
+        assert!(!stamped(largest.body.len() + 1).fits(1));
 
         let mut batch = OutboundBatch::default();
         batch.frames(session(1), std::slice::from_ref(&largest));
@@ -587,6 +615,36 @@ mod tests {
             }
         }
         assert_eq!(seen, [Some(UnixMillis(1_795_046_400_123)), None]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn received_frames_carry_the_gates_rtt() {
+        let (gate, mut game) = pair(1 << 20);
+
+        let mut batch = OutboundBatch::default();
+        batch.session_open(session(1), &TunnelSessionOpen::default(), None);
+        let stamped = OutFrame {
+            rtt_ms: Some(87),
+            ..out(1)
+        };
+        batch.frames(session(1), &[stamped, out(2)]);
+        gate.tx.send(batch).unwrap();
+        assert!(matches!(
+            game.rx.recv().await,
+            Some(TunnelEvent::Opened { .. })
+        ));
+
+        let mut seen = Vec::new();
+        for _ in 0..2 {
+            match game.rx.recv().await {
+                Some(TunnelEvent::Frame { rtt_ms, flags, .. }) => {
+                    assert_eq!(flags, FrameFlags::default());
+                    seen.push(rtt_ms);
+                }
+                _ => panic!("expected a Frame event"),
+            }
+        }
+        assert_eq!(seen, [Some(87), None]);
     }
 
     #[tokio::test(start_paused = true)]

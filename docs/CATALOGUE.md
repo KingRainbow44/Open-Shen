@@ -1372,10 +1372,18 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
     after the challenge, `tp 0 1 -67 40508`, press F at the statue; the resin dialog opens and
     claiming grants the drop and takes 20 resin (the re-entered domain still names its dungeon id,
     so the statue claim works).
-- [ ] **WLD-12** Scene entry pads the avatar route start with the player's round trip time, as
-  official, once a seam hands the world task the player's ping.
-  - partial: `move_avatar_by_point_array` built / the `min(rtt, 999)` ms start offset missing (041
-    task)
+- [x] **WLD-12** A scripted avatar route (`MoveAvatarByPointArray`) starts the player's round trip
+  time late, capped at 999 ms, as official; the gate stamps its KCP round trip on `PingReq` and
+  `SceneInitFinishReq` (tunnel `RTT` flag) and the game keeps the last one.
+  - unit-tested: world-scene `the_route_starts_the_players_rtt_late_capped_at_999_ms`; gate
+    `only_a_ping_or_scene_init_finish_carries_a_nonzero_rtt`,
+    `a_forwarded_ping_carries_the_sessions_kcp_rtt`; transport
+    `an_rtt_data_frame_golden_bytes_put_the_rtt_after_sent_ms`,
+    `an_rtt_alone_sits_right_after_the_header`, `decode_rejects_an_rtt_on_a_frame_other_than_data`,
+    `decode_rejects_an_rtt_data_frame_too_short_for_its_rtt`,
+    `a_body_with_sent_ms_and_rtt_fits_less_their_twelve_bytes`, `received_frames_carry_the_gates_rtt`,
+    `a_gate_built_before_the_rtt_header_is_refused`; game
+    `a_frame_rtt_is_the_players_rtt_from_its_handler_on`
   - [ ] **In-game:** with a ping above 200 ms, reach a quest step whose script calls
     `MoveAvatarByPointArray`; the avatar's route starts in step with the client, not a jump ahead.
 
