@@ -1765,9 +1765,15 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
   - unit-tested: world-scene `speed_kick_is_emitted_once_per_player`
   - [ ] **In-game:** with `[game.world.speed_check] kick = true`, move the avatar far faster than it
     can run (set its position a long way ahead every frame); the client shows the disconnect prompt.
-- [ ] **WLD-53** The speed limits read the `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` slots as official
-  3.4 does.
-  - partial: limits read in an assumed slot order / not confirmed against 3.4 (039 task)
+- [x] **WLD-53** The speed limits read the `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` slots as official
+  3.4 does: slot 0 the check window in ms, slots 1 to 5 the limits of move types 0 to 4, and any
+  later move type the first limit (official `getMoveSpeedLimit`).
+  - unit-tested: resources `speed_limits_take_the_window_first_then_one_limit_per_move_type`,
+    `speed_limits_read_the_window_then_five_limits`; world-scene
+    `each_move_type_reads_its_own_limit_and_the_skiff_types_read_the_first`
+  - [ ] **In-game:** with `[game.world.speed_check] enforce = true` and a pack whose
+    `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` is `1000, 1, 100, 100, 100, 100`, walk slowly; the avatar
+    snaps back. With the row back at `1000, 40, 40, 40, 40, 40`, walking is accepted.
 - [x] **WLD-54** Leaving a quest's scene range emits once and drops the range, for the quest that
   watches it.
   - unit-tested: world-scene `leaving_a_quest_scene_range_emits_once_and_drops_it`

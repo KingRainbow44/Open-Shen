@@ -765,8 +765,8 @@ pub struct SpeedCheckConfig { pub enforce: bool, pub kick: bool }
   samples on the first move in another scene, and `place_player` (below) restarts them on every
   entry and transfer, a same-scene one included.
 - `SpeedLimits` comes from `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` (7.2: `1000, 40, 40, 40, 40, 40`),
-  read as value 0 the window in ms and values 1 to 5 the limits of move types 0 to 4. The 3.4
-  loader of the five limits is not in the decompiled code, so that reading is a task to confirm.
+  read as value 0 the window in ms and values 1 to 5 the limits of move types 0 to 4, checked
+  against the 3.4 reader (Progress, 11-26 05:50).
 - Over the limit: log uid, speed, limit, move type and motion state. With
   `[game.world.speed_check] enforce = true` (official `is_move_speed_check_drag_player`) the move
   is not applied and the avatar is dragged to its server position as in step 5; with
@@ -1740,7 +1740,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [x] `invoke.rs`: `plan_forwards` tests, then routes and the handler.
 - [x] `movement.rs`: `check_move`, `speed_step`, `over_limit` and handler tests, then
   implementation and `SpeedCheckConfig`.
-- [ ] Confirm the `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` value-to-limit reading against the 3.4
+- [x] Confirm the `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` value-to-limit reading against the 3.4
   `ConstValueExcelConfigMgr` (`move_speed_limits_`), else against the enforcement in-game check.
 - [x] `location.rs`, `area.rs`, `weather.rs`, `time.rs`, `tags.rs`: tests, then each.
 - [x] The polygon half of `area_polygon_check`, once 017 loads `BinOutput/Scene/WorldArea`.
@@ -2406,4 +2406,16 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   World-dungeon's `enter` spawns its scene with `get_or_spawn_scene`, the kind read from the
   scene row. No behaviour changes: `check_enter` already refuses a row that is not
   `SCENE_DUNGEON`, so the existing enter tests cover it (WLD-44).
+- [11-26-2026] (05:50:00) On `feat/world-scene-open-leftovers`: the
+  `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` reading is confirmed (WLD-53). The 3.4
+  `ConstValueExcelConfigMgr::loadConfig` body is not in the decompiled code, but its readers are:
+  `getMoveSpeedLimit` indexes `move_speed_limits_`, a `std::array<float, 5>`, by move type and
+  falls back to entry 0 past it; `getMoveSpeedCheckIntervalTimeMs` is a separate value in ms.
+  The row holds `1000, 40, 40, 40, 40, 40` in 7.2 and in AstaPS-Resource alike. Six slots for one
+  window and five limits leave slot 0 as the window: the other order would give walking a limit
+  of 1000 and every faster type 40. Pinned with
+  `speed_limits_take_the_window_first_then_one_limit_per_move_type` (resources) and
+  `each_move_type_reads_its_own_limit_and_the_skiff_types_read_the_first` (world-scene), both
+  passing on the existing reader, which already matched. In-game check under WLD-53 in
+  `docs/CATALOGUE.md`, not run.
 
