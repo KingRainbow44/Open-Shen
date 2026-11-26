@@ -9824,6 +9824,10 @@ Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors
 - [x] **HOM-90** With "friends need my approval" and the owner offline, a visit is refused with `HOME_OWNER_OFFLINE`.
   - unit-tested: game `a_friend_is_turned_away_or_the_owner_asked_by_the_homes_option`, `a_home_enter_judges_on_the_owners_facts_it_carries`
   - [ ] **In-game:** with B's home set to "need confirmation" and B offline, A tries to visit; A's client shows the owner-offline prompt and A stays in A's world.
+- [x] **HOM-107** An offline owner's friend entry option is the one its last social brief published, over the saved home's: the owner's game republishes the brief on each option change (and at login and logout), and the game judging a visit sets the brief's option on the home first, as official answers the option from the owner's brief.
+  - unit-tested: multi `a_newer_brief_replaces_the_home_option_and_an_older_one_is_dropped`, `a_brief_without_home_facts_keeps_the_stored_ones`; game `the_brief_carries_the_friend_option_and_a_change_republishes_it`, `an_offline_owners_home_is_judged_on_the_option_its_brief_published`
+  - see also: HOM-15, HOM-63, HOM-90
+  - [ ] **In-game:** B enters B's realm set to "allow friends directly" and goes back to Teyvat, sets "friends need my approval" and logs off; stop and start the game server, so only the published brief carries the change; A, a friend, visits B's Serenitea Pot from the friend list and gets the owner-offline prompt, staying in A's world. B logs in, sets "allow friends directly" and logs off; A visits again and loads into B's realm at the exterior's born point.
 - [x] **HOM-66** A home hosted on another game server is judged there (`home.enter` carries the requested spot and the owner's facts), and the visitor lands in it across servers.
   - unit-tested: game `a_home_enter_from_another_game_is_judged_on_the_home_hosted_here`, `the_requested_spot_and_the_owners_facts_survive_home_enter`, `a_home_enter_judges_on_the_owners_facts_it_carries`, `a_home_claimed_elsewhere_is_entered_there`
   - see also: ACC-250
