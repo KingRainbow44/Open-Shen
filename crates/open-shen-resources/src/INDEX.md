@@ -137,8 +137,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `contains`), read into `SceneTables::common_polygons`.
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
 - `environment_zone.rs`: `EnvironmentZones` from `Scripts/Scene/<N>/scene<N>_environment.json`
-  (`EnvironmentZone` with `zone_bits`, the OR of `eventTypeList`, and the animal zone's
-  `env_type`, `animal_max_num` and `refresh_time_s`), `find` (official
+  (`EnvironmentZone` with `zone_bits`, the OR of `eventTypeList`, the animal zone's
+  `env_type`, `animal_max_num` and `refresh_time_s`, and the random task zone's `level`,
+  `task_type`, `task_ids` and possible points), `find` (official
   `findConfigEnvironmentZone`), `position` (its file index), `retag_animal_areas` (an animal
   zone takes the 7.2 level-1 polygon around it, run by `area.rs` at load), `ZONE_AMBUSH_MONSTER`,
   `ZONE_ANIMAL`.
@@ -349,8 +350,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
   with its client code; `TypeName`, a known variant or the raw string.
-- `excel/rand_task.rs`: `RandTaskRow`, `RandTaskRewardRow` and `RandTaskTables` with official
-  `findDropId`.
+- `excel/rand_task.rs`: `RandTaskRow`, `RandTaskRewardRow`, `RandTaskLevelRow` and
+  `RandTaskTables` with official `findDropId`, `findGroupReviseLevel` (`revise_level`) and
+  `genRandTaskIdByContentType` (`task_of_content`).
 - `excel/region_search.rs`: 069's `RegionSearchRow` and `RegionSearchCondRow`, both files
   optional.
 - `excel/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest, item, pre-quest) and

@@ -90,7 +90,10 @@ pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use climate_area::{ClimateAreaShape, ClimateAreaTypes, json_climate_type_code};
 pub use common_polygon::{CommonPolygon, CommonPolygons, PolygonKind};
 pub use config::ResourcesConfig;
-pub use environment_zone::{EnvironmentZone, EnvironmentZones, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL};
+pub use environment_zone::{
+    EnvironmentZone, EnvironmentZones, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, ZONE_RAND_QUEST,
+    ZONE_RAND_TASK,
+};
 pub use error::{LoadError, PackError};
 pub use excel::ability_prop::{AbilityPropRow, AbilityProps};
 pub use excel::achievement::{
@@ -247,7 +250,7 @@ pub use excel::quest::{
     QuestExec, QuestGlobalVarRow, TribalChapterRow,
 };
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
-pub use excel::rand_task::{RandTaskRewardRow, RandTaskRow, RandTaskTables};
+pub use excel::rand_task::{RandTaskLevelRow, RandTaskRewardRow, RandTaskRow, RandTaskTables};
 pub use excel::region_search::{RegionSearchCondRow, RegionSearchRow};
 pub use excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 pub use excel::reward::RewardRow;

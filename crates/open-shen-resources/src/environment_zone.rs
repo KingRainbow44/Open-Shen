@@ -9,6 +9,12 @@ pub const ZONE_AMBUSH_MONSTER: u32 = 8;
 /// `ZONE_ANIMAL`, the bit official `SceneEnvAnimalComp::randomAnimal` asks for.
 pub const ZONE_ANIMAL: u32 = 1;
 
+/// `ZONE_RAND_TASK`, one of the bits official `SceneEncounterComp` asks for.
+pub const ZONE_RAND_TASK: u32 = 2;
+
+/// `ZONE_RAND_QUEST`, the other bit official `SceneEncounterComp` asks for.
+pub const ZONE_RAND_QUEST: u32 = 4;
+
 /// `Scripts/Scene/<N>/scene<N>_environment.json`, in file order.
 #[derive(Debug, Default, Deserialize)]
 #[serde(from = "Vec<ZoneEntry>")]
@@ -31,6 +37,13 @@ pub struct EnvironmentZone {
     pub animal_max_num: u32,
     /// 0 never resets the zone's count.
     pub refresh_time_s: u32,
+    /// The zone level a random task here takes its revise level and drop from.
+    pub level: u32,
+    /// `RAND_TASK_CONTENT_CLEANUP` and the like; empty picks from `task_ids` instead.
+    pub task_type: String,
+    pub task_ids: Vec<u32>,
+    pub choose_possible_point: bool,
+    pub possible_points: Vec<Vec3>,
 }
 
 impl EnvironmentZones {
@@ -85,6 +98,11 @@ struct ZoneEntry {
     env_type: String,
     animal_max_num: u32,
     refresh_time: u32,
+    level: u32,
+    task_type: String,
+    task_id_list: Vec<u32>,
+    choose_possible_point: bool,
+    possible_point_vec: Vec<Vec3>,
 }
 
 /// A map point; its `y` is the world's z.
@@ -121,6 +139,11 @@ impl From<Vec<ZoneEntry>> for EnvironmentZones {
                 env_type: entry.env_type,
                 animal_max_num: entry.animal_max_num,
                 refresh_time_s: entry.refresh_time,
+                level: entry.level,
+                task_type: entry.task_type,
+                task_ids: entry.task_id_list,
+                choose_possible_point: entry.choose_possible_point,
+                possible_points: entry.possible_point_vec,
             })
             .collect();
         Self { zones }
@@ -131,8 +154,8 @@ impl From<Vec<ZoneEntry>> for EnvironmentZones {
 fn zone_bit(name: &str) -> u32 {
     match name {
         "ZONE_ANIMAL" => ZONE_ANIMAL,
-        "ZONE_RAND_TASK" => 2,
-        "ZONE_RAND_QUEST" => 4,
+        "ZONE_RAND_TASK" => ZONE_RAND_TASK,
+        "ZONE_RAND_QUEST" => ZONE_RAND_QUEST,
         "ZONE_AMBUSH_MONSTER" => ZONE_AMBUSH_MONSTER,
         _ => 0,
     }
@@ -149,7 +172,9 @@ mod tests {
             "animalMaxNum": 3, "refreshTime": 600},
         {"areaId": 2, "pointVec": [{"x": 0, "y": 0}, {"x": 10, "y": 0}, {"x": 10, "y": 10},
             {"x": 0, "y": 10}], "bottom": 5.0, "top": 20.0, "isUseHeightRange": true,
-            "eventTypeList": ["ZONE_RAND_TASK", "ZONE_AMBUSH_MONSTER"]},
+            "eventTypeList": ["ZONE_RAND_TASK", "ZONE_AMBUSH_MONSTER"], "level": 13,
+            "taskType": "RAND_TASK_CONTENT_CLEANUP", "taskIdList": [4, 5],
+            "choosePossiblePoint": true, "possiblePointVec": [{"x": 1.5, "y": 2.0, "z": 3.0}]},
         {"areaId": 3, "pointVec": [{"x": 0, "y": 0}, {"x": 10, "y": 0}, {"x": 10, "y": 10}],
             "eventTypeList": ["ZONE_AMBUSH_MONSTER", "ZONE_SOMETHING_NEW"]}
     ]"#;
@@ -173,6 +198,19 @@ mod tests {
         assert_eq!(zone.env_type, "ENVIRONMENT_CRAB");
         assert_eq!((zone.animal_max_num, zone.refresh_time_s), (3, 600));
         assert_eq!(zones.zones[1].env_type, "");
+    }
+
+    #[test]
+    fn a_rand_task_zone_reads_its_level_task_choice_and_possible_points() {
+        let zones = zones();
+        let zone = &zones.zones[1];
+
+        assert_eq!(zone.level, 13);
+        assert_eq!(zone.task_type, "RAND_TASK_CONTENT_CLEANUP");
+        assert_eq!(zone.task_ids, [4, 5]);
+        assert!(zone.choose_possible_point);
+        assert_eq!(zone.possible_points, [Vec3::new(1.5, 2.0, 3.0)]);
+        assert!(zones.zones[0].possible_points.is_empty());
     }
 
     #[test]
