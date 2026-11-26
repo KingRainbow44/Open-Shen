@@ -166,7 +166,8 @@ mod tests {
     use crate::state::{ParentQuest, QuestState, SubQuest};
     use crate::talk::on_talk;
     use crate::testing::{
-        FORCED_ENTRANCE, FORCED_TALKED, Harness, TALK_UNOFFERED, TALK_WAITED, TALKED_INTO, of,
+        FORCED_ENTRANCE, FORCED_TALKED, Harness, TALK_ANY, TALK_UNOFFERED, TALK_WAITED,
+        TALKED_INTO, of,
     };
     use open_shen_types::MainQuestId;
 
@@ -240,6 +241,28 @@ mod tests {
         assert!(
             sent.iter()
                 .all(|update| update.add_quest_id_list.is_empty())
+        );
+    }
+
+    #[test]
+    fn every_talk_resends_each_talk_held_quest_even_unchanged_as_official() {
+        let mut harness = with_built_conds();
+        check_all(&mut harness.world, harness.player);
+        harness.settle();
+        harness.sent();
+
+        for _ in 0..2 {
+            on_talk(&mut harness.world, harness.player, TALK_ANY).unwrap();
+            harness.settle();
+        }
+
+        let sent = updates(&mut harness);
+        assert_eq!(sent.len(), 2);
+        assert_eq!(sent[0], sent[1]);
+        assert_eq!(sent[0].add_quest_id_list, [TALKED_INTO.0]);
+        assert_eq!(
+            sent[0].del_quest_id_list,
+            [TALK_UNOFFERED.0, FORCED_TALKED.0]
         );
     }
 
