@@ -30,6 +30,7 @@ pub mod visitors;
 mod testing;
 
 use open_shen_ecs::prelude::*;
+use open_shen_world_scene::info::InfoHooks;
 
 pub use error::{ArrangementError, HomeError};
 pub use events::{
@@ -84,6 +85,10 @@ fn init(world: &mut World, init: &WorldInit) {
     init_resources(world);
     root::spawn_root(world, init.owner);
     shop::start_timer(world);
+    world
+        .resource_mut::<InfoHooks>()
+        .joined
+        .push(visitors::on_world_enter);
 }
 
 /// The game preset may insert these first; a world without them gets the defaults.

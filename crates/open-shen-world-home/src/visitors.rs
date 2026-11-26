@@ -7,8 +7,10 @@ use open_shen_proto::game::other_player_enter_home_notify::Reason;
 use open_shen_proto::game::player_quit_from_home_notify::QuitReason;
 use open_shen_proto::game::{OtherPlayerEnterHomeNotify, PlayerQuitFromHomeNotify};
 use open_shen_types::{Retcode, Uid};
+use open_shen_world_scene::enter::{Entering, Origin};
 use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::world::notify_world_players;
 
 use crate::edit::{EditMode, EditState};
 use crate::error::HomeError;
@@ -177,6 +179,18 @@ pub(crate) fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
     tell_owner(world, player, Reason::ENTER);
 }
 
+/// Official `HomeWorld::playerEnter`'s `notifyAllPlayerInfo`; the owner's guest list reads it.
+pub(crate) fn on_world_enter(world: &mut World, player: Entity) {
+    let world_enter = world
+        .get::<Entering>(player)
+        .is_some_and(|entering| !matches!(entering.origin, Origin::InWorld { .. }));
+    if !world_enter {
+        return;
+    }
+
+    notify_world_players(world, Recipient::World { except: None });
+}
+
 /// `PlayerPhase::Leaving`: official `HomeWorld::playerLeave`.
 pub(crate) fn on_leaving(world: &mut World, player: Entity) {
     if home_root(world).is_none() {
@@ -237,7 +251,13 @@ fn quit_notify(reason: QuitReason) -> PlayerQuitFromHomeNotify {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::OnlinePlayerInfo;
+    use open_shen_proto::game::{EnterType, OnlinePlayerInfo, VisionType, WorldPlayerInfoNotify};
+    use open_shen_types::{PeerId, Vec3};
+    use open_shen_world_scene::enter::{
+        ArrivalFrom, Destination, EnterState, EnterToken, SameScene, TransferReason,
+    };
+    use open_shen_world_scene::entity::VisionContext;
+    use open_shen_world_scene::peer::Peer;
 
     use super::*;
     use crate::testing::{EXTERIOR, GUEST, OWNER, drain_events, world};
@@ -268,6 +288,29 @@ mod tests {
             kind,
             owner_uid: OWNER,
         }
+    }
+
+    fn begin_entry(world: &mut World, player: Entity, origin: Origin) {
+        let dest = Destination {
+            scene_id: EXTERIOR,
+            kind: SceneKind::HomeWorld,
+            pos: Vec3::ZERO,
+            rot: Vec3::ZERO,
+            dungeon: None,
+        };
+        let entering = Entering {
+            token: EnterToken(1000),
+            state: EnterState::Initialized,
+            dest,
+            reason: TransferReason::EnterHome,
+            enter_type: EnterType::ENTER_OTHER_HOME,
+            origin,
+            vision: VisionContext {
+                kind: VisionType::MEET,
+                param: 0,
+            },
+        };
+        world.entity_mut(player).insert(entering);
     }
 
     #[test]
@@ -480,5 +523,31 @@ mod tests {
                 uid: GUEST
             }]
         );
+    }
+
+    #[test]
+    fn a_world_enter_tells_everyone_in_the_home_who_is_here_and_a_room_move_does_not() {
+        let mut world = world();
+        let owner = named(&mut world, OWNER, "Traveler");
+        let guest = named(&mut world, GUEST, "Friend");
+        world.entity_mut(owner).insert(Peer(PeerId(1)));
+        world.entity_mut(guest).insert(Peer(PeerId(2)));
+        let room_move = Origin::InWorld {
+            scene_id: EXTERIOR,
+            pos: Vec3::ZERO,
+            same_scene: SameScene::No,
+        };
+
+        begin_entry(&mut world, guest, Origin::Arrival(ArrivalFrom::Elsewhere));
+        on_world_enter(&mut world, guest);
+        let sent = world.resource_mut::<Outbox>().take();
+        begin_entry(&mut world, guest, room_move);
+        on_world_enter(&mut world, guest);
+
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].to, Recipient::World { except: None });
+        let notify = WorldPlayerInfoNotify::try_from(sent[0].packet.clone()).unwrap();
+        assert_eq!(notify.player_uid_list, [OWNER.0, GUEST.0]);
+        assert!(world.resource::<Outbox>().is_empty());
     }
 }
