@@ -16,11 +16,11 @@ use open_shen_resources::{
     EnvAnimalGatherRow, ExplorationTables, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo,
     GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop,
     InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType,
-    MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables,
-    PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow, ResourcePack, RotType, RouteFile,
-    RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
-    ServerBuffType, Table as ResourceTable, VehicleConfig, VehicleStamina, VehicleType, WeaponRow,
-    WeaponTables, WorldLevelRow,
+    MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash,
+    PathHashIndex, PathHashRow, PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow,
+    ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes,
+    SceneRow, SceneTables, ServerBuffType, Table as ResourceTable, VehicleConfig, VehicleStamina,
+    VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
@@ -144,6 +144,8 @@ pub(crate) const LOST: ItemId = ItemId(104013);
 
 /// Excel affix 9009 and `VISION_LEVEL_REMOTE`.
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
+/// No path resolves it unless a test's pack indexes one.
+pub(crate) const HILI_CONFIG: PathHash = PathHash(1);
 pub(crate) const SLIME: MonsterId = MonsterId(20010101);
 /// At 75, 50 and 25 percent HP, listed highest first as the excel has them.
 pub(crate) const SLIME_HP_DROPS: [DropId; 3] = [DropId(9_075), DropId(9_050), DropId(9_025)];
@@ -596,6 +598,7 @@ fn monster_tables() -> MonsterTables {
     let hili = MonsterRow {
         affix: vec![9009],
         kill_drop_id: HILI_KILL_DROP,
+        combat_config_hash: HILI_CONFIG,
         ..monster(HILI, "MONSTER_ORDINARY", "VISION_LEVEL_REMOTE")
     };
     let weapon_hili = MonsterRow {
@@ -774,21 +777,42 @@ pub(crate) fn scene_tables() -> SceneTables {
 
 /// `pack` with `json_name`'s gadget config starting on `tags`.
 pub(crate) fn tagged_pack(json_name: &str, tags: &[&str]) -> ResourcePack {
-    let entity_tags = ConfigEntityTags {
-        init_tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
-    };
-    let config = ConfigEntity {
-        entity_tags,
-        ..ConfigEntity::default()
-    };
     let ability = AbilityTables {
-        gadgets: [(json_name.to_owned(), config)].into(),
+        gadgets: [(json_name.to_owned(), tagged_config(tags))].into(),
         ..AbilityTables::default()
     };
 
     let mut data = pack();
     data.set_ability(ability);
     data
+}
+
+/// `pack` with `HILI`'s monster config starting on `tags`.
+pub(crate) fn tagged_monster_pack(tags: &[&str]) -> ResourcePack {
+    let path = "BinOutput/Monster/ConfigMonster_Hili_None_01.json";
+    let ability = AbilityTables {
+        entities: [(path.to_owned(), tagged_config(tags))].into(),
+        ..AbilityTables::default()
+    };
+    let row = PathHashRow {
+        hash: HILI_CONFIG,
+        path: path.to_owned(),
+    };
+
+    let mut data = pack();
+    data.set_ability(ability);
+    data.set_path_hashes(PathHashIndex::from_rows(vec![row]).expect("one path"));
+    data
+}
+
+fn tagged_config(tags: &[&str]) -> ConfigEntity {
+    let entity_tags = ConfigEntityTags {
+        init_tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+    };
+    ConfigEntity {
+        entity_tags,
+        ..ConfigEntity::default()
+    }
 }
 
 /// The pack every harness world loads; drop tests read it directly too.

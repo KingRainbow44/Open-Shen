@@ -131,7 +131,8 @@ monster weapons and the monster death pipeline.
   origin owner; a script gadget whose prop row has
   no curve at its level is refused, `NoGadgetCurve`; props from world-combat's
   `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities` and
-  `insert_init_tags`, the config's `entityTags.initTags` as `EntityTags` with no notify;
+  `insert_init_tags`, the config's `entityTags.initTags` as `EntityTags` with no notify
+  (`insert_config_tags`, shared with monsters);
   `spawn_gadget_as` appears with another vision type than `VISION_BORN`),
   046's spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living
   gadget's HP to zero), `report_death`, `record_left` (dead record through world-group's
@@ -210,8 +211,9 @@ monster weapons and the monster death pipeline.
   `PlayerWorld::onPlayerCountChange`: living group monsters in big world scenes take the new count
   through world-combat's `refresh_mp_props`.
 - `src/monster/mod.rs`: `Monster` (with the script's `drop`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`, `LevelRoute`,
-  `spawn_monster` with its weapons, world-combat's `init_monster_props` and world-ability's
-  `init_monster_abilities`, `affix_list`, `group_names` (official `Group::createMonster`: the type
+  `spawn_monster` with its weapons, world-combat's `init_monster_props`, world-ability's
+  `init_monster_abilities` and the config's `entityTags.initTags` as `EntityTags` with no notify
+  (official `Monster::initWithParam`), `affix_list`, `group_names` (official `Group::createMonster`: the type
   describe's title and a random name of its special name lab, a nonzero script value winning, an
   empty lab refusing the spawn; the row's `describeId` names the describe when the digit rule
   finds none), the

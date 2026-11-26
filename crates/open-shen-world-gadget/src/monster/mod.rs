@@ -17,7 +17,7 @@ use open_shen_proto::game::{
     MonsterBornType, MonsterForceAlertNotify, SceneEntityAiInfo, SceneEntityInfo, SceneMonsterInfo,
     SceneWeaponInfo, scene_entity_info,
 };
-use open_shen_resources::{MonsterDescribeRow, MonsterTables};
+use open_shen_resources::{MonsterDescribeRow, MonsterRow, MonsterTables};
 use open_shen_types::{DropId, EntityCategory, GadgetId, LifeState, MonsterId, Uid, Vec3};
 use open_shen_world_ability::{Abilities, MonsterEmbryos, init_monster_abilities};
 use open_shen_world_combat::{Life, init_monster_props};
@@ -35,7 +35,7 @@ use open_shen_world_scene::ids::InScene;
 use tracing::warn;
 
 use crate::error::SpawnError;
-use crate::gadget::{BORN, MISS, vision_level};
+use crate::gadget::{BORN, MISS, insert_config_tags, vision_level};
 use crate::monster::hp_drop::DroppedHpPercent;
 use crate::persist::SavedMonsters;
 
@@ -259,6 +259,7 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
         is_light_config: script.is_some_and(|script| script.is_light_config),
     };
     init_monster_abilities(world, monster, &embryos);
+    insert_init_tags(world, monster, row);
     let transform = Transform {
         pos: spawn.pos,
         rot: spawn.rot,
@@ -296,6 +297,18 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
             }
             Err(error.into())
         }
+    }
+}
+
+/// Official `initWithParam`'s `changeTag(.., false)` over the config's tags: no notify.
+fn insert_init_tags(world: &mut World, monster: Entity, row: &MonsterRow) {
+    let data = world.resource::<GameData>().0.clone();
+    let config = data
+        .path_hashes()
+        .path(row.combat_config_hash)
+        .and_then(|path| data.ability().entities.get(path));
+    if let Some(config) = config {
+        insert_config_tags(world, monster, &config.entity_tags.init_tags);
     }
 }
 
@@ -482,7 +495,7 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::SceneEntityAppearNotify;
+    use open_shen_proto::game::{EntityTagChangeNotify, SceneEntityAppearNotify};
     use open_shen_resources::{
         MonsterRow, MonsterSpecialNameRow, MultiTable, Table as ResourceTable,
     };
@@ -490,7 +503,9 @@ mod tests {
     use open_shen_world_group::spawn::spawn_member;
 
     use super::*;
-    use crate::testing::{HILI, Harness, MONSTER_WEAPON, OWNER, SLIME, WEAPON_HILI};
+    use crate::testing::{
+        HILI, Harness, MONSTER_WEAPON, OWNER, SLIME, WEAPON_HILI, tagged_monster_pack,
+    };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -697,6 +712,31 @@ mod tests {
             Some(&Visibility::Range(VisionLevel::Remote))
         );
         assert_eq!(harness.world.get::<BornPos>(monster), Some(&BornPos(AT)));
+    }
+
+    #[test]
+    fn a_group_monster_appears_with_its_config_initial_tags_and_no_tag_notify() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1 }}"
+        ));
+        let data = tagged_monster_pack(&["Monster_Hili", "Burnable"]);
+        let mut harness = Harness::with_data(&[(7, AT, source.as_str())], data);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.load(scene, 7);
+        let monster = harness.monster(group, 1).expect("spawned by the builder");
+        let id = harness.entity_id(monster).raw();
+
+        let appeared = harness.sent::<SceneEntityAppearNotify>();
+        let info = appeared
+            .iter()
+            .flat_map(|(_, notify)| &notify.entity_list)
+            .find(|info| info.entity_id == id)
+            .expect("the monster appears to the player beside it");
+
+        assert_eq!(info.tag_list, ["Burnable", "Monster_Hili"]);
+        assert_eq!(harness.sent::<EntityTagChangeNotify>(), []);
     }
 
     #[test]
