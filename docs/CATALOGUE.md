@@ -11169,10 +11169,11 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
 Crates: feature-gcg (`invite.rs`, `matching.rs`), multi (`matching/`), game (`multi/matching.rs`). Plans: 074, 037, 071. Milestone: M8.
 
 - [ ] **GCG-44** Inviting a co-op guest to a duel (`GCGInviteGuestBattleReq` 8032): the checks in official order and the guest's prompt with its countdown; the guest's answer.
-  - partial: the invite and `GCGInviteBattleNotify` to the guest are built / the guest's answer (`GCGApplyInviteBattleReq`) has no 7.2 id, so no invite is accepted
-  - blocked: client recovery (`GCGApplyInviteBattleReq` command id)
+  - partial: the invite and `GCGInviteBattleNotify` to the guest are built / the guest's answer (`GCGApplyInviteBattleReq`, 7.2 26351) has no handler, so no invite is accepted
+  - unblocked: command id recovered (`GCGApplyInviteBattleReq` 26351), handler not built
   - unit-tested: feature-gcg `inviting_a_guest_notifies_the_guest_and_keeps_the_invite_on_the_host`, `an_invite_refuses_self_a_stranger_and_closed_open_states_in_official_order`, `a_guest_without_a_valid_deck_is_refused_with_the_target_retcode`
   - [ ] **In-game:** in co-op, both players past open state 3303 with a valid deck, the host sends the guest a card game duel invite; the guest gets the duel prompt with a 30 s countdown and the host sees no error toast.
+  - [ ] **In-game:** in co-op, the guest declines one duel invite and accepts the next; the gate trace shows `GCGApplyInviteBattleReq` (26351) decoded each time, `is_agree` false then true, never undecodable.
 - [x] **GCG-45** Random card game matching: `check_can_match` (3302, ban, row, punishment, no duel, a valid current deck), two units pair and confirm in multi's card game pool, and the formed team gets one duel (game 10) pushed to both games; a unit past its AI time is paired with an AI seat.
   - unit-tested: feature-gcg `check_can_match_refuses_a_ban_a_punishment_and_an_unknown_match_id`, `a_match_needs_a_valid_current_deck_and_no_duel`, `a_formed_match_duel_is_active_and_briefs_the_client`; multi `two_card_game_units_pair_and_form_after_both_agree`, `a_formed_card_game_team_creates_one_duel_and_pushes_it_to_both_games`, `a_card_game_unit_past_its_ai_time_is_paired_with_an_ai_seat`
   - see also: FEA-212
