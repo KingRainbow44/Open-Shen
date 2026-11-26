@@ -22,6 +22,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
+- [ ] **L18-4** The L17-6 rerun: the realm's own `HomeBasicInfoNotify` still carries no
+  `djinn_pos`/`djinn_rot` (the copy sent in Teyvat does), and no merchant appeared at the Friday
+  opening; a relog inside the realm sends no `HomeBasicInfoNotify` at all. Tests: HOM-60.
 - [ ] **L17-6** (fixed for rerun) The realm merchant never showed in the realm: its
   `HomeBasicInfoNotify` carried no `djinn_pos`/`djinn_rot`, as the in-realm shop info sent the
   spot only while the shop was open. The 7.2 client builds the merchant itself from that pose and

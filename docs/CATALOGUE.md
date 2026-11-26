@@ -812,8 +812,8 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
   - blocked: client recovery (7.2 reaction to `AvatarWeaponSkinDataNotify`, its timestamp and the use time type key)
 - [x] **ACC-157** Trace effects: unlocking one adds it to the wardrobe (`AvatarGainTraceEffectNotify`), `AvatarChangeTraceEffectReq` puts it on its own avatar only (0 takes it off), shown on the field after a scene entry.
   - unit-tested: player-core `unlocking_a_trace_effect_adds_it_to_the_wardrobe`, `a_trace_effect_goes_only_on_its_avatar`, `a_trace_effect_the_player_lacks_is_refused`, `trace_effect_zero_takes_it_off`, `owned_and_worn_trace_effects_round_trip`, `a_trace_effect_item_unlocks_its_trace_effect_on_gain_and_is_not_stored`, `every_7_2_trace_effect_item_classifies_and_unlocks_its_own_trace_effect` (real pack); resources `a_trace_effect_item_reads_its_unlock_op`
-  - [ ] **In-game:** `give 215006` (Zhongli's Echo, a `useOnGain` `ITEM_USE_UNLOCK_AVATAR_TRACE` item); the grant is not refused, Character > Dressing Room > Echo lists "Echo: Vago Mundo" as owned at once and after a relog, and the item is not in the bag.
-  - [ ] **In-game:** unlock a trace effect for an owned avatar and apply it in the trail picker; the picker shows it owned and worn, and after the next scene entry the effect shows on the field.
+  - [x] **In-game:** `give 215006` (Zhongli's Echo, a `useOnGain` `ITEM_USE_UNLOCK_AVATAR_TRACE` item); the grant is not refused, Character > Dressing Room > Echo lists "Echo: Vago Mundo" as owned at once and after a relog, and the item is not in the bag.
+  - [x] **In-game:** unlock a trace effect for an owned avatar and apply it in the trail picker; the picker shows it owned and worn, and after the next scene entry the effect shows on the field.
 - [ ] **ACC-158** Photograph poses unlock through their items and friendship condition (`FETTER_COND_UNLOCK_PHOTOGRAPH_POSE`).
   - partial: the condition reads false, so those poses stay locked
   - blocked: client recovery (the 7.2 pose notify)
@@ -4857,7 +4857,7 @@ Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
     `exit_takes_only_the_anglers_own_client_gadgets_as_its_rods`
   - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
   - see also: FEA-177, FEA-178
-  - [ ] **In-game:** enter fishing at the pond
+  - [x] **In-game:** enter fishing at the pond
     of pool 1002 (`tp 1850 196 -1271 3`) and cast near the fish; one swims to the bait and bites,
     the QTE starts, and winning it removes that fish.
   - [ ] **In-game:** at the pond of pool 1002
@@ -9378,23 +9378,22 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
   - unit-tested: script-feature-exploration `stop_fishing_needs_the_player_in_the_frames_scene`
   - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
   - see also: WLD-290
-  - [ ] **In-game:** at the pond of pool 1002 (`tp 1850 196 -1271 3`) cast near a fish with a bait
+  - [x] **In-game:** at the pond of pool 1002 (`tp 1850 196 -1271 3`) cast near a fish with a bait
     it takes, wait for the bite and win the QTE; one bait is spent, the fish's reward arrives in the
     bag and the result screen lists it.
-    - FAIL 2026-11-23 R01-6: the 7.2 client leaves fishing on the first cast although every enter and start reply matches official
 - [x] **FEA-318** A won fish battle pays the fish's reward row, then the pool's drop, with the bag checks.
   - partial: the reward row and the pool drop pay / the fish's own `dropIdList` (no 7.2 fish row has it)
   - blocked: server data (079 "Fish catch drops")
   - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
 - [x] **FEA-319** A catch unlocks the fish's compound at the cooking pot (FEA-110).
   - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
-  - [ ] **In-game:** catch a fish whose compound is still locked, then open a cooking pot; the compound is listed and `CompoundUnlockNotify` arrived once.
+  - [x] **In-game:** catch a fish whose compound is still locked, then open a cooking pot; the compound is listed and `CompoundUnlockNotify` arrived once.
 - [x] **FEA-320** A catch moves the `FishingSucc` quest trigger and the fishing watchers, read with their furniture, other world and tag params.
   - unit-tested: feature-exploration `a_catch_counts_for_furniture_other_world_and_tag_params`
   - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
 - [x] **FEA-179** The last rod cast is saved and preselected (`PlayerFishingDataNotify`, rank 5900).
   - unit-tested: feature-exploration `a_new_rod_is_kept_and_sent`, `the_same_rod_again_sends_nothing`, `the_data_notify_carries_rod_0_before_any_cast`, `the_last_fishing_rod_round_trips_and_starts_at_0`
-  - [ ] **In-game:** cast with a second rod, relog and enter fishing again; that rod is preselected.
+  - [x] **In-game:** cast with a second rod, relog and enter fishing again; that rod is preselected.
 - [x] **FEA-180** A catch talent for the pool's city adds its count to every reward line (the largest rolled count wins), falling back to the plain reward when the bag check fails.
   - unit-tested: feature-exploration `a_talent_for_the_pool_city_adds_its_count_to_every_line`, `the_largest_rolled_count_wins_and_only_in_its_cities`
   - [ ] **In-game:** fish in Inazuma with the talent's avatar owned; some catches pay one extra
@@ -10782,6 +10781,7 @@ Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `
   - [ ] **In-game:** enter the realm before the shop's Friday 04:00 opening and stay; every `HomeBasicInfoNotify` in the realm carries `djinn_pos` and `djinn_rot`, at 04:00 exactly one merchant appears there without leaving the realm, and it is gone after the Monday 04:00 close.
     - FAIL 2026-11-26 L17-6: the merchant never showed in the realm; the realm's `HomeBasicInfoNotify` went out without `djinn_pos`/`djinn_rot`, while the copies sent in Teyvat carried them.
       - Fixed for rerun: the in-realm shop info gated the pose on the shop being open; it now always sends the current realm's spot from the scene's default save, as official `HomeLimitedShopComp::fillShopInfo`.
+    - FAIL 2026-11-26 L18-4: rerun on the fix: the in-realm `HomeBasicInfoNotify` still has no `djinn_pos`/`djinn_rot` (the Teyvat copy has them) and no merchant appeared at the opening.
 - [x] **HOM-98** The merchant rolls as many goods as the trust rank's pool count, without repeating recorded goods.
   - unit-tested: world-home `a_roll_picks_the_pool_count_without_repeating_recorded_goods`
   - [ ] **In-game:** on a weekend, open the realm merchant's shop at two different trust ranks; the goods count matches each rank's shop slots.
@@ -13603,7 +13603,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
   - [ ] **In-game:** with Mona in the party, convert weapon ascension materials at an Alchemy bench until her refund passive triggers, then with Sucrose, craft Hero's Wit from Adventurer's Experience until her double passive triggers; each result screen lists the returned or extra materials beside the main output.
 - [x] **PRO-119** Fishing decodes: `StartFishingReq` (28310, rod 7, pool 13), `FishCastRodReq` (1654, bait 3, rod 6, rod entity 4), `FishBattleEndRsp` (2697, drops 6, talent items 2) and `ExitFishingReq` (27833, empty) with `Rsp` (24435).
   - unit-tested: proto-v72 `v72_start_fishing_req_is_28310_with_the_rod_at_7_and_the_pool_at_13`, `v72_fish_cast_rod_req_takes_the_bait_at_3_the_rod_at_6_and_the_rod_entity_at_4`, `v72_fish_battle_end_rsp_lists_the_drops_at_6_and_the_talent_items_at_2`, `v72_exit_fishing_req_is_the_empty_class_at_27833`
-  - [ ] **In-game:** at a fishing spot, pick a bait and cast; the gate trace shows `StartFishingReq` on 28310 with the pool at 13 and `FishCastRodReq` on 1654 with the bait at 3, the rod at 6 and the rod entity at 4, the cast is answered with retcode 0 and the bait lands in the water.
+  - [x] **In-game:** at a fishing spot, pick a bait and cast; the gate trace shows `StartFishingReq` on 28310 with the pool at 13 and `FishCastRodReq` on 1654 with the bait at 3, the rod at 6 and the rod entity at 4, the cast is answered with retcode 0 and the bait lands in the water.
   - [ ] **In-game:** land a fish with an Inazuma talent avatar owned; `FishBattleEndRsp` on 2697 shows the catch, the drops from 6 and the talent's extra fish from 2 marked as extra.
   - [x] **In-game:** leave the fishing spot with the exit button; the gate trace shows `ExitFishingReq` on 27833, answered by `ExitFishingRsp` on 24435, and the team comes back.
 - [x] **PRO-263** The rest of the forge messages decode on their 7.2 ids: `ForgeDataNotify` (27588), `ForgeFormulaDataNotify` (25150), `ForgeGetQueueDataRsp` (3970), `ForgeQueueDataNotify` (24138), `ForgeQueueManipulateReq` (2494), `ForgeQueueManipulateRsp` (3772), `ForgeStartRsp` (1759). Behaviour: FEA-113, FEA-98, FEA-114.
