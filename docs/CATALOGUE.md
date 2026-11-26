@@ -250,9 +250,7 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
 - [ ] **ACC-42** A world stays responsive under co-op load and after admin clock moves: requests are answered within normal latency and no worker spins.
   - partial: a full inbox kicks its session and slow inputs are counted; no timer, boundary or stamp loop spins after a clock move (audited; die records and group unloads no longer pile up after a set back) / under co-op load one worker still nears 100% and ping replies lag by seconds, with or without a clock move in the server log; not profiled yet
   - unit-tested: game `a_joined_world_keeps_its_pace_after_a_clock_shift_and_reset`; world-combat `a_death_after_a_clock_set_back_drops_the_records_stamped_later`; world-group `a_clock_set_back_still_unloads_a_group_out_of_range_after_the_delay`
-  - [ ] **In-game:** with a host and a guest fighting at a hilichurl camp, run `time shift +8h`, wait 20 s, run `time reset` and keep fighting for six minutes; ping replies stay under a second and requests such as opening the map answer at once.
-    - FAIL 2026-11-24 L4-9: after the clock moves one tokio worker stayed at 94-99% CPU and requests (`SetWidgetSlotReq`, `QuickUseWidgetReq`, `GetScenePointReq`) answered 10-30 s late until a restart.
-    - FAIL 2026-11-26 L15-1: 5.7 min after `time reset`, with up to 24 spawned hilichurls, no packet left either session for 4.3 s and pings answered 3-4.5 s late; the busiest tokio worker sat in disk wait while the debug log with packet logging grew to 212 MB. Log writes no longer block a worker (bootstrap's lossy non-blocking writer); rerun.
+  - [x] **In-game:** with a host and a guest fighting at a hilichurl camp, run `time shift +8h`, wait 20 s, run `time reset` and keep fighting for six minutes; ping replies stay under a second and requests such as opening the map answer at once.
 - [x] **ACC-43** A request's response is flushed after every notify it caused, carries the request's client sequence, and unknown, undecodable or misrouted packets are dropped without a response.
   - unit-tested: game `a_response_is_flushed_after_the_notifies_its_request_caused`, `a_response_carries_its_request_client_seq`, `an_unhandled_kind_is_dropped_without_a_response`, `a_body_that_fails_to_decode_is_dropped`
 - [x] **ACC-44** Packets for a scene reach every attached player in it once, one batch per gate tunnel with one fan-out frame per entry; an entry over the frame cap is dropped and only its receivers are kicked.
@@ -395,11 +393,11 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
   - unit-tested: player-core `exp_at_level_sixty_is_all_spilled`, `spill_at_the_max_converts_at_ten_mora_per_exp`, `overflow_converts_whole_base_counts_only`, `a_forge_return_spill_is_not_converted`, `a_transform_result_never_transforms_again`, `adventure_exp_at_rank_sixty_is_granted_as_mora_by_overflow_transform`
   - see also: ACC-87
   - [ ] **In-game:** at adventure rank 60, `quest accept 2102301 --force @<uid>` and `quest finish` 2102301, 2102302 and 2102303 so world quest 21023 rewards 100 adventure exp with 4000 Mora; Mora rises by 5000, the gate trace shows `ItemAddHintNotify` reason 2 with Mora 5000 in `item_list` and 1000 in `overflow_transformed_item_list`, and the reward popup lists the Mora.
-    - FAIL 2026-11-26 L15-5: Mora rose by 5000 and the hint was as named, but the reward popup showed only the 20 Primogems, no Mora tile.
     - FAIL 2026-11-23 R03-28: Mora rises by 1000 and the hint carries the converted item, but no pickup popup shows (the 7.2 client drops the Mora line).
     - The hint matches official 3.4's for a GM grant, and the 7.2 client shows no popup for a GM (38) Mora grant at all (`give 202 1000` too); the test now grants through a quest reward, rerun it
     - FAIL 2026-11-26 L15-5: the reason 2 hint went out as described, but the Obtained popup listed only Primogem 20, no Mora.
     - The hint now also carries `quest_id` 21023 as official 3.4's does (QST-7); the 7.2 handler queues every `item_list` line for the popup and never reads the overflow list, so rerun it, and trace the popup's list at runtime if the Mora still misses
+    - FAIL 2026-11-26 L15-5 rerun: with `quest_id` 21023 in the hint the Obtained popup still listed only Primogem 20, no Mora.
 - [x] **ACC-77** Adventure rank rewards (`TakePlayerLevelRewardReq`): a reached level's reward is granted once, a level above the player's answers 140, a reward the bag refuses stays untaken, and taken levels are saved and sent at login.
   - unit-tested: player-core `a_reached_level_s_reward_is_granted_once`, `a_level_above_the_player_s_answers_the_official_140`, `a_reward_the_bag_check_refuses_stays_untaken`, `the_take_request_answers_with_the_level_alone`, `a_taken_level_survives_a_save`
   - [x] **In-game:** at adventure rank 2 or above, claim the rank 2 reward from the adventure rank page of the paimon menu; 10000 Mora, 3 Fine Enhancement Ore and 5 Wanderer's Advice arrive, and after a relog the rank 2 reward shows as claimed.
@@ -1539,12 +1537,12 @@ Crates: world-scene (`enter/membership.rs`, `players.rs`, `world.rs`, `peer.rs`)
     `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`,
     `a_lone_host_going_single_is_told_then_sent_to_reconnect`
   - see also: MP-15
-  - [ ] **In-game:** in co-op, a guest joins the host's world; the host sees the guest's avatar and
+  - [x] **In-game:** in co-op, a guest joins the host's world; the host sees the guest's avatar and
     its arrival toast once the guest's scene has loaded (`EnterSceneDoneReq`), a few seconds before
     the guest's own loading screen clears (`PostEnterSceneReq`), as official 3.4.
-  - [ ] **In-game:** in co-op, the first guest joins; the host reloads in place once and its co-op
+  - [x] **In-game:** in co-op, the first guest joins; the host reloads in place once and its co-op
     icon switches to co-op mode; a second join leaves the icon as it is.
-  - [ ] **In-game:** in co-op, every guest leaves; the host's world stays in co-op mode (1P icon, the
+  - [x] **In-game:** in co-op, every guest leaves; the host's world stays in co-op mode (1P icon, the
     Co-Op screen offers Return to Single-Player) until the host presses Return to Single-Player,
     which reconnects it into single-player mode.
 - [x] **WLD-28** A dungeon instance despawns when its last player leaves, and stays while a player
@@ -7395,8 +7393,7 @@ Crates: player-quest (`personal_line.rs`). Plans: 060. Milestone: M5.
   - unit-tested: player-quest `an_unlock_checks_in_official_order`, `an_unlock_pays_a_key_and_accepts_the_line_s_quest`, `every_3_4_line_in_the_pack_has_a_step_waiting_on_its_unlock`, `a_3_4_line_s_first_step_also_waits_on_its_global_var`, `unlocking_albedo_s_story_spends_a_key_and_accepts_its_first_step`
   - partial: lines 1 to 29 accept their first step on a pack built from the resource pack's main / lines 30 to 50, added after 3.4, have no step waiting on their unlock (36 keeps the seed's chain for 080), so unlocking one spends the key for nothing
   - blocked: server data (079 "Quest accept data")
-  - [ ] **In-game:** open the story quest page with a story key; locked stories show their level or quest, and unlocking one spends the key and accepts its first quest. Needs the resource pack's `PERSONAL_LINE_UNLOCK` accept row for the line's `startQuestId` (Albedo's 1104001 for line 9, which also waits on global var 10002, set by 38406's finish): without one the main is blocked `NoAcceptData` and the key is spent for nothing.
-    - FAIL 2026-11-23 R01-7: unlocking Albedo's story (line 9) spends the key and lists the line as ongoing, but 1104001 is never accepted
+  - [x] **In-game:** open the story quest page with a story key; locked stories show their level or quest, and unlocking one spends the key and accepts its first quest. Needs the resource pack's `PERSONAL_LINE_UNLOCK` accept row for the line's `startQuestId` (Albedo's 1104001 for line 9, which also waits on global var 10002, set by 38406's finish): without one the main is blocked `NoAcceptData` and the key is spent for nothing.
 - [x] **QST-138** Rewarded commissions count toward a story key (prop 10041) while lines are open.
   - unit-tested: player-quest `rewarded_commissions_count_up_to_one_key_and_redeem_it`, `a_commission_counts_nothing_while_the_lines_are_closed`
 - [ ] **QST-233** Eight counted commissions redeem one story key (`RedeemLegendaryKeyReq`), up to the key cap.
@@ -9456,11 +9453,10 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - [x] **In-game:** with activity 2005 open between its days 10 and 20, `quest accept 4001309` then
     `quest finish 4001309`; the gate trace shows `ActivityCondStateChangeNotify` for 2005 with
     2005041 among the met conds.
-  - [ ] **In-game:** on a pack whose `Server/NewActivityCondGroupExcelConfigData.json` carries group
+  - [x] **In-game:** on a pack whose `Server/NewActivityCondGroupExcelConfigData.json` carries group
     504901 with cond 50490402, schedule activity 5049, run `grouplink register 50490401 5049` and,
     from its third day, `grouplink finish 50490401`; the gate trace shows
     `ActivityCondStateChangeNotify` with 50490402 among the met conds.
-    - FAIL 2026-11-24 R14-3: `grouplink finish 50490401` recorded the bundle but 50490402 never met, as 5049's cond group 504901 has no row on the 7.2.0 pack
   - [x] **In-game:** with `Server/NewActivityCondExcelConfigData.json` in the pack, schedule activity 2005 and log in; the `ActivityCondStateChangeNotify` meet list never carries cond 2005005, whose server default state is inactive, while 2005's other day conds meet.
 - [x] **FEA-232** Quest links: `ACTIVITY_END` accept triggers on a settled schedule (a schedule the calendar lacks has ended once a calendar arrived), `ACTIVITY_TRIGGER_UPDATE` counts per key (`updateQuestContent`), `ACTIVITY_TRIGGER_FAILED`, and the quest exec `SetActivityCondState`.
   - unit-tested: feature-activity `schedule_finds_an_entry_by_its_id_ended_or_not`, `a_schedule_has_ended_from_its_end_on`, `a_schedule_the_calendar_lacks_has_ended_once_a_calendar_arrived`, `a_count_goes_on_its_key_and_is_published`, `an_activity_with_no_record_counts_nothing`, `a_count_is_read_only_while_its_record_is_opening`
@@ -10392,8 +10388,8 @@ Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors
   - [x] **In-game:** A visits offline friend B's realm and walks a few steps, then `relog` on the console; A logs back in inside B's realm where A stood (`ENTER_OTHER_HOME`), as official `reloginInHomeWorld` keeps a visitor held for reconnect in the home it stands in.
 - [x] **HOM-65** "Friends need my approval": an online owner gets the visit request popup (7.2 `PlayerApplyEnterHomeNotify`), accepts, declines or lets it run out after 10 s; the visitor's only reply comes after the owner's answer; an owner in edit mode or in a match refuses without a popup.
   - unit-tested: game `an_owner_who_must_confirm_is_asked`, `the_owners_answer_counts_for_ten_seconds_and_only_once`, `an_answer_past_ten_seconds_finds_no_apply_and_drops_it`, `the_visitor_awaits_only_its_owners_answer_inside_ten_seconds`, `a_visitor_whose_owner_was_asked_gets_no_reply_until_the_owner_answers`, `the_owners_checks_refuse_in_official_order`
-  - [ ] **In-game:** with two 7.2 clients, B online in Teyvat with the realm set to "friends need my approval", A visits B's Serenitea Pot from the friend list; B gets the visit request popup, B accepts, and A loads into B's realm at the exterior's born point.
-  - [ ] **In-game:** as above, but B declines; A's client shows the refusal and A stays where it was.
+  - [x] **In-game:** with two 7.2 clients, B online in Teyvat with the realm set to "friends need my approval", A visits B's Serenitea Pot from the friend list; B gets the visit request popup, B accepts, and A loads into B's realm at the exterior's born point.
+  - [x] **In-game:** as above, but B declines; A's client shows the refusal and A stays where it was.
   - [ ] **In-game:** as above, but B lets the request run out; after 10 s B's popup closes, and an answer B sends later lets nobody in.
   - [ ] **In-game:** with B in B's realm in edit mode and "friends need my approval", A visits B's Serenitea Pot; A is refused without B seeing a popup.
   - [ ] **In-game:** with two 7.2 clients and B's realm set to "friends need my approval", A visits B's Serenitea Pot and B waits five seconds before accepting; A's gate trace shows one `TryEnterHomeRsp`, sent after B accepts, and A's client shows no transfer starting while B decides.
@@ -10737,10 +10733,10 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - partial: every character without an unlock item joins at login and none is ever busy / the invited character's sit and stand points, `GCGTCTavernInfoNotify` (on tavern entry, sit, stand and dismissal) and `character_npc` are built; the notify's two duel flags and the owner leaving the tavern are not
   - blocked: server data (079 "GCG tavern character quests"); client recovery (which of `GCGTCTavernInfoNotify` fields 3 and 10 is `is_owner_in_duel`; whether 7.2 seats the invited character on the seating's point 1 or 4 or on `CONST_VALUE_GCG_TAVERN_POINT_ID`'s 8)
   - unit-tested: feature-gcg `the_sit_point_is_the_current_seatings_invite_point`, `the_stand_point_is_paired_with_the_sit_point_in_the_first_value_only`, `an_invite_seats_the_character_on_the_invite_point_and_tells_the_tavern`, `a_tavern_settle_stands_the_invited_character_on_its_stand_point`, `entering_the_tavern_tells_the_player_where_the_owners_character_sits`, `the_notify_names_the_invited_character_its_level_and_point`
-  - [ ] **In-game:** in the Cat's Tail with step 7052605 never finished, type `quest accept 7052605 --force` then `quest finish 7052605`; the invitation board (group 201076001 config 1001, gadget 70350454) turns to `Default`, shows its F prompt, and F opens the character invitation page.
-  - [ ] **In-game:** with open states 3301 and 3309 open and no invite, enter the Cat's Tail; the client gets `GCGTCTavernInfoNotify` (7.2 25517) with the chosen avatar's id at 7 and element at 4 and no character, before `GCGTavernNpcInfoNotify`.
-  - [ ] **In-game:** invite a tavern character from the invitation board; the reply is SUCC, `GCGTCTavernInfoNotify` names the character, level and the seating's invite point at 13, `GCGTavernNpcInfoNotify` carries it as `character_npc` at 10, and the character shows seated in the tavern with a talk that starts its duel.
-  - [ ] **In-game:** after an invited character's duel settles, return to the Cat's Tail; `GCGTCTavernInfoNotify` still names the character with `point_id` the stand point (0 with 7.2's `CONST_VALUE_GCG_TAVERN_POINT_ID`, which pairs only point 8).
+  - [x] **In-game:** in the Cat's Tail with step 7052605 never finished, type `quest accept 7052605 --force` then `quest finish 7052605`; the invitation board (group 201076001 config 1001, gadget 70350454) turns to `Default`, shows its F prompt, and F opens the character invitation page.
+  - [x] **In-game:** with open states 3301 and 3309 open and no invite, enter the Cat's Tail; the client gets `GCGTCTavernInfoNotify` (7.2 25517) with the chosen avatar's id at 7 and element at 4 and no character, before `GCGTavernNpcInfoNotify`.
+  - [x] **In-game:** invite a tavern character from the invitation board; the reply is SUCC, `GCGTCTavernInfoNotify` names the character, level and the seating's invite point at 13, `GCGTavernNpcInfoNotify` carries it as `character_npc` at 10, and the character shows seated in the tavern with a talk that starts its duel.
+  - [x] **In-game:** after an invited character's duel settles, return to the Cat's Tail; `GCGTCTavernInfoNotify` still names the character with `point_id` the stand point (0 with 7.2's `CONST_VALUE_GCG_TAVERN_POINT_ID`, which pairs only point 8).
 - [x] **GCG-42** Weekly guests (official `GCGWeekChallenge`, state 3308): a weekly roll of four guests unlocking day by day at their level (`GCGWeekChallengeInfoNotify`), appended on a level-up, refreshed on the Monday reset; beating every challenge of a guest's level finishes it once.
   - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_refresh_at_a_later_clock_holds_through_its_own_week_after_a_rewind`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
   - see also: PRO-294
@@ -11011,6 +11007,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [x] **In-game:** type `gcg week 246 @<uid>` (alone, it unlocks at once), challenge weekly guest 246 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 248 @<uid>` (alone, it unlocks at once), challenge weekly guest 248 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 264 @<uid>` (alone, it unlocks at once), challenge weekly guest 264 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+    - FAIL 2026-11-26 L15-3: Chiori's skill went out as a `DRAW` pack carrying its `use_skill_end` and a character's death; the table kept that character alive, offered it at the next switch and the refused pick (12008) stalled the duel.
   - [ ] **In-game:** type `gcg week 269 @<uid>` (alone, it unlocks at once), challenge weekly guest 269 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** `give` Nature and Wisdom, build a deck holding it and duel an NPC guest; played, it draws one card and opens Switch Hand, and after confirming two switched cards your turn goes on.
   - [ ] **In-game:** `give` Genesis of Starsigns, build a deck with Mona holding it and duel an NPC guest; played with Mona active, she equips it and uses her Normal Attack, Genesis of Starsigns (In Effect) shows in your combat statuses, and her next Normal Attack costs one unaligned die less.
