@@ -1940,4 +1940,8 @@ None.
   before sending the request for a char master row (likely the 7.x char master feature's own
   state, which the server never sends). The 999 s check now runs on `DUNGEON_FIGHT` 2182; the
   char master check is blocked on that recovery.
+- [11-26-2026] (05:45:00) On `feat/world-scene-open-leftovers`: 039's follow-up done. `enter`
+  spawns the dungeon's scene through world-scene's `get_or_spawn_scene`, which reads the kind
+  from the scene row, instead of picking `SceneKind::Dungeon` itself. `check_enter` already
+  refuses a row that is not `SCENE_DUNGEON`, so nothing else changes (WLD-44).
 

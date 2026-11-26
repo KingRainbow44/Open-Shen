@@ -1675,10 +1675,10 @@ Crates: world-scene (`ids.rs`, `entity.rs`, `scene.rs`, `kind.rs`). Plans: 039. 
     `a_home_scene_cannot_spawn_in_a_big_world`,
     `scene_types_map_to_kinds_and_unknown_types_are_unsupported`,
     `room_scenes_use_room_sight_and_dungeons_use_the_grid`
-- [ ] **WLD-44** The dungeon entry spawns its scene through the scene row's kind like every other
+- [x] **WLD-44** The dungeon entry spawns its scene through the scene row's kind like every other
   entry.
-  - partial: world-dungeon's `enter.rs` still picks `SceneKind::Dungeon` itself (039 follow-up task
-    for 050)
+  - unit-tested: world-dungeon `enter_puts_the_dungeon_type_on_the_scene` and the other enter
+    tests, unchanged (`check_enter` already refuses a scene row that is not a dungeon's)
 - [x] **WLD-45** A scene's dummy points resolve for script transfers in that scene only.
   - unit-tested: world-scene `a_dummy_point_is_found_only_in_its_own_scene`,
     `a_dummy_point_resolves_to_its_pos_and_rot_and_a_missing_one_is_not_found_config`

@@ -1729,7 +1729,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [x] `ids.rs`: tests first (wrap, skip, index move), then `EntityIdAlloc`, `InScene` hooks,
   `EntityIndex`.
 - [x] `scene.rs` and `world.rs`: tests, then scenes, `SceneLayouts`, `WorldState`, `OwnedWorld`.
-- [ ] Follow-up for 050: world-dungeon's `enter.rs` still spawns its scene through
+- [x] Follow-up for 050: world-dungeon's `enter.rs` still spawns its scene through
   `get_or_spawn_scene_of_kind` with `SceneKind::Dungeon` picked there; switch it to
   `get_or_spawn_scene`, which reads the kind from the scene row (041's enter path already does).
 - [x] `peer.rs` tests and implementation.
@@ -2402,4 +2402,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   a relogin or `ENTER_GOTO_RECREATE` (which nothing here sends). `scene_init_burst` already does
   this for every enter type (self, jump, goto, other), so nothing changed; WLD-5's text says so
   and gains an unticked same-scene check, not run.
+- [11-26-2026] (05:45:00) On `feat/world-scene-open-leftovers`: the 050 follow-up is done.
+  World-dungeon's `enter` spawns its scene with `get_or_spawn_scene`, the kind read from the
+  scene row. No behaviour changes: `check_enter` already refuses a row that is not
+  `SCENE_DUNGEON`, so the existing enter tests cover it (WLD-44).
 
