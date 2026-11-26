@@ -122,7 +122,8 @@ pub(crate) fn summon(
         born: MonsterBornType::DEFAULT,
         script: None,
     };
-    let summon = match spawn_monster_as(world, spawn, MEET) {
+    let sight_owner = params.sight_group_with_owner.then_some(summoner);
+    let summon = match spawn_monster_as(world, spawn, MEET, sight_owner) {
         Ok(summon) => summon,
         Err(error) => {
             world.despawn(entity);
@@ -267,6 +268,7 @@ mod tests {
     use open_shen_world_ability::InstancedAbilityId;
     use open_shen_world_combat::{CreatureDied, HpReason};
     use open_shen_world_group::spawn::RemoveMode;
+    use open_shen_world_scene::aoi::Visibility;
     use open_shen_world_scene::authority::Authority;
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::InScene;
@@ -439,6 +441,24 @@ mod tests {
         assert_eq!(notifies.len(), 1);
         assert_eq!(notifies[0].monster_entity_id, summoner_id);
         assert_eq!(notifies[0].summon_tag_map, BTreeMap::from([(TAG, 1)]));
+    }
+
+    #[test]
+    fn a_summon_with_its_owners_sight_group_is_seen_exactly_with_the_summoner() {
+        let mut fixture = fixture(2);
+        let summoner = fixture.summoner;
+
+        fixture.summon(&action(|params| params.sight_group_with_owner = true));
+        let grouped = fixture.summons()[0];
+        fixture.summon(&action(|_| {}));
+
+        let summons = fixture.summons();
+        let ranged = summons.iter().find(|summon| **summon != grouped).unwrap();
+        let world = &fixture.harness.world;
+        let seen = world.get::<Visibility>(grouped);
+        assert_eq!(seen, Some(&Visibility::WithOwner(summoner)));
+        let seen = world.get::<Visibility>(*ranged);
+        assert!(matches!(seen, Some(Visibility::Range(_))), "{seen:?}");
     }
 
     #[test]
