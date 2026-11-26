@@ -14,15 +14,22 @@ finish and record notifies, the success, fail and pause events, father and child
   `FatherProperty`, `Window`.
 - `father.rs`: `create_father`, `attach_child`, `start_father`, `modify_father`, `ChildPoints`
   and the child settle into the father's points.
+- `interrupt.rs`: The `DungeonInterruptChallengeReq` handler (official
+  `onDungeonInterruptChallengeReq` and `finishChallengeByClient`): the row's interrupt button, a
+  fail with its event, the trans back to the group (`isTransBackWhenInterrupt`).
 - `kind.rs`: `ChallengeType` (official names and codes), `CondKind`, `CondSpec`, `compose` with
   official `buildConditionAndParams`' padding, param indices and `param_list`.
+- `mark.rs`: `EventMark`, `ChallengeMarked` (official `LuaMarkedChallengeEvent`: the seconds left
+  or the gather trigger's count, to the world owner's activities).
 - `mod.rs`: `ChallengeSlots`, `Challenge`, `begin`, `stop`, `pause`, the progress and duration
   calls, `finish`, the 200 ms scene-clock timer, the monster death, monster damage, trigger,
   avatar, frozen and gadget HP inputs, a father's end (a still running child flagged
   `isSuccessWhenNotSettled` settles as a success, a best guess), view enters and exits (an
   effigy or amusement dungeon's `SceneDungeonType` keeps its challenges unless the last viewer
-  leaves the scene),
+  leaves the scene), `finish_players_challenges` (official `finishAllPlayersChallengesInGroup`),
   `ChallengeStarted`, `ChallengeFinished`, `ChallengeError`.
 - `record.rs`: `ChallengeRecords`, `CHALLENGE_RECORDS` (`world-group/challenge-records`), the
   best-time record of a finish and `ChallengeRecordNotify` (the owner on a new record, every
   record to a player's first sight of the group).
+- `team_ability.rs`: A row's `teamAbilityGroupList` on and off the players it is shown to
+  (official `operatePlayerAbilityGroup`).

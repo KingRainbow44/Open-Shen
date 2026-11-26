@@ -16,6 +16,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 # Agent - Message Catalogue
 
 Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1201 rows over 1134 distinct messages: 936 mapped, 53 partial, 145 missing for 7.2, counting the rows the seventh and later client batches added or changed.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1203 rows over 1136 distinct messages: 937 mapped, 53 partial, 146 missing for 7.2, counting the rows the seventh and later client batches added or changed.
 
 ## How to use
 
@@ -78,7 +79,7 @@ Recovering the next message mechanically:
 | [open-shen-script-world-gadget](#open-shen-script-world-gadget) | 2 | 2 | 0 | 0 |
 | [open-shen-script-world-play](#open-shen-script-world-play) | 0 | 0 | 0 | 0 |
 | [open-shen-world-scene](#open-shen-world-scene) | 54 | 51 | 2 | 1 |
-| [open-shen-world-group](#open-shen-world-group) | 9 | 9 | 0 | 0 |
+| [open-shen-world-group](#open-shen-world-group) | 11 | 11 | 0 | 0 |
 | [open-shen-world-gadget](#open-shen-world-gadget) | 23 | 22 | 1 | 0 |
 | [open-shen-world-ability](#open-shen-world-ability) | 12 | 11 | 1 | 0 |
 | [open-shen-world-combat](#open-shen-world-combat) | 38 | 37 | 1 | 0 |
@@ -100,6 +101,8 @@ Recovering the next message mechanically:
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 30 | 4 | 0 |
 | **All rows** | 1196 | 984 | 66 | 146 |
 | **Distinct messages** | 1129 | 928 | 56 | 145 |
+| **All rows** | 1198 | 985 | 66 | 147 |
+| **Distinct messages** | 1131 | 929 | 56 | 146 |
 
 ## open-shen-game
 
@@ -1090,6 +1093,8 @@ Folder `crates/open-shen-world-group`. Groups, suites, triggers and challenges.
 | `ClientScriptEventNotify` | C->S | 2568 | event_type, param_list, source_entity_id, target_entity_id | mapped | id and fields: dump name | `src/packet.rs` `on_client_script_event` |
 | `DungeonChallengeBeginNotify` | S->C | 5314 | challenge_id, challenge_index, group_id, uid_list, param_list, father_index | mapped | id and fields: dump name | `src/challenge/mod.rs` `begin_notify` |
 | `DungeonChallengeFinishNotify` | S->C | 5786 | challenge_record_type, current_value, is_new_record, challenge_index, is_success, finish_type, time_cost | mapped | id: dump name; fields: AstaPS (challenge_record_type, current_value); dump name (is_new_record, challenge_index, is_success, finish_type, time_cost) | `src/challenge/record.rs` `record_finish`; `src/challenge/mod.rs` `finish`, `notify_guest_exit` |
+| `DungeonInterruptChallengeReq` | C->S | 2469 | group_id, challenge_index, challenge_id | mapped | id and fields: dump name | `src/challenge/interrupt.rs` `on_interrupt`, `interrupt` |
+| `DungeonInterruptChallengeRsp` | S->C | 20455 | retcode, challenge_id, group_id, challenge_index | mapped | id and fields: dump name | `src/challenge/interrupt.rs` `on_interrupt` |
 | `ExecuteGroupTriggerReq` | C->S | 28215 | param1, param2, param3, source_entity_id, source_name, target_entity_id | mapped | id: dump name; fields: AstaPS (param1, param2, param3); dump name (source_entity_id, source_name, target_entity_id) | `src/packet.rs` `on_execute_group_trigger`, `execute_group_trigger` |
 | `ExecuteGroupTriggerRsp` | S->C | 1665 | retcode | mapped | id: cmd id getter, dump name; fields: writer tags, dump name (retcode) | `src/packet.rs` `on_execute_group_trigger` |
 | `GroupSuiteNotify` | S->C | 22857 | group_map | mapped | id and fields: dump name | `src/load.rs` `notify_suite`, `on_scene_enter_done` |
@@ -1097,7 +1102,6 @@ Folder `crates/open-shen-world-group`. Groups, suites, triggers and challenges.
 
 Named here, catalogued elsewhere:
 
-- `DungeonInterruptChallengeReq` (2469): named in a comment (`src/challenge/mod.rs`); no handler here.
 - `SceneEntityAppearNotify` (4469): asserted in tests; world-scene sends it.
 - `ServerGlobalValueChangeNotify` (21972): asserted in tests; world-ability sends it.
 
@@ -2254,7 +2258,8 @@ Message, then every component that has it (row, or "(named)" only).
 - `DungeonDieOptionRsp`: world-dungeon
 - `DungeonEntryInfoReq`: game
 - `DungeonEntryInfoRsp`: game
-- `DungeonInterruptChallengeReq`: world-group (named)
+- `DungeonInterruptChallengeReq`: world-group
+- `DungeonInterruptChallengeRsp`: world-group
 - `DungeonPlayerDieNotify`: game, world-dungeon
 - `DungeonPlayerDieReq`: world-dungeon
 - `DungeonPlayerDieRsp`: world-dungeon

@@ -910,7 +910,7 @@ pub fn relax_time(world: &mut World, player: Entity, seconds: u32);
 
 Handled here (world only): `PlayerQuitDungeonReq`, `DungeonDieOptionReq`,
 `DungeonWayPointActivateReq`, `DungeonSlipRevivePointActivateReq`, `DungeonRestartReq` (alone at
-once, with others the invite flow), `DungeonRestartInviteReplyReq`, `DungeonInterruptChallengeReq` (forwards to 047), and
+once, with others the invite flow), `DungeonRestartInviteReplyReq` (`DungeonInterruptChallengeReq` is world-group's, 047), and
 the candidate team requests: `DungeonCandidateTeamCreateReq`, `DungeonCandidateTeamInviteReq`,
 `DungeonCandidateTeamReplyInviteReq`, `DungeonCandidateTeamKickReq`,
 `DungeonCandidateTeamLeaveReq`, `DungeonCandidateTeamSetReadyReq`,

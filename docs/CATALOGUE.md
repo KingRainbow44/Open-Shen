@@ -6112,16 +6112,19 @@ Crates: world-group (`challenge/mod.rs`, `kind.rs`). Plans: 047. Milestones: M2,
   - [x] **In-game:** in co-op, start a challenge with both players near it, then the guest walks out of range; the guest's banner goes while the host's challenge keeps counting.
   - [ ] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group; the guest's banner appears with the current kill count and time, and goes again on leaving.
   - [x] **In-game:** in co-op, the host starts a challenge with the guest near it, then the guest leaves the world from the co-op menu; the guest's own world shows no challenge banner while the host's challenge keeps counting.
-- [ ] **DUN-5** `DungeonInterruptChallengeReq` interrupts a running challenge from the client (official `finishChallengeByClient`, no success or fail event).
-  - partial: the finish reason exists / no handler
-  - [ ] **In-game:** start a challenge whose row shows an interrupt button (`interruptButtonType` set) and press it; the challenge ends with no success or fail event and its start device offers it again.
-- [ ] **DUN-74** A running challenge grants its row's `teamAbilityGroupList` groups to the team (32 challenge rows) and takes them back when it ends.
-  - partial: the ability group runtime exists (CMB-97) / world-group does not read the list
-  - see also: WLD-189
-- [ ] **DUN-75** `ActiveChallenge` first finishes the player's challenges in the group (official `finishAllPlayersChallengesInGroup`, the player challenge system).
-  - partial: not built
-- [ ] **DUN-76** `SetChallengeEventMark` raises `LuaMarkedChallengeEvent` for the activities that listen to it.
-  - partial: the mark is stored / the event is not raised
+- [x] **DUN-5** `DungeonInterruptChallengeReq` interrupts a running challenge from the client (official `finishChallengeByClient`): the request's row needs an `interruptButtonType`, a host button the sender in its own world; the challenge fails with the group's fail event (official checks the finish reason, not the interrupt stat, before skipping events), and a row with `isTransBackWhenInterrupt` moves the sender to the group's block entry. Every refusal answers -1.
+  - unit-tested: world-group `a_button_lets_through_everyone_but_a_host_button_only_the_world_owner`, `a_host_interrupt_fails_the_challenge_with_its_event`, `a_host_button_refuses_a_guest_and_a_row_without_one_refuses_everyone`, `an_interrupt_needs_a_known_row_a_loaded_group_and_a_running_index`, `a_trans_back_row_moves_the_interrupter_to_the_group_entry`
+  - [ ] **In-game:** at scene 3 x -676, z 1675 (`tp -676 172 1675 3`), option 177 on worktop 541003 of group 133106541 starts challenge 259 (index 666, a `TRIGGER_IN_TIME` with a host interrupt button); press the challenge banner's interrupt button: `DungeonInterruptChallengeRsp` answers 0, the banner closes as failed, and the group's fail trigger resets the device (worktop 541003 offers option 177 again).
+  - [ ] **In-game:** in co-op, the host starts the same challenge with the guest near it; the guest's interrupt is refused (retcode -1, the challenge keeps running), the host's ends it.
+- [x] **DUN-74** A running challenge grants its row's `teamAbilityGroupList` groups to the team (32 challenge rows) and takes them back when it ends: granted at begin to the group's viewers it is shown to and to a player's first sight of the group, taken at every finish, from a child dropped at its father's end and on leaving view (official `operatePlayerAbilityGroup`). The 3.4 `abilityGroupName` has no 7.2 column.
+  - unit-tested: world-group `a_running_challenge_holds_its_team_ability_groups_until_it_ends`, `a_guest_gets_the_team_ability_groups_on_sight_and_loses_them_out_of_view`, `a_child_dropped_at_its_father_end_gives_back_its_team_ability_groups`
+  - see also: WLD-189, CMB-97
+  - [ ] **In-game:** `dungeon 7703 @<uid>` (scene 35848), then option 94 on worktop 1041 of group 235848001 starts challenge 2010037; the gate trace shows `AbilityChangeNotify` for the team entity adding the abilities of `ActivityAbility_SummerTimeV2_KazuhaDungeon` (the Kazuha wind skill shows), and removing them when the challenge succeeds, fails or is interrupted.
+- [x] **DUN-75** `ActiveChallenge` and `StartChallenge` first fail every challenge of the groups the group's viewers see (official `finishAllPlayersChallengesInGroup`), so a running index restarts; `StartFatherChallenge` does it after its conditions, sparing the father and its children.
+  - unit-tested: world-group `finishing_the_players_challenges_fails_every_group_its_viewers_see`, `a_father_start_fails_the_rest_but_keeps_itself_and_its_children`; script `active_challenge_restarts_a_running_index_its_viewers_see`
+- [x] **DUN-76** `SetChallengeEventMark` and the marked challenge raise `ChallengeMarked` (official `LuaMarkedChallengeEvent`) to the world owner's activities: at the mark (gather marks only), on each counted trigger and at every finish; a time mark carries the seconds left, a gather mark the fire count and limit of its `EVENT_ANY_GADGET_DIE` trigger.
+  - unit-tested: world-group `marks_match_the_lua_table_codes`, `a_time_mark_carries_the_seconds_left_and_no_limit`, `a_gather_mark_carries_the_last_gadget_die_trigger_count_and_limit`, `only_a_trigger_of_its_event_reports_a_fire_count_and_limit`, `a_time_mark_waits_for_the_finish_and_carries_the_seconds_left`, `a_gather_mark_is_raised_at_once_on_each_counted_trigger_and_at_the_finish`
+  - partial: the event is raised / no activity listens yet (official flight and sprint boat), so nothing shows in game
 
 ### 8.2 Group challenge conditions
 Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2, M3.

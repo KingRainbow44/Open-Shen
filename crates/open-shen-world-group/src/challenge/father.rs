@@ -6,9 +6,9 @@ use open_shen_types::Uid;
 use crate::challenge::cond::{Cond, FatherProperty, InitCx};
 use crate::challenge::kind::{ChallengeType, CondKind, CondSpec};
 use crate::challenge::{
-    Challenge, ChallengeError, ChallengeId, ChallengeIndex, ChallengeSlots, build_conds, for_conds,
-    insert, new_challenge, next_trans_no, on_challenge_begin, owner_present, scene_ms, slots,
-    start_timer,
+    Challenge, ChallengeError, ChallengeId, ChallengeIndex, ChallengeSlots, build_conds,
+    finish_players_challenges, for_conds, insert, new_challenge, next_trans_no, on_challenge_begin,
+    owner_present, scene_ms, slots, start_timer,
 };
 
 /// What `CreateFatherChallenge` and `AttachChildChallenge` read from their points table.
@@ -129,6 +129,7 @@ pub fn start_father(
     };
     let conds: Option<Vec<Cond>> = specs.iter().map(|spec| Cond::new(spec, cx)).collect();
     let conds = conds.ok_or(ChallengeError::BadParams(index))?;
+    finish_players_challenges(world, group, Some(index));
     start_timer(world, group)?;
     let children = {
         let mut slots = world

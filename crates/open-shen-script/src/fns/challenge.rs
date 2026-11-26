@@ -5,8 +5,8 @@ use open_shen_world_group::challenge::father::{
     ChildPoints, attach_child, create_father, modify_father, start_father,
 };
 use open_shen_world_group::challenge::{
-    ChallengeId, ChallengeIndex, add_duration, add_progress, begin, is_running,
-    is_running_in_scene, pause, set_duration, set_event_mark, stop, transaction,
+    ChallengeId, ChallengeIndex, add_duration, add_progress, begin, finish_players_challenges,
+    is_running, is_running_in_scene, pause, set_duration, set_event_mark, stop, transaction,
 };
 
 use super::{bad, status};
@@ -68,12 +68,13 @@ impl IntoLua for Transaction {
     }
 }
 
-/// `(index, challenge_id, p1, p2, p3, p4)`; official first fails the group's player challenges.
+/// `(index, challenge_id, p1, p2, p3, p4)`; what the group's viewers see fails first.
 fn active_challenge(
     cx: &mut ScriptCx,
     (index, id, p1, p2, p3, p4): (u32, u32, u32, u32, u32, u32),
 ) -> Result<i64, ScriptError> {
     let group = cx.group()?;
+    finish_players_challenges(cx.world, group, None);
     let begun = begin(
         cx.world,
         group,
@@ -84,12 +85,13 @@ fn active_challenge(
     Ok(status(begun.is_ok()))
 }
 
-/// `(index, challenge_id, {params})`.
+/// `(index, challenge_id, {params})`; what the group's viewers see fails first.
 fn start_challenge(
     cx: &mut ScriptCx,
     (index, id, params): (u32, u32, Vec<u32>),
 ) -> Result<i64, ScriptError> {
     let group = cx.group()?;
+    finish_players_challenges(cx.world, group, None);
     let begun = begin(
         cx.world,
         group,
@@ -259,7 +261,11 @@ fn points(table: &Table) -> Result<ChildPoints, ScriptError> {
 
 #[cfg(test)]
 mod tests {
-    use crate::testing::{Harness, group_script};
+    use open_shen_ecs::prelude::*;
+    use open_shen_types::Vec3;
+    use open_shen_world_scene::aoi::activate_view;
+
+    use crate::testing::{Harness, OWNER, group_script};
 
     fn run(call: &str) -> Vec<String> {
         let script = group_script(
@@ -284,6 +290,37 @@ mod tests {
              Record(context, ScriptLib.GetChallengeTransaction(context, 2))",
         );
         assert_eq!(log, ["7 0", "7 -1", "7 true", "7 true", "7 true", "7 "]);
+    }
+
+    #[test]
+    fn active_challenge_restarts_a_running_index_its_viewers_see() {
+        let script = r#"
+monsters = { { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
+triggers = {
+    { config_id = 100, name = "call", event = EventType.EVENT_LUA_NOTIFY, source = "",
+      action = "action_call", trigger_count = 0 },
+    { config_id = 101, name = "lost", event = EventType.EVENT_CHALLENGE_FAIL, source = "",
+      action = "action_lost", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { monsters = { 1 }, triggers = { "call", "lost" }, rand_weight = 100 } }
+function action_call(context, evt)
+    Record(context, ScriptLib.ActiveChallenge(context, 1, 1, 60, 7, 2, 0))
+    Record(context, ScriptLib.ActiveChallenge(context, 1, 1, 60, 7, 2, 0))
+end
+function action_lost(context, evt) Record(context, "lost " .. evt.source_name) end
+"#;
+        let mut harness = Harness::new(&[(7, script)]);
+        let group = harness.load(7);
+        harness.enter_owner();
+        let owner = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        activate_view(&mut harness.world, owner, None);
+        harness.avatar(Vec3::new(150.0, 0.0, 150.0));
+        harness.tick();
+
+        harness.notify(group);
+
+        assert_eq!(harness.log(), ["7 0", "7 0", "7 lost 1"]);
     }
 
     #[test]
