@@ -514,7 +514,9 @@ and info hooks, and the moderation callout.
   `ability_state_passed`; the seam installs `is_non_animal_monster` as world-ability's
   `StateTimerHooks::timed`, so only such monsters' states are timed. `QUEST_GLOBAL_VAR_EQUAL` and
   `DAILY_TASK_VAR_EQUAL` get their refreshes here, rerun on `QuestGlobalVarChanged` and
-  `DailyTaskVarChanged`. Player-quest's `MainCoopSaved` feeds `MAIN_COOP_SAVE_POINT_AND` (each
+  `DailyTaskVarChanged`; `FULL_SATIATION_TEAM_AVATAR_NUM` gets its refresh too (the player's own
+  `FieldAvatars` that are full), rerun on world-combat's `AvatarSatiationFull`, and
+  world-ability's `ShieldSourceNumUpdated` reaches its player as `ShieldSourceNumUpdated`. Player-quest's `MainCoopSaved` feeds `MAIN_COOP_SAVE_POINT_AND` (each
   save point marked) and `MAIN_COOP_SAVE_POINT_OR`, and `MainCoopVarSet` feeds
   `MAIN_COOP_VAR_EQUAL`.
 - `widget.rs`: With feature-widget and world-gadget, `QuickUseWidgetReq`, `WidgetDoBagReq`,

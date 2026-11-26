@@ -5,7 +5,7 @@ use open_shen_ecs::prelude::{
 };
 use open_shen_player_core::avatar::AvatarDepots;
 use open_shen_player_core::dungeon_records::RunMode;
-use open_shen_player_core::team::facts::WorldFacts;
+use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
 use open_shen_player_quest::daily;
 use open_shen_player_quest::event::{
     DailyTaskFinished, DailyTaskVarChanged, MainCoopSaved, MainCoopVarSet, ParentQuestStateChanged,
@@ -22,11 +22,12 @@ use open_shen_player_watcher::{
 use open_shen_resources::{AvatarTables, WatcherTriggerType};
 use open_shen_types::{ConfigId, DungeonId, EntityCategory, GroupId, SceneId, SkillId, Uid};
 use open_shen_world_ability::{
-    AbilityStateChanged, AbilityStatePassed, AvatarSkillStarted, StateChange, StateTimerHooks,
+    AbilityStateChanged, AbilityStatePassed, AvatarSkillStarted, ShieldSourceNumUpdated,
+    StateChange, StateTimerHooks,
 };
 use open_shen_world_combat::{
-    AvatarDied, AvatarFellHurt, AvatarMotionChanged, CreatureDamaged, ElementEnergyItemUsed,
-    ReactionSite, WatchedReaction,
+    AvatarDied, AvatarFellHurt, AvatarMotionChanged, AvatarSatiationFull, CreatureDamaged,
+    ElementEnergyItemUsed, ReactionSite, WatchedReaction, satiation_full,
 };
 use open_shen_world_dungeon::{ChallengeLeftTimes, DungeonOutcome, DungeonScene, DungeonSettled};
 use open_shen_world_gadget::chest::ChestOpened;
@@ -108,8 +109,15 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(climate_area_entered);
     r.on_event(point_jump_started);
     r.on_event(dungeon_settled);
+    r.on_event(shield_source_num_updated);
+    r.on_event(avatar_satiation_full);
 
     r.init_world(|world, _| {
+        set_leaf_refresh(
+            world,
+            WatcherTriggerType::FullSatiationTeamAvatarNum,
+            full_satiation_team,
+        );
         let mut hooks = world.resource_mut::<VehicleExitHooks>();
         hooks.0.push(vehicle_exited);
         world.resource_mut::<StateTimerHooks>().timed = Some(is_non_animal_monster);
@@ -819,6 +827,35 @@ fn ability_state_passed(world: &mut World, event: &AbilityStatePassed) {
     }
 }
 
+fn shield_source_num_updated(world: &mut World, event: &ShieldSourceNumUpdated) {
+    let input = WatcherEvent::ShieldSourceNumUpdated {
+        source_num: event.source_num,
+    };
+    feed_uid(world, event.uid, &input);
+}
+
+/// Official `FullSatiationTeamAvatarNumWatcher`'s step is its refresh.
+fn avatar_satiation_full(world: &mut World, event: &AvatarSatiationFull) {
+    let kind = WatcherTriggerType::FullSatiationTeamAvatarNum;
+    report_with_cx(world, event.player, kind, &(), |cx, config, _| {
+        full_satiation_team(cx, config)
+    });
+}
+
+/// Official `getFullSatiationTeamAvatarNum`: the player's own scene team avatars that are full.
+fn full_satiation_team(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
+    let field = cx.world.get_resource::<FieldAvatars>();
+    let mut full = 0;
+    for &avatar in field.iter().flat_map(|field| field.0.iter()) {
+        let own = owner_of(cx.world, avatar).is_some_and(|(owner, _)| owner == cx.player);
+        if own && satiation_full(cx.world, avatar) {
+            full += 1;
+        }
+    }
+
+    Some(Step::Set(full))
+}
+
 fn avatar_motion_changed(world: &mut World, event: &AvatarMotionChanged) {
     let pos = world
         .get::<Transform>(event.avatar)
@@ -1051,6 +1088,41 @@ mod tests {
             params: [coop, second, third, "", ""].map(Box::from),
             progress: 1,
         }
+    }
+
+    #[test]
+    fn the_full_satiation_count_takes_the_player_s_own_full_field_avatars() {
+        let mut world = World::new();
+        world.init_resource::<open_shen_world_combat::SatiationParams>();
+        let player = world.spawn(open_shen_ecs::prelude::PlayerUid(Uid(1))).id();
+        let other = world.spawn(open_shen_ecs::prelude::PlayerUid(Uid(2))).id();
+        let fed = |value, penalty_s| open_shen_world_combat::Satiation {
+            value,
+            penalty_s,
+            last_refresh_s: None,
+        };
+        let mut avatar = |owner, satiation| {
+            let child = open_shen_ecs::prelude::ChildOf(owner);
+            world.spawn((child, satiation)).id()
+        };
+        let field = vec![
+            avatar(player, fed(100.0, 0.0)),
+            avatar(player, fed(20.0, 5.0)),
+            avatar(player, fed(99.0, 0.0)),
+            avatar(other, fed(120.0, 30.0)),
+        ];
+        avatar(player, fed(120.0, 30.0));
+        world.insert_resource(FieldAvatars(field));
+        let vars = Default::default();
+        let cx = Cx {
+            world: &world,
+            player,
+            cur: 4,
+            vars: &vars,
+        };
+        let config = coop_config(WatcherTriggerType::FullSatiationTeamAvatarNum, ["", "", ""]);
+
+        assert_eq!(full_satiation_team(&cx, &config), Some(Step::Set(2)));
     }
 
     #[test]

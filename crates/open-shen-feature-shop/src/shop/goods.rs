@@ -13,6 +13,8 @@ pub struct GoodsCtx<'a> {
     pub player_level: u32,
     pub rules: DailyRules,
     pub quest_finished: &'a dyn Fn(QuestId) -> bool,
+    /// Official `isActivityGoodsDisplaySatisfied`; true outside activity shops.
+    pub sheet_shown: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,7 +58,8 @@ pub fn goods_view(row: &ShopGoodsRow, record: Option<&GoodsRecord>, cx: &GoodsCt
 /// Official `isGoodsDisplaySatisfied`, then the level range and precondition of `checkBuyGoods`.
 fn visibility(row: &ShopGoodsRow, cx: &GoodsCtx) -> Visibility {
     let level = cx.player_level;
-    if level < row.min_show_level || !Window::of(row, cx.rules).contains(cx.now) {
+    let in_time = Window::of(row, cx.rules).contains(cx.now);
+    if level < row.min_show_level || !cx.sheet_shown || !in_time {
         return Visibility::Hidden;
     }
     let Some(holds) = precondition_holds(row, cx.quest_finished) else {
@@ -157,6 +160,7 @@ mod tests {
             player_level: level,
             rules: DailyRules::default(),
             quest_finished: &finished,
+            sheet_shown: true,
         };
         goods_view(row, record.as_ref(), &cx)
     }

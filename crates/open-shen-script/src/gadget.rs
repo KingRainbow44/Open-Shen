@@ -1,4 +1,4 @@
-//! Gadget controller calls, official `Gadget::executeGadgetLua` and `GadgetLuaNotifyGroup`.
+//! Controller calls: gadgets' (official `Gadget::executeGadgetLua`), monsters' `OnDie`.
 
 use std::collections::BTreeMap;
 use std::panic::{self, AssertUnwindSafe};
@@ -34,6 +34,41 @@ pub struct GadgetCall {
     pub controller: Arc<str>,
 }
 
+/// The monster a controller call runs on; official `Monster::getScript`.
+#[derive(Clone, Debug)]
+pub struct MonsterCall {
+    pub monster: Entity,
+    pub scene: Entity,
+    /// Official `MonsterExcelConfig::server_script`, run from `Monster/<controller>.lua`.
+    pub controller: Arc<str>,
+}
+
+/// Official `Monster::onDie`'s call: a context of the scene and owner uid; false without it.
+pub fn call_monster(
+    world: &mut World,
+    call: &MonsterCall,
+    function: &str,
+    args: &[CallArg],
+) -> Result<bool, ScriptError> {
+    let frame = CallFrame {
+        scene: call.scene,
+        group_id: GroupId(0),
+        group: None,
+        source: FrameSource::Monster(call.monster),
+        uid: None,
+        owner_uid: world.resource::<WorldOwner>().uid,
+        source_entity: None,
+        target_entity: None,
+        chunk: ChunkKey::Monster(call.controller.to_string()),
+        function: function.into(),
+        trigger: None,
+    };
+    let path = format!("Monster/{}.lua", call.controller);
+    let returned = run_script(world, &call.controller, &path, frame, args)?;
+
+    Ok(returned.is_some())
+}
+
 /// Runs `function(context, args...)` on a fresh controller run outside any call; false without it.
 pub fn call_gadget(
     world: &mut World,
@@ -62,9 +97,20 @@ pub(crate) fn run_controller(
     args: &[CallArg],
 ) -> Result<Option<i64>, ScriptError> {
     let path = controller_path(&call.controller);
+    run_script(world, &call.controller, &path, frame, args)
+}
+
+/// Runs `frame`'s chunk fresh from `path`, then its function; a Lua error returns 0.
+fn run_script(
+    world: &mut World,
+    controller: &Arc<str>,
+    path: &str,
+    frame: CallFrame,
+    args: &[CallArg],
+) -> Result<Option<i64>, ScriptError> {
     with_frame(world, frame, |vm, world, key, function, fields| {
-        if vm.reload_chunk(key.clone(), &path).is_err() {
-            return Err(ScriptError::NoController(call.controller.clone()));
+        if vm.reload_chunk(key.clone(), path).is_err() {
+            return Err(ScriptError::NoController(controller.clone()));
         }
         if !vm.has_function(key, function) {
             return Ok(None);
@@ -72,7 +118,7 @@ pub(crate) fn run_controller(
         match vm.call_with_args(key, function, world, fields, args) {
             Ok(returned) => Ok(Some(returned)),
             Err(error) => {
-                log_controller_failure(&call.controller, function, &error.to_string());
+                log_controller_failure(controller, function, &error.to_string());
                 Ok(Some(0))
             }
         }
@@ -216,7 +262,7 @@ fn log_controller_failure(controller: &str, function: &str, error: &str) {
         .or_default();
     *count += 1;
     if *count == 1 || count.is_power_of_two() {
-        warn!("gadget controller {controller}.{function} failed ({count} so far): {error}");
+        warn!("controller {controller}.{function} failed ({count} so far): {error}");
     }
 }
 

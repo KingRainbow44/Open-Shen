@@ -594,7 +594,7 @@ pub fn finish_num(world: &World, player: Entity, city: CityId) -> u32;
 - Levels (recovered): `TribalReputationLevel` rows per tribe run 0 to 4; the level-0 row has no
   `level` field (the pack omits zero values) and the last has no `nextLevelExp` (500, 600, 700,
   800 in 7.2). A tribe starts at level 0. `add_exp` levels up through `nextLevelExp` exactly as
-  city reputation does, sends the tribe level-up notify, and calls
+  city reputation does, sends `TribalReputationExpNotify` (below), and calls
   `recheck(CondKind::TribalReputationFinishNum)` when the tribe reaches its last row. As the
   official 3.4 `CityReputation::addExp`, level-ups stop at the last row and the last row's exp is
   clamped to its row, as city reputation is built.
@@ -607,6 +607,35 @@ pub fn finish_num(world: &World, player: Entity, city: CityId) -> u32;
 - Parent quest rewards: each `TribalReputationQuest.parentQuestId` of the tribe must be finished
   (`quest::parent_state`; `TribalReputationParentQuestUnfinish`, `TribalReputationParentQuestTaken`),
   grants `rewardId`. Rows have no id of their own, so the record is keyed by parent quest id.
+- Explore and parent quest claims also need their entrance's conds, as official
+  `takeExploreReward` and `takeParentQuestReward` (`CITY_REPUTATION_ENTRANCE_NOT_OPEN`); the level
+  claim needs none, as official `takeLevelReward`.
+- Messages (recovered, 009's 7.2 map; 3.4 city reputation's shapes):
+  - `GetTribalReputationInfoReq` (2632, the tribe) answers `GetTribalReputationInfoRsp` (20531):
+    own world (`NOT_IN_SELF_SCENE`) and the tribe open (`TRIBAL_REPUTATION_NOT_OPEN`), then
+    `TribalReputationInfo`: tribe, level, exp, `max_level` (the last level row), the taken levels;
+    `explore_info` (explore entrance open; the taken explore ids and the percent over the tribe's
+    areas), `quest_info` (quest entrance open; the taken parent quests and the finished ones among
+    the tribe's quest rows), `hunt_info` (hunter entrance open), and `next_refresh_time`, the next
+    bounty week start while the hunter entrance is open, as city reputation's.
+  - `TribalReputationDataNotify` (2674) in the login burst at 6900: one `TribalReputationSimpleInfo`
+    per tribe record, tribe, level, `max_level` and `is_open` (its open state). The 7.2 client
+    copies each onto its tribe record, so this is what opens the tribe pages' level conds.
+  - `TribalReputationExpNotify` (9664) after every `add_exp` that pays: tribe, level, exp and the
+    level before the add (`old_level`); the 7.2 client shows its level-up popup when the two levels
+    differ (agent: sent on every paying add, the client applies any).
+  - `TakeTribalReputationLevelRewardReq` (8637, tribe and level) answers
+    `TakeTribalReputationLevelRewardRsp` (27642), tribe, level and retcode; it has no item list.
+  - `TakeTribalReputationExploreRewardReq` (4488) and `TakeTribalReputationParentQuestReq`
+    (27435) carry id lists and answer 4390 and 1494 with the ids paid and their items, through city
+    reputation's claim loop (success if any id paid, else the last refusal).
+  - `max_level`: the 7.2 client counts a tribe as full when its level reaches the value (agent
+    name, the field is obfuscated); its finished tribe count reads the same comparison, which
+    `finish_num` already follows.
+  - Unmapped and not sent: the info's sub-message at 213 (`is_open` and an unread uint32), its
+    uint32 at 15, and `TribalReputationHuntInfo`'s uint32 at 4. Their meaning is server data, as
+    are the requests the 7210 and 7203 refusals answer
+    (`079#tribal-reputation-refusals-and-info-extras`).
 - Entrances: `TribalReputationEntrance` rows (hunter, donation, explore, quest per tribe) gate
   their pages on `REPUTATION_ENTRANCE_COND_TRIBAL_REPUTATION_LEVEL`, which the 7.2 client reads
   from the tribe level this module sends. The hunter page is `natlan_bounty` (below); the
@@ -1423,10 +1452,10 @@ fn finishes_clue(tables: &ExplorationTables, hunt: &OngoingHunt, group: GroupId,
 `OfferingPariSearchReq`, the fishing requests.
 
 Tribal packets are unnamed in the 7.2 schema; only their retcodes are (`TRIBAL_REPUTATION_*`,
-7115 to 7119, 7201, 7202, 7210, and `CITY_REPUTATION_NOT_OPEN_TRIBAL`, 7203). The messages the
-module needs are the tribe info and data notify, the level-up notify, and the three claim requests
-(level, explore, parent quest); their names, cmd ids and fields are recovered from the 7.2 client
-(recovery task under Tasks) and land in `on_request` here.
+7115 to 7119, 7201, 7202, 7210, and `CITY_REPUTATION_NOT_OPEN_TRIBAL`, 7203). Their names, cmd
+ids and fields are recovered from the 7.2 client (under `tribal`, Messages): in `on_request`,
+`GetTribalReputationInfoReq`, `TakeTribalReputationLevelRewardReq`,
+`TakeTribalReputationExploreRewardReq` and `TakeTribalReputationParentQuestReq`.
 
 Login burst (031), owner's own world, each through `login_notify` at 100 times the official
 component's construction index: `PlayerInvestigationAllInfoNotify` (2200), `BlossomBriefInfoNotify`
@@ -1518,7 +1547,16 @@ Unit tests per module:
   `a_parent_quest_reward_needs_its_quest_finished`, `a_closed_tribe_is_refused_as_not_open`,
   `an_unresolved_open_state_follows_the_fallback_switch`,
   `the_finish_num_cond_counts_tribes_at_their_last_level`,
-  `the_obfuscated_tribe_field_groups_the_tribe_rows`.
+  `the_obfuscated_tribe_field_groups_the_tribe_rows`,
+  `the_info_shows_level_exp_claims_and_the_open_pages`,
+  `a_tribe_below_its_hunter_level_shows_the_hunter_page_closed`,
+  `a_closed_tribe_or_another_world_refuses_the_info`,
+  `the_login_notify_lists_every_tribe_with_its_cap_and_open_flag`,
+  `every_exp_change_notifies_the_level_exp_and_the_level_before`,
+  `the_level_claim_echoes_its_tribe_and_level`,
+  `the_explore_and_parent_quest_claims_answer_the_ids_paid_and_their_items`,
+  `a_closed_entrance_refuses_the_explore_and_parent_quest_claims`; 009's golden
+  `v72_tribal_reputation_maps_its_info_brief_exp_and_claims`.
 - `request.rs`: `requests_refresh_once_per_week`, `a_request_without_quest_data_is_never_offered`,
   `the_draw_leaves_out_the_history`, `a_new_request_group_clears_the_history`,
   `the_accept_limit_counts_every_accepted_request_finished_or_not`,
@@ -1604,12 +1642,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] **In-game (stage 2):** once player-quest has `QUEST_COND_CITY_REPUTATION_REQUEST` and the
   request cmd ids are in the 7.2 schema, accept a reputation request at the city's bulletin
   board; the quest starts; finishing it pays its reward and raises reputation exp.
-- [ ] **In-game (stage 2):** once the tribal messages are recovered, in Natlan, open an unlocked
-  tribe's reputation page; its level and
+- [ ] **In-game (stage 2):** in Natlan, open an unlocked tribe's reputation page; its level and
   exp show. Claim an explore reward once the tribe's area percent is met; the reward arrives once
   and the tribe's exp rises.
-- [ ] **In-game (stage 2):** once the tribal messages are recovered, open a tribe page the
-  client shows as unlocked and claim a reached level reward; it arrives once.
+- [ ] **In-game (stage 2):** open a tribe page the client shows as unlocked and claim a reached
+  level reward; it arrives once.
 - [ ] **In-game (stage 2):** once the seam installs `HuntingReads` and feeds the clue and monster
   calls, take a bounty; the clue marker appears;
   following clues reveals the bounty target; defeating it completes the bounty and its reward can
@@ -1822,8 +1859,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   evaluator and `TribalRules`.
 - [x] Tribal: `TribalRules` read from `[game.exploration]` (the game's `WorldPreset`); since
   removed (Progress 11-24-2026 19:59:15).
-- [ ] Tribal: its packets once the messages are recovered (below). Report to 018's owner
-  (`tribeId` for `APMMIEAGIDA`) and 055's owner (tribe exp items emit `ItemsObtained` only).
+- [x] Tribal: its packets once the messages are recovered (below); built (Progress 11-25-2026
+  23:30:00). Report to 018's owner (`tribeId` for `APMMIEAGIDA`) and 055's owner (tribe exp items
+  emit `ItemsObtained` only).
 - [x] Stage 3 rows and `routine.rs`, `aranara.rs` and `fishing.rs`.
 - [ ] Stage 3 not built: `region_search.rs`, pari search; the pack validation report lists the
   groups these stages need whose scripts are missing.
@@ -1860,16 +1898,19 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] Recovery: what makes a tribe count for `OPEN_STATE_TRIBAL_REPUTATION_FINISH_NUM` (params 6
   and 1 in 7.2). The design reads it as tribes of city `param` at their last level, at least
   `param2` of them; confirm the params' meaning and "finished" from the 7.2 client.
-- [ ] Recovery: the tribal reputation messages (info, data notify, level-up notify, level, explore
-  and parent quest claims): names, cmd ids and fields, for the 7.2 schema (009's owner).
+- [x] Recovery: the tribal reputation messages (info, data notify, level-up notify, level, explore
+  and parent quest claims): names, cmd ids and fields, for the 7.2 schema (009's owner). Mapped
+  (Progress 11-25-2026 23:30:00); the info's sub-message at 213, its uint32 at 15 and the hunt
+  info's uint32 at 4 stay unread.
 - [ ] Recovery: the unused `TribalReputation` fields (`AAJDGNCEFMG`, `CADGKKNAGKF`, `OAOIJDKDCHM`,
   `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO`) and the Natlan `ReputationCityTotalReward` rows'
   `LLJPGFLHBBJ` with the request that claims them; each is built once recovered.
 - [x] Recovery: the open state ids of `OPEN_STATE_TRIBAL_REPUTATION_<TRIBE>` and their `_02` pair
   (Progress 11-24-2026 13:38:50); `open_state.rs` resolves all twelve, and the
   `tribal_open_when_unresolved` switch is removed (Progress 11-24-2026 19:59:15).
-- [ ] Recovery: which requests the 7.2 client expects to fail with `TRIBAL_REPUTATION_LEVEL_FULL`
-  (7210) and `CITY_REPUTATION_NOT_OPEN_TRIBAL` (7203).
+- [x] Recovery: which requests the 7.2 client expects to fail with `TRIBAL_REPUTATION_LEVEL_FULL`
+  (7210) and `CITY_REPUTATION_NOT_OPEN_TRIBAL` (7203). A server rule the client does not hold,
+  moved to `079#tribal-reputation-refusals-and-info-extras` (Progress 11-25-2026 23:30:00).
 - [x] Recovery: `BlossomChest`'s `chestGadgetId` is `KDINCOCNHKF` (Progress 11-24-2026
   06:30:00); `BlossomChestRow` reads it. Pointing the blossom chest in-game checks at the row's
   gadget is left to the blossom owner.
@@ -1881,8 +1922,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
   3900; their in-game items; full gate.
 - [x] `persist.rs` for tribal, hunting, routine, aranara and fishing; their login notifies at 4600,
   5900 and 6700; their in-game items; full gate.
-- [ ] `persist.rs` for region search and group link with their modules; the tribe data notify at
-  6900 once its message is recovered.
+- [ ] `persist.rs` for region search and group link with their modules. The tribe data notify at
+  6900 is built (Progress 11-25-2026 23:30:00).
 - [x] `isDefaultActivate` from 017's optional `Server/GroupLinksBundleDefault.json` overlay, read
   onto the bundle rows at load, so `register` needs no change.
 - [x] `death_zone`, the zone map over 017's optional `Server/ConfigDeathZone.json`, as designed
@@ -2391,3 +2432,38 @@ None.
   tribe info 2632 (tribe at 4; answer 20531), its data notify 2674, a level and exp notify 9664, and
   the level, explore and parent quest claims 8637, 4488 and 27435 (answers 27642, 4390, 1494).
   In-game checks under FEA-167, unticked, not run.
+- [11-25-2026] (23:30:00) On `feat/feature-exploration-tribal-reputation`: the tribal messages
+  mapped into 009 (base commands 1827 to 1836, the 7.2 classes read statically from the 7.2
+  client's reputation module) and built in `tribal.rs` as designed under `tribal`, Messages:
+  the info, the login data notify at 6900, `TribalReputationExpNotify` on each exp change, and the
+  level, explore and parent quest claims; the explore and parent quest claims now need their
+  entrance, as official. Tests seen failing against `todo!()` stubs first (the protocol golden was
+  written after the mapping). Agent picks:
+  - Names: every tribal message is unnamed in 7.2; each takes its 3.4 city reputation
+    counterpart's name with `Tribal`, the 9664 notify is `TribalReputationExpNotify` (it carries
+    exp and the level before, unlike `CityReputationLevelupNotify`).
+  - `max_level` for the info's and the brief's uint32 the client compares the level against as
+    full; `old_level` for the 9664 uint32 the client compares with the level for its popup;
+    `finished_parent_quest_list` for the quest info list the page reads as claimable (the taken
+    one is the list the parent quest response adds to).
+  - `TribalReputationExpNotify` goes out on every exp change; an add that changes nothing at the
+    last level sends none.
+  - The level claim's response has no item list in 7.2; the reward shows through the item
+    notifies.
+  Also read: the 7.2 client counts finished tribes over a tribe list as those whose level reaches
+  `max_level`, the reading `finish_num` follows; that this is open state 5016's check is still not
+  traced, so its recovery task stays open. Not built: the 7210 and 7203 refusals and the three
+  unread info fields, server data (`079#tribal-reputation-refusals-and-info-extras`). In-game
+  checks under FEA-169, unticked, not run; FEA-167's two checks no longer wait on FEA-169.
+- [11-25-2026] (23:16:45) on `fix/player-core-daily-reset-later-clock`: the later clock rule replaces the 04:45:39
+  stale rule (054, q151, never grant twice). `daily::new_week` is true only once the week after
+  `last` has begun, so a request draw, hunting offers and the Natlan bounty board stamped in a
+  later week hold through it; a routine refreshes only once its next refresh time has come; and
+  blossom section pruning keeps a recent section from yesterday on and a day's start from today
+  on, later days included. Tests
+  `a_stamp_in_a_later_week_holds_until_that_week_has_passed`,
+  `a_draw_stamped_in_a_later_week_holds_until_that_week_has_passed`,
+  `offers_stamped_in_a_later_week_hold_until_that_week_has_passed`,
+  `a_refresh_stamped_in_a_later_week_holds_until_that_week_has_passed` and
+  `sections_used_on_a_later_day_hold_until_that_day_has_passed` replace the stale ones, seen
+  failing first.

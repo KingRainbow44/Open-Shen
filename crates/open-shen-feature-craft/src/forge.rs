@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
-use open_shen_player_core::basic::daily::{self, DailyReset, DailyRules};
+use open_shen_player_core::basic::daily::DailyReset;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::{self, prop, set_prop};
@@ -160,15 +160,11 @@ pub fn try_refresh_points(world: &mut World, player: Entity) {
     let last = world
         .get::<ForgeQueues>(player)
         .map_or(UnixMillis(0), |queues| queues.last_point_refresh);
-    let now = world.resource::<WallClock>().now();
-    let rules = world
-        .get_resource::<DailyRules>()
-        .copied()
-        .unwrap_or_default();
-    if !refresh_due(last, boundary) && !daily::on_later_day(last, now, rules) {
+    if !refresh_due(last, boundary) {
         return;
     }
     let limit = day_limit(&world.resource::<GameData>().0);
+    let now = world.resource::<WallClock>().now();
     world
         .entity_mut(player)
         .entry::<ForgeQueues>()
@@ -1050,7 +1046,7 @@ mod tests {
     }
 
     #[test]
-    fn a_point_refill_dated_on_a_later_day_is_stale_and_refills() {
+    fn a_point_refill_at_a_later_clock_holds_until_a_reset_passes_it() {
         let mut harness = Harness::new();
         let player = harness.player;
         open_state::set(&mut harness.world, player, OPEN_STATE_FORGE, 1);
@@ -1064,7 +1060,14 @@ mod tests {
             .last_point_refresh = later;
 
         try_refresh_points(&mut harness.world, player);
+        let held = points(&harness.world, player);
+        let past_it = UnixMillis(later.0 + 86_400_000);
+        harness.world.entity_mut(player).insert(DailyReset {
+            last_boundary: past_it,
+        });
+        try_refresh_points(&mut harness.world, player);
 
+        assert_eq!(held, 5);
         assert_eq!(points(&harness.world, player), FORGE_DAY_LIMIT);
     }
 

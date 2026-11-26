@@ -58,6 +58,7 @@ impl IntoLua for CallArg {
 pub enum ChunkKey {
     Group(GroupId),
     Gadget(String),
+    Monster(String),
     QuestShare(MainQuestId),
 }
 

@@ -364,6 +364,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Scripts/Monster/` controllers it names, `Test_Mole_MoraDrop` and `SubFieldDrop_Mimik_Ice`
   among them. Official 3.4 runs only their `OnDie` (049's progress line); Open Shen does not read
   them yet.
+- `[11-25-2026]` 049 (`feat/world-monster-alert-friendly-and-controller-die`): read now. A
+  monster's controller is its 7.2 `MonsterExcelConfigData` `serverScript` (client data, the same
+  11 rows the overlay lists, as official's own excel), run from `Scripts/Monster/<name>.lua`; the
+  `Server/MonsterController.json` overlay stays unread. Only the scripts are server-side: a pack
+  without `Scripts/Monster/` runs no `OnDie`. To record one, kill a monster whose row names a
+  controller and read its death: `LifeStateChangeNotify` (down, 7450), then the drops'
+  `SceneEntityAppearNotify` (down, 4469, born from the monster's position) and
+  `DropHintNotify` (down, 24196); the drop on top of the excel `killDropId` and the script drop
+  is the subfield `OnDie` drops, one of those the monster's `Server/EntityDropSubfield.json` row
+  lists (`MoraDrop_Die`, `Dulins_Blood`, `LightBall`). One kill per controller; a script whose `OnDie`
+  reads `element_type` needs one kill per element.
 
 ### Vision level grid widths and ranges
 
@@ -3143,3 +3154,31 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   has points to see the whole list.
 - **Recoverable:** partial (a list longer than the recorded party stays unseen).
 - **Recorded:** `[11-25-2026]` plan 071, `feat/feature-match-matched-play-executors`.
+
+### Tribal reputation refusals and info extras
+
+- **Plans:** `069_FEATURE_EXPLORATION.md` (`open-shen-feature-exploration`, `tribal.rs`).
+- **Missing:** which tribal requests the official server refuses with
+  `TRIBAL_REPUTATION_LEVEL_FULL` (7210) and `CITY_REPUTATION_NOT_OPEN_TRIBAL` (7203), and what it
+  fills into the three fields of `GetTribalReputationInfoRsp` Open Shen leaves unmapped: the info's
+  sub-message at 213 (a bool under `is_open`'s obfuscated name and a uint32 at 10), the info's
+  uint32 at 15 and the hunt info's uint32 at 4. Open Shen never sends either refusal and leaves the
+  three fields empty.
+- **Why server-side:** tribal reputation postdates hk4e-sources (3.4); the 7.2 client only copies
+  the fields onto its tribe record and shows a refusal's text, so the rule behind them is the
+  server's.
+- **Packets:**
+  - `GetTribalReputationInfoReq` (up, 2632) and `GetTribalReputationInfoRsp` (down, 20531):
+    opening each tribe's page, before and after a level-up, a bounty, a donation and the weekly
+    refresh.
+  - `TakeTribalReputationLevelRewardRsp` (down, 27642), `TakeTribalReputationExploreRewardRsp`
+    (down, 4390) and `TakeTribalReputationParentQuestRsp` (down, 1494), and the bounty and donation
+    answers (down, 28842, 21715), with their requests: any retcode 7210 or 7203 and the request it
+    answers.
+  - `TribalReputationExpNotify` (down, 9664) and `TribalReputationDataNotify` (down, 2674): each
+    tribe's level and max level at the time of each answer above.
+- **Derivation:** a 7210 or 7203 answer, set against the tribe's level, max level and open state
+  at that moment, names the request and the condition; the three info fields read against the
+  tribe's bounty count, donations and refresh time across a week give what each one counts.
+- **Recoverable:** partial (a refusal no recorded action provokes stays unknown).
+- **Recorded:** `[11-25-2026]` plan 069, `feat/feature-exploration-tribal-reputation`.

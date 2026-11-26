@@ -124,6 +124,7 @@ pub struct GoodsCtx<'a> {
     pub player_level: u32,
     pub rules: DailyRules,
     pub quest_finished: &'a dyn Fn(QuestId) -> bool,
+    pub sheet_shown: bool,                  // isActivityGoodsDisplaySatisfied, see activity shops
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GoodsView { pub visible: Visibility, pub bought: u32, pub remaining: Remaining,
@@ -154,6 +155,32 @@ Rules, from `ShopGoodsExcelConfigData` fields:
 - `limitStrategyList` entries (all of them home level gated in 7.2) are not applied.
 - Shop-level refresh (`ShopExcelConfigData.refreshType`, one row: Paimon's monthly shop) sets
   `Shop.next_refresh_time`; goods keep their own cycles.
+
+### Shop: activity shops
+
+A shop type with an `ActivityShopOverallExcelConfigData` row is an activity shop, open only while
+one of its schedules is open (official `isShopOpen`'s activity clause, before the shop row and
+its open state: `SHOP_NOT_OPEN` for `GetShopReq`, `BuyGoodsReq`, the recommend tab and the sheet
+request). Its goods follow their `secondarySheetId` row:
+
+```rust
+/// Official `isActivityGoodsDisplaySatisfied` and `checkBuyActivityGoods` of one goods row.
+pub(crate) enum SheetGate { Free, Hidden, Preview, Open }   // Free: not an activity shop's goods
+pub(crate) fn sheet_gate(world: &World, row: &ShopGoodsRow) -> SheetGate;
+```
+
+- `Open` when every cond of the sheet holds (official `isActivitySheetValid`, the rows name no
+  `condComb`, so AND): none holds, `TIME_EQUAL_GREATER` holds from `begin_secs_by_open_day` of
+  its first param on the opening schedule, and any other kind (quest, sea lamp, the post-3.4
+  alchemy phase) never holds.
+- Not open: `Preview` when the sheet has `isAheadPreview`, else `Hidden`; no opening schedule or
+  no sheet row is `Hidden`.
+- `Hidden` hides the goods (`GoodsCtx::sheet_shown`); `check_buy` refuses `Hidden` and `Preview`
+  with `FAIL`, right after the shop open check, as official `checkBuyGoods` answers -1.
+- Tests: feature-shop `an_activity_shop_with_no_opening_schedule_refuses_get_shop_and_buy`,
+  `an_activity_shop_lists_goods_of_open_and_previewed_sheets`,
+  `goods_of_a_sheet_not_yet_open_are_not_sold_until_its_day`; resources
+  `a_sheet_reads_its_ahead_preview_flag`. In-game under FEA-41.
 
 ### Shop: rotating goods
 
@@ -726,7 +753,7 @@ crate below may depend on a purchase; quests that react to a purchase see the it
 ## Packets
 
 Handled: `GetShopmallDataReq`, `GetShopReq`, `BuyGoodsReq`, `BatchBuyGoodsReq`,
-`GetActivityShopSheetInfoReq` (official, below; no 7.2 command id), `TakeBattlePassMissionPointReq`,
+`GetActivityShopSheetInfoReq` (official, below; 7.2 command id 26076), `TakeBattlePassMissionPointReq`,
 `TakeBattlePassRewardReq`, `BuyBattlePassLevelReq`, `SetBattlePassViewedReq`,
 `BattlePassSetRewardPlanReq` (7.2 only), `GetBattlePassProductReq`, `RechargeReq`, `TakeResinCardDailyRewardReq` (no resin card product
 exists in 7.2 data: answers `FAIL`).
@@ -1441,3 +1468,29 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   `an_activity_shop_row_reads_its_shop_type_as_a_code` and the pack test
   `the_real_pack_activity_shop_sheets_match_the_7_2_data` (run on a 7.2 pack). In-game check
   under FEA-41, blocked on the request's 7.2 command id.
+- [11-25-2026] (23:16:45) on `fix/player-core-daily-reset-later-clock`: `apply_buy` stamped `last_buy` with now,
+  so a goods row bought in a later cycle and again at a rewound clock lost the later cycle and
+  its count reset once the clock came back to it. It keeps the later of the old `last_buy` and
+  now (054's later clock rule, q151). Test
+  `a_buy_at_a_rewound_clock_counts_for_the_later_cycle_it_holds`, seen failing first.
+- [11-25-2026] (23:43:43) Activity shop follow-ups (`feat/feature-shop-activity-open-and-sheet-goods`,
+  FEA-41, FEA-352), design under "Shop: activity shops": `check_shop_open` refuses an activity
+  shop with no opening schedule with 706 before its shop row (official `isShopOpen`'s activity
+  clause), so `GetShopReq`, `BuyGoodsReq`, the recommend tab and the sheet request all answer it;
+  `sheet_gate` hides goods whose sheet is neither open nor an ahead preview (official
+  `isActivityGoodsDisplaySatisfied`, through `GoodsCtx::sheet_shown`) and `check_buy` answers
+  `FAIL` for goods whose sheet is not open (official `checkBuyActivityGoods`). Sheet conds are
+  ANDed (no 7.2 row names a `condComb`); a `TIME_EQUAL_GREATER` cond holds from
+  `begin_secs_by_open_day` of its day on the opening schedule, and any other kind never holds, so
+  7.2's sheet 42 (an `ALCHEMY_SIM_PHASE` cond) stays shut. 017 reads `isAheadPreview`.
+  `begin_secs_by_open_day` moved to player-core's `basic::daily`, shared with feature-activity.
+  The 7.2 command id of `GetActivityShopSheetInfoReq` is 26076 (shop type at 1), read from the 7.2
+  client's activity shop page sender; FEA-41's in-game check is no longer blocked. Tests seen
+  failing first: feature-shop `an_activity_shop_with_no_opening_schedule_refuses_get_shop_and_buy`,
+  `an_activity_shop_lists_goods_of_open_and_previewed_sheets`,
+  `goods_of_a_sheet_not_yet_open_are_not_sold_until_its_day`; resources
+  `a_sheet_reads_its_ahead_preview_flag`; proto-v72
+  `v72_get_activity_shop_sheet_info_req_is_26076_with_the_shop_type_at_1` (written after the
+  mapping). Not built: the 7.2 `ShopGoods.secondary_sheet_id` stays unmapped (PRO-120), quest and
+  sea lamp sheet conds (no 7.2 sheet uses them). In-game checks under FEA-41, FEA-352 and PRO-301,
+  not run.

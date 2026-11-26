@@ -1,7 +1,7 @@
 //! Random task reward counting after official `PlayerRandTaskComp`; spawning is not built.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic::daily::{DailyRules, boundaries_since};
+use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
 use open_shen_types::UnixMillis;
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -20,7 +20,7 @@ pub fn reward_num(world: &World, player: Entity) -> u32 {
         .get_resource::<DailyRules>()
         .copied()
         .unwrap_or_default();
-    if boundaries_since(tasks.last_reward, now, rules) == 0 {
+    if boundaries_crossed(tasks.last_reward, now, rules) == 0 {
         tasks.reward_num
     } else {
         0
@@ -33,7 +33,8 @@ pub fn record_reward(world: &mut World, player: Entity) {
     let now = world.resource::<WallClock>().now();
     if let Some(mut tasks) = world.get_mut::<RandTasks>(player) {
         tasks.reward_num = num + 1;
-        tasks.last_reward = now;
+        // Never back: a later day a rewind left the stamp in keeps counting this reward.
+        tasks.last_reward = tasks.last_reward.max(now);
     }
 }
 
@@ -61,7 +62,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reward_dated_on_a_later_day_is_stale_and_counts_none() {
+    fn rewards_dated_on_a_later_day_count_until_that_day_has_passed() {
         let mut harness = Harness::new();
         let player = harness.player;
 
@@ -73,7 +74,13 @@ mod tests {
             .get_mut::<RandTasks>(player)
             .unwrap()
             .last_reward = later;
+        record_reward(&mut harness.world, player);
+        harness.world.resource_mut::<WallClock>().set(later);
+        let on_that_day = reward_num(&harness.world, player);
+        let day_after = UnixMillis(later.0 + 86_400_000);
+        harness.world.resource_mut::<WallClock>().set(day_after);
 
+        assert_eq!(on_that_day, 2);
         assert_eq!(reward_num(&harness.world, player), 0);
     }
 }

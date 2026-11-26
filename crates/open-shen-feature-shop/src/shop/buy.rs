@@ -13,6 +13,7 @@ use open_shen_types::{ItemCount, ItemId, Retcode, UnixMillis};
 
 use super::goods::{self, GoodsCtx, GoodsView, Remaining, Visibility};
 use super::rotate::selling_item;
+use super::sheets::{activity_shop_closed, sheet_gate};
 use super::watchers::{ShopBuy, report_buy};
 use super::{GoodsRecord, ShopRecords, ShopRules};
 
@@ -39,6 +40,7 @@ pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> Good
         player_level: props::level(world, player),
         rules: *world.resource::<DailyRules>(),
         quest_finished: &finished,
+        sheet_shown: sheet_gate(world, row).shows(),
     };
     goods::goods_view(row, record, &cx)
 }
@@ -58,6 +60,10 @@ pub(crate) fn check_shop_open(
     player: Entity,
     shop_type: u32,
 ) -> Result<(), Retcode> {
+    if activity_shop_closed(world, shop_type) {
+        return Err(Retcode::SHOP_NOT_OPEN);
+    }
+
     let data = &world.resource::<GameData>().0;
     let shop = data.shop().shops.get(shop_type).ok_or(Retcode::FAIL)?;
     let open = shop.open_state == 0 || props::is_open(world, player, OpenStateId(shop.open_state));
@@ -82,6 +88,9 @@ pub fn check_buy(
         .filter(|row| row.shop_type == shop_type)
         .ok_or(Retcode::GOODS_NOT_EXIST)?;
     check_shop_open(world, player, shop_type)?;
+    if !sheet_gate(world, row).sells() {
+        return Err(Retcode::FAIL);
+    }
     let shop_id = data
         .shop()
         .shops
@@ -210,12 +219,14 @@ pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan) -> u32 {
     item::pay(world, cost);
     item::grant(world, player, &grant, ActionReason::new(SHOP));
 
-    let record = GoodsRecord {
-        bought: bought_before.saturating_add(bought.count),
-        last_buy: now,
-    };
     let mut entity = world.entity_mut(player);
     let mut records = entity.entry::<ShopRecords>().or_default().into_mut();
+    let last_buy = records.goods.get(&bought.goods_id).map(|old| old.last_buy);
+    let record = GoodsRecord {
+        bought: bought_before.saturating_add(bought.count),
+        // Never back: a later cycle a rewind left the stamp in keeps holding this purchase.
+        last_buy: last_buy.map_or(now, |last| last.max(now)),
+    };
     records.goods.insert(bought.goods_id, record);
 
     report_buy(world, player, &bought);
@@ -253,6 +264,30 @@ mod tests {
         assert_eq!(harness.count(GEM), 10 - 2 * 3);
         assert_eq!(harness.count(LIMITED_ITEM), 2 * 2);
         assert_eq!(harness.record(LIMITED).map(|record| record.bought), Some(2));
+    }
+
+    #[test]
+    fn a_buy_at_a_rewound_clock_counts_for_the_later_cycle_it_holds() {
+        let mut harness = Harness::new();
+        harness.give(MORA, 10_000);
+        harness.give(GEM, 100);
+        let player = harness.player;
+        let later = at("2026-11-19 12:00:00");
+        let buy = |harness: &mut Harness, count| -> Result<(), Retcode> {
+            let goods = client(LIMITED, harness);
+            let plan = check_buy(&mut harness.world, player, PAIMON, &goods, count)?;
+            apply_buy(&mut harness.world, player, plan);
+            Ok(())
+        };
+        harness.set_now(later);
+        buy(&mut harness, 2).unwrap();
+
+        rewind_wall_clock(&mut harness.world, at("2026-11-18 13:00:00"));
+        buy(&mut harness, 1).unwrap();
+        harness.set_now(later);
+
+        assert_eq!(buy(&mut harness, 3), Err(Retcode::GOODS_BUY_NUM_NOT_ENOUGH));
+        assert_eq!(harness.record(LIMITED).unwrap().last_buy, later);
     }
 
     #[test]
@@ -318,6 +353,41 @@ mod tests {
             refused(PAIMON, HIGH_LEVEL),
             Retcode::GOODS_PRECONDITION_NOT_SATISFIED
         );
+    }
+
+    #[test]
+    fn goods_of_a_sheet_not_yet_open_are_not_sold_until_its_day() {
+        let mut harness = Harness::new();
+        harness.open_schedules(&[(
+            ACTIVITY_SCHEDULE,
+            "2026-11-16 10:00:00",
+            "2026-11-30 04:00:00",
+        )]);
+        harness.give(GEM, 10);
+        let player = harness.player;
+        let check = |harness: &mut Harness, goods_id| {
+            let gem = ItemParam {
+                item_id: GEM.0,
+                count: 1,
+                ..ItemParam::default()
+            };
+            let goods = ShopGoods {
+                goods_id,
+                cost_item_list: vec![gem],
+                ..ShopGoods::default()
+            };
+            check_buy(&mut harness.world, player, ACTIVITY_SHOP, &goods, 1).map(|_| ())
+        };
+
+        let first = check(&mut harness, ACTIVITY_GOODS);
+        let later = check(&mut harness, LATER_GOODS);
+        let previewed = check(&mut harness, PREVIEW_GOODS);
+        harness.set_now(at("2026-11-23 04:00:00"));
+        let later_on_its_day = check(&mut harness, LATER_GOODS);
+
+        assert_eq!(first, Ok(()));
+        assert_eq!((later, previewed), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
+        assert_eq!(later_on_its_day, Ok(()));
     }
 
     #[test]

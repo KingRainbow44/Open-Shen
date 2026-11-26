@@ -449,10 +449,11 @@ pub struct ActivityShopSheetCond {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(default)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ActivityShopSheetRow {
     pub id: u32,
     pub cond: Vec<ActivityShopSheetCond>,
+    pub is_ahead_preview: bool,
 }
 
 impl Row for ActivityShopSheetRow {
@@ -958,6 +959,17 @@ mod tests {
         assert_eq!(padded.open_day(), 1);
         assert_eq!(other.open_day(), 1);
         assert_eq!(no_param.open_day(), 1);
+    }
+
+    #[test]
+    fn a_sheet_reads_its_ahead_preview_flag() {
+        let sheet = |json: &str| serde_json::from_str::<ActivityShopSheetRow>(json).unwrap();
+
+        let previewed = sheet(r#"{"id": 2, "cond": [{}], "isAheadPreview": true}"#);
+        let hidden = sheet(r#"{"id": 22, "cond": [{}]}"#);
+
+        assert!(previewed.is_ahead_preview);
+        assert!(!hidden.is_ahead_preview);
     }
 
     #[test]

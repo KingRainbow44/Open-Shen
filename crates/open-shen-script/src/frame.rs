@@ -31,6 +31,8 @@ pub enum FrameSource {
     Nested,
     /// A gadget controller call, official `ScriptContext::getGadgetPtr`.
     Gadget(Entity),
+    /// A monster controller call, official `ScriptContext::getMonsterPtr`.
+    Monster(Entity),
 }
 
 /// Frames this crate pushes; trigger calls live in 046's `CurrentCall`.

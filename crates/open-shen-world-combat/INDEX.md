@@ -49,8 +49,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/events.rs`: `LifeStateChanged`, `HpRatioChanged` (non-avatars, with old, current and max
   HP), `AvatarHpChanged`,
   `SkillSucceeded` (an avatar caster's `EvtDoSkillSuccNotify`), `AvatarMotionChanged` (an
-  accepted motion change of an owned avatar, for the watcher stats), `AvatarFellHurt` and
-  `ElementEnergyItemUsed` (official `UseElementEnergyItemEvent`).
+  accepted motion change of an owned avatar, for the watcher stats), `AvatarFellHurt`,
+  `AvatarSatiationFull` (official `FullSatiationEvent`) and `ElementEnergyItemUsed` (official
+  `UseElementEnergyItemEvent`).
 - `src/evt.rs`: `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`: each hit through `take_hit`,
   then the notify forwarded whole about no creature (the combined one always `TO_ALL`, its hits
   taken only up to official's 50, and only those forwarded under a strict switch). A dropped hit
@@ -83,7 +84,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `cache_attack_target`, shared with `forward.rs`, the forward left to world-scene) and the
   `SKILL_ANCHOR_POSITION_NTF` route (a finite `SkillAnchor` on any entity, never forwarded,
   returned in the authority info's `client_extra_info`).
-- `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
+- `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied` (with the
+  killing hit's element, `HpChange::hit_element`),
   `AvatarDied`, `all_avatar_die` (official `allAvatarDie`: living field avatars dead with HP
   kept under the reason's die type, `DRAWN` or `ABYSS`, then `LastDeath`; `FAIL` without a
   current avatar in a scene), the `AvatarOutOfBounds` answer (official `Avatar::checkPosition`:
@@ -161,7 +163,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   choice, `OthersAlive` naming the first living field avatar).
 - `src/satiation.rs`: `Satiation`, `SatiationParams` (`CONST_VALUE_SATIATION_PARAM`), official
   `refresh`, `is_full` and `add`, `satiation_full`, `add_satiation` (props 1003 and 1004, then
-  `AvatarSatiationDataNotify`), `reset_satiation`, `start_decay_on_entry` (the
+  `AvatarSatiationDataNotify`; `AvatarSatiationFull` for an add ending penalised or above the
+  bound), `reset_satiation`, `start_decay_on_entry` (the
   `InfoHooks::joined` entry that starts a loaded satiation's decay), the game clock timer that
   writes a satiation back once it has decayed.
 - `src/share_cd.rs`: Official `PlayerShareCDComp` with 7.2's `maxChargeNum`: `ShareCooldowns`

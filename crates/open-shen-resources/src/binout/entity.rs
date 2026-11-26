@@ -8,6 +8,16 @@ pub struct ConfigEntity {
     pub combat: ConfigCombat,
     #[serde(rename = "move")]
     pub movement: ConfigMove,
+    /// A monster's `aibeta`; official embeds it, so a config without one reads 0.
+    #[serde(rename = "aibeta")]
+    pub ai: ConfigAiBeta,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ConfigAiBeta {
+    /// Above 0 is a creature official ignores alerts for (`Monster::isLogIgnored`).
+    pub friendliness: i32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -104,6 +114,20 @@ mod tests {
         assert!(config.combat.property.is_lock_hp);
         assert!(!config.combat.property.is_invincible);
         assert_eq!(config.movement.kind, "ConfigAnimatorMove");
+    }
+
+    #[test]
+    fn a_monster_config_reads_its_ai_friendliness_and_one_without_reads_zero() {
+        let friendly: ConfigEntity = serde_json::from_str(
+            r#"{ "aibeta": { "decisionArchetype": "Animal", "enable": true, "friendliness": 1 } }"#,
+        )
+        .unwrap();
+        let hostile: ConfigEntity =
+            serde_json::from_str(r#"{ "aibeta": { "enable": true } }"#).unwrap();
+        let bare: ConfigEntity = serde_json::from_str(r#"{ "abilities": [] }"#).unwrap();
+        assert_eq!(friendly.ai.friendliness, 1);
+        assert_eq!(hostile.ai.friendliness, 0);
+        assert_eq!(bare.ai.friendliness, 0);
     }
 
     #[test]

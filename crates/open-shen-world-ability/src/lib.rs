@@ -31,8 +31,9 @@ use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
 pub use error::AbilityError;
 pub use exec::actions::{
     AbilityCookRequested, AvatarSkillStarted, HpDebtHooks, UseItemFromAbility, equip_affix_list,
+    notify_affix_cooldowns,
 };
-pub use exec::mixins::{MixinSlot, MixinSource, MixinState, MixinStates};
+pub use exec::mixins::{MixinSlot, MixinSource, MixinState, MixinStates, ShieldSourceNumUpdated};
 pub use exec::predicates::{
     FeatureTags, GadgetEntityType, PredicateCtx, PredicateFn, run_predicates,
 };
