@@ -8259,7 +8259,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - [ ] **In-game:** forge a row the talent covers with the character of the 7.2 talent row 22501 selected; the shown time is half the row's.
 - [x] **FEA-113** Forge queues finish on the wall clock with `ForgeDataNotify` per finished item, keep running while logged out (rescheduled on spawn), and a queue stamped before the clock went back keeps its finished items; setting the clock back while online keeps every queue the time it had left and resends it.
   - unit-tested: feature-craft `a_clock_set_back_keeps_each_queue_its_remaining_time_and_resends_it`, `finished_items_follow_the_single_time_and_stop_at_the_count`, `a_queue_stamped_before_the_clock_went_back_keeps_its_finished_items`, `the_timer_notifies_each_finished_item_and_taking_all_removes_the_queue`, `the_timer_is_rescheduled_from_saved_start_times_on_spawn`
-  - [ ] **In-game:** start forging enhancement ores at the blacksmith, log out, wait past the shown
+  - [x] **In-game:** start forging enhancement ores at the blacksmith, log out, wait past the shown
     time, log in; the queue shows finished and claiming grants the ores.
   - [x] **In-game:** type `time shift +1d` on stdin, start forging enhancement ores at the blacksmith, wait a minute and type `time reset` while staying logged in; the forge page shows the queue's countdown at the time it had left, not a day more, and the first ore finishes when it ends.
 - [x] **FEA-114** `ForgeQueueManipulateReq` collects a queue's finished items or stops it, refunding the rest with forge points capped at the day limit; collecting before anything finishes answers queue empty.
