@@ -1173,6 +1173,48 @@ new scripts. Tests: the condition in `trigger.rs`, seen failing against a stub, 
 script existed. Candace's character invitation decks hold The Overflow, so `tests/pack_decks.rs`
 gains games 120701 to 120704, seen failing against the pack without the talents.
 
+### Guest character vocabulary (stage 3)
+
+Weekly guests 256, 260, 261 and 268 wait on their own characters and talents: Wriothesley (1111,
+Terror for the Evildoers), Chevreuse (1313, Vanguard's Coordinated Tactics), Navia (1608,
+Undisclosed Distribution Channels), and Clorinde (1412, Dark-Shattering Flame) with Furina (1211).
+Of the character invitation games, Ineffa's and Aino's hold up the most but need Lunar reactions
+that no 7.2 rule enables; Zhongli's (1603, Dominance of Earth) need no new system, so he follows.
+They need (agent, unless an official source is named):
+
+- `Modifier::ConvertHealing { card, when }`: a heal to the covered character, while `when` holds
+  on it (its skill the cur one), gives no HP; its amount, before the HP cap, is added to the
+  usages of a `card` status on that character, with no cap (Night Vigil turning heals other than
+  Hunter's Vigil's into Bond of Life). `created_cards` names the card.
+- `CardFilter.card`: a filter that takes only cards of one id (Rosula Dorata Salute and Navia's
+  talent drawing Crystal Shrapnel).
+- `CreateCard` with a `max_stack` now adds a `usage`, `duration`, `counter` or `shield` override as
+  it adds the script's own starting tokens. Before, the override replaced the stack, so a second
+  Bond of Life or Sourcewater Droplet reset the first one's usages. This changes existing
+  operation lists, so `RULES_REVISION` is 19.
+
+Everything else is existing vocabulary. A count over a round lives in a scratch token 120 on the
+character (Wriothesley's hits and heals, Navia's discarded Crystal Shrapnel, Clorinde's Bond of
+Life stacks), and a talent's points in its own `COUNTER` (Penalty, Vanguard's next two hits,
+Dark-Shattering Flame's stacks), spent by a `DealDamage` trigger with the same condition as the
+`DamageRevise` it feeds. "After an opposing character takes X reaction DMG" is a `TakeDamage`
+trigger heard on either side, `EventOnSide` opponent and `HitReactionIn`.
+
+Furina is not scripted: Seats Sacred and Secular switches her between cards 1211 (Arkhe: Pneuma)
+and 1212 (Arkhe: Ousia), each with its own skills, and the engine has no operation that changes a
+character's card id mid-duel, nor a recovered 7.2 message that shows one to the client. Weekly
+guest 268 and Clorinde's invitation games stay refused until that is built.
+
+Cicin's Cold Glare is built on an assumption pending the human (open question 1): Cryo Cicins'
+Normal Attack gain is no longer capped at 3, and once their usages are above 3 the talent deals 2
+Cryo after its holder's skill and leaves the usages as they are.
+
+Tests: the vocabulary in `effect.rs` and `modifier.rs`, each seen failing first; one
+`src/pack_cards.rs` test per character skill set and talent under `OPEN_SHEN_TEST_PACK`, each seen
+failing before its script existed; `tests/pack_decks.rs` gains the games of guests 256, 260 and
+261 and the character invitation games of Wriothesley, Chevreuse, Zhongli and Navia, seen failing
+against the pack without the scripts.
+
 ### Catalog
 
 ```rust
@@ -1905,9 +1947,9 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 ## Open questions
 
 1. Cicin's Cold Glare deals 2 Cryo after its holder's skill "if Cryo Cicins' Usages have exceeded
-   their upper limit" (3). Cryo Cicins' Normal Attack gain is scripted to stop at 3, so the limit
-   is never passed. Does official let that gain pass 3, and does the talent then take the usages
-   back down? Until answered the card stays unscripted.
+   their upper limit" (3). Does official let Cryo Cicins' Normal Attack gain pass 3, and does the
+   talent then take the usages back down? Built on an assumption pending the human: the gain
+   passes 3, the talent deals 2 Cryo while the usages are above 3, and the usages stay.
 
 ## Progress
 
@@ -2351,3 +2393,29 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   117, as the Hydro-related list of Prophecy of Submersion; Surge of Lightning lends The Wolf
   Within with 1 round and its +1 counts only while Razor holds one; Silver Isotoma starts at 2
   usages, a second summon refreshes it to 2, and only a newly entering Solar Isotoma creates it.
+- [11-26-2026] (00:19:10) Stage 3 guest characters on `feat/gcg-engine-guest-characters` (GCG-80):
+  Wriothesley, Chevreuse, Navia, Clorinde, Zhongli and their talents are scripted, and Cicin's
+  Cold Glare on the assumption under open question 1, so weekly guests 256, 260 and 261 play, as
+  do the character invitation games of Wriothesley, Chevreuse, Zhongli and Navia (vocabulary under
+  "Guest character vocabulary (stage 3)", `RULES_REVISION` 19 for the `max_stack` fix). Furina
+  waits on a character changing its card id, so 268 and Clorinde's invitation games stay refused.
+  Next by invitation decks: Ineffa and Aino (five rows each, both on Lunar reactions and Moonsign,
+  which no 7.2 rule enables), then Xilonen, Citlali, Iansan and Lauma (three each). Agent picks:
+  Wriothesley's hidden passives 11114 and 11115 are empty and 11116 carries the cheaper Burst, two
+  hits or heals (a heal counting only when it gives HP) taking 1 die each, counted from Round
+  Start; Chilling Penalty takes a usage after each Normal Attack, its +1 and cost cut keeping it;
+  the Penalty points count every hit and heal on Wriothesley, and a skill's first hit spends 3 for
+  the +1; Overcharged Ball's 1 Pyro also comes when it is tuned, as every discard trigger does;
+  Chevreuse's hidden skill 13135 is empty; Secondary Explosive Shells belong to the opposing side
+  and hit its own switched-in character, so that side's damage bonuses could add to it;
+  Vanguard's Coordinated Tactics keeps its two hits in its `COUNTER`, refreshed to 2 by each
+  opposing Overloaded, and counts any own Pyro or Electro hit, summons' included; Navia discards
+  at most 5 Crystal Shrapnel, one copy at a time; Crystal Shrapnel stays Physical under Geo
+  Infusion, as the card is not the character; Rosula Dorata Salute and the talent draw nothing when
+  the deck holds no Crystal Shrapnel; Hunter's Vigil with no Bond of Life deals no hit and heals
+  nothing, and removes only Clorinde's own Bond of Life; Night Vigil converts heals of its holder
+  only, before the HP cap; Dark-Shattering Flame's stacks are spent by Clorinde's next non-piercing
+  hit and reset at Round Start; Petrification lasts 1 round as a duration; Dominance of Earth's +1
+  counts Zhongli's every hit and own summons' Geo hits, 3 a round; Cicin's Cold Glare checks
+  Cryo Cicins before their own gain in board order, so the Normal Attack that takes them to 4 deals
+  no talent hit and the next skill does.

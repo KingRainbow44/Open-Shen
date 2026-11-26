@@ -1296,3 +1296,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   do Candace's character invitation games 120701 to 120704; no weekly guest deck holds one, so
   no further weekly guest becomes playable. `RULES_REVISION` stays 18; the catalog fingerprint
   changes with the new scripts, so rooms stored before them settle.
+- [11-26-2026] (00:19:10) Card scripts on `feat/gcg-engine-guest-characters` (GCG-80, 076):
+  Wriothesley, Chevreuse, Navia, Clorinde, Zhongli and their talents are scripted, so rooms now
+  start weekly guests 256, 260 and 261 and the character invitation games of Wriothesley,
+  Chevreuse, Zhongli and Navia; 268 waits on Furina, and 296 and the later guests stay refused.
+  `RULES_REVISION` is 19, so rooms of an older revision settle on start.
