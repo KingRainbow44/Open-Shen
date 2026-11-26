@@ -67,8 +67,10 @@ and fireworks.
   the `WidgetSlotsChanged` and `AnchorPointsExpired` events, the `ApplyWidgetEffect` intent.
 - `src/persist.rs`: The `feature-widget/widget` and `feature-widget/fireworks` save parts.
 - `src/proto.rs`: The generated save messages and the schema lock test.
-- `src/report.rs`: `report` (collector points for the slotted, owned collector, hint clears,
-  weather wizard shield up to `shieldMax`),
+- `src/report.rs`: `report` (official `onClientReport`, by the material's own kind: collector
+  points for the slotted, owned collector, a detector's or light stone's hint clear, the weather
+  wizard shield up to `shieldMax`; a flag meant for another kind is ignored, a collector without
+  a collect answers `FAIL`),
   `on_gather_hint`, `on_gather_collected` (untouched state when no hint points at the point),
   `detector_data` (official `fillClientData`), the detector, sky crystal and collector client data,
   `collector_data` for a collector's quick use Rsp, `notify_detectors` (official

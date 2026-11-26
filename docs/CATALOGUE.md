@@ -9487,8 +9487,8 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     refused.
 - [ ] **FEA-195** The `CAPTURE_ANIMAL` watcher (achievements 80127 to 80129, 81182, 81183).
   - blocked: human decision (072 Q1)
-- [x] **FEA-196** One-off gather point detectors: a quick use searches the nearest available one-off gather point (own world, held hint answered `PREV_DETECTED_GATHER_NOT_FOUND`, nearby radius, all collected), a find pays, starts the group and stores a hint circle with the scene it was found in, a miss keeps the item and starts the fail cooldown; gathering the point clears the hint.
-  - unit-tested: feature-widget `a_find_pays_starts_the_group_and_answers_the_hint`, `a_miss_keeps_the_item_and_starts_the_fail_cooldown`, `a_valid_hint_answers_prev_detected_with_that_hint`, `outside_the_own_world_the_hint_is_never_read`, `nearby_and_no_avatar_answer_without_data`, `every_point_got_answers_all_collected`, `a_find_clears_the_other_hints_of_its_hint_group`, `a_detector_asks_for_the_gather_point_and_a_miss_uses_the_fail_cooldown`, `a_hint_left_by_the_last_detector_can_still_be_cleared`, `clearing_a_missing_hint_is_refused`, `a_hint_is_stored_and_sent_with_its_radius`, `a_hint_is_sent_with_the_scene_it_was_found_in`, `collecting_the_hinted_point_clears_the_hint`, `a_reported_clear_sends_the_hint_back_invalid`
+- [x] **FEA-196** One-off gather point detectors: a quick use searches the nearest available one-off gather point (own world, held hint answered `PREV_DETECTED_GATHER_NOT_FOUND`, nearby radius, all collected), a find pays, starts the group and stores a hint circle with the scene it was found in, a miss keeps the item and starts the fail cooldown; gathering the point clears the hint; a reported hint clear reaches only a detector, and a flag meant for another kind is ignored.
+  - unit-tested: feature-widget `a_find_pays_starts_the_group_and_answers_the_hint`, `a_miss_keeps_the_item_and_starts_the_fail_cooldown`, `a_valid_hint_answers_prev_detected_with_that_hint`, `outside_the_own_world_the_hint_is_never_read`, `nearby_and_no_avatar_answer_without_data`, `every_point_got_answers_all_collected`, `a_find_clears_the_other_hints_of_its_hint_group`, `a_detector_asks_for_the_gather_point_and_a_miss_uses_the_fail_cooldown`, `a_hint_left_by_the_last_detector_can_still_be_cleared`, `clearing_a_missing_hint_is_refused`, `a_hint_is_stored_and_sent_with_its_radius`, `a_hint_is_sent_with_the_scene_it_was_found_in`, `collecting_the_hinted_point_clears_the_hint`, `a_reported_clear_sends_the_hint_back_invalid`, `a_flag_meant_for_another_kind_is_ignored`
   - see also: PRO-152
   - [ ] **In-game:** (stage 2) use an ore detector near a one-off gather point; the hint circle
     appears, and collecting the point clears it.
@@ -9520,15 +9520,15 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     3`; picking the worktop option on gadget 101001 starts the photo gallery. With the Kamera only
     in the bag, the "not equipped" reminder shows instead.
   - [ ] **In-game:** scan a scannable gadget with the camera 220036; the scan quest step completes.
-- [x] **FEA-199** Collectors (wind-catcher style): client collect reports add points up to the maximum while slotted or owned; a quick use spends one, refused with none left.
-  - unit-tested: feature-widget `collector_points_stop_at_max_points`, `a_client_collect_report_adds_points_and_notifies`, `a_collect_report_needs_the_collector_slotted_then_owned`, `a_collector_quick_use_spends_a_point_and_none_left_is_refused`
+- [x] **FEA-199** Collectors (wind-catcher style): client collect reports add points up to the maximum while slotted or owned; a collector report without the collect flag answers `FAIL`; a quick use spends one, refused with none left.
+  - unit-tested: feature-widget `collector_points_stop_at_max_points`, `a_client_collect_report_adds_points_and_notifies`, `a_collect_report_needs_the_collector_slotted_then_owned`, `a_collector_quick_use_spends_a_point_and_none_left_is_refused`, `a_flag_meant_for_another_kind_is_ignored`
   - partial: `WidgetReportReq` is partly mapped on 7.2
   - [ ] **In-game:** (stage 2) with a wind-catcher style collector in the quick-use slot, collect
     points in the field; the point count rises to its maximum.
   - [ ] **In-game:** with that collector holding points, use it; the point count drops by one, and
     with none left the use is refused.
 - [x] **FEA-200** The weather wizard sets its gadget chain level as the team's `levelSGVKey` when slotted, on its chain's level change and after each scene entry, and sends its shield (up to `shieldMax`).
-  - unit-tested: feature-widget `slotting_the_wizard_sets_its_chain_level_and_sends_its_shield`, `only_the_wizards_own_chain_moves_its_value`, `entering_a_scene_without_the_wizard_or_its_chain_record_sets_nothing`, `a_shield_value_past_the_maximum_is_refused`
+  - unit-tested: feature-widget `slotting_the_wizard_sets_its_chain_level_and_sends_its_shield`, `only_the_wizards_own_chain_moves_its_value`, `entering_a_scene_without_the_wizard_or_its_chain_record_sets_nothing`, `a_shield_value_past_the_maximum_is_refused`, `the_weather_wizard_sets_its_shield_whatever_flags_ride_along`
   - see also: ACC-200, ACC-271
   - [ ] **In-game:** slot the weather wizard and step its weather chain up; the weather it controls
     follows the chain level, also after a teleport.
@@ -9547,6 +9547,8 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [x] **In-game:** save a launch scheme with two fireworks and launch it, then relog; the launch
     page opens on that scheme with its fireworks and params.
 - [ ] **FEA-204** The sky crystal detector (`FindSkyCrystal`, official `WidgetLightStone::onQuickUse`).
+  - unit-tested: feature-widget `a_light_stone_clears_its_sky_crystal_hint`
+  - partial: the reported hint clear (official `WidgetLightStone::onClientReport`) / the quick use
   - blocked: server data (079 "Death zone and regional play configs")
 - [x] **FEA-205** The treasure map detector's detection and its treasure spot answer.
   - unit-tested: game `the_treasure_detector_is_refused_in_official_order`; feature-activity `the_detector_finds_a_spot_in_range_and_marks_the_region`, `the_detector_answers_far_away_not_found_and_finished_today`
