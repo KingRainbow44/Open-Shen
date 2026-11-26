@@ -1243,3 +1243,12 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `RandomQuestEntranceExcelConfigData`'s filter list (058) and `SceneExcelConfigData`'s
   `isDeleteMapMarkPoint` (057), and a real-pack test checks the 98 `Server/MaterialDelete.json`
   rows load.
+- [11-26-2026] (09:27:15) `Server/ViewpointOneoff.json` generated on the pack branch
+  `feat/resources-viewpoint-oneoff-build` (PLT-286), in its own build step after the overlay, by
+  the rule under the overlay table: a block of the scene script's `blocks` list names the group,
+  as the server loads blocks. No pack before held the file (no pack repository commit, overlay
+  file or script ever wrote it), so there is no live file to match; the 7.2.0 pack's scripts give
+  73 rows, the same 73 an independent count over the live pack's scripts gives. An overlay layer
+  carrying the table fails the build. Pack format 2.15, since the build adds a file; other pack
+  branches hold 2.13 and 2.14, so the number may move at merge. Four tool tests seen failing on a
+  `todo!()` first. Not merged, no pack rebuilt with it.

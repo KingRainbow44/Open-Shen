@@ -3786,3 +3786,6 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     `a_player_vehicle_appears_born_where_it_was_summoned_with_its_ai_open`, each seen failing
     first. WLD-399 added; WLD-291's world level check reworded (face the water, spot clear). In-game
     checks not run.
+- [11-26-2026] (09:27:15) The pack generator for `Server/ViewpointOneoff.json` is built on the pack
+  branch `feat/resources-viewpoint-oneoff-build` (018, PLT-286): 73 rows on the 7.2.0 pack, the
+  73 viewpoints above. Until a pack built from it is live, the overlay in-game check still waits.
