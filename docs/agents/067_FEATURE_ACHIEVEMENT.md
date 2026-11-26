@@ -339,7 +339,9 @@ Requests:
   `MonsterDied`, so a killer on the hate list counts once.
 - The env animal catch and seen events (049) and the viewpoint event (048, official
   `ViewSceneryEvent` with scene, group and config): `record(AnimalCaptured | AnimalSeen |
-  ViewpointUnlocked)`.
+  ViewpointUnlocked)`. The catch is world-gadget's `EnvAnimalCaught` (official
+  `onCatchEnvAnimal`, `recordAnimalCodex` on the caught id): a monster env animal unlocks its
+  entry, while a gadget animal's id names no monster row and unlocks nothing, as official.
 
 Player-side events this crate subscribes to itself: 054's `ItemsObtained` (one `ItemObtained` per
 obtained item, and a `WeaponPromoted` at the new weapon's promote level), `WeaponPromoted`
@@ -710,4 +712,8 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   open question 4. Test: resources `a_capture_widget_reads_its_capture_tags` reads the flag; the
   unlock itself is `AnimalCaptured`'s existing index test. In-game checks under QST-244 and
   QST-191 (now unblocked), not run.
-
+- [11-26-2026] (06:20:55) On `feat/feature-craft-unlocks-and-env-animal-codex`: the seam's
+  `achievement.rs` routes world-gadget's `EnvAnimalCaught` to `record_catch` (official
+  `PlayerCodexComp::onCatchEnvAnimal`), so a caught lizard or crab unlocks its Living Beings
+  entry with its notify and moves `UNLOCK_SPECIFIC_ANIMAL_CODEX`. Wiring only, no unit test (the
+  unlock is `AnimalCaptured`'s existing index test). In-game check under QST-268, not run.
