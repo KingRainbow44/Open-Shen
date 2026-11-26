@@ -87,6 +87,7 @@ fn look_for_gather_point(
     let mut rng = world.resource_mut::<WorldRng>();
     let (turn, reach) = (unit(&mut rng), unit(&mut rng));
     let hint = DetectorHint {
+        scene,
         centre: scatter(point.pos, config.hint_radius, turn, reach),
         group: point.group.0,
         config: point.config.0,

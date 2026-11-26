@@ -14,8 +14,9 @@ use open_shen_resources::AbilityKey;
 use open_shen_types::Uid;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::TransferFinished;
-use open_shen_world_scene::ids::{InScene, SCENE_ENTITY_ID};
+use open_shen_world_scene::ids::{InScene, SCENE_ENTITY_ID, entity_by_id};
 use open_shen_world_scene::scene::SceneRoot;
+use open_shen_world_scene::team::OnField;
 use open_shen_world_scene::team::entities::TeamEntity;
 
 use crate::exec::mixins::recover_infos;
@@ -209,13 +210,28 @@ pub(crate) fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityI
     }
 }
 
+/// Official `AvatarWeaponGadget` ability comp's `toClient`; empty until the weapon has spawned.
+fn weapon_sync_state(world: &World, avatar: Entity) -> AbilitySyncStateInfo {
+    let (Some(field), Some(in_scene)) =
+        (world.get::<OnField>(avatar), world.get::<InScene>(avatar))
+    else {
+        return AbilitySyncStateInfo::default();
+    };
+
+    entity_by_id(world, in_scene.scene, field.weapon_id)
+        .map(|weapon| ability_sync_state(world, weapon))
+        .unwrap_or_default()
+}
+
 pub(crate) fn avatar_enter(world: &World, avatar: Entity, info: &mut AvatarEnterSceneInfo) {
     info.avatar_ability_info = Some(ability_sync_state(world, avatar));
+    info.weapon_ability_info = Some(weapon_sync_state(world, avatar));
 }
 
 pub(crate) fn team_avatar(world: &World, avatar: Entity, info: &mut SceneTeamAvatar) {
     info.ability_control_block = Some(ability_control_block(world, avatar));
     info.avatar_ability_info = Some(shared_sync_state(world, avatar));
+    info.weapon_ability_info = Some(weapon_sync_state(world, avatar));
 }
 
 pub(crate) fn mp_level_enter(world: &World, level: Entity, info: &mut MPLevelEntityInfo) {
@@ -859,6 +875,48 @@ mod tests {
         assert!(team.ability_control_block.is_some());
         let gadget_state = appear.entity_authority_info.unwrap().ability_info.unwrap();
         assert!(gadget_state.is_inited);
+    }
+
+    #[test]
+    fn both_enter_infos_carry_the_weapon_entitys_sync_state() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let weapon = harness.field_weapon(avatar, OWNER);
+        add_ability(
+            &mut harness.world,
+            weapon,
+            SWORD,
+            DEFAULT_OVERRIDE,
+            Origin::Config,
+        )
+        .unwrap();
+        harness.world.get_mut::<Abilities>(weapon).unwrap().init = InitState::Finished;
+
+        let mut enter = AvatarEnterSceneInfo::default();
+        avatar_enter(&harness.world, avatar, &mut enter);
+        let mut team = SceneTeamAvatar::default();
+        team_avatar(&harness.world, avatar, &mut team);
+
+        let expected = ability_sync_state(&harness.world, weapon);
+        assert!(expected.is_inited);
+        assert_eq!(enter.weapon_ability_info.as_ref(), Some(&expected));
+        assert_eq!(team.weapon_ability_info, Some(expected));
+    }
+
+    #[test]
+    fn an_avatar_whose_weapon_has_not_spawned_sends_an_empty_weapon_block() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+
+        let mut enter = AvatarEnterSceneInfo::default();
+        avatar_enter(&harness.world, avatar, &mut enter);
+
+        assert_eq!(
+            enter.weapon_ability_info,
+            Some(AbilitySyncStateInfo::default())
+        );
     }
 
     fn finished(uid: Uid) -> TransferFinished {

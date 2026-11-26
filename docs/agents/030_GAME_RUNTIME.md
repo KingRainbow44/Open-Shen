@@ -1262,3 +1262,15 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   it passed before the fixes too. The ignored bench
   `coop_inputs_near_a_camp_cost_the_same_after_a_clock_shift_and_reset` prints input cost,
   ticks and timers per second before, during and after the moves on the real pack; not run.
+- [11-26-2026] (04:19:31) on `fix/bootstrap-non-blocking-log-writer` (ACC-42, L15-1): the rerun
+  stalled every session for 4.3 s with the busiest tokio worker in disk wait, while the debug log
+  with packet logging grew to 212 MB on a file-backed stdout. Every log line was written
+  synchronously by the thread that logged, so a world task or gate session could sit on the
+  disk. 022's `init_logging` now writes through tracing-appender's lossy `non_blocking` writer on
+  its own thread and returns a `LogGuard` both entry points hold until they return; a full queue
+  drops lines and the count goes to stderr at shutdown. Test
+  `a_stuck_output_drops_lines_instead_of_blocking_the_caller`, seen failing first (and again with
+  the writer set to blocking). Other synchronous writes on the world path: packet logging is
+  `debug!` lines, now behind the same writer; saves seal on `spawn_blocking` and go to dbgate
+  over the broker; console replies `println!` from their own task, rare and off the tick. In-game
+  check under ACC-42, not run.

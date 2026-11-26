@@ -230,7 +230,7 @@ monster weapons and the monster death pipeline.
   finds none), the
   group builder (a script spawn's born type and level route) raising `ANY_MONSTER_LIVE` (at the adjusted level,
   `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook (with the script's
-  `ai_config_id` and the `LevelRoute` as `level_route_id`) and `force_alert`
+  `ai_config_id`, the `LevelRoute` as `level_route_id` and each weapon's ability state) and `force_alert`
   (`MonsterForceAlertNotify` to group viewers), `spawn_monster` gives each monster its config's
   `SummonSlots`, `leaving_with` (the weapons and the living summons alive by it leave with a
   monster; `summons_alive_by` is also 039's `InfoHooks::leaving_with`), and the saved
@@ -376,9 +376,10 @@ monster weapons and the monster death pipeline.
 - `src/weapon.rs`: `WeaponGadget` and `sync_field_weapons`, official `AvatarWeaponGadget`: a
   hidden `Weapon` entity, `ChildOf` the avatar, under 041's `OnField.weapon_id` for each field
   avatar whose weapon has an excel row; respawned when the item or the id changes (the seam renews
-  the id on a weapon wear) and despawned off the field. `init_weapon_props`, official
+  the id on a weapon wear) and despawned off the field. `init_weapon`, official
   `WeaponGadget::init` for every weapon (field, monster, equip part): props at level 1 and full
-  HP. `AvatarEquipChangeNotify` is the game seam's; the weapon's scene info is player-core's.
+  HP, then the gadget config's abilities. `AvatarEquipChangeNotify` is the game seam's; the
+  weapon's scene info is player-core's.
 - `src/worktop.rs`: `Worktop`, `set_options`, `del_option`, the `SelectWorktopOptionReq` handler
   and `WorktopSelected`. Options start as the script's `worktop_config.init_options`, and are
   saved only when the gadget is `persistent` and the config `is_persistent`.

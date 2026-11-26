@@ -652,6 +652,48 @@ fn every_3_4_line_in_the_pack_has_a_step_waiting_on_its_unlock() {
     }
 }
 
+/// Official 3.4's global var conds on a line's first step; a 7.2 finish exec sets each to 1.
+const LINE_GLOBAL_VARS: [(u32, i64); 16] = [
+    (1, 20001),
+    (3, 20009),
+    (6, 10006),
+    (8, 10006),
+    (9, 10002),
+    (10, 10004),
+    (11, 10005),
+    (13, 10003),
+    (14, 10014),
+    (15, 1201801),
+    (16, 1202401),
+    (20, 20015),
+    (20, 103106),
+    (21, 1201801),
+    (22, 301409),
+    (25, 302617),
+];
+
+#[test]
+fn a_3_4_line_s_first_step_also_waits_on_its_global_var() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let quests = data.quest();
+    let var_cond = TypeName::Known(QuestCondType::QuestGlobalVarEqual);
+
+    for (line, var) in LINE_GLOBAL_VARS {
+        let kind = QuestCondType::PersonalLineUnlock;
+        let waiting = quests.accept_candidates(kind, i64::from(line));
+        let gated = waiting.iter().any(|&step| {
+            let accept = quests.subs.get(step).and_then(|sub| sub.accept.as_ref());
+            let conds = accept.map_or(&[][..], |accept| &accept.conds);
+            conds
+                .iter()
+                .any(|cond| cond.kind == var_cond && cond.params == [var, 1])
+        });
+        assert!(gated, "line {line}, var {var}");
+    }
+}
+
 /// Albedo's story: chapter 2017 needs adventure rank 40, and 38406 is its only pre quest.
 const ALBEDO_LINE: u32 = 9;
 const ALBEDO_PRE_QUEST: QuestId = QuestId(38406);

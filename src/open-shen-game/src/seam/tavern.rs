@@ -2,9 +2,9 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_gcg::duel::{self, DUEL_DUNGEON};
-use open_shen_feature_gcg::intent::{BroadcastTavernNpcs, RefreshTavernCats};
+use open_shen_feature_gcg::intent::{BroadcastTavernInfo, BroadcastTavernNpcs, RefreshTavernCats};
 use open_shen_feature_gcg::scene::{self, TavernEntry, TavernIds};
-use open_shen_feature_gcg::tavern::SCENE_BUILDER_OPEN_STATE;
+use open_shen_feature_gcg::tavern::{self, SCENE_BUILDER_OPEN_STATE};
 use open_shen_lua::ScriptEvent;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::{GCGSettleOptionReq, GCGSettleOptionRsp};
@@ -25,6 +25,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_player_event);
     r.on_intent(refresh_cats);
     r.on_intent(broadcast_npcs);
+    r.on_intent(broadcast_info);
     r.on_request(settle_option);
 }
 
@@ -65,6 +66,7 @@ fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
         after_duel,
         owner_in_duel_dungeon: in_duel_dungeon(world, owner),
     };
+    tavern::on_enter_tavern(world, entered.uid, owner);
     scene::on_enter_tavern(world, entered.uid, owner, entered.owner_uid, entry);
 }
 
@@ -116,6 +118,15 @@ fn refresh_cats(world: &mut World, intent: RefreshTavernCats) {
 }
 
 fn broadcast_npcs(world: &mut World, intent: BroadcastTavernNpcs) {
+    let Some(tavern) = own_tavern(world, intent.uid) else {
+        return;
+    };
+    for uid in players_in_scene(world, tavern) {
+        send(world, Recipient::Player(uid), intent.notify.clone());
+    }
+}
+
+fn broadcast_info(world: &mut World, intent: BroadcastTavernInfo) {
     let Some(tavern) = own_tavern(world, intent.uid) else {
         return;
     };

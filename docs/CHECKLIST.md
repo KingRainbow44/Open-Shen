@@ -26,7 +26,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2.
 - [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, WLD-295, QST-171. Blocks
-  QST-53.
+  QST-53. Reworded with evidence, not a field mapping: the 7.2 `VehicleInfo` keeps the shared
+  numbers 1 to 3 (its 4 to 6 are post-3.4 fields 3.4 never fills), the appear matches official
+  3.4's vehicle `toClient`, and the same appear on 11-23 (boat level 30) was drawn and boarded by
+  the same 7.2 client, while both failing appears in the log were at boat levels 90 and 69 on
+  newer accounts.
+  Rerun WLD-291's low world level check first to split account state from build.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
@@ -34,11 +39,17 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.
 - [ ] **L4-9** One world worker spins after `time shift` and `time reset` under co-op load.
   Rerun: no clock loop found, two set-back leaks fixed; the log shows the same slowdown in co-op
-  fights without a clock move, so profile the load next. Tests: ACC-42.
+  fights without a clock move, so profile the load next. L15-1 caught a 4.3 s stall with the
+  busiest worker in disk wait on the debug log; fixed for rerun: log lines are written by a lossy
+  non-blocking writer on its own thread, so a stalled stdout drops lines instead of a runtime
+  worker. Tests: ACC-42.
 - [ ] **L4-3** Hide and seek shows none of its stage countdowns. Tests: WLD-347.
 - [ ] **T2-8** A face-the-avatar region spawn refuses with no zone after a console `tp` (fix on
   main, rerun). Tests: WLD-205.
-- [ ] **B-9** The gather point detector finds the point but no hint circle shows. Tests: FEA-196.
+- [ ] **B-9** (fixed for rerun) The gather point detector finds the point but no hint circle
+  shows. The 7.2 client files the hint's map mark under the detector data's `scene_id` (4), which
+  went out as 0; the hint now keeps the scene it was found in and sends it. A hint saved before
+  the fix has no scene, so gather its point before the rerun. Tests: FEA-196, PRO-152.
 - [ ] **B-13** The Anemoculus watcher event was never seen; the test now says to approach from out
   of sight, never by `tp` (the client reports it on sighting). Rerun QST-147.
 - [ ] **R01-7** Unlocking a character story spends the key but never accepts its first quest.
@@ -50,12 +61,24 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   converted Mora in both lists, reason 38), and the 7.2 client shows no popup for any GM Mora
   grant, a plain `give 202 1000` included, while a quest reward's Mora shows. The test now grants
   the exp through world quest 21023's reward; rerun it. Tests: ACC-76.
-- [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Tests: PRO-27.
+- [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Fixed for
+  rerun: field weapons hold their gadget config abilities and both enter infos carry the weapon
+  entity's ability state (WLD-395); monster and equip part weapons hold theirs and the monster
+  appear carries them (WLD-396). No `PlayerEnterSceneInfoNotify` on a same-scene teleport is
+  official 3.4 (`Scene::playerEnter` sends it only on a scene change, a relogin or
+  `ENTER_GOTO_RECREATE`), so PRO-27's check teleports to another scene and WLD-5 checks the
+  same-scene case. Tests: PRO-27, WLD-268, WLD-5, WLD-396.
 - [ ] **R14-3** (fixed for rerun) Activity 5049's cond group had no row on the pack of the run,
   built before pack format 2.10. The live 7.2.0 pack carries official 3.4's group 504901 with
   50490402, pinned by a real-pack test; no rebuild needed. Tests: FEA-231.
-- [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Tests: DUN-85.
-- [ ] **CAT-3** The ore detector shows no cooldown ring. Tests: FEA-197.
+- [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Reworded: the 7.2
+  client sends no quit for console-entered char master 10001 (client side; the server follows
+  official 3.4), so the 999 s check now runs on `DUNGEON_FIGHT` 2182 and the char master check
+  is blocked on client recovery. Tests: DUN-85.
+- [ ] **CAT-3** (fixed for rerun) The ore detector shows no cooldown ring. The 7.2 client sends
+  its own find in `QuickUseWidgetReq.client_detector_info` (18636, config ids at 2) and reads the
+  Rsp's `client_detector_result` (9577, success at 6); the quick use now starts the detector group
+  with that outcome and answers it. Tests: FEA-197.
 - [ ] **B-21** With the Gnostic Hymn bought and its paid reward claimed, the purchase page stays
   open and the level page still offers "Unlock Gnostic Hymn" after a relog (T2-1 on a later
   build). The button is 7.2 client behaviour; the page close is a new check to rerun. Tests: FEA-56.
@@ -107,6 +130,21 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   false`, and nothing enables this one); the run lacked quest 1101923, which talk 1101925's begin
   cond needs running, so no talk was offered. The check now accepts 1101929, 1101925 and 1101923
   first (060, 11-26 entry). Tests: QST-227.
+- [ ] **L15-2** (fixed for rerun) In the Cat's Tail the invitation board (group 201076001 config
+  1001, gadget 70350454, state 202) showed no F prompt, Prince and the HUD offered no invitation,
+  and `GCGTCTavernInfoNotify` was never sent, so no invitation duel could start. The board is
+  official: its gadget config disables the interaction in `GearStop`, and the group's Lua sets it
+  `Default` only when step 7066518 or 7052605 finishes (each `finishExec` notifies the group);
+  the account had neither, and main 70665 cannot start yet. The server now sends
+  `GCGTCTavernInfoNotify` (7.2 25517) on every tavern entry and broadcasts it with
+  `GCGTavernNpcInfoNotify.character_npc` when an invited character sits, stands after its duel
+  or leaves for another, as official 3.4 (074, 11-26 entry). Rerun after `quest accept 7052605
+  --force` and `quest finish 7052605` in the Cat's Tail. Tests: GCG-80, GCG-41.
+- [ ] **O-1** (fixed for rerun) The deck builder's View Sharing Code sent an unknown 27768 and
+  spun on "Creating Sharing Code"; a deck save right after a rename check answered
+  `GCG_DS_DECK_SAVE_CD`. 27768 is now `GCGDSDeckCodeReq`, answered on 5218 with the code; both
+  deck cooldowns read their 300 as milliseconds, as official, the save one per session (074,
+  11-26 entry). Tests: GCG-94, PRO-303, GCG-11, GCG-12.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
@@ -169,7 +207,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 14** Shop, gacha, battle pass (7 tests): FEA-10, FEA-38, FEA-40, PRO-120, PRO-140, QST-255
 - [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (18 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-183, WLD-184, WLD-188
 - [ ] **Batch 16** Other (27 tests): QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-137, PRO-140
-- [ ] **Batch 17** Card game duels (144 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-21, GCG-24, GCG-85, GCG-25, GCG-26, GCG-89, GCG-90, GCG-32, GCG-86, GCG-92, GCG-59, PRO-76, PRO-142, PRO-150, PRO-286, QST-37, QST-57, GCG-2, GCG-16, GCG-28, GCG-29, GCG-30, GCG-33, GCG-34, GCG-35, GCG-36, GCG-37, GCG-42, GCG-50, GCG-51, GCG-52, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-144, PRO-287, PRO-292
+- [ ] **Batch 17** Card game duels (148 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-21, GCG-24, GCG-85, GCG-25, GCG-26, GCG-89, GCG-90, GCG-32, GCG-86, GCG-92, GCG-59, PRO-76, PRO-142, PRO-150, PRO-286, QST-37, QST-57, GCG-2, GCG-16, GCG-28, GCG-29, GCG-30, GCG-33, GCG-34, GCG-35, GCG-36, GCG-37, GCG-41, GCG-42, GCG-50, GCG-51, GCG-52, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-144, PRO-287, PRO-292
 - [ ] **Batch 18** Server config and restarts (66 tests): ACC-16, ACC-28, ACC-31, ACC-33, ACC-60, ACC-61, ACC-79, ACC-86, ACC-95, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-226, PRO-38, PRO-88, PRO-275
 - [ ] **Batch 19** Packet checks (read the gate trace) (123 tests): ACC-263, ACC-199, WLD-50, WLD-393, DUN-89, DUN-90, QST-81, QST-147, FEA-91, FEA-94, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-187, PRO-29, PRO-32, PRO-33, PRO-35, PRO-37, PRO-40, PRO-193, PRO-194, PRO-195, PRO-196, PRO-197, PRO-42, PRO-43, PRO-198, PRO-199, PRO-200, PRO-46, PRO-47, PRO-48, PRO-202, PRO-203, PRO-206, PRO-55, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-71, PRO-75, PRO-227, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-228, PRO-229, PRO-230, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-102, PRO-190, PRO-207, PRO-239, PRO-243, PRO-244, PRO-245, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-256, PRO-257, PRO-259, PRO-260, PRO-116, PRO-117, PRO-118, PRO-263, PRO-265, PRO-266, PRO-120, PRO-269, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-280, PRO-285
 - [ ] **ACC 1.1** Logging in and the login burst (10 tests): ACC-7, ACC-248, ACC-8, ACC-9, ACC-12, ACC-13, ACC-18, ACC-19
@@ -207,7 +245,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.42** Quest commands (2 tests): ACC-274, ACC-235
 - [ ] **ACC 1.43** Session, server and clock commands (3 tests): ACC-236, ACC-275, ACC-239
 - [ ] **ACC 1.44** Feature commands (2 tests): ACC-244, ACC-276
-- [ ] **WLD 2.1** Scene entry and login placement (5 tests): WLD-3, WLD-4, WLD-5
+- [ ] **WLD 2.1** Scene entry and login placement (6 tests): WLD-3, WLD-4, WLD-5
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-20, WLD-21
 - [ ] **WLD 2.3** World and scene membership (2 tests): WLD-23, WLD-28
 - [ ] **WLD 2.4** Scene team and field avatars (3 tests): WLD-32, WLD-33
@@ -240,12 +278,12 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (8 tests): WLD-234, WLD-235, WLD-236, WLD-240
 - [ ] **WLD 4.4** Gathering, trees and ore (8 tests): WLD-244, WLD-248, WLD-249
 - [ ] **WLD 4.5** Ground drops and energy particles (7 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257
-- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (6 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-268, WLD-270
+- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (7 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-268, WLD-270
 - [ ] **WLD 4.7** Platforms, routes and seelies (8 tests): WLD-271, WLD-272, WLD-277, WLD-278
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
 - [ ] **WLD 4.10** Env animals (6 tests): WLD-284, WLD-285, WLD-288
-- [ ] **WLD 5.1** Monster spawn, names and levels (6 tests): WLD-298, WLD-372, WLD-373, WLD-301, WLD-304, WLD-306
+- [ ] **WLD 5.1** Monster spawn, names and levels (7 tests): WLD-298, WLD-372, WLD-373, WLD-301, WLD-304, WLD-306, WLD-396
 - [ ] **WLD 5.2** Alert and engaged players (1 test): WLD-307
 - [ ] **WLD 5.3** Monster death and drops (11 tests): WLD-311, WLD-312, WLD-313, WLD-314, WLD-317, WLD-318, WLD-319, WLD-320
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
@@ -275,7 +313,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.3** Father and child challenges (4 tests): DUN-13, DUN-14
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (7 tests): DUN-17, DUN-18, DUN-19, DUN-20
-- [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (1 test): DUN-85
+- [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (2 tests): DUN-85
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (6 tests): DUN-30, DUN-31, DUN-32, DUN-89
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (2 tests): DUN-36, DUN-37
 - [ ] **DUN 8.11** Reward tree (statue) claims (1 test): DUN-42
@@ -358,7 +396,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.22** Containers, deployment and CI (11 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236
 - [ ] **PRO 15.1** Codec crate and generator (2 tests): PRO-8
 - [ ] **PRO 15.2** Session and login (4 tests): PRO-16, PRO-18, PRO-19
-- [ ] **PRO 15.3** Scene entry and transfer (2 tests): PRO-32
+- [ ] **PRO 15.3** Scene entry and transfer (3 tests): PRO-27, PRO-32
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36
 - [ ] **PRO 15.5** Game time, camera and reminders (2 tests): PRO-43, PRO-44
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
@@ -377,6 +415,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (060 open question 2: notify fields 1 and 13, reply field 9): QST-122
 - [ ] client recovery (060 open question 3: what the "Use Long-Term Encounter Points" button sends): QST-125
 - [ ] client recovery (6.5 to 7.0 scene entity id): WLD-356
+- [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
 - [ ] client recovery (7.2 Sennight Gauntlet progress bar source): GCG-42 (test)
 - [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields): ACC-129
 - [ ] client recovery (7.2 `AvatarChangeElementTypeRsp`): ACC-149
@@ -427,6 +466,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`FurnitureMakeHelpReq` cmd id): PRO-158
 - [ ] client recovery (`FurnitureMakeHelpReq` command id): HOM-42
 - [ ] client recovery (`GCGApplyInviteBattleReq` command id): GCG-44
+- [ ] client recovery (`GCGTCTavernInfoNotify` fields 3 and 10, the invited character's 7.2 point): GCG-41
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
 - [ ] client recovery (`GalleryFlowerCatchNotify` 7.2 command id): WLD-337
 - [ ] client recovery (`GalleryStopNotify` `reason` field): WLD-379
@@ -596,6 +636,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (075 Q1): HOM-76
 - [ ] human decision (076 open question 1: confirm the assumption Cicin's Cold Glare is built on, that Cryo Cicins' usages pass their limit and stay): GCG-80
 - [ ] human decision (076 open question 2: what Iansan's Caloric Balancing Plan counts, prepared skills or Plunging Attacks, and whose Nightsoul points it reads): GCG-80
+- [ ] human decision (076 open question 3: whether Crucible of Death and Life's "Skills no longer consume Nightsoul points" covers Mavuika's Flamestrider Techniques or her Ring, which keyword 58 says are no skills): GCG-80
 - [ ] human decision (077 open question: whether native Windows splits `Astrolabe.dll.orig.<name>` at the last dot and finds the original in `Plugins/` as Wine does): PLT-238
 - [ ] human decision (080 open question "Per-row provenance": a row field or the README sentence): QST-96
 - [ ] human decision (080 open question "R5 successors with no counter or state content"): QST-90
@@ -622,6 +663,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a Beyond handbook owner adding its watchers): QST-148 (test)
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
 - [ ] prerequisite (a kind that raises an activity score): FEA-234 (test)
+- [ ] prerequisite (a pack rebuilt with the resource pack's `Official` accept rows): QST-258 (test)
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)
 - [ ] prerequisite (a three-game setup; the local run starts one game server): HOM-15 (test)

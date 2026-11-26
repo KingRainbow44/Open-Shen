@@ -439,11 +439,13 @@ and info hooks, and the moderation callout.
   serves both. With feature-activity too, the shop's `ScheduleReads` over the activity
   calendar's entry times, so activity shop sheets list for an opening schedule.
 - `tavern.rs`: With feature-gcg, world-group and world-dungeon, the card game tavern: an
-  `EnteredScene` into `CONST_VALUE_GCG_TAVERN_SCENE_ID` hands feature-gcg's
+  `EnteredScene` into `CONST_VALUE_GCG_TAVERN_SCENE_ID` sends the owner's tavern info
+  (`tavern::on_enter_tavern`), then hands feature-gcg's
   `scene::on_enter_tavern` the scene's player count, whether the player last left the duel
   dungeon (`DungeonLeft`, counted for the next scene entry only) and whether the owner is in it; 3309 opening with someone in the
   owner's tavern reseats it; `RefreshTavernCats` fires `EVENT_GCG_TAVERN_SCENE_REFRESH` on the
-  loaded tavern group, `BroadcastTavernNpcs` sends to everyone in the owner's tavern scene. Any
+  loaded tavern group, `BroadcastTavernNpcs` and `BroadcastTavernInfo` send to everyone in the
+  owner's tavern scene. Any
   `EnteredScene` outside dungeon 2162 calls `duel::brief_running_duel` (official
   `onPostEnterSceneEvent`). `GCGSettleOptionReq` goes to `duel::on_settle_option` with whether
   the player is in dungeon 2162 (official `isInGCGDungeon`).
@@ -548,7 +550,8 @@ and info hooks, and the moderation callout.
   `AvatarSwitched` takes a quick-use attach ability group off, so do `VehicleEntered` and
   `TransferFinished`, which also refreshes a slotted weather wizard and sends
   `OneoffGatherPointDetectorDataNotify` with every held hint; a collector's quick use
-  answers its `client_collector_data`. A bag or quick use that went through raises the quest's `UseWidget`
+  answers its `client_collector_data`, a client detector's 7.2 detection its
+  `client_detector_result`. A bag or quick use that went through raises the quest's `UseWidget`
   with its material. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A
   one-off gather point detector, a camera scan and the treasure map detector go to
   `widget/detect.rs` inside the quick use; the gather detector's answer fills the Rsp's

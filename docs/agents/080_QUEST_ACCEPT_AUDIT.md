@@ -319,6 +319,44 @@ pub fn shape(tables: &QuestTables) -> Vec<ShapeFinding>;
 - No proposal writer: the anchors are the proposal, and an agent writes the rows by hand per
   batch.
 
+### Accept cycles
+
+A cycle is a set of step events (a step's accept, a step's finish) each of which official can
+only reach after another of the set, so none ever happens and the main stops for good: the
+seeded chain's worst shape, `StateDeadlock` and the blocking `LateCounter` above. Built ahead of
+`shape.rs`, in `open-shen-resources` beside `formula::drop::cycles`, so the pack tool's
+`validate` can call it too:
+
+```rust
+// open_shen_resources::formula::accept_cycle
+pub enum StepEvent { Accept(QuestId), Finish(QuestId) }
+impl StepEvent { pub fn quest(self) -> QuestId; }
+/// Every strongly connected set of two or more events, each sorted, the sets in event order.
+pub fn cycles(tables: &QuestTables) -> Vec<Vec<StepEvent>>;
+```
+
+What must come before what, all from official 3.4 `PlayerQuestComp` semantics:
+
+- a step's accept before its finish;
+- a required accept cond `QUEST_COND_STATE_EQUAL [p, 3]` puts p's finish before the accept,
+  `[p, 2]` p's accept;
+- a required finish content `QUEST_CONTENT_QUEST_STATE_EQUAL [x, 3]` puts x's finish before the
+  finish, `[x, 2]` x's accept;
+- a required finish content `QUEST_CONTENT_ADD_QUEST_PROGRESS [k]` of count n: each
+  `QUEST_EXEC_ADD_QUEST_PROGRESS [k, c]` producer without which the other producers give less
+  than n is required. A finish exec produces at its step's finish, a begin exec at its step's
+  accept; a fail exec counts toward the others but orders nothing. Official delivers progress
+  only to live quests, so the consumer's accept comes before the producer and the producer
+  before the consumer's finish. A step never feeds itself on its own finish.
+
+An entry is required when its comb, by `LogicType::eval`, fails with that entry alone false; an
+`LOGIC_OR` list orders nothing, so the check never reports a cycle one alternative could break.
+
+Tests: unit fixtures for each rule, a quiet `LOGIC_OR` case and a standing-in producer; the real
+pack test in `crates/open-shen-resources/tests/load.rs` fails on a cycle that
+`tests/fixtures/accept-cycles.txt` does not list (a found cycle inside a listed one is listed).
+No in-game check for the check itself; the rows it leads to carry theirs.
+
 ## Persistence
 
 None.
@@ -440,6 +478,14 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   `435cae1` plus `fix/quest-398-counter-accept`): 1,791 mains with a finding, 910 with a strong
   one, 529 blocking; of the 118 mains with a row on every step, 1014, 1015 and 2009 block. Docs
   only; no rows or code changed.
+- [11-26-2026] (04:12:18) Accept cycles (Design, "Accept cycles") on
+  `fix/resources-circular-seeded-quest-accepts`: `formula::accept_cycle` in `open-shen-resources`
+  with its unit tests (seen failing on `todo!()` stubs first) and the real pack test against
+  `tests/fixtures/accept-cycles.txt`. The 7.2.0 pack held 511 cycles; the resource pack's
+  `fix/circular-seeded-quest-accepts` adds 748 `Official` rows that break 232 of them, 11019's
+  among them, and 279 stay (079's quest accept entry, 11-26 line). The pack needs a rebuild to
+  carry the rows; the fixture's second block lists the cycles they break, which a pack built
+  before them still holds.
 - [11-26-2026] (04:35:29) B1 withdrawn on `feat/player-quest-accept-audit-b1`: official 3.4
   accepts 101407 on 101404, 101515 on 101506, 101510 on 101515, 101512 on 101511, 200926 on
   200904 and 200905 on 200926 finished, exactly as the seed does, so R2 contradicts official for

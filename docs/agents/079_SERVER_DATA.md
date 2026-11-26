@@ -869,6 +869,37 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   account that unlocks it: the `UnlockPersonalLineRsp` (down, 27915) and the
   `QuestListUpdateNotify` (down, 24303) right after it naming the step that accepted; each later
   step's own accept follows from the `QuestListUpdateNotify` that first carries it.
+- [11-26-2026] plan 060: the `Inferred` rows for lines 1 to 29 now carry the
+  `QUEST_COND_QUEST_GLOBAL_VAR_EQUAL` conds of their official 3.4 rows (15 rows; 1104001 waits on
+  10002 at 1, which 38406's finish sets). Still missing: every accept cond of lines 30 to 50's
+  first steps, which step each line accepts, and the official rows of 1102701, 1301901 and
+  1302401 (lines 29, 28 and 27), which official 3.4 lacks. Every var cond of those 15 rows is one
+  their line's `preQuestId` finish execs set, though not every such var is a cond (lines 2, 4, 7,
+  12, 23, 24 and 26 have none, line 3 one of two); a recording settles only which held at the
+  unlock: the `QuestGlobalVarNotify` (down, 2810) state before the `UnlockPersonalLineRsp` (down,
+  27915). Official accepts inside the request handler, so the step's `QuestListUpdateNotify`
+  (down, 24303) goes out just before the reply, not after it.
+- [11-26-2026] plan 080 ("Accept cycles", `formula::accept_cycle`): an accept cycle is a set of
+  step accepts and finishes each of which official reaches only after another of the set, so its
+  main stops for good. Rule: a step's accept comes before its finish; a required state cond
+  `[p, 3]` puts p's finish before the accept (`[p, 2]` p's accept); a required
+  `QUEST_STATE_EQUAL` content does the same for the finish; a progress producer the count cannot
+  do without comes after the consumer's accept and before its finish, as official counts progress
+  only for accepted steps. The 7.2.0 pack held 511, each but main 77278's through `FanSeed`
+  rows: the seed's order chain, not the pack tool's merge and not a 7.2 change. Main 11019 (test
+  run L14-1): the seed accepted 1101923 on 1101929's finish and 1101929 on 1101928's, but 1101929
+  counts the finishes of 1101925 to 1101928 and its finish feeds 1101923; official 3.4 accepts
+  1101923 and 1101925 to 1101929 together on 1101922's finish. The resource pack's
+  `overlay/7.2.0/QuestAccept.json` now holds 748 `Official` rows, the official 3.4 accept conds of
+  the seeded steps in the 232 cycles (164 mains) whose every accepted step has an official 3.4
+  row; a pack rebuilt with them keeps
+  279, listed in `crates/open-shen-resources/tests/fixtures/accept-cycles.txt`: 273 in 225 mains
+  with no official 3.4 row for any step (main 77278's has no accept in it, only finishes), 4 in
+  mains 8010, 73235 and 73281 with rows for only some steps, and 2 in main 8009 that its official
+  3.4 rows close too (800914 counts 800911 to 800913, accepted after them). Recoverable per main
+  as above: the `QuestListUpdateNotify` (down, 24303) run after each step finish shows which steps
+  are accepted together, and `QuestProgressUpdateNotify` (down, 4955) right after a producer's
+  finish proves its counter was live.
 - [11-26-2026] plan 080 B1: withdrawn, no rows. Official 3.4 accepts 101407, 101510, 101512,
   101515, 200905 and 200926 exactly as the seed does, so rule R2 (a hidden step finished by a
   talk offered only while its plot step runs is co-accepted with that step) contradicts official

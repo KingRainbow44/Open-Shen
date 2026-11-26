@@ -364,7 +364,10 @@ point starts no group cooldown. A detection
 that finds nothing calls `on_detect_failed`, which restarts the group as `Fail`. `apply_use` starts
 no group for `RetractGadget`, nor for a client detector (official
 `WidgetClientDetector::onQuickUse` pays and leaves the group to the script's
-`SetClientDetectorCoolDownResult`). A one-off gather point detector never reaches `apply_use`: the
+`SetClientDetectorCoolDownResult`), unless the 7.2 client sent its own detection: a quick use
+carrying `client_detector_info` reads as `UseParam::ClientDetection`, whose config list being
+non-empty is the `DetectNearby` effect's `found`; `apply_use` starts the group with that outcome
+and the seam answers `client_detector_result` (client recovery, 11-26 entry). A one-off gather point detector never reaches `apply_use`: the
 seam searches, then `detect::apply_gather_search` settles the use as official
 `WidgetOneoffGatherPointDetector::onQuickUse` (below). A scan camera's quick use answers `FAIL`
 (official `WidgetScanCamera` has no `onQuickUse` of its own). An attach ability group or capture widget's quick use toggles its
@@ -994,7 +997,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   first.
 - [x] `OneoffGatherPointDetectorDataNotify` after every scene entry (official
   `notifyAllOneoffGatherPointDetectorData` from `onPostEnterSceneEvent`).
-- [ ] The 7.2 detector data fields 1, 4 and 7: wait on their client recovery (Open questions).
+- [x] The 7.2 detector data's scene (4): the hint keeps the scene it was found in. The map layer
+  (7) goes out as 0 and field 1 stays unmapped (Open questions).
+- [x] The 7.2 client detector's own detection on the quick use (`client_detector_info`) and its
+  answer (`client_detector_result`).
 - [ ] `FindSkyCrystal` (official `WidgetLightStone::onQuickUse`): waits on regional play's light
   stone level and energy values (the regional play vars are not built) and on reading the light
   stone row's level, energy and open-level fields.
@@ -1043,12 +1049,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
     every listed monster's capture row) and a `;`-joined monster id list in param 4 (wisps 28050101
     to 28050109, birds 28030401 to 28030411, each with a capture row). Param 2 is empty on every
     row, so official's fourth set, `describe_id_set`, has no 7.2 source.
-- Client recovery, not built: the 7.2 client's `OneoffGatherPointDetectorData` carries ten fields
-  where 3.4 and the base proto carry seven. Fields 1, 4 and 7 have no base or v72 mapping; AstaPS
-  names 4 `scene_id` and 7 `_map_layer_id`, and has nothing for 1. The 7.2 client got a valid hint
-  in the `QuickUseWidgetRsp` (centre, radius 160) and drew no circle on the map or minimap, so it
-  likely filters the hint by scene or map layer. Recover from the 7.2 client what it reads from
-  each of the three fields before drawing the hint circle, then add them to the protocol.
+- Client recovery, partly answered (11-26 entry): the 7.2 client files the hint circle's map mark
+  under the detector data's scene (4) and always passes the map layer (7), so 0 reads as a layer
+  too. Which map layer an underground hint needs, and what the uint32 at 1 (copied into the mark
+  unread on that path) means, are not recovered; both go out as 0.
 
 ## Progress
 
@@ -1280,3 +1284,24 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `next_usable_time` (agent: keep the time left, never grant time; `settle` stays for a save
   stamped on a later clock). Tests seen failing first; in-game checks under FEA-184 and FEA-191,
   not run. FEA-184's ticked relog check is unticked, since a live rewind now moves the stamp first.
+- [11-26-2026] (03:55:09) B-9 and CAT-3 on `fix/feature-widget-detector-hint-and-cooldown`,
+  client recovery (static, the 7.2 client; nothing for 079):
+  - The one-off gather detector's Rsp handler (0x1490CC4C0) checks the all-collected and hint
+    valid bools, then (0x1490CC7E0) keeps the data by material and adds a map mark in the scene at
+    4 (0x24), at the centre, with the radius, the map layer at 7 and the uint32 at 1. The mark
+    container is per scene, created on demand, so the hint sent with scene 0 was drawn on no map.
+    `DetectorHint` gains `scene` (saved as `DetectorHintBin.scene_id`), set from the scene the
+    search ran in, and `detector_data` sends it. A hint saved before has scene 0 until its point
+    is gathered.
+  - The 7.2 `QuickUseWidgetReq` carries `client_detector_info` at 18636 (config ids at 2), and
+    `QuickUseWidgetRsp` `client_detector_result` at 9577. The client detector widget's use
+    callback (0x14907F1E0) reads only the result's bool at 6: set on a retcode 0 answer it plays
+    the found branch, unset the miss branch, and with no result the miss branch. No 7.2 ability
+    calls `SetToysCD_*`, so the script never starts the group. Agent pick: the quick use starts the
+    detector group as a success when the client listed a config, a failure when the list is empty,
+    and answers `is_success` the same; the configs are not checked against the scene (official
+    3.4 trusts the client's ability the same way). Whether the client sends the info on a miss at
+    all is not recovered; FEA-197's miss check says what to record.
+  - Proto: base `WidgetClientDetectorInfo`, `ClientDetectorResult` (`is_success` is an Open Shen
+    name, guessed) and the two oneof members, mapped in v72 (009). Tests seen failing first; the
+    in-game checks under FEA-196 and FEA-197, not run.

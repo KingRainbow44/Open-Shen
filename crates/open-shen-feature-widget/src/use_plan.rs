@@ -41,6 +41,8 @@ pub enum WidgetEffect {
     DetectNearby {
         material: ItemId,
         gadget: Option<GadgetId>,
+        /// What the 7.2 client's own detection found; `None` leaves the group to the script.
+        found: Option<bool>,
     },
     DetectTreasureSpots {
         material: ItemId,
@@ -126,6 +128,10 @@ pub enum UseParam {
         pos: Vec3,
         rot: Vec3,
     },
+    /// The 7.2 client's own detection: whether it listed any config.
+    ClientDetection {
+        found: bool,
+    },
     Other,
 }
 
@@ -139,6 +145,9 @@ impl UseParam {
                 entity_id: camera.target_entity_id,
             },
             Some(Param::CreatorInfo(creator)) => creator_of(creator),
+            Some(Param::ClientDetectorInfo(info)) => Self::ClientDetection {
+                found: !info.config_id_list.is_empty(),
+            },
             Some(_) => Self::Other,
         }
     }
@@ -292,7 +301,7 @@ fn check_use(
     let starts_group = match kind {
         WidgetKind::ThunderBirdFeather | WidgetKind::UseAttachAbilityTrigger => config.group.0 != 0,
         _ if kind.toggles_ability_group() => !config.cd_after_trigger,
-        // A client detector's group waits on the script's `SetClientDetectorCoolDownResult`.
+        // Started by `apply_use` from a 7.2 detection, else by `SetClientDetectorCoolDownResult`.
         WidgetKind::ClientDetector => false,
         _ => !retract_only,
     };
@@ -401,9 +410,17 @@ pub fn effect_of(
         (WidgetKind::AddBuffToy, _) => WidgetEffect::AddAvatarBuff {
             buff: config.buff.ok_or(Retcode::FAIL)?,
         },
+        (WidgetKind::ClientDetector, UseParam::ClientDetection { found }) => {
+            WidgetEffect::DetectNearby {
+                material,
+                gadget: config.gadget,
+                found: Some(found),
+            }
+        }
         (WidgetKind::ClientDetector, _) => WidgetEffect::DetectNearby {
             material,
             gadget: config.gadget,
+            found: None,
         },
         (
             WidgetKind::GadgetCreator,
@@ -515,6 +532,17 @@ pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> Widg
     if starts_group {
         cooldown::start_and_notify(world, player, group, UseOutcome::Success);
     }
+    if let WidgetEffect::DetectNearby {
+        found: Some(found), ..
+    } = effect
+    {
+        let outcome = if found {
+            UseOutcome::Success
+        } else {
+            UseOutcome::Fail
+        };
+        cooldown::start_and_notify(world, player, group, outcome);
+    }
 
     let now = world.resource::<WallClock>().now();
     let mut entity = world.entity_mut(player);
@@ -550,8 +578,8 @@ pub fn on_detect_failed(world: &mut World, player: Entity, material: ItemId) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        AnchorPointDataNotify, Vector, WidgetCameraInfo, WidgetCoolDownNotify,
-        WidgetThunderBirdFeatherInfo,
+        AnchorPointDataNotify, Vector, WidgetCameraInfo, WidgetClientDetectorInfo,
+        WidgetCoolDownData, WidgetCoolDownNotify, WidgetThunderBirdFeatherInfo,
     };
     use open_shen_types::UnixMillis;
 
@@ -997,10 +1025,79 @@ mod tests {
         let detect = WidgetEffect::DetectNearby {
             material: CLIENT_DETECTOR,
             gadget: None,
+            found: None,
         };
         assert_eq!(effect, detect);
         assert!(harness.sent_of::<WidgetCoolDownNotify>().is_empty());
         assert!(check(&harness, &quick(None)).is_ok());
+    }
+
+    fn detection(config_id_list: Vec<u32>) -> QuickUseWidgetReq {
+        let info = WidgetClientDetectorInfo {
+            config_id_list,
+            ..WidgetClientDetectorInfo::default()
+        };
+        quick(Some(quick_use_widget_req::Param::ClientDetectorInfo(info)))
+    }
+
+    fn detected(
+        harness: &mut Harness,
+        req: &QuickUseWidgetReq,
+    ) -> (WidgetEffect, WidgetCoolDownData) {
+        harness.give(CLIENT_DETECTOR, 1);
+        harness.slot(CLIENT_DETECTOR);
+
+        let plan = check(harness, req).unwrap();
+        let effect = apply_use(&mut harness.world, harness.player, plan);
+
+        let [notify] = harness
+            .sent_of::<WidgetCoolDownNotify>()
+            .try_into()
+            .unwrap();
+        let [data] = notify.group_cool_down_data_list.try_into().unwrap();
+        (effect, data)
+    }
+
+    #[test]
+    fn a_7_2_client_detection_that_found_configs_starts_the_success_cooldown() {
+        let mut harness = Harness::new();
+
+        let (effect, data) = detected(&mut harness, &detection(vec![1001, 1002]));
+
+        let detect = WidgetEffect::DetectNearby {
+            material: CLIENT_DETECTOR,
+            gadget: None,
+            found: Some(true),
+        };
+        assert_eq!(effect, detect);
+        let ends = NOW.0 + 30_000;
+        assert_eq!(
+            (data.id, data.cool_down_time),
+            (CLIENT_DETECTOR_GROUP, ends)
+        );
+        assert!(data.is_success);
+        let again = check(&harness, &detection(vec![1001]));
+        assert_eq!(again.err(), Some(Retcode::ITEM_IN_COOLDOWN));
+    }
+
+    #[test]
+    fn a_7_2_client_detection_that_found_nothing_starts_the_fail_cooldown() {
+        let mut harness = Harness::new();
+
+        let (effect, data) = detected(&mut harness, &detection(Vec::new()));
+
+        let detect = WidgetEffect::DetectNearby {
+            material: CLIENT_DETECTOR,
+            gadget: None,
+            found: Some(false),
+        };
+        assert_eq!(effect, detect);
+        let ends = NOW.0 + 5_000;
+        assert_eq!(
+            (data.id, data.cool_down_time),
+            (CLIENT_DETECTOR_GROUP, ends)
+        );
+        assert!(!data.is_success);
     }
 
     #[test]

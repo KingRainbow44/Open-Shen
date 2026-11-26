@@ -416,6 +416,8 @@ mod tests {
             without_one_executor::<open_shen_feature_gcg::intent::RefreshTavernCats>,
             #[cfg(feature = "feature-gcg")]
             without_one_executor::<open_shen_feature_gcg::intent::BroadcastTavernNpcs>,
+            #[cfg(feature = "feature-gcg")]
+            without_one_executor::<open_shen_feature_gcg::intent::BroadcastTavernInfo>,
             #[cfg(feature = "feature-social")]
             without_one_executor::<open_shen_feature_social::contact::ContactMessage>,
             #[cfg(feature = "feature-tower")]

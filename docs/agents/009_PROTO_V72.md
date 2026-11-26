@@ -2543,3 +2543,34 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   so the guest now gets it back. Its meaning is not recovered. Golden test
   `v72_enter_focus_carries_the_7_2_int32_at_1_as_sent`, seen failing first; the PRO-49 check is
   reworded, not run.
+- [11-26-2026] (03:55:09) Client recovery on `fix/feature-widget-detector-hint-and-cooldown` for
+  in-game B-9 and CAT-3 (072, nothing for 079):
+  - Base gains `WidgetClientDetectorInfo` (`config_id_list` 1) and `ClientDetectorResult`
+    (`is_success` 1, an Open Shen name, guessed), the oneof members
+    `QuickUseWidgetReq.client_detector_info` (7) and `QuickUseWidgetRsp.client_detector_result`
+    (6); lock blessed. v72 maps them at 18636 (configs at 2) and 9577 (success at 6): the dump
+    names both members and the comparer the two messages and the list; the bool's override cites
+    the client detector's use callback, which reads it as found or missed.
+  - `OneoffGatherPointDetectorData`'s scene at 4 is what the 7.2 Rsp handler files the hint's map
+    mark under; the uint32 at 1 is copied into the mark unread on that path and stays unmapped.
+  - Golden tests seen failing first.
+- [11-26-2026] (04:50:18) `fix/feature-gcg-deck-share-code`, in-game note O-1: the deck
+  builder's View Sharing Code sends 27768 with a base64 string at 1 and spins until its answer.
+  Static analysis of the 7.2 client: the deck system module's code step packs the deck into
+  bytes, sends their base64 in the class the 27768 getter belongs to and sets a waiting flag; the
+  module's dispatch hands 5218 to the handler that clears it, keeps the string at 11 on retcode 13
+  being 0 and resends a changed code on `GCG_DS_DECK_CODE_ILLEGAL`. Mapped as the Open Shen names
+  `GCGDSDeckCodeReq` (base 1837, code 1) and `GCGDSDeckCodeRsp` (base 1838; 7.2 code 11, retcode
+  13), guessed from the `GCG_DS_DECK_CODE_*` retcodes. Golden test
+  `v72_deck_code_req_is_27768_answered_on_5218_with_the_code_at_11`, seen failing first; PRO-303's
+  check not run. The dump's other pair with the same string name (7984, answered on 9237 by the
+  same module) stays unmapped.
+- [11-26-2026] (09:10:00) `fix/proto-v72-vehicle-info-fields`, in-game failure L3-4: the 7.2
+  `VehicleInfo` is `member_list` 1, `owner_uid` 2, `cur_stamina` 3, as the shared numbering, plus
+  three post-3.4 fields: an entity id at 4, a float at 5 and `anim_hash` at 6 (named in the
+  version dump; the 7.0 dump names 4 `transform_entity_id` and 5 `cur_phlogiston`, and 6.5, 6.6
+  and 7.0 number all six the same). `VehicleMember` keeps 1 to 3 and `SceneGadgetInfo` keeps
+  `vehicle_info` at 46. Official 3.4 fills none of 4 to 6, so they stay unmapped: an entity id
+  would move `VehicleInfo` out of the shared `define.proto` for no wire change. Golden test
+  `v72_vehicle_info_keeps_the_shared_numbering_at_gadget_46`; it passes without a mapping change,
+  as a pin. L3-4 is not a field mapping (048 Progress).

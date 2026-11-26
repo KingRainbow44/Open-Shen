@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_types::{EntityCategory, EntityId, GadgetId, Uid};
+use open_shen_world_ability::init_gadget_abilities;
 use open_shen_world_combat::init_gadget_props;
 use open_shen_world_scene::aoi::Visibility;
 use open_shen_world_scene::authority::AuthorityRule;
@@ -116,7 +117,7 @@ fn spawn(world: &mut World, wanted: Wanted) {
     let weapon = world
         .spawn((wanted.weapon, ChildOf(wanted.weapon.holder)))
         .id();
-    init_weapon_props(world, weapon, wanted.weapon.gadget_id, wanted.weapon.holder);
+    init_weapon(world, weapon, wanted.weapon.gadget_id, wanted.weapon.holder);
     let spec = SpawnSpec {
         scene: wanted.scene,
         category: EntityCategory::Weapon,
@@ -137,13 +138,14 @@ fn spawn(world: &mut World, wanted: Wanted) {
 /// Official `Creature`'s level until something sets one, and nothing sets a weapon's.
 const WEAPON_LEVEL: u32 = 1;
 
-/// Official `WeaponGadget::init`: props at full HP, the owner's copied where the gadget has none.
-pub(crate) fn init_weapon_props(
-    world: &mut World,
-    weapon: Entity,
-    gadget_id: GadgetId,
-    owner: Entity,
-) {
+/// Official `WeaponGadget::init` for every weapon; props first, so ability modifiers act on them.
+pub(crate) fn init_weapon(world: &mut World, weapon: Entity, gadget_id: GadgetId, owner: Entity) {
+    init_weapon_props(world, weapon, gadget_id, owner);
+    init_gadget_abilities(world, weapon, gadget_id);
+}
+
+/// Props at full HP, the owner's copied where the gadget has none.
+fn init_weapon_props(world: &mut World, weapon: Entity, gadget_id: GadgetId, owner: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.gadget().gadgets.get(gadget_id) else {
         return;
@@ -153,9 +155,15 @@ pub(crate) fn init_weapon_props(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use open_shen_proto::game::{AvatarEquipChangeNotify, SceneEntityAppearNotify};
-    use open_shen_resources::{ResourcePack, Table, WeaponRow, WeaponTables};
-    use open_shen_types::{EntityCategory, ItemId, LifeState, Vec3};
+    use open_shen_resources::{
+        AbilityConfigs, AbilityTables, ConfigAbility, ConfigEntity, EntityAbility, ResourcePack,
+        Sites, Table, WeaponRow, WeaponTables,
+    };
+    use open_shen_types::{AbilityHash, EntityCategory, ItemId, LifeState, Vec3};
+    use open_shen_world_ability::Abilities;
     use open_shen_world_combat::{FightProps, Life};
     use open_shen_world_scene::aoi::Visibility;
     use open_shen_world_scene::authority::AuthorityRule;
@@ -185,6 +193,36 @@ mod tests {
         pack
     }
 
+    const SWORD_ABILITY: &str = "Weapon_Test_Sword";
+
+    /// `two_weapon_pack` with the sword's gadget config granting `SWORD_ABILITY`.
+    fn sword_ability_pack() -> ResourcePack {
+        let config = ConfigAbility {
+            name: SWORD_ABILITY.to_owned(),
+            hash: AbilityHash::of(SWORD_ABILITY),
+            is_dynamic: false,
+            modifiers: Vec::new(),
+            specials: BTreeMap::new(),
+            sites: Sites::default(),
+        };
+        let gadget = ConfigEntity {
+            abilities: vec![EntityAbility {
+                ability_name: SWORD_ABILITY.to_owned(),
+                ..EntityAbility::default()
+            }],
+            ..ConfigEntity::default()
+        };
+        let tables = AbilityTables {
+            configs: AbilityConfigs::from_configs("test", [config]).unwrap(),
+            gadgets: [("Weapon_Sword_Metal".to_owned(), gadget)].into(),
+            ..AbilityTables::default()
+        };
+
+        let mut pack = two_weapon_pack();
+        pack.set_ability(tables);
+        pack
+    }
+
     /// As 041's `reserve_weapon_ids`; the harness's own weapon id shares the avatar's index.
     fn reserve_weapon_id(world: &mut World, scene: Entity) -> EntityId {
         let mut alloc = world.get::<EntityIdAlloc>(scene).unwrap().clone();
@@ -207,7 +245,11 @@ mod tests {
 
     impl Fixture {
         fn new() -> Self {
-            let mut harness = Harness::with_data(&[], two_weapon_pack());
+            Self::with_pack(two_weapon_pack())
+        }
+
+        fn with_pack(pack: ResourcePack) -> Self {
+            let mut harness = Harness::with_data(&[], pack);
             let scene = harness.big_world();
             let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
             let weapon_id = reserve_weapon_id(&mut harness.world, scene);
@@ -309,6 +351,20 @@ mod tests {
         assert_eq!((props.max_hp(), props.cur_hp()), (9_999_999.0, 9_999_999.0));
         let life = world.get::<Life>(weapon).unwrap();
         assert_eq!(life.state, LifeState::Alive);
+    }
+
+    #[test]
+    fn a_field_weapon_holds_its_gadget_config_abilities() {
+        let mut fixture = Fixture::with_pack(sword_ability_pack());
+        fixture.equip(SWORD);
+
+        let (weapon, _) = fixture.weapons()[0];
+        let abilities = fixture.harness.world.get::<Abilities>(weapon).unwrap();
+        let names: Vec<AbilityHash> = abilities
+            .iter()
+            .map(|instance| instance.config.hash)
+            .collect();
+        assert_eq!(names, [AbilityHash::of(SWORD_ABILITY)]);
     }
 
     #[test]

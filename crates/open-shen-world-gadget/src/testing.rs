@@ -1,5 +1,6 @@
 //! A world from the real scene, group and gadget plugins with a small gadget pack and Lua probes.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,21 +11,23 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType};
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
-    AbilityTables, AnimalEntity, AvatarCurveRow, BlossomChestRow, BlossomRefreshType, BuffRow,
-    ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops, ConfigAiBeta, ConfigEntity,
-    ConfigEntityTags, ConstValueRow, ConstValues, CurveInfo, DropTables, DungeonChallengeRow,
-    DungeonTables, EnvAnimalGatherRow, ExplorationTables, GadgetCombatProperty, GadgetConfigs,
-    GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables,
-    GatherRow, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow,
-    MaterialType, MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow,
-    NpcTables, PathHash, PathHashIndex, PathHashRow, PlatformPoint, PointArray, PropGrowCurve,
-    ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute,
-    SceneRoutes, SceneRow, SceneTables, ServerBuffType, SummonTag, Table as ResourceTable,
-    VehicleConfig, VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
+    AbilityConfigs, AbilityTables, AnimalEntity, AvatarCurveRow, BlossomChestRow,
+    BlossomRefreshType, BuffRow, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
+    ConfigAbility, ConfigAiBeta, ConfigEntity, ConfigEntityTags, ConstValueRow, ConstValues,
+    CurveInfo, DropTables, DungeonChallengeRow, DungeonTables, EntityAbility, EnvAnimalGatherRow,
+    ExplorationTables, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow,
+    GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop, InteractAction,
+    InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MonsterMultiPlayerRow,
+    MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex,
+    PathHashRow, PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow, ResourcePack, RotType,
+    RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
+    ServerBuffType, Sites, SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina,
+    VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
-    ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
-    ItemId, ItemType, LifeState, MonsterId, NpcId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    AbilityHash, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid,
+    ItemCount, ItemId, ItemType, LifeState, MonsterId, NpcId, SceneId, SceneType, Uid, UnixMillis,
+    Vec2, Vec3,
 };
 use open_shen_world_combat::{BuffId, FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::group::{GroupIndex, GroupKey, GroupOrigin, MemberKind};
@@ -849,6 +852,36 @@ pub(crate) fn tagged_monster_pack(tags: &[&str]) -> ResourcePack {
     ability
         .entities
         .insert(HILI_CONFIG.1.to_owned(), tagged_config(tags));
+
+    let mut data = pack();
+    data.set_ability(ability);
+    data
+}
+
+pub(crate) const WEAPON_ABILITY: &str = "MonEquip_Test_Ability";
+
+/// `pack` with each of `json_names`' gadget configs granting `WEAPON_ABILITY`.
+pub(crate) fn weapon_ability_pack(json_names: &[&str]) -> ResourcePack {
+    let config = ConfigAbility {
+        name: WEAPON_ABILITY.to_owned(),
+        hash: AbilityHash::of(WEAPON_ABILITY),
+        is_dynamic: false,
+        modifiers: Vec::new(),
+        specials: BTreeMap::new(),
+        sites: Sites::default(),
+    };
+    let gadget = ConfigEntity {
+        abilities: vec![EntityAbility {
+            ability_name: WEAPON_ABILITY.to_owned(),
+            ..EntityAbility::default()
+        }],
+        ..ConfigEntity::default()
+    };
+    let mut ability = monster_configs();
+    ability.configs = AbilityConfigs::from_configs("test", [config]).unwrap();
+    for name in json_names {
+        ability.gadgets.insert((*name).to_owned(), gadget.clone());
+    }
 
     let mut data = pack();
     data.set_ability(ability);

@@ -251,6 +251,7 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
   - unit-tested: game `a_joined_world_keeps_its_pace_after_a_clock_shift_and_reset`; world-combat `a_death_after_a_clock_set_back_drops_the_records_stamped_later`; world-group `a_clock_set_back_still_unloads_a_group_out_of_range_after_the_delay`
   - [ ] **In-game:** with a host and a guest fighting at a hilichurl camp, run `time shift +8h`, wait 20 s, run `time reset` and keep fighting for six minutes; ping replies stay under a second and requests such as opening the map answer at once.
     - FAIL 2026-11-24 L4-9: after the clock moves one tokio worker stayed at 94-99% CPU and requests (`SetWidgetSlotReq`, `QuickUseWidgetReq`, `GetScenePointReq`) answered 10-30 s late until a restart.
+    - FAIL 2026-11-26 L15-1: 5.7 min after `time reset`, with up to 24 spawned hilichurls, no packet left either session for 4.3 s and pings answered 3-4.5 s late; the busiest tokio worker sat in disk wait while the debug log with packet logging grew to 212 MB. Log writes no longer block a worker (bootstrap's lossy non-blocking writer); rerun.
 - [x] **ACC-43** A request's response is flushed after every notify it caused, carries the request's client sequence, and unknown, undecodable or misrouted packets are dropped without a response.
   - unit-tested: game `a_response_is_flushed_after_the_notifies_its_request_caused`, `a_response_carries_its_request_client_seq`, `an_unhandled_kind_is_dropped_without_a_response`, `a_body_that_fails_to_decode_is_dropped`
 - [x] **ACC-44** Packets for a scene reach every attached player in it once, one batch per gate tunnel with one fan-out frame per entry; an entry over the frame cap is dropped and only its receivers are kicked.
@@ -1293,7 +1294,8 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
 - [x] **WLD-5** The scene init burst sends the scene's tables in official order: world data, scene
   tags, level tags, forces, server time, game time, each field avatar's rows, then the team
   entities (`SyncScenePlayTeamEntityNotify` among them); a same-scene entry sends only the scene
-  rows.
+  rows, with no `PlayerEnterSceneInfoNotify` (official `Scene::playerEnter` sends the host data
+  and it only on a scene change, a relogin or `ENTER_GOTO_RECREATE`).
   - unit-tested: world-scene `scene_init_burst_returns_the_table_kinds_in_order`,
     `a_full_entry_sends_each_field_avatars_rows_between_the_game_time_and_the_team`,
     `a_same_scene_burst_has_only_the_scene_rows`, `scene_data_carries_the_active_tags_of_the_scene`,
@@ -1309,6 +1311,9 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
   - [ ] **In-game:** offer oculi at Mondstadt's Statue of the Seven until it reaches level 2
     (unlocks scene 3 force 1), then relog in Mondstadt; the burst's `SceneForceUnlockNotify` lists
     force 1 with `is_add` unset, and the wind current that level unlocks is still up.
+  - [ ] **In-game:** teleport to another waypoint in the same scene, then use each field avatar's
+    skill; the gate trace shows no `PlayerEnterSceneInfoNotify` between that `SceneInitFinishReq`
+    and its reply, and every skill plays.
 - [x] **WLD-6** The player's weather goes out at entry done, empty when no weather area holds the
   avatar.
   - unit-tested: world-scene `done_sends_the_player_its_weather`
@@ -4321,7 +4326,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - unit-tested: world-gadget `a_weapon_entity_appears_with_the_id_041_allocated`,
     `changing_equipment_replaces_the_weapon_entity`, `a_relic_change_keeps_the_weapon_entity`,
     `leaving_the_field_despawns_the_weapon`, `a_taken_weapon_id_spawns_no_weapon`
-  - [x] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
+  - [ ] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
     hand changes for the player and for a co-op partner.
   - [ ] **In-game:** hit a hilichurl with a catalyst or bow normal attack whose hit names the weapon
     entity; the hilichurl takes damage and the server log has no unknown attacker line.
@@ -4332,6 +4337,13 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [x] **In-game:** switch the current avatar's weapon; the gate trace's `AvatarEquipChangeNotify`
     names a weapon entity id other than the one before, and the new weapon shows in hand for the
     player and for a co-op partner.
+- [x] **WLD-395** A field weapon holds its gadget config's abilities, and each scene entry's enter
+  info and team update carry the weapon entity's ability state as the avatar's weapon ability
+  block (official `AvatarWeaponGadget` `toClient`), empty until the weapon spawns.
+  - unit-tested: world-gadget `a_field_weapon_holds_its_gadget_config_abilities`; world-ability
+    `both_enter_infos_carry_the_weapon_entitys_sync_state`,
+    `an_avatar_whose_weapon_has_not_spawned_sends_an_empty_weapon_block`
+  - see also: PRO-27
 - [x] **WLD-270** Monster weapons follow their monster's authority.
   - unit-tested: world-scene `a_follower_starts_on_its_leaders_holder`,
     `a_follower_moves_with_its_leader_in_the_same_notify`,
@@ -4687,6 +4699,9 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     it, and a co-op guest sees the avatar seated.
     - FAIL 2026-11-24 L3-4: the summoned Waverider's appear reached the client (vehicle info,
       stamina, fight props) but no boat was drawn and no board prompt showed, on both clients
+  - [ ] **In-game:** on an account at world level 0 (the boat appears at level 30), summon a
+    Waverider at waypoint 1003 (`tp 4887 440 4703 3`), then do the same on an account at world
+    level 8 (level 90); both boats are drawn on the water and offer the board prompt.
   - [ ] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
     the new one stays.
   - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
@@ -4887,6 +4902,16 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   - unit-tested: world-gadget `monster_weapons_spawn_with_their_config_props_at_full_hp`
   - [ ] **In-game:** in co-op, fight a shield Mitachurl and hit its wooden shield until it breaks;
     the shield breaks off on both screens and the server log shows no refused hit on its weapon.
+- [x] **WLD-396** Monster and equip part weapons hold their gadget config's abilities from spawn
+  (official `WeaponGadget::init`, as field weapons: WLD-395), and a monster's appear carries each
+  weapon's ability state in its `SceneWeaponInfo` (official `WeaponGadget::toClient`).
+  - unit-tested: world-gadget `a_spawned_monster_weapon_holds_its_gadget_config_abilities`,
+    `scene_monster_info_carries_each_weapons_ability_state`,
+    `a_created_equip_part_weapon_holds_its_gadget_config_abilities`
+  - [ ] **In-game:** walk up to a hilichurl camp with a club-holding hilichurl; the gate trace's
+    `SceneEntityAppearNotify` for it carries the club in `weapon_list` with an ability block, the
+    server log has no unknown-entity line for the club's ability invokes, and the club's swing
+    effects play.
 
 ### 5.2 Alert and engaged players
 Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. Milestones: M3.
@@ -6332,8 +6357,10 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
 - [x] **DUN-85** Without `is_quit_immediately` a lone player's running run settles and the row's quit countdown moves them out; with it, or on a second request after the settle, they leave at once.
   - unit-tested: world-dungeon `a_quit_request_not_made_at_once_settles_and_leaves_on_the_quit_countdown`, `an_immediate_quit_request_settles_and_leaves_at_once`, `a_second_quit_request_after_the_settle_leaves_at_once`, `quitting_a_running_single_player_instance_settles_it_as_cancelled`
   - [x] **In-game:** quit a running domain alone from the pause menu; the player stays inside for the row's quit countdown (3 s for dungeon 10, 30 s for daily and boss domains, 999 s for some activity dungeons), then the loading screen returns them to the entrance, with no hang on the way.
-  - [ ] **In-game:** quit a daily domain (30 s quit countdown) alone from the pause menu, then a 999 s row (a `DUNGEON_CHAR_MASTER` dungeon); record whether the 7.2 client sends `PlayerQuitDungeonReq` again or sets `is_quit_immediately`; the player should not wait out the whole countdown. Seen 2026-11-24: daily 4200 sends `is_quit_immediately` at once; see the next check for the 999 s row.
-  - [ ] **In-game:** `dungeon 10001 @<uid>` (a `DUNGEON_CHAR_MASTER` row with a 999 s quit countdown) and pick Leave Domain from the pause menu; the player is taken out of the domain.
+  - [ ] **In-game:** quit a daily domain (30 s quit countdown) alone from the pause menu, then a 999 s row (`dungeon 2182 @<uid>`, a `DUNGEON_FIGHT` row); record whether the 7.2 client sends `PlayerQuitDungeonReq` again or sets `is_quit_immediately`; the player should not wait out the whole countdown. Seen 2026-11-24: daily 4200 sends `is_quit_immediately` at once; see the next check for the 999 s row.
+  - [ ] **In-game:** `dungeon 2182 @<uid>` (a `DUNGEON_FIGHT` row with a 999 s quit countdown) and pick Leave Domain from the pause menu; the gate trace shows `PlayerQuitDungeonReq` and the player is taken out of the domain.
+  - [ ] **In-game:** `dungeon 10001 @<uid>` (a `DUNGEON_CHAR_MASTER` row with a 999 s quit countdown) and pick Leave Domain from the pause menu; the gate trace shows `PlayerQuitDungeonReq` and the player is taken out of the domain.
+    - blocked: client recovery (what the 7.2 client's Leave Domain checks before it sends the quit for a char master row; the server sees no request)
     - FAIL 2026-11-24 CAT-2: the menu only closes (`PlayerSetPauseReq`), no `PlayerQuitDungeonReq` is sent, and only a relog leaves
 - [x] **DUN-86** A logout inside a running single-player run cancels it, and the next login starts at the entrance (the second half of DUN-25's check).
   - unit-tested: world-dungeon `logging_out_of_a_running_single_player_instance_settles_it_as_cancelled`
@@ -7082,6 +7109,16 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - blocked: human decision (080 open question on the `source` of rows that replace derived ones:
     `Curated` or a new source value)
   - blocked: human decision (080 open question "Per-row provenance": a row field or the README sentence)
+- [x] **QST-258** No accept cycle outside the known list: `formula::accept_cycle` finds the step
+  accepts and finishes the accept data orders in a loop, and the resource pack's 748 `Official`
+  rows break 232 seeded cycles, main 11019's among them; 279 stay listed.
+  - plan: 080 (Design, "Accept cycles")
+  - unit-tested: resources `a_counter_accepted_after_its_only_producer_finished_is_a_cycle`, `a_counter_accepted_with_its_producer_has_no_cycle`, `two_steps_waiting_on_each_other_s_finish_are_a_cycle`, `a_finish_watching_a_step_that_waits_on_it_is_a_cycle`, `an_or_accept_list_orders_nothing`, `the_real_pack_has_no_accept_cycle_the_fixture_does_not_list`
+  - [ ] **In-game:** with main 11019 past 1101922 (`quest accept 1101922 --force`, then
+    `quest finish 1101922`), 1101925, 1101929 and 1101923 are accepted together; finish talks
+    1101925 to 1101928 at the fight traces (`tp -789 231 231 3`), and 1101929 then 1101923
+    finish and 1101924 is accepted on its own.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's `Official` accept rows)
 
 ### 9.8 NPC talks
 Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
@@ -7289,10 +7326,10 @@ Crates: player-quest (`personal_line.rs`). Plans: 060. Milestone: M5.
   - unit-tested: player-quest `all_data_sorts_started_lines_by_what_holds_them`, `a_line_whose_start_quest_was_accepted_is_repaired_into_ongoing`, `a_pre_quest_in_no_chapter_never_holds_a_line_back`, `finishing_a_pre_quest_tells_the_client_once_of_the_new_line`, `a_level_up_that_opens_the_lines_tells_only_lines_seen_locked`, `personal_lines_round_trip`
   - [ ] **In-game:** at adventure rank 45 with no story key, open Story Quests; Albedo's line (9) is listed as available, a locked line shows its level or quest requirement, and the key count reads 0.
 - [x] **QST-137** Unlocking a line (`UnlockPersonalLineReq`, checks in official order: 8006, 8005, 8007) opens open state 57, spends one story key and accepts the line's first quest (`PERSONAL_LINE_UNLOCK`).
-  - unit-tested: player-quest `an_unlock_checks_in_official_order`, `an_unlock_pays_a_key_and_accepts_the_line_s_quest`, `every_3_4_line_in_the_pack_has_a_step_waiting_on_its_unlock`, `unlocking_albedo_s_story_spends_a_key_and_accepts_its_first_step`
+  - unit-tested: player-quest `an_unlock_checks_in_official_order`, `an_unlock_pays_a_key_and_accepts_the_line_s_quest`, `every_3_4_line_in_the_pack_has_a_step_waiting_on_its_unlock`, `a_3_4_line_s_first_step_also_waits_on_its_global_var`, `unlocking_albedo_s_story_spends_a_key_and_accepts_its_first_step`
   - partial: lines 1 to 29 accept their first step on a pack built from the resource pack's main / lines 30 to 50, added after 3.4, have no step waiting on their unlock (36 keeps the seed's chain for 080), so unlocking one spends the key for nothing
   - blocked: server data (079 "Quest accept data")
-  - [ ] **In-game:** open the story quest page with a story key; locked stories show their level or quest, and unlocking one spends the key and accepts its first quest. Needs the resource pack's `PERSONAL_LINE_UNLOCK` accept row for the line's `startQuestId` (Albedo's 1104001 for line 9): without one the main is blocked `NoAcceptData` and the key is spent for nothing.
+  - [ ] **In-game:** open the story quest page with a story key; locked stories show their level or quest, and unlocking one spends the key and accepts its first quest. Needs the resource pack's `PERSONAL_LINE_UNLOCK` accept row for the line's `startQuestId` (Albedo's 1104001 for line 9, which also waits on global var 10002, set by 38406's finish): without one the main is blocked `NoAcceptData` and the key is spent for nothing.
     - FAIL 2026-11-23 R01-7: unlocking Albedo's story (line 9) spends the key and lists the line as ongoing, but 1104001 is never accepted
 - [x] **QST-138** Rewarded commissions count toward a story key (prop 10041) while lines are open.
   - unit-tested: player-quest `rewarded_commissions_count_up_to_one_key_and_redeem_it`, `a_commission_counts_nothing_while_the_lines_are_closed`
@@ -9068,8 +9105,8 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     refused.
 - [ ] **FEA-195** The `CAPTURE_ANIMAL` watcher (achievements 80127 to 80129, 81182, 81183).
   - blocked: human decision (072 Q1)
-- [x] **FEA-196** One-off gather point detectors: a quick use searches the nearest available one-off gather point (own world, held hint answered `PREV_DETECTED_GATHER_NOT_FOUND`, nearby radius, all collected), a find pays, starts the group and stores a hint circle, a miss keeps the item and starts the fail cooldown; gathering the point clears the hint.
-  - unit-tested: feature-widget `a_find_pays_starts_the_group_and_answers_the_hint`, `a_miss_keeps_the_item_and_starts_the_fail_cooldown`, `a_valid_hint_answers_prev_detected_with_that_hint`, `outside_the_own_world_the_hint_is_never_read`, `nearby_and_no_avatar_answer_without_data`, `every_point_got_answers_all_collected`, `a_find_clears_the_other_hints_of_its_hint_group`, `a_detector_asks_for_the_gather_point_and_a_miss_uses_the_fail_cooldown`, `a_hint_left_by_the_last_detector_can_still_be_cleared`, `clearing_a_missing_hint_is_refused`, `a_hint_is_stored_and_sent_with_its_radius`, `collecting_the_hinted_point_clears_the_hint`
+- [x] **FEA-196** One-off gather point detectors: a quick use searches the nearest available one-off gather point (own world, held hint answered `PREV_DETECTED_GATHER_NOT_FOUND`, nearby radius, all collected), a find pays, starts the group and stores a hint circle with the scene it was found in, a miss keeps the item and starts the fail cooldown; gathering the point clears the hint.
+  - unit-tested: feature-widget `a_find_pays_starts_the_group_and_answers_the_hint`, `a_miss_keeps_the_item_and_starts_the_fail_cooldown`, `a_valid_hint_answers_prev_detected_with_that_hint`, `outside_the_own_world_the_hint_is_never_read`, `nearby_and_no_avatar_answer_without_data`, `every_point_got_answers_all_collected`, `a_find_clears_the_other_hints_of_its_hint_group`, `a_detector_asks_for_the_gather_point_and_a_miss_uses_the_fail_cooldown`, `a_hint_left_by_the_last_detector_can_still_be_cleared`, `clearing_a_missing_hint_is_refused`, `a_hint_is_stored_and_sent_with_its_radius`, `a_hint_is_sent_with_the_scene_it_was_found_in`, `collecting_the_hinted_point_clears_the_hint`
   - see also: PRO-152
   - [ ] **In-game:** (stage 2) use an ore detector near a one-off gather point; the hint circle
     appears, and collecting the point clears it.
@@ -9079,12 +9116,17 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [ ] **In-game:** gather the point the hint circle marks; the circle clears.
   - [x] **In-game:** with a Geoculus Resonance Stone hint up, teleport to a waypoint; the gate trace shows `OneoffGatherPointDetectorDataNotify` carrying the hint after the scene entry.
   - [ ] **In-game:** use the Geoculus Resonance Stone; a hint circle appears on the map and minimap around the nearest uncollected Geoculus.
-- [x] **FEA-197** Client detectors (the Liyue and Sumeru detectors): the use leaves the group to the script's `SetWidgetClientDetectorCoolDown`, which starts it with the outcome (5 for a widget that is no detector).
-  - unit-tested: feature-widget `a_client_detector_use_leaves_its_group_to_the_script`, `a_detector_result_starts_the_detector_group_with_its_outcome`, `a_detector_result_for_a_widget_that_is_no_detector_is_not_found`; script-feature-widget `set_widget_client_detector_cool_down_starts_the_group_and_notifies_the_owner`, `set_widget_client_detector_cool_down_is_5_for_a_widget_that_is_no_detector`, `owner_bindings_fail_without_the_scene_owner`
+- [x] **FEA-197** Client detectors (the Liyue and Sumeru detectors): a use without the client's own detection leaves the group to the script's `SetWidgetClientDetectorCoolDown`, which starts it with the outcome (5 for a widget that is no detector); a 7.2 use carrying it (`client_detector_info`) starts the group as a success when it lists a config, a failure when empty, and answers `client_detector_result`.
+  - unit-tested: feature-widget `a_client_detector_use_leaves_its_group_to_the_script`, `a_7_2_client_detection_that_found_configs_starts_the_success_cooldown`, `a_7_2_client_detection_that_found_nothing_starts_the_fail_cooldown`, `a_detector_result_starts_the_detector_group_with_its_outcome`, `a_detector_result_for_a_widget_that_is_no_detector_is_not_found`; script-feature-widget `set_widget_client_detector_cool_down_starts_the_group_and_notifies_the_owner`, `set_widget_client_detector_cool_down_is_5_for_a_widget_that_is_no_detector`, `owner_bindings_fail_without_the_scene_owner`; proto-v72 `v72_quick_use_widget_req_carries_the_client_detection_at_18636_with_its_configs_at_2`, `v72_quick_use_widget_rsp_answers_the_client_detection_at_9577_with_its_success_at_6`
   - [ ] **In-game:** `give 220003 1`, put the detector in the quick-use slot, `tp 764 409 1475 3`
-    (scene 3, Liyue, statue point 74) and use it. Unverified: no 7.2 ability names a `SetToysCD_*`
-    function; once `SetToysCD_LY_Success` runs, the cooldown ring counts down 30 s (5 s after a miss).
+    (scene 3, Liyue, statue point 74) and use it near a detectable point; the gate trace shows
+    `QuickUseWidgetReq` with `client_detector_info` at 18636 listing configs, answered by
+    `QuickUseWidgetRsp` with `client_detector_result` at 9577 and its success set, and
+    `WidgetCoolDownNotify` for the detector group; the cooldown ring counts down 30 s.
     - FAIL 2026-11-24 CAT-3: `QuickUseWidgetReq` (with an undecoded field 18636) is answered `{material_id 220003}`, but no cooldown ring shows, as no 7.2 ability calls `SetToysCD_*`
+  - [ ] **In-game:** use the detector 220003 far from any detectable point; the ring counts down
+    5 s and the miss text shows (if the 7.2 client sends no `client_detector_info` on a miss, no
+    ring shows: record it as a FAIL here).
 - [x] **FEA-198** The Kamera: scripts ask `IsWidgetEquipped` for the quick-use slot; a camera scan (`EVENT_USE_WIDGET_TOY_FOX_CAMERA` on the target's group) answers `FAIL`, `ENTITY_NOT_EXIST`, `WIDGET_CAMERA_SCAN_ID_ERROR` or `GROUP_NOT_EXIST` in order; a scan camera's quick use is `FAIL`.
   - unit-tested: feature-widget `a_scan_camera_has_no_quick_use`; script-feature-widget `is_widget_equipped_reads_the_quick_use_slot_of_a_player_in_the_scene`
   - [x] **In-game:** with photograph group 133003101 (scene 3, dynamic, calendar) loaded by its
@@ -10445,11 +10487,13 @@ Crates: feature-gcg (`deck.rs`). Plans: 074. Milestone: M8.
   - unit-tested: feature-gcg `slots_without_a_cond_unlock_at_once_and_duel_level_slots_at_their_level`, `the_7_2_deck_slots_unlock_four_at_once_and_the_other_sixteen_by_duel_level`
   - [ ] **In-game:** reach Invokation level 3; the deck builder's slots for level 3 open without a relog.
 - [x] **GCG-11** Saving a deck (`GCGDSDeckSaveReq`) keeps it with its name; a deck breaking the limits is saved but marked invalid; a locked slot, a long name, a wrong card kind, more copies than owned and the save cooldown are refused.
-  - unit-tested: feature-gcg `a_deck_with_one_card_too_many_is_saved_but_not_valid`, `a_third_copy_of_a_card_makes_the_deck_invalid`, `saving_a_deck_inside_the_cooldown_fails_with_cooldown`, `a_deck_using_more_copies_than_owned_fails_with_not_enough_copies`, `saving_refuses_a_locked_slot_a_long_name_and_a_card_of_the_wrong_kind`
-  - [x] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
+  - unit-tested: feature-gcg `a_deck_with_one_card_too_many_is_saved_but_not_valid`, `a_third_copy_of_a_card_makes_the_deck_invalid`, `a_save_inside_the_cooldown_fails_whichever_slot_it_names`, `deck_limits_read_the_save_and_rename_cooldowns_as_milliseconds`, `a_deck_using_more_copies_than_owned_fails_with_not_enough_copies`, `saving_refuses_a_locked_slot_a_long_name_and_a_card_of_the_wrong_kind`
+  - [ ] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
+  - [ ] **In-game:** save a deck, then within a few seconds edit and save it again, then save another deck; each save answers 0 and none `GCG_DS_DECK_SAVE_CD` (12219), since the 300 ms cooldown has passed.
 - [x] **GCG-12** Renaming a deck (`GCGDSChangeDeckNameReq` 2004) with its cooldown.
-  - unit-tested: feature-gcg `renaming_inside_the_cooldown_fails_with_change_name_cd`
-  - [x] **In-game:** rename a deck (7.2: `GCGDSChangeDeckNameReq` 2004), relog; the new name shows at once and is kept.
+  - unit-tested: feature-gcg `renaming_inside_the_cooldown_fails_with_change_name_cd`, `deck_limits_read_the_save_and_rename_cooldowns_as_milliseconds`
+  - [ ] **In-game:** rename a deck (7.2: `GCGDSChangeDeckNameReq` 2004), relog; the new name shows at once and is kept.
+  - [ ] **In-game:** type a new deck name (the client's `is_only_check` rename), then save the deck at once; the save answers 0, not `GCG_DS_DECK_SAVE_CD` (12219), and a second rename a few seconds later answers 0.
 - [x] **GCG-13** Deleting a deck (never the last) and choosing the current deck.
   - unit-tested: feature-gcg `deleting_the_last_deck_is_refused_and_the_current_deck_moves`
   - [ ] **In-game:** in the deck builder give a deck another card back and field, make another deck current and delete a third, then relog; every change is kept and the deleted deck's slot is empty.
@@ -10458,6 +10502,11 @@ Crates: feature-gcg (`deck.rs`). Plans: 074. Milestone: M8.
   - [x] **In-game:** in a deck's design settings pick another card back, then another field; the tick moves to each at once (7.2: `GCGDSChangeCardBackRsp` 22760, `GCGDSChangeFieldRsp` 4848).
 - [x] **GCG-15** Switching an owned card face on and off (`GCGDSChangeCardFaceReq`).
   - [x] **In-game:** switch an owned golden card face on and off in the collection; the card shows the chosen face, also after a relog.
+- [x] **GCG-94** A deck's sharing code (`GCGDSDeckCodeReq`, built by the client) is answered with success and the same code.
+  - unit-tested: feature-gcg `a_deck_code_is_answered_with_success_and_the_same_code`
+  - partial: the code is echoed / no code check (word filter, `CONST_VALUE_GCG_DECK_CODE_CD`), which official 3.4 lacks
+  - see also: PRO-303
+  - [ ] **In-game:** in the deck builder pick View Sharing Code on a deck; "Creating Sharing Code" clears and the code shows, the same string the client sent at 1 of 27768.
 
 ### 12.4 Starting a duel
 Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.rs`), world-dungeon. Plans: 074, 037, 050. Milestone: M8.
@@ -10587,13 +10636,18 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - unit-tested: feature-gcg `a_const_start_needs_its_regular_seated_on_that_level`, `a_const_level_that_cannot_start_answers_const_level_locked`, `a_const_start_plays_a_seated_regulars_level_with_its_id_as_param`
   - [x] **In-game:** in the tavern, talk to a seated regular and challenge it; the card table loads (a `CONST` start of its level, `config_id` the regular).
 - [x] **GCG-40** Tavern characters (official `GCGTavernChallenge`): free characters join at login with the levels of the reached Invokation level, levels grow on a level-up and after a win a level's `FINISH_LEVEL_CHALLENGE` names (`GCGTCTavernChallengeUpdateNotify`); inviting a paid character spends its unlock item once (`GCGTCInviteReq` 8457), and the invite starts its level.
-  - unit-tested: feature-gcg `only_free_characters_join_and_each_once`, `levels_unlock_at_their_gcg_level_and_the_hard_level_once_it_can_start`, `a_level_up_grows_the_held_characters_only`, `inviting_a_paid_character_pays_once_and_announces_it`, `a_win_named_by_a_characters_finish_cond_grows_its_levels`, `a_character_start_needs_the_invite_of_its_character_and_level`, `any_other_duel_dismisses_the_invited_character`
+  - unit-tested: feature-gcg `only_free_characters_join_and_each_once`, `levels_unlock_at_their_gcg_level_and_the_hard_level_once_it_can_start`, `a_level_up_grows_the_held_characters_only`, `inviting_a_paid_character_pays_once_and_announces_it`, `a_win_named_by_a_characters_finish_cond_grows_its_levels`, `a_character_start_needs_the_invite_of_its_character_and_level`, `any_other_duel_dismisses_the_invited_character_and_tells_the_tavern`
   - [ ] **In-game:** with the tavern states (3301, 3309) open, log in; the tavern character list shows each character that needs no unlock item, with the levels of the reached Invokation level.
   - [ ] **In-game:** holding one unlock item 107020, invite a character that needs it; the item is spent once and the character's levels show, and a second invite spends nothing.
   - [ ] **In-game:** invite a tavern character, then start its level from the invite; the card table loads (7.2: `GCGTCInviteReq` 8457, `GCGStartChallengeByCheckRewardReq` 834).
 - [ ] **GCG-41** Tavern characters waiting on their pre-quest, busy during their cond quests, their sit points, `GCGTCTavernInfoNotify`, `character_npc` and the regulars' quest broadcast.
-  - partial: every character without an unlock item joins at login and none is ever busy
-  - blocked: server data (079 "GCG tavern character quests")
+  - partial: every character without an unlock item joins at login and none is ever busy / the invited character's sit and stand points, `GCGTCTavernInfoNotify` (on tavern entry, sit, stand and dismissal) and `character_npc` are built; the notify's two duel flags and the owner leaving the tavern are not
+  - blocked: server data (079 "GCG tavern character quests"); client recovery (which of `GCGTCTavernInfoNotify` fields 3 and 10 is `is_owner_in_duel`; whether 7.2 seats the invited character on the seating's point 1 or 4 or on `CONST_VALUE_GCG_TAVERN_POINT_ID`'s 8)
+  - unit-tested: feature-gcg `the_sit_point_is_the_current_seatings_invite_point`, `the_stand_point_is_paired_with_the_sit_point_in_the_first_value_only`, `an_invite_seats_the_character_on_the_invite_point_and_tells_the_tavern`, `a_tavern_settle_stands_the_invited_character_on_its_stand_point`, `entering_the_tavern_tells_the_player_where_the_owners_character_sits`, `the_notify_names_the_invited_character_its_level_and_point`
+  - [ ] **In-game:** in the Cat's Tail with step 7052605 never finished, type `quest accept 7052605 --force` then `quest finish 7052605`; the invitation board (group 201076001 config 1001, gadget 70350454) turns to `Default`, shows its F prompt, and F opens the character invitation page.
+  - [ ] **In-game:** with open states 3301 and 3309 open and no invite, enter the Cat's Tail; the client gets `GCGTCTavernInfoNotify` (7.2 25517) with the chosen avatar's id at 7 and element at 4 and no character, before `GCGTavernNpcInfoNotify`.
+  - [ ] **In-game:** invite a tavern character from the invitation board; the reply is SUCC, `GCGTCTavernInfoNotify` names the character, level and the seating's invite point at 13, `GCGTavernNpcInfoNotify` carries it as `character_npc` at 10, and the character shows seated in the tavern with a talk that starts its duel.
+  - [ ] **In-game:** after an invited character's duel settles, return to the Cat's Tail; `GCGTCTavernInfoNotify` still names the character with `point_id` the stand point (0 with 7.2's `CONST_VALUE_GCG_TAVERN_POINT_ID`, which pairs only point 8).
 - [x] **GCG-42** Weekly guests (official `GCGWeekChallenge`, state 3308): a weekly roll of four guests unlocking day by day at their level (`GCGWeekChallengeInfoNotify`), appended on a level-up, refreshed on the Monday reset; beating every challenge of a guest's level finishes it once.
   - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_refresh_at_a_later_clock_holds_through_its_own_week_after_a_rewind`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
   - see also: PRO-294
@@ -10785,14 +10839,14 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
 - [x] **GCG-73** Statuses that follow switches or defeats and stack: Workout, Bite Target, Riptide; cards created into the hand (Lightning Stiletto) or the opponent's hand (Bubblebalm).
   - unit-tested: gcg-engine `create_card_places_each_kind_and_refreshes_a_copy_already_there`, `create_card_with_a_max_stack_adds_its_starting_tokens_up_to_it`
   - [ ] **In-game:** with Collective of Plenty in play, switch characters twice; the new active character's Workout shows 2, then 4, with 1 HP healed as it reaches 3.
-  - [ ] **In-game:** challenge weekly guest Mualani (game 2671) until she uses Surfshark Wavebreaker, then switch characters; your new active character gains Bite Target, her Nightsoul points drop by one, and her next hit on it deals 2 more per stack.
-  - [ ] **In-game:** challenge weekly guest Tartaglia (game 2311) and defeat the active character he put Riptide on; once you pick your next character, Riptide shows on it.
+  - [ ] **In-game:** type `gcg week 267 @<uid>` (alone, it unlocks at once), challenge weekly guest Mualani (267, game 2671) until she uses Surfshark Wavebreaker, then switch characters; your new active character gains Bite Target, her Nightsoul points drop by one, and her next hit on it deals 2 more per stack.
+  - [ ] **In-game:** type `gcg week 231 @<uid>` (alone, it unlocks at once), challenge weekly guest Tartaglia (231, game 2311) and defeat the active character he put Riptide on; once you pick your next character, Riptide shows on it.
   - [ ] **In-game:** with Keqing, use Stellar Restoration with no Lightning Stiletto in hand; the card appears in your hand, and playing it switches to Keqing and she uses the skill.
-  - [ ] **In-game:** challenge weekly guest Sigewinne (game 2661) until she uses Rebound Hydrotherapy and you draw the Medium Bolstering Bubblebalm; it deals 2 Hydro to your active character and leaves your hand at once, and her side's next draw of the Small one heals.
+  - [ ] **In-game:** type `gcg week 266 @<uid>` (alone, it unlocks at once), challenge weekly guest Sigewinne (266, game 2661) until she uses Rebound Hydrotherapy and you draw the Medium Bolstering Bubblebalm; it deals 2 Hydro to your active character and leaves your hand at once, and her side's next draw of the Small one heals.
   - [ ] **In-game:** play Lithic Spear on a Polearm character with two Liyue party members; the weapon shows 2 Shield points and absorbs the next hit without leaving.
 - [x] **GCG-74** Modifiers: Bond of Life against healing, cost revisions (Klee's Explosive Spark, Wagner, Albedo's field), a summon's Zeal, element shells and damage revisions.
   - unit-tested: gcg-engine `skill_use_cost_revise_makes_its_characters_skill_cheaper_and_is_used_up`, `play_card_cost_revise_applies_to_cards_with_the_tag`, `damage_revise_adds_to_its_characters_damage_while_the_condition_holds`, `an_element_shell_keeps_its_element_applied_and_takes_no_damage_of_it`, `cost_deltas_take_element_then_matching_then_unaligned_and_add_unaligned`
-  - [ ] **In-game:** challenge weekly guest Arlecchino (game 2701) and let All Is Ash hit you; your hit character and Arlecchino both show Bond of Life, and a heal on yours restores 1 HP less per stack while the stacks shown drop by as much.
+  - [ ] **In-game:** type `gcg week 270 @<uid>` (alone, it unlocks at once), challenge weekly guest Arlecchino (270, game 2701) and let All Is Ash hit you; your hit character and Arlecchino both show Bond of Life, and a heal on yours restores 1 HP less per stack while the stacks shown drop by as much.
   - [ ] **In-game:** with Arlecchino on your side holding Bond of Life, heal her with a card; nothing is healed, and her Balemoon Rising removes the stacks and heals 1 HP per stack.
   - [ ] **In-game:** with Klee holding Explosive Spark and an even number of dice, use her Normal Attack; it costs one Pyro die less, deals 1 more and Explosive Spark leaves.
   - [ ] **In-game:** summon Eula's Lightfall Sword, then use her Normal Attack and Elemental Skill; her energy stays put, the sword's Zeal rises by 2 each time, and at the End phase it deals 4 plus its Zeal and leaves.
@@ -10812,13 +10866,13 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** with Koholasaurus equipped and a summon out, use Spiritway; the summon's End Phase effect runs at once and its usage drops.
 - [x] **GCG-77** Weekly guest decks play their signature cards (waves 3 to 15).
   - unit-tested: gcg-engine `the_wave15_cards_with_scripted_pools_are_playable`, `the_starter_deck_and_every_scripted_deck_have_every_card_playable`
-  - [ ] **In-game:** challenge weekly guest Kuki Shinobu (game 2541) with Fortress of Meropide in her support zone; after her active character takes damage or heals six times, one card in your hand is invalidated, and playing it takes its dice but does nothing.
+  - [ ] **In-game:** type `gcg week 254 @<uid>` (alone, it unlocks at once), challenge weekly guest Kuki Shinobu (254, game 2541) with Fortress of Meropide in her support zone; after her active character takes damage or heals six times, one card in your hand is invalidated, and playing it takes its dice but does nothing.
   - [ ] **In-game:** against Kuki Shinobu with To Ward Weakness equipped, bring her to 0 HP; she stays in play at 1 HP once that round.
-  - [ ] **In-game:** challenge weekly guest Freminet (game 2631); his Pressurized Floe gives Pers Timer, which counts his side's draws, and Shadowhunter's Ambush cycles two hand cards after his next skills.
-  - [ ] **In-game:** challenge weekly guest Rosaria (game 2651); Scope Out Soft Spots stacks, and a created Strike Where It Hurts doubles the next skill hit then leaves.
-  - [ ] **In-game:** challenge weekly guest Yae Miko (game 2341) and let her use her Burst with Sesshou Sakura out; the summon leaves, Tenko Thunderbolts appears, and as her side's next turn opens it deals 3 Electro to your active character and leaves.
+  - [ ] **In-game:** type `gcg week 263 @<uid>` (alone, it unlocks at once), challenge weekly guest Freminet (263, game 2631); his Pressurized Floe gives Pers Timer, which counts his side's draws, and Shadowhunter's Ambush cycles two hand cards after his next skills.
+  - [ ] **In-game:** type `gcg week 265 @<uid>` (alone, it unlocks at once), challenge weekly guest Rosaria (265, game 2651); Scope Out Soft Spots stacks, and a created Strike Where It Hurts doubles the next skill hit then leaves.
+  - [ ] **In-game:** type `gcg week 234 @<uid>` (alone, it unlocks at once), challenge weekly guest Yae Miko (234, game 2341) and let her use her Burst with Sesshou Sakura out; the summon leaves, Tenko Thunderbolts appears, and as her side's next turn opens it deals 3 Electro to your active character and leaves.
   - [ ] **In-game:** against Yae Miko, let Sesshou Sakura reach 4 or more usages; when her side declares the end of its round it deals 1 Electro and its usages drop by one.
-  - [ ] **In-game:** challenge weekly guest Klee (game 2221); her Sparks 'n' Splash appears on your side and deals 2 Pyro to your active character after each of your skills, twice.
+  - [ ] **In-game:** type `gcg week 222 @<uid>` (alone, it unlocks at once), challenge weekly guest Klee (222, game 2221); her Sparks 'n' Splash appears on your side and deals 2 Pyro to your active character after each of your skills, twice.
 - [x] **GCG-78** NPC guest decks play their monsters' mechanics (wards, shields, revives, absorbed elements, stuns).
   - unit-tested: gcg-engine `starter_deck_duels_against_each_scripted_deck_run_a_few_rounds`
   - [ ] **In-game:** challenge NPC guest Patton (game 1013); the Cryo Abyss Mage starts with Cryo Ward and Cryo applied, and the Anemoboxer's Stormwind Barrier shields 2 while it prepares Avenging Squall.
@@ -10844,10 +10898,10 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** with Nilou's party of Hydro and Dendro characters, use her Elemental Skill, then trigger Bloom on the opponent; Bountiful Core appears as your summon instead of Dendro Core.
   - [ ] **In-game:** with Hanachirusato in play, let summons of either side leave play; its Cleansing Ritual Progress counts up to 3, and the next weapon or artifact costs 2 less and discards it.
 - [ ] **GCG-80** The remaining weekly guests: 256, 260, 261, 268, 296 and those after 270.
-  - partial: the other weekly guests from 222, the NPC guests, every random-pool card behind Mamere's pool, the Technique pool, the talents of scripted characters, Wriothesley, Chevreuse, Navia, Clorinde, Zhongli, Furina, Xilonen, Citlali and Kachina with their talents, and Cicin's Cold Glare (on the assumption under 076 open question 1) are scripted, Furina's Arkhe switch through a card id change sent as `GCGMsgCardHenshin` (076 "Character change vocabulary"), so 246, 248, 256, 260, 261, 264, 268, 269, 271, 274 and 277 play / 296, the other later guests, 62 talents and the talent events Bullet Trick and Lunar Cycles Unending wait on unscripted characters (Illuga, Ineffa, Aino and more); Iansan waits on 076 open question 2
-  - unit-tested: gcg-engine `pack_cards` (one test per scripted random-pool, Technique and talent card and per guest character's skills, under `OPEN_SHEN_TEST_PACK`), `tests/pack_decks.rs` (every deck of guests 246, 248, 256, 260, 261, 264, 268, 269, 271, 274 and 277, the invitation games of Candace, Wriothesley, Chevreuse, Zhongli, Navia, Clorinde, Kachina, Xilonen and Citlali), `henshin_turns_the_owners_cards_into_their_pair_keeping_what_they_hold`, `least_hurt_names_the_owners_living_character_missing_the_least_hp`, `character_is_reads_the_id_the_character_has_now`, `any_character_hp_holds_when_one_living_character_of_the_owner_matches`, `a_card_is_playable_only_when_every_card_it_turns_into_is`; multi `a_card_henshin_carries_the_new_id_its_skills_and_the_same_guid`; proto-v72 `v72_gcg_card_henshin_is_message_1594_carrying_the_new_card_at_1`; `target_holds_tag_reads_the_rows_of_the_cards_its_character_holds`, `convert_healing_stacks_the_heal_onto_its_card_unless_its_condition_fails`, `a_draw_filtered_by_card_takes_only_copies_of_that_card`, `create_card_with_a_max_stack_adds_its_usage_override_up_to_it`, `change_card_var_adds_up_to_its_max_and_keeps_a_value_already_above_it`, `change_card_var_with_a_tag_changes_only_the_targets_attachments_carrying_it`, `raising_nightsoul_points_raises_nightsoul_gained_with_the_points_gained`
+  - partial: the other weekly guests from 222, the NPC guests, every random-pool card behind Mamere's pool, the Technique pool, the talents of scripted characters, Wriothesley, Chevreuse, Navia, Clorinde, Zhongli, Furina, Xilonen, Citlali, Kachina and Mavuika with their talents, and Cicin's Cold Glare (on the assumption under 076 open question 1) are scripted, Furina's Arkhe switch through a card id change sent as `GCGMsgCardHenshin` (076 "Character change vocabulary"), so 246, 248, 256, 260, 261, 264, 268, 269, 271, 274 and 277 play / 296, the other later guests, 62 talents and the talent events Bullet Trick and Lunar Cycles Unending wait on unscripted characters (Illuga, Ineffa, Aino and more); Iansan waits on 076 open question 2, and Crucible of Death and Life's Nightsoul line, built to act on nothing, on open question 3
+  - unit-tested: gcg-engine `pack_cards` (one test per scripted random-pool, Technique and talent card and per guest character's skills, under `OPEN_SHEN_TEST_PACK`), `tests/pack_decks.rs` (every deck of guests 246, 248, 256, 260, 261, 264, 268, 269, 271, 274 and 277, the invitation games of Candace, Wriothesley, Chevreuse, Zhongli, Navia, Clorinde, Kachina, Xilonen, Citlali and Mavuika), `henshin_turns_the_owners_cards_into_their_pair_keeping_what_they_hold`, `least_hurt_names_the_owners_living_character_missing_the_least_hp`, `character_is_reads_the_id_the_character_has_now`, `any_character_hp_holds_when_one_living_character_of_the_owner_matches`, `a_card_is_playable_only_when_every_card_it_turns_into_is`; multi `a_card_henshin_carries_the_new_id_its_skills_and_the_same_guid`; proto-v72 `v72_gcg_card_henshin_is_message_1594_carrying_the_new_card_at_1`; `target_holds_tag_reads_the_rows_of_the_cards_its_character_holds`, `convert_healing_stacks_the_heal_onto_its_card_unless_its_condition_fails`, `a_draw_filtered_by_card_takes_only_copies_of_that_card`, `create_card_with_a_max_stack_adds_its_usage_override_up_to_it`, `change_card_var_adds_up_to_its_max_and_keeps_a_value_already_above_it`, `change_card_var_with_a_tag_changes_only_the_targets_attachments_carrying_it`, `raising_nightsoul_points_raises_nightsoul_gained_with_the_points_gained`, `fighting_spirit_is_cost_type_19_and_takes_no_die`, `a_skill_needs_the_fighting_spirit_it_costs_and_its_cost_spends_none`, `cur_card_is_this_holds_only_for_the_card_running_the_script`; resources `a_fighting_spirit_cost_reads_as_special_energy`
   - [ ] **In-game:** type `gcg week 268 @<uid>` (alone, it unlocks at once), challenge weekly guest 268 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** start Clorinde's character invitation duel and play to the end; the table loads, the opponent's Furina switches state when it plays Seats Sacred and Secular and the duel settles without stalling.
+  - [ ] **In-game:** with the invitation board open (GCG-41's first check), start Clorinde's character invitation duel and play to the end; the table loads, the opponent's Furina switches state when it plays Seats Sacred and Secular and the duel settles without stalling.
   - [ ] **In-game:** `give` Furina, build a deck holding her and duel an NPC guest; Seats Sacred and Secular is in your hand as the battle begins, playing it on her turns her card and its skills to the other state and her Salon Members into Singer of Many Waters with the same usages, and played again on her new card it switches both back.
   - [ ] **In-game:** `give` Furina's talent card (212111), build a deck with Furina holding it and duel an NPC guest; played with Furina active, she equips it and uses Salon Solitaire, Center of Attention shows on her, and her next Normal Attack deals Hydro.
   - [ ] **In-game:** type `gcg week 256 @<uid>` (alone, it unlocks at once), challenge weekly guest 256 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
@@ -10866,13 +10920,19 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** in a week whose roll holds weekly guest 271, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** in a week whose roll holds weekly guest 274, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** in a week whose roll holds weekly guest 277, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** start Kachina's, Xilonen's and Citlali's character invitation duels and play each to the end; the table loads, the opponent's Nightsoul characters enter Nightsoul's Blessing and use their Techniques, and the duel settles without stalling.
+  - [ ] **In-game:** with the invitation board open (GCG-41's first check) and three Match Invitation Letters (107020), start Kachina's, Xilonen's and Citlali's character invitation duels and play each to the end; the table loads, the opponent's Nightsoul characters enter Nightsoul's Blessing and use their Techniques, and the duel settles without stalling.
   - [ ] **In-game:** `give` Xilonen, build a deck holding her with a Hydro and a Pyro character and duel an NPC guest; she starts with Source Sample: Geo at 1 stack and the Hydro and Pyro Samples, her Elemental Skill attaches Combat Blading Gear and Nightsoul's Blessing with 1 point and is then greyed out, her Normal Attack deals Geo and fills the points to 2, at the next Round Start the opponent gains Take Extra Geo, Hydro and Pyro DMG and the Gear and Blessing leave, and High-Speed Leap draws three cards.
   - [ ] **In-game:** `give` Tour of Tepeilhuitl (216111), build a deck with Xilonen holding it and duel an NPC guest; played with Xilonen active, she equips it and uses Yohual's Scratch, and switching away and back to her raises her Nightsoul points from 1 to 2.
   - [ ] **In-game:** `give` Citlali, build a deck holding her and duel an NPC guest; her Elemental Skill deals 1 Cryo and creates Opal Shield and Itzpapa, a hit on your active character trades her point for another Opal Shield, and her Burst pierces the opposing standby characters and, on reaching 2 points, Itzpapa deals 1 more Cryo.
   - [ ] **In-game:** `give` Mamaloaco's Frigid Rain (211141), build a deck with Citlali holding it and duel an NPC guest; after an opposing character takes Melt or Frozen DMG, Mamaloaco's Frigid Rain (In Effect) shows 2 usages and your next two Hydro or Pyro hits deal 1 more.
   - [ ] **In-game:** `give` Kachina, build a deck holding her and duel an NPC guest; her Elemental Skill attaches Turbo Twirly with 2 Nightsoul points, Twirly Twirly Bam Bam deals 2 Geo and 1 Piercing to the next opposing character (3 and 2 with Turbo Drill Field from her Burst), and switching her out summons Turbo Twirly: Let It Rip, which hits in the End Phase.
   - [ ] **In-game:** `give` Night Realm's Gift: Heart of Unity (216101), build a deck with Kachina holding it and duel an NPC guest; with it equipped, the first Turbo Twirly trigger of a round (switching her out or the Technique) draws one card and a second that round draws none.
+  - [ ] **In-game:** start Mavuika's character invitation duel and play to the end; the table loads, the opponent's Mavuika enters Nightsoul's Blessing, uses her Flamestrider Techniques and shows her Fighting Spirit on her card, and the duel settles without stalling.
+  - [ ] **In-game:** `give` Mavuika, build a deck holding her and duel an NPC guest; her card shows a Fighting Spirit gauge of 6, each Normal Attack of your side raises it by 1, her Burst is greyed out below 3 ("Character has insufficient Fighting Spirit"), and her Elemental Skill enters Nightsoul's Blessing at 2 points, offers the three Flamestrider cards to pick from and shows All-Fire Armaments: Ring of Searing Radiance in your combat statuses.
+  - [ ] **In-game:** with Mavuika at 6 Fighting Spirit, use her Burst; it deals 6 Pyro, her Fighting Spirit drops to 0, Crucible of Death and Life shows 2 usages on her and your next Normal Attack deals 1 more.
+  - [ ] **In-game:** with Mavuika in Nightsoul's Blessing and the Ring out, switch to another character and use its Normal Attack; the Ring deals 1 Pyro, her Nightsoul points drop by one, and at 0 the Blessing and the Ring leave.
+  - [ ] **In-game:** `give` the three Flamestrider cards (113154 to 113156), build a deck with Mavuika holding them and duel an NPC guest; Soaring Ascent's Technique deals 4 Pyro for a Nightsoul point, Blazing Trail's switches to the next character, turns two dice Omni and keeps your turn, and Full Throttle's has Mavuika prepare on your next turn, adds 2 Omni dice at the next round's start and, used up, draws four cards.
+  - [ ] **In-game:** `give` "Humanity's Name" Unfettered (213151), build a deck with Mavuika holding it and duel an NPC guest; played on her it offers the three Flamestrider cards, and the first Technique card you play in a round with her below 2 Nightsoul points raises them by one.
 - [ ] **GCG-81** Every other card, authored from its description, so any deck a player builds can duel.
   - partial: a deck with an unwritten card is refused at setup / the text map extraction for the card game tables (076 stage 3 pack task) and the remaining cards are not done
   - blocked: server data (079 "GCG skill configs")
@@ -12323,7 +12383,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - blocked: human decision (009 q1)
 - [x] **PRO-27** `PlayerEnterSceneInfoNotify` (21761) carries each avatar's ability info at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` (1144) each `SceneTeamAvatar`'s at 8 and 6, so skills and bursts play after a transfer and a co-op guest sees the host's effects.
   - unit-tested: proto-v72 `v72_avatar_enter_scene_info_takes_the_avatar_abilities_at_8_and_the_weapon_at_5`, `v72_scene_team_avatar_takes_the_avatar_abilities_at_8_and_the_weapon_at_6`
-  - [x] **In-game:** log in, teleport to another waypoint, run `energy`, then switch to each avatar and use its skill and burst; each one plays.
+  - [ ] **In-game:** log in, teleport to another waypoint, run `energy`, then switch to each avatar and use its skill and burst; each one plays.
   - [ ] **In-game:** with a four-avatar team, teleport to another scene; the gate trace shows `PlayerEnterSceneInfoNotify` on 21761 with every avatar's ability info (abilities listed, inited once the client's ability init finished) at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` on 1144 with them at 8 and 6.
     - FAIL 2026-11-23 R04-2: every avatar's `weapon_ability_info` (5) went out empty (still built empty on main)
   - [ ] **In-game:** join a co-op world as the guest and watch the host use each avatar's skill and burst; the guest sees every effect, which needs the host's `SceneTeamAvatar` ability info read at 8 and the weapon's at 6.
@@ -12857,7 +12917,7 @@ Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M
   - partial: `QuickUseWidgetReq` (9655) and `WidgetReportReq` (5815) are mapped / `is_force_ignore_cd` and the three report flags (`is_client_collect`, `is_clear_hint`, `is_clear_sky_crystal_hint`) are not, so collectors, hint clears and sky crystal clears cannot be reported
   - blocked: client recovery (`QuickUseWidgetReq.is_force_ignore_cd`, the three `WidgetReportReq` flags)
   - [ ] **In-game:** place a Crystalfly Trap and let it collect a crystalfly; the gate trace shows `WidgetReportReq` on 5815 with `is_client_collect` set, and the trap's count rises.
-- [x] **PRO-152** The one-off gather point detector reaches the map: `OneoffGatherPointDetectorDataNotify` (3178, list at 7) and the detector list in `AllWidgetDataNotify` carry each `OneoffGatherPointDetectorData` with the scene at 4, the map layer at 7, the hint centre at 12 and radius at 11. Behaviour: FEA-196.
+- [x] **PRO-152** The one-off gather point detector reaches the map: `OneoffGatherPointDetectorDataNotify` (3178, list at 7) and the detector list in `AllWidgetDataNotify` carry each `OneoffGatherPointDetectorData` with the scene at 4, the map layer at 7, the hint centre at 12 and radius at 11; the 7.2 client files the circle's map mark under the scene at 4. Behaviour: FEA-196.
   - unit-tested: proto-v72 `v72_gather_detector_data_reads_the_scene_at_4_and_the_map_layer_at_7`
   - [ ] **In-game:** `give 220002 2`, slot the Geoculus Resonance Stone near Liyue Harbor and use it; the map and minimap draw the hint circle, from `OneoffGatherPointDetectorDataNotify` on 3178 with the scene at 4 and the map layer at 7, and after a relog the circle is still drawn.
 - [x] **PRO-251** Gadget slots and quick use decode on their 7.2 ids: `GetWidgetSlotRsp` (8352), `SetWidgetSlotReq` (9432), `SetWidgetSlotRsp` (29458), `WidgetSlotChangeNotify` (3081), `WidgetDoBagReq` (8050), `WidgetDoBagRsp` (5379), `QuickUseWidgetRsp` (27638), `WidgetCoolDownNotify` (6894), `WidgetUpdateExtraCDReq` (23717), `WidgetUpdateExtraCDRsp` (2955), `WidgetReportRsp` (5758), `WidgetUseAttachAbilityGroupChangeNotify` (3683), `SkyCrystalDetectorDataUpdateNotify` (7152). Behaviour: ACC-42, FEA-183, FEA-186, FEA-194, FEA-193.
@@ -13294,6 +13354,9 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - [ ] **In-game:** invite a guest to a card game duel; the gate trace shows `GCGInviteGuestBattleReq` on 8032 with the guest's uid at 4.
 - [x] **PRO-285** The rest of the deck messages decode on their 7.2 ids: `GCGDSChangeCurDeckRsp` (9624), `GCGDSChangeDeckNameRsp` (24095), `GCGDSDeckSaveReq` (24208), `GCGDSDeckSaveRsp` (8471), `GCGDSDeckUpdateNotify` (28711), `GCGDSDeleteDeckRsp` (25230). Behaviour: GCG-11.
   - [ ] **In-game:** save a deck in the deck builder, make another deck current and delete one; the gate trace shows `GCGDSDeckSaveReq` (24208) answered on 8471, `GCGDSChangeCurDeckRsp` (9624), `GCGDSDeleteDeckRsp` (25230) and `GCGDSDeckUpdateNotify` (28711), none undecodable.
+- [x] **PRO-303** `GCGDSDeckCodeReq` decodes on 27768 with the code at 1 (base 1837), answered by `GCGDSDeckCodeRsp` on 5218 with the code at 11 and the retcode at 13 (base 1838). Behaviour: GCG-94.
+  - unit-tested: proto-v72 `v72_deck_code_req_is_27768_answered_on_5218_with_the_code_at_11`
+  - [ ] **In-game:** pick View Sharing Code in the deck builder; the gate trace shows `GCGDSDeckCodeReq` on 27768 with the code at 1 answered once by `GCGDSDeckCodeRsp` on 5218, none undecodable.
 - [x] **PRO-286** The rest of the duel start messages decode on their 7.2 ids: `GCGAskDuelReq` (21866), `GCGInitFinishRsp` (6879), `GCGStartChallengeByCheckRewardRsp` (730), `GCGStartChallengeRsp` (20162), `GCGHeartBeatNotify` (5990). Behaviour: GCG-24, GCG-25.
   - [x] **In-game:** challenge a world card game NPC; the gate trace shows `GCGStartChallengeByCheckRewardRsp` (730), `GCGInitFinishRsp` (6879) and `GCGHeartBeatNotify` (5990) during the duel, none undecodable. `GCGStartChallengeRsp` (20162) answers only a `GCGStartChallengeReq` 28796, which the 7.2 client does not send for a world duel.
 - [x] **PRO-287** Card game progression decodes on their 7.2 ids: `GCGBasicDataNotify` (26708), `GCGBossChallengeUpdateNotify` (29369), `GCGGrowthLevelNotify` (6893), `GCGGrowthLevelRewardNotify` (4434), `GCGLevelChallengeNotify` (20732), `GCGLevelChallengeFinishNotify` (7313), `GCGTCTavernChallengeDataNotify` (22616), `GCGWeekChallengeInfoNotify` (9792). Behaviour: GCG-17, GCG-2, GCG-4, GCG-34, GCG-42.

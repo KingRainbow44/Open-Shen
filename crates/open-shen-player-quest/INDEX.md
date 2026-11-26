@@ -27,6 +27,7 @@ deduction pages, the quest notifies and the quest save part.
   rows); mains 1014 and 1015 end on their seeded rows, 1015 accepting 101604, and 2009's parent
   finishes from 200912, each shared talk right after its plot step; a GM finish of 35604, or of
   35606 past it, leaves the player flyable; every line from 1 to 29 has a step waiting on its
-  unlock, and unlocking line 9 spends the key and accepts 1104001.
+  unlock, also on each global var official 3.4 gates it on, and unlocking line 9 spends the key
+  and accepts 1104001.
 - `tests/quest_flow.rs`: A two step main quest walked to its end, the second step accepted on the
   first's finish, the player extracted and restored, and the login notifies carry the parent.

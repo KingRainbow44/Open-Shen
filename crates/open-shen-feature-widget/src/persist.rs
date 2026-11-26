@@ -87,12 +87,14 @@ fn hint_to_bin(material: ItemId, hint: &DetectorHint) -> DetectorHintBin {
         centre: Some(vector_to_bin(hint.centre)),
         group_id: hint.group,
         config_id: hint.config,
+        scene_id: hint.scene.0,
         ..DetectorHintBin::default()
     }
 }
 
 fn hint_from_bin(bin: DetectorHintBin) -> (ItemId, DetectorHint) {
     let hint = DetectorHint {
+        scene: SceneId(bin.scene_id),
         centre: vector_from_bin(bin.centre),
         group: bin.group_id,
         config: bin.config_id,
@@ -290,6 +292,7 @@ mod tests {
 
     fn hint(group: u32) -> DetectorHint {
         DetectorHint {
+            scene: SceneId(3),
             centre: Vec3::new(1.5, -2.0, 300.25),
             group,
             config: group + 1,
