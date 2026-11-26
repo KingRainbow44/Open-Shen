@@ -1580,6 +1580,7 @@ pub enum Msg {                                  // GCGMessage oneof, same names
     CardUpdate { card: CardSnapshot },
     CardHenshin { card: CardSnapshot, skills: Vec<SkillId> },
     SelectOnStage { controller: Controller, card: CardGuid, reason: Reason },
+    SelectOnStageByEffect { controller: Controller, card: CardGuid, skill: SkillId },
     DiceRoll { controller: Controller, faces: Vec<DieFace>, count: u32 },
     DiceReroll { controller: Controller, selected: Vec<u32>, faces: Vec<(u32, DieFace)> },
     CostDice { controller: Controller, selected: Vec<u32>, reason: Reason },
@@ -1596,7 +1597,7 @@ pub enum Msg {                                  // GCGMessage oneof, same names
     UpdateController { allowed: Vec<Controller> },
     DuelDataChange { round: u32 },
     ClientPerform { kind: PerformKind, params: Vec<u32> },
-    CharDie { card: CardGuid },
+    CharDie { controller: Controller, card: CardGuid },
     OpTimer { controller: Controller, phase: Phase, begin: DuelTime, deadline: DuelTime },
     GameOver { winner: Option<Controller>, reason: EndReason },
     CostRevise { controller: Controller, revise: Option<CostRevise> },
@@ -1612,7 +1613,21 @@ pack of the action running it with reason `EFFECT`, as `GCGExecEffectDraw` calls
 `UseSkillEnd` in its `ATTACK` pack; the 7.2 client froze the table when they came in a `DRAW` pack
 of their own (L15-3). Only `GCGActionDraw`, the opening and End Phase draws, opens a `DRAW` pack.
 The redraw's draw keeps the `DRAW` pack it had, seen working in-game, where official 3.4 sends it
-in the `REDRAW` pack.
+in the `REDRAW` pack. The End Phase turns the round (`DuelDataChange`, round counts dropping) in a
+`PHASE_EXIT` pack after both draws, as official `GCGActionPhaseExit` runs `onRoundChange`; it used
+to ride in the second `DRAW` pack (L15-6).
+
+Message fields follow each official `toClient`. A switch an effect makes (`ChangeOnstage`, so
+Overloaded too) is `SelectOnStageByEffect` naming the skill running the effect, as official
+`setOnStageBySkill`; a player's, the opening's and a defeat's choice stay `SelectOnStage`.
+`CharDie` names the defeated character's controller (official 3.4 builds no `CharDie` at all; the
+engine keeps sending it). Known differences left as they are: the on-stage reasons
+(`InitOnStage`, `DieOnStage`, `SelectOnStage`, ticked in-game) where official `setOnStage` passes
+`DEFAULT` or `QUICKLY_ONSTAGE`; `SkillResult` sends `before_hp`, which official leaves unset and
+the 7.2 codec drops; `SkillResult.detail_list` (official: the skills that revised the damage, in
+`doDamage` order, the reaction's on no card) is not built, as the engine revises in another order
+and records no shield; `GCGCard.skill_limits_list` and `SkillLimitsChange` wait on stage 5 and on
+the 7.2 `GCGLimitsInfo` fields, which no capture has mapped.
 
 `CostRevise` is official `notifyCost`: each time a Main turn waits (`hand_turn`, after a fast
 action too) a `NotifyCost` pack carries one per side, `can_attack` (`GCGUtils::isCanAttack`), the
@@ -1814,7 +1829,7 @@ impl Duel {
   energy recharge). The turn neither ends nor passes, so no phase or turn-start trigger runs.
 - A switch option sets the active slot and fires `AfterSwitch` (the engine's
   `ACTION_CHANGE_CHARACTER_POST`), with no dice and no `SelectOnStage` message; `quick` is
-  `switch_cost`'s. Only `SelectOnStage` messages an effect emitted fill `switched`.
+  `switch_cost`'s. Only the `SelectOnStageByEffect` messages an effect emitted fill `switched`.
 - Damage comes from `SkillResult` (its final damage), heals from `TokenChange` `HP` with reason
   `EffectHeal`. Reactions need the element each one consumed, which no message names, so the
   clone carries a recorder that `react` appends to (target, applied before, incoming, the
@@ -2643,3 +2658,13 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   `GCGExecEffectDraw`; only the opening, End Phase and redraw draws open a `DRAW` pack (Output,
   above). `RULES_REVISION` stays: the board is unchanged, only the packs. In-game checks under
   GCG-95 unticked.
+- [11-26-2026] (06:13:21) Fix on `fix/multi-gcg-card-tags-and-skill-limits` (GCG-96 to GCG-99,
+  L15-6, 037). Design: every message kind the engine emits and every `GCGCard` field checked
+  against its official `toClient`; tests per finding (tag values pinned, one wire test per field
+  family, a golden End Phase pack shape), the rest in-game. Built: shown cards list their tags
+  (`CardTag::wire`, the 7.1 client's `GCGTagType` values, which 4.0 to 7.1 only appended to);
+  `CharDie` names its controller; an effect's switch is `SelectOnStageByEffect` with its skill;
+  the End Phase round change gets its own `PHASE_EXIT` pack. Left, with reasons under Output:
+  `skill_limits_list`, `SkillResult.detail_list` and `before_hp`, the on-stage reasons, and the
+  redraw's `DRAW` pack (CHECKLIST section 1). `RULES_REVISION` stays: only packs and fields
+  change. In-game checks under GCG-96 to GCG-99 unticked.
