@@ -32,8 +32,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
   and the season intro replays on every open. Fixed for rerun: the notifies' own `is_viewed` is
   sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.
-- [ ] **R12-1** The Events Overview page stays blank for the new level list detail (rerun).
-  Tests: FEA-246, FEA-257.
 - [ ] **L4-9** One world worker spins after `time shift` and `time reset` under co-op load.
   Rerun: no clock loop found, two set-back leaks fixed; the log shows the same slowdown in co-op
   fights without a clock move, so profile the load next. Tests: ACC-42.
