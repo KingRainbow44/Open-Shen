@@ -77,8 +77,8 @@ pub(crate) fn field_changed(
     })
 }
 
-/// React schedule, `Phase::Player`; official skips trial avatars in both count and grant.
-pub(crate) fn rebuild(world: &mut World) {
+/// `Phase::Player` and the seam's team hook; official skips trial avatars in count and grant.
+pub fn rebuild(world: &mut World) {
     let formal: Vec<Entity> = world
         .get_resource::<FieldAvatars>()
         .map(|field| field.0.clone())

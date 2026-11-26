@@ -48,8 +48,9 @@ The `player-core/teams` part: team presets and the active team written into the 
   and `rebuild`, which grants each active row's open config and abilities to the formal field
   avatars under `AbilitySource::TeamResonance` (trial avatars neither count nor get one) and
   rewrites their scene info, then asks for one more react pass so world-scene resends the
-  scene team; it runs when `FieldAvatars` or a field avatar's depot or promote level changes.
-  No `TeamResonanceChangeNotify`, 7.2 lacks its lists.
+  scene team; it runs when `FieldAvatars` or a field avatar's depot or promote level changes,
+  and from the game seam before every scene team update. No `TeamResonanceChangeNotify`, 7.2
+  lacks its lists.
 - `specified.rs`: `SpecifiedTeam` (unsaved), `specified_avatars` (official `initEnterSceneAvatar`'s
   `specified_avatar_list` pick: each listed id's formal avatar in list order, cut to
   `max_specified_avatar_num`), `set_specified` (the pick leads `ActiveTeam` as
