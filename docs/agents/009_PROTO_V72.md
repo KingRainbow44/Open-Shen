@@ -2670,3 +2670,20 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   popup, as a runtime trace of the handler confirmed). The other three bools (12, 13 and 14 at
   0x30, 0x31 and 0x33) stay unmapped. Golden test
   `v72_item_add_hint_notify_hides_the_general_reward_at_7`, seen failing first.
+- [11-26-2026] (09:33:49) For L16-3 (WLD-53, WLD-357), read statically from the 7.2 client's
+  `ForceDragAvatarNotify` handler (the level module's, entered through the hotfix patch check
+  every method has): a set bool 11 clears the module's drag sum and returns; otherwise, with the
+  local avatar found and `CONST_VALUE_FORCE_DRAG_BACK_PARAM` value 0 above zero, a drag whose
+  `motion_info.pos` is more than value 1 from the avatar adds `min(u64 8, 500)` to the sum, and
+  once the sum passes value 0 times 1000 the handler clears it and sends 29057, a class with the
+  same members, copied from the notify. The avatar is never moved on the client. The const row is
+  `10, 20` in the 7.2 pack and is read by its id 231 at table load. So 8 is `delta_time_ms` and 11
+  `is_first_valid` (official `Avatar::checkMoveSpeed` sends a bare `is_first_valid` on the first
+  valid move), and 13, the class's other u64, is `last_move_time_ms` by elimination (likely; only
+  copied); bool 1 stays unmapped. 29057 is official 3.4's `ForceDragBackTransferNotify` (3.4
+  sends it empty from the same place and answers it with `beginEnterScene(ENTER_GOTO,
+  VISION_MEET, ENTER_REASON_FORCE_DRAG_BACK)`): the base message becomes command 1846 (1839 to
+  1845 are taken by an open branch), empty as in 3.4, since the server reads none of the 7.2
+  copy. `entity_id` and `scene_time` stay as mapped; the handler reads neither. Golden tests
+  `v72_force_drag_avatar_notify_carries_the_drag_timing_at_8_11_and_13` and
+  `v72_force_drag_back_transfer_notify_is_29057`, seen failing first.

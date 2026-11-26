@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::combat_invoke_entry::CombatData;
 use open_shen_proto::game::{
-    CombatInvokeEntry, EntityForceSyncReq, EntityForceSyncRsp, ForceDragAvatarNotify, MotionInfo,
-    MotionState, Retcode,
+    CombatInvokeEntry, EntityForceSyncReq, EntityForceSyncRsp, ForceDragAvatarNotify,
+    ForceDragBackTransferNotify, MotionInfo, MotionState, Retcode,
 };
 use open_shen_resources::SpeedLimits;
 use open_shen_types::{EntityCategory, EntityId, Vec3};
@@ -12,7 +12,7 @@ use tracing::{debug, trace, warn};
 
 use crate::aoi::{SightMode, move_room};
 use crate::config::WorldSceneConfig;
-use crate::enter::{ScenePresence, is_entering};
+use crate::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering};
 use crate::entity::{EntityKind, Motion, Transform};
 use crate::events::{AvatarOutOfBounds, SpeedKick};
 use crate::ids::{InScene, entity_by_id};
@@ -491,6 +491,8 @@ fn is_current_avatar(world: &World, player: Entity, entity: Entity) -> bool {
 pub struct SpeedDrag {
     pub pending: bool,
     pub last_move_ms: u64,
+    /// The server position of the last refused move (official `setDragBackPos`).
+    pub back_pos: Option<Vec3>,
 }
 
 /// Official `Avatar::checkMoveSpeed`: drag to the server position, then a bare first-valid notify.
@@ -511,6 +513,9 @@ fn check_and_drag(
     let notify = match checked {
         Err(_) => {
             drag.pending = true;
+            drag.back_pos = world
+                .get::<Transform>(avatar)
+                .map(|transform| transform.pos);
             Some(speed_drag_notify(
                 world, avatar, motion, scene_time, drag, now_ms,
             ))
@@ -564,6 +569,44 @@ fn speed_drag_notify(
         delta_time_ms,
         is_first_valid: false,
         ..ForceDragAvatarNotify::default()
+    }
+}
+
+/// Official `onForceDragBackTransferNotify`: the 7.2 client asks once its drags add up.
+pub(crate) fn on_force_drag_back_transfer(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _notify: ForceDragBackTransferNotify,
+) {
+    let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
+        return;
+    };
+    if !world.resource::<WorldSceneConfig>().speed_check.enforce {
+        debug!(
+            "{} asked to be dragged back, speed check not enforced",
+            ctx.uid
+        );
+        return;
+    }
+    let Some(pos) = world
+        .get::<SpeedDrag>(ctx.player)
+        .and_then(|drag| drag.back_pos)
+    else {
+        debug!("{} asked to be dragged back before any drag", ctx.uid);
+        return;
+    };
+
+    let rot = world
+        .get::<ActiveTeam>(ctx.player)
+        .and_then(|team| world.get::<Transform>(team.current))
+        .map(|transform| transform.rot);
+    let dest = TransferDest::Pos {
+        scene_id: presence.scene_id,
+        pos,
+        rot,
+    };
+    if let Err(retcode) = begin_transfer(world, ctx.player, dest, TransferReason::ForceDragBack) {
+        debug!("{} drag back refused: {retcode:?}", ctx.uid);
     }
 }
 
@@ -702,14 +745,15 @@ fn is_ground_state(state: MotionState) -> bool {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        CombatInvocationsNotify, CombatTypeArgument, EntityMoveInfo, EvtCombatForceSetPosInfo,
-        EvtSyncTransform, ForwardType,
+        CombatInvocationsNotify, CombatTypeArgument, EnterType, EntityMoveInfo,
+        EvtCombatForceSetPosInfo, EvtSyncTransform, ForwardType, VisionType,
     };
     use open_shen_types::{QuestId, SceneId, Uid, UnixMillis};
 
     use super::*;
     use crate::aoi::viewers_of;
     use crate::config::SpeedCheckConfig;
+    use crate::enter::Entering;
     use crate::events::LeftQuestSceneRange;
     use crate::kind::SceneKind;
     use crate::location::{QuestSceneRange, register_quest_scene_range};
@@ -1456,6 +1500,54 @@ mod tests {
             harness.sent::<ForceDragAvatarNotify>(),
             [(Recipient::Player(harness.owner), first_valid)]
         );
+    }
+
+    fn dragged_owner(harness: &mut Harness) -> Entity {
+        let (avatar, far) = fast_owner(harness);
+        harness.walk(harness.owner, avatar, far, MotionState::RUN);
+        avatar
+    }
+
+    fn request_drag_back(harness: &mut Harness) {
+        let ctx = harness.ctx(harness.owner);
+        let notify = ForceDragBackTransferNotify::default();
+        on_force_drag_back_transfer(&mut harness.world, &ctx, notify);
+    }
+
+    #[test]
+    fn a_drag_back_request_moves_the_avatar_to_its_server_position_in_place() {
+        let mut harness = enforcing();
+        let avatar = dragged_owner(&mut harness);
+        let rot = Vec3::new(0.0, 90.0, 0.0);
+        harness.world.get_mut::<Transform>(avatar).unwrap().rot = rot;
+
+        request_drag_back(&mut harness);
+
+        let player = harness.player(harness.owner);
+        let entering = harness.world.get::<Entering>(player).unwrap();
+        assert_eq!(entering.dest.scene_id, SceneId(3));
+        assert_eq!(entering.dest.pos, Vec3::new(1.0, 0.0, 0.0));
+        assert_eq!(entering.dest.rot, rot);
+        assert_eq!(entering.reason, TransferReason::ForceDragBack);
+        assert_eq!(entering.enter_type, EnterType::ENTER_GOTO);
+        assert_eq!(entering.vision.kind, VisionType::MEET);
+    }
+
+    #[test]
+    fn a_drag_back_request_needs_enforcement_and_an_earlier_drag() {
+        let mut harness = enforcing();
+        dragged_owner(&mut harness);
+        harness.world.insert_resource(WorldSceneConfig::default());
+        request_drag_back(&mut harness);
+
+        let mut undragged = enforcing();
+        fast_owner(&mut undragged);
+        request_drag_back(&mut undragged);
+
+        let player = harness.player(harness.owner);
+        assert!(harness.world.get::<Entering>(player).is_none());
+        let player = undragged.player(undragged.owner);
+        assert!(undragged.world.get::<Entering>(player).is_none());
     }
 
     #[test]

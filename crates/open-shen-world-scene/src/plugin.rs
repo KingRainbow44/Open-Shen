@@ -4,8 +4,8 @@ use open_shen_proto::game::{
     CombatInvocationsNotify, CombatTypeArgument, CutSceneFinishNotify, EnterSceneDoneReq,
     EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp, EnterWorldAreaReq,
     EnterWorldAreaRsp, EntityForceSyncReq, EntityForceSyncRsp, EntityMoveRoomNotify,
-    PostEnterSceneReq, PostEnterSceneRsp, SceneInitFinishReq, SceneInitFinishRsp,
-    SceneWeatherForcastReq, SceneWeatherForcastRsp,
+    ForceDragBackTransferNotify, PostEnterSceneReq, PostEnterSceneRsp, SceneInitFinishReq,
+    SceneInitFinishRsp, SceneWeatherForcastReq, SceneWeatherForcastRsp,
 };
 use open_shen_types::SceneId;
 use tracing::warn;
@@ -27,7 +27,8 @@ use crate::info::{InfoHooks, sync_avatar_look, sync_team_resonance};
 use crate::invoke::{CombatInvokeRoutes, on_combat_invocations};
 use crate::location::{LOCATION_PERIOD, broadcast_locations};
 use crate::movement::{
-    MoveSpeedLimits, on_entity_force_sync, on_entity_move, on_force_set_pos, on_sync_transform,
+    MoveSpeedLimits, on_entity_force_sync, on_entity_move, on_force_drag_back_transfer,
+    on_force_set_pos, on_sync_transform,
 };
 use crate::peer::{Peers, assign_peer};
 use crate::persist;
@@ -71,6 +72,7 @@ fn build(r: &mut Registrar) {
     r.on_notify::<CombatInvocationsNotify>(on_combat_invocations);
     r.on_notify::<EntityMoveRoomNotify>(on_entity_move_room);
     r.on_notify::<CutSceneFinishNotify>(on_cut_scene_finish);
+    r.on_notify::<ForceDragBackTransferNotify>(on_force_drag_back_transfer);
     r.on_request::<ChangeGameTimeReq, ChangeGameTimeRsp>(on_change_game_time);
     r.on_request::<ClientSetGameTimeReq, ClientSetGameTimeRsp>(on_client_set_game_time);
     r.on_request::<EnterWorldAreaReq, EnterWorldAreaRsp>(on_enter_world_area);
