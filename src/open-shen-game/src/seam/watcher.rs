@@ -9,10 +9,10 @@ use open_shen_player_core::dungeon_records::RunMode;
 use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
 use open_shen_player_quest::daily;
 use open_shen_player_quest::event::{
-    DailyTaskFinished, DailyTaskVarChanged, MainCoopSaved, MainCoopVarSet, ParentQuestStateChanged,
-    QuestGlobalVarChanged, QuestStateChanged, TalkFinished,
+    ChapterStateChanged, DailyTaskFinished, DailyTaskVarChanged, MainCoopSaved, MainCoopVarSet,
+    ParentQuestStateChanged, QuestGlobalVarChanged, QuestStateChanged, TalkFinished,
 };
-use open_shen_player_quest::state::{ParentQuestState, QuestState};
+use open_shen_player_quest::state::{ChapterState, ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::vars::quest_global_var;
 use open_shen_player_watcher::stats::{self, Activity, MotionStep};
 use open_shen_player_watcher::table::{Cx, RefreshFn, id_set};
@@ -22,7 +22,9 @@ use open_shen_player_watcher::{
 };
 use open_shen_proto::game::MotionState;
 use open_shen_resources::{AvatarTables, WatcherTriggerType};
-use open_shen_types::{ConfigId, DungeonId, EntityCategory, GroupId, SceneId, SkillId, Uid};
+use open_shen_types::{
+    ChapterId, ConfigId, DungeonId, EntityCategory, GroupId, SceneId, SkillId, Uid,
+};
 use open_shen_world_ability::{
     AbilityStateChanged, AbilityStatePassed, AvatarSkillStarted, ShieldSourceNumUpdated,
     StateChange, StateTimerHooks,
@@ -65,6 +67,7 @@ const OWNER_HOPS: usize = 10;
 pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(quest_state_changed);
     r.on_event(parent_quest_state_changed);
+    r.on_event(chapter_state_changed);
     r.on_event(daily_task_finished);
     r.on_event(quest_global_var_changed);
     r.on_event(daily_task_var_changed);
@@ -83,6 +86,7 @@ pub(super) fn register_quest(r: &mut Registrar) {
             WatcherTriggerType::DailyTaskVarEqual,
             daily_var_equal,
         );
+        set_leaf_refresh(world, WatcherTriggerType::FinishChapter, finish_chapter);
     });
 }
 
@@ -150,6 +154,21 @@ fn parent_quest_state_changed(world: &mut World, event: &ParentQuestStateChanged
         };
         feed_uid(world, event.uid, &input);
     }
+}
+
+fn chapter_state_changed(world: &mut World, event: &ChapterStateChanged) {
+    if event.state == ChapterState::End {
+        let kind = WatcherTriggerType::FinishChapter;
+        recheck(world, event.uid, kind, finish_chapter);
+    }
+}
+
+/// Recovered, assumed pending the maintainer: p0 a chapter, done once it ends, even before the add.
+fn finish_chapter(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let chapter = ChapterId(config.param(0)?);
+    let book = cx.world.get::<QuestBook>(cx.player)?;
+    let ended = book.chapter(chapter)?.state == ChapterState::End;
+    ended.then_some(Step::Set(1))
 }
 
 /// Official `KillMonsterEvent` reaches the killer alone.

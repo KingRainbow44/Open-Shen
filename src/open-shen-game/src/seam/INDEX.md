@@ -497,7 +497,8 @@ and info hooks, and the moderation callout.
   world steps before its save) `VehicleExited` to the rider when their vehicle type has a code,
   world-gadget's `VehicleKilled` to the vehicle's owner, an `AvatarMotionChanged` leaving a
   skiff dash as `VehicleDashed` (the rider's vehicle type, the whole seconds held) before the
-  stats,
+  stats, player-quest's `ChapterStateChanged` to `End` rerunning `FINISH_CHAPTER`'s refresh
+  (installed here: chapter p0 ended),
   and with
   world-play a `GallerySettled` on `TimeUp` as `GalleryTimeUp` for a gallery player still in the
   gallery's scene, and a balloon or fall gallery's settle, to its owner alone and only when it
