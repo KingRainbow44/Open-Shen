@@ -1,4 +1,4 @@
-//! `quest-report --pack <dir> [--json] [--main <id>]`: the quest gate over a pack, offline.
+//! `quest-report --pack <dir> [--shape] [--json] [--main <id>]`: the gate or the accept shape.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -7,29 +7,33 @@ use std::process::ExitCode;
 use open_shen_player_quest::report::{
     describe, render_json, render_main_json, render_text, report,
 };
+use open_shen_player_quest::shape::{self, ShapeFinding};
 use open_shen_player_quest::{Startability, startability};
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 use open_shen_types::MainQuestId;
 
 pub const SUBCOMMAND: &str = "quest-report";
 
-const USAGE: &str = "usage: quest-report --pack <dir or zip> [--json] [--main <id>]";
+const USAGE: &str = "usage: quest-report --pack <dir or zip> [--shape] [--json] [--main <id>]";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct ReportArgs {
     pub pack: PathBuf,
     pub json: bool,
     pub main: Option<MainQuestId>,
+    /// The accept rows' shape findings instead of the gate.
+    pub shape: bool,
 }
 
 /// The arguments after the subcommand name.
 pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<ReportArgs, String> {
     let mut args = args.into_iter();
-    let (mut pack, mut json, mut main) = (None, false, None);
+    let (mut pack, mut json, mut main, mut shape) = (None, false, None, false);
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--pack") => pack = Some(PathBuf::from(args.next().ok_or("--pack needs a path")?)),
             Some("--json") => json = true,
+            Some("--shape") => shape = true,
             Some("--main") => {
                 let id = args.next().and_then(|id| id.to_str()?.parse().ok());
                 main = Some(MainQuestId(id.ok_or("--main needs a main quest id")?));
@@ -39,7 +43,12 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<ReportArgs, Str
     }
 
     let pack = pack.ok_or("--pack is required")?;
-    Ok(ReportArgs { pack, json, main })
+    Ok(ReportArgs {
+        pack,
+        json,
+        main,
+        shape,
+    })
 }
 
 /// Exits 2 on bad arguments or an unknown `--main`, 1 when the pack load fails.
@@ -59,6 +68,18 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if args.shape {
+        let found = shape_of(shape::shape(data.quest()), args.main);
+        let text = if args.json {
+            shape::render_json(&found)
+        } else {
+            let mut text = String::new();
+            shape::render_text(&found, &mut text);
+            text
+        };
+        println!("{}", text.trim_end());
+        return ExitCode::SUCCESS;
+    }
     let plugins = match crate::builder::GameBuilder::stock().assemble() {
         Ok(built) => built.registry.plugins().to_vec(),
         Err(error) => {
@@ -84,6 +105,14 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
     };
     println!("{}", text.trim_end());
     ExitCode::SUCCESS
+}
+
+fn shape_of(mut found: Vec<ShapeFinding>, main: Option<MainQuestId>) -> Vec<ShapeFinding> {
+    if let Some(main) = main {
+        found.retain(|finding| finding.main == main);
+    }
+
+    found
 }
 
 fn one_main(
@@ -112,7 +141,9 @@ fn one_main(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_quest::shape::ShapeKind;
     use open_shen_resources::QuestTables;
+    use open_shen_types::QuestId;
 
     use super::*;
 
@@ -130,8 +161,25 @@ mod tests {
                 pack: PathBuf::from("packs/7.2.0"),
                 json: true,
                 main: Some(MainQuestId(351)),
+                shape: false,
             })
         );
+    }
+
+    #[test]
+    fn shape_findings_are_kept_to_the_main_asked_for() {
+        let finding = |main| ShapeFinding {
+            main: MainQuestId(main),
+            quest: QuestId(main * 100 + 1),
+            kind: ShapeKind::TalkGate,
+            anchor: None,
+            blocking: false,
+        };
+        let found = vec![finding(1014), finding(1015)];
+
+        let kept = shape_of(found, Some(MainQuestId(1015)));
+
+        assert_eq!(kept, [finding(1015)]);
     }
 
     #[test]

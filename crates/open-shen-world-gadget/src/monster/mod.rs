@@ -20,7 +20,9 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{MonsterDescribeRow, MonsterRow, MonsterTables, ResourcePack};
 use open_shen_types::{DropId, EntityCategory, GadgetId, LifeState, MonsterId, Uid, Vec3};
-use open_shen_world_ability::{Abilities, MonsterEmbryos, init_monster_abilities};
+use open_shen_world_ability::{
+    Abilities, MonsterEmbryos, ability_sync_state, init_monster_abilities,
+};
 use open_shen_world_combat::{Life, init_monster_props};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -39,7 +41,7 @@ use crate::error::SpawnError;
 use crate::gadget::{BORN, MISS, insert_config_tags, vision_level};
 use crate::monster::hp_drop::DroppedHpPercent;
 use crate::persist::SavedMonsters;
-use crate::weapon::init_weapon_props;
+use crate::weapon::init_weapon;
 
 pub use summon::{SummonSlots, Summoned};
 
@@ -267,7 +269,7 @@ pub(crate) fn spawn_monster_as(
     };
     init_monster_abilities(world, monster, &embryos);
     for (weapon, gadget_id) in weapons.iter().zip(&equips) {
-        init_weapon_props(world, *weapon, *gadget_id, monster);
+        init_weapon(world, *weapon, *gadget_id, monster);
     }
     insert_init_tags(world, monster, row);
     let transform = Transform {
@@ -475,7 +477,7 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
             Some(SceneWeaponInfo {
                 entity_id: in_scene.id.raw(),
                 gadget_id: gadget.gadget_id.0,
-                ability_info: Some(Default::default()),
+                ability_info: Some(ability_sync_state(world, *weapon)),
                 ..SceneWeaponInfo::default()
             })
         })
@@ -521,12 +523,14 @@ mod tests {
     use open_shen_resources::{
         MonsterRow, MonsterSpecialNameRow, MultiTable, Table as ResourceTable,
     };
-    use open_shen_types::{ConfigId, EntityId, GroupId};
+    use open_shen_types::{AbilityHash, ConfigId, EntityId, GroupId};
+    use open_shen_world_ability::InitState;
     use open_shen_world_group::spawn::spawn_member;
 
     use super::*;
     use crate::testing::{
-        HILI, Harness, MONSTER_WEAPON, OWNER, SLIME, WEAPON_HILI, tagged_monster_pack,
+        HILI, Harness, MONSTER_WEAPON, OWNER, SLIME, WEAPON_ABILITY, WEAPON_HILI,
+        tagged_monster_pack, weapon_ability_pack,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -931,6 +935,47 @@ mod tests {
                 .map(|from| from.config_id),
             Some(ConfigId(1))
         );
+    }
+
+    fn ability_weapon_monster() -> (Harness, Entity) {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {WEAPON_HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1 }}"
+        ));
+        let pack = weapon_ability_pack(&["MonEquip_Club"]);
+        let mut harness = Harness::with_data(&[(7, AT, source.as_str())], pack);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        let monster = harness.monster(group, 1).unwrap();
+        let weapon = harness.world.get::<Monster>(monster).unwrap().weapons[0];
+
+        (harness, weapon)
+    }
+
+    #[test]
+    fn a_spawned_monster_weapon_holds_its_gadget_config_abilities() {
+        let (harness, weapon) = ability_weapon_monster();
+
+        let abilities = harness.world.get::<Abilities>(weapon).unwrap();
+        let names: Vec<AbilityHash> = abilities
+            .iter()
+            .map(|instance| instance.config.hash)
+            .collect();
+        assert_eq!(names, [AbilityHash::of(WEAPON_ABILITY)]);
+    }
+
+    #[test]
+    fn scene_monster_info_carries_each_weapons_ability_state() {
+        let (mut harness, weapon) = ability_weapon_monster();
+        harness.world.get_mut::<Abilities>(weapon).unwrap().init = InitState::Finished;
+        let monster = harness.world.get::<MonsterWeapon>(weapon).unwrap().monster;
+
+        let info = info(&harness.world, monster);
+
+        let expected = ability_sync_state(&harness.world, weapon);
+        assert!(expected.is_inited);
+        assert_eq!(info.weapon_list[0].ability_info, Some(expected));
     }
 
     #[test]

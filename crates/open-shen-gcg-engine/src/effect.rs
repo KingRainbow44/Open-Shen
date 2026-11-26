@@ -5316,7 +5316,7 @@ mod tests {
         let card = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
         let points = |op: &str, value: i32| {
             effect(&format!(
-                r#"{{"type": "ChangeCardVar", "token": 25, "op": "{op}", "value": {value}}}"#
+                r#"{{"type": "ChangeCardVar", "token": 27, "op": "{op}", "value": {value}}}"#
             ))
         };
 

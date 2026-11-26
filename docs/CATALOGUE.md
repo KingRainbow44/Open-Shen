@@ -251,7 +251,7 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
   - unit-tested: game `a_joined_world_keeps_its_pace_after_a_clock_shift_and_reset`; world-combat `a_death_after_a_clock_set_back_drops_the_records_stamped_later`; world-group `a_clock_set_back_still_unloads_a_group_out_of_range_after_the_delay`
   - [ ] **In-game:** with a host and a guest fighting at a hilichurl camp, run `time shift +8h`, wait 20 s, run `time reset` and keep fighting for six minutes; ping replies stay under a second and requests such as opening the map answer at once.
     - FAIL 2026-11-24 L4-9: after the clock moves one tokio worker stayed at 94-99% CPU and requests (`SetWidgetSlotReq`, `QuickUseWidgetReq`, `GetScenePointReq`) answered 10-30 s late until a restart.
-    - FAIL 2026-11-26 L15-1: 5.7 min after `time reset` the world sent nothing for about 4.3 s; a `PingReq` was answered after 4.5 s and 27 `QueryPathReq` 0.9-4.5 s late, with the worker waiting on disk.
+    - FAIL 2026-11-26 L15-1: 5.7 min after `time reset`, with up to 24 spawned hilichurls, no packet left either session for 4.3 s and pings answered 3-4.5 s late; the busiest tokio worker sat in disk wait while the debug log with packet logging grew to 212 MB. Log writes no longer block a worker (bootstrap's lossy non-blocking writer); rerun.
 - [x] **ACC-43** A request's response is flushed after every notify it caused, carries the request's client sequence, and unknown, undecodable or misrouted packets are dropped without a response.
   - unit-tested: game `a_response_is_flushed_after_the_notifies_its_request_caused`, `a_response_carries_its_request_client_seq`, `an_unhandled_kind_is_dropped_without_a_response`, `a_body_that_fails_to_decode_is_dropped`
 - [x] **ACC-44** Packets for a scene reach every attached player in it once, one batch per gate tunnel with one fan-out frame per entry; an entry over the frame cap is dropped and only its receivers are kicked.
@@ -1295,7 +1295,8 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
 - [x] **WLD-5** The scene init burst sends the scene's tables in official order: world data, scene
   tags, level tags, forces, server time, game time, each field avatar's rows, then the team
   entities (`SyncScenePlayTeamEntityNotify` among them); a same-scene entry sends only the scene
-  rows.
+  rows, with no `PlayerEnterSceneInfoNotify` (official `Scene::playerEnter` sends the host data
+  and it only on a scene change, a relogin or `ENTER_GOTO_RECREATE`).
   - unit-tested: world-scene `scene_init_burst_returns_the_table_kinds_in_order`,
     `a_full_entry_sends_each_field_avatars_rows_between_the_game_time_and_the_team`,
     `a_same_scene_burst_has_only_the_scene_rows`, `scene_data_carries_the_active_tags_of_the_scene`,
@@ -1311,6 +1312,9 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
   - [ ] **In-game:** offer oculi at Mondstadt's Statue of the Seven until it reaches level 2
     (unlocks scene 3 force 1), then relog in Mondstadt; the burst's `SceneForceUnlockNotify` lists
     force 1 with `is_add` unset, and the wind current that level unlocks is still up.
+  - [ ] **In-game:** teleport to another waypoint in the same scene, then use each field avatar's
+    skill; the gate trace shows no `PlayerEnterSceneInfoNotify` between that `SceneInitFinishReq`
+    and its reply, and every skill plays.
 - [x] **WLD-6** The player's weather goes out at entry done, empty when no weather area holds the
   avatar.
   - unit-tested: world-scene `done_sends_the_player_its_weather`
@@ -4696,6 +4700,9 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     it, and a co-op guest sees the avatar seated.
     - FAIL 2026-11-24 L3-4: the summoned Waverider's appear reached the client (vehicle info,
       stamina, fight props) but no boat was drawn and no board prompt showed, on both clients
+  - [ ] **In-game:** on an account at world level 0 (the boat appears at level 30), summon a
+    Waverider at waypoint 1003 (`tp 4887 440 4703 3`), then do the same on an account at world
+    level 8 (level 90); both boats are drawn on the water and offer the board prompt.
   - [ ] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
     the new one stays.
   - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
@@ -4896,6 +4903,16 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   - unit-tested: world-gadget `monster_weapons_spawn_with_their_config_props_at_full_hp`
   - [ ] **In-game:** in co-op, fight a shield Mitachurl and hit its wooden shield until it breaks;
     the shield breaks off on both screens and the server log shows no refused hit on its weapon.
+- [x] **WLD-396** Monster and equip part weapons hold their gadget config's abilities from spawn
+  (official `WeaponGadget::init`, as field weapons: WLD-395), and a monster's appear carries each
+  weapon's ability state in its `SceneWeaponInfo` (official `WeaponGadget::toClient`).
+  - unit-tested: world-gadget `a_spawned_monster_weapon_holds_its_gadget_config_abilities`,
+    `scene_monster_info_carries_each_weapons_ability_state`,
+    `a_created_equip_part_weapon_holds_its_gadget_config_abilities`
+  - [ ] **In-game:** walk up to a hilichurl camp with a club-holding hilichurl; the gate trace's
+    `SceneEntityAppearNotify` for it carries the club in `weapon_list` with an ability block, the
+    server log has no unknown-entity line for the club's ability invokes, and the club's swing
+    effects play.
 
 ### 5.2 Alert and engaged players
 Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. Milestones: M3.
@@ -6391,7 +6408,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - unit-tested: world-dungeon `an_arrival_gets_the_dungeon_data_before_its_enter_scene_done`, `a_timed_first_arrival_gets_the_end_time_the_way_points_then_the_data_at_its_init`, `a_restart_s_arrival_gets_the_end_time_from_the_reset`, `the_entry_starts_the_instance_before_any_arrival`, `a_later_arrival_gets_the_end_time_at_its_init`, `a_run_without_a_time_limit_sends_no_end_time`, `a_foggy_maze_kill_tells_the_scene_its_count`, `a_kill_outside_a_foggy_maze_sends_no_count`, `a_tower_level_s_arrival_gets_its_level_config_ids`; resources `a_schedule_row_drops_its_padding_and_reads_both_times`, `floor_level_and_reward_rows_read_their_7_2_keys`; game `the_level_plan_takes_the_schedule_s_and_the_floor_s_level_config_ids`
   - [ ] **In-game:** `dungeon 4012 @<uid>` (scene 40013, a 480 s `DUNGEON_COND_IN_TIME`); once the domain loads its countdown shows about 8:00 and runs down with the scene clock.
     - FAIL 2026-11-26 L13-2: `DungeonDataNotify {}` came before `EnterSceneDoneRsp` and `{1: 488}` only after it, then `DungeonWayPointNotify`; no countdown showed at 9, 15 or 55 s. Fixed for rerun: the clock starts when the instance is made, so the init's notify carries key 1 (about 480) ahead of the way points and the data.
-    - FAIL 2026-11-26 L15-4: rerun on the fix; `DungeonDataNotify {1: 480}` came first, then an empty `DungeonWayPointNotify` and an empty `DungeonDataNotify` before `EnterSceneDoneRsp`; still no countdown at 5, 20 or 35 s.
+    - FAIL 2026-11-26 L15-4: before `EnterSceneDoneRsp` came `DungeonDataNotify {1: 480}`, `DungeonWayPointNotify {}`, then `DungeonDataNotify {}`; the domain loaded (Leave Domain icon, way point) with no countdown at 5, 20 or 35 s. The 7.2 client's handler keeps key 1 through the empty notify and reads it as a scene second, so neither suspect holds; the cause is open (050, 11-26 entry).
   - [ ] **In-game:** in `dungeon 4012 @<uid>`, let the whole team fall and choose to retry; after the reload the countdown starts again from about 8:00.
   - [ ] **In-game:** `dungeon 3001 @<uid>` (scene 30001, the foggy maze: 100 kills in 240 s); the countdown shows about 4:00, and each monster defeated raises the kill counter by one.
     - blocked: prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3)
@@ -7052,17 +7069,24 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - blocked: server data (079 "Quest accept data")
   - blocked: human decision (058 open question "Quest 0 placeholder accept lists"; default: excluded)
   - blocked: human decision (058 open question "`BinOutput/Quest/` fill for 13 excel quest 0 placeholders"; default: kept)
-- [ ] **QST-88** Quest accept audit B1 (P0), main 1014 reshaped by rule R2, so 101301 accepts once 1014 ends.
+- [ ] **QST-88** Quest accept audit B1 (P0), main 1014: rule R2 withdrawn, since official 3.4 accepts 101407 on 101404 finished as the seed does; on those rows 1014 ends when talk 101404 follows 101404's plot finish, and 101301 waits on 101407.
   - plan: 080 (task B1)
+  - partial: 1014 ends on its seeded rows / 101301's main 1013 is held by the gate
+  - unit-tested: player-quest `main_1014_ends_on_its_seeded_rows_and_101301_waits_on_its_end` (real pack)
+  - [ ] **In-game:** play main 1014 to its end (talk to the NPC of 101404 and watch its dialog through); the hidden 101407 finishes on that talk and 1014 leaves the quest log.
   - [ ] **In-game:** play main 1014 to its end; 101301 is accepted on its own and shows in the quest log.
-- [ ] **QST-224** Quest accept audit B1 (P0), main 1015 reshaped by rule R2, so 101604 accepts once 1015 ends.
+    - blocked: prerequisite (main 1013 uses `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN`, which has no handler, so the gate holds 101301)
+- [ ] **QST-224** Quest accept audit B1 (P0), main 1015: rule R2 withdrawn, since official 3.4 accepts 101515 on 101506, 101510 on 101515 and 101512 on 101511 finished, as the seed does; on those rows 1015 ends when each shared talk follows its plot step's finish, and 101604 accepts.
   - plan: 080 (task B1)
-  - [ ] **In-game:** play main 1015 to its end; 101604 is accepted on its own and shows in the quest log.
-- [ ] **QST-225** Quest accept audit B1 (P0), main 2009 reshaped by rule R2, so its parent finishes.
+  - unit-tested: player-quest `main_1015_ends_on_its_seeded_rows_and_accepts_101604` (real pack)
+  - [ ] **In-game:** play main 1015 to its end; the hidden 101515 and 101512 finish on talks 101506 and 101511, 1015 leaves the quest log, and 101604 is accepted on its own and shows in the quest log.
+- [ ] **QST-225** Quest accept audit B1 (P0), main 2009: rule R2 withdrawn, since official 3.4 accepts 200926 on 200904 and 200905 on 200926 finished, as the seed does; on those rows the parent finishes when talk 200935 follows 200904's plot finish.
   - plan: 080 (task B1)
-  - [ ] **In-game:** play main 2009 to its end; the quest completes with its banner and leaves the log.
-- [ ] **QST-89** The quest accept shape check: `TalkRow` begin conds, `shape.rs`, `quest-report --shape`, the `quest_accept_shape` example and its wiki page.
+  - unit-tested: player-quest `main_2009_s_parent_finishes_on_its_seeded_rows` (real pack, forced from 200912, past the item giving)
+  - [ ] **In-game:** play main 2009 to its end; the hidden 200926 finishes on talk 200935, 200905 is offered next, and the quest completes with its banner and leaves the log.
+- [x] **QST-89** The quest accept shape check: `TalkRow` begin conds, `shape.rs` (080's detectors D1 to D5, D7 and D8 as 12 finding kinds, with anchors and blocking), `quest-report --shape [--main <id>] [--json]`, the `quest_accept_shape` example and its wiki page `docs/wiki/missing-resources/quest-accept-shape.md`.
   - plan: 080 (task T1)
+  - unit-tested: resources `talk_begin_conds_drop_blank_padding`; player-quest `finished_before_closes_over_and_rows`, `finished_before_intersects_or_rows`, `finished_before_survives_a_cycle`, `finished_before_is_none_without_a_row`, `a_counter_accepted_after_its_producer_is_late`, `a_counter_accepted_with_its_producer_is_not`, `a_co_accepted_row_clears_its_finding`, `a_talk_needing_a_finished_step_live_gates`, `a_never_finishing_side_step_off_the_finish_parent_path_is_not_blocking`, `an_or_talk_group_the_rows_serialize_is_parallel`, `a_watcher_its_anchor_waits_on_deadlocks`, `a_finish_on_a_step_finished_before_accept_never_holds`, `a_fail_on_a_step_finished_before_accept_fails_at_accept`, `a_fail_on_a_sibling_s_finishing_talk_is_a_branch`, `a_chained_second_finish_parent_is_unreachable`, `a_finish_that_holds_at_accept_is_a_late_watcher`, `a_fail_on_a_step_accepted_after_it_is_lost`, `a_sub_id_set_the_rows_serialize_is_flagged`, `a_hidden_world_step_on_a_chain_row_is_flagged`, `each_kind_s_co_accepted_fixture_is_quiet`, `only_the_four_hint_kinds_are_hints`, `the_text_render_counts_the_findings_and_names_each_anchor`, `the_json_render_writes_a_missing_anchor_as_null`; game `shape_findings_are_kept_to_the_main_asked_for`
 - [ ] **QST-90** Quest accept audit B2 (P0): main 371 (37115 with 37109), 398's talk group, 1029 and 11014.
   - plan: 080 (task B2)
   - partial: 398's counters 39805 and 39806 finish once its three talk steps have, on a pack with their `Inferred` rows (QST-66) / the rest of B2
@@ -10464,11 +10488,13 @@ Crates: feature-gcg (`deck.rs`). Plans: 074. Milestone: M8.
   - unit-tested: feature-gcg `slots_without_a_cond_unlock_at_once_and_duel_level_slots_at_their_level`, `the_7_2_deck_slots_unlock_four_at_once_and_the_other_sixteen_by_duel_level`
   - [ ] **In-game:** reach Invokation level 3; the deck builder's slots for level 3 open without a relog.
 - [x] **GCG-11** Saving a deck (`GCGDSDeckSaveReq`) keeps it with its name; a deck breaking the limits is saved but marked invalid; a locked slot, a long name, a wrong card kind, more copies than owned and the save cooldown are refused.
-  - unit-tested: feature-gcg `a_deck_with_one_card_too_many_is_saved_but_not_valid`, `a_third_copy_of_a_card_makes_the_deck_invalid`, `saving_a_deck_inside_the_cooldown_fails_with_cooldown`, `a_deck_using_more_copies_than_owned_fails_with_not_enough_copies`, `saving_refuses_a_locked_slot_a_long_name_and_a_card_of_the_wrong_kind`
-  - [x] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
+  - unit-tested: feature-gcg `a_deck_with_one_card_too_many_is_saved_but_not_valid`, `a_third_copy_of_a_card_makes_the_deck_invalid`, `a_save_inside_the_cooldown_fails_whichever_slot_it_names`, `deck_limits_read_the_save_and_rename_cooldowns_as_milliseconds`, `a_deck_using_more_copies_than_owned_fails_with_not_enough_copies`, `saving_refuses_a_locked_slot_a_long_name_and_a_card_of_the_wrong_kind`
+  - [ ] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
+  - [ ] **In-game:** save a deck, then within a few seconds edit and save it again, then save another deck; each save answers 0 and none `GCG_DS_DECK_SAVE_CD` (12219), since the 300 ms cooldown has passed.
 - [x] **GCG-12** Renaming a deck (`GCGDSChangeDeckNameReq` 2004) with its cooldown.
-  - unit-tested: feature-gcg `renaming_inside_the_cooldown_fails_with_change_name_cd`
-  - [x] **In-game:** rename a deck (7.2: `GCGDSChangeDeckNameReq` 2004), relog; the new name shows at once and is kept.
+  - unit-tested: feature-gcg `renaming_inside_the_cooldown_fails_with_change_name_cd`, `deck_limits_read_the_save_and_rename_cooldowns_as_milliseconds`
+  - [ ] **In-game:** rename a deck (7.2: `GCGDSChangeDeckNameReq` 2004), relog; the new name shows at once and is kept.
+  - [ ] **In-game:** type a new deck name (the client's `is_only_check` rename), then save the deck at once; the save answers 0, not `GCG_DS_DECK_SAVE_CD` (12219), and a second rename a few seconds later answers 0.
 - [x] **GCG-13** Deleting a deck (never the last) and choosing the current deck.
   - unit-tested: feature-gcg `deleting_the_last_deck_is_refused_and_the_current_deck_moves`
   - [ ] **In-game:** in the deck builder give a deck another card back and field, make another deck current and delete a third, then relog; every change is kept and the deleted deck's slot is empty.
@@ -10477,6 +10503,11 @@ Crates: feature-gcg (`deck.rs`). Plans: 074. Milestone: M8.
   - [x] **In-game:** in a deck's design settings pick another card back, then another field; the tick moves to each at once (7.2: `GCGDSChangeCardBackRsp` 22760, `GCGDSChangeFieldRsp` 4848).
 - [x] **GCG-15** Switching an owned card face on and off (`GCGDSChangeCardFaceReq`).
   - [x] **In-game:** switch an owned golden card face on and off in the collection; the card shows the chosen face, also after a relog.
+- [x] **GCG-94** A deck's sharing code (`GCGDSDeckCodeReq`, built by the client) is answered with success and the same code.
+  - unit-tested: feature-gcg `a_deck_code_is_answered_with_success_and_the_same_code`
+  - partial: the code is echoed / no code check (word filter, `CONST_VALUE_GCG_DECK_CODE_CD`), which official 3.4 lacks
+  - see also: PRO-303
+  - [ ] **In-game:** in the deck builder pick View Sharing Code on a deck; "Creating Sharing Code" clears and the code shows, the same string the client sent at 1 of 27768.
 
 ### 12.4 Starting a duel
 Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.rs`), world-dungeon. Plans: 074, 037, 050. Milestone: M8.
@@ -10606,13 +10637,18 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - unit-tested: feature-gcg `a_const_start_needs_its_regular_seated_on_that_level`, `a_const_level_that_cannot_start_answers_const_level_locked`, `a_const_start_plays_a_seated_regulars_level_with_its_id_as_param`
   - [x] **In-game:** in the tavern, talk to a seated regular and challenge it; the card table loads (a `CONST` start of its level, `config_id` the regular).
 - [x] **GCG-40** Tavern characters (official `GCGTavernChallenge`): free characters join at login with the levels of the reached Invokation level, levels grow on a level-up and after a win a level's `FINISH_LEVEL_CHALLENGE` names (`GCGTCTavernChallengeUpdateNotify`); inviting a paid character spends its unlock item once (`GCGTCInviteReq` 8457), and the invite starts its level.
-  - unit-tested: feature-gcg `only_free_characters_join_and_each_once`, `levels_unlock_at_their_gcg_level_and_the_hard_level_once_it_can_start`, `a_level_up_grows_the_held_characters_only`, `inviting_a_paid_character_pays_once_and_announces_it`, `a_win_named_by_a_characters_finish_cond_grows_its_levels`, `a_character_start_needs_the_invite_of_its_character_and_level`, `any_other_duel_dismisses_the_invited_character`
+  - unit-tested: feature-gcg `only_free_characters_join_and_each_once`, `levels_unlock_at_their_gcg_level_and_the_hard_level_once_it_can_start`, `a_level_up_grows_the_held_characters_only`, `inviting_a_paid_character_pays_once_and_announces_it`, `a_win_named_by_a_characters_finish_cond_grows_its_levels`, `a_character_start_needs_the_invite_of_its_character_and_level`, `any_other_duel_dismisses_the_invited_character_and_tells_the_tavern`
   - [ ] **In-game:** with the tavern states (3301, 3309) open, log in; the tavern character list shows each character that needs no unlock item, with the levels of the reached Invokation level.
   - [ ] **In-game:** holding one unlock item 107020, invite a character that needs it; the item is spent once and the character's levels show, and a second invite spends nothing.
   - [ ] **In-game:** invite a tavern character, then start its level from the invite; the card table loads (7.2: `GCGTCInviteReq` 8457, `GCGStartChallengeByCheckRewardReq` 834).
 - [ ] **GCG-41** Tavern characters waiting on their pre-quest, busy during their cond quests, their sit points, `GCGTCTavernInfoNotify`, `character_npc` and the regulars' quest broadcast.
-  - partial: every character without an unlock item joins at login and none is ever busy
-  - blocked: server data (079 "GCG tavern character quests")
+  - partial: every character without an unlock item joins at login and none is ever busy / the invited character's sit and stand points, `GCGTCTavernInfoNotify` (on tavern entry, sit, stand and dismissal) and `character_npc` are built; the notify's two duel flags and the owner leaving the tavern are not
+  - blocked: server data (079 "GCG tavern character quests"); client recovery (which of `GCGTCTavernInfoNotify` fields 3 and 10 is `is_owner_in_duel`; whether 7.2 seats the invited character on the seating's point 1 or 4 or on `CONST_VALUE_GCG_TAVERN_POINT_ID`'s 8)
+  - unit-tested: feature-gcg `the_sit_point_is_the_current_seatings_invite_point`, `the_stand_point_is_paired_with_the_sit_point_in_the_first_value_only`, `an_invite_seats_the_character_on_the_invite_point_and_tells_the_tavern`, `a_tavern_settle_stands_the_invited_character_on_its_stand_point`, `entering_the_tavern_tells_the_player_where_the_owners_character_sits`, `the_notify_names_the_invited_character_its_level_and_point`
+  - [ ] **In-game:** in the Cat's Tail with step 7052605 never finished, type `quest accept 7052605 --force` then `quest finish 7052605`; the invitation board (group 201076001 config 1001, gadget 70350454) turns to `Default`, shows its F prompt, and F opens the character invitation page.
+  - [ ] **In-game:** with open states 3301 and 3309 open and no invite, enter the Cat's Tail; the client gets `GCGTCTavernInfoNotify` (7.2 25517) with the chosen avatar's id at 7 and element at 4 and no character, before `GCGTavernNpcInfoNotify`.
+  - [ ] **In-game:** invite a tavern character from the invitation board; the reply is SUCC, `GCGTCTavernInfoNotify` names the character, level and the seating's invite point at 13, `GCGTavernNpcInfoNotify` carries it as `character_npc` at 10, and the character shows seated in the tavern with a talk that starts its duel.
+  - [ ] **In-game:** after an invited character's duel settles, return to the Cat's Tail; `GCGTCTavernInfoNotify` still names the character with `point_id` the stand point (0 with 7.2's `CONST_VALUE_GCG_TAVERN_POINT_ID`, which pairs only point 8).
 - [x] **GCG-42** Weekly guests (official `GCGWeekChallenge`, state 3308): a weekly roll of four guests unlocking day by day at their level (`GCGWeekChallengeInfoNotify`), appended on a level-up, refreshed on the Monday reset; beating every challenge of a guest's level finishes it once.
   - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_refresh_at_a_later_clock_holds_through_its_own_week_after_a_rewind`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
   - see also: PRO-294
@@ -10866,7 +10902,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - partial: the other weekly guests from 222, the NPC guests, every random-pool card behind Mamere's pool, the Technique pool, the talents of scripted characters, Wriothesley, Chevreuse, Navia, Clorinde, Zhongli, Furina, Xilonen, Citlali, Kachina and Mavuika with their talents, and Cicin's Cold Glare (on the assumption under 076 open question 1) are scripted, Furina's Arkhe switch through a card id change sent as `GCGMsgCardHenshin` (076 "Character change vocabulary"), so 246, 248, 256, 260, 261, 264, 268, 269, 271, 274 and 277 play / 296, the other later guests, 62 talents and the talent events Bullet Trick and Lunar Cycles Unending wait on unscripted characters (Illuga, Ineffa, Aino and more); Iansan waits on 076 open question 2, and Crucible of Death and Life's Nightsoul line, built to act on nothing, on open question 3
   - unit-tested: gcg-engine `pack_cards` (one test per scripted random-pool, Technique and talent card and per guest character's skills, under `OPEN_SHEN_TEST_PACK`), `tests/pack_decks.rs` (every deck of guests 246, 248, 256, 260, 261, 264, 268, 269, 271, 274 and 277, the invitation games of Candace, Wriothesley, Chevreuse, Zhongli, Navia, Clorinde, Kachina, Xilonen, Citlali and Mavuika), `henshin_turns_the_owners_cards_into_their_pair_keeping_what_they_hold`, `least_hurt_names_the_owners_living_character_missing_the_least_hp`, `character_is_reads_the_id_the_character_has_now`, `any_character_hp_holds_when_one_living_character_of_the_owner_matches`, `a_card_is_playable_only_when_every_card_it_turns_into_is`; multi `a_card_henshin_carries_the_new_id_its_skills_and_the_same_guid`; proto-v72 `v72_gcg_card_henshin_is_message_1594_carrying_the_new_card_at_1`; `target_holds_tag_reads_the_rows_of_the_cards_its_character_holds`, `convert_healing_stacks_the_heal_onto_its_card_unless_its_condition_fails`, `a_draw_filtered_by_card_takes_only_copies_of_that_card`, `create_card_with_a_max_stack_adds_its_usage_override_up_to_it`, `change_card_var_adds_up_to_its_max_and_keeps_a_value_already_above_it`, `change_card_var_with_a_tag_changes_only_the_targets_attachments_carrying_it`, `raising_nightsoul_points_raises_nightsoul_gained_with_the_points_gained`, `fighting_spirit_is_cost_type_19_and_takes_no_die`, `a_skill_needs_the_fighting_spirit_it_costs_and_its_cost_spends_none`, `cur_card_is_this_holds_only_for_the_card_running_the_script`; resources `a_fighting_spirit_cost_reads_as_special_energy`
   - [x] **In-game:** type `gcg week 268 @<uid>` (alone, it unlocks at once), challenge weekly guest 268 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** start Clorinde's character invitation duel and play to the end; the table loads, the opponent's Furina switches state when it plays Seats Sacred and Secular and the duel settles without stalling.
+  - [ ] **In-game:** with the invitation board open (GCG-41's first check), start Clorinde's character invitation duel and play to the end; the table loads, the opponent's Furina switches state when it plays Seats Sacred and Secular and the duel settles without stalling.
   - [ ] **In-game:** `give` Furina, build a deck holding her and duel an NPC guest; Seats Sacred and Secular is in your hand as the battle begins, playing it on her turns her card and its skills to the other state and her Salon Members into Singer of Many Waters with the same usages, and played again on her new card it switches both back.
   - [ ] **In-game:** `give` Furina's talent card (212111), build a deck with Furina holding it and duel an NPC guest; played with Furina active, she equips it and uses Salon Solitaire, Center of Attention shows on her, and her next Normal Attack deals Hydro.
   - [x] **In-game:** type `gcg week 256 @<uid>` (alone, it unlocks at once), challenge weekly guest 256 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
@@ -10885,7 +10921,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** in a week whose roll holds weekly guest 271, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** in a week whose roll holds weekly guest 274, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** in a week whose roll holds weekly guest 277, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** start Kachina's, Xilonen's and Citlali's character invitation duels and play each to the end; the table loads, the opponent's Nightsoul characters enter Nightsoul's Blessing and use their Techniques, and the duel settles without stalling.
+  - [ ] **In-game:** with the invitation board open (GCG-41's first check) and three Match Invitation Letters (107020), start Kachina's, Xilonen's and Citlali's character invitation duels and play each to the end; the table loads, the opponent's Nightsoul characters enter Nightsoul's Blessing and use their Techniques, and the duel settles without stalling.
   - [ ] **In-game:** `give` Xilonen, build a deck holding her with a Hydro and a Pyro character and duel an NPC guest; she starts with Source Sample: Geo at 1 stack and the Hydro and Pyro Samples, her Elemental Skill attaches Combat Blading Gear and Nightsoul's Blessing with 1 point and is then greyed out, her Normal Attack deals Geo and fills the points to 2, at the next Round Start the opponent gains Take Extra Geo, Hydro and Pyro DMG and the Gear and Blessing leave, and High-Speed Leap draws three cards.
     - FAIL 2026-11-26 L15-3: after Ocelotlicue Point! or High-Speed Leap draws, the 7.2 client froze the table at the state before the skill until a relog and back to duel; the Technique button showed only after that relog.
   - [ ] **In-game:** `give` Tour of Tepeilhuitl (216111), build a deck with Xilonen holding it and duel an NPC guest; played with Xilonen active, she equips it and uses Yohual's Scratch, and switching away and back to her raises her Nightsoul points from 1 to 2.
@@ -13320,6 +13356,9 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - [ ] **In-game:** invite a guest to a card game duel; the gate trace shows `GCGInviteGuestBattleReq` on 8032 with the guest's uid at 4.
 - [x] **PRO-285** The rest of the deck messages decode on their 7.2 ids: `GCGDSChangeCurDeckRsp` (9624), `GCGDSChangeDeckNameRsp` (24095), `GCGDSDeckSaveReq` (24208), `GCGDSDeckSaveRsp` (8471), `GCGDSDeckUpdateNotify` (28711), `GCGDSDeleteDeckRsp` (25230). Behaviour: GCG-11.
   - [ ] **In-game:** save a deck in the deck builder, make another deck current and delete one; the gate trace shows `GCGDSDeckSaveReq` (24208) answered on 8471, `GCGDSChangeCurDeckRsp` (9624), `GCGDSDeleteDeckRsp` (25230) and `GCGDSDeckUpdateNotify` (28711), none undecodable.
+- [x] **PRO-303** `GCGDSDeckCodeReq` decodes on 27768 with the code at 1 (base 1837), answered by `GCGDSDeckCodeRsp` on 5218 with the code at 11 and the retcode at 13 (base 1838). Behaviour: GCG-94.
+  - unit-tested: proto-v72 `v72_deck_code_req_is_27768_answered_on_5218_with_the_code_at_11`
+  - [ ] **In-game:** pick View Sharing Code in the deck builder; the gate trace shows `GCGDSDeckCodeReq` on 27768 with the code at 1 answered once by `GCGDSDeckCodeRsp` on 5218, none undecodable.
 - [x] **PRO-286** The rest of the duel start messages decode on their 7.2 ids: `GCGAskDuelReq` (21866), `GCGInitFinishRsp` (6879), `GCGStartChallengeByCheckRewardRsp` (730), `GCGStartChallengeRsp` (20162), `GCGHeartBeatNotify` (5990). Behaviour: GCG-24, GCG-25.
   - [x] **In-game:** challenge a world card game NPC; the gate trace shows `GCGStartChallengeByCheckRewardRsp` (730), `GCGInitFinishRsp` (6879) and `GCGHeartBeatNotify` (5990) during the duel, none undecodable. `GCGStartChallengeRsp` (20162) answers only a `GCGStartChallengeReq` 28796, which the 7.2 client does not send for a world duel.
 - [x] **PRO-287** Card game progression decodes on their 7.2 ids: `GCGBasicDataNotify` (26708), `GCGBossChallengeUpdateNotify` (29369), `GCGGrowthLevelNotify` (6893), `GCGGrowthLevelRewardNotify` (4434), `GCGLevelChallengeNotify` (20732), `GCGLevelChallengeFinishNotify` (7313), `GCGTCTavernChallengeDataNotify` (22616), `GCGWeekChallengeInfoNotify` (9792). Behaviour: GCG-17, GCG-2, GCG-4, GCG-34, GCG-42.

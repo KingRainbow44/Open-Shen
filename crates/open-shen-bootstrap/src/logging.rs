@@ -1,6 +1,7 @@
 use std::env::VarError;
-use std::io::{self, IsTerminal};
+use std::io::{self, IsTerminal, Write};
 
+use tracing_appender::non_blocking::{ErrorCounter, NonBlocking, NonBlockingBuilder, WorkerGuard};
 use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -16,25 +17,63 @@ pub enum LoggingError {
     AlreadySet,
 }
 
+/// Hold for the whole process: dropping it flushes the queued lines and reports any dropped.
+#[must_use = "dropping the guard stops the log writer"]
+pub struct LogGuard {
+    _worker: WorkerGuard,
+    dropped: ErrorCounter,
+}
+
+impl Drop for LogGuard {
+    fn drop(&mut self) {
+        let dropped = self.dropped.dropped_lines();
+        if dropped > 0 {
+            eprintln!("logging: {dropped} lines dropped while the output fell behind");
+        }
+    }
+}
+
 /// Logs to stdout only; a non-empty `RUST_LOG` replaces `level` entirely.
-pub fn init_logging(config: &LoggingConfig) -> Result<(), LoggingError> {
+pub fn init_logging(config: &LoggingConfig) -> Result<LogGuard, LoggingError> {
     let chosen = directives(std::env::var(EnvFilter::DEFAULT_ENV), &config.level)?;
     let directives = cap_async_nats(chosen);
     let filter = EnvFilter::try_new(&directives)
         .map_err(|error| LoggingError::Filter(directives, error.to_string()))?;
+
+    let (writer, worker) = non_blocking(io::stdout());
+    let dropped = writer.error_counter();
     let registry = tracing_subscriber::registry().with(filter);
     let installed = match config.format {
         LogFormat::Text => registry
-            .with(fmt::layer().with_ansi(io::stdout().is_terminal()))
+            .with(
+                fmt::layer()
+                    .with_ansi(io::stdout().is_terminal())
+                    .with_writer(writer),
+            )
             .try_init(),
         LogFormat::Pretty => registry
-            .with(fmt::layer().pretty().with_ansi(io::stdout().is_terminal()))
+            .with(
+                fmt::layer()
+                    .pretty()
+                    .with_ansi(io::stdout().is_terminal())
+                    .with_writer(writer),
+            )
             .try_init(),
         LogFormat::Json => registry
-            .with(fmt::layer().json().with_span_list(true))
+            .with(fmt::layer().json().with_span_list(true).with_writer(writer))
             .try_init(),
     };
-    installed.map_err(|_| LoggingError::AlreadySet)
+    installed.map_err(|_| LoggingError::AlreadySet)?;
+
+    Ok(LogGuard {
+        _worker: worker,
+        dropped,
+    })
+}
+
+/// Lossy, so a full queue drops lines rather than stall the thread that logs.
+fn non_blocking(output: impl Write + Send + 'static) -> (NonBlocking, WorkerGuard) {
+    NonBlockingBuilder::default().lossy(true).finish(output)
 }
 
 /// Empty counts as unset, or Compose's `${RUST_LOG:-}` would switch every line off.
@@ -63,7 +102,48 @@ fn cap_async_nats(chosen: String) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
+
+    use tracing_appender::non_blocking::DEFAULT_BUFFERED_LINES_LIMIT;
+
     use super::*;
+
+    /// Blocks every write until the sender is dropped, like stdout on a disk that stalls.
+    struct Stuck(mpsc::Receiver<()>);
+
+    impl Write for Stuck {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            let _ = self.0.recv();
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_stuck_output_drops_lines_instead_of_blocking_the_caller() {
+        let (release, gate) = mpsc::channel();
+        let (writer, worker) = non_blocking(Stuck(gate));
+
+        let (done, finished) = mpsc::channel();
+        let mut caller = writer.clone();
+        thread::spawn(move || {
+            for _ in 0..2 * DEFAULT_BUFFERED_LINES_LIMIT {
+                caller.write_all(b"line\n").unwrap();
+            }
+            done.send(()).unwrap();
+        });
+        let finished = finished.recv_timeout(Duration::from_secs(10));
+        drop(release);
+
+        assert!(finished.is_ok(), "the caller blocked on the stuck output");
+        assert!(writer.error_counter().dropped_lines() > 0);
+        drop(worker);
+    }
 
     #[test]
     fn an_empty_rust_log_falls_back_to_the_configured_level() {

@@ -144,7 +144,7 @@ pub struct Deck {
     pub card_back: u32,
     pub field: u32,
     pub created_at: UnixMillis,
-    pub saved_at: UnixMillis,               // for CONST_VALUE_GCG_DECK_SAVE_CD
+    pub saved_at: UnixMillis,
 }
 
 #[derive(Component, Clone, Debug, Default)]
@@ -230,8 +230,10 @@ pub enum DeckError {
 /// Validity as the client shows it: sizes, copy limit, kinds; never refuses an incomplete deck.
 pub fn is_valid(deck: &Deck, owned: &GcgDeckSystem, tables: &GcgTables, limits: &DeckLimits)
     -> bool;
+/// Official `onGCGDSDeckSaveReq`: the name, the session's save cooldown, then `saveDeck`.
 pub fn check_save(sys: &GcgDeckSystem, slot: DeckSlot, deck: &Deck, tables: &GcgTables,
-    limits: &DeckLimits, now: UnixMillis) -> Result<(), DeckError>;
+    limits: &DeckLimits, last_save: Option<UnixMillis>, now: UnixMillis)
+    -> Result<(), DeckError>;
 /// The duel-time deck: the game row's fixed `cardGroupId` deck, or the current deck.
 pub fn duel_deck(sys: &GcgDeckSystem, game: &GcgGameRow, tables: &GcgTables)
     -> Result<GcgDeck, StartError>;
@@ -250,7 +252,13 @@ and those four, 26 and 61231 hold 0 to 14 cards); the current deck goes as `Seat
 A deck may be saved incomplete (the client allows it) and is stored with `is_valid` false; only a
 valid deck can start a duel. Limits come from `CONST_VALUE_GCG_DECK_LIMIT_SIZE` (30),
 `CONST_VALUE_GCG_CHAR_LIMIT_SIZE` (3), `CONST_VALUE_GCG_CARD_LIMIT` (2),
-`CONST_VALUE_GCG_DECK_NAME_SIZE_LIMIT` (16), `CONST_VALUE_GCG_DECK_SAVE_CD` (300 s).
+`CONST_VALUE_GCG_DECK_NAME_SIZE_LIMIT` (16), `CONST_VALUE_GCG_DECK_SAVE_CD` (300 ms).
+
+Both deck cooldowns are milliseconds: official compares `getNowMs()` with the last stamp plus the
+constant (`onGCGDSDeckSaveReq`, `onGCGDSChangeDeckNameReq`). The save cooldown is one per session
+(`save_deck_ms_`, runtime `GcgDeckSaved`), across every slot, stamped by every save that gets past
+the name and cooldown checks, failed or not. A rename and its `is_only_check` neither start nor
+respect it.
 
 When the deck system opens (open state 3304, quest 7066510 of the
 `CONST_VALUE_GCG_PRE_QUEST_ID` chain, as official `GCGDeckSystem::onOpenStateChange`), the player
@@ -270,6 +278,13 @@ A rename inside `CONST_VALUE_GCG_DECK_CHANGE_NAME_CD` of the session's last one 
 `GCG_DS_DECK_CHANGE_NAME_CD`, as official; `is_only_check` checks the name only and starts no
 cooldown (agent). The reply's `is_only_check` reaches the 7.2 client (24095, field 5), and
 `GCGDSChangeDeckNameReq` is 2004 on 7.2 (name 9, deck 11, `is_only_check` 3; 009).
+
+The deck builder's View Sharing Code builds the code in the client (the deck's ids packed into
+bytes, sent as base64 in `GCGDSDeckCodeReq`, 7.2 27768) and waits for `GCGDSDeckCodeRsp` (5218).
+Official 3.4 has no deck code, so the server answers success with the code echoed, which the
+client shows (agent). The 7.2 client resends a changed code on `GCG_DS_DECK_CODE_ILLEGAL` up to a
+retry limit; a code check (a word filter, `CONST_VALUE_GCG_DECK_CODE_CD` 500,
+`GCG_DS_DECK_CODE_CD`) waits on the later official server's rules.
 
 ### Cards from items (`items.rs`)
 
@@ -576,9 +591,16 @@ the enter checks (no duel, a valid deck unless the game has its own), and only w
 Tavern characters (`tavern.rs`), official `GCGTavernChallenge`:
 
 ```rust
-/// Runtime only: official `GCGTavernInfo` without the sit point and states, which stage 3 owns.
+/// Runtime only: official `GCGTavernInfo` without its duel flags, which 7.2 maps to no field.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GcgTavernInvite { pub character_id: u32, pub level_id: GameId }
+pub struct GcgTavernInvite { pub character_id: u32, pub level_id: GameId, pub point_id: u32 }
+/// Official `getCharacterNpcSitPoint`: the current seating's `inviteScenePoint`, 0 before one.
+pub fn sit_point(tavern: &GcgTavern, tables: &GcgTables) -> u32;
+/// Official `findGCGCharacterNpcStandPoint`: `CONST_VALUE_GCG_TAVERN_POINT_ID`'s first value,
+/// `"sit:stand,sit:stand"`, 0 for an unpaired sit point.
+pub fn stand_point(values: &ConstValues, sit: u32) -> u32;
+/// Official `onEnterTavern`, called by the seam before the scene builder's entry.
+pub fn on_enter_tavern(world: &mut World, uid: Uid, owner: Entity);
 /// Official `tryUnlockLevel`: normal levels at their `gcgLevel`, then the hard level, each only
 /// once `isLevelCanStart` holds; true when the set grew.
 pub fn unlock_levels(levels: &mut BTreeSet<GameId>, row: &GcgCharacterLevelRow, gcg_level: u32,
@@ -612,9 +634,30 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
   a fresh login anyway.
 - 7.2 rows carry no `preQuestId` or `condQuestList`: read as official reads absent values, no
   character waits on a quest and none is busy (`079#gcg-tavern-character-quests`).
-- Not built here: `GCGTCTavernInfoNotify` and the sit and stand points (the scene builder's
-  distribution, stage 3, and the chosen avatar's element), the owner leaving the tavern, and the
-  tavern scene's NPC hand-over to stage 3's `GCGTavernNpcInfoNotify.character_npc`.
+- `GCGTCTavernInfoNotify` (7.2 25517), official `fillTavernInfo`: the owner's chosen avatar
+  (`avatar_id`, its current depot's energy skill element as `element_type`) and the invite's
+  `character_id`, `level_id` and `point_id`, zeros without one. Sent as official: to a player
+  entering the tavern scene (the owner's info, before the scene builder's entry), and broadcast
+  (intent `BroadcastTavernInfo`, which the seam sends to everyone in the owner's tavern scene)
+  together with the scene builder's `GCGTavernNpcInfoNotify` when the character sits (a
+  successful invite: `point_id` the sit point, official `enterStateCharacterSit`), stands (a
+  tavern duel's settle while invited: the stand point of the current seating's sit point,
+  official `enterStateCharacterStand`) and leaves (any other duel created, official
+  `clearTavernInfo`; only when one was invited).
+- Not built: `is_owner_in_duel` and `is_last_duel_win` (7.2 fields 3 and 10, which is which not
+  recovered: client recovery), so `enterStateOwnerInDuel` and `enterStateOwnerLeaveDuel` change
+  nothing a 7.2 client reads; the owner leaving the tavern (official `onLeaveScene` clears the
+  invite unless the destination is the duel dungeon; `LeftScene` carries no destination);
+  `onGiveUp`'s clear.
+- Client recovery: 7.2's `CONST_VALUE_GCG_TAVERN_POINT_ID` is `["8:9", "8:10"]` (points 8 and
+  10 sit, 9 stands, all far outside scene 1076's tavern), while every seating's
+  `inviteScenePoint` is still 1 or 4 (3.4's const was `["1:2,4:5", "1:3,4:6"]`). Built as
+  official over the 7.2 rows: the character sits on 1 or 4 and stands on point 0, since neither
+  is paired. Which point the 7.2 client expects is not recovered.
+- The invitation board (group 201076001 config 1001, gadget 70350454) starts `GearStop`, which
+  its gadget config makes uninteractable; the group's Lua sets it `Default` when step 7066518
+  (main 70665) or 7052605 (main 70526) finishes, each of whose `finishExec` notifies that group.
+  No server state opens it.
 
 PvP guest invite (`invite.rs`), inside one co-op world, so no multi relay:
 
@@ -763,6 +806,7 @@ Handled (`on_request` unless noted, so the response follows its notifies):
 | Request | Response and notifies |
 |---|---|
 | `GCGDSDeckSaveReq` | `GCGDSDeckSaveRsp`; `GCGDSDeckUpdateNotify` |
+| `GCGDSDeckCodeReq` (7.2 27768) | `GCGDSDeckCodeRsp` (7.2 5218): success, the client's code echoed (agent) |
 | `GCGDSDeleteDeckReq`, `GCGDSChangeCurDeckReq`, `GCGDSChangeDeckNameReq` | matching `Rsp`; `GCGDSCurDeckChangeNotify` on a current change |
 | `GCGDSChangeCardFaceReq`, `GCGDSChangeCardBackReq`, `GCGDSChangeFieldReq` | matching `Rsp`; `GCGDSCardFaceUpdateNotify` |
 | `GCGDSTakeCardProficiencyRewardReq` | item grant notifies, then `Rsp` |
@@ -948,7 +992,7 @@ pub fn seat(points: Vec<u32>, seats: BTreeSet<Seat>, tables: &GcgTables, rng: &m
 pub fn refresh(tavern: &mut GcgTavern, inputs: &SceneInputs, rng: &mut WorldRng) -> Option<u32>;
 pub fn seat_new_guests(week: &mut WeekState, scene: &TavernScene, tables: &GcgTables,
     rng: &mut WorldRng);
-pub fn npc_notify(tavern: &GcgTavern, tables: &GcgTables,
+pub fn npc_notify(tavern: &GcgTavern, invite: Option<&GcgTavernInvite>, tables: &GcgTables,
     quests: &dyn Fn(QuestId) -> QuestState) -> GCGTavernNpcInfoNotify;
 /// The duel's custom params `[npc_id]`.
 pub fn const_start_params(scene: &TavernScene, npc_id: u32, level_id: GameId,
@@ -995,8 +1039,9 @@ pub fn reseat_and_broadcast(world: &mut World, owner: Entity, owner_uid: Uid);
   `BroadcastTavernNpcs { uid, notify }`, which the seam sends.
 - The notify (official `fillNpcInfo`, empty before 3309): each seated regular whose cond quests
   are not running with its point and `levelId` (7.2 field 9), each unlocked week guest whose cond
-  quests are not running with its point and level (field 5). `character_npc` (field 10) needs the
-  invited character's sit and stand state, which stage 2's `GCGTCTavernInfoNotify` owns: not built.
+  quests are not running with its point and level (field 5), and always `character_npc` (field
+  10, official `GCGTavernChallenge::fillNpcInfo`): the invite's character, level and point, zeros
+  without one.
 - A `CONST` level start (`level_type` 1, `config_id` the regular, official `startConstLevel`):
   3309 open (`OPEN_STATE_NOT_OPEN`), the regular seated, its row and its `levelId` the request's
   (`FAIL` for each, `StartError::RegularNotSeated`), the level able to start
@@ -1090,7 +1135,9 @@ Unit tests:
 
 - `a_deck_with_31_cards_is_saved_but_not_valid`
 - `a_third_copy_of_a_card_makes_the_deck_invalid`
-- `saving_a_deck_inside_the_cooldown_fails_with_cooldown`
+- `a_save_inside_the_cooldown_fails_whichever_slot_it_names`
+- `deck_limits_read_the_save_and_rename_cooldowns_as_milliseconds`
+- `a_deck_code_is_answered_with_success_and_the_same_code`
 - `a_deck_using_more_copies_than_owned_fails_with_not_enough_copies`
 - `duel_deck_uses_the_games_fixed_deck_when_it_names_one`
 - `opening_the_deck_system_grants_the_initial_deck_once`
@@ -1335,8 +1382,13 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   finished guest's level challenges at refresh); tests first.
 - [x] Stage 3: the tavern scene builder (`GCGTavernNpcInfoNotify`, scene points, the cat suite
   through the tavern group's `EVENT_GCG_TAVERN_SCENE_REFRESH`, the regulars' const starts); see
-  "Tavern scene". Not built: its game-time gate (`079#gcg-tavern-refresh-interval`),
-  `character_npc` and the regulars' quest broadcast.
+  "Tavern scene". Not built: its game-time gate (`079#gcg-tavern-refresh-interval`) and the
+  regulars' quest broadcast; `character_npc` came with the tavern info (Progress 11-26-2026).
+- [x] The invited character's seat: `GCGTCTavernInfoNotify` on tavern entry and its sit, stand
+  and clear broadcasts with `character_npc`; tests first.
+- [ ] Recover from the 7.2 client which of `GCGTCTavernInfoNotify` fields 3 and 10 is
+  `is_owner_in_duel` and which `is_last_duel_win`, and which scene point the invited character
+  takes (seating `inviteScenePoint` 1 or 4, or `CONST_VALUE_GCG_TAVERN_POINT_ID`'s 8).
 - [x] Recover from the 7.2 client what `GCGWeekLevelExcelConfigData.openQuestId` holds (101 to
   201, no quest), which of `CIEAGKLCHJK` and `PPECGHPKAPM` is `gcgLevel`, and which seating list
   is the basic one; record how each was obtained. The client reads none of them; the order is
@@ -1898,3 +1950,29 @@ None.
   `time shift`. Tests `a_pin_refuses_an_unknown_repeated_or_extra_guest_and_keeps_the_week`,
   `a_pin_refreshes_to_the_given_guests_in_order_and_unlocks_the_due_ones`, seen failing first.
   In-game check under ACC-289, the GCG-80 guest checks reworded to start with it; none run.
+- [11-26-2026] (04:35:14) On `fix/feature-gcg-invitation-board`, for in-game fail L15-2 (no F
+  prompt on the invitation board, no `GCGTCTavernInfoNotify`): the board is official, gated by
+  group 201076001's Lua on steps 7066518 and 7052605 (see "Tavern characters"). Built official
+  `GCGTavernChallenge`'s tavern info: `GcgTavernInvite.point_id`, `sit_point`, `stand_point`,
+  `GCGTCTavernInfoNotify` (7.2 25517) on tavern entry and broadcast (intent
+  `BroadcastTavernInfo`) with the NPC notify on the sit, the stand after a tavern settle and the
+  dismissal by another duel, and `character_npc` in every NPC notify. Tests
+  `the_sit_point_is_the_current_seatings_invite_point`,
+  `the_stand_point_is_paired_with_the_sit_point_in_the_first_value_only`,
+  `an_invite_seats_the_character_on_the_invite_point_and_tells_the_tavern`,
+  `a_tavern_settle_stands_the_invited_character_on_its_stand_point`,
+  `entering_the_tavern_tells_the_player_where_the_owners_character_sits`,
+  `the_notify_names_the_invited_character_its_level_and_point` and the reworked dismissal test,
+  seen failing against `todo!()` stubs first. Not built: the two duel flags and the owner
+  leaving the tavern (client recovery task above). In-game checks under GCG-41, GCG-80's
+  invitation checks reworded to need the open board; none run.
+- [11-26-2026] (04:50:18) on `fix/feature-gcg-deck-share-code`: View Sharing Code spun forever on
+  an unknown 27768. It is `GCGDSDeckCodeReq` (base 1837, the client-built code at 1), answered by
+  `GCGDSDeckCodeRsp` (5218, code 11, retcode 13; base 1838), now answered with success and the
+  code echoed. A save right after a rename check answered `GCG_DS_DECK_SAVE_CD`: both deck
+  cooldowns read their 300 as seconds, official compares milliseconds; the save cooldown is now
+  one per session across slots, as official `save_deck_ms_`. Tests
+  `a_save_inside_the_cooldown_fails_whichever_slot_it_names`,
+  `deck_limits_read_the_save_and_rename_cooldowns_as_milliseconds`,
+  `a_deck_code_is_answered_with_success_and_the_same_code`, seen failing first. In-game checks
+  under GCG-11, GCG-12, GCG-94 and PRO-303, not run.

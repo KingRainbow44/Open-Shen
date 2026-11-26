@@ -18,7 +18,8 @@ use open_shen_resources::{
 use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
 use crate::intent::{
-    BackToDuel, CreateDuel, ForwardDuelInit, GiveUpDuel, LeaveDungeon, RefreshTavernCats,
+    BackToDuel, BroadcastTavernInfo, BroadcastTavernNpcs, CreateDuel, ForwardDuelInit, GiveUpDuel,
+    LeaveDungeon, RefreshTavernCats,
 };
 use crate::{DECK_SYSTEM_OPEN_STATE, LEVEL_OPEN_STATE};
 
@@ -36,6 +37,9 @@ pub(crate) const FIELD_ITEM: ItemId = ItemId(339_501);
 pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 /// `CONST_VALUE_GCG_TAVERN_CONST_NPC_COUNT` of the test pack, of three regulars.
 pub(crate) const TAVERN_REGULARS: usize = 2;
+/// Seating 1's invite point and its stand point in `CONST_VALUE_GCG_TAVERN_POINT_ID`.
+pub(crate) const INVITE_SIT: u32 = 104;
+pub(crate) const INVITE_STAND: u32 = 105;
 
 #[derive(Resource, Default)]
 pub(crate) struct Captured {
@@ -45,6 +49,8 @@ pub(crate) struct Captured {
     pub give_ups: Vec<GiveUpDuel>,
     pub cats: Vec<RefreshTavernCats>,
     pub inits: Vec<ForwardDuelInit>,
+    pub infos: Vec<BroadcastTavernInfo>,
+    pub npcs: Vec<BroadcastTavernNpcs>,
 }
 
 fn captured(world: &mut World) -> Mut<'_, Captured> {
@@ -61,6 +67,8 @@ const CAPTURE: Plugin = Plugin {
         r.on_intent::<GiveUpDuel>(|world, intent| captured(world).give_ups.push(intent));
         r.on_intent::<RefreshTavernCats>(|world, intent| captured(world).cats.push(intent));
         r.on_intent::<ForwardDuelInit>(|world, intent| captured(world).inits.push(intent));
+        r.on_intent::<BroadcastTavernInfo>(|world, intent| captured(world).infos.push(intent));
+        r.on_intent::<BroadcastTavernNpcs>(|world, intent| captured(world).npcs.push(intent));
     },
 };
 
@@ -151,13 +159,17 @@ fn tavern_points() -> Vec<GcgScenePointRow> {
 }
 
 fn tavern_seatings() -> Vec<GcgSceneDistributionRow> {
-    let seating = |id, basic: &[u32]| GcgSceneDistributionRow {
+    let seating = |id, basic: &[u32], invite_scene_point| GcgSceneDistributionRow {
         id,
         basic_scene_point_list: basic.to_vec(),
         cat_suite_index: id,
+        invite_scene_point,
         ..GcgSceneDistributionRow::default()
     };
-    vec![seating(1, &[101, 102, 103]), seating(2, &[103, 102, 101])]
+    vec![
+        seating(1, &[101, 102, 103], INVITE_SIT),
+        seating(2, &[103, 102, 101], 106),
+    ]
 }
 
 fn tavern_regulars() -> Vec<GcgSceneConstNpcRow> {
@@ -198,6 +210,13 @@ pub(crate) fn test_pack() -> ResourcePack {
         name: "CONST_VALUE_GCG_TAVERN_CONST_NPC_COUNT".into(),
         value: vec![TAVERN_REGULARS.to_string()],
     };
+    let invite_points = ConstValueRow {
+        name: "CONST_VALUE_GCG_TAVERN_POINT_ID".into(),
+        value: vec![
+            format!("{INVITE_SIT}:{INVITE_STAND},106:107"),
+            "104:108".into(),
+        ],
+    };
     let unlock_item = MaterialRow {
         id: CHARACTER_UNLOCK_ITEM,
         item_type: ItemType::Material,
@@ -223,7 +242,11 @@ pub(crate) fn test_pack() -> ResourcePack {
         gain(FIELD_ITEM, ItemUseOp::GainGcgCardField, "0", 1),
     ];
     pack.set_item(ItemTables {
-        const_values: ConstValues::from_rows("const", vec![init_deck, pvp_game, regulars]).unwrap(),
+        const_values: ConstValues::from_rows(
+            "const",
+            vec![init_deck, pvp_game, regulars, invite_points],
+        )
+        .unwrap(),
         materials: Table::from_rows("materials", materials).unwrap(),
         ..ItemTables::default()
     });

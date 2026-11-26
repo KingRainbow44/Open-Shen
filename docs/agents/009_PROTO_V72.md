@@ -2554,3 +2554,23 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - `OneoffGatherPointDetectorData`'s scene at 4 is what the 7.2 Rsp handler files the hint's map
     mark under; the uint32 at 1 is copied into the mark unread on that path and stays unmapped.
   - Golden tests seen failing first.
+- [11-26-2026] (04:50:18) `fix/feature-gcg-deck-share-code`, in-game note O-1: the deck
+  builder's View Sharing Code sends 27768 with a base64 string at 1 and spins until its answer.
+  Static analysis of the 7.2 client: the deck system module's code step packs the deck into
+  bytes, sends their base64 in the class the 27768 getter belongs to and sets a waiting flag; the
+  module's dispatch hands 5218 to the handler that clears it, keeps the string at 11 on retcode 13
+  being 0 and resends a changed code on `GCG_DS_DECK_CODE_ILLEGAL`. Mapped as the Open Shen names
+  `GCGDSDeckCodeReq` (base 1837, code 1) and `GCGDSDeckCodeRsp` (base 1838; 7.2 code 11, retcode
+  13), guessed from the `GCG_DS_DECK_CODE_*` retcodes. Golden test
+  `v72_deck_code_req_is_27768_answered_on_5218_with_the_code_at_11`, seen failing first; PRO-303's
+  check not run. The dump's other pair with the same string name (7984, answered on 9237 by the
+  same module) stays unmapped.
+- [11-26-2026] (09:10:00) `fix/proto-v72-vehicle-info-fields`, in-game failure L3-4: the 7.2
+  `VehicleInfo` is `member_list` 1, `owner_uid` 2, `cur_stamina` 3, as the shared numbering, plus
+  three post-3.4 fields: an entity id at 4, a float at 5 and `anim_hash` at 6 (named in the
+  version dump; the 7.0 dump names 4 `transform_entity_id` and 5 `cur_phlogiston`, and 6.5, 6.6
+  and 7.0 number all six the same). `VehicleMember` keeps 1 to 3 and `SceneGadgetInfo` keeps
+  `vehicle_info` at 46. Official 3.4 fills none of 4 to 6, so they stay unmapped: an entity id
+  would move `VehicleInfo` out of the shared `define.proto` for no wire change. Golden test
+  `v72_vehicle_info_keeps_the_shared_numbering_at_gadget_46`; it passes without a mapping change,
+  as a pin. L3-4 is not a field mapping (048 Progress).

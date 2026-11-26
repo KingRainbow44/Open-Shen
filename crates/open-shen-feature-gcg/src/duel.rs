@@ -586,11 +586,11 @@ fn begin_duel(
     active: GcgActiveDuel,
     brief: Option<GCGGameBriefData>,
 ) {
-    let mut entity = world.entity_mut(player);
     if active.business != BusinessType::TavernChallenge {
-        entity.remove::<GcgTavernInvite>();
+        tavern::dismiss(world, player, uid);
     }
-    entity.insert((active, GcgDuelLink::new(LinkState::Loading, None)));
+    let link = GcgDuelLink::new(LinkState::Loading, None);
+    world.entity_mut(player).insert((active, link));
 
     let notify = GCGGameBriefDataNotify {
         gcg_brief_data: brief,
@@ -888,6 +888,7 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         let mut entity = world.entity_mut(player);
         let mut tavern = entity.entry::<GcgTavern>().or_default().into_mut();
         tavern.last_duel_won = settle.is_win;
+        tavern::on_settle(world, player, uid);
     }
 
     let mut rewarded = Vec::new();
@@ -1502,6 +1503,7 @@ mod tests {
         let invite = GcgTavernInvite {
             character_id: BOSS,
             level_id: GameId(1),
+            point_id: 0,
         };
         let view = StartView {
             sys: &sys,
@@ -1590,6 +1592,7 @@ mod tests {
             let invite = invite.map(|(character_id, level)| GcgTavernInvite {
                 character_id,
                 level_id: GameId(level),
+                point_id: 0,
             });
             let view = StartView {
                 sys: &sys,
@@ -1639,12 +1642,13 @@ mod tests {
     }
 
     #[test]
-    fn any_other_duel_dismisses_the_invited_character() {
+    fn any_other_duel_dismisses_the_invited_character_and_tells_the_tavern() {
         let mut harness = Harness::new();
         let player = harness.player;
         let invite = GcgTavernInvite {
             character_id: 4,
             level_id: GameId(1),
+            point_id: 104,
         };
         let invited = |harness: &Harness| harness.world.get::<GcgTavernInvite>(player).copied();
 
@@ -1654,14 +1658,22 @@ mod tests {
             UID,
             created(plan_of(BusinessType::TavernChallenge)),
         );
+        harness.settle();
         assert_eq!(invited(&harness), Some(invite));
+        assert!(harness.captured().infos.is_empty());
         harness.world.entity_mut(player).remove::<GcgActiveDuel>();
         on_created(
             &mut harness.world,
             UID,
             created(plan_of(BusinessType::WorldChallenge)),
         );
+        harness.settle();
+
         assert_eq!(invited(&harness), None);
+        let infos = harness.captured().infos.clone();
+        assert_eq!(infos.len(), 1);
+        assert_eq!(infos[0].notify.character_id, 0);
+        assert_eq!(infos[0].notify.point_id, 0);
     }
 
     #[test]

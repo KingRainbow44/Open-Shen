@@ -28,6 +28,6 @@ pub use health::ping;
 pub use http::{HttpServeError, HttpService, serve_http};
 #[cfg(feature = "http")]
 pub use limiter::{AddressLimiter, per_host};
-pub use logging::{LoggingError, init_logging};
+pub use logging::{LogGuard, LoggingError, init_logging};
 pub use metrics::{MetricsConfig, MetricsError, install_metrics};
 pub use shutdown::ShutdownSignal;

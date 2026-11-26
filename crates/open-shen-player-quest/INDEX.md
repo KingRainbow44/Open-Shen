@@ -11,6 +11,8 @@ deduction pages, the quest notifies and the quest save part.
 ---
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.player_quest`.
+- `examples/quest_accept_shape.rs`: Writes `docs/wiki/missing-resources/quest-accept-shape.md`,
+  the shape findings by main quest type.
 - `proto/save.proto`: Save messages `QuestCompBin`, `SubQuestBin`, `ParentQuestBin`,
   `InferenceWordBin`, `ChapterBin`, `TalkCompBin`, `GivingCompBin`, `GivingRecordBin`; pinned by
   `proto/schema.lock`.
@@ -22,8 +24,10 @@ deduction pages, the quest notifies and the quest save part.
   ascension main a lock row names is startable and waits only on its adventure rank (25, 35, 45,
   50, 58), and a level-up from 24 to 25, or a login at 25, accepts 2500101 alone; 398's hidden
   counters 39805 and 39806 finish once 39801 to 39804 have (only on a pack with their `Inferred`
-  rows); a GM finish of 35604, or of 35606 past it, leaves the player flyable; every line from 1
-  to 29 has a step waiting on its unlock, also on each global var official 3.4 gates it on, and
-  unlocking line 9 spends the key and accepts 1104001.
+  rows); mains 1014 and 1015 end on their seeded rows, 1015 accepting 101604, and 2009's parent
+  finishes from 200912, each shared talk right after its plot step; a GM finish of 35604, or of
+  35606 past it, leaves the player flyable; every line from 1 to 29 has a step waiting on its
+  unlock, also on each global var official 3.4 gates it on, and unlocking line 9 spends the key
+  and accepts 1104001.
 - `tests/quest_flow.rs`: A two step main quest walked to its end, the second step accepted on the
   first's finish, the player extracted and restored, and the login notifies carry the parent.

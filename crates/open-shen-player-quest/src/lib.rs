@@ -30,6 +30,7 @@ pub mod reads;
 mod rename;
 pub mod report;
 mod reward;
+pub mod shape;
 pub mod state;
 pub mod talk;
 #[cfg(test)]

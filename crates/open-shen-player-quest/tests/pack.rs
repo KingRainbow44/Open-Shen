@@ -26,6 +26,7 @@ use open_shen_types::{
 const UID: Uid = Uid(10001);
 const AETHER: AvatarId = AvatarId(10000005);
 const STATUE: EntityId = EntityId::from_raw(0x1000_0001);
+const NPC: EntityId = EntityId::from_raw(0x1000_0002);
 
 /// The opening cutscene step of main 351, the one quest with no accept conds in the chain.
 const OPENING: QuestId = QuestId(35104);
@@ -444,6 +445,149 @@ fn a_gm_finish_that_ends_the_glider_main_past_its_glider_step_makes_the_player_f
     let parent = book.parent(GLIDER_MAIN).map(|parent| parent.state);
     assert_eq!(parent, Some(ParentQuestState::Finished));
     assert_eq!(prop(&world, player, PlayerProp::IsFlyable), 1);
+}
+
+/// A visible step finished by its plot, and the talk that finishes its hidden partner.
+struct SharedTalk {
+    plot_step: QuestId,
+    talk: TalkId,
+}
+
+/// Chapter 1102's `needPlayerLevel`, which holds mains 1013 to 1016.
+const LIYUE_CHAPTER_LEVEL: i64 = 25;
+/// Chapter 1203's `needPlayerLevel`, which holds main 2009.
+const INAZUMA_CHAPTER_LEVEL: i64 = 30;
+
+#[test]
+fn main_1014_ends_on_its_seeded_rows_and_101301_waits_on_its_end() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let main = MainQuestId(1014);
+    let shared = [SharedTalk {
+        plot_step: QuestId(101404),
+        talk: TalkId(101404),
+    }];
+    let (end, next) = (QuestId(101407), QuestId(101301));
+    assert!(data.quest().post_quests(end).contains(&next));
+    let steps = data.quest().subs_of(main).to_vec();
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(
+        &mut world,
+        player,
+        PlayerProp::PlayerLevel,
+        LIYUE_CHAPTER_LEVEL,
+    );
+
+    force_accept(&mut world, player, QuestId(101401), Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    play(&mut world, &registry, &mut react, player, &steps, &shared);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let parent = book.parent(main).map(|parent| parent.state);
+    assert_eq!(parent, Some(ParentQuestState::Finished));
+}
+
+#[test]
+fn main_1015_ends_on_its_seeded_rows_and_accepts_101604() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let main = MainQuestId(1015);
+    let shared = [
+        SharedTalk {
+            plot_step: QuestId(101506),
+            talk: TalkId(101506),
+        },
+        SharedTalk {
+            plot_step: QuestId(101511),
+            talk: TalkId(101511),
+        },
+    ];
+    let steps = data.quest().subs_of(main).to_vec();
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(
+        &mut world,
+        player,
+        PlayerProp::PlayerLevel,
+        LIYUE_CHAPTER_LEVEL,
+    );
+
+    force_accept(&mut world, player, QuestId(101501), Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    play(&mut world, &registry, &mut react, player, &steps, &shared);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let parent = book.parent(main).map(|parent| parent.state);
+    assert_eq!(parent, Some(ParentQuestState::Finished));
+    let next = book.quest(QuestId(101604)).map(|quest| quest.state);
+    assert_eq!(next, Some(QuestState::Unfinished));
+}
+
+#[test]
+fn main_2009_s_parent_finishes_on_its_seeded_rows() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let main = MainQuestId(2009);
+    let shared = [SharedTalk {
+        plot_step: QuestId(200904),
+        talk: TalkId(200935),
+    }];
+    let steps = data.quest().subs_of(main).to_vec();
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(
+        &mut world,
+        player,
+        PlayerProp::PlayerLevel,
+        INAZUMA_CHAPTER_LEVEL,
+    );
+
+    // Forced past 200915's item giving, which needs a scene this world lacks.
+    force_accept(&mut world, player, QuestId(200912), Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    play(&mut world, &registry, &mut react, player, &steps, &shared);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let parent = book.parent(main).map(|parent| parent.state);
+    assert_eq!(parent, Some(ParentQuestState::Finished));
+}
+
+/// Finishes each live step in data order, a shared talk right after its plot step:
+/// the rows accept the hidden partner only once the plot step has finished.
+fn play(
+    world: &mut World,
+    registry: &Registry,
+    react: &mut Schedule,
+    player: Entity,
+    steps: &[QuestId],
+    shared: &[SharedTalk],
+) {
+    for &step in steps {
+        let live = world
+            .get::<QuestBook>(player)
+            .and_then(|book| book.quest(step))
+            .is_some_and(|quest| quest.state == QuestState::Unfinished);
+        if !live {
+            continue;
+        }
+
+        force_finish(world, player, step).unwrap();
+        settled(world, registry, react);
+        for pair in shared.iter().filter(|pair| pair.plot_step == step) {
+            on_talk(world, player, NPC, pair.talk).unwrap();
+            settled(world, registry, react);
+        }
+    }
 }
 
 fn server(data: Arc<ResourcePack>) -> (Arc<Registry>, World, Schedule) {

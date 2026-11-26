@@ -83,10 +83,13 @@ where
             return Exit::BadConfig;
         }
     };
-    if let Err(error) = init_logging(&common.logging) {
-        eprintln!("logging: {error}");
-        return Exit::BadConfig;
-    }
+    let _logging = match init_logging(&common.logging) {
+        Ok(guard) => guard,
+        Err(error) => {
+            eprintln!("logging: {error}");
+            return Exit::BadConfig;
+        }
+    };
     log_config(&doc);
     let config = match load(&doc) {
         Ok(config) => config,

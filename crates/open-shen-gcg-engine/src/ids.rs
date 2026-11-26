@@ -97,8 +97,8 @@ impl TokenKey {
     pub const ATTACH_ANEMO: Self = Self(15);
     pub const COUNTER: Self = Self(16);
     pub const SET_DAMAGE_ELEMENT: Self = Self(17);
-    /// Nightsoul points; official `GCGTokenType` runs on past 17 in this order.
-    pub const NYX_VALUE: Self = Self(25);
+    /// Nightsoul points; the client's `GCGTokenType` skips 24 and 25.
+    pub const NYX_VALUE: Self = Self(27);
     /// Mavuika's Fighting Spirit, as the 7.1 client numbers `GCG_TOKEN_SPECIAL_ENERGY`.
     pub const SPECIAL_ENERGY: Self = Self(28);
     pub const MAX_SPECIAL_ENERGY: Self = Self(29);
@@ -122,6 +122,35 @@ mod tests {
         assert_eq!(Controller::B.index(), 1);
         assert_eq!(Controller::A.other(), Controller::B);
         assert_eq!(Controller::B.other(), Controller::A);
+    }
+
+    #[test]
+    fn token_keys_match_the_7_2_client_gcg_token_type() {
+        let client = [
+            (TokenKey::HP, 1),
+            (TokenKey::MAX_HP, 2),
+            (TokenKey::ENERGY, 4),
+            (TokenKey::MAX_ENERGY, 5),
+            (TokenKey::ROUND_COUNT, 6),
+            (TokenKey::SHIELD, 7),
+            (TokenKey::LIFE, 8),
+            (TokenKey::ATTACH_CRYO, 9),
+            (TokenKey::ATTACH_HYDRO, 10),
+            (TokenKey::ATTACH_PYRO, 11),
+            (TokenKey::ATTACH_ELECTRO, 12),
+            (TokenKey::ATTACH_GEO, 13),
+            (TokenKey::ATTACH_DENDRO, 14),
+            (TokenKey::ATTACH_ANEMO, 15),
+            (TokenKey::COUNTER, 16),
+            (TokenKey::SET_DAMAGE_ELEMENT, 17),
+            (TokenKey::NYX_VALUE, 27),
+            (TokenKey::SPECIAL_ENERGY, 28),
+            (TokenKey::MAX_SPECIAL_ENERGY, 29),
+        ];
+
+        for (key, value) in client {
+            assert_eq!(key, TokenKey(value));
+        }
     }
 
     #[test]

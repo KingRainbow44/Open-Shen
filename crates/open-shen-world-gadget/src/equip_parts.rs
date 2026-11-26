@@ -13,7 +13,7 @@ use tracing::debug;
 
 use crate::ability::MEET;
 use crate::monster::{Monster, MonsterWeapon};
-use crate::weapon::init_weapon_props;
+use crate::weapon::init_weapon;
 
 /// The part an ability attached a weapon to; a spawned weapon's is its config's attach point.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -102,7 +102,7 @@ pub(crate) fn create_gadget_to_equip_part(
         monster,
     };
     let weapon = world.spawn((weapon, EquipPart(part.to_owned()))).id();
-    init_weapon_props(world, weapon, params.gadget_id, monster);
+    init_weapon(world, weapon, params.gadget_id, monster);
     let spec = SpawnSpec {
         scene,
         category: EntityCategory::Weapon,
@@ -190,9 +190,10 @@ mod tests {
     use open_shen_proto::game::{SceneEntityInfo, SceneMonsterInfo, scene_entity_info};
     use open_shen_resources::{
         ActionKind, ActionTarget, ConfigTypeName, DropEquipPartsParams, EquipPartParams,
+        ResourcePack,
     };
-    use open_shen_types::{AvatarId, EntityId, GadgetId, LifeState, PeerId, Vec3};
-    use open_shen_world_ability::InstancedAbilityId;
+    use open_shen_types::{AbilityHash, AvatarId, EntityId, GadgetId, LifeState, PeerId, Vec3};
+    use open_shen_world_ability::{Abilities, InstancedAbilityId};
     use open_shen_world_combat::{FightProps, Life};
     use open_shen_world_scene::authority::{Authority, force_authority};
     use open_shen_world_scene::enter::leave_world;
@@ -201,7 +202,8 @@ mod tests {
     use super::*;
     use crate::monster::scene_monster_info;
     use crate::testing::{
-        GUEST, Harness, MONSTER_SPEAR, MONSTER_WEAPON, OWNER, PLAIN, WEAPON_HILI,
+        GUEST, Harness, MONSTER_SPEAR, MONSTER_WEAPON, OWNER, PLAIN, WEAPON_ABILITY, WEAPON_HILI,
+        weapon_ability_pack,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -213,13 +215,17 @@ mod tests {
     }
 
     fn camp() -> Camp {
+        camp_with(crate::testing::pack())
+    }
+
+    fn camp_with(pack: ResourcePack) -> Camp {
         let source = format!(
             "monsters = {{ {{ config_id = 1, monster_id = {WEAPON_HILI}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
              init_config = {{ suite = 1 }}\n\
              suites = {{ {{ monsters = {{ 1 }}, rand_weight = 100 }} }}\n"
         );
-        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let mut harness = Harness::with_data(&[(7, AT, source.as_str())], pack);
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
@@ -425,6 +431,27 @@ mod tests {
             let life = camp.harness.world.get::<Life>(weapon).unwrap();
             assert_eq!(life.state, LifeState::Alive);
         }
+    }
+
+    #[test]
+    fn a_created_equip_part_weapon_holds_its_gadget_config_abilities() {
+        let mut camp = camp_with(weapon_ability_pack(&["MonEquip_Spear"]));
+        let monster = camp.monster;
+
+        let spear = equip_part(
+            ActionKind::TriggerCreateGadgetToEquipPart,
+            "",
+            MONSTER_SPEAR,
+        );
+        camp.run(create_gadget_to_equip_part, monster, &spear);
+
+        let added = camp.weapons()[1];
+        let abilities = camp.harness.world.get::<Abilities>(added).unwrap();
+        let names: Vec<AbilityHash> = abilities
+            .iter()
+            .map(|instance| instance.config.hash)
+            .collect();
+        assert_eq!(names, [AbilityHash::of(WEAPON_ABILITY)]);
     }
 
     #[test]
