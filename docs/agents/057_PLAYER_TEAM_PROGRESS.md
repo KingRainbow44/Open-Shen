@@ -1369,3 +1369,18 @@ None.
   `login_clears_the_marks_saved_on_a_scene_that_deletes_them`,
   `a_scene_row_reads_whether_it_deletes_map_marks`,
   `the_real_pack_deletes_map_marks_on_scenes_4_7_and_9`. In-game checks under ACC-197, unticked.
+- [11-26-2026 (15:54:30)] `CurrentAvatarChanged { old, new }` on `feat/player-core-cur-avatar-changed-event`, for
+  059's element accept conds. Official 3.4 runs their accept checks only in `changeCurAvatar`
+  (`ChangeAvatarReq` and `setSceneTeamAndAddToScene` when the lead differs), not in
+  `replaceWithAliveAvatar` (the death swap) nor in `initEnterSceneAvatar` (scene entry):
+  - `write_active` raises it when an existing current avatar is replaced by another, so never
+    for the first team; `place_active` is the same write without it, used by `replace_current`
+    and `set_specified` (the scene entry list).
+  - Agent: `old` is a plain `Guid`, not 054's `Option<Guid>`, as official never raises it
+    without a current avatar. `TeamEdited` and `ActiveTeamChanged` stay unbuilt.
+  - Known gap: the seam's mist trial team, set on scene entry through `set_scene_team`, raises
+    it where official `initEnterDungeonAvatar` does not.
+  - Tests `the_first_team_raises_no_current_avatar_change`,
+    `a_switch_raises_current_avatar_changed_and_a_death_swap_does_not`,
+    `a_scene_team_raises_current_avatar_changed_and_a_scene_entry_does_not`; the last two seen
+    failing first. No in-game check: nothing the client shows follows from the event.

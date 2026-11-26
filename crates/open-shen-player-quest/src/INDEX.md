@@ -35,7 +35,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   level in `params[0]`), needing feature-gcg.
 - `cond/items.rs`: `PACK_HAVE_ITEM`, `ITEM_NUM_LESS_THAN`, `HISTORY_GOT_ANY_ITEM`.
 - `cond/player.rs`: `PLAYER_LEVEL_EQUAL_GREATER`, `OPEN_STATE_EQUAL`, `PLAYER_CHOOSE_MALE` (the
-  born avatar), `CUR_CLIMATE` (the climate area props: type, then the area id unless 0),
+  born avatar), `AVATAR_ELEMENT_EQUAL` and `_NOT_EQUAL` (the current depot's energy skill
+  element), `AVATAR_CAN_CHANGE_ELEMENT` (the current avatar's candidate depots), `CUR_CLIMATE` (the climate area props: type, then the area id unless 0),
   `SCENE_LEVEL_TAG_EQ` through `WorldReads`, `PLAYER_ENTER_REGION` (group and region through
   `WorldReads::in_group_region`), and the recovered `PRESENT_AT_SPECIFIC_SCENE` (the player's
   scene is `params[0]`).
@@ -305,7 +306,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `MetNpcIdListNotify` and `FinishedTalkIdListNotify`.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, two trial avatar rows and a step whose begin exec grants one, a
-  step accepted by the Lua notify key `42`, a city level, an Aranara and a schedule end step, a
+  step accepted by the Lua notify key `42`, one while the current avatar is wind, a city level, an Aranara and a schedule end step, a
   rewind entrance with a step whose fail exec rolls back to it, 70 parallel entrances on one
   quest's finish, a take-back gadget giving, quest 398's progress counter shape (a counter live
   before its three producers, one accepted after them), stand-in feature-activity and

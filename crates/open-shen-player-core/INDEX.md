@@ -26,7 +26,7 @@ the shared `PlayerEvent` and the player-to-world intents.
   `AvatarObtained`, `AvatarLevelUp`, `AvatarPromoted`, `WeaponUpgraded`, `WeaponPromoted`,
   `WeaponRefined`, `RelicUpgraded`, `SkillUpgraded`, `TalentUnlocked`, `FetterLevelUp`,
   `ExpeditionStarted`,
-  `EquipChanged`,
+  `EquipChanged`, `CurrentAvatarChanged` (official `changeCurAvatar`),
   `PointUnlocked`, `AreaUnlocked`, `SceneUnlocked`, `SceneLocked`, `ForceChanged`,
   `GadgetChainLevelChanged`, `DungeonFinished` and `LoggedIn`),
   `ProfileField`, `emit_player`.

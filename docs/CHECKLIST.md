@@ -199,7 +199,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
 
 - [ ] **CMB 7.8** Elemental energy and special gauges (M3, M8): CMB-53
-- [ ] **QST 9.3** Accept conditions (M5, M8 (leaf conds)): QST-38
 - [ ] **QST 9.4** Quest objectives (contents) (M5, M8 (leaf contents)): QST-215
 - [ ] **QST 9.5** Quest effects (execs) (M5, M8 (the later feature execs)): QST-222
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146, QST-234, QST-237

@@ -496,9 +496,9 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `OPEN_STATE_EQUAL` | 0 | 5 | open state, value | 054 `OpenStates` | M5 | GA |
 | `LUA_NOTIFY` | 0 | 3 | `param[0]` number | the raised key parsed as a number (`LuaNotifyParam`), 0 outside a notify | M5 | GA |
 | `SCENE_LEVEL_TAG_EQ` | 0 | 2 | level tag id | fact `level_tags` | M5 | - |
-| `AVATAR_CAN_CHANGE_ELEMENT` | 0 | 1 | 1 or 0: whether the current avatar's row has candidate skill depots | 056 current avatar; not built, talk begin conds only (the client evaluates them) | M5 | - |
-| `AVATAR_ELEMENT_EQUAL` | 0 | 1 | element | 056 current avatar's energy skill `costElemType`; not built, talk begin conds only | M5 | - |
-| `AVATAR_ELEMENT_NOT_EQUAL` | 0 | 11 | element | 056 current avatar's energy skill `costElemType`; not built, talk begin conds only | M5 | - |
+| `AVATAR_CAN_CHANGE_ELEMENT` | 0 | 1 | 1 or 0: whether the current avatar's row has candidate skill depots | 056 current avatar; talk begin conds only (the client evaluates them) | M5 | - |
+| `AVATAR_ELEMENT_EQUAL` | 0 | 1 | element | 056 current avatar's energy skill `costElemType`; talk begin conds only | M5 | - |
+| `AVATAR_ELEMENT_NOT_EQUAL` | 0 | 11 | element | 056 current avatar's energy skill `costElemType`; talk begin conds only | M5 | - |
 | `COMPLETE_TALK` | 0 | 0 | talk id | 060 current talk (client-accept cond) | M5 | GA |
 | `CUR_CLIMATE` | 0 | 0 | climate type, climate area (0 any) | 054 climate area props | M8 | - |
 | `HISTORY_GOT_ANY_ITEM` | 0 | 0 | item id | 055 obtain history | M5 | GA |
@@ -1079,9 +1079,11 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [x] `trigger.rs`, `refresh.rs`, `intent.rs`: types; `QuestIndex` tests, then code.
 - [x] `cond.rs` tables and `eval_conds`: table tests, then the M5 cond groups whose driver is
   built, `LUA_NOTIFY` included, each test-first.
-- [ ] The M5 conds with no driver on main: `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL`,
-  `AVATAR_ELEMENT_NOT_EQUAL`. Recovered from official 3.4 (Progress, 11-24); not built while no
-  7.2 accept row uses them (only 13 talk begin conds do, which the client evaluates).
+- [x] The M5 element conds: `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL`,
+  `AVATAR_ELEMENT_NOT_EQUAL`, as official 3.4, which the 7.2 client's talk cond evaluator matches
+  (Progress, 11-26); tests first. No 7.2 accept row uses them (only 13 talk begin conds do, which
+  the client evaluates).
+  - [x] Their accept checks on a current avatar change, on player-core's `CurrentAvatarChanged`.
   - [x] `CUR_CLIMATE` on 039's climate meter, as designed under "Climate cond"; tests first.
   - [x] `PLAYER_ENTER_REGION` on world-group's region enters (Progress, 11-25); tests first.
 - [x] The M5 contents the 7.2 data uses with no driver on main: `LEAVE_SCENE_RANGE_AND_ROOM` and
@@ -2403,3 +2405,39 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   GM flower finish raises the flower one; the poetry ones wait on client recovery of 062's scan
   and fill requests. Test seen failing on a `todo!()` stub first. In-game check under QST-58,
   not run.
+- [11-26-2026] (15:24:08) QST-38 on `feat/player-quest-element-conds`, client pass and design.
+  Static analysis of the 7.2 client binary and its metadata dump: `QuestCondType` keeps 4
+  `AVATAR_ELEMENT_EQUAL`, 5 `_NOT_EQUAL` and 6 `AVATAR_CAN_CHANGE_ELEMENT`, and the talk cond
+  evaluator (RVA `0x85F5340`, a switch over the cond type with the params as ints) reads them as
+  official 3.4 does:
+  - 4 and 5: the local avatar's data by guid, whose current skill depot id (the field
+    `AvatarSkillDepotChangeNotify` writes) goes through the depot row's energy skill to that
+    skill's `costElemType` (RVA `0x11848AB0`; 0 when a row is missing), then equals or differs
+    from param 0. No local avatar: false for both.
+  - 6: the avatar row's candidate depot array is non-empty (RVA `0x1185F160`), compared with
+    `param 0 > 0`. No local avatar: false. Official reads param 0 as `!= 0`; the two differ only
+    on a negative param, which no row has, so official stands.
+  - The only other uint arrays on the avatar row are the promote reward lists, which every formal
+    avatar has, so the check reads `candSkillDepotIds`.
+  Design, each official 3.4 (`checkCond`), in `cond/player.rs`, entries `official`:
+  - `avatar_element_equal`, `avatar_element_not_equal`: `params[0]` against the current avatar's
+    element, `cur_element`: `ActiveTeam::current`'s `AvatarDepots::current` depot, its energy skill,
+    that skill's `cost_elem_type` code, `None` (element 0) when a row is missing. No params or no
+    current avatar: false.
+  - `avatar_can_change_element`: `params[0] != 0` against the current avatar's row having
+    `cand_skill_depot_ids`, a missing row reading as no (official `canChangeElement`). No params
+    or no current avatar: false.
+  - Accept checks: `PlayerEventKind::ElementChanged` runs `AVATAR_ELEMENT_EQUAL` and `_NOT_EQUAL`
+    (official `changeElemType`). Official also runs all three on a current avatar change
+    (`PlayerAvatarComp`); player-core raises no event for it, so that trigger waits (follow-up).
+  - Tests: each cond's table (match, mismatch, no params, no current avatar); a traveler on its
+    wind depot accepts a quest waiting on element 7 when `ElementChanged` arrives and not before.
+    No in-game check: no 7.2 accept row uses the three, and the 7.2 client evaluates the talk
+    begin conds that do.
+- [11-26-2026 (15:54:30)] QST-38 finished on `feat/player-core-cur-avatar-changed-event`: player-core raises
+  `CurrentAvatarChanged` on official `changeCurAvatar` (057 progress), and `on_player_event`
+  runs `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL` and `_NOT_EQUAL` accept checks on
+  it, in official's order. Test
+  `a_current_avatar_change_accepts_quests_waiting_on_the_new_avatar_s_element` (a wind traveler
+  replacing an elementless lead accepts a wind quest and a can-change quest), seen failing first.
+  No in-game check, as before.

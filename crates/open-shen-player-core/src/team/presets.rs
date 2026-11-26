@@ -6,7 +6,7 @@ use open_shen_proto::game::{AvatarTeamAllDataNotify, AvatarTeamUpdateNotify, Ret
 use open_shen_types::{Guid, UnixMillis};
 use tracing::warn;
 
-use super::active::{avatar_team, set_lead, team_map, write_active};
+use super::active::{avatar_team, place_active, set_lead, team_map, write_active};
 use super::facts::WorldFacts;
 use super::{TeamId, TeamPreset, TeamRules, Teams};
 use crate::avatar;
@@ -177,7 +177,8 @@ pub fn replace_current(world: &mut World, player: Entity, avatar: Entity) -> Res
         .0;
 
     set_lead(world, player, guid);
-    write_active(world, player);
+    // Official `replaceWithAliveAvatar` swaps without `changeCurAvatar`'s quest accept checks.
+    place_active(world, player);
 
     Ok(())
 }
@@ -308,7 +309,7 @@ fn check_distinct(guids: &[Guid]) -> Result<(), Retcode> {
     Ok(())
 }
 
-fn current_avatar(world: &World, player: Entity) -> Option<(Entity, Guid)> {
+pub(super) fn current_avatar(world: &World, player: Entity) -> Option<(Entity, Guid)> {
     let current = world.get::<ActiveTeam>(player)?.current;
     Some((current, world.get::<ObjectGuid>(current)?.0))
 }
@@ -367,7 +368,7 @@ mod tests {
     use crate::avatar::trial::{GrantMode, TrialGrant, grant};
     use crate::avatar::{AddNotify, ObtainOutcome, by_guid, obtain};
     use crate::basic::testing::{Harness, LUMINE, NOW, OTHER_AVATAR, TRIAL};
-    use crate::team::tests::born;
+    use crate::team::tests::{avatar_changes, born};
 
     /// The traveler alone in team 1, with two more avatars owned.
     fn party() -> (Harness, [Guid; 3]) {
@@ -632,6 +633,21 @@ mod tests {
         assert_eq!(first.last_current, Some(traveler));
         harness.set_now(UnixMillis(NOW.0 + 1_000));
         assert_eq!(change(&mut harness, other), Ok(()));
+    }
+
+    #[test]
+    fn a_switch_raises_current_avatar_changed_and_a_death_swap_does_not() {
+        let (mut harness, [traveler, other, _]) = party();
+        set_up(&mut harness, 1, &[traveler, other], traveler).unwrap();
+        let before = avatar_changes(&mut harness).len();
+
+        change(&mut harness, other).unwrap();
+        let player = harness.player;
+        let back = by_guid(&harness.world, player, traveler).unwrap();
+        replace_current(&mut harness.world, player, back).unwrap();
+
+        assert_eq!(current(&harness), traveler);
+        assert_eq!(avatar_changes(&mut harness)[before..], [(traveler, other)]);
     }
 
     #[test]

@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_types::{AvatarId, Guid, SceneId};
 use tracing::warn;
 
-use super::active::write_active;
+use super::active::{place_active, write_active};
 use crate::avatar;
 
 /// Unsaved: each scene entry sets or drops it, a quest lock or unlock drops it, as official.
@@ -64,7 +64,8 @@ pub fn set_specified(world: &mut World, player: Entity, ids: &[AvatarId], max: u
             false
         }
     };
-    write_active(world, player);
+    // Official `initEnterSceneAvatar` fields the scene's team without `changeCurAvatar`.
+    place_active(world, player);
     held
 }
 
@@ -110,7 +111,7 @@ mod tests {
     use super::*;
     use crate::avatar::{AddNotify, ObtainOutcome, by_id, obtain};
     use crate::basic::testing::{AETHER, Harness, LUMINE, OTHER_AVATAR};
-    use crate::team::tests::born;
+    use crate::team::tests::{avatar_changes, born};
     use crate::team::{TeamId, TeamMode, Teams, active_avatars, lock, mode};
 
     const TRAVELERS: [AvatarId; 2] = [AETHER, LUMINE];
@@ -245,6 +246,22 @@ mod tests {
             (active.avatars.clone(), active.current),
             (vec![other, aether], aether)
         );
+    }
+
+    #[test]
+    fn a_scene_team_raises_current_avatar_changed_and_a_scene_entry_does_not() {
+        let mut harness = Harness::spawned();
+        let (aether, other) = full_team(&mut harness);
+        let player = harness.player;
+        let guid = |avatar| harness.world.get::<ObjectGuid>(avatar).unwrap().0;
+        let (aether, other) = (guid(aether), guid(other));
+        let before = avatar_changes(&mut harness).len();
+
+        set_specified(&mut harness.world, player, &TRAVELERS, 1);
+        set_specified(&mut harness.world, player, &[], 0);
+        set_scene_team(&mut harness.world, player, &[aether]);
+
+        assert_eq!(avatar_changes(&mut harness)[before..], [(other, aether)]);
     }
 
     #[test]

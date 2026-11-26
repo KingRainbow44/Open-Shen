@@ -183,6 +183,7 @@ pub(crate) mod tests {
     use crate::avatar::by_id;
     use crate::basic::set_born_data;
     use crate::basic::testing::{AETHER, Harness, NOW, UID};
+    use crate::event::PlayerEventKind;
 
     pub(crate) fn born(harness: &mut Harness) -> Guid {
         let player = harness.player;
@@ -190,6 +191,26 @@ pub(crate) mod tests {
         harness.sent();
         let aether = by_id(&harness.world, player, AETHER).unwrap();
         harness.world.get::<ObjectGuid>(aether).unwrap().0
+    }
+
+    /// Settles, then every `CurrentAvatarChanged` raised so far as (old, new).
+    pub(crate) fn avatar_changes(harness: &mut Harness) -> Vec<(Guid, Guid)> {
+        harness.settle();
+        harness
+            .events()
+            .into_iter()
+            .filter_map(|kind| match kind {
+                PlayerEventKind::CurrentAvatarChanged { old, new } => Some((old, new)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_first_team_raises_no_current_avatar_change() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        assert!(avatar_changes(&mut harness).is_empty());
     }
 
     #[test]
