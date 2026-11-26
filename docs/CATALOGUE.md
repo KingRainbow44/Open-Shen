@@ -12626,7 +12626,7 @@ Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
 - [x] **PRO-270** The rest of the top-up messages decode on their 7.2 ids: `CardProductRewardNotify` (1938), `PlayerRechargeDataNotify` (2678), `RechargeRsp` (27370), `TakeResinCardDailyRewardReq` (23759), `TakeResinCardDailyRewardRsp` (1395). Behaviour: FEA-63, FEA-59, FEA-295.
   - [ ] **In-game:** buy the Welkin Moon through the console's `recharge`, then log in the next day and claim its daily reward; the gate trace shows `RechargeRsp` (27370), `CardProductRewardNotify` (1938) and `TakeResinCardDailyRewardReq` (23759), none undecodable.
 - [x] **PRO-271** The shop purchase replies decode on their 7.2 ids: `BuyGoodsRsp` (3954), `BatchBuyGoodsRsp` (1773), `GetActivityShopSheetInfoRsp` (29854).
-  - [ ] **In-game:** buy a good in Blanche's shop (1004); the gate trace shows `BuyGoodsRsp` (3954), never undecodable, and the good reaches the bag.
+  - [x] **In-game:** buy a good in Blanche's shop (1004); the gate trace shows `BuyGoodsRsp` (3954), never undecodable, and the good reaches the bag.
 
 ### 15.18 Mail
 Crates: proto, feature-mail, game. Plans: 009, 065. Milestone: M6.
