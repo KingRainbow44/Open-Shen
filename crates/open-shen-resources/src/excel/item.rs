@@ -22,8 +22,8 @@ pub struct MaterialRow {
     pub material_type: MaterialType,
     /// Star rarity, 1 to 5; 0 on the materials that omit it.
     pub rank_level: u32,
-    /// The 3.4 name: no 7.2 key carries it, so only `Server/DropMaterial`'s `autoPick` sets it.
-    pub auto_enter_bag: bool,
+    /// The pack's 3.4-seeded column; `None` on an older pack, which `Server/DropMaterial` fills.
+    pub auto_enter_bag: Option<bool>,
     #[serde(deserialize_with = "item_uses")]
     pub item_use: Vec<ItemUse>,
     /// The most one `UseItemReq` may use; absent means 0.
@@ -330,6 +330,9 @@ pub enum ItemUseOp {
     /// 7.2 only; the chain, then the levels each use adds.
     #[serde(rename = "ITEM_USE_ADD_GADGET_CHAIN_LEVEL")]
     AddGadgetChainLevel,
+    /// The dungeon play type (0 any), then the seconds each use adds to the run's time limit.
+    #[serde(rename = "ITEM_USE_ADD_DUNGEON_COND_TIME")]
+    AddDungeonCondTime,
     #[serde(other)]
     Other,
 }
@@ -810,7 +813,7 @@ mod tests {
         assert_eq!(read(&rows[2]), (GadgetId(0), false, MaterialType::Wood));
         assert_eq!(read(&rows[3]), (GadgetId(0), false, MaterialType::Other));
         assert_eq!(read(&rows[4]), (GadgetId(0), false, MaterialType::Avatar));
-        assert!(rows.iter().all(|row| !row.auto_enter_bag));
+        assert!(rows.iter().all(|row| row.auto_enter_bag.is_none()));
     }
 
     #[test]
@@ -837,9 +840,12 @@ mod tests {
 
     #[test]
     fn a_material_row_reads_auto_enter_bag_under_its_3_4_name() {
-        let rows: Vec<MaterialRow> =
-            serde_json::from_str(r#"[{"id": 221001, "autoEnterBag": true}]"#).unwrap();
-        assert!(rows[0].auto_enter_bag);
+        let rows: Vec<MaterialRow> = serde_json::from_str(
+            r#"[{"id": 221001, "autoEnterBag": true}, {"id": 101001, "autoEnterBag": false}]"#,
+        )
+        .unwrap();
+        let read: Vec<_> = rows.iter().map(|row| row.auto_enter_bag).collect();
+        assert_eq!(read, [Some(true), Some(false)]);
     }
 
     #[test]
@@ -1021,6 +1027,20 @@ mod tests {
         assert_eq!(row.item_use[0].use_op, ItemUseOp::AddGadgetChainLevel);
         assert_eq!(row.item_use[0].use_param[..2], ["100010", "1"]);
         assert_eq!(row.item_use[1].use_op, ItemUseOp::Other);
+    }
+
+    #[test]
+    fn a_maze_time_item_reads_its_dungeon_cond_time_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 2026, "useOnGain": true, "materialType": "MATERIAL_ADSORBATE",
+                "itemUse": [{"useOp": "ITEM_USE_ADD_DUNGEON_COND_TIME",
+                "useParam": ["1", "20", "", "", ""]}, {"useParam": ["", "", ""]}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use.len(), 1);
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::AddDungeonCondTime);
+        assert_eq!(row.item_use[0].use_param[..2], ["1", "20"]);
     }
 
     #[test]

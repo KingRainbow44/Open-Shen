@@ -16,6 +16,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 # Agent - Message Catalogue
 
 Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1201 rows over 1134 distinct messages: 936 mapped, 53 partial, 145 missing for 7.2, counting the rows the seventh and later client batches added or changed.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1205 rows over 1138 distinct messages: 938 mapped, 54 partial, 146 missing for 7.2, counting the rows the seventh and later client batches added or changed.
 
 ## How to use
 
@@ -78,11 +79,11 @@ Recovering the next message mechanically:
 | [open-shen-script-world-gadget](#open-shen-script-world-gadget) | 2 | 2 | 0 | 0 |
 | [open-shen-script-world-play](#open-shen-script-world-play) | 0 | 0 | 0 | 0 |
 | [open-shen-world-scene](#open-shen-world-scene) | 54 | 51 | 2 | 1 |
-| [open-shen-world-group](#open-shen-world-group) | 9 | 9 | 0 | 0 |
+| [open-shen-world-group](#open-shen-world-group) | 11 | 11 | 0 | 0 |
 | [open-shen-world-gadget](#open-shen-world-gadget) | 23 | 22 | 1 | 0 |
 | [open-shen-world-ability](#open-shen-world-ability) | 12 | 11 | 1 | 0 |
 | [open-shen-world-combat](#open-shen-world-combat) | 38 | 37 | 1 | 0 |
-| [open-shen-world-dungeon](#open-shen-world-dungeon) | 36 | 33 | 2 | 1 |
+| [open-shen-world-dungeon](#open-shen-world-dungeon) | 38 | 34 | 3 | 1 |
 | [open-shen-world-play](#open-shen-world-play) | 21 | 13 | 1 | 7 |
 | [open-shen-world-home](#open-shen-world-home) | 27 | 26 | 1 | 0 |
 | [open-shen-feature-home](#open-shen-feature-home) | 44 | 39 | 3 | 2 |
@@ -100,6 +101,8 @@ Recovering the next message mechanically:
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 30 | 4 | 0 |
 | **All rows** | 1196 | 984 | 66 | 146 |
 | **Distinct messages** | 1129 | 928 | 56 | 145 |
+| **All rows** | 1198 | 985 | 66 | 147 |
+| **Distinct messages** | 1131 | 929 | 56 | 146 |
 
 ## open-shen-game
 
@@ -1090,6 +1093,8 @@ Folder `crates/open-shen-world-group`. Groups, suites, triggers and challenges.
 | `ClientScriptEventNotify` | C->S | 2568 | event_type, param_list, source_entity_id, target_entity_id | mapped | id and fields: dump name | `src/packet.rs` `on_client_script_event` |
 | `DungeonChallengeBeginNotify` | S->C | 5314 | challenge_id, challenge_index, group_id, uid_list, param_list, father_index | mapped | id and fields: dump name | `src/challenge/mod.rs` `begin_notify` |
 | `DungeonChallengeFinishNotify` | S->C | 5786 | challenge_record_type, current_value, is_new_record, challenge_index, is_success, finish_type, time_cost | mapped | id: dump name; fields: AstaPS (challenge_record_type, current_value); dump name (is_new_record, challenge_index, is_success, finish_type, time_cost) | `src/challenge/record.rs` `record_finish`; `src/challenge/mod.rs` `finish`, `notify_guest_exit` |
+| `DungeonInterruptChallengeReq` | C->S | 2469 | group_id, challenge_index, challenge_id | mapped | id and fields: dump name | `src/challenge/interrupt.rs` `on_interrupt`, `interrupt` |
+| `DungeonInterruptChallengeRsp` | S->C | 20455 | retcode, challenge_id, group_id, challenge_index | mapped | id and fields: dump name | `src/challenge/interrupt.rs` `on_interrupt` |
 | `ExecuteGroupTriggerReq` | C->S | 28215 | param1, param2, param3, source_entity_id, source_name, target_entity_id | mapped | id: dump name; fields: AstaPS (param1, param2, param3); dump name (source_entity_id, source_name, target_entity_id) | `src/packet.rs` `on_execute_group_trigger`, `execute_group_trigger` |
 | `ExecuteGroupTriggerRsp` | S->C | 1665 | retcode | mapped | id: cmd id getter, dump name; fields: writer tags, dump name (retcode) | `src/packet.rs` `on_execute_group_trigger` |
 | `GroupSuiteNotify` | S->C | 22857 | group_map | mapped | id and fields: dump name | `src/load.rs` `notify_suite`, `on_scene_enter_done` |
@@ -1097,7 +1102,6 @@ Folder `crates/open-shen-world-group`. Groups, suites, triggers and challenges.
 
 Named here, catalogued elsewhere:
 
-- `DungeonInterruptChallengeReq` (2469): named in a comment (`src/challenge/mod.rs`); no handler here.
 - `SceneEntityAppearNotify` (4469): asserted in tests; world-scene sends it.
 - `ServerGlobalValueChangeNotify` (21972): asserted in tests; world-ability sends it.
 
@@ -1235,6 +1239,7 @@ Folder `crates/open-shen-world-dungeon`. Dungeon entry, candidate teams, revive 
 | `DungeonCandidateTeamSetReadyRsp` | S->C | 24480 | retcode | mapped | id and fields: dump name | `src/candidate.rs` `on_set_ready` |
 | `DungeonCandidateTeamSetChangingAvatarReq` | C->S | 1274 | is_changing_avatar | mapped | id: cmd id getter, sender match against an older client, dump name; fields: writer tags, field shape (is_changing_avatar) | `src/candidate.rs` `on_set_changing_avatar` |
 | `DungeonCandidateTeamSetChangingAvatarRsp` | S->C | 26034 | retcode | mapped | id and fields: dump name | `src/candidate.rs` `on_set_changing_avatar` |
+| `DungeonDataNotify` | S->C | 29727 | dungeon_data_map | mapped | id and fields: dump name; the map's keys are base `DungeonDataType`, which the 7.2 dump does not carry, so its 3.4 numbers (1 end time, 2 kill count, 4 and 5 tower level config ids) are assumed | `src/data.rs` `on_scene_init_finished`, `notify_end_time`, `notify_kills` |
 | `DungeonDieOptionReq` | C->S | 2504 | die_option, is_quit_immediately | mapped | id and fields: dump name | `src/handlers.rs` `on_die_option`, `src/revive.rs` `DieOption::from_req` |
 | `DungeonDieOptionRsp` | S->C | 9224 | revive_count, retcode, die_option | mapped | id and fields: dump name | `src/handlers.rs` `on_die_option` |
 | `DungeonPlayerDieNotify` | S->C | 23481 | revive_count, wait_time, dungeon_id, die_type, murderer_entity_id* | partial | id: dump name; fields: dump name (revive_count, dungeon_id, die_type); AstaPS (wait_time); not mapped: murderer_entity_id | `src/revive.rs` `on_all_dead` |
@@ -1242,6 +1247,7 @@ Folder `crates/open-shen-world-dungeon`. Dungeon entry, candidate teams, revive 
 | `DungeonPlayerDieRsp` | S->C | 5880 | retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_player_die` |
 | `DungeonRestartReq` | C->S | none | none | missing | no 7.2 type paired with this name; plan 050 lists the handler for single runs; its Rsp is mapped (9666) | `src/handlers.rs` `on_restart` |
 | `DungeonRestartRsp` | S->C | 9666 | retcode, dungeon_id | mapped | id and fields: dump name | `src/handlers.rs` `on_restart` |
+| `DungeonReviseLevelNotify` | S->C | 7864 | dungeon_id, revise_level*, scene_level* | partial | id and fields: dump name (dungeon_id); not mapped: revise_level, scene_level (7.0 carries them at 4 and 12, 7.2 leaves them out) | `src/data.rs` `notify_revise_level` |
 | `DungeonSlipRevivePointActivateReq` | C->S | 21374 | slip_revive_point_id | mapped | id and fields: dump name | `src/points.rs` `on_slip_revive_point_activate` |
 | `DungeonSlipRevivePointActivateRsp` | S->C | 22091 | retcode, slip_revive_point_id | mapped | id and fields: dump name | `src/points.rs` `on_slip_revive_point_activate` |
 | `DungeonWayPointActivateReq` | C->S | 27218 | way_point_id | mapped | id and fields: dump name | `src/points.rs` `on_way_point_activate` |
@@ -1939,7 +1945,7 @@ Missing or partial messages across every component, the ones a player hits in no
 ### Dungeons and plays
 
 41. `DungeonRestartReq` (world-dungeon): no 7.2 id: the challenge again button cannot reach `on_restart`. `DungeonRestartRsp` and the invite notifies (452, 28710, 8305) are mapped; `DungeonRestartInviteReplyReq` has no 7.2 type.
-42. `DungeonCandidateTeamInviteNotify`, `DungeonPlayerDieNotify` (world-dungeon, game): `valid_deadline_time_sec` and `murderer_entity_id` are unmapped: no invite expiry, no killer entity.
+42. `DungeonCandidateTeamInviteNotify`, `DungeonPlayerDieNotify`, `DungeonReviseLevelNotify` (world-dungeon, game): `valid_deadline_time_sec`, `murderer_entity_id`, `revise_level` and `scene_level` are unmapped: no invite expiry, no killer entity, no level revise for the client. `DungeonDataNotify`'s map keys are unverified (no 7.2 `DungeonDataType`).
 43. Gallery score notifies (world-play): `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`, `GalleryBrokenFloorFallNotify` have no 7.2 type, so Fleur Fair, Wind Flora and the bullet game show no per-hit score.
 44. `GalleryStopNotify`, `CoinCollectChooseSkillReq` (world-play, feature-activity): `reason` is unmapped, so a timeout reads like an interrupt; the coin collect skill choice has a 7.2 type but no id.
 45. Play nested fields (world-play): `CharAmusementInfo.preview_stage_index`, `total_cost_time` and three `SceneGalleryLuminanceStoneChallengeInfo` counts are unmapped; `FallPlayerBrief` and `LuminanceStoneChallengeGallerySettleInfo` have no 7.2 type.
@@ -2250,16 +2256,19 @@ Message, then every component that has it (row, or "(named)" only).
 - `DungeonCandidateTeamSetReadyRsp`: world-dungeon
 - `DungeonChallengeBeginNotify`: world-group
 - `DungeonChallengeFinishNotify`: world-group
+- `DungeonDataNotify`: world-dungeon
 - `DungeonDieOptionReq`: world-dungeon
 - `DungeonDieOptionRsp`: world-dungeon
 - `DungeonEntryInfoReq`: game
 - `DungeonEntryInfoRsp`: game
-- `DungeonInterruptChallengeReq`: world-group (named)
+- `DungeonInterruptChallengeReq`: world-group
+- `DungeonInterruptChallengeRsp`: world-group
 - `DungeonPlayerDieNotify`: game, world-dungeon
 - `DungeonPlayerDieReq`: world-dungeon
 - `DungeonPlayerDieRsp`: world-dungeon
 - `DungeonRestartReq`: world-dungeon
 - `DungeonRestartRsp`: world-dungeon
+- `DungeonReviseLevelNotify`: world-dungeon
 - `DungeonSettleNotify`: game, world-dungeon (named), feature-tower (named)
 - `DungeonShowReminderNotify`: script
 - `DungeonSlipRevivePointActivateReq`: world-dungeon

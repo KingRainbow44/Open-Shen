@@ -2505,3 +2505,33 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     player module dictionary) whose answer was not found; 22110 (a `uint32` at 9) not traced.
   - Golden tests added with the overrides; the v72 protos edited by hand with only the override
     hunks of a regenerated tree. The generator's bun tests pass.
+- [11-26-2026] (00:18:12) `feat/proto-v72-page-close-and-refine-batch`, from static analysis of the
+  7.2 client; no protocol change:
+  - ACC-288 (MAIN27): the refine page's Auto Add prompt callback (0x14AEB2EB0) sends 26018 with the
+    guids of the page's pending materials (its list at 0x398) and `is_locked` false, and nothing
+    else. The 26917 handler (0x153CC0390) shows a nonzero retcode, then raises client event 1719
+    carrying `retcode == 0` and the reply's `is_locked`. Three listeners take 1719: two show the
+    locked or unlocked toast, and the refine page's (0x14AEAE6E0) adds every pending material to
+    the slots and refreshes, but only when the first is true and `is_locked` false. Official
+    3.4's single lock sends `StoreItemChangeNotify` per equip before its reply; Open Shen sends one
+    for the batch before the reply, then the reply with retcode 0 and `is_locked` false, which
+    meets that condition. No reply field or notify is missing, so the server is unchanged; what
+    left the slots empty is not recovered (a runtime trace of the listener at 0x14AEAE6E0 settles
+    it).
+  - The packets sent together on closing the weapon pages (2353 each in the 11-25 logs) are all
+    raised by one client event, 474, and none waits on a reply; log-only:
+    - 1419 (`JJNGDJLBHND`): `UiSettingInputTypeNotify` under Starlight's 6.5, 6.6 and 7.0 names,
+      its only field the input type enum at 1 (1 keyboard, 2 controller, 3 touchscreen), sent by
+      the input manager's static sender (0x147F1D550). Not in official 3.4.
+    - 7253 (`NKKCCGBIIGF`, empty): sent by `BIFEPDKPFIC` (0x151751230) on event 474 alone.
+    - 5863 (`JOLFONBCHEC`, empty): sent by `HPHKGCMFCLJ` (0x153A0F310) on event 474.
+    - 9469 (`LNPNAAMKGKE`, a string at 12, a `uint32` at 10): `FJOHFDELEEC` sends it with an id
+      and a text (0x1513898F0), and once more empty (0x151F07750, from the quest module) with the
+      id it holds, which is 0 here, and clears its dirty flag.
+  - 22110 (`HDIOLGAJPBK`, a `uint32` at 9): sent by `OHDINDGBLPP` (0x1534714D0) from two state
+    classes of `GAIKGNALKMG`; no reader of a reply found. Log-only.
+  - 27372 (`JNHKKDCKIMO`, packed `uint32` at 13): the quest module's sender (0x153A3C3C0) sends
+    every id it is given when any is missing from a static dictionary, whose rows the quest
+    module reads as a total for a progress percent (0x153A2D6C0); another quest module request
+    (0x153A3F300) lists that dictionary's keys. What fills the dictionary is not recovered, so
+    the reply stays unknown. Log-only.

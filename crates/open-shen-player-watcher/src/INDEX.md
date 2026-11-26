@@ -48,7 +48,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `GadgetInteractConsumed` (with the interact id), `MpAreaGathered` (official
   `MpAreaGatherTimesEvent`), `WorldGathered` (official `WorldGatherEvent`), `PlatformStarted`,
   `TalkCompleted` and `ClimateAreaEntered` from the game seam, `AvatarPromoted` with the avatar's
-  element (none for the traveler), `ElementTypeChanged`, `ExpeditionStarted`, `ExpeditionFinished`
+  element (none for the traveler), `AvatarObtained` (official `ObtainAvatarEvent` with the row's
+  weapon type and the avatar's current element), `ElementTypeChanged`, `ExpeditionStarted`, `ExpeditionFinished`
   with the row's city,
   `SkillUpgraded`, `FetterLevelUpdated` from player-core's `FetterLevelUp`, `RelicChanged`
   (official `WearOrTakeOffEquipEvent` for a formal avatar's
@@ -152,7 +153,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   character and boss challenge kinds, each with its refresh, are feature-gcg's;
   `TRIGGER_GCG_OBTAIN_COIN`, `_FINISH_WEEK_CHALLENGE` and `_CHALLENGE_PROGRESS` have no entry,
   as nothing raises them yet.
-- `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE`,
+- `table/avatar.rs`: `OBTAIN_AVATAR` (p0 the filter type, 1 avatar id, 2 weapon type, 3 element,
+  p1 the value; the slot order is an assumption), `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE`,
   `AVATAR_PROMOTE_EXCLUDING_PLAYER` (p0 the promote level, p1 the element; the traveler never
   counts) and their refreshes, `ELEMENT_TYPE_CHANGE` (the new element), `AVATAR_EXPEDITION` (an
   empty p0 or one listing the expedition's city), `START_AVATAR_EXPEDITION` (every start),
@@ -216,5 +218,5 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city
   and a dungeon scene, a weekly boss dungeon, two avatars with two watcher ability groups, one
-  avatar holding a feature tag, two weapons, two artifact ranks and a five-piece artifact set
+  bow avatar holding a feature tag, two weapons, two artifact ranks and a five-piece artifact set
   with an off-set circlet, worn through player-core's `wear` and `takeoff`.

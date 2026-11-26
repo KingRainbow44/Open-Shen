@@ -459,10 +459,11 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
     let mora = item.materials.get(ItemId(202)).unwrap();
     assert_eq!((mora.item_type, mora.stack_limit), (ItemType::Virtual, 0));
     assert_eq!(mora.gadget_id, GadgetId(70590011));
-    assert!(!mora.auto_enter_bag);
+    assert_eq!(mora.auto_enter_bag, None);
     let split = item.materials.get(ItemId(900001)).unwrap();
     assert_eq!(split.stack_limit, 9999);
-    assert!(split.is_split_drop && split.auto_enter_bag);
+    assert!(split.is_split_drop);
+    assert_eq!(split.auto_enter_bag, Some(true));
     assert!(item.materials.get(ItemId(900002)).unwrap().use_on_gain);
     let relic = item.reliquaries.get(ItemId(90001)).unwrap();
     assert_eq!(
@@ -3211,12 +3212,20 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
     assert_eq!(mora.gadget_id, GadgetId(70590011));
     let split = item.materials.iter().filter(|row| row.is_split_drop);
     assert_eq!(split.count(), 287);
-    let auto_enter_bag = item.materials.iter().filter(|row| row.auto_enter_bag);
-    assert_eq!(auto_enter_bag.count(), 1929);
-    // `Server/DropMaterial`: the Anemo Sigil goes straight to the bag, Flour does not.
-    for (id, auto_enter_bag) in [(305, true), (110001, false)] {
+    let auto_enter_bag = item
+        .materials
+        .iter()
+        .filter(|row| row.auto_enter_bag == Some(true));
+    assert_eq!(auto_enter_bag.count(), 1941);
+    // The seeded column: a 3.4 food `autoPick` lacks enters the bag, a post-3.4 material does not.
+    for (id, auto_enter_bag) in [
+        (305, true),
+        (108475, true),
+        (110001, false),
+        (101259, false),
+    ] {
         let row = item.materials.get(ItemId(id)).unwrap();
-        assert_eq!(row.auto_enter_bag, auto_enter_bag, "{id}");
+        assert_eq!(row.auto_enter_bag, Some(auto_enter_bag), "{id}");
     }
     let stamina_food = item.materials.get(ItemId(108034)).unwrap();
     assert_eq!(stamina_food.item_use[0].use_op, ItemUseOp::AddCurStamina);

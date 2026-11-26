@@ -13,17 +13,22 @@ pub(crate) struct DropMaterialRow {
     auto_pick: bool,
 }
 
-/// `autoPick` stands in for the hidden `autoEnterBag`; an id the excel lacks fails.
+/// `autoPick` fills `autoEnterBag` only on a pack without that column; an id the excel lacks fails.
 pub(crate) fn mark_auto_enter_bag(
     path: &str,
     materials: &mut [MaterialRow],
     rows: Vec<DropMaterialRow>,
 ) -> Result<(), PackError> {
+    if materials.iter().any(|row| row.auto_enter_bag.is_some()) {
+        return Ok(());
+    }
+
     let ids = rows.iter().map(|row| row.item_id.0);
     let slots = slots(path, materials.iter().map(|row| row.id.0), ids)?;
     for (slot, row) in slots.into_iter().zip(rows) {
-        materials[slot].auto_enter_bag |= row.auto_pick;
+        materials[slot].auto_enter_bag = Some(row.auto_pick);
     }
+
     Ok(())
 }
 
@@ -54,16 +59,20 @@ mod tests {
             .iter()
             .map(|row| (row.id.0, row.auto_enter_bag))
             .collect();
-        assert_eq!(marked, [(101001, false), (221001, true)]);
+        assert_eq!(marked, [(101001, Some(false)), (221001, Some(true))]);
     }
 
     #[test]
-    fn auto_pick_false_keeps_an_excel_auto_enter_bag() {
+    fn a_pack_with_the_auto_enter_bag_column_leaves_auto_pick_unread() {
         let mut materials = materials();
-        materials[0].auto_enter_bag = true;
-        let rows = serde_json::from_str(r#"[{"itemId": 101001, "autoPick": false}]"#).unwrap();
+        materials[0].auto_enter_bag = Some(false);
+        let rows = serde_json::from_str(
+            r#"[{"itemId": 101001, "autoPick": true}, {"itemId": 221001, "autoPick": true}]"#,
+        )
+        .unwrap();
         mark_auto_enter_bag(PATH, &mut materials, rows).unwrap();
-        assert!(materials[0].auto_enter_bag);
+        let marked: Vec<_> = materials.iter().map(|row| row.auto_enter_bag).collect();
+        assert_eq!(marked, [Some(false), None]);
     }
 
     #[test]

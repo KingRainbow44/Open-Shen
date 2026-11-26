@@ -548,9 +548,10 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `get`; a chest twice, or a row with neither drop field, fails the load.
 - `MaterialRow`: `gadget_id` (`gadgetId`, the drop's model, 0 when absent), `is_split_drop`
   (`isSplitDrop`, 287 rows in 7.2), `material_type` (`MaterialType`: every 3.4 name, with
-  `code` giving its 3.4 code for watcher params; a later name is `Other`) and `auto_enter_bag` (`autoEnterBag`, the 3.4 name; no 7.2 key carries it until 018's
-  map locates it, so it reads false unless the optional `Server/DropMaterial.json` row's
-  `autoPick` sets it; an overlay item without a material row, or listed twice, fails the load)
+  `code` giving its 3.4 code for watcher params; a later name is `Other`) and `auto_enter_bag` (`autoEnterBag`, the 3.4 name, an `Option<bool>`: the pack's seeded column from
+  format 2.12; on a pack without the column it is `None` unless the optional
+  `Server/DropMaterial.json` row's `autoPick` sets it, and `None` reads as false; an overlay item
+  without a material row, or listed twice, fails the load)
   (048). `ReliquaryRow`: `gadget_id` (048).
 - `GadgetControllerRow` (`server/gadget_controller.rs`) from the optional overlay
   `Server/GadgetController.json`, fan-made with a seed in AstaPS-Resource

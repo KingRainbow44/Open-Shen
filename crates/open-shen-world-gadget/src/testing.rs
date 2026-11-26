@@ -12,15 +12,15 @@ use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AbilityTables, AnimalEntity, AvatarCurveRow, BlossomChestRow, BlossomRefreshType, BuffRow,
     ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops, ConfigAiBeta, ConfigEntity,
-    ConstValueRow, ConstValues, CurveInfo, DropTables, DungeonChallengeRow, DungeonTables,
-    EnvAnimalGatherRow, ExplorationTables, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo,
-    GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop,
-    InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType,
-    MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash,
-    PathHashIndex, PathHashRow, PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow,
-    ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes,
-    SceneRow, SceneTables, ServerBuffType, Table as ResourceTable, VehicleConfig, VehicleStamina,
-    VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
+    ConfigEntityTags, ConstValueRow, ConstValues, CurveInfo, DropTables, DungeonChallengeRow,
+    DungeonTables, EnvAnimalGatherRow, ExplorationTables, GadgetCombatProperty, GadgetConfigs,
+    GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables,
+    GatherRow, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow,
+    MaterialType, MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow,
+    NpcTables, PathHash, PathHashIndex, PathHashRow, PlatformPoint, PointArray, PropGrowCurve,
+    ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute,
+    SceneRoutes, SceneRow, SceneTables, ServerBuffType, Table as ResourceTable, VehicleConfig,
+    VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
@@ -106,7 +106,9 @@ pub(crate) const HP_CHEST: GadgetId = GadgetId(70210103);
 /// A `GatherObject` whose config gives it 99999 HP, like 7.2's ore vein; gather point 7002.
 pub(crate) const ORE_VEIN: GadgetId = GadgetId(70520005);
 pub(crate) const ORE_VEIN_POINT: u32 = 7002;
-/// Attaches to `equip01`, by its config's `equipment.attachTo`.
+/// 7.2's highest monster curve level, where official caps a group monster's level.
+pub(crate) const TOP_CURVE_LEVEL: u32 = 200;
+/// Attaches to `equip01`, by its config's `equipment.attachTo`; its config gives it 10 HP.
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
 /// Attaches to `equip03`, like 7.2's Cryo Hilichurl spear.
 pub(crate) const MONSTER_SPEAR: GadgetId = GadgetId(42101019);
@@ -125,7 +127,7 @@ pub(crate) const MORA_DROP: GadgetId = GadgetId(70590011);
 /// `isSplitDrop`; its drop gadget is a `GatherObject` that a gather row also names.
 pub(crate) const ORE: ItemId = ItemId(101003);
 pub(crate) const ORE_DROP: GadgetId = GadgetId(70560002);
-/// `autoEnterBag` through the overlay, like the Anemo Sigil.
+/// `autoEnterBag`, like the Anemo Sigil.
 pub(crate) const SIGIL: ItemId = ItemId(305);
 /// `MATERIAL_FAKE_ABSORBATE` and `autoEnterBag`: bag, plus a fake trifle.
 pub(crate) const FAKE: ItemId = ItemId(145);
@@ -136,6 +138,7 @@ pub(crate) const PARTICLE_DROP: GadgetId = GadgetId(70610008);
 /// No `gadgetId`, so it drops as `DEFAULT_DROP`.
 pub(crate) const COIN: ItemId = ItemId(131);
 pub(crate) const SWORD: ItemId = ItemId(11101);
+/// Its config gives it 9999999 HP, as 7.2's sword configs do.
 pub(crate) const SWORD_DROP: GadgetId = GadgetId(50011101);
 pub(crate) const RELIC: ItemId = ItemId(81544);
 pub(crate) const RELIC_DROP: GadgetId = GadgetId(70600043);
@@ -365,7 +368,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(ORE_DROP, "GatherObject", ""),
         gadget_row(FAKE_DROP, "Gadget", ""),
         gadget_row(PARTICLE_DROP, "EnergyBall", ""),
-        gadget_row(SWORD_DROP, "Equip", ""),
+        hp_row(SWORD_DROP, "Equip", "Weapon_Sword_Metal"),
         gadget_row(RELIC_DROP, "Gadget", ""),
         hp_row(CRATE, "Gadget", "Crate"),
         hp_row(HP_CHEST, "Chest", "HpChest"),
@@ -476,6 +479,9 @@ fn gadget_tables() -> GadgetTables {
             ("HpChest", 100.0),
             ("Ore", 99999.0),
             ("ViewPoint", 20.0),
+            ("MonEquip_Club", 10.0),
+            ("MonEquip_Spear", 10.0),
+            ("Weapon_Sword_Metal", 9999999.0),
         ]
         .into_iter()
         .map(|(name, hp)| {
@@ -649,8 +655,8 @@ fn monster_tables() -> MonsterTables {
         grow_curve: grow_curve.to_owned(),
         value: 1.0,
     };
-    let curve = AvatarCurveRow {
-        level: 1,
+    let curve = |level| AvatarCurveRow {
+        level,
         curve_infos: ["GROW_CURVE_HP", "GROW_CURVE_ATTACK", "GROW_CURVE_DEFENSE"]
             .map(info)
             .into(),
@@ -710,7 +716,11 @@ fn monster_tables() -> MonsterTables {
     };
     MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", rows).unwrap(),
-        curves: ResourceTable::from_rows("MonsterCurveExcelConfigData.json", vec![curve]).unwrap(),
+        curves: ResourceTable::from_rows(
+            "MonsterCurveExcelConfigData.json",
+            vec![curve(1), curve(TOP_CURVE_LEVEL)],
+        )
+        .unwrap(),
         multi_players: ResourceTable::from_rows("MonsterMultiPlayerExcelConfigData.json", vec![mp])
             .unwrap(),
         env_animal_gathers: ResourceTable::from_rows(
@@ -737,11 +747,11 @@ fn material_rows() -> Vec<MaterialRow> {
             ..row(ORE, ItemType::Material, ORE_DROP)
         },
         MaterialRow {
-            auto_enter_bag: true,
+            auto_enter_bag: Some(true),
             ..row(SIGIL, ItemType::Material, DEFAULT_DROP)
         },
         MaterialRow {
-            auto_enter_bag: true,
+            auto_enter_bag: Some(true),
             material_type: MaterialType::FakeAbsorbate,
             ..row(FAKE, ItemType::Virtual, FAKE_DROP)
         },
@@ -808,6 +818,40 @@ fn path_hashes() -> PathHashIndex {
         path: path.to_owned(),
     });
     PathHashIndex::from_rows(rows.into()).unwrap()
+}
+
+/// `pack` with `json_name`'s gadget config starting on `tags`.
+pub(crate) fn tagged_pack(json_name: &str, tags: &[&str]) -> ResourcePack {
+    let ability = AbilityTables {
+        gadgets: [(json_name.to_owned(), tagged_config(tags))].into(),
+        ..AbilityTables::default()
+    };
+
+    let mut data = pack();
+    data.set_ability(ability);
+    data
+}
+
+/// `pack` with `HILI`'s monster config starting on `tags`.
+pub(crate) fn tagged_monster_pack(tags: &[&str]) -> ResourcePack {
+    let mut ability = monster_configs();
+    ability
+        .entities
+        .insert(HILI_CONFIG.1.to_owned(), tagged_config(tags));
+
+    let mut data = pack();
+    data.set_ability(ability);
+    data
+}
+
+fn tagged_config(tags: &[&str]) -> ConfigEntity {
+    let entity_tags = ConfigEntityTags {
+        init_tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+    };
+    ConfigEntity {
+        entity_tags,
+        ..ConfigEntity::default()
+    }
 }
 
 /// The pack every harness world loads; drop tests read it directly too.

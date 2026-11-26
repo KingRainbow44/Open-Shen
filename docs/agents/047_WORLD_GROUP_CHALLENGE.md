@@ -75,9 +75,10 @@ Where this list and the sketches below disagree, this list is what the code does
 - `finish` removes the slot first (official), so a trigger on the success event cannot query
   it. Only a finish by conditions records; `StopChallenge` never does. A record value is
   `InTime`'s elapsed milliseconds.
-- The finish stat that skips the success, fail and pause events is 2, the one
-  `finishChallengeByClient` passes for `DungeonInterruptChallengeReq` (`FinishStat::
-  ClientInterrupt`). That request is 050's; no M3 caller sends stat 2.
+- `finishChallenge` skips the success, fail and pause events for finish reason 2, not stat 2:
+  `finishChallengeByClient` passes reason 0 and stat 2 (`FinishStat::ClientInterrupt`), so a
+  client interrupt raises its fail event. World-group handles `DungeonInterruptChallengeReq`
+  (`challenge/interrupt.rs`), as it reads only the sender's scene and the group.
 - A father's finish drops its children with no event. `EndFatherChallenge` is a script fail.
   `ModifyFatherChallengeProperty` runs the father's conditions' `onModifyProperty`; `SUM_*`
   checks the points only when the limit bottoms out at 1, as official does.
@@ -98,12 +99,17 @@ Where this list and the sketches below disagree, this list is what the code does
   viewer teleporting away fails the group's challenges.
 - No unload gate: official has none, since the last viewer leaving already fails a group's
   challenges. A suite clean (`cleanSuite`, refreshes) fails them too, with events muted.
-- `ActiveChallenge`'s first step, `finishAllPlayersChallengesInGroup`, belongs to the player
-  challenge system and is not built. `SetChallengeEventMark` stores the mark; the
-  `LuaMarkedChallengeEvent` it raises feeds activities and is not built.
+- `ActiveChallenge` and `StartChallenge` first run `finish_players_challenges` (official
+  `finishAllPlayersChallengesInGroup`): every group a viewer of this group sees fails its
+  challenges, so a running index is failed and begun again; `start_father` runs it after its
+  conditions, sparing the father and its children.
+- `SetChallengeEventMark` stores the mark and raises `mark::ChallengeMarked` (official
+  `LuaMarkedChallengeEvent`), as do every finish but `Stop` and each counted trigger.
+- A running challenge holds its row's `teamAbilityGroupList` as world-ability team groups for the
+  group's viewers it is shown to (`challenge/team_ability.rs`). The 3.4 `abilityGroupName` has no
+  7.2 column and is not read.
 - Not built, as they need inputs or plans not on main: the reaction, freeze, crystal, shield
-  and swirl types (043), `ElementTrial` (refused by official too), and team ability groups
-  (`teamAbilityGroupList`).
+  and swirl types (043) and `ElementTrial` (refused by official too).
 
 ### Module layout
 
@@ -537,13 +543,15 @@ No request is handled here.
 - `DungeonChallengeConfigData` (7.2: 963 rows; `id`, `challengeType`, `recordType`,
   `interruptButtonType`, `isSuccessWhenNotSettled`, `teamAbilityGroupList`, text hashes): new
   `DungeonChallengeRow` in 017's `Dungeon` area, fields `id`, `challenge_type`, `record_type`,
-  `is_success_when_not_settled`, `team_ability_group_list`,
-  `is_settle_when_all_related_player_exit_sight_as_child`. That last field is the 3.4 name; no
+  `is_success_when_not_settled`, `team_ability_group_list`, `interrupt_button_type`,
+  `is_trans_back_when_interrupt`, `is_settle_when_all_related_player_exit_sight_as_child`. That last field is the 3.4 name; no
   7.2 row carries a key by that name, so it reads false until 018's name map finds it.
 - `DungeonPassExcelConfigData` (7.2: 405 rows): read by 050, not here.
 - Types present in 7.2 data, by row count: `TriggerInTime` 314, `TriggerCount` 207,
   `KillCountInTime` 134, `FatherSuccInTime` 116; every type above appears except `ElementTrial`.
-- `teamAbilityGroupList` (32 rows) grants abilities during a challenge; it needs 044 and is M3+.
+- `teamAbilityGroupList` (32 rows) grants team ability groups during a challenge;
+  `interruptButtonType` (299 rows) and `isTransBackWhenInterrupt` (94) drive
+  `DungeonInterruptChallengeReq`.
 
 ## Tests
 
@@ -594,13 +602,29 @@ Unit tests (as built):
   `a_guarded_gadget_falling_below_its_limit_fails_the_challenge`,
   `a_guarded_gadget_dying_fails_the_challenge`,
   `a_flagged_child_still_running_when_its_father_ends_settles_as_success`,
-  `a_father_end_leaves_a_challenge_begun_at_its_settled_child_index`.
+  `a_father_end_leaves_a_challenge_begun_at_its_settled_child_index`,
+  `a_host_interrupt_fails_the_challenge_with_its_event`,
+  `a_host_button_refuses_a_guest_and_a_row_without_one_refuses_everyone`,
+  `an_interrupt_needs_a_known_row_a_loaded_group_and_a_running_index`,
+  `a_trans_back_row_moves_the_interrupter_to_the_group_entry`,
+  `a_running_challenge_holds_its_team_ability_groups_until_it_ends`,
+  `a_guest_gets_the_team_ability_groups_on_sight_and_loses_them_out_of_view`,
+  `a_child_dropped_at_its_father_end_gives_back_its_team_ability_groups`,
+  `finishing_the_players_challenges_fails_every_group_its_viewers_see`,
+  `a_father_start_fails_the_rest_but_keeps_itself_and_its_children`,
+  `a_time_mark_waits_for_the_finish_and_carries_the_seconds_left`,
+  `a_gather_mark_is_raised_at_once_on_each_counted_trigger_and_at_the_finish`.
+- `interrupt.rs`: `a_button_lets_through_everyone_but_a_host_button_only_the_world_owner`.
+- `mark.rs`: `marks_match_the_lua_table_codes`, `a_time_mark_carries_the_seconds_left_and_no_limit`,
+  `a_gather_mark_carries_the_last_gadget_die_trigger_count_and_limit`; `cond.rs`:
+  `only_a_trigger_of_its_event_reports_a_fire_count_and_limit`.
 - world-gadget `monster/death.rs`: `a_challenge_counts_the_kill_of_the_last_member_in_sight`.
 - world-scene `aoi/system.rs`: `a_view_reset_misses_the_whole_view_then_runs_the_exit_hooks`.
 - `open-shen-script` `fns/challenge.rs`: `active_challenge_starts_once_per_index`,
   `stop_and_pause_answer_minus_one_once_the_challenge_is_gone`,
   `start_challenge_reads_its_params_and_lua_progress_finishes_it`,
-  `durations_and_marks_need_a_running_challenge`, `a_father_completes_through_cur_succ`.
+  `durations_and_marks_need_a_running_challenge`, `a_father_completes_through_cur_succ`,
+  `active_challenge_restarts_a_running_index_its_viewers_see`.
 - Not built: the plan's unload, effigy and 050 timing tests, whose code official does not have
   or 050 owns.
 
@@ -696,8 +720,21 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   `feat/world-ability-actions`, which updates that test.
 - [x] The 16 Challenge `ScriptLib` functions in `open-shen-script` (`fns/challenge.rs`).
 - [x] v72 `ChallengeRecord.challenge_record_type` (7) and `best_value` (12) recovered.
+- [x] `DungeonInterruptChallengeReq` (`challenge/interrupt.rs`, DUN-5).
+- [x] `teamAbilityGroupList` on the viewers while a challenge runs (`challenge/team_ability.rs`,
+  DUN-74).
+- [x] `finish_players_challenges` before `ActiveChallenge`, `StartChallenge` and `start_father`
+  (DUN-75).
+- [x] `ChallengeMarked` from the mark, counted triggers and finishes (`challenge/mark.rs`, DUN-76).
 
 ## Open questions
+
+- Which official `ChallengeFinishReason` is 2, the reason `finishChallenge` raises no success,
+  fail or pause event for: `CLIENT` (the activities' client stops) or `EXIT_VIEW` (`clear` on the
+  last viewer leaving). The names are known (`NONE`, `SCRIPT` = 1, `EXIT_VIEW`, `CLIENT`), the
+  order of the last two is not. Built as if `EXIT_VIEW` raises its events (the view-exit fail
+  keeps raising `CHALLENGE_FAIL`); settle with the 3.4 server binary's enum, or a capture of a
+  walk-out fail and whether the group's fail trigger runs.
 
 - The 7.2 `DungeonChallengeConfigData` flags 42 rows `isSuccessWhenNotSettled` (the sandworm's
   2012002 and 2012003, `DIE_LESS_IN_TIME` 110154 and 110179), a column 3.4 lacks. Built as a
@@ -843,3 +880,57 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   7.2 numbering matches the dump and AstaPS (which also sends `challenge_record_type` 2 and
   `current_value` on a fail, not official). What the 7.2 client needs to show the banner is a
   client recovery question; nothing built (`fix/game-ingame-r01-r03-fails`).
+- [11-26-2026] (00:02:32) Design, `feat/world-group-challenge-interrupt-and-team-abilities`, the
+  four open DUN 8.1 items, from hk4e-sources `dungeon_handler.cpp`, `challenge_comp.cpp`,
+  `challenge_condition.cpp`, `group.cpp` and `player_avatar_comp.cpp`:
+  - Correction: `finishChallenge`'s event skip tests its `reason` argument against 2, not the
+    stat (the decompiled `HIDWORD(stat_reasona)` is the `reason` slot of the frame), and
+    `finishChallengeByClient` passes reason 0 (`NONE`) with stat 2. A client interrupt raises the
+    fail event like any other fail. `FinishStat::ClientInterrupt` no longer skips it; only the
+    agent-picked `Stop` does. Which `ChallengeFinishReason` is 2 (`CLIENT` or `EXIT_VIEW`) is not
+    recovered (Open questions).
+  - DUN-5, `challenge/interrupt.rs`, world-group's request handler (not 050's, as the handler
+    reads only the scene's active group): the request's `challenge_id` row must exist and carry an
+    `interruptButtonType`; `INTERRUPT_BUTTON_TYPE_HOST` needs the sender in its own world. The
+    group is the active one of the sender's scene, the index must be running, then `finish` with
+    `Fail`, `FinishReason::None`, `FinishStat::ClientInterrupt`. When the running challenge's own
+    row sets `isTransBackWhenInterrupt`, the sender moves to the group's block entry `pos` with
+    its last valid rotation, `TransferReason::ChallengeInterruptBack`
+    (`ENTER_REASON_CHALLENGE_INTERRUPT_BACK`, 81). Any refusal answers `FAIL` (-1); success
+    echoes the request's three ids. Unit tests: the button rule (pure), a host interrupt ending
+    the challenge with its fail event, a guest refused on a host button, an unknown index
+    refused, the trans back.
+  - DUN-74, `challenge/team_ability.rs`: official `operatePlayerAbilityGroup` with the row's
+    `teamAbilityGroupList` as world-ability team groups. Granted at begin to the group's viewers
+    the challenge is shown to, taken at every finish from the group's viewers it is shown to and
+    from a child dropped at its father's end, granted to a player on first sight of the group and
+    taken on its view exit. The 3.4 single `abilityGroupName` (none-filter) has no 7.2 column and
+    is not read. Unit tests: begin grants and finish takes; a guest gets them on sight and loses
+    them on leaving view.
+  - DUN-75: `finish_players_challenges(world, group, exclude_father)`, official
+    `Group::finishAllPlayersChallengesInGroup`: for every viewer of the group, every group that
+    viewer sees fails its challenges (`FinishReason::None`, `FinishStat::ExitSight`), except the
+    excluded father and its children. `ActiveChallenge` and `StartChallenge` call it before
+    `begin` (so a running index is failed and begun again, as official), `start_father` after
+    its conditions are built, excluding itself. Unit tests: a second group's challenge fails when
+    another starts; a father start keeps itself and its children; the script restart.
+  - DUN-76, `challenge/mark.rs`: official `tryTriggerMarkedEvent` as the `ChallengeMarked`
+    event (group id, `EventMark`, value, limit, success, reason, the world owner's uid). Raised by
+    `set_event_mark` (marks 2 and 4 only, as official skips the time marks on init), by every
+    `finish` except `Stop` and by each counted trigger before its verdict. The time marks (1, 3)
+    carry the seconds left; the gather marks (2, 4) the fire count and limit of the last trigger
+    condition counting `EVENT_ANY_GADGET_DIE`; mark 0 and unknown marks raise nothing. No 7.2
+    activity listens yet (flight and sprint boat are not built), so there is no in-game check.
+    Unit tests: the value rules per mark (pure), init skips the time marks, a counted trigger
+    and a finish raise it.
+  - In-game checks on DUN-5 and DUN-74 in `docs/CATALOGUE.md`, unticked.
+- [11-26-2026] (00:25:56) Built as designed: `challenge/interrupt.rs` (world-group's
+  `DungeonInterruptChallengeReq` handler, with world-scene's new
+  `TransferReason::ChallengeInterruptBack`), `challenge/team_ability.rs`,
+  `finish_players_challenges` (called by the script's `ActiveChallenge` and `StartChallenge` and by
+  `start_father`), `challenge/mark.rs` with `Effect::Marked` from a counted trigger;
+  `DungeonChallengeRow` reads `interruptButtonType`, `isTransBackWhenInterrupt` and
+  `teamAbilityGroupList`. Tests in the Tests list. In-game checks on DUN-5 (group 133106541's
+  challenge 259, and a co-op guest refused) and DUN-74 (dungeon 7703's challenge 2010037),
+  unticked; none for DUN-75 (no 7.2 spot found where a player starts a second challenge with
+  one running in view) or DUN-76 (no 7.2 activity listens to the event yet).

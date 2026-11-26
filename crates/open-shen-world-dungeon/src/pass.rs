@@ -147,6 +147,8 @@ pub struct PassTracker {
     states: Vec<CondState>,
     kills: Vec<u32>,
     state: PassState,
+    /// Official `relax_secs_`, added to every `InTime`.
+    relax_s: u32,
 }
 
 impl PassTracker {
@@ -158,6 +160,7 @@ impl PassTracker {
             states,
             kills,
             state: PassState::Pending,
+            relax_s: 0,
         }
     }
 
@@ -165,12 +168,25 @@ impl PassTracker {
         self.state
     }
 
-    /// The first `InTime` limit, which the instance's timer feeds back as `Elapsed`.
+    /// The first `InTime` limit with the relax, which the instance's timer feeds back as `Elapsed`.
     pub fn time_limit(&self) -> Option<u32> {
         self.rule.conds.iter().find_map(|cond| match cond {
-            PassCond::InTime { seconds } => Some(*seconds),
+            PassCond::InTime { seconds } => Some(seconds.saturating_add(self.relax_s)),
             _ => None,
         })
+    }
+
+    /// Official `relaxTimeRestriction`; false when no `InTime` takes it.
+    pub fn relax(&mut self, seconds: u32) -> bool {
+        let timed = self
+            .rule
+            .conds
+            .iter()
+            .any(|cond| matches!(cond, PassCond::InTime { .. }));
+        if timed {
+            self.relax_s = self.relax_s.saturating_add(seconds);
+        }
+        timed
     }
 
     /// Official checks the result only when a condition changed, so a final state sticks.
@@ -184,7 +200,7 @@ impl PassTracker {
             if self.states[index] != initial_state(cond) {
                 continue;
             }
-            if let Some(state) = step(cond, &mut self.kills[index], input) {
+            if let Some(state) = step(cond, &mut self.kills[index], self.relax_s, input) {
                 self.states[index] = state;
                 changed = true;
             }
@@ -248,11 +264,11 @@ fn initial_state(cond: &PassCond) -> CondState {
 }
 
 /// The condition's new state when `input` changes it.
-fn step(cond: &PassCond, kills: &mut u32, input: &PassInput) -> Option<CondState> {
+fn step(cond: &PassCond, kills: &mut u32, relax_s: u32, input: &PassInput) -> Option<CondState> {
     let met = |hit: bool| hit.then_some(CondState::Met);
     match (cond, input) {
         (PassCond::InTime { seconds }, PassInput::Elapsed { seconds: now }) => {
-            (now > seconds).then_some(CondState::NotMet)
+            (*now > seconds.saturating_add(relax_s)).then_some(CondState::NotMet)
         }
         (PassCond::FinishQuest { quest }, PassInput::QuestFinished(done)) => met(quest == done),
         (
@@ -532,6 +548,31 @@ mod tests {
 
         assert_eq!(tracker(PassLogic::And, conds).time_limit(), Some(480));
         assert_eq!(tracker(PassLogic::And, Vec::new()).time_limit(), None);
+    }
+
+    #[test]
+    fn a_relax_moves_the_in_time_limit() {
+        let conds = vec![
+            PassCond::FinishQuest { quest: QUEST },
+            PassCond::InTime { seconds: 60 },
+        ];
+        let mut pass = tracker(PassLogic::And, conds);
+
+        assert!(pass.relax(15));
+        assert!(pass.relax(5));
+        assert_eq!(pass.time_limit(), Some(80));
+        let elapsed = |seconds| PassInput::Elapsed { seconds };
+        assert_eq!(pass.apply(&elapsed(61)), PassState::Pending);
+        let failed = PassState::Failed(FailReason::TimeOut);
+        assert_eq!(pass.apply(&elapsed(81)), failed);
+    }
+
+    #[test]
+    fn a_rule_without_in_time_takes_no_relax() {
+        let mut pass = tracker(PassLogic::And, vec![finish_challenge(1)]);
+
+        assert!(!pass.relax(20));
+        assert_eq!(pass.time_limit(), None);
     }
 
     #[test]

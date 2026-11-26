@@ -689,6 +689,28 @@ impl Duel {
                     .sum();
                 cmp.holds(number(tagged), self.value(catalog, ctx, *value))
             }
+            Condition::TargetHoldsTag { target, tag } => self
+                .targets(ctx, *target)
+                .first()
+                .and_then(|character| self.character(*character))
+                .is_some_and(|state| {
+                    state
+                        .attachments
+                        .iter()
+                        .any(|card| card_has(catalog, self.cards[card].id, tag))
+                }),
+            Condition::CharacterIs { target, card } => self
+                .targets(ctx, *target)
+                .first()
+                .is_some_and(|character| self.cards[character].id == *card),
+            Condition::AnyCharacterHp { cmp, value } => {
+                let value = self.value(catalog, ctx, *value);
+                self.fields[owner.index()].characters.iter().any(|guid| {
+                    self.character(*guid).is_some_and(|state| {
+                        state.life == Life::Alive && cmp.holds(number(state.hp), value)
+                    })
+                })
+            }
             Condition::CardInHand { card } => self.fields[owner.index()]
                 .hand
                 .iter()
@@ -2983,6 +3005,67 @@ mod tests {
             &ctx,
             &tagged("GCG_TAG_ELEMENT_HYDRO")
         ));
+    }
+
+    #[test]
+    fn target_holds_tag_reads_the_rows_of_the_cards_its_character_holds() {
+        let catalog = with_card(CardCatalog::for_tests(), CARD, GcgCardType::Modify, "")
+            .tags(CARD, &["GCG_TAG_TALENT"])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let held = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+        let about = |character| ScriptCtx {
+            event: Some(Event {
+                character: Some(character),
+                ..any_event()
+            }),
+            ..ScriptCtx::new(held, SkillId(0))
+        };
+        let talent =
+            r#"{"type": "TargetHoldsTag", "target": "EventCharacter", "tag": "GCG_TAG_TALENT"}"#;
+        let weapon =
+            r#"{"type": "TargetHoldsTag", "target": "EventCharacter", "tag": "GCG_TAG_WEAPON"}"#;
+
+        let active = duel.active(Controller::A).unwrap();
+        let standby = duel.field(Controller::A).characters[1];
+
+        assert!(holds_on(&duel, &catalog, &about(active), talent));
+        assert!(!holds_on(&duel, &catalog, &about(active), weapon));
+        assert!(!holds_on(&duel, &catalog, &about(standby), talent));
+        assert!(!holds_on(&duel, &catalog, &about(held), talent));
+    }
+
+    #[test]
+    fn character_is_reads_the_id_the_character_has_now() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let active = duel.active(Controller::A).unwrap();
+        let is =
+            |id: u32| format!(r#"{{"type": "CharacterIs", "target": "Active", "card": {id}}}"#);
+
+        let before = holds_on(&duel, &catalog, &ctx, &is(1101));
+        duel.cards.get_mut(&active).unwrap().id = CardId(1201);
+
+        assert!(before);
+        assert!(!holds_on(&duel, &catalog, &ctx, &is(1101)));
+        assert!(holds_on(&duel, &catalog, &ctx, &is(1201)));
+    }
+
+    #[test]
+    fn any_character_hp_holds_when_one_living_character_of_the_owner_matches() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let own = duel.field(Controller::A).characters.clone();
+        let foe = duel.active(Controller::B).unwrap();
+        let low = r#"{"type": "AnyCharacterHp", "cmp": "Le", "value": 5}"#;
+
+        set_hp(&mut duel, foe, 3);
+        let theirs = holds_on(&duel, &catalog, &ctx, low);
+        set_hp(&mut duel, own[2], 0);
+        let defeated = holds_on(&duel, &catalog, &ctx, low);
+        set_hp(&mut duel, own[1], 5);
+
+        assert!(!theirs);
+        assert!(!defeated);
+        assert!(holds_on(&duel, &catalog, &ctx, low));
     }
 
     #[test]

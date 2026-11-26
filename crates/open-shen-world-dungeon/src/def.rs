@@ -111,6 +111,18 @@ pub enum PlayType {
     FoggyMaze,
 }
 
+impl PlayType {
+    /// Official `DungeonPlayType`, which an `ITEM_USE_ADD_DUNGEON_COND_TIME` item names.
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::None => 0,
+            Self::FoggyMaze => 1,
+            Self::TrialAvatar => 2,
+            Self::MistTrial => 3,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Involve {
     OnlySingle,
@@ -353,6 +365,19 @@ mod tests {
         for name in plain {
             assert!(!DungeonKind::from_name(name).is_special_replay(), "{name}");
         }
+    }
+
+    #[test]
+    fn play_type_codes_follow_the_official_enum() {
+        let codes = [
+            PlayType::None,
+            PlayType::FoggyMaze,
+            PlayType::TrialAvatar,
+            PlayType::MistTrial,
+        ]
+        .map(PlayType::code);
+
+        assert_eq!(codes, [0, 1, 2, 3]);
     }
 
     #[test]

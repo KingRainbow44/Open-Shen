@@ -945,7 +945,7 @@ mod tests {
             id: SIGIL,
             item_type: ItemType::Material,
             stack_limit: 9999,
-            auto_enter_bag: true,
+            auto_enter_bag: Some(true),
             ..MaterialRow::default()
         };
         let unknown_bag_item = MaterialRow {
@@ -953,7 +953,7 @@ mod tests {
             item_type: ItemType::Material,
             stack_limit: 1000,
             use_on_gain: true,
-            auto_enter_bag: true,
+            auto_enter_bag: Some(true),
             ..MaterialRow::default()
         };
         let coin = MaterialRow {

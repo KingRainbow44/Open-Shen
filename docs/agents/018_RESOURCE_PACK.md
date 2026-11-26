@@ -237,7 +237,7 @@ entry exists its consumer runs on its configured fallback.
 | `AvatarWeaponSkinExcelConfigData` | `FBONEHOCBGM` | `weaponSkinId` | added, located by value (the ids `ITEM_USE_ADD_WEAPON_SKIN` lists, and AstaPS-Resource's `weaponSkinId` on the same `itemId`); the 7.2 client's skin table loader keys its dictionary by this field | 056 |
 | `AvatarWeaponSkinExcelConfigData` | `OHIOEHOEJMI` | the use time type | to locate: the 7.2 client types it as the `USE_TIME_TYPE_*` enum (20 rows read `USE_TIME_TYPE_LEY_LINE`), but keeps no field names for the table, and AstaPS-Resource's dump leaves it obfuscated too; 056's skin expiry waits on it | 056 |
 | `AvatarWeaponSkinExcelConfigData` | `NJOCABMDBMO` | not the group id | to locate: values 1001, 1002 and 101, each 1001 or 1002 spanning two `AvatarWeaponSkinGroupExcelConfigData` groups, so group membership comes from the group table's own skin lists; no plan reads it | 056 |
-| `MaterialExcelConfigData` | none by the 3.4 name | `autoEnterBag` | to locate through the 3.4 name; `Server/DropMaterial`'s `autoPick` stands in | 048 |
+| `MaterialExcelConfigData` | none by the 3.4 name | `autoEnterBag` | not in the 7.2 data (no obfuscated material key matches it); the pack tool seeds the column from the official 3.4 values (format 2.12), and `Server/DropMaterial`'s `autoPick` stands in only on an older pack | 048 |
 | `DungeonChallengeConfigData` | none by the 3.4 name | `isSettleWhenAllRelatedPlayerExitSightAsChild` | to locate through the 3.4 name; reads false until then | 047 |
 | `GCGRuleExcelConfigData` | `NHAGNPBLKNA`, `EGFNJPBJFGM` | `initTimeOut`, `disconnectTimeOut` | added, located by value: 7.2 rule 1 matches AstaPS-Resource's rule 1 (100, `disconnectTimeOut` 120) | 037, 074 |
 | `GCGRuleExcelConfigData` | none | the monster think time | not in the 7.2 client: its rule class holds no list or scalar a think time could be (037, 11-24-2026), so it is server data (`079#gcg-ai-trees-and-timing`); 037's 1 s config stands in | 037 |
@@ -1191,3 +1191,11 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [11-24-2026] (23:55:52) One more optional server-only source listed for 017's readers: the
   `HomeworldSceneAutoGen/` directory (a config directory, an exception to rule 6), which the
   live pack carries for its nine home scenes (`fix/world-home-furniture-groups`).
+- [11-26-2026] (01:40:00) `autoEnterBag` seeded (resource pack repository branch
+  `feat/seed-material-auto-enter-bag`, unmerged): the 7.2 material excel has no `autoEnterBag`
+  and none of its obfuscated keys matches it (the 3 obfuscated bools sit on 3 rows newer than
+  3.4), so the pack tool writes the column on every `MaterialExcelConfigData` row from
+  `seeds/MaterialAutoEnterBag.json`, the 1,941 material ids whose official 3.4 row sets it, all in
+  the 7.2.0 table; any other row reads false, and a dump field the name maps call `autoEnterBag`
+  would win. Pack format 2.12. The `Server/DropMaterial` overlay stays for older servers; 017
+  reads it only on a pack without the column. Three tool tests seen failing on a `todo!()` first.

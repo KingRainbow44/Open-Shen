@@ -94,6 +94,8 @@ pub struct TowerScheduleRow {
     #[serde(deserialize_with = "local_time")]
     pub close_time: LocalTime,
     pub reward_group: u32,
+    /// Sent in the tower level's `DungeonDataNotify`.
+    pub monthly_level_config_id: u32,
 }
 
 /// The dump pads `schedules` with `{}`; a slot with a floor list but no time is an error.
@@ -149,6 +151,8 @@ pub struct TowerFloorRow {
     pub reward_id_three_stars: RewardId,
     pub reward_id_six_stars: RewardId,
     pub reward_id_nine_stars: RewardId,
+    /// Sent in the tower level's `DungeonDataNotify`.
+    pub floor_level_config_id: u32,
 }
 
 impl Row for TowerFloorRow {
@@ -291,6 +295,7 @@ mod tests {
     fn a_schedule_row_drops_its_padding_and_reads_both_times() {
         let json = r#"{"closeTime": "2027-01-16 03:59:59", "entranceFloorId": [1001, 1002],
             "rewardGroup": 15, "scheduleId": 126, "scheduleRewards": [{"minStarCount": 40}],
+            "monthlyLevelConfigId": 2209,
             "schedules": [{"floorList": [1134, 1135], "openTime": "2026-12-16 04:00:00"}, {}, {}],
             "CACGKJMEHFE": 1}"#;
 
@@ -309,6 +314,7 @@ mod tests {
             LocalTime::parse("2027-01-16 03:59:59").unwrap()
         );
         assert_eq!(row.reward_group, 15);
+        assert_eq!(row.monthly_level_config_id, 2209);
     }
 
     #[test]
@@ -325,7 +331,8 @@ mod tests {
         let floor: TowerFloorRow = serde_json::from_str(
             r#"{"floorId": 1145, "floorIndex": 12, "levelGroupId": 145, "teamNum": 2,
                 "overrideMonsterLevel": 95, "unlockStarCount": 6, "rewardIdThreeStars": 610012,
-                "rewardIdSixStars": 610032, "rewardIdNineStars": 610052, "OHDNBBKBKPH": 2206}"#,
+                "rewardIdSixStars": 610032, "rewardIdNineStars": 610052, "OHDNBBKBKPH": 2206,
+                "floorLevelConfigId": 1313}"#,
         )
         .unwrap();
         let level: TowerLevelRow = serde_json::from_str(
@@ -348,6 +355,7 @@ mod tests {
         );
         assert_eq!(floor.unlock_star_count, 6);
         assert_eq!(floor.reward_id_nine_stars, RewardId(610052));
+        assert_eq!(floor.floor_level_config_id, 1313);
         assert_eq!((level.level_group_id, level.level_index), (1, 1));
         assert_eq!(level.dungeon_id, DungeonId(3310));
         assert_eq!(level.conds[0].argument_list, [1, 90]);

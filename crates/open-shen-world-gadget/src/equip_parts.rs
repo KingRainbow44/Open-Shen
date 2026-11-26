@@ -6,13 +6,14 @@ use open_shen_resources::{ActionParams, ConfigAction};
 use open_shen_types::EntityCategory;
 use open_shen_world_ability::{ExecCtx, ExecError};
 use open_shen_world_scene::aoi::{Visibility, viewers_of};
-use open_shen_world_scene::authority::{Authority, AuthorityRule, force_authority};
+use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::entity::{SpawnId, SpawnSpec, Transform, spawn_entities};
 use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
 use crate::ability::MEET;
 use crate::monster::{Monster, MonsterWeapon};
+use crate::weapon::init_weapon_props;
 
 /// The part an ability attached a weapon to; a spawned weapon's is its config's attach point.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -32,7 +33,10 @@ pub(crate) fn drop_equip_parts(
     };
 
     if params.drop_all {
-        monster.weapons.clear();
+        let dropped = std::mem::take(&mut monster.weapons);
+        for weapon in dropped {
+            stop_following(world, weapon);
+        }
         return Ok(());
     }
     for part in &params.equip_parts {
@@ -98,12 +102,13 @@ pub(crate) fn create_gadget_to_equip_part(
         monster,
     };
     let weapon = world.spawn((weapon, EquipPart(part.to_owned()))).id();
+    init_weapon_props(world, weapon, params.gadget_id, monster);
     let spec = SpawnSpec {
         scene,
         category: EntityCategory::Weapon,
         transform: world.get::<Transform>(monster).copied().unwrap_or_default(),
         visibility: Visibility::Hidden,
-        authority: AuthorityRule::Viewer,
+        authority: AuthorityRule::Follow(monster),
         id: SpawnId::Allocate,
     };
     if let Err(error) = spawn_entities(world, vec![(Some(weapon), spec)], MEET) {
@@ -115,10 +120,6 @@ pub(crate) fn create_gadget_to_equip_part(
         return Ok(());
     }
 
-    // Official `setAuthorityPeerId` to the monster's holder, kept until that peer leaves.
-    if let Some(holder) = world.get::<Authority>(monster).copied() {
-        force_authority(world, weapon, holder.0);
-    }
     if let Some(mut held) = world.get_mut::<Monster>(monster) {
         held.weapons.push(weapon);
     }
@@ -149,9 +150,16 @@ fn take_part(world: &mut World, monster: Entity, part: &str) {
         debug!("{monster}: no equip part {part} to drop");
         return;
     };
-    if let Some(mut held) = world.get_mut::<Monster>(monster) {
-        held.weapons.remove(index);
-    }
+    let Some(mut held) = world.get_mut::<Monster>(monster) else {
+        return;
+    };
+    let dropped = held.weapons.remove(index);
+    stop_following(world, dropped);
+}
+
+/// Official moves only the weapons still in `weapon_gadget_map_`; a dropped one stays put.
+fn stop_following(world: &mut World, weapon: Entity) {
+    world.entity_mut(weapon).insert(AuthorityRule::Viewer);
 }
 
 fn part_index(world: &World, monster: Entity, part: &str) -> Option<usize> {
@@ -183,8 +191,10 @@ mod tests {
     use open_shen_resources::{
         ActionKind, ActionTarget, ConfigTypeName, DropEquipPartsParams, EquipPartParams,
     };
-    use open_shen_types::{AvatarId, EntityId, GadgetId, Vec3};
+    use open_shen_types::{AvatarId, EntityId, GadgetId, LifeState, PeerId, Vec3};
     use open_shen_world_ability::InstancedAbilityId;
+    use open_shen_world_combat::{FightProps, Life};
+    use open_shen_world_scene::authority::{Authority, force_authority};
     use open_shen_world_scene::enter::leave_world;
     use open_shen_world_scene::peer::peer_of;
 
@@ -365,6 +375,89 @@ mod tests {
                 .sent::<TriggerCreateGadgetToEquipPartNotify>()
                 .is_empty()
         );
+    }
+
+    /// A guest at the camp, holding the monster; its avatar is a real one, so it can leave.
+    fn guest_holds_the_monster(camp: &mut Camp) -> (Entity, PeerId) {
+        camp.harness.add_guest();
+        let scene = camp.harness.big_world();
+        let guest_avatar = camp.harness.enter(GUEST, scene, AT);
+        let world = &mut camp.harness.world;
+        let real_avatar = Avatar {
+            avatar_id: AvatarId(10000007),
+        };
+        world.entity_mut(guest_avatar).insert(real_avatar);
+        let guest_peer = peer_of(world, GUEST).unwrap();
+        assert!(force_authority(world, camp.monster, guest_peer));
+        camp.harness.tick();
+
+        (camp.harness.player(GUEST), guest_peer)
+    }
+
+    fn holder(camp: &Camp, entity: Entity) -> Option<PeerId> {
+        camp.harness
+            .world
+            .get::<Authority>(entity)
+            .map(|held| held.0)
+    }
+
+    fn hp(camp: &Camp, weapon: Entity) -> (f32, f32) {
+        let props = camp.harness.world.get::<FightProps>(weapon).unwrap();
+        (props.max_hp(), props.cur_hp())
+    }
+
+    #[test]
+    fn monster_weapons_spawn_with_their_config_props_at_full_hp() {
+        let mut camp = camp();
+        let monster = camp.monster;
+
+        let spear = equip_part(
+            ActionKind::TriggerCreateGadgetToEquipPart,
+            "",
+            MONSTER_SPEAR,
+        );
+        camp.run(create_gadget_to_equip_part, monster, &spear);
+
+        let weapons = camp.weapons();
+        assert_eq!(weapons.len(), 2);
+        for weapon in weapons {
+            assert_eq!(hp(&camp, weapon), (10.0, 10.0));
+            let life = camp.harness.world.get::<Life>(weapon).unwrap();
+            assert_eq!(life.state, LifeState::Alive);
+        }
+    }
+
+    #[test]
+    fn a_spawned_monster_weapon_follows_its_monster_to_another_holder() {
+        let mut camp = camp();
+        let (monster, club) = (camp.monster, camp.weapons()[0]);
+
+        let (guest, guest_peer) = guest_holds_the_monster(&mut camp);
+        assert_eq!(holder(&camp, club), Some(guest_peer));
+
+        leave_world(&mut camp.harness.world, guest);
+        camp.harness.tick();
+
+        let host_peer = peer_of(&camp.harness.world, OWNER);
+        assert_eq!(holder(&camp, monster), host_peer);
+        assert_eq!(holder(&camp, club), host_peer);
+    }
+
+    #[test]
+    fn a_dropped_weapon_stops_following_its_monster() {
+        let mut camp = camp();
+        let (monster, club) = (camp.monster, camp.weapons()[0]);
+        let (_, guest_peer) = guest_holds_the_monster(&mut camp);
+
+        camp.run(drop_equip_parts, monster, &drop_parts(true, &[]));
+        let world = &mut camp.harness.world;
+        let host_peer = peer_of(world, OWNER).unwrap();
+        assert!(force_authority(world, monster, host_peer));
+        camp.harness.tick();
+
+        assert_eq!(holder(&camp, club), Some(guest_peer));
+        let rule = camp.harness.world.get::<AuthorityRule>(club);
+        assert_eq!(rule, Some(&AuthorityRule::Viewer));
     }
 
     #[test]

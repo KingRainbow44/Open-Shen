@@ -30,6 +30,7 @@ use tracing::{debug, warn};
 
 use crate::consts::GadgetType;
 use crate::gadget::{Gadget, GadgetStateComp, MISS, StateBeginTime, now_s, vision_level};
+use crate::monster::level::dungeon_revise_level;
 
 /// Official `GadgetClientComp`; the gadget's owner is `Gadget::owner`, as for server gadgets.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -250,6 +251,7 @@ fn client_gadget_level(
     property: Option<&GadgetCombatProperty>,
     creator_level: Option<u32>,
     world_level: Option<u32>,
+    dungeon_level: Option<u32>,
 ) -> u32 {
     let Some(property) = property else {
         return 1;
@@ -257,7 +259,8 @@ fn client_gadget_level(
     let level = match property.level_option {
         LevelOption::Creator => creator_level.unwrap_or(property.level),
         LevelOption::WorldLevel => world_level.unwrap_or(property.level),
-        LevelOption::DungeonLevel | LevelOption::None => property.level,
+        LevelOption::DungeonLevel => dungeon_level.unwrap_or(property.level),
+        LevelOption::None => property.level,
     };
     level.max(1)
 }
@@ -279,7 +282,10 @@ fn init_props(
     let creator_level =
         owner.map(|owner| world.get::<CreatureLevel>(owner).map_or(1, |level| level.0));
     let world_level = world.get::<WorldLevel>(sender).map(|level| level.0);
-    let level = client_gadget_level(property, creator_level, world_level);
+    let dungeon_level = world
+        .get::<ScenePresence>(sender)
+        .and_then(|at| dungeon_revise_level(world, at.scene));
+    let level = client_gadget_level(property, creator_level, world_level, dungeon_level);
 
     init_gadget_props(world, gadget, row, level, None);
 }
@@ -1042,16 +1048,40 @@ mod tests {
     fn the_creator_option_takes_the_owners_level() {
         let creator = property(90, LevelOption::Creator);
 
-        assert_eq!(client_gadget_level(Some(&creator), Some(36), Some(8)), 36);
-        assert_eq!(client_gadget_level(Some(&creator), None, Some(8)), 90);
+        assert_eq!(
+            client_gadget_level(Some(&creator), Some(36), Some(8), None),
+            36
+        );
+        assert_eq!(client_gadget_level(Some(&creator), None, Some(8), None), 90);
     }
 
     #[test]
     fn the_world_level_option_takes_the_senders_world_level() {
         let world = property(90, LevelOption::WorldLevel);
 
-        assert_eq!(client_gadget_level(Some(&world), Some(36), Some(8)), 8);
-        assert_eq!(client_gadget_level(Some(&world), Some(36), Some(0)), 1);
+        assert_eq!(
+            client_gadget_level(Some(&world), Some(36), Some(8), None),
+            8
+        );
+        assert_eq!(
+            client_gadget_level(Some(&world), Some(36), Some(0), None),
+            1
+        );
+    }
+
+    #[test]
+    fn the_dungeon_level_option_takes_the_dungeon_revise_level() {
+        let dungeon = property(70, LevelOption::DungeonLevel);
+        let plain = property(90, LevelOption::None);
+
+        assert_eq!(
+            client_gadget_level(Some(&dungeon), Some(36), Some(8), Some(25)),
+            25
+        );
+        assert_eq!(
+            client_gadget_level(Some(&plain), Some(36), Some(8), Some(25)),
+            90
+        );
     }
 
     #[test]
@@ -1060,10 +1090,19 @@ mod tests {
         let dungeon = property(70, LevelOption::DungeonLevel);
         let unset = property(0, LevelOption::None);
 
-        assert_eq!(client_gadget_level(Some(&plain), Some(36), Some(8)), 90);
-        assert_eq!(client_gadget_level(Some(&dungeon), Some(36), Some(8)), 70);
-        assert_eq!(client_gadget_level(Some(&unset), Some(36), Some(8)), 1);
-        assert_eq!(client_gadget_level(None, Some(36), Some(8)), 1);
+        assert_eq!(
+            client_gadget_level(Some(&plain), Some(36), Some(8), None),
+            90
+        );
+        assert_eq!(
+            client_gadget_level(Some(&dungeon), Some(36), Some(8), None),
+            70
+        );
+        assert_eq!(
+            client_gadget_level(Some(&unset), Some(36), Some(8), None),
+            1
+        );
+        assert_eq!(client_gadget_level(None, Some(36), Some(8), None), 1);
     }
 
     #[test]

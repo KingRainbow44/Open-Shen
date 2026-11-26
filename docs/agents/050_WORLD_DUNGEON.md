@@ -94,6 +94,7 @@ crates/open-shen-world-dungeon/src/
   enter.rs      EnterPlan, DungeonTeam, check_enter(), enter(), quit(), restart(),
                 check_restart(), ReturnPoint
   candidate.rs  CandidateTeam, CandidateMember, slot_count(), the candidate team handlers
+  data.rs       DungeonDataNotify, DungeonReviseLevelNotify, relax_time()
   entry.rs      dungeons_at(), recommend(), daily_entrances(): what entrances list, for 032
   restart.rs    RestartInvite, request(), reply(): the co-op restart invite
   revive.rs     ReviveState, ReviveRule, DungeonDeath, on_all_dead(), die_option()
@@ -409,7 +410,10 @@ pub enum DieOption { Revive, Replay, Cancel(Departure) }   // PlayerDieOption 3,
   official `getAndProcDungeonRevivePoint`'s group refresh of the point's `group_ids` (as for the
   way point revive), the rogue diary revive point, and the settled, not revivable case
   (official `quitCurDungeon(ALL_DIED)`; `on_all_dead` ignores a settled run).
-- `Revive`: refused with `RETCODE_DUNGEON_REVIVE_EXCEED_MAX_COUNT` when none left,
+- `Revive`: refused first with `RETCODE_CUR_DUNGEON_SETTLED` once the run is settled (`Settled`
+  or `Closing`) when the row sets `isBanDieOptionReviveAfterSettle` (official
+  `handlePlayerReviveInDungeon`; 27 rows in 7.2, none with a time limit), then with
+  `RETCODE_DUNGEON_REVIVE_EXCEED_MAX_COUNT` when none left,
   `RETCODE_FAIL` unless the player's team is all dead (official `isAllAvatarDead`), a transfer
   refusal before anything is spent, or
   `RETCODE_DUNGEON_REVIVE_FAIL` inside the interval; otherwise `used += 1`, revive every avatar of
@@ -443,6 +447,60 @@ activation Lua `ActivateDungeonCheckPoint` runs (official `activateWayPoint` and
 `reset_ban` is set, appended and announced to the instance when new, and moved to newest with no
 notify when known (official stamps it again); else a `DungeonSlipRevivePoint` is appended or moved
 to newest; any other point is `BadPoint`, and a scene without an instance `NotInDungeon`.
+
+### Dungeon data, the revise level and the time relax (`data.rs`)
+
+Official `DungeonScene::notifyDungeonData`, `notifyReviseLevel` and `relaxTimeRestriction`.
+
+```rust
+pub fn relax_time(world: &mut World, player: Entity, play_type: u32, seconds: u32)
+    -> Result<(), DungeonError>;
+```
+
+The map keys are base `DungeonDataType` (1 end time, 2 kill count, 4 and 5 the tower's level
+config ids); the 7.2 dump has no such enum, so the 3.4 numbers are assumed (081).
+
+- On `SceneInitFinished` into a scene with an instance (official `notifySceneAndHostData` ends
+  with `notifyDungeonData`), the arriving player gets, before its `EnterSceneDoneRsp`: the end
+  time notify `{1: end}` when the run has started and its rule has an `InTime`, then the data
+  notify (official sends it even when empty): `{2: kills}` in a `DUNGEON_PLAY_TYPE_FOGGY_MAZE`
+  run, and the instance's `level_config_ids`. The way points stay on the arrival (`points.rs`).
+- The end time is in scene seconds: the scene clock second the run started plus the `InTime`
+  seconds and every relax (official `start_time_ + param + relax_secs_`). Official starts the
+  clock when the instance is made, ours on the first arrival (agent pick in slice A), so the
+  first arrival's init has no end time yet: `start` sends the end time notify to every player in
+  the scene, as official `notifyEndTime` (agent pick).
+- A kill counted in a running foggy maze run sends `{2: kills}` to every player in the scene
+  (official `onMonsterDie`).
+- `level_config_ids: BTreeMap<u32, u32>` on `DungeonScene` (official `level_config_id_map_`,
+  which only the tower fills): `tower::enter_level` puts `{4: monthly, 5: floor}` from
+  `TowerLevelPlan.monthly_level_config_id` and `floor_level_config_id`, which 032 reads from the
+  player's schedule row (`monthlyLevelConfigId`, 0 without a schedule) and the floor row
+  (`floorLevelConfigId`), both read by 017. A reset keeps the map, as official's restart passes
+  it on.
+- `DungeonReviseLevelNotify` on each `TransferFinished` (official `onPlayerPostEnterScene`) to the
+  arriving player: `dungeon_id`, `revise_level` the scene's `SceneReviseLevel` (the row's
+  `levelRevise`, a tower level's `monsterLevel`), `scene_level` official
+  `AbilityComp::getDungeonReviseLevel`: that revise plus 1, through world-combat's
+  `adjust_monster_level` at the `DungeonWorldLevel` of a dynamic level dungeon. The 7.2 message
+  maps only `dungeon_id` (081).
+- `relax_time` (official `useItemAddDungeonCondTime` past its item checks, then
+  `relaxTimeRestriction`): the player's instance (`NotInDungeon` without one), `play_type` 0 or
+  the row's play type code (official `DungeonPlayType`: none 0, foggy maze 1, trial avatar 2,
+  mist trial 3; else `Refused` `FAIL`), 0 seconds changes nothing. `PassTracker::relax` adds the
+  seconds to every `InTime` and answers whether one took it; then a running run's time limit
+  timer is moved to the new end and the scene's players get the end time notify. A reset clears
+  the relax with the rest of the instance, as official `DungeonCondInTime::clear`.
+- 032 runs `relax_time` on player-core's `ItemUsed` of an item whose `itemUse` has
+  `ITEM_USE_ADD_DUNGEON_COND_TIME` (017's `ItemUseOp::AddDungeonCondTime`, params play type then
+  seconds, the seconds times the count). 7.2's only such items, 2026 and 2027 (foggy maze, 20
+  and 15 s), are `useOnGain`, so player-core lists the op among its used on gain ops and the
+  grant itself fires `ItemUsed`.
+- Tests: the data notify before `EnterSceneDoneReq` is played, the end time at the start and on a
+  later arrival, a foggy maze kill, a tower level's ids; the revise notify of a revised domain;
+  `PassTracker::relax` (pure), a relaxed run failing only at the new end, a play type refused;
+  032's param reading (pure); player-core's classify. The client side (the 7.2 client's
+  countdown and kill counter, the revise level display) is in-game only.
 
 ### Settle (`settle.rs`)
 
@@ -896,21 +954,23 @@ Consumed through the seam, which calls this crate's functions: quest finished (p
 `QuestStateChanged` to `pass_input(world, player, PassInput::QuestFinished)`), `EnterDungeon {
 uid, dungeon_id, point_id }` intent to `enter`, 070's `EnterTowerLevel` (mapped to `TowerLevelPlan`
 by 032's `TowerEnterLevelReq` handler) to `enter_level` and `SurrenderTowerLevel` to `surrender`,
-item effect `RelaxDungeonTime` to `relax_time(world, player, seconds)` (moves the time limit end,
-official `relaxTimeRestriction`), the statue claim to `statue::plan` and `apply`.
+player-core's `ItemUsed` of an `ITEM_USE_ADD_DUNGEON_COND_TIME` item to `relax_time(world,
+player, play_type, seconds)` (moves the time limit end, official `relaxTimeRestriction`; design
+under `data.rs`), the statue claim to `statue::plan` and `apply`.
 
 ```rust
 pub fn pass_input(world: &mut World, player: Entity, input: PassInput);
 /// The scene's own way in: 051's mechanicus play end feeds `MultistageEnded` through it.
 pub fn apply_input(world: &mut World, scene: Entity, input: &PassInput);
-pub fn relax_time(world: &mut World, player: Entity, seconds: u32);
+pub fn relax_time(world: &mut World, player: Entity, play_type: u32, seconds: u32)
+    -> Result<(), DungeonError>;
 ```
 
 ## Packets
 
 Handled here (world only): `PlayerQuitDungeonReq`, `DungeonDieOptionReq`,
 `DungeonWayPointActivateReq`, `DungeonSlipRevivePointActivateReq`, `DungeonRestartReq` (alone at
-once, with others the invite flow), `DungeonRestartInviteReplyReq`, `DungeonInterruptChallengeReq` (forwards to 047), and
+once, with others the invite flow), `DungeonRestartInviteReplyReq` (`DungeonInterruptChallengeReq` is world-group's, 047), and
 the candidate team requests: `DungeonCandidateTeamCreateReq`, `DungeonCandidateTeamInviteReq`,
 `DungeonCandidateTeamReplyInviteReq`, `DungeonCandidateTeamKickReq`,
 `DungeonCandidateTeamLeaveReq`, `DungeonCandidateTeamSetReadyReq`,
@@ -1078,8 +1138,9 @@ Handled by 032 with this crate's checks: `DungeonEntryInfoReq` (world part:
 `dungeonIds`), `PlayerEnterDungeonReq`, `GadgetInteractReq` on statues, and
 `TowerEnterLevelReq` with 070's checks.
 
-Sent here: `DungeonDataNotify` (end time, monster count, level config ids; after
-`PlayerEnterSceneNotify` and before `EnterSceneDoneRsp`, per 041's sequence),
+Sent here: `DungeonDataNotify` (end time, monster count, level config ids; on
+`SceneInitFinished`, before `EnterSceneDoneRsp`, and at the start, on a foggy maze kill and on a
+relax; `data.rs`),
 `DungeonPlayerDieNotify`, `DungeonWayPointNotify`, `DungeonReviseLevelNotify`,
 `TowerLevelStarCondNotify`, `TowerMiddleLevelChangeTeamNotify`, `DungeonShowReminderNotify`,
 `DungeonCandidateTeamInfoNotify`, `DungeonCandidateTeamInviteNotify`,
@@ -1355,6 +1416,10 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 - [x] `enter.rs`: a quit from a dungeon scene with no run.
 - [x] `DungeonRestartReq`'s 7.2 cmd id, unknown to the maintainer-supplied 7.2 version dump's
   names: 7857, empty, mapped in the protocol's v72.
+- [x] `data.rs`: `DungeonDataNotify` at the scene init, the start, a foggy maze kill and a relax;
+  `DungeonReviseLevelNotify` on each arrival; `relax_time` and 032's `ItemUsed` route for
+  `ITEM_USE_ADD_DUNGEON_COND_TIME`; the tower level config ids through `TowerLevelPlan`.
+- [x] `revive.rs`: `isBanDieOptionReviveAfterSettle` refuses the revive after the settle.
 - [x] `settle.rs`: settle a `Created` instance too (official settles any unsettled instance), so a
   script `CauseDungeonSuccess` or `CauseDungeonFail` before the first arrival takes effect; 053's
   `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` flips with it (now
@@ -1809,3 +1874,19 @@ None.
   on the stored return point, as official `quitToOtherScene` does; the beach was scene 3's born
   point, where a GM teleport into the dungeon scene's quit put the player before the next GM
   `dungeon` entry recorded it as the return point. No change there.
+- [11-26-2026] (01:18:04) `feat/world-dungeon-data-revise-relax-and-revive`, DUN-89, DUN-90,
+  DUN-91 and DUN-94, as the `data.rs` design above and the revive bullet, official 3.4 throughout:
+  - `DungeonDataNotify` (29727, mapped) at `SceneInitFinished`, so before `EnterSceneDoneRsp`;
+    the end time also at the run's start (agent pick: official's clock starts at the instance's
+    creation, ours at the first arrival, whose init comes before it), on each relax, and the kill
+    count on each counted foggy maze kill. Its keys follow 3.4's `DungeonDataType`; 7.2 has no
+    such enum to check them against (081).
+  - `DungeonReviseLevelNotify` (7864) on each arrival; 7.2 maps only `dungeon_id`, logged
+    partial in 081, the protocol left as it is.
+  - `relax_time` with the item's play type, routed by 032 from `ItemUsed`; 017 reads
+    `ITEM_USE_ADD_DUNGEON_COND_TIME`, `monthlyLevelConfigId` and `floorLevelConfigId`; player-core
+    uses the maze time items on gain. No server-only data is involved, so no 079 entry.
+  - `RETCODE_CUR_DUNGEON_SETTLED` (1126) added to open-shen-types for DUN-94.
+  - Tests seen failing on `todo!()` stubs first (world-dungeon, resources, player-core, game).
+    In-game checks recorded unticked under DUN-89, DUN-90, DUN-91 and DUN-94, not run; DUN-94's
+    is blocked: no 7.2 row with the flag can fail while a die prompt is up without a script.

@@ -204,6 +204,13 @@ fn revive_on_way_point(world: &mut World, player: Entity) -> Result<(), DungeonE
         .ok_or(DungeonError::NotInDungeon)?;
     let id = instance.def.id;
     let refuse = |retcode| Err(DungeonError::Refused(id, retcode));
+    let settled = matches!(
+        instance.phase,
+        DungeonPhase::Settled(_) | DungeonPhase::Closing(_)
+    );
+    if settled && instance.def.revive.ban_after_settle {
+        return refuse(Retcode::CUR_DUNGEON_SETTLED);
+    }
     if revives_left(instance) == 0 {
         return refuse(Retcode::DUNGEON_REVIVE_EXCEED_MAX_COUNT);
     }
@@ -291,7 +298,7 @@ mod tests {
         DungeonWayPointActivateRsp, PlayerDieOption,
     };
 
-    use open_shen_types::Vec3;
+    use open_shen_types::{DungeonId, Vec3};
 
     use super::*;
     use crate::events::DungeonLeft;
@@ -377,6 +384,42 @@ mod tests {
         all_dead(&mut harness, OWNER);
 
         assert_eq!(revive(&mut harness), Retcode::DUNGEON_REVIVE_FAIL.0);
+        harness.advance(Duration::from_secs(10));
+
+        assert_eq!(revive(&mut harness), Retcode::SUCC.0);
+    }
+
+    fn settle_while_dead(harness: &mut Harness, dungeon: DungeonId) {
+        let scene = harness.enter(OWNER, dungeon);
+        all_dead(harness, OWNER);
+        let failed = DungeonOutcome::Fail(FailReason::Script);
+        crate::settle::settle(&mut harness.world, scene, failed);
+        harness.settle();
+        harness.advance(Duration::from_secs(10));
+    }
+
+    #[test]
+    fn revive_after_the_settle_is_refused_where_the_row_bans_it() {
+        let mut harness = Harness::new();
+        settle_while_dead(&mut harness, BANNED);
+
+        assert_eq!(revive(&mut harness), Retcode::CUR_DUNGEON_SETTLED.0);
+        assert_eq!(harness.instance().revive[&OWNER].used, 0);
+    }
+
+    #[test]
+    fn revive_after_the_settle_goes_through_where_the_row_allows_it() {
+        let mut harness = Harness::new();
+        settle_while_dead(&mut harness, FIGHT);
+
+        assert_eq!(revive(&mut harness), Retcode::SUCC.0);
+    }
+
+    #[test]
+    fn a_banned_row_still_revives_before_the_settle() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, BANNED);
+        all_dead(&mut harness, OWNER);
         harness.advance(Duration::from_secs(10));
 
         assert_eq!(revive(&mut harness), Retcode::SUCC.0);

@@ -1131,3 +1131,9 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   refill stamped at a later clock holds until the player's reset boundary passes it. Test
   `a_point_refill_at_a_later_clock_holds_until_a_reset_passes_it` replaces the stale one, seen
   failing first.
+- [11-26-2026] (00:16:23) on `fix/world-home-furniture-make-after-clock-rewind`: compound queues
+  had no `WallClockRewound` handler, so an item queued at a later clock kept its later output
+  time after a set-back. `compound::on_clock_rewound` moves every queued output time back by
+  `back_secs` and resends `CompoundDataNotify`, the rule forge and furniture crafting follow
+  (agent). Test `a_clock_set_back_keeps_each_queue_its_time_left_and_resends_it`, seen failing
+  first; in-game check under FEA-107, not run.

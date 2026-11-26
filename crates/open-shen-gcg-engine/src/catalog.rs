@@ -15,7 +15,7 @@ use crate::script::{CardTag, DeclaredValues, SkillScript};
 use crate::setup::DeckList;
 
 /// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
-pub const RULES_REVISION: u32 = 18;
+pub const RULES_REVISION: u32 = 19;
 
 /// The `chooseTargetList` entry for one of the owner's defeated characters (Teyvat Fried Egg).
 const CHOOSE_DEFEATED: u32 = 105;
@@ -216,6 +216,10 @@ impl CardCatalog {
                 .into_iter()
                 .filter(|card| tables.cards.get(card.0).is_none());
             errors.extend(unknown.map(|card| CatalogError::UnknownCreatedCard(name.clone(), card)));
+            let unknown = script.henshin_cards().into_iter().filter(|card| {
+                tables.cards.get(card.0).is_none() && tables.characters.get(card.0).is_none()
+            });
+            errors.extend(unknown.map(|card| CatalogError::UnknownHenshinCard(name.clone(), card)));
             let values = declared.get(name);
             let undeclared = script
                 .declared_keys()
@@ -273,10 +277,10 @@ impl CardCatalog {
             return false;
         }
 
-        let created: Vec<CardId> = skills
-            .iter()
-            .filter_map(|skill| self.script(*skill))
-            .flat_map(SkillScript::created_cards)
+        let scripts = skills.iter().filter_map(|skill| self.script(*skill));
+        let created: Vec<CardId> = scripts
+            .flat_map(|script| [script.created_cards(), script.henshin_cards()])
+            .flatten()
             .collect();
         created
             .into_iter()
@@ -710,8 +714,10 @@ pub fn generic_damage(name: &str) -> Option<GenericDamage> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::GcgCardType;
+
     use super::*;
-    use crate::testing::TestCatalog;
+    use crate::testing::{TestCatalog, with_card};
 
     #[test]
     fn generic_damage_skill_names_synthesise_one_damage_effect() {
@@ -774,6 +780,42 @@ mod tests {
 
         assert_eq!(unplayable, [CardId(7), TestCatalog::UNWRITTEN]);
         assert!(catalog.unplayable(&TestCatalog::deck()).is_empty());
+    }
+
+    #[test]
+    fn a_card_is_playable_only_when_every_card_it_turns_into_is() {
+        let henshin =
+            |to: u32| format!(r#""on_use": [{{"type": "Henshin", "pairs": [[1201, {to}]]}}]"#);
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            900_001,
+            GcgCardType::Event,
+            &henshin(1202),
+        );
+        let catalog = with_card(catalog, 900_002, GcgCardType::Event, &henshin(1203))
+            .character(1202, 10, 2, Element::Hydro, &[12011])
+            .skill(12031, "Char_Skill_12031", SkillTag::Normal, &[], 0)
+            .character(1203, 10, 2, Element::Hydro, &[12031])
+            .build();
+
+        assert!(catalog.is_playable(CardId(900_001)));
+        assert!(!catalog.is_playable(CardId(900_002)));
+    }
+
+    #[test]
+    fn a_henshin_naming_neither_a_card_nor_a_character_fails_the_load() {
+        let body = r#""on_use": [{"type": "Henshin", "pairs": [[1201, 1299]]}]"#;
+        let errors = with_card(CardCatalog::for_tests(), 900_001, GcgCardType::Event, body)
+            .try_build()
+            .unwrap_err();
+
+        assert_eq!(
+            errors,
+            [CatalogError::UnknownHenshinCard(
+                "Test_900001".to_owned(),
+                CardId(1299)
+            )]
+        );
     }
 
     #[test]
@@ -1030,7 +1072,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0xaf9f_b655_5687_1dc9;
+    const GOLDEN_FINGERPRINT: u64 = 0x3241_226d_cd5c_9e43;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {
