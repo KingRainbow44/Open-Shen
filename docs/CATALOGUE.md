@@ -4758,6 +4758,9 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     it, and a co-op guest sees the avatar seated.
     - FAIL 2026-11-24 L3-4: the summoned Waverider's appear reached the client (vehicle info,
       stamina, fight props) but no boat was drawn and no board prompt showed, on both clients
+    - FAIL 2026-11-26 L16-4: boarded and sailed, but about 200 m from the boarding point the
+      rider got `SceneEntityDisappearNotify` MISS for its own boat, and boat and avatar vanished.
+      Fixed for rerun: a vehicle's applied move now carries its riders' current avatars, player location and sight centre (WLD-397).
   - [ ] **In-game:** on an account at world level 0 (the boat appears at level 30), summon a
     Waverider at waypoint 1003 (`tp 4887 440 4703 3`), then do the same on an account at world
     level 8 (level 90); both boats are drawn on the water and offer the board prompt.
@@ -4791,6 +4794,18 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     logs out while seated; the host sees the boat emptied with no avatar left in its seat.
   - [ ] **In-game:** in co-op, the guest summons and boards a Waverider, then leaves the world; the
     host sees the boat disappear.
+- [x] **WLD-397** A rider moves with its vehicle: each applied vehicle move carries every seated
+  rider's current avatar, player location and sight centre (official `processVehicleExtraMove`),
+  so the vehicle and its rider stay in the rider's view however far it goes.
+  - plan: 039, 048; crates: world-scene (`movement.rs`), world-gadget (`riders.rs`)
+  - unit-tested: world-scene `a_carried_riders_avatar_location_and_sight_follow_its_vehicle`,
+    `a_vehicle_landing_without_a_position_leaves_its_rider_in_place`; world-gadget
+    `a_rider_sailing_far_from_where_it_boarded_keeps_its_boat_in_sight`
+  - see also: WLD-291, WLD-295
+  - [ ] **In-game:** at waypoint 1003 (`tp 4887 440 4703 3`), summon and board a Waverider, then
+    sail (and dash) more than 400 m away from the boarding point; boat and seated avatar stay
+    drawn the whole way, with no `SceneEntityDisappearNotify` for the boat in the log, and on
+    getting off the avatar stands where the boat is.
 - [ ] **WLD-294** Vehicle create and enter distance and cooldown checks, and the exit on a far
   teleport.
   - blocked: server data (079 "Vehicle const slot order")
@@ -4814,6 +4829,8 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     avatar takes no damage and is not targeted, and after getting off it is.
   - [ ] **In-game:** sail a Waverider and hold dash until the boat's stamina bar runs low, then
     sail without dashing; the bar drains while dashing and refills about 1.5 s after the last dash.
+    - FAIL 2026-11-26 L16-4: mid-dash, about 200 m out, the boat was missed to its own rider and
+      vanished; the stamina notifies went on down to 0. Fixed for rerun: a vehicle's applied move now carries its riders' current avatars, player location and sight centre (WLD-397).
   - [ ] **In-game:** in co-op, the host sails a Waverider while the guest opens the map; the
     guest's map shows the host's boat moving.
   - [ ] **In-game:** on an account without achievement 81077, sail a Waverider into monsters and
@@ -7643,6 +7660,7 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
   - unit-tested: player-watcher `enter_vehicle_counts_each_boarding_of_its_type`, `vehicle_duration_needs_its_type_seated_at_least_its_seconds`, `vehicle_friends_counts_each_swap_of_its_type`, `vehicle_dash_needs_its_type_dashing_at_least_its_seconds`; world-combat `a_change_tells_how_long_the_state_it_left_was_kept_by_the_scene_clock`; world-gadget `a_rider_s_vehicle_type_is_its_vehicle_s_and_none_on_foot`; game `only_boarding_the_vehicle_of_an_owner_riding_yours_is_a_swap`, `only_leaving_a_skiff_dash_tells_its_whole_seconds`
   - [ ] **In-game:** on an account without achievements 81074 and 81075, summon a Waverider at waypoint 1003 (`tp 4887 440 4703 3`), board it, sail for over three minutes, then get off; 81074 completes on boarding and 81075 on getting off.
     - FAIL 2026-11-24 L3-4: the Waverider is created (`CreateVehicleRsp`, appear sent) but never drawn, so it cannot be boarded
+    - FAIL 2026-11-26 L16-4: boarded, but the boat was missed to its own rider about 200 m from the boarding point, so the three minute sail could not be held. Fixed for rerun: a vehicle's applied move now carries its riders' current avatars, player location and sight centre (WLD-397).
   - [ ] **In-game:** board a Sorush (gadget 45002001 to 45002003, vehicle type 3); hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes.
   - [ ] **In-game:** in co-op, on two accounts without achievement 81076, each player summons a Waverider; the host boards the guest's, then the guest boards the host's; 81076 completes for both players on the guest's boarding.
   - [ ] **In-game:** with hidden achievement 81078 (`VEHICLE_DASH` 2, 15) open, board a Waverider and hold its dash for over 15 seconds, then let go; 81078 completes. A dash under 15 seconds leaves it.
