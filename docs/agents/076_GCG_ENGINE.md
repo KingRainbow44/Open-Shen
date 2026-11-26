@@ -1398,6 +1398,132 @@ Agent picks:
 - "Humanity's Name" Unfettered regains a point only while Mavuika holds her Blessing below 2
   points, and only then spends its once a round.
 
+### Later weekly guest vocabulary (stage 3)
+
+The weekly guests after 270, and 296, each hold one unscripted character with its talent. Sethos
+(1413, weekly guest 273), Lan Yan (1512, 278), Mizuki (1514, 281), Escoffier (1115, 284), Dahlia
+(1215, 289) and Illuga (1612, 296) are scripted, and with them their character invitation games.
+Guests 280, 282 and 285 hold Iansan (open question 2); 287, 290 to 293 and 295 hold Ineffa, Aino,
+Lauma or Nefer, on Lunar reactions or Moonsign, which no 7.2 rule enables; 288 waits on open
+question 4. They need (agent, unless an official source is named):
+
+- `MarkPick::EventCard`: the firing event's cur card, while it is in its owner's hand (Illuga's
+  passive giving Cost Reduction to the card that joined the hand).
+- `Target::OpponentLowestHp`: the opponent's living character with the least HP, the first in
+  deck order of a tie (Sethos's "enemy with the lowest HP").
+- A `WouldBeDefeated` trigger heard away from the falling character: its own attachments are
+  asked first, as before, then its owner's other cards in board order, each only through a
+  trigger marked `either_side` (Dahlia's talent saving any own character).
+
+Everything else is existing vocabulary. `RULES_REVISION` stays 20: no existing script marks a
+`WouldBeDefeated` trigger `either_side` and the two new names were unknown before, so no existing
+operation list changes, and the fingerprint covers the new scripts. Tests:
+`mark_cards_on_the_event_card_marks_only_the_card_that_joined_the_hand`,
+`opponent_lowest_hp_names_the_opposing_living_character_with_the_least_hp` and
+`an_either_side_would_be_defeated_trigger_elsewhere_saves_only_its_owners_characters` in
+`effect.rs`, each seen failing against a `todo!()` stub or the old behaviour; one
+`src/pack_cards.rs` test per skill set, created card family and talent under
+`OPEN_SHEN_TEST_PACK`, each seen failing before its scripts existed; `tests/pack_decks.rs` gains
+the games of weekly guests 273, 278, 281, 284, 289 and 296 and the six characters' invitation
+games, seen failing against the pack without the scripts.
+
+Talents whose text says "when your active character is X" are refused unless played on that
+character while it is active, as the client's choice rows ask (`ONSTAGE`); Sethos's row asks only
+for a living Sethos.
+
+Agent picks:
+
+- Aedon hits the played card's first target, refused unless that is a living character; the
+  client's choice row (158) asks for a living opposing one.
+- Nightingale's Song adds 1 to any own Geo hit on an opposing character, summons' included, one
+  usage each. The Burst's 3 usages and the talent's 1 add to a Song in play, with no limit.
+- Elk With Fanged Antlers counts spent Songs in its `COUNTER` and makes an Aedon at 2, while
+  Illuga holds it; its second skill is empty. Illuga's passive reads "not in your initial deck"
+  by card id against the starting deck, once a round, drawn cards included.
+- Swallow-Wisp Shield and Shield (203) stack as shield points with no limit. The Pinion Dance's
+  third point needs the skill's own hit to set off a Swirl; the talent adds a point after any own
+  character's Normal Attack, once a round.
+- Dreamdrifter acts as its side declares the end of its round, switching to its holder (already
+  active or not) and dealing 1 Anemo. Yumemi Style Special Snacks act whenever they join the hand:
+  1 Anemo while the active character has more than 5 HP, else 2 HP to it, then a draw, then one
+  Snacks copy is discarded. Mizuki's talent adds to own Cryo, Hydro, Pyro and Electro hits,
+  summons' and Swirls' included, twice a round, while Mizuki is active.
+- Escoffier's "when battle begins" is an `AddCharacter` trigger, as Xilonen's. The multi-use Mek
+  hears either side's Cryo-related reactions (101, 104, 106, 107, 111), one food per usage. The
+  talent's extra hit lives on Cold Storage Mode's second skill, dealt by the summon with no usage
+  taken, once a round, after an own Normal Attack by a character other than Escoffier while she
+  holds the talent; the talent's second skill is empty. Gilded Hall (In Effect) lasts the round,
+  the other two until used; Autumn Frost heals 1, then raises maximum HP by 1, which as every
+  maximum HP raise also gives 1 HP. Wave-Kissed Sands and Verdant Gift feed only characters not
+  yet Satiated and may be played when none is hungry.
+- Sacramental Shower's one usage goes on either effect; its die is one random basic element.
+  Radiant Psalter's Shield gives 2 points and Favonian Favor 2 usages, each adding to a copy in
+  play with no limit; Favonian Favor makes a 1-point Shield after each hit on an own character.
+  Dahlia's talent saves any own character, Dahlia included, while a Favonian Favor is in play,
+  removing them all and healing the character to 2 HP.
+- Black Kite's Enigma acts only with at least 1 Energy ("if possible") and deals that much plus 1
+  Piercing. Thunder Convergence hears own characters' Electro-related reactions (103, 104, 105,
+  110, 114, 117), not summons'. The talent gives 1 back after the passive spent Energy, once a
+  round, read from the passive's flag in scratch token 120 on Sethos.
+
+### Weekly guests 272 to 294 vocabulary (stage 3)
+
+Emilie (1710, weekly guest 272), Chasca (1511, 275), Heizou (1513, 279), Ifa (1515, 283), Ororon
+(1416, 286), Durin (1317) and Venti (1503, both 294) are scripted with their talents, and with
+them the invitation games of the first six. Venti's invitation games hold Embrace of Winds, whose
+Stormzone variant is not built. Varka (1517, 297) is not built: the 7.2 texts of Windbound
+Execution, Four Winds' Ascension and Azure Devour (keywords 1054, 1055 and 1057) and of its Cost
+Reduction (3005) are empty, and Azure Devour - Preparing names a skill (26047) that is not
+Varka's. They need (agent, unless an official source is named):
+
+- `SwitchTo::OpponentNearest`: the opponent's living character nearest the cur character's
+  position, the foremost of a tie, as keyword 7 words it (Stormeye).
+- `TriggerEndPhase` gains `card`, only the summons of that id (Lingering Fragrance acting for a
+  Burning Flame, Marcotte Sillage for the highest level Lumidouce Case).
+- `Effect::HenshinInHand`: this card, while in its owner's hand, takes another id, one
+  `CardHenshin` (Shadowhunt Shell turning to the active character's element).
+- `Target::OpponentPrevious`: the opponent's living character before its active one, wrapping,
+  none when it stands alone, as `OpponentNext` (Cacucu's Supporting Fire).
+
+Everything else is existing vocabulary. `RULES_REVISION` stays 20: the new names were unknown
+before and `card` defaults to none, so no existing script replays differently. Tests:
+`switching_the_opponent_to_the_nearest_takes_the_living_foe_closest_to_the_own_active`,
+`trigger_end_phase_with_a_card_runs_only_the_summons_of_that_id`,
+`henshin_in_hand_turns_only_this_card_and_only_while_it_is_in_the_hand` and
+`opponent_previous_names_the_opponents_living_character_before_the_active_one` in `effect.rs`,
+each seen failing against a `todo!()` stub; one `src/pack_cards.rs` test per skill set, created
+card family and talent, each seen failing before its scripts existed; `tests/pack_decks.rs` gains
+the games of weekly guests 272, 275, 279, 283, 286 and 294 and the six invitation games.
+
+Agent picks:
+
+- A status a skill creates does not hear that skill's own `AfterSkill`, as every status so far:
+  Essential Transmutation gives its Efficient Switch from the second Elemental Skill on, and
+  Confirmation of Purity first deals its Pyro after the next skill.
+- Durin's passive swaps him with his other card (6606) after a Normal Attack and back after an
+  Elemental Skill, so the Burst shown is the one the text names. Adamah's Redemption uses the
+  Burst of the current card. Ode to Ascension counts living characters holding a Hexerei card.
+- Stormeye keeps its element in `COUNTER` (0 Anemo, then Cryo, Hydro, Pyro, Electro) from the
+  first own Swirl, then switches the opponent in after its End Phase hit. Temporal Wind's Eulogy
+  gives two Anemo, two-dice-cheaper Normal Attacks for the round after Stormeye is summoned.
+- A Lumidouce Case: Level 1 that sets off Burning becomes Level 2 in place when none is out, else
+  it leaves and adds its usages to the Level 2 there, up to 6; Fragrance Extraction stacks Level 1
+  to 6. Lingering Fragrance is made when a Burning Flame joins the summons, twice a round, and acts
+  for it after the next skill of either side. Marcotte Sillage has the highest level Case act,
+  once a round; its second skill is the Dendro infusion.
+- Chasca's passive puts 6 plain Shadowhunt Shells into the deck at random as round 1 begins. A
+  Shell turns to the element of the active character when it joins the hand, any way it does;
+  played or discarded, it deals 1 of its element and puts a plain Shell into the deck at random.
+  The two draws on switching live on her Nightsoul's Blessing, counted in scratch token 120.
+  Multitarget Fire needs a point; Soulsniper stays at 0 points, as its text does not end it there.
+- Sedation Mark and Windmuster Iris belong to the side they sit on and hit their holder as that
+  side's turn opens. Ororon's passive is split: entering Nightsoul once a round on the visible
+  skill (14164), the Electro-Charged hit on the hidden one (14165), which the first excludes as
+  its source. Supersonic Oculus takes a usage for each hit it softens, once a round.
+- Heizou's Declension stacks in `COUNTER` on him. With 2 stacks his Elemental Skill spends them,
+  keeps the turn (`ActAgain`) and marks Pre-Existing Guilt, whose Charge then deals 5, or 6 with
+  Curious Casefiles; unmarked it deals 4 when his next turn opens.
+
 ### Catalog
 
 ```rust
@@ -2121,7 +2247,9 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [x] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  270 done, 296 and the guests after 270 left; NPC guests 101 to 120 done.
+  275, 277 to 279, 281, 283, 284, 286, 289, 294 and 296 done; 297 left (Varka, on keyword texts
+  the 7.2 data leaves empty), 288 on open question 4, the rest on Iansan (open question 2) or
+  Lunar reactions; NPC guests 101 to 120 done.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -2167,6 +2295,12 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
    character skill of the pack spends points, only Techniques (her Flamestriders among them) and
    statuses (her Ring). Built on keyword 58, so the line acts on nothing: does it cover the
    Flamestrider Techniques, or the Ring's spend?
+4. Mika's Soulwind (111171) reads "After an allied character uses Normal Attack: the next time
+   this character uses Normal Attack this turn costs 2 fewer Unaligned Element", and his talent
+   "triggering Soulwind will cause the next Normal Attack by that character this turn to deal
+   Physical +2 DMG". A Normal Attack ends the turn, so "this turn" never comes. Which Normal Attack
+   does Soulwind cut, whose is "this character", and when does the talent's +2 land? Mika (weekly
+   guest 288) waits on the answer.
 
 ## Progress
 
@@ -2678,3 +2812,15 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   `skill_limits_list`, `SkillResult.detail_list` and `before_hp`, the on-stage reasons, and the
   redraw's `DRAW` pack (CHECKLIST section 1). `RULES_REVISION` stays: only packs and fields
   change. In-game checks under GCG-96 to GCG-99 unticked.
+- [11-26-2026] (11:12:11) Stage 3 later weekly guests on `feat/gcg-engine-weekly-guests-after-270`
+  (GCG-80): Sethos, Lan Yan, Mizuki, Escoffier, Dahlia, Illuga and their talents are scripted
+  (vocabulary under "Later weekly guest vocabulary (stage 3)", `RULES_REVISION` still 20), so
+  weekly guests 273, 278, 281, 284, 289 and 296 play, as do the six characters' invitation games.
+  256, 260, 261 and 268 already played. Mika waits on open question 4; Emilie, Chasca, Heizou,
+  Ifa, Ororon, Durin, Venti and Varka are not built yet. Agent picks as listed under the
+  vocabulary.
+- [11-26-2026] (12:00:15) Stage 3 weekly guests 272 to 294 on the same branch (GCG-80): Emilie,
+  Chasca, Heizou, Ifa, Ororon, Durin and Venti are scripted with their talents (vocabulary under
+  "Weekly guests 272 to 294 vocabulary (stage 3)", `RULES_REVISION` still 20), so weekly guests
+  272, 275, 279, 283, 286 and 294 play, as do six invitation games. Varka (297) and Venti's
+  Embrace of Winds are not built, with reasons under the vocabulary. Agent picks as listed there.
