@@ -238,6 +238,7 @@ entry exists its consumer runs on its configured fallback.
 | `AvatarWeaponSkinExcelConfigData` | `OHIOEHOEJMI` | the use time type | to locate: the 7.2 client types it as the `USE_TIME_TYPE_*` enum (20 rows read `USE_TIME_TYPE_LEY_LINE`), but keeps no field names for the table, and AstaPS-Resource's dump leaves it obfuscated too; 056's skin expiry waits on it | 056 |
 | `AvatarWeaponSkinExcelConfigData` | `NJOCABMDBMO` | not the group id | to locate: values 1001, 1002 and 101, each 1001 or 1002 spanning two `AvatarWeaponSkinGroupExcelConfigData` groups, so group membership comes from the group table's own skin lists; no plan reads it | 056 |
 | `MaterialExcelConfigData` | none by the 3.4 name | `autoEnterBag` | not in the 7.2 data (no obfuscated material key matches it); the pack tool seeds the column from the official 3.4 values (format 2.12), and `Server/DropMaterial`'s `autoPick` stands in only on an older pack | 048 |
+| `ForgeExcelConfigData`, `CombineExcelConfigData` | none by the 3.4 name | `unlockMethod`, `unlockParam` | not in the 7.2 data; the pack tool seeds both columns from the official 3.4 values (format 2.13), a row newer than 3.4 reading `FORMULA` when a 7.2 material's unlock item names it, `NONE` otherwise (`079#forge-and-combine-unlock-methods`) | 068 |
 | `DungeonChallengeConfigData` | none by the 3.4 name | `isSettleWhenAllRelatedPlayerExitSightAsChild` | to locate through the 3.4 name; reads false until then | 047 |
 | `GCGRuleExcelConfigData` | `NHAGNPBLKNA`, `EGFNJPBJFGM` | `initTimeOut`, `disconnectTimeOut` | added, located by value: 7.2 rule 1 matches AstaPS-Resource's rule 1 (100, `disconnectTimeOut` 120) | 037, 074 |
 | `GCGRuleExcelConfigData` | none | the monster think time | not in the 7.2 client: its rule class holds no list or scalar a think time could be (037, 11-24-2026), so it is server data (`079#gcg-ai-trees-and-timing`); 037's 1 s config stands in | 037 |
@@ -1199,3 +1200,13 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   the 7.2.0 table; any other row reads false, and a dump field the name maps call `autoEnterBag`
   would win. Pack format 2.12. The `Server/DropMaterial` overlay stays for older servers; 017
   reads it only on a pack without the column. Three tool tests seen failing on a `todo!()` first.
+- [11-26-2026] (07:00:00) Forge and combine unlock methods seeded (resource pack repository branch
+  `feat/feature-craft-formula-unlock-method`, unmerged): the pack tool writes `unlockMethod` (the
+  3.4 `FORGE_UNLOCK_*` or `COMBINE_UNLOCK_*` name) and `unlockParam` (the non-empty 3.4 params)
+  on every `ForgeExcelConfigData` and `CombineExcelConfigData` row, from
+  `seeds/ForgeUnlockMethod.json` (37 rows) and `seeds/CombineUnlockMethod.json` (391 rows), all in
+  the 7.2.0 tables. A newer row reads `FORMULA` when a 7.2 material's `ITEM_USE_UNLOCK_FORGE` or
+  `ITEM_USE_UNLOCK_COMBINE` names it (as every 3.4 formula row is named and no other is),
+  `NONE` otherwise; a dump field the name maps give either name wins. Pack format 2.13. Four tool
+  tests seen failing on a `todo!()` first. 017 reads the columns as `Option`, `None` on an older
+  pack.

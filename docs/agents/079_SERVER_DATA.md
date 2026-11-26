@@ -3255,12 +3255,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Forge and combine unlock methods
 
-- **Plans:** `068_FEATURE_CRAFT.md` (`open-shen-feature-craft` `unlock.rs`).
-- **Missing:** official `ForgeExcelConfig` and `CombineExcelConfig`'s unlock config: the unlock
-  method (`FORGE_UNLOCK_NONE`, `_QUEST`, `_FORMULA`; `COMBINE_UNLOCK_NONE`, `_QUEST`, `_FORMULA`,
-  `_SEA_LAMP_QUEST`, `_ACTIVITY_COND_MEET`) and its two params. Official `unlockForgeByFormula`
-  and `unlockCombineByFormula` refuse a row whose method is not `FORMULA`, and quest rows unlock
-  on their quest. Open Shen lets a formula item unlock any row it names and has no quest unlock.
+- **Plans:** `068_FEATURE_CRAFT.md` (`open-shen-feature-craft` `unlock.rs`), `018_RESOURCE_PACK.md`.
+- **Missing:** nothing for the rows official 3.4 has: the pack tool seeds `unlockMethod` and
+  `unlockParam` on every `ForgeExcelConfigData` and `CombineExcelConfigData` row from the official
+  3.4 values (018, format 2.13), and 068 refuses a formula for a row whose method is not
+  `FORMULA`, as official `unlockForgeByFormula` and `unlockCombineByFormula`. Still a stand-in:
+  the 24 forge and 204 combine rows newer than 3.4 read `FORMULA` when a 7.2 material's
+  `ITEM_USE_UNLOCK_FORGE` or `ITEM_USE_UNLOCK_COMBINE` names them, `NONE` otherwise, with no
+  params, so a newer quest or activity unlock (combine 16008 beside the 3.4 quest rows 16003 to
+  16007, the converts 51001 to 51005 and 51011) reads `NONE`. Quest unlocks are not built.
 - **Why server-side:** server excel columns; the 7.2 `ForgeExcelConfigData` and
   `CombineExcelConfigData` carry no unlock method (3.4's formula rows, such as forge 13011 and
   combine 22001, have no field setting them apart, and the one obfuscated flag sits on others).
@@ -3270,9 +3273,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `ForgeDataNotify` (down, 27588) `forge_id_list` and `CombineDataNotify` (down, 24832)
     `combine_id_list` in the login burst, before and after finishing a quest, and the formula
     notifies (`is_locked` false) that arrive on a quest finish with no item used.
-- **Derivation:** a formula notify right after a used item marks its row `FORMULA`; a used item
-  answered without one marks the row not `FORMULA`. A row that appears unlocked after a quest
-  finish with no item used is `QUEST` with that quest as param 1. Rows no recording reaches stay
-  unknown; the 7.2 materials whose `itemUse` names a row are the likely `FORMULA` set.
+- **Derivation:** for a row newer than 3.4 only: a formula notify right after a used item confirms
+  `FORMULA`; a used item answered without one marks the row not `FORMULA`. A row that appears
+  unlocked after a quest finish with no item used is `QUEST` with that quest as param 1.
 - **Recoverable:** partial (rows only a quest or an activity unlocks need that quest recorded).
 - **Recorded:** `[11-26-2026]` plan 068, `feat/feature-craft-unlocks-and-env-animal-codex`.
+- `[11-26-2026]` Seeded from official 3.4 (resource pack branch
+  `feat/feature-craft-formula-unlock-method`); 068 `feat/feature-craft-formula-unlock-method`.

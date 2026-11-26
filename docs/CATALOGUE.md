@@ -8359,12 +8359,11 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     with the new mark and can be forged.
   - [x] **In-game:** use a combine formula item (for example 221001), then open the crafting bench;
     the new combine shows with the new mark and can be crafted.
-- [ ] **FEA-100** The rest of official unlocks: the `UNLOCK_SPECIFIC_FORGE_OR` watcher report, the `unlock_method == FORMULA` check on forge and combine rows, and refusing an unlock op whose param names no row.
+- [x] **FEA-100** The rest of official unlocks: the `UNLOCK_SPECIFIC_FORGE_OR` watcher report, the `unlock_method == FORMULA` check on forge and combine rows (the pack's 3.4-seeded column; a pack without it unlocks unchecked), and refusing an unlock op whose param names no row.
   - plan: 068 (task "The rest of official unlocks")
-  - partial: a stored forge moves `UNLOCK_SPECIFIC_FORGE_OR` (how many of param 0's forges are unlocked, refreshed on add), and an unlock item whose param names no recipe, forge or combine row is refused with `FAIL` and kept / the `FORMULA` method check
-  - blocked: server data (079 "Forge and combine unlock methods")
-  - unit-tested: feature-craft `a_specific_forge_watcher_counts_its_listed_forges_unlocked`; player-core `an_unlock_item_naming_no_row_is_refused_and_kept`, `an_unlock_item_naming_a_row_is_used`
+  - unit-tested: feature-craft `a_specific_forge_watcher_counts_its_listed_forges_unlocked`, `a_formula_unlocks_no_forge_or_combine_whose_method_is_not_formula`, `a_row_without_the_seeded_method_still_unlocks_by_formula`; resources `a_forge_row_reads_its_seeded_unlock_method_and_none_without_the_column`, `a_combine_row_reads_its_seeded_unlock_method_and_params`; player-core `an_unlock_item_naming_no_row_is_refused_and_kept`, `an_unlock_item_naming_a_row_is_used`
   - [ ] **In-game:** use a forge formula item never used before, then open the blacksmith; the new forge shows with the new mark, and an achievement or battle pass target whose `UNLOCK_SPECIFIC_FORGE_OR` lists that forge counts it.
+  - [ ] **In-game:** on a pack carrying the seeded `unlockMethod` column, run `give 221024 1` and use it (forge 17001, a post-3.4 row a formula item names); the blacksmith lists forge 17001 with the new mark, and the server log shows no "can not be unlocked by formula" warning.
 - [x] **FEA-101** Cooking (`PlayerCookReq`, open state 9): pays the ingredients, then grants the dish at the cooked quality; only a perfect cook raises proficiency up to the recipe's max; a closed state, locked recipe, short ingredient or quality above perfect is refused before paying.
   - unit-tested: feature-craft `a_zero_count_cooks_one_dish`, `a_closed_cook_state_is_refused_before_any_payment`, `a_locked_recipe_is_refused_before_any_payment`, `a_quality_above_perfect_fails`, `a_short_ingredient_is_item_count_not_enough`, `only_a_perfect_cook_raises_proficiency`, `proficiency_never_exceeds_the_recipe_max`
   - [ ] **In-game:** run `openstate 9 1`, `give 100064 4`, `give 100012 4` and `tp 2683 200 -1642 3`
