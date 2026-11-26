@@ -984,9 +984,13 @@ Crates: player-core (`scene_progress/chains.rs`, `scene_progress/trees.rs`), gam
   - unit-tested: player-core `login_seeds_every_row_at_its_init_level_and_drops_removed_chains`, `set_chain_level_clamps_notifies_and_emits_the_change`, `the_login_burst_sends_every_chain_level`, `gadget_chains_round_trip`
   - see also: WLD-188, WLD-369
   - [ ] **In-game:** with the Sacred Sakura offering at the Grand Narukami Shrine raised to level 3 (FEA-142), relog; the gate trace shows `GadgetChainLevelUpdateNotify` in the login burst carrying chain 100002 at level 2.
-- [ ] **ACC-200** Chain items (`ADD_GADGET_CHAIN_LEVEL`) raise a gadget chain level and the interact buff (`INTERACT_ACTION_SET_GADGET_CHAIN_BUFF`) reads it.
-  - partial: offerings (FEA-142), the weather wizard (FEA-200) and ScriptLib (WLD-188) set or read chain levels / the item effect and the interact buff are not built (057 tasks)
-  - see also: WLD-369
+- [x] **ACC-200** Chain items (`ADD_GADGET_CHAIN_LEVEL`) raise a gadget chain level and the interact buff (`INTERACT_ACTION_SET_GADGET_CHAIN_BUFF`) reads it.
+  - partial: the item op and the interact buff (the world owner's level picks the chain row's `buffList` entry as a team buff) / no 7.2 item reaches the op through `UseItemReq`: its six rows (121615 to 121620) carry no `maxUseCount` and pair it with the unbuilt 7.2-only `ITEM_USE_UPGRADE_ITEM`
+  - unit-tested: player-core `a_chain_item_raises_its_chain_by_its_levels_and_tells_the_player`, `a_chain_item_stops_at_its_chains_max_level`, `the_chain_buff_is_the_levels_entry_and_none_at_0_or_past_the_list`; world-gadget `a_chain_buff_row_sets_its_state_and_names_the_gadgets_chain_on_finish`; resources `a_chain_item_reads_its_gadget_chain_op`, `a_gadget_chain_row_reads_its_levels_buffs_and_lua_revise_flag`
+  - see also: FEA-142, WLD-369
+  - [ ] **In-game:** with chain 100002 at level 1 (a fresh account's Sacred Sakura level), `tp -2187 200 -3485 3` (group 133209010) and interact with the Thunder Sakura seed (config 10053, gadget 70330064, interact 35); the seed turns to `GearStart`, the gate trace shows `ServerBuffChangeNotify` adding team buff 500301, and the party shows the buff for about 15 seconds. In co-op, a guest interacting with one gets the host's level's buff.
+  - [ ] **In-game:** use chain item 121615 from the quest bag; chain 100010 rises by one with a `GadgetChainLevelChangeNotify`.
+    - blocked: prerequisite (a 7.2 path that uses the chain items: their rows carry no `maxUseCount` and pair the op with `ITEM_USE_UPGRADE_ITEM`)
 - [ ] **ACC-271** A guest entering the world gets the owner's chain levels (`SceneOwnerGadgetChainLevelNotify`).
   - partial: not built / the notify's 7.2 id is unrecovered (057 task)
   - blocked: client recovery (7.2 `SceneOwnerGadgetChainLevelNotify`)
@@ -3857,11 +3861,23 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     players qualify for (one made by `CreateAsterMidGeneralRewardGadget`, once a 7.2 script calls
     it); it stays for the guest for 10 seconds and then goes, and a second take by the host is
     refused.
-- [ ] **WLD-243** Reward points hold a co-op reward for its remaining players until the reserved
-  time, so a kick or quit waits for them.
-  - partial: reward points kept / `latest_reserved_time` has no reader yet (033's kick check)
+- [x] **WLD-243** Reward points hold a co-op reward for its remaining players until the reserved
+  time, so a kick or quit waits for them (`MP_GUEST_HAS_REWARD_REMAINED`, and the host's
+  `quit_mp_valid_time` on `ChangeWorldToSingleModeRsp` and `GetWorldMpInfoRsp`).
   - unit-tested: world-gadget `a_point_reserves_its_remaining_players_until_the_reserved_time`,
-    `taking_or_destroying_an_unknown_point_changes_nothing`
+    `taking_or_destroying_an_unknown_point_changes_nothing`; game
+    `a_guest_a_reward_point_still_holds_cannot_be_kicked`,
+    `only_a_host_in_co_op_waits_for_its_guests_last_reward_point`
+  - see also: MP-28, MP-30
+  - [ ] **In-game:** with A in B's world at the Mondstadt ley line blossom (group 133001375, scene
+    3, `tp 1561 268 -1325 3`, on a day it sits there), defeat its monsters so the chest appears and
+    let only B claim it; within 30 seconds B kicks A. The kick is refused
+    (`SceneKickPlayerRsp` retcode 1229 in the gate trace) and A stays; 30 seconds after the chest
+    appeared the same kick sends A home.
+  - [ ] **In-game:** as above, within 30 seconds of the chest appearing and A not having claimed
+    it, B presses "Return to Single-Player"; `ChangeWorldToSingleModeRsp` answers 1230 with
+    `quit_mp_valid_time` at the chest's appearance plus 30 seconds, A stays, and the same press
+    after that time sends A home and turns B's world single.
 
 ### 4.4 Gathering, trees and ore
 Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`interact.rs`, `tree.rs`). Plans: 048, 049. Milestones: M2, M3, M8.

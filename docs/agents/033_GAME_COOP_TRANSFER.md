@@ -602,8 +602,9 @@ leaves; fields are 037's), addressed to the multi partition that owns the host's
   `ChangeWorldToSingleModeRsp { retcode }`). The 7.2 co-op menu sends `ChangeWorldToSingleModeReq`
   for a guest's leave and the host's "Return to Single-Player"; official 3.4 refuses it from a guest
   (1201), since its client sent `BackMyWorldReq` there, so a guest's copy is taken as the leave. The
-  realm's own leave sends `BackMyWorldReq`. Not built: official's `quit_mp_valid_time` and its 1230
-  refusal.
+  realm's own leave sends `BackMyWorldReq`. A refusal carries `quit_mp_valid_time`
+  (`judge::quit_mp_valid_time`, official `getQuitMpValidTime`, below), as official
+  `onChangeWorldToSingleModeReq` fills it with its 1230.
 - `BackMyWorldReq` from a guest: `judge::can_back` (guest here, not entering a scene;
   `RET_MP_QUIT_MP_INVALID` otherwise). Response `BackMyWorldRsp { retcode }`, then
   `PlayerQuitFromMpNotify { QUIT_REASON_BACK_TO_MY_WORLD }`, then `runtime::defer`
@@ -626,8 +627,10 @@ leaves; fields are 037's), addressed to the multi partition that owns the host's
     the quit runs as above (official `onWorldPlayerChangeEvent`); a refusal then clears it and
     the world stays multiplayer. Official has no timeout on a pending quit; neither has this.
 - `SceneKickPlayerReq { target_uid }` from the host: `judge::can_kick`: caller owns the world,
-  target is a present guest, target not entering a scene, target not in a dungeon scene, as the
-  official `checkKickPlayer` does. `SceneKickPlayerRsp { retcode, target_uid }`;
+  target is a present guest, target not entering a scene, target not in a dungeon scene, and no
+  reward point still holds the target (`MP_GUEST_HAS_REWARD_REMAINED`, 1229: world-gadget's
+  `latest_reserved_time` is not 0), as the official `checkKickPlayer` does.
+  `SceneKickPlayerRsp { retcode, target_uid }`;
   `PlayerQuitFromMpNotify { QUIT_REASON_KICK_BY_HOST }` to the target, then
   `SceneKickPlayerNotify { kicker_uid, target_uid }` to the world (official `kickAllPlayer`'s
   order: the quit, then `Scene::kickPlayer`); deferred
@@ -1045,8 +1048,9 @@ The handlers, `search.rs`, both `on_notify`, answered once multi replies:
 `GetWorldMpInfoReq` (3966), `on_request` in `search.rs`, as official
 `PlayerSceneComp::onGetWorldMpInfoReq`: `is_in_mp_mode` from `WorldState.mode` (`Multi`), and
 `quit_mp_valid_time` only in co-op with more than one player, where official answers
-`getQuitMpValidTime`, the world's latest reward point reservation time. No reward point is ever
-reserved on this server, so it stays 0. Official reads the player's own world; here it is the
+`getQuitMpValidTime`: for the host in its own world, the latest time a reward point still holds
+one of its guests (unix seconds), else 0. Official also answers 0 during a scene play or co-op
+play battle, which this server does not model. Official reads the player's own world; here it is the
 world the player is in, since a guest's own world is not loaded while it visits.
 
 `GetPlayerMpModeAvailabilityReq` (3902) keeps `apply.rs`'s handler; its rework waits on
@@ -2176,3 +2180,15 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   stubs first. The facts still reach a home only at an entry: a change the owner makes on its
   own game while the home runs elsewhere stays in that game's `home_pending`. New unticked
   in-game check on HOM-15 (three game servers), blocked on a three-game setup. Not run in-game.
+- [11-25-2026] (19:17:45) WLD-243 on `feat/world-gadget-chain-items`: the reward point readers,
+  as official 3.4. `judge::can_kick` refuses a guest a reward point still holds with
+  `MP_GUEST_HAS_REWARD_REMAINED` (1229, official `checkKickPlayer` after its dungeon check), so
+  `quit_mp` (official `checkKickAllPlayer`) refuses with it too and the host's refusal stays
+  1230. `judge::quit_mp_valid_time(world, uid)` (official `getQuitMpValidTime` over
+  `getRewardPointLatestReservedTimeForAllPlayer`): 0 unless `uid` owns the world, it is
+  multiplayer and holds more than one player, else the latest reserved time of every guest.
+  `ChangeWorldToSingleModeRsp` carries it on a refusal, `GetWorldMpInfoRsp` always. Official's
+  scene play and co-op play battle zero is not modelled. Tests seen failing on `todo!()` stubs
+  first: `a_guest_a_reward_point_still_holds_cannot_be_kicked`,
+  `only_a_host_in_co_op_waits_for_its_guests_last_reward_point`. In-game checks on WLD-243
+  unticked, not run.
