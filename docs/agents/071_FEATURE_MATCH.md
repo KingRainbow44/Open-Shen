@@ -331,9 +331,11 @@ host in alone.
   matched guest (one in `Hosting.guests`) joins while it hosts (official repeats
   `onHostUnitMatchSucc` from `onPlayerApplyEnterMpAfterMatchAgreedNotify`, which only matched
   guests send; a friend joining through a plain co-op apply starts nothing; agent: on the join,
-  so the start names the guest). Nothing executes `StartMatchedPlay` yet (below), so the request
-  is dropped as having no executor and no mp play starts in-game. 051's executor must treat a repeat as official
-  `jumpMpPlay` does: a play already started changes nothing.
+  so the start names the guest). The seam's executor (below) only logs, as official's
+  `PlayerMpPlayComp::onMatchSucc` and `PlayerScenePlayComp::onMatchSucc` do for a play that is
+  not open, and no mp play or scene play opens here, so no mp play starts in-game. When 051
+  builds mp plays, its start must treat a repeat as official `jumpMpPlay` does: a play already
+  started changes nothing.
 - Host, on each `GuestAgreed { guest }`: notes the guest on its way (`Hosting.guests`) and pushes
   nothing; official has no host step here, the host's answer to the guest's join (below) lets it
   in.
@@ -364,9 +366,11 @@ host in alone.
 - General and card game, on `TeamFormed`: 037 pushes it to every member, and only the first
   member (the `TeamConfirm` host) acts, as official sends `GeneralMatchFinishNotify` to one
   player: it pushes `PreApproveGuests` for the other members, then `StartMatchedPlay { host,
-  target, members }`, executed by the seam into 051; the others only get the result notify; all 7.2 general matches are activity minigames, so
-  the executor answers the members with `PlayerMatchStopNotify { MATCH_REASON_FAILED }` until 051
-  and 062 provide them. A card game team needs nothing here: multi creates the duel, and the game
+  target, members }`, executed by the seam; the others only get the result notify. Official
+  `onGeneralMatchSucc` starts the play of the row's `matchSubType`, and only logs when the row is
+  missing or the activity is not open, sending nothing; every 7.2 sub type is an activity
+  minigame (stub-only, refused at the start), so the executor only logs too, with no stop
+  notify. A card game team needs nothing here: multi creates the duel, and the game
   glue hands it to 074's `duel::on_match_formed`, which takes the players to the table (037).
 
 ### Punishment (`punish.rs`)
@@ -436,9 +440,10 @@ a refusal, whatever it answered before (agent).
 1. `DraftOwnerStartInviteReq { draft_id }`, official `startDraftProgress` order: a draft running
    (`DRAFT_HAS_ACTIVE_DRAFT`); the row (`FAIL`); official `checkDraftExec`, an activity exec
    refused as `ACTIVITY_CLOSE` (stub-only activities, an `execSubType` of
-   `DRAFT_EXEC_SUB_ISLAND_PARTY` included), and an autostart gallery refused with `FAIL` until its
-   executor is built (agent pick: official runs it, so no code of its own refuses it, and a
-   `SUCC` with nothing run leaves the client waiting); owner not the world host
+   `DRAFT_EXEC_SUB_ISLAND_PARTY` included), and an autostart gallery refused with `FAIL` (agent
+   pick: official runs it, so no code of its own refuses it, but its executor needs gallery
+   columns only the official server holds, and a `SUCC` with nothing run leaves the client
+   waiting); owner not the world host
    (`DRAFT_NOT_IN_MY_WORLD`); in a world of two or more, fewer than `minPlayerCount` players (`DRAFT_PLAYER_NOT_ENOUGH`); the
    owner in a dungeon (`DRAFT_INCORRECT_SCENE`); the first guest in a dungeon
    (`DRAFT_GUEST_NOT_IN_DRAFT_SCENE` with `wrong_uid`, official `checkGuestDraftStart`). With
@@ -484,7 +489,14 @@ next player, as official's index only advances on a jump. The points are server 
 (`079#server-group-block-and-scene-lua`). The seam executes `Gallery` through 051, as official
 `onDraftProgressFinish`: `initGallery` with every player of the host's scene, then
 `startGallery` of the row's `param` (051's `gallery::start`), a refusal logged. `AutostartGallery`
-(official's transfer awaiter) has no executor yet and is refused at the start as above; every other value belongs
+is refused at the start as above and has no executor: official moves each player to the next
+point of the gallery row's transfer group and config list (`transferPlayerToAutoStartGalleryPos`,
+in uid order) and starts a `DraftGallerySceneTransferAwaiter`, which loads the row's pre-register
+groups, sends `GalleryWillStartCountdownNotify` to each arriving player, and at the row's transfer
+timeout starts the gallery with the arrived players, or fails it with one or none. Those four
+gallery columns are server-only ([079](079_SERVER_DATA.md#gallery-transfer-points-and-timeout)),
+and no draft row reaches the path: every autostart gallery draft, in 3.4 as in 7.2, is an island
+party one, refused as an activity. Every other value belongs
 to an activity, which is stub-only (human ruling), and is refused at the start as above. The guest
 replies (`DraftGuestReplyInviteReq`, base command 1783, 7.2 2104; `DraftGuestReplyTwiceConfirmReq`,
 1784, 7.2 23440) are registered as `on_guest_reply_invite` and `on_guest_reply_twice_confirm`,
@@ -581,9 +593,16 @@ Not built, as official 3.4 does not: moving matched players into the dungeon. Of
 `onHostUnitMatchSucc` only turns the host's world multiplayer (with a jump in place), the agreed
 guest transfers into it (033), and the players enter through 050's candidate team at the entrance,
 which the host opens; that invite ends the host's match (`on_team_started`). Only the offered
-single player gets `PlayerMatchSuccNotify` and confirms; a host sees the matching banner. Not
-built for want of their owners in the game: the `StartMatchedPlay` executor and `RunDraftExec`'s
-`AutostartGallery` (051, 062). A `Gallery` draft starts its gallery (`seam/draft.rs`).
+single player gets `PlayerMatchSuccNotify` and confirms; a host sees the matching banner. A card
+game team goes to 074's table, never through `StartMatchedPlay`.
+
+- `StartMatchedPlay`: `seam/matched_play.rs` logs the intent and starts nothing, as official does
+  for a play that is not open: no mp play record opens (no 7.2 mp play is current and nothing
+  calls `on_play_opened`), scene play battles are listed but not designed in 051, and every
+  general match's play is a stub-only activity. Log-only, so no unit test (`testing.md`) and no
+  in-game check: no 7.2 match reaches it.
+- `RunDraftExec`'s `AutostartGallery`: not built (`draft.rs` step 1 above). A `Gallery` draft
+  starts its gallery (`seam/draft.rs`).
 
 Tests in `multi/matching.rs`: `a_start_becomes_a_unit_of_its_target_with_the_host_first`,
 `each_target_maps_to_its_match_kind_and_id`, `every_remove_reason_maps_to_its_bin`,
@@ -623,7 +642,7 @@ with the other save messages. `MatchState`, `MatchFacts` and `ActiveInvite` are 
 - Published intents, all defined in this crate: `StartMatch`, `CancelMatch`, `ConfirmMatch`,
   `ReportMatchMember`, `SyncMatchUnit` (game, `ServerCalls` to multi); `PreApproveGuests`,
   `JoinHostWorld`, `SetWorldMpMode` (executed by 033); `StartMatchedPlay`, `RunDraftExec` (game,
-  051 or a failure answer); `MoveToDraftPositions` (game, the seam's transfer).
+  051 or a log); `MoveToDraftPositions` (game, the seam's transfer).
 - Re-entry calls from the game: `on_match_reply`, `on_match_event`,
   `match_state::on_member_joined` and `on_member_left` (032 routes of 033's world events),
   `match_state::on_team_started` (032 route of 050's `CandidateTeamStarted`).
@@ -824,8 +843,10 @@ In-game checks (need 037, 033 and 050):
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
 - [x] Game glue: register the plugin, the `MatchFacts` writer, the match intent executors over
   `ServerCalls`, the `match.result` subscription and the member and candidate team routes.
-- [ ] Executors for `StartMatchedPlay` and `RunDraftExec`'s `AutostartGallery`, with 051 and 062
-  in the game. (The card game start through 074's `check_can_match` and deck is built.)
+- [x] Executors for `StartMatchedPlay` and `RunDraftExec`'s `AutostartGallery`, with 051 and 062
+  in the game. Built: the `StartMatchedPlay` executor, log-only as official for plays not open.
+  Not built: `AutostartGallery` (server data, no row reaches it). The card game start through
+  074's `check_can_match` and deck is built.
 - [x] `CardGameCheck` and `MatchRefusal`: a card game refusal answers `PlayerStartMatchRsp` with
   its retcode and `punish_end_time`, as official; tests first.
 - [x] Integration O review fixes: `RunDraftExec`'s `Gallery` exec starts the gallery, the draft
@@ -974,3 +995,11 @@ In-game checks (need 037, 033 and 050):
 - [11-25-2026] (04:45:39) On `fix/player-core-daily-roll-future-stamp`: a force quit `last_refresh`
   on a later day (034's admin clock went back) counts as one reset through 054's `boundaries_since`.
   Test seen failing first. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+- [11-25-2026] (22:56:56) On `feat/feature-match-matched-play-executors`: `seam/matched_play.rs`
+  executes `StartMatchedPlay` and only logs, as official `onHostUnitMatchSucc` (mp play and
+  scene play `onMatchSucc`) and `onGeneralMatchSucc` do for a play that is not open; the
+  plan's `PlayerMatchStopNotify { MATCH_REASON_FAILED }` was a guess official does not send.
+  `AutostartGallery` is not built: its gallery transfer columns are server-only
+  (079#gallery-transfer-points-and-timeout) and every 3.4 and 7.2 autostart draft is an island
+  party one. Log-only, so no unit test; the autostart in-game check under FEA-220 is blocked on
+  a 7.2 row. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.

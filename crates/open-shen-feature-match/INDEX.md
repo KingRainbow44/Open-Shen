@@ -27,7 +27,7 @@ pushes, general match bans, drafts and the mp play and scene play records.
 - `src/join.rs`: The intents `SetWorldMpMode` (a dungeon host's world only once it holds two
   players, official `onMatchIdentityNotify`), `PreApproveGuests` (360 s `SLOT`),
   `JoinHostWorld`, `StartMatchedPlay` (an mp play host's once its world holds the row's
-  `minPlayers`, again for each matched guest that joins; no crate executes it yet);
+  `minPlayers`, again for each matched guest that joins; the game's executor only logs it);
   `agreed_result` for 033's join executor;
   membership reports and the 10 s unit sync timer.
 - `src/lib.rs`: `PLUGIN` (`feature-match`), `MAX_WORLD_PLAYERS`, the logout cancel, the burst

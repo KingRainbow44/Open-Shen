@@ -198,6 +198,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/world-vehicle-team-effects`).
 - [11-25-2026] (19:39:38) The expiring material delete rows entry (055,
   `feat/proto-v72-item-recoveries`).
+- [11-25-2026] (22:32:30) The gallery transfer points and timeout entry (071,
+  `feat/feature-match-matched-play-executors`).
 
 ## Entries
 
@@ -3115,3 +3117,29 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   refresh, over two refreshes.
 - **Recoverable:** partial (a row never offered to the recorded account stays a guess).
 - **Recorded:** `[11-25-2026]` plan 069, `feat/feature-exploration-natlan-bounties`.
+
+### Gallery transfer points and timeout
+
+- **Plans:** `071_FEATURE_MATCH.md` (`open-shen-feature-match` `draft.rs`, `DraftExec::AutostartGallery`
+  refused at the start), `051_WORLD_PLAY.md` (`GalleryRow`).
+- **Missing:** four `GalleryExcelConfigData` columns official's autostart and match galleries
+  read: the transfer group id, the transfer config id list, the transfer timeout (seconds) and the
+  pre-register group list (`transferPlayerToAutoStartGalleryPos`,
+  `GallerySceneTransferAwaiter::onStart`). Without them an autostart gallery draft is refused with
+  `FAIL`.
+- **Why server-side:** the 7.2 client's `GalleryExcelConfigData` carries none of them, not even
+  under a scrambled name; hk4e-sources reads them from the server's gallery table.
+- **Packets:** from an autostart gallery draft or a matched gallery (every known row is an island
+  party one, a 2.8 activity, so a recording needs that activity running):
+  - `PlayerEnterSceneNotify` (down, 27748) with `ENTER_REASON_DRAFT_TRANSFER`, one per player, and
+    the time it is sent.
+  - `GalleryWillStartCountdownNotify` (down, 487): `gallery_id`, `end_time`, then the `is_end`
+    one.
+  - `SceneEntityAppearNotify` (down) and the group loads between the start and the first jump.
+- **Derivation:** each jump's `pos` matched against the `points` of the gallery's groups gives
+  the transfer group and its config ids, in the order the players (by uid) were moved; `end_time`
+  minus the first jump's send time is the timeout; groups whose entities appear before any player
+  arrives are the pre-register list. One recording per gallery, with as many players as the row
+  has points to see the whole list.
+- **Recoverable:** partial (a list longer than the recorded party stays unseen).
+- **Recorded:** `[11-25-2026]` plan 071, `feat/feature-match-matched-play-executors`.

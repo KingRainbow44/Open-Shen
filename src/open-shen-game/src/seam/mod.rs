@@ -41,6 +41,7 @@ mod interact;
 mod item;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod luminance;
+mod matched_play;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod mist_trial;
 mod monster_drop;
@@ -108,6 +109,7 @@ fn build(r: &mut Registrar) {
     if r.has(open_shen_feature_match::PLUGIN.name) {
         crate::multi::matching::register(r);
         draft::register(r);
+        matched_play::register(r);
     }
     if r.has(open_shen_world_dungeon::PLUGIN.name) {
         dungeon::register(r);
