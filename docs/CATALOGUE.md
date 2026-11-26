@@ -4224,15 +4224,28 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [x] **In-game:** stand in a hilichurl archer's line of fire; each arrow that hits takes HP off
     the avatar, and the server log has no `client gadget` drop warning.
 - [x] **WLD-261** Client gadgets with HP get fight props at their `levelOption` level, so
-  monster-made pillars can be worn down.
+  monster-made pillars can be worn down; one with no props of its own (`useCreatorProperty`, or
+  neither a prop row nor config HP) copies its prop owner's, else its owner's, and appears alive
+  (official `Gadget::assignProp`).
   - unit-tested: world-gadget `the_creator_option_takes_the_owners_level`,
     `the_world_level_option_takes_the_senders_world_level`,
     `no_option_or_no_property_takes_the_config_level_or_one`,
     `a_client_gadget_with_hp_spawns_with_its_fight_props`,
-    `a_client_gadget_spawns_in_the_notifys_room`
+    `a_client_gadget_spawns_in_the_notifys_room`,
+    `a_propless_client_gadget_copies_its_prop_owners_props`,
+    `a_propless_client_gadget_without_a_prop_owner_copies_its_owners_props`,
+    `a_guest_sees_a_propless_client_gadget_alive`
   - [ ] **In-game:** fight the Zharptitsa until it raises its ice pillars
     (`Zharptitsa_01_IcePillar_Impulse`, `levelOption` `Creator`, 999 HP); hitting a pillar wears it
     down and it breaks, and the server log has no `client gadget` drop warning.
+  - [ ] **In-game:** capturing packets in co-op, the host casts Columbina's elemental burst, once
+    with the guest standing beside the host and once with the guest joining while the field is up;
+    each time the guest's screen draws the moon field on the ground as the host's does, and the
+    field entity (gadget 41125001) in the guest's `SceneEntityAppearNotify` carries `life_state` 1.
+    - FAIL 2026-11-26 L17-2: the host drew the field, the guest (joined while it was up) did not;
+      its appear carried no `life_state`. Fixed for rerun: the field's config takes
+      `useCreatorProperty`, and a client gadget now copies its prop owner's props as official 3.4
+      does, so it is created alive.
 - [x] **WLD-262** A by-owner gadget's owner leaving the scene tells the scene once
   (`EvtLocalGadgetOwnerLeaveSceneNotify`).
   - unit-tested: world-gadget `an_avatar_owner_leaving_the_scene_tells_the_scene_once`,
