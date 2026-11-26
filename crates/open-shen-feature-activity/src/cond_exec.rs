@@ -19,6 +19,7 @@ use crate::kind::kind_of;
 use crate::record::{Activities, CondState};
 use crate::sale::{self, SaleChange};
 use crate::vintage;
+use crate::vintage_booth;
 
 /// Official `getDefaultWorldMainSceneId`, the scene of a point exec without a scene param.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
@@ -50,6 +51,7 @@ pub(crate) enum CondAction {
     SendMail(u32),
     /// Run by the activity's kind, official's per-kind `execAction` override.
     Kind(NewActivityActionType),
+    OpenVintageBooth,
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -111,6 +113,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         | Action::OpenWinterCampRace
         | Action::CloseWinterCampContent
         | Action::CloseFindHilichurlStage => CondAction::Kind(action),
+        Action::OpenVintageOpenBooth => CondAction::OpenVintageBooth,
     };
 
     Ok(parsed)
@@ -290,6 +293,7 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
             send_notify_mail(world, uid, player, activity, config_id)
         }
         CondAction::Kind(action) => run_kind(world, player, activity, action),
+        CondAction::OpenVintageBooth => vintage_booth::open_booth(world, player, activity),
         CondAction::Nothing => debug!("activity {activity:?}: a group exec official only logs"),
     }
 }
@@ -497,6 +501,10 @@ mod tests {
                 CondAction::Sale(8, SaleChange::Deactivate),
             ),
             (exec(Action::SendMail, &["84"]), CondAction::SendMail(84)),
+            (
+                exec(Action::OpenVintageOpenBooth, &["1"]),
+                CondAction::OpenVintageBooth,
+            ),
             (exec(Action::ForbidGroup, &[]), CondAction::Nothing),
             (
                 exec(Action::CloseWinterCampContent, &[]),

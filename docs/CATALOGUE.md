@@ -10059,7 +10059,16 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     (`<begin>` four 04:00 resets before now, `<end>` a month later), run `give 374702 9`; the gate
     trace shows `ActivityUpdateWatcherNotify` with watcher 12016016 at 1 of 1 without a relog.
 - [ ] **FEA-263** Vintage booth decorating (`VintageDecorateBoothReq`, the `VINTAGE_DECORATION_COMPLETE` watcher), the camp rewards and their notifies.
-  - partial: presents, camps and the decoration count are built / the booth edit and camp rewards are not designed
+  - partial: presents, camps, the decoration count, the booth opening (`OPEN_VINTAGE_OPEN_BOOTH` exec) and the camp rewards (each camp's watcher reward) are built / the booth edit, its watcher and the camp notifies are not
+  - blocked: client recovery (`VintageDecorateBoothReq`, `VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify` have no 7.2 command id)
+  - unit-tested: resources `the_cond_exec_names_read_as_their_actions`; feature-activity `each_run_exec_reads_its_params`, `the_open_booth_exec_opens_the_booth_and_resends_the_info`, `a_booth_never_opened_shows_closed_in_the_detail`
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin> <end>`,
+    with `<begin>` three days ago and `<end>` a month later, log in, then
+    `quest accept 7368101 --force` and `quest finish 7368101`; the gate trace shows an
+    `ActivityInfoNotify` for 2016 whose vintage detail has `booth_data.is_open` set.
+  - [ ] **In-game:** with the same schedule, clear camp 1 (group 133003050); watcher 12016018
+    finishes, and `TakeActivityWatcherRewardReq` for it grants reward 3057201 (20 of item 147,
+    20000 Mora, 2 of item 104003).
 - [ ] **FEA-340** Vintage hunting: its gallery and its quest content caller (`VintageHuntingStartGalleryReq`, which official's scene entry sets up).
   - blocked: client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message)
 - [ ] **FEA-341** The Vintage Market store (`VintageMarketStartStorePlayReq`, `VintageMarketFinishStorePlayReq`, `VintageMarketDeliverItemReq` and the store strategy and slot requests).

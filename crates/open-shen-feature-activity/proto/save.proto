@@ -103,6 +103,8 @@ message VintageDetailBin {
   repeated uint32 finished_camps = 6;
   // Official `collected_item_num_`: booth furniture obtained while the schedule was open.
   uint32 collected_item_num = 7;
+  // Official `booth_data_.is_open`, set by the server-only `OPEN_VINTAGE_OPEN_BOOTH` exec.
+  bool booth_open = 8;
 }
 
 // `ActivityRecordBin.detail` of a Lantern Rite; official `LanternRiteScheduleBin`'s salvage stages.

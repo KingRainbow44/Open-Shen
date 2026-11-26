@@ -15,7 +15,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   16, its quest contents at 17, its activated sales at 18, its notify mail flag at 19), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
   `ExhibitionBin`, the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
   fungus fighter's
-  `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents and camps),
+  `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps and the booth),
   `LanternRiteDetailBin` (salvage stages),
   `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin` with its `TreasureMapRegionBin`
   and `TreasureMapBonusBin`, the winter camp's
@@ -52,10 +52,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   for the quest execs; a cond type nobody knows is false and logged once.
 - `src/cond_exec.rs`: Cond `meetExec` and `expireExec` (official `execAction` and
   `refreshAction`): `CondAction` parsed from the server cond rows, run once per state change
-  (quest accepts and cancels, dynamic groups, points, scene tags, weather, bundles, sales, and
   the notify mail once per schedule with the schedule's end; a kind's own execs through its
   `on_exec`); the login replays the met conds'
-  dynamic groups. Other types are logged once and not run.
+  (quest accepts and cancels, dynamic groups, points, scene tags, weather, bundles, sales, the
+  vintage booth opening, and the notify mail once per schedule with the schedule's end); the
+  login replays the met conds' dynamic groups. Other types are logged once and not run.
 - `src/delivery.rs`: The `DELIVERY` kind (official `DeliveryActivity`, reduced): its watcher
   table added on start and login and removed at settle; a progress of one raises
   `ActivityTriggerFailed` for each unfinished quest of the current day listing it. The detail
@@ -239,9 +240,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   cond over every stage it names; settle closes the content and unloads the rest at once;
   `opening_vintage` for 053. The camp challenges are `vintage_camp.rs`; hunting and the market
   are not built.
-- `src/vintage_booth.rs`: The `VINTAGE` kind's booth decorations, cut to the count: booth
-  furniture obtained while the schedule is open adds to `collected_item_num` and moves the
-  `VINTAGE_COLLECT_DECORATION_NUM` watchers. Decorating the booth is not built.
+- `src/vintage_booth.rs`: The `VINTAGE` kind's booth: `open_booth` for the
+  `OPEN_VINTAGE_OPEN_BOOTH` cond exec (`booth_open`, the info resent), the detail's `booth_data`,
+  and the decoration count: booth furniture obtained while the schedule is open adds to
+  `collected_item_num` and moves the `VINTAGE_COLLECT_DECORATION_NUM` watchers. Decorating the
+  booth is not built.
 - `src/vintage_camp.rs`: The `VINTAGE` kind's camp challenges, cut to their group link bundles:
   a stage opens on its camps' `openDay` (079) with its first camp registered, a camp's
   `GroupBundleFinished` in turn finishes it, moves its `VINTAGE_FINISH_CAMP` watchers (again on
