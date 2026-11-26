@@ -1,9 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use open_shen_resources::formula::accept_cycle;
 use open_shen_resources::{
     AbilityState, AbilityTables, ActionKind, ActionParams, ActionTarget, AnimalCodexCountType,
     AnimalEntity, Area, AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType,
@@ -31,6 +32,8 @@ use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/pack-minimal");
+/// The real pack's known accept cycles, one line of sub quest ids each; `#` lines are notes.
+const ACCEPT_CYCLES: &str = include_str!("fixtures/accept-cycles.txt");
 
 /// A copy of the fixture pack with some files replaced (`Some`) or removed (`None`).
 struct TempPack {
@@ -2239,6 +2242,38 @@ fn assert_the_hand_written_statue_rows(quest: &QuestTables) {
         assert_eq!(cond.kind, TypeName::Known(QuestCondType::StateEqual));
         assert_eq!(cond.params, [35205, 3], "step {step}");
     }
+}
+
+#[test]
+fn the_real_pack_has_no_accept_cycle_the_fixture_does_not_list() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+    let resources = ResourcePack::load(&config, &[Area::Quest]).unwrap();
+
+    let known: Vec<BTreeSet<QuestId>> = ACCEPT_CYCLES
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| {
+            line.split(' ')
+                .map(|id| QuestId(id.parse().unwrap()))
+                .collect()
+        })
+        .collect();
+    let mut unlisted = Vec::new();
+    for cycle in accept_cycle::cycles(resources.quest()) {
+        let quests: BTreeSet<QuestId> = cycle.iter().map(|event| event.quest()).collect();
+        if !known.iter().any(|line| quests.is_subset(line)) {
+            let ids: Vec<String> = quests.iter().map(ToString::to_string).collect();
+            unlisted.push(ids.join(" "));
+        }
+    }
+
+    assert!(
+        unlisted.is_empty(),
+        "accept cycles missing from tests/fixtures/accept-cycles.txt:\n{}",
+        unlisted.join("\n")
+    );
 }
 
 /// Pack format 2.2 added `gainItems`; 35402's Amber card is the one avatar among them.

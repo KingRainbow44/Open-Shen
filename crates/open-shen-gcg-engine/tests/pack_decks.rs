@@ -79,6 +79,8 @@ const NIGHTSOUL_GUEST_GAMES: [u32; 12] = [
 const NIGHTSOUL_INVITATION_GAMES: [u32; 12] = [
     161001, 161002, 161003, 161004, 161101, 161102, 161103, 161104, 111401, 111402, 111403, 111404,
 ];
+/// Mavuika's character invitation games, whose decks hold her, Xilonen and Citlali.
+const MAVUIKA_INVITATION_GAMES: [u32; 4] = [131501, 131502, 131503, 131504];
 /// Candace's character invitation games, whose decks hold her talent The Overflow.
 const TALENT_INVITATION_GAMES: [u32; 4] = [120701, 120702, 120703, 120704];
 /// The character invitation games of Wriothesley, Chevreuse, Zhongli and Navia.
@@ -136,6 +138,7 @@ fn scripted_games() -> impl Iterator<Item = u32> {
         .chain(WAVE18_INVITATION_GAMES)
         .chain(NIGHTSOUL_GUEST_GAMES)
         .chain(NIGHTSOUL_INVITATION_GAMES)
+        .chain(MAVUIKA_INVITATION_GAMES)
 }
 
 fn starter() -> DeckList {

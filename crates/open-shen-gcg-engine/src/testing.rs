@@ -346,6 +346,7 @@ fn cost_type(kind: CostKind) -> GcgCostType {
         CostKind::Unaligned => GcgCostType::DiceVoid,
         CostKind::Energy => GcgCostType::Energy,
         CostKind::Legend => GcgCostType::Legend,
+        CostKind::SpecialEnergy => GcgCostType::SpecialEnergy,
     }
 }
 

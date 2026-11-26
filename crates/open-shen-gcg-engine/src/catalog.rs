@@ -504,6 +504,7 @@ fn put_cost(out: &mut Vec<u8>, cost: Option<&Cost>) {
             CostKind::Unaligned => 101,
             CostKind::Energy => 102,
             CostKind::Legend => 103,
+            CostKind::SpecialEnergy => 104,
         };
         put_all(out, &[kind, u32::from(item.count)]);
     }
@@ -642,6 +643,7 @@ fn convert_cost(list: &[GcgCost]) -> Option<Cost> {
             GcgCostType::DiceVoid => CostKind::Unaligned,
             GcgCostType::Energy => CostKind::Energy,
             GcgCostType::Legend => CostKind::Legend,
+            GcgCostType::SpecialEnergy => CostKind::SpecialEnergy,
             GcgCostType::Unknown => return None,
         };
         let count = u8::try_from(cost.count).ok()?;

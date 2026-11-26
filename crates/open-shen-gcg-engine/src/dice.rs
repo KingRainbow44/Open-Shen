@@ -208,6 +208,8 @@ pub enum CostKind {
     Energy,
     /// Once per duel.
     Legend,
+    /// Fighting Spirit its user must hold; the skill's own script spends it, the cost none.
+    SpecialEnergy,
 }
 
 impl CostKind {
@@ -219,6 +221,7 @@ impl CostKind {
             Self::Legend => 6,
             Self::Unaligned => 10,
             Self::Element(element) => 10 + element.die_side(),
+            Self::SpecialEnergy => 19,
         }
     }
 }
@@ -236,7 +239,12 @@ impl Cost {
     pub fn dice_count(&self) -> usize {
         self.0
             .iter()
-            .filter(|item| !matches!(item.kind, CostKind::Energy | CostKind::Legend))
+            .filter(|item| {
+                !matches!(
+                    item.kind,
+                    CostKind::Energy | CostKind::Legend | CostKind::SpecialEnergy
+                )
+            })
             .map(|item| usize::from(item.count))
             .sum()
     }
@@ -247,6 +255,10 @@ impl Cost {
 
     pub fn legend(&self) -> bool {
         self.count_of(CostKind::Legend) > 0
+    }
+
+    pub fn special_energy(&self) -> u32 {
+        self.count_of(CostKind::SpecialEnergy)
     }
 
     fn count_of(&self, kind: CostKind) -> u32 {
@@ -365,6 +377,14 @@ mod tests {
             [CostKind::Energy, Matching, CostKind::Legend, Unaligned].map(CostKind::wire),
             [1, 3, 6, 10]
         );
+    }
+
+    #[test]
+    fn fighting_spirit_is_cost_type_19_and_takes_no_die() {
+        let burst = cost(&[(CostKind::Element(Pyro), 4), (CostKind::SpecialEnergy, 3)]);
+        assert_eq!(CostKind::SpecialEnergy.wire(), 19);
+        assert_eq!(burst.dice_count(), 4);
+        assert_eq!(burst.special_energy(), 3);
     }
 
     #[test]

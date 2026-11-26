@@ -99,6 +99,9 @@ impl TokenKey {
     pub const SET_DAMAGE_ELEMENT: Self = Self(17);
     /// Nightsoul points; the client's `GCGTokenType` skips 24 and 25.
     pub const NYX_VALUE: Self = Self(27);
+    /// Mavuika's Fighting Spirit, as the 7.1 client numbers `GCG_TOKEN_SPECIAL_ENERGY`.
+    pub const SPECIAL_ENERGY: Self = Self(28);
+    pub const MAX_SPECIAL_ENERGY: Self = Self(29);
 }
 
 /// Milliseconds since the duel was created; the host converts its clock.
@@ -141,6 +144,8 @@ mod tests {
             (TokenKey::COUNTER, 16),
             (TokenKey::SET_DAMAGE_ELEMENT, 17),
             (TokenKey::NYX_VALUE, 27),
+            (TokenKey::SPECIAL_ENERGY, 28),
+            (TokenKey::MAX_SPECIAL_ENERGY, 29),
         ];
 
         for (key, value) in client {

@@ -17,6 +17,8 @@ pub struct AnchorPoint {
 /// A detector's hint circle: the gather point it found, by group and config id.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DetectorHint {
+    /// The 7.2 client files the circle under this scene's map; 0 for a hint saved before it.
+    pub scene: SceneId,
     pub centre: Vec3,
     pub group: u32,
     pub config: u32,

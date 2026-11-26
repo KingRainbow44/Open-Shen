@@ -879,6 +879,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   unlock: the `QuestGlobalVarNotify` (down, 2810) state before the `UnlockPersonalLineRsp` (down,
   27915). Official accepts inside the request handler, so the step's `QuestListUpdateNotify`
   (down, 24303) goes out just before the reply, not after it.
+- [11-26-2026] plan 080 ("Accept cycles", `formula::accept_cycle`): an accept cycle is a set of
+  step accepts and finishes each of which official reaches only after another of the set, so its
+  main stops for good. Rule: a step's accept comes before its finish; a required state cond
+  `[p, 3]` puts p's finish before the accept (`[p, 2]` p's accept); a required
+  `QUEST_STATE_EQUAL` content does the same for the finish; a progress producer the count cannot
+  do without comes after the consumer's accept and before its finish, as official counts progress
+  only for accepted steps. The 7.2.0 pack held 511, each but main 77278's through `FanSeed`
+  rows: the seed's order chain, not the pack tool's merge and not a 7.2 change. Main 11019 (test
+  run L14-1): the seed accepted 1101923 on 1101929's finish and 1101929 on 1101928's, but 1101929
+  counts the finishes of 1101925 to 1101928 and its finish feeds 1101923; official 3.4 accepts
+  1101923 and 1101925 to 1101929 together on 1101922's finish. The resource pack's
+  `overlay/7.2.0/QuestAccept.json` now holds 748 `Official` rows, the official 3.4 accept conds of
+  the seeded steps in the 232 cycles (164 mains) whose every accepted step has an official 3.4
+  row; a pack rebuilt with them keeps
+  279, listed in `crates/open-shen-resources/tests/fixtures/accept-cycles.txt`: 273 in 225 mains
+  with no official 3.4 row for any step (main 77278's has no accept in it, only finishes), 4 in
+  mains 8010, 73235 and 73281 with rows for only some steps, and 2 in main 8009 that its official
+  3.4 rows close too (800914 counts 800911 to 800913, accepted after them). Recoverable per main
+  as above: the `QuestListUpdateNotify` (down, 24303) run after each step finish shows which steps
+  are accepted together, and `QuestProgressUpdateNotify` (down, 4955) right after a producer's
+  finish proves its counter was live.
 
 ### Post-3.4 quest, talk and watcher server types
 

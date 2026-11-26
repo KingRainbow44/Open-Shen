@@ -1007,6 +1007,8 @@ pub enum Condition {
     CurCardIs {
         card: CardId,
     },
+    /// The cur card is this card itself, not another copy of it.
+    CurCardIsThis,
     /// The mark a `Marked` event's card gained is one of these.
     MarkIn {
         marks: Vec<CardMark>,
@@ -1242,6 +1244,7 @@ impl Condition {
             | Self::SkillReactionIn { .. }
             | Self::CurCardKind { .. }
             | Self::CurCardIs { .. }
+            | Self::CurCardIsThis
             | Self::MarkIn { .. }
             | Self::CurCardPlayedBefore
             | Self::TargetAura { .. }

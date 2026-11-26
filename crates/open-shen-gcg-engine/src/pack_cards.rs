@@ -3220,3 +3220,231 @@ fn heart_of_unity_draws_once_a_round_when_the_twirly_or_let_it_rip_triggers() {
     assert_eq!(switched, 1);
     assert_eq!(hand_size(&duel, A), before);
 }
+
+const MAVUIKA: [u32; 3] = [1315, 1201, 1301];
+const MAVUIKA_BLESSING: u32 = 113151;
+const CRUCIBLE: u32 = 113152;
+const RING: u32 = 113153;
+const SOARING_ASCENT: u32 = 113154;
+const BLAZING_TRAIL: u32 = 113155;
+const FULL_THROTTLE: u32 = 113156;
+const FLAMESTRIDERS: [u32; 3] = [SOARING_ASCENT, BLAZING_TRAIL, FULL_THROTTLE];
+const GUOBA: u32 = 113021;
+/// Rule 1's Roll Phase dice.
+const ROLLED_DICE: usize = 8;
+
+fn fighting_spirit(duel: &Duel) -> i32 {
+    token(duel, character(duel, A, 0), TokenKey::SPECIAL_ENERGY)
+}
+
+fn set_fighting_spirit(duel: &mut Duel, value: i32) {
+    let mavuika = character(duel, A, 0);
+    let tokens = &mut duel.cards.get_mut(&mavuika).unwrap().tokens;
+    tokens.insert(TokenKey::SPECIAL_ENERGY, value);
+}
+
+fn set_nightsoul(duel: &mut Duel, value: i32) {
+    let blessing = in_play(duel, A, MAVUIKA_BLESSING)[0];
+    let tokens = &mut duel.cards.get_mut(&blessing).unwrap().tokens;
+    tokens.insert(TokenKey::NYX_VALUE, value);
+}
+
+/// The ids a waiting Discover offers, sorted.
+fn offered(duel: &Duel) -> Vec<u32> {
+    let Awaiting::Discover { offered, .. } = duel.awaiting() else {
+        panic!("no Discover waits: {:?}", duel.awaiting());
+    };
+    let mut ids: Vec<u32> = offered.iter().map(|card| duel.cards[card].id.0).collect();
+    ids.sort_unstable();
+    ids
+}
+
+/// Mavuika's Elemental Skill, its Discover picked; B then passes.
+fn named_moment(duel: &mut Duel, catalog: &CardCatalog) {
+    attack(duel, catalog, A, SkillTag::Elemental);
+    pick(duel, catalog, A);
+    b_passes(duel, catalog);
+}
+
+#[test]
+fn the_named_moment_enters_the_blessing_at_two_offers_the_flamestriders_and_attaches_the_ring() {
+    let catalog = pack!();
+    let mut duel = table(catalog, MAVUIKA, FOES);
+    let before = hand_size(&duel, A);
+
+    let loss = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let offer = offered(&duel);
+    pick(&mut duel, catalog, A);
+
+    assert_eq!((loss, offer), (0, FLAMESTRIDERS.to_vec()));
+    assert_eq!(nightsoul(&duel, MAVUIKA_BLESSING), 2);
+    assert_eq!(in_play(&duel, A, RING).len(), 1);
+    assert_eq!(hand_size(&duel, A), before + 1);
+}
+
+#[test]
+fn fighting_spirit_fills_to_six_on_the_sides_normal_attacks_and_spent_nightsoul_points() {
+    let catalog = pack!();
+    let mut duel = table(catalog, MAVUIKA, FOES);
+    let mavuika = character(&duel, A, 0);
+    let gauge = token(&duel, mavuika, TokenKey::MAX_SPECIAL_ENERGY);
+
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    b_passes(&mut duel, catalog);
+    switch_to(&mut duel, catalog, 1);
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    spend_nightsoul(&mut duel, catalog, A);
+    let gained = fighting_spirit(&duel);
+    set_fighting_spirit(&mut duel, 6);
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+
+    assert_eq!((gauge, gained), (6, 3));
+    assert_eq!(fighting_spirit(&duel), 6);
+    assert_eq!(duel.character(mavuika).unwrap().energy, 0);
+}
+
+#[test]
+fn hour_of_burning_skies_needs_three_spirit_and_deals_all_of_it_with_the_crucible_at_six() {
+    let catalog = pack!();
+    let mut duel = table(catalog, MAVUIKA, FOES);
+    set_fighting_spirit(&mut duel, 2);
+    let short = usable(&duel, catalog, 13153);
+    set_fighting_spirit(&mut duel, 6);
+
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let spirit = fighting_spirit(&duel);
+    b_passes(&mut duel, catalog);
+    let normal = skill_loss(&mut duel, catalog, SkillTag::Normal);
+    let crucible = in_play(&duel, A, CRUCIBLE);
+
+    assert!(!short);
+    assert_eq!((burst, spirit, normal), (6, 0, 3));
+    assert_eq!(nightsoul(&duel, MAVUIKA_BLESSING), 1);
+    assert_eq!(in_play(&duel, A, RING).len(), 1);
+    assert_eq!(token(&duel, crucible[0], TokenKey::LIFE), 1);
+}
+
+#[test]
+fn hour_of_burning_skies_below_six_spirit_attaches_no_crucible() {
+    let catalog = pack!();
+    let mut duel = table(catalog, MAVUIKA, FOES);
+    set_fighting_spirit(&mut duel, 4);
+
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+
+    assert_eq!(burst, 4);
+    assert!(in_play(&duel, A, CRUCIBLE).is_empty());
+}
+
+#[test]
+fn the_ring_hits_after_another_characters_normal_attack_and_leaves_with_the_blessing() {
+    let catalog = pack!();
+    let mut duel = table(catalog, MAVUIKA, FOES);
+    named_moment(&mut duel, catalog);
+    switch_to(&mut duel, catalog, 1);
+
+    let first = hp(&duel, B, 0);
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    let barbara = first - hp(&duel, B, 0);
+    let point = nightsoul(&duel, MAVUIKA_BLESSING);
+    let spirit = fighting_spirit(&duel);
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+
+    assert_eq!((point, spirit), (1, 2));
+    assert_eq!(first - hp(&duel, B, 0), 2 * barbara);
+    assert!(in_play(&duel, A, MAVUIKA_BLESSING).is_empty());
+    assert!(in_play(&duel, A, RING).is_empty());
+}
+
+#[test]
+fn soaring_ascent_deals_four_pyro_for_a_point_and_one_when_discarded() {
+    let catalog = pack!();
+    let mut duel = table(catalog, MAVUIKA, FOES);
+    named_moment(&mut duel, catalog);
+    let card = equip(&mut duel, catalog, SOARING_ASCENT, 0);
+
+    let target = duel.active(B).unwrap();
+    let before = duel.character(target).unwrap().hp;
+    use_technique(&mut duel, catalog, A, 1131541);
+    let technique = before - duel.character(target).unwrap().hp;
+    hand(&mut duel, A, SOARING_ASCENT);
+    let discard = r#"{"type": "DiscardCard", "card": 113154}"#;
+    let discarded = loss(&mut duel, catalog, A, discard);
+
+    assert_eq!((technique, discarded), (4, 1));
+    assert_eq!(nightsoul(&duel, MAVUIKA_BLESSING), 1);
+    assert_eq!(token(&duel, card, TokenKey::LIFE), 1);
+}
+
+#[test]
+fn blazing_trail_runs_a_summons_end_phase_and_its_technique_switches_with_two_omni() {
+    let catalog = pack!();
+    let mut duel = table(catalog, MAVUIKA, FOES);
+    let guoba = create(
+        &mut duel,
+        catalog,
+        A,
+        GUOBA,
+        Place::Summon { side: Side::Own },
+    );
+
+    equip(&mut duel, catalog, BLAZING_TRAIL, 0);
+    let guoba_hit = FOE_HP - hp(&duel, B, 0);
+    duel.fields[A.index()].dice = Dice::new(vec![DieFace::Of(Element::Cryo); 4]);
+    use_technique(&mut duel, catalog, A, 1131551);
+    let faces = duel.field(A).dice.faces();
+    let omni = faces.iter().filter(|face| **face == DieFace::Omni).count();
+
+    assert_eq!((guoba_hit, token(&duel, guoba, TokenKey::LIFE)), (2, 1));
+    assert_eq!(duel.active(A), Some(character(&duel, A, 1)));
+    assert_eq!((omni, faces.len()), (2, 4));
+    assert_eq!(duel.awaiting(), &Awaiting::Action { who: A });
+}
+
+#[test]
+fn full_throttle_prepares_two_omni_for_the_next_round_and_draws_four_used_up() {
+    let catalog = pack!();
+    let mut duel = table(catalog, MAVUIKA, FOES);
+    named_moment(&mut duel, catalog);
+    equip(&mut duel, catalog, FULL_THROTTLE, 0);
+
+    use_technique(&mut duel, catalog, A, 1131561);
+    let point = nightsoul(&duel, MAVUIKA_BLESSING);
+    let prepared = in_play(&duel, A, 113158).len();
+    let before = hand_size(&duel, A);
+    use_technique(&mut duel, catalog, A, 1131561);
+    let drawn = hand_size(&duel, A) - before;
+    duel.apply(catalog, A, Operation::Pass, T0).unwrap();
+    for who in [A, B] {
+        if duel.awaiting().waits_for(who) {
+            let reroll = Operation::Reroll { dice: Vec::new() };
+            duel.apply(catalog, who, reroll, T0).unwrap();
+        }
+    }
+
+    assert_eq!((point, prepared, drawn), (1, 1, 4));
+    assert!(in_play(&duel, A, FULL_THROTTLE).is_empty());
+    assert!(in_play(&duel, A, 113158).is_empty());
+    assert_eq!(dice(&duel, A), ROLLED_DICE + 2);
+}
+
+#[test]
+fn humanitys_name_unfettered_offers_a_flamestrider_and_regains_a_point_once_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, MAVUIKA, FOES);
+    named_moment(&mut duel, catalog);
+    let mavuika = character(&duel, A, 0);
+
+    let talent = hand(&mut duel, A, 213151);
+    play(&mut duel, catalog, A, talent, &[mavuika]);
+    let offer = offered(&duel);
+    pick(&mut duel, catalog, A);
+    set_nightsoul(&mut duel, 1);
+    equip(&mut duel, catalog, SOARING_ASCENT, 0);
+    let first = nightsoul(&duel, MAVUIKA_BLESSING);
+    set_nightsoul(&mut duel, 1);
+    equip(&mut duel, catalog, BLAZING_TRAIL, 0);
+
+    assert_eq!((offer, first), (FLAMESTRIDERS.to_vec(), 2));
+    assert_eq!(nightsoul(&duel, MAVUIKA_BLESSING), 1);
+}

@@ -1350,8 +1350,12 @@ pub(crate) fn sync_field_weapons(world: &mut World);
   (gadget, item, guid, level, promote level, affixes) and world-scene's info hook sets its
   `entity_id` from `OnField.weapon_id`. `init_weapon_props(world, weapon, gadget_id, owner)` is
   official `WeaponGadget::init` for every weapon, avatar, monster and equip part: 042's
-  `init_gadget_props` at level 1 (`Creature`'s default) with the holder as owner, at full HP. Not
-  built: the weapon's own abilities.
+  `init_gadget_props` at level 1 (`Creature`'s default) with the holder as owner, at full HP. A
+  field weapon also gets its gadget config's abilities through 044's `init_gadget_abilities`
+  (official `initAbility(false)`'s `setInitAbilities`), and 044's enter info hooks send the weapon
+  entity's ability state as each avatar's `weapon_ability_info`. Official instantiates them only
+  at the client's ability init finish; here they are instantiated at spawn, as for every gadget.
+  Not built: monster and equip part weapons' abilities.
 - Monster weapons: 049 calls `spawn_monster_weapon(world, monster, gadget_id)` for each excel
   `equips` entry; their entity ids go into `SceneMonsterInfo.weapon_list`.
 
@@ -3611,3 +3615,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   set `aliveByOwner`. WLD-304 and WLD-317 are no longer blocked; their in-game checks stay unrun.
   `hasDrop`, `isElite`, `levelDelta` and `affixList` stay hidden. Test
   `a_7_2_summon_reads_its_alive_by_owner_key`, seen failing before the alias.
+- [11-26-2026] (03:45:00) R04-2 on `fix/world-dungeon-quit-countdown-leave`: every avatar's
+  `weapon_ability_info` went out empty because the weapon entity had no abilities and no hook read
+  it. Field weapons now get their gadget config abilities at spawn, and the enter info and team
+  update hooks fill the block from the weapon entity under `OnField.weapon_id` (official
+  `AbilityComp::toClient` of the `AvatarWeaponGadget`), empty until it spawns. Tests
+  `a_field_weapon_holds_its_gadget_config_abilities`,
+  `both_enter_infos_carry_the_weapon_entitys_sync_state`,
+  `an_avatar_whose_weapon_has_not_spawned_sends_an_empty_weapon_block`, seen failing first. WLD-395
+  added; PRO-27's and WLD-268's first checks unticked for the rerun.
