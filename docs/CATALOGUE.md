@@ -356,7 +356,7 @@ Crates: player-core (`basic/props.rs`, `basic/open_state.rs`, `basic/cond.rs`, `
 - [x] **ACC-68** The client may set only its co-op permission and the spring props (`SetPlayerPropReq`): the co-op setting is saved and echoed, spring props away from home refuse the whole request, any other prop is ignored.
   - unit-tested: player-core `the_client_sets_its_co_op_permission_and_hears_it_back`, `spring_props_are_set_and_sent_even_unchanged`, `spring_props_away_from_home_refuse_the_whole_request`, `a_prop_the_client_may_not_set_is_ignored_and_answered_succ`
   - see also: MP-12
-  - [ ] **In-game:** pick "Join After Approval" in the co-op screen's world permissions; reopen it after a relog and it stays selected, and another player's request to join reaches you.
+  - [x] **In-game:** pick "Join After Approval" in the co-op screen's world permissions; reopen it after a relog and it stays selected, and another player's request to join reaches you.
 - [x] **ACC-69** A fresh account's co-op setting is "Join after approval" (`ENTER_AFTER_APPLY`), and an old save without `IsTransferable` loads it as 1.
   - unit-tested: player-core `an_empty_blob_loads_first_login_defaults`, `a_save_without_the_transferable_prop_loads_it_open`, `a_saved_closed_transferable_prop_stays_closed`, `a_basic_save_round_trips_every_field`
   - see also: MP-12
