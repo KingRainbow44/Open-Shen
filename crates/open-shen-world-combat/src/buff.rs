@@ -255,6 +255,27 @@ pub fn add_team_buff(
     Ok(())
 }
 
+/// Official `PlayerAvatarComp::addServerBuff`: the row type picks the avatar or its team.
+pub fn add_server_buff(
+    world: &mut World,
+    avatar: Entity,
+    buff: BuffId,
+    duration_ms: u32,
+) -> Result<(), CombatError> {
+    let data = &world.resource::<GameData>().0;
+    let row = data.item().buffs.get(buff.0);
+    let kind = row.ok_or(CombatError::UnknownBuff(buff))?.server_buff_type;
+
+    match kind {
+        ServerBuffType::Avatar => add_avatar_buff(world, avatar, buff, duration_ms),
+        ServerBuffType::Team => {
+            let (player, _) = owner_of(world, avatar).ok_or(CombatError::NoPlayerClock(avatar))?;
+            add_team_buff(world, player, buff, duration_ms)
+        }
+        ServerBuffType::None | ServerBuffType::Other => Err(CombatError::WrongBuffType(buff)),
+    }
+}
+
 /// Official `Buff::extend`: only a running buff moves; a held one counts as extended anyway.
 fn extend_own(
     world: &mut World,
@@ -708,6 +729,7 @@ pub(crate) mod testing {
     pub const STACKED: BuffId = BuffId(900_002);
     pub const FOREVER: BuffId = BuffId(900_003);
     pub const LEAVES: BuffId = BuffId(900_004);
+    pub const UNTYPED: BuffId = BuffId(900_005);
 
     fn row(id: BuffId, kind: ServerBuffType, time_s: f32, group_id: u32) -> BuffRow {
         BuffRow {
@@ -740,6 +762,7 @@ pub(crate) mod testing {
                 is_persistent: false,
                 ..row(LEAVES, ServerBuffType::Team, 60.0, 0)
             },
+            row(UNTYPED, ServerBuffType::None, 10.0, 0),
         ]
     }
 
@@ -958,6 +981,31 @@ mod tests {
         assert!(matches!(avatar_row, Err(CombatError::WrongBuffType(HEAL))));
         assert!(matches!(team_row, Err(CombatError::WrongBuffType(SHIELD))));
         assert!(changes(&mut scene).is_empty());
+    }
+
+    #[test]
+    fn a_server_buff_goes_where_its_row_type_says() {
+        let (mut scene, first, second) = stage();
+
+        add_server_buff(&mut scene.world, second, HEAL, 0).unwrap();
+        add_server_buff(&mut scene.world, second, SHIELD, 0).unwrap();
+
+        assert_eq!(held(&scene, second)[0].0, HEAL);
+        assert_eq!(team(&scene)[0].id, SHIELD);
+        assert_eq!(held(&scene, first), [(SHIELD, BuffSource::Team)]);
+    }
+
+    #[test]
+    fn a_server_buff_of_no_type_or_no_row_is_refused() {
+        let (mut scene, first, _) = stage();
+
+        let untyped = add_server_buff(&mut scene.world, first, UNTYPED, 0);
+        let unknown = add_server_buff(&mut scene.world, first, BuffId(7), 0);
+
+        assert!(matches!(untyped, Err(CombatError::WrongBuffType(UNTYPED))));
+        assert!(matches!(unknown, Err(CombatError::UnknownBuff(BuffId(7)))));
+        assert!(changes(&mut scene).is_empty());
+        assert!(team(&scene).is_empty());
     }
 
     #[test]
