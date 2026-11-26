@@ -7027,8 +7027,8 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - plan: 061 (task "032 routes into `feed`")
 - [x] **QST-250** The 3.4 artifact kinds move their watchers as official, through player-core's `EquipChanged` (one per official `internalWearEquip` or `internalTakeOffEquip`, a swap's take-offs first): `WEAR_RELIQUARY` (a formal avatar's wear leaving it at exactly p0 artifacts adds one, a take-off leaving it one below takes one back; the refresh counts avatars wearing p0 or more) and `RELIQUARY_SET_NUM` (an avatar starting or stopping to wear the same-set count, empty read as 4, of one set at rank p0 or above adds or takes back one; the refresh counts such avatars).
   - unit-tested: player-core `wear_updates_equipment_equipped_by_and_the_equip_prop_source`, `a_swap_raises_the_take_offs_then_the_wears_in_official_order`, `taking_off_an_artifact_empties_its_slot_and_its_props`; player-watcher `sub_stops_at_zero`, `wear_reliquary_adds_at_the_count_and_takes_back_below_it`, `wear_reliquary_follows_a_swap_between_two_avatars`, `wear_reliquary_refresh_counts_avatars_wearing_enough`, `reliquary_set_num_counts_an_avatar_reaching_four_of_one_set`, `reliquary_set_num_skips_artifacts_below_its_rank`, `reliquary_set_num_reads_its_same_set_count_when_given`, `reliquary_set_num_refresh_counts_avatars_with_the_set`
-  - [ ] **In-game:** with Adventurer Handbook target 60011 (`WEAR_RELIQUARY` 4) open, put a fourth artifact on one character; 60011 completes.
-  - [ ] **In-game:** with target 60070 (`RELIQUARY_SET_NUM` rank 4, 2 characters) open, give one character four 4-star artifacts of one set; 60070 shows 1/2. Take one of them off; it drops back to 0/2.
+  - [x] **In-game:** with Adventurer Handbook target 60011 (`WEAR_RELIQUARY` 4) open, put a fourth artifact on one character; 60011 completes.
+  - [x] **In-game:** with target 60070 (`RELIQUARY_SET_NUM` rank 4, 2 characters) open, give one character four 4-star artifacts of one set; 60070 shows 1/2. Take one of them off; it drops back to 0/2.
   - [ ] **In-game:** on an account where one character already wears four 3-star or better artifacts of one set, open target 60046 (`RELIQUARY_SET_NUM` rank 3); it shows complete at once.
 - [ ] **QST-235** The 3.4 world and map kinds with no entry on main never move their watchers: `TELEPORT_WITH_CERTAIN_PORTAL`, `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 row each).
   - partial: `WORLD_GATHER`, `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA` and `TALK_NUM` are built (QST-246), `TELEPORT_WITH_CERTAIN_PORTAL` too (QST-252) / `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` wait
@@ -9786,7 +9786,7 @@ Crates: world-home (`spawn.rs`), feature-home (`companion.rs`). Plans: 052, 075.
   - see also: HOM-22
   - [ ] **In-game:** in your realm with a companion placed whose character owns a second outfit, change that character's outfit from the character screen and close it; the placed companion wears the new outfit without leaving the realm, and a friend visiting at the time sees it too.
   - [ ] **In-game:** visit a friend's realm, then change the outfit of a character placed as a companion in your own realm; the client gets `HomeMarkPointNotify` with that companion's `costume_id` set to the new outfit, and the friend gets no `HomeAvatarCostumeChangeNotify`.
-  - [ ] **In-game:** in Teyvat, change the outfit of a character placed as a companion in your realm, then enter the realm through the Serenitea Pot; the companion stands in the new outfit and the `HomeMarkPointNotify` after `HomeSceneInitFinishReq` carries its new `costume_id`.
+  - [x] **In-game:** in Teyvat, change the outfit of a character placed as a companion in your realm, then enter the realm through the Serenitea Pot; the companion stands in the new outfit and the `HomeMarkPointNotify` after `HomeSceneInitFinishReq` carries its new `costume_id`.
 
 ### 11.8 Gardening
 Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
@@ -9800,17 +9800,17 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
   - [x] **In-game:** place a new field in edit mode, save and leave edit mode, then press F at it without leaving the realm; the plant screen shows its free slots (not 0/0) and a seed sows.
 - [x] **HOM-47** Crops grow by wall time, also while the home is unloaded: the sprout gadget appears after the sprout time and the crop after the full time, without leaving the realm (one timer at the earliest change, `HomePlantFieldNotify`).
   - unit-tested: world-home `a_seed_sprouts_after_sprout_time`, `a_sprout_is_ready_after_grow_time`, `growth_continues_while_the_home_is_unloaded`, `the_crop_timer_swaps_the_sprout_for_the_crop_and_tells_the_home`, `a_sprouting_sub_field_shows_its_sprout_gadget`
-  - [ ] **In-game:** sow a field in the realm and stay there past the seed's sprout time; the sprout appears without leaving the realm, and after the full time it turns into the crop.
+  - [x] **In-game:** sow a field in the realm and stay there past the seed's sprout time; the sprout appears without leaving the realm, and after the full time it turns into the crop.
   - [ ] **In-game:** sow seeds in a field, log out for the sprout time, log back in and enter the realm; the field shows sprouts, and after the full time the crop can be harvested.
   - [ ] **In-game:** in the own realm type `time shift +1d` on stdin, sow a field, wait a minute and type `time reset` while staying in the realm; the field keeps the growth it had (its end time not a day later) and the sprout appears once the seed's sprout time has passed since sowing.
 - [x] **HOM-48** Harvesting a ripe crop as the owner gives the item and frees the slot; a tree crop shows its fruit as separate gather points and goes with the last; visitors cannot harvest.
   - unit-tested: world-home `a_harvest_takes_one_point_and_reports_the_field_and_gather`, `harvesting_the_last_point_clears_the_sub_field_and_its_gadgets`, `a_ripe_bundle_shows_its_base_and_a_gadget_per_point_left`, `visitors_may_not_harvest`
-  - [ ] **In-game:** harvest a ripe crop as the owner; the item reaches the bag, the crop goes and the field slot shows empty and can be sown again.
+  - [x] **In-game:** harvest a ripe crop as the owner; the item reaches the bag, the crop goes and the field slot shows empty and can be sown again.
   - [ ] **In-game:** sow seed 130001 (a tree crop, bundle 150001) and wait until it is ripe; the tree stands with its fruit, each fruit is picked on its own, and the tree goes with the last.
   - [ ] **In-game:** with a friend visiting, the friend tries to harvest a ripe crop; the client offers no gather, or the server refuses it, and the owner can still harvest it.
 - [x] **HOM-49** Crops stay through a leave and return, and a field moved in edit mode keeps its crops; a removed field drops them.
   - unit-tested: world-home `moving_a_field_keeps_its_crops`, `removing_a_field_drops_its_crops`, `a_respawn_drops_the_crops_of_a_removed_field`, `an_old_save_without_gathers_left_refills_them`
-  - [ ] **In-game:** with a ripe crop, leave the realm and come back; the crop stands where it was and can still be harvested.
+  - [x] **In-game:** with a ripe crop, leave the realm and come back; the crop stands where it was and can still be harvested.
 - [x] **HOM-50** Weeding a sown sub field (`HomePlantWeedReq`) clears it and its crop.
   - unit-tested: world-home `weeding_clears_a_sown_sub_field`, `weeding_takes_the_crop_away`
   - [x] **In-game:** sow a field, then remove the seedling from the field's menu; the slot shows empty at once and can be sown again.
