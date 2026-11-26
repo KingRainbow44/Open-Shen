@@ -101,8 +101,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **WLD 2.5** Entity ids and the scene entity (M1): WLD-44
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-13, PRO-14, PRO-153, PRO-15
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-177, PLT-178, PLT-281, PLT-282, PLT-283, PLT-284, PLT-285, PLT-286, PLT-287, PLT-180
-- [ ] **WLD 4.1** Gadget spawn, state and interaction (M2, M3): WLD-218, WLD-221
-- [ ] **WLD 4.5** Ground drops and energy particles (M3): WLD-254
 - [ ] **WLD 5.3** Monster death and drops (M2, M3): WLD-317
 - [ ] **DUN 8.2** Group challenge conditions (M2, M3): DUN-8, DUN-80
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (M4): FEA-100
@@ -368,6 +366,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 coop var field): QST-239
 - [ ] client recovery (7.2 entity type codes): WLD-220
 - [ ] client recovery (7.2 fishing exits on the first cast, R01-6): WLD-290, FEA-177, FEA-318, FEA-319, FEA-320
+- [ ] client recovery (7.2 material `autoEnterBag` column), server data (079 "Drop landing and spread constants"): WLD-254
 - [ ] client recovery (7.2 names only `GearActivityFinishPlayPictureRsp`): FEA-286
 - [ ] client recovery (7.2 reaction to `AvatarWeaponSkinDataNotify`, its timestamp and the use time type key): ACC-156
 - [ ] client recovery (7.2 team counter notifies): ACC-191
@@ -583,6 +582,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (QST-16): QST-222 (test)
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
 - [ ] prerequisite (a 7.2 draft that autostarts a gallery outside the island party; none does): FEA-220 (test)
+- [ ] prerequisite (a 7.2 gadget config that lists `entityTags.initTags`; none does): WLD-221 (test)
 - [ ] prerequisite (a 7.2 group that sets `is_trigger_reload_group`; none does): WLD-113 (test)
 - [ ] prerequisite (a 7.2 matched play that opens; none does): FEA-328 (test)
 - [ ] prerequisite (a 7.2 play that spawns the `TowerDefenceV4` towers): CMB-128 (test)
@@ -623,6 +623,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Custom dungeon tables and stages"): FEA-223
 - [ ] server data (079 "Daily commission pools"): QST-114, PLT-270
 - [ ] server data (079 "Death zone and regional play configs"): FEA-173, FEA-174, FEA-176, FEA-204, PLT-272
+- [ ] server data (079 "Distance check const slot order"): WLD-218
 - [ ] server data (079 "Drop landing and spread constants"): WLD-252
 - [ ] server data (079 "Drop trees"): WLD-222
 - [ ] server data (079 "Drop trees"), server data (079 "Chest drop tags"), server data (079 "Monster drop tags"), server data (079 "Subfield drops"): PLT-264

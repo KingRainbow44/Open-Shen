@@ -3684,8 +3684,10 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   - [ ] **In-game:** `give 107006 1`, `tp 1586 280 -1507` and open the Shrine of Depths of group 133001328 (config 328001, gadget 70360041) with its key; the key is used and the shrine opens.
 - [ ] **WLD-218** The distance check reads the default distance and the log interval from the
   `CONST_VALUE_DISTANCE_CHECK` slots official 3.4 reads.
-  - partial: first slot taken as the distance, second as the interval / unconfirmed against the 3.4
-    binary data (048 task)
+  - partial: first slot taken as the distance, second as the interval / unconfirmed: the 3.4
+    source dump holds no body of the const loader or the two getters, and the 7.2 client reads
+    nothing of the row (048 task)
+  - blocked: server data (079 "Distance check const slot order")
 - [x] **WLD-219** A quest gadget dies when used and drives its quest's `INTERACT_GADGET`.
   - unit-tested: world-gadget `a_quest_gadget_dies_when_used_and_reports_its_interaction`
   - [ ] **In-game:** reach a quest step that asks to examine an object (a quest gadget); pressing F
@@ -3693,8 +3695,14 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
 - [ ] **WLD-220** Post-3.4 gadget types carry the 7.2 client's entity type codes.
   - partial: 3.4's `ConfigEntityType` codes stand in (048 task)
   - blocked: client recovery (7.2 entity type codes)
-- [ ] **WLD-221** Gadget spawns carry their config's initial entity tags (`entityTags.initTags`).
-  - partial: not inserted (048 task, needs 045's `EntityTags` and 044's `ConfigEntity`)
+- [x] **WLD-221** Gadget spawns carry their config's initial entity tags (`entityTags.initTags`).
+  - unit-tested: resources `a_gadget_config_reads_its_initial_entity_tags_in_file_order`;
+    world-gadget `a_group_gadget_appears_with_its_config_initial_tags_and_no_tag_notify`,
+    `a_player_vehicle_spawns_with_its_config_initial_tags`
+  - [ ] **In-game:** blocked until a 7.2 gadget config lists `entityTags.initTags` (none does);
+    then load the group holding such a gadget; its appear carries the tags in `tag_list` and no
+    `EntityTagChangeNotify` follows.
+    - blocked: prerequisite (a 7.2 gadget config that lists `entityTags.initTags`; none does)
 
 ### 4.2 Chests and search points
 Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans: 048, 055. Milestones: M2, M3.
@@ -4085,6 +4093,8 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     particle lies on the ground and touching it removes it (no energy until 042).
 - [ ] **WLD-254** `MAX_SPLIT_COUNT` and the `autoEnterBag` flag come from official data.
   - partial: 10 and the pack's `DropMaterial.json` stand in (048 task)
+  - blocked: server data (079 "Drop landing and spread constants")
+  - blocked: client recovery (7.2 material `autoEnterBag` column)
 - [x] **WLD-255** Elemental skills that make particles drop `ceil(baseEnergy * ratio / per_ball)`
   balls per scene player (owner-only), each pickup filling the picker's burst; more than 20 is
   refused and big-world-only balls skip dungeons.
