@@ -642,7 +642,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `GCGFinishWeekChallengeEvent` | 2 | `GCG_FINISH_WEEK_CHALLENGE` 2 | 074 `report_with`; built | M8+ |
 | `GCGUnlockCardFaceEvent` | 2 | `GCG_UNLOCK_CHARACTER_GOLD_FACE_NUM` 2, `GCG_UNLOCK_GOLD_FACE_NUM` 0 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
 | `HomeAvatarFetterGetEvent` | 2 | `HOME_AVATAR_FETTER_GET` 2 | 075 `report` | M8+ |
-| `KillMonstersWithoutVehicleEvent` | 2 | `KILL_MONSTERS_WITHOUT_VEHICLE` 2 | 051 vehicle (route; assumed) | M8+ |
+| `KillMonstersWithoutVehicleEvent` | 2 | `KILL_MONSTERS_WITHOUT_VEHICLE` 2 | 049 `BossKilledByHate` to each hater riding nothing (route); built | M8+ |
 | `PlayerCompoundEvent` | 2 | `DO_COMPOUND` 2 | 068 `report_with` | M8+ |
 | `CreateCustomDungeonEvent` | 1 | `CREATE_CUSTOM_DUNGEON` 1 | 073 `report` | M8+ |
 | `EnterHomeRoomEvent` | 1 | `HOME_ENTER_ROOM` 1 | 075 `report` | M8+ |
@@ -661,7 +661,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `VehicleFriendsEvent` | 1 | `VEHICLE_FRIENDS` 1 | 048 `VehicleEntered` of a swap (route); built | M8+ |
 | `VehicleKilledEvent` | 1 | `VEHICLE_KILLED_BY_MONSTER` 1 | 051 vehicle (route; assumed) | M8+ |
 | `FishingEmptyPoolEvent` | 0 | `EMPTY_FISH_POOL` 0 | 069 `report` | M8+ |
-| `HomeDoPlantEvent` | 0 | `HOME_DO_PLANT` 0 | 075 `report` | M8+ |
+| `HomeDoPlantEvent` | 0 | `HOME_DO_PLANT` 0 | 075 `report`; built | M8+ |
 | `RandTaskFinishEvent` | 0 | `RAND_TASK` 0 | 060 random task finish (route) | M8+ |
 | `UnlockForgeEvent` | 0 | `UNLOCK_SPECIFIC_FORGE_OR` 0 | 068 `report_with`; not built, no row fixes its slot | M8+ |
 
@@ -1101,11 +1101,13 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   feeds from 051's `GallerySettled`; tests first.
 - [x] M8 leaf entries: `UNLOCK_SPECIFIC_ANIMAL_CODEX` (067's codex reports, which a missing entry
   dropped) and `CITY_REPUTATION_LEVEL` (069, refreshable); tests first.
-- [ ] M8 leaf entries with no table entry on main (11-23-2026), each waiting on its owner: the
-  three `GCG_*` kinds of the card game task below, and: `MP_PLAY_*` and `REACH_MP_PLAY_*` (051; the scene play owner
-  check and start invite are mapped since 11-24-2026, 21411 and 22320, their handlers are not built), `HOME_DO_PLANT` (052 and 075), the custom dungeon
-  and music game kinds (073), `CAPTURE_ANIMAL` and the miracle ring kinds (072), the client-side
-  vehicle kinds, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`.
+- [ ] M8 leaf entries with no table entry on main (11-23-2026), each waiting on its owner
+  (`HOME_DO_PLANT` and `KILL_MONSTERS_WITHOUT_VEHICLE` built 11-26): `GCG_OBTAIN_COIN` (3.4
+  never raises it), `MP_PLAY_*` and `REACH_MP_PLAY_*` (051; the scene play owner check and start
+  invite are mapped since 11-24-2026, 21411 and 22320, their handlers are not built), the custom
+  dungeon and music game kinds (073, stubs only), `CAPTURE_ANIMAL` (072 open question) and the
+  miracle ring kinds (072, stub-only widget), `RAND_TASK` (060, no random task spawns or
+  finishes) and `UNLOCK_SPECIFIC_FORGE_OR` (068, no row fixes its slot).
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
@@ -2228,3 +2230,26 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `a_current_avatar_row_is_off_without_a_matching_current_avatar`; the five new tests were seen
   failing first.
   Three in-game checks on QST-238, unticked, not run.
+- [11-26-2026] (09:15:39) QST-181 sweep against main (`feat/watcher-owner-leaf-kinds`), each
+  official 3.4, tests seen failing first:
+  - `KILL_MONSTERS_WITHOUT_VEHICLE` (official `KillMonstersWithoutVehicleWatcher`; the param
+    struct's constructor order puts the monster set first, matching the two 7.2 rows' group ids
+    in p1): a `Server` entry on the new `WatcherEvent::KilledWithoutVehicle`, adding 1 when p0's
+    monsters and p1's groups each list the kill or are empty. Official `Monster::onDie` raises it
+    to each engaged player riding no vehicle (`getCurVehicle`), after `WeeklyBossKillEvent`, so
+    the seam feeds it per hater of `BossKilledByHate` when world-gadget's `riding` finds none.
+    Taken as the "client-side vehicle kinds" of the task; no other 3.4 vehicle kind lacks an
+    entry. In-game check QST-263.
+  - `HOME_DO_PLANT` (official `HomeDoPlantWatcher`, adds 1): a `Leaf` entry 075 reports through
+    `watchers::plant_sown`, which the seam's `HomePlantSeedReq` calls once after a paid sowing,
+    as official `onHomePlantSeedReq` raises it once per request. No 7.2 row uses it. HOM-108.
+  - Still waiting, listed in the task above and QST-181: `MP_PLAY_*` and `REACH_MP_PLAY_*`, the
+    custom dungeon and music game kinds, `CAPTURE_ANIMAL`, the miracle ring kinds, `RAND_TASK`,
+    `UNLOCK_SPECIFIC_FORGE_OR` (the formula unlock is on main, but the forge unlock work owns the
+    kind) and `GCG_OBTAIN_COIN`.
+  - `OPEN_CHEST_WITH_GADGET_ID` fix: official compares p1 with `ChestOpenEvent`'s
+    `deprecated_group_city_id` and p2 with `deprecated_group_area_id`, both off the chest group's
+    block entry area (`Group::getCityId`, `Group::getAreaId`), while `OPEN_WORLD_CHEST` reads the
+    gadget's own. `ChestOpened` now carries `group_area_id` from the seam, and the handler reads
+    it. QST-170's 80037 check is unticked until rerun. Official's refresh (the chest open counts,
+    without a city or areas) is still not built.

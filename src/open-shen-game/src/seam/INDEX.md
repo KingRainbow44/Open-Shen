@@ -217,7 +217,7 @@ and info hooks, and the moderation callout.
   then `apply` and 052's `HomeMarkPointNotify` to the saver), the owner's default furniture (052's `default_grant` on each entry into a scene
   of the owner's home and for every entered scene on `HomeLevelChanged`, recorded in 075),
   `HomeChangeModuleReq`, `HomePlantSeedReq` (the seeds as
-  a cost), `HomeEditCustomFurnitureReq` (052's check, then its repair with the owner's item
+  a cost, then 075's `plant_sown`), `HomeEditCustomFurnitureReq` (052's check, then its repair with the owner's item
   counts), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies,
   then 075's `HomeBlueprintInfoNotify`), `HomePreviewBlueprintReq` (075's `blueprint::preview`
   with 052's edit mode, the current realm and its unlocked exterior blocks, and the scene the
@@ -497,7 +497,8 @@ and info hooks, and the moderation callout.
   `MarkPlayerAction` (`GroupActionMarked`) and a finished commission (`DailyTaskFinished`), a
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
-  and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner, a
+  and a `ChestOpened` (the opener's scene, the chest's script area and its group's block area)
+  to the world owner, a
   `GadgetInteracted` with an interact row as `GadgetInteractConsumed` (its script area and
   interact id),
   world-combat's `ElementEnergyItemUsed`, a `Gathered` in another player's world or dungeon as
@@ -521,7 +522,8 @@ and info hooks, and the moderation callout.
   launched single player, as the `GALLERY_BALLOON_REACH_SCORE` or `GALLERY_FALL_REACH_SCORE`
   report of the owner's score (p0 the gallery, p1 the least score), and a coin collect settle to
   each settled player standing in the gallery's scene as `COIN_COLLECT_RESULT_REACH` (p0 the
-  level, p1 the most ms, p2 the least coins). Each hater also gets `WeeklyBossKilled` with the boss's group and config. The
+  level, p1 the most ms, p2 the least coins). Each hater also gets `WeeklyBossKilled` with the boss's group and config,
+  then `KilledWithoutVehicle` when it rides no vehicle. The
   watcher stats: `AvatarSkillStarted` (energy when it is the current depot's `energySkill`),
   `CreatureDamaged` on an avatar and `AvatarFellHurt` (hurt), a critical `CreatureDamaged` on a
   monster without feature tag 9001 (the attacker's critical record), `AbilityStateChanged` adding a
