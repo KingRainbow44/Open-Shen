@@ -95,7 +95,7 @@ pub fn bought_now(
         return 0;
     }
 
-    if refresh::same_cycle(cycle(row), begin, record.last_buy, now, rules) {
+    if refresh::still_counts(cycle(row), begin, record.last_buy, now, rules) {
         record.bought
     } else {
         0

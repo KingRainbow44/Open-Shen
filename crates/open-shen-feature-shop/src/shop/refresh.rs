@@ -69,8 +69,8 @@ fn shift_by_day(periods: i64, from: u32, to: u32, refresh_day: u32) -> i64 {
     }
 }
 
-/// Official `refreshAndGetShopGoodsBoughtNum`: a purchase at `last` still counts at `now`.
-pub fn same_cycle(
+/// Official `refreshAndGetShopGoodsBoughtNum`, but a purchase in a later cycle holds through it.
+pub fn still_counts(
     cycle: RefreshCycle,
     begin: UnixMillis,
     last: UnixMillis,
@@ -80,8 +80,8 @@ pub fn same_cycle(
     let passed = |at| periods_passed(cycle, begin, at, rules);
     match cycle {
         RefreshCycle::None | RefreshCycle::Daily(0) => true,
-        RefreshCycle::Daily(days) => passed(last) / days == passed(now) / days,
-        RefreshCycle::Weekly(_) | RefreshCycle::Monthly(_) => passed(last) == passed(now),
+        RefreshCycle::Daily(days) => passed(last) / days >= passed(now) / days,
+        RefreshCycle::Weekly(_) | RefreshCycle::Monthly(_) => passed(last) >= passed(now),
     }
 }
 
@@ -256,8 +256,8 @@ mod tests {
         let reset = at("2026-11-20 04:00:00");
         let evening = at("2026-11-20 23:00:00");
 
-        assert!(!same_cycle(cycle, begin, before, reset, utc()));
-        assert!(same_cycle(cycle, begin, reset, evening, utc()));
+        assert!(!still_counts(cycle, begin, before, reset, utc()));
+        assert!(still_counts(cycle, begin, reset, evening, utc()));
     }
 
     #[test]
@@ -268,8 +268,8 @@ mod tests {
         let third_day = at("2026-11-03 12:00:00");
         let fourth_day = at("2026-11-04 12:00:00");
 
-        assert!(same_cycle(cycle, begin, second_day, third_day, utc()));
-        assert!(!same_cycle(cycle, begin, third_day, fourth_day, utc()));
+        assert!(still_counts(cycle, begin, second_day, third_day, utc()));
+        assert!(!still_counts(cycle, begin, third_day, fourth_day, utc()));
         assert_eq!(
             next_refresh(cycle, begin, second_day, utc()),
             Some(at("2026-11-04 04:00:00"))
@@ -285,10 +285,10 @@ mod tests {
         let monday_reset = at("2026-11-23 04:00:00");
         let wednesday = at("2026-11-25 12:00:00");
 
-        assert!(!same_cycle(monday, begin, sunday, monday_reset, utc()));
-        assert!(same_cycle(monday, begin, monday_reset, wednesday, utc()));
-        assert!(same_cycle(thursday, begin, sunday, wednesday, utc()));
-        assert!(!same_cycle(
+        assert!(!still_counts(monday, begin, sunday, monday_reset, utc()));
+        assert!(still_counts(monday, begin, monday_reset, wednesday, utc()));
+        assert!(still_counts(thursday, begin, sunday, wednesday, utc()));
+        assert!(!still_counts(
             thursday,
             begin,
             wednesday,
@@ -304,8 +304,24 @@ mod tests {
         let first_early = at("2026-12-01 03:59:59");
         let first_reset = at("2026-12-01 04:00:00");
 
-        assert!(same_cycle(cycle, begin, last_day, first_early, utc()));
-        assert!(!same_cycle(cycle, begin, first_early, first_reset, utc()));
+        assert!(still_counts(cycle, begin, last_day, first_early, utc()));
+        assert!(!still_counts(cycle, begin, first_early, first_reset, utc()));
+    }
+
+    #[test]
+    fn a_purchase_in_a_later_cycle_holds_through_that_cycle_after_a_rewind() {
+        let begin = at("2026-11-01 05:00:00");
+        let held = |cycle, last, now| still_counts(cycle, begin, at(last), at(now), utc());
+
+        let days = RefreshCycle::Daily(3);
+        assert!(held(days, "2026-11-04 12:00:00", "2026-11-02 12:00:00"));
+        assert!(!held(days, "2026-11-04 12:00:00", "2026-11-07 12:00:00"));
+        let monday = RefreshCycle::Weekly(1);
+        assert!(held(monday, "2026-11-24 12:00:00", "2026-11-20 12:00:00"));
+        assert!(!held(monday, "2026-11-24 12:00:00", "2026-11-30 04:00:00"));
+        let first = RefreshCycle::Monthly(1);
+        assert!(held(first, "2026-12-02 12:00:00", "2026-11-20 12:00:00"));
+        assert!(!held(first, "2026-12-02 12:00:00", "2027-01-01 04:00:00"));
     }
 
     #[test]
@@ -314,7 +330,7 @@ mod tests {
         let then = at("2021-01-01 00:00:00");
         let now = at("2026-11-21 12:00:00");
 
-        assert!(same_cycle(RefreshCycle::None, begin, then, now, utc()));
+        assert!(still_counts(RefreshCycle::None, begin, then, now, utc()));
         assert_eq!(next_refresh(RefreshCycle::None, begin, now, utc()), None);
     }
 

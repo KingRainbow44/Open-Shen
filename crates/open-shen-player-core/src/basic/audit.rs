@@ -252,20 +252,16 @@ pub fn born_verdict(action: Option<u32>) -> Result<(), Retcode> {
         Some(_) => Err(Retcode::NICKNAME_WORD_ILLEGAL),
     }
 }
-
-/// Zeroes both submit counts when `month` is a later calendar month; an earlier one only rewinds.
+/// Zeroes both submit counts in a later calendar month; an earlier one (a rewind) changes nothing.
+/// Zeroes both submit counts when `month` is a later calendar month; an earlier one keeps all.
 pub(crate) fn monthly_refresh(world: &mut World, player: Entity, month: u32) {
     let Some(mut audits) = world.get_mut::<ContentAudits>(player) else {
         return;
     };
-    if audits.month == month {
+    if month <= audits.month {
         return;
     }
-    let later = month > audits.month;
     audits.month = month;
-    if !later {
-        return;
-    }
     audits.nickname.submit_count = 0;
     audits.signature.submit_count = 0;
     send_audit_data(world, player, AuditKind::Nickname);
@@ -695,6 +691,23 @@ mod tests {
         assert_eq!(audits.signature.submit_count, 0);
         assert_eq!(audits.nickname.state, AuditState::Waiting);
         assert_eq!(audits.month, month + 1);
+    }
+
+    #[test]
+    fn a_rewind_to_an_earlier_month_keeps_the_later_month_and_its_counts() {
+        let mut harness = audited();
+        let player = harness.player;
+        submit(&mut harness.world, player, AuditKind::Signature, "Hi", NOW).unwrap();
+        let month = harness.world.get::<ContentAudits>(player).unwrap().month;
+        monthly_refresh(&mut harness.world, player, month + 1);
+        submit(&mut harness.world, player, AuditKind::Signature, "Yo", NOW).unwrap();
+
+        monthly_refresh(&mut harness.world, player, month);
+        monthly_refresh(&mut harness.world, player, month + 1);
+
+        let audits = harness.world.get::<ContentAudits>(player).unwrap();
+        assert_eq!(audits.month, month + 1);
+        assert_eq!(audits.signature.submit_count, 1);
     }
 
     #[test]

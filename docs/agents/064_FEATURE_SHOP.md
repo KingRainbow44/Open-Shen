@@ -146,7 +146,9 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   this crate (032 mechanism 6), so the shop never depends on another leaf; each precondition is
   evaluated from that component as it lands.
 - `bought` counts only if `period_start(cycle, last_buy) == period_start(cycle, now)`, so a cycle
-  boundary resets it without a timer. `RefreshCycle::None` never resets.
+  boundary resets it without a timer. `RefreshCycle::None` never resets. A purchase in a later
+  cycle than now's, which only a clock rewind leaves, also counts: it holds through its own cycle
+  (`still_counts`), the later clock rule.
 - `buyLimit` 0 or absent is `Unlimited`; `isBuyOnce` forces a limit of 1 with no refresh.
 - `limitStrategyList` entries (all of them home level gated in 7.2) are not applied.
 - Shop-level refresh (`ShopExcelConfigData.refreshType`, one row: Paimon's monthly shop) sets
@@ -761,7 +763,8 @@ Unit tests:
 - `refresh.rs`: `a_daily_cycle_starts_at_the_reset_hour`,
   `a_weekly_cycle_starts_on_monday_at_the_reset_hour`,
   `a_monthly_cycle_starts_on_the_first_at_the_reset_hour`,
-  `no_cycle_never_refreshes`, `periods_passed_matches_the_official_day_week_and_month_counts`.
+  `no_cycle_never_refreshes`, `periods_passed_matches_the_official_day_week_and_month_counts`,
+  `a_purchase_in_a_later_cycle_holds_through_that_cycle_after_a_rewind`.
 - `rotate.rs`: `the_selling_item_moves_one_step_per_period_from_the_anchor`,
   `the_rotate_list_wraps_around`, `the_configured_anchor_overrides_the_row_begin_time`,
   `a_zero_refresh_param_sells_nothing`.
@@ -1409,3 +1412,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   `a_weekly_refresh_at_a_later_clock_holds_the_cross_watchers_through_that_week` replaces
   `a_weekly_refresh_stamped_in_a_later_week_is_stale_and_restarts_the_cross_watchers`, seen failing
   first. In-game check under FEA-46, not run.
+- [11-25-2026] (22:30:00) on `fix/world-gadget-env-zone-later-day`: the goods side of the later
+  clock rule. `same_cycle` compared the purchase's cycle with now's for equality, so a `time reset`
+  after a `time shift` into a later cycle cleared a goods row's bought count and let its buy limit
+  be bought twice. It is `still_counts` now: a purchase in a later cycle holds through it.
+  Test `a_purchase_in_a_later_cycle_holds_through_that_cycle_after_a_rewind`, seen failing first.
+  In-game check under FEA-34, not run.

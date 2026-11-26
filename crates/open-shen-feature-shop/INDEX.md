@@ -74,8 +74,8 @@ free behind `[game.shop] free_recharge` or granted by admin.
   only, stops at its first refusal) and `GetActivityShopSheetInfoReq` (empty).
 - `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord` and `ShopRules` (the rotation anchor and
   `free_recharge`, on by default, which the game's preset sets from `[game.shop]`).
-- `src/shop/refresh.rs`: Official day, week and month counts at the reset hour, `same_cycle`,
-  `next_refresh` and the day, week and wall clock helpers.
+- `src/shop/refresh.rs`: Official day, week and month counts at the reset hour, `still_counts`
+  (a purchase in a later cycle holds), `next_refresh` and the day, week and wall clock helpers.
 - `src/shop/rotate.rs`: `Window` and `selling_item`, official `getSellingItemId`.
 - `src/shop/watchers.rs`: `ShopBuy` (official `PlayerBuyShopEvent`) and `report_buy` to the
   `TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID` and `_AND` leaves; a row naming material types
