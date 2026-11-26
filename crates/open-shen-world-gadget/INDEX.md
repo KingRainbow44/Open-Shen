@@ -22,7 +22,8 @@ monster weapons and the monster death pipeline.
 - `src/ability.rs`: The gadget ability executors registered in `lib.rs`, official 3.4
   `AbilityComp` handlers: `CreateGadget` (`byServer` only, at the payload's pose and in its room,
   owned by the source or target, `AbilityGadget` filling `SceneGadgetInfo.ability_gadget`),
-  `CreateMovingPlatform` (an `Ability` platform at the source, with `AbilityGadget` too),
+  `CreateMovingPlatform` (an `Ability` platform at the source, with `AbilityGadget` too; both
+  take the owner's group vision type, `owner_group_vision`),
   `KillServerGadget` (the target's `SubCreature` gadgets of one id) and
   `ServerCreateGadgetOnKillMixin`'s kill hook (in the killed creature's room). A created gadget
   with no props of its own takes its owner's (042's `init_gadget_props` creator). Every created
@@ -86,9 +87,9 @@ monster weapons and the monster death pipeline.
   config's `levelOption` level (`client_gadget_level`: owner's `CreatureLevel`, which an avatar
   lacks so it reads 1, sender's world level, sender's dungeon revise level or config). An id must
   carry the client mark of the sender's `ProtocolVersion` (`sender_mark`), the common mark when
-  the version is unknown. It spawns in the notify's `room_id`, which the 7.2 mapping lacks, so a
-  7.2 gadget lands in the lobby, and under `sight_group_with_owner` (unmapped in 7.2) joins its
-  owner's sight group (`Visibility::WithOwner`).
+  the version is unknown. It spawns in the notify's `room_id`, under `sight_group_with_owner`
+  joins its owner's sight group (`Visibility::WithOwner`), and is held by the sender, or by the
+  holder of an owner that is not an avatar unless `is_peer_id_from_player` is set (`holder_of`).
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes, `IMMOVABLE` as official
   `Entity::isMovable`), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
@@ -250,7 +251,8 @@ monster weapons and the monster death pipeline.
   target, else the source for an owned gadget target) with room in its `SummonSlots` tag (official
   `summon_map_` from the config's `summonTags`) spawns the monster at the payload's pose with
   `VISION_MEET`, at its level plus `levelDelta`, held by its authority peer, `Summoned` (tag, alive
-  by owner, master and born slot) and `BanAllDrop` without `hasDrop`; `MonsterSummonTagNotify` on
+  by owner, master and born slot) and `BanAllDrop` without `hasDrop`, in the summoner's sight group
+  under `sightGroupWithOwner` and with its group vision type; `MonsterSummonTagNotify` on
   each add and death (`on_summon_died`), and the appear's `owner_entity_id`, `summoned_tag`,
   `summon_tag_map` and `servant_info` (`summon_info`).
 - `src/monster/watcher.rs`: `ServerFinishWatcherMixin`'s kill hook, official

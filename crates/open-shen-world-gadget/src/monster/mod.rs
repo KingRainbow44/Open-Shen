@@ -37,6 +37,7 @@ use open_shen_world_scene::entity::{
 use open_shen_world_scene::ids::InScene;
 use tracing::warn;
 
+use crate::client::sight_visibility;
 use crate::error::SpawnError;
 use crate::gadget::{BORN, MISS, insert_config_tags, vision_level};
 use crate::monster::hp_drop::DroppedHpPercent;
@@ -183,14 +184,15 @@ fn lab_name(
 
 /// Spawns the monster and one weapon per non-zero `equips` entry, all or nothing.
 pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, SpawnError> {
-    spawn_monster_as(world, spawn, BORN)
+    spawn_monster_as(world, spawn, BORN, None)
 }
 
-/// `spawn_monster` with its appear's vision; official summons enter with `VISION_MEET`.
+/// `spawn_monster` with its appear's vision and the owner whose sight group it joins, if any.
 pub(crate) fn spawn_monster_as(
     world: &mut World,
     spawn: MonsterSpawn,
     vision: VisionContext,
+    sight_owner: Option<Entity>,
 ) -> Result<Entity, SpawnError> {
     let data = world.resource::<GameData>().0.clone();
     let row = data
@@ -286,7 +288,10 @@ pub(crate) fn spawn_monster_as(
     };
     let mut specs = vec![(
         Some(monster),
-        spec(EntityCategory::Monster, Visibility::Range(level)),
+        spec(
+            EntityCategory::Monster,
+            sight_visibility(world, sight_owner, level),
+        ),
     )];
     let weapon_spec = SpawnSpec {
         authority: AuthorityRule::Follow(monster),

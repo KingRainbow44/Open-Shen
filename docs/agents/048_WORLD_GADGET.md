@@ -1420,15 +1420,19 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    player-core's `AvatarCore`, which world-gadget cannot reach until the seam puts a level on field
    avatars.
 5. Spawn with `GadgetBornType::PLAYER`, `Gadget { owner, .. }`, `GadgetStateComp(0)`,
-   `StateBeginTime`, `ClientGadget`, world-ability's `init_gadget_abilities`, then `SpawnSpec { id:
-   SpawnId::FromClient(entity_id), authority: AuthorityRule::Owner(sender), visibility:
+   `StateBeginTime`, `ClientGadget`, world-ability's `init_gadget_abilities`, the notify's
+   `room_id` (the 7.2 create carries it at 1, 009), then `SpawnSpec { id:
+   SpawnId::FromClient(entity_id), authority: AuthorityRule::Owner(holder), visibility:
    Visibility::Range(level), .. }` through 039's `spawn_entities_except` with `VISION_MEET`, the
    sender's uid as `param` and the sender excluded (official), `level` from the gadget row's
-   `vision_level`. Official `notifyEntityAppear` adds a client-created entity to every viewer's
+   `vision_level`. The holder is the sender, unless an owner was found that is not an avatar and
+   `is_peer_id_from_player` (7.2: 914, 009) is unset: then the player holding the owner's
+   authority (official `createClientGadget`), the sender while the owner has no holder (agent;
+   official sets the owner's peer, 0 without one). Official `notifyEntityAppear` adds a client-created entity to every viewer's
    view, the creator's included, and leaves only the creator, whose client already shows it, out of
    the appear (`VisionContext.exclude_uid`); the appear carries `SceneGadgetInfo.client_gadget` with
-   the owner and target ids (official `GadgetClientComp::toClient`; camp, guid, async load and the
-   peer flag are unmapped in the 7.2 create and stay 0). Combat and ability entries about the gadget
+   the owner and target ids and the peer flag (official `GadgetClientComp::toClient`; camp, guid
+   and async load are unmapped in the 7.2 create and stay 0). Combat and ability entries about the gadget
    reach its viewers, the creator included, and a server-side despawn sends them all the disappear.
    Under `sight_group_with_owner` with an owner found, the gadget joins the owner's sight group
    (official `getOrCreateSightGroup`): `Visibility::WithOwner(owner)`, or the owner's own root when
@@ -1802,8 +1806,9 @@ built and what waits is in the 20:59:25 progress line of 11-20-2026, as correcte
 a created gadget is `Viewer`, first held by its owner's authority peer (official
 `setAuthorityPeerId` only seeds it), and a moving platform carries `AbilityGadget` as well.
 Under `sightGroupWithOwner` a created gadget or moving platform joins its owner's sight group, as
-a client gadget does (official `createGadgetHandler`, `createMovingPlatformHandler`); `Summon`
-does not read the flag yet. An
+a client gadget does (official `createGadgetHandler`, `createMovingPlatformHandler`), and a
+`Summon` its summoner's (official `summonHandler`). All three copy the owner's group vision type
+(world-scene's `GroupVisionType`) onto what they create before its appear. An
 `Ability` platform has no route: official `PlatformComp::init` routes it by the gadget config's
 `move.route` with the offsets, which nothing here reads, since nothing server-side starts an
 ability platform (agent). 060's
@@ -3734,3 +3739,26 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   now carries (WLD-220). Excel types `Avatar` (9 rows), `NPC` (2) and `Monster` (1) are 3.4
   entity types `GadgetType` does not list, so they still code as 0. Test seen failing first;
   in-game check under WLD-220, not run.
+- [11-26-2026] (08:07:28) WLD-263 and WLD-264 follow-ups on `fix/world-gadget-owner-followups`,
+  each checked against official 3.4 `summonHandler`, `createGadgetHandler`,
+  `createMovingPlatformHandler`, `onEvtCreateGadgetNotify` and `createClientGadget`:
+  - `Summon` under `sightGroupWithOwner`: the summon joins its summoner's sight group
+    (`spawn_monster_as` takes the sight owner; `spawn_monster` passes none).
+  - `CreateGadget`, `CreateMovingPlatform` and `Summon` copy the owner's `GroupVisionType` onto
+    what they create before its appear (official `setGroupVisionType`); on-kill gadgets and
+    client gadgets do not, as official.
+  - Client gadget rooms: official reads the notify's `room_id`, which this server already did; the
+    7.2 create carries it at 1 (009), so a client gadget now lands in the client's room (WLD-371).
+  - `is_peer_id_from_player`: the 7.2 create carries it at 914 (009). Official `createClientGadget`
+    gives the gadget the sender's peer when it is set, when there is no owner or when the owner is
+    an avatar, else the owner's authority peer; the holder here is that peer's player
+    (`AuthorityRule::Owner`), the sender while the owner has no holder (agent; official sets 0).
+    The appear's `ClientGadgetInfo` echoes the flag (official `GadgetClientComp::toClient`).
+  - Tests `a_summon_with_its_owners_sight_group_is_seen_exactly_with_the_summoner`,
+    `created_gadgets_and_moving_platforms_take_their_owners_group_vision_type`,
+    `a_summon_takes_its_summoners_group_vision_type`,
+    `a_client_gadget_is_held_by_its_monster_owners_holder_unless_the_sender_claims_it`,
+    `a_client_gadget_appears_to_every_viewer_but_its_creator` (now with the flag) and 009's
+    `v72_evt_create_gadget_notify_carries_the_room_at_1` and
+    `v72_evt_create_gadget_notify_carries_the_peer_flag_at_914`, each seen failing first. In-game
+    checks under WLD-263, WLD-264, WLD-265 and WLD-371, unticked, not run.

@@ -16,7 +16,7 @@ use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::movement::{valid_pos, valid_rot};
 use tracing::debug;
 
-use crate::ability::MEET;
+use crate::ability::{MEET, owner_group_vision};
 use crate::gadget::Gadget;
 use crate::monster::{Monster, MonsterSpawn, spawn_monster_as};
 
@@ -112,6 +112,9 @@ pub(crate) fn summon(
         .map_or(0, |monster| monster.level);
     let link = summoned(world, ctx, summoner, params);
     let entity = world.spawn(link).id();
+    if let Some(vision) = owner_group_vision(world, summoner) {
+        world.entity_mut(entity).insert(vision);
+    }
     let spawn = MonsterSpawn {
         entity: Some(entity),
         scene,
@@ -122,7 +125,8 @@ pub(crate) fn summon(
         born: MonsterBornType::DEFAULT,
         script: None,
     };
-    let summon = match spawn_monster_as(world, spawn, MEET) {
+    let sight_owner = params.sight_group_with_owner.then_some(summoner);
+    let summon = match spawn_monster_as(world, spawn, MEET, sight_owner) {
         Ok(summon) => summon,
         Err(error) => {
             world.despawn(entity);
@@ -267,6 +271,7 @@ mod tests {
     use open_shen_world_ability::InstancedAbilityId;
     use open_shen_world_combat::{CreatureDied, HpReason};
     use open_shen_world_group::spawn::RemoveMode;
+    use open_shen_world_scene::aoi::{GroupVisionType, SceneSight, Visibility};
     use open_shen_world_scene::authority::Authority;
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::InScene;
@@ -439,6 +444,39 @@ mod tests {
         assert_eq!(notifies.len(), 1);
         assert_eq!(notifies[0].monster_entity_id, summoner_id);
         assert_eq!(notifies[0].summon_tag_map, BTreeMap::from([(TAG, 1)]));
+    }
+
+    #[test]
+    fn a_summon_with_its_owners_sight_group_is_seen_exactly_with_the_summoner() {
+        let mut fixture = fixture(2);
+        let summoner = fixture.summoner;
+
+        fixture.summon(&action(|params| params.sight_group_with_owner = true));
+        let grouped = fixture.summons()[0];
+        fixture.summon(&action(|_| {}));
+
+        let summons = fixture.summons();
+        let ranged = summons.iter().find(|summon| **summon != grouped).unwrap();
+        let world = &fixture.harness.world;
+        let seen = world.get::<Visibility>(grouped);
+        assert_eq!(seen, Some(&Visibility::WithOwner(summoner)));
+        let seen = world.get::<Visibility>(*ranged);
+        assert!(matches!(seen, Some(Visibility::Range(_))), "{seen:?}");
+    }
+
+    #[test]
+    fn a_summon_takes_its_summoners_group_vision_type() {
+        let mut fixture = fixture(1);
+        let summoner = fixture.summoner;
+        let world = &mut fixture.harness.world;
+        world.entity_mut(summoner).insert(GroupVisionType(9));
+
+        fixture.summon(&action(|_| {}));
+
+        let summon = fixture.summons()[0];
+        let scene = fixture.harness.big_world();
+        let sight = fixture.harness.world.get::<SceneSight>(scene).unwrap();
+        assert_eq!(sight.group_vision_type(summon), 9);
     }
 
     #[test]
