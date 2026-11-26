@@ -329,7 +329,10 @@ Crates: player-core (`basic/audit.rs`), game (seam `audit.rs`, `intents.rs`). Pl
   - [ ] **In-game:** with `[game.audit]` pointing at a test service, rename the player; the profile shows the name under review, and after `player audit-result <uid> nickname <name> pass` through the admin API the new name shows without relog.
   - [ ] **In-game:** with `[game.audit] url` set, change the signature and log out, append an `AuditResult` op (signature, the new text, fail) for the uid through dbgate's `offline_op.append`, log in; the profile shows the signature as refused.
 - [x] **ACC-62** The monthly submit counts reset in a new local month, and turning the audit off drops a pending audit.
-  - unit-tested: player-core `submit_counts_reset_in_a_new_month`, `a_login_in_a_new_month_resets_the_submit_counts`, `a_text_set_with_the_audit_off_drops_a_pending_audit`, `nothing_auto_passes_with_the_audit_off`
+  - unit-tested: player-core `submit_counts_reset_in_a_new_month`, `a_rewind_to_an_earlier_month_keeps_the_later_month_and_its_counts`, `a_login_in_a_new_month_resets_the_submit_counts`, `a_text_set_with_the_audit_off_drops_a_pending_audit`, `nothing_auto_passes_with_the_audit_off`
+  - [ ] **In-game:** with `[game.audit] url` set, `time shift +31d` (into the next month) and relog,
+    change the signature once, then `time reset`, relog, `time shift +31d` and relog again;
+    `PlayerSignatureAuditDataNotify` still carries `submit_count` 1, not 0.
 - [x] **ACC-63** Audit calls run off the world task, never follow redirects, are counted on failure (`open_shen_game_audit_submit_failures_total`) and are drained at shutdown up to the save drain deadline.
   - unit-tested: game `the_audit_drain_gives_up_at_the_save_drain_deadline`
 - [ ] **ACC-64** A verdict is matched to its exact submission, not only to its text.
@@ -4482,7 +4485,8 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `a_timed_out_gadget_hands_its_slot_back_to_the_owners_zone_count`,
     `clearing_sends_every_tracked_animal_off_with_a_miss_and_keeps_the_zone_counts`,
     `zone_counts_round_trip_through_the_save_part`,
-    `a_login_on_another_day_from_four_in_the_morning_clears_every_count`
+    `a_login_on_another_day_from_four_in_the_morning_clears_every_count`,
+    `a_relog_after_a_rewind_to_an_earlier_day_keeps_every_count`
   - plan: 048, 049
   - crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `scene_env_animal.rs`), game
     (`console/commands.rs`, `seam/scene.rs`)
@@ -4495,6 +4499,9 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     until five crabs have come out, walk more than 40 m from them for 12 s, then log out and back
     in (on a session begun after 4 am today) within 10 minutes of the first crab and return; no
     crab comes out until those 10 minutes are over.
+  - [ ] **In-game:** `time shift +1d` and relog, `tp -2785 199 -4618 3` and wait until five crabs
+    have come out, walk more than 40 m from them for 12 s, then `time reset`, relog and return; no
+    crab comes out (the zone keeps its five, stamped a day ahead).
 
 ### 4.11 Fish pools
 Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
@@ -7624,10 +7631,13 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - unit-tested: feature-shop `mall_tabs_list_only_open_shops`
   - [x] **In-game:** open the shop from the Paimon menu; every tab the client shows (Paimon's Bargains, Recommended, Crystal Top-Up, ...) opens with its goods and none stays empty or loading.
 - [x] **FEA-34** Buy limits count per cycle (day, three days, week, month) from the reset hour in the region's time zone; the bought count resets after a cycle boundary and the refresh countdown names the next reset.
-  - unit-tested: feature-shop `the_cycle_reads_its_type_and_param`, `a_daily_cycle_starts_at_the_reset_hour`, `a_three_day_cycle_counts_from_the_row_begin`, `a_weekly_cycle_starts_on_its_week_day_at_the_reset_hour`, `a_monthly_cycle_starts_on_its_month_day_at_the_reset_hour`, `no_cycle_never_refreshes`, `periods_passed_matches_the_official_day_week_and_month_counts`, `the_next_refresh_is_the_next_reset_on_the_cycle_s_day`, `a_region_east_of_utc_resets_earlier`, `days_and_weeks_turn_at_the_reset_hour`, `the_wall_clock_text_is_on_the_region_time_zone`, `bought_resets_after_a_cycle_boundary`, `a_purchase_before_the_row_begin_counts_none`, `a_zero_buy_limit_is_unlimited`
+  - unit-tested: feature-shop `the_cycle_reads_its_type_and_param`, `a_daily_cycle_starts_at_the_reset_hour`, `a_three_day_cycle_counts_from_the_row_begin`, `a_weekly_cycle_starts_on_its_week_day_at_the_reset_hour`, `a_monthly_cycle_starts_on_its_month_day_at_the_reset_hour`, `no_cycle_never_refreshes`, `periods_passed_matches_the_official_day_week_and_month_counts`, `the_next_refresh_is_the_next_reset_on_the_cycle_s_day`, `a_region_east_of_utc_resets_earlier`, `days_and_weeks_turn_at_the_reset_hour`, `the_wall_clock_text_is_on_the_region_time_zone`, `bought_resets_after_a_cycle_boundary`, `a_purchase_before_the_row_begin_counts_none`, `a_zero_buy_limit_is_unlimited`, `a_purchase_in_a_later_cycle_holds_through_that_cycle_after_a_rewind`
   - [x] **In-game:** set `[game.daily] timezone = "America/New_York"`, restart, run `tp 2683 200
     -1642 3` (Mondstadt), open Blanche's general goods (shop 1004) and select Wheat; its refresh
     countdown ends at 04:00 New York time (09:00 UTC in winter), not 04:00 UTC.
+  - [ ] **In-game:** `time shift +1d`, `tp 2683 200 -1642 3` and buy Wheat at Blanche's general
+    goods (shop 1004) up to its limit, then `time reset` and relog; Wheat still shows no purchases
+    left and another buy is refused.
 - [x] **FEA-35** Rotating goods (Paimon's Bargains' monthly characters and weapons) sell the official `getSellingItemId` pick from the rotation anchor (`[game.shop] rotate_anchor`, 2020-10-01 by default).
   - unit-tested: feature-shop `the_selling_item_moves_one_step_per_period_from_the_anchor`, `the_rotate_list_wraps_around`, `the_configured_anchor_overrides_the_row_begin_time`, `a_daily_rotation_divides_the_days_by_its_param`, `a_zero_refresh_param_sells_nothing`, `a_rotating_row_outside_its_window_or_with_an_empty_list_sells_nothing`, `a_row_that_does_not_rotate_sells_its_own_item`, `the_rotating_goods_grant_the_item_on_sale_now`, `every_7_2_rotating_goods_row_sells_one_of_its_list_in_november_2026`
   - [x] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
