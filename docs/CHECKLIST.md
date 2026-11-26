@@ -37,6 +37,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L4-9** One world worker spins after `time shift` and `time reset` under co-op load.
   Rerun: no clock loop found, two set-back leaks fixed; the log shows the same slowdown in co-op
   fights without a clock move, so profile the load next. Tests: ACC-42.
+- [ ] **L15-1** A co-op camp fight with spawned hilichurls stalled the world for about 4.3 s,
+  5.7 min after `time shift +8h` and `time reset`: a `PingReq` answered after 4.5 s, slow
+  `CombatInvocationsNotify` inputs doubled, and the busy worker sat in disk wait. Tests: ACC-42.
 - [ ] **L4-3** Hide and seek shows none of its stage countdowns. Tests: WLD-347.
 - [ ] **T2-8** A face-the-avatar region spawn refuses with no zone after a console `tp` (fix on
   main, rerun). Tests: WLD-205.
