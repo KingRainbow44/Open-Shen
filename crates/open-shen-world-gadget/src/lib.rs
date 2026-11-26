@@ -42,11 +42,12 @@ pub mod world_spawns;
 mod testing;
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::CombatTypeArgument;
 use open_shen_resources::{ActionKind, MixinKind};
 use open_shen_types::LifeState;
 use open_shen_world_ability::exec::lua::LuaCallHooks;
 use open_shen_world_ability::{Executors, MixinHooks};
-use open_shen_world_combat::{CombatSet, KillHooks, Life, StaminaHooks};
+use open_shen_world_combat::{CombatSet, KillHooks, Life, StaminaHooks, VehicleStaminaHooks};
 use open_shen_world_group::VmInstallers;
 use open_shen_world_group::load::GroupLoadHooks;
 use open_shen_world_group::spawn::{
@@ -54,6 +55,7 @@ use open_shen_world_group::spawn::{
 };
 use open_shen_world_scene::aoi::ViewHooks;
 use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
+use open_shen_world_scene::invoke::CombatInvokeRoutes;
 use tracing::debug;
 
 pub use ability::{AbilityGadget, SubCreature, spawn_at_avatar};
@@ -129,6 +131,7 @@ fn build(r: &mut Registrar) {
     r.on_event(monster::alert::on_left_scene);
     r.on_event(monster::alert::on_scene_init_finished);
     r.on_event(ability::on_creature_died);
+    r.on_event(vehicle::on_creature_died);
     r.on_event(monster::death::on_creature_died);
     r.on_event(death::on_creature_died);
     r.on_event(client::on_owner_died);
@@ -187,6 +190,7 @@ fn init(world: &mut World, _: &WorldInit) {
     info_hooks.leaving.push(fish_pool::on_leaving);
     info_hooks.despawning.push(vehicle::on_scene_despawning);
     info_hooks.movable.push(gadget::movable);
+    info_hooks.scene_locations.push(vehicle::vehicle_locations);
     let mut view_hooks = world.resource_mut::<ViewHooks>();
     view_hooks.entered.push(platform::on_entered_view);
     view_hooks.exited.push(platform::on_exited_view);
@@ -194,7 +198,16 @@ fn init(world: &mut World, _: &WorldInit) {
     kill_hooks.gadget_owner = Some(gadget::owner);
     kill_hooks.gadget_type = Some(gadget::gadget_type);
     world.resource_mut::<LuaCallHooks>().gadget_id = Some(gadget::lua_gadget_id);
-    world.resource_mut::<StaminaHooks>().in_monster_alert = Some(monster::alert::player_in_alert);
+    let mut stamina_hooks = world.resource_mut::<StaminaHooks>();
+    stamina_hooks.in_monster_alert = Some(monster::alert::player_in_alert);
+    stamina_hooks.vehicles = Some(VehicleStaminaHooks {
+        tick: vehicle::tick_driven,
+        max: vehicle::max_stamina,
+        change: vehicle::change_vehicle_stamina,
+    });
+    world
+        .resource_mut::<CombatInvokeRoutes>()
+        .add(CombatTypeArgument::ENTITY_MOVE, vehicle::on_vehicle_move);
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);
     world.insert_resource(distance);
