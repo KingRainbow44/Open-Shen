@@ -9376,11 +9376,10 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - [x] **In-game:** with activity 2005 open between its days 10 and 20, `quest accept 4001309` then
     `quest finish 4001309`; the gate trace shows `ActivityCondStateChangeNotify` for 2005 with
     2005041 among the met conds.
-  - [ ] **In-game:** on a pack whose `Server/NewActivityCondGroupExcelConfigData.json` carries group
+  - [x] **In-game:** on a pack whose `Server/NewActivityCondGroupExcelConfigData.json` carries group
     504901 with cond 50490402, schedule activity 5049, run `grouplink register 50490401 5049` and,
     from its third day, `grouplink finish 50490401`; the gate trace shows
     `ActivityCondStateChangeNotify` with 50490402 among the met conds.
-    - FAIL 2026-11-24 R14-3: `grouplink finish 50490401` recorded the bundle but 50490402 never met, as 5049's cond group 504901 has no row on the 7.2.0 pack
   - [x] **In-game:** with `Server/NewActivityCondExcelConfigData.json` in the pack, schedule activity 2005 and log in; the `ActivityCondStateChangeNotify` meet list never carries cond 2005005, whose server default state is inactive, while 2005's other day conds meet.
 - [x] **FEA-232** Quest links: `ACTIVITY_END` accept triggers on a settled schedule (a schedule the calendar lacks has ended once a calendar arrived), `ACTIVITY_TRIGGER_UPDATE` counts per key (`updateQuestContent`), `ACTIVITY_TRIGGER_FAILED`, and the quest exec `SetActivityCondState`.
   - unit-tested: feature-activity `schedule_finds_an_entry_by_its_id_ended_or_not`, `a_schedule_has_ended_from_its_end_on`, `a_schedule_the_calendar_lacks_has_ended_once_a_calendar_arrived`, `a_count_goes_on_its_key_and_is_published`, `an_activity_with_no_record_counts_nothing`, `a_count_is_read_only_while_its_record_is_opening`
