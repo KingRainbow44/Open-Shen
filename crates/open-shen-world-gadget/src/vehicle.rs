@@ -1010,6 +1010,10 @@ mod tests {
             gadget.content,
             Some(scene_gadget_info::Content::VehicleInfo(expected))
         );
+        let owner_peer = peer_of(&harness.world, OWNER).unwrap();
+        assert_eq!(gadget.authority_peer_id, owner_peer.0);
+        assert_eq!(gadget.born_type, GadgetBornType::NONE);
+        assert_eq!(gadget.owner_entity_id, 0);
     }
 
     #[test]

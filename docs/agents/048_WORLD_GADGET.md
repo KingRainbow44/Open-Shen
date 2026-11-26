@@ -3633,3 +3633,14 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `scene_monster_info_carries_each_weapons_ability_state`,
   `a_created_equip_part_weapon_holds_its_gadget_config_abilities`, seen failing first. WLD-396
   added with its in-game check, not run.
+- [11-26-2026] (09:10:00) In-game failure L3-4 (summoned Waverider never drawn), checked against
+  official 3.4: the vehicle appear carries what `GadgetVehicleComp::toClient` and
+  `Gadget::toClient` fill for a player vehicle (`owner_uid`, `cur_stamina`, the seats, born
+  `NONE`, no owner entity or group, level from `refreshProp`), and the 7.2 numbering matches (009
+  Progress). The failing appears carried `authority_peer_id` 0 (the builds predate the claim
+  before the first appear), but the 11-23 appears that the same 7.2 client drew and boarded did
+  too, and a reappear with peer 1 stayed undrawn, so authority is not the cause. The only
+  difference left in the logs is the account: boat level 30 drawn, 69 and 90 not. L3-4 is
+  reworded, not fixed; WLD-291 gains a world level 0 against 8 check. Test
+  `a_player_vehicle_appears_owned_with_its_config_stamina` now also pins the owner's peer as the
+  first appear's authority, born `NONE` and no owner entity; it passes on main as a pin.
