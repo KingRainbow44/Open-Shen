@@ -3,25 +3,30 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar::{AvatarDepots, by_guid, choose_avatar};
 use open_shen_player_core::basic::is_open;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::item::{Cost, check_cost, pay};
 use open_shen_proto::game::{
     ActionReasonType, GCGTCInviteReq, GCGTCInviteRsp, GCGTCTavernChallengeData,
-    GCGTCTavernChallengeUpdateNotify,
+    GCGTCTavernChallengeUpdateNotify, GCGTCTavernInfoNotify,
 };
-use open_shen_resources::{GcgCharacterLevelRow, GcgTables};
-use open_shen_types::{ItemCount, ItemId, Retcode, Uid};
+use open_shen_resources::{ConstValues, GcgCharacterLevelRow, GcgTables};
+use open_shen_types::{ElementType, ItemCount, ItemId, Retcode, Uid};
 use tracing::debug;
 
 use crate::duel::enter_deck;
+use crate::intent::BroadcastTavernInfo;
 use crate::model::{GameId, GcgChallenges, GcgProgress, GcgTavern, GcgTavernInvite};
+use crate::scene;
 use crate::unlock::{can_start, named_by_finish_cond};
 
 /// Official `OPEN_STATE_GCG_TAVERN_SCENE_BUILDER`.
 pub const SCENE_BUILDER_OPEN_STATE: OpenStateId = OpenStateId(3309);
 /// Official `OPEN_STATE_GCG_INVITE`.
 pub const INVITE_OPEN_STATE: OpenStateId = OpenStateId(3301);
+/// Sit to stand pairs in its first value, `"1:2,4:5"`; official reads no other value.
+const TAVERN_POINTS: &str = "CONST_VALUE_GCG_TAVERN_POINT_ID";
 
 /// Official `tryUnlockLevel`: true when a normal level or the hard level joined `levels`.
 pub fn unlock_levels(
@@ -178,7 +183,98 @@ pub(crate) fn on_win(world: &mut World, player: Entity, uid: Uid, level: GameId)
     }
 }
 
-/// Official `GCGTavernChallenge::invite`; the character sits only once stage 3 places it.
+/// Official `getCharacterNpcSitPoint`: the current seating's invite point, 0 before a seating.
+pub fn sit_point(tavern: &GcgTavern, tables: &GcgTables) -> u32 {
+    let row = tables.scene_distributions.get(tavern.scene.distribution_id);
+    row.map_or(0, |row| row.invite_scene_point)
+}
+
+/// Official `findGCGCharacterNpcStandPoint`: the stand point paired with `sit`, else 0.
+pub fn stand_point(values: &ConstValues, sit: u32) -> u32 {
+    let Some(pairs) = values.get(TAVERN_POINTS).and_then(<[String]>::first) else {
+        return 0;
+    };
+    for pair in pairs.split(',') {
+        let Some((from, to)) = pair.split_once(':') else {
+            continue;
+        };
+        if from.trim().parse::<u32>() == Ok(sit) {
+            return to.trim().parse().unwrap_or(0);
+        }
+    }
+
+    0
+}
+
+/// Official `fillTavernInfo`: the owner's chosen avatar and where the invited character is.
+pub(crate) fn info_of(world: &World, owner: Entity) -> GCGTCTavernInfoNotify {
+    let (avatar_id, element_type) = chosen_avatar(world, owner).unwrap_or_default();
+    let invite = world.get::<GcgTavernInvite>(owner);
+    GCGTCTavernInfoNotify {
+        avatar_id,
+        element_type,
+        character_id: invite.map_or(0, |invite| invite.character_id),
+        level_id: invite.map_or(0, |invite| invite.level_id.0),
+        point_id: invite.map_or(0, |invite| invite.point_id),
+        ..GCGTCTavernInfoNotify::default()
+    }
+}
+
+/// Official `getChooseAvatarGuid`'s formal avatar: its id and `getCurElementType`.
+fn chosen_avatar(world: &World, player: Entity) -> Option<(u32, u32)> {
+    let avatar = by_guid(world, player, choose_avatar(world, player)?)?;
+    let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let depots = world.get::<AvatarDepots>(avatar);
+    let depot = depots.and_then(|depots| tables.skill_depots.get(depots.current));
+    let skill = depot.and_then(|depot| tables.skills.get(depot.energy_skill));
+    let element = skill.map_or(ElementType::None, |skill| skill.cost_elem_type);
+
+    Some((avatar_id.0, element.code()))
+}
+
+/// Official `onEnterTavern`: the entering player hears the owner's invited character.
+pub fn on_enter_tavern(world: &mut World, uid: Uid, owner: Entity) {
+    let notify = info_of(world, owner);
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `enterStateCharacterStand` on a tavern duel's settle: the character stands up.
+pub(crate) fn on_settle(world: &mut World, player: Entity, uid: Uid) {
+    let Some(mut invite) = world.get::<GcgTavernInvite>(player).copied() else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let tavern = world.get::<GcgTavern>(player);
+    let sit = tavern.map_or(0, |tavern| sit_point(tavern, data.gcg()));
+
+    invite.point_id = stand_point(&data.item().const_values, sit);
+    world.entity_mut(player).insert(invite);
+    broadcast(world, player, uid);
+}
+
+/// Official `clearTavernInfo`: the invited character leaves and the owner's tavern hears it.
+pub(crate) fn dismiss(world: &mut World, player: Entity, uid: Uid) {
+    if world.entity_mut(player).take::<GcgTavernInvite>().is_some() {
+        broadcast(world, player, uid);
+    }
+}
+
+/// Official `broadcastTavernInfo` then `broadNpcInfo`.
+fn broadcast(world: &mut World, owner: Entity, owner_uid: Uid) {
+    let notify = info_of(world, owner);
+    request(
+        world,
+        BroadcastTavernInfo {
+            uid: owner_uid,
+            notify,
+        },
+    );
+    scene::broadcast(world, owner, owner_uid);
+}
+
+/// Official `GCGTavernChallenge::invite`, then `enterStateCharacterSit`.
 pub(crate) fn on_invite(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -228,11 +324,15 @@ fn invite(
     }
     enter_deck(world, player, Some(level_id)).map_err(|error| error.retcode())?;
 
+    let tavern = world.get::<GcgTavern>(player);
     let invite = GcgTavernInvite {
         character_id,
         level_id,
+        point_id: tavern.map_or(0, |tavern| sit_point(tavern, data.gcg())),
     };
     world.entity_mut(player).insert(invite);
+    broadcast(world, player, uid);
+
     Ok(())
 }
 
@@ -270,9 +370,14 @@ fn unlock_character(
 mod tests {
     use super::*;
     use crate::model::{ChallengeId, Deck, DeckSlot, GcgCardId, GcgDeckSystem};
-    use crate::testing::{CHARACTER_UNLOCK_ITEM, Harness, UID, gcg_tables, test_pack};
+    use crate::testing::{
+        CHARACTER_UNLOCK_ITEM, Harness, INVITE_SIT, INVITE_STAND, UID, gcg_tables, test_pack,
+    };
     use open_shen_player_core::item::count;
-    use open_shen_resources::{GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgLevelCond, Table};
+    use open_shen_proto::game::GCGTavernNpcInfo;
+    use open_shen_resources::{
+        ConstValueRow, GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgLevelCond, Table,
+    };
 
     const FREE: u32 = 4;
     const PAID: u32 = 5;
@@ -432,11 +537,7 @@ mod tests {
         assert_eq!(invite(&mut harness, FREE, 42), Retcode::GCG_TC_LEVEL_LOCKED);
         assert_eq!(invited(&harness), None);
         assert_eq!(invite(&mut harness, FREE, 41), Retcode::SUCC);
-        let expected = GcgTavernInvite {
-            character_id: FREE,
-            level_id: GameId(41),
-        };
-        assert_eq!(invited(&harness), Some(expected));
+        assert_eq!(invited(&harness), Some(sitting(0)));
     }
 
     #[test]
@@ -530,5 +631,113 @@ mod tests {
             harness.sent_of::<GCGTCTavernChallengeUpdateNotify>().len(),
             1
         );
+    }
+
+    #[test]
+    fn the_stand_point_is_paired_with_the_sit_point_in_the_first_value_only() {
+        let row = ConstValueRow {
+            name: TAVERN_POINTS.into(),
+            value: vec!["1:2,4:5".into(), "1:3,4:6,7:8".into()],
+        };
+        let values = ConstValues::from_rows("const", vec![row]).unwrap();
+        let empty = ConstValues::from_rows("const", Vec::new()).unwrap();
+
+        assert_eq!(stand_point(&values, 1), 2);
+        assert_eq!(stand_point(&values, 4), 5);
+        assert_eq!(stand_point(&values, 7), 0);
+        assert_eq!(stand_point(&empty, 1), 0);
+    }
+
+    #[test]
+    fn the_sit_point_is_the_current_seatings_invite_point() {
+        let tables = gcg_tables();
+        let mut tavern = GcgTavern::default();
+
+        assert_eq!(sit_point(&tavern, &tables), 0);
+        tavern.scene.distribution_id = 1;
+        assert_eq!(sit_point(&tavern, &tables), INVITE_SIT);
+        tavern.scene.distribution_id = 2;
+        assert_eq!(sit_point(&tavern, &tables), 106);
+    }
+
+    fn seat_tavern(harness: &mut Harness, distribution_id: u32) {
+        let mut tavern = GcgTavern::default();
+        tavern.scene.distribution_id = distribution_id;
+        harness.world.entity_mut(harness.player).insert(tavern);
+    }
+
+    fn sitting(point_id: u32) -> GcgTavernInvite {
+        GcgTavernInvite {
+            character_id: FREE,
+            level_id: GameId(41),
+            point_id,
+        }
+    }
+
+    #[test]
+    fn an_invite_seats_the_character_on_the_invite_point_and_tells_the_tavern() {
+        let mut harness = invite_harness();
+        with_valid_deck(&mut harness);
+        harness.open(SCENE_BUILDER_OPEN_STATE);
+        harness.open(INVITE_OPEN_STATE);
+        seat_tavern(&mut harness, 1);
+
+        assert_eq!(invite(&mut harness, FREE, 41), Retcode::SUCC);
+
+        assert_eq!(invited(&harness), Some(sitting(INVITE_SIT)));
+        let infos = harness.captured().infos.clone();
+        assert_eq!(infos.len(), 1);
+        let info = &infos[0];
+        assert_eq!((info.uid, info.notify.character_id), (UID, FREE));
+        assert_eq!(
+            (info.notify.level_id, info.notify.point_id),
+            (41, INVITE_SIT)
+        );
+        let npcs = harness.captured().npcs.clone();
+        let seated = GCGTavernNpcInfo {
+            id: FREE,
+            level_id: 41,
+            scene_point_id: INVITE_SIT,
+            ..GCGTavernNpcInfo::default()
+        };
+        assert_eq!(npcs.last().unwrap().notify.character_npc, Some(seated));
+    }
+
+    #[test]
+    fn a_tavern_settle_stands_the_invited_character_on_its_stand_point() {
+        let mut harness = invite_harness();
+        seat_tavern(&mut harness, 1);
+        on_settle(&mut harness.world, harness.player, UID);
+        harness.settle();
+        assert!(harness.captured().infos.is_empty());
+
+        harness
+            .world
+            .entity_mut(harness.player)
+            .insert(sitting(INVITE_SIT));
+        on_settle(&mut harness.world, harness.player, UID);
+        harness.settle();
+
+        assert_eq!(invited(&harness), Some(sitting(INVITE_STAND)));
+        let infos = harness.captured().infos.clone();
+        assert_eq!(infos.len(), 1);
+        assert_eq!(infos[0].notify.point_id, INVITE_STAND);
+        assert_eq!(harness.captured().npcs.len(), 1);
+    }
+
+    #[test]
+    fn entering_the_tavern_tells_the_player_where_the_owners_character_sits() {
+        let mut harness = invite_harness();
+        harness
+            .world
+            .entity_mut(harness.player)
+            .insert(sitting(INVITE_SIT));
+
+        on_enter_tavern(&mut harness.world, UID, harness.player);
+
+        let infos = harness.sent_of::<GCGTCTavernInfoNotify>();
+        assert_eq!(infos.len(), 1);
+        assert_eq!((infos[0].character_id, infos[0].level_id), (FREE, 41));
+        assert_eq!((infos[0].point_id, infos[0].avatar_id), (INVITE_SIT, 0));
     }
 }
