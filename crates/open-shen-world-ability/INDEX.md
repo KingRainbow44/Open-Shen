@@ -69,7 +69,8 @@ authorities read.
   `ModifySkillCDByModifierCountMixin` (executor in `actions/cooldown.rs`),
   `CostStaminaMixin` (an avatar's player or a vehicle, `stamina.rs`), `DebugMixin`, `ResistClimateMixin` into the player's
   `ClimateResists` and `climate_resist_ratio`, world-scene's `ClimateResistHook` (`climate.rs`),
-  `ReviveElemEnergyMixin` (`energy.rs`), the
+  `ReviveElemEnergyMixin` (`energy.rs`), `FieldEntityCountChangeMixin` and `ScenePropSyncMixin`,
+  kept only for their recover info (`recover.rs`), the
   element, shield bar, elite and global shields (`shield.rs`, with official
   `shield_ability_name_map_`: an avatar's sub, element and elite shield mixins per ability, and
   `ShieldSourceNumUpdated` with their ability count on each add), `AvatarSteerByCameraMixin`'s

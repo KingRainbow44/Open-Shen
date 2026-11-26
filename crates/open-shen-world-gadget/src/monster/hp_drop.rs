@@ -13,6 +13,7 @@ use open_shen_world_scene::ids::InScene;
 
 use crate::monster::Monster;
 use crate::monster::death::drop_owners;
+use crate::monster::summon::BanAllDrop;
 use crate::trifle::{DropOrigin, drop_origin};
 
 /// Percent of max HP at full health, official's starting `dropped_hp_percent_`.
@@ -84,6 +85,9 @@ pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
     let Some(monster_id) = world.get::<Monster>(monster).map(|state| state.monster_id) else {
         return;
     };
+    if world.get::<BanAllDrop>(monster).is_some() {
+        return;
+    }
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.monster().monsters.get(monster_id) else {
         return;
@@ -216,6 +220,27 @@ mod tests {
             ..CombatInvocationsNotify::default()
         };
         harness.notify(OWNER, hits);
+    }
+
+    #[test]
+    fn a_monster_banned_from_drops_drops_nothing_as_its_hp_falls() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {SLIME}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let monster = harness.monster(group, 1).unwrap();
+        harness.give_hp(monster, 100.0);
+        harness.world.entity_mut(monster).insert(BanAllDrop);
+
+        hits(&mut harness, monster, &[30.0, 30.0]);
+
+        assert!(harness.events::<MonsterHpDropped>().is_empty());
     }
 
     #[test]

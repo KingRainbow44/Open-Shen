@@ -121,7 +121,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, held count, the use target, the
   satiation filter, then each op's own check, the revive dish's included), `consume` (pays, runs
   `ADD_ITEM`, `OPEN_RANDOM_CHEST` and the 7.2 `ADD_GADGET_CHAIN_LEVEL`, returns `ItemEffect`s for
-  the energy, stamina, `ADD_CUR_HP`, `RELIVE_AVATAR`, `ADD_SERVER_BUFF` ops and the satiation fill,
+  the energy, stamina, `ADD_CUR_HP`, `RELIVE_AVATAR`, `ADD_SERVER_BUFF`, `MAKE_GADGET` ops and the
+  satiation fill,
   emits `ItemUsed`, starts the cooldown), `UseOpClaims` and `claim_use_op`. An item with any other
   op or the `PLAYER_AVATAR` target answers `ITEM_NOT_USABLE` and is kept.
 - `weapon.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk, returned

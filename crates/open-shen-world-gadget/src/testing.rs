@@ -19,8 +19,8 @@ use open_shen_resources::{
     MaterialType, MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow,
     NpcTables, PathHash, PathHashIndex, PathHashRow, PlatformPoint, PointArray, PropGrowCurve,
     ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute,
-    SceneRoutes, SceneRow, SceneTables, ServerBuffType, Table as ResourceTable, VehicleConfig,
-    VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
+    SceneRoutes, SceneRow, SceneTables, ServerBuffType, SummonTag, Table as ResourceTable,
+    VehicleConfig, VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
@@ -810,6 +810,17 @@ fn monster_configs() -> AbilityTables {
         entities: entities.into(),
         ..AbilityTables::default()
     }
+}
+
+/// Gives `HILI`'s config these summon slots.
+pub(crate) fn with_summon_tags(pack: &mut ResourcePack, tags: Vec<SummonTag>) {
+    let mut tables = monster_configs();
+    let hili = tables
+        .entities
+        .get_mut(HILI_CONFIG.1)
+        .expect("the hili config is in the test pack");
+    hili.combat.summon.summon_tags = tags;
+    pack.set_ability(tables);
 }
 
 fn path_hashes() -> PathHashIndex {

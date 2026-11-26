@@ -253,6 +253,9 @@ pub enum ItemUseOp {
     AddItem,
     #[serde(rename = "ITEM_USE_OPEN_RANDOM_CHEST")]
     OpenRandomChest,
+    /// Param 0 is the gadget, made a metre ahead of the current avatar.
+    #[serde(rename = "ITEM_USE_MAKE_GADGET")]
+    MakeGadget,
     /// Element, then the energy for an avatar of that element and for any other.
     #[serde(rename = "ITEM_USE_ADD_ELEM_ENERGY")]
     AddElemEnergy,
@@ -1027,6 +1030,18 @@ mod tests {
         assert_eq!(row.item_use[0].use_op, ItemUseOp::AddGadgetChainLevel);
         assert_eq!(row.item_use[0].use_param[..2], ["100010", "1"]);
         assert_eq!(row.item_use[1].use_op, ItemUseOp::Other);
+    }
+
+    #[test]
+    fn a_gadget_item_reads_its_make_gadget_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 100225, "materialType": "MATERIAL_CONSUME", "itemUse": [
+                {"useOp": "ITEM_USE_MAKE_GADGET", "useParam": ["70300080", "", "", "", ""]}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::MakeGadget);
+        assert_eq!(row.item_use[0].use_param[0], "70300080");
     }
 
     #[test]

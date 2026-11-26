@@ -761,7 +761,7 @@ pub enum CampTargetType {
     AllianceIncludeSelf,
 }
 
-/// 7.2 hides `aliveByOwner`, `hasDrop`, `isElite`, `levelDelta` and `affixList`: all read 0.
+/// 7.2 hides `hasDrop`, `isElite`, `levelDelta` and `affixList`: all read 0.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SummonParams {
@@ -770,6 +770,8 @@ pub struct SummonParams {
     pub summon_tag: u32,
     pub born_slot_index: u32,
     pub sight_group_with_owner: bool,
+    /// 7.2's key is set on the summons whose official 3.4 rows set `aliveByOwner`.
+    #[serde(alias = "ODMJLJOHHCN")]
     pub alive_by_owner: bool,
     pub has_drop: bool,
     pub is_elite: bool,
@@ -2000,6 +2002,23 @@ mod tests {
         assert_eq!(event.source_name, "loose");
         assert_eq!(event.lua_call_type, LuaCallType::FromGroup);
         assert_eq!(event.param1, DynamicFloat::Const(2.0));
+    }
+
+    #[test]
+    fn a_7_2_summon_reads_its_alive_by_owner_key() {
+        let summon = ActionParams::parse(
+            ActionKind::Summon,
+            &object(
+                r#"{ "monsterID": 26060301, "summonTag": 26060301, "ODMJLJOHHCN": true,
+                     "PJEGBFJJDOB": true, "sightGroupWithOwner": true }"#,
+            ),
+        );
+
+        let ActionParams::Summon(params) = summon else {
+            panic!("not a summon: {summon:?}");
+        };
+        assert!(params.alive_by_owner);
+        assert!(!params.has_drop);
     }
 
     #[test]

@@ -96,6 +96,8 @@ pub(crate) const REVIVE_DISH: ItemId = ItemId(108_005);
 pub(crate) const HEAL_DISH: ItemId = ItemId(108_020);
 /// The 7.2 Fragile Resin: `ITEM_USE_ADD_ITEM` 60 resin, up to 20 at once.
 pub(crate) const FRAGILE_RESIN: ItemId = ItemId(107_009);
+/// The 7.2 consumable 100225: `ITEM_USE_MAKE_GADGET` 70300080, one at a time.
+pub(crate) const GADGET_ITEM: ItemId = ItemId(100_225);
 /// A 7.2 chest material: `ITEM_USE_OPEN_RANDOM_CHEST` on drop 7000600, here two ores.
 pub(crate) const LOOT_CHEST: ItemId = ItemId(115_001);
 pub(crate) const LOOT_CHEST_DROP: DropId = DropId(7_000_600);
@@ -641,6 +643,7 @@ fn material_rows() -> Vec<MaterialRow> {
         ..row
     };
     vec![
+        usable(GADGET_ITEM, ItemUseOp::MakeGadget, &["70300080", ""], 1),
         dish(
             usable(STAMINA_DISH, ItemUseOp::AddCurStamina, &["40"], 1),
             98,

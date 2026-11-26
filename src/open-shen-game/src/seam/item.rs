@@ -19,6 +19,7 @@ use open_shen_world_combat::{
     BuffId, EnergyGain, HealAmount, HpReason, Life, ReviveHp, StaminaReason, add_avatar_buff,
     add_energy, add_satiation, add_team_buff, change_stamina, heal, revive, satiation_full,
 };
+use open_shen_world_gadget::spawn_at_avatar;
 use open_shen_world_scene::team::{CurrentAvatar, on_field};
 use tracing::debug;
 
@@ -245,6 +246,12 @@ fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
                 if let Err(error) = add_avatar_buff(world, avatar, BuffId(buff), duration_ms) {
                     debug!("item {item} added no avatar buff: {error}");
                 }
+            }
+            return;
+        }
+        ItemEffect::MakeGadget { gadget_id } => {
+            if let Err(error) = spawn_at_avatar(world, player, gadget_id) {
+                debug!("item {item} made no gadget {gadget_id}: {error}");
             }
             return;
         }

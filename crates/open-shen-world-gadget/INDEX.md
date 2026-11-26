@@ -30,7 +30,9 @@ monster weapons and the monster death pipeline.
   and `CreateMovingPlatform` ones are first held by their owner's authority peer
   (`force_authority`) and move on when that peer leaves. Its
   `on_creature_died`, subscribed before the death handlers, kills alive-by-owner sub creatures and
-  runs world-ability's `owner_killed`. `spawn_at_avatar` (`ITEM_USE_MAKE_GADGET`) has no caller.
+  runs world-ability's `owner_killed`; `leaving_with_owner`, 039's `InfoHooks::leaving_with`, takes
+  the living alive-by-owner ones out in their owner's disappear. `spawn_at_avatar`
+  (`ITEM_USE_MAKE_GADGET`, the game seam's item effect).
 - `src/amber_wind.rs`: Official `getAmberWindNewGadgetId`: a group `AmberWind` gadget in a group
   with an area spawns as the id its city's reached statue level names (`new_gadget_id`), the level
   read through `CityLevelRead`, which the game installs.
@@ -187,7 +189,8 @@ monster weapons and the monster death pipeline.
   `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (room,
   script `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players and the
   killer, else the world owner), `BossKilledByHate` (the monster's group and config, engaged
-  players and the killer, skipped on a `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, and
+  players and the killer, skipped on a `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, the
+  summoner's slot freed (`summon.rs`), and
   `on_creature_died`, world-combat's `CreatureDied` subscriber. A boss chest's boss reports its
   death to `boss_chest` before `MonsterDied`; `MonsterDieHooks` (053's controller `OnDie`) run
   right after `MonsterDied`, the monster still in the scene, with the killing hit's element; its
@@ -204,7 +207,7 @@ monster weapons and the monster death pipeline.
   world-combat's `HpRatioChanged`, `MonsterHpDropped` for each excel `hpDrops` threshold crossed
   for the first time, owned like `MonsterDied`'s drops with no killer; saved by `persist.rs`.
   Official `onChangeHp`: `SPECIFIC_MONSTER_HP_CHANGE` with the old and new whole percent when its
-  tens digit changes, both from the HP the change carries.
+  tens digit changes, both from the HP the change carries. A `BanAllDrop` monster drops none.
 - `src/monster/level.rs`: `group_spawn_level`, official `Group::getAdjustedLevel`: a group
   monster's or gadget's script level plus world-group's `GroupRecords::revise_level` and the
   scene's `SceneReviseLevel` (a dungeon's level revise or a tower level's monster level), through
@@ -228,14 +231,22 @@ monster weapons and the monster death pipeline.
   group builder (a script spawn's born type and level route) raising `ANY_MONSTER_LIVE` (at the adjusted level,
   `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook (with the script's
   `ai_config_id` and the `LevelRoute` as `level_route_id`) and `force_alert`
-  (`MonsterForceAlertNotify` to group viewers), `Summoned` (nothing writes it until plan 045's
-  summon action), `leaving_with` (the weapons and the living summons alive by it leave with a
-  monster), and the saved `DroppedHpPercent` restored at the group's load.
+  (`MonsterForceAlertNotify` to group viewers), `spawn_monster` gives each monster its config's
+  `SummonSlots`, `leaving_with` (the weapons and the living summons alive by it leave with a
+  monster; `summons_alive_by` is also 039's `InfoHooks::leaving_with`), and the saved
+  `DroppedHpPercent` restored at the group's load.
 - `src/monster/route.rs`: `MonsterRoute` and `set_monster_route`, official
   `Monster::setupMonsterRoute`: a point array route built as a platform's, with reach events, speed
   level and arrive range, sent to viewers in `MonsterPointArrayRouteUpdateNotify` and on appear in
   `SceneMonsterInfo` and, for the 7.2 client, `SceneEntityAiInfo`; `arrival_point`, 046's
   `MemberBuilders` hook for a client `PLATFORM_ARRIVAL` (a route point with a reach event only).
+- `src/monster/summon.rs`: The `Summon` ability action, official `summonHandler`: a monster (the
+  target, else the source for an owned gadget target) with room in its `SummonSlots` tag (official
+  `summon_map_` from the config's `summonTags`) spawns the monster at the payload's pose with
+  `VISION_MEET`, at its level plus `levelDelta`, held by its authority peer, `Summoned` (tag, alive
+  by owner, master and born slot) and `BanAllDrop` without `hasDrop`; `MonsterSummonTagNotify` on
+  each add and death (`on_summon_died`), and the appear's `owner_entity_id`, `summoned_tag`,
+  `summon_tag_map` and `servant_info` (`summon_info`).
 - `src/monster/watcher.rs`: `ServerFinishWatcherMixin`'s kill hook, official
   `AbilityServerFinishWatcherMixin::onKill`: a monster's non-`Disappear` death, its predicates on
   the killer with the kill's attack tag, then `WatcherProgressAdded` (one step) for the engaged

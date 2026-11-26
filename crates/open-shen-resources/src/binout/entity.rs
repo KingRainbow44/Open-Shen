@@ -39,10 +39,26 @@ pub struct ConfigEntityTags {
     pub init_tags: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct ConfigCombat {
     pub property: CombatProperty,
+    pub summon: ConfigSummon,
+}
+
+/// A monster's summon slots, official `ConfigSummon` read by `Monster::initAbility`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ConfigSummon {
+    pub summon_tags: Vec<SummonTag>,
+}
+
+/// At most `max_num` living summons of `summon_tag` at once.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SummonTag {
+    pub summon_tag: u32,
+    pub max_num: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -135,6 +151,32 @@ mod tests {
         assert_eq!(friendly.ai.friendliness, 1);
         assert_eq!(hostile.ai.friendliness, 0);
         assert_eq!(bare.ai.friendliness, 0);
+    }
+
+    #[test]
+    fn a_monster_config_reads_its_summon_tags_and_one_without_has_none() {
+        let config: ConfigEntity = serde_json::from_str(
+            r#"{ "combat": { "summon": { "summonTags": [
+                { "IMIOBNELAMK": true, "copyOwnerThreatList": true, "maxNum": 3,
+                  "name": "Magbeast_Gecko_Summon", "summonTag": 26302103 },
+                { "summonTag": 7 }
+            ] } } }"#,
+        )
+        .unwrap();
+        let bare: ConfigEntity = serde_json::from_str(r#"{ "combat": {} }"#).unwrap();
+
+        let tags = [
+            SummonTag {
+                summon_tag: 26302103,
+                max_num: 3,
+            },
+            SummonTag {
+                summon_tag: 7,
+                max_num: 0,
+            },
+        ];
+        assert_eq!(config.combat.summon.summon_tags, tags);
+        assert!(bare.combat.summon.summon_tags.is_empty());
     }
 
     #[test]

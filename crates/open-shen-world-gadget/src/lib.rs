@@ -181,6 +181,7 @@ fn init(world: &mut World, _: &WorldInit) {
         blossom_chest::blossom_chest_info,
         boss_chest::boss_chest_info,
         monster::scene_monster_info,
+        monster::summon::summon_info,
         npc::scene_npc_info,
         vehicle::avatar_vehicle_info,
         fish_pool::fish_pool_info,
@@ -191,6 +192,8 @@ fn init(world: &mut World, _: &WorldInit) {
     info_hooks.player_leaving.push(fish_pool::on_player_leaving);
     info_hooks.leaving.push(vehicle::exit_all);
     info_hooks.leaving.push(fish_pool::on_leaving);
+    info_hooks.leaving_with.push(ability::leaving_with_owner);
+    info_hooks.leaving_with.push(monster::summons_alive_by);
     info_hooks.despawning.push(vehicle::on_scene_despawning);
     info_hooks.movable.push(gadget::movable);
     info_hooks.scene_locations.push(vehicle::vehicle_locations);
@@ -251,6 +254,9 @@ fn init(world: &mut World, _: &WorldInit) {
         .expect("one executor per ability action kind");
     executors
         .action(ActionKind::KillServerGadget, ability::kill_server_gadget)
+        .expect("one executor per ability action kind");
+    executors
+        .action(ActionKind::Summon, monster::summon::summon)
         .expect("one executor per ability action kind");
     executors
         .action(ActionKind::GenerateElemBall, elem_ball::generate_elem_ball)

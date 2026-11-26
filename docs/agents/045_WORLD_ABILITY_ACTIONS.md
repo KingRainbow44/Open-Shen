@@ -2371,7 +2371,8 @@ the design above, official is built:
     `campTargetType`, `byServer`, `ownerIsTarget`, `lifeByOwnerIsAlive`, `lifeByOwnerV2`,
     `sightGroupWithOwner`, `enableRotationOffset`; the born position is the payload's),
     `Summon` (`monsterID`, `summonTag`, `bornSlotIndex`, `sightGroupWithOwner`, and 3.4's
-    `aliveByOwner`, `hasDrop`, `isElite`, `levelDelta`, `affixList`, which 7.2 hides),
+    `aliveByOwner`, `hasDrop`, `isElite`, `levelDelta`, `affixList`, which 7.2 hides; 7.2's
+    `ODMJLJOHHCN` is read as `aliveByOwner`),
     `KillServerGadget` (`gadgetInfo.configID`), `TriggerDropEquipParts` (`dropAll`,
     `equipParts`), `TriggerThrowEquipPart` (`equipPart`) and `TriggerCreateGadgetToEquipPart`
     (`equipPart`, `gadgetID`). `MixinKind` gains `ServerCreateGadgetOnKillMixin` (`campID`,
@@ -2780,3 +2781,13 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
 - [11-26-2026] (00:31:02) 048 knock-on from `feat/world-gadget-init-tags-and-distance-consts`:
   gadget spawn inserts the config's `entityTags.initTags` into `EntityTags` without a notify;
   monster spawn (049) does not yet.
+- [11-26-2026] (01:26:34) `FieldEntityCountChangeMixin` and `ScenePropSyncMixin` run in
+  world-ability (`exec/mixins/recover.rs`), not 048, since they only keep their invoke for
+  `fillRecoverInfo` (agent): `MixinState::FieldEntityCount` (0 from the add, as official
+  `isNeedRecover` is always true) and `MixinState::MassiveProps` (by `MassivePropSyncInfo.id`, each
+  prop by type kept only for a higher `sync_flag`; clear-all, then deletes, then the merge; past
+  6000 ids cleared; recovered in `massive_prop_list` while not empty). `MixinState` is no longer
+  `Copy`. 048 registers `Summon` (`monster/summon.rs`).
+- [11-26-2026] (02:08:55) `SummonParams.alive_by_owner` takes 7.2's `ODMJLJOHHCN` as an alias
+  (orchestrator assumption q162, pending the human): the key is set on the 7.2 Summon rows whose
+  official 3.4 rows set `aliveByOwner`. Test `a_7_2_summon_reads_its_alive_by_owner_key`.

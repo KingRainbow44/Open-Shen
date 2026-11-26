@@ -72,8 +72,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
   monster or gadget config (with `lightWeightRemove`; 7.2's level entity `abilityName` by alias),
   its `combat.property` HP guards
-  (`CombatProperty`), its `move` type (`ConfigMove`), its `entityTags.initTags`
-  (`ConfigEntityTags`) and a monster's `aibeta.friendliness` (`ConfigAiBeta`).
+  (`CombatProperty`), a monster's `combat.summon.summonTags` (`ConfigSummon`, `SummonTag`), its
+  `move` type (`ConfigMove`), its `entityTags.initTags` (`ConfigEntityTags`) and a monster's
+  `aibeta.friendliness` (`ConfigAiBeta`).
 - `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
   attack, defense, lock HP, invincible, creator property, `level` and `LevelOption`) and the
   `equipment.attachTo` point (`attach_point`, a monster weapon's part), the `vehicle` block
@@ -305,7 +306,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   word, conclusion and parent lookups.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
-  `MaterialType` with its 3.4 code, `rankLevel`, `autoEnterBag` (`None` on a pack without the column), `ItemUse` with `ItemUseOp` (`GainFlycloak` and `AddDungeonCondTime` among them), padding uses dropped, max use
+  `MaterialType` with its 3.4 code, `rankLevel`, `autoEnterBag` (`None` on a pack without the column), `ItemUse` with `ItemUseOp` (`GainFlycloak`, `MakeGadget` and `AddDungeonCondTime` among them), padding uses dropped, max use
   count, `ItemUseTarget`, use level, cooldown group and time, satiation params, `DestroyRule`
   and return lists),
   `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set,

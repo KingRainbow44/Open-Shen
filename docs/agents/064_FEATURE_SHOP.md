@@ -1474,7 +1474,7 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   now (054's later clock rule, q151). Test
   `a_buy_at_a_rewound_clock_counts_for_the_later_cycle_it_holds`, seen failing first.
 - [11-25-2026] (23:43:43) Activity shop follow-ups (`feat/feature-shop-activity-open-and-sheet-goods`,
-  FEA-41, FEA-352), design under "Shop: activity shops": `check_shop_open` refuses an activity
+  FEA-41, FEA-354), design under "Shop: activity shops": `check_shop_open` refuses an activity
   shop with no opening schedule with 706 before its shop row (official `isShopOpen`'s activity
   clause), so `GetShopReq`, `BuyGoodsReq`, the recommend tab and the sheet request all answer it;
   `sheet_gate` hides goods whose sheet is neither open nor an ahead preview (official
@@ -1492,5 +1492,5 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   `a_sheet_reads_its_ahead_preview_flag`; proto-v72
   `v72_get_activity_shop_sheet_info_req_is_26076_with_the_shop_type_at_1` (written after the
   mapping). Not built: the 7.2 `ShopGoods.secondary_sheet_id` stays unmapped (PRO-120), quest and
-  sea lamp sheet conds (no 7.2 sheet uses them). In-game checks under FEA-41, FEA-352 and PRO-301,
+  sea lamp sheet conds (no 7.2 sheet uses them). In-game checks under FEA-41, FEA-354 and PRO-302,
   not run.

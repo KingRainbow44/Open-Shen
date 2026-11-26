@@ -263,11 +263,12 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
   - unit-tested: game `aoi_counters_grow_by_the_aoi_stats_delta_of_each_wake`, `each_ack_outcome_has_its_own_saves_total_label`
   - [ ] **In-game:** log in fresh and walk across a few AOI cells while reading the game's `/metrics`; `aoi_relocations_total`, `aoi_appears_total` and `aoi_disappears_total` grow.
 - [x] **ACC-48** The region clock follows the admin offset (`clock/<region>`): every world, wall timer, save and ping stamp moves with it, a lowered offset never fires timers early (and queues `WallClockRewound`, which resin answers, ACC-79), a raised one never trips the ping timeout, and a change either way sends every online player the login's `ServerTimeNotify` and `PlayerTimeNotify`.
-  - unit-tested: ecs `only_a_clock_that_moved_back_queues_the_rewound_event`; game `the_offset_moves_now_and_instant_at_for_every_clone`, `a_negative_offset_never_reads_before_1970`, `a_running_world_follows_a_lowered_offset_and_keeps_firing_timers`, `the_save_and_ping_stamps_follow_a_lowered_offset`, `a_raised_offset_leaves_the_ping_stamp_as_fresh_as_it_was`, `a_changed_offset_queues_one_shift_event_either_way`; player-core `a_clock_shift_sends_every_player_the_time_notifies_of_a_login`
+  - unit-tested: ecs `only_a_clock_that_moved_back_queues_the_rewound_event`; game `the_offset_moves_now_and_instant_at_for_every_clone`, `a_negative_offset_never_reads_before_1970`, `a_running_world_follows_a_lowered_offset_and_keeps_firing_timers`, `the_save_and_ping_stamps_follow_a_lowered_offset`, `a_raised_offset_leaves_the_ping_stamp_as_fresh_as_it_was`, `a_changed_offset_queues_one_shift_event_either_way`, `a_lowered_offset_queues_the_shift_before_the_rewind`; player-core `a_clock_shift_sends_every_player_the_time_notifies_of_a_login`
   - see also: PLT-138
   - [x] **In-game:** with two players online in one world, run `time shift +169h`; neither session drops (no `ServerDisconnectClientNotify` 10, no `PingTimeout` in the gate log).
   - [x] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
   - [x] **In-game:** send an avatar on a four hour expedition and keep the expedition page open, then type `time shift +1h` on stdin; without a relog the page's countdown drops by an hour, and after `time reset` it keeps the time it had left at the reset, matching a relog.
+  - [ ] **In-game:** in the realm, start a furniture craft after `time shift +1d` and keep the Creation Queue open, then `time reset`; `ServerTimeNotify` and `PlayerTimeNotify` arrive before the rebased `FurnitureMakeRsp`, and the open queue never shows the craft ready or an Obtain button.
 
 ### 1.5 Game server startup and configuration
 Crates: game (`lib.rs`, `builder.rs`, `config.rs`, `preset.rs`, `main.rs`). Plans: 022, 030, 031. Milestones: M1, M8.
@@ -4236,11 +4237,40 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     and the log has no "invoke target ... is not in the scene" for either.
 - [ ] **WLD-265** The rest of the ability gadget actions: `Summon`, `FieldEntityCountChangeMixin`,
   `ScenePropSyncMixin`, `WindSeedSpawnerMixin`, alive-by-owner sub creatures leaving with their
-  owner (WLD-304, WLD-317), and an item that makes a gadget (`spawn_at_avatar` has no caller).
-  - partial: `spawn_at_avatar` built / the rest not built (048 task; `Summon` needs client recovery
-    of the 7.2 `ConfigMonster` fields)
+  owner (WLD-304, WLD-317), and an item that makes a gadget (`ITEM_USE_MAKE_GADGET`).
+  - partial: `Summon` (the summoner's `summonTags` slots, `MonsterSummonTagNotify`, the appear's
+    summon fields, the HP drop ban), the two recover-only mixins, alive-by-owner gadgets and
+    summons leaving in their owner's disappear, and `ITEM_USE_MAKE_GADGET` built /
+    `WindSeedSpawnerMixin` (no 7.2 site, no wind seed play) and the summon's `isElite` and
+    `affixList` not built
+  - blocked: client recovery (the 7.2 `Summon` keys for `hasDrop`, `isElite`, `levelDelta` and
+    `affixList`; until then a 7.2 summon drops no HP drops)
   - unit-tested: world-gadget
-    `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`
+    `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`,
+    `a_summon_appears_at_the_payload_naming_its_summoner_and_tag`,
+    `the_summoners_appear_lists_every_configured_tag_with_its_count`,
+    `a_full_or_unconfigured_tag_summons_nothing`,
+    `summon_needs_a_monster_host_a_payload_and_a_valid_place`,
+    `a_summon_without_drops_is_banned_from_them`,
+    `a_dying_summon_frees_its_slot_and_tells_the_viewers`,
+    `a_created_gadget_alive_by_its_owner_leaves_the_scene_with_it`,
+    `a_monster_banned_from_drops_drops_nothing_as_its_hp_falls`; world-ability
+    `a_field_entity_count_recovers_zero_until_the_client_counts`,
+    `scene_props_keep_the_highest_sync_flag_per_prop_and_recover_by_id`,
+    `scene_props_clear_all_before_deletes_and_updates`; world-scene
+    `what_leaves_with_an_entity_shares_its_disappear_down_the_chain`; resources
+    `a_monster_config_reads_its_summon_tags_and_one_without_has_none`,
+    `a_gadget_item_reads_its_make_gadget_op`; player-core `a_gadget_item_makes_its_gadget`
+  - [ ] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
+    cicins (summon tag 26060301) appear where she casts, on both clients, and fly at the avatar,
+    and the server log has no "ability Summon not implemented" line.
+  - [ ] **In-game:** use item 100225 from the bag; gadget 70300080 appears a metre ahead of the
+    current avatar.
+  - [ ] **In-game:** in co-op, the host casts Dehya's elemental skill, then a guest joins the
+    world; the guest sees the field, and the log has no "ability FieldEntityCountChangeMixin not
+    implemented" line.
+  - [ ] **In-game:** in co-op, set grass alight with Pyro, then a guest joins the world; the guest
+    sees the burning grass, and the log has no "ability ScenePropSyncMixin not implemented" line.
 - [x] **WLD-266** `KillSelf` kills a creature through its HP, at once or after its duration, then
   removes it; HP-less gadgets leave before the next action.
   - unit-tested: world-gadget `kill_self_kills_a_monster_through_its_hp`,
@@ -4824,10 +4854,13 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   - see also: MP-24, MP-26
   - [x] **In-game:** in co-op, damage a hilichurl, then a guest joins; the hilichurl's HP bar shows
     the rescaled maximum.
-- [ ] **WLD-304** Summons alive by their owner leave the scene with it.
+- [x] **WLD-304** Summons alive by their owner leave the scene with it.
   - unit-tested: world-gadget `summons_living_by_their_owner_leave_the_scene_with_it`,
-    `a_silent_removal_takes_the_weapons_and_raises_no_die`
-  - partial: the owner-leave handling built / nothing summons (045's summon action, WLD-265)
+    `a_silent_removal_takes_the_weapons_and_raises_no_die`,
+    `a_summon_alive_by_its_summoner_leaves_the_scene_with_it`; resources
+    `a_7_2_summon_reads_its_alive_by_owner_key`
+  - [ ] **In-game:** let a Cryo Cicin Mage summon her cicins, then walk out of sight of the camp
+    until it unloads; the cicins leave with the mage.
 - [x] **WLD-305** Monster spawns carry their config's initial entity tags.
   - unit-tested: world-gadget `a_group_monster_appears_with_its_config_initial_tags_and_no_tag_notify`
   - [ ] **In-game:** blocked until a 7.2 monster config lists `entityTags.initTags` (none does);
@@ -4945,11 +4978,12 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_disappear_kill_emits_no_boss_killed_by_hate_but_still_drops`
   - [ ] **In-game:** in co-op, both players engage the Electro Hypostasis (scene 3, group 133001313)
     and the host lands the kill; the Archive's kill count for it rises on both players' accounts.
-- [ ] **WLD-317** Summons alive by their owner die with it.
-  - unit-tested: world-gadget `summons_living_by_their_owner_die_with_it`
-  - partial: the owner-death handling built / nothing summons (045's summon action, WLD-265)
-  - [ ] **In-game:** once monsters summon, kill a summoner whose minions live by it; the minions
-    die with it.
+- [x] **WLD-317** Summons alive by their owner die with it.
+  - unit-tested: world-gadget `summons_living_by_their_owner_die_with_it`,
+    `a_summon_alive_by_its_summoner_dies_with_it`; resources
+    `a_7_2_summon_reads_its_alive_by_owner_key`
+  - [ ] **In-game:** let a Cryo Cicin Mage summon her cicins, then kill her; the cicins die with
+    her.
 - [x] **WLD-318** The rest of official `Monster::onDie`: a monster whose excel row names a
   `serverScript` runs `Scripts/Monster/<name>.lua`'s `OnDie(context, element_type, strike_type)`
   after its death drops, still in the scene (the killing hit's element and strike 0, else 0 and
@@ -7046,7 +7080,7 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
   - plan: 060 (talk exec table)
   - unit-tested: player-quest `set_gadget_state_sets_the_state_of_the_gadget_the_row_names`, `set_gadget_state_fails_on_a_bad_state_no_gadget_or_one_the_row_does_not_name`, `set_gadget_state_on_a_gadget_off_any_group_sets_the_state_then_fails_the_talk`, `npc_talk_hands_the_talked_to_entity_to_the_finish_execs`, `transfer_changes_nothing_and_lets_the_talk_go_on`; resources `a_talk_row_keeps_its_typed_execs_and_drops_the_padding`
   - [ ] **In-game:** `quest accept 1101925 --force` (main 11019), `tp -789 231 231 3`, then talk to the fight traces (group 133107249, config 249005) and finish talk 1101925; `GadgetTalkChangeNotify` carries talk state 24900501 and the group's `GADGETTALK_DONE_249015` trigger removes the traces.
-- [x] **QST-255** The post-3.4 talk exec `CHANGE_OPENSTATE` (2 7.2 talks, open state 6328 to 0 or 1) sets the open state to its 0 or 1 like the quest exec `SET_OPEN_STATE`, recovered: talk 6716705 is offered only while 6328 is 0 and leads into 6716708, which sets it to 1.
+- [x] **QST-257** The post-3.4 talk exec `CHANGE_OPENSTATE` (2 7.2 talks, open state 6328 to 0 or 1) sets the open state to its 0 or 1 like the quest exec `SET_OPEN_STATE`, recovered: talk 6716705 is offered only while 6328 is 0 and leads into 6716708, which sets it to 1.
   - plan: 060 (talk exec table)
   - unit-tested: player-quest `change_openstate_sets_the_open_state_to_its_flag`, `recovered_lists_startable_mains_using_recovered_handlers`
   - [ ] **In-game:** holding avatar 10000125, `quest finish 7612206`, then talk to NPC 7167 in Nod-Krai and pick talk 6716708; `OpenStateChangeNotify` carries 6328 at 1 and talk 6716705 is no longer offered.
@@ -7401,11 +7435,11 @@ Crates: player-watcher (`table/item.rs`, `table/player.rs`, `table/quest.rs`), g
 
 - [x] **QST-161** Item kinds: `OBTAIN_MATERIAL_NUM` (only the named materials), `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM` (the held count), `OBTAIN_RELIQUARY_NUM` (rank exact or at least), `COST_MATERIAL` and `USE_ITEM`.
   - unit-tested: player-watcher `obtain_material_num_counts_only_the_named_materials`, `possess_material_num_reads_the_held_count`, `cost_material_counts_what_was_paid`, `obtain_reliquary_num_matches_the_rank_exactly_or_at_least`
-- [x] **QST-162** `LOGIN` and `ACCUMULATE_DAILY_LOGIN` count a login (the login event is ACC-83) on a later reset day than the last (a login at a rewound clock counts none) (the login a watcher was added in counts once); `WORLD_LEVEL_UP` counts the limit crossing its level.
-  - unit-tested: player-watcher `login_counts_its_own_add_then_each_login_on_another_reset_day`, `a_login_after_a_rewind_counts_no_day_until_a_later_one`, `a_login_watcher_added_during_a_login_counts_that_login_once`, `a_login_watcher_re_added_with_progress_gains_nothing_from_the_add`, `world_level_up_counts_the_limit_crossing_its_level`, `world_level_up_refreshes_from_the_stored_limit_and_follows_its_prop`
+- [x] **QST-162** `LOGIN` and `ACCUMULATE_DAILY_LOGIN` count a login (the login event is ACC-83) on a later reset day than the last (a login at a rewound clock, or while the daily reset holds a later day, counts none) (the login a watcher was added in counts once); `WORLD_LEVEL_UP` counts the limit crossing its level.
+  - unit-tested: player-watcher `login_counts_its_own_add_then_each_login_on_another_reset_day`, `a_login_after_a_rewind_counts_no_day_until_a_later_one`, `a_relog_after_a_shift_and_a_reset_counts_no_second_day`, `a_login_while_the_daily_reset_holds_a_later_day_counts_nothing`, `a_login_watcher_added_during_a_login_counts_that_login_once`, `a_login_watcher_re_added_with_progress_gains_nothing_from_the_add`, `world_level_up_counts_the_limit_crossing_its_level`, `world_level_up_refreshes_from_the_stored_limit_and_follows_its_prop`
   - [x] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out before the daily reset and log in after it; `BattlePassAllDataNotify` and the page show 72001 at 1/1, done. Relog the same day; it stays at 1. (A session left open across the reset reads 2 after the next relog, as official 3.4 does.)
-  - [ ] **In-game:** with battle pass mission 72001 (`LOGIN`) open, `time shift +1d` and relog (72001 at 1/1), then `time reset` and relog; 72001 still reads 1, not 2.
-  - [ ] **In-game:** with battle pass mission 72001 (`LOGIN`) open, `time shift +1d` and relog (72001 at 1/1), `time reset` and relog, then `time shift +1d` again and relog; 72001 still reads 1, not 2.
+  - [ ] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out, `time shift +1d` and log in (72001 at 1/1); log out, `time reset` and log in; `BattlePassAllDataNotify` still reads 72001 at 1, not 2. (A shift while online refreshes at once, and the next relog counts that day's login again, as official 3.4 does for a session left open across the reset.)
+  - [ ] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out, `time shift +1d` and log in (72001 at 1/1); log out, `time reset` and log in; log out, `time shift +1d` again and log in; `BattlePassAllDataNotify` still reads 72001 at 1, not 2.
   - [ ] **In-game:** on an account about to reach world level 3, raise adventure rank past it (`prop player_level 25`, finish its ascension quest); the burst no longer lists global watcher 3003 (`WORLD_LEVEL_UP` 3) after a relog.
 - [x] **QST-163** Quest kinds: `FINISH_QUEST_AND` (each listed quest once; done at once when added after them), `FINISH_QUEST_OR`, `FINISH_PARENT_QUEST_AND`, `FINISH_PARENT_QUEST_OR` and `DAILY_TASK` (every finished commission).
   - unit-tested: player-watcher `finish_quest_and_counts_each_listed_quest_once`, `finish_quest_or_finishes_on_any_listed_quest`, `an_and_watcher_added_after_its_quests_finished_is_done_at_once`, `daily_task_counts_every_finished_commission`
@@ -7848,7 +7882,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - unit-tested: feature-shop `an_opening_activity_shop_lists_its_sheets_from_their_open_day_to_the_schedule_end`, `an_activity_shop_with_no_opening_schedule_is_not_open`, `a_shop_that_sells_for_no_activity_schedule_has_no_sheets`; resources `an_activity_shop_row_reads_its_shop_type_as_a_code`, `a_sheet_opens_on_its_last_time_cond_s_day_and_on_day_one_without_one`, `the_real_pack_activity_shop_sheets_match_the_7_2_data`
   - plan: 064, 062 (calendar)
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog, then open the activity's shop (shop type 1037) from its event page; the gate trace shows `GetActivityShopSheetInfoReq` on 26076 with shop type 1037, and the reply lists sheet 1 from the entry's begin and sheet 2 from the reset of its eighth day, both ending at the entry's end. With the entry removed it answers retcode 706 and no sheets.
-- [x] **FEA-352** An activity shop is open only while one of its activity schedules is open (`GetShopReq`, `BuyGoodsReq` and the recommend tab answer 706 otherwise), and its goods follow their sheet: shown once the sheet's conds hold, or before when the sheet is an ahead preview, and sold only once they hold (`FAIL` before).
+- [x] **FEA-354** An activity shop is open only while one of its activity schedules is open (`GetShopReq`, `BuyGoodsReq` and the recommend tab answer 706 otherwise), and its goods follow their sheet: shown once the sheet's conds hold, or before when the sheet is an ahead preview, and sold only once they hold (`FAIL` before).
   - unit-tested: feature-shop `an_activity_shop_with_no_opening_schedule_refuses_get_shop_and_buy`, `an_activity_shop_lists_goods_of_open_and_previewed_sheets`, `goods_of_a_sheet_not_yet_open_are_not_sold_until_its_day`; resources `a_sheet_reads_its_ahead_preview_flag`
   - plan: 064, 062 (calendar)
   - see also: FEA-41
@@ -12909,7 +12943,7 @@ Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
 - [x] **PRO-297** `BatchBuyGoodsReq` decodes on 1447 with the goods list at 11 and the shop type at 13, as the 7.2 shop module's batch buy and the Beyond exchange shop's coin buy send it; the uint32 at 9 neither sender sets stays unmapped. Behaviour: FEA-38.
   - unit-tested: proto-v72 `v72_batch_buy_goods_req_is_1447_with_the_list_at_11_and_the_shop_type_at_13`
   - [ ] **In-game:** in the card game shop, select several card goods and buy them together; the gate trace shows `BatchBuyGoodsReq` on 1447 with the shop type at 13 and one entry per goods at 11, never undecodable, answered by `BatchBuyGoodsRsp` on 1773.
-- [x] **PRO-301** `GetActivityShopSheetInfoReq` decodes on 26076 with the shop type at 1, as the 7.2 activity shop page sends it on opening, and is answered on 29854. Behaviour: FEA-41.
+- [x] **PRO-302** `GetActivityShopSheetInfoReq` decodes on 26076 with the shop type at 1, as the 7.2 activity shop page sends it on opening, and is answered on 29854. Behaviour: FEA-41.
   - unit-tested: proto-v72 `v72_get_activity_shop_sheet_info_req_is_26076_with_the_shop_type_at_1`
   - [ ] **In-game:** with an activity shop's schedule open (FEA-41's calendar entry), open that shop from its event page; the gate trace shows `GetActivityShopSheetInfoReq` on 26076 with the shop type at 1, never undecodable, answered by `GetActivityShopSheetInfoRsp` on 29854.
 - [x] **PRO-121** Wishes decode: `GetGachaInfoReq` (1481, empty) with `Rsp` (1508, retcode 12), `GachaInfo.is_new_wish` at 1859, `GachaOpenWishNotify` (6518, schedule 6, type 8), `GachaWishReq` (24302, schedule 9, item 11, type 3) and `DoGachaRsp.make_win_50_50` at 462.
