@@ -473,6 +473,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.8** Gate login, routing and kicks (9 tests): PLT-87, PLT-255, PLT-256, PLT-257, PLT-258, PLT-90, PLT-95, PLT-97
 - [ ] **PLT 14.9** Node: the region registry and login arbitration (5 tests): PLT-100, PLT-102, PLT-107, PLT-109
 - [ ] **PLT 14.10** Dbgate: the region's database door (5 tests): PLT-111, PLT-116, PLT-117, PLT-118, PLT-119
+- [ ] **PLT 14.11** Storage backends and the save blob (3 tests): PLT-125
 - [ ] **PLT 14.12** The broker: in-process, hub and NATS (1 test): PLT-131
 - [ ] **PLT 14.13** The gate to game tunnel (1 test): PLT-143
 - [ ] **PLT 14.14** Game engine core: ECS, signals, timers and persistence (2 tests): PLT-151, PLT-263
@@ -659,7 +660,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (010 open question: renumber `AuditKind` behind an `AUDIT_KIND_NONE = 0` or record an exception): PLT-136
 - [ ] human decision (013 open question 1: past `max_handshakes`, close at once or queue with a bound): PLT-142
 - [ ] human decision (014 open question 1: keep the Postgres trim mark upsert or switch to `FOR UPDATE`): PLT-124
-- [ ] human decision (014 open question 2: keep refusing a standalone MongoDB server): PLT-125
 - [ ] human decision (016 open question: reword 001's data principle to name the zip form): PLT-166
 - [ ] human decision (018 open questions): PLT-181
 - [ ] human decision (018: the extraction is still undesigned): PLT-179
