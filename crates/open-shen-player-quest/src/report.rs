@@ -103,6 +103,17 @@ fn recovered_kinds(
             }
         });
     }
+    let talks = tables.talk.talks_of(main).iter();
+    for talk in talks.filter_map(|&id| tables.talk.talks.get(id)) {
+        for exec in &talk.finish_exec {
+            let Some(kind) = exec.kind.known().map(HandlerKind::TalkExec) else {
+                continue;
+            };
+            if handlers.provenance(kind) == Some(Provenance::Recovered) {
+                kinds.insert(kind);
+            }
+        }
+    }
 
     kinds.into_iter().collect()
 }
@@ -210,9 +221,10 @@ pub fn describe(reason: &BlockReason) -> String {
 mod tests {
     use open_shen_resources::{
         AcceptData, MainQuestRow, OverlaySource, QuestCond, QuestCondType, QuestContent,
-        QuestContentType, QuestTables, SubQuestRow, Table, TypeName,
+        QuestContentType, QuestTables, SubQuestRow, Table, TalkExec, TalkExecType, TalkRow,
+        TalkTables, TypeName,
     };
-    use open_shen_types::QuestId;
+    use open_shen_types::{QuestId, TalkId};
 
     use super::*;
     use crate::cond::{CondCx, CondHandler};
@@ -269,7 +281,7 @@ mod tests {
         }
     }
 
-    /// 1 plain, 2 recovered, 3 unsupported twice plus no accept data, 4 has no sub quests.
+    /// 1 plain, 2 recovered twice, 3 unsupported twice plus no accept data, 4 has no sub quests.
     fn pack() -> ResourcePack {
         let mains = (1..=4)
             .map(|id| MainQuestRow {
@@ -286,12 +298,22 @@ mod tests {
             bare,
             sub(303, 3, vec![cond(QuestCondType::PlayerLevelEqualGreater)]),
         ];
-        let tables = QuestTables::new(
+        let mut tables = QuestTables::new(
             Table::from_rows("mains", mains).unwrap(),
             Table::from_rows("subs", subs).unwrap(),
             Table::default(),
             Table::default(),
         );
+        let open_state = TalkRow {
+            id: TalkId(201),
+            quest_id: MainQuestId(2),
+            finish_exec: vec![TalkExec {
+                kind: TypeName::Known(TalkExecType::ChangeOpenstate),
+                params: vec!["6328".into(), "1".into()],
+            }],
+            ..TalkRow::default()
+        };
+        tables.talk = TalkTables::new(Table::from_rows("talks", vec![open_state]).unwrap());
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_quest(tables);
         pack
@@ -322,7 +344,10 @@ mod tests {
             report.recovered,
             [(
                 MainQuestId(2),
-                vec![HandlerKind::Cond(QuestCondType::ActivityOpen)]
+                vec![
+                    HandlerKind::Cond(QuestCondType::ActivityOpen),
+                    HandlerKind::TalkExec(TalkExecType::ChangeOpenstate),
+                ]
             )]
         );
     }

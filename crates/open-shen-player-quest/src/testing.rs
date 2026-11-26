@@ -45,8 +45,8 @@ use crate::intent::{
     LockWeather, NotifyGroupLua, RefreshGroupMonster, RefreshGroupSuite,
     RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup,
     RegisterQuestSceneRange, RemovePatternGroup, ReviveTeam, SetActivityCondState,
-    SetAranaraCollection, SetClimateArea, SetGameTime, SetSceneTag, SetWeatherArea,
-    TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+    SetAranaraCollection, SetClimateArea, SetGadgetTalkState, SetGameTime, SetSceneTag,
+    SetWeatherArea, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
     UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
@@ -55,7 +55,7 @@ use open_shen_resources::{
     BargainRow, GivingMethod, GivingRow, GivingTables, GivingType, TalkExec, TalkExecType, TalkRow,
     TalkTables, TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
 };
-use open_shen_types::{DropId, GroupId, TalkId};
+use open_shen_types::{DropId, EntityId, GroupId, TalkId};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -268,11 +268,17 @@ pub(crate) const TALK_SAVE: TalkId = TalkId(93111);
 pub(crate) const TALK_QUEST_VAR: TalkId = TalkId(93112);
 /// Sets global var 9001 to 4, fails on `REWIND_MAIN`, which is not live, then would set it to 9.
 pub(crate) const TALK_BAD: TalkId = TalkId(93113);
-/// A `TRANSFER` and a name this build cannot parse, both skipped, then global var 9001 to 6.
+/// `CHANGE_WEAPON_MODE` and a name this build cannot parse, both skipped, then 9001 to 6.
 pub(crate) const TALK_SKIP: TalkId = TalkId(93114);
 pub(crate) const TALK_FINISH: TalkId = TalkId(93115);
 pub(crate) const TALK_ANY: TalkId = TalkId(93116);
 pub(crate) const TALK_WAITED: TalkId = TalkId(93117);
+/// The entity a talk without a gadget exec is held with.
+pub(crate) const NPC: EntityId = EntityId::from_raw(0x1800_0001);
+/// Sets the talk state of gadget 249014 of group 133107249 to 24901401.
+pub(crate) const TALK_GADGET: TalkId = TalkId(93118);
+/// Names config 0 of group 0, a gadget off any group.
+pub(crate) const TALK_LOOSE_GADGET: TalkId = TalkId(93119);
 /// Two `MATERIAL`, taken.
 pub(crate) const GIVE_EXACT: u32 = 9301;
 /// One `MATERIAL`, taken; repeatable and restarted once given.
@@ -1027,6 +1033,15 @@ fn test_talks() -> TalkTables {
         id,
         quest_id: main,
         finish_exec,
+        ..TalkRow::default()
+    };
+    let gadget_talk = |id, config, group, state| TalkRow {
+        extra_load_mark_id: vec![config, group],
+        ..talk(
+            id,
+            MainQuestId(0),
+            vec![exec(TalkExecType::SetGadgetState, &[state])],
+        )
     };
     let unowned = MainQuestId(0);
     let set_global = |value| exec(TalkExecType::SetQuestGlobalVar, &["9001", value]);
@@ -1064,11 +1079,17 @@ fn test_talks() -> TalkTables {
         talk(
             TALK_SKIP,
             TALK_BLOCKED_MAIN,
-            vec![exec(TalkExecType::Transfer, &["3"]), later, set_global("6")],
+            vec![
+                exec(TalkExecType::ChangeWeaponMode, &["11428", "1"]),
+                later,
+                set_global("6"),
+            ],
         ),
         talk(TALK_FINISH, TALK_MAIN, Vec::new()),
         talk(TALK_ANY, TALK_MAIN, Vec::new()),
         talk(TALK_WAITED, unowned, Vec::new()),
+        gadget_talk(TALK_GADGET, 249014, 133107249, "24901401"),
+        gadget_talk(TALK_LOOSE_GADGET, 0, 0, "1"),
     ];
     TalkTables::new(Table::from_rows("talks", talks).unwrap())
 }
@@ -1724,6 +1745,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<UnregisterDailyTaskGroups>);
         registrar.on_intent(log_intent::<ReviveTeam>);
         registrar.on_intent(log_intent::<TransferToScenePoint>);
+        registrar.on_intent(log_intent::<SetGadgetTalkState>);
         registrar.on_intent(log_intent::<RegisterQuestSceneRange>);
     },
 };

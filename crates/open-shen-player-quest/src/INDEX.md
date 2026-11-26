@@ -216,8 +216,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `UnregisterDynamicGroup` with `GroupUnload`, `RefreshWorldQuestFlowSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
   `SetClimateArea`, `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
   `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`, `ReviveTeam` with `TeamRefill`,
-  `SetAranaraCollection`, `SetActivityCondState` with `CondActive`, and the talk exec's
-  `TransferToScenePoint` with `ScenePoint`.
+  `SetAranaraCollection`, `SetActivityCondState` with `CondActive`, and the talk execs'
+  `TransferToScenePoint` with `ScenePoint` and `SetGadgetTalkState`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` trial cleanup (before the
   quest refresh), refresh and picture repair, the daily reset of `today_finish_count` and the daily task refresh, the level up
   and quest finish rechecks of personal lines and coop chapters, `QuestUpdateQuestVarReq`,
@@ -268,16 +268,16 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
   group position, current avatar on scene, group reach, current dungeon, dummy point, own world, city level,
   reputation request, Aranara state, activity cond, activity schedule, activity quest content,
-  learned recipe, current vehicle, Invokation exp overflow and group region reads the seam
-  installs.
+  learned recipe, current vehicle, Invokation exp overflow, group region and talked-to gadget
+  reads the seam installs.
 - `rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
   `checkQuestAvatarRename`'s order, `is_check` only checks, the response echoes the untrimmed
   name, the quest moves before `AvatarRenameInfoNotify`) and `AVATAR_RENAME_COMPLETE` on
   `params[0]`, refreshed from player-core's renames; no remote word filter, no audit.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
-  per reason kind, startable mains running recovered handlers), `report_live` (plus the process's
-  failed execs from `QuestExecFailures`), `render_text`, `render_json`, `render_main_json` (one
-  main's startability), `describe`.
+  per reason kind, startable mains running recovered handlers, talk execs included),
+  `report_live` (plus the process's failed execs from `QuestExecFailures`), `render_text`,
+  `render_json`, `render_main_json` (one main's startability), `describe`.
 - `reward.rs`: `grant`, official `ParentQuest::finish`'s reward: the main's
   `rewardIdList[reward_index]` through player-core's grant as `QUEST_REWARD`, after the finished
   parent update.
@@ -287,9 +287,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `talk.rs`: Talks after official `PlayerTalkComp`: `TalkBook` (saved talks, first-met NPC ids,
   the running talk), `on_talk` (finish execs in data order, then the `COMPLETE_TALK` accepts and
   contents and `TalkFinished`), the `TALK_EXECS` table (quest and global vars, `SAVE_TALK_ID`,
-  and `NOTIFY_GROUP_LUA`, `SET_GAME_TIME` and `TRANS_SCENE_DUMMY_POINT`, a named dummy point or
-  a 7.2 placed one in the player's own world, as world intents), `NpcTalkReq` (no scene `FAIL`,
-  the current avatar off it 103), the `COMPLETE_TALK` cond and contents, and the burst's
+  and `NOTIFY_GROUP_LUA`, `SET_GAME_TIME`, `TRANS_SCENE_DUMMY_POINT`, a named dummy point or
+  a 7.2 placed one in the player's own world, and `SET_GADGET_STATE`, the talked-to gadget the
+  row's `extraLoadMarkId` names, as world intents; `TRANSFER` does nothing, as official; the
+  recovered `CHANGE_OPENSTATE`), `NpcTalkReq` (its `entity_id` handed to the execs, no scene
+  `FAIL`, the current avatar off it 103), the `COMPLETE_TALK` cond and contents, and the burst's
   `MetNpcIdListNotify` and `FinishedTalkIdListNotify`.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, two trial avatar rows and a step whose begin exec grants one, a

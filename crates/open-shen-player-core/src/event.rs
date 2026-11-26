@@ -127,6 +127,11 @@ pub enum PlayerEventKind {
     CostumeChanged {
         guid: Guid,
     },
+    /// Official `FetterLevelUpdateEvent`, once per exp add that moved the friendship level.
+    FetterLevelUp {
+        guid: Guid,
+        level: u32,
+    },
     /// Official `AvatarExpeditionStartEvent`, once per avatar a start request sent out.
     ExpeditionStarted {
         guid: Guid,

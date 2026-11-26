@@ -2762,3 +2762,171 @@ fn dominance_of_earth_strikes_on_equip_and_adds_one_three_times_a_round_above_si
     assert_eq!(striking, 4);
     assert_eq!(hits, [3, 3, 2]);
 }
+
+const FURINA: [u32; 3] = [1211, 1301, 1201];
+const SEATS: u32 = 112113;
+
+/// Sets the HP of A's characters in slot order.
+fn set_own_hp(duel: &mut Duel, hps: [u32; 3]) {
+    for (slot, hp) in hps.into_iter().enumerate() {
+        let guid = character(duel, A, slot);
+        set_hp(duel, guid, hp);
+    }
+}
+
+fn own_hp(duel: &Duel) -> [u32; 3] {
+    [hp(duel, A, 0), hp(duel, A, 1), hp(duel, A, 2)]
+}
+
+/// A plays Seats Sacred and Secular, new to its hand, on Furina in slot 0.
+fn switch_state(duel: &mut Duel, catalog: &CardCatalog) -> Vec<Pack> {
+    let furina = character(duel, A, 0);
+    let seats = hand(duel, A, SEATS);
+
+    play(duel, catalog, A, seats, &[furina])
+}
+
+#[test]
+fn furina_starts_with_seats_and_her_normal_attack_makes_one_once_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, FURINA, FOES);
+    let opening = hand_cards(&duel, A, SEATS);
+
+    let held = skill_loss(&mut duel, catalog, SkillTag::Normal);
+    let kept = hand_cards(&duel, A, SEATS);
+    b_passes(&mut duel, catalog);
+    let seats = duel.fields[A.index()].hand.iter().copied();
+    let seats: Vec<CardGuid> = seats
+        .filter(|card| duel.cards[card].id == CardId(SEATS))
+        .collect();
+    let furina = character(&duel, A, 0);
+    play(&mut duel, catalog, A, seats[0], &[furina]);
+    let played = hand_cards(&duel, A, SEATS);
+    skill_loss(&mut duel, catalog, SkillTag::Normal);
+    let made = hand_cards(&duel, A, SEATS);
+    skill_loss(&mut duel, catalog, SkillTag::Normal);
+
+    assert_eq!((opening, held, kept), (1, 2, 1));
+    assert_eq!((played, made), (0, 1));
+    assert_eq!(hand_cards(&duel, A, SEATS), 1);
+}
+
+#[test]
+fn seats_sacred_and_secular_switches_furina_and_her_summon_keeping_what_they_hold() {
+    let catalog = pack!();
+    let mut duel = table(catalog, FURINA, FOES);
+    let furina = character(&duel, A, 0);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let salon = in_play(&duel, A, 112111);
+    b_passes(&mut duel, catalog);
+    set_hp(&mut duel, furina, 7);
+
+    let packs = switch_state(&mut duel, catalog);
+    let changed = packs
+        .iter()
+        .flat_map(|pack| &pack.msgs)
+        .filter(|msg| matches!(msg, crate::output::Msg::CardHenshin { .. }))
+        .count();
+    let state = duel.character(furina).unwrap();
+
+    assert_eq!(salon.len(), 1);
+    assert_eq!(duel.cards[&furina].id, CardId(1212));
+    assert_eq!((state.hp, state.energy), (7, 1));
+    assert_eq!(in_play(&duel, A, 112112), salon);
+    assert_eq!(token(&duel, salon[0], TokenKey::LIFE), 2);
+    assert_eq!(changed, 2);
+    switch_state(&mut duel, catalog);
+    assert_eq!(duel.cards[&furina].id, CardId(1211));
+    assert_eq!(in_play(&duel, A, 112111), salon);
+}
+
+#[test]
+fn salon_members_deals_hydro_then_pierces_the_least_hurt_for_another_hit_above_five_hp() {
+    let catalog = pack!();
+    let mut duel = table(catalog, FURINA, FOES);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    set_own_hp(&mut duel, [9, 5, 11]);
+
+    next_round(&mut duel, catalog);
+    let salon = in_play(&duel, A, 112111);
+
+    assert_eq!(FOE_HP - hp(&duel, B, 0), 2);
+    assert_eq!(own_hp(&duel), [9, 5, 10]);
+    assert_eq!(token(&duel, salon[0], TokenKey::LIFE), 1);
+}
+
+#[test]
+fn singer_of_many_waters_heals_everyone_and_the_most_hurt_again_below_six_hp() {
+    let catalog = pack!();
+    let mut duel = table(catalog, FURINA, FOES);
+    switch_state(&mut duel, catalog);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    set_own_hp(&mut duel, [10, 3, 9]);
+
+    next_round(&mut duel, catalog);
+    let singer = in_play(&duel, A, 112112);
+
+    assert_eq!(own_hp(&duel), [11, 5, 10]);
+    assert_eq!(token(&duel, singer[0], TokenKey::LIFE), 1);
+}
+
+#[test]
+fn let_the_people_rejoice_adds_revelry_each_time_the_active_character_is_hit_or_healed() {
+    let catalog = pack!();
+    let mut duel = table(catalog, FURINA, FOES);
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let universal = in_play(&duel, A, 112114).len();
+
+    hit_a(&mut duel, catalog, 1);
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        r#"{"type": "Heal", "amount": 1, "target": "Active"}"#,
+    );
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        r#"{"type": "Heal", "amount": 1, "target": "Standby"}"#,
+    );
+    let revelry = in_play(&duel, A, 112115);
+    let stacks = token(&duel, revelry[0], TokenKey::LIFE);
+    b_passes(&mut duel, catalog);
+    let boosted = skill_loss(&mut duel, catalog, SkillTag::Normal);
+
+    assert_eq!((burst, universal), (2, 1));
+    assert_eq!((revelry.len(), stacks), (1, 2));
+    assert_eq!(boosted, 3);
+    assert_eq!(token(&duel, revelry[0], TokenKey::LIFE), 1);
+}
+
+#[test]
+fn hear_me_uses_salon_solitaire_and_center_of_attention_turns_the_next_normal_attack() {
+    let catalog = pack!();
+    let mut duel = table(catalog, FURINA, FOES);
+    let refused = refused_on(&duel, catalog, 212111, 1);
+    equip(&mut duel, catalog, 212111, 0);
+    let summoned = in_play(&duel, A, 112111).len();
+    let centered = in_play(&duel, A, 112116).len();
+
+    b_passes(&mut duel, catalog);
+    set_own_hp(&mut duel, [12, 5, 5]);
+    let ousia = skill_loss(&mut duel, catalog, SkillTag::Normal);
+    let healed = [hp(&duel, A, 1), hp(&duel, A, 2)];
+    let foe = character(&duel, B, 0);
+    let foe_aura = duel.character(foe).unwrap().aura.elements().to_vec();
+    let spent = in_play(&duel, A, 112116).len();
+
+    switch_state(&mut duel, catalog);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    set_own_hp(&mut duel, [9, 6, 5]);
+    let pneuma = skill_loss(&mut duel, catalog, SkillTag::Normal);
+
+    assert!(refused);
+    assert_eq!((summoned, centered), (1, 1));
+    assert_eq!((ousia, healed, foe_aura), (2, [6, 6], vec![Element::Hydro]));
+    assert_eq!(spent, 0);
+    assert_eq!(pneuma, 4);
+    assert_eq!(own_hp(&duel), [8, 6, 5]);
+}

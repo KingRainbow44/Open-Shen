@@ -48,7 +48,7 @@ the avatar save part and the avatar login notifies.
   per changed avatar), the owned and worn glider readers (140001 owned and worn by default).
 - `fetter.rs`: Friendship: `AvatarFetter` (formal avatars, level 1 from obtain or `Spawned`),
   `walk_exp` and `add_exp` (official `addExpNumber`, the exp dropped at the top level, none for a
-  mirror),
+  mirror, one `FetterLevelUp` when the level moved),
   `add_team_exp` (the active team but the travelers, one `AvatarFetterDataNotify`),
   `add_exp_for` (listed avatar ids, one notify; the home's companionship exp), the
   `AvatarInfo.fetter_info` entry list from the five fetter files (official

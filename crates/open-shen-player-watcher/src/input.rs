@@ -74,6 +74,8 @@ pub enum WatcherEvent {
     },
     /// Official `AvatarSkillOrProudSkillLevelupEvent`.
     SkillUpgraded,
+    /// Official `FetterLevelUpdateEvent`.
+    FetterLevelUpdated,
     /// Official `KillMonsterEvent`, raised for the killer only.
     MonsterKilled {
         group_id: GroupId,
@@ -170,6 +172,11 @@ pub enum WatcherEvent {
     /// Official `VehicleFriendsEvent`: two players each boarded a vehicle the other owns.
     VehicleFriends {
         vehicle_type: u32,
+    },
+    /// Official `VehicleDashEvent`: the rider's avatar left a skiff dash it held `dash_s`.
+    VehicleDashed {
+        vehicle_type: u32,
+        dash_s: u32,
     },
     /// Official `VehicleKilledEvent`, to the vehicle's owner; `by_monster` is its attacker type 2.
     VehicleKilled {
@@ -300,6 +307,7 @@ pub enum EventKind {
     ExpeditionStarted,
     ExpeditionFinished,
     SkillUpgraded,
+    FetterLevelUpdated,
     MonsterKilled,
     AvatarKilled,
     BossKilledByHate,
@@ -322,6 +330,7 @@ pub enum EventKind {
     VehicleEntered,
     VehicleExited,
     VehicleFriends,
+    VehicleDashed,
     VehicleKilled,
     GroupActionMarked,
     DungeonFinished,
@@ -361,6 +370,7 @@ impl WatcherEvent {
             Self::ExpeditionStarted => EventKind::ExpeditionStarted,
             Self::ExpeditionFinished { .. } => EventKind::ExpeditionFinished,
             Self::SkillUpgraded => EventKind::SkillUpgraded,
+            Self::FetterLevelUpdated => EventKind::FetterLevelUpdated,
             Self::MonsterKilled { .. } => EventKind::MonsterKilled,
             Self::AvatarKilled { .. } => EventKind::AvatarKilled,
             Self::BossKilledByHate { .. } => EventKind::BossKilledByHate,
@@ -383,6 +393,7 @@ impl WatcherEvent {
             Self::VehicleEntered { .. } => EventKind::VehicleEntered,
             Self::VehicleExited { .. } => EventKind::VehicleExited,
             Self::VehicleFriends { .. } => EventKind::VehicleFriends,
+            Self::VehicleDashed { .. } => EventKind::VehicleDashed,
             Self::VehicleKilled { .. } => EventKind::VehicleKilled,
             Self::GroupActionMarked { .. } => EventKind::GroupActionMarked,
             Self::DungeonFinished { .. } => EventKind::DungeonFinished,
@@ -604,6 +615,7 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
             }
         }
         PlayerEventKind::SkillUpgraded { .. } => WatcherEvent::SkillUpgraded,
+        PlayerEventKind::FetterLevelUp { .. } => WatcherEvent::FetterLevelUpdated,
         PlayerEventKind::PointUnlocked { scene_id, point_id } => WatcherEvent::PointUnlocked {
             scene_id: *scene_id,
             point_id: *point_id,

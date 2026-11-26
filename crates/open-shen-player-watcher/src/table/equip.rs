@@ -141,6 +141,19 @@ pub(super) fn any_relic_upgrade(_: &Cx, _: &WatcherConfig, event: &WatcherEvent)
     matches!(event, WatcherEvent::RelicUpgraded { .. }).then_some(Step::Add(1))
 }
 
+/// Recovered, assumed pending the maintainer: p0 the lowest rank, each level gained adds one.
+pub(super) fn any_rank_level_relic_upgrade(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::RelicUpgraded { rank, old, new } = *event else {
+        return None;
+    };
+    let gained = new.saturating_sub(old);
+    (rank >= config.param(0)? && gained > 0).then_some(Step::Add(gained))
+}
+
 /// Official `WearReliquaryWatcher`: p0 the artifacts one avatar wears.
 pub(super) fn wear_reliquary(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::RelicChanged { change, relics, .. } = event else {
@@ -429,6 +442,25 @@ mod tests {
 
         assert_eq!(cur(&harness), 2);
         assert_eq!(harness.progress(untraced).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn any_rank_level_relic_upgrade_adds_the_levels_of_its_rank_and_above() {
+        let mut harness = Harness::new();
+        let rank_4 = harness.give_relic(RELIC_RANK_4, 1);
+        let rank_5 = harness.give_relic(RELIC_RANK_5, 1);
+        let watcher = config(
+            WatcherTriggerType::AnyRankLevelReliquaryUpgradeLevel,
+            ["5", "", "", "", ""],
+            30,
+        );
+        harness.add(ID, &watcher);
+
+        upgrade_relic(&mut harness, rank_4, 1, 5);
+        upgrade_relic(&mut harness, rank_5, 1, 5);
+        upgrade_relic(&mut harness, rank_5, 5, 6);
+
+        assert_eq!(cur(&harness), 5);
     }
 
     #[test]

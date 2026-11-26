@@ -302,10 +302,13 @@ pub(crate) fn insert_init_tags(world: &mut World, entity: Entity, gadget_id: Gad
     let Some(row) = data.gadget().gadgets.get(gadget_id) else {
         return;
     };
-    let Some(config) = data.ability().gadgets.get(&row.json_name) else {
-        return;
-    };
-    let init_tags = &config.entity_tags.init_tags;
+    if let Some(config) = data.ability().gadgets.get(&row.json_name) {
+        insert_config_tags(world, entity, &config.entity_tags.init_tags);
+    }
+}
+
+/// Adds `init_tags` to the entity's `EntityTags`; none inserts no component.
+pub(crate) fn insert_config_tags(world: &mut World, entity: Entity, init_tags: &[String]) {
     if init_tags.is_empty() {
         return;
     }

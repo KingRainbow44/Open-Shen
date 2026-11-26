@@ -3725,8 +3725,9 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   - [x] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as `解谜低级蒙德`); it
     plays the open animation, fades, and its loot falls around it.
   - [ ] **In-game:** open the level 21 common Mondstadt chest at scene 3 group 133007023 config 344
-    (`解谜低级蒙德`, drop 52010400); its 3 Anemo Sigils (305, `autoPick` in `Server/DropMaterial.json`) go
-    straight to the bag while the rest falls.
+    (`解谜低级蒙德`, drop 52010400); its 3 Anemo Sigils (305, `autoEnterBag` in the material excel, or
+    `autoPick` in `Server/DropMaterial.json` on a pack without that column) go straight to the bag
+    while the rest falls.
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a common
     chest whose script names `chest_drop_id = 1002000` (Mora only in the AstaPS-Resource seed); it
     opens and the Mora falls beside it, and picking it adds it to the bag. A Mondstadt common chest
@@ -3736,9 +3737,9 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   beside it and its sparkle goes at once, a spincrystal goes straight to the bag.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`, gadget
     70210101); its loot falls beside it and can be picked into the bag.
-  - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001 (gadget
+  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001 (gadget
     70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal (141001,
-    `autoPick` in `Server/DropMaterial.json`) goes straight to the bag.
+    `autoEnterBag` in the material excel) goes straight to the bag.
   - [ ] **In-game:** investigate the search point at scene 3 group 133001126 config 1841 (`drop_tag`
     `搜刮点解谜通用蒙德`); its sparkle is gone at once.
 - [x] **WLD-224** A chest with neither `chest_drop_id` nor `drop_tag` (or a tag below its lowest
@@ -4064,7 +4065,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
 ### 4.5 Ground drops and energy particles
 Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). Plans: 048, 049. Milestones: M3.
 - [x] **WLD-252** World drops (chest and monster loot) land as owner-only trifles inside the
-  official scatter ring; Mora, exp and `autoPick` materials go straight to the bag; weapons and
+  official scatter ring; Mora, exp and `autoEnterBag` materials go straight to the bag; weapons and
   artifacts drop one per piece and stacks split up to `max_split_count`.
   - unit-tested: world-gadget `items_101_102_and_105_and_auto_enter_bag_materials_land_in_the_bag`,
     `a_fake_absorbate_or_wood_bag_item_is_shown_in_the_bag`,
@@ -4079,8 +4080,8 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     `a_drop_takes_the_room_of_its_source`
   - blocked: server data (079 "Drop landing and spread constants")
   - [ ] **In-game:** open a common Mondstadt chest; its materials, artifacts, weapons and Mora fall
-    around it, only adventure and character exp and the `autoPick` materials (Anemo Sigils) reach
-    the bag at once, and walking to each drop picks it into the bag.
+    around it, only adventure and character exp and the `autoEnterBag` materials (Anemo Sigils)
+    reach the bag at once, and walking to each drop picks it into the bag.
   - [ ] **In-game:** open a chest whose loot holds an ore stack; it lies as single pieces up to
     `max_split_count`, plus one piece holding the rest.
   - [ ] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
@@ -4094,9 +4095,20 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
   - [ ] **In-game:** open a chest that can drop an energy particle (material 2024); it opens, the
     particle lies on the ground and touching it removes it (no energy until 042).
 - [ ] **WLD-254** `MAX_SPLIT_COUNT` and the `autoEnterBag` flag come from official data.
-  - partial: 10 and the pack's `DropMaterial.json` stand in (048 task)
+  - unit-tested: resources `a_material_row_reads_auto_enter_bag_under_its_3_4_name`,
+    `a_pack_with_the_auto_enter_bag_column_leaves_auto_pick_unread`,
+    `auto_pick_marks_its_material_auto_enter_bag`; world-gadget
+    `a_material_whose_column_says_no_auto_enter_bag_lands_on_the_ground`
+  - partial: `autoEnterBag` built, read from the pack's material column (format 2.12, seeded by
+    the pack tool from the official 3.4 values, false on later materials), `Server/DropMaterial.json`
+    only on a pack without it; 10 stands in for `MAX_SPLIT_COUNT` (048 task)
   - blocked: server data (079 "Drop landing and spread constants")
-  - blocked: client recovery (7.2 material `autoEnterBag` column)
+  - [ ] **In-game:** on a pack of format 2.12 or later, open the level 21 common Mondstadt chest at
+    scene 3 group 133007023 config 344; its 3 Anemo Sigils (305, `autoEnterBag` true in the
+    material excel) go straight to the bag with a drop hint and leave no trifle.
+  - [ ] **In-game:** kill a monster whose drop holds a material the pack marks `autoEnterBag`; it
+    goes straight to the bag with a drop hint and leaves no trifle, while the rest falls.
+    - blocked: prerequisite (a 7.2 monster drop holding an `autoEnterBag` material; none does)
 - [x] **WLD-255** Elemental skills that make particles drop `ceil(baseEnergy * ratio / per_ball)`
   balls per scene player (owner-only), each pickup filling the picker's burst; more than 20 is
   refused and big-world-only balls skip dungeons.
@@ -4816,8 +4828,12 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   - unit-tested: world-gadget `summons_living_by_their_owner_leave_the_scene_with_it`,
     `a_silent_removal_takes_the_weapons_and_raises_no_die`
   - partial: the owner-leave handling built / nothing summons (045's summon action, WLD-265)
-- [ ] **WLD-305** Monster spawns carry their config's initial entity tags.
-  - partial: not inserted (049 task, needs 045's `EntityTags`)
+- [x] **WLD-305** Monster spawns carry their config's initial entity tags.
+  - unit-tested: world-gadget `a_group_monster_appears_with_its_config_initial_tags_and_no_tag_notify`
+  - [ ] **In-game:** blocked until a 7.2 monster config lists `entityTags.initTags` (none does);
+    then load the group holding such a monster; its appear carries the tags in `tag_list` and no
+    `EntityTagChangeNotify` follows.
+    - blocked: prerequisite (a 7.2 monster config that lists `entityTags.initTags`; none does)
 - [x] **WLD-306** Monster and equip part weapons get their props and HP at spawn (avatar weapons:
   WLD-269).
   - unit-tested: world-gadget `monster_weapons_spawn_with_their_config_props_at_full_hp`
@@ -7026,9 +7042,15 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
   - unit-tested: player-quest `the_login_burst_sends_met_npcs_then_finished_talks`, `talks_round_trip_without_the_running_talk`
   - [ ] **In-game:** once main 3030 runs, finish talk 303006 with NPC 3162 (finish exec `SAVE_TALK_ID`), relog and talk to NPC 3162 again; talk 303006 is not offered.
     - blocked: server data (079 "Quest accept data")
-- [ ] **QST-227** The 3.4 talk execs `SET_GADGET_STATE` (347 7.2 talks; 6 mains blocked on it) and `TRANSFER` (no 7.2 use) have no handler; a talk using one blocks the main that owns it.
+- [x] **QST-227** The 3.4 talk execs `SET_GADGET_STATE` (347 7.2 talks) and `TRANSFER` (no 7.2 use) run as official: `SET_GADGET_STATE` sets the talk state of the gadget talked to (the `NpcTalkReq` entity), which must be the gadget the talk row's `extraLoadMarkId` names (config, then group), with `GadgetTalkChangeNotify`, then a non-zero state raises `EVENT_GADGETTALK_DONE` (source the talk id) on its group; a bad state, no such gadget or another one fails the talk, and a gadget off any group gets the state and fails the talk. `TRANSFER` does nothing, as 3.4 has no case for it. Mains 11019, 13024, 74217, 75121, 76089 and 79029 no longer wait on it (76089's only such talk, 6865001, names group 0 and fails as official).
   - plan: 060 (talk exec table)
-- [ ] **QST-102** The post-3.4 talk execs: `NOTIFY_GROUP_LUA_TALK_FINISH`, `UNLOCK_EVENTS_ITEM`, `CHANGE_WEAPON_MODE`, `FINISH_ANECDOTE`, `CHANGE_OPENSTATE`; a talk using one blocks the main that owns it.
+  - unit-tested: player-quest `set_gadget_state_sets_the_state_of_the_gadget_the_row_names`, `set_gadget_state_fails_on_a_bad_state_no_gadget_or_one_the_row_does_not_name`, `set_gadget_state_on_a_gadget_off_any_group_sets_the_state_then_fails_the_talk`, `npc_talk_hands_the_talked_to_entity_to_the_finish_execs`, `transfer_changes_nothing_and_lets_the_talk_go_on`; resources `a_talk_row_keeps_its_typed_execs_and_drops_the_padding`
+  - [ ] **In-game:** `quest accept 1101925 --force` (main 11019), `tp -789 231 231 3`, then talk to the fight traces (group 133107249, config 249005) and finish talk 1101925; `GadgetTalkChangeNotify` carries talk state 24900501 and the group's `GADGETTALK_DONE_249015` trigger removes the traces.
+- [x] **QST-255** The post-3.4 talk exec `CHANGE_OPENSTATE` (2 7.2 talks, open state 6328 to 0 or 1) sets the open state to its 0 or 1 like the quest exec `SET_OPEN_STATE`, recovered: talk 6716705 is offered only while 6328 is 0 and leads into 6716708, which sets it to 1.
+  - plan: 060 (talk exec table)
+  - unit-tested: player-quest `change_openstate_sets_the_open_state_to_its_flag`, `recovered_lists_startable_mains_using_recovered_handlers`
+  - [ ] **In-game:** holding avatar 10000125, `quest finish 7612206`, then talk to NPC 7167 in Nod-Krai and pick talk 6716708; `OpenStateChangeNotify` carries 6328 at 1 and talk 6716705 is no longer offered.
+- [ ] **QST-102** The post-3.4 talk execs `NOTIFY_GROUP_LUA_TALK_FINISH` (a group event 3.4 lacks), `UNLOCK_EVENTS_ITEM` (a table 3.4 lacks), `CHANGE_WEAPON_MODE` (no server weapon mode) and `FINISH_ANECDOTE` (no anecdotes); a talk using one blocks the main that owns it.
   - unit-tested: player-quest `a_talk_exec_with_no_handler_blocks_the_main_that_owns_the_talk`
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
 
@@ -7232,10 +7254,10 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
 - [x] **QST-144** `watcher-report` lists the global watcher rows per trigger type, whether a handler moves them and their provenance (text or JSON); the command surface is ACC-52.
   - unit-tested: player-watcher `the_report_counts_live_rows_and_marks_unsupported_types`, `the_text_report_counts_rows_that_never_progress`, `the_json_report_names_each_type_and_its_provenance`
 - [ ] **QST-145** The server-mode trigger types added after 3.4 (329 types over 3,410 rows: `ACTIVITY_PLAY_LEVEL_SUCC_SCORE_REACH`, `FINISH_ACTIVITY_PLAY_LEVEL`, the `GCG_PVE_*` kinds, `FINISH_CHAPTER`, `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL`, the `*_AREA_EXPLORE_PERCENT` kinds and the rest); their watchers never progress until recovered.
-  - partial: the 17 client-mode types the 7.2 client reports by code are recovered (QST-147) / the server-mode ones are not
+  - partial: the 17 client-mode types the 7.2 client reports by code are recovered (QST-147), and three server-mode ones are built on assumed readings (QST-255) / the other server-mode ones are not
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
 - [ ] **QST-146** The seam routes into the watchers for the rest of the catalog's quest, commission and world rows.
-  - partial: the quest, `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened` and vehicle routes are built, `VehicleEntered` also feeds `VEHICLE_FRIENDS` (QST-171), and every other kind on a 7.2 achievement, battle pass, investigation, global or world watcher row whose event exists on main is routed (sweep 11-26) / no producer on main yet: `VEHICLE_DASH` (the seconds since the last motion change on the scene clock, the rider's vehicle type), `FETTER_LEVEL_AVATAR_NUM` (player-core raises no friendship level event), `GADGET_INTERACTABLE`, `SIT_DOWN_IN_POINT`, `DUNGEON_ENTRY_TO_BE_EXPLORED`, `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`, `MP_PLAY_BATTLE_WIN` and `REACH_MP_PLAY_SCORE`; producer on main but a post-3.4 type with two readings: `FINISH_CHAPTER`, `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL`, `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (061 Progress 11-26)
+  - partial: the quest, `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened` and vehicle routes are built, `VehicleEntered` also feeds `VEHICLE_FRIENDS` (QST-171), and every other kind on a 7.2 achievement, battle pass, investigation, global or world watcher row whose event exists on main is routed (sweep 11-26) / `FETTER_LEVEL_AVATAR_NUM` (QST-256) and `VEHICLE_DASH` (QST-171) are built, and `FINISH_CHAPTER`, `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` on assumed readings (QST-255) / no producer on main yet: `GADGET_INTERACTABLE`, `SIT_DOWN_IN_POINT`, `DUNGEON_ENTRY_TO_BE_EXPLORED`, `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`, `MP_PLAY_BATTLE_WIN` and `REACH_MP_PLAY_SCORE` (061 Progress 11-26)
   - plan: 061 (task "032 routes into `feed`")
 - [ ] **QST-234** The 3.4 avatar and equipment kinds with no entry on main never move their watchers: `RELIQUARY_SET_NUM` (3 7.2 rows), `WEAR_RELIQUARY` (1), `FULL_SATIATION_TEAM_AVATAR_NUM` (1), `SHIELD_SOURCE_NUM` (1), `START_AVATAR_EXPEDITION` and `OBTAIN_AVATAR` (0 each).
   - partial: `RELIQUARY_SET_NUM` and `WEAR_RELIQUARY` are built (QST-250), `FULL_SATIATION_TEAM_AVATAR_NUM`, `SHIELD_SOURCE_NUM` and `START_AVATAR_EXPEDITION` too (QST-253), `OBTAIN_AVATAR` on an assumed slot order (QST-254) / the human confirms that order
@@ -7255,6 +7277,11 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - blocked: human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot)
   - [ ] **In-game:** with a watcher of kind `OBTAIN_AVATAR` open (p0 2, p1 12, say), obtain a bow character; the watcher completes.
     - blocked: prerequisite (a 7.2 row using `OBTAIN_AVATAR`; none does)
+- [x] **QST-255** Three post-3.4 server kinds move their watchers on readings assumed pending the maintainer (061 Types added after 3.4): `FINISH_CHAPTER` (a leaf the seam refreshes: done once chapter p0 has ended, also when it ended before the target opened, rerun on `ChapterStateChanged` to `End`), `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` (an artifact of rank p0 or above adds each level it gains) and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (a leaf feature-tower reports with the stars each Spiral Abyss pass adds, so only stars earned while the battle pass schedule runs its mission count).
+  - unit-tested: player-watcher `the_assumed_post_3_4_kinds_are_recovered_and_two_are_leaves`, `any_rank_level_relic_upgrade_adds_the_levels_of_its_rank_and_above`; feature-tower `the_cross_schedule_mission_counts_the_stars_each_pass_adds`
+  - [ ] **In-game:** on an account that finished chapter 1001 before, open the Adventurer Handbook's investigation 50001; target 64001 (`FINISH_CHAPTER` 1001) shows done. On an account mid-chapter, finish the chapter's last quest; 64001 completes then.
+  - [ ] **In-game:** with the running battle pass schedule's `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` mission open (40101 under schedule 7000, p0 5, 30), enhance a 5-star artifact from +0 to +4 and a 4-star one by any levels; the mission shows 4/30.
+  - [ ] **In-game:** with the running schedule's `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` mission open (40113 under schedule 7000, 12), clear a Spiral Abyss chamber with 3 stars it never had; the mission rises by 3, and a replay earning no new star leaves it.
 - [ ] **QST-235** The 3.4 world and map kinds with no entry on main never move their watchers: `TELEPORT_WITH_CERTAIN_PORTAL`, `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 row each).
   - partial: `WORLD_GATHER`, `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA` and `TALK_NUM` are built (QST-246), `TELEPORT_WITH_CERTAIN_PORTAL` too (QST-252) / `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` wait
   - plan: 061 (task "032 routes into `feed`")
@@ -7365,6 +7392,9 @@ Crates: player-watcher (`table/avatar.rs`, `table/equip.rs`, `counters.rs`). Pla
   - [ ] **In-game:** on an account in a reunion, feed one artifact to another without levelling it; reunion mission 52018 (`ANY_RELIQUARY_UPGRADE_NUM`) completes.
   - [ ] **In-game:** waits on the 7.2 web event listing watcher 5002005 (`ANY_RELIQUARY_UPGRADE`): with it open, enhance any artifact once; 5002005 finishes.
     - blocked: prerequisite (a 7.2 web event listing watcher 5002005)
+- [x] **QST-256** `FETTER_LEVEL_AVATAR_NUM` counts the formal characters at friendship p0 or above, on add and after each exp add that raised a friendship level (player-core's `FetterLevelUp`, official `FetterLevelUpdateEvent`).
+  - unit-tested: player-core `an_exp_add_that_moves_the_level_tells_the_watchers_once`; player-watcher `fetter_level_avatar_num_counts_avatars_at_its_level_on_add_and_on_a_level_up`
+  - [ ] **In-game:** on an account with three characters at friendship 10, raise a fourth to 10 (party exp from commissions, or `avatar fetter` if the command exists); achievement 80020 (`FETTER_LEVEL_AVATAR_NUM` 10, 4) completes, and on a relog the count stays at 4.
 
 ### 9.22 Watcher triggers: items, logins, world level and quests
 Crates: player-watcher (`table/item.rs`, `table/player.rs`, `table/quest.rs`), game (seam `watcher.rs`). Plans: 061. Milestone: M5.
@@ -7421,12 +7451,14 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
   - [x] **In-game:** note achievement 80058's count (`GROUP_NOTIFY` `2013,3,1`), run `tp 1338 290 -455 3` and ride the moving platform of group 133002434 (config 434002) to its last point, whose action marks `2013, 3, 1`; 80058 shows one more.
   - [x] **In-game:** obtain a Mondstadt Shrine of Depths key and open a Mondstadt shrine; achievement 80033 (`UNLOCK_GATE_TEMPLE` 70360041, city 1) shows one more, and handbook row 60029 shows done, also after a relog.
   - [x] **In-game:** on a fresh account, pick up an elemental particle, then relog; the login burst's `WatcherAllDataNotify` no longer lists global watcher 1019 (`ELEMENT_BALL`).
-- [x] **QST-171** Vehicle kinds (boarding is WLD-292 and WLD-293): `ENTER_VEHICLE` (the vehicle type, on boarding), `VEHICLE_DURATION` (the type, then the fewest seconds seated before getting off), stepped before a rider leaving the world is saved, and `VEHICLE_FRIENDS` (the type; boarding the vehicle of a player who rides one you own counts for both of you).
-  - unit-tested: player-watcher `enter_vehicle_counts_each_boarding_of_its_type`, `vehicle_duration_needs_its_type_seated_at_least_its_seconds`, `vehicle_friends_counts_each_swap_of_its_type`; game `only_boarding_the_vehicle_of_an_owner_riding_yours_is_a_swap`
+- [x] **QST-171** Vehicle kinds (boarding is WLD-292 and WLD-293): `ENTER_VEHICLE` (the vehicle type, on boarding), `VEHICLE_DURATION` (the type, then the fewest seconds seated before getting off), stepped before a rider leaving the world is saved, `VEHICLE_FRIENDS` (the type; boarding the vehicle of a player who rides one you own counts for both of you) and `VEHICLE_DASH` (the type, then the fewest seconds; the rider's avatar leaving a skiff dash it held that long by the client's scene clock).
+  - unit-tested: player-watcher `enter_vehicle_counts_each_boarding_of_its_type`, `vehicle_duration_needs_its_type_seated_at_least_its_seconds`, `vehicle_friends_counts_each_swap_of_its_type`, `vehicle_dash_needs_its_type_dashing_at_least_its_seconds`; world-combat `a_change_tells_how_long_the_state_it_left_was_kept_by_the_scene_clock`; world-gadget `a_rider_s_vehicle_type_is_its_vehicle_s_and_none_on_foot`; game `only_boarding_the_vehicle_of_an_owner_riding_yours_is_a_swap`, `only_leaving_a_skiff_dash_tells_its_whole_seconds`
   - [ ] **In-game:** on an account without achievements 81074 and 81075, summon a Waverider at waypoint 1003 (`tp 4887 440 4703 3`), board it, sail for over three minutes, then get off; 81074 completes on boarding and 81075 on getting off.
     - FAIL 2026-11-24 L3-4: the Waverider is created (`CreateVehicleRsp`, appear sent) but never drawn, so it cannot be boarded
   - [ ] **In-game:** board a Sorush (gadget 45002001 to 45002003, vehicle type 3); hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes.
   - [ ] **In-game:** in co-op, on two accounts without achievement 81076, each player summons a Waverider; the host boards the guest's, then the guest boards the host's; 81076 completes for both players on the guest's boarding.
+  - [ ] **In-game:** with hidden achievement 81078 (`VEHICLE_DASH` 2, 15) open, board a Waverider and hold its dash for over 15 seconds, then let go; 81078 completes. A dash under 15 seconds leaves it.
+    - blocked: prerequisite (a drawn Waverider, L3-4 above)
 - [x] **QST-172** Domain kinds: `FINISH_DUNGEON` (any run or the listed dungeons), `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads the passed dungeons), `MP_DUNGEON_TIMES` (co-op runs), `WEEKLY_BOSS_KILL` (any weekly boss domain run, or a listed open-world boss) and `WORLD_BOSS_REWARD` (each open-world boss chest take; with trace back its refresh starts at the lifetime takes).
   - unit-tested: player-watcher `finish_dungeon_counts_any_run_or_only_the_listed_dungeons`, `take_dungeon_first_pass_reward_waits_for_every_listed_dungeon`, `take_dungeon_first_pass_reward_refreshes_from_the_passed_dungeons`, `mp_dungeon_times_counts_co_op_runs_of_its_dungeon`, `weekly_boss_kill_counts_a_run_of_any_weekly_boss_dungeon`, `weekly_boss_kill_counts_only_a_listed_open_world_boss`, `world_boss_reward_counts_each_take_and_a_trace_back_one_starts_at_the_lifetime_takes`
   - [x] **In-game:** with battle pass mission 73008 (`FINISH_DUNGEON` 10) open, clear any domain; the mission's count rises by one.
@@ -10749,9 +10781,12 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** with Nilou's party of Hydro and Dendro characters, use her Elemental Skill, then trigger Bloom on the opponent; Bountiful Core appears as your summon instead of Dendro Core.
   - [ ] **In-game:** with Hanachirusato in play, let summons of either side leave play; its Cleansing Ritual Progress counts up to 3, and the next weapon or artifact costs 2 less and discards it.
 - [ ] **GCG-80** The remaining weekly guests: 256, 260, 261, 268, 296 and those after 270.
-  - partial: the other weekly guests from 222, the NPC guests, every random-pool card behind Mamere's pool, the Technique pool, the talents of scripted characters, Wriothesley, Chevreuse, Navia, Clorinde and Zhongli with their talents, and Cicin's Cold Glare (on the assumption under 076 open question 1) are scripted, so 246, 248, 256, 260, 261, 264 and 269 play / 268 waits on Furina, whose Arkhe switch changes her card id mid-duel (076 "Guest character vocabulary"); 296, the later guests, 65 talents and the talent events Bullet Trick and Lunar Cycles Unending wait on unscripted characters (Illuga, Ineffa, Aino and more)
-  - unit-tested: gcg-engine `pack_cards` (one test per scripted random-pool, Technique and talent card and per guest character's skills, under `OPEN_SHEN_TEST_PACK`), `tests/pack_decks.rs` (every deck of guests 246, 248, 256, 260, 261, 264 and 269, the invitation games of Candace, Wriothesley, Chevreuse, Zhongli and Navia), `target_holds_tag_reads_the_rows_of_the_cards_its_character_holds`, `convert_healing_stacks_the_heal_onto_its_card_unless_its_condition_fails`, `a_draw_filtered_by_card_takes_only_copies_of_that_card`, `create_card_with_a_max_stack_adds_its_usage_override_up_to_it`
-  - [ ] **In-game:** in a week whose roll holds weekly guest 268, challenge it; the start is refused with the card game's error and no table loads.
+  - partial: the other weekly guests from 222, the NPC guests, every random-pool card behind Mamere's pool, the Technique pool, the talents of scripted characters, Wriothesley, Chevreuse, Navia, Clorinde, Zhongli and Furina with their talents, and Cicin's Cold Glare (on the assumption under 076 open question 1) are scripted, Furina's Arkhe switch through a card id change sent as `GCGMsgCardHenshin` (076 "Character change vocabulary"), so 246, 248, 256, 260, 261, 264, 268 and 269 play / 296, the later guests, 65 talents and the talent events Bullet Trick and Lunar Cycles Unending wait on unscripted characters (Illuga, Ineffa, Aino and more)
+  - unit-tested: gcg-engine `pack_cards` (one test per scripted random-pool, Technique and talent card and per guest character's skills, under `OPEN_SHEN_TEST_PACK`), `tests/pack_decks.rs` (every deck of guests 246, 248, 256, 260, 261, 264, 268 and 269, the invitation games of Candace, Wriothesley, Chevreuse, Zhongli, Navia and Clorinde), `henshin_turns_the_owners_cards_into_their_pair_keeping_what_they_hold`, `least_hurt_names_the_owners_living_character_missing_the_least_hp`, `character_is_reads_the_id_the_character_has_now`, `any_character_hp_holds_when_one_living_character_of_the_owner_matches`, `a_card_is_playable_only_when_every_card_it_turns_into_is`; multi `a_card_henshin_carries_the_new_id_its_skills_and_the_same_guid`; proto-v72 `v72_gcg_card_henshin_is_message_1594_carrying_the_new_card_at_1`; `target_holds_tag_reads_the_rows_of_the_cards_its_character_holds`, `convert_healing_stacks_the_heal_onto_its_card_unless_its_condition_fails`, `a_draw_filtered_by_card_takes_only_copies_of_that_card`, `create_card_with_a_max_stack_adds_its_usage_override_up_to_it`
+  - [ ] **In-game:** in a week whose roll holds weekly guest 268, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** start Clorinde's character invitation duel and play to the end; the table loads, the opponent's Furina switches state when it plays Seats Sacred and Secular and the duel settles without stalling.
+  - [ ] **In-game:** `give` Furina, build a deck holding her and duel an NPC guest; Seats Sacred and Secular is in your hand as the battle begins, playing it on her turns her card and its skills to the other state and her Salon Members into Singer of Many Waters with the same usages, and played again on her new card it switches both back.
+  - [ ] **In-game:** `give` Furina's talent card (212111), build a deck with Furina holding it and duel an NPC guest; played with Furina active, she equips it and uses Salon Solitaire, Center of Attention shows on her, and her next Normal Attack deals Hydro.
   - [ ] **In-game:** in a week whose roll holds weekly guest 256, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** in a week whose roll holds weekly guest 260, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** in a week whose roll holds weekly guest 261, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.

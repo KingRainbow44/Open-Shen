@@ -457,6 +457,11 @@ impl Duel {
                 self.pending_redraws[owner.index()] = true;
                 Vec::new()
             }
+            Effect::Henshin { pairs } => {
+                self.henshin(catalog, owner, pairs);
+                Vec::new()
+            }
+
             Effect::ActAgain => {
                 self.fields[owner.index()].round_vars.act_again = true;
                 Vec::new()
@@ -943,6 +948,10 @@ impl Duel {
             Target::OpponentNearest => self.nearest_foe(ctx.this).into_iter().collect(),
             Target::Next => self.next_character(owner).into_iter().collect(),
             Target::FieldHighestHp => self.field_highest_hp(owner).into_iter().collect(),
+            Target::LeastHurt => {
+                let own = self.fields[owner.index()].characters.clone();
+                self.least_hurt(own).into_iter().collect()
+            }
             Target::ShieldCombatStatus => self.fields[owner.index()]
                 .combat_statuses
                 .iter()
@@ -992,6 +1001,20 @@ impl Duel {
         candidates
             .into_iter()
             .find(|guid| most > 0 && hurt(guid) == most)
+    }
+
+    /// The living one of `candidates` missing the least HP, the first of a tie.
+    fn least_hurt(&self, candidates: Vec<CardGuid>) -> Option<CardGuid> {
+        let missing = |guid: &CardGuid| {
+            self.character(*guid)
+                .filter(|state| state.life == Life::Alive)
+                .map(|state| state.max_hp - state.hp)
+        };
+        let least = candidates.iter().filter_map(missing).min()?;
+
+        candidates
+            .into_iter()
+            .find(|guid| missing(guid) == Some(least))
     }
 
     /// The living character with the most HP on the field, `owner`'s opponent's first on a tie.
@@ -1961,6 +1984,28 @@ impl Duel {
         actions
     }
 
+    /// Each of `owner`'s cards in play of one id of a pair takes the other, one `CardHenshin` each.
+    fn henshin(&mut self, catalog: &CardCatalog, owner: Controller, pairs: &[[CardId; 2]]) {
+        let changing: Vec<(CardGuid, CardId)> = self
+            .cards
+            .values()
+            .filter(|card| card.owner == owner)
+            .filter(|card| !matches!(card.zone, Zone::Deck | Zone::Hand | Zone::Removed))
+            .filter_map(|card| henshin_to(pairs, card.id).map(|to| (card.guid, to)))
+            .collect();
+
+        for (guid, to) in changing {
+            self.cards.get_mut(&guid).expect("changing card exists").id = to;
+            let skills = match (catalog.character(to), catalog.card(to)) {
+                (Some(character), _) => character.skills.clone(),
+                (None, Some(card)) => card.skills.clone(),
+                (None, None) => Vec::new(),
+            };
+            let card = self.snapshot(guid);
+            self.emit(Msg::CardHenshin { card, skills });
+        }
+    }
+
     /// Creates the statuses `ActiveOrChosen` held back for `who` on its newly picked active one.
     pub(crate) fn place_chosen_statuses(&mut self, catalog: &CardCatalog, who: Controller) {
         let held = std::mem::take(&mut self.chosen_statuses);
@@ -2247,6 +2292,19 @@ enum Hop {
 }
 
 /// The dice indices an absorb of up to `room` takes from the end; `distinct` keeps one per element.
+/// The other half of the pair holding `id`.
+fn henshin_to(pairs: &[[CardId; 2]], id: CardId) -> Option<CardId> {
+    pairs.iter().find_map(|&[first, second]| {
+        if id == first {
+            Some(second)
+        } else if id == second {
+            Some(first)
+        } else {
+            None
+        }
+    })
+}
+
 fn absorbed(faces: &[DieFace], room: usize, distinct: bool) -> Vec<u32> {
     let mut taken: Vec<usize> = Vec::new();
     for index in (0..faces.len()).rev() {
@@ -4516,6 +4574,76 @@ mod tests {
 
         assert_eq!(unhurt, []);
         assert_eq!(duel.targets(&ctx, Target::MostHurt), [own[1]]);
+    }
+
+    #[test]
+    fn least_hurt_names_the_owners_living_character_missing_the_least_hp() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let ctx = ScriptCtx::new(own[0], SkillId(0));
+        let unhurt = duel.targets(&ctx, Target::LeastHurt);
+
+        set_hp(&mut duel, own[0], 7);
+        set_hp(&mut duel, own[1], 9);
+        set_hp(&mut duel, own[2], 0);
+
+        assert_eq!(unhurt, [own[0]]);
+        assert_eq!(duel.targets(&ctx, Target::LeastHurt), [own[1]]);
+    }
+
+    #[test]
+    fn henshin_turns_the_owners_cards_into_their_pair_keeping_what_they_hold() {
+        const OTHER_SUMMON: u32 = 900_004;
+        let catalog = with_card(CardCatalog::for_tests(), STATUS, GcgCardType::State, "");
+        let catalog = with_card(
+            catalog,
+            SUMMON,
+            GcgCardType::Summon,
+            r#""usage": {"count": 2}"#,
+        );
+        let catalog = with_card(catalog, OTHER_SUMMON, GcgCardType::Summon, "")
+            .character(1202, 12, 3, Element::Hydro, &[12011, 12012])
+            .build();
+        let mut duel = in_main(&catalog, [1, 1]);
+        let own = duel.field(Controller::A).characters[1];
+        let theirs = duel.field(Controller::B).characters[1];
+        let status = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        let summon = create(&mut duel, &catalog, Controller::A, SUMMON, OWN_SUMMON);
+        set_hp(&mut duel, own, 6);
+        duel.character_mut(own).unwrap().energy = 1;
+        duel.take_log();
+        let henshin = Effect::Henshin {
+            pairs: vec![
+                [CardId(1201), CardId(1202)],
+                [CardId(SUMMON), CardId(OTHER_SUMMON)],
+            ],
+        };
+
+        run(&mut duel, &catalog, own, henshin.clone());
+        let log = duel.take_log();
+        let state = duel.character(own).unwrap().clone();
+        let changed = Msg::CardHenshin {
+            card: duel.snapshot(own),
+            skills: vec![SkillId(12011), SkillId(12012)],
+        };
+        let summoned = Msg::CardHenshin {
+            card: duel.snapshot(summon),
+            skills: vec![SkillId(OTHER_SUMMON * 10)],
+        };
+        let after = [duel.cards[&own].id, duel.cards[&summon].id];
+        run(&mut duel, &catalog, own, henshin);
+
+        assert_eq!(after, [CardId(1202), CardId(OTHER_SUMMON)]);
+        assert_eq!(
+            (state.hp, state.energy, state.attachments),
+            (6, 1, vec![status])
+        );
+        assert_eq!(token(&duel, summon, TokenKey::LIFE), Some(2));
+        assert_eq!(msgs(&log), [&changed, &summoned]);
+        assert_eq!(duel.cards[&theirs].id, CardId(1201));
+        assert_eq!(duel.cards[&own].id, CardId(1201));
+        assert_eq!(duel.cards[&summon].id, CardId(SUMMON));
     }
 
     /// Resolves `effect` from `this` as if the played card had chosen `targets`.

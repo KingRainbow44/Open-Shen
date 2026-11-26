@@ -1015,7 +1015,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `zoneBitType` question is answered.
 - [x] Monster and NPC entries in `crates/open-shen-world-gadget/INDEX.md` with the in-game items;
   full gate.
-- [ ] Monster spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
+- [x] Monster spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
   a notify, as official `Monster` init's `changeTag(.., false)`; 044's `ConfigEntity` reads the
   field.
 
@@ -1652,3 +1652,14 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
     `the_dungeon_level_option_takes_the_dungeon_revise_level`.
   - In-game only: the co-op mitachurl club (WLD-270), a weapon's props on the gate trace
     (WLD-306), a level cap no 7.2 world level reaches, the dungeon `levelOption` gadget (WLD-302).
+- [11-26-2026] (01:11:44) Initial monster tags (`feat/world-gadget-monster-tags-and-auto-enter-bag`,
+  WLD-305), official 3.4 `Monster::initWithParam`, which adds each of `getJsonConfig()`'s
+  `entity_tags.init_tags` with `changeTag(.., false)` before `init`'s abilities: design, test
+  first. `monster::insert_init_tags` reads the config through the excel row's
+  `combatConfigHash` and 018's path index (as `init_monster_abilities` does) and adds the tags
+  to 045's `EntityTags` with no `EntityTagChangeNotify`, after `init_monster_abilities` and
+  before the spawn, so the appear's `tag_list` carries them; a config without tags inserts no
+  component. The tag write is 048's `gadget::insert_config_tags`, shared with gadgets. Unit test:
+  a group monster's appear info and no notify, seen failing on a `todo!()` stub first. No 7.2
+  monster config lists `entityTags`, so it changes nothing on today's data; the in-game check
+  under WLD-305 waits on such a config.

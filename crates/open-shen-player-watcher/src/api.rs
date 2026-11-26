@@ -507,14 +507,14 @@ mod tests {
     #[test]
     fn an_unsupported_kind_never_progresses() {
         let mut harness = Harness::new();
-        let kind = WatcherTriggerType::FetterLevelAvatarNum;
-        let fetter = config(kind, ["", "", "", "", ""], 1);
+        let kind = WatcherTriggerType::GadgetInteractable;
+        let unsupported = config(kind, ["", "", "", "", ""], 1);
         let unknown = WatcherConfig {
             trigger: TypeName::Unknown("TRIGGER_FROM_8_0".into()),
-            ..fetter.clone()
+            ..unsupported.clone()
         };
         let other = WatcherId::new(WatcherKind::Activity, 2);
-        harness.add(ACHIEVEMENT, &fetter);
+        harness.add(ACHIEVEMENT, &unsupported);
         harness.add(other, &unknown);
 
         harness.obtain(ITEM, 1);

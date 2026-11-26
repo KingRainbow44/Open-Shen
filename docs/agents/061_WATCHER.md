@@ -541,7 +541,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `WeaponAwakenEvent` | 4 | `SPECIFIED_WEAPON_AWAKEN` 4 | 054 `WeaponRefined` | M5 |
 | `WearOrTakeOffEquipEvent` | 4 | `RELIQUARY_SET_NUM` 3, `WEAR_RELIQUARY` 1 | 054 `EquipChanged` | M5 |
 | `AbilityStatePassTimeEvent` | 3 | `ABILITY_STATE_PASS_TIME` 3 | 044 `AbilityStatePassed` (route) | M8 |
-| `FetterLevelUpdateEvent` | 3 | `FETTER_LEVEL_AVATAR_NUM` 3 | 054 `FetterLevelUp` | M5 |
+| `FetterLevelUpdateEvent` | 3 | `FETTER_LEVEL_AVATAR_NUM` 3 | 054 `FetterLevelUp`; built | M5 |
 | `KilledByCertainMonsterEvent` | 3 | `KILLED_BY_CERTAIN_MONSTER` 3 | 043 `AvatarDied { killer: Option<Entity>, .. }`, the killer's top owner's creature describe id (route) | M5 |
 | `PlayerLevelupEvent` | 3 | `PLAYER_LEVEL` 3 | 054 `LevelUp` | M5 |
 | `RecordMaxCriticalDamageUpdateEvent` | 3 | `MAX_CRITICAL_DAMAGE` 3 | record value, fed by 043 `CreatureDamaged` (route) | M5 |
@@ -646,7 +646,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `PublishCustomDungeonEvent` | 1 | `PUBLISH_CUSTOM_DUNGEON` 1 | 073 `report` | M8+ |
 | `RoutineFinishEvent` | 1 | `FINISH_ROUTINE` 1 | 069 `report` | M8+ |
 | `UnlockCodexEvent` | 1 | `UNLOCK_SPECIFIC_ANIMAL_CODEX` 1 | 067 `report` | M8+ |
-| `VehicleDashEvent` | 1 | `VEHICLE_DASH` 1 | 051 vehicle (route; assumed) | M8+ |
+| `VehicleDashEvent` | 1 | `VEHICLE_DASH` 1 | 042 `AvatarMotionChanged` leaving a skiff dash, 048 `rider_vehicle_type` (route); built | M8+ |
 | `VehicleFriendsEvent` | 1 | `VEHICLE_FRIENDS` 1 | 048 `VehicleEntered` of a swap (route); built | M8+ |
 | `VehicleKilledEvent` | 1 | `VEHICLE_KILLED_BY_MONSTER` 1 | 051 vehicle (route; assumed) | M8+ |
 | `FishingEmptyPoolEvent` | 0 | `EMPTY_FISH_POOL` 0 | 069 `report` | M8+ |
@@ -798,7 +798,12 @@ and its watchers never progress. Evidence, strongest first:
    the evidence say so.
 
 A type counts as recovered when the evidence fixes its event (or state), its param matching and
-its step. If two readings fit, it stays reported. Each recovered type gets a catalog note naming
+its step. If two readings fit, it stays reported, unless the orchestrator picks one: such a type is
+built on that reading and marked as an assumption pending the maintainer. Built so (11-26):
+`FINISH_CHAPTER` (done once chapter p0 ends, refreshed from chapters already ended),
+`ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` (p0 the lowest artifact rank, each level gained adds 1)
+and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (the Spiral Abyss stars newly earned while the battle
+pass schedule runs). Each recovered type gets a catalog note naming
 its evidence and an in-game check on one goal that uses it.
 
 Recovery order (agent; a work list, not a ruling on meaning): client-mode types first (one static
@@ -1060,13 +1065,16 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   - [x] The 17 post-3.4 types the 7.2 client runs and reports by code in
     `WatcherEventTypeNotify` (Progress 11-24-2026 06:30:00).
   - [ ] The server-mode post-3.4 types (`ACTIVITY_PLAY_LEVEL_SUCC_SCORE_REACH`,
-    `FINISH_ACTIVITY_PLAY_LEVEL`, `GCG_PVE_*`, `FINISH_CHAPTER` and the rest): the 7.2 client
-    holds their codes, not what the server counts for them.
+    `FINISH_ACTIVITY_PLAY_LEVEL`, `GCG_PVE_*` and the rest): the 7.2 client holds their codes,
+    not what the server counts for them. `FINISH_CHAPTER`,
+    `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` are built on
+    assumed readings (Progress 11-26).
 - [x] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
 - [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog. The quest,
   `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened`,
   `VehicleEntered` (with `VEHICLE_FRIENDS`) and `VehicleExited` routes are built; every other
-  kind with a producer on main is routed, the rest wait on theirs (Progress, 11-26).
+  kind with a producer on main is routed, `FETTER_LEVEL_AVATAR_NUM` and `VEHICLE_DASH` with
+  their new producers, the rest wait on theirs (Progress, 11-26).
 - [x] M8 vehicle entries: `ENTER_VEHICLE` and `VEHICLE_DURATION` as `Server` entries on
   `WatcherEvent::VehicleEntered` and `VehicleExited`, fed from 048's events for the 3.4 vehicle
   types; tests first.
@@ -2057,3 +2065,40 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
     whether it refreshes from chapters finished before the target opens),
     `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` (60 battle pass rows, p0 `5`; a level or a rank),
     `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (16 battle pass rows; what crossing the schedule counts).
+- [11-26-2026] (01:26:00) Design, QST-146 continued (`feat/player-watcher-post34-kinds`).
+  - The three post-3.4 kinds with a producer on main are built on the orchestrator's readings,
+    each an assumption pending the maintainer (Types added after 3.4):
+    - `FINISH_CHAPTER` (52 investigation and 38 reunion rows, p0 a chapter, progress 1): a
+      `Recovered` leaf. The seam installs its refresh (`Step::Set(1)` once player-quest's
+      `QuestBook` holds chapter p0 at `End`), so a target added after the chapter ended shows
+      done, and reruns it on `ChapterStateChanged` to `End`.
+    - `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` (60 battle pass rows, p0 `5`): a `Recovered`
+      `Server` entry on `RelicUpgraded`. An artifact of rank p0 or above adds the levels it
+      gained (`new - old`); no refresh.
+    - `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (16 battle pass rows, no params): a `Recovered` leaf
+      feature-tower reports beside `TOWER_STARS_NUM` with the same step, the stars a pass added.
+      The battle pass adds and drops the mission with its schedule, so only stars earned while
+      the schedule runs count.
+  - `FETTER_LEVEL_AVATAR_NUM` (achievements 80020 to 80022, p0 the friendship level), official
+    `FetterMaxLevelAvatarNumWatcher`, a `RefreshableServerWatcher`: `FetterComp::addExpNumber`
+    raises `FetterLevelUpdateEvent` once when an exp add moved the level. Player-core's
+    `fetter::add_exp` emits `PlayerEventKind::FetterLevelUp { guid, level }` (054's name) then;
+    `translate` turns it into `WatcherEvent::FetterLevelUpdated`. Step and refresh are both
+    `tryCorrectProgress` to `getFetterLevelGreaterAvatarNum`: `Step::Set` to the formal avatars
+    whose friendship is at p0 or above.
+  - `VEHICLE_DASH` (achievement 81078, p0 the vehicle type, p1 the fewest seconds), official
+    `VehicleDashWatcher`. Official `Avatar::setMotionState` keeps
+    `last_motion_state_change_time_ms_` from the move's `EntityMoveInfo.scene_time` (the
+    client's scene clock), and when the kept state leaves `MOTION_SKIFF_DASH` with the clock not
+    run back, calls `triggerVehicleDash(getCurVehicleType(), elapsed / 1000)`; the watcher adds 1
+    when the type is p0 and the seconds at least p1. World-combat's `StaminaMotion` keeps
+    `changed_ms` and `AvatarMotionChanged` carries `held: Option<Duration>`, how long `from` was
+    kept; world-gadget's `rider_vehicle_type` is official `getCurVehicleType`; the seam's motion
+    route feeds `WatcherEvent::VehicleDashed { vehicle_type, dash_s }` before the stat collectors,
+    as official runs it before `tryTriggerFlyAndDashWatcher`.
+  - Tests first, each against a `todo!()`: player-core's level event, the watcher steps against
+    the harness, world-combat's held time, world-gadget's rider vehicle type, the seam's dash
+    seconds, feature-tower's cross schedule report. `FINISH_CHAPTER`'s refresh reads
+    `QuestBook`, which the game crate cannot build in a test: a table test and an in-game check.
+    In-game: investigation target 64001, battle pass missions 40101 and 40113, achievements
+    80020 and 81078.

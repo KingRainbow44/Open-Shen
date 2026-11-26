@@ -57,7 +57,8 @@ record handbook.
   `IS_IN_DUNGEON` while a level runs, run restarted at level 1).
 - `src/testing.rs`: Test-only tower tables (levels with dungeons, monster levels and buff
   offers, the three buff lastings) and `Harness` over a hand-built pack, capturing the intents.
-- `src/watchers.rs`: A level pass to player-watcher (`TOWER_STARS_NUM` with the stars it added,
+- `src/watchers.rs`: A level pass to player-watcher (`TOWER_STARS_NUM` and the assumed
+  `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` with the stars it added,
   `DONE_TOWER_STARS` with the entrance stars and its refresh on add, `FINISH_TOWER_LEVEL` by
   floor and level index, `DONE_TOWER_UNHURT` on a pass 050 did not mark hurt,
   `DONE_TOWER_GADGET_UNHURT` by floor, level and a gadget not hurt in the level) and to

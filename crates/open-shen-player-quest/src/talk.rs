@@ -4,9 +4,12 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_proto::game as wire;
 use open_shen_resources::{QuestCond, QuestCondType, QuestContent, TalkExec, TalkExecType};
-use open_shen_types::{GroupId, MainQuestId, QuestId, Retcode, SceneId, TalkId};
+use open_shen_types::{
+    ConfigId, EntityId, GroupId, MainQuestId, QuestId, Retcode, SceneId, TalkId,
+};
 use tracing::{debug, warn};
 
 use crate::cond::CondCx;
@@ -16,7 +19,9 @@ use crate::daily;
 use crate::event::TalkFinished;
 use crate::exec::{ExecError, ExecParams, change_global_var, request_game_time};
 use crate::handler::{Needs, Provenance};
-use crate::intent::{NotifyGroupLua, QuestLuaEvent, ScenePoint, TransferToScenePoint};
+use crate::intent::{
+    NotifyGroupLua, QuestLuaEvent, ScenePoint, SetGadgetTalkState, TransferToScenePoint,
+};
 use crate::notify::{audience, uid};
 use crate::reads::WorldReads;
 use crate::state::{QuestBook, QuestState};
@@ -37,6 +42,8 @@ pub struct TalkBook {
 pub struct TalkCx<'w> {
     pub world: &'w mut World,
     pub player: Entity,
+    /// The `NpcTalkReq`'s `entity_id`: the NPC or gadget talked to.
+    pub entity: EntityId,
     pub talk: TalkId,
 }
 
@@ -59,8 +66,21 @@ const fn official(
     }
 }
 
+const fn recovered(
+    kind: TalkExecType,
+    run: fn(&mut TalkCx, &TalkExec) -> Result<(), ExecError>,
+) -> TalkExecHandler {
+    TalkExecHandler {
+        kind,
+        needs: Needs::Core,
+        provenance: Provenance::Recovered,
+        run,
+    }
+}
+
 /// Sorted by kind, the enum's declaration order; a test keeps it so.
 pub(crate) static TALK_EXECS: &[TalkExecHandler] = &[
+    official(TalkExecType::SetGadgetState, set_gadget_state),
     official(TalkExecType::SetGameTime, set_game_time),
     official(TalkExecType::NotifyGroupLua, notify_group_lua),
     official(TalkExecType::SetDailyTaskVar, daily::talk_set_var),
@@ -74,6 +94,8 @@ pub(crate) static TALK_EXECS: &[TalkExecHandler] = &[
     official(TalkExecType::DecQuestGlobalVar, dec_quest_global_var),
     official(TalkExecType::TransSceneDummyPoint, trans_scene_dummy_point),
     official(TalkExecType::SaveTalkId, save_talk_id),
+    official(TalkExecType::Transfer, transfer),
+    recovered(TalkExecType::ChangeOpenstate, change_openstate),
 ];
 
 pub fn talk_exec_handler(kind: TalkExecType) -> Option<&'static TalkExecHandler> {
@@ -84,7 +106,12 @@ pub fn talk_exec_handler(kind: TalkExecType) -> Option<&'static TalkExecHandler>
 }
 
 /// Official `PlayerTalkComp::onTalk`; a failed talk keeps `current` set, as official does.
-pub fn on_talk(world: &mut World, player: Entity, talk: TalkId) -> Result<(), Retcode> {
+pub fn on_talk(
+    world: &mut World,
+    player: Entity,
+    entity: EntityId,
+    talk: TalkId,
+) -> Result<(), Retcode> {
     let data = tables(world);
     let row = data.quest().talk.talks.get(talk).ok_or(Retcode::FAIL)?;
     let mut book = world.get_mut::<TalkBook>(player).ok_or(Retcode::FAIL)?;
@@ -93,6 +120,7 @@ pub fn on_talk(world: &mut World, player: Entity, talk: TalkId) -> Result<(), Re
     let mut cx = TalkCx {
         world,
         player,
+        entity,
         talk,
     };
     for (index, exec) in row.finish_exec.iter().enumerate() {
@@ -141,7 +169,8 @@ pub(crate) fn on_npc_talk(
     } else if !(reads.cur_avatar_on_scene)(world, ctx.player) {
         Err(Retcode::AVATAR_NOT_ON_SCENE)
     } else {
-        on_talk(world, ctx.player, TalkId(req.talk_id))
+        let entity = EntityId::from_raw(req.entity_id);
+        on_talk(world, ctx.player, entity, TalkId(req.talk_id))
     };
 
     wire::NpcTalkRsp {
@@ -212,6 +241,54 @@ fn finished_notify(book: &TalkBook) -> wire::FinishedTalkIdListNotify {
         finished_talk_id_list: book.finished.iter().map(|talk| talk.0).collect(),
         ..Default::default()
     }
+}
+
+/// Param 0 is the state; the talked-to gadget must be the row's `extraLoadMarkId` pair.
+fn set_gadget_state(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
+    let state = ExecParams::new(&exec.params).u32(0)?;
+    let uid = uid(cx.world, cx.player).ok_or(ExecError::Refused(Retcode::FAIL))?;
+    let reads = WorldReads::of(cx.world);
+    let talked = (reads.talk_gadget)(cx.world, cx.player, cx.entity);
+    let (group_id, config_id) = talked.ok_or(ExecError::Refused(Retcode::FAIL))?;
+
+    let data = tables(cx.world);
+    let row = data.quest().talk.talks.get(cx.talk);
+    let marks = row.map_or(&[][..], |row| &row.extra_load_mark_id[..]);
+    let [config, group, ..] = *marks else {
+        return Err(ExecError::Refused(Retcode::FAIL));
+    };
+    if (ConfigId(config), GroupId(group)) != (config_id, group_id) {
+        return Err(ExecError::Refused(Retcode::FAIL));
+    }
+
+    let set = SetGadgetTalkState {
+        uid,
+        entity_id: cx.entity,
+        talk: cx.talk,
+        state,
+    };
+    request(cx.world, set);
+
+    // Official sets the state first, then fails on the missing owner group.
+    if group_id == GroupId(0) {
+        return Err(ExecError::Refused(Retcode::FAIL));
+    }
+    Ok(())
+}
+
+/// Official 3.4 has no case for it, so its `default:` skips the exec and the talk goes on.
+fn transfer(_: &mut TalkCx, _: &TalkExec) -> Result<(), ExecError> {
+    Ok(())
+}
+
+/// Open state, then 0 or 1, as the quest exec `SET_OPEN_STATE`.
+fn change_openstate(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
+    let params = ExecParams::new(&exec.params);
+    let id = OpenStateId(params.u32(0)?);
+    let value = u32::from(params.flag(1)?);
+
+    open_state::set(cx.world, cx.player, id, value);
+    Ok(())
 }
 
 fn set_game_time(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
@@ -373,6 +450,7 @@ fn save_talk_id(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::basic::open_state::OpenStates;
     use open_shen_resources::{QuestContentType, TypeName};
     use open_shen_types::{GroupId, QuestId, SceneId, Vec3};
 
@@ -386,9 +464,9 @@ mod tests {
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
     use crate::testing::{
-        Harness, MAIN, QUEST, TALK_ANY, TALK_BAD, TALK_BLOCKED_MAIN, TALK_FINISH, TALK_NEXT,
-        TALK_QUEST_VAR, TALK_SAVE, TALK_SKIP, TALK_STEP, TALK_WAITED, TALKED_INTO, UID, kinds, of,
-        test_tables,
+        Harness, MAIN, NPC, QUEST, TALK_ANY, TALK_BAD, TALK_BLOCKED_MAIN, TALK_FINISH, TALK_GADGET,
+        TALK_LOOSE_GADGET, TALK_NEXT, TALK_QUEST_VAR, TALK_SAVE, TALK_SKIP, TALK_STEP, TALK_WAITED,
+        TALKED_INTO, UID, kinds, of, test_tables,
     };
     use crate::vars::{quest_global_var, quest_var};
 
@@ -408,8 +486,12 @@ mod tests {
         harness.world.insert_resource(handlers);
     }
 
+    /// A group gadget whose row names it, `TALK_GADGET`'s; `LOOSE` is a gadget off any group.
+    const GADGET: EntityId = EntityId::from_raw(0x1000_0007);
+    const LOOSE: EntityId = EntityId::from_raw(0x1000_0008);
+
     fn talk(harness: &mut Harness, talk: TalkId) -> Result<(), Retcode> {
-        let result = on_talk(&mut harness.world, harness.player, talk);
+        let result = on_talk(&mut harness.world, harness.player, NPC, talk);
         harness.settle();
         result
     }
@@ -662,6 +744,15 @@ mod tests {
         run: fn(&mut TalkCx, &TalkExec) -> Result<(), ExecError>,
         params: &[&str],
     ) -> Result<(), ExecError> {
+        run_on(harness, (NPC, TALK_SAVE), run, params)
+    }
+
+    fn run_on(
+        harness: &mut Harness,
+        (entity, talk): (EntityId, TalkId),
+        run: fn(&mut TalkCx, &TalkExec) -> Result<(), ExecError>,
+        params: &[&str],
+    ) -> Result<(), ExecError> {
         let exec = TalkExec {
             kind: TypeName::Known(TalkExecType::None),
             params: params.iter().map(|param| (*param).into()).collect(),
@@ -669,7 +760,8 @@ mod tests {
         let mut cx = TalkCx {
             world: &mut harness.world,
             player: harness.player,
-            talk: TALK_SAVE,
+            entity,
+            talk,
         };
         let result = run(&mut cx, &exec);
         harness.settle();
@@ -851,7 +943,143 @@ mod tests {
         let blocked = startability_with(&test_tables(), TALK_BLOCKED_MAIN, &[], &Handlers::BUILT);
 
         let later = BlockReason::UnknownTypeName("TALK_EXEC_LATER".into());
-        let transfer = BlockReason::Unsupported(HandlerKind::TalkExec(TalkExecType::Transfer));
-        assert_eq!(blocked, Startability::Blocked(vec![later, transfer]));
+        let weapon = HandlerKind::TalkExec(TalkExecType::ChangeWeaponMode);
+        assert_eq!(
+            blocked,
+            Startability::Blocked(vec![later, BlockReason::Unsupported(weapon)])
+        );
+    }
+
+    fn talks_to_gadgets(harness: &mut Harness) {
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(3), Vec3::default())),
+            talk_gadget: |_, _, entity| match entity {
+                GADGET => Some((GroupId(133107249), ConfigId(249014))),
+                LOOSE => Some((GroupId(0), ConfigId(0))),
+                _ => None,
+            },
+            ..WorldReads::default()
+        });
+    }
+
+    fn talk_state(entity_id: EntityId, talk: TalkId, state: u32) -> String {
+        let set = SetGadgetTalkState {
+            uid: UID,
+            entity_id,
+            talk,
+            state,
+        };
+        format!("{set:?}")
+    }
+
+    #[test]
+    fn set_gadget_state_sets_the_state_of_the_gadget_the_row_names() {
+        let mut harness = Harness::new();
+        talks_to_gadgets(&mut harness);
+
+        let set = run_on(
+            &mut harness,
+            (GADGET, TALK_GADGET),
+            set_gadget_state,
+            &["24901401"],
+        );
+
+        assert!(set.is_ok(), "{set:?}");
+        assert_eq!(
+            harness.intents(),
+            [talk_state(GADGET, TALK_GADGET, 24901401)]
+        );
+    }
+
+    #[test]
+    fn set_gadget_state_fails_on_a_bad_state_no_gadget_or_one_the_row_does_not_name() {
+        let mut harness = Harness::new();
+        talks_to_gadgets(&mut harness);
+
+        let bad = run_on(
+            &mut harness,
+            (GADGET, TALK_GADGET),
+            set_gadget_state,
+            &["x"],
+        );
+        let no_gadget = run_on(&mut harness, (NPC, TALK_GADGET), set_gadget_state, &["1"]);
+        let unnamed = run_on(&mut harness, (GADGET, TALK_SAVE), set_gadget_state, &["1"]);
+        let other = run_on(
+            &mut harness,
+            (GADGET, TALK_LOOSE_GADGET),
+            set_gadget_state,
+            &["1"],
+        );
+
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
+        for refused in [no_gadget, unnamed, other] {
+            assert!(matches!(refused, Err(ExecError::Refused(Retcode::FAIL))));
+        }
+        assert!(harness.intents().is_empty());
+    }
+
+    #[test]
+    fn set_gadget_state_on_a_gadget_off_any_group_sets_the_state_then_fails_the_talk() {
+        let mut harness = Harness::new();
+        talks_to_gadgets(&mut harness);
+
+        let set = run_on(
+            &mut harness,
+            (LOOSE, TALK_LOOSE_GADGET),
+            set_gadget_state,
+            &["1"],
+        );
+
+        assert!(matches!(set, Err(ExecError::Refused(Retcode::FAIL))));
+        assert_eq!(harness.intents(), [talk_state(LOOSE, TALK_LOOSE_GADGET, 1)]);
+    }
+
+    #[test]
+    fn npc_talk_hands_the_talked_to_entity_to_the_finish_execs() {
+        let mut harness = Harness::new();
+        talks_to_gadgets(&mut harness);
+        let req = wire::NpcTalkReq {
+            entity_id: GADGET.raw(),
+            talk_id: TALK_GADGET.0,
+            ..Default::default()
+        };
+
+        let ctx = harness.ctx();
+        let rsp = on_npc_talk(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(
+            harness.intents(),
+            [talk_state(GADGET, TALK_GADGET, 24901401)]
+        );
+    }
+
+    #[test]
+    fn transfer_changes_nothing_and_lets_the_talk_go_on() {
+        let mut harness = Harness::new();
+        harness.sent();
+
+        assert!(run(&mut harness, transfer, &["3"]).is_ok());
+
+        assert!(harness.intents().is_empty());
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn change_openstate_sets_the_open_state_to_its_flag() {
+        let mut harness = Harness::new();
+        let held = |harness: &Harness| {
+            let states = harness.world.get::<OpenStates>(harness.player).unwrap();
+            states.get(OpenStateId(6328))
+        };
+
+        run(&mut harness, change_openstate, &["6328", "1"]).unwrap();
+        let opened = held(&harness);
+        run(&mut harness, change_openstate, &["6328", "0"]).unwrap();
+        let bad = run(&mut harness, change_openstate, &["6328", "2"]);
+
+        assert_eq!((opened, held(&harness)), (1, 0));
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 1, .. })));
     }
 }

@@ -671,6 +671,12 @@ pub fn riding(world: &World, uid: Uid) -> Option<(Entity, u32)> {
         .find_map(|(entity, vehicle)| Some((entity, vehicle.slot_of(uid)?)))
 }
 
+/// Official `PlayerVehicleComp::getCurVehicleType`: the config type of the vehicle `uid` rides.
+pub fn rider_vehicle_type(world: &World, uid: Uid) -> Option<VehicleType> {
+    let (vehicle, _) = riding(world, uid)?;
+    vehicle_config(world, vehicle).map(|(_, config)| config.vehicle_type)
+}
+
 /// Official `onBeforeLeaveScene`: every rider gets off; 039's `leaving` hook, so any despawn.
 pub(crate) fn exit_all(world: &mut World, vehicle: Entity) {
     let riders: Vec<Uid> = world
@@ -1108,6 +1114,20 @@ mod tests {
             seated_s: 181,
         };
         assert_eq!(harness.events::<VehicleExited>(), [exited]);
+    }
+
+    #[test]
+    fn a_rider_s_vehicle_type_is_its_vehicle_s_and_none_on_foot() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        assert_eq!(rider_vehicle_type(&harness.world, OWNER), None);
+
+        board(&mut harness, OWNER, skiff);
+
+        let riding = rider_vehicle_type(&harness.world, OWNER);
+        assert_eq!(riding, Some(VehicleType::Skiff));
     }
 
     #[test]

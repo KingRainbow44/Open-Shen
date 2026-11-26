@@ -12,7 +12,7 @@ use open_shen_types::{AvatarId, Guid, MainQuestId, PointId, QuestId, RewardId, S
 
 use super::{AvatarCore, by_guid, is_formal};
 use crate::basic::cond::{self, CondKey, CondKind};
-use crate::event::{PlayerEvent, PlayerEventKind};
+use crate::event::{PlayerEvent, PlayerEventKind, emit_player};
 use crate::item::{ActionReason, check_grant, grant};
 use crate::team::active_avatars;
 
@@ -105,11 +105,28 @@ pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> bool {
     if (level, exp) == (fetter.level, fetter.exp) {
         return false;
     }
+    let leveled = level != fetter.level;
     let mut fetter = world.get_mut::<AvatarFetter>(avatar).expect("read above");
     fetter.level = level;
     fetter.exp = exp;
+    if leveled {
+        tell_level_up(world, avatar, level);
+    }
 
     true
+}
+
+/// Official raises it after the walk, so once however many levels the add passed.
+fn tell_level_up(world: &mut World, avatar: Entity, level: u32) {
+    let guid = world.get::<ObjectGuid>(avatar).map(|guid| guid.0);
+    let player = owner_of(world, avatar).map(|(player, _)| player);
+    if let (Some(guid), Some(player)) = (guid, player) {
+        emit_player(
+            world,
+            player,
+            PlayerEventKind::FetterLevelUp { guid, level },
+        );
+    }
 }
 
 /// Official `addMyAvatarFetterExpForTeam` outside co-op: the active team but the travelers.
@@ -467,6 +484,25 @@ mod tests {
         assert_eq!(walk_exp(&need, 10, 1, 0, to_ten - 1), (9, 5649));
         assert_eq!(walk_exp(&need, 10, 1, 0, to_ten + 500), (10, 0));
         assert_eq!(walk_exp(&need, 10, 10, 0, 500), (10, 0));
+    }
+
+    #[test]
+    fn an_exp_add_that_moves_the_level_tells_the_watchers_once() {
+        let (mut harness, avatar, guid) = with_avatar();
+
+        add_exp(&mut harness.world, avatar, 999);
+        add_exp(&mut harness.world, avatar, 1 + 1550 + 10);
+        harness.settle();
+
+        let level_ups: Vec<_> = harness
+            .events()
+            .into_iter()
+            .filter(|kind| matches!(kind, PlayerEventKind::FetterLevelUp { .. }))
+            .collect();
+        assert_eq!(
+            level_ups,
+            [PlayerEventKind::FetterLevelUp { guid, level: 3 }]
+        );
     }
 
     #[test]
