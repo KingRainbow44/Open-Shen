@@ -9350,13 +9350,14 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
     lead, enter fishing at another pond, then walk more than 50 m from it; the team screen edits the
     preset team again, not a fishing team.
 - [x] **FEA-178** Casting, the bite and the battle (`StartFishingReq`, `FishCastRodReq` with the bag's bait, `FishBiteReq` paying the bait, `FishBattleBeginReq`, `FishBattleEndReq`); `ExitFishingReq` and the script's `StopFishing` end it.
-  - unit-tested: script-feature-exploration `stop_fishing_needs_the_player_in_the_frames_scene`
-  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
+  - unit-tested: script-feature-exploration `stop_fishing_needs_the_player_in_the_frames_scene`, game `a_swap_fields_the_traveler_before_the_handler_attaches_the_fishing_groups`, world-ability `a_group_attached_after_a_swap_reaches_the_avatar_that_joined`
+  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6). Fixed for rerun: the swap's team update now goes out before the fishing ability groups attach.
   - see also: WLD-290
-  - [ ] **In-game:** at the pond of pool 1002 (`tp 1850 196 -1271 3`) cast near a fish with a bait
-    it takes, wait for the bite and win the QTE; one bait is spent, the fish's reward arrives in the
-    bag and the result screen lists it.
-    - FAIL 2026-11-23 R01-6: the 7.2 client leaves fishing on the first cast although every enter and start reply matches official
+  - [ ] **In-game:** at the pond of pool 1002 (`tp 1850 196 -1271 3`), from a team without the
+    traveler on the field, enter fishing and cast near a fish with a bait it takes; the rod is cast
+    and `FishCastRodReq` follows with no `ExitFishingReq`. Wait for the bite and win the QTE; one
+    bait is spent, the fish's reward arrives in the bag and the result screen lists it.
+    - FAIL 2026-11-23 R01-6: the 7.2 client leaves fishing on the first cast although every enter and start reply matches official. Fixed for rerun: the fishing groups rode in the swapped-in traveler's first `SceneTeamUpdateNotify`, added while it was off stage; the team update now goes first, then `AbilityChangeNotify` to every field avatar, as official 3.4.
 - [x] **FEA-318** A won fish battle pays the fish's reward row, then the pool's drop, with the bag checks.
   - partial: the reward row and the pool drop pay / the fish's own `dropIdList` (no 7.2 fish row has it)
   - blocked: server data (079 "Fish catch drops")

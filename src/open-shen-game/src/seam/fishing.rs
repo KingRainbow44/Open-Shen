@@ -23,7 +23,9 @@ use open_shen_world_combat::{HpReason, Life, ReviveHp, ReviveRules, revive};
 use open_shen_world_gadget::fish_pool::{
     self, AnglerExited, BattleEnd, BattleEnded, Cast, Catch, Enter, Notify, PoolLimit,
 };
-use open_shen_world_scene::team::{Host, allowed_avatars, current_avatar, field_players, on_field};
+use open_shen_world_scene::team::{
+    Host, allowed_avatars, current_avatar, field_players, on_field, sync_player_team,
+};
 use tracing::warn;
 
 /// The teams swaps replaced, by the pool each was saved for, as official keeps one per `Angler`.
@@ -103,6 +105,8 @@ fn swap_team(world: &mut World, player: Entity, pool: Entity) -> Result<(), Retc
     teams.0.insert(pool, before);
 
     set_scene_team_led(world, player, &fishing_team, lead);
+    // Fielded now, so the pool's groups reach the traveler as a change, not in its first sync.
+    sync_player_team(world, player);
     Ok(())
 }
 
@@ -496,10 +500,17 @@ fn retcode(result: Result<(), Retcode>) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::avatar::trial::{self, GrantMode, TrialGrant};
+    use open_shen_player_core::avatar::{AddNotify, ChooseAvatar, TrialId, by_id, obtain};
+    use open_shen_proto::Packet;
     use open_shen_resources::{DropTables, FishPoolRow, FishRow, GadgetTables, RewardRow, Table};
-    use open_shen_types::RewardId;
+    use open_shen_types::{AvatarId, RewardId};
+    use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
+    use crate::coop::testing::{self, HOST};
+    use crate::login::born::tests::HERO;
 
     const POOL: u32 = 1002;
     const FISH: u32 = 101;
@@ -557,6 +568,43 @@ mod tests {
             fish: Entity::PLACEHOLDER,
             fish_id,
         }
+    }
+
+    /// The minimal pack's only trial row, a copy of `HERO`.
+    const TRIAL: TrialId = TrialId(1);
+
+    #[test]
+    fn a_swap_fields_the_traveler_before_the_handler_attaches_the_fishing_groups() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(&mut world, player, AvatarId(HERO), reason, AddNotify::Skip);
+        let traveler = by_id(&world, player, AvatarId(HERO)).unwrap();
+        let traveler_guid = world.get::<ObjectGuid>(traveler).unwrap().0;
+        world.entity_mut(player).insert(ChooseAvatar(traveler_guid));
+        let lent = TrialGrant::Activity;
+        let lead = trial::grant(&mut world, player, TRIAL, lent, GrantMode::Force);
+        set_scene_team(&mut world, player, &[lead.unwrap().unwrap()]);
+
+        let (mut react, limits) = (registry.build_react(), SettleLimits::default());
+        settle(&mut world, registry.routes(), &mut react, limits);
+        testing::sent(&mut world);
+
+        swap_team(&mut world, player, Entity::PLACEHOLDER).unwrap();
+
+        let leads: Vec<u64> = testing::sent(&mut world)
+            .into_iter()
+            .filter_map(|(_, packet)| match packet {
+                Packet::SceneTeamUpdateNotify(update) => Some(update.scene_team_avatar_list),
+                _ => None,
+            })
+            .flatten()
+            .filter(|entry| entry.is_player_cur_avatar)
+            .map(|entry| entry.avatar_guid)
+            .collect();
+        assert_eq!(leads, [traveler_guid.0]);
+        assert!(world.get::<InScene>(traveler).is_some());
     }
 
     #[test]
