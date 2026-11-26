@@ -235,9 +235,14 @@ fn save(world: &mut World, player: Entity) {
 /// Official `getRemainRewardDays`: the claim days left, today's counted until it is claimed.
 pub fn remain_days(card: Card, now: UnixMillis, rules: DailyRules) -> u32 {
     let today = refresh::day_index(now, rules);
-    let claimed = i64::from(refresh::same_day(card.last_reward, now, rules));
-    let left = refresh::day_index(card.expire, rules) - today - claimed;
+    let next_claim = today.max(refresh::day_index(card.last_reward, rules) + 1);
+    let left = refresh::day_index(card.expire, rules) - next_claim;
     u32::try_from(left.max(0)).unwrap_or(u32::MAX)
+}
+
+/// Official `isSameDay`, but a claim stamped at a later clock blocks until its day has passed.
+fn claimed_today(card: Card, now: UnixMillis, rules: DailyRules) -> bool {
+    refresh::day_index(card.last_reward, rules) >= refresh::day_index(now, rules)
 }
 
 /// 661, the one top-up refusal the 7.2 client singles out; official 3.4 sends `FEATURE_CLOSED`.
@@ -414,7 +419,7 @@ pub(crate) fn card_daily_reward(world: &mut World, player: Entity) {
         let Some(row) = data.shop().card_products.get(config_id) else {
             continue;
         };
-        let claimed = refresh::same_day(card.last_reward, now, rules);
+        let claimed = claimed_today(*card, now, rules);
         let idle = remain_days(*card, now, rules) == 0;
         if row.card_product_type != CardProductType::Hcoin || claimed || idle {
             continue;
@@ -878,6 +883,44 @@ mod tests {
         let rewards = harness.sent_of::<CardProductRewardNotify>();
         assert_eq!(rewards.len(), 1);
         assert_eq!((rewards[0].hcoin, rewards[0].remain_days), (90, 28));
+    }
+
+    #[test]
+    fn a_claim_at_a_later_clock_blocks_a_relog_after_the_clock_went_back() {
+        let mut harness = Harness::new();
+        grant_card(&mut harness).unwrap();
+        harness.set_now(at("2026-11-19 12:00:00"));
+        harness.login();
+        let shifted = welkin_remain_days(&harness.world, harness.player);
+        let restarted = WallClock::new(at("2026-11-18 13:00:00"));
+        harness.world.insert_resource(restarted);
+
+        harness.relog();
+
+        assert_eq!(harness.count(PRIMOGEM), 180);
+        let rewound = welkin_remain_days(&harness.world, harness.player);
+        assert_eq!((shifted, rewound), (28, 28));
+    }
+
+    #[test]
+    fn a_claim_at_a_later_clock_blocks_through_that_day_after_a_live_rewind() {
+        let mut harness = Harness::new();
+        grant_card(&mut harness).unwrap();
+        daily_refresh(&mut harness, "2026-11-19 12:00:00");
+        harness.sent();
+
+        rewind_wall_clock(&mut harness.world, at("2026-11-18 13:00:00"));
+        harness.settle();
+        daily_refresh(&mut harness, "2026-11-18 13:00:00");
+        let rewards = harness.sent_of::<CardProductRewardNotify>();
+        let listed = card_products(&harness.world, harness.player, |_| true);
+        daily_refresh(&mut harness, "2026-11-19 12:00:00");
+        let on_the_claimed_day = harness.count(PRIMOGEM);
+        daily_refresh(&mut harness, "2026-11-20 05:00:00");
+
+        assert!(rewards.is_empty());
+        assert_eq!(listed[0].remain_reward_days, 28);
+        assert_eq!((on_the_claimed_day, harness.count(PRIMOGEM)), (180, 270));
     }
 
     #[test]
