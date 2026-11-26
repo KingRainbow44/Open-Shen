@@ -15,9 +15,9 @@ conversions to `open-shen-types`.
   broker's `server.ping`, multi's `MailBody` (with `MailAttachment`, `MailTemplate`, `MailText`,
   `MailImportance`), `MailBin` (with `MailAttachmentState`, `MailSource`), `CalendarEntryBin`
   (with `EntryConditionBin`), `BlueprintBin`, `PlayerBrief` (with `ShowAvatar`, `BriefStat`,
-  `mp_available` added as field 16), `ShowAvatarBlobs` (multi's show avatar details, a message so
-  an older publish or row reads as absent), `FriendBin`, `FriendAskBin` and `ChatMessageBin`;
-  fields are only ever added.
+  `mp_available` added as field 16, `PlayerHomeBrief` as `home`, field 20), `ShowAvatarBlobs`
+  (multi's show avatar details, a message so an older publish or row reads as absent),
+  `FriendBin`, `FriendAskBin` and `ChatMessageBin`; fields are only ever added.
 - `src/lib.rs`: The muip mail text limits, `CHAT_TEXT_MAX_CHARS` and `check_chat_text` (official
   `checkStrUtf8Len` on a private chat line, which the game and multi both run),
   `SHOW_AVATAR_DETAILS` and `shows_avatar_details` (the brief stat 066 and multi both read); `From` between

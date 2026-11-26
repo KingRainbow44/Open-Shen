@@ -142,6 +142,12 @@ message PlayerBrief {
   // Publish order: node's login epoch, then the game's count within it; 0 on an older row.
   fixed64 login_epoch = 18;
   uint64 sequence = 19;
+  PlayerHomeBrief home = 20;       // absent from a game without the home feature, or before it
+}
+
+// Official `PlayerHomeBriefData`, the part a visit to an offline owner's home reads.
+message PlayerHomeBrief {
+  uint32 enter_option = 1;         // the client's FriendEnterHomeOption
 }
 
 message FriendBin { uint32 uid = 1; uint64 since_ms = 2; string remark = 3; }

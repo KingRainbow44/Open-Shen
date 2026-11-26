@@ -419,21 +419,14 @@ impl SocialService {
             uid: uid.0,
             ..notify.brief.unwrap_or_default()
         };
+        let show_avatars = notify.show_avatars.map(|blobs| blobs.avatars);
         let mut guard = self.brief(uid).await?;
         let stored = guard.state.as_ref().expect("a locked slot is loaded");
-        if brief::older(&brief, &stored.value.brief) {
+        let Some(published) = brief::merge(&stored.value, brief, show_avatars) else {
             debug!("brief of uid {} older than the stored one dropped", uid.0);
             return Ok(());
-        }
+        };
 
-        let show_avatars = match notify.show_avatars {
-            Some(blobs) => Some(blobs.avatars),
-            None => stored.value.show_avatars.clone(),
-        };
-        let published = StoredBrief {
-            brief,
-            show_avatars,
-        };
         self.save(uid.0, 0, &mut guard, published).await
     }
 

@@ -300,7 +300,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **HOM 11.3** Realm layouts, rooms and scenes (1 test): HOM-20
 - [ ] **HOM 11.6** Furniture crafting (4 tests): HOM-93, HOM-94, HOM-103, HOM-104
 - [ ] **HOM 11.8** Gardening (2 tests): HOM-46, HOM-50
-- [ ] **HOM 11.12** Visitors (3 tests): HOM-65, HOM-90
+- [ ] **HOM 11.12** Visitors (4 tests): HOM-65, HOM-90, HOM-107
 - [ ] **HOM 11.16** Home achievements and handbook targets (1 test): HOM-97
 - [ ] **GCG 12.4** Starting a duel (1 test): GCG-22
 - [ ] **GCG 12.8** The Cat's Tail tavern (1 test): GCG-40

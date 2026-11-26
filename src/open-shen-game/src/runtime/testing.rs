@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use open_shen_common::proto::PlayerBrief;
 use open_shen_data::OfflineOpRow;
 use open_shen_ecs::prelude::{
     Component, PersistEntry, PersistScope, Registrar, Registry, SchemaVersion, WorldKind,
@@ -29,10 +30,11 @@ use open_shen_transport::proto::{
     ListOfflineOpsReq, ListOfflineOpsRsp, ListServersReq, ListServersRsp, LoadBlocksReq,
     LoadBlocksRsp, LoadHomeReq, LoadHomeRsp, LoadPlayerReq, LoadPlayerRsp, LocatePlayersReq,
     LocatePlayersRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp, MpStatusVersion,
-    NewMailNotify, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus,
-    PlayerStatusNotify, ReleaseHomeNotify, RemoveMpStatusNotify, SaveBlocksReq, SaveBlocksRsp,
-    SaveHomeReq, SaveHomeRsp, SavePlayerReq, SavePlayerRsp, SaveResult, SendMailReq, SendMailRsp,
-    ServerInfo, SocialPushNotify, TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
+    NewMailNotify, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PeekBriefsReq, PeekBriefsRsp,
+    PlayerStatus, PlayerStatusNotify, ReleaseHomeNotify, RemoveMpStatusNotify, SaveBlocksReq,
+    SaveBlocksRsp, SaveHomeReq, SaveHomeRsp, SavePlayerReq, SavePlayerRsp, SaveResult, SendMailReq,
+    SendMailRsp, ServerInfo, SocialPushNotify, TrimOfflineOpsReq, TrimOfflineOpsRsp,
+    TunnelSessionOpen,
 };
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
@@ -930,6 +932,60 @@ impl MpRemovals {
     pub(crate) async fn none(&mut self) {
         let next = timeout(Duration::from_secs(1), self.removes.next()).await;
         assert!(next.is_err(), "an mp status removal arrived");
+    }
+}
+
+type BriefRows = Arc<Mutex<BTreeMap<u32, PlayerBrief>>>;
+
+/// Node's multi listing and partition 0's `social.brief.peek`, answered from published briefs.
+pub(crate) struct Briefs {
+    rows: BriefRows,
+    tasks: [JoinHandle<()>; 2],
+}
+
+impl Drop for Briefs {
+    fn drop(&mut self) {
+        for task in &self.tasks {
+            task.abort();
+        }
+    }
+}
+
+impl Briefs {
+    pub(crate) async fn serve(bus: &InProcessBus) -> Self {
+        let node = broker(bus, ServiceKind::Node, 1);
+        let multi = broker(bus, ServiceKind::Multi, 1);
+        let lists = node.route(&catalogue::node::SERVER_LIST);
+        let node_group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        let lists = node.serve(&lists, node_group).await.unwrap();
+        let peeks = multi.route_part(&catalogue::multi::SOCIAL_BRIEF_PEEK, 0);
+        let multi_group = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+        let peeks = multi.serve(&peeks, multi_group).await.unwrap();
+
+        let rows = BriefRows::default();
+        let tasks = [
+            tokio::spawn(answer_server_lists(lists)),
+            tokio::spawn(answer_brief_peeks(peeks, rows.clone())),
+        ];
+        Self { rows, tasks }
+    }
+
+    pub(crate) fn publish(&self, brief: PlayerBrief) {
+        lock(&self.rows).insert(brief.uid, brief);
+    }
+}
+
+async fn answer_brief_peeks(mut peeks: Service<PeekBriefsReq, PeekBriefsRsp>, rows: BriefRows) {
+    while let Some(request) = peeks.next().await {
+        let uids = request.message.uids.iter();
+        let briefs = uids
+            .filter_map(|uid| lock(&rows).get(uid).cloned())
+            .collect();
+        let reply = PeekBriefsRsp {
+            briefs,
+            ..PeekBriefsRsp::default()
+        };
+        let _ = request.reply(&reply).await;
     }
 }
 

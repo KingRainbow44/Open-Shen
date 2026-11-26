@@ -883,6 +883,10 @@ them, reads as absent: such a publish keeps the stored list, and such a row has 
 official `onServerGetFriendShowAvatarInfoReq`: `PLAYER_NOT_EXIST` without a stored brief,
 `PLAYER_NOT_SHOW_AVATAR` when the brief's `SHOW_AVATAR_DETAILS` stat is 0, `FAIL` when the row
 holds no list (official's answer when its show avatar read fails), else the stored list.
+The brief's `home` is official `PlayerHomeBriefData` as far as a visit to an offline owner reads
+it (033): the friend entry option, republished by the game on each option change. A publish
+without it, from a game without the home feature, keeps the stored one; the judging game reads it
+with `brief.peek`.
 
 ```proto
 // stored as BriefBin; sent as PlayerBrief
@@ -897,7 +901,9 @@ message PlayerBrief {
   repeated BriefStat stats = 15;      // achievements, abyss and theater records, by kind
   bool mp_available = 16;             // co-op availability at publish (066)
   uint32 head_picture_id = 17;        // the worn profile picture (054)
+  PlayerHomeBrief home = 20;          // absent from a game without the home feature (033)
 }
+message PlayerHomeBrief { uint32 enter_option = 1; }    // FriendEnterHomeOption
 message ShowAvatar { uint32 avatar_id = 1; uint32 level = 2; uint32 costume_id = 3; }
 message BriefStat { uint32 kind = 1; uint32 value = 2; }   // kinds enumerated by 066
 ```
@@ -1279,7 +1285,7 @@ marked `(0)`. Routes come from 011's `PartitionRpc` and `PartitionTopic`. New li
   R.multi.{part}.social.block.remove       rpc    Q  game -> multi        RemoveBlacklistReq
 + R.multi.{part}.social.peer.apply         rpc    Q  multi -> multi       PeerEditReq
   R.multi.{part}.social.brief.get          rpc    Q  game -> multi        GetPlayerBriefsReq
-+ R.multi.{part}.social.brief.peek         rpc    Q  multi -> multi       PeekBriefsReq
++ R.multi.{part}.social.brief.peek         rpc    Q  multi,game -> multi  PeekBriefsReq
   R.multi.{part}.social.brief.avatars      rpc    Q  game -> multi        GetShowAvatarsReq
   R.multi.{part}.social.brief.update       topic  Q  game -> multi        UpdatePlayerBriefNotify
   R.multi.{part}.social.chat.send          rpc    Q  game -> multi        SendPrivateChatReq
@@ -2030,3 +2036,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `last_active_ms`, superseding the "Briefs" paragraph's drop rule. `PlayerBrief` gains
   `login_epoch = 18` (fixed64) and `sequence = 19`; a row stored before them reads (0, 0) and
   loses to any versioned publish.
+- [11-25-2026] (19:00:35) From 033 (`feat/multi-brief-home-option`): `PlayerBrief` gains `home`
+  (field 20, common's `PlayerHomeBrief { enter_option }`, official `PlayerHomeBriefData`'s
+  option); `brief_update` goes through `brief::merge`, which keeps the `(login_epoch, sequence)`
+  drop rule and where a publish without `home` keeps the stored one as `show_avatars` does, and
+  the game judging a visit to an offline owner's home calls `brief.peek`. Common's schema lock re-blessed; tests seen failing on `todo!()` first.
