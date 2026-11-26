@@ -128,7 +128,6 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         target: (notify.target_entity_id != 0).then(|| EntityId::from_raw(notify.target_entity_id)),
     };
     let begin = StateBeginTime(now_s(world));
-    // Official reads the notify's `room_id`; 7.2 has no field mapped to it, so it reads 0.
     let room = SpawnRoom(notify.room_id);
     let entity = world
         .spawn((gadget, GadgetStateComp(0), begin, client, room))
