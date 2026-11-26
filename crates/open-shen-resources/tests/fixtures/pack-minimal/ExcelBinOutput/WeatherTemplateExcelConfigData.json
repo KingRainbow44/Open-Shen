@@ -1,0 +1,4 @@
+[
+  { "templateName": "Weather_Standard", "weatherType": "CLIMATE_SUNNY", "sunnyProb": 50.0, "cloudyProb": 25.0, "rainProb": 2.0 },
+  { "templateName": "Weather_Standard", "weatherType": "CLIMATE_RAIN", "sunnyProb": 20.0, "cloudyProb": 20.0 }
+]

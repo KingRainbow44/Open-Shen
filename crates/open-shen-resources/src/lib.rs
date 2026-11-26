@@ -254,8 +254,8 @@ pub use excel::salvage::{SalvageChallengeRow, SalvagePlayType, SalvageStageRow, 
 pub use excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
     MapAreaState, RefreshPolicyRow, RefreshType, SceneMpType, SceneRow, SceneTagCond, SceneTagRow,
-    TeamResonanceCond, TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType,
-    WorldLevelRow,
+    TeamResonanceCond, TeamResonanceRow, TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow,
+    WorldAreaType, WorldLevelRow,
 };
 pub use excel::shop::{
     BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow,

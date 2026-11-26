@@ -84,8 +84,8 @@ use crate::excel::reward::RewardRow;
 use crate::excel::routine::{RoutineDetailRow, RoutineTypeRow};
 use crate::excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, RefreshPolicyRow,
-    SceneRow, SceneTagRow, TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType,
-    WorldLevelRow,
+    SceneRow, SceneTagRow, TeamResonanceRow, TriggerRow, WeatherRow, WeatherTemplateRow,
+    WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
@@ -283,6 +283,7 @@ const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
 const LEVEL_TAG_EXCEL: &str = "ExcelBinOutput/LevelTagExcelConfigData.json";
 const LEVEL_TAG_GROUPS_EXCEL: &str = "ExcelBinOutput/LevelTagGroupsExcelConfigData.json";
 const WEATHER_EXCEL: &str = "ExcelBinOutput/WeatherExcelConfigData.json";
+const WEATHER_TEMPLATE_EXCEL: &str = "ExcelBinOutput/WeatherTemplateExcelConfigData.json";
 const MAP_AREA_EXCEL: &str = "ExcelBinOutput/MapAreaConfigData.json";
 const CITY_EXCEL: &str = "ExcelBinOutput/CityConfigData.json";
 const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
@@ -679,6 +680,8 @@ pub struct SceneTables {
     pub triggers: Table<TriggerRow>,
     /// Keyed by `area_id`; one `weather_area_id` can name several rows.
     pub weathers: Table<WeatherRow>,
+    /// Several rows per template, one per climate rolled from.
+    pub weather_templates: Vec<WeatherTemplateRow>,
     pub vision: VisionRows,
     /// Keyed by world level.
     pub world_levels: Table<WorldLevelRow>,
@@ -1608,6 +1611,7 @@ impl SceneTables {
         let cities = load.read_table(CITY_EXCEL);
         let triggers = load.read_table(TRIGGER_EXCEL);
         let weathers = load.read_table(WEATHER_EXCEL);
+        let weather_templates = load.rows(WEATHER_TEMPLATE_EXCEL);
         let world_levels = load.read_table(WORLD_LEVEL_EXCEL);
         let team_resonances = load.read_table(TEAM_RESONANCE_EXCEL);
         let hexenzirkel_topics = load.read_table(HEXENZIRKEL_TOPIC_EXCEL);
@@ -1679,6 +1683,7 @@ impl SceneTables {
             cities,
             triggers,
             weathers,
+            weather_templates,
             vision: vision_rows,
             world_levels,
             world_area_shapes,
@@ -1734,6 +1739,7 @@ impl SceneTables {
             self.cities.len(),
             self.triggers.len(),
             self.weathers.len(),
+            self.weather_templates.len(),
             self.vision.len(),
             self.world_levels.len(),
             shapes,
@@ -1752,6 +1758,13 @@ impl SceneTables {
 }
 
 impl SceneTables {
+    /// Official `findWeatherTemplate` and its `climate_prob_map` entry for `weather_type`.
+    pub fn weather_template(&self, name: &str, weather_type: &str) -> Option<&WeatherTemplateRow> {
+        self.weather_templates
+            .iter()
+            .find(|row| row.template_name == name && row.weather_type == weather_type)
+    }
+
     /// Official `getLevelTagSeriesId`: the series whose subgroups list `tag`.
     pub fn level_tag_series(&self, tag: u32) -> Option<&LevelTagGroupsRow> {
         self.level_tag_groups.iter().find(|row| {

@@ -1,4 +1,4 @@
 [
   { "areaID": 11, "weatherAreaId": 7, "sceneID": 3, "gadgetID": 70990001, "defaultClimate": "CLIMATE_CLOUDY", "isDefaultValid": true, "priority": 7, "maxHeightStr": "120" },
-  { "areaID": 12, "weatherAreaId": 7, "sceneID": 3, "defaultClimate": "CLIMATE_RAIN", "priority": 5 }
+  { "areaID": 12, "weatherAreaId": 7, "sceneID": 3, "defaultClimate": "CLIMATE_RAIN", "priority": 5, "templateName": "Weather_Standard" }
 ]
