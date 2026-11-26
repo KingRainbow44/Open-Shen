@@ -170,6 +170,8 @@ pub(crate) const SKIN_ITEM: ItemId = ItemId(900_304);
 /// Made-up trace effects of `OTHER_AVATAR` and of Aether.
 pub(crate) const OTHER_TRACE: TraceEffectId = TraceEffectId(990_101);
 pub(crate) const AETHER_TRACE: TraceEffectId = TraceEffectId(990_102);
+/// A trace effect's item shares its id, as every 7.2 one does.
+pub(crate) const TRACE_ITEM: ItemId = ItemId(OTHER_TRACE.0);
 /// Made up: `OTHER_AVATAR` at level 25, so promote 1, on the level 20 template.
 pub(crate) const TRIAL: TrialId = TrialId(901);
 /// Made up: Aether at level 5, the born traveler's id.
@@ -708,6 +710,13 @@ fn material_rows() -> Vec<MaterialRow> {
                 use_param: vec![format!("{},{},990299", SWORD_SKIN.0, BOW_SKIN.0)],
             }],
             ..material(SKIN_ITEM, 1, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::UnlockAvatarTrace,
+                use_param: vec![OTHER_TRACE.0.to_string()],
+            }],
+            ..material(TRACE_ITEM, 1000, true)
         },
         material(SINGLE, 1, false),
         material(ON_GAIN, 1, true),

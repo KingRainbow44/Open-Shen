@@ -140,10 +140,10 @@ recovered from the 7.2 data (069). `classify` reads those ids from the pack's `T
 rows, which 069 declares, and never hard-codes 319 to 324; a pack without the rows classifies
 them as `None`, reported as unknown (step 2 of `grant`). A material with `useOnGain` whose ops are
 all `ITEM_USE_GAIN_NAME_CARD`, `ITEM_USE_UNLOCK_PROFILE_PICTURE`, `ITEM_USE_GAIN_AVATAR` or
-`ITEM_USE_ADD_WEAPON_SKIN`, `ITEM_USE_UNLOCK_CODEX` or one of the four `ITEM_USE_GAIN_GCG_*`
-(card, face, back, field) is `UsedOnGain` (054, 056, 067, 074); one with
-any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and `grant`
-reports it unknown, rather than storing what official applies.
+`ITEM_USE_ADD_WEAPON_SKIN`, `ITEM_USE_UNLOCK_AVATAR_TRACE`, `ITEM_USE_UNLOCK_CODEX` or one of
+the four `ITEM_USE_GAIN_GCG_*` (card, face, back, field) is `UsedOnGain` (054, 056, 067, 074);
+one with any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and
+`grant` reports it unknown, rather than storing what official applies.
 
 ### The material map (`stacks.rs`)
 

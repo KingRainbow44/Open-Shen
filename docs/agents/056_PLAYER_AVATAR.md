@@ -2172,3 +2172,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   both lists empty; without it the 7.2 crafting bench page never finished its set-up (L12-1).
   Client recovery still open: what the two avatar id lists hold. Burst test updated; in-game
   check under ACC-287, not run.
+- [11-26-2026] (08:52:00) On `fix/feature-wardrobe-trace-effect-grant` (L16-2): `give 215006`
+  answered -1 because 017's `ItemUseOp` had no `ITEM_USE_UNLOCK_AVATAR_TRACE`, so grant
+  classified the item as unknown and `unlock_trace_effect` had no caller. All 25 7.2 trace effect
+  materials (`MATERIAL_AVATAR_TRACE`) are `useOnGain` with that one op, param 0 their own item id,
+  the row's trace effect; 3.4 has no trace effects, so the path is the one this plan designed:
+  `ItemUseOp::UnlockAvatarTrace` is an on-gain op of 055's grant step 3, which calls
+  `unlock_trace_effect` with param 0 (the wardrobe add and `AvatarGainTraceEffectNotify`); the
+  item is never stored. Tests seen failing first; in-game checks under ACC-157 and WLD-38 (rerun),
+  not run.

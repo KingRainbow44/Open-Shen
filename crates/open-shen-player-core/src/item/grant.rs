@@ -691,6 +691,12 @@ fn use_on_gain(
                 let skins = weapon_skins(item_use.use_param.first());
                 avatar::unlock_weapon_skins(world, player, &skins);
             }
+            ItemUseOp::UnlockAvatarTrace => match first_param {
+                Some(trace) => {
+                    avatar::unlock_trace_effect(world, player, avatar::TraceEffectId(trace));
+                }
+                None => warn!("item {item} names no trace effect; nothing unlocked"),
+            },
             ItemUseOp::GainCostume => match first_param {
                 Some(costume) => {
                     avatar::unlock_costume(world, player, avatar::CostumeId(costume));
@@ -910,8 +916,9 @@ mod tests {
     use crate::basic::testing::{
         AETHER, AQUILA_FAVONIA, BOOK, CHAIR, CONSTELLATION, COSTUME_ITEM, DULL_BLADE, GCG_CARD,
         Harness, ITEM_PICTURE, LEVEL_5_CARD, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR,
-        OTHER_CARD, OTHER_COSTUME, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT, STARLIT_ITEM,
-        SWORD_SKIN, TALENT_MATERIAL_ITEM, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
+        OTHER_CARD, OTHER_COSTUME, OTHER_TRACE, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT,
+        STARLIT_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM, TRACE_ITEM, UID, UNWEIGHTED_RELIC,
+        VIRTUAL_CHAIR,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -1785,6 +1792,19 @@ mod tests {
         let wardrobe = harness.world.get::<avatar::Wardrobe>(player).unwrap();
         let skins: Vec<_> = wardrobe.weapon_skins.iter().copied().collect();
         assert_eq!(skins, [SWORD_SKIN, crate::basic::testing::BOW_SKIN]);
+    }
+
+    #[test]
+    fn a_trace_effect_item_unlocks_its_trace_effect_on_gain_and_is_not_stored() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let report = give(&mut harness, &[(TRACE_ITEM, 1)]);
+
+        assert_eq!(obtained(&report), [(TRACE_ITEM, 1)]);
+        assert_eq!(count(&harness.world, player, TRACE_ITEM), 0);
+        let wardrobe = harness.world.get::<avatar::Wardrobe>(player).unwrap();
+        assert!(wardrobe.trace_effects.contains(&OTHER_TRACE));
     }
 
     #[test]
