@@ -76,6 +76,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   a relog the same real day, and the days left went 26 back to 27. Fixed for rerun: a claim
   stamped at a later clock blocks through its day and the days left count from the day after it.
   Tests: FEA-63.
+- [ ] **L11-9** After `time shift` or `time reset` the clients already online kept the server
+  clock of their login until a relog: the expedition page read 0h1m left while the server had 56m.
+  Fixed for rerun: every admin offset change, either way, sends each online player the login's
+  `ServerTimeNotify` and `PlayerTimeNotify`. Tests: ACC-48.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25

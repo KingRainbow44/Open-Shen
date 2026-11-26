@@ -1235,3 +1235,9 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
 - [11-25-2026] (18:27:37) on `fix/game-clock-rewind-stamps`: widget cooldowns and the anchor and bonfire uses
   (072), a loaded group's gather picks and timed boss and blossom chests (048) and quest time vars
   (059) also move back on `WallClockRewound`, so none stays a day ahead until the next login.
+- [11-25-2026] (19:40:00) on `fix/game-clock-shift-time-notify` (L11-9): a client keeps the server clock it was sent at
+  login, so after `time shift` or `time reset` its countdowns stayed off until a relog.
+  `begin_wake` now queues 020's `WallClockShifted` whenever `offset_ms` differs from
+  `offset_seen`, raised or lowered, before the rewind; 054 sends the time notifies. Test
+  `a_changed_offset_queues_one_shift_event_either_way`, seen failing first; gate green. In-game
+  check under ACC-48, not run.

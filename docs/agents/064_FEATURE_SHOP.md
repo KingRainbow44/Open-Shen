@@ -1395,3 +1395,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   claimed, and `remain_days` counts from the later of today and the day after `last_reward`.
   Needs no `WallClockRewound` handler, as the stamp is left as saved. Tests seen failing first;
   in-game check under FEA-63, not run.
+- [11-25-2026] (19:40:00) on `fix/game-clock-shift-time-notify`: the L11-8 follow-up. `refresh_missions` replaced the
+  daily missions whenever `last_refresh` was not today's day, so a refresh stamped at a later clock
+  (the wall clock set back since) refreshed them again and their points could be taken twice.
+  A `last_refresh` day at or after today now counts as refreshed, as `card_daily_reward` does.
+  Test `a_daily_refresh_at_a_later_clock_holds_through_that_day_after_a_rewind`, seen failing
+  first; gate green. `refresh::same_day` lost its last caller and is removed.
