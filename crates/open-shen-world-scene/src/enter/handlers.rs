@@ -7,7 +7,7 @@ use open_shen_proto::game::{
 use open_shen_types::Retcode;
 use tracing::debug;
 
-use crate::aoi::{Visibility, activate_view, reset_view, set_visibility};
+use crate::aoi::{activate_view, reset_view};
 use crate::cutscene;
 use crate::enter::ScenePresence;
 use crate::enter::burst::scene_init_burst;
@@ -15,7 +15,7 @@ use crate::enter::dest::Destination;
 use crate::enter::membership::{join_scene, leave_scene};
 use crate::enter::state::{Advanced, EnterError, EnterState, EnterStep, advance};
 use crate::enter::transfer::{Entering, LastEnterToken, SameScene};
-use crate::entity::{Transform, VisionContext};
+use crate::entity::{Transform, VisionContext, hide_avatar};
 use crate::events::{EnteredScene, SceneEnterDone, SceneInitFinished, TransferFinished};
 use crate::location::{scene_locations, world_locations};
 use crate::movement::place_player;
@@ -75,7 +75,7 @@ pub(crate) fn on_enter_scene_ready(
                         kind: VisionType::MISS,
                         param: 0,
                     };
-                    set_visibility(world, avatar, Visibility::Hidden, miss);
+                    hide_avatar(world, avatar, miss);
                 }
                 reset_view(world, ctx.player);
             }
@@ -250,6 +250,7 @@ mod tests {
     use open_shen_types::{SceneId, Uid, Vec3};
 
     use super::*;
+    use crate::aoi::Visibility;
     use crate::enter::{TransferDest, TransferReason, begin_transfer};
     use crate::entity::Transform;
     use crate::events::LeftScene;
@@ -297,6 +298,33 @@ mod tests {
 
         assert!(harness.events::<LeftScene>().is_empty());
         assert_eq!(harness.events::<EnteredScene>().len(), 1);
+    }
+
+    #[test]
+    fn a_same_scene_transfer_runs_the_avatar_hidden_hooks_on_the_current_avatar() {
+        #[derive(Resource, Default)]
+        struct Hidden(Vec<(Entity, Option<Visibility>)>);
+
+        fn record(world: &mut World, avatar: Entity) {
+            let visibility = world.get::<Visibility>(avatar).copied();
+            world.resource_mut::<Hidden>().0.push((avatar, visibility));
+        }
+
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let avatar = current_avatar(&harness.world, owner).unwrap();
+        harness.world.init_resource::<Hidden>();
+        harness
+            .world
+            .resource_mut::<crate::info::InfoHooks>()
+            .avatar_hidden
+            .push(record);
+
+        let to = here(Vec3::new(50.0, 0.0, 50.0));
+        harness.transfer(owner, to, TransferReason::TransPoint);
+
+        let hidden = &harness.world.resource::<Hidden>().0;
+        assert_eq!(hidden, &[(avatar, Some(Visibility::Hidden))]);
     }
 
     #[test]

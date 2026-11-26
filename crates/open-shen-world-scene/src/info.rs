@@ -32,6 +32,8 @@ pub struct InfoHooks {
     pub entry_avatar_rows: Vec<fn(&World, Entity) -> Option<Packet>>,
     /// Run on each avatar right before it loses `InScene`, as official `delAvatarAndWeaponEntity`.
     pub avatar_left: Vec<fn(&mut World, Entity)>,
+    /// Run on an avatar hidden while it stays in the scene, as official `entityDisappear`.
+    pub avatar_hidden: Vec<fn(&mut World, Entity)>,
     /// Run on a leaving player after its avatars disappear, while they still hold the field.
     pub player_leaving: Vec<fn(&mut World, Entity)>,
     /// Run on each non-avatar before its disappear goes out, as official `onBeforeLeaveScene`.
@@ -122,6 +124,13 @@ pub(crate) fn run_avatar_entered_hooks(world: &mut World, avatar: Entity) {
 
 pub(crate) fn run_avatar_left_hooks(world: &mut World, avatar: Entity) {
     let hooks = world.resource::<InfoHooks>().avatar_left.clone();
+    for hook in hooks {
+        hook(world, avatar);
+    }
+}
+
+pub(crate) fn run_avatar_hidden_hooks(world: &mut World, avatar: Entity) {
+    let hooks = world.resource::<InfoHooks>().avatar_hidden.clone();
     for hook in hooks {
         hook(world, avatar);
     }

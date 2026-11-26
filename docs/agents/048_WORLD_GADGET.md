@@ -1353,7 +1353,9 @@ pub(crate) fn sync_field_weapons(world: &mut World);
   `init_weapon_props`, 042's `init_gadget_props` at level 1 (`Creature`'s default) with the holder
   as owner, at full HP, then the gadget config's abilities through 044's `init_gadget_abilities`
   (official `initAbility(false)`'s `setInitAbilities`). 044's enter info hooks send a field weapon
-  entity's ability state as each avatar's `weapon_ability_info`, and `scene_monster_info` sends
+  entity's ability state as each avatar's `weapon_ability_info`, 044's entity info hook sends it
+  as the avatar appear's `SceneWeaponInfo.ability_info` (official `AvatarWeaponGadget::toClient`),
+  and `scene_monster_info` sends
   each monster weapon's as its `SceneWeaponInfo.ability_info` (official `WeaponGadget::toClient`).
   Official instantiates them only at the client's ability init finish; here they are instantiated
   at spawn, as for every gadget.
@@ -1426,7 +1428,11 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    the owner and target ids (official `GadgetClientComp::toClient`; camp, guid, async load and the
    peer flag are unmapped in the 7.2 create and stay 0). Combat and ability entries about the gadget
    reach its viewers, the creator included, and a server-side despawn sends them all the disappear.
-   `sight_group_with_owner` is unmapped in 7.2 and not read.
+   Under `sight_group_with_owner` with an owner found, the gadget joins the owner's sight group
+   (official `getOrCreateSightGroup`): `Visibility::WithOwner(owner)`, or the owner's own root when
+   the owner is itself a member, so it is seen exactly while the group's owner is. The 7.2 field is
+   unmapped (AstaPS leaves three bools of the create unnamed, and no captured create carries a
+   bool besides 914), so a 7.2 create never sets it.
 6. Forward the notify unchanged by its `forward_type` over the sender's scene (official
    `forwardSendPacket`, 039's `recipients` with no entity); the 7.2 client sends its monster
    arrows `ONLY_SERVER`, which reaches nobody.
@@ -1438,15 +1444,26 @@ entity), so peers hear a destroy for a gadget the server despawned first. A `ByO
 despawned on its owner's `CreatureDied`. Removing `LocalGadgetOwner` (the owner's death, its despawn
 through the component's `on_remove` hook, or an avatar owner leaving the scene or the team through
 039's `InfoHooks::avatar_left`) sends `EvtLocalGadgetOwnerLeaveSceneNotify` to the scene's players
-once (official `notifyLocalGadgetOwnerLeaveScene` from `Scene::entityDisappear`); an avatar owner
-that is only switched out keeps it, since 039 does not despawn it. Every client gadget of a player
+once (official `notifyLocalGadgetOwnerLeaveScene` from `Scene::entityDisappear`). An avatar owner
+hidden while staying in the scene (switched out, or the current avatar at a same-scene re-entry's
+`EnterSceneReadyReq`, official `changeCurAvatar` and `disappearInCurScene`) sends it through 039's
+`InfoHooks::avatar_hidden` and keeps the mark, as official never clears the flag, so it sends
+again each time it leaves view; a hidden avatar then leaving the scene or the team sends nothing,
+since official has it off the scene already. Every client gadget of a player
 is despawned on that player's `LeftScene`, which a disconnect also emits (official destroy-on-leave
-and destroy-on-disconnect lists); a scene's teardown despawns the rest. The creator is found by
+and destroy-on-disconnect lists); a scene's teardown despawns the rest. A same-scene re-entry
+destroys none: official `setCurScene` runs `destroyEntityWhenLeaveScene` only when the scene
+changes, and 039 emits no `LeftScene` for it. The creator is found by
 scanning `ClientGadget`, not through a `CreatedGadgets` set on the player (agent: the event runs
 after the player may be gone). `EvtDestroyServerGadgetNotify` (client asking to destroy a server
 gadget), official `onEvtDestroyServerGadgetNotify`: a gadget in the sender's scene whose config
 sets `canRemoveByClient` is killed with `CHANGE_HP_SUB_KILL_SERVER_GADGET` when alive, then leaves
-with `VISION_DIE`; else dropped with a log. Not built: no 7.2 command id is mapped for it (009).
+with `VISION_DIE`; else dropped with a log. Not built: no 7.2 command id is mapped for it (009),
+and neither the 6.5, 6.6 and 7.0 name translations, AstaPS's 7.2 opcode table nor the
+maintainer-supplied 7.2 version dump names the message, so the 7.2 client may no longer send it
+(client recovery). The 7.2 `life_by_owner_type` (AstaPS 126, never seen in a captured create) is
+not read either: which of `LIFE_BY_OWNER_V2` and `V3` means 3.4's `is_true_life_time_by_owner`,
+and what the 7.2 owner-left notify's `life_by_owners` list carries, are not recovered.
 
 ### Player vehicles (`vehicle.rs`)
 
@@ -2147,8 +2164,15 @@ Unit tests:
 - `client.rs`: `the_creator_option_takes_the_owners_level`,
   `the_world_level_option_takes_the_senders_world_level`,
   `no_option_or_no_property_takes_the_config_level_or_one`,
-  `a_client_gadget_with_hp_spawns_with_its_fight_props`; once a dungeon revise level exists,
-  `a_client_gadget_in_a_scene_with_a_level_override_takes_that_level`.
+  `a_client_gadget_with_hp_spawns_with_its_fight_props`,
+  `the_dungeon_level_option_takes_the_dungeon_revise_level`.
+- `client.rs` sight groups and hidden owners: `a_sight_group_gadget_is_seen_exactly_with_its_owner`,
+  `a_sight_group_gadget_owned_by_a_member_joins_the_members_group`,
+  `a_sight_group_gadget_without_an_owner_is_seen_by_range`,
+  `a_switched_out_avatar_owner_tells_the_scene_each_time_it_leaves_view`,
+  `a_switched_out_avatar_owner_leaving_the_scene_stays_silent`. 039 adds
+  `switching_runs_the_avatar_hidden_hooks_on_the_old_avatar` and
+  `a_same_scene_transfer_runs_the_avatar_hidden_hooks_on_the_current_avatar`.
 - `ability.rs`: `create_gadget_spawns_the_configured_gadget_at_the_target`.
 - `persist.rs`: `persistent_gadget_parts_round_trip`, `a_non_persistent_gadget_is_not_saved`,
   `a_persistent_platform_round_trips_its_route_index_and_run_state`,
@@ -2366,10 +2390,14 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
 - [x] `client.rs`: the `levelOption` level and fight props (017 loads the gadget config's
   `combat.property` `level` and `levelOption`).
-- [ ] `client.rs` remainder: `sight_group_with_owner` once 7.2 maps the flag, the 7.2
-  `life_by_owner_type` rule once mapped, the owner-left notify for an avatar owner switched out of
-  the field, `EvtDestroyServerGadgetNotify` (017 to read `canRemoveByClient`; needs a 7.2 command
-  id, 009), and the destroy on a same-scene re-entry.
+- [x] `client.rs`: the `sight_group_with_owner` sight group (the 7.2 flag is unmapped), the
+  owner-left notify for an avatar owner switched out or hidden by a same-scene re-entry, and no
+  destroy on a same-scene re-entry (official keeps the gadgets); the dungeon revise level was
+  built with 049's `dungeon_revise_level` (WLD-302).
+- [ ] `client.rs` remainder, blocked on client recovery: the 7.2 `life_by_owner_type` rule (which
+  value is 3.4's `is_true_life_time_by_owner`, and the owner-left notify's `life_by_owners`) and
+  `EvtDestroyServerGadgetNotify` (017 to read `canRemoveByClient`; needs a 7.2 command id, 009,
+  which no dump or opcode table names).
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
   `interact/check.rs` and `InteractLogRecord`, with their tests.
@@ -3644,3 +3672,31 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   reworded, not fixed; WLD-291 gains a world level 0 against 8 check. Test
   `a_player_vehicle_appears_owned_with_its_config_stamina` now also pins the owner's peer as the
   first appear's authority, born `NONE` and no owner entity; it passes on main as a pin.
+- [11-26-2026] (05:39:30) WLD-263 on `feat/world-gadget-owner-rules`, each checked against
+  official 3.4 `onEvtCreateGadgetNotify`, `createClientGadget`, `Scene::entityDisappear`,
+  `Player::enterSceneReady` and `PlayerSceneComp::setCurScene`:
+  - `sight_group_with_owner`: the gadget joins the owner's sight group (`Visibility::WithOwner`,
+    the owner's own root when the owner is a member). The 7.2 field stays unmapped, so a 7.2
+    create never sets it.
+  - The owner-left notify for a switched-out avatar: 039's new `InfoHooks::avatar_hidden` runs on
+    the old avatar of a switch, and `on_avatar_hidden` sends it while the mark stays (official
+    never clears `is_local_gadget_owner_`); a hidden avatar leaving the scene or the team sends
+    nothing more, since official has it off the scene already.
+  - A same-scene re-entry: official destroys no client gadget (`setCurScene` destroys only on a
+    scene change) and 039 emits no `LeftScene` for it, so that already held; its
+    `disappearInCurScene` takes the current avatar off the scene, so the hook runs there too.
+  - The dungeon revise level was already built with 049's `dungeon_revise_level` (WLD-302).
+  - Not built, client recovery: the 7.2 `life_by_owner_type` rule (AstaPS 126, never captured;
+    which `LifeByOwner` value is 3.4's by-owner life, and what the 7.2 owner-left notify's
+    `life_by_owners` carries) and `EvtDestroyServerGadgetNotify` (no cmd id in any 6.5 to 7.2 dump
+    or opcode table).
+  - Tests seen failing first on a `todo!()` stub or a hook-less `hide_avatar`; in-game checks
+    under WLD-263, unticked, not run (the switch-out one blocked until 7.2 marks a by-owner
+    gadget).
+- [11-26-2026] (05:39:30) R04-2 follow-up on the same branch: 044's entity info hook fills an
+  avatar appear's `SceneWeaponInfo.ability_info` from the weapon entity under `OnField.weapon_id`
+  (official `AvatarWeaponGadget::toClient`), empty until it spawns. `AvatarEquipChangeNotify` is
+  left as it is: the seam renews the weapon id before it, so the new weapon has not spawned yet
+  (official's new weapon gadget is as fresh). Test
+  `an_avatars_appear_carries_its_weapon_entitys_sync_state`, seen failing first; WLD-395 gains its
+  in-game check, not run.

@@ -77,13 +77,15 @@ monster weapons and the monster death pipeline.
   with no appear to its creator (official `exclude_uid`), forwarded by `forward_type`;
   `EvtDestroyGadgetNotify` from the creator only (forwarded even once gone, official), the
   creator's `LeftScene`, and a `ByOwner` gadget's owner dying despawn them. `LocalGadgetOwner`
-  marks a `ByOwner` gadget's owner; its death, its despawn or an avatar owner leaving the scene
-  sends the scene `EvtLocalGadgetOwnerLeaveSceneNotify`. The gadget gets its fight props at the
+  marks a `ByOwner` gadget's owner; its death, its despawn, an avatar owner leaving the scene in
+  view or each hiding of one (`InfoHooks::avatar_hidden`) sends the scene
+  `EvtLocalGadgetOwnerLeaveSceneNotify`. The gadget gets its fight props at the
   config's `levelOption` level (`client_gadget_level`: owner's `CreatureLevel`, which an avatar
   lacks so it reads 1, sender's world level, sender's dungeon revise level or config). An id must
   carry the client mark of the sender's `ProtocolVersion` (`sender_mark`), the common mark when
   the version is unknown. It spawns in the notify's `room_id`, which the 7.2 mapping lacks, so a
-  7.2 gadget lands in the lobby.
+  7.2 gadget lands in the lobby, and under `sight_group_with_owner` (unmapped in 7.2) joins its
+  owner's sight group (`Visibility::WithOwner`).
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes, `IMMOVABLE` as official
   `Entity::isMovable`), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua

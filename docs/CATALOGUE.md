@@ -4230,7 +4230,33 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
 - [ ] **WLD-263** The rest of official client gadget handling: the 7.2 `sight_group_with_owner` and
   `life_by_owner_type` rules, the dungeon revise level, the owner-left notify for a switched-out
   avatar, `EvtDestroyServerGadgetNotify` and the destroy on a same-scene re-entry.
-  - partial: none built (048 task)
+  - partial: a `sight_group_with_owner` gadget joins its owner's sight group (the 7.2 field is
+    unmapped, so a 7.2 create never sets it); the dungeon revise level is WLD-302's; an avatar
+    owner switched out, or hidden by a same-scene re-entry, tells the scene each time and a hidden
+    one leaving says nothing more; a same-scene re-entry destroys no client gadget (official 3.4
+    destroys them only on a scene change) / the 7.2 `life_by_owner_type` rule and
+    `EvtDestroyServerGadgetNotify` are not built
+  - blocked: client recovery (7.2 `EvtCreateGadgetNotify` `sight_group_with_owner` field, which
+    `LifeByOwner` value is 3.4's by-owner life and what the owner-left notify's `life_by_owners`
+    carries, and an `EvtDestroyServerGadgetNotify` cmd id, which no 6.5 to 7.2 dump names)
+  - unit-tested: world-gadget `a_sight_group_gadget_is_seen_exactly_with_its_owner`,
+    `a_sight_group_gadget_owned_by_a_member_joins_the_members_group`,
+    `a_sight_group_gadget_without_an_owner_is_seen_by_range`,
+    `a_switched_out_avatar_owner_tells_the_scene_each_time_it_leaves_view`,
+    `a_switched_out_avatar_owner_leaving_the_scene_stays_silent`; world-scene
+    `switching_runs_the_avatar_hidden_hooks_on_the_old_avatar`,
+    `a_same_scene_transfer_runs_the_avatar_hidden_hooks_on_the_current_avatar`,
+    `a_same_scene_transfer_emits_neither_left_nor_entered_scene`
+  - [ ] **In-game:** in co-op, the host casts a skill whose client gadget lives by its owner, then
+    switches to another avatar; the guest's gate trace shows `EvtLocalGadgetOwnerLeaveSceneNotify`
+    naming the old avatar right after its `REPLACE` disappear, and the gadget vanishes on the
+    guest's screen too.
+    - blocked: prerequisite (the 7.2 create's by-owner life field is unmapped, so no 7.2 gadget
+      is marked by-owner)
+  - [ ] **In-game:** in co-op, the host casts a skill whose summon the gate trace shows arriving as
+    an `EvtCreateGadgetNotify`, then teleports to a waypoint in the same scene before it ends; the
+    guest's gate trace shows no server `SceneEntityDisappearNotify` for its id before the host's
+    own `EvtDestroyGadgetNotify` for it.
 - [x] **WLD-264** Ability gadgets (`CreateGadget` by server, `CreateMovingPlatform`,
   `KillServerGadget`, on-kill gadgets) spawn at the payload's pose and room, held by the owner's
   authority, and alive-by-owner ones die with it.
@@ -4342,10 +4368,16 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     player and for a co-op partner.
 - [x] **WLD-395** A field weapon holds its gadget config's abilities, and each scene entry's enter
   info and team update carry the weapon entity's ability state as the avatar's weapon ability
-  block (official `AvatarWeaponGadget` `toClient`), empty until the weapon spawns.
+  block (official `AvatarWeaponGadget` `toClient`), empty until the weapon spawns; the avatar's
+  appear carries the same state as its `SceneWeaponInfo.ability_info`.
   - unit-tested: world-gadget `a_field_weapon_holds_its_gadget_config_abilities`; world-ability
     `both_enter_infos_carry_the_weapon_entitys_sync_state`,
-    `an_avatar_whose_weapon_has_not_spawned_sends_an_empty_weapon_block`
+    `an_avatar_whose_weapon_has_not_spawned_sends_an_empty_weapon_block`,
+    `an_avatars_appear_carries_its_weapon_entitys_sync_state`
+  - [ ] **In-game:** in co-op, the guest walks up to the host; the guest's gate trace shows the
+    host avatar's `SceneEntityAppearNotify` with a weapon whose `ability_info` lists the weapon's
+    abilities, and the host's weapon effects (an elemental infusion's glow) show on the guest's
+    screen.
   - see also: PRO-27
 - [x] **WLD-270** Monster weapons follow their monster's authority.
   - unit-tested: world-scene `a_follower_starts_on_its_leaders_holder`,
