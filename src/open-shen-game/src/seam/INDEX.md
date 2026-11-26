@@ -192,9 +192,10 @@ and info hooks, and the moderation callout.
   it runs.
 - `home.rs`: With world-home and feature-home, 052's arrangement, comfort, level and merchant
   events routed to the owner's player side (here or through the locator), 075's first realm,
-  unlocks and friend option into the loaded home world or `RuntimeEnv::home_pending` (the latest
-  per `HomeFact`) for `apply_pending` after a restore, the `AddHomeExp` executor (dropped with no
-  home loaded), the `FurnitureMakeHelp` offline op handler (the help's own time), and
+  unlocks and friend option (`set_enter_option`) into the loaded home world or
+  `RuntimeEnv::home_pending` (the latest per `HomeFact`) for `apply_pending` after a restore,
+  the `AddHomeExp` executor (dropped with no home loaded), the `FurnitureMakeHelp` offline op
+  handler (the help's own time), and
   world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,
   a list older than the last sent dropped), and in the login burst outside a home 075's kept
   `HomeMarkPointNotify`, `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`, a spot it rolls stored by

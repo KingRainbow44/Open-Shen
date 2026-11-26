@@ -10,10 +10,10 @@ use open_shen_ecs::prelude::{
 use open_shen_feature_home::{EnterHome, EnterTarget};
 use open_shen_feature_match::match_state::MatchState;
 use open_shen_proto::game::{FriendEnterHomeOption, TryEnterHomeRsp};
-use open_shen_transport::catalogue::game;
+use open_shen_transport::catalogue::{game, multi};
 use open_shen_transport::proto::{
     GamePayload, HomeEnterOutcome, HomeEnterReq, HomeEnterRsp, HomeEnterTarget, HomeOwnerFacts,
-    HomeOwnerFactsReq, HomeOwnerFactsRsp,
+    HomeOwnerFactsReq, HomeOwnerFactsRsp, PeekBriefsReq,
 };
 use open_shen_transport::{Context, ServerId};
 use open_shen_types::{PointId, Retcode, Uid, UnixMillis};
@@ -39,9 +39,10 @@ use super::home_apply::{self, ApplyingHome, HomeAsk, apply_notify};
 use super::home_save::{self, HomeError};
 use super::judge::{MpRefusal, blocking_quests};
 use super::{CoopTimes, Target};
+use crate::multi::partition_of;
 use crate::runtime::{RuntimeEnv, WorldCx, WorldHandle, WorldKey, defer};
 use crate::save::{LeaveReason, leave_world};
-use crate::seam::home::apply_pending;
+use crate::seam::home::{apply_pending, set_enter_option};
 use crate::seam::home_world::{OwnerFacts, apply_owner_facts, owner_facts};
 
 /// Official `checkTryEnterInfo` forgets a try after 10 s.
@@ -208,8 +209,7 @@ async fn verdict(
         }
     };
 
-    let judged = home.run(move |cx| judge_entry(cx.world, uid, target, online));
-    let judged = judged.await.unwrap_or(Err(Retcode::FAIL));
+    let judged = judge_started(env, &home, uid, owner, target, online).await;
     let ask = HomeAsk {
         uid,
         owner,
@@ -350,8 +350,7 @@ pub(crate) async fn serve_enter(env: &RuntimeEnv, req: HomeEnterReq) -> HomeEnte
 
     let judged = match start_home(env, owner, facts).await {
         Ok(home) => {
-            let judged = home.run(move |cx| judge_entry(cx.world, uid, target, online));
-            let judged = judged.await.unwrap_or(Err(Retcode::FAIL));
+            let judged = judge_started(env, &home, uid, owner, target, online).await;
             let ask = HomeAsk {
                 uid,
                 owner,
@@ -378,6 +377,58 @@ pub(crate) async fn serve_enter(env: &RuntimeEnv, req: HomeEnterReq) -> HomeEnte
         enter_retcode: enter_retcode.0,
         ..HomeEnterRsp::default()
     }
+}
+
+/// On a started home: an offline owner's last published option over its saved one, then the judge.
+async fn judge_started(
+    env: &RuntimeEnv,
+    home: &WorldHandle,
+    uid: Uid,
+    owner: Uid,
+    target: EnterTarget,
+    online: bool,
+) -> Result<Entry, Retcode> {
+    let briefed = if online {
+        None
+    } else {
+        briefed_option(env, owner).await
+    };
+    let judged = home.run(move |cx| {
+        if let Some(option) = briefed {
+            set_enter_option(cx.world, option);
+        }
+        judge_entry(cx.world, uid, target, online)
+    });
+
+    judged.await.unwrap_or(Err(Retcode::FAIL))
+}
+
+/// The enter option of `owner`'s stored brief; `None` without one or when multi is unreachable.
+async fn briefed_option(env: &RuntimeEnv, owner: Uid) -> Option<u32> {
+    let context = Context::for_player(owner);
+    let req = PeekBriefsReq {
+        uids: vec![owner.0],
+        ..PeekBriefsReq::default()
+    };
+    let peeked = async {
+        let partition = partition_of(&env.broker, owner.0, &context).await?;
+        let route = env
+            .broker
+            .route_part(&multi::SOCIAL_BRIEF_PEEK, partition.0);
+        let reply = env.broker.request(&route, &req, &context).await;
+        reply.map_err(|error| error.to_string())
+    };
+
+    let rsp = match peeked.await {
+        Ok(rsp) => rsp,
+        Err(error) => {
+            debug!("brief of {owner} not read, its saved home option stands: {error}");
+            return None;
+        }
+    };
+    let brief = rsp.briefs.into_iter().find(|brief| brief.uid == owner.0)?;
+
+    brief.home.map(|home| home.enter_option)
 }
 
 /// The owner's facts from the game it is online on; `None` while offline or not answering.
@@ -665,6 +716,7 @@ fn visitor_kicked(world: &mut World, event: &HomeVisitorKicked) {
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_common::proto::{PlayerBrief, PlayerHomeBrief};
     use open_shen_ecs::prelude::{
         Registrar, Registry, SaveEnvelope, SignalQueue, WorldInit, WorldRole,
     };
@@ -685,7 +737,7 @@ mod tests {
     use crate::config::LoginSaveConfig;
     use crate::coop::testing::{self, Coop, GUEST, HOST, NOW, PEER, THERE, into_dungeon};
     use crate::login::{LoginEpoch, OnlineEntry};
-    use crate::runtime::testing::{Homes, LEVEL, big, env_on, fixture_pack, game_broker};
+    use crate::runtime::testing::{Briefs, Homes, LEVEL, big, env_on, fixture_pack, game_broker};
     use crate::runtime::{HomeFact, RuntimeConfig};
 
     const OWNER: Uid = HOST;
@@ -1312,5 +1364,62 @@ mod tests {
         let cardless = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, Retcode::FAIL);
         assert_eq!(rsp, cardless);
         coop.shutdown().await;
+    }
+
+    fn briefed(option: FriendEnterHomeOption) -> PlayerBrief {
+        let home = PlayerHomeBrief {
+            enter_option: option.0 as u32,
+            ..PlayerHomeBrief::default()
+        };
+        PlayerBrief {
+            uid: OWNER.0,
+            home: Some(home),
+            ..PlayerBrief::default()
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_offline_owners_home_is_judged_on_the_option_its_brief_published() {
+        let (bus, broker) = game_broker();
+        let _homes = Homes::serve(&bus).await;
+        let briefs = Briefs::serve(&bus).await;
+        let config = RuntimeConfig::default();
+        let (mut env, _events) = env_on(registry(), config, broker, LoginSaveConfig::default());
+        env.data = Arc::new(fixture_pack());
+        let saved = OwnerFacts {
+            enter_option: FriendEnterHomeOption::REFUSE.0 as u32,
+            ..OwnerFacts::default()
+        };
+        let home = start_home(&env, OWNER, Some(saved)).await.unwrap();
+        home.run(|cx| {
+            let root = home_root(cx.world).unwrap();
+            cx.world.entity_mut(root).insert(realm());
+        })
+        .await
+        .unwrap();
+        let req = enter_request(GUEST, OWNER, 2, EnterTarget::Default, None);
+
+        let unpublished = serve_enter(&env, req.clone()).await;
+        briefs.publish(briefed(FriendEnterHomeOption::NEED_CONFIRM));
+        let confirming = serve_enter(&env, req.clone()).await;
+        briefs.publish(briefed(FriendEnterHomeOption::DIRECT));
+        let direct = serve_enter(&env, req).await;
+
+        let card = home.run(|cx| {
+            let root = home_root(cx.world).unwrap();
+            cx.world
+                .get::<HomeOwnerCard>(root)
+                .map(|card| card.enter_option)
+        });
+        let refuse = Retcode::HOME_HOME_REFUSE_GUEST_ENTER;
+        let saved_refusal = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, refuse);
+        assert_eq!(unpublished, saved_refusal);
+        let offline = Retcode::HOME_OWNER_OFFLINE;
+        let owner_offline = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, offline);
+        assert_eq!(confirming, owner_offline);
+        let allowed = enter_rsp(Retcode::SUCC, HomeEnterOutcome::ALLOWED, Retcode::SUCC);
+        assert_eq!(direct, allowed);
+        let direct_option = FriendEnterHomeOption::DIRECT.0 as u32;
+        assert_eq!(card.await.unwrap(), Some(direct_option));
     }
 }

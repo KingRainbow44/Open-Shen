@@ -51,9 +51,10 @@ packets to it, dispatch, settle and the flush back to the gates.
   once unless held and loaded a row a page, `block.load` requests counted), `Node` (a server list
   naming one multi partition), `Sdk` and `Multi` (partition 0's `mail.send`, `mail.list` and
   `mail.claim`, answered by the test, and the `push.mail`, `push.social` and `mail.global`
-  publishes) services, `MpRemovals` (partition 0's `mp.status.remove`), `Homes` (node's home
-  claim at `HOME_EPOCH` or `HOSTED_ELSEWHERE` and release, dbgate's home rows, saves held on
-  request and answered `STALE` at or below the row's version), the login `Harness`
+  publishes) services, `MpRemovals` (partition 0's `mp.status.remove`), `Briefs` (a server list
+  and partition 0's `social.brief.peek` answered from the briefs a test publishes), `Homes`
+  (node's home claim at `HOME_EPOCH` or `HOSTED_ELSEWHERE` and release, dbgate's home rows, saves
+  held on request and answered `STALE` at or below the row's version), the login `Harness`
   (`with_world` for real plugins, `with_offline_ops` for a handler table, `start` for both,
   `multi` for the fake multi, `homes` for `Homes`, `mp_removals`, `serve_locate`, `peer` for a
   second game on the bus as `Peer`) and the `LEVEL` saved test component.
