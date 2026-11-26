@@ -4202,7 +4202,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `a_by_owner_gadgets_owner_leaving_the_scene_tells_the_scene_once`,
     `an_owner_of_only_until_destroyed_gadgets_leaves_silently`,
     `a_by_owner_gadget_with_a_missing_owner_notifies_owner_left_scene`
-  - [ ] **In-game:** in co-op, the guest casts a skill that leaves a lingering field, then leaves
+  - [x] **In-game:** in co-op, the guest casts a skill that leaves a lingering field, then leaves
     the world; the field vanishes on the host's screen.
 - [ ] **WLD-263** The rest of official client gadget handling: the 7.2 `sight_group_with_owner` and
   `life_by_owner_type` rules, the dungeon revise level, the owner-left notify for a switched-out
