@@ -19,6 +19,7 @@ use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 use open_shen_types::{AvatarId, ItemCount, ItemId, MainQuestId, PointId, SceneId};
 use open_shen_world_gadget::on_weather_change;
 use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::forecast::force_forecast;
 use open_shen_world_scene::weather::{ClimateType, force_climate};
 
 use super::args::{ArgError, ArgReader, Names};
@@ -547,13 +548,15 @@ fn home_arg(args: &[String]) -> Result<open_shen_feature_home::unlock::HomeModul
     Ok(open_shen_feature_home::unlock::HomeModuleId(module))
 }
 
-const WEATHER_USAGE: &str = "weather sunny|cloudy|rain|thunderstorm|snow|mist|desert|clear";
+const WEATHER_USAGE: &str =
+    "weather sunny|cloudy|rain|thunderstorm|snow|mist|desert [forecasts] | weather clear";
 
-/// Official GM `WEATHER` with exact names; its forecast count is dropped.
+/// Official GM `WEATHER` with exact names; its count also takes that many forecasts.
 fn weather(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let climate = climate_arg(args)?;
+    let (climate, count) = weather_args(args)?;
     let area =
         force_climate(world, player, climate).ok_or("the player stands in no weather area")?;
+    let forecasts = climate.map_or(0, |climate| force_forecast(world, player, climate, count));
 
     // Not official (GM leaves env animals be), so a forced climate moves them too.
     if let Some(scene) = world
@@ -564,26 +567,37 @@ fn weather(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Str
     }
 
     Ok(vec![match climate.and_then(ClimateType::name) {
+        Some(name) if forecasts > 0 => {
+            format!(
+                "forced weather area {} to {name} and its next {forecasts} forecasts",
+                area.0
+            )
+        }
         Some(name) => format!("forced weather area {} to {name}", area.0),
         None => format!("cleared weather area {}", area.0),
     }])
 }
 
-/// `None` for `clear`.
-fn climate_arg(args: &[String]) -> Result<Option<ClimateType>, String> {
+/// The climate, `None` for `clear`, and how many forecasts take it.
+fn weather_args(args: &[String]) -> Result<(Option<ClimateType>, usize), String> {
     let usage = || format!("usage: {WEATHER_USAGE}");
-    let [word] = args else {
+    let Some((word, rest)) = args.split_first() else {
         return Err(usage());
     };
-    if word.eq_ignore_ascii_case("clear") {
-        return Ok(None);
+    let count = match rest {
+        [] => 0,
+        [count] => count.parse().map_err(|_| usage())?,
+        _ => return Err(usage()),
+    };
+    if word.eq_ignore_ascii_case("clear") && rest.is_empty() {
+        return Ok((None, 0));
     }
 
     let bare = strip_prefix_ignoring_case(word, "CLIMATE_");
     let name = format!("CLIMATE_{}", bare.to_ascii_uppercase());
     match ClimateType::from_name(&name) {
         Some(ClimateType::NONE) | None => Err(usage()),
-        climate => Ok(climate),
+        climate => Ok((climate, count)),
     }
 }
 
@@ -1905,15 +1919,25 @@ mod tests {
     }
 
     #[test]
-    fn weather_takes_a_climate_name_in_any_case_or_clear() {
-        let parse = |line: &str| climate_arg(&super::super::args::tokenize(line).unwrap());
+    fn weather_takes_a_climate_name_in_any_case_and_a_forecast_count_or_clear() {
+        let parse = |line: &str| weather_args(&super::super::args::tokenize(line).unwrap());
 
-        assert_eq!(parse("rain"), Ok(Some(ClimateType(3))));
-        assert_eq!(parse("Thunderstorm"), Ok(Some(ClimateType(4))));
-        assert_eq!(parse("CLIMATE_SNOW"), Ok(Some(ClimateType(5))));
-        assert_eq!(parse("clear"), Ok(None));
+        assert_eq!(parse("rain"), Ok((Some(ClimateType(3)), 0)));
+        assert_eq!(parse("Thunderstorm"), Ok((Some(ClimateType(4)), 0)));
+        assert_eq!(parse("CLIMATE_SNOW 3"), Ok((Some(ClimateType(5)), 3)));
+        assert_eq!(parse("clear"), Ok((None, 0)));
         let usage = Err(format!("usage: {WEATHER_USAGE}"));
-        for refused in ["", "none", "climate_none", "hail", "rain 3", "3"] {
+        for refused in [
+            "",
+            "none",
+            "climate_none",
+            "hail",
+            "3",
+            "rain x",
+            "rain -1",
+            "rain 3 4",
+            "clear 3",
+        ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }
