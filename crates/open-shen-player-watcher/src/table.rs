@@ -722,6 +722,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         world::capture_env_animal_reach_num,
         None,
     ),
+    leaf(T::IrodoriFinishFlowerTheme),
     leaf(T::LuminanceStoneChallengeScoreReach),
     leaf(T::VintageCollectDecorationNum),
     leaf(T::VintageFinishCamp),
