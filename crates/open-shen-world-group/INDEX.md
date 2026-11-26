@@ -158,8 +158,9 @@ and the save parts.
 - `src/timer.rs`: `ScriptTimers`, group timers and millisecond time axes on the scene clock.
 - `src/trigger.rs`: `TriggerTable`, `matches_source`, two-phase `evaluate`,
   `add_default_trigger`.
-- `src/variable.rs`: `Variables` (with `to_map`), `variable`, `set_variable`, `change_variable`,
-  `create_variable`, `is_logic_state`, the unsaved `TempValues`.
+- `src/variable.rs`: `Variables` (with `to_map`), `variable`, `set_variable` (raising
+  `GroupVariableSet` on every set), `change_variable`, `create_variable`, `is_logic_state`, the
+  unsaved `TempValues`.
 - `src/vm.rs`: `ScriptInputs`, `ScriptVm`, `CurrentCall` (with its trigger), `VmInstallers`,
   `ensure_vm`, the condition and action calls and `run_lua_call` (a non-trigger call, marked
   running the same way).

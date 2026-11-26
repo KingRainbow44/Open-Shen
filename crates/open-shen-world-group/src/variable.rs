@@ -2,12 +2,23 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GroupScript, ScriptEvent};
+use open_shen_types::GroupId;
 
 use crate::consts::EventType;
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::Group;
 use crate::timer::group_id_of;
+
+/// Official `GroupVariableSetValueToEvent`: every `set_variable`, changed or not; never a change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GroupVariableSet {
+    pub group_id: GroupId,
+    pub name: String,
+    pub value: i64,
+}
+
+impl Event for GroupVariableSet {}
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Variables(pub(crate) BTreeMap<String, i64>);
@@ -48,14 +59,21 @@ pub fn is_logic_state(world: &World, group: Entity, name: &str) -> Option<bool> 
 
 const LOGIC_STATE: u32 = 1;
 
-/// Raises `VARIABLE_CHANGE { source_name: name, param1: new, param2: old }` on a change.
+/// Raises `GroupVariableSet`, and `VARIABLE_CHANGE { name, param1: new, param2: old }` on a change.
 pub fn set_variable(
     world: &mut World,
     group: Entity,
     name: &str,
     value: i64,
 ) -> Result<(), GroupError> {
-    write(world, group, name, |_| value).map(|_| ())
+    write(world, group, name, |_| value)?;
+    let set = GroupVariableSet {
+        group_id: group_id_of(world, group)?,
+        name: name.to_owned(),
+        value,
+    };
+    emit(world, set);
+    Ok(())
 }
 
 pub fn change_variable(
@@ -237,10 +255,27 @@ function action_changed(context, evt) Record(context, "changed " .. evt.source_n
     }
 
     #[test]
-    fn setting_an_equal_value_raises_nothing() {
+    fn setting_an_equal_value_raises_only_the_set() {
         let (mut harness, group) = loaded();
         set_variable(&mut harness.world, group, "x", 0).unwrap();
-        assert!(harness.world.resource::<SignalQueue>().is_empty());
+        assert_eq!(harness.world.resource_mut::<SignalQueue>().clear(), 1);
+    }
+
+    #[test]
+    fn every_set_tells_the_watchers_and_a_change_does_not() {
+        let (mut harness, group) = loaded();
+
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        change_variable(&mut harness.world, group, "x", 1).unwrap();
+        harness.settle();
+
+        let set = GroupVariableSet {
+            group_id: GroupId(7),
+            name: "x".to_owned(),
+            value: 3,
+        };
+        assert_eq!(harness.events::<GroupVariableSet>(), [set.clone(), set]);
     }
 
     #[test]
