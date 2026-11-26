@@ -1,4 +1,4 @@
-use open_shen_player_core::basic::daily::{DailyRules, last_boundary};
+use open_shen_player_core::basic::daily::{DailyReset, DailyRules, last_boundary};
 use open_shen_player_core::basic::prop;
 use open_shen_player_core::basic::props::PlayerProp;
 
@@ -17,8 +17,15 @@ pub(super) fn login(cx: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<
         .get_resource::<DailyRules>()
         .copied()
         .unwrap_or_default();
-    let new_day = last_boundary(last, rules) < last_boundary(now, rules);
-    new_day.then_some(Step::Add(1))
+    let today = last_boundary(now, rules);
+    // An online refresh at a shifted clock counted that day; no login was stamped there.
+    let reset_held = cx
+        .world
+        .get::<DailyReset>(cx.player)
+        .is_some_and(|reset| reset.last_boundary > today);
+
+    let new_day = last_boundary(last, rules) < today;
+    (new_day && !reset_held).then_some(Step::Add(1))
 }
 
 /// Both refreshes count the login a watcher was added in, once.
@@ -46,6 +53,8 @@ pub(super) fn world_level_up_refresh(cx: &Cx, config: &WatcherConfig) -> Option<
 mod tests {
     use std::time::Duration;
 
+    use open_shen_ecs::prelude::WallClock;
+    use open_shen_player_core::basic::daily::{DailyReset, DailyRules, last_boundary};
     use open_shen_player_core::basic::props::PlayerProp;
     use open_shen_player_core::basic::set_prop;
     use open_shen_resources::WatcherTriggerType;
@@ -65,6 +74,18 @@ mod tests {
 
     fn logged_in(harness: &mut Harness, last: UnixMillis, now: UnixMillis) {
         harness.feed(WatcherEvent::LoggedIn { last, now });
+    }
+
+    fn log_in_at(harness: &mut Harness, at: UnixMillis) {
+        harness.world.insert_resource(WallClock::new(at));
+        harness.login();
+    }
+
+    fn add_login_watcher(harness: &mut Harness) {
+        harness.add(
+            ID,
+            &config(WatcherTriggerType::Login, ["", "", "", "", ""], 7),
+        );
     }
 
     #[test]
@@ -99,6 +120,38 @@ mod tests {
         logged_in(&mut harness, hours_after(20), hours_after(40));
 
         assert_eq!((rewound, harness.progress(ID).unwrap().cur), (1, 2));
+    }
+
+    #[test]
+    fn a_relog_after_a_shift_and_a_reset_counts_no_second_day() {
+        let mut harness = Harness::new();
+        log_in_at(&mut harness, NOON);
+        add_login_watcher(&mut harness);
+        log_in_at(&mut harness, hours_after(48));
+        let shifted = harness.progress(ID).unwrap().cur;
+
+        log_in_at(&mut harness, NOON);
+        log_in_at(&mut harness, hours_after(24));
+
+        assert_eq!((shifted, harness.progress(ID).unwrap().cur), (2, 2));
+    }
+
+    #[test]
+    fn a_login_while_the_daily_reset_holds_a_later_day_counts_nothing() {
+        let mut harness = Harness::new();
+        log_in_at(&mut harness, NOON);
+        add_login_watcher(&mut harness);
+        let shifted_reset = DailyReset {
+            last_boundary: last_boundary(hours_after(48), DailyRules::default()),
+        };
+        harness
+            .world
+            .entity_mut(harness.player)
+            .insert(shifted_reset);
+
+        log_in_at(&mut harness, hours_after(24));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
 
     #[test]
