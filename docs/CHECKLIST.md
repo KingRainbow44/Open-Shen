@@ -67,6 +67,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   every immediate one is the client's handler for `ClientReconnectNotify`, sent by a console
   `relog` the moment before. `PingRsp` echoes `seq` and `client_time` as official 3.4. Rerun the
   idle check to close it. Tests: PRO-19.
+- [ ] **L12-4** After a relog, Aquila Favonia's passive triggered again inside the cooldown the
+  login's `AvatarDataNotify` carried (`left_cd_time` 11600). The 7.2 client reads only the affix
+  ids of `equip_affix_list` and sets each to ready when it creates the avatar; only an
+  `AvatarEquipAffixStartNotify` after that arms the cooldown. Fixed for rerun: a full entry
+  re-sends each cooling affix's start notify with its left time at `PostEnterScene`.
+  Tests: CMB-153.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
