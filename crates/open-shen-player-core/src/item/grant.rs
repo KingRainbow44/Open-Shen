@@ -485,13 +485,13 @@ fn add_currency(
     store_currency(world, player, currency, wanted, report);
 }
 
-/// Repays debt, then stores the rest up to the cap.
 /// Official `addHcoin`: debt first, then the balance; props notify, no hint.
 pub(super) fn add_hcoin(world: &mut World, player: Entity, hcoin: u32) {
     let mut report = GrantReport::default();
     store_currency(world, player, Currency::Primogem, hcoin, &mut report);
 }
 
+/// Repays debt, then stores the rest up to the cap.
 fn store_currency(
     world: &mut World,
     player: Entity,
