@@ -328,8 +328,11 @@ monster weapons and the monster death pipeline.
   `SceneGadgetInfo.vehicle_info` and the rider avatar's `cur_vehicle_info`, and the rider's
   `VehicleEntered` and `VehicleExited` (official `EnterVehicleEvent` and `ExitVehicleEvent`, with
   the seconds seated from each `Rider`'s wall clock entry; `VehicleExited` goes through
-  `VehicleExitHooks`, inline). No distance or cooldown check: the `CONST_VALUE_VEHICLE_CONFIG`
-  slot order is unrecovered.
+  `VehicleExitHooks`, inline), the block's team buff while seated, vehicle stamina
+  (`change_stamina`, `proc_stamina`, `set_motion`; world-combat's `VehicleStaminaHooks` and an
+  `ENTITY_MOVE` route), `VehicleKilled` (official `VehicleKilledEvent`) and the
+  `ScenePlayerLocationNotify` `vehicle_loc_list`. No distance or cooldown check: the
+  `CONST_VALUE_VEHICLE_CONFIG` slot order is unrecovered.
 - `src/view.rs`: Official `GadgetViewComp` on `ViewPoint` gadgets: `View` (its info's
   `interact_id` is the gadget id), `SceneryViewed` for the codex, then the group death
   (`ANY_GADGET_DIE`, one-off record) and dead then `VISION_DIE` on a `Finish`.

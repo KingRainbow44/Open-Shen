@@ -3,8 +3,8 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
     AvatarChangeCostumeNotify, AvatarEnterSceneInfo, EntityAuthorityInfo, MPLevelEntityInfo,
-    MotionInfo, ProtEntityType, SceneEntityInfo, SceneTeamAvatar, TeamEnterSceneInfo,
-    scene_entity_info,
+    MotionInfo, ProtEntityType, SceneEntityInfo, ScenePlayerLocationNotify, SceneTeamAvatar,
+    TeamEnterSceneInfo, scene_entity_info,
 };
 use open_shen_types::{DungeonId, LifeState, SceneId};
 
@@ -48,6 +48,8 @@ pub struct InfoHooks {
     pub dungeon_id: Vec<fn(&World, Entity) -> Option<DungeonId>>,
     /// Official `Entity::isMovable`, asked by a non-avatar force sync; one false refuses it.
     pub movable: Vec<fn(&World, Entity) -> bool>,
+    /// Run on each scene's `ScenePlayerLocationNotify` after its players are listed.
+    pub scene_locations: Vec<fn(&World, Entity, &mut ScenePlayerLocationNotify)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

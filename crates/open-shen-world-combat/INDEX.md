@@ -169,7 +169,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `CONST_VALUE_SHARECD_SERVER_BUFFER_TIME`), `update_share_cd`, `clear_share_cd` (7.2's
   `ClearShareCD`), player or wall time by the row.
 - `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `StaminaHooks` (the
-  monster alert that picks the dash cost slot), `change_stamina`,
+  monster alert that picks the dash cost slot, and `VehicleStaminaHooks`: the driven vehicle's
+  timer step and its stamina for world-ability), `change_stamina`,
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
   `SceneAvatarStaminaStepReq` handler. An accepted motion change emits `AvatarMotionChanged`. `change_avatar_stamina` (official `Avatar::changeStamina`,
   for the motion change, swim dash tick and step costs here, and world-ability's ability costs and

@@ -296,6 +296,22 @@ pub(super) fn vehicle_duration(
     (config.param(0) == Some(vehicle_type) && long_enough).then_some(Step::Add(1))
 }
 
+/// Official `VehicleKilledByMonsterWatcher`: p0 the vehicle type; the 7.2 row's p1 is unread.
+pub(super) fn vehicle_killed_by_monster(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::VehicleKilled {
+        vehicle_type,
+        by_monster,
+    } = *event
+    else {
+        return None;
+    };
+    (config.param(0) == Some(vehicle_type) && by_monster).then_some(Step::Add(1))
+}
+
 /// Official `UnlockAreaWatcher`: done once every area p0 lists is unlocked.
 pub(super) fn unlock_area(cx: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::AreaUnlocked { area_id } = *event else {
@@ -708,6 +724,27 @@ mod tests {
         harness.feed(exited(2, 900));
 
         assert_eq!(harness.progress(ID).unwrap().cur, 2);
+    }
+
+    #[test]
+    fn vehicle_killed_by_monster_counts_only_its_type_killed_by_a_monster() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::VehicleKilledByMonster,
+            ["2", "1", "", "", ""],
+            2,
+        );
+        harness.add(ID, &watcher);
+        let killed = |vehicle_type, by_monster| WatcherEvent::VehicleKilled {
+            vehicle_type,
+            by_monster,
+        };
+
+        harness.feed(killed(2, false));
+        harness.feed(killed(3, true));
+        harness.feed(killed(2, true));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
 
     fn area_watcher(areas: &str) -> crate::state::WatcherConfig {

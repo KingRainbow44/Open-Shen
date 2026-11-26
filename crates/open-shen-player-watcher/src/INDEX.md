@@ -36,7 +36,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   evaluated, so current avatar and card game level rows stay off.
 - `input.rs`: `WatcherEvent` (`BossKilledByHate` is official `MonsterBeKilledByHateListEvent`,
   `GalleryTimeUp` official `GalleryTimeUpEvent`, `VehicleEntered` and `VehicleExited` official
-  `EnterVehicleEvent` and `ExitVehicleEvent` with the 3.4 vehicle type code, `GroupActionMarked`
+  `EnterVehicleEvent` and `ExitVehicleEvent` with the 3.4 vehicle type code, `VehicleKilled`
+  official `VehicleKilledEvent` (type code, killed by a monster), `GroupActionMarked`
   official `GroupMarkPlayerActionEvent`, `DungeonFinished` from player-core's event with the run's
   mode, `DailyTaskFinished`, `MonsterDied` official `RoundMonsterDieEvent` (with the script area and
   describe id) and `MpMonsterKilled`
@@ -178,7 +179,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   waypoint and area filters; its refresh counts the city scenes' recorded unlocks), `UNLOCK_AREA`
   (areas recorded in scene 3 count as marked), `OPEN_WORLD_CHEST` (world scenes only, the
   area's city and the listed areas), `ENTER_VEHICLE` (the vehicle type) and `VEHICLE_DURATION`
-  (the type, then the fewest seconds seated before getting off), `UNLOCK_SCENE_POINT` (a listed
+  (the type, then the fewest seconds seated before getting off), `VEHICLE_KILLED_BY_MONSTER`
+  (the vehicle type), `UNLOCK_SCENE_POINT` (a listed
   domain entry of the scene; its refresh counts scene 3's recorded `Normal` entries),
   `TELEPORT_WITH_CERTAIN_PORTAL` (a jump to point p0 of scene 3).
 - `table/stats.rs`: `FLY`, `DASH`, `CLIMB`, `CUR_AVATAR_HURT` (each `Interval` of its activity),
