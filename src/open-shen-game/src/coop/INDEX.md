@@ -29,11 +29,12 @@ and the world chat channel.
   or `TransferFinished`, once the guest's entry is done and the recipient's has posted),
   `left_unentered`.
 - `apply.rs`: `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq` and
-  `GetPlayerMpModeAvailabilityReq` handlers, the `JoinPlayerSceneReq` ack, `Applying`,
+  `GetPlayerMpModeAvailabilityReq` handlers, the `JoinPlayerSceneReq` handler (official's
+  other-server branch: `JOIN_OTHER_WAIT`, then the guest's transfer), `Applying`,
   `ApplyBook`, the applying window and apply expiry timers, `serve_apply` (`mp.apply` on the
   host's game; a repeat apply, possible once the guest's window ends, replaces the pending one and
-  asks the host again) and `deliver` (`mp.apply_result` on the guest's game, which starts the
-  guest's transfer); a home kind goes to `home_apply.rs`.
+  asks the host again) and `deliver` (`mp.apply_result` on the guest's game, which sends the
+  guest the result); a home kind goes to `home_apply.rs`.
 - `availability.rs`: Prop `IS_MP_MODE_AVAILABLE` (10018) after official `PlayerMpComp`: the
   login burst send at `RANK_MP`, the refresh on a changed scene presence or quest book, sent
   only when it flips.

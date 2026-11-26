@@ -1050,6 +1050,9 @@ mod tests {
         };
         coop.request(8, apply.into(), MessageKind::PlayerApplyEnterMpRsp)
             .await;
+        coop.next(8, MessageKind::PlayerApplyEnterMpResultNotify)
+            .await;
+        coop.join_scene(8, HOST).await;
         let (target, blob, version) = coop.transferred(8, GUEST).await;
         let packets = coop.arrive(9, GUEST, target, (blob, version)).await;
         let kinds: Vec<MessageKind> = packets.iter().map(Packet::kind).collect();

@@ -11,8 +11,9 @@ use open_shen_ecs::prelude::{
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_proto::game::{
-    EnterSceneDoneReq, EnterSceneReadyReq, MpSettingType, PlayerApplyEnterMpReq, PlayerLoginReq,
-    PostEnterSceneReq, SceneInitFinishReq, SetPlayerBornDataReq, WorldDataNotify, prop_value,
+    EnterSceneDoneReq, EnterSceneReadyReq, JoinPlayerSceneReq, MpSettingType,
+    PlayerApplyEnterMpReq, PlayerLoginReq, PostEnterSceneReq, SceneInitFinishReq,
+    SetPlayerBornDataReq, WorldDataNotify, prop_value,
 };
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_transport::proto::{
@@ -306,6 +307,9 @@ impl Coop {
         };
         self.request(8, apply.into(), MessageKind::PlayerApplyEnterMpRsp)
             .await;
+        self.next(8, MessageKind::PlayerApplyEnterMpResultNotify)
+            .await;
+        self.join_scene(8, HOST).await;
         let (target, blob, version) = self.transferred(8, GUEST).await;
         let packets = self.arrive(9, GUEST, target, (blob, version)).await;
         self.placed(9, &packets).await;
@@ -314,6 +318,19 @@ impl Coop {
         });
         let token = token.await;
         self.enter(7, token.expect("the host jumps in place")).await;
+    }
+
+    /// The guest's `JoinPlayerSceneReq` on `session`, sent after its agreed result; its retcode.
+    pub(crate) async fn join_scene(&mut self, session: u32, host: Uid) -> i32 {
+        let req = JoinPlayerSceneReq {
+            target_uid: host.0,
+            ..JoinPlayerSceneReq::default()
+        };
+        let last = MessageKind::JoinPlayerSceneRsp;
+        let Packet::JoinPlayerSceneRsp(rsp) = self.request(session, req.into(), last).await else {
+            unreachable!("request stops at the response");
+        };
+        rsp.retcode
     }
 
     /// A new player born and placed in its own world on `session`; its saves are left waiting.
