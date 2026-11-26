@@ -105,7 +105,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   checks and `Value` reads.
 - `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.
 - `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the scripted NPC decks
-  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 267, 269 and
-  270, every game of NPC guests 101 to 120, the invitation games of Candace, Wriothesley,
-  Chevreuse, Zhongli and Navia) set up with no unplayable card, and the starter deck plays four
+  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 270, every
+  game of NPC guests 101 to 120, the invitation games of Candace, Wriothesley, Chevreuse,
+  Zhongli, Navia and Clorinde) set up with no unplayable card, and the starter deck plays four
   rounds against each, and against itself, over three seeds.
