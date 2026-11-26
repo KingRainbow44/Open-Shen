@@ -5674,12 +5674,18 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `open-shen-cli activity calendar set activity 5111001 5111 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`;
     with a second player in the owner's world, both `tp 1970 211 -885 3`, then the owner runs
     `hideandseek start 1001039` in chat; both players are moved onto group 133002118's born points
-    (hunter at x 1970, z -885), the client shows the multistage countdowns 10, 70, 40, 240 and 20
-    seconds in turn, gallery 7055 starts at the hide stage, and the play ends after the settle
-    countdown.
+    (hunter at x 1970, z -885) and the skill pick page opens in its waiting state for the 10 s
+    prepare; in the 70 s pick it lists the player's skills and counts down its last 5 seconds;
+    the 40 s hide closes it, starts gallery 7055 and counts down its last 3 seconds; the seek
+    shows the group's 240 s challenge timer, and the play ends 20 s after the seek.
     - FAIL 2026-11-24 L4-3: the group loaded and both players landed on their born points, but
       neither client showed the prepare, pick and hide countdowns (the seek showed only the
       challenge timer), also after the battle info fix
+    - Fixed for rerun (check reworded, no server change): official 3.4 sends each stage's
+      `MultistagePlayInfoNotify` with `begin_time` the stage's scene second and `duration` its
+      map seconds, as here; the 7.2 client draws no full stage countdown, only the pick's last
+      5 s and the hide's last 3 s from `begin_time + duration` against its scene clock (051,
+      11-26 16:33 entry).
   - [x] **In-game:** run
     `open-shen-cli activity calendar set activity 5111001 5111 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`;
     with a second player in the owner's world, both `tp 1970 211 -885 3`, then the owner runs
