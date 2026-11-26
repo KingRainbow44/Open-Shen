@@ -8253,7 +8253,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - [ ] **In-game:** at a world level below a forge row's range, try that forge; it is refused and nothing is taken.
 - [x] **FEA-301** Too few forge points refuse a forge before anything is paid.
   - unit-tested: feature-craft `too_few_forge_points_is_refused_before_any_payment`
-  - [ ] **In-game:** run `prop player_forge_point 0`, then forge a row with a `forgePoint` cost; it is refused and no material or Mora is taken.
+  - [x] **In-game:** run `prop player_forge_point 0`, then forge a row with a `forgePoint` cost; it is refused and no material or Mora is taken.
 - [x] **FEA-302** A reduce-time forging talent of the selected character halves the item time.
   - unit-tested: feature-craft `a_reduce_time_talent_halves_the_item_time`, `forge_reduce_time_reads_types_and_ratio_from_row_22501`
   - [ ] **In-game:** forge a row the talent covers with the character of the 7.2 talent row 22501 selected; the shown time is half the row's.
