@@ -231,7 +231,7 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `HomePictureFrameInfoNotify` | S->C | 3761 | picture_frame_info_list | mapped | id and fields: dump name | src/seam/home_world.rs `on_scene_init_finish` via world-home `notify_after_init` |
 | `HomePlantFieldNotify` | S->C | 6600 | field | mapped | id and fields: dump name | src/seam/home_world.rs `on_plant_seed` via world-home `notify_field` |
 | `QuickUseWidgetReq` | C->S | 9655 | location_info, creator_info | mapped | id and fields: dump name | src/seam/widget.rs `on_quick_use`, `quick_use_location`; the rest read by feature-widget `check_quick_use` |
-| `QuickUseWidgetRsp` | S->C | 27638 | material_id, retcode, detector_data, client_collector_data | mapped | id and fields: dump name | src/seam/widget.rs `on_quick_use` |
+| `QuickUseWidgetRsp` | S->C | 27638 | material_id, retcode, detector_data, client_collector_data, client_detector_result | mapped | id and fields: dump name (client_detector_result's success: the detector's use callback) | src/seam/widget.rs `on_quick_use` |
 | `WidgetCoolDownNotify` | S->C | 6894 | group_cool_down_data_list | mapped | id: dump name; fields: AstaPS (group_cool_down_data_list) | src/seam/widget.rs `on_quick_use`, `on_do_bag` via feature-widget `cooldown::start_and_notify` |
 | `WidgetDoBagReq` | C->S | 8050 | location_info, widget_creator_info | mapped | id and fields: dump name | src/seam/widget.rs `on_do_bag`, `bag_location`; the rest read by feature-widget `check_bag_use` |
 | `WidgetDoBagRsp` | S->C | 5379 | retcode | mapped | id and fields: dump name | src/seam/widget.rs `on_do_bag` |
@@ -1855,7 +1855,7 @@ Folder `crates/open-shen-feature-widget`. Gadget widgets, quick slots, anchors, 
 | `LaunchFireworksReq` | C->S | 3257 | scheme_data | mapped | id and fields: dump name | `src/fireworks.rs` `on_launch` |
 | `LaunchFireworksRsp` | S->C | 2109 | retcode | mapped | id and fields: dump name | `src/fireworks.rs` `on_launch` |
 | `OneoffGatherPointDetectorDataNotify` | S->C | 3178 | oneoff_gather_point_detector_data_list | mapped | id and fields: dump name | `src/report.rs` `notify_detectors` |
-| `QuickUseWidgetReq` | C->S | 9655 | is_force_ignore_cd*, location_info, camera_info, creator_info | partial | id and fields: dump name; not mapped: is_force_ignore_cd | `src/use_plan.rs` `UseParam::of_quick_use`, `check_quick_use` (the game seam answers; `thunder_bird_feather_info` and `sorush_info` read as unhandled) |
+| `QuickUseWidgetReq` | C->S | 9655 | is_force_ignore_cd*, location_info, camera_info, creator_info, client_detector_info | partial | id and fields: dump name; not mapped: is_force_ignore_cd | `src/use_plan.rs` `UseParam::of_quick_use`, `check_quick_use` (the game seam answers; `thunder_bird_feather_info` and `sorush_info` read as unhandled) |
 | `ReformFireworksReq` | C->S | 73 | fireworks_reform_data | mapped | id and fields: dump name | `src/fireworks.rs` `on_reform` |
 | `ReformFireworksRsp` | S->C | 22328 | retcode | mapped | id and fields: dump name | `src/fireworks.rs` `on_reform` |
 | `SetUpLunchBoxWidgetReq` | C->S | 670 | lunch_box_data | mapped | id and fields: dump name | `src/handlers.rs` `on_set_up_lunch_box` |

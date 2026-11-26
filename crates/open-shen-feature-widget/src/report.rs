@@ -218,6 +218,7 @@ pub(crate) fn detector_data(
         config_id: hint.config,
         is_hint_valid: true,
         hint_radius,
+        scene_id: hint.scene.0,
         ..OneoffGatherPointDetectorData::default()
     }
 }
@@ -271,6 +272,7 @@ mod tests {
 
     fn hint(group: u32, config: u32) -> DetectorHint {
         DetectorHint {
+            scene: SceneId(3),
             centre: Vec3::new(100.0, 0.0, 200.0),
             group,
             config,
@@ -431,6 +433,22 @@ mod tests {
         );
         assert!(data.is_hint_valid);
         assert_eq!(data.hint_radius, 160);
+    }
+
+    #[test]
+    fn a_hint_is_sent_with_the_scene_it_was_found_in() {
+        let mut harness = Harness::new();
+
+        on_gather_hint(
+            &mut harness.world,
+            harness.player,
+            DETECTOR,
+            Some(hint(9, 1)),
+        );
+
+        let notify = harness.sent_of::<OneoffGatherPointDetectorDataNotify>();
+        let data = &notify[0].oneoff_gather_point_detector_data_list[0];
+        assert_eq!(data.scene_id, 3);
     }
 
     #[test]

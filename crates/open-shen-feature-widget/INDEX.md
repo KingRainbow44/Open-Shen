@@ -13,8 +13,8 @@ and fireworks.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_widget`.
 - `proto/save.proto`: Save messages `WidgetCompBin` (with the armed capture skills),
-  `CooldownBin`, `AnchorPointBin`, `DetectorHintBin`, `VectorBin`, `FireworksCompBin` and its
-  reform, scheme and param messages; pinned by `proto/schema.lock`.
+  `CooldownBin`, `AnchorPointBin`, `DetectorHintBin` (with its scene), `VectorBin`,
+  `FireworksCompBin` and its reform, scheme and param messages; pinned by `proto/schema.lock`.
 - `src/anchor.rs`: Portable waypoints: `anchor_config`, `check_place` (invalid scene, full of
   unexpired anchors, cooldown), `place`, `expire` at login, `on_anchor_op` for the seam's
   `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`; the expiry
@@ -88,8 +88,9 @@ and fireworks.
   and rotation, own world, permissions); an anchor point needs the own world, goes at the
   avatar without the group cooldown, and its id rides on the `SpawnGadget` effect; a gadget
   creator (official `doAction`) creates, retracts and creates, or retracts, the last without the
-  group cooldown; a client detector's use leaves its group to the script, a scan camera's quick
-  use is `FAIL`, a camera's needs its camera param, a collector's spends a point
+  group cooldown; a client detector's use leaves its group to the script unless it carries the
+  7.2 client's detection (`UseParam::ClientDetection`: the group starts with what it found), a
+  scan camera's quick use is `FAIL`, a camera's needs its camera param, a collector's spends a point
   (`WIDGET_CLIENT_COLLECTOR_NEED_POINTS` when none is left).
 - `src/weather_wizard.rs`: The slotted weather wizard sets its gadget chain level as the team
   entity's `levelSGVKey` (`WidgetEffect::SetTeamGlobalValue`) when slotted, on its chain's level

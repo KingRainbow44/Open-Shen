@@ -2543,3 +2543,14 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   so the guest now gets it back. Its meaning is not recovered. Golden test
   `v72_enter_focus_carries_the_7_2_int32_at_1_as_sent`, seen failing first; the PRO-49 check is
   reworded, not run.
+- [11-26-2026] (03:55:09) Client recovery on `fix/feature-widget-detector-hint-and-cooldown` for
+  in-game B-9 and CAT-3 (072, nothing for 079):
+  - Base gains `WidgetClientDetectorInfo` (`config_id_list` 1) and `ClientDetectorResult`
+    (`is_success` 1, an Open Shen name, guessed), the oneof members
+    `QuickUseWidgetReq.client_detector_info` (7) and `QuickUseWidgetRsp.client_detector_result`
+    (6); lock blessed. v72 maps them at 18636 (configs at 2) and 9577 (success at 6): the dump
+    names both members and the comparer the two messages and the list; the bool's override cites
+    the client detector's use callback, which reads it as found or missed.
+  - `OneoffGatherPointDetectorData`'s scene at 4 is what the 7.2 Rsp handler files the hint's map
+    mark under; the uint32 at 1 is copied into the mark unread on that path and stays unmapped.
+  - Golden tests seen failing first.
