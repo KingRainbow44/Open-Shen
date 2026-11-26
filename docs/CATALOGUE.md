@@ -9596,17 +9596,16 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - unit-tested: feature-home `leaving_the_home_keeps_the_realm_map_and_sends_it`; game `only_the_owner_leaving_its_home_keeps_and_sends_the_realm_map`, `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info`
   - blocked: server data (079 "Home block auto-gen configs")
   - see also: HOM-106
-  - [ ] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
-  - [ ] **In-game:** enter your realm and open the map; the teapot spirit, placed companions and the
+  - [x] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
+  - [x] **In-game:** enter your realm and open the map; the teapot spirit, placed companions and the
     safe point show as marks, and the map's safe point teleport lands at the exterior's spawn.
   - [x] **In-game:** in edit mode place a teleport waypoint furnishing (373501) and a Paimon piece
     (368134), save and leave edit mode; both show on the realm map at their spots, without leaving
     the realm.
-  - [ ] **In-game:** leave your realm for Teyvat, relog there and open the realm map from the
+  - [x] **In-game:** leave your realm for Teyvat, relog there and open the realm map from the
     Serenitea Pot menu; the main house, the safe point and the placed companions show as marks, from
     the `HomeMarkPointNotify` kept on the leave and sent before `HomeBasicInfoNotify` at login.
-    - FAIL 2026-11-25 B-30: on MAIN19 the notify comes before `HomeBasicInfoNotify` and the 7.2 map (opened from the map list's Serenitea Pot entry) shows the marks, but the safe point pin stands at the teapot spirit's spot and the teapot spirit at the safe point; the pin's teleport lands on the teapot spirit icon.
-  - [ ] **In-game:** in your realm, change the outfit of a placed companion's character; the
+  - [x] **In-game:** in your realm, change the outfit of a placed companion's character; the
     realm map is resent at once (`HomeMarkPointNotify` after `HomeAvatarCostumeChangeNotify`, see
     HOM-106) and the companion's mark carries the new `costume_id`.
 - [x] **HOM-23** The owner's unlocked world scenes reach players in the owner's home, so a visitor's map scene switch offers what the owner has unlocked.
@@ -12720,7 +12719,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
     `HomeSaveArrangementNoChangeRsp` on 20008.
 - [x] **PRO-290** `HomeMarkPointNotify` (5234) decodes with the exterior's safe point at 9 and the
   teapot spirit at 13. Behaviour: HOM-22.
-  - [ ] **In-game:** enter your realm; the gate trace decodes `HomeMarkPointNotify` on 5234 with the
+  - [x] **In-game:** enter your realm; the gate trace decodes `HomeMarkPointNotify` on 5234 with the
     exterior's safe point at 9 and the teapot spirit at 13 on every scene.
 - [x] **PRO-136** Fields decode: `HomePlantSeedReq` (20900, seeds 10, index 3, field 9) with `Rsp` (25392, retcode 10) and `HomePlantSubFieldData` (gather 5, seed 15).
   - unit-tested: proto-v72 `v72_home_plant_seed_req_is_20900_with_the_seeds_at_10_the_index_at_3_and_the_field_at_9`, `v72_home_plant_seed_rsp_is_25392_with_the_retcode_at_10`, `v72_home_plant_sub_field_reads_the_gather_at_5_and_the_seed_at_15`
