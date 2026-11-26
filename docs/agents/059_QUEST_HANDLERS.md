@@ -1145,12 +1145,14 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - `UNREGISTER_DYNAMIC_GROUP` carries a third param in 27 of its 7.2 uses (for example
   `['133719012', '1', '37190978']`), an id 3.4 never reads and not the exec's own quest. What does
   it name? Until recovered it is ignored.
-- The 7.2 data has no `finishCondComb` or `failCondComb` for the 103 finish and 17 fail lists that
+- Answered (human, 11-21-2026): a missing `finishCondComb` or `failCondComb` reads AND, as 3.4.
+  The 7.2 data has none for the 103 finish and 17 fail lists that
   mix `PRESENT_AT_SPECIFIC_SCENE` or `ITEM_NUM_*` with other contents, so they read as
   `LOGIC_NONE`, an AND. None becomes impossible while the scene content stays set, but some read
   as an OR: `ENTER_ROOM` X with `PRESENT_AT_SPECIFIC_SCENE` X (16 lists, 11010/1101005 the first)
   waits for a fresh room entry when the step starts with the player already in X, and 3038/303804
-  needs all four of 20343 to 20346 visited. What combination did the 7.2 export drop?
+  needs all four of 20343 to 20346 visited; which combination the 7.2 export dropped is server
+  data (079 "Quest accept data").
 
 ## Progress
 

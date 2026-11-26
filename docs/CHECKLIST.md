@@ -94,12 +94,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the fix has no scene, so gather its point before the rerun. Tests: FEA-196, PRO-152.
 - [ ] **B-13** The Anemoculus watcher event was never seen; the test now says to approach from out
   of sight, never by `tp` (the client reports it on sighting). Rerun QST-147.
-- [ ] **L15-5** World quest 21023's reward at rank 60 shows only the Primogems, no Mora
-  (R03-28's rerun). Traced: the hint matches official 3.4's, which leaves
-  `is_general_reward_hidden` (7.2 field 7, now mapped) false for a quest reward; false makes the
-  7.2 client draw the centre Obtained popup, which shows only the Primogem, instead of the side
-  Quest Reward panel, which lists the Mora. Blocked on a human decision: set the flag for quest
-  rewards against 3.4, or accept the popup. Tests: ACC-76, QST-7.
+- [ ] **L15-5** (reworded for rerun) World quest 21023's reward at rank 60 shows only the
+  Primogems in the centre Obtained popup (R03-28's rerun). The hint matches official 3.4's, which
+  leaves `is_general_reward_hidden` (7.2 field 7, now mapped) false for a quest reward, and the
+  human kept that, so the tests now expect the Primogem-only popup and the Mora in the side Quest
+  Reward panel. Tests: ACC-76, QST-7.
 - [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Fixed for
   rerun: field weapons hold their gadget config abilities and both enter infos carry the weapon
   entity's ability state, and so does an avatar's appear in its `SceneWeaponInfo` (WLD-395);
@@ -686,19 +685,14 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (054 open question 2): ACC-64
 - [ ] human decision (054 open question 3): ACC-78
 - [ ] human decision (056 open question 8): ACC-158
-- [ ] human decision (058 open question "Quest 0 placeholder accept lists"; default: excluded): QST-87
 - [ ] human decision (058 open question "Quest scripts"): QST-18
 - [ ] human decision (058 open question "Random parent quests": official creates them only from scene encounters): QST-16
-- [ ] human decision (058 open question "The 7.2 tribal chapter list"): QST-26
-- [ ] human decision (058 open question "`BinOutput/Quest/` fill for 13 excel quest 0 placeholders"; default: kept): QST-87
 - [ ] human decision (059 open question "UNREGISTER_DYNAMIC_GROUP third param"): QST-71
-- [ ] human decision (059 open question "finishCondComb / failCondComb of mixed lists"): QST-40
 - [ ] human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot): QST-234, QST-254
 - [ ] human decision (061 open question 2: `LEVEL_AVATAR_FINISH_DUNGEON_COUNT`'s slot order): QST-237
 - [ ] human decision (063 Q1): FEA-13
 - [ ] human decision (064 Q1): FEA-51
 - [ ] human decision (064 Q2): FEA-53
-- [ ] human decision (067 open question 2): QST-199
 - [ ] human decision (068 Q1, Q2): FEA-108
 - [ ] human decision (068 Q3, Q4): FEA-106
 - [ ] human decision (072 Q1): FEA-195

@@ -392,14 +392,14 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
 - [x] **ACC-76** Adventure exp at rank 60 spills as Mora through the overflow transform (10 Mora per exp), hinted apart; a forge return spill is not converted.
   - unit-tested: player-core `exp_at_level_sixty_is_all_spilled`, `spill_at_the_max_converts_at_ten_mora_per_exp`, `overflow_converts_whole_base_counts_only`, `a_forge_return_spill_is_not_converted`, `a_transform_result_never_transforms_again`, `adventure_exp_at_rank_sixty_is_granted_as_mora_by_overflow_transform`
   - see also: ACC-87
-  - [ ] **In-game:** at adventure rank 60, `quest accept 2102301 --force @<uid>` and `quest finish` 2102301, 2102302 and 2102303 so world quest 21023 rewards 100 adventure exp with 4000 Mora; Mora rises by 5000, the gate trace shows `ItemAddHintNotify` reason 2 with Mora 5000 in `item_list` and 1000 in `overflow_transformed_item_list`, and the reward popup lists the Mora.
+  - [ ] **In-game:** at adventure rank 60, `quest accept 2102301 --force @<uid>` and `quest finish` 2102301, 2102302 and 2102303 so world quest 21023 rewards 100 adventure exp with 4000 Mora; Mora rises by 5000, the gate trace shows `ItemAddHintNotify` reason 2 with Mora 5000 in `item_list` and 1000 in `overflow_transformed_item_list`, and the centre Obtained popup lists only the Primogem while the side Quest Reward panel lists the Mora.
     - FAIL 2026-11-23 R03-28: Mora rises by 1000 and the hint carries the converted item, but no pickup popup shows (the 7.2 client drops the Mora line).
     - The hint matches official 3.4's for a GM grant, and the 7.2 client shows no popup for a GM (38) Mora grant at all (`give 202 1000` too); the test now grants through a quest reward, rerun it
     - FAIL 2026-11-26 L15-5: the reason 2 hint went out as described, but the Obtained popup listed only Primogem 20, no Mora.
     - The hint now also carries `quest_id` 21023 as official 3.4's does (QST-7); the 7.2 handler queues every `item_list` line for the popup and never reads the overflow list, so rerun it, and trace the popup's list at runtime if the Mora still misses
     - FAIL 2026-11-26 L15-5 rerun: with `quest_id` 21023 in the hint the Obtained popup still listed only Primogem 20, no Mora.
     - Traced, not fixed: the 7.2 handler draws the centre Obtained popup (only the Primogem) when the hint's `is_general_reward_hidden` (7.2 field 7, now mapped) is false, and with that popup skipped the side Quest Reward panel lists Primogem 20 and Mora 5000; official 3.4 sets the flag only from a gadget's general reward config and sends quest rewards with it false, as the server does (pinned in `the_reward_hint_names_its_parent_quest`)
-    - blocked: human decision (set `is_general_reward_hidden` on quest reward hints against official 3.4, or expect the Primogem-only popup)
+    - Answered (human, 11-26-2026): the Primogem-only popup is official, so `is_general_reward_hidden` stays false on quest rewards and the test now expects it; rerun it
 - [x] **ACC-77** Adventure rank rewards (`TakePlayerLevelRewardReq`): a reached level's reward is granted once, a level above the player's answers 140, a reward the bag refuses stays untaken, and taken levels are saved and sent at login.
   - unit-tested: player-core `a_reached_level_s_reward_is_granted_once`, `a_level_above_the_player_s_answers_the_official_140`, `a_reward_the_bag_check_refuses_stays_untaken`, `the_take_request_answers_with_the_level_alone`, `a_taken_level_survives_a_save`
   - [x] **In-game:** at adventure rank 2 or above, claim the rank 2 reward from the adventure rank page of the paimon menu; 10000 Mora, 3 Fine Enhancement Ore and 5 Wanderer's Advice arrive, and after a relog the rank 2 reward shows as claimed.
@@ -6965,7 +6965,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
 - [x] **QST-7** The main's reward (`rewardIdList[reward_index]`) is granted once as `QUEST_REWARD`, after the finished parent update, and its hint names the parent in `quest_id`; an index past the list grants nothing.
   - unit-tested: player-quest `finish_parent_grants_the_reward_once`, `the_finished_parent_update_goes_out_before_the_reward_items`, `the_reward_hint_names_its_parent_quest`, `a_reward_index_past_the_list_grants_nothing`
   - [ ] **In-game:** finish a whole short quest; the completion banner shows and the reward items appear in the bag.
-  - [ ] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, and the reward popup lists the 20 Primogems and the Mora.
+  - [ ] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, the centre Obtained popup lists the 20 Primogems and the side Quest Reward panel lists the Mora.
 - [x] **QST-8** A step that fails its parent removes the parent at once (its post steps run first), so the quest leaves the log and can be accepted again.
   - unit-tested: player-quest `a_failed_parent_is_removed_and_its_quest_can_be_accepted_again`, `a_failed_quest_s_post_quests_run_before_its_parent_fails`
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at once, and after a relog it can be accepted again.
@@ -7055,7 +7055,6 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - unit-tested: player-quest `a_begun_chapter_is_unlocked_and_an_ended_one_finished`, `a_changed_chapter_sends_its_tribal_row`, `a_chapter_with_no_tribal_row_sends_no_update`, `the_login_list_carries_the_rows_with_a_known_state`
   - partial: `UNLOCK` and `FINISH` / no `NOT_OPEN` or `LOCK` rows and `start_time` 0
   - blocked: server data (079 "Tribal chapter states")
-  - blocked: human decision (058 open question "The 7.2 tribal chapter list")
   - [x] **In-game:** run `prop player_level 28`, `quest accept 1500501 --force`, `quest finish 1500501`, `quest finish 1500502`, `quest finish 1500503`, relog, open Quests > Story Quests > Tribal Chronicles; the chapter "Those Searching for the Mysterious Island" is listed as finished.
 - [x] **QST-27** NPCs offer quests that only their talk holds back (official `updateServerCondMeetStatus`): `ServerCondMeetQuestListUpdateNotify` sends deltas after cond, quest var and post-quest accepts and the whole set in the burst; the talk that accepts the quest withdraws the offer.
   - unit-tested: player-quest `a_quest_only_a_talk_holds_back_is_offered`, `a_step_of_a_forced_main_is_offered`, `the_talk_that_accepts_the_quest_withdraws_the_offer`, `a_quest_checked_again_behind_a_queued_check_is_judged_by_the_last_one`, `a_one_off_main_finished_before_is_not_offered_again`, `a_login_rebuilds_the_set_silently_and_the_burst_sends_it_whole`, `every_talk_resends_each_talk_held_quest_even_unchanged_as_official`
@@ -7108,7 +7107,6 @@ Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 
 - [ ] **QST-40** Finish and fail lists mixing `PRESENT_AT_SPECIFIC_SCENE` or `ITEM_NUM_*` with other contents follow the right comb (the 7.2 data has no `finishCondComb` or `failCondComb` for 103 finish and 17 fail lists, read as AND).
   - partial: read as AND, so none becomes impossible / some read as an OR (16 `ENTER_ROOM` plus `PRESENT_AT_SPECIFIC_SCENE` lists wait for a fresh room entry; 303804 needs all four scenes)
   - blocked: server data (079 "Quest accept data")
-  - blocked: human decision (059 open question "finishCondComb / failCondComb of mixed lists")
   - [ ] **In-game:** in delivery 5006, glide while the no-glide condition is active; the quest fails and rolls back (needs a pack whose 4112102 row carries `failCondComb` `LOGIC_OR`).
     - blocked: server data (079 "Quest accept data")
 
@@ -7372,8 +7370,6 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
 - [ ] **QST-87** Every main quest has accept data (the overlay reader is PLT-174), so its entrance starts on its own: 4,395 of 4,507 mains are `NoAcceptData` today and need a GM `--force`.
   - partial: 28,288 seeded rows plus `Inferred` and `Curated` rows / 5,961 sub quests (4,926 quest 0 placeholders and 1,035 absent) have none
   - blocked: server data (079 "Quest accept data")
-  - blocked: human decision (058 open question "Quest 0 placeholder accept lists"; default: excluded)
-  - blocked: human decision (058 open question "`BinOutput/Quest/` fill for 13 excel quest 0 placeholders"; default: kept)
 - [ ] **QST-88** Quest accept audit B1 (P0), main 1014: rule R2 withdrawn, since official 3.4 accepts 101407 on 101404 finished as the seed does; on those rows 1014 ends when talk 101404 follows 101404's plot finish, and 101301 waits on 101407.
   - plan: 080 (task B1)
   - partial: 1014 ends on its seeded rows / 101301's main 1013 is held by the gate
@@ -8112,8 +8108,7 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
 - [x] **QST-198** Artifacts: a set's entry for a rank unlocks on the piece that completes every slot that rank has (official `isReliquarySuitActive`; a one-slot set with one piece).
   - unit-tested: feature-achievement `an_artifact_entry_unlocks_on_the_piece_that_completes_its_set`, `a_set_completes_once_every_slot_of_its_rank_was_obtained`, `a_set_whose_rows_have_one_slot_completes_with_one_piece`, `a_7_2_artifact_set_needs_every_slot_its_rank_has`
   - [x] **In-game:** on an account that never held set 10010's one-star artifacts, obtain 60110, 60120, 60130 and 60140 (console); the Archive's artifact page does not list the set. Obtain 60150; the set's one-star entry appears with the new-entry dot.
-- [ ] **QST-199** Artifact sets completed before the Archive existed unlock at login (a silent backfill over the item history; not official).
-  - blocked: human decision (067 open question 2)
+- [x] **QST-199** Artifact sets completed before the Archive existed get no login backfill, as official; their entry unlocks on the next piece that completes the set (QST-198).
 - [x] **QST-200** Scenery Spots: viewing a viewpoint unlocks its Archive entry for the viewer (WLD-296 pans the camera).
   - [x] **In-game:** `tp 2495 245 -1413 3` and view the Starfell Lake viewpoint (scene 3, group 133003635, config 635001); a `CodexDataUpdateNotify` arrives and the Archive's Scenery Spots page lists Starfell Lake (codex 70100001), still after a relog.
 
