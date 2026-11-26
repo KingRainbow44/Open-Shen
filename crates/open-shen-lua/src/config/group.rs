@@ -55,6 +55,8 @@ pub struct MonsterScript {
     pub vision_level: Option<u32>,
     /// A pool monster takes only group points whose tag matches this one.
     pub tag: u32,
+    /// What its kill charges an energy charge seal; 0 leaves the seal's `default_kill_charge`.
+    pub kill_score: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -382,6 +384,7 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         ai_config_id: reader.opt("ai_config_id")?,
         vision_level: vision_level(reader)?,
         tag: reader.opt("tag")?.unwrap_or_default(),
+        kill_score: reader.opt("kill_score")?.unwrap_or_default(),
     })
 }
 
@@ -1481,6 +1484,27 @@ gadgets = {
         assert_eq!(monster.pose_id, Some(9003));
         assert_eq!(monster.rot, Vec3::new(0.0, 90.0, 0.0));
         assert!(!monster.persistent);
+    }
+
+    #[test]
+    fn monster_extraction_reads_its_kill_score_absent_as_zero() {
+        let group = load(
+            r#"
+monsters = {
+    { config_id = 1, monster_id = 21010201, pos = { x = 0, y = 0, z = 0 }, kill_score = 20 },
+    { config_id = 2, monster_id = 21010201, pos = { x = 0, y = 0, z = 0 } },
+}
+suites = { { } }
+"#,
+        )
+        .unwrap();
+
+        let scores: Vec<_> = group
+            .monsters
+            .iter()
+            .map(|monster| monster.kill_score)
+            .collect();
+        assert_eq!(scores, [20, 0]);
     }
 
     #[test]

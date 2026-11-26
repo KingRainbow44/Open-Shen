@@ -309,6 +309,13 @@ pub struct AvatarExpOutcome { pub old_level: u32, pub new_level: u32 }
   `AvatarFightPropUpdateNotify`, which official 3.4 sends before the response (the handler's
   `FightPropGuard` flushes the diff, `flushModifiedProps`); here the level-up rebuilds `Base`, and
   042's recalc sends the diff in the settle that precedes every response.
+  `AvatarUpgradeRsp` carries no maps, so the 7.2 level-up screen reads the fight prop notifies.
+  Official 3.4 `onAvatarUpgradeReq` flushes the avatar's fight props (`flushModifiedProps(true)`:
+  `AvatarFightPropUpdateNotify` to the owner, then `EntityFightPropUpdateNotify` to the viewers
+  when on the scene) inside the handler, so both precede the response. Ours: the level-up's
+  rebuilt `Base` source is recalculated by 042's `recalc_fight_props` in the settle the runtime
+  runs before it queues the response, so the same notifies precede it; the order between the two
+  notifies is 042's `send_diff`.
 - `check_promote` (official `checkAvatarPromote` and `checkUpgradePromoteLevel`): open state 3
   shut is `OPEN_STATE_NOT_OPEN`; an unknown avatar is `FAIL`; at the avatar's top promote row is
   `AVATAR_ON_MAX_BREAK_LEVEL`; a level below the current row's `unlockMaxLevel` is
@@ -2191,3 +2198,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `unlock_trace_effect` with param 0 (the wardrobe add and `AvatarGainTraceEffectNotify`); the
   item is never stored. Tests seen failing first; in-game checks under ACC-157 and WLD-38 (rerun),
   not run.
+- [11-26-2026] (10:54:02) ACC-132 checked against official 3.4 `onAvatarUpgradeReq`
+  (`feat/world-play-energy-charge-seals`): its fight prop update notifies precede
+  `AvatarUpgradeRsp`, and ours already do (the runtime settles 042's recalc before queueing the
+  response), so no code changed; covered by the existing player-core, world-combat and game
+  dispatch tests. In-game check under ACC-132, not run.

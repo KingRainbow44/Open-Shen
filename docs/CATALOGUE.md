@@ -678,8 +678,15 @@ Crates: player-core (`avatar/level.rs`), game (seam `equip.rs`). Plans: 056. Mil
   - unit-tested: player-core `six_heros_wits_take_an_avatar_from_1_to_19_with_13600_exp`, `upgrade_mora_is_one_fifth_of_the_exp_and_the_books_are_paid`, `exp_stops_at_the_promote_cap_and_is_zeroed_there`, `an_upgrade_that_still_reaches_the_cap_without_one_book_is_refused`, `a_refused_item_stops_the_rest_and_keeps_what_was_applied`, `a_level_up_sends_the_changed_props_rebuilds_the_base_and_emits_the_event`
   - [x] **In-game:** level an avatar with Hero's Wit in the character screen; the level and exp bar rise to what the preview showed, Mora drops by a fifth of the exp, and the books leave the bag.
   - [x] **In-game:** feed Hero's Wit to a level 1 avatar in the character screen; it levels up and the books leave the bag.
-- [x] **ACC-132** The level-up screen shows the old and new HP, ATK and DEF: as official 3.4, a level-up's `AvatarFightPropUpdateNotify` (the new max HP, ATK and DEF) reaches the owner before `AvatarUpgradeRsp`, since the response follows the settle that sends it; the 7.2 `AvatarUpgradeRsp` has no fight prop maps.
-  - unit-tested: game `a_level_up_settles_its_fight_prop_update_before_any_response`
+- [x] **ACC-132** The level-up screen shows the old and new HP, ATK and DEF: as official 3.4
+  `onAvatarUpgradeReq`, the level-up's `AvatarFightPropUpdateNotify` (and, on the scene,
+  `EntityFightPropUpdateNotify`) goes out before `AvatarUpgradeRsp`; the 7.2 response has no fight
+  prop maps.
+  - unit-tested: game `a_level_up_settles_its_fight_prop_update_before_any_response`,
+    `a_response_is_flushed_after_the_notifies_its_request_caused`; player-core
+    `a_level_up_sends_the_changed_props_rebuilds_the_base_and_emits_the_event`; world-combat
+    `a_changed_source_recalculates_on_the_next_run`, `a_field_avatar_gets_the_avatar_notify_then_the_entity_notify`
+  - see also: PRO-204
   - [ ] **In-game:** level an avatar with exp books in the character screen; the level-up screen shows the old and new HP, ATK and DEF, and the gate trace shows `AvatarFightPropUpdateNotify` (6762) before `AvatarUpgradeRsp` (29443).
 - [x] **ACC-133** Ascending a character (`AvatarPromoteReq`) at its level cap with the player level and materials; the cap rises, base stats change and the inherent passive of that ascension opens (`ProudSkillChangeNotify`).
   - unit-tested: player-core `promotion_needs_the_cap_level_and_the_player_level`, `a_promotion_short_of_any_cost_is_item_count_not_enough`, `promotion_pays_raises_the_cap_and_unlocks_the_inherent_proud_skill_of_that_level`, `the_proud_skill_change_carries_the_entity_id_the_world_view_reads`, `the_promote_handler_answers_the_check_retcode`
@@ -5718,7 +5725,7 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
   of its group, inside the ring or not, and a win opens the seal (`SealBattleEndNotify`,
   `EVENT_SEAL_BATTLE_END`).
   - unit-tested: world-play `a_kill_monster_seal_counts_kills_of_its_group_only`,
-    `a_second_battle_on_one_seal_and_energy_charge_are_refused`, `a_non_seal_entity_is_refused`;
+    `a_second_battle_on_one_seal_is_refused`, `a_non_seal_entity_is_refused`;
     script-world-play `start_seal_battle_starts_a_kill_monster_battle_on_the_own_groups_seal`,
     `start_seal_battle_reads_a_missing_battle_type_as_keep_alive`,
     `start_seal_battle_refuses_a_missing_field_a_non_seal_and_no_uid`
@@ -5753,8 +5760,33 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
   - [ ] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
     `tp 1564 254 -1641 3`) alone and let the whole party die; the ring and timer go and the seal
     stays closed.
-- [ ] **WLD-351** Energy charge seals.
-  - partial: refused (051)
+- [x] **WLD-351** Energy charge seals (official `SealEnergyChargeBattle`): each kill of the seal's
+  monster group adds the monster's `kill_score`, else the seal's `default_kill_charge`; staying in
+  the ring adds `auto_charge` a second, staying out takes `auto_decline` (floor 0), and the last
+  player leaving the ring raises `EVENT_SEAL_BATTLE_PROGRESS_DECREASE`; reaching `max_energy` wins.
+  Past `battle_time`, or with the starter (or a transfer's destination) 50 m from the seal, it is
+  lost. Dead avatars do not hold the ring.
+  - unit-tested: world-play
+    `an_energy_charge_seal_charges_by_kill_score_else_its_default_from_its_group_only`,
+    `a_kill_worth_no_charge_leaves_an_energy_charge_seal_as_it_was`,
+    `an_energy_charge_seal_charges_while_someone_stays_inside_and_declines_while_nobody_is`,
+    `an_energy_charge_seal_is_won_once_charged_to_its_max_energy`,
+    `a_dead_avatar_in_the_ring_leaves_an_energy_charge_seal`,
+    `an_energy_charge_seal_is_lost_past_its_battle_time`,
+    `an_energy_charge_seal_is_lost_with_its_starter_50_m_away`,
+    `a_starter_bound_50_m_away_is_out_of_an_energy_charge_seals_reach`; script-world-play
+    `start_seal_battle_starts_an_energy_charge_battle_with_max_energy_as_its_max`; lua
+    `monster_extraction_reads_its_kill_score_absent_as_zero`
+  - [ ] **In-game:** no 7.2 group starts an energy charge seal, so in the pack's
+    `Scripts/Scene/3/scene3_group133001106.lua` replace the `StartSealBattle` table of worktop 1817
+    with `{radius = 18, battle_time = 100, monster_group_id = 133001275, max_energy = 10,
+    auto_charge = 0, auto_decline = 1, default_kill_charge = 1, battle_type =
+    SealBattleType.ENERGY_CHARGE}`; `prop player_world_level 0`, `tp 1564 254 -1641 3`, pick "Into
+    the Fray" and stay in the 18 m ring; the ring shows 0 of 10 and a 100 second timer, each kill of
+    the wave adds one, and at 10 of 10 the seal opens and the four chests around it unlock.
+  - [ ] **In-game:** with the same pack edit, start the seal, kill two of the wave, then step out of
+    the ring; the count drops by one a second to 0, and walking 50 m from the seal loses the battle:
+    the ring and timer go and the seal stays closed.
 
 ### 6.5 Scene play battles
 Crates: script-world-play (`scene_play.rs`). Plans: 053. Milestones: M8.

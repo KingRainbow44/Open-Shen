@@ -104,6 +104,10 @@ pub struct Monster {
     pub weapons: Vec<Entity>,
 }
 
+/// The script's `kill_score`, handed to `MonsterDied` for energy charge seals.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct KillScore(pub u32);
+
 /// The bounty's client-walked level route, sent as `SceneMonsterInfo.level_route_id`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LevelRoute(pub u32);
@@ -256,9 +260,10 @@ pub(crate) fn spawn_monster_as(
         weapons: weapons.clone(),
     };
     let slots = summon_slots(&data, row);
+    let kill_score = KillScore(script.map_or(0, |script| script.kill_score));
     world
         .entity_mut(monster)
-        .insert((state, BornPos(spawn.pos), slots));
+        .insert((state, BornPos(spawn.pos), slots, kill_score));
     let mp = level::mp_scale(world);
     if let Err(error) = init_monster_props(world, monster, row, spawn.level, mp) {
         warn!("monster {} spawns without HP: {error}", spawn.monster_id.0);
@@ -608,6 +613,7 @@ mod tests {
             ai_config_id: None,
             vision_level: None,
             tag: 0,
+            kill_score: 0,
         }
     }
 

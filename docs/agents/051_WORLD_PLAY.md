@@ -463,8 +463,21 @@ Seal battles (official `GadgetSealComp`, `SealBattleBase`):
   end notify reaches the gadget's viewers first, as official. A despawn that skips
   `despawn_entities` (a scene's) still loses at once through `SealWatch`, the notify going to the
   scene.
-- Energy charge is refused at start: only the 1.x Aster activity used it, no 7.2 script does,
-  and its per-monster `kill_score` is not parsed by 019.
+- Energy charge (official `SealEnergyChargeBattle`, agent, built 11-26): the Lua table needs
+  `radius`, `max_energy` (sent as the max progress), `battle_time`, `monster_group_id`,
+  `auto_charge`, `auto_decline` and `default_kill_charge`, all present or the start fails. Each
+  `MonsterDied` of `monster_group_id` in the seal's scene, anywhere, adds the monster's Lua
+  `kill_score` (019's `MonsterScript`, carried on world-gadget's `KillScore` into `MonsterDied`),
+  else `default_kill_charge`; a kill worth 0 changes nothing, any other sends a progress notify
+  and wins at `max_energy`. The tick: the first one only stamps the time; then past
+  `battle_time`, or with the starter's current avatar 50 m or more from the seal on the plane, or
+  an `Entering` destination that far, it is lost. Inside counts only living avatars. In and still
+  in adds `auto_charge` a second, out and still out takes `auto_decline` (floor 0), and in then
+  out raises `EVENT_SEAL_BATTLE_PROGRESS_DECREASE` on the seal's group (`param1` the config id,
+  source the seal, `uid` the starter); a progress notify with the end time every tick, then the
+  win at `max_energy`. Official's `SealEnergyChargeBattleBeginEvent` and `EndEvent` feed only the
+  1.x Aster activity, which 7.2 lacks, so neither is built. No 7.2 group starts one; the gadget
+  (70950015) is still a 7.2 `SealGadget`.
 
 Tests: as listed under Tests below.
 
@@ -1261,8 +1274,6 @@ pub enum PlayError {
     NotASeal,
     #[error("a seal battle is already running on this gadget")]
     SealBusy,
-    #[error("energy charge seal battles are not built")]
-    EnergyChargeSeal,
     #[error("player {0:?} is not in this world")]
     NotInWorld(Uid),
     #[error("a multistage play needs at least one uid")]
@@ -1386,7 +1397,15 @@ Unit tests:
   `the_starter_leaving_the_scene_loses_the_battle`,
   `a_seal_battle_is_lost_at_once_when_its_gadget_despawns`,
   `a_seal_leaving_the_scene_ends_its_battle_for_its_viewers_before_the_disappear`,
-  `a_second_battle_on_one_seal_and_energy_charge_are_refused`, `a_non_seal_entity_is_refused`.
+  `a_second_battle_on_one_seal_is_refused`, `a_non_seal_entity_is_refused`,
+  `an_energy_charge_seal_charges_by_kill_score_else_its_default_from_its_group_only`,
+  `a_kill_worth_no_charge_leaves_an_energy_charge_seal_as_it_was`,
+  `an_energy_charge_seal_charges_while_someone_stays_inside_and_declines_while_nobody_is`,
+  `an_energy_charge_seal_is_won_once_charged_to_its_max_energy`,
+  `a_dead_avatar_in_the_ring_leaves_an_energy_charge_seal`,
+  `an_energy_charge_seal_is_lost_past_its_battle_time`,
+  `an_energy_charge_seal_is_lost_with_its_starter_50_m_away`,
+  `a_starter_bound_50_m_away_is_out_of_an_energy_charge_seals_reach`.
 - `tests/pack.rs` (gated on `OPEN_SHEN_TEST_PACK`): `every_gallery_type_in_the_pack_maps_to_a_kind`,
   `the_luminance_stone_row_parses_its_scores`.
 - The ability group, back-reborn and multistage tests come with their tasks.
@@ -1652,3 +1671,9 @@ None.
   group, its config ids, the transfer timeout and the pre-register groups
   (079#gallery-transfer-points-and-timeout). `GalleryRow` loads none, and no 3.4 or 7.2 draft
   outside the island party reaches them, so no transfer awaiter is built. No change in this crate.
+- [11-26-2026] (10:54:02) Energy charge seals built (`feat/world-play-energy-charge-seals`), as
+  designed under "As built against official 3.4": `SealParams::EnergyCharge` with its kill
+  charges, auto charge and decline, the progress decrease event, the battle time and the 50 m
+  reach; `StartSealBattle` reads its table; 019 parses `kill_score` and world-gadget hands it to
+  `MonsterDied`. Tests seen failing on `todo!()` stubs, then passing. In-game checks under WLD-351
+  (a pack edit, no 7.2 group starts one), not run.
