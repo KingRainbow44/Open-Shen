@@ -3,12 +3,12 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{
-    AnimatorForceSetAirMoveNotify, EntityAiSyncNotify, EvtAnimatorParameterNotify,
-    EvtAnimatorStateChangedNotify, EvtAvatarEnterFocusNotify, EvtAvatarExitFocusNotify,
-    EvtAvatarUpdateFocusNotify, EvtBulletDeactiveNotify, EvtBulletHitNotify, EvtBulletMoveNotify,
-    EvtDoSkillSuccNotify, EvtEntityRenderersChangedNotify, EvtEntityStartDieEndNotify,
-    EvtFaceToDirNotify, EvtFaceToEntityNotify, EvtRushMoveNotify, EvtSetAttackTargetNotify,
-    ForwardType, MassiveEntityElementOpBatchNotify, Vector,
+    AnimatorForceSetAirMoveNotify, EntityAiSyncNotify, EvtAnimatorParameterListNotify,
+    EvtAnimatorParameterNotify, EvtAnimatorStateChangedNotify, EvtAvatarEnterFocusNotify,
+    EvtAvatarExitFocusNotify, EvtAvatarUpdateFocusNotify, EvtBulletDeactiveNotify,
+    EvtBulletHitNotify, EvtBulletMoveNotify, EvtDoSkillSuccNotify, EvtEntityRenderersChangedNotify,
+    EvtEntityStartDieEndNotify, EvtFaceToDirNotify, EvtFaceToEntityNotify, EvtRushMoveNotify,
+    EvtSetAttackTargetNotify, ForwardType, MassiveEntityElementOpBatchNotify, Vector,
     massive_entity_element_op_batch_notify::CheckShape,
 };
 use open_shen_types::{EntityCategory, EntityId, PeerId, SkillId};
@@ -44,6 +44,7 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_notify(on_do_skill_succ);
     r.on_notify(on_entity_ai_sync);
     r.on_notify(on_forwarded::<AnimatorForceSetAirMoveNotify>);
+    r.on_notify(on_forwarded::<EvtAnimatorParameterListNotify>);
     r.on_notify(on_forwarded::<EvtAnimatorParameterNotify>);
     r.on_notify(on_forwarded::<EvtAnimatorStateChangedNotify>);
     r.on_notify(on_forwarded::<EvtAvatarEnterFocusNotify>);
@@ -231,6 +232,17 @@ impl Forwarded for EvtAnimatorParameterNotify {
         self.animator_param_info
             .as_ref()
             .map_or(0, |info| info.entity_id)
+    }
+}
+
+/// 7.2 only: no forward type; the client applies it only to an entity it has no authority over.
+impl Forwarded for EvtAnimatorParameterListNotify {
+    fn forward_type(&self) -> ForwardType {
+        ForwardType::TO_ALL_EXCEPT_CUR
+    }
+
+    fn entity_id(&self) -> u32 {
+        self.entity_id
     }
 }
 
@@ -497,6 +509,24 @@ mod tests {
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, Recipient::Players(vec![GUEST]));
         assert_eq!(sent[0].1.entity_id, scene.entity_id(seen));
+    }
+
+    #[test]
+    fn an_animator_parameter_list_goes_to_the_other_viewers_of_its_entity() {
+        let (mut scene, ctx) = setup();
+        let (seen, unseen) = (monster(&mut scene), monster(&mut scene));
+        scene.show(seen);
+        let list = |scene: &Scene, entity| EvtAnimatorParameterListNotify {
+            entity_id: scene.entity_id(entity),
+            ..EvtAnimatorParameterListNotify::default()
+        };
+
+        let (to_seen, to_unseen) = (list(&scene, seen), list(&scene, unseen));
+        on_forwarded(&mut scene.world, &ctx, to_seen.clone());
+        on_forwarded(&mut scene.world, &ctx, to_unseen);
+
+        let sent = scene.sent::<EvtAnimatorParameterListNotify>();
+        assert_eq!(sent, vec![(Recipient::Players(vec![GUEST]), to_seen)]);
     }
 
     #[test]

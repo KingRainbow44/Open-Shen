@@ -1842,3 +1842,7 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
 - [11-25-2026] (21:14:30) On `feat/proto-v72-preview-and-session-recoveries`: `ITEM_USE_UPGRADE_ITEM` and `ITEM_USE_NOTIFY_UPGRADE_ITEM` are
   server-driven: no 7.2 request uses an access card, so they stay unbuilt
   (`079#access-card-upgrades`, owned by 057).
+- [11-25-2026] (22:23:28) `feat/proto-v72-combat-and-preview-leftovers`: `SetEquipLockStateBatchReq` (7.2 only) runs `equipment::set_locks`:
+  the single lock's on-scene check, then every guid must be owned before any lock changes (agent
+  pick; 3.4 has no batch). Test written with the implementation; in-game check under ACC-288,
+  not run.

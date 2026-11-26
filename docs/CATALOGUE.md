@@ -589,6 +589,10 @@ Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), g
 - [x] **ACC-120** Locking and unlocking a weapon or artifact (`SetEquipLockStateReq`); a weapon whose row says so starts locked, a lock-state-2 weapon only while the player prop `IsAutoUnlockSpecificEquip` (10044) is off.
   - unit-tested: player-core `locking_a_weapon_sends_it_locked_and_locking_it_again_sends_nothing`, `a_weapon_whose_row_says_so_starts_locked`, `a_lock_state_two_weapon_starts_locked_unless_the_player_auto_unlocks`
   - [x] **In-game:** lock a weapon in the bag, then unlock it; the gate trace shows `ReliquaryPendingDataNotify` on 229 in the login burst and a `SetEquipLockStateReq` with `is_locked` false on the unlock click, the lock icon shows and clears on the tile and the detail pane, and after a relog the weapon keeps the last state.
+- [x] **ACC-288** Unlocking (or locking) several weapons at once, as the 7.2 refine page's prompt to use locked weapons as materials does (`SetEquipLockStateBatchReq` 26018, answered on 26917); a guid the player does not own changes none of them.
+  - unit-tested: player-core `a_batch_unlock_unlocks_every_weapon_and_a_missing_one_unlocks_none`
+  - see also: PRO-301
+  - [ ] **In-game:** lock two duplicate weapons, open a third copy's Refine page, press Auto Add and confirm the prompt that locked weapons will be unlocked and used; the gate trace shows `SetEquipLockStateBatchReq` on 26018 answered by `SetEquipLockStateBatchRsp` on 26917 with retcode 0, the weapons show unlocked and the refinement goes ahead.
 - [ ] **ACC-262** The settings toggle for auto-locking new specific equipment (`SetIsAutoUnlockSpecificEquipReq`) sets prop 10044, so newly obtained lock-state-2 weapons arrive unlocked.
   - partial: the prop is honoured on grant (ACC-120) / no handler sets it
   - blocked: client recovery (7.2 `SetIsAutoUnlockSpecificEquipReq`)
@@ -726,7 +730,7 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), ga
 - [x] **ACC-144** Max energy is the energy skill's cost under its element; special energy bursts (Mavuika, Skirk) get their gauge size and burst cost (ACC-225's `energy` check shows both gauges).
   - unit-tested: player-core `max_energy_is_the_energy_skill_cost_under_its_element`, `a_special_energy_burst_gives_the_gauge_size_and_the_burst_cost`
 - [x] **ACC-145** `AvatarInfo` carries the level props, fight props, life state, skill levels, passives, constellations, skill charges and cooldowns, the worn gear, glider, trace effect and weapon skin; the burst sends avatar data, then weapon skins, then expeditions.
-  - unit-tested: player-core `avatar_info_carries_the_level_props_and_the_starting_glider`, `avatar_info_carries_the_depot_skills_and_the_worn_weapon`, `core_proud_level_counts_the_unlocked_constellations`, `the_burst_sends_the_avatar_data_then_the_weapon_skins_then_the_expeditions`, `the_world_view_fills_the_world_owned_fields_last`
+  - unit-tested: player-core `avatar_info_carries_the_level_props_and_the_starting_glider`, `avatar_info_carries_the_depot_skills_and_the_worn_weapon`, `core_proud_level_counts_the_unlocked_constellations`, `the_burst_sends_the_avatar_data_weapon_skins_expeditions_then_the_empty_avatar_lists`, `the_world_view_fills_the_world_owned_fields_last`
   - see also: CMB-3, CMB-4
   - [x] **In-game:** finish the born screen with a fresh account and open the party screen; the chosen traveler is listed at level 1 with the default wind glider.
 - [x] **ACC-146** Skill cooldowns ride with the avatar: those still cooling are sent when it joins a field (`AvatarSkillInfoNotify` to its own player), after a full entry or relogin, and saved when at least `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` is left.
@@ -740,6 +744,11 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), ga
   - unit-tested: player-core `the_7_2_force_row_parses_in_official_order`, `combat_force_weighs_every_layer_and_the_highest_element_bonuses`, `the_comparison_factor_follows_skill_levels_and_constellations`
   - partial: the 3.4 formula runs on the 7.2 nine-value row / 7.2's V2 row and convert ratio are not used
   - blocked: server data (079 "Trial avatar combat force")
+- [x] **ACC-287** The avatar burst ends with the 7.2-only `AvatarPriorityListNotify` (27330), both avatar id lists empty; the 7.2 crafting bench page's character pick reads both and stops the page's set-up when the notify never came.
+  - unit-tested: player-core `the_burst_sends_the_avatar_data_weapon_skins_expeditions_then_the_empty_avatar_lists`
+  - partial: both lists are sent empty / what the official server lists there is not recovered
+  - see also: PRO-301
+  - [ ] **In-game:** log in, open the Mondstadt crafting bench (talk 61025601), switch to the Convert tab, close the page with the X, open it again and craft one item; the tabs, the X and Craft respond, the tab hints show Q and E, and the gate trace shows `AvatarPriorityListNotify` on 27330 in the login burst, never undecodable.
 
 ### 1.25 Traveler elements
 Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056, 059. Milestone: M5.
@@ -5793,6 +5802,10 @@ Crates: world-combat (`forward.rs`, `invoke.rs`), world-ability (`init.rs`, `inv
 - [x] **CMB-144** Face-to-dir, animator and die-end notifies reach the other players, and a skill success notify counts as about its caster only when the caster is an avatar.
   - unit-tested: world-combat `a_skill_notify_is_about_its_caster_only_when_the_caster_is_an_avatar`
   - [x] **In-game:** in co-op, let a monster the host controls turn on the guest and die; the guest sees it face its target and play its death animation to the end.
+- [x] **CMB-163** The 7.2 client's batched animator parameters (`EvtAnimatorParameterListNotify` 26877, no forward type) go to the other viewers of the entity, as `TO_ALL_EXCEPT_CUR`.
+  - unit-tested: world-combat `an_animator_parameter_list_goes_to_the_other_viewers_of_its_entity`
+  - see also: PRO-301
+  - [ ] **In-game:** in co-op, let a monster the host controls chase the host through shallow water; the guest sees it move and swim in step with the host's screen, and the gate trace shows the host's 26877 inside `UnionCmdNotify` decoded and forwarded to the guest only.
 - [x] **CMB-145** Renderer changes (a stealth or dive skill hiding the model) reach the other players.
   - [ ] **In-game:** in co-op, the host uses a skill that hides or shows the avatar's model (a stealth or dive skill); the guest sees the model hide and return with the host's.
 - [x] **CMB-146** A bullet hit meant for a peer goes to that peer alone.
@@ -12222,6 +12235,9 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - [ ] **In-game:** `avatar add 10000096 @<uid>` (Arlecchino), put her in the team and use her elemental skill so she gains a Bond of Life; the gate trace shows `EntityFightPropChangeReasonNotify` on 2257 with `change_hp_debts` set, and the Bond of Life bar matches the HP debt the same trace's fight prop update carries.
 - [x] **PRO-202** The forwarded combat events decode on their 7.2 ids: `EvtDoSkillSuccNotify` (21893), `EvtBulletMoveNotify` (2475), `EvtBulletDeactiveNotify` (2060), `EvtBeingHitsCombineNotify` (8440), `EvtAvatarExitFocusNotify` (9718), `EvtAvatarUpdateFocusNotify` (25472), `EvtAnimatorParameterNotify` (29059), `AnimatorForceSetAirMoveNotify` (21512), `EvtEntityRenderersChangedNotify` (25907), `EvtEntityStartDieEndNotify` (135), `EvtFaceToDirNotify` (20780), `EvtFaceToEntityNotify` (7118), `EvtSetAttackTargetNotify` (29999), `ServerBuffChangeNotify` (714). Behaviour: CMB-20, WLD-363.
   - [ ] **In-game:** fight a hilichurl camp with a bow user and a melee user for a minute; the gate trace shows `EvtDoSkillSuccNotify` (21893), `EvtBulletMoveNotify` (2475), `EvtBeingHitsCombineNotify` (8440), `EvtFaceToDirNotify` (20780) and `ServerBuffChangeNotify` (714), none undecodable.
+- [x] **PRO-301** The 7.2-only client packets decode: `EvtAnimatorParameterListNotify` (26877, pairs at 3, entity at 7), `SetEquipLockStateBatchReq` (26018, guids at 13, lock at 1) with `SetEquipLockStateBatchRsp` (26917, retcode 14, lock 4), and `AvatarPriorityListNotify` (27330, lists at 1 and 8). Behaviour: CMB-163, ACC-288, ACC-287.
+  - unit-tested: proto-v72 `v72_animator_parameter_list_takes_26877_with_the_pairs_at_3_and_the_entity_at_7`, `v72_set_equip_lock_state_batch_takes_26018_and_answers_on_26917`, `v72_avatar_priority_list_takes_27330_with_its_lists_at_1_and_8`
+  - [ ] **In-game:** fight a hilichurl in water for a minute, then refine a weapon with a locked duplicate through Auto Add; the gate trace shows no undecodable 26877 or 26018.
 - [x] **PRO-203** Sitting on chairs decodes on their 7.2 ids: `EvtAvatarLockChairReq` (5375), `EvtAvatarLockChairRsp` (29981), `EvtAvatarSitDownNotify` (9888), `EvtAvatarStandUpNotify` (23346). Behaviour: CMB-80.
   - [ ] **In-game:** sit on a bench and stand up again; the gate trace shows `EvtAvatarLockChairReq` (5375) answered on 29981, `EvtAvatarSitDownNotify` (9888) and `EvtAvatarStandUpNotify` (23346), none undecodable.
 - [x] **PRO-204** Fight props and life state decode on their 7.2 ids: `AvatarFightPropNotify` (1629), `AvatarFightPropUpdateNotify` (6762), `AvatarLifeStateChangeNotify` (21416), `EntityFightPropUpdateNotify` (23211), `WorldPlayerDieNotify` (4889). Behaviour: ACC-132, CMB-3, CMB-120, CMB-64, CMB-38, CMB-6.
