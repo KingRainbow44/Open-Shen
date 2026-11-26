@@ -614,6 +614,8 @@ impl Duel {
             return;
         }
 
+        // Official `GCGActionPhaseExit` runs `onRoundChange`, never inside the last `Draw` pack.
+        self.open_pack(ActionKind::PhaseExit, None);
         self.round += 1;
         self.emit(Msg::DuelDataChange { round: self.round });
         self.tick_durations(catalog);
@@ -1041,6 +1043,53 @@ mod tests {
         assert_eq!(failed.len(), 1);
         assert_eq!(duel.card(failed[0]).unwrap().zone, Zone::Removed);
         assert!(!field.hand.contains(&failed[0]));
+    }
+
+    #[test]
+    fn the_end_phase_draws_alone_and_the_round_turns_in_its_own_phase_exit_pack() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        while duel.field(Controller::A).hand.len() < 10 {
+            let guid = duel.add_card(CardId(330_001), Controller::A, Zone::Hand);
+            duel.fields[0].hand.push(guid);
+        }
+
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+        let packs = duel
+            .apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+
+        let kind = |msg: &Msg| {
+            format!("{msg:?}")
+                .split([' ', '{'])
+                .next()
+                .unwrap()
+                .to_owned()
+        };
+        let shape: Vec<(ActionKind, Vec<String>)> = packs
+            .iter()
+            .map(|pack| (pack.action, pack.msgs.iter().map(kind).collect()))
+            .collect();
+        let end = shape
+            .iter()
+            .position(|(action, _)| *action == ActionKind::Draw)
+            .unwrap();
+        let draw = vec![
+            "NewCard".to_owned(),
+            "NewCard".to_owned(),
+            "MoveCard".to_owned(),
+        ];
+        assert_eq!(
+            shape[end..end + 3],
+            [
+                (ActionKind::Draw, draw.clone()),
+                (ActionKind::Draw, draw),
+                (ActionKind::PhaseExit, vec!["DuelDataChange".to_owned()]),
+            ],
+            "{shape:?}"
+        );
+        assert_eq!(shape[end + 3].0, ActionKind::NextPhase);
     }
 
     #[test]
