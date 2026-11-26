@@ -762,7 +762,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Security channel decrypt tables"): ACC-17
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324
 - [ ] server data (079 "Server group, block and scene Lua"), server data (079 "Common Lua module bodies"): PLT-164
-- [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, DUN-96
+- [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, DUN-96, WLD-397
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"); nothing sends `OpActivityStateNotify` yet: PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116
 - [ ] server data (079 "Strongbox output pools"): ACC-264

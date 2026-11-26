@@ -3920,6 +3920,13 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
   - [ ] **In-game:** in co-op, type `time shift +1d` on stdin, clear a ley line blossom, have only
     the host open its chest and type `time reset` at once; the host walks away until the camp's
     group unloads and returns; the chest is gone 10 s after the claim, not a day later.
+- [ ] **WLD-397** Ley line blossom chest claims under a Reunion privilege or an op activity bonus
+  (`REUNION_PRIVILEGE`, `OP_ACTIVITY`); Stellar Reunion itself is FUT-13.
+  - partial: refused as official refuses with neither open: a Reunion privilege `FAIL` before the cost, an op activity bonus after the cost check, `FAIL` for a refresh id no `SOURCE_TYPE_BLOSSOM` bonus row covers and `OP_ACTIVITY_NOT_OPEN` for one it does / the claims themselves
+  - unit-tested: world-gadget `a_reunion_privilege_claim_is_refused_before_its_times_are_checked`, `an_op_activity_claim_is_priced_as_original_resin`, `the_op_activity_check_fails_without_a_bonus_and_is_not_open_with_one`; resources `a_blossom_bonus_lists_its_refresh_ids_and_a_dungeon_bonus_none`
+  - blocked: server data (079 "Sign-in, bonus and op activity schedules")
+  - blocked: prerequisite (FUT-13, Stellar Reunion privileges)
+  - see also: DUN-96
 - [x] **WLD-239** A world boss's chest outside dungeons activates on the boss's death (or waits up
   to 300 scene seconds for it), opens for the drop owners and the scene owner with the script's
   resin and weekly take count, rolls at the boss's level, and goes unclaimed at its life time, which

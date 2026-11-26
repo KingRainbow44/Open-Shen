@@ -43,7 +43,10 @@ monster weapons and the monster death pipeline.
   original resin times the row's `resin` once per claim (`claim_times`, up to two) with one roll
   each, none on a free chest, a stand-in (`reward::stand_in_cost`: one Condensed, Fragile or
   Transient Resin, or the day's resin purchase in Primogems) for three (7.2's recipe, official
-  3.4 rolled two) only where it replaces that resin, else 681) and `apply` (the claim, state 102,
+  3.4 rolled two) only where it replaces that resin, else 681; a Reunion privilege refused, an op
+  activity bonus priced as original resin), `op_activity_drop_count` (official
+  `tryGetMaxDropCountInBlossom` with no op activity open: `FAIL` or `OP_ACTIVITY_NOT_OPEN`) and
+  `apply` (the claim, state 102,
   `BlossomChestOpened`, then gone with `ANY_GADGET_DIE`, `VISION_DIE` and
   `EVENT_BLOSSOM_CHEST_DIE`, or in co-op a 10 s life with `BlossomChestInfoNotify`), and `start`,
   the life timer of a chest back from its save; `on_clock_rewound` moves a live rewind's

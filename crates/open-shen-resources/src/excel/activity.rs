@@ -735,8 +735,9 @@ impl Row for AsterMidDifficultyRow {
     }
 }
 
-/// The only source official 3.4 maps; 7.2's `SOURCE_TYPE_RELIQUARY_DUNGEON` is newer.
+/// The two sources official 3.4 maps; 7.2's `SOURCE_TYPE_RELIQUARY_DUNGEON` is newer.
 const DUNGEON_BONUS: &str = "SOURCE_TYPE_DUNGEON";
+const BLOSSOM_BONUS: &str = "SOURCE_TYPE_BLOSSOM";
 
 /// `OpActivityBonusExcelConfigData`: a double drop bonus and the sources it covers.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -745,20 +746,31 @@ pub struct OpActivityBonusRow {
     pub bonus_id: u32,
     /// `SOURCE_TYPE_DUNGEON`, `SOURCE_TYPE_BLOSSOM`, ...
     pub source_type: String,
-    /// `"4200,4201"` for a dungeon bonus: the dungeon ids.
+    /// `"4200,4201"`: the dungeon ids of a dungeon bonus, the refresh ids of a blossom one.
     pub source_param: String,
 }
 
 impl OpActivityBonusRow {
     /// Official `rewriteOpActivityBonusExcelConfig`'s `dungeon_id_bonus_map` entries of this row.
     pub fn dungeons(&self) -> Vec<DungeonId> {
-        if self.source_type != DUNGEON_BONUS {
+        self.source_ids(DUNGEON_BONUS)
+            .into_iter()
+            .map(DungeonId)
+            .collect()
+    }
+
+    /// The same rewrite's `refresh_id_bonus_map` entries: blossom chest refresh ids.
+    pub fn blossom_refreshes(&self) -> Vec<u32> {
+        self.source_ids(BLOSSOM_BONUS)
+    }
+
+    fn source_ids(&self, source_type: &str) -> Vec<u32> {
+        if self.source_type != source_type {
             return Vec::new();
         }
         self.source_param
             .split([',', ';'])
             .filter_map(|id| id.trim().parse().ok())
-            .map(DungeonId)
             .collect()
     }
 }
@@ -1172,6 +1184,20 @@ mod tests {
             [DungeonId(4200), DungeonId(4201), DungeonId(4202)]
         );
         assert!(blossom.dungeons().is_empty());
+    }
+
+    #[test]
+    fn a_blossom_bonus_lists_its_refresh_ids_and_a_dungeon_bonus_none() {
+        let blossom = r#"{"bonusId": 1002, "bonusRatio": 2, "openLevel": 18,
+            "sourceParam": "3;5", "sourceType": "SOURCE_TYPE_BLOSSOM"}"#;
+        let dungeon = r#"{"bonusId": 1005, "sourceParam": "4200",
+            "sourceType": "SOURCE_TYPE_DUNGEON"}"#;
+
+        let blossom: OpActivityBonusRow = serde_json::from_str(blossom).unwrap();
+        let dungeon: OpActivityBonusRow = serde_json::from_str(dungeon).unwrap();
+
+        assert_eq!(blossom.blossom_refreshes(), [3, 5]);
+        assert!(dungeon.blossom_refreshes().is_empty());
     }
 
     #[test]

@@ -68,6 +68,7 @@ pub struct BlossomChestPlan {
     pub cost: Option<ClaimCost>,
     pub drop: DropId,
     pub drop_count: u32,
+    pub refresh_id: u32,
 }
 
 /// Official `Group::createGadget` with a `BlossomChestParam`; a live gadget there is refused.
@@ -166,6 +167,12 @@ pub fn plan(
     times: u32,
 ) -> Result<BlossomChestPlan, Retcode> {
     check(world, player, gadget)?;
+
+    // Official `isReunionPrivilegeValid`; Stellar Reunion is not built, so none ever is.
+    if cost_type == ResinCostType::REUNION_PRIVILEGE {
+        return Err(Retcode::FAIL);
+    }
+
     let times = claim_times(cost_type, times)?;
 
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
@@ -179,10 +186,8 @@ pub fn plan(
         .ok_or(Retcode::FAIL)?;
     let original = original_cost(row, times);
     let (cost, drop_count) = match cost_type {
-        // Reunion privileges and op activity bonuses are not built.
-        ResinCostType::REUNION_PRIVILEGE | ResinCostType::OP_ACTIVITY => {
-            return Err(Retcode::FAIL);
-        }
+        // The seam asks `op_activity_drop_count` for the rolls once the cost checks out.
+        ResinCostType::OP_ACTIVITY => (original.map(ClaimCost::Items), 0),
         _ => match stand_in_cost(world, cost_type, original) {
             Some(stand_in) => (Some(stand_in?), CONDENSED_ROLLS),
             None => (original.map(ClaimCost::Items), times),
@@ -195,7 +200,22 @@ pub fn plan(
         cost,
         drop: chest.drop,
         drop_count,
+        refresh_id: chest.refresh_id,
     })
+}
+
+/// Official `tryGetMaxDropCountInBlossom`, run after the cost check; no op activity ever opens.
+pub fn op_activity_drop_count(world: &World, refresh_id: u32) -> Result<u32, Retcode> {
+    let data = &world.resource::<GameData>().0;
+    let bonuses = &data.activity().op_activity_bonuses;
+    if !bonuses
+        .iter()
+        .any(|row| row.blossom_refreshes().contains(&refresh_id))
+    {
+        return Err(Retcode::FAIL);
+    }
+
+    Err(Retcode::OP_ACTIVITY_NOT_OPEN)
 }
 
 /// Official compares the guest's own world against the host's.
@@ -625,6 +645,42 @@ mod tests {
         assert_eq!((condensed.cost, condensed.drop_count), (condensed_cost, 3));
         let reunion = try_plan(&harness, OWNER, gadget, ResinCostType::REUNION_PRIVILEGE);
         assert_eq!(reunion, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_reunion_privilege_claim_is_refused_before_its_times_are_checked() {
+        let (harness, gadget) = created(&[OWNER], BLOSSOM_CHEST);
+        let player = harness.player(OWNER);
+
+        let reunion = ResinCostType::REUNION_PRIVILEGE;
+        let refused = plan(&harness.world, player, gadget, reunion, 2);
+
+        assert_eq!(refused, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn an_op_activity_claim_is_priced_as_original_resin() {
+        let (harness, gadget) = created(&[OWNER], BLOSSOM_CHEST);
+
+        let planned = try_plan(&harness, OWNER, gadget, ResinCostType::OP_ACTIVITY).unwrap();
+
+        let resin = ItemCount {
+            item: ItemId(106),
+            count: 20,
+        };
+        assert_eq!(planned.cost, Some(ClaimCost::Items(resin)));
+        assert_eq!(planned.refresh_id, 1);
+    }
+
+    #[test]
+    fn the_op_activity_check_fails_without_a_bonus_and_is_not_open_with_one() {
+        let (harness, _) = harness();
+
+        let bare = op_activity_drop_count(&harness.world, 2);
+        let covered = op_activity_drop_count(&harness.world, 1);
+
+        assert_eq!(bare, Err(Retcode::FAIL));
+        assert_eq!(covered, Err(Retcode::OP_ACTIVITY_NOT_OPEN));
     }
 
     #[test]

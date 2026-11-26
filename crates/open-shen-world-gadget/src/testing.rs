@@ -11,18 +11,18 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType};
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
-    AbilityConfigs, AbilityTables, AnimalEntity, AvatarCurveRow, BlossomChestRow,
+    AbilityConfigs, AbilityTables, ActivityTables, AnimalEntity, AvatarCurveRow, BlossomChestRow,
     BlossomRefreshType, BuffRow, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
     ConfigAbility, ConfigAiBeta, ConfigEntity, ConfigEntityTags, ConstValueRow, ConstValues,
     CurveInfo, DropTables, DungeonChallengeRow, DungeonTables, EntityAbility, EnvAnimalGatherRow,
     ExplorationTables, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow,
     GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop, InteractAction,
     InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MonsterMultiPlayerRow,
-    MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex,
-    PathHashRow, PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow, ResourcePack, RotType,
-    RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
-    ServerBuffType, Sites, SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina,
-    VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
+    MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, OpActivityBonusRow, PathHash,
+    PathHashIndex, PathHashRow, PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow,
+    ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes,
+    SceneRow, SceneTables, ServerBuffType, Sites, SummonTag, Table as ResourceTable, VehicleConfig,
+    VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     AbilityHash, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid,
@@ -596,6 +596,23 @@ fn exploration_tables() -> ExplorationTables {
     }
 }
 
+/// One double drop bonus, over blossom refresh id 1.
+fn activity_tables() -> ActivityTables {
+    let bonus = OpActivityBonusRow {
+        bonus_id: 1001,
+        source_type: "SOURCE_TYPE_BLOSSOM".to_owned(),
+        source_param: "1".to_owned(),
+    };
+    ActivityTables {
+        op_activity_bonuses: ResourceTable::from_rows(
+            "OpActivityBonusExcelConfigData.json",
+            vec![bonus],
+        )
+        .unwrap(),
+        ..ActivityTables::default()
+    }
+}
+
 fn monster_tables() -> MonsterTables {
     let monster = |id, monster_type: &str, vision_level: &str| MonsterRow {
         id,
@@ -939,6 +956,7 @@ pub(crate) fn pack() -> ResourcePack {
     pack.set_monster(monster_tables());
     pack.set_path_hashes(path_hashes());
     pack.set_exploration(exploration_tables());
+    pack.set_activity(activity_tables());
     let npcs = vec![NpcRow { id: NPC }];
     pack.set_npc(NpcTables {
         npcs: ResourceTable::from_rows("NpcExcelConfigData.json", npcs).unwrap(),
