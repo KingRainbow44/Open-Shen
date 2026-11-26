@@ -3,22 +3,25 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AbilityIdentifier, AttackResult};
 use open_shen_resources::{
-    ActionParams, ConfigMixin, ConfigPredicate, DynamicFloat, EliteShieldTable, MixinKind,
-    MixinParams, ModifyDamageParams, PredicateParams, ShieldParams, Site, is_unnamed, key_hash,
+    ActionParams, AttackInfo, ConfigEntity, ConfigMixin, ConfigPredicate, DynamicFloat,
+    EliteShieldTable, MixinKind, MixinParams, ModifyDamageParams, PredicateParams, ResourcePack,
+    ShieldParams, Site, is_unnamed, key_hash,
 };
-use open_shen_types::{ElementType, EntityId, FightProp};
+use open_shen_types::{AbilityHash, ElementType, EntityId, FightProp};
 use open_shen_world_combat::{
     AttackConfig, CombatLimits, DamageClamp, DamageHooks, HitCalc, HitSource, MixinHook,
 };
 use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
+use crate::exec::lua::LuaCallHooks;
 use crate::exec::mixins::{
     MixinSlot, MixinState, MixinStates, hook_ctx, hook_eval, mixin_slots, set_state, slot_config,
     slot_ctx,
 };
-use crate::exec::predicates::{PredicateCtx, run_predicates, team_of};
+use crate::exec::predicates::{GadgetEntityType, PredicateCtx, run_predicates, team_of};
 use crate::exec::{ExecCtx, prop};
+use crate::grant::MonsterConfigId;
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::instance::Abilities;
 use crate::invoke::resolve;
@@ -51,6 +54,9 @@ const ATTACKER_7_2: [&str; 4] = [
 
 /// 7.2 only: the 7.2 client swaps its area level for this mixin's; its damage use is unrecovered.
 const AREA_LEVEL_OVERRIDE: &str = "AreaLevelOverrideMixin";
+
+/// The excel `type` of official `EntityType` 3, the only attacker `bulletWane` applies to.
+const BULLET_TYPE: &str = "Bullet";
 
 /// Official `AbilityMonsterDefendMixin`: a client number under this was a blocked hit.
 const BLOCKED_DAMAGE: f32 = 0.01;
@@ -112,13 +118,23 @@ fn recompute_on(world: &World) -> bool {
         .is_some_and(|limits| limits.recompute_damage)
 }
 
-/// Official `AttackResult::fromClient`'s ability site; None keeps the client's number.
+/// Official `AttackResult::fromClient`'s attack; None keeps the client's number.
 fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Option<AttackConfig> {
+    let world = &*world;
     if !recompute_on(world) {
         return None;
     }
+    if attack.hashed_anim_event_id != 0 {
+        return anim_event_attack(world, attack, attacker);
+    }
     if !attack.anim_event_id.is_empty() {
-        return kept(&attack.anim_event_id, "an anim event attack");
+        return kept(
+            &attack.anim_event_id,
+            "an anim event attack without its hash",
+        );
+    }
+    if attack.use_gadget_damage_action {
+        return gadget_damage_attack(world, attack, attacker);
     }
     let Some(id) = attack.ability_identifier.as_ref() else {
         return kept("an attack", "it names no ability identifier");
@@ -147,24 +163,137 @@ fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Op
     let Some(Site::Action(action)) = config.sites.get(id.local_id) else {
         return kept(&config.name, "its hit site is no action");
     };
-    let ActionParams::Attack(info) = &action.params else {
-        return kept(&config.name, "its hit site is no attack");
+    let info = match &action.params {
+        ActionParams::Attack(info) => &**info,
+        ActionParams::AttackTargetMap(map) => match map.get(&attack.target_type) {
+            Some(info) => info,
+            None => {
+                return kept(
+                    &config.name,
+                    "its target map has no attack for the target type",
+                );
+            }
+        },
+        _ => return kept(&config.name, "its hit site is no attack"),
     };
-    // `canHitHead` reads `hit_pos_type` and `bulletWane` `bullet_fly_time_ms`; 7.2 maps neither.
-    if info.can_hit_head || info.bullet_wane.is_some() {
-        return kept(&config.name, "a canHitHead or bulletWane attack");
-    }
 
     let ctx = hook_ctx(caster, caster, ability, None);
-    let float = |value: &DynamicFloat| crate::exec::eval(world, &ctx, &action.type_name, value);
+    let float =
+        |value: &DynamicFloat| Some(crate::exec::eval(world, &ctx, &action.type_name, value));
+    fill(world, attack, attacker, (&config.name, ""), info, float)
+}
+
+/// Official `findAttackEventConfig`: the attacker config's anim event of the hit's hash.
+fn anim_event_attack(
+    world: &World,
+    attack: &AttackResult,
+    attacker: Entity,
+) -> Option<AttackConfig> {
+    let data = world.resource::<GameData>().0.clone();
+    let hash = AbilityHash(attack.hashed_anim_event_id);
+    let event = entity_config(world, &data, attacker).and_then(|config| {
+        let mut events = config.combat.anim_events.iter();
+        events.find(|(name, _)| AbilityHash::of(name) == hash)
+    });
+    let Some((name, info)) = event else {
+        return kept(
+            "an anim event attack",
+            "the attacker's config has no such event",
+        );
+    };
+
+    fill(world, attack, attacker, (name, name), info, fixed)
+}
+
+/// Official `Gadget::getTriggerAction`, read only for a `ConfigGadgetDamageByAttackValue`.
+fn gadget_damage_attack(
+    world: &World,
+    attack: &AttackResult,
+    attacker: Entity,
+) -> Option<AttackConfig> {
+    let data = world.resource::<GameData>().0.clone();
+    let index = attack.gadget_damage_action_idx as usize;
+    let action = entity_config(world, &data, attacker)
+        .and_then(|config| config.damage_actions.get(index))
+        .and_then(Option::as_ref);
+    let name = "a gadget damage action";
+    let Some(info) = action else {
+        return kept(name, "the attacker has no damage action at its index");
+    };
+
+    fill(world, attack, attacker, (name, ""), info, fixed)
+}
+
+/// The avatar, monster or gadget config official's attack lookups read.
+fn entity_config<'a>(
+    world: &World,
+    data: &'a ResourcePack,
+    entity: Entity,
+) -> Option<&'a ConfigEntity> {
+    let entities = &data.ability().entities;
+    let by_path = |hash| entities.get(data.path_hashes().path(hash)?);
+    if let Some(avatar) = world.get::<Avatar>(entity) {
+        return by_path(
+            data.avatar()
+                .avatars
+                .get(avatar.avatar_id)?
+                .combat_config_hash,
+        );
+    }
+    if let Some(MonsterConfigId(id)) = world.get::<MonsterConfigId>(entity) {
+        return by_path(data.monster().monsters.get(*id)?.combat_config_hash);
+    }
+
+    let gadget_id = (world.get_resource::<LuaCallHooks>()?.gadget_id?)(world, entity)?;
+    let row = data.gadget().gadgets.get(gadget_id)?;
+    data.ability().gadgets.get(&row.json_name)
+}
+
+/// Official `fillByAttackInfo`; a float `float` cannot evaluate keeps the client number.
+fn fill(
+    world: &World,
+    attack: &AttackResult,
+    attacker: Entity,
+    (name, anim_event_id): (&str, &str),
+    info: &AttackInfo,
+    float: impl Fn(&DynamicFloat) -> Option<f32>,
+) -> Option<AttackConfig> {
+    // `canHitHead` reads `hit_pos_type`, which 7.2 does not map.
+    if info.can_hit_head {
+        return kept(name, "a canHitHead attack");
+    }
+    let bullet_wane = match bullet_wane(world, attack, attacker, info) {
+        Ok(wane) => wane,
+        Err(reason) => return kept(name, reason),
+    };
     let property = &info.attack_property;
+    let floats = [
+        &property.damage_percentage,
+        &property.damage_percentage_ratio,
+        &property.damage_extra,
+        &property.bonus_critical,
+        &property.bonus_critical_hurt,
+    ]
+    .map(float);
+    let [
+        Some(percentage),
+        Some(ratio),
+        Some(extra),
+        Some(critical),
+        Some(critical_hurt),
+    ] = floats
+    else {
+        return kept(name, "a keyed float outside an ability");
+    };
+
     Some(AttackConfig {
-        ability: config.name.clone(),
-        damage_percentage: float(&property.damage_percentage),
-        damage_percentage_ratio: float(&property.damage_percentage_ratio),
-        damage_extra: float(&property.damage_extra),
-        bonus_critical: float(&property.bonus_critical),
-        bonus_critical_hurt: float(&property.bonus_critical_hurt),
+        ability: name.to_owned(),
+        anim_event_id: anim_event_id.to_owned(),
+        damage_percentage: percentage,
+        damage_percentage_ratio: ratio,
+        damage_extra: extra,
+        bonus_critical: critical,
+        bonus_critical_hurt: critical_hurt,
         defense_ignore_ratio: 0.0,
         defense_ignore_delta: 0.0,
         true_damage: property.true_damage,
@@ -175,7 +304,37 @@ fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Op
         attack_tag: info.attack_tag.clone(),
         attenuation_group: info.attenuation_group.clone(),
         modified_by: info.can_be_modified_by,
+        bullet_wane,
     })
+}
+
+/// Official reads `bulletWane` only for an attacker of excel type `Bullet`.
+fn bullet_wane(
+    world: &World,
+    attack: &AttackResult,
+    attacker: Entity,
+    info: &AttackInfo,
+) -> Result<Option<f32>, &'static str> {
+    let Some(wane) = &info.bullet_wane else {
+        return Ok(None);
+    };
+    let kind = world.get::<GadgetEntityType>(attacker);
+    if kind.is_none_or(|kind| kind.0 != BULLET_TYPE) {
+        return Ok(None);
+    }
+
+    let ratio = wane.damage_ratio(attack.bullet_fly_time_ms);
+    ratio
+        .map(Some)
+        .ok_or("a bulletWane whose 7.2 damage keys are unnamed")
+}
+
+/// Official's `fixed_value`: outside an ability only a constant has one the server knows.
+fn fixed(value: &DynamicFloat) -> Option<f32> {
+    match value {
+        DynamicFloat::Const(value) => Some(*value),
+        _ => None,
+    }
 }
 
 fn kept(attack: &str, reason: &str) -> Option<AttackConfig> {
@@ -499,19 +658,21 @@ mod tests {
 
     use open_shen_proto::game::HitCollision;
     use open_shen_resources::{
-        AbilityTables, ActionKind, ActionTarget, AttackInfo, AttackProperty, ClampDamageParams,
-        ConfigTypeName, ConstValueRow, ConstValues, DamageClampType, ElementReactions,
+        AbilityTables, ActionKind, ActionTarget, AttackProperty, BulletWane, ClampDamageParams,
+        ConfigTypeName, ConstValueRow, ConstValues, DamageClampType, DamageWane, ElementReactions,
         ElementShieldParams, EliteShieldRatios, EliteShieldTable, ForwardParams, ItemTables,
         LocalId, PredicateKind, RelationalOperator, ShieldParams, key_hash,
     };
-    use open_shen_types::{ElementType, FightProp};
+    use open_shen_types::{ElementType, EntityCategory, FightProp};
     use open_shen_world_combat::hp::HpReason;
     use open_shen_world_combat::props::init::CreatureLevel;
     use open_shen_world_combat::{AcceptedHit, DamageProps, server_damage};
+    use open_shen_world_scene::entity::EntityKind;
 
     use super::*;
     use crate::exec::mixins::{MixinState, MixinStates};
     use crate::exec::testing::{Stage, action, mixin, on_added};
+    use crate::testing::{AVATAR_CONFIG, MONSTER, MONSTER_CONFIG, ROLLING_GADGET};
 
     fn close(actual: f32, expected: f32) {
         assert!((actual - expected).abs() < 0.001, "{actual} != {expected}");
@@ -564,6 +725,17 @@ mod tests {
                 row: vec!["None".to_owned()],
                 ratios: HashMap::from([("Shield_Half".to_owned(), half)]),
             },
+            entities: HashMap::from([
+                (
+                    AVATAR_CONFIG.to_owned(),
+                    anim_events(&[("ATK01", 0.28), ("ATK02", -1.0)]),
+                ),
+                (
+                    MONSTER_CONFIG.to_owned(),
+                    anim_events(&[("Monster_ATK", 0.5)]),
+                ),
+            ]),
+            gadgets: HashMap::from([("Gadget_Rolling".to_owned(), gadget_config())]),
             ..AbilityTables::default()
         });
         let world = &mut stage.harness.world;
@@ -575,6 +747,63 @@ mod tests {
         world.entity_mut(stage.avatar).insert(CreatureLevel(90));
         world.entity_mut(stage.monster).insert(CreatureLevel(90));
         stage
+    }
+
+    fn tagged(tag: &str, damage_percentage: DynamicFloat) -> AttackInfo {
+        AttackInfo {
+            attack_property: AttackProperty {
+                damage_percentage,
+                ..AttackProperty::default()
+            },
+            attack_tag: tag.to_owned(),
+            ..AttackInfo::default()
+        }
+    }
+
+    /// A config of anim events, each its name as tag; a negative percentage is a keyed float.
+    fn anim_events(events: &[(&str, f32)]) -> ConfigEntity {
+        let float = |value: f32| match value {
+            value if value < 0.0 => DynamicFloat::Key(key_hash("Keyed")),
+            value => DynamicFloat::Const(value),
+        };
+        let mut config = ConfigEntity::default();
+        for (name, percentage) in events {
+            let info = tagged(name, float(*percentage));
+            config.combat.anim_events.insert((*name).to_owned(), info);
+        }
+        config
+    }
+
+    /// Damage actions at 1 (plain), 2 (named wane) and 3 (7.2 unnamed wane); 0 is none.
+    fn gadget_config() -> ConfigEntity {
+        let lazer = tagged("Lazer", DynamicFloat::Const(1.5));
+        let named = BulletWane {
+            wane_delay: 0.5,
+            damage: Some(DamageWane {
+                interval: 0.1,
+                ratio: 0.1,
+                min_ratio: 0.3,
+            }),
+            unnamed: Vec::new(),
+        };
+        let unnamed = BulletWane {
+            wane_delay: 0.7,
+            damage: None,
+            unnamed: vec![0.05, 0.1],
+        };
+        let waned = |wane: BulletWane| AttackInfo {
+            bullet_wane: Some(wane),
+            ..lazer.clone()
+        };
+        ConfigEntity {
+            damage_actions: vec![
+                None,
+                Some(lazer.clone()),
+                Some(waned(named)),
+                Some(waned(unnamed)),
+            ],
+            ..ConfigEntity::default()
+        }
     }
 
     fn site(tag: &str) -> Site {
@@ -727,6 +956,135 @@ mod tests {
             ..hit
         };
         assert_eq!(resolve(&mut stage, &anim), None);
+    }
+
+    fn resolve_site(
+        stage: &mut Stage,
+        attack: &AttackResult,
+        attacker: Entity,
+    ) -> Option<AttackConfig> {
+        let site = stage
+            .harness
+            .world
+            .resource::<DamageHooks>()
+            .attack
+            .unwrap();
+        site(&mut stage.harness.world, attack, attacker)
+    }
+
+    fn anim_hit(name: &str) -> AttackResult {
+        AttackResult {
+            hashed_anim_event_id: AbilityHash::of(name).0,
+            ..AttackResult::default()
+        }
+    }
+
+    #[test]
+    fn an_anim_event_attack_resolves_from_the_attacker_config() {
+        let mut stage = stage();
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        stage
+            .harness
+            .world
+            .entity_mut(monster)
+            .insert(MonsterConfigId(MONSTER));
+
+        let config = resolve_site(&mut stage, &anim_hit("ATK01"), avatar).unwrap();
+        assert_eq!(config.damage_percentage, 0.28);
+        assert_eq!(config.attack_tag, "ATK01");
+        assert_eq!(config.anim_event_id, "ATK01");
+        let monster_config = resolve_site(&mut stage, &anim_hit("Monster_ATK"), monster);
+        assert_eq!(monster_config.unwrap().damage_percentage, 0.5);
+
+        assert_eq!(resolve_site(&mut stage, &anim_hit("ATK02"), avatar), None);
+        assert_eq!(resolve_site(&mut stage, &anim_hit("ATK03"), avatar), None);
+        assert_eq!(
+            resolve_site(&mut stage, &anim_hit("Monster_ATK"), avatar),
+            None
+        );
+    }
+
+    /// A gadget of the rolling row, so its config is `gadget_config`.
+    fn gadget(stage: &mut Stage, kind: Option<&str>) -> Entity {
+        let world = &mut stage.harness.world;
+        world.resource_mut::<LuaCallHooks>().gadget_id = Some(|_, _| Some(ROLLING_GADGET));
+        let gadget = world.spawn(EntityKind(EntityCategory::Gadget)).id();
+        if let Some(kind) = kind {
+            world
+                .entity_mut(gadget)
+                .insert(GadgetEntityType(kind.to_owned()));
+        }
+        gadget
+    }
+
+    fn gadget_hit(index: u32, fly_ms: u32) -> AttackResult {
+        AttackResult {
+            use_gadget_damage_action: true,
+            gadget_damage_action_idx: index,
+            bullet_fly_time_ms: fly_ms,
+            ..AttackResult::default()
+        }
+    }
+
+    #[test]
+    fn a_gadget_damage_action_resolves_from_the_gadget_pattern() {
+        let mut stage = stage();
+        let avatar = stage.avatar;
+        let gadget = gadget(&mut stage, None);
+
+        let config = resolve_site(&mut stage, &gadget_hit(1, 0), gadget).unwrap();
+        assert_eq!(config.damage_percentage, 1.5);
+        assert_eq!(config.attack_tag, "Lazer");
+        assert_eq!(config.anim_event_id, "");
+
+        assert_eq!(resolve_site(&mut stage, &gadget_hit(0, 0), gadget), None);
+        assert_eq!(resolve_site(&mut stage, &gadget_hit(9, 0), gadget), None);
+        assert_eq!(resolve_site(&mut stage, &gadget_hit(1, 0), avatar), None);
+    }
+
+    #[test]
+    fn a_bullet_wane_applies_only_to_a_bullet_attacker() {
+        let mut stage = stage();
+        let plain = gadget(&mut stage, Some("Gadget"));
+        let bullet = gadget(&mut stage, Some("Bullet"));
+        let wane = |stage: &mut Stage, index, fly_ms, attacker| {
+            resolve_site(stage, &gadget_hit(index, fly_ms), attacker).map(|c| c.bullet_wane)
+        };
+
+        assert_eq!(wane(&mut stage, 1, 750, bullet), Some(None));
+        assert_eq!(wane(&mut stage, 2, 750, plain), Some(None));
+        assert_eq!(wane(&mut stage, 2, 750, bullet), Some(Some(0.8)));
+        assert_eq!(wane(&mut stage, 3, 740, bullet), Some(Some(1.0)));
+        assert_eq!(wane(&mut stage, 3, 760, bullet), None);
+    }
+
+    #[test]
+    fn a_target_map_event_resolves_by_the_hit_target_type() {
+        let mut stage = stage();
+        let avatar = stage.avatar;
+        let map = BTreeMap::from([
+            (1, tagged("Ally", DynamicFloat::Const(0.0))),
+            (2, tagged("Foe", DynamicFloat::Key(key_hash("Skill_Dmg")))),
+        ]);
+        let site = action(
+            ActionKind::TriggerAttackTargetMapEvent,
+            ActionParams::AttackTargetMap(Box::new(map)),
+        );
+        let ability = stage.ability(avatar, vec![(SITE, site)], &[("Skill_Dmg", 2.0)]);
+        let hit = attack(&stage, ability.0, SITE);
+        let target = |target_type| AttackResult {
+            target_type,
+            ..hit.clone()
+        };
+
+        let foe = resolve_site(&mut stage, &target(2), avatar).unwrap();
+        assert_eq!(
+            (foe.attack_tag.as_str(), foe.damage_percentage),
+            ("Foe", 2.0)
+        );
+        let ally = resolve_site(&mut stage, &target(1), avatar).unwrap();
+        assert_eq!(ally.attack_tag, "Ally");
+        assert_eq!(resolve_site(&mut stage, &target(3), avatar), None);
     }
 
     #[test]

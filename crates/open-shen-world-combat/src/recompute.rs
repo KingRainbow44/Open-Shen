@@ -74,6 +74,8 @@ impl DamageProps {
 pub struct AttackConfig {
     /// The ability's name, for the keep-the-client log.
     pub ability: String,
+    /// The anim event a `ModifyDamage` mixin's `animEventNames` match; empty for other sites.
+    pub anim_event_id: String,
     pub damage_percentage: f32,
     pub damage_percentage_ratio: f32,
     pub damage_extra: f32,
@@ -91,6 +93,8 @@ pub struct AttackConfig {
     pub attack_tag: String,
     pub attenuation_group: String,
     pub modified_by: ModifiedBy,
+    /// Official `getDamagePercentageWaneRatio` of a bullet's `bulletWane`; None reads 1.
+    pub bullet_wane: Option<f32>,
 }
 
 /// `ClampDamageReceivedMixin`'s bounds, set in the defender's `onBeingHit`.
@@ -259,7 +263,7 @@ pub fn server_damage(
         attacker,
         defender,
         element,
-        anim_event_id: attack.anim_event_id.clone(),
+        anim_event_id: config.anim_event_id.clone(),
         attack: config,
         clamp: None,
         client_damage: hit.damage,
@@ -609,8 +613,9 @@ pub(crate) fn formula(attack: &AttackConfig, inputs: &Inputs, consts: &DamageCon
         let bonus =
             x.attack_elem + (attack.damage_percentage_ratio + 1.0) + x.add_hurt - x.sub_hurt;
         let raw = bonus.max(0.0) * base;
+        let wane = attack.bullet_wane.unwrap_or(1.0);
         let damage = (1.0 - ratio)
-            * ((1.0 - x.defense_elem).max(0.0) * raw)
+            * (((1.0 - x.defense_elem).max(0.0) * raw) * wane)
             * x.level_factor
             * x.attenuation
             * (1.0 - x.mute);
@@ -850,6 +855,34 @@ mod tests {
             assert!((without - server).abs() < 1e-4, "{without} != {server}");
             assert!((with - client).abs() < 1e-4, "{with} != {client}");
         }
+    }
+
+    #[test]
+    fn a_bullet_wane_scales_the_normal_hit_before_defense() {
+        let (attack, inputs) = physical();
+        let waned = AttackConfig {
+            bullet_wane: Some(0.6),
+            ..attack.clone()
+        };
+        let critical = Inputs {
+            critical_rand: 100,
+            ..inputs
+        };
+
+        close(formula(&waned, &inputs, &CONSTS).damage, 438.70);
+        close(formula(&waned, &critical, &CONSTS).damage, 1096.76);
+
+        let ignore = AttackConfig {
+            ignore_attacker_property: true,
+            ..waned.clone()
+        };
+        close(formula(&ignore, &inputs, &CONSTS).damage, 45.0);
+        let true_damage = AttackConfig {
+            true_damage: true,
+            damage_extra: 250.0,
+            ..waned
+        };
+        assert_eq!(formula(&true_damage, &inputs, &CONSTS).damage, 250.0);
     }
 
     #[test]

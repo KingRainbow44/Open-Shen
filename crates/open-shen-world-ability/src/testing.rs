@@ -50,7 +50,7 @@ const BIG_WORLD: SceneId = SceneId(3);
 const LEVEL_DUNGEON: SceneId = SceneId(20020);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 pub(crate) const AVATAR: AvatarId = AvatarId(10000007);
-const AVATAR_CONFIG: &str = "BinOutput/Avatar/ConfigAvatar_Test.json";
+pub(crate) const AVATAR_CONFIG: &str = "BinOutput/Avatar/ConfigAvatar_Test.json";
 
 pub(crate) const BURST_SKILL: SkillId = SkillId(10075);
 pub(crate) const STAMINA_SKILL: SkillId = SkillId(10071);
@@ -101,7 +101,7 @@ pub(crate) const HEAL_BUFF: BuffId = BuffId(100_101);
 pub(crate) const TEAM_BUFF: BuffId = BuffId(300_001);
 
 pub(crate) const MONSTER: MonsterId = MonsterId(21010101);
-const MONSTER_CONFIG: &str = "BinOutput/Monster/ConfigMonster_Test.json";
+pub(crate) const MONSTER_CONFIG: &str = "BinOutput/Monster/ConfigMonster_Test.json";
 /// `preAdd` with ability `Affix_Pre`.
 pub(crate) const PRE_AFFIX: u32 = 1006;
 /// Ability `Affix_Post`.
