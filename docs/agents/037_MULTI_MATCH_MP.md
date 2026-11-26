@@ -1291,3 +1291,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   last 8 random-pool cards are scripted, so rooms now start weekly guests 246, 248, 264 and 269;
   256, 260, 261, 268, 296 and the later ones not yet scripted stay refused. `RULES_REVISION` is
   18, so rooms of an older revision settle on start.
+- [11-25-2026] (23:24:12) Card scripts on `feat/gcg-engine-talent-cards` (GCG-80, 076): the
+  eight talents of scripted characters are scripted, so decks a player builds with them duel, as
+  do Candace's character invitation games 120701 to 120704; no weekly guest deck holds one, so
+  no further weekly guest becomes playable. `RULES_REVISION` stays 18; the catalog fingerprint
+  changes with the new scripts, so rooms stored before them settle.

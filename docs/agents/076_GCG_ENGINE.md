@@ -1148,6 +1148,31 @@ Meditation offers (313001 to 313010), need (agent, unless an official source is 
 `src/pack_cards.rs` plays each new script under `OPEN_SHEN_TEST_PACK`, each seen failing before
 its script existed.
 
+### Talent vocabulary (stage 3)
+
+Of the 81 unscripted talent cards (79 equipment, the events Bullet Trick and Lunar Cycles
+Unending), eight belong to a scripted character: Genesis of Starsigns (Mona), The Overflow
+(Candace), Heir to the Ancient Sea's Authority (Neuvillette), Sparkborne Magic (Klee), Phantasmal
+Nocturne (Fischl), Surge of Lightning (Razor), Sevenfold Transmutation (Sucrose) and Book of
+Blinding Light (Albedo). Cicin's Cold Glare is the ninth, but its "Cryo Cicins' Usages have
+exceeded their upper limit" cannot happen while Cryo Cicins' Normal Attack gain stops at 3, so it
+waits on open question 1. The other 72 wait on their characters. They need (agent, unless an
+official source is named):
+
+- `Condition::TargetHoldsTag { target, tag }`: the first character `target` names holds a card
+  whose row carries `tag`; a summon or status dealing its own hit names no character, so it never
+  holds (Sevenfold Transmutation's +1 for characters with a Talent attached).
+
+Everything else is existing vocabulary: a talent's created status or summon is a `CreateCard` on
+`Character`, a skill it upgrades checks `TargetHolds` (The Overflow's Prayer of the Crimson Crown
+112073, as Pounding Surprise does for Explosive Spark), and a status's own hit is revised by its
+id through `EventCharacterIs` (The Wolf Within under Surge of Lightning). `RULES_REVISION` stays
+18: the new condition changes no existing operation list, and the fingerprint already covers the
+new scripts. Tests: the condition in `trigger.rs`, seen failing against a stub, and
+`src/pack_cards.rs` plays each talent under `OPEN_SHEN_TEST_PACK`, each seen failing before its
+script existed. Candace's character invitation decks hold The Overflow, so `tests/pack_decks.rs`
+gains games 120701 to 120704, seen failing against the pack without the talents.
+
 ### Catalog
 
 ```rust
@@ -1879,7 +1904,10 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 
 ## Open questions
 
-None.
+1. Cicin's Cold Glare deals 2 Cryo after its holder's skill "if Cryo Cicins' Usages have exceeded
+   their upper limit" (3). Cryo Cicins' Normal Attack gain is scripted to stop at 3, so the limit
+   is never passed. Does official let that gain pass 3, and does the talent then take the usages
+   back down? Until answered the card stays unscripted.
 
 ## Progress
 
@@ -2309,3 +2337,17 @@ None.
   and a tie or 0 wins nothing; Flames of War (In Effect) stacks to 99; Yikes! counts the match's
   Technique plays from the start and shows no `COUNTER`; Tatankasaurus's second preparation
   follows when the first leaves with its holder still active.
+- [11-25-2026] (23:24:12) Stage 3 talents on `feat/gcg-engine-talent-cards` (GCG-80): the eight
+  talents of scripted characters are scripted (vocabulary under "Talent vocabulary (stage 3)",
+  `RULES_REVISION` still 18); Cicin's Cold Glare waits on open question 1, the other 72 talents
+  and the talent events Bullet Trick and Lunar Cycles Unending on their characters. The
+  Elemental Transfiguration supports 331004 to 331013 are not scripted: they need a card heard
+  from the deck as the Action Phase starts, a fixed roll of two dice of each of two elements, and
+  their 20 created Blessing supports. Agent picks: Genesis of Starsigns (In Effect) does not
+  stack, a second grant refreshes it; The Overflow's Burst replaces a Prayer of the Crimson Crown
+  already in play with its own; Heir to the Ancient Sea's Authority hears reactions its side's
+  characters set off, not its summons'; Sparkborne Magic's 2 Pyro is a hit of its own after the
+  Charged Attack; Phantasmal Nocturne's Electro-related reactions are 103, 104, 105, 110, 114 and
+  117, as the Hydro-related list of Prophecy of Submersion; Surge of Lightning lends The Wolf
+  Within with 1 round and its +1 counts only while Razor holds one; Silver Isotoma starts at 2
+  usages, a second summon refreshes it to 2, and only a newly entering Solar Isotoma creates it.
