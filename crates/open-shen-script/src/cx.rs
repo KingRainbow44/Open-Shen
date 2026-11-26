@@ -22,6 +22,14 @@ impl ScriptCx<'_> {
         }
     }
 
+    /// The monster of a controller call, while it still exists.
+    pub fn context_monster(&self) -> Result<Entity, ScriptError> {
+        match self.frame.source {
+            FrameSource::Monster(monster) if self.world.get_entity(monster).is_ok() => Ok(monster),
+            _ => Err(ScriptError::NoContextMonster),
+        }
+    }
+
     pub fn group(&self) -> Result<Entity, ScriptError> {
         self.frame
             .group

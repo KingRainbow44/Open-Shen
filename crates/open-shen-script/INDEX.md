@@ -20,7 +20,7 @@ unbound name.
   throttle.
 - `src/catalogue.rs`: `CATALOGUE`, all 465 names with `FnClass`, provider crate, `Origin`,
   `Milestone` and `Fallback`; `entry`.
-- `src/cx.rs`: `ScriptCx`, the lent world and frame, with `context_gadget`, the group lookups bindings share
+- `src/cx.rs`: `ScriptCx`, the lent world and frame, with `context_gadget` and `context_monster`, the group lookups bindings share
   (loaded only, `Scene::findGroup` loading, and `getActiveGroup`) and the scene entity lookups.
 - `src/error.rs`: `ScriptError`.
 - `src/exec.rs`: `ExecuteGroupLua` and `ExecuteActiveGroupLua`, the nested call through
@@ -109,13 +109,14 @@ unbound name.
   `ForbidPlayerRegionVision` and `RevertPlayerRegionVision` on one uid, -1 for a uid not in the
   scene).
 - `src/frame.rs`: `CallFrame` (with the running trigger), `FrameSource` (a controller call's
-  gadget among them), `CallStack`,
+  gadget or monster among them), `CallStack`,
   `current_frame` over 046's `CurrentCall`.
 - `src/gadget.rs`: `GadgetCall`, `call_gadget` over `run_controller` and `with_frame` (top
   level, through 046's `run_lua_call`, the frame popped on every path) and
   `call_gadget_in_call` (inside a running call, through its host), official `executeGadgetLua`
   on a fresh run of `Gadget/<controller>.lua` with a `FrameSource::Gadget` frame;
-  `GadgetLuaNotifyGroup`.
+  `MonsterCall` and `call_monster` (official `Monster::onDie`'s call: `Monster/<controller>.lua`,
+  a `FrameSource::Monster` frame with only the scene and owner uid); `GadgetLuaNotifyGroup`.
 - `src/lib.rs`: `PLUGIN` (`script`), the installer pushed into 046's `VmInstallers`,
   `script_lib`, the public binding API.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, the

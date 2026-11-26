@@ -23,7 +23,7 @@ pub use cx::ScriptCx;
 pub use error::ScriptError;
 pub use fns::refresh_group;
 pub use frame::{CallFrame, CallStack, FrameSource, current_frame};
-pub use gadget::{GadgetCall, call_gadget, call_gadget_in_call};
+pub use gadget::{GadgetCall, MonsterCall, call_gadget, call_gadget_in_call, call_monster};
 
 const SCRIPT_LIB: &str = "ScriptLib";
 
