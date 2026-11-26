@@ -213,7 +213,9 @@ pub(crate) fn is_entrance_open(
         EntranceCondType::Quest => conds::quest_finished(world, player, QuestId(cond.param1)),
         EntranceCondType::ReputationLevel => city_level >= cond.param1,
         EntranceCondType::PlayerLevel => player_level >= cond.param1,
-        EntranceCondType::None | EntranceCondType::Unknown => false,
+        EntranceCondType::TribalReputationLevel
+        | EntranceCondType::None
+        | EntranceCondType::Unknown => false,
     })
 }
 
