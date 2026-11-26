@@ -924,6 +924,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   not hold. Recoverable per main: a `QuestListNotify` (down, 7876) after a relog while a talk
   group runs shows which of its steps are live together, and the `QuestListUpdateNotify` (down,
   24303) run after each step finish shows which steps are accepted on it.
+- [11-26-2026] plan 080, the rest of official 3.4's rows: the 2,364 steps of those matching mains
+  that official 3.4 holds but the seed had no row for now carry official's row, and so do the 4
+  ascension and 11 personal line first steps it holds (1302001, line 26's, waits only on 99902
+  finished, never on the unlock). Still missing: 7066604, 7066704, 7066801 and 7066901, whose
+  official 3.4 rows wait on a cond (code 86) with no known 7.2.0 name. Recoverable from one
+  account that reaches mains 70666 to 70669: the `QuestListUpdateNotify` (down, 24303) that first
+  carries each step, and the conds that changed just before it.
 
 ### Post-3.4 quest, talk and watcher server types
 

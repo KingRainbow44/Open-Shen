@@ -100,9 +100,10 @@ Talk begin conds come from the pack's `ExcelBinOutput/TalkExcelConfigData.json` 
 which covers all but 152 of the 16,172 steps finished by a talk; the quest files' own talk lists
 miss the talks of 1,423 of them.
 
-Strong detectors are D1, D2, D2b, D3's deadlock, never-holds and fail-at-accept cases, D4 and D5:
-each names a contradiction between the rows and client data official reads. The rest (D3's
-late-watcher and lost-fail cases, D6, D7, D8) are hints. D8 fires on mains 306 and 356, which were
+Strong detectors are D1, D2, D3's deadlock, never-holds and fail-at-accept cases, D4 and D5:
+each names a contradiction between the rows and client data official reads. The rest (D2b, D3's
+late-watcher and lost-fail cases, D6, D7, D8) are hints; D2b was strong until official 3.4's rows
+showed it serializing 904 of the 1,048 such steps it holds (Offline rules, 11-26). D8 fires on mains 306 and 356, which were
 walked to their end in game at the M5 exit, so it is a hint and nothing more.
 
 Per main:
@@ -165,7 +166,7 @@ principles: official behaviour first, never a guess past the evidence):
 4. **Derived**: a mechanical rule from client data official reads (D1 to D5, rules R1 to R4
    below), the official 3.4 semantics of the content or cond involved, and the main's own data.
    Settles the finding offline, only in mains official 3.4 does not hold.
-5. **Hint**: D3's weak cases, D6 to D8, `subIdSet`, the two-param tell, guide data (several
+5. **Hint**: D2b, D3's weak cases, D6 to D8, `subIdSet`, the two-param tell, guide data (several
    steps guiding to different NPCs at once), the client's quest Lua (`luaPath`, not in the pack;
    client recovery from the 7.2 client). Never settles a row alone; it picks capture targets or
    backs a derived rule.
@@ -209,7 +210,7 @@ same event.
 - **R5 Parallel group.** Withdrawn (C2's rule, against official 3.4's rows): steps sharing an
   `LOGIC_OR` talk group were to be co-accepted with the group's first step by `order`, but in the
   mains official 3.4 holds it accepts 904 of 1,048 such steps only after the anchor finishes
-  (table below). `ParallelTalk` findings stay as they are.
+  (table below). `ParallelTalk` findings stay as they are, and the kind is a `Hint` (11-26).
 - **R6 Rollback.** A rollback target with no row is 079's placeholder problem, not a shape
   finding; nothing here.
 
@@ -234,8 +235,8 @@ So every strong detector but `ParallelTalk` names a real fault, and R1, R3 and t
 of R4 mostly prescribe what official does; R2 and the `finishParent` half of R4 fix the fault in
 a different way than official most of the time, which is why they stay `Inferred` until seen.
 
-A batch is applied when, after it, the shape check shows the main's strong findings other than
-`ParallelTalk` gone, no new finding, and the `finishParent` path free of cycles. A rule that would rewrite a Repaired or
+A batch is applied when, after it, the shape check shows the main's strong findings gone, no new
+finding, and the `finishParent` path free of cycles. A rule that would rewrite a Repaired or
 `Curated` row stops the batch for that main and sends it to capture.
 
 ### Curated rows
@@ -496,16 +497,6 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   `Derived`, demote it to `Hint`, or narrow it to talks whose gating step does not finish on
   its own plot. Default until answered: `Derived`, as designed. Official 3.4 clears 259 of the
   271 it holds rows for, but co-accepts as R2 says in only 101 of 239 (Offline rules, table).
-- `ParallelTalk` (D2b): official 3.4 serializes 904 of the 1,048 steps it holds rows for, so R5
-  is withdrawn; demote the kind to `Hint` (a change to `shape.rs` and the wiki page) or keep it
-  `Derived`. Default until answered: `Derived`, left unfixed by any batch.
-- Steps of a main official 3.4 holds whole that have an official 3.4 row but no seed row (2,368,
-  entrances among them): fill them with official's row, or leave them to 079's placeholders.
-  Default until answered: left without a row.
-- Hand-authored rows official 3.4 holds with other conds: the four ascension first steps
-  (2500101, 2500501, 2500901, 2501101, `Curated` on the maintainer's word) also wait on the
-  previous ascension step finished there, and 11 personal line first steps leave out official's
-  pre quest, adventure rank or placeholder conds by 060's design. Default until answered: kept.
 
 ## Progress
 
@@ -595,3 +586,24 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   for that run); 7011 is left out of the second, since its 701139 and 701138 roll 701103 and
   701105 back as they finish and the seed chains 701105 after 701139. In-game checks: one per
   main under QST-91, none run.
+- [11-26-2026] (07:11:06) Three more decisions of 11-26 under the same standing rule, on the same
+  branches. `ParallelTalk` is a `Hint` (`ShapeKind::strength`, its test seen failing first), so
+  the batch rule and B2/B3's test no longer except it. The 2,364 steps of the matching mains that
+  official 3.4 holds but the seed had no row for take official's row (184 `LOGIC_OR`, 13
+  `LOGIC_A_AND_ETCOR`, 7 `LOGIC_A_AND_B_AND_ETCOR`, 40 with no cond); 7066604, 7066704, 7066801
+  and 7066901 wait on official cond 86, which has no known 7.2.0 name, and keep none (the 2,368
+  counted them). The 4 ascension and 11 personal line first steps official 3.4 holds take its row
+  whole: each ascension also waits on its main's hidden level step, and line 26's 1302001 waits
+  only on 99902 finished, so the line test leaves line 26 out. Checked after each on the same
+  7.2.0 pack (11-24) with only `Server/QuestAccept.json` replaced by every overlay row: 194 accept
+  cycles after each, all listed, none new (the pack's `Extracted` rows already held the filled
+  steps' conds; without them 192 before and after). Shape check, raw pack to the pack with every
+  row: 7,749 findings in 1,725 mains to 5,675 in 1,328; mains with a derived finding 1,128 to 368
+  (845 still counting `ParallelTalk`; AQ 19, LQ 51, IQ 28, EQ 32, WQ 238); blocking mains 351 to
+  229 (findings 839 to 565); by kind LateCounter 39, TalkGate 311, ParallelTalk 1,732,
+  StateDeadlock 267, StateNeverHolds 1, FailAtAccept 217, BranchTalk 89, UnreachableFinishParent
+  186, LateWatcher 867, LostFail 357, SerializedSubIdSet 476, HiddenWorldStep 1,133. The fill
+  adds one finding on a pack without those `Extracted` rows, a `TalkGate` on 4008933 (anchor
+  4008917); the hand row swap moves no count. The settle cap is 4096 now (020), so the 7 real
+  pack tests that tripped at 800 pass at the default; all 24 pass on the pack with every row. The
+  wiki page is regenerated from that pack.
