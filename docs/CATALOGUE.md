@@ -1992,7 +1992,7 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
   - see also: ACC-231
   - [ ] **In-game:** in a sunny spot of Mondstadt run `weather rain @<uid>`; rain starts around the
     avatar, and walking out of that weather area and back keeps the forced rain until cleared.
-- [x] **WLD-393** A weather area without `isUseDefault` rolls its climate from its weather template
+- [x] **WLD-394** A weather area without `isUseDefault` rolls its climate from its weather template
   every `CONST_VALUE_WEATHER_INTERVAL` game hours (official `refreshWeatherArea`): on scene init, an
   open, an entry and the game hour, held while the owner's weather is locked, saved with the
   scene; an hour change notifies who stands in the area.
@@ -4466,7 +4466,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `clearing_sends_every_tracked_animal_off_with_a_miss_and_keeps_the_zone_counts`
 - [x] **WLD-288** Env animals escape on a weather change, fireworms blink, and the zone counts are
   saved.
-  - see also: WLD-393 (the forecast refresh that runs the escape, official's only caller; the
+  - see also: WLD-394 (the forecast refresh that runs the escape, official's only caller; the
     console `weather` runs it too)
   - unit-tested: world-gadget
     `a_weather_change_sends_off_each_tracked_gadget_the_climate_excludes`,

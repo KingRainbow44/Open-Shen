@@ -1076,7 +1076,7 @@ pub(crate) fn refresh_weather_on_time(world: &mut World);
   `a_locked_weather_holds_the_area_on_its_default`,
   `entering_an_area_past_its_change_takes_the_next_climate`,
   `closing_an_area_drops_its_forecast_and_opening_starts_it_again`; `persist.rs` round trip with a
-  forecast. In-game: WLD-393 and WLD-288 in `docs/CATALOGUE.md`.
+  forecast. In-game: WLD-394 and WLD-288 in `docs/CATALOGUE.md`.
 - Not built: `SceneWeatherForcastReq` (official answers the area's `next_climate_time` and its
   climate then forecast list after a `REFRESH_WEATHER_FORCAST` refresh).
 
@@ -2353,4 +2353,4 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `079#weather-forecast-count`), and an area never rolled reads its default rather than
   official's `CLIMATE_NONE`. Not built: `SceneWeatherForcastReq`. Eleven `forecast.rs` tests and
   the extended round trip, seen failing on `todo!()` stubs first; three `weather.rs` tests now
-  compare the open and closed sets alone. In-game checks under WLD-393 and WLD-288, not run.
+  compare the open and closed sets alone. In-game checks under WLD-394 and WLD-288, not run.
