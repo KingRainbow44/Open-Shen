@@ -8241,7 +8241,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - [x] **In-game:** start processing two meat at the cooking pot, wait for the timer, collect; the
     processed items arrive and the queue empties. While one item waits and one is ready, the pot
     shows one ready and one waiting, not the reverse.
-  - [ ] **In-game:** type `time shift +1d` on stdin, start processing meat at the cooking pot and
+  - [x] **In-game:** type `time shift +1d` on stdin, start processing meat at the cooking pot and
     type `time reset` while staying logged in; `CompoundDataNotify` arrives after the reset and the
     pot shows the time the item had left, not a day more, and the item finishes when it ends.
 - [x] **FEA-108** Collecting processed items (`TakeCompoundOutputReq`) by group, and the 7.2 claim all: every finished output in one response, unfinished items kept, a full bag keeping that output in the pot with the bag-full notice; nothing ready answers not finished.
