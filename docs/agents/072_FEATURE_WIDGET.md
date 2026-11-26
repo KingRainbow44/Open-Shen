@@ -106,7 +106,7 @@ them while each is built.
 | `GadgetCreator` (official `WidgetTeapotCreator`) | none | `CreateGadget` or `RetractGadget` | 1 |
 | `GadgetBuilder` | none | `SpawnGadget` with a lifetime | 1 |
 | `OpenPage` | none | none, the client opens a page | 1 |
-| `ToyInstrument`, `ToyCrystal`, `QuickHitTree`, `AddBuffToy` | cooldown only | `AddAvatarBuff` for the buff toy, else none | 1 |
+| `ToyInstrument`, `ToyCrystal`, `QuickHitTree`, `AddBuffToy` | cooldown only | `AddAvatarBuff` or `AddTeamBuff` for the buff toy, by the buff's type, else none | 1 |
 | `ClientDetector` (treasure seeking seelie, compasses) | cooldown result | `DetectNearby`: none in the world, the client detects and the script's `SetClientDetectorCoolDownResult` starts the group | 2 |
 | `OneoffGatherPointDetector` | per material: hint valid, centre, group, config | `FindGatherPoint { material }`, searched by the seam within the quick use and settled by `detect::apply_gather_search` | 2 |
 | `TreasureMapDetector` | region detected | `DetectTreasureSpots`: `ACTIVITY_CLOSE` while no treasure map activity is open, which is always until one is built | 2 |
@@ -318,6 +318,7 @@ pub enum WidgetEffect {
     AttachAbility { group: String, scope: AbilityScope }, // the seam picks the current avatar
     DetachAbility { group: String, scope: AbilityScope },
     AddAvatarBuff { buff: u32 },
+    AddTeamBuff { buff: u32 },
     Transfer { scene: SceneId, pos: Vec3, rot: Vec3 },
     CreateGadget { gadget: GadgetId, pos: Vec3, rot: Vec3, retract: Retract },
     RetractGadget { entity_id: u32 },
@@ -576,7 +577,9 @@ World checks before `apply_use` (pure functions, tested):
   own timer (below). These checks run after the player
   side's cooldown and stock checks, where official runs them first.
 - `RetractGadget`: only a gadget the player's creator made (official `onRetract` knows no
-  other), else `FAIL`. `AddAvatarBuff`: a current avatar, else `FAIL`.
+  other), else `FAIL`. `AddAvatarBuff`: a current avatar, else `FAIL`. A buff toy whose buff has
+  no row, or a type neither avatar nor team, is refused by the plan (`FAIL`), so nothing is paid
+  and no group starts, as official `doBag` answers before `updateWidgetGroupCoolDown`.
 - The creator's distance check refuses a `NaN` place too (official `Distance <= max`).
 - `ScanEntity` (official `WidgetCamera::onQuickUse`): the player's scene, else `FAIL`; the
   target entity in it, else `ENTITY_NOT_EXIST`; the scan row for the widget's `cameraID` and the
@@ -609,10 +612,12 @@ an anchor id or a plain placement, as official keeps three lists); a creator's s
 `WidgetGadgetDataNotify` with the player's creator entities of that gadget (official
 `createGadgetAndEnterScene`). A retract (official `destroyGadgetAndLeaveScene`) despawns with
 vision `DIE` and, for a creator's gadget, sends `WidgetGadgetDestroyNotify` then
-`WidgetGadgetDataNotify`. `AddAvatarBuff` goes to the current avatar (world-combat
-`add_avatar_buff`, the buff's own time); `AttachAbility` and `DetachAbility` to world-ability's
-`attach_ability_groups` and `detach_ability_groups` (`Team` or `Avatars`); `Transfer` to
-`begin_transfer` with reason `AnchorPoint` (enter reason 60, official `transferToAnchorPoint`).
+`WidgetGadgetDataNotify`. The buff toy's buff goes where its row's `serverBuffType` says (official
+`PlayerAvatarComp::addServerBuff`): `AddAvatarBuff` to the current avatar (world-combat
+`add_avatar_buff`), `AddTeamBuff` to the team (`add_team_buff`), both on the buff's own time;
+`AttachAbility` and `DetachAbility` to world-ability's `attach_ability_groups` and
+`detach_ability_groups` (`Team` or `Avatars`); `Transfer` to `begin_transfer` with reason
+`AnchorPoint` (enter reason 60, official `transferToAnchorPoint`).
 `DetectNearby` and `None` do nothing in the world; `FindSkyCrystal` is not built. A camera scan
 raises `EVENT_USE_WIDGET_TOY_FOX_CAMERA` on the target's group at once (`raise_now`, official
 `Group::handleEvent`; source entity the target, `param1` the camera, `param2` the scan id, `param3`
@@ -852,7 +857,9 @@ Unit tests:
   `an_anchor_point_outside_the_players_own_world_is_refused`,
   `a_client_detector_use_leaves_its_group_to_the_script`,
   `a_scan_camera_has_no_quick_use`,
-  `a_collector_quick_use_spends_a_point_and_none_left_is_refused`;
+  `a_collector_quick_use_spends_a_point_and_none_left_is_refused`,
+  `a_buff_toy_gives_an_avatar_buff_to_the_avatar_and_a_team_buff_to_the_team`,
+  `a_buff_toy_whose_buff_has_no_row_is_refused_before_its_group_starts`;
   `a_use_triggers_the_use_widget_quest_trigger` waits on 059.
 - `detect.rs`: `a_find_pays_starts_the_group_and_answers_the_hint`,
   `a_miss_keeps_the_item_and_starts_the_fail_cooldown`,
@@ -1305,3 +1312,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
   - Proto: base `WidgetClientDetectorInfo`, `ClientDetectorResult` (`is_success` is an Open Shen
     name, guessed) and the two oneof members, mapped in v72 (009). Tests seen failing first; the
     in-game checks under FEA-196 and FEA-197, not run.
+- [11-26-2026] (14:02:09) L17-3 on `fix/feature-widget-team-buff-toy`: the buff toy (220028, the
+  Waverider Repair Toolbox) carries buff 600202, a team buff, and the effect only added avatar
+  buffs, so the use started its group and healed nothing. Official `doBag` calls
+  `PlayerAvatarComp::addServerBuff`, which adds an avatar buff to the current avatar, a team buff
+  through `addTeamBuff` and refuses any other type; on a refusal it answers -1 before the group
+  starts. The plan now reads the buff's row: `AddAvatarBuff` or the new `AddTeamBuff`, and a buff
+  with no row or another type is refused before anything is paid. Tests seen failing first; the
+  FEA-187 in-game check is reworded for the Waverider, not run.
