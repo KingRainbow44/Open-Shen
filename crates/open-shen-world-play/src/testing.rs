@@ -175,6 +175,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::GalleryStarted>);
         r.on_event(record::<crate::GallerySettled>);
         r.on_event(record::<crate::HideAndSeekEnded>);
+        r.on_event(record::<crate::HideAndSeekEntered>);
         r.on_event(record::<crate::SealBattleEnded>);
     },
 };
