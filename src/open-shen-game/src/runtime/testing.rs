@@ -11,10 +11,13 @@ use std::time::Duration;
 use open_shen_common::proto::PlayerBrief;
 use open_shen_data::OfflineOpRow;
 use open_shen_ecs::prelude::{
-    Component, PersistEntry, PersistScope, Registrar, Registry, SchemaVersion, WorldKind,
-    changed_on_root, spawn_player,
+    Component, Entity, PersistEntry, PersistScope, Registrar, Registry, Resource, Schedule,
+    SchemaVersion, SettleLimits, World, WorldKind, changed_on_root, settle, spawn_player,
 };
-use open_shen_proto::game::{PlayerLoginReq, PlayerLoginRsp};
+use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, obtain};
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::team::init_first_team;
+use open_shen_proto::game::{ActionReasonType, PlayerLoginReq, PlayerLoginRsp};
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
     Area, AvatarTables, DropTables, ItemTables, NameIndex, PackDir, QuestTables, ResourcePack,
@@ -46,7 +49,7 @@ use open_shen_transport::{
     Scope, ServerId, Service, ServiceKind, Subscription, TraceId,
 };
 use open_shen_types::{
-    ClientSeq, CloseReason, Retcode, SceneId, TimeZone, Uid, UnixMillis, Vec2, Vec3,
+    AvatarId, ClientSeq, CloseReason, Guid, Retcode, SceneId, TimeZone, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
 use tokio::sync::{mpsc, watch};
@@ -1091,6 +1094,42 @@ pub(crate) fn login_registry() -> Registry {
     registrar.add(crate::login::plugin());
     registrar.persist(LEVEL);
     registrar.finish().unwrap()
+}
+
+/// Every `CurrentAvatarChanged` settled so far, as (old, new).
+#[derive(Resource, Default)]
+pub(crate) struct AvatarChanges(Vec<(Guid, Guid)>);
+
+pub(crate) fn record_avatar_changes(registrar: &mut Registrar) {
+    registrar.init_world(|world, _| world.insert_resource(AvatarChanges::default()));
+    registrar.on_event(|world, event: &PlayerEvent| {
+        if let PlayerEventKind::CurrentAvatarChanged { old, new } = event.kind {
+            world.resource_mut::<AvatarChanges>().0.push((old, new));
+        }
+    });
+}
+
+/// `fixture_pack`'s only avatar alone in `player`'s first team, the current avatar to change from.
+pub(crate) fn first_team(world: &mut World, player: Entity) -> Guid {
+    let reason = ActionReasonType::ADD_AVATAR;
+    let outcome = obtain(world, player, AvatarId(10_000_901), reason, AddNotify::Skip);
+    let ObtainOutcome::Created { guid } = outcome else {
+        panic!("the fixture avatar was not obtained: {outcome:?}");
+    };
+
+    init_first_team(world, player, guid);
+
+    guid
+}
+
+/// Settles, then every `CurrentAvatarChanged` recorded since `record_avatar_changes`.
+pub(crate) fn avatar_changes(
+    world: &mut World,
+    registry: &Registry,
+    react: &mut Schedule,
+) -> Vec<(Guid, Guid)> {
+    settle(world, registry.routes(), react, SettleLimits::default());
+    world.resource::<AvatarChanges>().0.clone()
 }
 
 /// A game with fake node and dbgate services and one gate tunnel, for login tests.

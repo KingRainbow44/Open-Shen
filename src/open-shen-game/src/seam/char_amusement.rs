@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::TrialId;
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
-use open_shen_player_core::team::specified::set_scene_team;
+use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
 use open_shen_types::{Guid, SceneId};
 use open_shen_world_play::CharAmusementTeamSwitch;
 use open_shen_world_play::multistage::char_amusement::CharAmusementContext;
@@ -13,7 +13,7 @@ use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::warn;
 
-/// Official `initEnterSceneAvatar` lends again on entry; a switch skips a lent slot.
+/// Official `initEnterSceneAvatar` re-lends with no `changeCurAvatar`; a switch skips a lent slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Lending {
     Entry,
@@ -76,7 +76,7 @@ fn enter(world: &mut World, player: Entity, scene: Entity) {
     }
     let lent = activity_guids(world, player);
     if !lent.is_empty() {
-        set_scene_team(world, player, &lent);
+        set_entry_team(world, player, &lent);
         return;
     }
     lend(world, player, scene, Lending::Entry);
@@ -134,10 +134,14 @@ fn lend(world: &mut World, player: Entity, scene: Entity, lending: Lending) {
     {
         slot.created = true;
     }
-    if !guids.is_empty() {
-        set_scene_team(world, player, &guids);
-        recall_others(world, player, &guids);
+    if guids.is_empty() {
+        return;
     }
+    match lending {
+        Lending::Entry => set_entry_team(world, player, &guids),
+        Lending::Switch => set_scene_team(world, player, &guids),
+    }
+    recall_others(world, player, &guids);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -203,7 +207,9 @@ mod tests {
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
-    use crate::runtime::testing::{LEVEL, fixture_pack};
+    use crate::runtime::testing::{
+        LEVEL, avatar_changes, first_team, fixture_pack, record_avatar_changes,
+    };
 
     const OWNER: Uid = Uid(1);
     const NOW: UnixMillis = UnixMillis(1_794_970_800_000);
@@ -213,6 +219,8 @@ mod tests {
 
     struct Fixture {
         world: World,
+        registry: Arc<Registry>,
+        react: Schedule,
         player: Entity,
         scene: Entity,
     }
@@ -249,6 +257,7 @@ mod tests {
         registrar.add(open_shen_world_play::PLUGIN);
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(LEVEL);
+        record_avatar_changes(&mut registrar);
         let registry = Arc::new(registrar.finish().unwrap());
         let init = WorldInit {
             owner: OWNER,
@@ -257,7 +266,8 @@ mod tests {
             data: Arc::new(pack),
             now: NOW,
         };
-        let mut world = registry.new_world(&init, &|_| {}).world;
+        let parts = registry.new_world(&init, &|_| {});
+        let (mut world, react) = (parts.world, parts.react);
         registry
             .restore_player(
                 &mut world,
@@ -281,9 +291,15 @@ mod tests {
 
         Fixture {
             world,
+            registry,
+            react,
             player,
             scene,
         }
+    }
+
+    fn changes(fixture: &mut Fixture) -> Vec<(Guid, Guid)> {
+        avatar_changes(&mut fixture.world, &fixture.registry, &mut fixture.react)
     }
 
     fn switch(fixture: &mut Fixture) {
@@ -384,6 +400,29 @@ mod tests {
         assert_eq!(lent.len(), 1);
         assert_eq!(activity_guids(&fixture.world, player), lent);
         assert!(is_specified(&fixture.world, player));
+    }
+
+    #[test]
+    fn entry_fields_the_lent_team_without_a_current_avatar_change() {
+        let mut fixture = fixture();
+        let (player, scene) = (fixture.player, fixture.scene);
+        first_team(&mut fixture.world, player);
+
+        enter(&mut fixture.world, player, scene);
+
+        assert_eq!(activity_guids(&fixture.world, player).len(), 1);
+        assert!(changes(&mut fixture).is_empty());
+    }
+
+    #[test]
+    fn a_switch_raises_a_current_avatar_change_to_the_lent_lead() {
+        let mut fixture = fixture();
+        let own = first_team(&mut fixture.world, fixture.player);
+
+        switch(&mut fixture);
+
+        let lent = activity_guids(&fixture.world, fixture.player);
+        assert_eq!(changes(&mut fixture), [(own, lent[0])]);
     }
 
     #[test]
