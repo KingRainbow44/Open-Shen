@@ -2463,8 +2463,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `a_trace_effect_change_sends_one_trace_effect_notify_and_no_costume_notify` and
   `a_costume_and_trace_effect_change_together_sends_each_notify_once`, seen failing first. WLD-38's
   co-op check stays unticked, not run.
-- [11-26-2026] (10:30:00) On `fix/world-scene-vehicle-rider-sight` (L16-4, WLD-397): `carry_rider`
+- [11-26-2026] (10:30:00) On `fix/world-scene-vehicle-rider-sight` (L16-4, WLD-400): `carry_rider`
   (official `processVehicleExtraMove`'s avatar step) moves a seated rider's current avatar, its
   player location and so its sight centre with the vehicle; `on_entity_move`'s motion insert
   moved into `apply_move`, shared by both. Tests seen failing first; in-game check under
-  WLD-397, not run.
+  WLD-400, not run.

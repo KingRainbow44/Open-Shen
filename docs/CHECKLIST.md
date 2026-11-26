@@ -38,7 +38,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   to its own rider about 200 m from the boarding point: the 7.2 client moves only the boat, and
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
   move now carries its riders' current avatars (official `processVehicleExtraMove`). Tests:
-  WLD-397, WLD-291, WLD-295, QST-171 (81075, then 81078's dash, which was not judged).
+  WLD-400, WLD-291, WLD-295, QST-171 (81075, then 81078's dash, which was not judged).
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,

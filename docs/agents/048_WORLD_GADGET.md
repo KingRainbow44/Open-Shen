@@ -3741,5 +3741,5 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   boarding point, since the 7.2 client moves only the boat and the rider's sight centre stayed
   on the seated avatar's last own position. Fixed to official `processVehicleExtraMove`: the new
   `riders.rs` route carries every rider's current avatar with the vehicle's move (039's
-  `carry_rider`). Test seen failing first; in-game check under WLD-397, not run. Follow-up:
+  `carry_rider`). Test seen failing first; in-game check under WLD-400, not run. Follow-up:
   `MOTION_DESTROY_VEHICLE`.
