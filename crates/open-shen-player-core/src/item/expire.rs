@@ -522,11 +522,8 @@ mod tests {
         let mut harness = Harness::spawned();
         give(&mut harness, WEEKLY, 2);
 
-        let rules = *harness.world.resource::<DailyRules>();
-        let reset_ms = i64::from(rules.reset_hour) * 3_600_000;
-        let monday = rules.timezone.monday(NOW, reset_ms);
-        let week_start = secs(rules.timezone.day_start(monday, reset_ms));
-        let due = week_start + 604_800 + 3600;
+        // `NOW` is Wednesday 2026-11-18 12:00 UTC; the next Monday's 04:00 reset, plus an hour.
+        let due = 1_795_410_000;
         assert_eq!(batches(&harness, WEEKLY), BTreeMap::from([(due, 2)]));
     }
 
