@@ -1,4 +1,5 @@
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar::fetter::AvatarFetter;
 use open_shen_player_core::avatar::{self, AvatarCore, AvatarDepots, DepotState};
 use open_shen_resources::AvatarIdentityType;
 use open_shen_types::ElementType;
@@ -148,6 +149,28 @@ pub(super) fn shield_source_num(
     counts.then_some(Step::Add(1))
 }
 
+/// Official `FetterMaxLevelAvatarNumWatcher`: a level-up reruns the refresh.
+pub(super) fn fetter_level_avatar_num(
+    cx: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::FetterLevelUpdated = event else {
+        return None;
+    };
+    fetter_level_avatar_num_refresh(cx, config)
+}
+
+/// Official `getFetterLevelGreaterAvatarNum`: the formal avatars at friendship p0 or above.
+pub(super) fn fetter_level_avatar_num_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let level = config.param(0)?;
+    let count = count_avatars(cx, |entity, _| {
+        let fetter = cx.world.get::<AvatarFetter>(entity);
+        fetter.is_some_and(|fetter| fetter.level >= level)
+    });
+    Some(Step::Set(count))
+}
+
 /// Official `UpgradeTalentWatcher`: each skill or proud skill level-up.
 pub(super) fn upgrade_talent(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     matches!(event, WatcherEvent::SkillUpgraded).then_some(Step::Add(1))
@@ -197,6 +220,7 @@ pub(super) fn count_avatars(cx: &Cx, holds: impl Fn(Entity, &AvatarCore) -> bool
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::*;
+    use open_shen_player_core::avatar::fetter::AvatarFetter;
     use open_shen_player_core::avatar::{self, AvatarCore, AvatarDepots, DepotState, TalentId};
     use open_shen_player_core::event::PlayerEventKind;
     use open_shen_resources::WatcherTriggerType;
@@ -294,6 +318,35 @@ mod tests {
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
         assert_eq!(harness.progress(higher).unwrap().cur, 0);
+    }
+
+    fn befriend(harness: &mut Harness, avatar_id: AvatarId, level: u32) -> Guid {
+        let (entity, guid) = avatar(harness, avatar_id);
+        harness.world.get_mut::<AvatarFetter>(entity).unwrap().level = level;
+        guid
+    }
+
+    #[test]
+    fn fetter_level_avatar_num_counts_avatars_at_its_level_on_add_and_on_a_level_up() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(BOWMAN);
+        harness.obtain_avatar(SWORDSMAN);
+        befriend(&mut harness, BOWMAN, 10);
+        let watcher = config(
+            WatcherTriggerType::FetterLevelAvatarNum,
+            ["10", "", "", "", ""],
+            4,
+        );
+
+        harness.add(ID, &watcher);
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        let guid = befriend(&mut harness, SWORDSMAN, 9);
+        harness.emit(PlayerEventKind::FetterLevelUp { guid, level: 9 });
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        let guid = befriend(&mut harness, SWORDSMAN, 10);
+        harness.emit(PlayerEventKind::FetterLevelUp { guid, level: 10 });
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
     }
 
     #[test]

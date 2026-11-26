@@ -36,7 +36,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   evaluated, so current avatar and card game level rows stay off.
 - `input.rs`: `WatcherEvent` (`BossKilledByHate` is official `MonsterBeKilledByHateListEvent`,
   `GalleryTimeUp` official `GalleryTimeUpEvent`, `VehicleEntered` and `VehicleExited` official
-  `EnterVehicleEvent` and `ExitVehicleEvent` with the 3.4 vehicle type code, `VehicleKilled`
+  `EnterVehicleEvent` and `ExitVehicleEvent` with the 3.4 vehicle type code, `VehicleDashed`
+  official `VehicleDashEvent` from the game seam, `VehicleKilled`
   official `VehicleKilledEvent` (type code, killed by a monster), `GroupActionMarked`
   official `GroupMarkPlayerActionEvent`, `DungeonFinished` from player-core's event with the run's
   mode, `DailyTaskFinished`, `MonsterDied` official `RoundMonsterDieEvent` (with the script area and
@@ -49,7 +50,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TalkCompleted` and `ClimateAreaEntered` from the game seam, `AvatarPromoted` with the avatar's
   element (none for the traveler), `ElementTypeChanged`, `ExpeditionStarted`, `ExpeditionFinished`
   with the row's city,
-  `SkillUpgraded`, `RelicChanged` (official `WearOrTakeOffEquipEvent` for a formal avatar's
+  `SkillUpgraded`, `FetterLevelUpdated` from player-core's `FetterLevelUp`, `RelicChanged`
+  (official `WearOrTakeOffEquipEvent` for a formal avatar's
   artifact, with what it wears after that step), `DungeonTeamDone` (fed after a `DungeonFinished`,
   the most of the player's field avatars sharing a current element), `PointJumped` from the game
   seam, `ShieldSourceNumUpdated` (official `ShieldSourceNumUpdateEvent`) from the game seam, and
@@ -151,7 +153,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `AVATAR_PROMOTE_EXCLUDING_PLAYER` (p0 the promote level, p1 the element; the traveler never
   counts) and their refreshes, `ELEMENT_TYPE_CHANGE` (the new element), `AVATAR_EXPEDITION` (an
   empty p0 or one listing the expedition's city), `START_AVATAR_EXPEDITION` (every start),
-  `SHIELD_SOURCE_NUM` (an avatar's shield abilities above 2 and at least p0) and `UPGRADE_TALENT`
+  `SHIELD_SOURCE_NUM` (an avatar's shield abilities above 2 and at least p0),
+  `FETTER_LEVEL_AVATAR_NUM` (step and refresh set it to the formal avatars at friendship p0 or
+  above) and `UPGRADE_TALENT`
   (its refresh: every skill
   and core proud skill level past the first over the formal avatars' depots, the core proud
   level being the talent count).
@@ -185,7 +189,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   waypoint and area filters; its refresh counts the city scenes' recorded unlocks), `UNLOCK_AREA`
   (areas recorded in scene 3 count as marked), `OPEN_WORLD_CHEST` (world scenes only, the
   area's city and the listed areas), `ENTER_VEHICLE` (the vehicle type) and `VEHICLE_DURATION`
-  (the type, then the fewest seconds seated before getting off), `VEHICLE_KILLED_BY_MONSTER`
+  (the type, then the fewest seconds seated before getting off), `VEHICLE_DASH` (the type, then
+  the fewest seconds of one skiff dash), `VEHICLE_KILLED_BY_MONSTER`
   (the vehicle type), `UNLOCK_SCENE_POINT` (a listed
   domain entry of the scene; its refresh counts scene 3's recorded `Normal` entries),
   `TELEPORT_WITH_CERTAIN_PORTAL` (a jump to point p0 of scene 3).

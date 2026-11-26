@@ -354,7 +354,7 @@ fn target(id: u32, investigation_id: u32) -> InvestigationTargetRow {
         progress: 3,
         reward_id: TARGET_REWARD,
         trigger_config: TriggerConfig {
-            trigger: TypeName::Known(WatcherTriggerType::FetterLevelAvatarNum),
+            trigger: TypeName::Known(WatcherTriggerType::GadgetInteractable),
             params: ["", "", "", "", ""].map(Box::from),
         },
         ..InvestigationTargetRow::default()

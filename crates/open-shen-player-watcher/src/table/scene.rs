@@ -308,6 +308,19 @@ pub(super) fn vehicle_friends(
     (config.param(0) == Some(vehicle_type)).then_some(Step::Add(1))
 }
 
+/// Official `VehicleDashWatcher`: p0 the vehicle type, p1 the fewest seconds of one dash.
+pub(super) fn vehicle_dash(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    let WatcherEvent::VehicleDashed {
+        vehicle_type,
+        dash_s,
+    } = *event
+    else {
+        return None;
+    };
+    let long_enough = dash_s >= config.param(1).unwrap_or(0);
+    (config.param(0) == Some(vehicle_type) && long_enough).then_some(Step::Add(1))
+}
+
 /// Official `VehicleKilledByMonsterWatcher`: p0 the vehicle type; the 7.2 row's p1 is unread.
 pub(super) fn vehicle_killed_by_monster(
     _: &Cx,
@@ -752,6 +765,24 @@ mod tests {
         harness.feed(WatcherEvent::VehicleFriends { vehicle_type: 3 });
         assert_eq!(harness.progress(ID).unwrap().cur, 0);
         harness.feed(WatcherEvent::VehicleFriends { vehicle_type: 2 });
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn vehicle_dash_needs_its_type_dashing_at_least_its_seconds() {
+        let mut harness = Harness::new();
+        let watcher = config(WatcherTriggerType::VehicleDash, ["2", "15", "", "", ""], 2);
+        harness.add(ID, &watcher);
+        let dashed = |vehicle_type, dash_s| WatcherEvent::VehicleDashed {
+            vehicle_type,
+            dash_s,
+        };
+
+        harness.feed(dashed(2, 14));
+        harness.feed(dashed(3, 20));
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
+        harness.feed(dashed(2, 15));
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }

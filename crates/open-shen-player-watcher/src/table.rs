@@ -311,6 +311,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         equip::any_relic_upgrade,
         None,
     ),
+    server(
+        T::FetterLevelAvatarNum,
+        On::FetterLevelUpdated,
+        avatar::fetter_level_avatar_num,
+        Some(avatar::fetter_level_avatar_num_refresh),
+    ),
     leaf(T::SkilledAtRecipe),
     server(
         T::ReliquaryUpgradeEqualRankLevel,
@@ -454,6 +460,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::vehicle_killed_by_monster,
         None,
     ),
+    server(T::VehicleDash, On::VehicleDashed, scene::vehicle_dash, None),
     leaf(T::DoCook),
     leaf(T::DoForge),
     leaf(T::DoCompound),
@@ -776,7 +783,7 @@ mod tests {
 
     #[test]
     fn an_unsupported_kind_has_no_handler() {
-        assert!(handler(T::FetterLevelAvatarNum).is_none());
+        assert!(handler(T::GadgetInteractable).is_none());
         assert!(handler(T::FinishQuestAnd).is_some());
     }
 
