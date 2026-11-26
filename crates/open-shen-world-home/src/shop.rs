@@ -190,7 +190,7 @@ pub fn owner_shop_info(
     let zone = world.resource::<HomeWeekClock>().timezone;
     let period = week_start(time.open, zone);
     // Official `checkRefreshTime` drops the copied spots once a newer week has opened.
-    let stale = refresh_due(copy.last_refresh, period, now) && now >= time.open;
+    let stale = refresh_due(copy.last_refresh, period) && now >= time.open;
     let last_refresh = if stale { period } else { copy.last_refresh };
 
     let kept = copy.spot.filter(|_| !stale);
@@ -395,7 +395,7 @@ pub fn check_refresh(world: &mut World, now: UnixMillis) {
         .unwrap_or_default();
     let before = shop.clone();
 
-    if refresh_due(shop.last_refresh, period, now) && now >= time.open {
+    if refresh_due(shop.last_refresh, period) && now >= time.open {
         let rows: Vec<&HomeLimitShopRow> = data.home().limit_shop.iter().collect();
         let mut rng = world.resource_mut::<WorldRng>();
         shop.goods = roll(&rows, &pools, &mut shop.pool_record, &mut rng);
@@ -563,9 +563,9 @@ pub(crate) fn merchant_pose(world: &World, arrangement: &SceneArrangement) -> Op
     block.weekend_djinn.get(spot.index as usize).copied()
 }
 
-/// A newer period opened, or `last` is after now, which only the admin clock going back leaves.
-fn refresh_due(last: UnixMillis, period: UnixMillis, now: UnixMillis) -> bool {
-    period > last || last > now
+/// A newer period opened; a `last` in a later period (a rewound clock) holds through it.
+fn refresh_due(last: UnixMillis, period: UnixMillis) -> bool {
+    period > last
 }
 
 /// `CONST_VALUE_HOME_WEEKEND_DJINN_PARAM[0]`.
@@ -768,7 +768,7 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_refreshed_in_a_later_week_is_stale_and_rerolls() {
+    fn a_copy_refreshed_in_a_later_week_keeps_its_spot_until_that_week_has_passed() {
         let mut world = world();
         world
             .resource_mut::<WallClock>()
@@ -777,7 +777,7 @@ mod tests {
 
         let (_, rolled) = owner_shop_info(&mut world, OWNER, later);
 
-        assert_eq!(rolled.map(|roll| roll.last_refresh), Some(MONDAY));
+        assert_eq!(rolled, None);
     }
 
     #[test]
@@ -885,7 +885,7 @@ mod tests {
     }
 
     #[test]
-    fn a_refresh_stamped_in_a_later_week_is_stale_and_rerolls_at_the_open() {
+    fn a_refresh_stamped_in_a_later_week_holds_its_goods_until_that_week_has_passed() {
         let mut world = world();
         world
             .resource_mut::<WallClock>()
@@ -898,9 +898,12 @@ mod tests {
         limited.last_refresh = at(2 * WEEK_MS);
 
         check_refresh(&mut world, at(6 * DAY_MS));
+        let held = goods_of(&world).values().all(|bought| *bought == 1);
+        check_refresh(&mut world, at(3 * WEEK_MS + 4 * DAY_MS + 5 * HOUR_MS));
 
+        assert!(held);
         assert!(goods_of(&world).values().all(|bought| *bought == 0));
-        assert_eq!(shop(&world).unwrap().last_refresh, MONDAY);
+        assert_eq!(shop(&world).unwrap().last_refresh, at(3 * WEEK_MS));
     }
 
     #[test]
