@@ -44,7 +44,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
   `EquipPartParams`, `UseItemParams`, `CreateGadgetOnKillParams` and `FinishWatcherParams`).
 - `binout/ability/attack.rs`: `AttackInfo` and `AttackProperty` (the attack a
-  `DamageByAttackValue` or `TriggerAttackEvent` site deals, `ModifiedBy`), `ModifyDamageParams`
+  `DamageByAttackValue` or `TriggerAttackEvent` site deals, `ModifiedBy`), `BulletWane` and
+  `DamageWane` (official `getDamagePercentageWaneRatio`), the `TriggerAttackTargetMapEvent` map
+  by official `TargetType` code, `ModifyDamageParams`
   (`unread` on an unnamed key other than `BHKOMONNCEE`, read as 3.4's `elementTypeModifier`, or
   an `actor*` delta), `ClampDamageParams` with `DamageClampType`,
   `is_unnamed`.
@@ -71,7 +73,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the temp values); an absent file is a warning, read into `CoopTables.configs`.
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
   monster or gadget config (with `lightWeightRemove`; 7.2's level entity `abilityName` by alias),
-  its `combat.property` HP guards
+  its `combat.property` HP guards, its `combat.animEvents` attacks, a gadget pattern's
+  `ConfigGadgetDamageByAttackValue` trigger actions (`damage_actions`),
   (`CombatProperty`), a monster's `combat.summon.summonTags` (`ConfigSummon`, `SummonTag`), its
   `move` type (`ConfigMove`), its `entityTags.initTags` (`ConfigEntityTags`) and a monster's
   `aibeta.friendliness` (`ConfigAiBeta`).
