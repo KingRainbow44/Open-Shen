@@ -10835,7 +10835,7 @@ Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors
   - [x] **In-game:** as above, but B declines; A's client shows the refusal and A stays where it was.
   - unit-tested: game `an_owner_who_must_confirm_is_asked`, `the_owners_answer_counts_for_ten_seconds_and_only_once`, `an_answer_past_ten_seconds_finds_no_apply_and_drops_it`, `an_answer_in_the_eleventh_whole_second_still_counts`, `an_answer_in_the_twelfth_whole_second_finds_no_apply`, `the_visitor_awaits_only_its_owners_answer_inside_ten_seconds`, `a_visitor_whose_owner_was_asked_gets_no_reply_until_the_owner_answers`, `the_owners_checks_refuse_in_official_order`
   - [ ] **In-game:** as above, but B lets the request run out; after 10 s B's popup closes, and an answer B sends later lets nobody in.
-  - [ ] **In-game:** as above, but B lets the popup run out; B's client sends its own decline about 10 s after the popup opened, and the server log shows `PlayerApplyEnterHomeResultRsp` retcode 0 for it (official's whole-second window), not -1. A gets a `PlayerApplyEnterHomeResultNotify` and `TryEnterHomeRsp` 9737 only if that decline lands inside A's 10 s wait, else nothing, as official; note which on A's trace.
+  - [x] **In-game:** as above, but B lets the popup run out; B's client sends its own decline about 10 s after the popup opened, and the server log shows `PlayerApplyEnterHomeResultRsp` retcode 0 for it (official's whole-second window), not -1. A gets a `PlayerApplyEnterHomeResultNotify` and `TryEnterHomeRsp` 9737 only if that decline lands inside A's 10 s wait, else nothing, as official; note which on A's trace.
   - [ ] **In-game:** with B in B's realm in edit mode and "friends need my approval", A visits B's Serenitea Pot; A is refused without B seeing a popup.
   - [ ] **In-game:** with two 7.2 clients and B's realm set to "friends need my approval", A visits B's Serenitea Pot and B waits five seconds before accepting; A's gate trace shows one `TryEnterHomeRsp`, sent after B accepts, and A's client shows no transfer starting while B decides.
 - [x] **HOM-90** With "friends need my approval" and the owner offline, a visit is refused with `HOME_OWNER_OFFLINE`.
@@ -13005,7 +13005,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - [x] **In-game:** walk onto a Statue of the Seven and away again (the client sends nothing for a plain waypoint); the gate trace shows `EnterTransPointRegionNotify` on 25959, then `ExitTransPointRegionNotify` on 3410, each with the statue's point id and scene 3.
 - [x] **PRO-29** `QuestTransmitReq` (8227) carries the quest teleport's point at 11 and quest at 12.
   - unit-tested: proto-v72 `v72_quest_transmit_req_reads_a_captured_request_at_8227`
-  - [ ] **In-game:** use a quest's teleport button; the gate trace shows `QuestTransmitReq` on 8227 with the point at 11 and the quest at 12.
+  - [x] **In-game:** use a quest's teleport button; the gate trace shows `QuestTransmitReq` on 8227 with the point at 11 and the quest at 12.
 - [x] **PRO-30** `WorldPlayerReviveReq` (21369, empty) and `WorldPlayerReviveRsp` (22826) carry the open-world party revive.
   - unit-tested: proto-v72 `v72_world_player_revive_req_is_the_empty_class_at_21369`
   - [x] **In-game:** let the whole party fall in the open world and press revive; the gate trace shows `WorldPlayerReviveReq` on 21369 answered by `WorldPlayerReviveRsp` on 22826.
@@ -13350,7 +13350,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
 
 - [x] **PRO-82** The watcher messages decode: `WatcherChangeNotify` (682, new list 4, removed 12), the client's `WatcherEventNotify` (29994) and `WatcherEventTypeNotify` (27620, trigger type 10), with the client-mode trigger types in `client_codes.toml`.
   - unit-tested: proto-v72 `v72_watcher_change_notify_reads_the_new_list_at_4_and_the_removed_list_at_12`, `v72_watcher_event_type_notify_reads_a_captured_notify_at_27620`
-  - [ ] **In-game:** make progress on an achievement the client counts, such as a climb; the gate trace shows `WatcherEventTypeNotify` on 27620 with the trigger type at 10.
+  - [x] **In-game:** make progress on an achievement the client counts, such as a climb; the gate trace shows `WatcherEventTypeNotify` on 27620 with the trigger type at 10.
   - [ ] **In-game:** finish quest 35725 (it enables global watcher row 1026, `ENTER_AIRFLOW`) and ride an airflow without relogging; the gate trace shows `WatcherChangeNotify` on 682 with 1026 at 4, then the client's `WatcherEventNotify` on 29994 for 1026.
 - [x] **PRO-83** Quest item givings and bargains decode: `ItemGivingReq` (3192, giving 2, guid map 7, items 10) with `Rsp` (4706), and `BargainOfferPriceReq` (29926, price 11, bargain 15) answered on 3140.
   - unit-tested: proto-v72 `v72_item_giving_req_is_3192_with_the_items_at_10_the_guid_map_at_7_and_the_giving_at_2`, `v72_bargain_offer_price_req_is_29926_with_the_price_at_11_and_the_bargain_at_15`
@@ -13873,7 +13873,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [ ] **In-game:** in the realm's blueprint page, search a share code, preview it and save it to a slot; the gate trace shows `HomeSearchBlueprintReq` on 1311 (code at 15), `HomePreviewBlueprintReq` on 21622 (code at 7, slot at 15) and `HomeSaveBlueprintToSlotReq` on 2900 (code at 1), each decoded with no unknown field.
 - [x] **PRO-172** A realm visit answer decodes: `PlayerApplyEnterHomeResultReq` (7623, asker 3, answer 10).
   - unit-tested: proto-v72 `v72_player_apply_enter_home_result_req_is_7623_with_the_uid_at_3_and_the_answer_at_10`
-  - [ ] **In-game:** with a second account, ask to visit a realm whose owner needs to confirm and let the owner's prompt run out; the gate trace shows `PlayerApplyEnterHomeResultReq` on 7623 from the owner with the asker's uid at 3 and the answer at 10.
+  - [x] **In-game:** with a second account, ask to visit a realm whose owner needs to confirm and let the owner's prompt run out; the gate trace shows `PlayerApplyEnterHomeResultReq` on 7623 from the owner with the asker's uid at 3 and the answer at 10.
 - [x] **PRO-139** Realm wood exchange decodes: `GetHomeExchangeWoodInfoRsp` (25452) lists each `HomeExchangeWoodInfo` with the wood at 13, the weekly limit at 14, the exchanged count at 2 and the refresh time at 10, and `HomeExchangeWoodReq` (25790, wood 2, materials 13) is answered by `HomeExchangeWoodRsp` (5942, wood 8, count 15, exchanged 7, retcode 13). Behaviour: HOM-78, HOM-91.
   - unit-tested: proto-v72 `v72_home_wood_info_and_exchange_rsp_carry_the_wood_and_its_counts`, `v72_single_field_requests_read_their_recovered_numbers`
   - [ ] **In-game:** close a read push tip and exchange wood at the realm depot; the gate trace shows `PushTipsReadFinishReq` on 23199 with the tip at 3 and `HomeExchangeWoodReq` on 25790 with the wood at 2 and the materials at 13.
