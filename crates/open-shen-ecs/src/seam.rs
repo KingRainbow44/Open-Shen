@@ -199,6 +199,24 @@ impl SkillCooldown {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SkillCooldowns(pub BTreeMap<SkillId, SkillCooldown>);
 
+/// One equip affix's running cooldown, official `EquipComp`'s start time and cd maps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AffixCooldown {
+    /// Player clock time the cooldown started.
+    pub start_ms: u64,
+    pub cd_ms: u32,
+}
+
+impl AffixCooldown {
+    pub fn end_ms(&self) -> u64 {
+        self.start_ms + u64::from(self.cd_ms)
+    }
+}
+
+/// Equip affix id to its cooldown; world-ability starts them, player-core saves them.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct AffixCooldowns(pub BTreeMap<u32, AffixCooldown>);
+
 #[cfg(test)]
 mod tests {
     use super::*;
