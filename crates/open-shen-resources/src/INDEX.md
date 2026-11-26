@@ -305,7 +305,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   word, conclusion and parent lookups.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
-  `MaterialType` with its 3.4 code, `rankLevel`, `autoEnterBag`, `ItemUse` with `ItemUseOp` (`GainFlycloak` among them), padding uses dropped, max use
+  `MaterialType` with its 3.4 code, `rankLevel`, `autoEnterBag`, `ItemUse` with `ItemUseOp` (`GainFlycloak` and `AddDungeonCondTime` among them), padding uses dropped, max use
   count, `ItemUseTarget`, use level, cooldown group and time, satiation params, `DestroyRule`
   and return lists),
   `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set,
@@ -385,7 +385,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/talk.rs`: `TalkRow` (owning main quest, finish execs without padding), `TalkExec`,
   `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.
 - `excel/tower.rs`: `LocalTime` (zone-less excel times, `in_zone`), `TowerScheduleRow` with its
-  `TowerScheduleDetail`s (padding dropped, a bad time fails the load), `TowerFloorRow`,
+  `TowerScheduleDetail`s (padding dropped, a bad time fails the load) and
+  `monthlyLevelConfigId`, `TowerFloorRow` with `floorLevelConfigId`,
   `TowerLevelRow` with `TowerCond`s, `TowerRewardRow` (by reward group and floor index),
   `TowerBuffRow`.
 - `excel/treasure_map.rs`: 062's `TreasureMapTables`: `TreasureMapRow` (by activity),
