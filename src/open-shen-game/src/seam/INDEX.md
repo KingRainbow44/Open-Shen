@@ -22,7 +22,8 @@ and info hooks, and the moderation callout.
   `ActivityTriggerFailed` as the `ACTIVITY_TRIGGER_FAILED` trigger,
   `ActivitySettled` as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState`
   executor (an opening record of an activity listing the cond, then feature-activity's
-  `set_cond_state`).
+  `set_cond_state`). The treasure map's `TreasureReads` (a group's first worktop gadget from its
+  block script) and `ChallengeFinished` routed to each player's `on_challenge_finished`.
   With world-gadget, world-gadget's `GeneralRewardTaken` to feature-activity's
   `on_general_reward_taken`.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
@@ -590,5 +591,7 @@ and info hooks, and the moderation callout.
   `hintRadius`) settled by
   feature-widget's `apply_gather_search`; the camera scan (`FAIL`, `ENTITY_NOT_EXIST`,
   `WIDGET_CAMERA_SCAN_ID_ERROR`, `GROUP_NOT_EXIST`, then `EVENT_USE_WIDGET_TOY_FOX_CAMERA` on the
-  target's group at once); the treasure map detector's refusal, `ACTIVITY_CLOSE` last; the world
+  target's group at once); the treasure map detector (its refusals, `ACTIVITY_CLOSE` without an
+  opening treasure map, then feature-activity's `detect` with the widget's probe, the cooldown on
+  either outcome and `TreasureMapDetectorDataNotify` to the world on a find); the world
   owner's hint cleared on `Gathered` and `GadgetDied`.

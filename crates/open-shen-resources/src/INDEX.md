@@ -395,8 +395,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `monthlyLevelConfigId`, `TowerFloorRow` with `floorLevelConfigId`,
   `TowerLevelRow` with `TowerCond`s, `TowerRewardRow` (by reward group and floor index),
   `TowerBuffRow`.
-- `excel/treasure_map.rs`: 062's `TreasureMapTables`: `TreasureMapRow` (by activity),
-  `TreasureMapRegionRow` (spot and token tiers, misc drop), `TreasureMapBonusRegionRow` and
+- `excel/treasure_map.rs`: 062's `TreasureMapTables`: `TreasureMapRow` (by activity, days, worktop
+  and challenge index), `TreasureMapRegionRow` (spot and token tiers, misc drop, unlock day,
+  goal, centre, radius, revise level, fragment bonus), `TreasureMapBonusRegionRow` (the
+  scrambled unlock region key read as an alias) and
   `BonusTreasureSolutionRow` (the scrambled `solution` key read as an alias); every file optional.
 - `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
   4), `TribeExploreRow`, `TribeQuestRow` (keyed by parent quest), `TribeEntranceRow` (keyed by

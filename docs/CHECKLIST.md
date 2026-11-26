@@ -153,8 +153,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146, QST-234, QST-237
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181, QST-240
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
-- [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-205
-- [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-263, FEA-341, FEA-273, FEA-343, FEA-344, FEA-281, FEA-285
+- [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-263, FEA-341, FEA-343, FEA-344, FEA-281, FEA-285
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **GCG 12.13** Card behaviour (authored scripts) (M8): GCG-80
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-13, PRO-14, PRO-153, PRO-15
@@ -338,11 +337,11 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (2 tests): FEA-149, FEA-304
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan bounty board) (2 tests): FEA-167
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (4 tests): FEA-169
-- [ ] **FEA 10.16** Gadgets (widgets) (6 tests): FEA-186, FEA-322, FEA-191, FEA-193, FEA-196, FEA-202
+- [ ] **FEA 10.16** Gadgets (widgets) (7 tests): FEA-186, FEA-322, FEA-191, FEA-193, FEA-196, FEA-202, FEA-205
 - [ ] **FEA 10.17** Matching and drafts (4 tests): FEA-218
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (1 test): FEA-254
-- [ ] **FEA 10.22** Open-world activities (6 tests): FEA-257, FEA-265, FEA-348
+- [ ] **FEA 10.22** Open-world activities (11 tests): FEA-257, FEA-265, FEA-273, FEA-348
 - [ ] **HOM 11.3** Realm layouts, rooms and scenes (1 test): HOM-20
 - [ ] **HOM 11.6** Furniture crafting (3 tests): HOM-93, HOM-94, HOM-104
 - [ ] **HOM 11.8** Gardening (2 tests): HOM-46, HOM-50
@@ -413,6 +412,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `ReliquaryDecomposeReq`): ACC-264
 - [ ] client recovery (7.2 `SetIsAutoUnlockSpecificEquipReq`): ACC-262
 - [ ] client recovery (7.2 `Summon` keys for `hasDrop`, `isElite`, `levelDelta` and `affixList`): WLD-265
+- [ ] client recovery (7.2 `TreasureMapRegionInfo` and `TreasureMapActivityDetailInfo` progress fields): FEA-273
 - [ ] client recovery (7.2 coop var field): QST-239
 - [ ] client recovery (7.2 fishing exits on the first cast, R01-6): WLD-290, FEA-177, FEA-318, FEA-319, FEA-320
 - [ ] client recovery (7.2 names only `GearActivityFinishPlayPictureRsp`): FEA-286

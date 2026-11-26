@@ -82,9 +82,25 @@ message SlabRoundBin
   field 1 stage_id uint32 implicit
   field 2 round_id uint32 implicit
   field 3 active_camp_index uint32 implicit
+message TreasureMapBonusBin
+  field 1 config_id uint32 implicit
+  field 2 is_active bool implicit
+  field 3 is_done bool implicit
+  field 4 is_challenge_open bool implicit
+  field 5 fragments map<uint32,uint32> repeated
 message TreasureMapDetailBin
   field 1 spot_tokens map<uint32,uint32> repeated
   field 2 bonus_solutions map<uint32,uint32> repeated
+  field 3 regions TreasureMapRegionBin repeated
+  field 4 active_region_index uint32 implicit
+  field 5 currency_num uint32 implicit
+  field 6 bonuses TreasureMapBonusBin repeated
+message TreasureMapRegionBin
+  field 1 region_id uint32 implicit
+  field 2 current_progress uint32 implicit
+  field 3 done_groups uint32 repeated
+  field 4 is_region_detected bool implicit
+  field 5 fragment_share uint32 implicit
 message VintageDetailBin
   field 1 open_stages uint32 repeated
   field 2 taken_presents uint32 repeated

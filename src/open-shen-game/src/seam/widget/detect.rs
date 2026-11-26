@@ -233,29 +233,79 @@ struct TreasureCheck {
     has_avatar: bool,
 }
 
-/// The treasure map detector's refusal; nothing is paid and no group starts.
-pub(super) fn refuse_treasure(world: &World, player: Entity, in_own_world: bool) -> Retcode {
+/// Official `WidgetTreasureMapDetector::onQuickUse`: its refusals, then the activity's search.
+pub(super) fn detect_treasure(
+    world: &mut World,
+    player: Entity,
+    in_own_world: bool,
+    plan: WidgetUsePlan,
+) -> Result<(), Retcode> {
+    let from = avatar_pos(world, player);
     let check = TreasureCheck {
         in_scene: world.get::<ScenePresence>(player).is_some(),
         in_own_world,
-        has_avatar: avatar_pos(world, player).is_some(),
+        has_avatar: from.is_some(),
     };
-    refuse_treasure_detect(check)
+    treasure_refusal(check)?;
+    let from = from.ok_or(Retcode::AVATAR_NOT_ON_SCENE)?;
+
+    search_treasure(world, player, from, plan)
 }
 
-/// Official `WidgetTreasureMapDetector::onQuickUse`; no treasure map activity is built to be open.
-fn refuse_treasure_detect(check: TreasureCheck) -> Retcode {
+fn treasure_refusal(check: TreasureCheck) -> Result<(), Retcode> {
     if !check.in_scene {
-        return Retcode::AVATAR_NOT_ON_SCENE;
+        return Err(Retcode::AVATAR_NOT_ON_SCENE);
     }
     if !check.in_own_world {
-        return Retcode::NOT_IN_SELF_SCENE;
+        return Err(Retcode::NOT_IN_SELF_SCENE);
     }
     if !check.has_avatar {
-        return Retcode::AVATAR_NOT_ON_SCENE;
+        return Err(Retcode::AVATAR_NOT_ON_SCENE);
     }
 
-    Retcode::ACTIVITY_CLOSE
+    Ok(())
+}
+
+/// The cooldown group starts on either outcome; only a find reaches the world.
+#[cfg(feature = "feature-activity")]
+fn search_treasure(
+    world: &mut World,
+    player: Entity,
+    from: Vec3,
+    plan: WidgetUsePlan,
+) -> Result<(), Retcode> {
+    use open_shen_feature_activity::treasure_map::{self, Probe};
+    use open_shen_feature_widget::cooldown::{self, UseOutcome};
+    use open_shen_proto::game::TreasureMapDetectorDataNotify;
+
+    if treasure_map::opening_treasure_map(world, player).is_none() {
+        return Err(Retcode::ACTIVITY_CLOSE);
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let config = WidgetConfig::find(&data, plan.material).ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    let probe = Probe {
+        radius: config.radius_succ,
+        range: config.detect_range,
+    };
+
+    let found = treasure_map::detect(world, player, from, probe);
+    let outcome = match found {
+        Ok(_) => UseOutcome::Success,
+        Err(_) => UseOutcome::Fail,
+    };
+    cooldown::start_and_notify(world, player, plan.group, outcome);
+
+    let notify = TreasureMapDetectorDataNotify {
+        data: Some(found?),
+        ..TreasureMapDetectorDataNotify::default()
+    };
+    send(world, Recipient::World { except: None }, notify);
+    Ok(())
+}
+
+#[cfg(not(feature = "feature-activity"))]
+fn search_treasure(_: &mut World, _: Entity, _: Vec3, _: WidgetUsePlan) -> Result<(), Retcode> {
+    Err(Retcode::ACTIVITY_CLOSE)
 }
 
 /// Official `addOneOffRecord`: the record, so the hint it clears, is the world owner's.
@@ -370,15 +420,12 @@ mod tests {
             ..open
         };
 
+        assert_eq!(treasure_refusal(nowhere), Err(Retcode::AVATAR_NOT_ON_SCENE));
+        assert_eq!(treasure_refusal(away), Err(Retcode::NOT_IN_SELF_SCENE));
         assert_eq!(
-            refuse_treasure_detect(nowhere),
-            Retcode::AVATAR_NOT_ON_SCENE
+            treasure_refusal(no_avatar),
+            Err(Retcode::AVATAR_NOT_ON_SCENE)
         );
-        assert_eq!(refuse_treasure_detect(away), Retcode::NOT_IN_SELF_SCENE);
-        assert_eq!(
-            refuse_treasure_detect(no_avatar),
-            Retcode::AVATAR_NOT_ON_SCENE
-        );
-        assert_eq!(refuse_treasure_detect(open), Retcode::ACTIVITY_CLOSE);
+        assert_eq!(treasure_refusal(open), Ok(()));
     }
 }

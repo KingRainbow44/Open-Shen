@@ -121,12 +121,34 @@ message LuminanceDetailBin {
   uint32 best_score = 4;
 }
 
-// `ActivityRecordBin.detail` of a treasure map; what official `initAllRegionGroups` draws.
+// `ActivityRecordBin.detail` of a treasure map; official `TreasureMapScheduleBin` and its draws.
 message TreasureMapDetailBin {
   // Spot group id to its tokens.
   map<uint32, uint32> spot_tokens = 1;
   // Bonus spot group id to its `BonusTreasureSolutionExcelConfigData` id.
   map<uint32, uint32> bonus_solutions = 2;
+  repeated TreasureMapRegionBin regions = 3;
+  uint32 active_region_index = 4;
+  uint32 currency_num = 5;
+  repeated TreasureMapBonusBin bonuses = 6;
+}
+
+message TreasureMapRegionBin {
+  uint32 region_id = 1;
+  uint32 current_progress = 2;
+  repeated uint32 done_groups = 3;
+  bool is_region_detected = 4;
+  // The fragments of its bonus that finishing this region grants.
+  uint32 fragment_share = 5;
+}
+
+message TreasureMapBonusBin {
+  uint32 config_id = 1;
+  bool is_active = 2;
+  bool is_done = 3;
+  bool is_challenge_open = 4;
+  // Fragment index to the region that granted it.
+  map<uint32, uint32> fragments = 5;
 }
 
 // `ActivityRecordBin.detail` of a winter camp; official `WinterCampActivity`'s stages.

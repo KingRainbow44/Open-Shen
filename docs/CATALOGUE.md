@@ -9361,8 +9361,10 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     page opens on that scheme with its fireworks and params.
 - [ ] **FEA-204** The sky crystal detector (`FindSkyCrystal`, official `WidgetLightStone::onQuickUse`).
   - blocked: server data (079 "Death zone and regional play configs")
-- [ ] **FEA-205** The treasure map detector's detection and its treasure spot answer.
-  - partial: the detector answers `ACTIVITY_CLOSE` / waits on a treasure map activity
+- [x] **FEA-205** The treasure map detector's detection and its treasure spot answer.
+  - unit-tested: game `the_treasure_detector_is_refused_in_official_order`; feature-activity `the_detector_finds_a_spot_in_range_and_marks_the_region`, `the_detector_answers_far_away_not_found_and_finished_today`
+  - see also: FEA-273
+  - [ ] **In-game:** with 5011 open, use the detector in the first region away from a spot and then near one; the first fails and starts the cooldown, the second shows the spot marks.
 - [x] **FEA-206** Widget state and fireworks are saved in the `feature-widget/widget` and `/fireworks` save parts.
   - unit-tested: feature-widget `widget_state_round_trips`, `an_empty_widget_part_round_trips_to_defaults`, `fireworks_round_trip_under_their_own_tag`, `schema_matches_the_lock_file`
 ### 10.17 Matching and drafts
@@ -9997,8 +9999,16 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `tp 1894 200 -1312 3` and clear day 1's level of group 133001603; the gate trace shows
     `ActivityUpdateWatcherNotify` with watcher 1502401 finished without a relog (the 7.2 client has
     no events page for 5024, R12-1).
-- [ ] **FEA-273** The treasure map kind past its reduced state: regions and their unlock, the detector, fragments, the mp groups, the bonus challenge, tokens as currency, quests and the detail.
+- [x] **FEA-273** The treasure map kind past its reduced state: regions and their unlock, the detector, fragments, the mp groups, the bonus challenge, tokens as currency, quests and the detail.
   - plan: 062 (task "The treasure map, winter camp and find hilichurl kinds past their reduced state")
+  - unit-tested: feature-activity `regions_and_bonuses_get_their_bins_and_fragment_shares_at_start`, `fragments_split_evenly_with_the_remainder_drawn`, `the_active_region_is_the_indexed_one_inside_its_days`, `the_start_registers_the_active_regions_undone_groups_at_its_revise_level`, `tokens_fill_the_active_region_and_the_currency`, `a_full_region_keeps_its_tokens_as_currency_only`, `obtained_token_items_are_added`, `taking_a_spot_records_it_done_and_unregisters_it`, `the_last_spot_finishes_the_region_grants_its_fragments_and_registers_the_next`, `a_bonus_unlocks_once_its_region_is_reached`, `the_bonus_gate_needs_the_guide_quest_or_its_region`, `taking_a_bonus_reward_opens_its_challenge`, `a_won_bonus_challenge_pays_once_and_unregisters_its_group`, `the_detector_finds_a_spot_in_range_and_marks_the_region`, `the_detector_answers_far_away_not_found_and_finished_today`, `the_detail_lists_regions_bonuses_and_the_close_time`, `the_fragment_cond_reads_the_bonus_fragments`; resources `a_bonus_region_reads_the_scrambled_unlock_region`; player-core `classify` knows item 114
+  - partial: regions, tokens as currency, region finish with fragments and its watcher, bonus unlock, challenge and reward, the fragment cond, the detector and the detail / the mp groups (no `mpGroupId` in 7.2 rows), the mid-region fragment draw, the detector's play team entity and removal at the end, the token spend, the currency, region, pre and guide task notifies (no 7.2 command)
+  - blocked: client recovery (the detail's progress, goal, currency and active index: `TreasureMapRegionInfo` 6, 7, 9, 10 and `TreasureMapActivityDetailInfo` 2, 6, 9 are unnamed in 7.2)
+  - [ ] **In-game:** with 5011 open (as in FEA-270's check), open the event page; the regions list with their unlock days and the bonus spots with their state.
+  - [ ] **In-game:** use the treasure map detector inside the first region; the region circle and the spot marks show on the map, and outside it the detector answers too far away.
+  - [ ] **In-game:** dig a spot of the first region; its tokens show in the event page currency and the spot group leaves.
+  - [ ] **In-game:** dig every spot of the first region; the region finishes, a bonus spot's fragments show, and the next region's spots appear on its unlock day.
+  - [ ] **In-game:** at an unlocked bonus spot, take its reward and win its challenge; the bonus reward is granted once and the bonus shows done.
 - [ ] **FEA-343** The winter camp kind past its reduced state: registering the stage bundles, the battle finish, `WinterCampStageInfoChangeNotify` (no 7.2 command), races, snowmen, gifts, rewards and the detail.
   - plan: 062 (same task)
 - [ ] **FEA-344** The find hilichurl kind past its reduced state: assignments, the finish event and the detail.

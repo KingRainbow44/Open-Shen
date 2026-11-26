@@ -278,6 +278,16 @@ fn is_stage_taken(data: &ResourcePack, detail: &VintageDetailBin, stage: u32) ->
 
 /// Official `registerGroups(groups, 0, 0)`: revise level 0, the group's saved suite kept.
 pub(crate) fn register(world: &mut World, player: Entity, group: GroupId) {
+    register_revised(world, player, group, 0);
+}
+
+/// Official `registerGroups(groups, revise_level, 0)`.
+pub(crate) fn register_revised(
+    world: &mut World,
+    player: Entity,
+    group: GroupId,
+    revise_level: u32,
+) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
@@ -285,7 +295,7 @@ pub(crate) fn register(world: &mut World, player: Entity, group: GroupId) {
         uid,
         scene_id: group_scene(world, group),
         group_id: group,
-        revise_level: 0,
+        revise_level,
         suite: InitSuite::Keep,
     };
     request(world, register);

@@ -397,6 +397,7 @@ fn treasure_map_tables() -> TreasureMapTables {
         activity_id: TREASURE_MAP,
         spot_revise_level_id: 0,
         unit_token_drop_id: TREASURE_TOKEN_DROP,
+        ..TreasureMapRow::default()
     };
     let region = TreasureMapRegionRow {
         id: 1,
@@ -408,6 +409,7 @@ fn treasure_map_tables() -> TreasureMapTables {
     let bonus = TreasureMapBonusRegionRow {
         id: 1,
         group_id: GROUP,
+        ..TreasureMapBonusRegionRow::default()
     };
     let solution = BonusTreasureSolutionRow {
         id: 1,

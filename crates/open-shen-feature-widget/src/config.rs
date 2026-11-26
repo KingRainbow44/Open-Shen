@@ -58,6 +58,8 @@ pub struct WidgetConfig {
     pub hint_radius: u32,
     /// One-off gather point detectors sharing one clear each other's hints.
     pub hint_group: u32,
+    pub radius_succ: u32,
+    pub detect_range: u32,
     pub gather_point_type: u32,
     /// In Remote mesh cells around the avatar's cell.
     pub grid_search_range: u32,
@@ -112,6 +114,8 @@ impl WidgetConfig {
             buff: (row.buff_id != 0).then_some(row.buff_id),
             hint_radius: row.hint_radius,
             hint_group: row.hint_group,
+            radius_succ: row.radius_succ,
+            detect_range: row.detect_range,
             gather_point_type: row.gather_point_type,
             grid_search_range: row.grid_search_range,
             nearby_radius: row.nearby_radius,
