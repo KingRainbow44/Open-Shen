@@ -84,7 +84,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `cache_attack_target`, shared with `forward.rs`, the forward left to world-scene) and the
   `SKILL_ANCHOR_POSITION_NTF` route (a finite `SkillAnchor` on any entity, never forwarded,
   returned in the authority info's `client_extra_info`).
-- `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
+- `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied` (with the
+  killing hit's element, `HpChange::hit_element`),
   `AvatarDied`, `all_avatar_die` (official `allAvatarDie`: living field avatars dead with HP
   kept under the reason's die type, `DRAWN` or `ABYSS`, then `LastDeath`; `FAIL` without a
   current avatar in a scene), the `AvatarOutOfBounds` answer (official `Avatar::checkPosition`:

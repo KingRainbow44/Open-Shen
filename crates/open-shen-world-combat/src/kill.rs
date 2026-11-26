@@ -7,7 +7,9 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::MotionState;
 use open_shen_resources::{ConfigAbility, ConstValues, KillSelfType};
-use open_shen_types::{EntityCategory, EntityId, Guid, PlayerDieType, Retcode, Uid, UnixMillis};
+use open_shen_types::{
+    ElementType, EntityCategory, EntityId, Guid, PlayerDieType, Retcode, Uid, UnixMillis,
+};
 use open_shen_world_scene::entity::{EntityKind, PlayerOwned};
 use open_shen_world_scene::events::AvatarOutOfBounds;
 use open_shen_world_scene::ids::InScene;
@@ -79,6 +81,8 @@ pub struct CreatureDied {
     pub reason: HpReason,
     pub attack_tag: Option<String>,
     pub kill_self_type: KillSelfType,
+    /// The killing hit's element; `None` for a death by anything but a hit.
+    pub hit_element: Option<ElementType>,
 }
 
 impl Event for CreatureDied {}
@@ -179,6 +183,7 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
         reason: change.reason,
         attack_tag: change.attack_tag.clone(),
         kill_self_type: change.kill_self_type,
+        hit_element: change.hit_element,
     };
     emit(world, died);
     statistic::on_killed(world, in_scene.scene, entity, change.source);
@@ -416,6 +421,7 @@ mod tests {
                 reason: HpReason::SubAvatar,
                 attack_tag: None,
                 kill_self_type: KillSelfType::None,
+                hit_element: None,
             }]
         );
     }

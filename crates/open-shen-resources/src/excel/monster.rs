@@ -61,9 +61,17 @@ pub struct MonsterRow {
     pub physical_add_hurt: f32,
     /// Climate names split by `,`, Chinese in 7.2 (`雨,雷雨,雪`); empty excludes none.
     pub exclude_weathers: String,
+    /// Official `server_script`, run from `Scripts/Monster/<name>.lua`; 11 rows in 7.2.
+    pub server_script: String,
 }
 
 impl MonsterRow {
+    /// Official `loadAllMonsterScript` trims the name, so a blank one is no controller at all.
+    pub fn controller(&self) -> Option<&str> {
+        let name = self.server_script.trim();
+        (!name.is_empty()).then_some(name)
+    }
+
     /// Official `MonsterExcelConfigMgr`'s base prop map minus the curved bases, zeros kept.
     pub fn flat_props(&self) -> Vec<(FightProp, f32)> {
         vec![
@@ -388,6 +396,18 @@ mod tests {
         assert!(rows[1].hp_drops.is_empty());
         assert_eq!(rows[1].kill_drop_id, DropId(0));
         assert!(rows[1].vision_level.is_empty());
+    }
+
+    #[test]
+    fn a_monster_controller_is_its_trimmed_server_script_and_a_blank_one_is_none() {
+        let rows: Vec<MonsterRow> = serde_json::from_str(
+            r#"[{"id": 28050201, "serverScript": " Test_Mole_MoraDrop "},
+                {"id": 28050202, "serverScript": "  "},
+                {"id": 21010101}]"#,
+        )
+        .unwrap();
+        let controllers: Vec<Option<&str>> = rows.iter().map(MonsterRow::controller).collect();
+        assert_eq!(controllers, [Some("Test_Mole_MoraDrop"), None, None]);
     }
 
     #[test]

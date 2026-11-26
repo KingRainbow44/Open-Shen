@@ -4820,8 +4820,14 @@ Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. M
   - [ ] **In-game:** in co-op, the host never hits a hilichurl, dies to it, and revives at a
     waypoint in the same scene outside its camp's alert range; then the guest kills it. The host
     still gets its drop.
-- [ ] **WLD-310** Alerts are ignored for a monster whose AI config is missing or friendly.
-  - partial: not built (049 task, needs 044's `ConfigEntity` friendliness)
+- [x] **WLD-310** Alerts are ignored for a monster whose AI config is missing or friendly
+  (`aibeta.friendliness` above 0), on both the alert notify and the AI sync path.
+  - unit-tested: world-gadget `both_alert_paths_ignore_a_monster_without_an_ai_config`,
+    `both_alert_paths_ignore_a_friendly_monster`; resources
+    `a_monster_config_reads_its_ai_friendliness_and_one_without_reads_zero`
+  - [ ] **In-game:** in co-op, the guest walks up to a wild boar (monster 28020301,
+    friendliness 1) until it runs off, never hitting it, then the host kills it; only the host
+    gets its Raw Meat (a hilichurl that noticed the guest drops for both, WLD-309).
 
 ### 5.3 Monster death and drops
 Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher.rs`), game seam (`monster_drop.rs`). Plans: 049. Milestones: M2, M3.
@@ -4890,8 +4896,21 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - partial: the owner-death handling built / nothing summons (045's summon action, WLD-265)
   - [ ] **In-game:** once monsters summon, kill a summoner whose minions live by it; the minions
     die with it.
-- [ ] **WLD-318** The rest of official `Monster::onDie`: the controller's `OnDie` for monsters.
-  - partial: every step but the controller `OnDie` built (049 task)
+- [x] **WLD-318** The rest of official `Monster::onDie`: a monster whose excel row names a
+  `serverScript` runs `Scripts/Monster/<name>.lua`'s `OnDie(context, element_type, strike_type)`
+  after its death drops, still in the scene (the killing hit's element and strike 0, else 0 and
+  5), and `ScriptLib.DropSubfield` drops from the context monster.
+  - unit-tested: world-gadget `die_hooks_run_after_the_kill_event_while_the_monster_is_in_the_scene`;
+    script-world-gadget
+    `a_monster_controllers_on_die_runs_in_the_scene_and_one_without_runs_nothing`,
+    `on_die_takes_the_killing_hits_element_or_the_no_hurt_defaults`; world-combat
+    `a_killing_hit_names_its_element_on_creature_died`; resources
+    `a_monster_controller_is_its_trimmed_server_script_and_a_blank_one_is_none`
+  - see also: 079 "Gadget and monster controllers" (the three `Scripts/Monster/` controllers come
+    from a server-only overlay; a pack without them runs no `OnDie`)
+  - [ ] **In-game:** kill the treasure-hoarding weasel 85001 of group 133101085 (monster 28050201,
+    scene 3, near x 1240, z 1196) with a pack carrying `Scripts/Monster/Test_Mole_MoraDrop.lua`;
+    its `MoraDrop_Die` Mora drops where it died, beside its kill drop.
 - [x] **WLD-319** HP thresholds drop their energy particles once per monster as its HP crosses them
   (saved over an unload), and `SPECIFIC_MONSTER_HP_CHANGE` fires on each ten-percent band.
   - unit-tested: world-gadget `each_hp_threshold_drops_once`,

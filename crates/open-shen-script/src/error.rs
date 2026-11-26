@@ -27,7 +27,9 @@ pub enum ScriptError {
     TooDeep(usize),
     #[error("the call has no context gadget")]
     NoContextGadget,
-    #[error("gadget controller {0} has no loadable script")]
+    #[error("the call has no context monster")]
+    NoContextMonster,
+    #[error("controller {0} has no loadable script")]
     NoController(Arc<str>),
     #[error("nested call: {0}")]
     Nested(String),

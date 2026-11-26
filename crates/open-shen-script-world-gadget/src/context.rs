@@ -134,7 +134,7 @@ fn set_gear(cx: &mut ScriptCx, which: GearValue, value: i32) -> Result<i64, Scri
     })
 }
 
-/// Official `ScriptLib::DropSubfield`: 0 once dropped; no name, an empty one or a refusal is -1.
+/// Official `ScriptLib::DropSubfield` on the context gadget, else monster: 0 once dropped, else -1.
 fn drop_subfield(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let name: String = required(&params, SUBFIELD_NAME)?;
     if name.is_empty() {
@@ -144,8 +144,8 @@ fn drop_subfield(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
         });
     }
 
-    let gadget = cx.context_gadget()?;
-    open_shen_world_gadget::drop_subfield(cx.world, gadget, &name).map_err(|error| {
+    let entity = cx.context_gadget().or_else(|_| cx.context_monster())?;
+    open_shen_world_gadget::drop_subfield(cx.world, entity, &name).map_err(|error| {
         ScriptError::BadArgument {
             name: SUBFIELD_NAME,
             message: error.to_string(),
