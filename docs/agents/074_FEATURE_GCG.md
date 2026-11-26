@@ -2010,3 +2010,12 @@ None.
   `GCGArenaSettle`'s win and fail counts (so `arena_settle` 512), `GCGPickDetailReq`,
   `GCGPickGiveUpReq`, and the journey pick requests, which have no 7.2 command id. The arena
   and activity duels themselves stay unbuilt (GCG-23).
+- [11-26-2026] (15:32:42) GCG-102 to GCG-104 rechecked against official 3.4 now that the 7.2
+  entry requests are mapped: official has no handler, message or business type for any of them.
+  Its arena challenge
+  activity (`StartArenaChallengeLevelReq`) is a combat gallery, not a card game duel, and its
+  card game code holds no `GCGStartArenaChallengeReq`, `GCGCancelArenaChallengeReq`,
+  `GCGSetArenaDeckReq`, `GCGPVEStartGameReq` or `GCGPick*` handling. Nothing built, since
+  official answers none of them; each entry now waits on a human decision (a design) instead of
+  the command ids. Still unmapped: `GCGArenaSettle`'s win and fail counts, `GCGPVEStartGameRsp`,
+  `GCGPickDetailReq`, `GCGPickGiveUpReq`, the `GCGPick*` replies and the journey pick requests.

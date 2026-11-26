@@ -501,8 +501,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`FurnitureMakeHelpReq` cmd id): PRO-158
 - [ ] client recovery (`FurnitureMakeHelpReq` command id): HOM-42
 - [ ] client recovery (`GCGApplyInviteBattleReq` command id): GCG-44
-- [ ] client recovery (`GCGPVEStartGameReq` has no 7.2 command id or fields): GCG-103
-- [ ] client recovery (`GCGStartArenaChallengeReq`, `GCGCancelArenaChallengeReq` and `GCGSetArenaDeckReq` have no 7.2 command id): GCG-102
+- [ ] client recovery (`GCGArenaSettle`'s win and fail counts, so `GCGSettleNotify.arena_settle`): GCG-102
+- [ ] client recovery (`GCGPVEStartGameRsp` has no 7.2 command id): GCG-103
 - [ ] client recovery (`GCGTCTavernInfoNotify` fields 3 and 10, the invited character's 7.2 point): GCG-41
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
 - [ ] client recovery (`GalleryFlowerCatchNotify` 7.2 command id): WLD-337
@@ -511,7 +511,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`HomeLimitedShopGoods` goods id, disable type and buy limit): PRO-170
 - [ ] client recovery (`HomePlantInfoReq` command id): HOM-51
 - [ ] client recovery (`InBattleMechanicusBuildingPointsNotify` 7.2 command id): WLD-348
-- [ ] client recovery (`JourneyStartPickGameReq`, `JourneyInvitePickGameReq` and the `GCGPick*` requests have no 7.2 command id): GCG-104
+- [ ] client recovery (`JourneyStartPickGameReq`, `JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id): GCG-104
 - [ ] client recovery (`LanternRiteDoFireworksReformReq` cmd id): PRO-177
 - [ ] client recovery (`LevelEntity` and `dungeonAbilities` binout keys): PLT-172
 - [ ] client recovery (`META_TRIGGER_ELEMENT_REACTION`'s reaction, source and reactor type fields): DUN-77, DUN-78
@@ -674,6 +674,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (068 Q1, Q2): FEA-108
 - [ ] human decision (068 Q3, Q4): FEA-106
 - [ ] human decision (072 Q1): FEA-195
+- [ ] human decision (074: official 3.4 has no card game arena, PvE activity or pick duel; each needs a design): GCG-102, GCG-103, GCG-104
 - [ ] human decision (075 Q1): HOM-76
 - [ ] human decision (076 open question 1: confirm the assumption Cicin's Cold Glare is built on, that Cryo Cicins' usages pass their limit and stay): GCG-80
 - [ ] human decision (076 open question 2: what Iansan's Caloric Balancing Plan counts, prepared skills or Plunging Attacks, and whose Nightsoul points it reads): GCG-80
