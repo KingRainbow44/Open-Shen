@@ -152,6 +152,7 @@ pub struct GcgProgress {
     pub level: u32, pub exp: u32, pub level_rewards: BTreeSet<u32>,
     pub matches: BTreeMap<u32, MatchRecord>,  // GCGMatchExcelConfigData id
     pub ban_match_until: UnixMillis,
+    pub ban_invite_until: UnixMillis,     // official ban_invite_expire_time
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MatchRecord { pub refuse_count: u32, pub punish_end: UnixMillis }
@@ -677,11 +678,41 @@ PvP guest invite (`invite.rs`), inside one co-op world, so no multi relay:
    `GCGInviteBattleNotify { confirm_end_time }`, `invited_at` plus
    `CONST_VALUE_GCG_INVITE_TIME_EXPIRE` (30 in 7.2) in seconds; the reply echoes `uid` and carries
    the same `confirm_end_time`. No timer: official's apply checks the time itself.
-   Not built: the feature switch (142, off by default) and the invite bans (12148, 12149), which
-   only `inviteApply`'s refusal sets, so nothing can hold one until step 3 is built.
-3. `GCGApplyInviteBattleReq { is_agree }` from the guest; the host gets
-   `GCGApplyInviteBattleNotify`. Agreed: `CreateDuel` with both players, `BusinessType::Pvp`,
-   game `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` (10); both follow steps 4 to 10.
+   The invite bans, official `ban_invite_expire_time` on `GCGBasicBin`, saved as
+   `GcgProgress::ban_invite_until`: after the host's 3303, a banned host is refused
+   `GCG_BAN_INVITE` with the ban end as `punish_end_time`; after the guest's 3303, a banned guest
+   `GCG_TARGET_BAN_INVITE`. Official sets the ban only through the `BanPlayerGCGPVPOp` offline
+   op, which is not built, so nothing holds one yet. Not built: the feature switch (142, off by
+   default).
+3. `GCGApplyInviteBattleReq { is_agree }` (7.2 26351) from the guest, official
+   `GCGBasic::inviteApply`, in order: the guest's 3303 (`OPEN_STATE_NOT_OPEN`); the guest's
+   invite ban (`GCG_TARGET_BAN_INVITE`, the ban end as the reply's `punish_end_time`); the world
+   owner's entity (`FAIL` without one); the owner's `GcgGuestInvite` names this guest
+   (`GCG_APPLY_INVITE_NOT_ALLOW`) and now is at most `CONST_VALUE_GCG_INVITE_TIME_EXPIRE` plus
+   2 s past `invited_at` (`GCG_APPLY_INVITE_TIMEOUT`, official `checkInviteData`). The invite is
+   then cleared. Agreed: the guest's enter checks (a refusal answers the guest alone, the host
+   hears nothing), then official `startInviteDuel`: the host's enter checks, the guest in the
+   host's own big world (`GCG_INVITE_TARGET_NOT_IN_WORLD`), the guest's enter checks again, then
+   both get a `Creating` link and intent `CreateInviteDuel { host, guest, game_id, host_seat,
+   guest_seat }` (game `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID`, seats as `MatchSeat`). The host
+   gets `GCGApplyInviteBattleNotify { is_agree, retcode }` with `startInviteDuel`'s retcode (0
+   for a decline), and the guest's reply carries the same retcode. The game calls
+   `gcg.duel.create` with business `PVP` and both players, host first; the reply reaches each
+   seat through `duel::on_invite_formed` (`on_match_formed` as `BusinessType::Pvp`; a failed
+   create drops the `Creating` link). Both follow steps 4 to 10.
+
+```rust
+#[derive(Clone, Debug)]
+pub struct CreateInviteDuel { pub host: Uid, pub guest: Uid, pub game_id: GameId,
+                              pub host_seat: MatchSeat, pub guest_seat: MatchSeat }
+pub(crate) fn on_apply_invite(world: &mut World, ctx: &HandlerCtx,
+    req: GCGApplyInviteBattleReq) -> GCGApplyInviteBattleRsp;
+pub fn on_invite_formed(world: &mut World, uid: Uid, duel: MatchDuel);
+```
+
+Tests: the apply steps above (accept, decline, no invite, expiry, guest ban, the guest's and the
+host's enter refusals), both invite bans, the invite duel's begin and failed create, and the
+game's two-seat create request. In-game: GCG-44's decline and accept check.
 
 Random PvP matching (`BusinessType::Match`), as the official `PlayerGCGComp::checkCanMatch`,
 `GCGBasic::onMatchConfirmRefuse` and the multiserver GCG match pool:
@@ -1168,6 +1199,15 @@ Unit tests:
 - `an_unmatched_operation_rsp_is_dropped`
 - `only_the_settle_matching_the_active_duel_notifies_and_ends_it`
 - `an_expired_invite_cannot_be_accepted`
+- `accepting_an_invite_creates_one_pvp_duel_for_both_and_tells_the_host`
+- `declining_an_invite_tells_the_host_and_clears_it`
+- `an_answer_without_a_matching_invite_is_not_allowed`
+- `a_banned_guest_cannot_answer_and_learns_the_ban_end`
+- `a_guest_who_cannot_enter_a_duel_is_refused_and_the_host_hears_nothing`
+- `a_host_who_cannot_enter_a_duel_is_named_to_both`
+- `a_banned_host_or_guest_cannot_be_part_of_an_invite`
+- `an_invite_duel_is_active_as_pvp`
+- `a_failed_invite_duel_drops_the_creating_link`
 - `inviting_a_guest_notifies_the_guest_and_keeps_the_invite_on_the_host`
 - `an_invite_refuses_self_a_stranger_and_closed_open_states_in_official_order`
 - `a_guest_without_a_valid_deck_is_refused_with_the_target_retcode`
@@ -1374,7 +1414,7 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [x] Stage 2: tavern characters, random matching (`check_can_match`, `on_match_refused`,
   `on_match_formed`), boss and quest levels, level rewards; report the `MATCH_TYPE_GCG` routing
   to 071's owner and the GCG match pool to 037's.
-- [ ] Stage 2: `invite.rs`, once `GCGApplyInviteBattleReq` has a 7.2 id. `GCGInviteGuestBattleReq`
+- [x] Stage 2: `invite.rs`, once `GCGApplyInviteBattleReq` has a 7.2 id. `GCGInviteGuestBattleReq`
   is 8032 (009, 11-24-2026, likely: cmd id getter and AstaPS); the replies and notifies were
   already mapped (27960, 2160, 6791, 9200). The apply request is one of four unmapped bool
   classes carrying `is_agree`, not told apart statically (runtime request).
@@ -2019,3 +2059,15 @@ None.
   official answers none of them; each entry now waits on a human decision (a design) instead of
   the command ids. Still unmapped: `GCGArenaSettle`'s win and fail counts, `GCGPVEStartGameRsp`,
   `GCGPickDetailReq`, `GCGPickGiveUpReq`, the `GCGPick*` replies and the journey pick requests.
+- [11-26-2026] (17:56:11) `feat/feature-gcg-invite-answer-and-blueprint-options`: GCG-44's answer built as
+  official `inviteApply` and `startInviteDuel` (step 3 above), on the recovered
+  `GCGApplyInviteBattleReq` (26351): the host's `GcgGuestInvite` checked (this guest, the expiry
+  plus 2 s) and cleared, `GCGApplyInviteBattleNotify` to the host, an accept pushing
+  `CreateInviteDuel` (both seats `Creating`, game `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID`) which the
+  game sends to multi as one `PVP` create of two players, each seat answered through
+  `duel::on_invite_formed`. The invite bans are built too: `GcgProgress::ban_invite_until` (saved,
+  `ban_invite_until_ms` 6), refusing an invite (`GCG_BAN_INVITE` with the end, or
+  `GCG_TARGET_BAN_INVITE`) and an answer (`GCG_TARGET_BAN_INVITE` with the end as
+  `punish_end_time`). Correction: official sets the ban only through the `BanPlayerGCGPVPOp`
+  offline op, not `inviteApply`; that op is not built, so no ban is ever held yet. Tests seen
+  failing on `todo!()` first. In-game checks on GCG-44, not run.

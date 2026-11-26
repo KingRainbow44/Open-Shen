@@ -67,6 +67,7 @@ fn build(r: &mut Registrar) {
     r.on_request(progress::on_take_level_reward);
     r.on_request(tavern::on_invite);
     r.on_request(invite::on_invite_guest);
+    r.on_request(invite::on_apply_invite);
     r.on_notify(duel::on_start);
     r.on_notify(duel::on_start_by_check_reward);
     r.on_request(duel::on_init_finish);

@@ -93,7 +93,8 @@ The game server: world tasks, login and save, offline operations.
   the rest on the duel's, init and operation publishes in order, ask, back and give-up replies
   acting only on the duel still played, the `push.gcg` subscription queued to one forwarding
   task that runs each push in its world before the next, the `GcgSettle` offline op, the
-  `LeaveDungeon` quit, the random match seat and formed duel, and 071's `CardGameCheck` so a
+  `LeaveDungeon` quit, the random match seat and formed duel, the invite duel's two-seat `PVP`
+  create (each seat hears the reply), and 071's `CardGameCheck` so a
   refused card game start is answered with its punishment end).
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,

@@ -18,8 +18,8 @@ use open_shen_resources::{
 use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
 use crate::intent::{
-    BackToDuel, BroadcastTavernInfo, BroadcastTavernNpcs, CreateDuel, ForwardDuelInit, GiveUpDuel,
-    LeaveDungeon, RefreshTavernCats,
+    BackToDuel, BroadcastTavernInfo, BroadcastTavernNpcs, CreateDuel, CreateInviteDuel,
+    ForwardDuelInit, GiveUpDuel, LeaveDungeon, RefreshTavernCats,
 };
 use crate::{DECK_SYSTEM_OPEN_STATE, LEVEL_OPEN_STATE};
 
@@ -44,6 +44,7 @@ pub(crate) const INVITE_STAND: u32 = 105;
 #[derive(Resource, Default)]
 pub(crate) struct Captured {
     pub creates: Vec<CreateDuel>,
+    pub invite_creates: Vec<CreateInviteDuel>,
     pub leaves: Vec<LeaveDungeon>,
     pub backs: Vec<BackToDuel>,
     pub give_ups: Vec<GiveUpDuel>,
@@ -62,6 +63,9 @@ const CAPTURE: Plugin = Plugin {
     api: 1,
     build: |r| {
         r.on_intent::<CreateDuel>(|world, intent| captured(world).creates.push(intent));
+        r.on_intent::<CreateInviteDuel>(|world, intent| {
+            captured(world).invite_creates.push(intent);
+        });
         r.on_intent::<LeaveDungeon>(|world, intent| captured(world).leaves.push(intent));
         r.on_intent::<BackToDuel>(|world, intent| captured(world).backs.push(intent));
         r.on_intent::<GiveUpDuel>(|world, intent| captured(world).give_ups.push(intent));

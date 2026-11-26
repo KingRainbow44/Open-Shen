@@ -28,6 +28,16 @@ pub struct MatchSeat {
     pub player: DuelProfile,
 }
 
+impl MatchSeat {
+    pub(crate) fn of(world: &World, player: Entity, deck: GcgDeck) -> Self {
+        let profile = world.get::<Profile>(player).map(DuelProfile::of);
+        Self {
+            deck,
+            player: profile.unwrap_or_default(),
+        }
+    }
+}
+
 /// Official `checkCanMatch`, then `checkCanEnterGame` without a level: the valid current deck.
 pub fn check_can_match(world: &World, player: Entity, match_id: u32) -> Result<MatchSeat, Retcode> {
     if !is_open(world, player, MATCH_OPEN_STATE) {
@@ -52,12 +62,8 @@ pub fn check_can_match(world: &World, player: Entity, match_id: u32) -> Result<M
     }
 
     let deck = enter_deck(world, player, None).map_err(|error| error.retcode())?;
-    let profile = world.get::<Profile>(player).map(DuelProfile::of);
 
-    Ok(MatchSeat {
-        deck: deck.deck,
-        player: profile.unwrap_or_default(),
-    })
+    Ok(MatchSeat::of(world, player, deck.deck))
 }
 
 /// The ban or punishment end official `checkCanMatch` writes into the start answer with `retcode`.

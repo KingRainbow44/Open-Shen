@@ -13,11 +13,12 @@ is 052's.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_home`.
 - `proto/save.proto`: Save message `HomeCompBin` and its parts; pinned by `proto/schema.lock`.
-- `src/blueprint.rs`: `Blueprints` (filled slots with their `Placement` and `CopyOption`), the
-  slot list from the slot table, create (the layout check this side can read, a friend's home
-  refused), slot option, delete, search (`LastSearch`) and `preview` (called by the game's seam
-  with `PreviewHome`), each answered from `on_blueprint_reply` after the game's `BlueprintCall`;
-  `notify_info`.
+- `src/blueprint.rs`: `Blueprints` (filled slots with their `Placement` and `CopyOption`, and the
+  `FriendCopyOption`), the slot list from the slot table, create (the layout check this side can
+  read, a friend's home refused), slot option, delete, search (`LastSearch`) and `preview`
+  (called by the game's seam with `PreviewHome`), each answered from `on_blueprint_reply` after
+  the game's `BlueprintCall`; the friend option (own home, sent to the whole home), the owner's
+  apply answer (`FAIL`: no apply can wait on 7.2) and `notify_info` (the home owner's option).
 - `src/companion.rs`: `Companions`, `HomeAvatarTalkReq` (a deployed companion only), reward
   events keyed by order and served highest first with the suite's guid,
   `HomeAvatarRewardEventGetReq`, the notifies (`notify_event_data` for the home's scene init).

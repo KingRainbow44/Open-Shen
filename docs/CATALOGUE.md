@@ -10890,10 +10890,13 @@ Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_wo
 - [ ] **HOM-76** Saving a searched blueprint into an own slot (`HomeSaveBlueprintToSlotReq`, 7.2 2900).
   - blocked: human decision (075 Q1)
 - [ ] **HOM-77** Blueprint cooldowns and the friend copy option.
-  - blocked: client recovery (the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`)
-  - unblocked: command ids recovered (`HomeSetBlueprintFriendOptionReq` 28739, `PlayerApplyCreateBlueprintResultReq` 25479), handlers not built
+  - partial: `HomeSetBlueprintFriendOptionReq` (28739) stores and saves the option in the own home and sends `HomeBlueprintInfoNotify` to the whole home, a visitor hears the owner's option, and `PlayerApplyCreateBlueprintResultReq` (25479) is answered (`FAIL`, no apply ever waits) / the cooldowns, a friend's create in a home allowing copies, the owner-confirm apply
+  - blocked: client recovery (the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`; `PlayerApplyCreateBlueprintNotify` command id)
+  - unit-tested: feature-home `the_friend_option_is_kept_and_told_to_the_whole_home`, `the_friend_option_outside_the_own_home_is_refused_and_still_echoed`, `the_info_notify_carries_the_home_owners_friend_option`, `a_visitor_with_the_owner_away_hears_the_option_off`, `an_apply_answer_with_no_apply_waiting_fails_and_echoes_it`, `home_state_round_trips`
   - [ ] **In-game:** on the realm blueprint page, step the friend copy option through its three choices; the gate trace shows `HomeSetBlueprintFriendOptionReq` (28739) decoded each time, `is_allow_friend_copy` set for the first and third choice and `is_need_owner_confirm` only for the third.
+  - [ ] **In-game:** in the own realm, set the friend copy option to the third choice, leave the realm, relog and enter it again; the blueprint page still shows the third choice and no error toast.
   - [ ] **In-game:** with owner confirmation on, a friend applies to copy a blueprint and the owner accepts; the gate trace shows `PlayerApplyCreateBlueprintResultReq` (25479) decoded with the friend's uid and `is_agreed` true.
+    - blocked: client recovery (`PlayerApplyCreateBlueprintNotify` command id)
 
 ### 11.14 Wood exchange
 Crates: feature-home (`wood.rs`). Plans: 075. Milestone: M8.
@@ -11228,12 +11231,11 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
 ### 12.9 Player versus player
 Crates: feature-gcg (`invite.rs`, `matching.rs`), multi (`matching/`), game (`multi/matching.rs`). Plans: 074, 037, 071. Milestone: M8.
 
-- [ ] **GCG-44** Inviting a co-op guest to a duel (`GCGInviteGuestBattleReq` 8032): the checks in official order and the guest's prompt with its countdown; the guest's answer.
-  - partial: the invite and `GCGInviteBattleNotify` to the guest are built / the guest's answer (`GCGApplyInviteBattleReq`, 7.2 26351) has no handler, so no invite is accepted
-  - unblocked: command id recovered (`GCGApplyInviteBattleReq` 26351), handler not built
-  - unit-tested: feature-gcg `inviting_a_guest_notifies_the_guest_and_keeps_the_invite_on_the_host`, `an_invite_refuses_self_a_stranger_and_closed_open_states_in_official_order`, `a_guest_without_a_valid_deck_is_refused_with_the_target_retcode`
+- [x] **GCG-44** Inviting a co-op guest to a duel (`GCGInviteGuestBattleReq` 8032): the checks in official order (invite bans included) and the guest's prompt with its countdown; the guest's answer (`GCGApplyInviteBattleReq` 26351, official `inviteApply`): the invite checked and cleared, the host told by `GCGApplyInviteBattleNotify`, and an accept creating one PvP duel (game 10) for both.
+  - unit-tested: feature-gcg `inviting_a_guest_notifies_the_guest_and_keeps_the_invite_on_the_host`, `an_invite_refuses_self_a_stranger_and_closed_open_states_in_official_order`, `a_guest_without_a_valid_deck_is_refused_with_the_target_retcode`, `a_banned_host_or_guest_cannot_be_part_of_an_invite`, `accepting_an_invite_creates_one_pvp_duel_for_both_and_tells_the_host`, `declining_an_invite_tells_the_host_and_clears_it`, `an_answer_without_a_matching_invite_is_not_allowed`, `an_expired_invite_cannot_be_accepted`, `a_banned_guest_cannot_answer_and_learns_the_ban_end`, `a_guest_who_cannot_enter_a_duel_is_refused_and_the_host_hears_nothing`, `a_host_who_cannot_enter_a_duel_is_named_to_both`, `an_invite_duel_is_active_as_pvp`, `a_failed_invite_duel_drops_the_creating_link`; game `an_invite_create_seats_the_host_then_the_guest_as_pvp`
   - [ ] **In-game:** in co-op, both players past open state 3303 with a valid deck, the host sends the guest a card game duel invite; the guest gets the duel prompt with a 30 s countdown and the host sees no error toast.
   - [ ] **In-game:** in co-op, the guest declines one duel invite and accepts the next; the gate trace shows `GCGApplyInviteBattleReq` (26351) decoded each time, `is_agree` false then true, never undecodable.
+  - [ ] **In-game:** in co-op, the guest declines a duel invite, then accepts the next; the host is told of the decline, and after the accept both clients load onto the duel table and see each other's deck characters.
 - [x] **GCG-45** Random card game matching: `check_can_match` (3302, ban, row, punishment, no duel, a valid current deck), two units pair and confirm in multi's card game pool, and the formed team gets one duel (game 10) pushed to both games; a unit past its AI time is paired with an AI seat.
   - unit-tested: feature-gcg `check_can_match_refuses_a_ban_a_punishment_and_an_unknown_match_id`, `a_match_needs_a_valid_current_deck_and_no_duel`, `a_formed_match_duel_is_active_and_briefs_the_client`; multi `two_card_game_units_pair_and_form_after_both_agree`, `a_formed_card_game_team_creates_one_duel_and_pushes_it_to_both_games`, `a_card_game_unit_past_its_ai_time_is_paired_with_an_ai_seat`
   - see also: FEA-212

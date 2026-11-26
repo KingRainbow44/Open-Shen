@@ -652,17 +652,29 @@ pub fn on_match_formed(world: &mut World, uid: Uid, duel: MatchDuel) {
         return debug!("multi created no match duel for {uid}: {:?}", duel.retcode);
     }
 
-    let data = world.resource::<GameData>().0.clone();
-    let game_id = data
-        .item()
-        .const_values
-        .u32(DEFAULT_PVP_GAME)
-        .unwrap_or_default();
+    begin_pvp(world, player, uid, BusinessType::Match, duel);
+}
+
+/// As `on_match_formed` for a `Pvp` invite duel; a failed create drops the `Creating` link.
+pub fn on_invite_formed(world: &mut World, uid: Uid, duel: MatchDuel) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return debug!("dropped the invite duel {} for {uid}, gone", duel.duel_id);
+    };
+    if !duel.retcode.is_success() {
+        world.entity_mut(player).remove::<GcgDuelLink>();
+        return debug!("multi created no invite duel for {uid}: {:?}", duel.retcode);
+    }
+
+    begin_pvp(world, player, uid, BusinessType::Pvp, duel);
+}
+
+/// A duel of the default PvP game, then the duel table.
+fn begin_pvp(world: &mut World, player: Entity, uid: Uid, business: BusinessType, duel: MatchDuel) {
     let active = GcgActiveDuel {
         duel_id: duel.duel_id,
         verify_code: duel.verify_code,
-        business: BusinessType::Match,
-        game_id: GameId(game_id),
+        business,
+        game_id: default_pvp_game(world),
         custom_params: Vec::new(),
     };
     begin_duel(world, player, uid, active, duel.brief);
@@ -673,6 +685,13 @@ pub fn on_match_formed(world: &mut World, uid: Uid, duel: MatchDuel) {
         point_id: PointId(0),
     };
     request(world, enter);
+}
+
+/// `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID`, 0 when the pack lacks it.
+pub(crate) fn default_pvp_game(world: &World) -> GameId {
+    let data = world.resource::<GameData>().0.clone();
+    let game_id = data.item().const_values.u32(DEFAULT_PVP_GAME);
+    GameId(game_id.unwrap_or_default())
 }
 
 pub fn on_init_finish(
@@ -1739,6 +1758,51 @@ mod tests {
         on_match_formed(&mut harness.world, UID, duel);
 
         assert!(harness.world.get::<GcgActiveDuel>(harness.player).is_none());
+        assert_eq!(link_state(&harness), None);
+        assert!(harness.sent_of::<GCGGameBriefDataNotify>().is_empty());
+    }
+
+    #[test]
+    fn an_invite_duel_is_active_as_pvp() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let creating = GcgDuelLink::new(LinkState::Creating, None);
+        harness.world.entity_mut(player).insert(creating);
+        let duel = MatchDuel {
+            retcode: Retcode::SUCC,
+            duel_id: 5,
+            verify_code: 7,
+            brief: Some(GCGGameBriefData::default()),
+        };
+
+        on_invite_formed(&mut harness.world, UID, duel);
+
+        let expected = GcgActiveDuel {
+            business: BusinessType::Pvp,
+            game_id: GameId(10),
+            ..active(5)
+        };
+        assert_eq!(harness.world.get::<GcgActiveDuel>(player), Some(&expected));
+        assert_eq!(link_state(&harness), Some(LinkState::Loading));
+        assert_eq!(harness.sent_of::<GCGGameBriefDataNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_failed_invite_duel_drops_the_creating_link() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let creating = GcgDuelLink::new(LinkState::Creating, None);
+        harness.world.entity_mut(player).insert(creating);
+        let duel = MatchDuel {
+            retcode: Retcode::GCG_ALREADY_IN_DUEL,
+            duel_id: 0,
+            verify_code: 0,
+            brief: None,
+        };
+
+        on_invite_formed(&mut harness.world, UID, duel);
+
+        assert!(harness.world.get::<GcgActiveDuel>(player).is_none());
         assert_eq!(link_state(&harness), None);
         assert!(harness.sent_of::<GCGGameBriefDataNotify>().is_empty());
     }

@@ -5,6 +5,8 @@ use open_shen_proto::game::{GCGOperationReq, GCGTCTavernInfoNotify, GCGTavernNpc
 use open_shen_types::Uid;
 
 use crate::duel::{DuelPlan, DuelProfile};
+use crate::matching::MatchSeat;
+use crate::model::GameId;
 
 /// Calls `gcg.duel.create`; the reply comes back through `duel::on_created`.
 #[derive(Clone, Debug)]
@@ -12,6 +14,16 @@ pub struct CreateDuel {
     pub uid: Uid,
     pub plan: DuelPlan,
     pub player: DuelProfile,
+}
+
+/// Calls `gcg.duel.create` as `PVP`, host seated first; each seat hears `duel::on_invite_formed`.
+#[derive(Clone, Debug)]
+pub struct CreateInviteDuel {
+    pub host: Uid,
+    pub guest: Uid,
+    pub game_id: GameId,
+    pub host_seat: MatchSeat,
+    pub guest_seat: MatchSeat,
 }
 
 /// Publishes `gcg.duel.init`.
@@ -82,6 +94,7 @@ pub struct BroadcastTavernInfo {
 }
 
 impl Intent for CreateDuel {}
+impl Intent for CreateInviteDuel {}
 impl Intent for ForwardDuelInit {}
 impl Intent for AskDuel {}
 impl Intent for ForwardDuelOperation {}

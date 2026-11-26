@@ -27,6 +27,8 @@ message HomeCompBin {
   repeated WoodExchangeBin wood_exchanges = 20;
   // 7.2's furniture craft slots the client has played the unlock effect for.
   uint32 unlocked_make_slots = 21;
+  bool allow_friend_copy = 22;
+  bool need_owner_confirm = 23;
 }
 
 // One wood's count this week, after official `HomeWorldWoodExchangeDataBin`.

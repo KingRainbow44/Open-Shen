@@ -31,7 +31,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   runs, a character start needs the tavern invite, a const start its seated regular),
   `enter_deck`, `on_created` (answers the start request with its own reply; any duel but a
   tavern one dismisses the invite), `on_match_formed`
-  (a formed random match's duel, game 10), `brief_running_duel` (the relog brief, sent on each
+  (a formed random match's duel, game 10), `on_invite_formed` (an accepted invite's `Pvp` duel; a
+  failed create drops the `Creating` link), `brief_running_duel` (the relog brief, sent on each
   scene entry outside the duel dungeon), `GCGOperationReq` forwarding, `on_push` (the pushed
   packets, then multi's answer as the request's `GCGOperationRsp`, as official), `apply_settle`
   (a week duel settles through its guest; `GCGLevelChallengeFinishNotify` for the newly finished
@@ -53,16 +54,20 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   active duel up first (official `startSingleGame`); one still being created refuses it. A
   forwarded ask is answered by multi's reply, a forwarded back by none yet (`on_back_reply` sets
   state).
-- `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `ForwardDuelInit`, `AskDuel`,
+- `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `CreateInviteDuel` (both seats),
+  `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
   game against multi), `LeaveDungeon`, and the tavern's `RefreshTavernCats`,
   `BroadcastTavernNpcs` and `BroadcastTavernInfo`, executed by the seam.
 - `src/invite.rs`: PvP guest invites (official `GCGBasic::invite`): `PVP_OPEN_STATE` (3303),
   `GcgGuestInvite` on the host (runtime only), `GCGInviteGuestBattleReq` in official order (host
   open state, self, host enter checks, guest in the host's own world, guest open state, guest
-  enter checks reworded by `transTargetRetcode`), then `GCGInviteBattleNotify` to the guest with
-  the confirm end `CONST_VALUE_GCG_INVITE_TIME_EXPIRE` later. The guest's answer
-  (`GCGApplyInviteBattleReq`) has no 7.2 id, so no invite is accepted yet.
+  enter checks reworded by `transTargetRetcode`, with the host's and the guest's invite bans),
+  then `GCGInviteBattleNotify` to the guest with the confirm end
+  `CONST_VALUE_GCG_INVITE_TIME_EXPIRE` later. The guest's answer `GCGApplyInviteBattleReq`
+  (official `inviteApply`: open state, ban with its end, the invite checked within its expiry plus
+  2 s and cleared; an accept runs `startInviteDuel`'s enter checks and pushes
+  `CreateInviteDuel`), then `GCGApplyInviteBattleNotify` to the host.
 - `src/items.rs`: The four `ITEM_USE_GAIN_GCG_*` ops on `ItemUsed`: card counts (capped at
   `GcgTables::card_limits` as official `addCard`, refused at the limit), faces (as face
   types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify`,
@@ -76,7 +81,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   character unlocks: basic,
   level challenge, deck system (the default back and field, id 0, listed after the owned ones,
   as official), tavern and weekly guests; no duel brief, as official.
-- `src/matching.rs`: Random PvP matching: `check_can_match` (official `checkCanMatch`: 3302,
+- `src/matching.rs`: Random PvP matching: `MatchSeat` (also an invite duel's seat), `check_can_match` (official `checkCanMatch`: 3302,
   the match ban, the match row, its punishment, then no duel and the valid current deck as the
   seat multi keeps), `refusal_end` (the ban or punishment end the start answer carries),
   `on_match_refused` and `refuse_match` (each refusal punishes by
