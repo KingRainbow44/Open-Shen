@@ -14,7 +14,7 @@ use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, PeerId, Vec
 use open_shen_world_ability::exec::owner_killed;
 use open_shen_world_ability::{ExecCtx, ExecError, MixinSlot, init_gadget_abilities};
 use open_shen_world_combat::{CreatureDied, HpOutcome, HpReason, Life, init_gadget_props, kill};
-use open_shen_world_scene::aoi::{SpawnRoom, Visibility, room_of};
+use open_shen_world_scene::aoi::{SpawnRoom, room_of};
 use open_shen_world_scene::authority::{Authority, AuthorityRule, force_authority};
 use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
@@ -25,6 +25,7 @@ use open_shen_world_scene::movement::{valid_pos, valid_rot};
 use open_shen_world_scene::team::current_avatar;
 use tracing::debug;
 
+use crate::client::sight_visibility;
 use crate::consts::GadgetType;
 use crate::error::SpawnError;
 use crate::gadget::{DIE, Gadget, GadgetStateComp, StateBeginTime, now_s, vision_level};
@@ -84,6 +85,7 @@ pub(crate) fn create_gadget(
         owner: Some(owner),
         seed: owner_peer(world, owner),
         room,
+        sight_owner: params.sight_group_with_owner.then_some(owner),
     };
     let ability = AbilityGadget {
         camp_id: params.camp_id,
@@ -128,6 +130,7 @@ pub(crate) fn create_moving_platform(
         owner: Some(owner),
         seed: owner_peer(world, owner),
         room: 0,
+        sight_owner: params.sight_group_with_owner.then_some(owner),
     };
     let ability = AbilityGadget {
         camp_id: params.camp_id,
@@ -210,6 +213,7 @@ pub(crate) fn create_on_kill(
             owner: Some(actor),
             seed: None,
             room,
+            sight_owner: None,
         };
         if let Err(error) = create(world, created, ability) {
             debug!("{actor}: on-kill gadget failed: {error}");
@@ -272,6 +276,7 @@ pub fn spawn_at_avatar(
         owner: None,
         seed: None,
         room: 0,
+        sight_owner: None,
     };
     create(world, created, ())
 }
@@ -292,6 +297,8 @@ struct Created {
     /// Official `setAuthorityPeerId`: the first holder only, so it moves on when that peer leaves.
     seed: Option<PeerId>,
     room: u32,
+    /// Official `sightGroupWithOwner`: the owner whose sight group the gadget joins.
+    sight_owner: Option<Entity>,
 }
 
 /// Official `EntityMgr::createGadget` then `enterScene` with `VISION_MEET`.
@@ -326,7 +333,11 @@ fn create(world: &mut World, created: Created, extra: impl Bundle) -> Result<Ent
             pos: created.pos,
             rot: created.rot,
         },
-        visibility: Visibility::Range(vision_level(world, &row.vision_level)),
+        visibility: sight_visibility(
+            world,
+            created.sight_owner,
+            vision_level(world, &row.vision_level),
+        ),
         authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,
     };
@@ -448,6 +459,7 @@ mod tests {
     use open_shen_types::{AbilityHash, AvatarId, Vec3};
     use open_shen_world_ability::{DEFAULT_OVERRIDE, InstancedAbilityId, Origin, add_ability};
     use open_shen_world_combat::{FightProps, HpReason, kill};
+    use open_shen_world_scene::aoi::Visibility;
     use open_shen_world_scene::authority::Authority;
     use open_shen_world_scene::enter::leave_world;
     use open_shen_world_scene::entity::Transform;
@@ -921,6 +933,55 @@ mod tests {
             assert!(!info.is_active && !info.is_started);
             assert_eq!(info.pos_offset, Some(vector(AT)));
             assert_eq!(info.rot_offset, Some(rot_offset));
+        }
+    }
+
+    #[test]
+    fn create_gadget_with_its_owners_sight_group_is_seen_exactly_with_the_owner() {
+        let mut fixture = fixture();
+        let (avatar, monster) = (fixture.avatar, fixture.monster);
+        let grouped = create(PLAIN, |params| {
+            params.sight_group_with_owner = true;
+            params.owner_is_target = true;
+        });
+
+        fixture.run(
+            create_gadget,
+            (avatar, monster),
+            &grouped,
+            &payload(AHEAD, Vec3::ZERO),
+        );
+
+        let (gadget, _) = fixture.created()[0].clone();
+        assert_eq!(
+            fixture.harness.world.get::<Visibility>(gadget),
+            Some(&Visibility::WithOwner(monster))
+        );
+    }
+
+    #[test]
+    fn a_moving_platform_with_its_owners_sight_group_is_seen_exactly_with_the_owner() {
+        let mut fixture = fixture();
+        let monster = fixture.monster;
+        let mut grouped = create(PLAIN, |params| params.sight_group_with_owner = true);
+        grouped.kind = ActionKind::CreateMovingPlatform;
+        let mut ranged = create(CRATE, |_| {});
+        ranged.kind = ActionKind::CreateMovingPlatform;
+
+        let none = AbilityData::default();
+        fixture.run(create_moving_platform, (monster, monster), &grouped, &none);
+        fixture.run(create_moving_platform, (monster, monster), &ranged, &none);
+
+        let created = fixture.created();
+        assert_eq!(created.len(), 2);
+        let world = &fixture.harness.world;
+        for (entity, gadget) in created {
+            let seen = world.get::<Visibility>(entity);
+            if gadget.gadget_id == PLAIN {
+                assert_eq!(seen, Some(&Visibility::WithOwner(monster)));
+            } else {
+                assert!(matches!(seen, Some(Visibility::Range(_))), "{seen:?}");
+            }
         }
     }
 

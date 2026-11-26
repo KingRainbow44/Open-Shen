@@ -1399,14 +1399,15 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    mark (v65, v66, v70: no allocator on record) accepts any free `Gadget` id. A 7.2-only build
    judges every sender by 0x7E00000, as before.
 3. The owner is looked up among the living entities of the scene (`entity_by_id`; a die record
-   has no entity to own it). `is_true_life_time_by_owner` sets `ByOwner`; a living owner of a
-   `ByOwner` gadget gets `LocalGadgetOwner` (official `setIsLocalGadgetOwner`), and when a
-   non-zero owner id is missing or not alive, push `EvtLocalGadgetOwnerLeaveSceneNotify
-   { entity_id }` to the scene's players (official). The prop owner is looked up the same way and
-   kept, and `target_entity_id` is kept for the appear. The 7.2 client carries no
-   `is_true_life_time_by_owner`: its life rule is `life_by_owner_type` (base field 500, AstaPS
-   126), not yet seen in a captured packet, so `ByOwner` stays inactive on 7.2 until it is
-   mapped.
+   has no entity to own it), leaving out a hidden (switched-out) avatar, which official
+   `findEntity` does not find off the scene. `is_true_life_time_by_owner` sets `ByOwner`; a
+   living owner of a `ByOwner` gadget gets `LocalGadgetOwner` (official
+   `setIsLocalGadgetOwner`), and when a non-zero owner id is missing or not alive, push
+   `EvtLocalGadgetOwnerLeaveSceneNotify { entity_id }` to the scene's players (official). The
+   prop owner is looked up the same way and kept, and `target_entity_id` is kept for the appear.
+   The 7.2 create carries `is_true_life_time_by_owner` at 1817, which the client sets whenever
+   its `life_by_owner_type` (126) is `V2` or `V3` (009); official 3.4 reads only the bool, so
+   the type is not read.
 4. The level by the gadget config's `levelOption` (official: 3 the owner creature's level, 1 the
    dungeon revise level, 2 the sender's world level, else the config's `level`; no `combat.property`
    block or a 0 result is 1), then 042's `init_gadget_props` at it, so a client gadget with HP can
@@ -1430,9 +1431,8 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    reach its viewers, the creator included, and a server-side despawn sends them all the disappear.
    Under `sight_group_with_owner` with an owner found, the gadget joins the owner's sight group
    (official `getOrCreateSightGroup`): `Visibility::WithOwner(owner)`, or the owner's own root when
-   the owner is itself a member, so it is seen exactly while the group's owner is. The 7.2 field is
-   unmapped (AstaPS leaves three bools of the create unnamed, and no captured create carries a
-   bool besides 914), so a 7.2 create never sets it.
+   the owner is itself a member, so it is seen exactly while the group's owner is. The 7.2 create
+   carries the flag at 8 (009).
 6. Forward the notify unchanged by its `forward_type` over the sender's scene (official
    `forwardSendPacket`, 039's `recipients` with no entity); the 7.2 client sends its monster
    arrows `ONLY_SERVER`, which reaches nobody.
@@ -1458,12 +1458,13 @@ scanning `ClientGadget`, not through a `CreatedGadgets` set on the player (agent
 after the player may be gone). `EvtDestroyServerGadgetNotify` (client asking to destroy a server
 gadget), official `onEvtDestroyServerGadgetNotify`: a gadget in the sender's scene whose config
 sets `canRemoveByClient` is killed with `CHANGE_HP_SUB_KILL_SERVER_GADGET` when alive, then leaves
-with `VISION_DIE`; else dropped with a log. Not built: no 7.2 command id is mapped for it (009),
-and neither the 6.5, 6.6 and 7.0 name translations, AstaPS's 7.2 opcode table nor the
-maintainer-supplied 7.2 version dump names the message, so the 7.2 client may no longer send it
-(client recovery). The 7.2 `life_by_owner_type` (AstaPS 126, never seen in a captured create) is
-not read either: which of `LIFE_BY_OWNER_V2` and `V3` means 3.4's `is_true_life_time_by_owner`,
-and what the 7.2 owner-left notify's `life_by_owners` list carries, are not recovered.
+with `VISION_DIE`; else dropped with a log. Not built: no 7.2 command id is mapped for it (009).
+The 7.2 client sends 29377, one entity id at 9, for a server entity from a collider component that
+destroys a client entity locally instead, but `EntityAiKillSelfNotify`, the other one-entity-id
+notify, is unmapped too and nothing tells the two apart (client recovery). The 7.2 owner-left
+notify's `life_by_owners` only orders the client's handling (a `V3` entry queues it in another
+mode); the destroy itself takes every gadget filed under the owner, whatever its type. Official 3.4
+never fills the list, so it stays empty.
 
 ### Player vehicles (`vehicle.rs`)
 
@@ -1798,7 +1799,10 @@ invoke for the recover info, so world-ability registers them beside its `MixinSt
 intent: `GenerateElemBall` runs here (`elem_ball.rs`) and spawns its trifles itself. What was
 built and what waits is in the 20:59:25 progress line of 11-20-2026, as corrected at 22:26:41:
 a created gadget is `Viewer`, first held by its owner's authority peer (official
-`setAuthorityPeerId` only seeds it), and a moving platform carries `AbilityGadget` as well. An
+`setAuthorityPeerId` only seeds it), and a moving platform carries `AbilityGadget` as well.
+Under `sightGroupWithOwner` a created gadget or moving platform joins its owner's sight group, as
+a client gadget does (official `createGadgetHandler`, `createMovingPlatformHandler`); `Summon`
+does not read the flag yet. An
 `Ability` platform has no route: official `PlatformComp::init` routes it by the gadget config's
 `move.route` with the offsets, which nothing here reads, since nothing server-side starts an
 ability platform (agent). 060's
@@ -2170,10 +2174,13 @@ Unit tests:
   `a_sight_group_gadget_owned_by_a_member_joins_the_members_group`,
   `a_sight_group_gadget_without_an_owner_is_seen_by_range`,
   `a_switched_out_avatar_owner_tells_the_scene_each_time_it_leaves_view`,
-  `a_switched_out_avatar_owner_leaving_the_scene_stays_silent`. 039 adds
+  `a_switched_out_avatar_owner_leaving_the_scene_stays_silent`,
+  `a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget`. 039 adds
   `switching_runs_the_avatar_hidden_hooks_on_the_old_avatar` and
   `a_same_scene_transfer_runs_the_avatar_hidden_hooks_on_the_current_avatar`.
-- `ability.rs`: `create_gadget_spawns_the_configured_gadget_at_the_target`.
+- `ability.rs`: `create_gadget_spawns_the_configured_gadget_at_the_target`,
+  `create_gadget_with_its_owners_sight_group_is_seen_exactly_with_the_owner`,
+  `a_moving_platform_with_its_owners_sight_group_is_seen_exactly_with_the_owner`.
 - `persist.rs`: `persistent_gadget_parts_round_trip`, `a_non_persistent_gadget_is_not_saved`,
   `a_persistent_platform_round_trips_its_route_index_and_run_state`,
   `a_worktop_without_is_persistent_comes_back_with_its_init_options`,
@@ -2394,10 +2401,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   owner-left notify for an avatar owner switched out or hidden by a same-scene re-entry, and no
   destroy on a same-scene re-entry (official keeps the gadgets); the dungeon revise level was
   built with 049's `dungeon_revise_level` (WLD-302).
-- [ ] `client.rs` remainder, blocked on client recovery: the 7.2 `life_by_owner_type` rule (which
-  value is 3.4's `is_true_life_time_by_owner`, and the owner-left notify's `life_by_owners`) and
-  `EvtDestroyServerGadgetNotify` (017 to read `canRemoveByClient`; needs a 7.2 command id, 009,
-  which no dump or opcode table names).
+- [x] `client.rs`: the 7.2 create's sight group and by-owner life flags (009 maps 8, 1817 and
+  126; the bool carries 3.4's rule), and no hidden avatar found as an owner.
+- [ ] `client.rs` remainder, blocked on client recovery: `EvtDestroyServerGadgetNotify` (017 to
+  read `canRemoveByClient`; needs a 7.2 command id, 009: 29377 is a candidate not told apart from
+  `EntityAiKillSelfNotify`).
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
   `interact/check.rs` and `InteractLogRecord`, with their tests.
@@ -3700,3 +3708,23 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   (official's new weapon gadget is as fresh). Test
   `an_avatars_appear_carries_its_weapon_entitys_sync_state`, seen failing first; WLD-395 gains its
   in-game check, not run.
+- [11-26-2026] (06:25:04) WLD-263 client recovery on `fix/proto-v72-client-gadget-owner-fields`,
+  read statically from the 7.2 client's create sender, writer and gadget factory, whose argument
+  order matches the 2.8 client's named gadget factory:
+  - The 7.2 create carries `sight_group_with_owner` at 8 and `is_true_life_time_by_owner` at 1817
+    (a bool the client sets whenever the gadget's `life_by_owner_type`, 126, is `V2` or `V3`); 009
+    maps all three. Official 3.4 reads only the bool, so the existing rules now run on 7.2 and the
+    type stays unread. Bools 11 and 914 are the factory's async load and peer flags, not mapped.
+  - The 7.2 owner-left notify's `life_by_owners` only picks how the client queues its handling (a
+    `V3` entry, another mode); the destroy takes every gadget filed under the owner. Official 3.4
+    leaves it empty, and so does this server.
+  - `EvtDestroyServerGadgetNotify`: not built. 29377 (one entity id at 9) is sent for a server
+    entity by a collider component that destroys a client entity locally instead, but it is not
+    told apart from the unmapped `EntityAiKillSelfNotify`.
+  - Follow-ups: server `CreateGadget` and `CreateMovingPlatform` join the owner's sight group under
+    `sightGroupWithOwner` (official `createGadgetHandler`, WLD-264), and the client gadget owner
+    lookup skips a hidden (switched-out) avatar (official `findEntity`).
+  - Tests `create_gadget_with_its_owners_sight_group_is_seen_exactly_with_the_owner`,
+    `a_moving_platform_with_its_owners_sight_group_is_seen_exactly_with_the_owner`,
+    `a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget` and 009's golden test,
+    each seen failing first. In-game checks under WLD-263 and WLD-264, unticked, not run.

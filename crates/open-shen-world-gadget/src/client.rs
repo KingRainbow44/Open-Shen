@@ -279,7 +279,11 @@ fn client_gadget_level(
 }
 
 /// Official `getOrCreateSightGroup`: an owner already in a group shares that group, not its own.
-fn sight_visibility(world: &World, owner: Option<Entity>, level: VisionLevel) -> Visibility {
+pub(crate) fn sight_visibility(
+    world: &World,
+    owner: Option<Entity>,
+    level: VisionLevel,
+) -> Visibility {
     let Some(owner) = owner else {
         return Visibility::Range(level);
     };
@@ -326,11 +330,13 @@ fn carries_client_mark(raw_id: u32, mark: u32) -> bool {
     mark == 0 || EntityId::from_raw(raw_id).is_client_allocated(mark)
 }
 
+/// Official `Scene::findEntity`: a switched-out avatar is off the scene, so it is not found.
 fn find(world: &World, scene: Entity, raw_id: u32) -> Option<Entity> {
     if raw_id == 0 {
         return None;
     }
     entity_by_id(world, scene, EntityId::from_raw(raw_id))
+        .filter(|entity| world.get::<Visibility>(*entity) != Some(&Visibility::Hidden))
 }
 
 /// Official `Creature::getLifeState`: a creature without HP counts as alive.
@@ -1058,6 +1064,27 @@ mod tests {
         field.harness.settle();
 
         assert!(field.owner_left().is_empty());
+    }
+
+    #[test]
+    fn a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget() {
+        let mut field = field();
+        let avatar = field.harness.entity_id(field.avatar).raw();
+        hide_avatar(&mut field.harness.world, field.avatar, REPLACE);
+        field.harness.settle();
+        let mut by_owner = field.arrow(ARROW);
+        by_owner.is_true_life_time_by_owner = true;
+        by_owner.owner_entity_id = avatar;
+        by_owner.prop_owner_entity_id = avatar;
+
+        field.harness.notify(OWNER, by_owner);
+
+        let arrow = field.gadget(ARROW).expect("the arrow is in the scene");
+        let world = &field.harness.world;
+        assert_eq!(world.get::<Gadget>(arrow).unwrap().owner, None);
+        assert_eq!(world.get::<ClientGadget>(arrow).unwrap().prop_owner, None);
+        assert!(world.get::<LocalGadgetOwner>(field.avatar).is_none());
+        assert_eq!(field.owner_left(), [avatar]);
     }
 
     #[test]
