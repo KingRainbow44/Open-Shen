@@ -1513,14 +1513,22 @@ Crates: world-scene (`enter/membership.rs`, `players.rs`, `world.rs`, `peer.rs`)
     `a_joined_hook_that_changes_the_current_avatar_fields_it_before_the_burst`
 - [x] **WLD-27** A guest's `PostEnterSceneReq` tells the host the guest has arrived
   (`GuestPostEnterSceneNotify`), and the world's co-op mode change reaches every player
-  (`WorldDataNotify`).
-  - unit-tested: world-scene `a_guest_post_enter_notifies_the_owner`
+  (`WorldDataNotify`), host included. As official 3.4 the mode changes only at the first guest's
+  world enter and at the host's return to single-player; the last guest leaving keeps it co-op.
+  - unit-tested: world-scene `a_guest_post_enter_notifies_the_owner`; game
+    `the_first_guest_entering_is_announced_before_the_mode_switch_and_the_host_jump`,
+    `every_world_enter_tells_everyone_who_is_here_and_the_guest_its_enter_line`,
+    `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`,
+    `a_lone_host_going_single_is_told_then_sent_to_reconnect`
   - see also: MP-15
-  - [ ] **In-game:** in co-op, the guest finishes loading into the host's world; the host's screen
-    shows the guest's arrival once the guest's loading screen clears, and the co-op icon switches to
-    co-op mode.
-    - FAIL 2026-11-26 L13-1: the host shows the guest's arrival at `EnterSceneDone`, about 5 s before
-      the guest's loading screen clears, and never gets a `WorldDataNotify`.
+  - [ ] **In-game:** in co-op, a guest joins the host's world; the host sees the guest's avatar and
+    its arrival toast once the guest's scene has loaded (`EnterSceneDoneReq`), a few seconds before
+    the guest's own loading screen clears (`PostEnterSceneReq`), as official 3.4.
+  - [ ] **In-game:** in co-op, the first guest joins; the host reloads in place once and its co-op
+    icon switches to co-op mode; a second join leaves the icon as it is.
+  - [ ] **In-game:** in co-op, every guest leaves; the host's world stays in co-op mode (1P icon, the
+    Co-Op screen offers Return to Single-Player) until the host presses Return to Single-Player,
+    which reconnects it into single-player mode.
 - [x] **WLD-28** A dungeon instance despawns when its last player leaves, and stays while a player
   is on the way in.
   - unit-tested: world-scene `the_last_player_leaving_a_dungeon_despawns_it`,
