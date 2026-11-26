@@ -3,11 +3,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::combat_invoke_entry::CombatData;
 use open_shen_proto::game::{
-    CombatInvokeEntry, EntityForceSyncReq, EntityForceSyncRsp, ForceDragAvatarNotify, MotionInfo,
-    MotionState, Retcode,
+    CombatInvokeEntry, EntityForceSyncReq, EntityForceSyncRsp, EntityMoveInfo,
+    ForceDragAvatarNotify, MotionInfo, MotionState, Retcode,
 };
 use open_shen_resources::SpeedLimits;
-use open_shen_types::{EntityCategory, EntityId, Vec3};
+use open_shen_types::{EntityCategory, EntityId, Uid, Vec3};
 use tracing::{debug, trace, warn};
 
 use crate::aoi::{SightMode, move_room};
@@ -239,15 +239,7 @@ pub(crate) fn on_entity_move(
     if current && check_and_drag(world, ctx, entity, &motion, info.scene_time).is_err() {
         return InvokeVerdict::Drop;
     }
-    world.entity_mut(entity).insert((
-        Transform { pos, rot },
-        Motion {
-            state: motion.state,
-            speed: motion.speed.as_ref().map(from_vector).unwrap_or_default(),
-            last_scene_time_ms: info.scene_time,
-            last_reliable_seq: info.reliable_seq,
-        },
-    ));
+    apply_move(world, entity, info, &motion, pos, rot);
     if current {
         follow_current_avatar(world, ctx, motion.state, pos, rot);
     }
@@ -258,6 +250,62 @@ pub(crate) fn on_entity_move(
             about: Some(entity),
         },
     }
+}
+
+fn apply_move(
+    world: &mut World,
+    entity: Entity,
+    info: &EntityMoveInfo,
+    motion: &MotionInfo,
+    pos: Vec3,
+    rot: Vec3,
+) {
+    world.entity_mut(entity).insert((
+        Transform { pos, rot },
+        Motion {
+            state: motion.state,
+            speed: motion.speed.as_ref().map(from_vector).unwrap_or_default(),
+            last_scene_time_ms: info.scene_time,
+            last_reliable_seq: info.reliable_seq,
+        },
+    ));
+}
+
+/// Official `processVehicleExtraMove`: a rider's current avatar takes its vehicle's applied move.
+pub fn carry_rider(world: &mut World, scene: Entity, rider: Uid, info: &EntityMoveInfo) {
+    let Some(motion) = info.motion_info.as_ref() else {
+        return;
+    };
+    let Some(pos) = motion.pos.as_ref().map(from_vector) else {
+        return;
+    };
+    let rot = motion.rot.as_ref().map(from_vector).unwrap_or_default();
+
+    let Some(player) = world.resource::<PlayerIndex>().get(rider) else {
+        return;
+    };
+    let Some(Peer(peer)) = world.get::<Peer>(player).copied() else {
+        return;
+    };
+    let Some(avatar) = crate::team::current_avatar(world, player) else {
+        return;
+    };
+    if world.get::<InScene>(avatar).map(|in_scene| in_scene.scene) != Some(scene) {
+        return;
+    }
+
+    let ctx = InvokeCtx {
+        uid: rider,
+        player,
+        scene,
+        peer,
+    };
+    if check_and_drag(world, &ctx, avatar, motion, info.scene_time).is_err() {
+        return;
+    }
+
+    apply_move(world, avatar, info, motion, pos, rot);
+    follow_current_avatar(world, &ctx, motion.state, pos, rot);
 }
 
 /// Official: forwarded from the authority, but only a monster moves, and only inside the bounds.
@@ -702,10 +750,10 @@ fn is_ground_state(state: MotionState) -> bool {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        CombatInvocationsNotify, CombatTypeArgument, EntityMoveInfo, EvtCombatForceSetPosInfo,
-        EvtSyncTransform, ForwardType,
+        CombatInvocationsNotify, CombatTypeArgument, EvtCombatForceSetPosInfo, EvtSyncTransform,
+        ForwardType, SceneEntityDisappearNotify,
     };
-    use open_shen_types::{QuestId, SceneId, Uid, UnixMillis};
+    use open_shen_types::{QuestId, SceneId, UnixMillis};
 
     use super::*;
     use crate::aoi::viewers_of;
@@ -1099,6 +1147,68 @@ mod tests {
         assert_eq!(motion.state, MotionState::RUN);
         assert_eq!(motion.last_reliable_seq, 9);
         assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
+    }
+
+    fn vehicle_move(harness: &Harness, vehicle: Entity, pos: Option<Vec3>) -> EntityMoveInfo {
+        EntityMoveInfo {
+            entity_id: harness.world.get::<InScene>(vehicle).unwrap().id.raw(),
+            motion_info: Some(MotionInfo {
+                pos: pos.map(to_vector),
+                state: MotionState::SKIFF_DASH,
+                ..MotionInfo::default()
+            }),
+            scene_time: 4000,
+            reliable_seq: 7,
+            ..EntityMoveInfo::default()
+        }
+    }
+
+    #[test]
+    fn a_carried_riders_avatar_location_and_sight_follow_its_vehicle() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let vehicle = harness.spawn_in(scene, EntityCategory::Gadget, Vec3::ZERO);
+        let player = harness.player(harness.owner);
+        let far = Vec3::new(300.0, 2.0, 40.0);
+        harness.clear_sent();
+
+        harness.world.get_mut::<Transform>(vehicle).unwrap().pos = far;
+        let info = vehicle_move(&harness, vehicle, Some(far));
+        carry_rider(&mut harness.world, scene, harness.owner, &info);
+        harness.tick();
+
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, far);
+        let motion = harness.world.get::<Motion>(avatar).unwrap();
+        assert_eq!(motion.state, MotionState::SKIFF_DASH);
+        assert_eq!(motion.last_reliable_seq, 7);
+        assert_eq!(
+            harness.world.get::<PlayerLocation>(player).unwrap().pos,
+            far
+        );
+        assert_eq!(viewers_of(&harness.world, vehicle), [harness.owner]);
+        assert!(harness.sent::<SceneEntityDisappearNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_vehicle_landing_without_a_position_leaves_its_rider_in_place() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let at = Vec3::new(5.0, 0.0, 5.0);
+        let avatar = harness.field_avatar(harness.owner, scene, at);
+        let vehicle = harness.spawn_in(scene, EntityCategory::Gadget, at);
+
+        let info = vehicle_move(&harness, vehicle, None);
+        carry_rider(&mut harness.world, scene, harness.owner, &info);
+
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, at);
+        assert_ne!(
+            harness
+                .world
+                .get::<Motion>(avatar)
+                .map(|motion| motion.state),
+            Some(MotionState::SKIFF_DASH)
+        );
     }
 
     #[test]
