@@ -265,7 +265,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (7 tests): DUN-17, DUN-18, DUN-19, DUN-20
 - [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (1 test): DUN-85
-- [ ] **DUN 8.8** Dungeon instances, levels and pass rules (8 tests): DUN-30, DUN-31, DUN-32, DUN-89, DUN-91
+- [ ] **DUN 8.8** Dungeon instances, levels and pass rules (6 tests): DUN-30, DUN-31, DUN-32, DUN-89
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (2 tests): DUN-36, DUN-37
 - [ ] **DUN 8.11** Reward tree (statue) claims (1 test): DUN-42
 - [ ] **DUN 8.12** Co-op domains: candidate teams (1 test): DUN-46
