@@ -293,7 +293,7 @@ pub(crate) fn sight_visibility(
     }
 }
 
-/// Official `Gadget::init` at the level `onEvtCreateGadgetNotify` picks for the sender.
+/// Official `Gadget::init` at the sender's level; `assignProp` copies the prop owner, else owner.
 fn init_props(
     world: &mut World,
     gadget: Entity,
@@ -315,7 +315,10 @@ fn init_props(
         .and_then(|at| dungeon_revise_level(world, at.scene));
     let level = client_gadget_level(property, creator_level, world_level, dungeon_level);
 
-    init_gadget_props(world, gadget, row, level, None);
+    let prop_owner = world
+        .get::<ClientGadget>(gadget)
+        .and_then(|client| client.prop_owner);
+    init_gadget_props(world, gadget, row, level, prop_owner.or(owner));
 }
 
 /// The sender's version mark; the common one when the gate named no version this manifest has.
@@ -1226,6 +1229,61 @@ mod tests {
         assert_eq!(
             world.get::<Life>(spawned).map(|life| life.state),
             Some(LifeState::Alive)
+        );
+    }
+
+    #[test]
+    fn a_propless_client_gadget_copies_its_prop_owners_props() {
+        let mut field = field();
+        field.harness.give_hp(field.monster, 300.0);
+        let mut field_gadget = field.arrow(ARROW);
+        field_gadget.prop_owner_entity_id = field.harness.entity_id(field.avatar).raw();
+
+        field.harness.notify(OWNER, field_gadget);
+
+        let spawned = field.gadget(ARROW).expect("the field is in the scene");
+        let world = &field.harness.world;
+        let hp = world.get::<FightProps>(spawned).map(FightProps::cur_hp);
+        assert_eq!(hp, Some(100.0));
+        assert_eq!(
+            world.get::<Life>(spawned).map(|life| life.state),
+            Some(LifeState::Alive)
+        );
+    }
+
+    #[test]
+    fn a_propless_client_gadget_without_a_prop_owner_copies_its_owners_props() {
+        let mut field = field();
+        field.harness.give_hp(field.monster, 300.0);
+        let mut field_gadget = field.arrow(ARROW);
+        field_gadget.prop_owner_entity_id = 0;
+
+        field.harness.notify(OWNER, field_gadget);
+
+        let spawned = field.gadget(ARROW).expect("the field is in the scene");
+        let hp = field
+            .harness
+            .world
+            .get::<FightProps>(spawned)
+            .map(FightProps::cur_hp);
+        assert_eq!(hp, Some(300.0));
+    }
+
+    #[test]
+    fn a_guest_sees_a_propless_client_gadget_alive() {
+        let mut field = field();
+        field.harness.add_guest();
+        field.harness.enter(GUEST, field.scene, AT);
+        field.harness.give_hp(field.monster, 300.0);
+        field.harness.sent_kinds();
+
+        field.harness.notify(OWNER, field.arrow(ARROW));
+
+        let appeared = field.harness.sent::<SceneEntityAppearNotify>();
+        let info = &appeared[0].1.entity_list[0];
+        assert_eq!(
+            (info.entity_id, info.life_state),
+            (ARROW, LifeState::Alive.code())
         );
     }
 
