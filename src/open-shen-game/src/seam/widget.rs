@@ -340,7 +340,7 @@ fn transfer_finished(world: &mut World, event: &TransferFinished) {
     apply_for(world, event.uid, weather_wizard::refresh);
 
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
-        notify_detectors(world, player);
+        notify_detectors(world, player, &BTreeMap::new());
     }
 
     apply_for(world, event.uid, attach_group::take_off);

@@ -24,8 +24,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **L17-5** A tree crop's tree stays drawn after its last fruit is picked, until the realm is
   entered again. Tests: HOM-48.
-- [ ] **L17-4** Gathering the point a detector hinted sends an empty `OneoffGatherPointDetectorDataNotify`;
-  the 7.2 client keeps the hint circle. Tests: FEA-196.
+- [ ] **L17-4** (fixed for rerun) Gathering the point a detector hint marks sent an empty
+  `OneoffGatherPointDetectorDataNotify` and the map and minimap kept the circle. Official 3.4
+  sends the cleared detector back with `is_hint_valid` false; the notify now does too (072,
+  11-26 entry). The three `GadgetInteractRsp` (ok, 504, 504) answer three Reqs the client sent
+  together, as official. Tests: FEA-196.
 - [ ] **L17-3** (fixed for rerun) A buff toy whose buff is a team buff (220028, buff 600202) is paid
   but adds nothing: the widget effect only adds avatar buffs. The buff's type now picks the avatar
   or the team. Tests: FEA-187.
@@ -48,8 +51,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Tests: WLD-53, WLD-357.
 - [ ] **L16-2** No trace effect (Echo) can be owned: granting its item (Zhongli's 215006) is refused
   with -1 and nothing calls the trace unlock, so the Dressing Room's Echo stays locked. Tests: WLD-38.
-  but adds nothing: the widget effect only adds avatar buffs. The buff's type now picks the avatar
-  or the team. Tests: FEA-187.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2. The 7.2

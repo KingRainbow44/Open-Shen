@@ -231,7 +231,10 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         anchor::seconds(anchor::next_usable(&state, &config))
     });
     let notify = AllWidgetDataNotify {
-        oneoff_gather_point_detector_data_list: report::detectors_to_client(world, &state),
+        oneoff_gather_point_detector_data_list: report::detectors_to_client(
+            world,
+            &state.detectors,
+        ),
         lunch_box_data: Some(lunch_box_to_client(&state)),
         material_id_list: slots.quick_list.iter().map(|material| material.0).collect(),
         ehhhnebojil: slots.quick_list_extra,

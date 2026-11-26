@@ -494,14 +494,15 @@ pub fn on_gather_collected(world: &mut World, player: Entity, group: u32, config
 
   `on_gather_hint` stores the hint and sends `OneoffGatherPointDetectorDataNotify` or
   `SkyCrystalDetectorDataUpdateNotify`; `on_gather_collected` clears a hint that pointed at the
-  collected point (official `onOneoffGatherCollected`). The one-off gather point detector's own
+  collected point (official `onOneoffGatherCollected`) and sends it back with `is_hint_valid`
+  false, centre, group and config kept (official `fillClientData` of a cleared widget). The one-off gather point detector's own
   use answers in its Rsp instead (`detect.rs`, below); `on_gather_hint` stays for the sky crystal.
 - `WidgetReportReq`: a material with no widget row or kind is `INVALID_WIDGET_MATERIAL_ID`
   (official `findBaseWidget`, whose widget outlives the last item); `is_client_collect` needs the
   collector in the quick-use slot (`WIDGET_NOT_SET_QUICK_USE`), then owned
   (`INVALID_WIDGET_MATERIAL_ID`), and adds `rechargePoints` up to `maxPoints`
   (`ClientCollectorDataNotify`), `is_clear_hint` and `is_clear_sky_crystal_hint` clear a hint
-  (`WIDGET_DETECTOR_NO_HINT_TO_CLEAR` when none), `weather_wizard_shield_value` sets the shield,
+  (`WIDGET_DETECTOR_NO_HINT_TO_CLEAR` when none; the cleared detector hint goes out invalid), `weather_wizard_shield_value` sets the shield,
   `FAIL` past the row's `shieldMax`.
 
 ### One-off gather point detectors (`detect.rs`)
@@ -525,13 +526,15 @@ outside the own world the data says only the material and no hint, `SUCC`; a hin
 with no data; every point got is `SUCC` with `is_all_collected`; a point within the nearby radius
 `WIDGET_ALREADY_WITHIN_NEARBY_RADIUS` with no data; a find stores the hint, clears every other
 detector's hint in the row's `hintGroup` (official `procHintGroup`, one
-`OneoffGatherPointDetectorDataNotify` when any went), pays and answers its data; nothing found is
+`OneoffGatherPointDetectorDataNotify` when any went, the taken ones invalid), pays and answers its data; nothing found is
 `SUCC` with no hint. Only a find pays and starts the group as `Success`; every other answer starts
 it as `Fail`. The data is official `fillClientData`: material, hint flag, centre, group, config
 and the row's `hintRadius`. A quick use sends no notify of its own besides the hint group's, as
 official. After every scene entry (official `PlayerWidgetComp::onPostEnterSceneEvent`,
 `notifyAllOneoffGatherPointDetectorData`, world-scene's `TransferFinished`) the seam sends
-`OneoffGatherPointDetectorDataNotify` with every held hint (`report::notify_detectors`), before
+`OneoffGatherPointDetectorDataNotify` with every held hint (`report::notify_detectors`, which
+also lists any hint just cleared with `is_hint_valid` false; official lists every detector widget
+it holds, and the 7.2 client keeps a circle that a list leaves out), before
 the quick-use group's take-off. The 7.2 data has three fields with no base or v72 mapping
 (Open questions); until they are recovered they stay unset.
 
@@ -1320,3 +1323,23 @@ In-game checks, recorded in the crate's `INDEX.md`:
   starts. The plan now reads the buff's row: `AddAvatarBuff` or the new `AddTeamBuff`, and a buff
   with no row or another type is refused before anything is paid. Tests seen failing first; the
   FEA-187 in-game check is reworded for the Waverider, not run.
+- [11-26-2026] (14:07:20) L17-4 on `fix/feature-widget-detector-hint-clear`:
+  - Gathering the hinted point sent `OneoffGatherPointDetectorDataNotify {}` and the 7.2 client
+    kept the circle. Official 3.4 never drops a detector from the notify: `onOneoffGatherCollected`
+    (and a reported clear) only sets the widget's `is_hint_valid_` false, and
+    `notifyAllOneoffGatherPointDetectorData` fills every detector widget, so the cleared one goes
+    out with `is_hint_valid` false and its old centre, group and config. `notify_detectors` now
+    takes the hints a change cleared and lists them that way after the held ones; the gather, a
+    reported `is_clear_hint` and `procHintGroup` pass theirs, a scene entry passes none (agent:
+    the state keeps no cleared hints, so a later notify omits them where official repeats them
+    invalid). Whether the 7.2 notify handler drops the circle on the invalid entry is not
+    recovered; FEA-196's gather check decides it.
+  - The two `GadgetInteractRsp` with retcode 504 answer two more `GadgetInteractReq` the client
+    sent in the same millisecond as the first (the gate trace shows three Reqs); official
+    `onGadgetInteractReq` answers every Req, 504 (`findEntity` fails) once the gathered gadget is
+    gone, with the entity, op and gadget id set. No change.
+  - The 7.2 client sends `WidgetReportReq` with an unmapped bool at 11 for the detector during
+    each scene entry, before `PostEnterSceneReq`; the v72 map knows only `material_id` and the
+    shield, so its three bools (`is_client_collect`, `is_clear_sky_crystal_hint`,
+    `is_clear_hint`) are dropped. Mapping them is protocol work outside this change. Tests seen
+    failing first; FEA-196's gather check, not run.
