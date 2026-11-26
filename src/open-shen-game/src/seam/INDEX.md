@@ -413,8 +413,9 @@ and info hooks, and the moderation callout.
   city levels too), `GetMapAreaReq` from
   player-core's `map_areas` of the world owner, and player-core's `notify_all_marks` on each
   `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included);
-  `map_dest` and `map_reason` from player-core's transfer types to world-scene's. With
-  world-gadget, `CreateVehicleReq` (official `onCreateVehicleReq`: the point unlocked on the world
+  `map_dest` and `map_reason` from player-core's transfer types to world-scene's. On
+  player-core's `LoggedIn`, world-gadget's `reset_env_animal_zones` (official
+  `SceneEnvAnimalComp::fromBin`'s day check). With world-gadget, `CreateVehicleReq` (official `onCreateVehicleReq`: the point unlocked on the world
   owner's record, else `VEHICLE_POINT_NOT_UNLOCK`, then the point's config and world-gadget's
   `create_player_vehicle`; no distance or cooldown check, their const slots are unrecovered).
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
