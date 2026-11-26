@@ -203,10 +203,7 @@ fn try_refresh(world: &mut World, player: Entity, routine_type: u32, notify: boo
     };
     let now = now_secs(world);
     let next = next_refresh(world, row.refresh_id, record.last_refresh);
-    // Its next refresh lies past now's: stamped before the admin clock went back.
-    let stale = next > next_refresh(world, row.refresh_id, now);
-    let due = next.is_some_and(|at| now >= at) || stale;
-    if !due {
+    if !next.is_some_and(|at| now >= at) {
         return false;
     }
 
@@ -755,10 +752,11 @@ mod tests {
     }
 
     #[test]
-    fn a_refresh_stamped_in_a_later_week_is_stale_and_redraws() {
+    fn a_refresh_stamped_in_a_later_week_holds_until_that_week_has_passed() {
         let mut harness = opened();
         kill(&mut harness, ROUTINE_BACKUP);
-        let later = u32::try_from((now(&harness) + 2 * WEEK) / 1000).unwrap();
+        let start = now(&harness);
+        let later = u32::try_from((start + 2 * WEEK) / 1000).unwrap();
         let player = harness.player;
         let mut routines = harness.world.get_mut::<Routines>(player).unwrap();
         routines
@@ -768,10 +766,12 @@ mod tests {
             .last_refresh = later;
 
         harness.relogin();
+        let held = record(&harness).unwrap();
+        harness.advance_to(start + 3 * WEEK);
+        harness.relogin();
 
-        let record = record(&harness).unwrap();
-        assert_eq!(record.finished_num, 0);
-        assert!(record.last_refresh < later);
+        assert_eq!((held.finished_num, held.last_refresh), (1, later));
+        assert_eq!(record(&harness).unwrap().finished_num, 0);
     }
 
     #[test]

@@ -439,10 +439,11 @@ Crates: player-core (`basic/time.rs`, `basic/daily.rs`), game (seam `facts.rs`).
   - unit-tested: player-core `a_running_clock_resends_the_player_time_every_ten_seconds_and_a_paused_one_never`
   - see also: ACC-85
   - [x] **In-game:** log in and stand still for 30 s, then open the Paimon menu alone for 30 s; the gate trace shows `PlayerTimeNotify` (28073) about every 10 s while standing and none while the menu is open.
-- [x] **ACC-86** The daily reset runs at 4 am in `[game.daily] timezone` (the host's zone when unset, DST-proof): a login counts every crossed boundary as one refresh, a player online at the boundary is refreshed by a timer (`ServerTimeNotify`), weeks start Monday at the reset hour.
-  - unit-tested: player-core `next_boundary_is_four_in_the_morning_in_the_configured_zone`, `the_reset_stays_at_four_local_across_both_dst_changes`, `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`, `a_login_on_the_same_day_crosses_nothing`, `the_boundary_timer_refreshes_a_player_who_stays_online`, `local_month_follows_the_zone`; game `the_daily_time_zone_reads_an_iana_name_and_refuses_an_unknown_one`
+- [x] **ACC-86** The daily reset runs at 4 am in `[game.daily] timezone` (the host's zone when unset, DST-proof): a login counts every crossed boundary as one refresh, a player online at the boundary is refreshed by a timer (`ServerTimeNotify`), weeks start Monday at the reset hour; a saved boundary on a later day (the clock set back since) holds, with no refresh until the clock passes it.
+  - unit-tested: player-core `next_boundary_is_four_in_the_morning_in_the_configured_zone`, `the_reset_stays_at_four_local_across_both_dst_changes`, `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`, `a_login_on_the_same_day_crosses_nothing`, `the_boundary_timer_refreshes_a_player_who_stays_online`, `a_stamp_on_a_later_day_crosses_no_boundary`, `a_login_before_a_later_saved_boundary_holds_it_and_refreshes_nothing`, `the_boundary_timer_waits_for_the_clock_to_pass_a_later_saved_boundary`, `a_relog_after_a_shift_and_a_reset_refreshes_only_once_the_shifted_day_passed`, `local_month_follows_the_zone`; game `the_daily_time_zone_reads_an_iana_name_and_refuses_an_unknown_one`
   - [ ] **In-game:** with no `[game.daily] timezone` on a host whose clock is not UTC, open Mondstadt's general goods shop; its refresh countdown ends at the next 4 am on the host's clock.
   - [ ] **In-game:** buy resin once, log out, and log in after the next 4 am boundary has passed while offline; the resin panel's purchase count is back to zero.
+  - [ ] **In-game:** type `time shift +1d` on stdin, buy resin once, then `time reset` and relog; the resin panel's purchase count still shows the one purchase (no second daily refresh of the shifted day).
 
 ### 1.12 The bag: granting items
 Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equipment.rs`). Plans: 055, 056, 054. Milestones: M2, M4, M8.
@@ -7013,10 +7014,11 @@ Crates: player-quest (`rename.rs`), player-core (renames). Plans: 059, 056. Mile
 ### 9.13 Daily commissions
 Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `quest_exec.rs`). Plans: 060. Milestone: M5.
 
-- [x] **QST-113** Commissions refresh once per day (official `PlayerDailyTaskComp`): at the daily reset, at login, when a city's commission quest opens and at the score talk, only in the player's own world; the first refresh issues the custom pool in id order, and with no open city nothing is issued until one opens.
-  - unit-tested: player-quest `a_refresh_with_no_open_city_issues_nothing_and_retries`, `opening_the_first_city_issues_the_custom_pool_and_starts_each_task`, `a_player_visiting_another_world_never_refreshes`, `a_second_refresh_the_same_day_does_nothing`, `a_login_on_a_new_day_refreshes_and_sends_nothing_before_the_burst`, `the_daily_refresh_event_refreshes_and_tells_the_client`, `the_first_refresh_takes_the_custom_pool_in_id_order`, `generate_never_exceeds_the_daily_count`, `open_cities_need_their_quest_finished_and_match_the_filter`
+- [x] **QST-113** Commissions refresh once per day (official `PlayerDailyTaskComp`): at the daily reset, at login, when a city's commission quest opens and at the score talk, only in the player's own world; the first refresh issues the custom pool in id order, and with no open city nothing is issued until one opens; a refresh stamped on a later day (the clock set back since) holds until that day has passed.
+  - unit-tested: player-quest `a_refresh_stamped_on_a_later_day_holds_until_that_day_has_passed`, `a_refresh_with_no_open_city_issues_nothing_and_retries`, `opening_the_first_city_issues_the_custom_pool_and_starts_each_task`, `a_player_visiting_another_world_never_refreshes`, `a_second_refresh_the_same_day_does_nothing`, `a_login_on_a_new_day_refreshes_and_sends_nothing_before_the_burst`, `the_daily_refresh_event_refreshes_and_tells_the_client`, `the_first_refresh_takes_the_custom_pool_in_id_order`, `generate_never_exceeds_the_daily_count`, `open_cities_need_their_quest_finished_and_match_the_filter`
   - [ ] **In-game:** on an account that finished Mondstadt's commission quest, log in after the daily reset; the first refresh's four commissions show in the handbook and on the map.
   - [ ] **In-game:** after the daily reset, open the commission list while commissions are blocked (no city's commission quest finished); it opens empty and the menu does not hang.
+  - [ ] **In-game:** on an account with commissions open, type `time shift +1d` on stdin and note the four commissions the reset gives, then `time reset` and relog; the handbook lists the same four commissions (no second daily refresh).
 - [x] **QST-114** Later refreshes draw from the common pool of `Server/DailyTaskPool.json` in official `generateDailyTask` order: satisfied tasks outside the exclude tags, by weight per sampled pool of a random city, the related tag narrowing, the city's backup list.
   - unit-tested: player-quest `a_refresh_past_the_custom_lists_issues_nothing_without_weights`, `the_common_pool_draws_one_weighted_task_per_sampled_pool_of_a_random_city`, `a_pool_with_no_weighted_task_falls_back_to_the_first_unpicked_backup`, `a_refresh_past_the_custom_lists_draws_the_common_pool`, `the_common_pool_fills_only_the_slots_the_custom_pool_left`, `an_unsatisfied_task_is_never_drawn`, `a_tag_a_picked_task_holds_at_the_same_packed_index_excludes_a_candidate`, `a_passed_related_tag_draw_narrows_a_later_pool_to_the_shared_tag`, `a_failed_related_tag_draw_keeps_the_whole_pool`, `the_none_comb_reads_only_the_first_cond_and_holds_with_none`, `the_and_comb_needs_every_cond`, `the_or_comb_needs_one_typed_cond`, `any_other_comb_never_holds`, `a_refresh_past_the_custom_lists_draws_the_common_pool_of_the_open_city`
   - partial: the draw runs on the pack's `Server/DailyTaskPool.json` rows (weights, tags, satisfied conds) / activity and achievement conds read false; the official columns stay missing
@@ -7071,7 +7073,7 @@ Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`)
   - blocked: client recovery (060 open question 3: what the "Use Long-Term Encounter Points" button sends)
   - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack and points in the long-term store, spend 30 resin on a ley line; the page's bar gains one stage and the store shrinks by as much.
 - [x] **QST-126** The daily reset empties the bar and its claims and keeps the long-term store.
-  - unit-tested: player-quest `a_new_day_clears_points_and_claims_but_keeps_the_long_term_store`, `points_reset_on_the_next_day`
+  - unit-tested: player-quest `a_new_day_clears_points_and_claims_but_keeps_the_long_term_store`, `points_reset_on_the_next_day`, `points_dated_on_a_later_day_hold_until_that_day_has_passed`
   - [x] **In-game:** with `Server/DailyTaskPool.json` in the pack, after the daily reset, reopen the page; the bar is empty again.
   - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, earn points, `time shift +2d`,
     earn more, `time reset`, then stay online past the next daily reset and reopen the page; the bar
@@ -7084,7 +7086,7 @@ Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`)
 Crates: player-quest (`rand_task.rs`). Plans: 060, 058. Milestone: M5.
 
 - [x] **QST-127** The random task reward counter (official `getRewardNum` and `updateRewardNum`) is kept and saved, and starts over after the daily boundary.
-  - unit-tested: player-quest `the_reward_count_starts_over_after_the_daily_boundary`, `rand_tasks_round_trip`
+  - unit-tested: player-quest `the_reward_count_starts_over_after_the_daily_boundary`, `rewards_dated_on_a_later_day_count_until_that_day_has_passed`, `rand_tasks_round_trip`
 - [ ] **QST-128** Random tasks spawn while roaming (`AddRandTaskInfoNotify` with their groups), pay under their reward cap and leave (`RemoveRandTaskInfoNotify`); `SpawnRandTask` from scripts.
   - partial: `FinishRandTask` answers (QST-84) / no spawning, no reward cap row
   - blocked: server data (079 "Random tasks and encounter quests")
@@ -7698,7 +7700,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
     on sale match the official rotation for the current month from the 2020-10-01 anchor.
   - [ ] **In-game:** set `[game.shop] rotate_anchor = "2020-09-01T04:00:01+08:00"`, restart, open Paimon's Bargains; the monthly characters on sale are the pair the default rotation shows next month.
 - [x] **FEA-36** `BuyGoodsReq` checks in official `checkBuyGoods` order (shop, time, level, remaining count, the client's cost), then pays, grants, records the count and saves; a refused buy charges nothing. Item and Mora prices both reach the 7.2 client (the Mora purchase at Blanche's shop 1004 is PRO-120's ticked check).
-  - unit-tested: feature-shop `a_buy_pays_grants_and_counts_the_purchase`, `a_cost_mismatch_with_the_client_fails_with_content_not_match`, `buying_more_than_remaining_fails_with_buy_num_not_enough`, `a_rejected_buy_charges_nothing`, `goods_of_another_shop_or_out_of_time_are_refused`, `a_closed_shop_is_refused`, `a_buy_answers_the_goods_with_its_new_bought_count`
+  - unit-tested: feature-shop `a_buy_pays_grants_and_counts_the_purchase`, `a_buy_at_a_rewound_clock_counts_for_the_later_cycle_it_holds`, `a_cost_mismatch_with_the_client_fails_with_content_not_match`, `buying_more_than_remaining_fails_with_buy_num_not_enough`, `a_rejected_buy_charges_nothing`, `goods_of_another_shop_or_out_of_time_are_refused`, `a_closed_shop_is_refused`, `a_buy_answers_the_goods_with_its_new_bought_count`
   - [x] **In-game:** buy one limited item; the count left drops by one, the cost leaves the bag and
     the item arrives; relog and the count is still lower.
   - [x] **In-game:** try to buy more than the remaining count from a city shop; the client shows the
@@ -8231,7 +8233,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     Enhancement Ore and 1 Mystic Enhancement Ore arrive in one reward popup and the other 2 keep
     forging.
 - [x] **FEA-116** Forge points refill once per daily reset while the forge is open.
-  - unit-tested: feature-craft `points_refill_once_per_reset_and_only_while_the_forge_is_open`
+  - unit-tested: feature-craft `points_refill_once_per_reset_and_only_while_the_forge_is_open`, `a_point_refill_at_a_later_clock_holds_until_a_reset_passes_it`
   - [ ] **In-game:** with a fresh account past the forge open state, forge on a row with a
     `forgePoint` cost; the forge point balance drops by the cost and is full again after the next
     daily reset.
@@ -8289,7 +8291,7 @@ Crates: feature-exploration (`city.rs`), script-feature-exploration (`owner.rs`)
 Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom.rs`), world-gadget (blossom chest), game (`seam/exploration.rs`). Plans: 069, 048, 053, 062. Milestone: M8.
 
 - [x] **FEA-128** Each city's due blossom refreshes are placed on a camp at login (`BlossomBriefInfoNotify`, rank 2900; `GetBlossomBriefInfoListReq` for the asked cities), each lasting until its refresh time; the day's first section is never yesterday's, and a level-up places a refresh the player now meets.
-  - unit-tested: feature-exploration `login_places_each_due_refresh_on_an_initial_camp`, `the_brief_info_shows_the_camp_where_its_group_stands`, `a_refresh_lasts_until_its_refresh_time`, `a_level_up_places_a_refresh_it_now_meets`, `the_days_first_section_is_never_one_used_yesterday`, `the_brief_info_request_lists_only_the_asked_cities`
+  - unit-tested: feature-exploration `login_places_each_due_refresh_on_an_initial_camp`, `the_brief_info_shows_the_camp_where_its_group_stands`, `a_refresh_lasts_until_its_refresh_time`, `a_level_up_places_a_refresh_it_now_meets`, `the_days_first_section_is_never_one_used_yesterday`, `sections_used_on_a_later_day_hold_until_that_day_has_passed`, `the_brief_info_request_lists_only_the_asked_cities`
   - partial: the blossom day starts at the 04:00 reset hour / official `getTimeOffsetSec`
   - blocked: server data (079 "Blossom day offset")
   - [x] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom shows
@@ -8392,7 +8394,7 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
   - [ ] **In-game:** with the sacred tree already at a level an achievement asks for, relog and open
     the achievements; that achievement shows as complete.
 - [x] **FEA-145** World routines (the snow mountain kind) open from the offering's `OPEN_ROUTINE`: a special, normal and backup routine drawn, shown on the owner's map and a co-op guest's (`WorldAllRoutineTypeNotify`, rank 4600), and redrawn at the weekly reset.
-  - unit-tested: feature-exploration `opening_draws_a_special_then_the_normal_then_the_backup_routine`, `an_unknown_type_does_not_open`, `the_weekly_refresh_redraws_and_resets_the_finished_count`, `a_relogin_before_the_refresh_registers_the_unfinished_groups_again`, `closing_unloads_every_group_and_tells_the_world`, `the_world_notify_lists_each_routine_and_the_next_refresh`, `the_offering_action_names_the_snow_mountain`
+  - unit-tested: feature-exploration `opening_draws_a_special_then_the_normal_then_the_backup_routine`, `an_unknown_type_does_not_open`, `the_weekly_refresh_redraws_and_resets_the_finished_count`, `a_refresh_stamped_in_a_later_week_holds_until_that_week_has_passed`, `a_relogin_before_the_refresh_registers_the_unfinished_groups_again`, `closing_unloads_every_group_and_tells_the_world`, `the_world_notify_lists_each_routine_and_the_next_refresh`, `the_offering_action_names_the_snow_mountain`
   - partial: `refreshNum` and `rewardLimitNum` are an agent pick of two unnamed 7.2 columns / their order from the client
   - [ ] **In-game:** raise the Dragonspine tree to its routine level; the routine markers show,
     clearing one pays its reward and the next 04:00 Monday redraws them.
@@ -8475,7 +8477,7 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - [x] **In-game:** on an account with Mondstadt reputation below level 8 and achievement 81024
     open, run `give 315` with enough exp to reach level 8; 81024 completes.
 - [x] **FEA-159** The request board's weekly draw: one request per NPC, flagged new, past history left out (a new request group clears it), redrawn once a week and again at `CONST_VALUE_CITY_REPUTATION_PARAM` slot 4's forced time; a closed city draws nothing and a request without quest data is never offered.
-  - unit-tested: feature-exploration `a_closed_city_draws_nothing`, `the_draw_takes_one_request_per_npc_and_flags_it_new`, `a_request_without_quest_data_is_never_offered`, `requests_refresh_once_per_week`, `a_forced_refresh_time_redraws_once_inside_the_week`, `the_forced_refresh_time_reads_slot_4_in_the_region_zone`, `the_draw_leaves_out_the_history`, `a_new_request_group_clears_the_history`, `the_info_lists_the_requests_and_the_accepted_count`, `the_map_info_flags_new_requests_until_one_is_accepted`
+  - unit-tested: feature-exploration `a_closed_city_draws_nothing`, `the_draw_takes_one_request_per_npc_and_flags_it_new`, `a_request_without_quest_data_is_never_offered`, `requests_refresh_once_per_week`, `a_forced_refresh_time_redraws_once_inside_the_week`, `a_draw_stamped_in_a_later_week_holds_until_that_week_has_passed`, `the_forced_refresh_time_reads_slot_4_in_the_region_zone`, `the_draw_leaves_out_the_history`, `a_new_request_group_clears_the_history`, `the_info_lists_the_requests_and_the_accepted_count`, `the_map_info_flags_new_requests_until_one_is_accepted`
   - partial: which unnamed column is `requestNum` and which `requestAcceptNum` is an agent pick
   - blocked: server data (079 "Quest accept data")
   - [ ] **In-game:** once the request quests have accept rows in the pack, in a city whose request
@@ -8491,7 +8493,7 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - [ ] **In-game:** once the request quests have accept rows in the pack, finish a request quest
     with achievement 81029's watcher open; its progress moves by one.
 - [x] **FEA-160** Bounty offers: each city offers one bounty per difficulty a week (`GetCityHuntingOfferReq`), the hunter page needed.
-  - unit-tested: feature-exploration `login_offers_one_bounty_per_difficulty_of_each_city`, `the_offer_list_needs_the_hunter_page`
+  - unit-tested: feature-exploration `login_offers_one_bounty_per_difficulty_of_each_city`, `the_offer_list_needs_the_hunter_page`, `offers_stamped_in_a_later_week_hold_until_that_week_has_passed`
   - blocked: server data (079 "Hunting bounty finish type and associated group")
   - [ ] **In-game:** open a city's reputation page, then its bounty board; one bounty per difficulty is offered.
 - [x] **FEA-308** Taking a bounty (`TakeHuntingOfferReq`) waits for its region; entering it loads the first clue and starts the clock.
@@ -8990,7 +8992,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - plan: 071 (task "Register the draft guest replies, and build the mp play and scene play owner check, invite and guest reply handlers"; needs official `checkMatchAvailability`, `checkSkipMatchAvailability` and 051's scene play battles)
   - blocked: client recovery (the invite countdown, `getInviteValidTimeSec`, is not in the 7.2 client)
 - [x] **FEA-216** Force quit bans: each force quit of a match play lengthens the ban by the next punish row (the last reused), a ban past its end starts the next from now, and bans clear at the daily reset.
-  - unit-tested: feature-match `each_force_quit_lengthens_the_ban_by_the_next_row`, `a_ban_past_its_end_starts_the_next_from_now`, `force_quits_past_the_table_reuse_the_last_row`, `bans_clear_at_the_daily_reset`, `a_ban_still_running_at_the_reset_keeps_its_end`, `the_7_2_punish_table_bans_a_first_force_quit_for_a_minute`
+  - unit-tested: feature-match `each_force_quit_lengthens_the_ban_by_the_next_row`, `a_ban_past_its_end_starts_the_next_from_now`, `force_quits_past_the_table_reuse_the_last_row`, `bans_clear_at_the_daily_reset`, `a_refresh_at_a_later_clock_holds_until_a_reset_passes_it`, `a_ban_still_running_at_the_reset_keeps_its_end`, `the_7_2_punish_table_bans_a_first_force_quit_for_a_minute`
   - partial: the ban rules are built / no play calls the force quit hook (no 7.2 matched play opens), and every force quit is forgiven at the first reset instead of the official daily recover count
   - blocked: server data (079 "Match punish daily recover")
   - [ ] **In-game:** waits on a 7.2 matched play that opens (none does): force quit a matched play (close the client mid-play), log back in and try to match it again; the start is refused with the ban's end time.
@@ -10046,7 +10048,7 @@ Crates: world-home (`frames.rs`, `custom_tree.rs`), game seam `home_world.rs`. P
 Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `home_world.rs`. Plans: 052, 075. Milestone: M8.
 
 - [x] **HOM-60** The realm merchant's shop opens Friday 04:00 to Monday 04:00 (visitors from Saturday 04:00); the merchant appears and goes by timer without leaving the realm.
-  - unit-tested: world-home `the_week_starts_on_monday_in_the_configured_time_zone`, `a_visitor_cannot_buy_before_the_guest_open_time`, `the_shop_timer_fires_at_each_close_and_open`
+  - unit-tested: world-home `the_week_starts_on_monday_in_the_configured_time_zone`, `a_visitor_cannot_buy_before_the_guest_open_time`, `the_shop_timer_fires_at_each_close_and_open`, `a_refresh_stamped_in_a_later_week_holds_its_goods_until_that_week_has_passed`
   - partial: the window and timer work / `HomeLimitedShopInfoReq` has no 7.2 id
   - [ ] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor; the goods count matches the trust rank's shop slots, a buy lowers the remaining count for both, and a visitor cannot open it before Saturday 04:00.
   - [ ] **In-game:** stay in the realm across the shop's Friday 04:00 opening; the merchant appears without leaving the realm, and is gone after the Monday 04:00 close.
@@ -10058,7 +10060,7 @@ Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `
   - partial: buy and the shared limit work / `HomeLimitedShopGoods.goods_id` and `buy_limit` are not on the 7.2 wire
   - [ ] **In-game:** visit a friend's home on a Saturday and buy from the merchant; the goods arrive and the count drops for the owner too.
 - [x] **HOM-61** The merchant's spot is rolled on official's owner, realm and week seed, so the Serenitea Pot menu outside the home shows the same spot the merchant stands at inside.
-  - unit-tested: world-home `the_home_and_the_menu_outside_it_roll_the_same_merchant_spot`, `a_missing_copy_spot_rolls_one_and_hands_it_back`, `a_stale_copy_spot_rerolls_with_the_new_weeks_refresh`; feature-home `a_spot_rolled_in_a_newer_week_replaces_every_realms_spot`
+  - unit-tested: world-home `the_home_and_the_menu_outside_it_roll_the_same_merchant_spot`, `a_missing_copy_spot_rolls_one_and_hands_it_back`, `a_stale_copy_spot_rerolls_with_the_new_weeks_refresh`, `a_copy_refreshed_in_a_later_week_keeps_its_spot_until_that_week_has_passed`; feature-home `a_spot_rolled_in_a_newer_week_replaces_every_realms_spot`
   - [ ] **In-game:** on an account that chose a realm but has not entered it since the last Friday 04:00, log in outside the home between Friday 04:00 and Monday 04:00; the Serenitea Pot menu shows the merchant's spot before visiting the home, and the same spot after a relog.
   - [ ] **In-game:** on such an account, note the merchant's spot in the Serenitea Pot menu, then enter the realm; the merchant stands at that same spot.
 - [x] **HOM-62** A realm chosen or changed while the shop is open has its merchant at once.

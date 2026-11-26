@@ -1003,3 +1003,8 @@ In-game checks (need 037, 033 and 050):
   (079#gallery-transfer-points-and-timeout) and every 3.4 and 7.2 autostart draft is an island
   party one. Log-only, so no unit test; the autostart in-game check under FEA-220 is blocked on
   a 7.2 row. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+- [11-25-2026] (23:16:45) on `fix/player-core-daily-reset-later-clock`: the later clock rule replaces the 04:45:39
+  stale rule (054, q151, never grant twice): `punish::refresh` counts with 054's
+  `boundaries_crossed`, so a force quit `last_refresh` on a later day forgives nothing until a
+  reset passes it. Test `a_refresh_at_a_later_clock_holds_until_a_reset_passes_it` replaces the
+  stale one, seen failing first.

@@ -1126,3 +1126,8 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [11-25-2026] (22:23:28) `feat/proto-v72-combat-and-preview-leftovers`: L12-1's dead bench buttons came from the page's character pick reading
   two player module lists only `AvatarPriorityListNotify` creates; the avatar burst now sends it
   empty (056). In-game check under ACC-287, not run.
+- [11-25-2026] (23:16:45) on `fix/player-core-daily-reset-later-clock`: 054's daily reset follows the later clock
+  rule now (q151, never grant twice), so the forge point refill drops its `on_later_day` case: a
+  refill stamped at a later clock holds until the player's reset boundary passes it. Test
+  `a_point_refill_at_a_later_clock_holds_until_a_reset_passes_it` replaces the stale one, seen
+  failing first.
