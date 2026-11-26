@@ -477,6 +477,8 @@ pub struct InfoHooks {
     pub avatar_entered: Vec<fn(&mut World, Entity)>,                         // 044
     /// Run on each avatar right before it loses `InScene`, as official `delAvatarAndWeaponEntity`.
     pub avatar_left: Vec<fn(&mut World, Entity)>,                            // 044, 048
+    /// Run on an avatar hidden while it stays in the scene, as official `entityDisappear`.
+    pub avatar_hidden: Vec<fn(&mut World, Entity)>,                          // 048
     /// Run on a leaving player after its avatars disappear, while they still hold the field.
     pub player_leaving: Vec<fn(&mut World, Entity)>,                         // 048
     /// Run on each non-avatar before its disappear goes out, as official `onBeforeLeaveScene`.
@@ -502,6 +504,11 @@ pub fn build_entity_info(world: &World, entity: Entity) -> SceneEntityInfo;
 `spawned` hooks run from `get_or_spawn_scene` (`Scene`) and from 041's `spawn_team_entity`
 (`Team`) and `ensure_mp_level` (`MpLevel`), so 044 builds their abilities before the burst names
 them.
+
+`hide_avatar(world, avatar, vision)` sets an avatar `Visibility::Hidden` while it keeps `InScene`,
+then runs the `avatar_hidden` hooks: the old current avatar of a switch (`REPLACE`) and the
+current avatar at a same-scene `EnterSceneReadyReq` (`MISS`), where official runs `leaveScene` and
+so `Scene::entityDisappear` on it.
 
 `build_entity_info` fills `entity_type`, `entity_id`, `motion_info` (pos, rot, speed, state from
 `Transform` and `Motion`), `life_state = 1` (alive; 042 overwrites), `last_move_scene_time_ms`,
@@ -2402,4 +2409,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   a relogin or `ENTER_GOTO_RECREATE` (which nothing here sends). `scene_init_burst` already does
   this for every enter type (self, jump, goto, other), so nothing changed; WLD-5's text says so
   and gains an unticked same-scene check, not run.
-
+- [11-26-2026] (05:39:30) For 048's client gadgets on `feat/world-gadget-owner-rules`:
+  `InfoHooks::avatar_hidden` and `hide_avatar`, used by a switch's old avatar and by the current
+  avatar at a same-scene `EnterSceneReadyReq`, so 048 can send the owner-left notify official
+  `entityDisappear` sends there. Tests `switching_runs_the_avatar_hidden_hooks_on_the_old_avatar`
+  and `a_same_scene_transfer_runs_the_avatar_hidden_hooks_on_the_current_avatar`, seen failing
+  first.

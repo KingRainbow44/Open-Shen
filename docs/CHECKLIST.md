@@ -52,11 +52,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the exp through world quest 21023's reward; rerun it. Tests: ACC-76.
 - [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Fixed for
   rerun: field weapons hold their gadget config abilities and both enter infos carry the weapon
-  entity's ability state (WLD-395); monster and equip part weapons hold theirs and the monster
-  appear carries them (WLD-396). No `PlayerEnterSceneInfoNotify` on a same-scene teleport is
+  entity's ability state, and so does an avatar's appear in its `SceneWeaponInfo` (WLD-395);
+  monster and equip part weapons hold theirs and the monster appear carries them (WLD-396). No `PlayerEnterSceneInfoNotify` on a same-scene teleport is
   official 3.4 (`Scene::playerEnter` sends it only on a scene change, a relogin or
   `ENTER_GOTO_RECREATE`), so PRO-27's check teleports to another scene and WLD-5 checks the
-  same-scene case. Tests: PRO-27, WLD-268, WLD-5, WLD-396.
+  same-scene case. Tests: PRO-27, WLD-268, WLD-5, WLD-395, WLD-396.
 - [ ] **R14-3** (fixed for rerun) Activity 5049's cond group had no row on the pack of the run,
   built before pack format 2.10. The live 7.2.0 pack carries official 3.4's group 504901 with
   50490402, pinned by a real-pack test; no rebuild needed. Tests: FEA-231.
@@ -151,7 +151,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **WLD 2.1** Scene entry and login placement (M1, M6): WLD-12
 - [ ] **WLD 2.4** Scene team and field avatars (M1, M4, M6): WLD-38
 - [ ] **WLD 2.6** Movement, position and the speed check (M1, M2, M6): WLD-53
-- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (M1, M3, M6): WLD-263
 - [ ] **MP 13.1** Co-op availability and the co-op screen (M6): MP-7
 
 - [ ] **DUN 8.11** Reward tree (statue) claims (M7): DUN-96
@@ -162,7 +161,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (142 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, WLD-27, WLD-60, WLD-73, WLD-78, WLD-89, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-264, WLD-265, WLD-266, WLD-267, WLD-268, WLD-270, WLD-306, WLD-276, WLD-281, WLD-285, WLD-293, WLD-308, WLD-309, WLD-316, WLD-320, CMB-22, CMB-73, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-202, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-81, FEA-84, FEA-85, FEA-86, FEA-87, FEA-88, FEA-89, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-75, PRO-220, PRO-224, PRO-77, PRO-225, PRO-226, PRO-191, PRO-109, PRO-111, PRO-258, PRO-261, PRO-262, PRO-172, PRO-278, PRO-145, PRO-288, HOM-106, ACC-271, WLD-310, CMB-163, FEA-328, FEA-219, FEA-220, GCG-42, QST-121, WLD-27, WLD-27
+- [ ] **Batch 1** Co-op / second client (144 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, WLD-27, WLD-60, WLD-73, WLD-78, WLD-89, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-264, WLD-265, WLD-266, WLD-267, WLD-268, WLD-270, WLD-306, WLD-276, WLD-281, WLD-285, WLD-293, WLD-308, WLD-309, WLD-316, WLD-320, CMB-22, CMB-73, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-202, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-81, FEA-84, FEA-85, FEA-86, FEA-87, FEA-88, FEA-89, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-75, PRO-220, PRO-224, PRO-77, PRO-225, PRO-226, PRO-191, PRO-109, PRO-111, PRO-258, PRO-261, PRO-262, PRO-172, PRO-278, PRO-145, PRO-288, HOM-106, ACC-271, WLD-310, CMB-163, FEA-328, FEA-219, FEA-220, GCG-42, QST-121, WLD-27, WLD-27, WLD-263, WLD-395
 - [ ] **Batch 2** Fresh account (40 tests): ACC-22, ACC-25, ACC-47, ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-116, FEA-141, HOM-27, PLT-16, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161
 - [ ] **Batch 3** Needs a pack edit (16 tests): WLD-357, WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, ACC-124
 - [ ] **Batch 4** Needs time shift / reset (43 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-288, WLD-289, WLD-391, DUN-59, QST-113, QST-126, QST-162, FEA-34, FEA-46, FEA-57, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, HOM-62, HOM-91, PRO-270, GCG-42, PRO-294, ACC-62
@@ -393,6 +392,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `AvatarExpeditionStartRsp` field 12): ACC-168
 - [ ] client recovery (7.2 `CheckAddItemExceedLimitNotify` item lists): ACC-96
 - [ ] client recovery (7.2 `CombatEndType` values and a combat end list): DUN-65
+- [ ] client recovery (7.2 `EvtCreateGadgetNotify` sight group and by-owner life fields, `EvtDestroyServerGadgetNotify` cmd id): WLD-263
 - [ ] client recovery (7.2 `PROP_MAX_TPS_STAMINA` number): FEA-143
 - [ ] client recovery (7.2 `PlayerLoginReq`, `PlayerLoginRsp` and `GetPlayerTokenRsp` fields): PLT-92
 - [ ] client recovery (7.2 `ReliquaryDecomposeReq`): ACC-264
