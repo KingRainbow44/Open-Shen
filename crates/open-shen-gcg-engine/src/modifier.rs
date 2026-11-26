@@ -2,6 +2,7 @@ use crate::catalog::CardCatalog;
 use crate::damage::{Damage, DamageElement};
 use crate::dice::{Cost, CostItem, CostKind, DieFace, Element};
 use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
+use crate::output::DamageDetail;
 use crate::script::{
     CardMark, CostDelta, CostSlot, DiceGen, HitScope, Modifier, ReviseScope, Side, TriggerPoint,
 };
@@ -49,6 +50,13 @@ impl Used {
         Self {
             spend: Spend::Nothing,
             ..Self::of(held)
+        }
+    }
+
+    pub(crate) fn detail(&self) -> DamageDetail {
+        DamageDetail {
+            card: Some(self.card),
+            skill: self.skill,
         }
     }
 }

@@ -38,7 +38,9 @@ pub use dice::{Cost, CostItem, CostKind, Dice, DieFace, Element, Payment, pay};
 pub use error::{AiError, CatalogError, OpError, SetupError, StoreError};
 pub use ids::{CardGuid, CardId, Controller, DeckId, DuelTime, RuleId, SkillId, TokenKey};
 pub use ops::Operation;
-pub use output::{ActionKind, CardSnapshot, CostRevise, Msg, Pack, PerformKind, Reason};
+pub use output::{
+    ActionKind, CardSnapshot, CostRevise, DamageDetail, Msg, Pack, PerformKind, Reason,
+};
 pub use phase::{Awaiting, Phase};
 pub use preview::{
     HpChange, HpChangeKind, PreviewCard, PreviewResult, ReactionPreview, SkillPreview,
