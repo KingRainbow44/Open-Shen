@@ -267,7 +267,7 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
   - see also: PLT-138
   - [x] **In-game:** with two players online in one world, run `time shift +169h`; neither session drops (no `ServerDisconnectClientNotify` 10, no `PingTimeout` in the gate log).
   - [x] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
-  - [ ] **In-game:** send an avatar on a four hour expedition and keep the expedition page open, then type `time shift +1h` on stdin; without a relog the page's countdown drops by an hour, and after `time reset` it reads the time left as before the shift.
+  - [ ] **In-game:** send an avatar on a four hour expedition and keep the expedition page open, then type `time shift +1h` on stdin; without a relog the page's countdown drops by an hour, and after `time reset` it keeps the time it had left at the reset, matching a relog.
 
 ### 1.5 Game server startup and configuration
 Crates: game (`lib.rs`, `builder.rs`, `config.rs`, `preset.rs`, `main.rs`). Plans: 022, 030, 031. Milestones: M1, M8.
@@ -432,6 +432,10 @@ Crates: player-core (`basic/time.rs`, `basic/daily.rs`), game (seam `facts.rs`).
   - unit-tested: player-core `pausing_alone_stops_the_player_clock_and_tells_the_scene`, `a_pause_in_co_op_is_accepted_and_ignored`, `a_second_player_arriving_resumes_a_paused_clock`
   - see also: MP-23, HOM-17
   - [x] **In-game:** open the paimon menu alone in your own world; the day clock and the world stop, and both run again once the menu closes.
+- [x] **ACC-286** While the player clock runs, the player time is resent every 10 s (`PlayerTimeNotify`, official `PausableTimerMgr::update`); a paused clock resends nothing.
+  - unit-tested: player-core `a_running_clock_resends_the_player_time_every_ten_seconds_and_a_paused_one_never`
+  - see also: ACC-85
+  - [ ] **In-game:** log in and stand still for 30 s, then open the Paimon menu alone for 30 s; the gate trace shows `PlayerTimeNotify` (28073) about every 10 s while standing and none while the menu is open.
 - [x] **ACC-86** The daily reset runs at 4 am in `[game.daily] timezone` (the host's zone when unset, DST-proof): a login counts every crossed boundary as one refresh, a player online at the boundary is refreshed by a timer (`ServerTimeNotify`), weeks start Monday at the reset hour.
   - unit-tested: player-core `next_boundary_is_four_in_the_morning_in_the_configured_zone`, `the_reset_stays_at_four_local_across_both_dst_changes`, `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`, `a_login_on_the_same_day_crosses_nothing`, `the_boundary_timer_refreshes_a_player_who_stays_online`, `local_month_follows_the_zone`; game `the_daily_time_zone_reads_an_iana_name_and_refuses_an_unknown_one`
   - [ ] **In-game:** with no `[game.daily] timezone` on a host whose clock is not UTC, open Mondstadt's general goods shop; its refresh countdown ends at the next 4 am on the host's clock.
@@ -4370,7 +4374,7 @@ Crates: world-gadget (`persist.rs`). Plans: 048. Milestones: M2.
     gadget is there in the changed state.
 
 ### 4.10 Env animals
-Crates: world-gadget (`env_animal.rs`, `monster/env_animal.rs`, `scene_env_animal.rs`). Plans: 049. Milestones: M2, M8.
+Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, `scene_env_animal.rs`). Plans: 049. Milestones: M2, M8.
 - [x] **WLD-284** Catching a butterfly or firefly (gadget env animal) gives its gather items and it
   leaves with a pickup; it flies off when left alone too long, at the end of its alive time, or when
   an avatar comes inside its escape radius.
@@ -4381,7 +4385,6 @@ Crates: world-gadget (`env_animal.rs`, `monster/env_animal.rs`, `scene_env_anima
     `a_butterfly_left_alone_dies_after_the_far_away_time`,
     `a_butterfly_escapes_once_its_alive_time_is_over`,
     `a_butterfly_escapes_from_an_avatar_inside_its_escape_radius`,
-    `a_fireworm_near_an_avatar_neither_blinks_nor_escapes`,
     `an_animal_far_from_every_avatar_dies_strictly_after_the_far_away_time`,
     `an_avatar_coming_back_after_the_animal_was_left_alone_kills_it_at_once`,
     `an_animal_never_left_alone_stays`, `an_animal_escapes_strictly_after_its_alive_time`,
@@ -4440,20 +4443,45 @@ Crates: world-gadget (`env_animal.rs`, `monster/env_animal.rs`, `scene_env_anima
     wait a minute; crabs appear nearby. Walk more than 40 m from all of them and wait 12 s, then
     come back; they are gone.
   - [ ] **In-game:** `tp -358 202 -695 3 @<uid>` (butterfly zone 165, sunny weather area 2000), then
-    `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN`. Wait over 60 s
-    so butterflies already out end their alive time (the weather change escape is not built), then
-    stand still another minute; no new butterfly appears. `weather clear @<uid>`; butterflies appear
-    within a minute.
+    `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and the
+    butterflies already out fly off (WLD-288). Stand still another minute; no new butterfly
+    appears. `weather clear @<uid>`; butterflies appear within a minute.
 - [x] **WLD-287** Scripts switch the spawner on, off, or off with the animals cleared (checked in-game
   through `SwitchSceneEnvAnimal` under WLD-200).
   - unit-tested: world-gadget `a_disabled_scene_runs_no_pass_until_enabled_again`,
     `switch_type_one_stops_the_pass_zero_clears_and_two_resumes`,
     `clearing_sends_every_tracked_animal_off_with_a_miss_and_keeps_the_zone_counts`
-- [ ] **WLD-288** Env animals escape on a weather change, fireworms blink, and the zone counts are
+- [x] **WLD-288** Env animals escape on a weather change, fireworms blink, and the zone counts are
   saved.
-  - partial: not built (049 task)
+  - partial: the escape (official `onWeatherChange`), run by the console `weather` / the forecast
+    refresh that changes a climate on its own (039, not built), official's only caller
+  - unit-tested: world-gadget
+    `a_weather_change_sends_off_each_tracked_gadget_the_climate_excludes`,
+    `weather_excludes_reads_the_gather_and_the_monster_rows_of_the_id`,
+    `a_blink_spawns_a_met_fireworm_carrying_the_count_and_tracked_without_a_zone`,
+    `a_fireworm_near_an_avatar_blinks_five_metres_away_then_leaves`,
+    `a_fireworm_past_its_blinks_escapes_like_any_env_animal`,
+    `a_fireworm_outside_a_big_world_neither_blinks_nor_escapes`,
+    `a_fireworm_blinks_under_its_count_only_with_both_radii_set`,
+    `a_blinking_pass_blinks_with_an_avatar_near_and_never_starts_the_escape_clock`,
+    `the_far_away_death_and_the_alive_time_come_before_the_blink`,
+    `the_rules_read_the_refresh_radius_and_time_and_the_fireworm_slots`,
+    `a_timed_out_gadget_hands_its_slot_back_to_the_owners_zone_count`,
+    `clearing_sends_every_tracked_animal_off_with_a_miss_and_keeps_the_zone_counts`,
+    `zone_counts_round_trip_through_the_save_part`,
+    `a_login_on_another_day_from_four_in_the_morning_clears_every_count`
+  - plan: 048, 049
+  - crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `scene_env_animal.rs`), game
+    (`console/commands.rs`, `seam/scene.rs`)
   - [ ] **In-game:** `tp -358 202 -695 3`, wait for butterflies, then `weather rain @<uid>`; the
     butterflies already out fly off at once.
+  - [ ] **In-game:** in scene 3, `spawn gadget 70590008` (a firefly, placed on the avatar); within a
+    second it vanishes and a firefly appears 5 m away. Walk within 3 m of it; it blinks away again.
+    Walk within 3 m of the third one; it stays 3 to 4 s without blinking, then flies off.
+  - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260, at most five crabs per 600 s), wait
+    until five crabs have come out, walk more than 40 m from them for 12 s, then log out and back
+    in (on a session begun after 4 am today) within 10 minutes of the first crab and return; no
+    crab comes out until those 10 minutes are over.
 
 ### 4.11 Fish pools
 Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
@@ -4470,9 +4498,12 @@ Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
     `a_refresh_over_the_pool_max_lets_unhooked_fish_go_first`,
     `a_refresh_fills_from_owed_fish_then_selects_up_to_the_max`,
     `the_daily_count_turns_at_four_in_the_morning`,
+    `a_count_reset_at_a_later_clock_holds_through_that_day_after_a_rewind`,
     `a_fish_pool_part_round_trips_its_stocks_daily_count_and_owed_fish`
   - [ ] **In-game:** `tp 1850 196 -1271 3` (scene 3 group 133001055, pool 1002, gadget 70950099);
     fish swim in the pond, walking into it scatters them, and 10 s after leaving it they come back.
+  - [ ] **In-game:** at pool 1002, `time shift +1d` and catch a fish, then `time reset` and catch
+    another; the gate trace's last `FishPoolDataNotify` reads `today_fish_num` 2, not 1.
 - [x] **WLD-290** Casting draws a fish to the bait by weighted distance, shocks fish in flee range,
   and leaving the pool's range ends fishing and restores the team.
   - plan: 069
@@ -5745,14 +5776,15 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
   - unit-tested: world-ability `equip_affix_start_notifies_the_owner_with_the_cd`, `a_start_inside_the_cooldown_restarts_it`
   - [ ] **In-game:** equip a weapon whose passive has a cooldown (Favonius Sword) and land a crit that procs it; particles drop, and the passive does not proc again until its 12 s cooldown ends.
 - [x] **CMB-153** Weapon passives and artifact set bonuses grant their abilities and talents to the wielder (`AbilitySource::EquipAffix`): the weapon's affixes, then the active set bonuses, each by affix id, refreshed on wear, take-off, refinement and set count changes.
-  - partial: the grants are built / official's platform-exclusive weapon affix rules (server data, 079 "Platform exclusive weapon affixes": every passive applies on every platform) and `AvatarInfo.equip_affix_list` (each affix's left cooldown)
-  - unit-tested: player-core `equip_affixes_grant_the_weapon_affix_then_the_set_bonuses`, `a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none`, `one_piece_of_a_set_grants_no_bonus`, `a_worn_weapon_grants_its_affix_and_a_swap_moves_it`, `a_set_bonus_applies_at_two_pieces_and_drops_when_one_comes_off`, `refining_a_worn_weapon_grants_the_new_refinement_s_affix_params`
-  - plan: 044, 056
-  - crates: player-core (`avatar/props.rs`)
+  - partial: the grants and `AvatarInfo.equip_affix_list` (each affix's left cooldown, official `EquipComp::toClient`) are built / official's platform-exclusive weapon affix rules (server data, 079 "Platform exclusive weapon affixes": every passive applies on every platform) and the affix cooldowns' save (official `AvatarBin.avatar_equip_affix_list`), so a relog clears them
+  - unit-tested: player-core `equip_affixes_grant_the_weapon_affix_then_the_set_bonuses`, `a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none`, `one_piece_of_a_set_grants_no_bonus`, `a_worn_weapon_grants_its_affix_and_a_swap_moves_it`, `a_set_bonus_applies_at_two_pieces_and_drops_when_one_comes_off`, `refining_a_worn_weapon_grants_the_new_refinement_s_affix_params`; world-ability `the_equip_affix_list_holds_each_cooling_affix_with_its_left_time`, `an_avatar_without_affix_cooldowns_lists_none`
+  - plan: 044, 045, 056
+  - crates: player-core (`avatar/props.rs`), world-ability (`exec/actions/affix.rs`), game (`seam/avatar.rs`)
   - [ ] **In-game:** equip Aquila Favonia on a sword user and let a hilichurl hit them below full HP; the passive heals them and hits nearby enemies, and does not trigger again for 15 s. Swap Aquila to another avatar; the first no longer triggers it.
   - [ ] **In-game:** wear 4-piece Noblesse Oblige and use the burst; the party shows the Noblesse ATK buff icon. Take one piece off and burst again; no buff icon appears.
   - [ ] **In-game:** note the heal of the Aquila Favonia check, refine the worn Aquila to refinement 2 and trigger the passive again at the same HP; the heal number is larger.
   - [ ] **In-game:** with Wavebreaker's Fin on a polearm user, use the burst on a training dummy with a four-member team, then swap two members for avatars with lower max energy (team change) and burst again; the second burst's damage is lower.
+  - [ ] **In-game:** capturing packets in co-op, let a hilichurl trigger the Aquila Favonia passive of the host's field avatar, then within 15 s have the host swap another member of the team out (team change); the guest's `SceneTeamUpdateNotify` carries that avatar's `avatar_info.equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000. A team update more than 15 s after the trigger lists none.
 - [ ] **CMB-154** Decide whether the seam drops its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146); until answered it stays.
   - blocked: human decision (045 open question: `AvatarSkillInfoNotify` on a full entry)
 
@@ -6734,10 +6766,17 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
 - [ ] **QST-221** The post-3.4 `ENTER_VEHICLE` exec seats the player in a vehicle.
   - partial: found ambiguous, not recovered / not built
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
-- [ ] **QST-222** The 3.4 execs with no target on main: `CREATE_PATTERN_GROUP`, `REMOVE_PATTERN_GROUP`, `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` (no world entry point for the bored play); no 7.2 quest, talk or overlay row uses any of them, so none blocks a main.
+- [ ] **QST-222** The 3.4 execs once without a target on main: `CREATE_PATTERN_GROUP` (the pattern at a dummy point of scene 3, in the player's own world, owned by the exec's parent quest) and `REMOVE_PATTERN_GROUP` (that parent's group of the pattern), and `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` (no world entry point for the bored play).
   - plan: 059 (the M5 exec rows with no target)
-- [ ] **QST-223** Step 39808 of 398 seats the player in its chair (the chair lock it needs has no handler), so it finishes without a console force.
-  - partial: forced from the console at the M5 exit / no chair lock handler
+  - crates: player-quest (`exec/world.rs`, `intent.rs`), game (seam `quest_exec.rs`), world-group (`dynamic.rs`)
+  - partial: the two pattern execs built, as official (only the 7.2 random quest templates of mains 30000 to 30033 use them) / `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` not built: no 7.2 quest, random quest, talk or overlay row uses them
+  - unit-tested: player-quest `create_pattern_group_asks_for_the_pattern_at_a_big_world_point`, `create_pattern_group_fails_on_a_missing_point_or_a_bad_param`, `remove_pattern_group_names_the_pattern_of_the_exec_s_parent`; world-group `a_pattern_group_is_found_by_its_parent_quest_and_pattern`
+  - see also: WLD-150, QST-16
+  - [ ] **In-game:** take a random quest of mains 30000 to 30033 in scene 3; its pattern group's monsters appear at the quest's rescue point, and failing the quest removes them.
+    - blocked: prerequisite (QST-16)
+- [x] **QST-223** Step 39808 of 398 seats the player on the bench by `Q39808SitTarget` and finishes in play: the 7.2 client's chair lock is answered (CMB-80), then its `FINISH_PLOT` 39808 finishes the step.
+  - see also: CMB-80, PRO-203
+  - [ ] **In-game:** on main 398, finish 39807's talks, then walk to the step's marker by the bench; the avatar sits (the gate trace shows `EvtAvatarLockChairRsp` on 29981 with retcode 0), the plot plays and 39808 finishes with no console command.
 - [ ] **QST-77** The other post-3.4 execs the 7.2 data uses (`SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE`, `UNLOCK_AVATAR_TEAM_V2`, the `ABYSS_WAR_*` and vehicle kinds, `UNLOCK_EVENTS_ITEM`, the `DEFERRED_DUNGEON_*` execs and the rest of the 66; only `BATCH_SET_QUEST_VAR` is recovered); each blocks its main quests until recovered.
   - blocked: client recovery (each exec's meaning, by the recovery rule of 059)
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
@@ -7637,7 +7676,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - unit-tested: feature-shop `opening_the_battle_pass_mid_session_starts_the_running_season`, `a_closed_battle_pass_open_state_starts_nothing`
   - [ ] **In-game:** on an account below the battle pass unlock with a season set, the Paimon menu has no Battle Pass; reach the unlock (or `openstate 1300 1`) and it appears without a relog.
 - [x] **FEA-46** Missions are watchers: daily missions come back each day, weekly (cycle) missions and points reset at each cycle boundary from the Monday of the season begin at 04:00 local, and cross missions restart weekly even without a season.
-  - unit-tested: feature-shop `cycles_count_from_the_monday_of_the_season_begin`, `a_cycle_ends_at_four_local_across_both_dst_changes`, `a_mission_at_its_target_is_finished`, `daily_missions_come_back_on_a_new_day`, `a_finished_daily_mission_restarts_after_a_relog_and_a_new_day`, `a_relog_on_a_new_day_drops_the_old_watchers_finished_event`, `a_daily_refresh_at_a_later_clock_holds_through_that_day_after_a_rewind`, `cycle_missions_and_points_reset_at_each_cycle_boundary`, `without_a_season_the_cross_watchers_restart_weekly_and_add_no_missions`, `a_season_opening_mid_week_gets_fresh_cross_missions`, `a_cross_mission_whose_watcher_is_done_this_week_starts_finished`
+  - unit-tested: feature-shop `cycles_count_from_the_monday_of_the_season_begin`, `a_cycle_ends_at_four_local_across_both_dst_changes`, `a_mission_at_its_target_is_finished`, `daily_missions_come_back_on_a_new_day`, `a_finished_daily_mission_restarts_after_a_relog_and_a_new_day`, `a_relog_on_a_new_day_drops_the_old_watchers_finished_event`, `a_daily_refresh_at_a_later_clock_holds_through_that_day_after_a_rewind`, `cycle_missions_and_points_reset_at_each_cycle_boundary`, `without_a_season_the_cross_watchers_restart_weekly_and_add_no_missions`, `a_weekly_refresh_at_a_later_clock_holds_the_cross_watchers_through_that_week`, `a_season_opening_mid_week_gets_fresh_cross_missions`, `a_cross_mission_whose_watcher_is_done_this_week_starts_finished`
   - partial: daily refresh of missions whose row has no `refreshType` is an agent pick / the official refresh
   - blocked: server data (079 "Battle pass seasons")
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
@@ -7646,6 +7685,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     Chunk daily on the next two server days. Claim the level 1 free reward; the items arrive and the
     reward shows as claimed after a relog.
   - [x] **In-game:** with a battle pass season open and daily mission 72001 done, log out, run `time shift` past the next daily reset and log back in (the world unloaded); the login's `BattlePassAllDataNotify` already lists 72001 at 1/1 for the new day, no update right after.
+  - [ ] **In-game:** with a battle pass season open, `time shift` past the next Monday reset and `give 204 500` (weekly mission 73017 shows 500/1000), then `time reset` and relog; 73017 still shows 500/1000, not 0.
 - [x] **FEA-47** Monster-death and weekly boss missions count for every player who fought the monster, host and guest alike in co-op (`MpMonsterKilled`, `BossKilledByHate`).
   - crates: player-watcher, game (`seam/watcher.rs`)
   - [ ] **In-game:** in co-op, defeat the open-world weekly boss of scene 3 group 133002259 (config
@@ -10252,7 +10292,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - partial: every character without an unlock item joins at login and none is ever busy
   - blocked: server data (079 "GCG tavern character quests")
 - [x] **GCG-42** Weekly guests (official `GCGWeekChallenge`, state 3308): a weekly roll of four guests unlocking day by day at their level (`GCGWeekChallengeInfoNotify`), appended on a level-up, refreshed on the Monday reset; beating every challenge of a guest's level finishes it once.
-  - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
+  - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_refresh_at_a_later_clock_holds_through_its_own_week_after_a_rewind`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
   - see also: PRO-294
   - [ ] **In-game:** at Invokation level 2 or 3, in a week whose guests were rolled and unlocked without a clock shift, relog and open the weekly guest list; it lists four guests, one unlocking per day from Monday (from level 4 all four on Monday, as official), those of later days with their unlock day (7.2: `unlock_time` at 1 of each locked guest in `GCGWeekChallengeInfoNotify`).
   - [ ] **In-game:** open the weekly guest list after beating one guest; the gauntlet progress bar counts the finished guests.
@@ -10260,6 +10300,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - [ ] **In-game:** reach Invokation level 2 from level 1; the weekly guest list fills without a relog.
   - [x] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
   - [ ] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
+  - [ ] **In-game:** `time shift` past the next Monday reset and open the weekly guest list (a new week's guests), then `time reset` and relog; the list still shows those guests, not a third roll.
   - [ ] **In-game:** beat every challenge of an unlocked week guest's level, then stay logged in through `time shift` past the Monday reset; the client gets `GCGLevelChallengeDeleteNotify` (7.2 4888) listing that level at 6, and the level's challenges show unfinished again without a relog (official `refreshNpcInfo`).
   - [ ] **In-game:** beat an unlocked week guest in the tavern until each of its challenges is done; the weekly guest list marks it finished at once and after a relog, and the Adventurer Handbook's weekly guest target (investigation 40001, the only 7.2 `GCG_FINISH_WEEK_CHALLENGE` watcher) completes. No achievement watches a week finish in 7.2; a card game achievement moves only by a counter the duel's challenges count.
 - [ ] **GCG-43** Weekly guests gated by their open condition (`openQuestId`).
@@ -11962,7 +12003,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - [ ] **In-game:** use a quest's teleport button; the gate trace shows `QuestTransmitReq` on 8227 with the point at 11 and the quest at 12.
 - [x] **PRO-30** `WorldPlayerReviveReq` (21369, empty) and `WorldPlayerReviveRsp` (22826) carry the open-world party revive.
   - unit-tested: proto-v72 `v72_world_player_revive_req_is_the_empty_class_at_21369`
-  - [ ] **In-game:** let the whole party fall in the open world and press revive; the gate trace shows `WorldPlayerReviveReq` on 21369 answered by `WorldPlayerReviveRsp` on 22826.
+  - [x] **In-game:** let the whole party fall in the open world and press revive; the gate trace shows `WorldPlayerReviveReq` on 21369 answered by `WorldPlayerReviveRsp` on 22826.
 - [x] **PRO-31** The scene-entry pathfinding requests (`PathfindingEnterSceneReq` 2375, `ToTheMoonEnterSceneReq` 6191) carry the scene, `ObstacleModifyNotify` (2330) its obstacles at 14 (shape at 4) and removed ids at 15, and `ClientAIStateNotify` (868) the monster at 2 and its tactic at 1.
   - unit-tested: proto-v72 `v72_scene_entry_pathfinding_requests_read_the_scene`, `v72_obstacle_modify_notify_reads_the_removed_ids_at_15`, `v72_obstacle_info_reads_the_shape_at_4`, `v72_client_ai_state_notify_reads_the_entity_at_2_and_the_tactic_at_1`
   - [x] **In-game:** log in and walk near monsters until one changes its behaviour; the gate trace shows `PathfindingEnterSceneReq` on 2375 and `ToTheMoonEnterSceneReq` on 6191 with scene 3, `ObstacleModifyNotify` on 2330 with obstacles at 14 (shape at 4) and removed ids at 15, and `ClientAIStateNotify` on 868 with the monster's entity id at 2 and its tactic at 1, none of them undecodable.
@@ -12096,9 +12137,9 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
 - [x] **PRO-203** Sitting on chairs decodes on their 7.2 ids: `EvtAvatarLockChairReq` (5375), `EvtAvatarLockChairRsp` (29981), `EvtAvatarSitDownNotify` (9888), `EvtAvatarStandUpNotify` (23346). Behaviour: CMB-80.
   - [ ] **In-game:** sit on a bench and stand up again; the gate trace shows `EvtAvatarLockChairReq` (5375) answered on 29981, `EvtAvatarSitDownNotify` (9888) and `EvtAvatarStandUpNotify` (23346), none undecodable.
 - [x] **PRO-204** Fight props and life state decode on their 7.2 ids: `AvatarFightPropNotify` (1629), `AvatarFightPropUpdateNotify` (6762), `AvatarLifeStateChangeNotify` (21416), `EntityFightPropUpdateNotify` (23211), `WorldPlayerDieNotify` (4889). Behaviour: ACC-132, CMB-3, CMB-120, CMB-64, CMB-38, CMB-6.
-  - [ ] **In-game:** take a hit from a hilichurl, heal with food, then let an avatar fall; the gate trace shows `EntityFightPropUpdateNotify` (23211), `AvatarFightPropUpdateNotify` (6762), `AvatarLifeStateChangeNotify` (21416) and `WorldPlayerDieNotify` (4889), none undecodable, and the HP bars match.
+  - [x] **In-game:** take a hit from a hilichurl, heal with food, then let an avatar fall; the gate trace shows `EntityFightPropUpdateNotify` (23211), `AvatarFightPropUpdateNotify` (6762), `AvatarLifeStateChangeNotify` (21416) and `WorldPlayerDieNotify` (4889), none undecodable, and the HP bars match.
 - [x] **PRO-205** Stamina and food satiation decode on their 7.2 ids: `SceneAvatarStaminaStepReq` (24614), `SceneAvatarStaminaStepRsp` (23102), `AvatarSatiationDataNotify` (9478). Behaviour: CMB-61.
-  - [ ] **In-game:** climb a cliff until stamina runs low, then eat two healing dishes in a row; the gate trace shows `SceneAvatarStaminaStepReq` (24614) answered on 23102 and `AvatarSatiationDataNotify` (9478), none undecodable, and the full-belly icon shows.
+  - [x] **In-game:** climb a cliff until stamina runs low, then eat two healing dishes in a row; the gate trace shows `SceneAvatarStaminaStepReq` (24614) answered on 23102 and `AvatarSatiationDataNotify` (9478), none undecodable, and the full-belly icon shows.
 - [x] **PRO-206** Ability sync decodes on their 7.2 ids: `AbilityChangeNotify` (3232), `AbilityInvocationFailNotify` (8013), `ClientAbilitiesInitFinishCombineNotify` (27048), `ClientAbilityChangeNotify` (29899), `ClientAbilityInitFinishNotify` (20121), `ServerGlobalValueChangeNotify` (21972), `ServerUpdateGlobalValueNotify` (26688), `AvatarEquipAffixStartNotify` (27131), `EntityTagChangeNotify` (23837), `CanUseSkillNotify` (3222). Behaviour: WLD-331, CMB-97, PLT-171, CMB-87, WLD-34, CMB-95.
   - [ ] **In-game:** log in and use each avatar's skill once; the gate trace shows `ClientAbilityInitFinishNotify` (20121), `ClientAbilityChangeNotify` (29899), `AbilityChangeNotify` (3232) and `ServerGlobalValueChangeNotify` (21972), none undecodable.
 
@@ -12425,7 +12466,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - unit-tested: proto-v72 `v72_seal_battle_begin_notify_carries_the_max_at_2_and_the_radius_at_6`, `v72_seal_battle_progress_notify_carries_the_max_at_3_and_the_radius_at_13`
   - [ ] **In-game:** start the seal battle of scene 3 group 133001106; the gate trace shows `SealBattleBeginNotify` on 7320 with the maximum at 2 and the radius at 6, then `SealBattleProgressNotify` on 7291 with them at 3 and 13, and the client shows the radius, the 0 of 10 count and a timer counting down from 100 seconds.
 - [x] **PRO-189** Waypoints and map teleports decode on their 7.2 ids: `UnlockTransPointReq` (20494), `UnlockTransPointRsp` (6339), `SceneTransToPointReq` (26942), `SceneTransToPointRsp` (2443), `PersonalSceneJumpReq` (21536), `PersonalSceneJumpRsp` (2882), `GetScenePointReq` (2720). Behaviour: ACC-192, WLD-15, ACC-69, WLD-13, WLD-16, ACC-42.
-  - [ ] **In-game:** walk up to a locked Teleport Waypoint to unlock it, teleport to it from the map, then use a domain's personal scene jump; the gate trace shows `UnlockTransPointReq` (20494), `SceneTransToPointReq` (26942) and `PersonalSceneJumpReq` (21536) decoded and answered, none undecodable, and each lands.
+  - [x] **In-game:** walk up to a locked Teleport Waypoint to unlock it, teleport to it from the map, then use a domain's personal scene jump; the gate trace shows `UnlockTransPointReq` (20494), `SceneTransToPointReq` (26942) and `PersonalSceneJumpReq` (21536) decoded and answered, none undecodable, and each lands.
 - [x] **PRO-190** Map marks and area unlocks decode on their 7.2 ids: `GetSceneAreaReq` (8758), `GetSceneAreaRsp` (4256), `AllMarkPointNotify` (9998), `MarkMapReq` (6510), `MarkMapRsp` (4145), `MapAreaChangeNotify` (5170), `SceneAreaUnlockNotify` (5612), `UnfreezeGroupLimitNotify` (23381). Behaviour: ACC-193, WLD-22, ACC-197, ACC-198, ACC-270, WLD-182.
   - [ ] **In-game:** open the map, place a custom pin, then walk into an area not yet unlocked; the gate trace shows `GetSceneAreaReq` (8758), `MarkMapReq` (6510) answered on 4145, and `SceneAreaUnlockNotify` (5612) as the area unlocks, none undecodable, and the pin stays after a relog.
 - [x] **PRO-191** World areas, weather and player locations decode on their 7.2 ids: `EnterWorldAreaReq` (1142), `EnterWorldAreaRsp` (2758), `SceneAreaWeatherNotify` (25995), `ScenePlayerLocationNotify` (20584), `WorldPlayerLocationNotify` (486). Behaviour: WLD-74, WLD-6, WLD-176, WLD-29, WLD-295.
@@ -12582,6 +12623,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
   - [ ] **In-game:** start a forge, then cancel it from the queue; the gate trace shows `ForgeStartRsp` (1759), `ForgeQueueDataNotify` (24138) and `ForgeQueueManipulateReq` (2494) answered on 3772, none undecodable, and the materials come back.
 - [x] **PRO-264** Alchemy decodes on their 7.2 ids: `CombineReq` (3580), `CombineDataNotify` (24832), `CombineFormulaDataNotify` (263). Behaviour: FEA-118, FEA-98.
   - [ ] **In-game:** convert a material at an Alchemy bench; the gate trace shows `CombineReq` (3580), `CombineDataNotify` (24832) at login, none undecodable, and the product reaches the bag.
+    - FAIL 2026-11-25 L12-1: the Mondstadt bench page lists its recipes but ignores tabs, close and Craft, its tab hints read "En", and only a relog leaves it; no `CombineReq` is sent
 - [x] **PRO-265** Cooking decodes on their 7.2 ids: `PlayerCookReq` (7106), `PlayerCookRsp` (8867), `PlayerCookArgsRsp` (6026), `CookDataNotify` (3732), `CookRecipeDataNotify` (3020). Behaviour: FEA-101, FEA-297, FEA-98.
   - [ ] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` (7106) answered on 8867, `CookDataNotify` (3732) and `CookRecipeDataNotify` (3020), none undecodable, and the dish reaches the bag.
 - [x] **PRO-266** The rest of the processing messages decode on their 7.2 ids: `CompoundDataNotify` (23233), `GetCompoundDataRsp` (23550), `PlayerCompoundMaterialBoostRsp` (23127), `PlayerCompoundMaterialReq` (22579), `PlayerCompoundMaterialRsp` (1895). Behaviour: FEA-107.

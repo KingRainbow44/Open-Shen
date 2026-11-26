@@ -777,20 +777,26 @@ by `point_type`) and stay on the gather path.
 ```rust
 /// Unix seconds, 0 for unset, as official compares them.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct EnvAnimal { far_away_since_s: u64, escape_since_s: u64, disappear_at_s: u64 }
+pub struct EnvAnimal {
+    far_away_since_s: u64, escape_since_s: u64, disappear_at_s: u64,
+    blinks: u32,   // official `escape_num_`
+}
 
-/// `CONST_VALUE_ENV_ANIMAL_REFRESH` slots 1 (radius) and 2 (time), and whether
-/// `CONST_VALUE_FIREWORM_ESCAPE_PARMA` makes 70590008 blink.
+/// `CONST_VALUE_ENV_ANIMAL_REFRESH` slots 1 (radius) and 2 (time), and the fireworm's blink.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EnvAnimalRules { pub far_away: FarAway, pub fireworm_blinks: bool }
+pub struct EnvAnimalRules { pub far_away: FarAway, pub fireworm: FirewormEscape }
 pub struct FarAway { pub radius_m: u32, pub after_s: u32 }
+/// `CONST_VALUE_FIREWORM_ESCAPE_PARMA` slots 0, 1 and 2; a missing slot reads 0.
+pub struct FirewormEscape { pub radius_m: u32, pub appear_radius_m: u32, pub max_blinks: u32 }
 
 impl EnvAnimalRules {
     pub fn from_const_values(values: &ConstValues) -> Result<Self, NoEnvAnimalRefresh>;
 }
+impl FirewormEscape { fn blinks_after(self, blinks: u32) -> bool; }
 
-enum Leave { Die, Escape, Timeout }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE alone,
-                                      // Timeout also handing back a scene spawn's zone slot
+enum Leave { Die, Escape, Timeout, Blink }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE
+                                             // alone; Timeout also hands back a zone slot;
+                                             // Blink is 049's `fireworm_blink`, then Escape
 ```
 
 - Load: without readable refresh slots 1 and 2, `from_const_values` answers
@@ -816,9 +822,16 @@ enum Leave { Die, Escape, Timeout }   // LIFE_DEAD then VISION_DIE; VISION_GATHE
   2. Alive time: `now > disappear_at_s` leaves with `Leave::Timeout`, `VISION_GATHER_ESCAPE`
      after 049's `release_zone` (official `onEnvAnimalTimeout`) for a gadget the scene spawner
      placed.
-  3. Fireworm: 70590008 (hard-coded by official) with `fireworm_blinks` would blink to a point
-     `appear_radius` away (`SceneEnvAnimalComp::fireWormEscapeBlink`, a new gadget with
-     `VISION_MEET`); not built, so it neither blinks nor escapes here.
+  3. Fireworm (official `firewormSpecialEscape`): 70590008 (hard-coded by official) blinks while
+     `max_blinks` is over its `blinks` and both radii are non-zero (`blinks_after`). The slots
+     follow official `checkEnvAnimalConfig`'s locals: 0 the escape radius, 1 the appear radius,
+     2 the blink count (7.2: 3 m, 5 m, two blinks). Such a pass skips step 4: with a current
+     avatar within `radius_m` (plane distance, strict) in a big world scene, 049's
+     `fireworm_blink` spawns a new 70590008 `appear_radius_m` away on the plane (049's
+     `ring_point`, an angle drawn in `[0, 2pi)` from `WorldRng`, the height kept) carrying
+     `blinks + 1`, then
+     this one leaves with `VISION_GATHER_ESCAPE`. Outside a big world nothing happens (official
+     acts only on a `PlayerWorldScene`). Past its blinks it takes step 4 like any animal.
   4. Escape: without a row nothing happens. The first pass with a current avatar within
      `escapeRadius` (plane distance, strict) starts the clock, which never resets; past
      `escapeTime` (strictly) it leaves with `Leave::Escape`.
@@ -827,10 +840,12 @@ enum Leave { Die, Escape, Timeout }   // LIFE_DEAD then VISION_DIE; VISION_GATHE
   record as 049's `capture`, so it stays gone until its group refreshes.
 - `excludeWeathers` and the zone index are read only by `SceneEnvAnimalComp` for the animals it
   spawned (`onWeatherChange`, `onEnvAnimalTimeout`), so neither applies to a group gadget. Its
-  spawn draw reads `excludeWeathers` (049); `onWeatherChange` is not built. The zone index is
+  spawn draw and 049's `on_weather_change` read `excludeWeathers`. The zone index is
   049's `EnvAnimalZone`, set by `createAnimal` (`setZoneIndex`) and read on the alive-time
   leave, which official skips at index 0.
 - Not built: the player `EnvAnimalEvent`, the drop hint notify and the item limit output record.
+- Tests: the fireworm slots, `blinks_after` and the blink step as plain functions;
+  the blink, the blink count running out and the blink outside a big world on a test world.
 
 ### Viewpoints (`view.rs`)
 
@@ -2047,7 +2062,12 @@ Unit tests:
   `a_butterfly_left_alone_dies_after_the_far_away_time`,
   `a_butterfly_escapes_once_its_alive_time_is_over`,
   `a_butterfly_escapes_from_an_avatar_inside_its_escape_radius`,
-  `a_fireworm_near_an_avatar_neither_blinks_nor_escapes`.
+  `a_fireworm_blinks_under_its_count_only_with_both_radii_set`,
+  `a_blinking_pass_blinks_with_an_avatar_near_and_never_starts_the_escape_clock`,
+  `the_far_away_death_and_the_alive_time_come_before_the_blink`,
+  `a_fireworm_near_an_avatar_blinks_five_metres_away_then_leaves`,
+  `a_fireworm_past_its_blinks_escapes_like_any_env_animal`,
+  `a_fireworm_outside_a_big_world_neither_blinks_nor_escapes`.
 - `view.rs`: `a_viewpoint_plans_a_view_with_no_cost_or_reward`,
   `a_start_op_leaves_the_viewpoint_standing`,
   `viewing_reports_the_scene_group_and_config_to_the_viewer`,
@@ -2196,6 +2216,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     and 40 m from it for 61 s; it flies off (gather escape) without a death.
   - [ ] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then step within 4 m
     of it; it flies off and is gone within 3 s.
+  - [ ] **In-game:** in scene 3, `spawn gadget 70590008`; it blinks 5 m away at once, blinks
+    again when approached within 3 m, and the third one flies off 3 to 4 s after the approach
+    (WLD-288).
 - `interact/`:
   - [ ] **In-game:** walk toward a chest and press interact at the first moment the client offers
     it, from several angles; the server never answers `DISTANCE_LONG` and logs no beyond-distance
@@ -3464,3 +3487,19 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   event raise or a type init; the distance, cooldown and far-teleport checks stay unbuilt
   (`079#vehicle-const-slot-order`). Tests seen failing on `todo!()` first; four in-game checks
   added under WLD-295, not run.
+- [11-25-2026] (20:31:25) Fireworm blink (`feat/world-env-animal-escape`, WLD-288), official 3.4
+  `firewormSpecialEscape` and `onUpdateTimer`'s blink branch: `EnvAnimalRules.fireworm_blinks`
+  became `FirewormEscape`, the three `CONST_VALUE_FIREWORM_ESCAPE_PARMA` slots in the order
+  `checkEnvAnimalConfig`'s locals name them (escape radius 3, appear radius 5, two blinks in
+  7.2); `EnvAnimal.blinks` is official `escape_num_`; `Leave::Blink` runs 049's `fireworm_blink`,
+  then the gadget leaves with `VISION_GATHER_ESCAPE`, in a big world only. `gadget.rs` gained
+  `spawn_gadget_as` for the blink's `VISION_MEET`. Tests seen failing on `todo!()` stubs first;
+  `a_fireworm_near_an_avatar_neither_blinks_nor_escapes` replaced by the blink tests. In-game
+  check under WLD-288, not run.
+- [11-25-2026] (20:40:00) on `fix/clock-rewind-weekly-and-fish-refresh`: the fish pool's daily count (official
+  `refreshDailyOutput`) reset whenever its stamp's day differed from today, so a `time reset` after
+  a `time shift +1d` zeroed it again and the pool's daily limit could be fished twice. A count
+  reset stamped at a later clock now holds through its own day (`refreshed_today` replaces
+  `same_day`), the rule 064 and 070 follow. Test
+  `a_count_reset_at_a_later_clock_holds_through_that_day_after_a_rewind`, seen failing first.
+  In-game check under WLD-289, not run.

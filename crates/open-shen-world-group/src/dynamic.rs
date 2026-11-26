@@ -254,7 +254,7 @@ pub fn create_pattern_group(
     if !known {
         return Err(GroupError::NoPatternScript(pattern_id));
     }
-    if parent_quest != 0 && owns_pattern_group(world, scene, pattern_id, parent_quest) {
+    if find_pattern_group(world, scene, pattern_id, parent_quest).is_some() {
         warn!("parent quest {parent_quest} already has a pattern {pattern_id} group, refused");
         return Err(GroupError::PatternGroupExists {
             parent_quest,
@@ -285,8 +285,17 @@ pub fn create_pattern_group(
     Ok(GroupId(id))
 }
 
-/// Official `findPatternGroupByParentQuest`: one live group per parent quest and pattern.
-fn owns_pattern_group(world: &World, scene: Entity, pattern_id: u32, parent_quest: u32) -> bool {
+/// Official `findPatternGroupByParentQuest`: one live group per parent and pattern, none for 0.
+pub fn find_pattern_group(
+    world: &World,
+    scene: Entity,
+    pattern_id: u32,
+    parent_quest: u32,
+) -> Option<GroupId> {
+    if parent_quest == 0 {
+        return None;
+    }
+
     let owned = GroupOrigin::Pattern {
         pattern_id,
         parent_quest,
@@ -295,7 +304,8 @@ fn owns_pattern_group(world: &World, scene: Entity, pattern_id: u32, parent_ques
         .resource::<PatternGroupIndex>()
         .of_scene(scene)
         .filter_map(|group| world.get::<Group>(group))
-        .any(|held| held.origin == owned && held.life == GroupLife::Active)
+        .find(|held| held.origin == owned && held.life == GroupLife::Active)
+        .map(|held| held.key.group)
 }
 
 /// Official `removePatternGroup`; the id is free again once the unload finishes.
@@ -615,6 +625,23 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
             .insert(scene, LAST_PATTERN_GROUP_ID);
         let again = create_pattern_group(&mut harness.world, scene, 40, 500).unwrap();
         assert_eq!(again, GroupId(1));
+    }
+
+    #[test]
+    fn a_pattern_group_is_found_by_its_parent_quest_and_pattern() {
+        let (mut harness, scene) = patterned();
+        let first = create_pattern_group(&mut harness.world, scene, 40, 500).unwrap();
+        let second = create_pattern_group(&mut harness.world, scene, 40, 600).unwrap();
+        create_pattern_group(&mut harness.world, scene, 40, 0).unwrap();
+
+        let find = |pattern_id, parent_quest| {
+            find_pattern_group(&harness.world, scene, pattern_id, parent_quest)
+        };
+        assert_eq!(find(40, 500), Some(first));
+        assert_eq!(find(40, 600), Some(second));
+        assert_eq!(find(41, 500), None);
+        assert_eq!(find(40, 700), None);
+        assert_eq!(find(40, 0), None);
     }
 
     #[test]

@@ -4,11 +4,12 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_player_core::avatar::change_element;
 use open_shen_player_quest::intent::{
-    AreaState, ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, GroupUnload, InitSuite,
-    LockGameTime, LockWeather, NotifyGroupLua, QuestLock, QuestLuaEvent, RefreshGroupMonster,
-    RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup,
-    ReviveTeam, ScenePoint, SetClimateArea, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
-    TeamRefill, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+    AreaState, ChangeAvatarElement, ChangeLevelTag, CreatePatternGroup, FillCurAvatarEnergy,
+    GroupUnload, InitSuite, LockGameTime, LockWeather, NotifyGroupLua, QuestLock, QuestLuaEvent,
+    RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups,
+    RegisterDynamicGroup, RemovePatternGroup, ReviveTeam, ScenePoint, SetClimateArea, SetGameTime,
+    SetSceneTag, SetWeatherArea, TagOp, TeamRefill, TransferToScenePoint,
+    UnregisterDailyTaskGroups, UnregisterDynamicGroup,
 };
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::{GroupId, LifeState, SceneId, SceneType, Uid};
@@ -20,7 +21,8 @@ use open_shen_world_combat::{
 use open_shen_world_group::api::{find_or_load_group, notify_lua, refresh_all_monsters};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{
-    Unload, clear_unregistered_dynamic_saves, register_daily_task_groups, register_dynamic_group,
+    Unload, clear_unregistered_dynamic_saves, create_pattern_group, find_pattern_group,
+    register_daily_task_groups, register_dynamic_group, remove_pattern_group,
     unregister_daily_task_groups, unregister_dynamic_group,
 };
 use open_shen_world_group::event::GroupTarget;
@@ -66,6 +68,8 @@ pub(super) fn register_groups(r: &mut Registrar) {
     r.on_intent(register_dynamic);
     r.on_intent(unregister_dynamic);
     r.on_intent(refresh_world_quest_flow);
+    r.on_intent(create_pattern);
+    r.on_intent(remove_pattern);
     r.on_player(PlayerPhase::Login, queue_dynamic_save_cleanup);
     r.on_intent(clear_dynamic_saves);
 }
@@ -163,6 +167,42 @@ fn refresh_world_quest_flow(world: &mut World, intent: RefreshWorldQuestFlowSuit
     if let Err(error) = refresh_world_quest_flow_suite(world, group, intent.suite, true) {
         warn!("{intent:?} refused: {error}");
     }
+}
+
+/// Official `execCreatePatternGroup` on the main world scene, which only the owner's world holds.
+fn create_pattern(world: &mut World, intent: CreatePatternGroup) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
+    let Some(scene) = scene_entity(world, intent.scene_id) else {
+        debug!("{intent:?} with its scene not loaded, ignored");
+        return;
+    };
+
+    let created = create_pattern_group(world, scene, intent.pattern_id, intent.parent_quest.0);
+    if let Err(error) = created {
+        warn!("{intent:?} refused: {error}");
+    }
+}
+
+/// Official `execRemovePatternGroup`: the parent quest's group of that pattern, if it has one.
+fn remove_pattern(world: &mut World, intent: RemovePatternGroup) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
+    let Some(scene) = scene_entity(world, intent.scene_id) else {
+        debug!("{intent:?} with its scene not loaded, ignored");
+        return;
+    };
+    let parent_quest = intent.parent_quest.0;
+    let Some(group) = find_pattern_group(world, scene, intent.pattern_id, parent_quest) else {
+        debug!("{intent:?}: the parent quest has no such pattern group");
+        return;
+    };
+
+    remove_pattern_group(world, scene, group);
 }
 
 fn register_daily_groups(world: &mut World, intent: RegisterDailyTaskGroups) {

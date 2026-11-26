@@ -312,7 +312,7 @@ fn scatter(world: &mut World, origin: Vec3, index: usize) -> Vec3 {
 }
 
 /// In `[0, 1)`: 24 bits, since an `f32` rounds a full `u32` ratio up to 1.
-fn unit(rng: &mut WorldRng) -> f32 {
+pub(crate) fn unit(rng: &mut WorldRng) -> f32 {
     (rng.next_u32() >> 8) as f32 / (1u32 << 24) as f32
 }
 

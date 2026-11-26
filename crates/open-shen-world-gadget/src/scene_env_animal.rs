@@ -1,12 +1,14 @@
 //! Official `SceneEnvAnimalComp`: butterflies, crabs and the like spawned around each avatar.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{GadgetBornType, MonsterBornType};
-use open_shen_resources::{AnimalEntity, ConstValues, EnvAnimalWeight, ResourcePack, ZONE_ANIMAL};
-use open_shen_types::{GadgetId, MonsterId, Uid, Vec3};
+use open_shen_resources::{
+    AnimalEntity, ConstValues, EnvAnimalWeight, MonsterTables, ResourcePack, ZONE_ANIMAL,
+};
+use open_shen_types::{GadgetId, MonsterId, SceneId, Uid, Vec2, Vec3};
 use open_shen_world_scene::area::CurrentArea;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{Transform, despawn_entities};
@@ -14,13 +16,20 @@ use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::time::{MINUTES_PER_DAY, game_minutes};
-use open_shen_world_scene::weather::{ClimateType, PlayerWeather};
+use open_shen_world_scene::weather::{
+    self, ClimateType, ForcedClimates, PlayerWeather, WeatherCells,
+};
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
+use crate::ability::MEET;
 use crate::client::in_bounds;
-use crate::env_animal::far_away_due;
-use crate::gadget::{DIE, GadgetSpawn, Interactable, MISS, notify_dead, spawn_gadget};
+use crate::env_animal::{ESCAPE, EnvAnimal, FIREWORM, far_away_due};
+use crate::env_zones::with_scene_zones;
+use crate::gadget::{
+    DIE, Gadget, GadgetSpawn, Interactable, MISS, notify_dead, record_left, spawn_gadget,
+    spawn_gadget_as,
+};
 use crate::monster::{Monster, MonsterSpawn, leaving_with, spawn_monster};
 
 const REFRESH: &str = "CONST_VALUE_ENV_ANIMAL_REFRESH";
@@ -217,13 +226,11 @@ fn spawn_near(world: &mut World, rules: &SpawnRules, scene: Entity, player: Enti
         return;
     };
     let zone = &zones.zones[index];
-    let admitted = world
-        .get_mut::<SceneEnvAnimals>(scene)
-        .is_some_and(|mut held| {
-            let count = held.zones.entry(index).or_default();
-            count.admit(now_s, zone.refresh_time_s, zone.animal_max_num)
-        });
-    if !admitted {
+    let admitted = with_scene_zones(world, scene, |counts| {
+        let count = counts.entry(index).or_default();
+        count.admit(now_s, zone.refresh_time_s, zone.animal_max_num)
+    });
+    if admitted != Some(true) {
         return;
     }
 
@@ -272,17 +279,119 @@ fn spawn_near(world: &mut World, rules: &SpawnRules, scene: Entity, player: Enti
             return;
         }
     };
-    if let Some(mut held) = world.get_mut::<SceneEnvAnimals>(scene) {
-        held.zones.entry(index).or_default().animals += 1;
-        if let Some(entity) = entity {
-            held.animals.push(Tracked {
-                entity,
-                far_away_since_s: 0,
-            });
-        }
+    with_scene_zones(world, scene, |counts| {
+        counts.entry(index).or_default().animals += 1;
+    });
+    if let Some(entity) = entity {
+        track(world, scene, entity);
     }
     if let (Some(gadget), Some((AnimalEntity::Gadget, _))) = (entity, animal) {
         world.entity_mut(gadget).insert(EnvAnimalZone(index));
+    }
+}
+
+/// Joins official `env_animal_map_`, so the pass, the clear and a weather change see it.
+fn track(world: &mut World, scene: Entity, entity: Entity) {
+    let tracked = Tracked {
+        entity,
+        far_away_since_s: 0,
+    };
+    match world.get_mut::<SceneEnvAnimals>(scene) {
+        Some(mut held) => held.animals.push(tracked),
+        None => {
+            let held = SceneEnvAnimals {
+                animals: vec![tracked],
+                ..SceneEnvAnimals::default()
+            };
+            world.entity_mut(scene).insert(held);
+        }
+    }
+}
+
+/// Official `fireWormEscapeBlink`: a fresh fireworm at `pos`, met, carrying the blink count.
+pub(crate) fn fireworm_blink(world: &mut World, scene: Entity, pos: Vec3, blinks: u32) {
+    let spawn = GadgetSpawn {
+        entity: None,
+        scene,
+        gadget_id: FIREWORM,
+        pos,
+        rot: Vec3::ZERO,
+        born: GadgetBornType::NONE,
+        state: 0,
+        interact: Interactable::Enabled,
+        owner: None,
+        script: None,
+        level: 1,
+    };
+    let fireworm = match spawn_gadget_as(world, spawn, MEET) {
+        Ok(fireworm) => fireworm,
+        Err(error) => {
+            debug!("fireworm blink {blinks} in {scene}: {error}");
+            return;
+        }
+    };
+
+    if let Some(mut animal) = world.get_mut::<EnvAnimal>(fireworm) {
+        animal.blinks = blinks;
+    }
+    track(world, scene, fireworm);
+}
+
+/// Official `onWeatherChange`: each tracked gadget the climate at its spot now excludes escapes.
+pub fn on_weather_change(world: &mut World, scene: Entity) {
+    let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
+        return;
+    };
+    escape_excluded(world, scene, |world, pos| {
+        climate_here(world, scene_id, pos)
+    });
+}
+
+/// Official `findWeatherByPosition` in the scene's Normal cell; off the mesh is no climate.
+fn climate_here(world: &World, scene: SceneId, pos: Vec3) -> ClimateType {
+    let cell_of = world
+        .get_resource::<WeatherCells>()
+        .and_then(|cells| cells.0);
+    let Some(cell) = cell_of.and_then(|cell_of| cell_of(world, scene, Vec2::new(pos.x, pos.z)))
+    else {
+        return ClimateType::NONE;
+    };
+
+    let tables = world.resource::<GameData>().0.scene();
+    let areas = weather::scene_weather_areas(world, scene);
+    let forced = world.get_resource::<ForcedClimates>();
+
+    weather::climate_at(tables, scene, pos, cell, &areas, forced)
+}
+
+fn escape_excluded(
+    world: &mut World,
+    scene: Entity,
+    climate_at: impl Fn(&World, Vec3) -> ClimateType,
+) {
+    let Some(held) = world.get::<SceneEnvAnimals>(scene) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.monster();
+
+    let mut escaping = Vec::new();
+    for animal in &held.animals {
+        let (Some(gadget), Some(transform)) = (
+            world.get::<Gadget>(animal.entity),
+            world.get::<Transform>(animal.entity),
+        ) else {
+            continue;
+        };
+        let (id, climate) = (gadget.gadget_id.0, climate_at(world, transform.pos));
+        if weather_excludes(tables, AnimalEntity::Gadget, id, climate) {
+            escaping.push(animal.entity);
+        }
+    }
+
+    for gadget in escaping {
+        record_left(world, gadget);
+        despawn_entities(world, &[gadget], ESCAPE);
     }
 }
 
@@ -305,14 +414,8 @@ fn draw(
         .get(owner)
         .and_then(|player| world.get::<PlayerWeather>(player))
         .map_or(ClimateType::NONE, |weather| weather.climate);
-    let monster = data.monster();
     let excluded = |row: &EnvAnimalWeight| {
-        let monster_row = monster.monsters.get(MonsterId(row.animal_id));
-        let gather_row = monster
-            .env_animal_gathers
-            .get((row.entity_type, row.animal_id));
-        monster_row.is_some_and(|held| excludes(&held.exclude_weathers, climate))
-            || gather_row.is_some_and(|held| excludes(&held.exclude_weathers, climate))
+        weather_excludes(data.monster(), row.entity_type, row.animal_id, climate)
     };
     let picks = candidates(&row.weights, hour, excluded);
     Some(
@@ -366,11 +469,10 @@ fn clear_scene_env_animals(world: &mut World, scene: Entity) {
     despawn_entities(world, &leaving, MISS);
 }
 
-/// On the scene root: official `env_animal_map_` and `env_zone_info_map_`; runtime only.
+/// On the scene root: official `env_animal_map_`; runtime only, the zone counts are the owner's.
 #[derive(Component, Default, Debug)]
 pub struct SceneEnvAnimals {
     animals: Vec<Tracked>,
-    zones: HashMap<usize, ZoneCount>,
     disabled: bool,
 }
 
@@ -383,9 +485,7 @@ pub(crate) fn release_zone(world: &mut World, gadget: Entity, scene: Entity) {
     let Some(EnvAnimalZone(index)) = world.get::<EnvAnimalZone>(gadget).copied() else {
         return;
     };
-    if let Some(mut held) = world.get_mut::<SceneEnvAnimals>(scene) {
-        release(&mut held.zones, index);
-    }
+    with_scene_zones(world, scene, |counts| release(counts, index));
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -396,9 +496,9 @@ struct Tracked {
 
 /// Unix seconds, 0 for never refreshed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct ZoneCount {
-    last_refresh_s: u64,
-    animals: u32,
+pub(crate) struct ZoneCount {
+    pub(crate) last_refresh_s: u64,
+    pub(crate) animals: u32,
 }
 
 impl ZoneCount {
@@ -416,7 +516,7 @@ impl ZoneCount {
 }
 
 /// Official `onEnvAnimalTimeout`, which a gadget skips at index 0, its unset zone index.
-fn release(zones: &mut HashMap<usize, ZoneCount>, index: usize) {
+fn release(zones: &mut BTreeMap<usize, ZoneCount>, index: usize) {
     if index == 0 {
         return;
     }
@@ -482,14 +582,27 @@ fn candidates(
         .collect()
 }
 
-/// Official feeds a degree-ranged angle to `cos` and `sin` as radians; height stays the avatar's.
-fn ring_point(center: Vec3, radius_m: u32, angle: f32) -> Vec3 {
+/// `angle` in radians, height kept; official's spawn passes a degree-ranged angle unconverted.
+pub(crate) fn ring_point(center: Vec3, radius_m: u32, angle: f32) -> Vec3 {
     let radius = radius_m as f32;
     Vec3::new(
         center.x + radius * angle.cos(),
         center.y,
         center.z + radius * angle.sin(),
     )
+}
+
+/// Official `checkEnvAnimalWeather`'s refusal: the monster or gather row of `id` excludes it.
+fn weather_excludes(
+    tables: &MonsterTables,
+    entity: AnimalEntity,
+    id: u32,
+    climate: ClimateType,
+) -> bool {
+    let monster = tables.monsters.get(MonsterId(id));
+    let gather = tables.env_animal_gathers.get((entity, id));
+    monster.is_some_and(|row| excludes(&row.exclude_weathers, climate))
+        || gather.is_some_and(|row| excludes(&row.exclude_weathers, climate))
 }
 
 /// `excludeWeathers` names `climate`; 7.2 writes them in Chinese.
@@ -509,11 +622,12 @@ fn excludes(names: &str, climate: ClimateType) -> bool {
 mod tests {
     use std::collections::BTreeMap;
 
-    use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
+    use open_shen_proto::game::{SceneEntityAppearNotify, SceneEntityDisappearNotify, VisionType};
     use open_shen_resources::ConstValueRow;
 
     use super::*;
-    use crate::testing::{BUTTERFLY, Harness, LIZARD, OWNER};
+    use crate::env_zones::EnvAnimalZones;
+    use crate::testing::{BIG_WORLD, BUTTERFLY, FIREFLY, Harness, LIZARD, OWNER, pack};
 
     const RAIN: ClimateType = ClimateType(3);
     const THUNDERSTORM: ClimateType = ClimateType(4);
@@ -619,7 +733,7 @@ mod tests {
             last_refresh_s: 1000,
             animals,
         };
-        let mut zones = HashMap::from([(0, held(2)), (3, held(2)), (4, held(0))]);
+        let mut zones = BTreeMap::from([(0, held(2)), (3, held(2)), (4, held(0))]);
 
         release(&mut zones, 3);
         release(&mut zones, 3);
@@ -645,7 +759,12 @@ mod tests {
         group_max: 6,
     };
 
-    /// A big world with the owner at 100 0 100 and the scene tracking `animals`.
+    const ONE_IN_ZONE_3: ZoneCount = ZoneCount {
+        last_refresh_s: 1,
+        animals: 1,
+    };
+
+    /// A big world with the owner at 100 0 100, zone 3 holding one, and the scene tracking `animals`.
     fn tracking(harness: &mut Harness, animals: &[Entity]) -> Entity {
         let scene = harness.big_world();
         harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
@@ -657,17 +776,37 @@ mod tests {
                     far_away_since_s: 1,
                 })
                 .collect(),
-            zones: HashMap::from([(
-                3,
-                ZoneCount {
-                    last_refresh_s: 1,
-                    animals: 1,
-                },
-            )]),
             ..SceneEnvAnimals::default()
         };
         harness.world.entity_mut(scene).insert(held);
+        let counts = BTreeMap::from([(3, ONE_IN_ZONE_3)]);
+        let zones = EnvAnimalZones(BTreeMap::from([(BIG_WORLD, counts)]));
+        let owner = harness.player(OWNER);
+        harness.world.entity_mut(owner).insert(zones);
         scene
+    }
+
+    fn owner_zones(harness: &Harness) -> BTreeMap<usize, ZoneCount> {
+        let owner = harness.player(OWNER);
+        let zones = harness.world.get::<EnvAnimalZones>(owner).unwrap();
+        zones.0.get(&BIG_WORLD).cloned().unwrap_or_default()
+    }
+
+    fn gadget_at(harness: &mut Harness, scene: Entity, gadget_id: GadgetId, pos: Vec3) -> Entity {
+        let spawn = GadgetSpawn {
+            entity: None,
+            scene,
+            gadget_id,
+            pos,
+            rot: Vec3::ZERO,
+            born: GadgetBornType::NONE,
+            state: 0,
+            interact: Interactable::Enabled,
+            owner: None,
+            script: None,
+            level: 1,
+        };
+        spawn_gadget(&mut harness.world, spawn).unwrap()
     }
 
     fn lizard(harness: &mut Harness, scene: Entity) -> Entity {
@@ -738,20 +877,7 @@ mod tests {
         let mut harness = Harness::new(&[]);
         let scene = harness.big_world();
         let animal = lizard(&mut harness, scene);
-        let spawn = GadgetSpawn {
-            entity: None,
-            scene,
-            gadget_id: BUTTERFLY,
-            pos: Vec3::new(110.0, 0.0, 100.0),
-            rot: Vec3::ZERO,
-            born: GadgetBornType::NONE,
-            state: 0,
-            interact: Interactable::Enabled,
-            owner: None,
-            script: None,
-            level: 1,
-        };
-        let butterfly = spawn_gadget(&mut harness.world, spawn).unwrap();
+        let butterfly = gadget_at(&mut harness, scene, BUTTERFLY, Vec3::new(110.0, 0.0, 100.0));
         tracking(&mut harness, &[animal, butterfly]);
         harness.sent::<SceneEntityDisappearNotify>();
 
@@ -768,7 +894,115 @@ mod tests {
         );
         let held = harness.world.get::<SceneEnvAnimals>(scene).unwrap();
         assert!(held.animals.is_empty());
-        assert_eq!(held.zones[&3].animals, 1);
+        assert_eq!(owner_zones(&harness)[&3], ONE_IN_ZONE_3);
+    }
+
+    #[test]
+    fn a_timed_out_gadget_hands_its_slot_back_to_the_owners_zone_count() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let butterfly = gadget_at(&mut harness, scene, BUTTERFLY, Vec3::new(110.0, 0.0, 100.0));
+        tracking(&mut harness, &[butterfly]);
+        harness.world.entity_mut(butterfly).insert(EnvAnimalZone(3));
+
+        release_zone(&mut harness.world, butterfly, scene);
+
+        assert_eq!(owner_zones(&harness)[&3].animals, 0);
+    }
+
+    #[test]
+    fn a_weather_change_sends_off_each_tracked_gadget_the_climate_excludes() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let animal = lizard(&mut harness, scene);
+        let butterfly = gadget_at(&mut harness, scene, BUTTERFLY, Vec3::new(110.0, 0.0, 100.0));
+        let fireworm = gadget_at(&mut harness, scene, FIREFLY, Vec3::new(90.0, 0.0, 100.0));
+        tracking(&mut harness, &[animal, butterfly, fireworm]);
+        harness.sent::<SceneEntityDisappearNotify>();
+
+        escape_excluded(&mut harness.world, scene, |_, _| SUNNY);
+        harness.settle();
+        assert!(harness.world.get_entity(butterfly).is_ok());
+
+        escape_excluded(&mut harness.world, scene, |_, _| RAIN);
+        harness.settle();
+
+        assert!(harness.world.get_entity(butterfly).is_err());
+        assert!(harness.world.get_entity(fireworm).is_ok());
+        assert!(harness.world.get_entity(animal).is_ok());
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].1.disappear_type, VisionType::GATHER_ESCAPE);
+        assert_eq!(owner_zones(&harness)[&3], ONE_IN_ZONE_3);
+    }
+
+    #[test]
+    fn weather_excludes_reads_the_gather_and_the_monster_rows_of_the_id() {
+        let pack = pack();
+        let tables = pack.monster();
+
+        assert!(weather_excludes(
+            tables,
+            AnimalEntity::Gadget,
+            BUTTERFLY.0,
+            RAIN
+        ));
+        assert!(weather_excludes(
+            tables,
+            AnimalEntity::Gadget,
+            BUTTERFLY.0,
+            THUNDERSTORM
+        ));
+        assert!(!weather_excludes(
+            tables,
+            AnimalEntity::Gadget,
+            BUTTERFLY.0,
+            SUNNY
+        ));
+        assert!(!weather_excludes(
+            tables,
+            AnimalEntity::Gadget,
+            FIREFLY.0,
+            RAIN
+        ));
+        assert!(!weather_excludes(
+            tables,
+            AnimalEntity::Monster,
+            LIZARD.0,
+            RAIN
+        ));
+    }
+
+    #[test]
+    fn a_blink_spawns_a_met_fireworm_carrying_the_count_and_tracked_without_a_zone() {
+        let mut harness = Harness::new(&[]);
+        let scene = tracking(&mut harness, &[]);
+        harness.sent::<SceneEntityAppearNotify>();
+        let at = Vec3::new(103.0, 0.0, 100.0);
+
+        fireworm_blink(&mut harness.world, scene, at, 1);
+
+        let mut gadgets = harness.world.query::<(Entity, &Gadget, &Transform)>();
+        let [(blinked, pos)] = gadgets
+            .iter(&harness.world)
+            .filter(|(_, gadget, _)| gadget.gadget_id == FIREWORM)
+            .map(|(entity, _, transform)| (entity, transform.pos))
+            .collect::<Vec<_>>()[..]
+        else {
+            panic!("one fireworm");
+        };
+        assert_eq!(pos, at);
+        assert_eq!(harness.world.get::<EnvAnimal>(blinked).unwrap().blinks, 1);
+        assert!(harness.world.get::<EnvAnimalZone>(blinked).is_none());
+        let held = harness.world.get::<SceneEnvAnimals>(scene).unwrap();
+        assert!(held.animals.iter().any(|animal| animal.entity == blinked));
+        let id = harness.entity_id(blinked).raw();
+        let appeared = harness.sent::<SceneEntityAppearNotify>();
+        let met = appeared.iter().any(|(_, notify)| {
+            notify.appear_type == VisionType::MEET
+                && notify.entity_list.iter().any(|info| info.entity_id == id)
+        });
+        assert!(met, "{appeared:?}");
     }
 
     #[test]

@@ -146,6 +146,7 @@ fn fill_missing_stamina(world: &mut World, player: Entity, limit: StaminaValue) 
 
 fn on_login(world: &mut World, player: Entity) {
     time::stamp_login(world, player);
+    time::start_time_resend(world, player);
     level::refresh(world, player);
     open_state::recheck_all(world, player);
     let now = world.resource::<WallClock>().now();

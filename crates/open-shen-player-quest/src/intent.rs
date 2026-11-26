@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::DepotPlan;
-use open_shen_types::{GroupId, QuestId, SceneId, Uid, Vec3};
+use open_shen_types::{GroupId, MainQuestId, QuestId, SceneId, Uid, Vec3};
 
 /// Official `addQuestSceneRange` on start; the world reports leaving it once, then drops it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -94,6 +94,28 @@ pub struct RefreshGroupMonster {
 }
 
 impl Intent for RefreshGroupMonster {}
+
+/// Official `createPatternGroup` in the player's own world; one live group per parent and pattern.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CreatePatternGroup {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub pattern_id: u32,
+    pub parent_quest: MainQuestId,
+}
+
+impl Intent for CreatePatternGroup {}
+
+/// Official `findPatternGroupByParentQuest`, then `removePatternGroup`, in the player's own world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RemovePatternGroup {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub pattern_id: u32,
+    pub parent_quest: MainQuestId,
+}
+
+impl Intent for RemovePatternGroup {}
 
 /// Official `execNotifyGroupLua`: the group, loaded if missing, hears the quest start or end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

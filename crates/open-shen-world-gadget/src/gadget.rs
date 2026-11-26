@@ -193,6 +193,15 @@ pub(crate) fn notify_dead(world: &mut World, entity: Entity) {
 }
 
 pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, SpawnError> {
+    spawn_gadget_as(world, spawn, BORN)
+}
+
+/// `spawn_gadget` appearing with `appear` rather than `VISION_BORN`.
+pub(crate) fn spawn_gadget_as(
+    world: &mut World,
+    spawn: GadgetSpawn,
+    appear: VisionContext,
+) -> Result<Entity, SpawnError> {
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .gadget()
@@ -273,7 +282,7 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,
     };
-    match spawn_entities(world, vec![(Some(entity), spec)], BORN) {
+    match spawn_entities(world, vec![(Some(entity), spec)], appear) {
         Ok(spawned) => Ok(spawned[0]),
         Err(error) => {
             if spawn.entity.is_none() {

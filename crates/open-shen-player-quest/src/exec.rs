@@ -221,6 +221,14 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::AddQuestProgress, quest::add_quest_progress),
     official(QuestExecType::NotifyDailyTask, daily::notify_daily_task),
     official(
+        QuestExecType::CreatePatternGroup,
+        world::create_pattern_group,
+    ),
+    official(
+        QuestExecType::RemovePatternGroup,
+        world::remove_pattern_group,
+    ),
+    official(
         QuestExecType::RefreshGroupSuiteRandom,
         world::refresh_group_suite_random,
     ),

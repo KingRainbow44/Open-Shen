@@ -17,6 +17,8 @@ use open_shen_transport::admin::{
 };
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 use open_shen_types::{AvatarId, ItemCount, ItemId, MainQuestId, PointId, SceneId};
+use open_shen_world_gadget::on_weather_change;
+use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::weather::{ClimateType, force_climate};
 
 use super::args::{ArgError, ArgReader, Names};
@@ -552,6 +554,15 @@ fn weather(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Str
     let climate = climate_arg(args)?;
     let area =
         force_climate(world, player, climate).ok_or("the player stands in no weather area")?;
+
+    // Official GM leaves env animals be; only the forecast, not built, runs `onWeatherChange`.
+    if let Some(scene) = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene)
+    {
+        on_weather_change(world, scene);
+    }
+
     Ok(vec![match climate.and_then(ClimateType::name) {
         Some(name) => format!("forced weather area {} to {name}", area.0),
         None => format!("cleared weather area {}", area.0),

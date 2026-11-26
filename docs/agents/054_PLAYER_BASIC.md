@@ -1974,3 +1974,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   never moves its offset at runtime). `follow_request` and it share one notify builder. Test
   `a_clock_shift_sends_every_player_the_time_notifies_of_a_login`, seen failing first; gate green.
   Official also resends `PlayerTimeNotify` every 10 s while the clock runs; not built here.
+- [11-25-2026] (20:40:00) on `fix/clock-rewind-weekly-and-fish-refresh`: the 10 s resend is built. `time::start_time_resend`
+  runs from the `Login` hook and schedules a repeating 10 s timer on the player's own
+  `PausableClock` (official `PausableTimerMgr::update` sends `notifyPlayerTime` once 10 s have
+  passed since the last one while the clock runs); a relog keeps the timer already running
+  (runtime marker `TimeResend`), a paused clock fires nothing and a detached player's send is
+  dropped (official `isConnected`). Agent: official counts the 10 s in wall time from the last
+  notify of any kind, here it is 10 s of running player clock. Test
+  `a_running_clock_resends_the_player_time_every_ten_seconds_and_a_paused_one_never`, seen failing
+  first. In-game check under ACC-286, not run.
