@@ -131,7 +131,8 @@ and info hooks, and the moderation callout.
   the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
   world, each gadget of the old id in a loaded group of the city removed and made again from its
   config), world-gadget's `CityLevelRead` over the owner's statue levels, and the
-  `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
+  `NotifyOfferingGroup`, `GroupRequest` (a refresh sent on as `RefreshGroupSuite` in the group's
+  scene) and `BlossomReads`
   (`can_register_groups`, the scene tag read over world-scene's `active_scene_tags`) wiring; the
   blossom feeds (`SceneTagChanged` and `GroupsReplaced` to the owner's camps, world-gadget's
   `BlossomChestOpened` to its claimer's watchers) and the `GrantBlossomBagReward` executor (one
@@ -411,7 +412,9 @@ and info hooks, and the moderation callout.
   `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid` (with feature-exploration, the
   city levels too), `GetMapAreaReq` from
   player-core's `map_areas` of the world owner, and player-core's `notify_all_marks` on each
-  `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included);
+  `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included),
+  player-core's `send_owner_levels` (the owner's chain levels) to a guest on co-op's
+  `PlayerJoinedWorld`;
   `map_dest` and `map_reason` from player-core's transfer types to world-scene's. With
   world-gadget, `CreateVehicleReq` (official `onCreateVehicleReq`: the point unlocked on the world
   owner's record, else `VEHICLE_POINT_NOT_UNLOCK`, then the point's config and world-gadget's
@@ -483,6 +486,7 @@ and info hooks, and the moderation callout.
   p1 the challenge index, p2 at most the least seconds left at its finish, 0 when none),
   `VehicleEntered` and (through world-gadget's `VehicleExitHooks`, inline, so a rider leaving the
   world steps before its save) `VehicleExited` to the rider when their vehicle type has a code,
+  world-gadget's `VehicleKilled` to the vehicle's owner,
   and with
   world-play a `GallerySettled` on `TimeUp` as `GalleryTimeUp` for a gallery player still in the
   gallery's scene, and a balloon or fall gallery's settle, to its owner alone and only when it

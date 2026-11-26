@@ -103,6 +103,7 @@ use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::drop_material::mark_auto_enter_bag;
 use crate::server::gadget_controller::GadgetControllerRow;
 use crate::server::group_link_default::set_default_activate;
+use crate::server::material_delete::{MaterialDeleteRow, material_deletes};
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
 use crate::server::subfield::SubfieldDrops;
 use crate::server::tower_override::TowerScheduleOverride;
@@ -369,6 +370,7 @@ const GADGET_CONTROLLER_OVERLAY: &str = "Server/GadgetController.json";
 const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
+const MATERIAL_DELETE_OVERLAY: &str = "Server/MaterialDelete.json";
 const TOWER_SCHEDULE_OVERLAY: &str = "Server/TowerScheduleOverride.json";
 const WORLD_SPAWNS_OVERLAY: &str = "Server/WorldSpawns.json";
 const GACHA_BANNER_OVERLAY: &str = "Server/GachaScheduleConfig.json";
@@ -455,6 +457,8 @@ pub struct ItemTables {
     pub reliquary_powerups: Vec<ReliquaryPowerupRow>,
     pub buffs: Table<BuffRow>,
     pub share_cds: Table<ShareCdRow>,
+    /// Expiring materials, from the optional server overlay; a material without a row never expires.
+    pub material_deletes: Table<MaterialDeleteRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1025,6 +1029,12 @@ impl ItemTables {
                 weigh_powerups(POWERUP_WEIGHT_OVERLAY, &mut reliquary_powerups, weights)
             });
         load.errors.extend(weighed.err());
+        let material_deletes = read_rows(pack, MATERIAL_DELETE_OVERLAY, Presence::Optional)
+            .and_then(|rows| material_deletes(MATERIAL_DELETE_OVERLAY, &materials, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                Table::default()
+            });
         let tables = Self {
             const_values,
             materials: load.table(MATERIAL_EXCEL, materials),
@@ -1038,6 +1048,7 @@ impl ItemTables {
             reliquary_powerups,
             buffs: load.read_table(BUFF_EXCEL),
             share_cds: load.read_table(SHARE_CD_EXCEL),
+            material_deletes,
         };
         load.finish(tables)
     }

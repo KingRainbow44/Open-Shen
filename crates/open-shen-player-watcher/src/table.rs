@@ -436,6 +436,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::vehicle_duration,
         None,
     ),
+    server(
+        T::VehicleKilledByMonster,
+        On::VehicleKilled,
+        scene::vehicle_killed_by_monster,
+        None,
+    ),
     leaf(T::DoCook),
     leaf(T::DoForge),
     leaf(T::DoCompound),

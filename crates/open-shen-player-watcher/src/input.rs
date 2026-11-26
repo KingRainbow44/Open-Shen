@@ -159,6 +159,11 @@ pub enum WatcherEvent {
         vehicle_type: u32,
         seated_s: u32,
     },
+    /// Official `VehicleKilledEvent`, to the vehicle's owner; `by_monster` is its attacker type 2.
+    VehicleKilled {
+        vehicle_type: u32,
+        by_monster: bool,
+    },
     /// Official `GroupMarkPlayerActionEvent`; `area_id` is the group's, 0 without one.
     GroupActionMarked {
         area_id: u32,
@@ -298,6 +303,7 @@ pub enum EventKind {
     ClimateAreaEntered,
     VehicleEntered,
     VehicleExited,
+    VehicleKilled,
     GroupActionMarked,
     DungeonFinished,
     DungeonTeamDone,
@@ -354,6 +360,7 @@ impl WatcherEvent {
             Self::ClimateAreaEntered { .. } => EventKind::ClimateAreaEntered,
             Self::VehicleEntered { .. } => EventKind::VehicleEntered,
             Self::VehicleExited { .. } => EventKind::VehicleExited,
+            Self::VehicleKilled { .. } => EventKind::VehicleKilled,
             Self::GroupActionMarked { .. } => EventKind::GroupActionMarked,
             Self::DungeonFinished { .. } => EventKind::DungeonFinished,
             Self::DungeonTeamDone { .. } => EventKind::DungeonTeamDone,

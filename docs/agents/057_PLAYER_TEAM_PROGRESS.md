@@ -477,10 +477,12 @@ pub enum ChainNotify { Send, Silent }
   (`onGadgetChainSetLevelEvent` sets the team value for chain 100005 that the shelter worktop
   check reads) and `WidgetLightStone` (reads a level); each reads `chain_level` or observes
   `GadgetChainLevelChanged`.
-- 7.2 only: `SceneOwnerGadgetChainLevelNotify` (v70 cmd 7213: a level map and `is_enter_world`)
-  likely gives a guest the owner's levels on entering the world, which the chain-gated
-  `V3_1/PermissonOperator` worktops show. The v72 numbering names it only; its cmd id and fields
-  wait on recovery from the 7.2 client binary (human ruling 2026-11-21), so it is not sent.
+- 7.2 only: `SceneOwnerGadgetChainLevelNotify` (7.2 29077, recovered from the client: the level
+  map at 11, `is_enter_world` at 3). `send_owner_levels(world, owner, guest)` sends the owner's
+  levels with `is_enter_world` set; the game seam calls it on co-op's `PlayerJoinedWorld`, a
+  guest's first scene init in the owner's world. The 7.2 client stores the map, and with the flag
+  unset compares it against each scene gadget's chain and fires a level change; official 3.4 has
+  no such message, so a resend to guests on an owner's level change is not built.
 - Tests (`chains.rs`): `login_seeds_every_row_at_its_init_level_and_drops_removed_chains`,
   `set_chain_level_clamps_notifies_and_emits_the_change`,
   `set_chain_level_without_a_record_or_row_changes_nothing`,
@@ -838,8 +840,10 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 - [x] Gadget chains: 048's `INTERACT_ACTION_SET_GADGET_CHAIN_BUFF` reads `chain_level`.
 - [ ] Gadget chains: 072's `WidgetWeatherWizard` (team value for chain 100005) and
   `WidgetLightStone` read or observe `GadgetChainLevelChanged`.
-- [ ] Gadget chains: send `SceneOwnerGadgetChainLevelNotify` to a guest entering the world, once
-  its 7.2 cmd id and fields are recovered from the client binary.
+- [x] Gadget chains: send `SceneOwnerGadgetChainLevelNotify` to a guest entering the world, once
+  its 7.2 cmd id and fields are recovered from the client binary. Built: `send_owner_levels` in
+  `crates/open-shen-player-core/src/scene_progress/chains.rs`, called from the game seam's
+  `scene.rs`.
 - [ ] Persist entries with golden tests; record the in-game items; run the full gate.
 - [x] M8 world boss chest takes ("Dungeon records"): `boss_chests`, its two functions, the event
   and fields 5 and 6; tests first.
@@ -1327,3 +1331,7 @@ None.
     `a_chain_item_stops_at_its_chains_max_level`, world-gadget's
     `a_chain_buff_row_sets_its_state_and_names_the_gadgets_chain_on_finish`. In-game checks on
     ACC-200 unticked, not run.
+- [11-25-2026] (19:40:19) `SceneOwnerGadgetChainLevelNotify` recovered from the 7.2 client
+  (29077; the map at 11, `is_enter_world` at 3) and sent to a guest on its world enter
+  (`send_owner_levels`, the seam's `PlayerJoinedWorld` route); test seen failing on a `todo!()`
+  stub first (`feat/proto-v72-item-recoveries`).

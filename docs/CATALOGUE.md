@@ -600,19 +600,23 @@ Crates: player-core (`item/relic.rs`, `item/relic_upgrade.rs`, `item/equipment.r
   - [x] **In-game:** feed an artifact with another artifact; the fed one leaves the bag and the level bar rises.
 
 ### 1.19 Destroying, converting and expiring items
-Crates: player-core (`item/destroy.rs`). Plans: 055. Milestones: M4, M8.
+Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), resources (`server/material_delete.rs`). Plans: 055. Milestones: M4, M8.
 
 - [x] **ACC-123** Destroying items (`DestroyMaterialReq`): a weapon returns its ores, an artifact its Mora, a destroyable material returns nothing; a refused entry destroys nothing; a return past its stack is cut.
   - unit-tested: player-core `destroying_a_weapon_removes_it_and_returns_its_ores`, `destroying_an_artifact_removes_it_and_returns_its_mora`, `a_destroyable_material_is_paid_and_returns_nothing`, `a_refused_entry_destroys_nothing`, `a_return_past_its_stack_limit_is_cut_and_an_unknown_one_left_out`
   - [x] **In-game:** `give 11301 1 @100000005` (Cool Steel), then destroy it from the bag's weapon page; it leaves the bag and three Enhancement Ore (104011) are added.
   - [x] **In-game:** `give 100011 5 @100000005`, then destroy two from the bag's material page; three are left and nothing is added.
   - [x] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and `Server/ReliquarySubStatWeight.json`, `give 51110 1 @100000005` (a one-star artifact), then destroy it from the bag's artifact page; it leaves the bag and Mora rises by 420.
-- [ ] **ACC-124** Expiring materials disappear at their time and return what their delete row gives (`TakeMaterialDeleteReturnReq`, `delete_info` in the bag).
-  - partial: none built (055 `expire.rs`) / the 7.2 material delete rows still need recovering from the client
-  - [ ] **In-game:** grant an expiring material with a two-minute overlay row; after two minutes it leaves the bag and the return dialog grants its return items.
-- [ ] **ACC-125** Exchanging Genesis Crystals for Primogems (`McoinExchangeHcoinReq`).
-  - partial: none built / the 7.2 response is mapped (9352), the request is not
-  - blocked: client recovery (7.2 `McoinExchangeHcoinReq`)
+- [x] **ACC-124** Expiring materials disappear at their time and return what their delete row gives (`TakeMaterialDeleteReturnReq` 5678, `MaterialDeleteReturnNotify` 25858, `delete_info` in the bag), as official 3.4: count down and delay week batches, a date time stack at once, the earliest batch spent first, returns owed until taken, seed returns never granted.
+  - unit-tested: player-core `returns_round_by_the_round_type_on_the_whole_count`, `a_count_down_batch_expires_its_seconds_after_it_was_obtained`, `a_delay_week_batch_expires_in_the_later_week`, `a_date_time_material_expires_all_at_once`, `spending_takes_the_earliest_batch_first`, `taking_returns_grants_only_the_requested_type`, `a_relog_after_the_delete_time_expires_on_spawn`, `the_bag_shows_each_batch_and_the_row_s_config`; resources `each_expire_type_reads_its_params`, `rows_official_refuses_fail_the_load`
+  - partial: built on the `Server/MaterialDelete.json` overlay / no rows ship: the general rows are server-side and the 7.2 client holds only the Beyond ones; `MaterialDeleteUpdateNotify` has no 7.2 id and is not sent
+  - blocked: server data (079 "Expiring material delete rows")
+  - [ ] **In-game:** add a `Server/MaterialDelete.json` row `{"id": 101001, "expireType": "CountDown", "expireTimeParam": ["120"], "returnItemMap": {"202": 2}}`, restart, grant ten Crystal Chunks (101001); the bag shows them with a two-minute expiry, after two minutes they leave the bag, and the bag's expired items dialog shows the ten chunks and 20 Mora, which taking it grants.
+  - [ ] **In-game:** with the same row, grant ten chunks, relog after the two minutes; they are gone on login and the expired items dialog still offers the 20 Mora.
+- [x] **ACC-125** Exchanging Genesis Crystals for Primogems (`McoinExchangeHcoinReq` 6708, `McoinExchangeHcoinRsp` 9352), as official 3.4: the ratio is `CONST_VALUE_PRODUCT_PARAM`'s third value (1 in 7.2), an off-ratio or zero count is `FAIL`, short or owed crystals `MCOIN_NOT_ENOUGH`, a Primogem count past u32 `HCOIN_EXCEED_LIMIT`; the Primogems arrive with no add hint.
+  - unit-tested: player-core `exchanging_pays_the_crystals_and_adds_the_primogems_without_a_hint`, `a_zero_count_or_a_count_off_the_ratio_fails_and_still_echoes`, `short_crystals_or_crystal_debt_is_not_enough`, `primogems_that_would_wrap_past_u32_are_refused_before_paying`
+  - [ ] **In-game:** with 100 Genesis Crystals (console), exchange 60 in the shop's Genesis Crystal panel; the panel closes without an error, the crystals read 40 and the Primogems rise by 60.
+  - [ ] **In-game:** with 10 Genesis Crystals, try to exchange 20; the client shows the not enough crystals message and nothing changes.
 - [x] **ACC-263** Dropping an item from the bag (`DropItemReq`) answers success and drops nothing, as official 3.4 (no ground drop exists there).
   - unit-tested: player-core `dropping_an_item_answers_success_and_keeps_it`
   - [ ] **In-game:** with the gate trace on, look for a 7.2 bag action that sends `DropItemReq` (3858); if one does, `DropItemRsp` answers retcode 0 and the item stays in the bag with its count.
@@ -992,9 +996,10 @@ Crates: player-core (`scene_progress/chains.rs`, `scene_progress/trees.rs`), gam
   - [ ] **In-game:** with chain 100002 at level 1 (a fresh account's Sacred Sakura level), `tp -2187 200 -3485 3` (group 133209010) and interact with the Thunder Sakura seed (config 10053, gadget 70330064, interact 35); the seed turns to `GearStart`, the gate trace shows `ServerBuffChangeNotify` adding team buff 500301, and the party shows the buff for about 15 seconds. In co-op, a guest interacting with one gets the host's level's buff.
   - [ ] **In-game:** use chain item 121615 from the quest bag; chain 100010 rises by one with a `GadgetChainLevelChangeNotify`.
     - blocked: prerequisite (a 7.2 path that uses the chain items: their rows carry no `maxUseCount` and pair the op with `ITEM_USE_UPGRADE_ITEM`)
-- [ ] **ACC-271** A guest entering the world gets the owner's chain levels (`SceneOwnerGadgetChainLevelNotify`).
-  - partial: not built / the notify's 7.2 id is unrecovered (057 task)
-  - blocked: client recovery (7.2 `SceneOwnerGadgetChainLevelNotify`)
+- [x] **ACC-271** A guest entering the world gets the owner's chain levels (`SceneOwnerGadgetChainLevelNotify` 29077, `is_enter_world` set) on its first scene init there.
+  - unit-tested: player-core `a_guest_entering_gets_the_owner_s_levels_flagged_as_the_world_enter`
+  - partial: sent on the guest's world enter / not resent to guests when the owner's levels change (7.2 only, no official 3.4 rule)
+  - [ ] **In-game:** as the host, raise a chain level (a chain worktop or the console), then have a second client join; the guest's gate trace shows `SceneOwnerGadgetChainLevelNotify` (29077) with the host's levels and `is_enter_world` true right after its scene init, and the chain-gated worktops show the host's level to the guest.
   - see also: FEA-142, FEA-200, WLD-188
 - [x] **ACC-201** Hitting a tree remembers it, drops wood by its chance after the cooldown (least recently hit trees forgotten), and saves the wood types obtained (the in-game tree check is the seam's tree item under WLD).
   - unit-tested: player-core `a_new_tree_is_remembered_and_its_first_hit_drops`, `a_hit_inside_the_cooldown_since_the_last_drop_is_ignored`, `the_chance_follows_the_trees_drops_and_holds_at_the_last`, `a_full_memory_forgets_the_least_recently_hit_tree`, `obtained_wood_types_round_trip`
@@ -4530,10 +4535,32 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     host sees the boat disappear.
 - [ ] **WLD-294** Vehicle create and enter distance and cooldown checks, and the exit on a far
   teleport.
-  - partial: no check / the `CONST_VALUE_VEHICLE_CONFIG` slot order is unrecovered (048 task)
-- [ ] **WLD-295** Vehicle team buffs, stamina use on vehicles, the killed event and the vehicle
+  - blocked: server data (079 "Vehicle const slot order")
+- [x] **WLD-295** Vehicle team buffs, stamina use on vehicles, the killed event and the vehicle
   locations in `ScenePlayerLocationNotify`.
-  - partial: not built (048 task)
+  - unit-tested: world-gadget `a_rider_holds_the_vehicles_team_buff_only_while_seated`,
+    `a_cost_stamps_its_scene_time_and_a_gain_stops_at_the_limit`,
+    `a_dashing_vehicle_pays_per_second_and_recovery_waits_after_the_last_cost`,
+    `only_turning_into_a_dash_starts_one`,
+    `the_drivers_timer_drains_a_dashing_vehicle_and_tells_only_the_driver`,
+    `the_driver_moving_its_vehicle_into_a_dash_pays_the_sprint_cost_once`,
+    `a_player_vehicle_killed_by_a_monster_names_the_attacker_to_its_owner`,
+    `scene_locations_list_each_player_vehicle_with_its_riders`; world-combat
+    `the_timer_ticks_the_driven_vehicle_only_where_the_avatar_would_recover`; world-ability
+    `a_vehicle_pays_the_ratio_of_its_own_limit_plus_the_delta_per_interval`,
+    `revive_fills_a_vehicles_own_stamina`; player-watcher
+    `vehicle_killed_by_monster_counts_only_its_type_killed_by_a_monster`
+  - blocked: bug L3-4
+  - see also: QST-171
+  - [ ] **In-game:** board a Waverider near a monster on the shore and let it attack; the seated
+    avatar takes no damage and is not targeted, and after getting off it is.
+  - [ ] **In-game:** sail a Waverider and hold dash until the boat's stamina bar runs low, then
+    sail without dashing; the bar drains while dashing and refills about 1.5 s after the last dash.
+  - [ ] **In-game:** in co-op, the host sails a Waverider while the guest opens the map; the
+    guest's map shows the host's boat moving.
+  - [ ] **In-game:** on an account without achievement 81077, sail a Waverider into monsters and
+    let them destroy the boat; hidden achievement 81077 (`VEHICLE_KILLED_BY_MONSTER` type 2)
+    completes.
 
 ### 4.13 Viewpoints
 Crates: world-gadget (`view.rs`). Plans: 048, 069. Milestones: M8.
@@ -5530,8 +5557,8 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
 - [x] **CMB-44** A swimming avatar whose stamina reaches zero drowns the whole field team (`all_avatar_die` under `DRAWN`); on land it kills nobody unless the cost forces it.
   - unit-tested: world-combat `stamina_running_out_while_swimming_drowns_every_field_avatar`, `stamina_running_out_on_land_kills_nobody`, `a_forced_zero_die_cost_drowns_the_team_on_land`, `swimming_in_with_no_stamina_drowns_at_once`
   - [x] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation plays and the team loads back in at the shore.
-- [x] **CMB-45** `SceneEntityDrownReq` drowns a monster (die type `DRAWN`, one without HP straight through the death pipeline); bosses, avatars and gadgets are left alone, and an id outside the scene answers `ENTITY_NOT_EXIST`.
-  - unit-tested: world-combat `a_drowned_monster_dies_with_the_drown_die_type`, `a_second_request_for_a_dead_monster_kills_nothing`, `a_monster_without_hp_goes_through_the_death_pipeline`, `a_monster_of_another_scene_is_refused_as_not_existing`, `an_avatar_or_a_gadget_is_left_alone`, `a_boss_is_left_alone`, `a_player_outside_any_scene_fails`
+- [x] **CMB-45** `SceneEntityDrownReq` drowns a monster (die type `DRAWN`, one without HP straight through the death pipeline); bosses, avatars and gadgets are left alone, and an id outside the scene answers `ENTITY_NOT_EXIST`. The answer carries only `retcode`, as official 3.4.
+  - unit-tested: world-combat `a_drowned_monster_dies_with_the_drown_die_type`, `the_response_carries_the_retcode_and_no_entity_id`, `a_second_request_for_a_dead_monster_kills_nothing`, `a_monster_without_hp_goes_through_the_death_pipeline`, `a_monster_of_another_scene_is_refused_as_not_existing`, `an_avatar_or_a_gadget_is_left_alone`, `a_boss_is_left_alone`, `a_player_outside_any_scene_fails`
   - [x] **In-game:** `tp` to Starfell Lake in scene 3 and lure a hilichurl into deep water; it plays its drown animation and disappears, and the gate log stops showing 1724 for it.
 
 ### 7.7 Fall damage
@@ -7884,7 +7911,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - see also: MP-55
   - [ ] **In-game:** block a friend; both lists drop each other and the blacklist page shows the
     blocked player, and removing them from it empties the page.
-- [x] **FEA-86** `GetRecentMpPlayerListReq`, `PlayerReportReq` and the chat emoji collection requests are answered empty.
+- [x] **FEA-86** `GetRecentMpPlayerListReq` and `PlayerReportReq` are answered empty.
   - [ ] **In-game:** open the recent co-op players tab and report a player from their profile card; both answer without an error or a stuck screen.
 - [x] **FEA-87** Profile cards (`GetPlayerSocialDetailReq`): the own detail, the server contact's (level 60, world level 8, its head avatar's picture) or another player's from multi's brief, with the viewer's relation, birthday (zeroes when unset), worn picture and costume; `PLAYER_NOT_EXIST` for an unknown uid.
   - unit-tested: feature-social `a_detail_is_filled_from_the_brief_and_the_viewers_relation`, `every_detail_carries_a_birthday_empty_when_unset`, `the_contacts_detail_comes_from_its_profile`, `the_contacts_picture_is_zero_when_its_avatar_has_none`, `friends_and_profile_cards_show_the_worn_picture_and_costume`, `an_unknown_uid_has_no_detail`
@@ -7962,7 +7989,10 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     client allows a longer line, `CHAT_TEXT_MAX_CHARS` is the wrong slot of the const row.
   - [ ] **In-game:** send the server contact a line holding an emoji from the system keyboard; the
     send fails with the client's unsupported-content message and no command runs.
-- **FEA-97** World chat: see MP-34 (emoji requests: FEA-86).
+- [x] **FEA-351** Chat emoji favourites: `SetChatEmojiCollectionReq` stores the list as sent in the `feature-social/emoji-collection` save part, past `CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT` (32 in 7.2) it answers 7037 and keeps the stored list, and `GetChatEmojiCollectionReq` lists it, as official 3.4.
+  - unit-tested: feature-social `a_stored_emoji_collection_is_listed_as_sent`, `an_emoji_collection_past_the_limit_is_refused_and_the_stored_one_kept`, `an_empty_emoji_collection_clears_the_stored_one`, `a_pack_without_the_limit_refuses_any_favourite`, `the_emoji_collection_matches_golden_bytes`, `a_save_without_the_emoji_part_loads_no_favourites`
+  - [ ] **In-game:** in the chat's emoji panel, favourite an emoji and save, then relog; the favourites tab still shows it, not only "+ Edit".
+- **FEA-97** World chat: see MP-34 (emoji favourites: FEA-351).
 ### 10.7 Cooking, processing, forging and crafting
 Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers), 055. Milestone: M4.
 
@@ -8224,8 +8254,18 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     the group load trigger. With `openstate 1406 1` and `give 107010 70`, offer the Frostbearing
     Tree (offering 1) up to level 8, then `tp 1934 198 -1266 3` and back so the group reloads; its
     `GetOfferingLevel` puts gadget 191001 in state 902 (903 at level 12).
-- [ ] **FEA-143** Post-3.4 offering actions (`GRANT_UNIQUE_ITEM`, `SET_QUEST_GLOBAL_VAR`, `IMPROVE_TPS_STAMINA`, the open state rows' `actionVec`) and the post-3.4 offerings' open state ids.
-  - partial: post-3.4 offerings read closed / their actions are undesigned
+- [x] **FEA-143** Post-3.4 offering actions (`GRANT_UNIQUE_ITEM`, `SET_QUEST_GLOBAL_VAR`, `IMPROVE_TPS_STAMINA`, the open state rows' `actionVec`) and the post-3.4 offerings' open state ids.
+  - unit-tested: feature-exploration `a_level_up_sets_its_quest_global_var`, `a_unique_item_is_granted_only_while_none_is_held`, `an_offering_opening_runs_its_open_state_actions`, `another_open_state_runs_no_offering_actions`, `an_unlock_point_takes_the_row_scene_unless_it_names_one`, `post_3_4_offering_names_resolve_to_their_7_2_ids`; resources `an_offering_level_row_without_a_level_reads_level_zero`, `offering_version_and_open_state_rows_read_their_7_2_keys`
+  - partial: the level actions, the open state row actions and the open state ids are built / `IMPROVE_TPS_STAMINA` is not
+  - blocked: client recovery (7.2 `PROP_MAX_TPS_STAMINA` number)
+  - [ ] **In-game:** at adventure rank 28 or more run `openstate 6004 1` (offering 10, the first
+    Nod-Krai shrine); cutscene 188 plays, the client gets `OpenStateChangeNotify` with 6013 at 1,
+    and waypoint 1708 of scene 3 shows unlocked on the map.
+  - [ ] **In-game:** with offering 10 open, `give 308 60` and offer twice at its shrine (scene 3,
+    by waypoint 1708); the gadget 220123 shows once in the bag after level 1 and is not granted a
+    second time at level 2, and level 2 sends `QuestGlobalVarNotify` with 7603901 at 1.
+  - [ ] **In-game:** run `openstate 4004 1` and `give 302 30`, then offer at the Fountain of Lucine
+    (offering 7); it rises to level 1 instead of answering `OFFERING_NOT_OPEN`.
 - [x] **FEA-144** Offering level watchers (`TRIGGER_OFFERING_LEVEL`) count levels reached, also before the watcher existed.
   - unit-tested: feature-exploration `an_offering_watcher_added_after_its_level_counts_it_at_once`, `an_offering_watcher_steps_on_its_level_or_any_above`
   - [ ] **In-game:** with the sacred tree already at a level an achievement asks for, relog and open
@@ -10500,7 +10540,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - [x] **In-game:** with accounts A and B online, A opens the Paimon menu's co-op screen and searches B's UID; B's card shows with B's name, level, head image and the join button.
   - [x] **In-game:** A searches a UID that is offline, then one no account has; each shows the client's player-not-found message.
   - [ ] **In-game:** with B online but co-op not yet unlocked (below its adventure rank or quest), A searches B's UID; A sees the not-found message, and B is not in A's nearby list.
-  - [ ] **In-game:** with B logged in and B's Co-Op Mode button active, restart the server; B confirms the "Server restarting" dialog and logs in again; A logs in and searches B's UID; B's card shows (L11-5).
+  - [x] **In-game:** with B logged in and B's Co-Op Mode button active, restart the server; B confirms the "Server restarting" dialog and logs in again; A logs in and searches B's UID; B's card shows (L11-5).
 - [x] **MP-5** The co-op screen's nearby players list (`GetOnlinePlayerListReq`) shows a sample of listed players from multi's directory, leaving out the viewer and the viewer's blacklist.
   - unit-tested: game `the_list_answers_one_card_per_listing`; multi `joinable_drops_only_the_viewer_and_the_viewers_blacklist`, `joinable_samples_at_most_the_limit`, `published_listings_are_listed_to_others_and_a_guest_is_got_with_its_host`, `the_head_picture_survives_the_bin`
   - [x] **In-game:** B logs in fresh, so B's world is in single-player mode with no guest since, and
@@ -11965,10 +12005,10 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
   - unit-tested: proto-v72 `v72_evt_create_gadget_notify_is_3100_with_the_captured_numbering`
   - partial: `room_id` reads 0 and `is_true_life_time_by_owner` false, so a monster-fired gadget lands in room 0 and is not tied to its owner
   - [ ] **In-game:** stand near a hilichurl archer until it shoots; the gate trace shows `EvtCreateGadgetNotify` on 3100 with the arrow's entity id at 7, the hilichurl at 2 and 3 and the gadget config at 9, never an undecodable 3100.
-- [x] **PRO-39** `SceneEntityDrownReq` (1724) carries the drowning entity at 4, and `SceneEntityDrownRsp` (21549, picked by elimination) answers with it at 10 and `retcode` at 4.
+- [x] **PRO-39** `SceneEntityDrownReq` (1724) carries the drowning entity at 4, and `SceneEntityDrownRsp` (21549, picked by elimination) holds an entity id at 10 and `retcode` at 4; the server fills only `retcode`, as official 3.4.
   - unit-tested: proto-v72 `v72_scene_entity_drown_req_reads_a_captured_request_at_1724`, `v72_scene_entity_drown_rsp_is_21549_with_the_entity_at_10`
-  - [ ] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownReq` on 1724 with the hilichurl's entity id at 4.
-  - [ ] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownRsp` on 21549 back with the hilichurl's entity id at 10 and `retcode` at 4, and the client logs no unknown command. 21549 is picked by elimination, not read from a client reader: of the six 7.2 commands holding only an entity id and a retcode, 3800 and 20461 are mapped to other messages and 26119, 1003 and 28220 have client readers.
+  - [x] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownReq` on 1724 with the hilichurl's entity id at 4.
+  - [ ] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownRsp` on 21549 back with only `retcode` at 4 and no entity id, as official 3.4 never sets it (a `SUCC` answer is an empty body), and the client logs no unknown command. 21549 is picked by elimination, not read from a client reader: of the six 7.2 commands holding only an entity id and a retcode, 3800 and 20461 are mapped to other messages and 26119, 1003 and 28220 have client readers.
 - [x] **PRO-40** `EntityForceSyncReq` (25153) carries the client-moved entity at 3 and its motion at 10.
   - unit-tested: proto-v72 `v72_entity_force_sync_req_reads_the_client_numbering`
   - [ ] **In-game:** play a quest step that moves an NPC on the client; the gate trace shows `EntityForceSyncReq` on 25153 with the entity at 3 and its motion at 10.
@@ -12175,7 +12215,7 @@ Crates: proto, player-core, game. Plans: 009, 054, 057. Milestones: M1, M4.
     trace shows `AdjustWorldLevelReq` on 4101 with the expected level at 1 and the current one at
     15, and the page shows the new level each time.
 - [x] **PRO-217** Player props, pause and language decode on their 7.2 ids: `PlayerPropNotify` (22660), `PlayerPropChangeReasonNotify` (27727), `SetPlayerPropReq` (8505), `SetPlayerPropRsp` (8100), `OpenStateChangeNotify` (22263), `PlayerSetPauseReq` (28734), `PlayerSetPauseRsp` (24681), `PlayerSetLanguageReq` (9823), `PlayerSetLanguageRsp` (5892), `PlayerLevelRewardUpdateNotify` (26146), `TakePlayerLevelRewardRsp` (24429). Behaviour: ACC-65, WLD-363, ACC-67, ACC-68, ACC-85, WLD-93.
-  - [ ] **In-game:** open the Paimon menu (the game pauses), change the game language in Settings and gain Adventure EXP; the gate trace shows `PlayerSetPauseReq` (28734), `PlayerSetLanguageReq` (9823) and `PlayerPropNotify` (22660), each answered where it has a reply, none undecodable.
+  - [x] **In-game:** open the Paimon menu (the game pauses), change the game language in Settings and gain Adventure EXP; the gate trace shows `PlayerSetPauseReq` (28734), `PlayerSetLanguageReq` (9823) and `PlayerPropNotify` (22660), each answered where it has a reply, none undecodable.
 - [x] **PRO-218** Naming and the opening decode on their 7.2 ids: `SetPlayerNameReq` (9429), `SetPlayerNameRsp` (21931), `PlayerNicknameNotify` (20881), `PlayerNicknameAuditDataNotify` (7718), `SetPlayerBornDataReq` (8541), `SetPlayerBornDataRsp` (414), `DoSetPlayerBornDataNotify` (5008). Behaviour: ACC-53, ACC-22.
   - [ ] **In-game:** on a fresh account, pick the traveler and name them in the opening; the gate trace shows `SetPlayerBornDataReq` (8541) and `SetPlayerNameReq` (9429), each answered, none undecodable, and the name shows on the profile.
 - [x] **PRO-219** Namecards, signature and birthday decode on their 7.2 ids: `SetNameCardReq` (3230), `SetNameCardRsp` (5735), `UnlockNameCardNotify` (23430), `SetPlayerSignatureReq` (4867), `SetPlayerSignatureRsp` (1869), `PlayerSignatureNotify` (344), `PlayerSignatureAuditDataNotify` (24086), `SetPlayerBirthdayReq` (26764), `SetPlayerBirthdayRsp` (459), `UpdatePlayerShowNameCardListReq` (28628), `UpdatePlayerShowNameCardListRsp` (21097). Behaviour: ACC-55, ACC-56, ACC-54, ACC-256, FEA-90.
@@ -12207,7 +12247,7 @@ Crates: proto, feature-social, game (chat), multi. Plans: 009, 066. Milestones: 
   - [ ] **In-game:** with two accounts, A sends B a friend request, B accepts, A sets a remark name on B, then removes B; the gate trace shows `AskAddFriendNotify` (21995), `DealAddFriendReq` (9350), `AddFriendNotify` (537), `SetFriendRemarkNameReq` (28252) and `DeleteFriendNotify` (23556), none undecodable.
 - [x] **PRO-221** The profile card and report replies decode on their 7.2 ids: `GetPlayerSocialDetailReq` (533), `GetPlayerSocialDetailRsp` (9233), `UpdatePlayerShowAvatarListRsp` (29078), `PlayerReportRsp` (6611). Behaviour: FEA-87.
   - [x] **In-game:** open another player's profile card from the friend list; the gate trace shows `GetPlayerSocialDetailReq` (533) answered on 9233, none undecodable, and the card shows their level, signature and namecard.
-- [x] **PRO-222** The emoji collection decodes on their 7.2 ids: `GetChatEmojiCollectionRsp` (9375), `SetChatEmojiCollectionReq` (2125), `SetChatEmojiCollectionRsp` (9390).
+- [x] **PRO-222** The emoji collection decodes on their 7.2 ids: `GetChatEmojiCollectionRsp` (9375), `SetChatEmojiCollectionReq` (2125), `SetChatEmojiCollectionRsp` (9390). Behaviour: FEA-351.
   - [ ] **In-game:** add an emoji to the chat favourites; the gate trace shows `SetChatEmojiCollectionReq` (2125) answered on 9390, and after a relog `GetChatEmojiCollectionRsp` (9375) lists it.
 - [x] **PRO-223** Private chat decodes on their 7.2 ids: `PrivateChatReq` (2018), `PrivateChatRsp` (24603), `PrivateChatNotify` (28274), `PullPrivateChatReq` (9281), `PullRecentChatReq` (1556), `ReadPrivateChatReq` (22944), `ReadPrivateChatRsp` (23267). Behaviour: FEA-93, FEA-94.
   - [x] **In-game:** send the server contact a line and read its answer; the gate trace shows `PrivateChatReq` (2018) answered on 24603, `PrivateChatNotify` (28274) and `ReadPrivateChatReq` (22944), none undecodable.

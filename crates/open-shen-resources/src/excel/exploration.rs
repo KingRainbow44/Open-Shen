@@ -384,7 +384,7 @@ pub struct OfferingAction {
     pub param: String,
 }
 
-/// The 3.4 action types; later ones (unique items, quest vars, stamina) read as `Unknown`.
+/// The 3.4 action types, then the 7.2 ones its level and open state rows use.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum OfferingActionType {
     #[default]
@@ -398,6 +398,24 @@ pub enum OfferingActionType {
     CloseRoutine,
     #[serde(rename = "OFFERING_ACTION_SET_GADGET_CHAIN_LEVEL")]
     SetGadgetChainLevel,
+    #[serde(rename = "OFFERING_ACTION_SET_QUEST_GLOBAL_VAR")]
+    SetQuestGlobalVar,
+    #[serde(rename = "OFFERING_ACTION_GRANT_UNIQUE_ITEM")]
+    GrantUniqueItem,
+    #[serde(rename = "OFFERING_ACTION_IMPROVE_TPS_STAMINA")]
+    ImproveTpsStamina,
+    #[serde(rename = "OFFERING_ACTION_SET_OPEN_STATE")]
+    SetOpenState,
+    #[serde(rename = "OFFERING_ACTION_ADD_SCENE_TAG")]
+    AddSceneTag,
+    #[serde(rename = "OFFERING_ACTION_DEL_SCENE_TAG")]
+    DelSceneTag,
+    #[serde(rename = "OFFERING_ACTION_UNLOCK_POINT")]
+    UnlockPoint,
+    #[serde(rename = "OFFERING_ACTION_REFRESH_GROUP_SUITE")]
+    RefreshGroupSuite,
+    #[serde(rename = "OFFERING_ACTION_PLAY_CUTSCENE")]
+    PlayCutscene,
     #[serde(other)]
     Unknown,
 }
@@ -440,6 +458,12 @@ pub struct OfferingOpenStateRow {
     pub is_allow_host_in_mp_mode: bool,
     pub activity_id: u32,
     pub max_level_limit_type: OfferingMaxLevelLimit,
+    /// Where the offering stands; an `UNLOCK_POINT` without a scene means this one.
+    #[serde(rename = "sceneID")]
+    pub scene_id: SceneId,
+    /// Padding dropped.
+    #[serde(deserialize_with = "offering_actions")]
+    pub action_vec: Vec<OfferingAction>,
 }
 
 impl Row for OfferingOpenStateRow {
@@ -911,7 +935,8 @@ mod tests {
         .unwrap();
         let row: OfferingLevelRow = serde_json::from_str(
             r#"{"actionVec": [{"actionType": "OFFERING_ACTION_SET_GADGET_CHAIN_LEVEL",
-                "param": "100003,2"}, {"actionType": "OFFERING_ACTION_GRANT_UNIQUE_ITEM"}],
+                "param": "100003,2"}, {"actionType": "OFFERING_ACTION_GRANT_UNIQUE_ITEM",
+                "param": "220123"}, {"actionType": "OFFERING_ACTION_LATER"}],
                 "consumeItemConfigVec": [{"count": 8, "id": 107016}, {"count": 1, "id": 101644}],
                 "isAutoTakeReward": true, "level": 2, "offeringId": 3, "rewardId": 312002}"#,
         )
@@ -931,7 +956,12 @@ mod tests {
             OfferingActionType::SetGadgetChainLevel
         );
         assert_eq!(row.action_vec[0].param, "100003,2");
-        assert_eq!(row.action_vec[1].action_type, OfferingActionType::Unknown);
+        assert_eq!(
+            row.action_vec[1].action_type,
+            OfferingActionType::GrantUniqueItem
+        );
+        assert_eq!(row.action_vec[1].param, "220123");
+        assert_eq!(row.action_vec[2].action_type, OfferingActionType::Unknown);
     }
 
     #[test]
@@ -951,6 +981,13 @@ mod tests {
                 "openState": "OPEN_STATE_ORAIONOKAMI"}"#,
         )
         .unwrap();
+        let shrine: OfferingOpenStateRow = serde_json::from_str(
+            r#"{"actionVec": [{"actionType": "OFFERING_ACTION_SET_OPEN_STATE", "param": "6013,1"},
+                {"actionType": "OFFERING_ACTION_UNLOCK_POINT", "param": "1708"}, {}],
+                "offeringId": 10, "openState": "OPEN_STATE_NORDKALAI_OFFERING_01",
+                "sceneID": 3, "scenePointID": 1708}"#,
+        )
+        .unwrap();
 
         assert_eq!((version.key(), version.offering_id), (2, 2));
         assert_eq!(version.level_limit, 30);
@@ -961,6 +998,21 @@ mod tests {
         assert_eq!(open.max_level_limit_type, OfferingMaxLevelLimit::Michiae);
         assert!(tree.is_continuous_level_up);
         assert_eq!(tree.max_level_limit_type, OfferingMaxLevelLimit::Normal);
+        assert!(tree.action_vec.is_empty());
+        assert_eq!(shrine.scene_id, SceneId(3));
+        let kinds: Vec<_> = shrine
+            .action_vec
+            .iter()
+            .map(|action| action.action_type)
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                OfferingActionType::SetOpenState,
+                OfferingActionType::UnlockPoint
+            ]
+        );
+        assert_eq!(shrine.action_vec[0].param, "6013,1");
     }
 
     #[test]

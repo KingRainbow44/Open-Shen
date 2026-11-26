@@ -15,7 +15,7 @@ authorities read.
 - `src/exec/actions/`: Stage 1 action executors: `HealHP`, `LoseHP` and `AttackByEnergy`
   (`hp.rs`; a parented `LoseHP` and `AttackByEnergy` name their ability on the `HpChange`), `AvatarSkillStart` (emitting `AvatarSkillStarted`; a burst with a special energy
   start cost spends the gauge unless the site's energy ratio is 0) and `ReviveElemEnergy`
-  (`skill.rs`), `ReviveStamina` and `DeductStamina` (`stamina.rs`), the server override map and global value actions
+  (`skill.rs`), `ReviveStamina` (an avatar's player or a vehicle) and `DeductStamina` (`stamina.rs`), the server override map and global value actions
   (`SetOverrideMapValue`, `SetGlobalValueToOverrideMap`, `SetRandomOverrideMapValue`,
   `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`,
   `SetTeamFightPropertyToOverrideMapKey`, `ResetAbilitySpecial`, `SetCrashDamage`,
@@ -67,7 +67,7 @@ authorities read.
   and `recover_infos` (official
   `fillRecoverInfo`), `AvatarCombatMixin` writing world-combat's `InCombat` (`combat.rs`),
   `ModifySkillCDByModifierCountMixin` (executor in `actions/cooldown.rs`),
-  `CostStaminaMixin` (`stamina.rs`), `DebugMixin`, `ResistClimateMixin` into the player's
+  `CostStaminaMixin` (an avatar's player or a vehicle, `stamina.rs`), `DebugMixin`, `ResistClimateMixin` into the player's
   `ClimateResists` and `climate_resist_ratio`, world-scene's `ClimateResistHook` (`climate.rs`),
   `ReviveElemEnergyMixin` (`energy.rs`), the
   element, shield bar, elite and global shields (`shield.rs`), `AvatarSteerByCameraMixin`'s

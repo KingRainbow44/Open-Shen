@@ -20,7 +20,7 @@ use open_shen_player_watcher::{
     report_with, report_with_cx, set_leaf_refresh,
 };
 use open_shen_resources::{AvatarTables, WatcherTriggerType};
-use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, SkillId, Uid};
+use open_shen_types::{ConfigId, DungeonId, EntityCategory, GroupId, SceneId, SkillId, Uid};
 use open_shen_world_ability::{
     AbilityStateChanged, AbilityStatePassed, AvatarSkillStarted, StateChange, StateTimerHooks,
 };
@@ -33,7 +33,9 @@ use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::gather::Gathered;
 use open_shen_world_gadget::interact::GadgetInteracted;
 use open_shen_world_gadget::platform::PlatformStarted;
-use open_shen_world_gadget::vehicle::{VehicleEntered, VehicleExitHooks, VehicleExited};
+use open_shen_world_gadget::vehicle::{
+    VehicleEntered, VehicleExitHooks, VehicleExited, VehicleKilled,
+};
 use open_shen_world_gadget::{
     BossKilledByHate, Gadget, Monster, MonsterDied, MonsterKind, WatcherProgressAdded,
 };
@@ -90,6 +92,7 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(gadget_interacted);
     r.on_event(element_energy_item_used);
     r.on_event(vehicle_entered);
+    r.on_event(vehicle_killed);
     r.on_event(watcher_progress_added);
     r.on_event(player_action_marked);
     r.on_event(avatar_skill_started);
@@ -603,6 +606,17 @@ fn vehicle_exited(world: &mut World, event: &VehicleExited) {
         seated_s: event.seated_s,
     };
     feed_uid(world, event.uid, &input);
+}
+
+fn vehicle_killed(world: &mut World, event: &VehicleKilled) {
+    let Some(vehicle_type) = event.vehicle_type.code() else {
+        return;
+    };
+    let input = WatcherEvent::VehicleKilled {
+        vehicle_type,
+        by_monster: event.attacker == Some(EntityCategory::Monster),
+    };
+    feed_uid(world, event.owner, &input);
 }
 
 fn quest_global_var_changed(world: &mut World, event: &QuestGlobalVarChanged) {

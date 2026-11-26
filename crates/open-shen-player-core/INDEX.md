@@ -12,7 +12,8 @@ the shared `PlayerEvent` and the player-to-world intents.
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.player_core`.
 - `proto/save.proto`: Save messages `BasicCompBin`, `ProfileBin`, `ContentAuditBin`,
   `ResinRecordBin`, `AvatarCompBin`, `AvatarBin` (its weapon and artifact guids), `SkillCdBin`, `DepotBin`,
-  `TrialAvatarBin` (trial id, grant and granting sub quest only), `ItemCompBin`, `StackBin`, `WeaponBin`,
+  `TrialAvatarBin` (trial id, grant and granting sub quest only), `ItemCompBin`,
+  `DeleteBatchesBin`, `StackBin`, `WeaponBin`,
   `ReliquaryBin`, `TeamCompBin`, `TeamPresetBin`, `SceneProgressCompBin`, `ScenePointsBin`,
   `MapMarkBin`, `DungeonRecordsCompBin`;
   pinned by `proto/schema.lock`.

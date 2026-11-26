@@ -31,6 +31,7 @@ fn build(r: &mut Registrar) {
     r.init_world(contact::init);
     r.on_player(PlayerPhase::Spawned, cache::on_spawned);
     r.persist(save::SHOWCASE);
+    r.persist(save::EMOJI_COLLECTION);
     r.on_notify::<GetPlayerFriendListReq>(friends::on_get_friend_list);
     r.on_notify::<AskAddFriendReq>(friends::on_ask_add_friend);
     r.on_notify::<DealAddFriendReq>(friends::on_deal_add_friend);

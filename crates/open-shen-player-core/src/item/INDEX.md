@@ -29,11 +29,25 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
   runs, and `set_lock`, official `setEquipLockState`, whose store change carries the new lock.
   `TrialEquip` and `spawn_trial_equip`: a trial avatar's gear, its child, so outside the bag.
+- `exchange.rs`: `McoinExchangeHcoinReq`, official `mcoinExchangeHcoin`: `exchange_mcoin` (zero
+  or off the `CONST_VALUE_PRODUCT_PARAM` ratio `FAIL`, the Genesis check, a Primogem wrap
+  `HCOIN_EXCEED_LIMIT`, then the payment and `add_hcoin`) and `on_mcoin_exchange_hcoin`, whose
+  response echoes both counts.
+- `expire.rs`: Expiring materials on the `Server/MaterialDelete.json` rows, official
+  `checkMaterialDelete` and `takeMaterialDeleteReturnItem`: `MaterialDeletes` (delete time in
+  seconds to count per material), `DeleteReturns` (deleted and owed returns), `returns_for`
+  (official `multiplyFloatToUInt`), batches recorded on grant and spent earliest first, the
+  wall timer moved only earlier, `check_material_delete` and `check_all` (on `Spawned`, the
+  timer, after each grant and before a take), `take_returns` and the
+  `TakeMaterialDeleteReturnReq` handler (`MaterialDeleteReturnNotify`; seed returns never
+  granted), and `delete_info` for the bag.
 - `grant.rs`: `grant`, `check_grant`, `check_loose` (its sets with no notify from
   `loose_exceeded`), `grant_or_mail` (`SendOverflowMail`),
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
   `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `grant` loses Genesis;
-  recharge adds it with `add_mcoin` (official `addMcoin`: debt first, props notify, no hint).
+  recharge adds it with `add_mcoin` (official `addMcoin`: debt first, props notify, no hint),
+  the exchange adds Primogems with `add_hcoin` (official `addHcoin`, the same way). A material
+  added records its expiry batch, and `grant` checks the added ids for expiry.
   A currency grant repays its `CurrencyDebt` first; a resin grant calls 054's
   `resin::on_changed`. Adventure exp goes to 054's
   `add_exp`, and its overflow transform is granted in the same grant; avatar exp goes to 056's
@@ -67,7 +81,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `stack_limit` (material or furniture row), `ActionReason` (the official type, exceed notify flag
   and message type) and the `BagLimits` (the pack's under the preset's `BagOverrides`) and
   `LegendaryKeyLimit` world defaults.
-- `notify.rs`: `item_proto` (weapons and artifacts), `notify_all` (`StoreWeightLimitNotify` from
+- `notify.rs`: `item_proto` (weapons and artifacts; an expiring material's stack carries its
+  `delete_info`), `notify_all` (`StoreWeightLimitNotify` from
   `BagLimits`, `PlayerStoreNotify`, then an empty 7.2 `ReliquaryPendingDataNotify`, without which
   the 7.2 client never sends an unlock), the immediate store change, and `StoreBatch` with the
   `flush_store` react system (`StoreItemChangeNotify` with equipment, material and furniture
@@ -78,11 +93,13 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   (official `triggerItemAddEvent`'s `GadgetAutoPickDropInfoNotify`: equipment and stacks by guid,
   the rest summed per id).
 - `pay.rs`: `Cost`, `CostToken` (`and` joins two), `check_cost` and `pay` for currencies and
-  materials (a short material is `ITEM_COUNT_NOT_ENOUGH`), `check_equipment_cost` for weapons and
+  materials (a short material is `ITEM_COUNT_NOT_ENOUGH`; a material spends its earliest expiry
+  batches), `check_equipment_cost` for weapons and
   artifacts (owned, unlocked, not worn, named once; `pay` despawns them), `ItemsLost`; paying resin
   calls 054's `resin::on_changed`.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
-  history, the cooldowns and the currency debt; trial gear is not saved.
+  history, the cooldowns, the currency debt, the expiry batches and the owed delete returns;
+  trial gear is not saved.
 - `relic.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
   three), `initial_appends`, `roll_new`, and `rollable`, which `classify` asks: true only when

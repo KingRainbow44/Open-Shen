@@ -15,7 +15,7 @@ use open_shen_resources::{
     GatherRow, ItemTables, MonsterRow, MonsterTables, PlatformPoint, PointArray, ResourcePack,
     RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
     SubfieldDrops, SubfieldEntityType, SubfieldEntry, Table as ResourceTable, VehicleConfig,
-    VehicleType, ZONE_AMBUSH_MONSTER,
+    VehicleStamina, VehicleType, ZONE_AMBUSH_MONSTER,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityId, FightProp, GadgetId, GroupId, ItemId, MonsterId, SceneId,
@@ -147,7 +147,11 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
     let skiff = VehicleConfig {
         vehicle_type: VehicleType::Skiff,
         default_level: 30,
-        stamina_upper_limit: 240.0,
+        server_buff_id: None,
+        stamina: VehicleStamina {
+            upper_limit: 240.0,
+            ..VehicleStamina::default()
+        },
     };
     let flower = GatherRow {
         point_type: FLOWER_POINT,

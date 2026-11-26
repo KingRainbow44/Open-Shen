@@ -194,6 +194,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   rows' check (052, `feat/world-home-companion-summon`).
 - [11-25-2026] (19:31:07) The platform exclusive weapon affixes entry (056,
   `feat/combat-equip-affix-abilities`).
+- [11-25-2026] (19:42:23) The vehicle const slot order entry (048,
+  `feat/world-vehicle-team-effects`).
+- [11-25-2026] (19:39:38) The expiring material delete rows entry (055,
+  `feat/proto-v72-item-recoveries`).
 
 ## Entries
 
@@ -2942,3 +2946,65 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (only weapons a recorded account owns; the owning platform stays a
   guess unless it is recorded too).
 - **Recorded:** `[11-25-2026]` plan 056, `feat/combat-equip-affix-abilities`.
+
+### Vehicle const slot order
+
+- **Plans:** `048_WORLD_GADGET.md` (`open-shen-world-gadget` `vehicle.rs`, the seam's
+  `CreateVehicleReq` in `seam/scene.rs`).
+- **Missing:** which of the five `CONST_VALUE_VEHICLE_CONFIG` slots (`[30, 5, 1, 50, 10]` in 7.2)
+  each official getter reads: `getCreateVehicleMaxDistance`, `getCreateVehicleCD`,
+  `getEnterVehicleMaxDistance`, `getVehicleMaxDistance` and `getVehicleTransferMaxDistance`.
+  Without it the server runs none of their checks: a vehicle is summoned at any distance from its
+  point and with no cooldown, boarded from any distance, and a rider teleporting or walking away
+  stays seated.
+- **Why server-side:** only the server's getters give the slots a meaning. The 3.4 source dump
+  calls the getters but holds none of their bodies, and in the 7.2 client every call that passes
+  the row's type (279) is an event raise or a type init, never a const read.
+- **Packets:**
+  - `CreateVehicleReq` (up, 24169) and `CreateVehicleRsp` (down, 8641): summon a Waverider at an
+    unlocked point from plane distances stepping across 1, 5, 10, 30 and 50 m from the point, and
+    again within a few seconds of a summon that succeeded.
+  - `VehicleInteractReq` (up, 23392) and `VehicleInteractRsp` (down, 26532): board from distances
+    stepping across 1, 5, 10, 30 and 50 m from the boat.
+  - `SceneTransToPointReq` (up, 26942) while seated, to a waypoint the boat lies within 10, 30
+    and 50 m of and to one farther away, with the `VehicleInteractRsp` `OUT` that may follow.
+  - `CombatInvocationsNotify` (up, 5791) `ENTITY_MOVE` of the rider's avatar and the boat while
+    seated, up to the `VehicleInteractRsp` `OUT` a check sends when they drift apart.
+- **Derivation:** the distance at which a summon turns `CREATE_VEHICLE_POS_INVALID` is the create
+  distance; the seconds a repeat summon answers `CREATE_VEHICLE_IN_CD` are the create cooldown;
+  the distance at which boarding answers -1 is the enter distance; the avatar to boat distance at
+  the forced `OUT` is the vehicle distance; the teleport length past which the rider gets off is
+  the transfer distance. Each boundary matches one of the five values, which are all different,
+  so one recording of each check names its slot.
+- **Recoverable:** full.
+- **Recorded:** `[11-25-2026]` plan 048, `feat/world-vehicle-team-effects`.
+
+### Expiring material delete rows
+
+- **Plans:** `055_PLAYER_ITEM.md` (`open-shen-resources` `server/material_delete.rs`,
+  `open-shen-player-core` `item/expire.rs`).
+- **Missing:** official `MaterialDeleteExcelConfig` (`MaterialDeleteData.txt`): which materials
+  expire, the expire type (`CountDown`, `DateTime`, `DelayWeekCountDown`), its time params, the
+  return items with their per unit ratios, and the round type. The `Server/MaterialDelete.json`
+  overlay ships empty, so no material expires unless an operator adds a row.
+- **Why server-side:** the 7.2 client holds only the Beyond table
+  (`BydMaterialDeleteExcelConfigData`); it learns a material's expiry from the server's
+  `delete_info`.
+- **Packets:**
+  - `PlayerStoreNotify` (down, 20892) in the login burst and `StoreItemChangeNotify` (down, 7608)
+    when an expiring material is obtained: each `Material.delete_info` (`has_delete_config`; the
+    oneof `count_down_delete` with `delete_time_num_map` and `config_count_down_time`,
+    `delay_week_count_down_delete` with `config_delay_week` and `config_count_down_time`, or
+    `date_delete.delete_time`), with the time each packet arrived.
+  - `MaterialDeleteReturnNotify` (down, 25858) after the bag's expired items dialog is taken
+    (`TakeMaterialDeleteReturnReq`, up, 5678): `delete_material_map` (14) and
+    `return_item_map` (15), and its `type` (4).
+- **Derivation:** the row id is the item id; the set oneof gives the expire type; `CountDown`
+  takes `config_count_down_time`, `DelayWeekCountDown` takes `config_delay_week` then
+  `config_count_down_time`, `DateTime` takes `delete_time` written as server local time
+  (`YYYY-MM-DD HH:MM:SS`). The return ratio of an item is its `return_item_map` count over the
+  deleted count, from a take that deleted one material only; deletions of two different counts
+  tell floor, round and ceil apart. A seed (`MATERIAL_HOME_SEED`) has no returns.
+- **Recoverable:** partial (only materials a recorded account obtains; ratios and the round type
+  need takes of known counts, one material at a time).
+- **Recorded:** `[11-25-2026]` plan 055, `feat/proto-v72-item-recoveries`.

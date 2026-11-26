@@ -59,7 +59,8 @@ list).
   `bundle_of_group`, the login drop of closed activities' bundles (skipped on a relogin, as
   official), `GroupLinkReads` and
   `GroupLinkAllNotify` (rank 5800, `world_notify` for a guest entering the owner's world).
-- `src/groups.rs`: `GroupRequest`, the dynamic groups registered or unregistered for the owner.
+- `src/groups.rs`: `GroupRequest`, the dynamic groups registered, unregistered or refreshed for
+  the owner.
 - `src/hunting.rs`: Bounties, official `PlayerHuntingComp` and `HuntingRecord`: the weekly
   offers, the take, claim and give up requests, the clue chase on `HuntingReads` (refresh conds
   included) and its feeds (clue, kill, final group clear, group replacement onto safe groups,
@@ -75,7 +76,9 @@ list).
 - `src/lib.rs`: `PLUGIN` (`feature-exploration`), `CityId` and the burst ranks.
 - `src/offering.rs`: `Offerings` (official `PlayerOfferingComp`), `PlayerOfferingReq`,
   `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400),
-  the routine open and close and the `SET_GADGET_CHAIN_LEVEL` actions.
+  the routine open and close, `SET_GADGET_CHAIN_LEVEL`, `SET_QUEST_GLOBAL_VAR` and
+  `GRANT_UNIQUE_ITEM` actions, and the open state rows' `actionVec`, run when the row's open
+  state opens.
 - `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
   through player-core's `is_open` (a `defaultState` row is open unstored).
 - `src/persist.rs`: Save parts `feature-exploration/blossom`, `/explore`, `/group-link` and

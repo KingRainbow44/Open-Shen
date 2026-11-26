@@ -61,6 +61,8 @@ message ContentAuditBin
   field 2 submit_time_ms fixed64 implicit
   field 3 submit_count uint32 implicit
   field 4 state uint32 implicit
+message DeleteBatchesBin
+  field 1 count_by_delete_time map<uint32,uint32> repeated
 message DepotBin
   field 1 depot_id uint32 implicit
   field 2 skill_levels map<uint32,uint32> repeated
@@ -90,6 +92,9 @@ message ItemCompBin
   field 4 history uint32 repeated
   field 5 item_cd_map map<uint32,uint64> repeated
   field 6 currency_debt map<uint32,uint32> repeated
+  field 7 deletes map<uint32,DeleteBatchesBin> repeated
+  field 8 deleted_owed map<uint32,uint32> repeated
+  field 9 returns_owed map<uint32,uint32> repeated
 message MapMarkBin
   field 1 scene_id uint32 implicit
   field 2 name string implicit

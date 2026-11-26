@@ -39,7 +39,27 @@ pub enum LevelOption {
 pub struct VehicleConfig {
     pub vehicle_type: VehicleType,
     pub default_level: u32,
-    pub stamina_upper_limit: f32,
+    /// The team buff a rider holds while seated; none when the block's `serverBuffId` is 0.
+    pub server_buff_id: Option<u32>,
+    pub stamina: VehicleStamina,
+}
+
+/// A vehicle block's `stamina`, what official `GadgetVehicleComp` spends and recovers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct VehicleStamina {
+    #[serde(rename = "staminaUpperLimit")]
+    pub upper_limit: f32,
+    /// Per second while the vehicle's motion state is `SKIFF_DASH`.
+    #[serde(rename = "dashStaminaCost")]
+    pub dash_cost_per_s: f32,
+    /// Once, as the vehicle's motion state turns `SKIFF_DASH`.
+    #[serde(rename = "sprintStaminaCost")]
+    pub sprint_cost: f32,
+    #[serde(rename = "staminaRecoverSpeed")]
+    pub recover_per_s: f32,
+    #[serde(rename = "staminaRecoverWaitTime")]
+    pub recover_wait_s: f32,
 }
 
 /// Official 3.4 `data::VehicleType` and the 7.2 client's later types, by `vehicleType` name.
@@ -103,6 +123,7 @@ struct ConfigGadget {
 struct ConfigVehicle {
     vehicle_type: String,
     default_level: u32,
+    server_buff_id: u32,
     stamina: VehicleStamina,
 }
 
@@ -115,7 +136,8 @@ impl ConfigVehicle {
         Some(VehicleConfig {
             vehicle_type: VehicleType::from_name(&self.vehicle_type),
             default_level: self.default_level,
-            stamina_upper_limit: self.stamina.stamina_upper_limit,
+            server_buff_id: Some(self.server_buff_id).filter(|id| *id != 0),
+            stamina: self.stamina,
         })
     }
 }
@@ -124,12 +146,6 @@ impl ConfigVehicle {
 #[serde(rename_all = "camelCase", default)]
 struct Misc {
     custom_gadget_node: Option<CustomGadgetNode>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-struct VehicleStamina {
-    stamina_upper_limit: f32,
 }
 
 #[derive(Default, Deserialize)]
@@ -391,18 +407,31 @@ mod tests {
     fn a_gadget_config_reads_its_vehicle_block_unless_its_type_is_none() {
         let configs = configs(&[r#"{
             "Skiff_Normal_01": { "vehicle": { "defaultLevel": 30, "maxSeatCount": 1,
-                "stamina": { "dashStaminaCost": 10.2, "staminaUpperLimit": 240.0 },
-                "vehicleType": "Skiff" } },
+                "serverBuffId": 600201, "stamina": { "dashStaminaCost": 10.2,
+                "extraStaminaUpperLimit": 200.0, "sprintStaminaCost": 1.0,
+                "staminaRecoverSpeed": 25.0, "staminaRecoverWaitTime": 1.5,
+                "staminaUpperLimit": 240.0 }, "vehicleType": "Skiff" } },
+            "Buffless": { "vehicle": { "serverBuffId": 0, "vehicleType": "Sorush" } },
             "Untyped": { "vehicle": { "defaultLevel": 30, "vehicleType": "None" } },
             "Plain": { "hasModel": true }
         }"#]);
 
+        let stamina = VehicleStamina {
+            upper_limit: 240.0,
+            dash_cost_per_s: 10.2,
+            sprint_cost: 1.0,
+            recover_per_s: 25.0,
+            recover_wait_s: 1.5,
+        };
         let skiff = VehicleConfig {
             vehicle_type: VehicleType::Skiff,
             default_level: 30,
-            stamina_upper_limit: 240.0,
+            server_buff_id: Some(600201),
+            stamina,
         };
         assert_eq!(configs.vehicle("Skiff_Normal_01"), Some(&skiff));
+        let buffless = configs.vehicle("Buffless").unwrap();
+        assert_eq!(buffless.server_buff_id, None);
         assert_eq!(configs.vehicle("Untyped"), None);
         assert_eq!(configs.vehicle("Plain"), None);
         assert!(configs.is_empty());

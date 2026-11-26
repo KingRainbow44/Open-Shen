@@ -744,7 +744,7 @@ mod tests {
         };
         let unpaid = |request: &&GroupRequest| match request {
             GroupRequest::Register { groups, .. } => groups.contains(&UNPAID_GROUP),
-            GroupRequest::Unregister { .. } => false,
+            _ => false,
         };
         assert!(requests[asked..].contains(&register));
         assert_eq!(requests[asked..].iter().filter(unpaid).count(), 0);
@@ -772,6 +772,7 @@ mod tests {
                 GroupRequest::Register { groups, .. } | GroupRequest::Unregister { groups, .. } => {
                     groups.contains(&LINK_GROUP) || groups.contains(&UNPAID_GROUP)
                 }
+                GroupRequest::Refresh { .. } => false,
             };
             requests.iter().filter(bundle).count()
         };
