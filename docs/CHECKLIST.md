@@ -40,6 +40,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L15-1** A co-op camp fight with spawned hilichurls stalled the world for about 4.3 s,
   5.7 min after `time shift +8h` and `time reset`: a `PingReq` answered after 4.5 s, slow
   `CombatInvocationsNotify` inputs doubled, and the busy worker sat in disk wait. Tests: ACC-42.
+- [ ] **L15-3** A card game skill that draws (Xilonen's Burst, High-Speed Leap) freezes the 7.2
+  table at the state before the skill: its draws go out as their own `DRAW` packs carrying the
+  skill's `use_skill_end`. A relog and back to duel redraws the right state; the Technique button
+  also shows only after that relog. Tests: GCG-80.
 - [ ] **L4-3** Hide and seek shows none of its stage countdowns. Tests: WLD-347.
 - [ ] **T2-8** A face-the-avatar region spawn refuses with no zone after a console `tp` (fix on
   main, rerun). Tests: WLD-205.
