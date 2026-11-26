@@ -50,7 +50,7 @@ const CHARACTER_COUNT: &str = "CONST_VALUE_GCG_CHAR_LIMIT_SIZE";
 const COPY_LIMIT: &str = "CONST_VALUE_GCG_CARD_LIMIT";
 const ROUND_LIMIT: &str = "CONST_VALUE_GCG_ROUND_LIMIT";
 
-/// `GCGCostExcelConfigData` types; the 7.2-only special energy kinds read as `Unknown`.
+/// `GCGCostExcelConfigData` types; Skirk's special energy reads as `Unknown`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum GcgCostType {
     #[serde(rename = "GCG_COST_DICE_CRYO")]
@@ -75,6 +75,9 @@ pub enum GcgCostType {
     Energy,
     #[serde(rename = "GCG_COST_LEGEND")]
     Legend,
+    /// Mavuika's Fighting Spirit.
+    #[serde(rename = "GCG_COST_SPECIAL_ENERGY")]
+    SpecialEnergy,
     #[default]
     #[serde(other)]
     Unknown,
@@ -1190,6 +1193,17 @@ mod tests {
         assert_eq!(basic.skill_json, "Effect_Damage_Physic_2");
         assert_eq!(odd.cost_list[0].cost_type, GcgCostType::Unknown);
         assert_eq!(odd.skill_tag_list, [GcgSkillTag::Unknown]);
+    }
+
+    #[test]
+    fn a_fighting_spirit_cost_reads_as_special_energy() {
+        let json = r#"{"costList": [{"costType": "GCG_COST_DICE_PYRO", "count": 4},
+            {"costType": "GCG_COST_SPECIAL_ENERGY", "count": 3}], "id": 13153}"#;
+
+        let row: GcgSkillRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.cost_list[1].cost_type, GcgCostType::SpecialEnergy);
+        assert_eq!(row.cost_list[1].count, 3);
     }
 
     #[test]

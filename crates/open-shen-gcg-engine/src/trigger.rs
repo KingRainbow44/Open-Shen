@@ -557,6 +557,7 @@ impl Duel {
             Condition::CurCardIs { card } => event
                 .and_then(|event| event.card)
                 .is_some_and(|guid| self.cards[&guid].id == *card),
+            Condition::CurCardIsThis => event.is_some_and(|event| event.card == Some(ctx.this)),
             Condition::MarkIn { marks } => event
                 .and_then(|event| event.mark)
                 .is_some_and(|mark| marks.contains(&mark)),
@@ -3048,6 +3049,27 @@ mod tests {
         assert!(before);
         assert!(!holds_on(&duel, &catalog, &ctx, &is(1101)));
         assert!(holds_on(&duel, &catalog, &ctx, &is(1201)));
+    }
+
+    #[test]
+    fn cur_card_is_this_holds_only_for_the_card_running_the_script() {
+        let (catalog, mut duel, mut ctx) = ctx_on_status(any_event());
+        let copy = duel.add_card(CardId(CARD), Controller::A, Zone::Hand);
+        let this = r#"{"type": "CurCardIsThis"}"#;
+
+        let without = holds_on(&duel, &catalog, &ctx, this);
+        ctx.event = Some(Event {
+            card: Some(copy),
+            ..any_event()
+        });
+        let other = holds_on(&duel, &catalog, &ctx, this);
+        ctx.event = Some(Event {
+            card: Some(ctx.this),
+            ..any_event()
+        });
+
+        assert!(!without && !other);
+        assert!(holds_on(&duel, &catalog, &ctx, this));
     }
 
     #[test]

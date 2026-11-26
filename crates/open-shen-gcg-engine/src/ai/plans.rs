@@ -50,6 +50,7 @@ impl CostCounts {
                 CostKind::Unaligned => counts.unaligned += count,
                 CostKind::Energy => counts.energy += count,
                 CostKind::Legend => counts.legend += count,
+                CostKind::SpecialEnergy => {}
             }
         }
         counts.elements.retain(|_, count| *count > 0);
