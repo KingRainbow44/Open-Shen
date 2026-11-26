@@ -960,3 +960,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   children), pack format 2.14. The settle rule already read the row; resources test
   `a_challenge_row_reads_the_exit_sight_settle_flag_under_its_3_4_name`. In-game check under
   DUN-14, unticked.
+- [11-26-2026] (09:10:55) Client recovery on `fix/proto-v72-recovery-batch-1` (009): the 7.2 client has no `StartArenaChallengeLevelReq`
+  or `Rsp` (7.1's 26836 and 21838 are gone; the arena levels start on a newer unmapped pair), so
+  the arena path official 3.4 raises `EVENT_SELECT_DIFFICULTY` from does not exist on 7.2 either.
+  `ArenaChallengeMonsterLevel` maps `arena_challenge_id` 1 and `arena_challenge_level` 2.
+  DUN-8 stays blocked as before.

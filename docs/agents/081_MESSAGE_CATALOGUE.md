@@ -720,8 +720,8 @@ Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `sr
 | `SignInInfoRsp` | S->C | 27018 | none | mapped | id: cmd id getter | `src/op.rs` `on_sign_in_info` (empty list) |
 | `SpiceActivityFinishMakeSpiceReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `SpiceActivityFinishMakeSpiceRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `StartArenaChallengeLevelReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `StartArenaChallengeLevelRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `StartArenaChallengeLevelReq` | C->S | none | none | missing | the 7.2 client has no such class: 7.1 had it on 26836, and the 7.2 arena levels start on a newer unmapped pair (21238 and 1151, answered on 28646 and 8517) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `StartArenaChallengeLevelRsp` | S->C | none | retcode* | missing | the 7.2 client has no such class: 7.1 had it on 21838, and the 7.2 arena levels start on a newer unmapped pair (21238 and 1151, answered on 28646 and 8517) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `StartBuoyantCombatGalleryReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `StartBuoyantCombatGalleryRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `StartRogueDiaryPlayReq` | C->S | none | none | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |

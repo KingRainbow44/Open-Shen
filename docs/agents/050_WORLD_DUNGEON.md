@@ -2040,3 +2040,12 @@ None.
     all 39 explore rows of the 7.2 pack are scene 3 rows naming one of its entrance points.
   - Tests seen failing on `todo!()` stubs first (world-dungeon, player-core). In-game checks
     under DUN-109 unticked, not run. No server-only data, so no 079 entry.
+- [11-26-2026] (09:10:55) Client recovery on `fix/proto-v72-recovery-batch-1` (009): the unmapped empty 23788 the Domains tab sends is
+  `InteractDailyDungeonInfoNotify`, a notify needing no answer; official 3.4 runs
+  `Scene::clientInteractsDailyDungeonInfo` on the owner's main world scene for it. The tab sends
+  it as it clears the flag `GetScenePointRsp`'s `not_interact_dungeon_entry_list` (now 10)
+  raises. `GetScenePointRsp` also maps `to_be_explore_dungeon_entry_list` 3 and
+  `not_explored_dungeon_entry_list` 5, which the client keeps per scene, and
+  `GetDungeonEntryExploreConditionReq` is 22287 (`scene_id` 1, `dungeon_entry_config_id` 4,
+  `dungeon_entry_scene_point_id` 5), sent from the entrance popup for a not-explored entrance.
+  Nothing here fills or handles them yet; the builder of the explore lists takes it from here.

@@ -2624,3 +2624,42 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   load flag) stays unmapped, as nothing here reads it. Golden tests
   `v72_evt_create_gadget_notify_carries_the_room_at_1` and
   `v72_evt_create_gadget_notify_carries_the_peer_flag_at_914`, seen failing first.
+- [11-26-2026] (09:10:55) Client recovery batch on `fix/proto-v72-recovery-batch-1`, static analysis of the 7.2 client, each
+  value with its evidence in `overrides.json` and a golden test seen failing first:
+  - `ArenaChallengeMonsterLevel`: `arena_challenge_id` 1, `arena_challenge_level` 2 (the
+    activity module's level start sender writes its id argument to 1; also the 3.4 numbering).
+    The 7.2 client has no `StartArenaChallengeLevelReq` or `Rsp`: 7.1's 26836 and 21838 lost
+    their classes, and the arena levels start on a newer pair (21238 and 1151, answered on 28646
+    and 8517), left unmapped as no base message matches them.
+  - `GetScenePointRsp` (28627): `to_be_explore_dungeon_entry_list` 3,
+    `not_explored_dungeon_entry_list` 5, `not_interact_dungeon_entry_list` 10 (the map module's
+    handler fills the scene's to-be-explored and not-explored entrance maps from 3 and 5, which
+    `DungeonEntryToBeExploreNotify` moves an entrance between, and raises the Domains tab flag
+    from 10). `InteractDailyDungeonInfoNotify` is the empty 23788, sent by the Domains tab as it
+    clears that flag. `GetDungeonEntryExploreConditionReq` is 22287: `scene_id` 1,
+    `dungeon_entry_config_id` 4, `dungeon_entry_scene_point_id` 5, sent only for a not-explored
+    entrance.
+  - Card game arena: `GCGSetArenaDeckReq` 22792 (`schedule_id` 4, `deck_id` 15) and its
+    `Rsp` 29778 (`deck_info` 15, `retcode` 3, `schedule_id` 8); `GCGArenaDeckInfo`
+    (`card_list` 7, `character_card_list` 10, `name` 13, `is_set` 11);
+    `GCGStartArenaChallengeReq` 29268 and `GCGCancelArenaChallengeReq` 24035 (`schedule_id` 5
+    each), answered on 27846 (detail 13, `retcode` 9) and 22671 (detail 9, `retcode` 11);
+    `GCGArenaScheduleDetailInfo` `character_card_list` 2, `is_in_challenge` 13,
+    `schedule_id` 14, `deck_info` 15. Base gained command numbers for the four arena
+    challenge messages, `GCGPickSelectReq`, `GCGPickConfirmReq` and
+    `EvtDestroyServerGadgetNotify`, which it did not mark as commands.
+  - Card game PvE and picks: `GCGPVEStartGameReq` 330 (`affix_list` 10, `level_id` 1,
+    `game_id` 5, the last absent from the 7.2 version dump and read from the writer);
+    `GCGSettleNotify`'s `pve_activity_settle` 1481 with `GCGPVEActivitySettle` (`score_list`
+    13, `level_id` 3, `is_new_record` 9); `GCGPickSelectReq` 23608 (`pick_list` 8) and
+    `GCGPickConfirmReq` 8159 (`cur_pick_list` 3).
+  - `EvtDestroyServerGadgetNotify` is 29377, `entity_id` 9. Its only sender is the component
+    the gadget factory attaches, so it is a gadget message; official 3.4 takes
+    `EntityAiKillSelfNotify` for a monster alone. No 7.2 sender of `EntityAiKillSelfNotify` was
+    found.
+  - Not recovered: `GCGArenaSettle` (two uint32 at 3 and 11, shared with the schedule detail's
+    4 and 5; which is the win count is not settled), so `arena_settle` (512) stays out; the
+    schedule detail's other uint32 (1, 6, 8, 12); `GCGPickDetailReq` and `GCGPickGiveUpReq`
+    (empty requests 26712 and 23809 from one main screen prompt are the candidates); and
+    `JourneyStartPickGameReq` and `JourneyInvitePickGameReq`, whose 7.2 classes the activity
+    module still builds but give no command id.

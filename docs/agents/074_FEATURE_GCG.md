@@ -208,7 +208,8 @@ pub enum BusinessType { Pvp, Match, TavernChallenge, ConstChallenge, WorldChalle
 `BusinessType` maps to the `u32` of `GCGGameBusinessType` when 032's executor builds
 `CreateGcgDuelReq`. `Match` is random player-against-player matching (below). `Gm` is not
 offered. `Arena`, `PveActivity` and `ActivityJourney` belong to activities, which are stub-only:
-a request that would start one answers `FEATURE_CLOSED` and creates nothing.
+a request that would start one answers `FEATURE_CLOSED` and creates nothing. A start of level
+type `NONE`, or of a type past the known ones, answers `FAIL`, as official `startLevel`'s default.
 
 ### Deck rules (`deck.rs`, pure)
 
@@ -1150,6 +1151,7 @@ Unit tests:
 - `refusing_a_match_punishes_by_the_refuse_count_capped_at_the_list_end`
 - `an_empty_punish_list_never_punishes`
 - `an_arena_or_activity_duel_answers_feature_closed`
+- `a_duel_of_no_level_type_answers_fail`
 - `check_start_refuses_a_locked_level_and_an_invalid_deck`
 - `a_world_level_starts_only_with_its_state_open_and_its_world_challenge_unlocked`
 - `a_boss_level_starts_only_with_its_state_open_and_the_level_in_its_bosss_set`
@@ -1998,3 +2000,13 @@ None.
   Nothing built: every entry waits on client recovery (task above) and a design. GCG-23 is the
   start request's `FEATURE_CLOSED` for `JOURNEY` and `PVE`, already built; the entries are
   GCG-102 to GCG-104, blocked, with one in-game check each.
+- [11-26-2026] (09:10:55) `fix/proto-v72-recovery-batch-1`: `business_of` now answers `GCGLevelType::NONE` (and any type past the known
+  ones) with `FAIL`, as official `startLevel`'s default does, and keeps `FEATURE_CLOSED` for
+  `JOURNEY` and `PVE`. Test `a_duel_of_no_level_type_answers_fail`, seen failing first. Client
+  recovery for the activity duels (009): `GCGSetArenaDeckReq` 22792 and `Rsp` 29778,
+  `GCGStartArenaChallengeReq` 29268 on 27846, `GCGCancelArenaChallengeReq` 24035 on 22671,
+  `GCGPVEStartGameReq` 330, `GCGSettleNotify`'s `pve_activity_settle` 1481,
+  `GCGPickSelectReq` 23608 and `GCGPickConfirmReq` 8159 are mapped. Still open:
+  `GCGArenaSettle`'s win and fail counts (so `arena_settle` 512), `GCGPickDetailReq`,
+  `GCGPickGiveUpReq`, and the journey pick requests, which have no 7.2 command id. The arena
+  and activity duels themselves stay unbuilt (GCG-23).
