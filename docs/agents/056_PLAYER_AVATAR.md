@@ -2153,3 +2153,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   Not built: official saves the cooldowns (`AvatarBin.avatar_equip_affix_list`, id, passed time
   and cd); `AffixCooldowns` is runtime, so after a relog the list is empty. Tests seen failing on
   a `todo!()` stub first; in-game check under CMB-153, not run.
+- [11-25-2026] (22:23:28) `feat/proto-v72-combat-and-preview-leftovers`: the avatar burst ends with `AvatarPriorityListNotify` (7.2 only, 27330),
+  both lists empty; without it the 7.2 crafting bench page never finished its set-up (L12-1).
+  Client recovery still open: what the two avatar id lists hold. Burst test updated; in-game
+  check under ACC-287, not run.

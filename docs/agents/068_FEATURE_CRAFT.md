@@ -1123,3 +1123,6 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   `ForgeQueueDataNotify` (agent: keep the time left, never grant time; `restart_if_ahead` stays
   for a save stamped on a later clock). Test seen failing first; in-game check under FEA-113, not
   run.
+- [11-25-2026] (22:23:28) `feat/proto-v72-combat-and-preview-leftovers`: L12-1's dead bench buttons came from the page's character pick reading
+  two player module lists only `AvatarPriorityListNotify` creates; the avatar burst now sends it
+  empty (056). In-game check under ACC-287, not run.

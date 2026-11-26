@@ -2475,3 +2475,33 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     (`079#access-card-upgrades`).
   - Golden tests seen failing first; the v72 protos edited by hand with their override entries,
     which the generator reproduces.
+- [11-25-2026] (22:23:28) `feat/proto-v72-combat-and-preview-leftovers`, from static analysis of the 7.2 client:
+  - 26877 is the 7.2-only `EvtAnimatorParameterListNotify` (new base 1823): the animator
+    component's tick sends its changed parameters in one batch for an entity the client has
+    authority over (the pairs at 3, `entity_id` at 7), and the receiver applies it only to an
+    entity it has no authority over. It carries no forward type and no cache flag (CMB-163).
+  - 26018 is `SetEquipLockStateBatchReq` (new base 1824; `is_locked` at 1, the guids at 13),
+    sent by the refine page's Auto Add prompt; `SetEquipLockStateBatchRsp` (1825) is 26917
+    (`retcode` 14, `is_locked` 4). The client shows the retcode when nonzero (ACC-288).
+  - 27330 is `AvatarPriorityListNotify` (new base 1826; avatar id lists at 1 and 8). Only its
+    handler creates the player module's two lists the crafting bench's character pick reads, so
+    the bench page's set-up threw on a null list until the server sent it (L12-1, ACC-287). What
+    the official server lists there is not recovered (056 client recovery).
+  - `GCGSkillPreviewNotify`: the 20893 handler hands lists 1 and 11 to the same store, read the
+    same way, so list 1 stays unmapped with nothing new to fill; the wrappers' `uint32` (14 in
+    list 11, 3 in list 1) has no reader. The preview info's map at 5 (values a message with a
+    `uint32` at 4) and `uint32` at 9 are copied into the preview model, whose readers are
+    inlined and were not traced: still unmapped, no meaning recovered.
+  - 6151: the client's flyer pathfinding state and last-request time are statics that survive a
+    relog, so a session that logs in again without a new `ToTheMoonEnterSceneReq` sends the
+    leave once 1800 s pass since the last request of the earlier session. MAIN24 predates the
+    6151 answer, so the 3 s resend followed; current main answers it, no change needed.
+  - Undecodable sweep of the last two days' server logs, still unmapped after this change (count):
+    27372 (6272), 22110 (3665), 9469, 7253, 5863, 1419 (2353 each), 3486 (1153), 24181 (1146),
+    2280 (1146), 28013 (871), 29625 (582), 9194 (130), 4986 (103), 3385 (50), 4804 (38),
+    8527 (37), 4715 (20), 23788 (19), 6735 (18), 7526 (17), 27899 (9), 23169 (8), 21034 (6),
+    754, 29337, 25332 (4 each), 28563, 21879 (3 each), 26906 (2), 4942, 3516, 28016 (1 each).
+    27372 is a client data query (a packed `uint32` list at 13, sent for ids missing from a
+    player module dictionary) whose answer was not found; 22110 (a `uint32` at 9) not traced.
+  - Golden tests added with the overrides; the v72 protos edited by hand with only the override
+    hunks of a regenerated tree. The generator's bun tests pass.
