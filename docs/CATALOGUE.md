@@ -4251,10 +4251,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     the dungeon revise level is WLD-302's; an avatar owner switched out, or hidden by a same-scene
     re-entry, tells the scene each time and a hidden one leaving says nothing more; a same-scene
     re-entry destroys no client gadget (official 3.4 destroys them only on a scene change) /
-    `EvtDestroyServerGadgetNotify` is not built
-  - blocked: client recovery (a 7.2 `EvtDestroyServerGadgetNotify` cmd id: 29377, one entity id at
-    9, is not told apart from `EntityAiKillSelfNotify`)
-  - unit-tested: proto-v72 `v72_evt_create_gadget_notify_carries_the_owner_rules_at_8_1817_and_126`;
+    `EvtDestroyServerGadgetNotify` is not built (7.2 29377, the entity id at 9)
+  - unit-tested: proto-v72 `v72_evt_create_gadget_notify_carries_the_owner_rules_at_8_1817_and_126`,
+    `v72_evt_destroy_server_gadget_notify_is_29377_with_the_entity_at_9`;
     world-gadget `a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget`,
     `a_sight_group_gadget_is_seen_exactly_with_its_owner`,
     `a_sight_group_gadget_owned_by_a_member_joins_the_members_group`,
@@ -6314,7 +6313,7 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - [ ] **In-game:** in scene 40021 (`tp 0 1 0 40021`), pick option 186 on worktop 9001 of group 240021009; group 240021019's `CHALLENGE_SURVIVE` (challenge 3, 300 s) starts as the first wave monster appears. Losing one avatar keeps it running, losing the whole team fails it.
   - [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), add suite 1 by hand with `suite 133004441 1 @<uid>` (its chest 441011 is in no suite, so normal play never adds it), then pick the option on gadget 441004 to start its `CHALLENGE_KILL_COUNT_FROZEN_LESS`; each freeze of the active avatar raises the frozen counter and the third one fails the challenge.
 - [ ] **DUN-8** `CHALLENGE_DIE_LESS_IN_TIME` at a difficulty selector: picking a difficulty adds its suite and father challenge.
-  - partial: the condition is built / the server does not raise `EVENT_SELECT_DIFFICULTY`, and the selector's `dynamic_load` groups are registered by nothing in 7.2
+  - partial: the condition is built / the server does not raise `EVENT_SELECT_DIFFICULTY`, and the selector's `dynamic_load` groups are registered by nothing in 7.2; the 7.2 client has no `StartArenaChallengeLevelReq` or `Rsp` (7.1's 26836 and 21838 are gone), so the arena challenge path official 3.4 raises it from does not exist on 7.2 either
   - plan: 047, 046 (the event)
   - [ ] **In-game:** at group 133001575's difficulty selector (gadget 575010, scene 3, near x 1564, z -1642) pick difficulty 2, which adds group 133001576 suite 3 and father index 506 (challenge 110151); its `CHALLENGE_DIE_LESS_IN_TIME` child 110154 (index 110254) allows one death, so the first avatar death raises its counter to 1 and the second fails it. Blocked: groups 133001575 and 133001576 are `dynamic_load` with nothing in 7.2 registering them, and the server does not raise `EVENT_SELECT_DIFFICULTY`.
 - [x] **DUN-9** `CHALLENGE_GUARD_HP` fails when the guarded gadget falls below its percent or dies, and at begin without its gadget.
@@ -10625,8 +10624,10 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - unit-tested: feature-gcg `an_unplayable_deck_reply_answers_the_start_with_its_retcode`; multi `a_refused_player_deck_is_the_deck_retcode_and_an_npc_deck_the_games`, `game_zero_is_the_default_pvp_game_and_an_unknown_game_is_refused`; gcg-engine `a_deck_with_an_unplayable_card_is_refused_at_setup`, `a_rule_enabling_an_unwritten_reaction_is_refused_at_setup`
   - [ ] **In-game:** put unscripted Event card 332020 (in the 076 wave 15 hand-off list) into a valid deck and challenge a world NPC with it; the start is refused with 12111 and no table loads.
 - [ ] **GCG-23** Arena and activity card duels.
-  - partial: they answer feature closed / not built
-  - unit-tested: feature-gcg `an_arena_or_activity_duel_answers_feature_closed`
+  - partial: they answer feature closed, and a start of no level type answers `FAIL` as official
+    `startLevel`'s default does / not built
+  - unit-tested: feature-gcg `an_arena_or_activity_duel_answers_feature_closed`,
+    `a_duel_of_no_level_type_answers_fail`
 
 ### 12.5 The duel table link
 Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg/room.rs`, `gcg/wire.rs`), proto v72. Plans: 074, 037, 009. Milestone: M8.

@@ -934,3 +934,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   challenge 259, and a co-op guest refused) and DUN-74 (dungeon 7703's challenge 2010037),
   unticked; none for DUN-75 (no 7.2 spot found where a player starts a second challenge with
   one running in view) or DUN-76 (no 7.2 activity listens to the event yet).
+- [11-26-2026] (09:10:55) Client recovery on `fix/proto-v72-recovery-batch-1` (009): the 7.2 client has no `StartArenaChallengeLevelReq`
+  or `Rsp` (7.1's 26836 and 21838 are gone; the arena levels start on a newer unmapped pair), so
+  the arena path official 3.4 raises `EVENT_SELECT_DIFFICULTY` from does not exist on 7.2 either.
+  `ArenaChallengeMonsterLevel` maps `arena_challenge_id` 1 and `arena_challenge_level` 2.
+  DUN-8 stays blocked as before.
