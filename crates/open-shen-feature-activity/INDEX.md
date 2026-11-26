@@ -250,4 +250,5 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `opening_winter_camp` for 053, and each started stage's group link bundle registered with 069
   (official `registerGroupBundle`). Battles, races, snowmen, gifts and the detail info are not
   built.
-- `tests/pack.rs`: Real-pack test of the 7.2 activity tables, run with `OPEN_SHEN_TEST_PACK`.
+- `tests/pack.rs`: Real-pack tests of the 7.2 activity tables and 5049's cond group, run with
+  `OPEN_SHEN_TEST_PACK`.
