@@ -1412,7 +1412,8 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
 4. The level by the gadget config's `levelOption` (official: 3 the owner creature's level, 1 the
    dungeon revise level, 2 the sender's world level, else the config's `level`; no `combat.property`
    block or a 0 result is 1), then 042's `init_gadget_props` at it, so a client gadget with HP can
-   be hit. `DungeonLevel` reads 049's `dungeon_revise_level` for the sender's scene (its
+   be hit. Its creator is the prop owner, else the owner (official `assignProp`), so a gadget
+   with no props of its own copies theirs and is created alive. `DungeonLevel` reads 049's `dungeon_revise_level` for the sender's scene (its
    `SceneReviseLevel` plus 1, adjusted in a dynamic level dungeon), and keeps the config's `level`
    outside a dungeon, as official without a current dungeon. The owner's level is its
    `CreatureLevel`, which only monsters and gadgets carry, so an avatar owner under `Creator` reads
@@ -3804,3 +3805,21 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `riders.rs` route carries every rider's current avatar with the vehicle's move (039's
   `carry_rider`). Test seen failing first; in-game check under WLD-400, not run. Follow-up:
   `MOTION_DESTROY_VEHICLE`.
+- [11-26-2026] (18:59:11) In-game failure L17-2's side note (the co-op guest did not draw
+  Columbina's burst field, gadget 41125001; the host did) on
+  `fix/world-scene-guest-avatar-field-gadget`, checked against official 3.4
+  `onEvtCreateGadgetNotify`, `createClientGadget`, `Gadget::init`, `Gadget::assignProp`,
+  `Creature::toClient` and `GadgetClientComp::toClient`:
+  - The host's create was `ONLY_SERVER`, so the guest learns of the field only from its
+    `SceneEntityAppearNotify`, as on official. That appear carried no `life_state`: the field's
+    config takes `useCreatorProperty`, and `init_props` passed no creator to 042's
+    `init_gadget_props`, so it got no props and stayed `LIFE_NONE`. Official copies the prop
+    owner's (else the owner's) props and creates it alive. `init_props` now passes that creator.
+  - Still different from official, not changed here: the appear's `ClientGadgetInfo` lacks
+    `camp_id`, `camp_type`, `async_load`, `is_peer_id_from_player` and `target_entity_id_list`.
+    The 7.2 create carried camp type 2 at 5, camp id 1001 at 14 and the peer flag at 914 (AstaPS
+    agrees on all three), all unmapped in 009; echoing them needs that mapping first.
+  - Tests `a_propless_client_gadget_copies_its_prop_owners_props`,
+    `a_propless_client_gadget_without_a_prop_owner_copies_its_owners_props` and
+    `a_guest_sees_a_propless_client_gadget_alive`, each seen failing first. WLD-261 gains the
+    in-game check, unticked, not run.

@@ -63,6 +63,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
   move now carries its riders' current avatars (official `processVehicleExtraMove`). Tests:
   WLD-400, WLD-291, WLD-295, QST-171 (81075, then 81078's dash, which was not judged).
+- [ ] **L17-2 guest field** (fixed for rerun) The co-op guest's screen did not draw Columbina's
+  burst field, which the host's did. Its appear carried no `life_state`: the field's config takes
+  `useCreatorProperty`, and a client gadget copied no creator props, so it had no HP and stayed
+  `LIFE_NONE`. Official 3.4 `assignProp` copies the prop owner's (else the owner's) props and the
+  field is created alive; a client gadget now does too (048, 11-26 entry). The appear still lacks
+  official's `ClientGadgetInfo` camp and peer fields, which the 7.2 create carries unmapped at 5,
+  14 and 914; if the rerun still fails, map those next. Tests: WLD-261.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
