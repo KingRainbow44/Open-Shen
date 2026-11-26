@@ -59,7 +59,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/modifier.rs`: `Modifier`s in play: damage element and amount revisions with
   `HitRevision` (being-hit ones only on a hit from the other side), element shells, skill, card and switch cost revisions with `apply_delta`, quick
   switches, fixed dice, extra rerolls and `NoEnergyGain`; `revise_heal` for `NoHealing` and
-  `NegateHealing`, `heal_conversion` for `ConvertHealing`.
+  `NegateHealing`, `heal_conversion` for `ConvertHealing`, `converted_reaction` for
+  `ConvertReaction`.
 - `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack (refused
   by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached, or while the skill's
   `play_when` fails; a Technique of an attached card too), play card, tune (any die, Omni and
@@ -76,7 +77,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   on a table against the pack's catalog; golden tests of the official damage order on pack cards.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end (the round turning in a `PhaseExit` pack after the
-  End Phase draws), round start and end phase triggers, the `Reroll`
+  End Phase draws), round start and end phase triggers, Electric Shock after the End Phase
+  triggers, the `Reroll`
   and `Redraw` phases an effect grants, a prepared skill spending its side's next turn (a
   script's `prepare` or one its creator named), and `BeforeAction` triggers as a turn opens.
   Each side done with a shared wait (redraw, opening character, reroll, defeat replacement) sends
@@ -113,9 +115,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.
 - `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the scripted NPC decks
   (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 275, 277 to
-  279, 281, 283, 284, 286, 289, 294 and 296, every game of NPC guests 101 to 120, the invitation
+  279, 281, 283, 284, 286, 287, 289 to 296, every game of NPC guests 101 to 120, the invitation
   games of Candace, Wriothesley, Chevreuse, Zhongli, Navia, Clorinde, Kachina, Xilonen, Citlali,
-  Sethos, Lan Yan, Mizuki, Escoffier, Dahlia, Illuga, Emilie, Chasca, Heizou, Ifa, Ororon and
-  Durin) set up with no unplayable
+  Sethos, Lan Yan, Mizuki, Escoffier, Dahlia, Illuga, Emilie, Chasca, Heizou, Ifa, Ororon,
+  Durin, Ineffa, Aino, Flins, Lauma, Nefer and Jahoda) set up with no unplayable
   card, and the starter deck plays four rounds against each, and against itself, over three
   seeds.

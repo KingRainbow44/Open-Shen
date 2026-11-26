@@ -4700,3 +4700,537 @@ fn curious_casefiles_strikes_at_once_and_adds_one_more_to_a_declension_charge() 
     assert_eq!(before - hp(&duel, B, 0), 6);
     assert_eq!(in_play(&duel, A, PRE_EXISTING_GUILT), []);
 }
+
+/// Ineffa with Hydro Barbara and Pyro Diluc.
+const INEFFA: [u32; 3] = [1417, 1201, 1301];
+const BIRGITTA: u32 = 114171;
+const THUNDERCLOUD: u32 = 205;
+const RECTIFYING_PROCESSOR: u32 = 214171;
+
+/// Stacks of `mark` over `who`'s hand cards.
+fn hand_marks(duel: &Duel, who: Controller, mark: CardMark) -> u32 {
+    let hand = &duel.fields[who.index()].hand;
+
+    hand.iter()
+        .filter_map(|card| duel.cards[card].marks.get(&mark))
+        .sum()
+}
+
+/// `who`'s hand cards of id `id`.
+fn held(duel: &Duel, who: Controller, id: u32) -> Vec<CardGuid> {
+    let hand = &duel.fields[who.index()].hand;
+
+    hand.iter()
+        .copied()
+        .filter(|card| duel.cards[card].id == CardId(id))
+        .collect()
+}
+
+fn mark_count(duel: &Duel, card: CardGuid, mark: CardMark) -> u32 {
+    duel.cards[&card].marks.get(&mark).copied().unwrap_or(0)
+}
+
+#[test]
+fn ineffas_skill_shields_two_and_summons_birgitta_and_her_burst_deals_four() {
+    let catalog = pack!();
+    let mut duel = table(catalog, INEFFA, FOES);
+    let mut bursting = table(catalog, INEFFA, FOES);
+
+    let skill = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let summoned = in_play(&duel, A, BIRGITTA).len();
+    let shield = shield_points(&duel);
+    next_round(&mut duel, catalog);
+    let burst = skill_loss(&mut bursting, catalog, SkillTag::Burst);
+
+    assert_eq!((skill, summoned, shield), (0, 1, 2));
+    assert_eq!(hp(&duel, B, 0), FOE_HP - 1);
+    assert_eq!((burst, in_play(&bursting, A, BIRGITTA).len()), (4, 1));
+}
+
+#[test]
+fn ineffas_passive_makes_electro_charged_a_thundercloud_and_an_untunable_electric_shock() {
+    let catalog = pack!();
+    let mut duel = table(catalog, INEFFA, FOES);
+    aura(&mut duel, B, Element::Hydro);
+
+    let charged = loss(
+        &mut duel,
+        catalog,
+        A,
+        &damage("Electro", 1, "OpponentActive"),
+    );
+    let clouds = in_play(&duel, A, THUNDERCLOUD).len();
+    let shocked = hand_marks(&duel, B, CardMark::ElectricShock);
+    let untunable = hand_marks(&duel, B, CardMark::Untunable);
+    let standby = hp(&duel, B, 1);
+    next_round(&mut duel, catalog);
+
+    assert_eq!((charged, clouds, shocked, untunable), (1, 1, 1, 1));
+    assert_eq!(standby, FOE_HP);
+    assert_eq!(hp(&duel, B, 0), FOE_HP - 3);
+    assert_eq!(hp(&duel, B, 1), FOE_HP - 1);
+    assert!(in_play(&duel, A, THUNDERCLOUD).is_empty());
+}
+
+#[test]
+fn rectifying_processor_marks_two_cost_increases_and_one_more_on_each_lunar_charged() {
+    let catalog = pack!();
+    let mut duel = table(catalog, INEFFA, FOES);
+    let elsewhere = refused_on(&duel, catalog, RECTIFYING_PROCESSOR, 1);
+
+    equip(&mut duel, catalog, RECTIFYING_PROCESSOR, 0);
+    let equipped = hand_marks(&duel, B, CardMark::CostIncrease);
+    aura(&mut duel, B, Element::Hydro);
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        &damage("Electro", 1, "OpponentActive"),
+    );
+
+    assert!(elsewhere);
+    assert_eq!(equipped, 2);
+    assert_eq!(hand_marks(&duel, B, CardMark::CostIncrease), 3);
+}
+
+/// Flins with Hydro Barbara and Pyro Diluc.
+const FLINS: [u32; 3] = [1418, 1201, 1301];
+const MANIFEST_FLAME: u32 = 114181;
+const THUNDEROUS_SYMPHONY: u32 = 14185;
+const PART_THE_VEIL_OF_SNOW: u32 = 214181;
+
+#[test]
+fn flins_skill_infuses_first_then_spends_two_energy_to_prepare_thunderous_symphony() {
+    let catalog = pack!();
+    let mut duel = table(catalog, FLINS, FOES);
+    let skill = skill_of(catalog, CardId(1418), SkillTag::Elemental);
+
+    let first = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let infused = in_play(&duel, A, MANIFEST_FLAME).len();
+    b_passes(&mut duel, catalog);
+    let normal = skill_loss(&mut duel, catalog, SkillTag::Normal);
+    let mut short = duel.clone();
+    set_energy(&mut short, 0, 1);
+    let refused = (0..=8).all(|count| {
+        let op = Operation::Attack {
+            skill,
+            dice: (0..count).collect(),
+        };
+        short.clone().apply(catalog, A, op, T0).is_err()
+    });
+    set_energy(&mut duel, 0, 2);
+    let second = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+
+    assert_eq!((first, infused, normal), (1, 1, 3));
+    assert!(refused);
+    assert_eq!(second, 2);
+    assert_eq!(own_energy(&duel, 0), 1);
+    assert!(in_play(&duel, A, MANIFEST_FLAME).is_empty());
+}
+
+#[test]
+fn thunderous_symphony_deals_four_with_a_thundercloud_on_its_side() {
+    let catalog = pack!();
+    let mut duel = table(catalog, FLINS, FOES);
+    let symphony = format!(r#"{{"type": "UseSkill", "skill": {THUNDEROUS_SYMPHONY}}}"#);
+
+    let alone = loss(&mut duel, catalog, A, &symphony);
+    create(
+        &mut duel,
+        catalog,
+        A,
+        THUNDERCLOUD,
+        Place::Summon { side: Side::Own },
+    );
+    let clouded = loss(&mut duel, catalog, A, &symphony);
+
+    assert_eq!((alone, clouded), (2, 4));
+}
+
+#[test]
+fn flins_burst_pierces_the_standby_foes_and_his_passive_the_highest_hp_foe_on_a_shock() {
+    let catalog = pack!();
+    let mut duel = table(catalog, FLINS, FOES);
+
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let standby = (hp(&duel, B, 1), hp(&duel, B, 2));
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        r#"{"type": "MarkCards", "marks": ["ElectricShock"], "pick": "Random",
+        "side": "Opponent"}"#,
+    );
+
+    assert_eq!(burst, 6);
+    assert_eq!(standby, (FOE_HP - 2, FOE_HP - 2));
+    assert_eq!((hp(&duel, B, 1), hp(&duel, B, 2)), (FOE_HP - 3, FOE_HP - 2));
+}
+
+#[test]
+fn part_the_veil_of_snow_charges_flins_on_equip_and_once_a_round_on_lunar_charged() {
+    let catalog = pack!();
+    let mut duel = table(catalog, FLINS, FOES);
+
+    equip(&mut duel, catalog, PART_THE_VEIL_OF_SNOW, 0);
+    let equipped = own_energy(&duel, 0);
+    for _ in 0..2 {
+        aura(&mut duel, B, Element::Hydro);
+        effect(
+            &mut duel,
+            catalog,
+            A,
+            &damage("Electro", 1, "OpponentActive"),
+        );
+    }
+
+    assert_eq!((equipped, own_energy(&duel, 0)), (1, 2));
+}
+
+/// Aino with Hydro Barbara and Pyro Diluc.
+const AINO: [u32; 3] = [1216, 1201, 1301];
+const DUCKY: u32 = 112161;
+const AGILE_SWITCH: u32 = 170;
+const CREATIVE_GENIUS: u32 = 212161;
+const MARK_OWN_EMPOWERMENT: &str =
+    r#"{"type": "MarkCards", "marks": ["Empowerment"], "pick": "Random"}"#;
+
+#[test]
+fn aino_skill_deals_three_with_an_empowered_hand_card_and_stacks_agile_switch() {
+    let catalog = pack!();
+    let mut duel = table(catalog, AINO, FOES);
+
+    let plain = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    b_passes(&mut duel, catalog);
+    let card = duel.fields[A.index()].hand[0];
+    duel.cards
+        .get_mut(&card)
+        .unwrap()
+        .marks
+        .insert(CardMark::Empowerment, 1);
+    let empowered = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let switches = in_play(&duel, A, AGILE_SWITCH);
+
+    assert_eq!((plain, empowered), (2, 3));
+    assert_eq!(token(&duel, switches[0], TokenKey::LIFE), 2);
+}
+
+#[test]
+fn aino_burst_summons_ducky_and_her_passive_feeds_it_or_her_once_a_round_on_empowerment() {
+    let catalog = pack!();
+    let mut duel = table(catalog, AINO, FOES);
+    let mut alone = table(catalog, AINO, FOES);
+
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let ducky = in_play(&duel, A, DUCKY)[0];
+    let started = token(&duel, ducky, TokenKey::LIFE);
+    for _ in 0..2 {
+        effect(&mut duel, catalog, A, MARK_OWN_EMPOWERMENT);
+    }
+    effect(&mut alone, catalog, A, MARK_OWN_EMPOWERMENT);
+
+    assert_eq!((burst, started), (2, 2));
+    assert_eq!(token(&duel, ducky, TokenKey::LIFE), 3);
+    assert_eq!(own_energy(&alone, 0), 1);
+}
+
+#[test]
+fn the_burden_of_creative_genius_bursts_then_adds_two_to_a_reaction_and_empowers_a_card() {
+    let catalog = pack!();
+    let mut duel = table(catalog, AINO, FOES);
+    let elsewhere = refused_on(&duel, catalog, CREATIVE_GENIUS, 1);
+    charge_full(&mut duel, A, 0);
+
+    equip(&mut duel, catalog, CREATIVE_GENIUS, 0);
+    let equipped = (hp(&duel, B, 0), in_play(&duel, A, DUCKY).len());
+    b_passes(&mut duel, catalog);
+    let mut reactions = Vec::new();
+    for _ in 0..2 {
+        aura(&mut duel, B, Element::Electro);
+        reactions.push(loss(
+            &mut duel,
+            catalog,
+            A,
+            &damage("Hydro", 1, "OpponentActive"),
+        ));
+    }
+
+    assert!(elsewhere);
+    assert_eq!(equipped, (FOE_HP - 2, 1));
+    assert_eq!(reactions, [4, 2]);
+    assert_eq!(hand_marks(&duel, A, CardMark::Empowerment), 1);
+}
+
+/// Lauma with Hydro Barbara and Pyro Diluc.
+const LAUMA: [u32; 3] = [1711, 1201, 1301];
+const FROSTGROVE_SANCTUARY: u32 = 117111;
+const PALE_HYMN: u32 = 117112;
+const O_LIPS: u32 = 217111;
+
+#[test]
+fn lauma_skill_spends_a_cost_reduction_for_a_sanctuary_dealing_two() {
+    let catalog = pack!();
+    let mut duel = table(catalog, LAUMA, FOES);
+
+    let plain = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let sanctuary = in_play(&duel, A, FROSTGROVE_SANCTUARY)[0];
+    let plain_counter = token(&duel, sanctuary, COUNTER);
+    b_passes(&mut duel, catalog);
+    let card = duel.fields[A.index()].hand[0];
+    duel.cards
+        .get_mut(&card)
+        .unwrap()
+        .marks
+        .insert(CardMark::CostReduction, 1);
+    skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let spent = hand_marks(&duel, A, CardMark::CostReduction);
+    let counter = token(&duel, sanctuary, COUNTER);
+    duel.apply(catalog, A, Operation::Pass, T0).unwrap();
+
+    assert_eq!((plain, plain_counter), (1, 1));
+    assert_eq!((spent, counter), (0, 2));
+    assert_eq!(hp(&duel, B, 0), FOE_HP - 4);
+}
+
+#[test]
+fn lauma_burst_reduces_three_cards_and_pale_hymn_adds_to_her_lunar_bloom() {
+    let catalog = pack!();
+    let mut duel = table(catalog, LAUMA, FOES);
+
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let reduced = hand_marks(&duel, A, CardMark::CostReduction);
+    let hymn = in_play(&duel, A, PALE_HYMN)[0];
+    let started = token(&duel, hymn, TokenKey::LIFE);
+    b_passes(&mut duel, catalog);
+    aura(&mut duel, B, Element::Dendro);
+    let bloom = loss(&mut duel, catalog, A, &damage("Hydro", 1, "OpponentActive"));
+    let deck = &duel.fields[A.index()].deck;
+    let deck_reduced = deck
+        .iter()
+        .filter(|card| mark_count(&duel, **card, CardMark::CostReduction) > 0)
+        .count();
+
+    assert_eq!((burst, reduced, started), (0, 3, 3));
+    assert_eq!(bloom, 3);
+    assert_eq!(hand_marks(&duel, A, CardMark::CostReduction), 4);
+    assert_eq!(deck_reduced, 1);
+    assert_eq!(token(&duel, hymn, TokenKey::LIFE), 2);
+}
+
+#[test]
+fn o_lips_weave_me_songs_uses_lauma_skill_and_heals_the_most_hurt_once_a_round_on_bloom() {
+    let catalog = pack!();
+    let mut duel = table(catalog, LAUMA, FOES);
+    let elsewhere = refused_on(&duel, catalog, O_LIPS, 1);
+
+    equip(&mut duel, catalog, O_LIPS, 0);
+    let equipped = (
+        hp(&duel, B, 0),
+        in_play(&duel, A, FROSTGROVE_SANCTUARY).len(),
+    );
+    b_passes(&mut duel, catalog);
+    let hurt = character(&duel, A, 1);
+    set_hp(&mut duel, hurt, 5);
+    for _ in 0..2 {
+        aura(&mut duel, B, Element::Dendro);
+        effect(&mut duel, catalog, A, &damage("Hydro", 1, "OpponentActive"));
+    }
+
+    assert!(elsewhere);
+    assert_eq!(equipped, (FOE_HP - 1, 1));
+    assert_eq!(hp(&duel, A, 1), 7);
+}
+
+/// Nefer with Hydro Barbara and Pyro Diluc.
+const NEFER: [u32; 3] = [1712, 1201, 1301];
+const SEEDS_OF_DECEIT: u32 = 117121;
+const VICTORY_FLOWS: u32 = 217121;
+
+#[test]
+fn nefer_skill_guards_her_with_res_and_reduces_three_seeds_before_her_next_action() {
+    let catalog = pack!();
+    let mut duel = table(catalog, NEFER, FOES);
+    let seeds: Vec<CardGuid> = (0..4)
+        .map(|_| hand(&mut duel, A, SEEDS_OF_DECEIT))
+        .collect();
+    let reduced = |duel: &Duel| -> usize {
+        seeds
+            .iter()
+            .filter(|card| mark_count(duel, **card, CardMark::CostReduction) > 0)
+            .count()
+    };
+
+    let skill = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let waiting = reduced(&duel);
+    b_passes(&mut duel, catalog);
+    let opened = reduced(&duel);
+    let guarded = loss(
+        &mut duel,
+        catalog,
+        B,
+        &damage("Physical", 3, "OpponentActive"),
+    );
+
+    assert_eq!((skill, waiting, opened), (1, 0, 3));
+    assert_eq!(guarded, 2);
+}
+
+#[test]
+fn nefer_burst_deals_one_more_for_each_seed_in_hand_up_to_two() {
+    let catalog = pack!();
+
+    let losses: Vec<u32> = (0..4)
+        .map(|seeds| {
+            let mut duel = table(catalog, NEFER, FOES);
+            for _ in 0..seeds {
+                hand(&mut duel, A, SEEDS_OF_DECEIT);
+            }
+            skill_loss(&mut duel, catalog, SkillTag::Burst)
+        })
+        .collect();
+
+    assert_eq!(losses, [4, 5, 6, 6]);
+}
+
+#[test]
+fn nefers_passive_makes_seeds_twice_a_round_on_lunar_bloom_which_play_phantasm_performance() {
+    let catalog = pack!();
+    let mut duel = table(catalog, NEFER, FOES);
+
+    for _ in 0..3 {
+        aura(&mut duel, B, Element::Dendro);
+        effect(&mut duel, catalog, A, &damage("Hydro", 1, "OpponentActive"));
+    }
+    let made = held(&duel, A, SEEDS_OF_DECEIT);
+    let before = hp(&duel, B, 0);
+    play(&mut duel, catalog, A, made[0], &[]);
+
+    assert_eq!(made.len(), 2);
+    assert_eq!(before - hp(&duel, B, 0), 4);
+    assert_eq!(own_energy(&duel, 0), 0);
+}
+
+#[test]
+fn victory_flows_seeds_the_deck_and_reduces_every_seed_again_after_phantasm_performance() {
+    let catalog = pack!();
+    let mut duel = table(catalog, NEFER, FOES);
+    let elsewhere = refused_on(&duel, catalog, VICTORY_FLOWS, 1);
+    let stacks = |duel: &Duel| -> Vec<u32> {
+        let deck = &duel.fields[A.index()].deck;
+        deck.iter()
+            .filter(|card| duel.cards[*card].id == CardId(SEEDS_OF_DECEIT))
+            .map(|card| mark_count(duel, *card, CardMark::CostReduction))
+            .collect()
+    };
+
+    equip(&mut duel, catalog, VICTORY_FLOWS, 0);
+    let seeded = stacks(&duel);
+    let seed = hand(&mut duel, A, SEEDS_OF_DECEIT);
+    let before = hand_size(&duel, A);
+    play(&mut duel, catalog, A, seed, &[]);
+
+    assert!(elsewhere);
+    assert_eq!(seeded, [1, 1, 1]);
+    assert_eq!(hand_size(&duel, A), before);
+    assert_eq!(stacks(&duel), [2, 2, 2]);
+}
+
+/// Jahoda with Hydro Barbara and Pyro Diluc.
+const JAHODA: [u32; 3] = [1516, 1201, 1301];
+const FLASK: u32 = 115161;
+const FLASK_PYRO: u32 = 115162;
+const ROBOTS: u32 = 115166;
+const BACKSTREET_GUILE: u32 = 215161;
+
+#[test]
+fn jahoda_starts_with_a_flask_and_her_skill_switches_out_and_reduces_or_makes_flasks() {
+    let catalog = pack!();
+    let mut duel = table(catalog, JAHODA, FOES);
+    let mut empty = table(catalog, JAHODA, FOES);
+    let started = held(&duel, A, FLASK);
+    empty.fields[A.index()]
+        .hand
+        .retain(|card| !started.contains(card));
+
+    let skill = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let switched = duel.active(A) == Some(character(&duel, A, 1));
+    let reduced = mark_count(&duel, started[0], CardMark::CostReduction);
+    skill_loss(&mut empty, catalog, SkillTag::Elemental);
+    let made = held(&empty, A, FLASK);
+
+    assert_eq!(started.len(), 1);
+    assert_eq!((skill, switched, reduced), (2, true, 1));
+    assert_eq!(in_play(&duel, A, AGILE_SWITCH).len(), 1);
+    assert_eq!(made.len(), 1);
+    assert_eq!(mark_count(&empty, made[0], CardMark::CostReduction), 0);
+}
+
+#[test]
+fn the_flask_takes_the_opposing_element_as_jahoda_switches_in_and_hits_twice() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1201, 1516, 1301], FOES);
+    let flask = held(&duel, A, FLASK)[0];
+    aura(&mut duel, B, Element::Pyro);
+
+    switch_to(&mut duel, catalog, 1);
+    let turned = duel.cards[&flask].id;
+    b_passes(&mut duel, catalog);
+    let before = hp(&duel, B, 0);
+    play(&mut duel, catalog, A, flask, &[]);
+
+    assert_eq!(turned, CardId(FLASK_PYRO));
+    assert_eq!(before - hp(&duel, B, 0), 3);
+}
+
+#[test]
+fn jahodas_burst_leaves_robots_that_hit_with_the_active_element_and_heal_the_most_hurt() {
+    let catalog = pack!();
+    let mut duel = table(catalog, JAHODA, FOES);
+
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let robots = in_play(&duel, A, ROBOTS)[0];
+    let hurt = character(&duel, A, 2);
+    set_hp(&mut duel, hurt, 4);
+    next_round(&mut duel, catalog);
+
+    assert_eq!(burst, 3);
+    assert_eq!(hp(&duel, B, 0), FOE_HP - 4);
+    assert_eq!(hp(&duel, A, 2), 6);
+    assert_eq!(token(&duel, robots, TokenKey::LIFE), 1);
+}
+
+#[test]
+fn jahodas_passive_reduces_her_flasks_twice_a_round_after_a_swirl() {
+    let catalog = pack!();
+    let mut duel = table(catalog, JAHODA, FOES);
+    let flask = held(&duel, A, FLASK)[0];
+
+    for _ in 0..3 {
+        aura(&mut duel, B, Element::Pyro);
+        effect(&mut duel, catalog, A, &damage("Anemo", 1, "OpponentActive"));
+    }
+
+    assert_eq!(mark_count(&duel, flask, CardMark::CostReduction), 2);
+}
+
+#[test]
+fn backstreet_guile_copies_two_opposing_cards_once_a_round_as_jahoda_switches_in() {
+    let catalog = pack!();
+    let mut duel = table(catalog, JAHODA, FOES);
+    let elsewhere = refused_on(&duel, catalog, BACKSTREET_GUILE, 1);
+    for _ in 0..4 {
+        hand(&mut duel, B, FILLER);
+    }
+
+    equip(&mut duel, catalog, BACKSTREET_GUILE, 0);
+    b_passes(&mut duel, catalog);
+    let before = hand_size(&duel, A);
+    switch_to(&mut duel, catalog, 0);
+    let copied = hand_size(&duel, A) - before;
+    switch_to(&mut duel, catalog, 1);
+    switch_to(&mut duel, catalog, 0);
+
+    assert!(elsewhere);
+    assert_eq!(copied, 2);
+    assert_eq!(hand_size(&duel, A), before + 2);
+}
