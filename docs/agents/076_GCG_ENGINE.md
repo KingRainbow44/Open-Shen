@@ -2383,21 +2383,18 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 
 ## Open questions
 
-1. Cicin's Cold Glare deals 2 Cryo after its holder's skill "if Cryo Cicins' Usages have exceeded
-   their upper limit" (3). Does official let Cryo Cicins' Normal Attack gain pass 3, and does the
-   talent then take the usages back down? Built on an assumption pending the human: the gain
-   passes 3, the talent deals 2 Cryo while the usages are above 3, and the usages stay.
+1. Answered (human, 11-26-2026): "gain passes 3, usages stay", as built. Cicin's Cold Glare deals
+   2 Cryo after its holder's skill while Cryo Cicins' usages are above their limit (3), and the
+   talent leaves the usages where they are.
 2. Iansan's Caloric Balancing Plan (14144 to 14146): 7.2's text reads "after your character
    performs $[K53] or switches 2 times, if their Nightsoul points are 2, heal the most damaged
    character on your side for 1 HP, otherwise gain 1 Nightsoul point", and keyword 53 is Prepare
    Skill. Is the action a prepared skill or a Plunging Attack, whose Nightsoul points are read
    and gained (Iansan's or the acting character's), and does her Kinetic Energy Scale's
    `$[C113151]` mean her own Nightsoul's Blessing (114141)? Iansan waits on the answer.
-3. Mavuika's Crucible of Death and Life (113152) reads "All your characters' Skills no longer
-   consume Nightsoul points", and keyword 58 says using a Technique is not using a skill. No
-   character skill of the pack spends points, only Techniques (her Flamestriders among them) and
-   statuses (her Ring). Built on keyword 58, so the line acts on nothing: does it cover the
-   Flamestrider Techniques, or the Ring's spend?
+3. Answered (human, 11-26-2026): "nothing, per keyword 58", as built. Mavuika's Crucible of Death
+   and Life (113152) "Skills no longer consume Nightsoul points" covers neither her Flamestrider
+   Techniques nor her Ring's spend, since keyword 58 says a Technique is no skill.
 4. Under the official `doDamage` order, the pack scripts that read as official shields (the
    `GCG_TAG_SUB_HURT` cards on `_Global_LifeAsShield_Once`, `_Global_LifeAsShield_Once_Least2`,
    `_Global_LifeAsShield_Once_Least3`, `_Global_ShieldAsShield_Once`,
