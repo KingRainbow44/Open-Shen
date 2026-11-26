@@ -5,15 +5,16 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{SceneId, Vec3};
 
+use crate::forecast::AreaForecast;
 use crate::ids::{LevelTagId, SceneTagId, WeatherAreaId};
 use crate::location::{PlayerLocation, SavedPresence};
 use crate::proto::{
     ClimateAreaBin, LocationBin, OwnedSceneBin, OwnedWorldCompBin, ScenePresenceCompBin,
-    SceneTagOpBin, SceneWeatherAreasBin,
+    SceneTagOpBin, SceneWeatherAreasBin, WeatherForecastBin,
 };
 use crate::tags::{SceneTagOp, TagOp, is_transient_dungeon};
 use crate::time::TimeLock;
-use crate::weather::{WeatherAreas, WeatherLock};
+use crate::weather::{ClimateType, WeatherAreas, WeatherLock};
 use crate::world::{OwnedScene, OwnedWorld, SceneLocation, WorldState};
 
 pub const PRESENCE: PersistEntry = PersistEntry {
@@ -137,6 +138,7 @@ fn load_owned_world(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                 .map(|area| (area.area_id, area.climate_type))
                 .collect(),
             closed_climates: areas.closed_climate_areas.into_iter().collect(),
+            forecasts: areas.forecasts.into_iter().map(forecast_from_bin).collect(),
         });
         let owned_scene = OwnedScene {
             owner_location,
@@ -200,6 +202,7 @@ fn scene_bin((scene_id, scene): (&SceneId, &OwnedScene)) -> OwnedSceneBin {
                 })
                 .collect(),
             closed_climate_areas: areas.closed_climates.iter().copied().collect(),
+            forecasts: areas.forecasts.iter().map(forecast_bin).collect(),
             ..SceneWeatherAreasBin::default()
         });
     OwnedSceneBin {
@@ -209,6 +212,26 @@ fn scene_bin((scene_id, scene): (&SceneId, &OwnedScene)) -> OwnedSceneBin {
         weather_areas,
         ..OwnedSceneBin::default()
     }
+}
+
+fn forecast_bin((area, forecast): (&WeatherAreaId, &AreaForecast)) -> WeatherForecastBin {
+    WeatherForecastBin {
+        height_area_id: area.0,
+        climate_type: forecast.climate.0,
+        next_climate_time: forecast.next_climate_time,
+        forecast_climates: forecast.forecast.iter().map(|climate| climate.0).collect(),
+        ..WeatherForecastBin::default()
+    }
+}
+
+fn forecast_from_bin(bin: WeatherForecastBin) -> (WeatherAreaId, AreaForecast) {
+    let forecast = AreaForecast {
+        climate: ClimateType(bin.climate_type),
+        next_climate_time: bin.next_climate_time,
+        forecast: bin.forecast_climates.into_iter().map(ClimateType).collect(),
+    };
+
+    (WeatherAreaId(bin.height_area_id), forecast)
 }
 
 fn scene_id(raw: u32) -> Option<SceneId> {
@@ -272,6 +295,15 @@ mod tests {
                     closed: [30, 10].into(),
                     climate_types: [(6, 4), (2, 3)].into(),
                     closed_climates: [5, 1].into(),
+                    forecasts: [(
+                        WeatherAreaId(9),
+                        AreaForecast {
+                            climate: ClimateType(5),
+                            next_climate_time: 960,
+                            forecast: [ClimateType(3), ClimateType(1)].into(),
+                        },
+                    )]
+                    .into(),
                 }),
             },
         );

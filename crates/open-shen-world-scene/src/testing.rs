@@ -15,7 +15,7 @@ use open_shen_resources::{
     ItemTables, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, PlatformPoint, PointArray,
     ResourcePack, ScenePoint, ScenePointArrays, ScenePointKind, ScenePoints, SceneRow, SceneTables,
     SceneTagCond, SceneTagRow, Table, TransPointType, WeatherAreaShape, WeatherAreaShapes,
-    WeatherRow, WorldAreaRow, WorldAreaShapes, WorldAreaType,
+    WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaShapes, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, EntityCategory, GadgetId, GroupId, Guid, PointId, Retcode, SceneId,
@@ -39,7 +39,8 @@ use crate::events::{
     ClimateMeterFull, CrossWorldTransfer, CutSceneEnded, EnteredScene, GameHourPassed,
     GameTimeChanged, LeftQuestSceneRange, LeftScene, LevelTagChanged, PointJumpStarted,
     SceneEnterDone, SceneInitFinished, SceneTagChanged, SceneTeamChanged, SpeedKick,
-    TransPointUnlocked, TransferFinished, WorldAreaEntered, WorldFullKick, WorldSceneListSent,
+    TransPointUnlocked, TransferFinished, WeatherChanged, WorldAreaEntered, WorldFullKick,
+    WorldSceneListSent,
 };
 use crate::ids::{InScene, LevelTagId, SceneTagId, WeatherAreaId};
 use crate::kind::SceneKind;
@@ -105,6 +106,8 @@ pub(crate) const HOT_CLIMATE_AREA: u32 = 6;
 pub(crate) const CLIMATE_SPOT: Vec3 = Vec3::new(220.0, 10.0, 220.0);
 /// Inside both `CLIMATE_AREA` and `HOT_CLIMATE_AREA` (x and z 250 to 350).
 pub(crate) const CLIMATE_OVERLAP_SPOT: Vec3 = Vec3::new(270.0, 10.0, 270.0);
+/// `RAINY`'s template: rain is always followed by snow, and snow by rain.
+pub(crate) const WEATHER_TEMPLATE: &str = "Weather_Test";
 /// `RAINY`'s shape: x and z from -100 to 100, y from -100 to 50, the born position inside.
 pub(crate) const RAINY_TOP: f32 = 50.0;
 
@@ -155,6 +158,7 @@ const RECORDER: Plugin = Plugin {
     build: |r| {
         r.on_event(record::<GameTimeChanged>);
         r.on_event(record::<GameHourPassed>);
+        r.on_event(record::<WeatherChanged>);
         r.on_event(record::<LeftQuestSceneRange>);
         r.on_event(record::<AvatarOutOfBounds>);
         r.on_event(record::<SpeedKick>);
@@ -340,12 +344,24 @@ fn pack() -> ResourcePack {
     };
     let rainy = WeatherRow {
         max_height: Some(RAINY_TOP),
+        template_name: WEATHER_TEMPLATE.to_owned(),
         ..weather(RAINY, SceneId(3), "CLIMATE_RAIN")
     };
     let rainy_above = WeatherRow {
         area_id: RAINY_ABOVE.0,
         ..weather(RAINY, SceneId(3), "CLIMATE_RAIN")
     };
+    let template = |weather_type: &str, rain_prob, snow_prob| WeatherTemplateRow {
+        template_name: WEATHER_TEMPLATE.to_owned(),
+        weather_type: weather_type.to_owned(),
+        rain_prob,
+        snow_prob,
+        ..WeatherTemplateRow::default()
+    };
+    let weather_templates = vec![
+        template("CLIMATE_RAIN", 0.0, 1.0),
+        template("CLIMATE_SNOW", 1.0, 0.0),
+    ];
     let weathers = vec![
         rainy,
         weather(LOCKED_WORLD_WEATHER, LOCKED_WORLD, "CLIMATE_SNOW"),
@@ -386,6 +402,7 @@ fn pack() -> ResourcePack {
         level_tag_groups: Table::from_rows("LevelTagGroupsExcelConfigData.json", level_tag_groups)
             .unwrap(),
         weathers: Table::from_rows("WeatherExcelConfigData.json", weathers).unwrap(),
+        weather_templates,
         weather_areas: [(SceneId(3), rainy_areas)].into(),
         climate_areas: [
             (
@@ -412,10 +429,14 @@ fn pack() -> ResourcePack {
         name: "CONST_VALUE_INIT_GAME_TIME".to_owned(),
         value: ["7.31", "", "", "", "", ""].map(str::to_owned).to_vec(),
     };
+    let weather_interval = ConstValueRow {
+        name: "CONST_VALUE_WEATHER_INTERVAL".to_owned(),
+        value: ["8", "", "", "", "", ""].map(str::to_owned).to_vec(),
+    };
     pack.set_item(ItemTables {
         const_values: ConstValues::from_rows(
             "ConstValueExcelConfigData.json",
-            vec![speed, init_time],
+            vec![speed, init_time, weather_interval],
         )
         .unwrap(),
         ..ItemTables::default()

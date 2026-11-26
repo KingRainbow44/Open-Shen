@@ -49,6 +49,17 @@ message SceneWeatherAreasBin {
   repeated ClimateAreaBin climate_areas = 3;
   // Closed climate areas, ascending.
   repeated uint32 closed_climate_areas = 4;
+  // Height areas a forecast rolled, ascending by area, as official `SceneWeatherInfoBin`.
+  repeated WeatherForecastBin forecasts = 5;
+}
+
+message WeatherForecastBin {
+  uint32 height_area_id = 1;
+  uint32 climate_type = 2;
+  // Game minutes.
+  uint64 next_climate_time = 3;
+  // Official `forcast_climate_list`, the next climate first.
+  repeated uint32 forecast_climates = 4;
 }
 
 message ClimateAreaBin {
