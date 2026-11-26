@@ -48,7 +48,8 @@ pub fn count_boss_chest_take(
     if stale {
         chests.takes.clear();
     }
-    chests.last_take = now;
+    // Never back: a later week a rewind left the stamp in keeps holding this take.
+    chests.last_take = chests.last_take.max(now);
     *chests.takes.entry((group, config)).or_default() += 1;
     records.boss_chests.total += 1;
 
@@ -128,5 +129,20 @@ mod tests {
         count_boss_chest_take(&mut harness.world, player, SCENE, GROUP, CHEST);
 
         assert_eq!((rewound, takes(&harness, CHEST)), (1, 2));
+    }
+
+    #[test]
+    fn a_take_at_a_rewound_clock_counts_for_the_later_week_it_holds() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let later_week = UnixMillis(MONDAY_RESET.0 + 86_400_000);
+        harness.set_now(later_week);
+        count_boss_chest_take(&mut harness.world, player, SCENE, GROUP, CHEST);
+
+        rewind_wall_clock(&mut harness.world, UnixMillis(MONDAY_RESET.0 - 86_400_000));
+        count_boss_chest_take(&mut harness.world, player, SCENE, GROUP, CHEST);
+        harness.set_now(UnixMillis(later_week.0 + 86_400_000));
+
+        assert_eq!(takes(&harness, CHEST), 2);
     }
 }

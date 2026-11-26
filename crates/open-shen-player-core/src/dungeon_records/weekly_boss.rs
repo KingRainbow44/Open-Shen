@@ -134,7 +134,8 @@ pub fn count_weekly_discount(world: &mut World, player: Entity) {
     let mut records = entity.entry::<DungeonRecords>().or_default().into_mut();
     records.weekly_boss = WeeklyBoss {
         discounts_used: used + 1,
-        last_discount: now,
+        // Never back: a later week a rewind left the stamp in keeps holding this claim.
+        last_discount: records.weekly_boss.last_discount.max(now),
     };
 }
 
@@ -310,6 +311,22 @@ mod tests {
         assert_eq!(from_wednesday, MONDAY_RESET);
         assert_eq!(from_the_last_moment, MONDAY_RESET);
         assert_eq!(from_the_reset, UnixMillis(MONDAY_RESET.0 + 7 * 86_400_000));
+    }
+
+    #[test]
+    fn a_claim_at_a_rewound_clock_counts_for_the_later_week_it_holds() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let later_week = UnixMillis(MONDAY_RESET.0 + 86_400_000);
+        harness.set_now(later_week);
+        count_weekly_discount(&mut harness.world, player);
+
+        rewind_wall_clock(&mut harness.world, UnixMillis(MONDAY_RESET.0 - 1));
+        count_weekly_discount(&mut harness.world, player);
+        harness.set_now(UnixMillis(later_week.0 + 86_400_000));
+
+        let info = discount_info(&harness.world, player, &rules(), 60);
+        assert_eq!(info.discount_num, 2);
     }
 
     #[test]
