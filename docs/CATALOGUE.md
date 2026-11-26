@@ -7819,7 +7819,7 @@ Crates: feature-shop (`recharge.rs`), game (console `recharge`), admin (`GrantPr
   - [x] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals
     at once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template,
     which needs `card_product_type` 1.
-  - [ ] **In-game:** with a Welkin card that has already paid today, type `time shift +1d` on
+  - [x] **In-game:** with a Welkin card that has already paid today, type `time shift +1d` on
     stdin; the day's 90 primogems and the card notice arrive. Type `time reset` and relog; no
     second reward arrives and the Welkin page's days left stay at the shifted day's count.
 - [x] **FEA-294** Past the Welkin's `totalLimitDays` a console or admin grant pays replacement crystals (and still the unclaimed days' primogems) instead of more days; a free purchase past it is refused.
