@@ -1,5 +1,7 @@
 //! Accept, start, finish, fail, remove, parent ends and rollback, in the official order.
 
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::CondKind;
 use open_shen_player_core::basic::{open_state, profile};
@@ -719,6 +721,7 @@ pub(crate) fn refresh_on_login(world: &mut World, player: Entity) {
         refresh_all(world, player);
         clear_last_dungeon_settle(world, player);
     });
+    rollback_all(world, player);
     accept_by_cond(world, player);
     crate::cond_meet::check_all(world, player);
     start_all(world, player);
@@ -731,6 +734,31 @@ fn clear_last_dungeon_settle(world: &mut World, player: Entity) {
     if let Some(mut book) = world.get_mut::<QuestBook>(player) {
         book.last_dungeon_settle.clear();
     }
+}
+
+/// Official `tryRollbackAllParentQuest`: each main goes back to its last live rewind step.
+fn rollback_all(world: &mut World, player: Entity) {
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return;
+    };
+    let mains: BTreeSet<MainQuestId> = book.quests().map(|quest| quest.main).collect();
+    let data = tables(world);
+
+    for main in mains {
+        let to = world
+            .get::<QuestBook>(player)
+            .and_then(|book| last_live_rewind(data.quest(), book, main));
+        if let Some(to) = to {
+            push(world, player, QuestOp::RollbackParent { main, to });
+        }
+    }
+}
+
+/// Official's rollback with no target: the highest-order rewind step still in the book.
+fn last_live_rewind(quests: &QuestTables, book: &QuestBook, main: MainQuestId) -> Option<QuestId> {
+    quests.subs_of(main).iter().rev().copied().find(|&quest| {
+        book.quest(quest).is_some() && quests.subs.get(quest).is_some_and(|row| row.is_rewind)
+    })
 }
 
 /// Official `refreshAllQuestProgress`: every live quest's refresh, silent like the rest.
@@ -1486,6 +1514,69 @@ mod tests {
         assert!(book.parent(ROLLBACK_MAIN).is_some());
         let sent = harness.sent();
         assert_eq!(deleted(&sent), [ROLLBACK_FIGHT.0, ROLLBACK_ENTRANCE.0]);
+    }
+
+    #[test]
+    fn login_rolls_a_parent_back_to_its_last_live_rewind_step() {
+        let mut harness = Harness::new();
+        harness.push(accept_op(REWIND, AcceptSource::Cond));
+        harness.push(QuestOp::Finish { quest: REWIND });
+        assert!(harness.book().quest(REWIND_NEXT).is_some());
+        harness.sent();
+
+        harness.login();
+
+        let book = harness.book();
+        assert!(book.quest(REWIND_NEXT).is_none());
+        assert_eq!(book.quest(REWIND).unwrap().state, QuestState::Unfinished);
+        assert!(deleted(&harness.sent()).is_empty());
+    }
+
+    /// 39404's save: the rewind entrance finished, its conds gone, the step after it not live.
+    #[test]
+    fn login_drops_a_rewind_step_whose_conds_no_longer_hold_before_accepting_its_next() {
+        let mut harness = rollback_harness();
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.global_vars.remove(&ROLLBACK_VAR);
+        book.quests.remove(&ROLLBACK_FIGHT);
+
+        harness.login();
+
+        let book = harness.book();
+        assert!(book.quest(ROLLBACK_ENTRANCE).is_none());
+        assert!(book.quest(ROLLBACK_FIGHT).is_none());
+    }
+
+    #[test]
+    fn the_login_rollback_runs_before_the_login_accepts() {
+        let mut harness = rollback_harness();
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.quests.remove(&ROLLBACK_FIGHT);
+        harness.clear_events();
+
+        harness.login();
+
+        let book = harness.book();
+        let entrance = book.quest(ROLLBACK_ENTRANCE).unwrap();
+        assert_eq!(entrance.state, QuestState::Unfinished);
+        assert!(book.quest(ROLLBACK_FIGHT).is_none());
+        let states = harness.quest_states();
+        assert!(states.iter().all(|&(quest, _)| quest != ROLLBACK_FIGHT));
+    }
+
+    #[test]
+    fn login_leaves_a_parent_with_no_live_rewind_step_alone() {
+        let mut harness = Harness::new();
+        harness.handlers(TestHandlers::Refuse);
+        harness.push(accept_op(REWIND_NEXT, AcceptSource::Gm));
+
+        harness.login();
+
+        let book = harness.book();
+        assert!(book.quest(REWIND).is_none());
+        assert!(book.quest(REWIND_NEXT).is_some());
     }
 
     #[test]
