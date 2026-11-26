@@ -211,9 +211,10 @@ pub fn seat_new_guests(
     }
 }
 
-/// Official `fillNpcInfo` past 3309: seated regulars and unlocked guests, none in a quest.
+/// Official `fillNpcInfo` past 3309: regulars and guests not in a quest, the invited character.
 pub fn npc_notify(
     tavern: &GcgTavern,
+    invite: Option<&GcgTavernInvite>,
     tables: &GcgTables,
     quests: &dyn Fn(QuestId) -> QuestState,
 ) -> GCGTavernNpcInfoNotify {
@@ -238,6 +239,11 @@ pub fn npc_notify(
             notify.week_npc_list.push(info);
         }
     }
+
+    let seated = invite.map_or_else(GCGTavernNpcInfo::default, |invite| {
+        npc_info(invite.character_id, invite.level_id.0, invite.point_id)
+    });
+    notify.character_npc = Some(seated);
 
     notify
 }
@@ -353,9 +359,10 @@ fn notify_of(world: &World, owner: Entity) -> GCGTavernNpcInfoNotify {
     }
     let data = world.resource::<GameData>().0.clone();
     let tavern = world.get::<GcgTavern>(owner).cloned().unwrap_or_default();
+    let invite = world.get::<GcgTavernInvite>(owner);
     let quests = |quest| api::state(world, owner, quest);
 
-    npc_notify(&tavern, data.gcg(), &quests)
+    npc_notify(&tavern, invite, data.gcg(), &quests)
 }
 
 fn points_of(row: &GcgSceneDistributionRow) -> Vec<u32> {
@@ -675,11 +682,24 @@ mod tests {
         seated.scene_point = 111;
         tavern.week.guests = vec![seated, WeekGuest::new(SITTING), unlocked(503, 5031)];
 
-        let notify = npc_notify(&tavern, &tables, &running);
+        let notify = npc_notify(&tavern, None, &tables, &running);
 
         assert_eq!(notify.const_npc_list, [npc_info(1, 40001, 101)]);
         assert_eq!(notify.week_npc_list, [npc_info(STANDING, 5011, 111)]);
-        assert_eq!(notify.character_npc, None);
+        assert_eq!(notify.character_npc, Some(GCGTavernNpcInfo::default()));
+    }
+
+    #[test]
+    fn the_notify_names_the_invited_character_its_level_and_point() {
+        let invite = GcgTavernInvite {
+            character_id: 4,
+            level_id: GameId(41),
+            point_id: 104,
+        };
+
+        let notify = npc_notify(&GcgTavern::default(), Some(&invite), &tables(), &no_quests);
+
+        assert_eq!(notify.character_npc, Some(npc_info(4, 41, 104)));
     }
 
     fn open(_: OpenStateId) -> bool {
@@ -806,6 +826,7 @@ mod tests {
         let invite = GcgTavernInvite {
             character_id: 1,
             level_id: GameId(1),
+            point_id: 0,
         };
         harness.world.entity_mut(harness.player).insert(invite);
         enter(&mut harness, ALONE);

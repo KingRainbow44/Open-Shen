@@ -1,7 +1,7 @@
 //! Intents the game executes against multi, the duel table exit and the tavern scene.
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{GCGOperationReq, GCGTavernNpcInfoNotify};
+use open_shen_proto::game::{GCGOperationReq, GCGTCTavernInfoNotify, GCGTavernNpcInfoNotify};
 use open_shen_types::Uid;
 
 use crate::duel::{DuelPlan, DuelProfile};
@@ -74,6 +74,13 @@ pub struct BroadcastTavernNpcs {
     pub notify: GCGTavernNpcInfoNotify,
 }
 
+/// Official `broadcastTavernInfo`: everyone in the owner's tavern scene gets the notify.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BroadcastTavernInfo {
+    pub uid: Uid,
+    pub notify: GCGTCTavernInfoNotify,
+}
+
 impl Intent for CreateDuel {}
 impl Intent for ForwardDuelInit {}
 impl Intent for AskDuel {}
@@ -83,3 +90,4 @@ impl Intent for BackToDuel {}
 impl Intent for LeaveDungeon {}
 impl Intent for RefreshTavernCats {}
 impl Intent for BroadcastTavernNpcs {}
+impl Intent for BroadcastTavernInfo {}

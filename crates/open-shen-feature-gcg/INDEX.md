@@ -55,8 +55,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   state).
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
-  game against multi), `LeaveDungeon`, and the tavern's `RefreshTavernCats` and
-  `BroadcastTavernNpcs`, executed by the seam.
+  game against multi), `LeaveDungeon`, and the tavern's `RefreshTavernCats`,
+  `BroadcastTavernNpcs` and `BroadcastTavernInfo`, executed by the seam.
 - `src/invite.rs`: PvP guest invites (official `GCGBasic::invite`): `PVP_OPEN_STATE` (3303),
   `GcgGuestInvite` on the host (runtime only), `GCGInviteGuestBattleReq` in official order (host
   open state, self, host enter checks, guest in the host's own world, guest open state, guest
@@ -99,7 +99,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/scene.rs`: The tavern scene builder (official `GCGTavernSceneBuilder`): `TavernIds`, the
   seating pick (weighed by row id), the regulars' pick, `seat` (stand points to standing guests,
   then every point in list order), `refresh`, `seat_new_guests`, `npc_notify`
-  (`GCGTavernNpcInfoNotify`), `const_start_params` (official `startConstLevel`), and
+  (`GCGTavernNpcInfoNotify`, the invited character as `character_npc`), `const_start_params`
+  (official `startConstLevel`), and
   `on_enter_tavern` (a lone entry reseats once 12 s passed, unless after a duel, during an invite
   or a duel; the player gets the notify), called by the seam. No game-time gate
   (`079#gcg-tavern-refresh-interval`), no `character_npc`.
@@ -107,10 +108,13 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   levels unlock at login, on a level-up and after a win a character level's
   `FINISH_LEVEL_CHALLENGE` names (`GCGTCTavernChallengeUpdateNotify` mid-session), and
   `GCGTCInviteReq` (3309 and 3301 open, the row, the paid unlock, the level, then no duel and a
-  deck) setting `GcgTavernInvite`. No sit point or `GCGTCTavernInfoNotify` yet.
+  deck) setting `GcgTavernInvite` on the seating's sit point; `GCGTCTavernInfoNotify` on tavern
+  entry and broadcast when the character sits, stands after a tavern settle (`stand_point`) or
+  leaves for another duel (`dismiss`).
 - `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
-  `CreateDuel`, `LeaveDungeon`, `BackToDuel`, `GiveUpDuel` and `RefreshTavernCats` captured,
-  the tavern unlock item 107020, and a tavern of three regulars on two seatings.
+  `CreateDuel`, `LeaveDungeon`, `BackToDuel`, `GiveUpDuel`, `RefreshTavernCats` and the two
+  tavern broadcasts captured, the tavern unlock item 107020, and a tavern of three regulars on
+  two seatings with their invite points.
 - `src/unlock.rs`: Official `tryUnlockWorldChallenge`, `tryUnlockBossChallenge` and
   `tryUnlockBossLevel` over the world and boss level rows' `unlockCond` (`NONE`, `LEVEL`,
   `QUEST`) and the levels' `condList`: run at login, on a level-up, when 3307 or 3306 opens, when

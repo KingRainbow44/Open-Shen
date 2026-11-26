@@ -122,11 +122,13 @@ pub struct TavernScene {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgTavernRefreshed(pub UnixMillis);
 
-/// Runtime only: official `GCGTavernInfo` without the sit point, which the scene builder owns.
+/// Runtime only: official `GCGTavernInfo` without its duel flags, which 7.2 maps to no field.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgTavernInvite {
     pub character_id: u32,
     pub level_id: GameId,
+    /// The seating's sit point, then its stand point once a duel settles; 0 without one.
+    pub point_id: u32,
 }
 
 /// This week's guests, official `GCGWeekChallengeBin` without the GM fields.
