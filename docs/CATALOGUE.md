@@ -6281,12 +6281,21 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - [ ] **In-game:** in plot dungeon 1111 (scene 20035), reach group 220035005's second suite; five seconds after gadget 5001 appears its `CauseDungeonFail` brings up the fail screen.
 - [x] **DUN-33** Dungeon definitions resolve the dungeon row with its pass row (unknown types `Other`, an absent revive count allows none, an absent countdown is 0, official special replay dungeons).
   - unit-tested: world-dungeon `resolve_joins_the_pass_row`, `an_absent_revive_count_allows_no_revive`, `an_absent_countdown_is_zero`, `an_unknown_dungeon_type_resolves_to_other`, `special_replay_dungeons_follow_the_official_list`, `a_missing_pass_row_leaves_the_rule_empty`, `a_statue_needs_its_cost_item`, `an_unknown_dungeon_is_an_error`
-- [ ] **DUN-89** `DungeonDataNotify` (end time, monster count, level config ids) is sent before `EnterSceneDoneRsp` on entering a dungeon.
-  - partial: not built
-- [ ] **DUN-90** `DungeonReviseLevelNotify` tells the client the dungeon's level revise.
-  - partial: not built
-- [ ] **DUN-91** The `RelaxDungeonTime` item effect extends a running dungeon's time limit (official `relaxTimeRestriction`).
-  - partial: not built
+- [x] **DUN-89** `DungeonDataNotify` (end time, monster count, level config ids) is sent before `EnterSceneDoneRsp` on entering a dungeon (official `notifyDungeonData` at the scene init); the run's start, each kill of a foggy maze and a relax send their part to the scene.
+  - crates: world-dungeon (`data.rs`, `tower.rs`), resources (`excel/tower.rs`), game seam (`tower.rs`)
+  - unit-tested: world-dungeon `an_arrival_gets_the_dungeon_data_before_its_enter_scene_done`, `the_start_tells_the_scene_its_end_time`, `a_later_arrival_gets_the_end_time_at_its_init`, `a_run_without_a_time_limit_sends_no_end_time`, `a_foggy_maze_kill_tells_the_scene_its_count`, `a_kill_outside_a_foggy_maze_sends_no_count`, `a_tower_level_s_arrival_gets_its_level_config_ids`; resources `a_schedule_row_drops_its_padding_and_reads_both_times`, `floor_level_and_reward_rows_read_their_7_2_keys`; game `the_level_plan_takes_the_schedule_s_and_the_floor_s_level_config_ids`
+  - [ ] **In-game:** `dungeon 4012 @<uid>` (scene 40013, a 480 s `DUNGEON_COND_IN_TIME`); once the domain loads its countdown shows about 8:00 and runs down with the scene clock.
+  - [ ] **In-game:** `dungeon 3001 @<uid>` (scene 30001, the foggy maze: 100 kills in 240 s); the countdown shows about 4:00, and each monster defeated raises the kill counter by one.
+  - [ ] **In-game:** enter a Spiral Abyss chamber from the spire; it loads as before, and the gate trace shows `DungeonDataNotify` (29727) before `EnterSceneDoneRsp` carrying keys 4 and 5 (the schedule's `monthlyLevelConfigId` and the floor's `floorLevelConfigId`).
+- [x] **DUN-90** `DungeonReviseLevelNotify` tells each arrival the dungeon and its level revise (official `onPlayerPostEnterScene`; `scene_level` is official `getDungeonReviseLevel`).
+  - crates: world-dungeon (`data.rs`)
+  - partial: dungeon id, revise level and scene level are built / the 7.2 message maps only `dungeon_id`, so the two levels never reach the client
+  - unit-tested: world-dungeon `an_arrival_is_told_the_dungeon_and_its_level_revise`
+  - [ ] **In-game:** `tp 1710 258 -663 3` and enter Valley of Remembrance I (5008, level revise 46) from scene 3 point 42; the gate trace shows `DungeonReviseLevelNotify` (7864) with `dungeon_id` 5008 after `PostEnterSceneRsp`, the client logs no decode error, and the monsters show Lv. 47 as before.
+- [x] **DUN-91** An `ITEM_USE_ADD_DUNGEON_COND_TIME` item (7.2's maze time items 2026 and 2027, used on gain) extends the running dungeon's time limit by its seconds times the count (official `useItemAddDungeonCondTime` and `relaxTimeRestriction`): play type 0 or the row's, the time limit timer moved, the new end time sent to the scene.
+  - crates: world-dungeon (`data.rs`, `pass.rs`), resources (`excel/item.rs`), player-core (`item/mod.rs`), game seam (`dungeon.rs`)
+  - unit-tested: world-dungeon `a_relax_moves_the_in_time_limit`, `a_rule_without_in_time_takes_no_relax`, `a_relax_moves_a_running_run_s_end_and_tells_the_scene`, `a_relax_for_another_play_type_changes_nothing`, `a_relax_outside_a_dungeon_is_refused`, `play_type_codes_follow_the_official_enum`; resources `a_maze_time_item_reads_its_dungeon_cond_time_op`; player-core `every_card_game_gain_op_and_the_dungeon_time_op_are_used_on_gain`; game `a_cond_time_item_relaxes_its_seconds_times_the_count`
+  - [ ] **In-game:** `dungeon 3001 @<uid>`, then `give 2026` (20 s); the maze countdown jumps up by 20 s, and with no other kill the run fails about 260 s after it started instead of 240 s. `give 2027` adds 15 s the same way.
 - [ ] **DUN-92** Dungeons whose group scripts require a stubbed common Lua module pass by script (the group side is WLD-122).
   - blocked: server data (079 "Common Lua module bodies")
 
@@ -6297,8 +6306,10 @@ Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-du
   - [x] **In-game:** let monsters defeat the whole party in a domain; the revive prompt shows the remaining revives, and choosing revive brings the party back at the last activated way point with about a third of their HP. Needs a domain whose row allows revives: 5008 and 4200 allow none, and their 7.2 prompt shows only the abandon countdown and Retry.
 - [x] **DUN-93** A dungeon revive is refused inside the interval, when none are left, or once the team lives again; a refused transfer spends no revive.
   - unit-tested: world-dungeon `revive_is_refused_inside_the_interval`, `revive_is_refused_when_none_are_left`, `revive_is_refused_once_the_team_lives_again`, `a_refused_transfer_spends_no_revive`
-- [ ] **DUN-94** A row with `isBanDieOptionReviveAfterSettle` refuses the die prompt's revive after the settle.
-  - partial: the flag is read into the dungeon definition / nothing checks it
+- [x] **DUN-94** A row with `isBanDieOptionReviveAfterSettle` refuses the die prompt's revive after the settle with `RETCODE_CUR_DUNGEON_SETTLED`, before any other check (official `handlePlayerReviveInDungeon`).
+  - unit-tested: world-dungeon `revive_after_the_settle_is_refused_where_the_row_bans_it`, `revive_after_the_settle_goes_through_where_the_row_allows_it`, `a_banned_row_still_revives_before_the_settle`
+  - [ ] **In-game:** `dungeon 4069 @<uid>` (scene 47716, a `DUNGEON_STAMINA_FIGHT` row with the flag and 10 revives); let the whole team die, have the run settle as failed while the die prompt shows, then pick revive; the client shows the settled refusal and the team stays down.
+    - blocked: prerequisite (a 7.2 fail settle while a die prompt is up in a row with the flag; none of the 27 has a time limit)
 - [x] **DUN-35** The die prompt's give up fails the dungeon and quits (at once with `is_quit_immediately`, else on the quit countdown); a player who gave up and came back gets the prompt again; replay restarts once the whole team is down.
   - unit-tested: world-dungeon `giving_up_at_once_fails_the_dungeon_and_quits`, `giving_up_not_at_once_fails_the_dungeon_and_leaves_on_the_quit_countdown`, `a_player_who_gave_up_and_came_back_gets_the_die_prompt_again`, `replay_restarts_once_the_whole_team_is_down`
   - [x] **In-game:** let monsters defeat the whole party in Valley of Remembrance I (5008) and pick "Abandon Challenge" (the 7.2 client sets `is_quit_immediately`); the domain settles as failed and the loading screen takes the player straight to the entrance, as official `handlePlayerQuitDungeon` does with the flag.

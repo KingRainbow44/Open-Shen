@@ -16,7 +16,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 # Agent - Message Catalogue
 
 Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1201 rows over 1134 distinct messages: 936 mapped, 53 partial, 145 missing for 7.2, counting the rows the seventh and later client batches added or changed.
-Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1203 rows over 1136 distinct messages: 937 mapped, 53 partial, 146 missing for 7.2, counting the rows the seventh and later client batches added or changed.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1205 rows over 1138 distinct messages: 938 mapped, 54 partial, 146 missing for 7.2, counting the rows the seventh and later client batches added or changed.
 
 ## How to use
 
@@ -83,7 +83,7 @@ Recovering the next message mechanically:
 | [open-shen-world-gadget](#open-shen-world-gadget) | 23 | 22 | 1 | 0 |
 | [open-shen-world-ability](#open-shen-world-ability) | 12 | 11 | 1 | 0 |
 | [open-shen-world-combat](#open-shen-world-combat) | 38 | 37 | 1 | 0 |
-| [open-shen-world-dungeon](#open-shen-world-dungeon) | 36 | 33 | 2 | 1 |
+| [open-shen-world-dungeon](#open-shen-world-dungeon) | 38 | 34 | 3 | 1 |
 | [open-shen-world-play](#open-shen-world-play) | 21 | 13 | 1 | 7 |
 | [open-shen-world-home](#open-shen-world-home) | 27 | 26 | 1 | 0 |
 | [open-shen-feature-home](#open-shen-feature-home) | 44 | 39 | 3 | 2 |
@@ -1239,6 +1239,7 @@ Folder `crates/open-shen-world-dungeon`. Dungeon entry, candidate teams, revive 
 | `DungeonCandidateTeamSetReadyRsp` | S->C | 24480 | retcode | mapped | id and fields: dump name | `src/candidate.rs` `on_set_ready` |
 | `DungeonCandidateTeamSetChangingAvatarReq` | C->S | 1274 | is_changing_avatar | mapped | id: cmd id getter, sender match against an older client, dump name; fields: writer tags, field shape (is_changing_avatar) | `src/candidate.rs` `on_set_changing_avatar` |
 | `DungeonCandidateTeamSetChangingAvatarRsp` | S->C | 26034 | retcode | mapped | id and fields: dump name | `src/candidate.rs` `on_set_changing_avatar` |
+| `DungeonDataNotify` | S->C | 29727 | dungeon_data_map | mapped | id and fields: dump name; the map's keys are base `DungeonDataType`, which the 7.2 dump does not carry, so its 3.4 numbers (1 end time, 2 kill count, 4 and 5 tower level config ids) are assumed | `src/data.rs` `on_scene_init_finished`, `notify_end_time`, `notify_kills` |
 | `DungeonDieOptionReq` | C->S | 2504 | die_option, is_quit_immediately | mapped | id and fields: dump name | `src/handlers.rs` `on_die_option`, `src/revive.rs` `DieOption::from_req` |
 | `DungeonDieOptionRsp` | S->C | 9224 | revive_count, retcode, die_option | mapped | id and fields: dump name | `src/handlers.rs` `on_die_option` |
 | `DungeonPlayerDieNotify` | S->C | 23481 | revive_count, wait_time, dungeon_id, die_type, murderer_entity_id* | partial | id: dump name; fields: dump name (revive_count, dungeon_id, die_type); AstaPS (wait_time); not mapped: murderer_entity_id | `src/revive.rs` `on_all_dead` |
@@ -1246,6 +1247,7 @@ Folder `crates/open-shen-world-dungeon`. Dungeon entry, candidate teams, revive 
 | `DungeonPlayerDieRsp` | S->C | 5880 | retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_player_die` |
 | `DungeonRestartReq` | C->S | none | none | missing | no 7.2 type paired with this name; plan 050 lists the handler for single runs; its Rsp is mapped (9666) | `src/handlers.rs` `on_restart` |
 | `DungeonRestartRsp` | S->C | 9666 | retcode, dungeon_id | mapped | id and fields: dump name | `src/handlers.rs` `on_restart` |
+| `DungeonReviseLevelNotify` | S->C | 7864 | dungeon_id, revise_level*, scene_level* | partial | id and fields: dump name (dungeon_id); not mapped: revise_level, scene_level (7.0 carries them at 4 and 12, 7.2 leaves them out) | `src/data.rs` `notify_revise_level` |
 | `DungeonSlipRevivePointActivateReq` | C->S | 21374 | slip_revive_point_id | mapped | id and fields: dump name | `src/points.rs` `on_slip_revive_point_activate` |
 | `DungeonSlipRevivePointActivateRsp` | S->C | 22091 | retcode, slip_revive_point_id | mapped | id and fields: dump name | `src/points.rs` `on_slip_revive_point_activate` |
 | `DungeonWayPointActivateReq` | C->S | 27218 | way_point_id | mapped | id and fields: dump name | `src/points.rs` `on_way_point_activate` |
@@ -1943,7 +1945,7 @@ Missing or partial messages across every component, the ones a player hits in no
 ### Dungeons and plays
 
 41. `DungeonRestartReq` (world-dungeon): no 7.2 id: the challenge again button cannot reach `on_restart`. `DungeonRestartRsp` and the invite notifies (452, 28710, 8305) are mapped; `DungeonRestartInviteReplyReq` has no 7.2 type.
-42. `DungeonCandidateTeamInviteNotify`, `DungeonPlayerDieNotify` (world-dungeon, game): `valid_deadline_time_sec` and `murderer_entity_id` are unmapped: no invite expiry, no killer entity.
+42. `DungeonCandidateTeamInviteNotify`, `DungeonPlayerDieNotify`, `DungeonReviseLevelNotify` (world-dungeon, game): `valid_deadline_time_sec`, `murderer_entity_id`, `revise_level` and `scene_level` are unmapped: no invite expiry, no killer entity, no level revise for the client. `DungeonDataNotify`'s map keys are unverified (no 7.2 `DungeonDataType`).
 43. Gallery score notifies (world-play): `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`, `GalleryBrokenFloorFallNotify` have no 7.2 type, so Fleur Fair, Wind Flora and the bullet game show no per-hit score.
 44. `GalleryStopNotify`, `CoinCollectChooseSkillReq` (world-play, feature-activity): `reason` is unmapped, so a timeout reads like an interrupt; the coin collect skill choice has a 7.2 type but no id.
 45. Play nested fields (world-play): `CharAmusementInfo.preview_stage_index`, `total_cost_time` and three `SceneGalleryLuminanceStoneChallengeInfo` counts are unmapped; `FallPlayerBrief` and `LuminanceStoneChallengeGallerySettleInfo` have no 7.2 type.
@@ -2254,6 +2256,7 @@ Message, then every component that has it (row, or "(named)" only).
 - `DungeonCandidateTeamSetReadyRsp`: world-dungeon
 - `DungeonChallengeBeginNotify`: world-group
 - `DungeonChallengeFinishNotify`: world-group
+- `DungeonDataNotify`: world-dungeon
 - `DungeonDieOptionReq`: world-dungeon
 - `DungeonDieOptionRsp`: world-dungeon
 - `DungeonEntryInfoReq`: game
@@ -2265,6 +2268,7 @@ Message, then every component that has it (row, or "(named)" only).
 - `DungeonPlayerDieRsp`: world-dungeon
 - `DungeonRestartReq`: world-dungeon
 - `DungeonRestartRsp`: world-dungeon
+- `DungeonReviseLevelNotify`: world-dungeon
 - `DungeonSettleNotify`: game, world-dungeon (named), feature-tower (named)
 - `DungeonShowReminderNotify`: script
 - `DungeonSlipRevivePointActivateReq`: world-dungeon
