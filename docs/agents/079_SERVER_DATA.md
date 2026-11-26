@@ -205,6 +205,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-26-2026] (06:26:30] The security channel decrypt tables entry (031, `fix/world-scene-m6-leftovers`).
 - [11-26-2026] (06:20:55) The forge and combine unlock methods entry (068,
   `feat/feature-craft-unlocks-and-env-animal-codex`).
+- [11-26-2026] (10:00:15) A dated line under the random tasks and encounter quests entry: the
+  pattern id is the task id, and random quests share the pattern scripts and the reward cap (060).
 
 ## Entries
 
@@ -1009,6 +1011,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the groups that come with a quest's pattern group appear through the same
   `SceneEntityAppearNotify` and `GroupSuiteNotify` sightings. World-group builds them on test
   fixtures: a recovered script goes into its `PatternScripts`, keyed by pattern id.
+- `[11-26-2026]` What is missing, narrowed: official `SceneEncounterRandTask` creates a task's
+  group with `createPatternGroup(rand_task_id, pos, revise_level, 0)`, so the pattern id is the
+  task id and the task to group map is the pattern scripts themselves, one group each, placed
+  relative to the add's `pos`. Random quests (`SceneEncounterRandQuest`) load the same scripts
+  through `QUEST_EXEC_CREATE_PATTERN_GROUP` (the 7.2 elem pool's `{PatternID}` names 1, 19, 23,
+  29 and 30); their share Lua (`Q30000ShareConfig.lua` onward) is in the 7.2 pack. The cap is
+  `getRandTaskRewardMaxNum`'s const, which random quest rewards count against too; the 7.2
+  `ConstValueExcelConfigData` has no row for it.
 
 ### Daily commission pools
 
