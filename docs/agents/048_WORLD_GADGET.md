@@ -416,9 +416,10 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied;
 back to 900 s. Official 3.4 reads both from that row (`getDefaultCheckDistance`,
 `getCheckDistanceAnticheatLogInterval`), but its loader is not in the decompiled source, so the
 order is read from the magnitudes (agent): 50 is a distance in metres, 900 an interval in
-seconds. The 7.2 client does not settle it: client analysis found no read of
-`CONST_VALUE_DISTANCE_CHECK` (const id 145) in the 7.2 client's native code (only an immediate
-id passed to its const value readers was searched), so the row reads as server-only.
+seconds (`079#distance-check-const-slot-order`). The 7.2 client does not settle it: client
+analysis found no read of `CONST_VALUE_DISTANCE_CHECK` (const id 145) in the 7.2 client's native
+code (only an immediate id passed to its const value readers was searched), so the row reads as
+server-only.
 Neither is the client's own interaction range: the 7.2 client offers
 interaction while the avatar is inside the gadget's intee trigger, radius 3.0 m by default and
 overridden per gadget config (median 2.0 m, largest 50 m; recovered from the 7.2 client), so a
@@ -625,11 +626,12 @@ Official 3.4 (`ChestComp::interact`, `DropUtils::dropAndSplitItems`, `Scene::dro
   The value of official `MAX_SPLIT_COUNT` is not in the decompiled code, so
   `[game.world.drop] max_split_count` holds it, 10 until it is recovered (agent).
 - Landing (`landing`, official `checkIsDirectAddDropItem`): items 101, 102 and 105 always go to
-  the bag (hard-coded in official), and so does a material whose row sets `autoEnterBag`. That
-  field is hidden in 7.2 (no key by that name in the 7.2 or 7.1 data, and no obfuscated material
-  key matches it), so 017 reads it from the 3.4 name, which 018's name map would give it, or from
-  the optional `Server/DropMaterial` overlay's `autoPick` (seeded from AstaPS-Resource, as AstaPS
-  uses it), verified in-game. A bag item whose material type is `MATERIAL_FAKE_ABSORBATE` or
+  the bag (hard-coded in official), and so does a material whose row sets `autoEnterBag`. The 7.2
+  data strips that field (no key by that name in the 7.2 or 7.1 data, and no obfuscated material
+  key matches it), so 018's pack tool seeds the column from the official 3.4 values (pack format
+  2.12, later materials false) and 017 reads it under the 3.4 name; only on a pack without the
+  column does the optional `Server/DropMaterial` overlay's `autoPick` (seeded from
+  AstaPS-Resource, as AstaPS uses it) stand in, verified in-game. A bag item whose material type is `MATERIAL_FAKE_ABSORBATE` or
   `MATERIAL_WOOD` is `ShownInBag`: official adds it and also spawns a fake trifle, which only plays
   the pickup. Everything else lies on the `Ground`, weapons and artifacts included.
 - Spawn (`spawn_world_drops`), one trifle per `Ground` or `ShownInBag` line, for `origin.owner`
@@ -1340,14 +1342,16 @@ pub(crate) fn sync_field_weapons(world: &mut World);
   leaves no entity. It runs in the same settle as 041's `join_scene`; world-scene never calls this
   crate.
 - Official `EquipComp::createAndSetWeaponGadget` gives the new weapon a new entity id on each
-  change. Here the reserved id is kept (agent): the seam's `send_equip_change` sends
-  `AvatarEquipChangeNotify` naming `OnField.weapon_id` before the react pass runs, and it is the
-  only sender of that notify, so this crate sends none.
+  change: the seam calls 039's `renew_weapon_id` for each avatar a weapon wear changed, then
+  `send_equip_change` sends `AvatarEquipChangeNotify` naming the new `OnField.weapon_id`, and the
+  react pass respawns the weapon under it. The seam is the only sender of that notify, so this
+  crate sends none.
 - `weapon_scene_info` is not built: player-core's `scene_weapon` already fills `SceneWeaponInfo`
   (gadget, item, guid, level, promote level, affixes) and world-scene's info hook sets its
-  `entity_id` from `OnField.weapon_id`. Not built either: the weapon's own abilities, props and HP
-  (official `WeaponGadget::init` gives every weapon gadget `calcProp` and full HP), as for monster
-  weapons, the equip part ones included (open task).
+  `entity_id` from `OnField.weapon_id`. `init_weapon_props(world, weapon, gadget_id, owner)` is
+  official `WeaponGadget::init` for every weapon, avatar, monster and equip part: 042's
+  `init_gadget_props` at level 1 (`Creature`'s default) with the holder as owner, at full HP. Not
+  built: the weapon's own abilities.
 - Monster weapons: 049 calls `spawn_monster_weapon(world, monster, gadget_id)` for each excel
   `equips` entry; their entity ids go into `SceneMonsterInfo.weapon_list`.
 
@@ -1397,13 +1401,15 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    126), not yet seen in a captured packet, so `ByOwner` stays inactive on 7.2 until it is
    mapped.
 4. The level by the gadget config's `levelOption` (official: 3 the owner creature's level, 1 the
-   dungeon revise level, 2 the sender's world level, else the config's `level`; no
-   `combat.property` block or a 0 result is 1), then 042's `init_gadget_props` at it, so a client
-   gadget with HP can be hit. `DungeonLevel` keeps the config's `level` until a dungeon revise
-   level exists (049's `SpawnLevelOverride`). The owner's level is its `CreatureLevel`, which only
-   monsters and gadgets carry, so an avatar owner under `Creator` reads 1 where official
-   `Creature::getLevel` gives the avatar's level (agent): the avatar level is player-core's
-   `AvatarCore`, which world-gadget cannot reach until the seam puts a level on field avatars.
+   dungeon revise level, 2 the sender's world level, else the config's `level`; no `combat.property`
+   block or a 0 result is 1), then 042's `init_gadget_props` at it, so a client gadget with HP can
+   be hit. `DungeonLevel` reads 049's `dungeon_revise_level` for the sender's scene (its
+   `SceneReviseLevel` plus 1, adjusted in a dynamic level dungeon), and keeps the config's `level`
+   outside a dungeon, as official without a current dungeon. The owner's level is its
+   `CreatureLevel`, which only monsters and gadgets carry, so an avatar owner under `Creator` reads
+   1 where official `Creature::getLevel` gives the avatar's level (agent): the avatar level is
+   player-core's `AvatarCore`, which world-gadget cannot reach until the seam puts a level on field
+   avatars.
 5. Spawn with `GadgetBornType::PLAYER`, `Gadget { owner, .. }`, `GadgetStateComp(0)`,
    `StateBeginTime`, `ClientGadget`, world-ability's `init_gadget_abilities`, then `SpawnSpec { id:
    SpawnId::FromClient(entity_id), authority: AuthorityRule::Owner(sender), visibility:
@@ -1944,12 +1950,12 @@ All present in animegamedata2 at 7.2 unless stated:
   `CONST_VALUE_GADGET_INTERACT_CHECK_DISTANCE` (`[5]`) and `CONST_VALUE_DISTANCE_CHECK`
   (`[50, 900]`) for `InteractDistance` (017 needs both rows listed).
 - `MaterialExcelConfigData`: `gadgetId` for drop appearance, `isSplitDrop` and `materialType`
-  (`MATERIAL_FAKE_ABSORBATE`, `MATERIAL_WOOD`); `autoEnterBag` is hidden in 7.2 (see world
-  drops). `WeaponExcelConfigData` and `ReliquaryExcelConfigData`: `gadgetId`.
+  (`MATERIAL_FAKE_ABSORBATE`, `MATERIAL_WOOD`); `autoEnterBag`, the pack's seeded column (see
+  world drops). `WeaponExcelConfigData` and `ReliquaryExcelConfigData`: `gadgetId`.
 - `ConstValueExcelConfigData` `CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID` (`[70600065]`), the drop
   gadget of an item without one.
 - `BinOutput/Gadget` configs (704 `ConfigGadget_*.json` files) through 018's path index: HP
-  presence. Their `misc.gear` is not read (see Gears); they carry no controller script name.
+  presence, and `entityTags.initTags` through 044's `ConfigEntity` (no 7.2 config lists any). Their `misc.gear` is not read (see Gears); they carry no controller script name.
 - `BinOutput/Gadget` `vehicle` blocks (`vehicleType`, `defaultLevel`,
   `stamina.staminaUpperLimit`) for player vehicles. `CONST_VALUE_VEHICLE_CONFIG` (`[30, 5, 1, 50,
   10]` in 7.2) holds official's create distance and cooldown, enter distance, vehicle distance and
@@ -2317,13 +2323,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `weapon.rs` for M1: the field weapon entity spawned, respawned on a weapon change and
   despawned off the field (`sync_field_weapons`); `weapon_scene_info` is player-core's
   `scene_weapon` and `AvatarEquipChangeNotify` the seam's.
-- [ ] A new weapon entity id on each weapon change, as official `createAndSetWeaponGadget`: the
+- [x] A new weapon entity id on each weapon change, as official `createAndSetWeaponGadget`: the
   seam has to respawn the weapon before `send_equip_change` and rewrite `OnField.weapon_id`.
 - [x] `ability.rs` (S2 of 045): `CreateGadget`, `CreateMovingPlatform` (an `Ability` platform),
   `KillServerGadget`, the `ServerCreateGadgetOnKillMixin` kill hook with the `CreatureDied`
   subscription, and `spawn_at_avatar` for 032. (`ChangeGadgetState` and `DropSubfield` were built
   earlier; the `SpawnTrifles` intent does not exist, `elem_ball.rs` spawns its trifles itself.)
-- [ ] Weapon props and HP at spawn, official `WeaponGadget::init` (`calcProp`, full HP): the field
+- [x] Weapon props and HP at spawn, official `WeaponGadget::init` (`calcProp`, full HP): the field
   weapons of `weapon.rs` and 049's monster and equip part weapons through 042's
   `init_gadget_props`.
 - [x] `ability.rs` remainder: `Summon`, `FieldEntityCountChangeMixin` and `ScenePropSyncMixin`,
@@ -2356,10 +2362,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `client.rs`: the `levelOption` level and fight props (017 loads the gadget config's
   `combat.property` `level` and `levelOption`).
 - [ ] `client.rs` remainder: `sight_group_with_owner` once 7.2 maps the flag, the 7.2
-  `life_by_owner_type` rule once mapped, the `DungeonLevel` option's dungeon revise level once
-  050 and 049 model it, the owner-left notify for an avatar owner switched out of the field,
-  `EvtDestroyServerGadgetNotify` (017 to read `canRemoveByClient`; needs a 7.2 command id, 009),
-  and the destroy on a same-scene re-entry.
+  `life_by_owner_type` rule once mapped, the owner-left notify for an avatar owner switched out of
+  the field, `EvtDestroyServerGadgetNotify` (017 to read `canRemoveByClient`; needs a 7.2 command
+  id, 009), and the destroy on a same-scene re-entry.
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
   `interact/check.rs` and `InteractLogRecord`, with their tests.
@@ -2370,10 +2375,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   mark, so the manifest records the peer field as an any-bit mask, 0x7E00000 (Open questions).
 - [ ] Confirm which `CONST_VALUE_DISTANCE_CHECK` element official 3.4 reads as its default check
   distance and which as its log interval (`getDefaultCheckDistance`,
-  `getCheckDistanceAnticheatLogInterval`, inlined in the 3.4 binary data); until then the first
-  and the second. No read of the row was found in the 7.2 client's native code, so only the 3.4
-  binary data settles it.
-- [ ] Find `MAX_SPLIT_COUNT` in the 3.4 binary data and `autoEnterBag` through 018's name map.
+  `getCheckDistanceAnticheatLogInterval`); until then the first and the second. Blocked: the 3.4
+  source dump holds no body of the loader or either getter, and no read of the row was found in
+  the 7.2 client's native code (`079#distance-check-const-slot-order`).
+- [x] Read `autoEnterBag` from the pack's material column, which 018's pack tool seeds from the
+  official 3.4 values; `Server/DropMaterial` only on a pack without it.
+- [ ] Find `MAX_SPLIT_COUNT` in the 3.4 binary data. Blocked: it is a function-local constant
+  whose value the 3.4 source dump never shows (`079#drop-landing-and-spread-constants`).
 - [ ] Recover the 7.2 client's entity type codes for the gadget types 3.4 lacks; 3.4's
   `ConfigEntityType` codes stand in.
 - [ ] Gather respawn by save type: confirm in the 3.4 binary data which
@@ -2402,7 +2410,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `ServerCreateGadgetOnKillMixin`'s `on_owner_killed` is a 045 `KillFn`, handed the
   `CreatureDied` death; `ability::on_creature_died` runs `exec::owner_killed` before the death
   handlers despawn the actor.
-- [ ] Gadget spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
+- [x] Gadget spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
   a notify, as official `Gadget` init's `changeTag(.., false)`; 044's `ConfigEntity` reads the
   field.
 - [x] Install 045's `LuaCallHooks::gadget_id` at init (`gadget::lua_gadget_id`), so an ability
@@ -3515,6 +3523,58 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `a_restored_rot_round_platform_comes_back_turned_to_its_saved_point` (seen failing first) and
   `a_restored_platform_off_a_rot_round_route_keeps_its_script_rotation`. In-game check under
   WLD-277, not run.
+- [11-26-2026] (00:31:02) On `feat/world-gadget-init-tags-and-distance-consts`: WLD-218 not
+  built. The 3.4 source dump declares `ConstValueExcelConfigMgr::loadConfig` without a body and
+  holds neither getter, and its `checkConfig` (default distance at least the gadget interact
+  check distance) passes either order, so the slot order stays the magnitude rule
+  (`079#distance-check-const-slot-order`, new). WLD-254 not built: `MAX_SPLIT_COUNT` stays
+  `079#drop-landing-and-spread-constants` and `autoEnterBag` client recovery; neither is in the
+  7.2.0 pack.
+- [11-26-2026] (00:46:10) Initial entity tags (`feat/world-gadget-init-tags-and-distance-consts`,
+  WLD-221), official 3.4 `Gadget::initByConfigWithParam`, which `EntityMgr::createGadget` runs
+  for every server gadget, vehicles included, and `createClientGadget` does not: design, test
+  first. 044's `ConfigEntity` gains `entity_tags: ConfigEntityTags { init_tags }`
+  (`entityTags.initTags`); `gadget::insert_init_tags` adds them to 045's `EntityTags` with no
+  `EntityTagChangeNotify`, after `init_gadget_abilities` and before the spawn, so the appear's
+  `tag_list` carries them; `spawn_gadget_as` and `create_player_vehicle` call it, client gadgets
+  do not. A config without tags inserts no component. Unit tests: the config read, a group
+  gadget's appear info and no notify, a vehicle's tags; each seen failing first (the field
+  skipped, a `todo!()` stub). No 7.2 gadget config lists `entityTags` (two obfuscated
+  single-list blocks are empty wherever they appear), so it changes nothing on today's data; the
+  in-game check under WLD-221 waits on such a config.
+- [11-26-2026] (00:57:05) Design for `feat/world-gadget-weapon-spawn-props` (WLD-269), official
+  3.4 `EquipComp::wearEquip` and `createAndSetWeaponGadget`: a weapon wear runs
+  `createAndSetWeaponGadget` for the wearer and for the avatar it swapped with, and a field
+  avatar's new weapon gadget takes `genNewEntityId(PROT_ENTITY_WEAPON)` before
+  `equipChangeNotify` names it; the old one leaves with `VISION_DIE`. 039's team module gains
+  `renew_weapon_id(world, avatar)`: a field avatar reserves a new weapon id in its scene, its old
+  reservation is freed (a spawned weapon frees its id on despawn) and `OnField.weapon_id` takes
+  the new one; anything off the field is left alone. The seam's `try_wear` calls it for each
+  changed avatar before `send_equip_change` when the slot is the weapon, so the notify names the
+  new id, and `sync_field_weapons` sees the id change and respawns the weapon under it (the
+  21:24:28 agent pick of keeping the id is dropped). The field weapon also runs
+  `init_weapon_props` (049's design of this hour) with the avatar as owner. Tests: world-scene
+  `renewing_a_weapon_id_reserves_a_new_one_and_frees_the_old`; `weapon.rs`
+  `a_field_weapon_spawns_with_its_config_props_at_full_hp` (the respawn on an id change is
+  `sync_field_weapons`' existing id match). In-game: the weapon switch under WLD-269.
+- [11-26-2026] (01:40:00) `autoEnterBag` from the pack
+  (`feat/world-gadget-monster-tags-and-auto-enter-bag`, WLD-254), official 3.4
+  `Scene::checkIsDirectAddDropItem` (and `checkDropExcelConfig`'s gadget check, not built), which
+  read the material row's `auto_enter_bag`: design, test first. The 7.2 data strips the column, so
+  018's pack tool now writes it on every material row (format 2.12, branch
+  `feat/seed-material-auto-enter-bag` of the resource pack repository, unmerged): true on the
+  1,941 materials whose official 3.4 row sets it, false on the rest, materials newer than 3.4
+  included. 017's `MaterialRow::auto_enter_bag` becomes an `Option<bool>`: `None` only on a pack
+  without the column, where `Server/DropMaterial`'s `autoPick` still fills it; with the column the
+  overlay goes unread. `trifle::landing` takes only `Some(true)` to the bag. Tests seen failing
+  on `todo!()` stubs first: the column read, the overlay skipped beside the column, a `Some(false)`
+  material landing on the ground; 017's real pack test counts 1,941 on a scratch pack carrying the
+  column and still 1,929 through the overlay on the 7.2.0 pack without it. 12 materials reach the
+  bag that the overlay missed (food 108475 to 108479, 109518, music scores 141088 to 141093); no
+  7.2 monster drop holds an `autoEnterBag` material, so the monster drop check under WLD-254 waits
+  on one, and the chest check runs on a 2.12 pack. `MAX_SPLIT_COUNT` stays
+  `079#drop-landing-and-spread-constants`. The spincrystal check under WLD-223 is unticked, its
+  path now the column.
 - [11-26-2026] (01:26:34) Built the `ability.rs` remainder (WLD-265) against official 3.4
   `AbilityComp::summonHandler`, `Monster::initAbility`, `canAddSummonMonster`, `addSummonMonster`,
   `onSummonMonsterDie`, `notifySummonInfo`, `Monster::toClient`, `Creature::onBeforeLeaveScene`,

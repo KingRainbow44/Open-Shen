@@ -83,6 +83,7 @@ pub(crate) fn schedule_row(schedule_id: u32) -> TowerScheduleRow {
         schedules: vec![detail(&[FLOOR_3, FLOOR_4], "2026-11-16 04:00:00")],
         close_time: local("2026-12-16 03:59:59"),
         reward_group: REWARD_GROUP,
+        ..TowerScheduleRow::default()
     }
 }
 

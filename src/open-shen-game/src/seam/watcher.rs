@@ -35,7 +35,7 @@ use open_shen_world_gadget::gather::Gathered;
 use open_shen_world_gadget::interact::GadgetInteracted;
 use open_shen_world_gadget::platform::PlatformStarted;
 use open_shen_world_gadget::vehicle::{
-    VehicleEntered, VehicleExitHooks, VehicleExited, VehicleKilled,
+    Vehicle, VehicleEntered, VehicleExitHooks, VehicleExited, VehicleKilled, riding,
 };
 use open_shen_world_gadget::{
     BossKilledByHate, Gadget, Monster, MonsterDied, MonsterKind, WatcherProgressAdded,
@@ -602,6 +602,26 @@ fn vehicle_entered(world: &mut World, event: &VehicleEntered) {
         event.uid,
         &WatcherEvent::VehicleEntered { vehicle_type },
     );
+
+    let Some(owner) = swapped_with(world, event.uid) else {
+        return;
+    };
+    let friends = WatcherEvent::VehicleFriends { vehicle_type };
+    feed_uid(world, event.uid, &friends);
+    feed_uid(world, owner, &friends);
+}
+
+/// Official `triggerVehicleFriends`: the owner of `rider`'s vehicle rides one `rider` owns.
+fn swapped_with(world: &World, rider: Uid) -> Option<Uid> {
+    let (boarded, _) = riding(world, rider)?;
+    let owner = world
+        .get::<Vehicle>(boarded)?
+        .owner
+        .filter(|owner| *owner != rider)?;
+    let (owner_rides, _) = riding(world, owner)?;
+    let swapped = world.get::<Vehicle>(owner_rides)?.owner == Some(rider);
+
+    swapped.then_some(owner)
 }
 
 /// World-gadget's exit hook, run inline so a rider leaving the world steps before its save.
@@ -899,6 +919,7 @@ mod tests {
         MonsterDescribeRow, MonsterRow, MonsterTables, ResourcePack, Table,
     };
     use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, SceneId, SkillDepotId};
+    use open_shen_world_gadget::vehicle::Rider;
     use open_shen_world_gadget::{Gadget, GadgetType};
     use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex};
 
@@ -990,6 +1011,43 @@ mod tests {
             interact_id: None,
         };
         world.spawn(gadget).id()
+    }
+
+    fn vehicle_of(world: &mut World, owner: Uid, rider: Option<Uid>) {
+        let seated = rider.map(|uid| (0, Rider { uid, entered_s: 0 }));
+        let vehicle = Vehicle {
+            owner: Some(owner),
+            seats: seated.into_iter().collect(),
+            ..Vehicle::default()
+        };
+        world.spawn(vehicle);
+    }
+
+    #[test]
+    fn only_boarding_the_vehicle_of_an_owner_riding_yours_is_a_swap() {
+        let (host, guest, third) = (Uid(1), Uid(2), Uid(3));
+
+        let mut swap = World::new();
+        vehicle_of(&mut swap, host, Some(guest));
+        vehicle_of(&mut swap, guest, Some(host));
+
+        let mut owner_on_foot = World::new();
+        vehicle_of(&mut owner_on_foot, host, Some(guest));
+        vehicle_of(&mut owner_on_foot, guest, None);
+
+        let mut owner_elsewhere = World::new();
+        vehicle_of(&mut owner_elsewhere, host, Some(guest));
+        vehicle_of(&mut owner_elsewhere, third, Some(host));
+
+        let mut own_vehicle = World::new();
+        vehicle_of(&mut own_vehicle, guest, Some(guest));
+
+        assert_eq!(swapped_with(&swap, guest), Some(host));
+        assert_eq!(swapped_with(&swap, host), Some(guest));
+        assert_eq!(swapped_with(&swap, third), None);
+        assert_eq!(swapped_with(&owner_on_foot, guest), None);
+        assert_eq!(swapped_with(&owner_elsewhere, guest), None);
+        assert_eq!(swapped_with(&own_vehicle, guest), None);
     }
 
     #[test]

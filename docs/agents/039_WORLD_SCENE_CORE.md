@@ -2387,3 +2387,10 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `RET_FAIL` otherwise; `force_forecast` overwrites the first forecast entries for 034's
   `weather` count. Agent pick: a guest gets the host's main scene. Seven `forecast.rs` tests,
   seen failing on `todo!()` stubs first. In-game checks under WLD-394 and WLD-80, not run.
+- [11-26-2026] (00:57:05) Design for `feat/world-gadget-weapon-spawn-props` (049's WLD-270 and
+  048's WLD-269): `AuthorityRule::Follow(Entity)`, held wherever the named entity is held
+  (official `Monster::onAuthorityChangedToPeerID` moving its weapons): `starting_authority` and
+  `wanted_authority` read the leader's `Authority`, `refresh_authority` settles followers after
+  every other rule so one notify carries both, and `force_authority` on a leader moves its
+  followers in the same notify. `team::renew_weapon_id` gives a field avatar a new weapon id
+  (official `createAndSetWeaponGadget`'s `genNewEntityId`), freeing the old reservation.

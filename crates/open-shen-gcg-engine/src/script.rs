@@ -41,11 +41,26 @@ pub struct SkillScript {
 }
 
 impl SkillScript {
-    /// Every card id a `CreateCard` or `CreateRandomCard` of this script names, at any depth.
+    /// Every card id a `CreateCard`, `CreateRandomCard` or `ConvertHealing` of this script names.
     pub fn created_cards(&self) -> Vec<CardId> {
         let mut cards = Vec::new();
         for effect in self.effects() {
             effect.created_cards(&mut cards);
+        }
+        for modifier in &self.modifiers {
+            if let Modifier::ConvertHealing { card, .. } = modifier {
+                cards.push(*card);
+            }
+        }
+
+        cards
+    }
+
+    /// Every card id a `Henshin` of this script names, either half of each pair.
+    pub fn henshin_cards(&self) -> Vec<CardId> {
+        let mut cards = Vec::new();
+        for effect in self.effects() {
+            effect.henshin_cards(&mut cards);
         }
 
         cards
@@ -494,6 +509,10 @@ pub enum Effect {
     },
     /// The owner keeps the turn once its current action ends.
     ActAgain,
+    /// The owner's cards in play of one id of a pair become the other, keeping all they hold.
+    Henshin {
+        pairs: Vec<[CardId; 2]>,
+    },
 }
 
 /// Which hand cards a `HandToDeckBottom` takes; ties at random.
@@ -551,6 +570,17 @@ impl Effect {
             _ => {
                 for effect in self.inner() {
                     effect.created_cards(out);
+                }
+            }
+        }
+    }
+
+    fn henshin_cards(&self, out: &mut Vec<CardId>) {
+        match self {
+            Self::Henshin { pairs } => out.extend(pairs.iter().flatten()),
+            _ => {
+                for effect in self.inner() {
+                    effect.henshin_cards(out);
                 }
             }
         }
@@ -643,6 +673,7 @@ impl Effect {
             | Self::Redraw
             | Self::CreateFromToken { .. }
             | Self::ActAgain
+            | Self::Henshin { .. }
             | Self::TriggerEndPhase { .. } => {}
         }
     }
@@ -767,6 +798,12 @@ pub enum Modifier {
         #[serde(default)]
         when: Condition,
     },
+    /// As `NoHealing`, and the heal's amount, before the HP cap, is added to a `card` status on it.
+    ConvertHealing {
+        card: CardId,
+        #[serde(default)]
+        when: Condition,
+    },
 }
 
 impl Modifier {
@@ -792,7 +829,8 @@ impl Modifier {
             | Self::SetDamageElement { when, .. }
             | Self::FixRerollDice { when, .. }
             | Self::NoEnergyGain { when }
-            | Self::NoHealing { when } => {
+            | Self::NoHealing { when }
+            | Self::ConvertHealing { when, .. } => {
                 when.values(out);
             }
             Self::ElementShell { .. } | Self::ExtraReroll { .. } | Self::NegateHealing => {}
@@ -1127,6 +1165,21 @@ pub enum Condition {
         cmp: Cmp,
         value: Value,
     },
+    /// The first character `target` names holds a card whose row carries `tag`.
+    TargetHoldsTag {
+        target: Target,
+        tag: CardTag,
+    },
+    /// The first character `target` names has id `card`, as it is now.
+    CharacterIs {
+        target: Target,
+        card: CardId,
+    },
+    /// One of the owner's living characters has HP `cmp` `value`.
+    AnyCharacterHp {
+        cmp: Cmp,
+        value: Value,
+    },
 }
 
 impl Condition {
@@ -1159,6 +1212,7 @@ impl Condition {
             | Self::CharacterHp { value, .. }
             | Self::CostDice { value, .. }
             | Self::HandCards { value, .. }
+            | Self::AnyCharacterHp { value, .. }
             | Self::PlayedWithTag { value, .. } => {
                 out.push(*value);
             }
@@ -1209,6 +1263,8 @@ impl Condition {
             | Self::DamageToOpponent
             | Self::SwitchedFromHolder
             | Self::HandOutsideStartingDeck
+            | Self::TargetHoldsTag { .. }
+            | Self::CharacterIs { .. }
             | Self::CurCharacterElement { .. } => {}
         }
     }
@@ -1320,6 +1376,8 @@ pub enum Target {
     FieldHighestHp,
     /// The owner's first combat status holding shield points.
     ShieldCombatStatus,
+    /// The owner's living character missing the least HP, the first of a tie.
+    LeastHurt,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -1379,6 +1437,9 @@ pub struct CardFilter {
     pub tag: Option<CardTag>,
     #[serde(default)]
     pub mark: Option<CardMark>,
+    /// Only cards of this id.
+    #[serde(default)]
+    pub card: Option<CardId>,
 }
 
 /// The 7.2 attachment cards 201, 202, 206 and 207 a hand or deck card can hold.

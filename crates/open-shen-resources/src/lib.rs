@@ -62,8 +62,8 @@ pub use binout::ability::{
 pub use binout::ability_group::{AbilityGroup, AbilityGroupTable};
 pub use binout::coop::{CoopTempVar, MainCoopConfig};
 pub use binout::entity::{
-    CombatProperty, ConfigAiBeta, ConfigCombat, ConfigEntity, ConfigMove, ConfigSummon,
-    EntityAbility, SummonTag,
+    CombatProperty, ConfigAiBeta, ConfigCombat, ConfigEntity, ConfigEntityTags, ConfigMove,
+    ConfigSummon, EntityAbility, SummonTag,
 };
 pub use binout::gadget::{
     FishingZone, GadgetCombatProperty, GadgetConfigs, LevelOption, VehicleConfig, VehicleStamina,

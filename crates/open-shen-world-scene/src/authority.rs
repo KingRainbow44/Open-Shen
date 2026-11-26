@@ -24,6 +24,8 @@ pub enum AuthorityRule {
     /// Viewer at spawn, re-picked only when the holder leaves or stops seeing it for another.
     Viewer,
     Host,
+    /// Held wherever this entity is held: a monster's weapons, as official moves them with it.
+    Follow(Entity),
 }
 
 /// A script-forced `Viewer` holder, kept while in the scene until it first sees the entity.
@@ -59,6 +61,7 @@ fn starting_authority(
         AuthorityRule::Owner(uid) => peer_of(world, uid),
         AuthorityRule::Host => host_peer(world),
         AuthorityRule::Viewer => nearest_viewer(world, players, entity, viewers),
+        AuthorityRule::Follow(leader) => leader_holder(world, leader),
     }
 }
 
@@ -71,12 +74,14 @@ pub fn refresh_authority(world: &mut World) {
         Has<ForcedAuthority>,
         &InScene,
     )>();
-    let ruled: Vec<(Entity, AuthorityRule, Option<PeerId>, bool, InScene)> = ruled
+    let mut ruled: Vec<(Entity, AuthorityRule, Option<PeerId>, bool, InScene)> = ruled
         .iter(world)
         .map(|(entity, rule, held, forced, in_scene)| {
             (entity, *rule, held.map(|held| held.0), forced, *in_scene)
         })
         .collect();
+    // Leaders settle first, so a follower reads where its leader went this pass.
+    ruled.sort_by_key(|(_, rule, ..)| matches!(rule, AuthorityRule::Follow(_)));
     let players = Players::read(world);
     let mut changes: BTreeMap<Entity, Vec<(EntityId, Entity, PeerId)>> = BTreeMap::new();
     for (entity, rule, held, forced, in_scene) in ruled {
@@ -191,7 +196,7 @@ fn announce(world: &mut World, scene: Entity, mut changed: Vec<(EntityId, Entity
     send(world, Recipient::Players(players), notify);
 }
 
-/// Official `batchRefreshAuthority` to one player: false unless a `Viewer` entity in a scene.
+/// Official `batchRefreshAuthority` to one player with its followers; false unless a `Viewer`.
 pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool {
     if world.get::<AuthorityRule>(entity) != Some(&AuthorityRule::Viewer) {
         return false;
@@ -207,9 +212,23 @@ pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool 
     world
         .entity_mut(entity)
         .insert((Authority(peer), ForcedAuthority));
-    announce(world, in_scene.scene, vec![(in_scene.id, entity, peer)]);
+    let mut changed = vec![(in_scene.id, entity, peer)];
+    for (id, follower) in followers(world, entity) {
+        world.entity_mut(follower).insert(Authority(peer));
+        changed.push((id, follower, peer));
+    }
+    announce(world, in_scene.scene, changed);
 
     true
+}
+
+fn followers(world: &mut World, leader: Entity) -> Vec<(EntityId, Entity)> {
+    let mut ruled = world.query::<(Entity, &AuthorityRule, &InScene)>();
+    ruled
+        .iter(world)
+        .filter(|(_, rule, _)| **rule == AuthorityRule::Follow(leader))
+        .map(|(follower, _, in_scene)| (in_scene.id, follower))
+        .collect()
 }
 
 fn wanted_authority(
@@ -236,7 +255,12 @@ fn wanted_authority(
             }
             nearest_viewer(world, players, entity, &viewers)
         }
+        AuthorityRule::Follow(leader) => leader_holder(world, leader),
     }
+}
+
+fn leader_holder(world: &World, leader: Entity) -> Option<PeerId> {
+    world.get::<Authority>(leader).map(|held| held.0)
 }
 
 fn holder_sees(world: &World, players: &Players, entity: Entity, held: Option<PeerId>) -> bool {
@@ -344,6 +368,90 @@ mod tests {
             },
         )
         .unwrap()[0]
+    }
+
+    fn spawn_follower(harness: &mut testing::Harness, scene: Entity, leader: Entity) -> Entity {
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Weapon,
+            transform: Transform::default(),
+            visibility: Visibility::Hidden,
+            authority: AuthorityRule::Follow(leader),
+            id: SpawnId::Allocate,
+        };
+        let meet = VisionContext {
+            kind: open_shen_proto::game::VisionType::MEET,
+            param: 0,
+        };
+
+        spawn_entities(&mut harness.world, vec![(None, spec)], meet).unwrap()[0]
+    }
+
+    /// The owner far off and a guest by the origin, so a monster there starts on the guest.
+    fn guest_held_monster() -> (testing::Harness, Entity, Entity, Entity) {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::new(100.0, 0.0, 0.0));
+        let guest = harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(10.0, 0.0, 0.0));
+        let monster = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+
+        (harness, scene, guest, monster)
+    }
+
+    #[test]
+    fn a_follower_starts_on_its_leaders_holder() {
+        let (mut harness, scene, _, monster) = guest_held_monster();
+
+        let weapon = spawn_follower(&mut harness, scene, monster);
+
+        assert_eq!(
+            harness.world.get::<Authority>(weapon),
+            Some(&Authority(PeerId(2)))
+        );
+    }
+
+    #[test]
+    fn a_follower_moves_with_its_leader_in_the_same_notify() {
+        let (mut harness, scene, guest, monster) = guest_held_monster();
+        let weapon = spawn_follower(&mut harness, scene, monster);
+        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        harness.sent::<EntityAuthorityChangeNotify>();
+
+        harness.join(guest, dungeon);
+        refresh_authority(&mut harness.world);
+
+        for entity in [monster, weapon] {
+            let held = harness.world.get::<Authority>(entity);
+            assert_eq!(held, Some(&Authority(PeerId(1))));
+        }
+        let sent = harness.sent::<EntityAuthorityChangeNotify>();
+        let changed: Vec<(u32, u32)> = sent
+            .iter()
+            .flat_map(|(_, notify)| &notify.authority_change_list)
+            .map(|change| (change.entity_id, change.authority_peer_id))
+            .collect();
+        let id = |entity| harness.world.get::<InScene>(entity).unwrap().id.raw();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(changed, [(id(monster), 1), (id(weapon), 1)]);
+    }
+
+    #[test]
+    fn forcing_a_leader_takes_its_followers_along() {
+        let (mut harness, scene, _, monster) = guest_held_monster();
+        let weapon = spawn_follower(&mut harness, scene, monster);
+        harness.sent::<EntityAuthorityChangeNotify>();
+
+        assert!(force_authority(&mut harness.world, monster, PeerId(1)));
+
+        assert_eq!(
+            harness.world.get::<Authority>(weapon),
+            Some(&Authority(PeerId(1)))
+        );
+        let sent = harness.sent::<EntityAuthorityChangeNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.authority_change_list.len(), 2);
+        assert!(!force_authority(&mut harness.world, weapon, PeerId(2)));
     }
 
     #[test]

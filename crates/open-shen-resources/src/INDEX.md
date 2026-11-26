@@ -73,7 +73,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   monster or gadget config (with `lightWeightRemove`; 7.2's level entity `abilityName` by alias),
   its `combat.property` HP guards
   (`CombatProperty`), a monster's `combat.summon.summonTags` (`ConfigSummon`, `SummonTag`), its
-  `move` type (`ConfigMove`) and a monster's `aibeta.friendliness` (`ConfigAiBeta`).
+  `move` type (`ConfigMove`), its `entityTags.initTags` (`ConfigEntityTags`) and a monster's
+  `aibeta.friendliness` (`ConfigAiBeta`).
 - `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
   attack, defense, lock HP, invincible, creator property, `level` and `LevelOption`) and the
   `equipment.attachTo` point (`attach_point`, a monster weapon's part), the `vehicle` block
@@ -305,7 +306,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   word, conclusion and parent lookups.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
-  `MaterialType` with its 3.4 code, `rankLevel`, `autoEnterBag`, `ItemUse` with `ItemUseOp` (`GainFlycloak` and `MakeGadget` among them), padding uses dropped, max use
+  `MaterialType` with its 3.4 code, `rankLevel`, `autoEnterBag` (`None` on a pack without the column), `ItemUse` with `ItemUseOp` (`GainFlycloak`, `MakeGadget` and `AddDungeonCondTime` among them), padding uses dropped, max use
   count, `ItemUseTarget`, use level, cooldown group and time, satiation params, `DestroyRule`
   and return lists),
   `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set,
@@ -385,7 +386,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/talk.rs`: `TalkRow` (owning main quest, finish execs without padding), `TalkExec`,
   `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.
 - `excel/tower.rs`: `LocalTime` (zone-less excel times, `in_zone`), `TowerScheduleRow` with its
-  `TowerScheduleDetail`s (padding dropped, a bad time fails the load), `TowerFloorRow`,
+  `TowerScheduleDetail`s (padding dropped, a bad time fails the load) and
+  `monthlyLevelConfigId`, `TowerFloorRow` with `floorLevelConfigId`,
   `TowerLevelRow` with `TowerCond`s, `TowerRewardRow` (by reward group and floor index),
   `TowerBuffRow`.
 - `excel/treasure_map.rs`: 062's `TreasureMapTables`: `TreasureMapRow` (by activity),
@@ -476,8 +478,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/DropSubTable.json` overlays in one table, both optional; a malformed `countRange`, or
   one whose roll would overflow, fails the load naming file and row.
 - `server/drop_material.rs`: The optional `Server/DropMaterial.json` overlay, whose `autoPick`
-  marks a material `auto_enter_bag`; an item the material excel lacks, or one listed twice,
-  fails the load.
+  fills `auto_enter_bag` only on a pack whose material excel has no `autoEnterBag` column; an
+  item the material excel lacks, or one listed twice, fails the load.
 - `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.

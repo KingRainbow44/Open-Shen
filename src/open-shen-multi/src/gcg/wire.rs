@@ -11,11 +11,11 @@ use open_shen_proto::game::{
     Discover, GCGActionType, GCGAttackCostInfo, GCGCard, GCGChangeOnstageInfo,
     GCGClientPerformType, GCGControllerShowInfo, GCGCostReviseInfo, GCGDamageDetail,
     GCGDiceSideType, GCGDuel, GCGEndReason, GCGGameBriefData, GCGGameBusinessType, GCGMessage,
-    GCGMessagePack, GCGMessagePackNotify, GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardUpdate,
-    GCGMsgCharDie, GCGMsgClientPerform, GCGMsgCostDice, GCGMsgCostRevise, GCGMsgDiceReroll,
-    GCGMsgDiceRoll, GCGMsgDuelDataChange, GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove,
-    GCGMsgMoveCard, GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPass,
-    GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards,
+    GCGMessagePack, GCGMessagePackNotify, GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardHenshin,
+    GCGMsgCardUpdate, GCGMsgCharDie, GCGMsgClientPerform, GCGMsgCostDice, GCGMsgCostRevise,
+    GCGMsgDiceReroll, GCGMsgDiceRoll, GCGMsgDuelDataChange, GCGMsgGameOver, GCGMsgModifyAdd,
+    GCGMsgModifyRemove, GCGMsgMoveCard, GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer,
+    GCGMsgPass, GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards,
     GCGMsgSelectOnStage, GCGMsgSkillResult, GCGMsgTokenChange, GCGMsgUpdateController,
     GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase, GCGPhaseDetail,
     GCGPhaseType, GCGPlayCardCostInfo, GCGPlayerBriefData, GCGPlayerField, GCGReason,
@@ -152,6 +152,13 @@ fn message(msg: &Msg, epoch_ms: u64) -> gcg_message::Message {
         Msg::CardUpdate { card } => Out::CardUpdate(GCGMsgCardUpdate {
             card: Some(bare_card(card)),
             ..GCGMsgCardUpdate::default()
+        }),
+        Msg::CardHenshin { card, skills } => Out::CardHenshin(GCGMsgCardHenshin {
+            card: Some(GCGCard {
+                skill_id_list: skills.iter().map(|skill| skill.0).collect(),
+                ..bare_card(card)
+            }),
+            ..GCGMsgCardHenshin::default()
         }),
         Msg::SelectOnStage {
             controller,
@@ -1170,6 +1177,32 @@ mod tests {
             (shown.token_list[0].key, shown.token_list[0].value),
             (1, 10)
         );
+    }
+
+    #[test]
+    fn a_card_henshin_carries_the_new_id_its_skills_and_the_same_guid() {
+        let card = CardSnapshot {
+            guid: guid(3),
+            id: CardId(1212),
+            controller: Controller::A,
+            zone: Zone::Character,
+            face: 0,
+            tokens: vec![(TokenKey::HP, 7)],
+            show: true,
+            revealed: false,
+        };
+        let skills = vec![SkillId(12121), SkillId(12122)];
+
+        let gcg_message::Message::CardHenshin(henshin) =
+            message(&Msg::CardHenshin { card, skills }, 0)
+        else {
+            panic!("a card henshin");
+        };
+
+        let card = henshin.card.unwrap();
+        assert_eq!((card.guid, card.id, card.is_show), (3, 1212, true));
+        assert_eq!(card.skill_id_list, [12121, 12122]);
+        assert_eq!((card.token_list[0].key, card.token_list[0].value), (1, 7));
     }
 
     #[test]

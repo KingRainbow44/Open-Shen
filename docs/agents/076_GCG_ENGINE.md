@@ -1148,6 +1148,138 @@ Meditation offers (313001 to 313010), need (agent, unless an official source is 
 `src/pack_cards.rs` plays each new script under `OPEN_SHEN_TEST_PACK`, each seen failing before
 its script existed.
 
+### Talent vocabulary (stage 3)
+
+Of the 81 unscripted talent cards (79 equipment, the events Bullet Trick and Lunar Cycles
+Unending), eight belong to a scripted character: Genesis of Starsigns (Mona), The Overflow
+(Candace), Heir to the Ancient Sea's Authority (Neuvillette), Sparkborne Magic (Klee), Phantasmal
+Nocturne (Fischl), Surge of Lightning (Razor), Sevenfold Transmutation (Sucrose) and Book of
+Blinding Light (Albedo). Cicin's Cold Glare is the ninth, but its "Cryo Cicins' Usages have
+exceeded their upper limit" cannot happen while Cryo Cicins' Normal Attack gain stops at 3, so it
+waits on open question 1. The other 72 wait on their characters. They need (agent, unless an
+official source is named):
+
+- `Condition::TargetHoldsTag { target, tag }`: the first character `target` names holds a card
+  whose row carries `tag`; a summon or status dealing its own hit names no character, so it never
+  holds (Sevenfold Transmutation's +1 for characters with a Talent attached).
+
+Everything else is existing vocabulary: a talent's created status or summon is a `CreateCard` on
+`Character`, a skill it upgrades checks `TargetHolds` (The Overflow's Prayer of the Crimson Crown
+112073, as Pounding Surprise does for Explosive Spark), and a status's own hit is revised by its
+id through `EventCharacterIs` (The Wolf Within under Surge of Lightning). `RULES_REVISION` stays
+18: the new condition changes no existing operation list, and the fingerprint already covers the
+new scripts. Tests: the condition in `trigger.rs`, seen failing against a stub, and
+`src/pack_cards.rs` plays each talent under `OPEN_SHEN_TEST_PACK`, each seen failing before its
+script existed. Candace's character invitation decks hold The Overflow, so `tests/pack_decks.rs`
+gains games 120701 to 120704, seen failing against the pack without the talents.
+
+### Guest character vocabulary (stage 3)
+
+Weekly guests 256, 260, 261 and 268 wait on their own characters and talents: Wriothesley (1111,
+Terror for the Evildoers), Chevreuse (1313, Vanguard's Coordinated Tactics), Navia (1608,
+Undisclosed Distribution Channels), and Clorinde (1412, Dark-Shattering Flame) with Furina (1211).
+Of the character invitation games, Ineffa's and Aino's hold up the most but need Lunar reactions
+that no 7.2 rule enables; Zhongli's (1603, Dominance of Earth) need no new system, so he follows.
+They need (agent, unless an official source is named):
+
+- `Modifier::ConvertHealing { card, when }`: a heal to the covered character, while `when` holds
+  on it (its skill the cur one), gives no HP; its amount, before the HP cap, is added to the
+  usages of a `card` status on that character, with no cap (Night Vigil turning heals other than
+  Hunter's Vigil's into Bond of Life). `created_cards` names the card.
+- `CardFilter.card`: a filter that takes only cards of one id (Rosula Dorata Salute and Navia's
+  talent drawing Crystal Shrapnel).
+- `CreateCard` with a `max_stack` now adds a `usage`, `duration`, `counter` or `shield` override as
+  it adds the script's own starting tokens. Before, the override replaced the stack, so a second
+  Bond of Life or Sourcewater Droplet reset the first one's usages. This changes existing
+  operation lists, so `RULES_REVISION` is 19.
+
+Everything else is existing vocabulary. A count over a round lives in a scratch token 120 on the
+character (Wriothesley's hits and heals, Navia's discarded Crystal Shrapnel, Clorinde's Bond of
+Life stacks), and a talent's points in its own `COUNTER` (Penalty, Vanguard's next two hits,
+Dark-Shattering Flame's stacks), spent by a `DealDamage` trigger with the same condition as the
+`DamageRevise` it feeds. "After an opposing character takes X reaction DMG" is a `TakeDamage`
+trigger heard on either side, `EventOnSide` opponent and `HitReactionIn`.
+
+Furina needed a character changing its card id mid-duel; that is built under "Character change
+vocabulary (stage 3)" below, and with it weekly guest 268 and Clorinde's invitation games.
+
+Cicin's Cold Glare is built on an assumption pending the human (open question 1): Cryo Cicins'
+Normal Attack gain is no longer capped at 3, and once their usages are above 3 the talent deals 2
+Cryo after its holder's skill and leaves the usages as they are.
+
+Tests: the vocabulary in `effect.rs` and `modifier.rs`, each seen failing first; one
+`src/pack_cards.rs` test per character skill set and talent under `OPEN_SHEN_TEST_PACK`, each seen
+failing before its script existed; `tests/pack_decks.rs` gains the games of guests 256, 260 and
+261 and the character invitation games of Wriothesley, Chevreuse, Zhongli and Navia, seen failing
+against the pack without the scripts.
+
+### Character change vocabulary (stage 3)
+
+Furina's Seats Sacred and Secular switches her between cards 1211 and 1212, each with its own
+Normal Attack and Elemental Skill, and turns Salon Members (112111) and Singer of Many Waters
+(112112) into each other. Official 3.4 has no card that changes its id, so no source names the
+rule; the card text says "switch Furina's state", so she keeps all she holds.
+
+How the 7.2 client learns it (client recovery, static): the maintainer-supplied 7.2 version dump
+holds `GCGMessage` case 1594, `card_henshin`, a message carrying one whole `GCGCard` at 1. The
+client's message collector (0x150466520) hands the card of cases 812 (new card), 1295 (card
+update) and 1594 alike to its card record writer (0x150466960), which files the card's id under
+its guid and registers each id of its skill list for that guid; two smaller readers (0x151313D70,
+0x149EF56E0) take the controller and guid of a 1594 card. So a henshin sends the same guid with
+the new id and the new card's skills. Base gains `GCGMsgCardHenshin` (field 35 of `GCGMessage`)
+and v72 maps it at 1594 (protocol repository); multi's wire sends `Msg::CardHenshin` as it.
+Not recovered: the record writer files a card under the value of its token 18 instead of its id
+when it carries one; nothing here sends token 18.
+
+The engine needs (agent, unless an official source is named):
+
+- `Effect::Henshin { pairs }`: each of the owner's cards in play (not in the hand, the deck or
+  removed) whose id is one half of a pair takes the other half. Its guid, HP, maximum HP,
+  energy, aura, attachments, tokens, round uses and skill counts stay; its skills, triggers and
+  modifiers are the new id's from then on. Each changed card sends `Msg::CardHenshin { card,
+  skills }`, the snapshot under the new id and the new id's skill list.
+- `Target::LeastHurt`: the owner's living character missing the least HP, the first in deck order
+  of a tie (Salon Members' and Center of Attention's "character who has taken the least DMG").
+- `Condition::CharacterIs { target, card }`: the first character `target` names has id `card` as
+  it is now (Center of Attention's state, the talent's skill).
+- `Condition::AnyCharacterHp { cmp, value }`: one of the owner's living characters has HP `cmp`
+  `value` (Salon Members' "at least 6 HP", Singer of Many Waters' "no more than 5 HP").
+- The catalog counts both halves of every pair as cards the script reaches for playability, and a
+  pair naming neither a card nor a character fails the load (`UnknownHenshinCard`).
+
+`RULES_REVISION` stays 19: the new vocabulary changes no existing operation list. Tests:
+`henshin_turns_the_owners_cards_into_their_pair_keeping_what_they_hold` and
+`least_hurt_names_the_owners_living_character_missing_the_least_hp` in `effect.rs`,
+`character_is_reads_the_id_the_character_has_now` and
+`any_character_hp_holds_when_one_living_character_of_the_owner_matches` in `trigger.rs`, each seen
+failing against `todo!()`; `a_card_is_playable_only_when_every_card_it_turns_into_is` and
+`a_henshin_naming_neither_a_card_nor_a_character_fails_the_load` in `catalog.rs`; multi's
+`a_card_henshin_carries_the_new_id_its_skills_and_the_same_guid`; v72's golden
+`v72_gcg_card_henshin_is_message_1594_carrying_the_new_card_at_1`. `src/pack_cards.rs` plays
+Furina's kit, Seats, both summons, the Burst's statuses and the talent under
+`OPEN_SHEN_TEST_PACK`, each seen failing before the scripts existed; `tests/pack_decks.rs` gains
+the games of guest 268 and Clorinde's invitation games 141201 to 141204.
+
+Agent picks:
+
+- 1211 is Ousia and 1212 Pneuma, as their Elemental Skill texts and their Normal Attacks'
+  declared values (Heal on 1211's, IndirectDamage on 1212's) say, though the rows' Arkhe tags read
+  the other way round.
+- The Normal Attack's once-per-round Seats lives in the hidden passive 12114 both cards hold, so a
+  switch does not reset it; it is spent only when a card is made, so 1211's Normal Attack with
+  Seats in hand leaves it for later that round.
+- Seats needs a living Furina and changes the cards whatever character the player chose; the
+  client's own choice row (1010) asks for a living card 1211.
+- Salon Members' and Singer of Many Waters' second part is checked after the first has resolved.
+- Revelry adds 1 to any damage of its side, summons' included, and stacks to 99; Universal
+  Revelry adds one stack when the side's living active character takes damage or gains HP.
+- The talent uses the Elemental Skill of Furina's current card and applies Center of Attention
+  after either Salon Solitaire, its own use included; its row text names skill 12123, which no
+  card holds. It is refused unless played on an active Furina.
+- Center of Attention changes the Normal Attack's Physical to Hydro, then in Ousia heals the
+  standby characters 1 and in Pneuma adds 2 and deals 1 Piercing to the least hurt own character,
+  its one usage taken after the Normal Attack.
+
 ### Catalog
 
 ```rust
@@ -1328,6 +1460,7 @@ pub enum Msg {                                  // GCGMessage oneof, same names
                failed: Vec<CardGuid>, reason: Reason },
     NewCard { card: CardSnapshot },
     CardUpdate { card: CardSnapshot },
+    CardHenshin { card: CardSnapshot, skills: Vec<SkillId> },
     SelectOnStage { controller: Controller, card: CardGuid, reason: Reason },
     DiceRoll { controller: Controller, faces: Vec<DieFace>, count: u32 },
     DiceReroll { controller: Controller, selected: Vec<u32>, faces: Vec<(u32, DieFace)> },
@@ -1847,8 +1980,7 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [x] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  270 done but 256, 260, 261 and 268, which wait on unscripted characters; NPC guests 101 to 120
-  done.
+  270 done, 296 and the guests after 270 left; NPC guests 101 to 120 done.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -1879,7 +2011,10 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 
 ## Open questions
 
-None.
+1. Cicin's Cold Glare deals 2 Cryo after its holder's skill "if Cryo Cicins' Usages have exceeded
+   their upper limit" (3). Does official let Cryo Cicins' Normal Attack gain pass 3, and does the
+   talent then take the usages back down? Built on an assumption pending the human: the gain
+   passes 3, the talent deals 2 Cryo while the usages are above 3, and the usages stay.
 
 ## Progress
 
@@ -2315,3 +2450,43 @@ None.
   and a tie or 0 wins nothing; Flames of War (In Effect) stacks to 99; Yikes! counts the match's
   Technique plays from the start and shows no `COUNTER`; Tatankasaurus's second preparation
   follows when the first leaves with its holder still active.
+- [11-25-2026] (23:24:12) Stage 3 talents on `feat/gcg-engine-talent-cards` (GCG-80): the eight
+  talents of scripted characters are scripted (vocabulary under "Talent vocabulary (stage 3)",
+  `RULES_REVISION` still 18); Cicin's Cold Glare waits on open question 1, the other 72 talents
+  and the talent events Bullet Trick and Lunar Cycles Unending on their characters. The
+  Elemental Transfiguration supports 331004 to 331013 are not scripted: they need a card heard
+  from the deck as the Action Phase starts, a fixed roll of two dice of each of two elements, and
+  their 20 created Blessing supports. Agent picks: Genesis of Starsigns (In Effect) does not
+  stack, a second grant refreshes it; The Overflow's Burst replaces a Prayer of the Crimson Crown
+  already in play with its own; Heir to the Ancient Sea's Authority hears reactions its side's
+  characters set off, not its summons'; Sparkborne Magic's 2 Pyro is a hit of its own after the
+  Charged Attack; Phantasmal Nocturne's Electro-related reactions are 103, 104, 105, 110, 114 and
+  117, as the Hydro-related list of Prophecy of Submersion; Surge of Lightning lends The Wolf
+  Within with 1 round and its +1 counts only while Razor holds one; Silver Isotoma starts at 2
+  usages, a second summon refreshes it to 2, and only a newly entering Solar Isotoma creates it.
+- [11-26-2026] (00:19:10) Stage 3 guest characters on `feat/gcg-engine-guest-characters` (GCG-80):
+  Wriothesley, Chevreuse, Navia, Clorinde, Zhongli and their talents are scripted, and Cicin's
+  Cold Glare on the assumption under open question 1, so weekly guests 256, 260 and 261 play, as
+  do the character invitation games of Wriothesley, Chevreuse, Zhongli and Navia (vocabulary under
+  "Guest character vocabulary (stage 3)", `RULES_REVISION` 19 for the `max_stack` fix). Furina
+  waits on a character changing its card id, so 268 and Clorinde's invitation games stay refused.
+  Next by invitation decks: Ineffa and Aino (five rows each, both on Lunar reactions and Moonsign,
+  which no 7.2 rule enables), then Xilonen, Citlali, Iansan and Lauma (three each). Agent picks:
+  Wriothesley's hidden passives 11114 and 11115 are empty and 11116 carries the cheaper Burst, two
+  hits or heals (a heal counting only when it gives HP) taking 1 die each, counted from Round
+  Start; Chilling Penalty takes a usage after each Normal Attack, its +1 and cost cut keeping it;
+  the Penalty points count every hit and heal on Wriothesley, and a skill's first hit spends 3 for
+  the +1; Overcharged Ball's 1 Pyro also comes when it is tuned, as every discard trigger does;
+  Chevreuse's hidden skill 13135 is empty; Secondary Explosive Shells belong to the opposing side
+  and hit its own switched-in character, so that side's damage bonuses could add to it;
+  Vanguard's Coordinated Tactics keeps its two hits in its `COUNTER`, refreshed to 2 by each
+  opposing Overloaded, and counts any own Pyro or Electro hit, summons' included; Navia discards
+  at most 5 Crystal Shrapnel, one copy at a time; Crystal Shrapnel stays Physical under Geo
+  Infusion, as the card is not the character; Rosula Dorata Salute and the talent draw nothing when
+  the deck holds no Crystal Shrapnel; Hunter's Vigil with no Bond of Life deals no hit and heals
+  nothing, and removes only Clorinde's own Bond of Life; Night Vigil converts heals of its holder
+  only, before the HP cap; Dark-Shattering Flame's stacks are spent by Clorinde's next non-piercing
+  hit and reset at Round Start; Petrification lasts 1 round as a duration; Dominance of Earth's +1
+  counts Zhongli's every hit and own summons' Geo hits, 3 a round; Cicin's Cold Glare checks
+  Cryo Cicins before their own gain in board order, so the Normal Attack that takes them to 4 deals
+  no talent hit and the next skill does.

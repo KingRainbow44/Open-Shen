@@ -80,9 +80,10 @@ monster weapons and the monster death pipeline.
   marks a `ByOwner` gadget's owner; its death, its despawn or an avatar owner leaving the scene
   sends the scene `EvtLocalGadgetOwnerLeaveSceneNotify`. The gadget gets its fight props at the
   config's `levelOption` level (`client_gadget_level`: owner's `CreatureLevel`, which an avatar
-  lacks so it reads 1, sender's world level or config). An id must carry the client mark of the
-  sender's `ProtocolVersion` (`sender_mark`), the common mark when the version is unknown. It
-  spawns in the notify's `room_id`, which the 7.2 mapping lacks, so a 7.2 gadget lands in the lobby.
+  lacks so it reads 1, sender's world level, sender's dungeon revise level or config). An id must
+  carry the client mark of the sender's `ProtocolVersion` (`sender_mark`), the common mark when
+  the version is unknown. It spawns in the notify's `room_id`, which the 7.2 mapping lacks, so a
+  7.2 gadget lands in the lobby.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes, `IMMOVABLE` as official
   `Entity::isMovable`), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
@@ -112,8 +113,9 @@ monster weapons and the monster death pipeline.
   `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart` (official `Monster`'s weapon gadget
   map, here `Monster.weapons`): a part is a weapon's `EquipPart`, else its gadget config's
   `equipment.attachTo`; a dropped or thrown weapon leaves the monster's info but stays in the
-  scene, and a created one (hidden, `Viewer`, first held by the monster's authority peer) joins
-  with `TriggerCreateGadgetToEquipPartNotify` to the viewers.
+  scene and turns `Viewer`, and a created one (hidden, with its props at full HP, held wherever
+  the monster is, `AuthorityRule::Follow`) joins with `TriggerCreateGadgetToEquipPartNotify` to
+  the viewers.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `SubfieldError`, `BlossomChestError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load), `VehicleError`.
@@ -132,7 +134,9 @@ monster weapons and the monster death pipeline.
   `spawn_gadget` (an owned one inherits the owner's
   origin owner; a script gadget whose prop row has
   no curve at its level is refused, `NoGadgetCurve`; props from world-combat's
-  `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities`;
+  `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities` and
+  `insert_init_tags`, the config's `entityTags.initTags` as `EntityTags` with no notify
+  (`insert_config_tags`, shared with monsters);
   `spawn_gadget_as` appears with another vision type than `VISION_BORN`),
   046's spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living
   gadget's HP to zero), `report_death`, `record_left` (dead record through world-group's
@@ -210,13 +214,17 @@ monster weapons and the monster death pipeline.
   world-combat's `adjust_monster_level` at the world owner's `WorldLevel`, unless the block entry
   sets `is_ignore_world_level_revise` or the group is in a dungeon scene without a
   `DungeonWorldLevel` (a dynamic level dungeon's created world level, which it then uses);
-  `owner_world_level`, also a player vehicle's. `mp_scale`, the
+  `owner_world_level`, also a player vehicle's. `monster_spawn_level`, that level capped at the
+  top monster curve level (official caps group monsters only), and `dungeon_revise_level`
+  (official `AbilityComp::getDungeonReviseLevel`: a dungeon scene's `SceneReviseLevel` plus 1,
+  adjusted at its `DungeonWorldLevel`), the client gadget `DungeonLevel` option. `mp_scale`, the
   world's player count for co-op scaling, and `rescale_monsters`, official
   `PlayerWorld::onPlayerCountChange`: living group monsters in big world scenes take the new count
   through world-combat's `refresh_mp_props`.
 - `src/monster/mod.rs`: `Monster` (with the script's `drop`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`, `LevelRoute`,
-  `spawn_monster` with its weapons, world-combat's `init_monster_props` and world-ability's
-  `init_monster_abilities`, `affix_list`, `group_names` (official `Group::createMonster`: the type
+  `spawn_monster` with its weapons, world-combat's `init_monster_props`, world-ability's
+  `init_monster_abilities` and the config's `entityTags.initTags` as `EntityTags` with no notify
+  (official `Monster::initWithParam`), `affix_list`, `group_names` (official `Group::createMonster`: the type
   describe's title and a random name of its special name lab, a nonzero script value winning, an
   empty lab refusing the spawn; the row's `describeId` names the describe when the digit rule
   finds none), the
@@ -345,6 +353,7 @@ monster weapons and the monster death pipeline.
 - `src/vehicle.rs`: `Vehicle` (official `GadgetVehicleComp`, on every excel type `Vehicle` gadget:
   owner, seats, stamina), `create_player_vehicle` (official `createPlayerVehicle`: needs type
   `Vehicle` and a `BinOutput/Gadget` vehicle block, `VISION_MEET`, the block's level and stamina,
+  the config's initial tags,
   an older vehicle of the same owner and gadget dies with `SUB_REPLACE`), `enter`, `exit`,
   `riding`, the `VehicleInteractReq` handler (success to the scene, a refusal to the sender),
   the `LeftScene` cleanup (a guest's vehicles die with `SUB_PLAYER_LEAVE`), the
@@ -366,8 +375,10 @@ monster weapons and the monster death pipeline.
   with official's float y; `MAX_WAVE_GADGETS` (80).
 - `src/weapon.rs`: `WeaponGadget` and `sync_field_weapons`, official `AvatarWeaponGadget`: a
   hidden `Weapon` entity, `ChildOf` the avatar, under 041's `OnField.weapon_id` for each field
-  avatar whose weapon has an excel row; replaced on a weapon change (same id) and despawned off the
-  field. `AvatarEquipChangeNotify` is the game seam's; the weapon's scene info is player-core's.
+  avatar whose weapon has an excel row; respawned when the item or the id changes (the seam renews
+  the id on a weapon wear) and despawned off the field. `init_weapon_props`, official
+  `WeaponGadget::init` for every weapon (field, monster, equip part): props at level 1 and full
+  HP. `AvatarEquipChangeNotify` is the game seam's; the weapon's scene info is player-core's.
 - `src/worktop.rs`: `Worktop`, `set_options`, `del_option`, the `SelectWorktopOptionReq` handler
   and `WorktopSelected`. Options start as the script's `worktop_config.init_options`, and are
   saved only when the gadget is `persistent` and the config `is_persistent`.

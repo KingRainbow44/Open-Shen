@@ -219,7 +219,8 @@ as 048 maps gadget rows. A monster carries `BornPos`, and its hook opens its AI
 monster, so a refusal spawns neither; a weapon gadget missing from `GadgetExcelConfigData` fails the
 monster, as official `addWeaponGadget` failing fails `onBeforeEnterScene` (7.2: every `equips` id
 has a row). A weapon's `SceneWeaponInfo` sends `entity_id`, `gadget_id` and an empty `ability_info`,
-as official `WeaponGadget::toClient`. No `GroupVisionType` is inserted: 040 has none yet.
+as official `WeaponGadget::toClient`. Weapons spawn `Follow(monster)` and get their props at full
+HP (048's `init_weapon_props`). No `GroupVisionType` is inserted: 040 has none yet.
 
 `scene_monster_info` fills `monster_id`, `group_id`, `config_id`, `weapon_list` (048's
 `weapon_scene_info`), `authority_peer_id`, `affix_list`, `is_elite`, `owner_entity_id`
@@ -314,9 +315,7 @@ dungeon scene with the row's `levelRevise`, and on a tower level's with the leve
 reads it.
 Not built: a nonzero `CreateMonster` `level` stays unadjusted in official (no 7.2 script passes
 one), the activity growth half of `getFinalReviseLevel` (`ReviseLevelGrowExcelConfigData`, not
-loaded), the revise level on client gadgets whose config `levelOption` is 1 (official
-`AbilityComp::getDungeonReviseLevel`), the cap at the
-highest monster curve level, the activity world level limit that replaces the
+loaded), the activity world level limit that replaces the
 owner's world level (`rely_activity_world_level_limit` when
 `rely_start_world_level_limit_activity_id_` is set), and the relevel of spawned monsters on a
 world level change (`Group::refreshMonsterLevel`).
@@ -706,11 +705,13 @@ from the row, and nothing else of the script is set. The game builds and inserts
 and `TriggerCreateGadgetToEquipPart` (S2), official `Monster`'s weapon gadget map: a weapon's part
 is its `EquipPart`, else its gadget config's `equipment.attachTo` (017). Drop and throw take the
 part's weapon out of `Monster.weapons` and leave its entity in the scene; create spawns a hidden
-weapon entity on a part not yet held, `Viewer` and forced to the monster's authority peer (official
-`addWeaponGadget` sets the weapon's `authority_peer_id_` to the monster's), and sends
+weapon entity on a part not yet held, held by 039's `AuthorityRule::Follow(monster)` (official
+`addWeaponGadget` sets the weapon's `authority_peer_id_` to the monster's, and
+`onAuthorityChangedToPeerID` moves the map's weapons with it), and sends
 `TriggerCreateGadgetToEquipPartNotify` to the monster's viewers. An unknown part logs and does
-nothing. Like the spawned weapons, a created one gets no props or HP, where official
-`WeaponGadget::init` gives both (048's open weapon props task).
+nothing. A dropped or thrown weapon turns `Viewer` and stays with its holder. Like the spawned
+weapons, a created one gets its props at full HP (048's `init_weapon_props`, official
+`WeaponGadget::init`).
 
 ### NPC kind (`npc/`)
 
@@ -962,7 +963,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] `level.rs`: the world level adjusted group spawn level through 042's formula.
 - [x] `level.rs`: 050's scene revise level, `SceneReviseLevel`, in place of `SpawnLevelOverride`
   and `LevelPolicy`.
-- [ ] `level.rs`: the cap at the highest monster curve level and the revise level on client
+- [x] `level.rs`: the cap at the highest monster curve level and the revise level on client
   gadgets with `levelOption` 1.
 - [x] `monster/mod.rs`: spawn and scene info tests, then the builder registered with 048's.
 - [x] `npc/mod.rs`: group NPC spawn.
@@ -1002,8 +1003,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] Scene env animals: the switch behind 053's `SwitchSceneEnvAnimal`.
 - [x] Scene env animals: `onWeatherChange`, the fireworm blink and the zone counts' save.
 - [x] `equip_parts.rs` (S2 of 045): the three executors with their test.
-- [ ] Monster and equip part weapons get their props and HP at spawn (048's weapon props task).
-- [ ] Weapons follow their monster's authority: `spawn_monster`'s weapons start on the monster's
+- [x] Monster and equip part weapons get their props and HP at spawn (048's weapon props task).
+- [x] Weapons follow their monster's authority: `spawn_monster`'s weapons start on the monster's
   peer as created ones do, and every weapon moves with the monster (official
   `Monster::onAuthorityChangedToPeerID`). Today a spawned weapon is held by the host.
 - [x] Tell 059 that the kill event is `MonsterDied`. Done: `docs/agents/059_QUEST_HANDLERS.md` names
@@ -1014,7 +1015,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `zoneBitType` question is answered.
 - [x] Monster and NPC entries in `crates/open-shen-world-gadget/INDEX.md` with the in-game items;
   full gate.
-- [ ] Monster spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
+- [x] Monster spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
   a notify, as official `Monster` init's `changeTag(.., false)`; 044's `ConfigEntity` reads the
   field.
 
@@ -1608,6 +1609,60 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
     `a_monster_controllers_on_die_runs_in_the_scene_and_one_without_runs_nothing`,
     `on_die_takes_the_killing_hits_element_or_the_no_hurt_defaults`. In-game: a friendly
     creature's notice engages nobody; a weasel's death drops its Mora with the pack's controller.
+- [11-26-2026] (00:57:05) Design for `feat/world-gadget-weapon-spawn-props` (WLD-306, WLD-270,
+  WLD-302), copied from official 3.4 `Monster::addWeaponGadget`, `WeaponGadget::init`,
+  `Monster::onAuthorityChangedToPeerID`, `Group::createMonster` (both overloads),
+  `AbilityComp::getDungeonReviseLevel` and `FightHandler::onEvtCreateGadgetNotify`:
+  - Weapon props (WLD-306): every weapon gadget runs `WeaponGadget::init`, so `calcProp` then
+    `setCurHpFull`. Its level is `Creature`'s default 1 (no caller sets one) and its owner the
+    monster (`setOwner`), so `Gadget::assignProp` reads the prop row at level 1, else the config
+    `combat.property`, else copies the owner. 048's `weapon.rs` gains
+    `init_weapon_props(world, weapon, gadget_id, owner)`, 042's `init_gadget_props` at level 1
+    with the owner as creator; `spawn_monster`'s weapons and `create_gadget_to_equip_part`'s call
+    it before their spawn. In 7.2 no weapon gadget has a prop row and every one has a config
+    property (`MonEquip_*` 10 HP, locked or invincible as the config says). Official
+    `WeaponGadget::onChangeHp` is empty, so nothing else changes. Test (`equip_parts.rs`):
+    `monster_weapons_spawn_with_their_config_props_at_full_hp`.
+  - Authority (WLD-270): 039 gains `AuthorityRule::Follow(Entity)`, held wherever the named
+    entity is held: at spawn its `Authority`, on every refresh after the leaders moved (same
+    `EntityAuthorityChangeNotify`), and `force_authority` on the leader takes its followers along
+    in the same notify. `spawn_monster`'s and the created equip part weapons spawn
+    `Follow(monster)` (official `setAuthorityPeerId(monster's)`), so the created one no longer
+    needs `force_authority`. A dropped or thrown weapon leaves `weapon_gadget_map_` and stops
+    following: its rule becomes `Viewer`, which keeps its holder while that player is in the
+    scene. Tests: world-scene `a_follower_starts_on_its_leaders_holder`,
+    `a_follower_moves_with_its_leader_in_the_same_notify`,
+    `forcing_a_leader_takes_its_followers_along`; world-gadget
+    `a_spawned_monster_weapon_follows_its_monster_to_another_holder`,
+    `a_dropped_weapon_stops_following_its_monster`.
+  - Level cap (WLD-302): official `Group::createMonster` caps the monster level, adjusted or
+    explicit, at `max_monster_curve_level`, the highest level of `MonsterCurveExcelConfigData`
+    (200 in 7.2); gadgets are not capped. `level.rs` gains `monster_spawn_level`, the group spawn
+    level capped there, for the monster builder only. Agent pick: a pack without monster curves
+    leaves the level uncapped (official would cap at 0). Test:
+    `a_group_monster_level_caps_at_the_highest_monster_curve_level`.
+  - `levelOption` 1 (WLD-302): official reads the sender's current dungeon, else keeps the config
+    `level`; `getDungeonReviseLevel` is the scene revise level plus 1, adjusted by the created world
+    level in a dynamic level dungeon. `level.rs` gains `dungeon_revise_level(world, scene)`, from
+    `SceneReviseLevel` and `DungeonWorldLevel`, none outside a dungeon scene; 048's
+    `client_gadget_level` takes it for `DungeonLevel`. Tests: `level.rs`
+    `the_dungeon_revise_level_is_the_scene_revise_plus_one`,
+    `a_dynamic_dungeon_adjusts_its_revise_level_by_its_world_level`,
+    `outside_a_dungeon_there_is_no_dungeon_revise_level`; `client.rs`
+    `the_dungeon_level_option_takes_the_dungeon_revise_level`.
+  - In-game only: the co-op mitachurl club (WLD-270), a weapon's props on the gate trace
+    (WLD-306), a level cap no 7.2 world level reaches, the dungeon `levelOption` gadget (WLD-302).
+- [11-26-2026] (01:11:44) Initial monster tags (`feat/world-gadget-monster-tags-and-auto-enter-bag`,
+  WLD-305), official 3.4 `Monster::initWithParam`, which adds each of `getJsonConfig()`'s
+  `entity_tags.init_tags` with `changeTag(.., false)` before `init`'s abilities: design, test
+  first. `monster::insert_init_tags` reads the config through the excel row's
+  `combatConfigHash` and 018's path index (as `init_monster_abilities` does) and adds the tags
+  to 045's `EntityTags` with no `EntityTagChangeNotify`, after `init_monster_abilities` and
+  before the spawn, so the appear's `tag_list` carries them; a config without tags inserts no
+  component. The tag write is 048's `gadget::insert_config_tags`, shared with gadgets. Unit test:
+  a group monster's appear info and no notify, seen failing on a `todo!()` stub first. No 7.2
+  monster config lists `entityTags`, so it changes nothing on today's data; the in-game check
+  under WLD-305 waits on such a config.
 - [11-26-2026] (01:26:34) 048's `monster/summon.rs` now writes `Summoned` (045's `Summon`
   action, official `summonHandler`), so the step 5 summon kill and the leave are reached through
   it; `Summoned` moved there and gained the tag, master id and born slot. A dying summon frees its

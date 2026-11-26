@@ -18,7 +18,7 @@ use crate::entity::{
     Motion, SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
 };
 use crate::events::{AvatarSwitched, SceneTeamChanged};
-use crate::ids::InScene;
+use crate::ids::{EntityIdAlloc, InScene};
 use crate::team::notify::scene_team_update;
 use crate::world::{WorldMode, WorldState};
 
@@ -149,6 +149,30 @@ pub fn on_field(world: &World, player: Entity) -> Vec<Entity> {
         .collect();
     fielded.sort_by_key(|(slot, _)| *slot);
     fielded.into_iter().map(|(_, avatar)| avatar).collect()
+}
+
+/// Official `createAndSetWeaponGadget`'s new id for a field avatar's weapon; off the field, none.
+pub fn renew_weapon_id(
+    world: &mut World,
+    avatar: Entity,
+) -> Result<Option<open_shen_types::EntityId>, crate::error::SceneError> {
+    let (Some(field), Some(in_scene)) = (
+        world.get::<OnField>(avatar).copied(),
+        world.get::<InScene>(avatar).copied(),
+    ) else {
+        return Ok(None);
+    };
+    let weapon_id = reserve_weapon_ids(world, in_scene.scene, 1)?[0];
+
+    // A spawned weapon holds no reservation; its id frees when it despawns.
+    if let Some(mut alloc) = world.get_mut::<EntityIdAlloc>(in_scene.scene) {
+        alloc.release(field.weapon_id.index());
+    }
+    world
+        .entity_mut(avatar)
+        .insert(OnField { weapon_id, ..field });
+
+    Ok(Some(weapon_id))
 }
 
 pub fn current_avatar(world: &World, player: Entity) -> Option<Entity> {
@@ -428,7 +452,6 @@ mod tests {
 
     use super::*;
     use crate::aoi::PlayerView;
-    use crate::ids::EntityIdAlloc;
     use crate::testing;
     use crate::world::{WorldMode, set_mode};
 
@@ -446,6 +469,26 @@ mod tests {
         assert_eq!(allowed_avatars(3, Host::No), 1);
         assert_eq!(allowed_avatars(4, Host::Yes), 1);
         assert_eq!(allowed_avatars(4, Host::No), 1);
+    }
+
+    #[test]
+    fn renewing_a_weapon_id_reserves_a_new_one_and_frees_the_old() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, open_shen_types::Vec3::ZERO);
+        let old = harness.world.get::<OnField>(avatar).unwrap().weapon_id;
+
+        let new = renew_weapon_id(&mut harness.world, avatar).unwrap();
+
+        let field = harness.world.get::<OnField>(avatar).unwrap();
+        assert_eq!(new, Some(field.weapon_id));
+        assert_ne!(field.weapon_id, old);
+        assert_eq!(field.weapon_id.category(), Some(EntityCategory::Weapon));
+        let alloc = harness.world.get::<EntityIdAlloc>(scene).unwrap();
+        assert_eq!(alloc.reserved_len(), 1);
+
+        harness.world.entity_mut(avatar).remove::<OnField>();
+        assert_eq!(renew_weapon_id(&mut harness.world, avatar).unwrap(), None);
     }
 
     #[test]
