@@ -984,6 +984,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the groups that come with a quest's pattern group appear through the same
   `SceneEntityAppearNotify` and `GroupSuiteNotify` sightings. World-group builds them on test
   fixtures: a recovered script goes into its `PatternScripts`, keyed by pattern id.
+- [11-26-2026] (`feat/world-group-rand-task-patterns`) The server reads pattern scripts from the
+  pack as `Scripts/RandTask/pattern_<id>.lua`: a group script whose id is the pattern (a random
+  task's id for a random task), members at offsets from the spot the task or exec gives, no NPCs,
+  suites as any group. Random tasks (QST-128) and the pattern execs spawn wherever such a file
+  exists; the rand task reward cap now reads `CONST_VALUE_RAND_TASK_REFRESH_PARAM` (060 open
+  question 4), so the cap needs no recording unless that slot pick proves wrong.
 
 ### Daily commission pools
 

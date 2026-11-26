@@ -1187,7 +1187,7 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
   functions above per group. As official `GroupsReplacementMgr::registerGroups`, the first
   registration's revise level stays on the entry, and a load that restores no save sets
   `GroupRecords::revise_level` from it (official `setReviseLevel` when not `from_bin`). 060's
-  `SpawnRandTask` is blocked: no local data maps a random task id to its groups.
+  random tasks create pattern groups (Progress, 11-26-2026).
 - Replacement: when a group that replaces others (`replaced_by`) becomes valid, groups it replaces
   unload with `UnloadReason::Replaced` and stay invalid while it is loaded, but only a replaceable
   one (official `isGroupReplaceable`: the loaded group's flag, else its saved `is_replaceable`
@@ -1513,7 +1513,8 @@ Consumed:
 
 - Intents from 032 executors, which call `api.rs`: `RefreshGroupSuite`, `RegisterDynamicGroup`,
   `UnregisterDynamicGroup`, `NotifyGroupLua`, `CreatePatternGroup`, `RemovePatternGroup` (059),
-  `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups` (060); `SpawnRandTask` (060) is blocked.
+  `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups` (060); 060's random tasks call
+  `create_pattern_group` from the seam.
 - `LoadAnchor` changes (040, same side): group loading.
 - `SceneEnterDone` (041): the entering player's `GroupSuiteNotify`.
 - `EnteredScene` (039): seed regions for that player.
@@ -2596,3 +2597,13 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   without that type (WLD-361). NPCs and regions stay untagged, as official `createNpc` and
   `createRegion`. Test `a_vision_type_groups_monster_and_gadget_show_once_the_player_holds_its_type`,
   seen failing first. The two WLD-361 in-game checks are recorded, not run.
+- [11-26-2026] (10:30:31) On `feat/world-group-rand-task-patterns`: pattern groups (WLD-150) as official 3.4.
+  `load_pattern_scripts` (official `loadAllPatternGroupScriptConfig`) reads each pack
+  `Scripts/RandTask/pattern_<id>.lua` into `PatternScripts` at startup (none is fine; one with
+  NPCs is refused, as official); `create_pattern_group` takes a `PatternPlace { pos,
+  revise_level }`: the members sit at their script positions plus `pos` (official
+  `setPositionRevise`), the entry at the pattern's plus `pos`, and a load with no save takes the
+  revise level. Each pattern group runs its pattern's chunk under its own id in the world's `Vm`
+  (019's new `load_group_at` and `load_group_chunk_at`), dropped once no group holds the id. Tests
+  `a_pattern_group_sits_at_its_place_with_its_revise_level_and_runs_its_own_chunk`,
+  `pattern_scripts_load_from_their_folder_and_a_pattern_with_npcs_is_refused`, seen failing first.

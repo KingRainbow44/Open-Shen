@@ -1556,3 +1556,6 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   again; a group a non-rewind step or a finish exec registered is gone after a login, on official
   too. Test `login_runs_the_begin_exec_of_the_live_rewind_step_again` pins this; it passed as
   written, since the behaviour was already built. The QST-17 in-game check is reworded, not run.
+- [11-26-2026] (10:30:31) On `feat/world-group-rand-task-patterns`: 059's `CreatePatternGroup` intent carries the dummy point's
+  position and the exec's optional revise level; the seam places the pattern group there, with
+  the scene encounter's last zone level when the exec gives none, as official (WLD-150, QST-128).

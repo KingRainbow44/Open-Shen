@@ -2350,7 +2350,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     `params[2]` an optional revise level that must parse. Intent `CreatePatternGroup { uid,
     scene_id, pattern_id, parent_quest }`; the seam calls world-group's `create_pattern_group`.
     The point's position and the revise level (official falls back to the encounter's last zone
-    level) are not passed: world-group's pattern groups read neither yet (WLD-150).
+    level) are passed since 11-26-2026 (`pos`, `revise_level: Option<u32>`, WLD-150).
   - `REMOVE_PATTERN_GROUP`: `params[0]` the pattern. Intent `RemovePatternGroup { uid, scene_id,
     pattern_id, parent_quest }`; the seam finds the group with world-group's new
     `find_pattern_group` (official `findPatternGroupByParentQuest`, by parent quest and pattern)

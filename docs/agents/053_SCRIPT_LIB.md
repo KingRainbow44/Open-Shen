@@ -961,10 +961,10 @@ Official 3.4 `script_lib.cpp`, each through player-quest's `state` (the `QuestSt
   no 7.2 accept use) is not built. `ContentEvent` and `QuestOp` lose `Copy` for the key.
 - `FinishRandTask(context, rand_task_id, is_succ)`: official's checks only, a group in the frame
   and the big world (`toPtr<PlayerWorldScene>`), else -1; then official asks the scene's
-  encounter component whether a rand task created the group and answers 0 when none did. Nothing
-  spawns rand tasks here (060's `SpawnRandTask` is blocked), so every group answers 0 and the
-  finish itself (official `SceneEncounterRandTask::finishRandTask`: the drop, the reward count,
-  the task's removal) is not built.
+  encounter component whether a rand task created the group and answers 0 when none did; one
+  that did is finished (official `SceneEncounterRandTask::finishRandTask`: the removal, the drop
+  under the reward cap) and its answer returned. The binding reaches the seam's encounter through
+  060's `RandTaskHooks`; without one every group answers 0.
 
 `ActiveGadgetItemGiving` is bound with `GetGivingItemList` in `giving.rs` over 060's
 `activate_gadget` (see "Player vision, sub-entity, giving and wave bindings" and "M8 world record
@@ -4337,3 +4337,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   of them, both references are stubs, and no pack script calls them, so there is nothing official
   to bind; the four wait on a new open question, and their "Unbuilt names by milestone" rows say
   so. WLD-161 and WLD-366 to WLD-368 are now blocked on it.
+- [11-26-2026] (10:30:31) On `feat/world-group-rand-task-patterns`: `FinishRandTask` past its checks calls 060's
+  `RandTaskHooks::finish` (the seam's scene encounter, QST-128): 0 for a group no task of the id
+  created, else the finish's answer. Test
+  `finish_rand_task_hands_a_group_a_rand_task_created_to_the_encounter`, seen failing first.
