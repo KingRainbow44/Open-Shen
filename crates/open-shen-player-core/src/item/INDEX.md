@@ -77,8 +77,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, `UsedOnGain` for the
   name card, profile picture, gain avatar, weapon skin, book unlock codex and card game card,
   face, back and field ops,
-  furniture, artifacts the pack's weights can roll, and a city's reputation exp item, obtained
-  for the city's feature to apply),
+  furniture, artifacts the pack's weights can roll, and a city's reputation exp item and the
+  treasure map token, obtained for their feature to apply),
   `stack_limit` (material or furniture row), `ActionReason` (the official type, exceed notify flag
   and message type) and the `BagLimits` (the pack's under the preset's `BagOverrides`) and
   `LegendaryKeyLimit` world defaults.

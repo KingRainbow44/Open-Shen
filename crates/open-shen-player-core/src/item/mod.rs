@@ -125,18 +125,21 @@ pub enum AppliedVirtual {
     FetterExp,
     HomeExp,
     GcgExp,
+    /// Official `TreasureMapActivity::addToken`; the treasure map kind adds them.
+    TreasureMapToken,
     /// A `ReputationCityExcelConfigData` `virtualItemId`; the city's feature adds the exp.
     CityReputationExp(ItemId),
 }
 
 impl AppliedVirtual {
     /// The fixed ids only; a city's exp item comes from the city table.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::AvatarExp,
         Self::AdventureExp,
         Self::FetterExp,
         Self::HomeExp,
         Self::GcgExp,
+        Self::TreasureMapToken,
     ];
 
     /// The ids of official `PlayerItemComp::addVirtualItem`.
@@ -147,6 +150,7 @@ impl AppliedVirtual {
             Self::FetterExp => 105,
             Self::HomeExp => 121,
             Self::GcgExp => 146,
+            Self::TreasureMapToken => 114,
             Self::CityReputationExp(item) => item.0,
         })
     }
@@ -318,6 +322,10 @@ mod tests {
             Some(ItemClass::Applied(AppliedVirtual::HomeExp))
         );
         assert_eq!(class(146), Some(ItemClass::Applied(AppliedVirtual::GcgExp)));
+        assert_eq!(
+            class(114),
+            Some(ItemClass::Applied(AppliedVirtual::TreasureMapToken))
+        );
         assert_eq!(classify(&data, DULL_BLADE), Some(ItemClass::Weapon));
         assert_eq!(classify(&data, ORE), Some(ItemClass::Material));
         assert_eq!(classify(&data, ON_GAIN), None);

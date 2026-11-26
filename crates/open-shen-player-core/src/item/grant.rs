@@ -622,7 +622,9 @@ fn apply(
     let item = applied.item_id();
     match applied {
         AppliedVirtual::AdventureExp => add_adventure_exp(world, player, count, reason, report),
-        AppliedVirtual::GcgExp | AppliedVirtual::CityReputationExp(_) => {
+        AppliedVirtual::GcgExp
+        | AppliedVirtual::TreasureMapToken
+        | AppliedVirtual::CityReputationExp(_) => {
             report.obtained.push(ObtainedItem {
                 item_id: item,
                 count,
