@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic::daily::{DailyRules, boundaries_since};
+use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::{is_open as is_state_open, level};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
@@ -195,7 +195,7 @@ pub(crate) fn try_refresh(world: &mut World, player: Entity, tell: Tell) -> bool
         .get_resource::<DailyRules>()
         .copied()
         .unwrap_or_default();
-    if last != UnixMillis(0) && boundaries_since(last, now, rules) == 0 {
+    if last != UnixMillis(0) && boundaries_crossed(last, now, rules) == 0 {
         return false;
     }
 
@@ -1130,7 +1130,7 @@ fn roll_attendance(world: &mut World, player: Entity) -> bool {
     };
     let day = tasks.attendance.day;
     let started = day != UnixMillis(0);
-    if started && boundaries_since(day, now, rules) == 0 {
+    if started && boundaries_crossed(day, now, rules) == 0 {
         return false;
     }
 
@@ -1650,7 +1650,7 @@ mod tests {
     }
 
     #[test]
-    fn a_refresh_stamped_on_a_later_day_is_stale_and_refreshes() {
+    fn a_refresh_stamped_on_a_later_day_holds_until_that_day_has_passed() {
         let mut harness = refreshed();
         let now = harness.world.resource::<WallClock>().now();
         let later = UnixMillis(now.0 + 2 * 86_400_000);
@@ -1661,10 +1661,13 @@ mod tests {
             .unwrap()
             .last_refresh = later;
 
-        let refreshed = try_refresh(&mut harness.world, harness.player, Tell::Client);
+        let held = try_refresh(&mut harness.world, player, Tell::Client);
+        let day_after = UnixMillis(later.0 + 86_400_000);
+        harness.world.resource_mut::<WallClock>().set(day_after);
+        let refreshed = try_refresh(&mut harness.world, player, Tell::Client);
 
-        assert!(refreshed);
-        assert_eq!(tasks(&harness).last_refresh, now);
+        assert_eq!((held, refreshed), (false, true));
+        assert_eq!(tasks(&harness).last_refresh, day_after);
     }
 
     #[test]
@@ -1896,11 +1899,12 @@ mod tests {
     }
 
     #[test]
-    fn points_dated_on_a_later_day_are_stale_and_reset_at_the_daily_reset() {
+    fn points_dated_on_a_later_day_hold_until_that_day_has_passed() {
         let mut harness = refreshed();
         open_page(&mut harness);
         earn(&mut harness, PointSource::Quest, 9);
         harness.sent();
+        let earned = tasks(&harness).attendance.points;
         let now = harness.world.resource::<WallClock>().now();
         let later = UnixMillis(now.0 + 2 * 86_400_000);
         let player = harness.player;
@@ -1911,14 +1915,17 @@ mod tests {
             .attendance
             .day = later;
 
-        on_daily_reset(&mut harness.world, harness.player);
+        on_daily_reset(&mut harness.world, player);
+        let held = tasks(&harness).attendance;
+        let quiet = harness.sent().is_empty();
+        let day_after = UnixMillis(later.0 + 86_400_000);
+        harness.world.resource_mut::<WallClock>().set(day_after);
+        on_daily_reset(&mut harness.world, player);
 
+        assert!(quiet);
+        assert_eq!((held.points, held.day), (earned, later));
         let attendance = tasks(&harness).attendance;
-        assert_eq!((attendance.points, attendance.day), (0, now));
-        let [notify] = of::<wire::DailyAttendanceDataNotify>(&harness.sent())
-            .try_into()
-            .unwrap();
-        assert_eq!(notify.point, 0);
+        assert_eq!((attendance.points, attendance.day), (0, day_after));
     }
 
     #[test]
