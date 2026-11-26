@@ -43,7 +43,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   official `GroupMarkPlayerActionEvent`, `DungeonFinished` from player-core's event with the run's
   mode, `DailyTaskFinished`, `MonsterDied` official `RoundMonsterDieEvent` (with the script area and
   describe id) and `MpMonsterKilled`
-  official `MpKillMonsterNumEvent`, `WeeklyBossKilled` official `WeeklyBossKillEvent`, fed after a
+  official `MpKillMonsterNumEvent`, `KilledWithoutVehicle` official
+  `KillMonstersWithoutVehicleEvent` from the game seam, `ChestOpened` with the chest's and its
+  group's areas, `WeeklyBossKilled` official `WeeklyBossKillEvent`, fed after a
   weekly boss domain's `DungeonFinished` or by the seam for an open-world kill, `LoggedIn`,
   `WorldLevelLimitChanged` from the `WorldLevelLimit` prop, `ElementEnergyItemUsed`,
   `GadgetInteractConsumed` (with the interact id), `GadgetInteractable` (official
@@ -152,8 +154,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   level, coin, companion talk, reward, fetter and music kinds are feature-home's, and the home
   limited shop buy is the game seam's. Feature-home also reports the arrangement kinds (comfort
   level, suite type, furniture count, module comfort, arranged furniture, each with its refresh),
-  the companion shown kinds, the own home and room entries, and the crop harvest kinds
-  (`HOME_GATHER_COUNT`, `HOME_FIELD_GATHER_COUNT`). The card game's card,
+  the companion shown kinds, the own home and room entries, the sowing kind (`HOME_DO_PLANT`)
+  and the crop harvest kinds (`HOME_GATHER_COUNT`, `HOME_FIELD_GATHER_COUNT`). The card game's card,
   character card, world star, valid deck, gold face, character gold face, proficiency, hard
   character and boss challenge kinds, each with its refresh, are feature-gcg's;
   `TRIGGER_GCG_OBTAIN_COIN`, `_FINISH_WEEK_CHALLENGE` and `_CHALLENGE_PROGRESS` have no entry,
@@ -214,13 +216,14 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `MAX_FLY_MAP_DISTANCE` (progress set to the record, the last only above 0, on a rise and as
   their refresh), and `ABILITY_STATE_PASS_TIME` (p0's state bit held at least p1 ms).
 - `table/world.rs`: `GROUP_NOTIFY` (the action tuples, the group area's city and the listed
-  areas), `OPEN_CHEST_WITH_GADGET_ID` (any scene), `MONSTER_DIE` (a co-op kill only with
+  areas), `OPEN_CHEST_WITH_GADGET_ID` (any scene, the chest group's city and areas), `MONSTER_DIE` (a co-op kill only with
   `可联机`), `MONSTER_CATEGORY_DIE` (the handbook category code, the same co-op rule),
   `STEAL_FOOD_TIMES` (`MpAreaGathered` in a listed area), `MP_KILL_MONSTER_NUM` (describe ids),
   `MP_KILL_MONSTER_ID_NUM`, `ELEMENT_BALL`, `UNLOCK_GATE_TEMPLE` (the gadgets, the area's city and the listed areas; with no city its
   refresh reads the interact counts), `KILL_MONSTER_IN_AREA` (the script areas, describe ids),
   `INTERACT_GADGET_WITH_INTERACT_ID`, `GADGET_INTERACTABLE` (gadget p0),
   `KILL_GADGETS_BY_SPECIFIC_SKILL` (p0 the abilities, p1 the gadgets, p2 the groups, empty any),
+  `KILL_MONSTERS_WITHOUT_VEHICLE` (p0 the monsters, p1 the groups, empty any),
   `WORLD_GATHER` (groups or point types, never both), `PLATFORM_START_MOVE`, `TALK_NUM`,
   `ENTER_CLIMATE_AREA` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (the gadget or monster ids).
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and

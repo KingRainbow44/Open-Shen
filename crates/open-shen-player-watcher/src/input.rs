@@ -138,6 +138,8 @@ pub enum WatcherEvent {
         scene_id: SceneId,
         gadget_id: GadgetId,
         area_id: u32,
+        /// The block's area for the chest's group, official `deprecated_group_area_id`.
+        group_area_id: u32,
     },
     /// Official `InteractConsumeGadgetEvent`; `area_id` is the gadget's script entry's, else 0.
     GadgetInteractConsumed {
@@ -238,6 +240,11 @@ pub enum WatcherEvent {
     /// Official `MpKillMonsterNumEvent`, raised only for a monster several players fought.
     MpMonsterKilled {
         describe_id: u32,
+        monster_id: MonsterId,
+    },
+    /// Official `KillMonstersWithoutVehicleEvent`, to each hater riding no vehicle.
+    KilledWithoutVehicle {
+        group_id: GroupId,
         monster_id: MonsterId,
     },
     /// Official `WeeklyBossKillEvent`.
@@ -362,6 +369,7 @@ pub enum EventKind {
     MonsterDied,
     MpAreaGathered,
     MpMonsterKilled,
+    KilledWithoutVehicle,
     WeeklyBossKilled,
     BossChestTaken,
     LoggedIn,
@@ -429,6 +437,7 @@ impl WatcherEvent {
             Self::MonsterDied { .. } => EventKind::MonsterDied,
             Self::MpAreaGathered { .. } => EventKind::MpAreaGathered,
             Self::MpMonsterKilled { .. } => EventKind::MpMonsterKilled,
+            Self::KilledWithoutVehicle { .. } => EventKind::KilledWithoutVehicle,
             Self::WeeklyBossKilled(_) => EventKind::WeeklyBossKilled,
             Self::BossChestTaken => EventKind::BossChestTaken,
             Self::LoggedIn { .. } => EventKind::LoggedIn,

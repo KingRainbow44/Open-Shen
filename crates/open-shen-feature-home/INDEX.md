@@ -57,7 +57,7 @@ is 052's.
 - `src/watchers.rs`: The home watcher reports (formula and music counts, crafts, trust rank,
   realm currency, companion talks, rewards and companionship exp, the arrangement watchers and
   the companions shown after a save, `install_refreshes` for the arrangement watchers' recount
-  on add, `self_home_entered` and `home_room_entered`, `plant_gathered` for 032, and
+  on add, `self_home_entered` and `home_room_entered`, `plant_gathered` and `plant_sown` for 032, and
   `wood_obtained` with the obtained wood types' refresh for 032's tree drops).
 - `src/wood.rs`: `WoodExchanges` (each wood's count this week), `refreshed` and
   `next_refresh_secs` (weeks turn Monday at the daily reset), `GetHomeExchangeWoodInfoReq` (limit,

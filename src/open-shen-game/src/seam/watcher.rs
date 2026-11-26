@@ -215,6 +215,9 @@ fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
         for input in &per_hater {
             feed_uid(world, uid, input);
         }
+        if let Some(input) = without_vehicle(world, event, uid) {
+            feed_uid(world, uid, &input);
+        }
     }
 
     // The haters stand in for official `getDropSurroundPlayers`, as world-gadget's drops do.
@@ -249,6 +252,18 @@ pub(crate) fn hater_events(event: &BossKilledByHate, describe_id: u32) -> Vec<Wa
         config_id: event.config_id,
     }));
     events
+}
+
+/// Official `triggerKillMonstersWithoutVehicle`, a hater's last event when it rides nothing.
+fn without_vehicle(world: &World, event: &BossKilledByHate, uid: Uid) -> Option<WatcherEvent> {
+    if riding(world, uid).is_some() {
+        return None;
+    }
+
+    Some(WatcherEvent::KilledWithoutVehicle {
+        group_id: event.group_id,
+        monster_id: event.monster_id,
+    })
 }
 
 /// Official `PlayerMpComp::isInMpMode`.
@@ -625,6 +640,7 @@ fn chest_opened(world: &mut World, event: &ChestOpened) {
         scene_id,
         gadget_id: event.gadget_id,
         area_id: gadget_area(world, scene_id, event.group_id, event.config_id).unwrap_or(0),
+        group_area_id: group_area(world, scene_id, event.group_id).unwrap_or(0),
     };
     let owner = world.resource::<WorldOwner>().uid;
     feed_uid(world, owner, &input);
@@ -664,6 +680,13 @@ fn gadget_area(
     gadgets
         .find(|gadget| gadget.config_id == config_id)?
         .area_id
+}
+
+/// Official `Group::getAreaId`: the block's area for the group, none outside a group.
+fn group_area(world: &World, scene_id: SceneId, group_id: GroupId) -> Option<u32> {
+    let scene = scene_entity(world, scene_id)?;
+    let group = world.get::<Group>(find_group(world, scene, group_id)?)?;
+    group.entry.area
 }
 
 /// The monster's script entry area, 0 when unset; `None` without the entry, which official skips.
@@ -1555,6 +1578,26 @@ mod tests {
             hater_events(&killed(vec![Uid(1), Uid(2)]), 10101),
             [hated, co_op, weekly]
         );
+    }
+
+    #[test]
+    fn only_a_hater_riding_no_vehicle_kills_without_one() {
+        let killed = BossKilledByHate {
+            monster_id: HILICHURL,
+            group_id: GroupId(144_001_102),
+            config_id: ConfigId(12),
+            uids: vec![Uid(1), Uid(2)],
+        };
+        let mut world = World::new();
+        vehicle_of(&mut world, Uid(1), Some(Uid(1)));
+        vehicle_of(&mut world, Uid(2), None);
+        let on_foot = WatcherEvent::KilledWithoutVehicle {
+            group_id: GroupId(144_001_102),
+            monster_id: HILICHURL,
+        };
+
+        assert_eq!(without_vehicle(&world, &killed, Uid(1)), None);
+        assert_eq!(without_vehicle(&world, &killed, Uid(2)), Some(on_foot));
     }
 
     #[test]

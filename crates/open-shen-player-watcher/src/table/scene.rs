@@ -378,6 +378,7 @@ pub(super) fn open_world_chest(
         scene_id,
         gadget_id,
         area_id,
+        ..
     } = *event
     else {
         return None;
@@ -862,6 +863,7 @@ mod tests {
             scene_id,
             gadget_id: CHEST,
             area_id,
+            group_area_id: 0,
         });
     }
 
@@ -885,6 +887,7 @@ mod tests {
             scene_id: TEYVAT,
             gadget_id: GadgetId(70_210_003),
             area_id: AREA,
+            group_area_id: 0,
         });
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);

@@ -193,6 +193,11 @@ pub fn plant_gathered(world: &mut World, player: Entity, field: ItemId, home_gat
     report_with(world, player, T::HomeFieldGatherCount, &field.0, listed);
 }
 
+/// Official `HomeDoPlantWatcher`: once per paid `HomePlantSeedReq`, however many seeds it sows.
+pub fn plant_sown(world: &mut World, player: Entity) {
+    report_with(world, player, T::HomeDoPlant, &1, add);
+}
+
 /// Official `triggerObtainWood` after a tree drop, which only fires for some wood.
 pub fn wood_obtained(world: &mut World, player: Entity, count: u32) {
     if count == 0 {
@@ -629,6 +634,17 @@ mod tests {
         let id = watch(&mut harness, 1, T::ArrangementFurniture, &listed);
 
         assert_eq!(cur(&harness, id), 5);
+    }
+
+    #[test]
+    fn each_sowing_adds_one() {
+        let mut harness = Harness::new();
+        let id = watch(&mut harness, 1, T::HomeDoPlant, "");
+
+        plant_sown(&mut harness.world, harness.player);
+        plant_sown(&mut harness.world, harness.player);
+
+        assert_eq!(cur(&harness, id), 2);
     }
 
     #[test]
