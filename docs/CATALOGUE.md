@@ -4320,7 +4320,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - unit-tested: world-gadget `a_weapon_entity_appears_with_the_id_041_allocated`,
     `changing_equipment_replaces_the_weapon_entity`, `a_relic_change_keeps_the_weapon_entity`,
     `leaving_the_field_despawns_the_weapon`, `a_taken_weapon_id_spawns_no_weapon`
-  - [x] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
+  - [ ] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
     hand changes for the player and for a co-op partner.
   - [ ] **In-game:** hit a hilichurl with a catalyst or bow normal attack whose hit names the weapon
     entity; the hilichurl takes damage and the server log has no unknown attacker line.
@@ -4331,6 +4331,13 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [x] **In-game:** switch the current avatar's weapon; the gate trace's `AvatarEquipChangeNotify`
     names a weapon entity id other than the one before, and the new weapon shows in hand for the
     player and for a co-op partner.
+- [x] **WLD-395** A field weapon holds its gadget config's abilities, and each scene entry's enter
+  info and team update carry the weapon entity's ability state as the avatar's weapon ability
+  block (official `AvatarWeaponGadget` `toClient`), empty until the weapon spawns.
+  - unit-tested: world-gadget `a_field_weapon_holds_its_gadget_config_abilities`; world-ability
+    `both_enter_infos_carry_the_weapon_entitys_sync_state`,
+    `an_avatar_whose_weapon_has_not_spawned_sends_an_empty_weapon_block`
+  - see also: PRO-27
 - [x] **WLD-270** Monster weapons follow their monster's authority.
   - unit-tested: world-scene `a_follower_starts_on_its_leaders_holder`,
     `a_follower_moves_with_its_leader_in_the_same_notify`,
@@ -12317,7 +12324,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - blocked: human decision (009 q1)
 - [x] **PRO-27** `PlayerEnterSceneInfoNotify` (21761) carries each avatar's ability info at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` (1144) each `SceneTeamAvatar`'s at 8 and 6, so skills and bursts play after a transfer and a co-op guest sees the host's effects.
   - unit-tested: proto-v72 `v72_avatar_enter_scene_info_takes_the_avatar_abilities_at_8_and_the_weapon_at_5`, `v72_scene_team_avatar_takes_the_avatar_abilities_at_8_and_the_weapon_at_6`
-  - [x] **In-game:** log in, teleport to another waypoint, run `energy`, then switch to each avatar and use its skill and burst; each one plays.
+  - [ ] **In-game:** log in, teleport to another waypoint, run `energy`, then switch to each avatar and use its skill and burst; each one plays.
   - [ ] **In-game:** with a four-avatar team, teleport to another scene; the gate trace shows `PlayerEnterSceneInfoNotify` on 21761 with every avatar's ability info (abilities listed, inited once the client's ability init finished) at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` on 1144 with them at 8 and 6.
     - FAIL 2026-11-23 R04-2: every avatar's `weapon_ability_info` (5) went out empty (still built empty on main)
   - [ ] **In-game:** join a co-op world as the guest and watch the host use each avatar's skill and burst; the guest sees every effect, which needs the host's `SceneTeamAvatar` ability info read at 8 and the weapon's at 6.

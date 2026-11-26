@@ -49,7 +49,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Rerun on a current pack. Tests: QST-137.
 - [ ] **R03-28** The 7.2 client shows no pickup popup for Mora granted with adventure exp.
   Tests: ACC-76.
-- [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Tests: PRO-27.
+- [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Fixed for
+  rerun: field weapons hold their gadget config abilities and both enter infos carry the weapon
+  entity's ability state (WLD-395). Tests: PRO-27, WLD-268.
 - [ ] **R14-3** Activity 5049's cond group has no row on the 7.2.0 pack. Tests: FEA-231.
 - [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Tests: DUN-85.
 - [ ] **CAT-3** The ore detector shows no cooldown ring. Tests: FEA-197.
@@ -235,7 +237,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (8 tests): WLD-234, WLD-235, WLD-236, WLD-240
 - [ ] **WLD 4.4** Gathering, trees and ore (8 tests): WLD-244, WLD-248, WLD-249
 - [ ] **WLD 4.5** Ground drops and energy particles (7 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257
-- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (6 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-268, WLD-270
+- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (7 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-268, WLD-270
 - [ ] **WLD 4.7** Platforms, routes and seelies (8 tests): WLD-271, WLD-272, WLD-277, WLD-278
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
@@ -353,7 +355,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.22** Containers, deployment and CI (11 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236
 - [ ] **PRO 15.1** Codec crate and generator (2 tests): PRO-8
 - [ ] **PRO 15.2** Session and login (4 tests): PRO-16, PRO-18, PRO-19
-- [ ] **PRO 15.3** Scene entry and transfer (2 tests): PRO-32
+- [ ] **PRO 15.3** Scene entry and transfer (3 tests): PRO-27, PRO-32
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36
 - [ ] **PRO 15.5** Game time, camera and reminders (2 tests): PRO-43, PRO-44
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
