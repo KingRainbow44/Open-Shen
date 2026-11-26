@@ -1040,6 +1040,61 @@ fn collect_step(config: &WatcherConfig, collected: &u32) -> Option<Step>;
 - In-game, unticked on the crate index: with vintage 2016 scheduled, obtain booth furniture
   374702 nine times (`give 374702 9`); watcher 12016016 completes.
 
+### Vintage booth opening and camp rewards (agent, FEA-263)
+
+Read against official 3.4 `VintageActivity` (`execAction`'s
+`NEW_ACTIVITY_ACTION_OPEN_VINTAGE_OPEN_BOOTH`, `onVintageDecorateBoothReq`,
+`updateBoothUsedItemInfo`, `checkUsedItemNumLimit`, `VintageBoothUsedItemData::toClient`,
+`onGroupBundleFinishEvent`, `tryRegisterCampNextGroupBundleAndSendNotify`) and the camp row loader.
+
+```rust
+// open-shen-resources, server/activity_exec.rs
+pub enum NewActivityActionType { .., OpenVintageOpenBooth }
+// cond_exec.rs
+pub(crate) enum CondAction { .., OpenVintageBooth }
+// vintage_booth.rs
+/// Official `execAction`'s `OPEN_VINTAGE_OPEN_BOOTH`: the booth opens, the info goes out.
+pub(crate) fn open_booth(world: &mut World, player: Entity, activity: ActivityId);
+pub(crate) fn booth_data(detail: &VintageDetailBin) -> VintageBoothUsedItemData;
+```
+
+```proto
+message VintageDetailBin { ..; bool booth_open = 8; }
+```
+
+- The booth opens through the server cond overlay: 3.4's cond 2016014 (day 3 on, quest 7368101
+  finished) meets with `NEW_ACTIVITY_ACTION_OPEN_VINTAGE_OPEN_BOOTH`. The exec sets `booth_open`
+  on the record's `VintageDetailBin` and sends the record's `ActivityInfoNotify`, every time it
+  runs, as official; its param is unread, as official. It is no refresh exec.
+- `detail` always carries `booth_data` (official `mutable_booth_data`): `is_open` from
+  `booth_open`, `gadget_id` 0 until a decoration is stored.
+- Not built: `VintageDecorateBoothReq` and with it the stored booth gadget and
+  `VINTAGE_DECORATION_COMPLETE` (official raises it only from that request, with the tree's node
+  count). The request has no 7.2 command id: the maintainer-supplied 7.2 version dump has one
+  unnamed `{CustomGadgetTreeInfo, entity id}` message without a command id that may be it, or
+  one of the snowman, Irodori flower or carving edit requests of the same shape (client
+  recovery). Official's checks for when it lands: content open, the player in their own scene
+  (`512`), the entity a gadget (`504`) with a custom gadget part, the schedule's deco row, the
+  gadget's group in `editGroupIdList`, 052's tree check (`831`), each used item owned in the
+  count used (`609`), the booth open; then the booth's gadget is the entity's config id, the
+  info goes out, the gadget's tree is stored and `VINTAGE_DECORATION_COMPLETE` reports the
+  node count.
+- Camp rewards: official's game server never reads a camp row's `RewardID`; the camp pays
+  through its watcher. Every 7.2 camp row's `rewardId` is the `rewardID` of the watcher in its
+  `watcherIds` (camp 1: 3057201 on watcher 12016018), and `VINTAGE_FINISH_CAMP` (under "Play
+  watcher leaves") with `TakeActivityWatcherRewardReq` pays it. Nothing is built for it.
+- Not sent: `VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify`, which have
+  no 7.2 command id (client recovery).
+- Tests (each against a `todo!()` first): resources
+  `the_cond_exec_names_read_as_their_actions` gains the booth name; `cond_exec.rs`
+  `each_run_exec_reads_its_params` gains the booth exec; `vintage_booth.rs`
+  `the_open_booth_exec_opens_the_booth_and_resends_the_info`,
+  `a_booth_never_opened_shows_closed_in_the_detail`.
+- In-game, unticked in the catalogue (FEA-263): with vintage 2016 scheduled from at least two
+  days ago, `quest finish 7368101`; the gate trace shows an `ActivityInfoNotify` whose vintage
+  detail has `booth_data.is_open`. Clear camp 1; the event page offers watcher 12016018's reward
+  and claiming it grants reward 3057201.
+
 ### Exhibitions (`exhibition.rs`)
 
 Official 3.4 `PlayerExhibitionComp`, for 053's exhibition bindings (human, 2026-11-21: every
@@ -1451,7 +1506,8 @@ for calendar batches). Three `KINDS` entries, each official's class cut to what 
   `lantern_rite.rs`, its Lua-use value.
 - `NEW_ACTIVITY_VINTAGE` (3103, official `VintageActivity`, activity 2016): `vintage.rs`, the
   present half (seek presents), and `vintage_camp.rs`, the camp challenges' bundles (under "Group
-  link bundles"). Hunting, booth and market are not built and stay stubbed.
+  link bundles"). Hunting, the booth edit and market are not built and stay stubbed; the booth
+  opening is under "Vintage booth opening and camp rewards".
 - `NEW_ACTIVITY_LUMINANCE_STONE_CHALLENGE` (2702, official `LuminanceStoneChallengeActivity`,
   activity 5079): `luminance.rs`, the stage track; the final gallery's best score is designed
   under "Luminance stone final gallery score".
@@ -1710,8 +1766,8 @@ pub(crate) fn stage_map(data: &ResourcePack, detail: &VintageDetailBin, begin: U
   (`openOrder` plus one, official's next row id in the same stage) opens and its bundle
   registers, and the record's `ActivityInfoNotify` goes out. Not sent:
   `VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify` (no 7.2 command id),
-  and official's `VintageFinishCampEvent` (its watchers are 061's). The camp's own reward is not
-  built.
+  and official's `VintageFinishCampEvent` (its watchers are 061's). The camp's reward is its
+  watcher's (under "Vintage booth opening and camp rewards").
 - `detail`'s `camp_stage_map`, official `VintageCampChallengeStageData::toClient`: every stage of
   the rows by `openStageId` with `is_open`, `is_finish` (every camp of the stage finished),
   `max_finished_level` (the highest finished `openOrder`), `open_time` (official
@@ -3596,3 +3652,9 @@ None.
   likely retired from the 7.2 bundles (not proven). The server's type codes match the 7.2 enum,
   and 5011 renders with no detail at all. The FEA-246, FEA-257 and PRO-127 page checks now read
   the packets.
+- [11-26-2026] (15:21:31) FEA-263, on `feat/feature-activity-vintage-booth-and-camps`: designed
+  and built "Vintage booth opening and camp rewards". The booth opens through 3.4's
+  `OPEN_VINTAGE_OPEN_BOOTH` cond exec and shows in the detail's `booth_data`; the camp rewards
+  are the camp watchers' rewards, already paid. `VintageDecorateBoothReq` (and so
+  `VINTAGE_DECORATION_COMPLETE`) and the two camp notifies stay blocked on client recovery: none
+  has a 7.2 command id. Tests seen failing first. In-game checks recorded unticked under FEA-263.
