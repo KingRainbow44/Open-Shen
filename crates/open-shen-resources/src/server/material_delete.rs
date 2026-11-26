@@ -6,6 +6,7 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::excel::item::{MaterialRow, MaterialType};
 use crate::excel::tower::LocalTime;
+use crate::server::quest_accept::OverlaySource;
 use crate::table::{Row, Table};
 
 /// When an expiring material's units go, official 3.4 `MaterialDeleteExcelConfig`'s three types.
@@ -68,6 +69,9 @@ pub(crate) struct MaterialDeleteJson {
     return_item_map: BTreeMap<u32, f32>,
     #[serde(default)]
     round_type: RoundType,
+    /// `"Extracted"` or `"Curated"`, for curators only.
+    #[serde(default, rename = "source")]
+    _source: Option<OverlaySource>,
 }
 
 /// Official `rewriteMaterialDeleteExcelConfig` and `checkMaterialDeleteExcelConfig`.
@@ -180,7 +184,7 @@ mod tests {
         let table = load(
             r#"[
             {"id": 101001, "expireType": "DelayWeekCountDown", "expireTimeParam": ["2", "3600"],
-             "returnItemMap": {"202": 1.5}, "roundType": "ROUND_TYPE_CEIL"},
+             "returnItemMap": {"202": 1.5}, "roundType": "ROUND_TYPE_CEIL", "source": "Extracted"},
             {"id": 101002, "expireType": "DateTime", "expireTimeParam": ["2026-12-01 04:00:00"]}
         ]"#,
         )
