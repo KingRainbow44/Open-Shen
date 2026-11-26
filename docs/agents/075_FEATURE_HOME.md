@@ -482,7 +482,10 @@ empty).
 pub struct BlueprintSlotId(pub u32);
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub struct Blueprints { pub slots: BTreeMap<BlueprintSlotId, BlueprintSlot> }   // filled slots only
+pub struct Blueprints { pub slots: BTreeMap<BlueprintSlotId, BlueprintSlot>,   // filled slots only
+                        pub friend_copy: FriendCopyOption }
+/// Official `is_allow_friend_copy_` (off), and 7.2's `is_need_owner_confirm` beside it.
+pub struct FriendCopyOption { pub allow_copy: bool, pub owner_confirms: bool }
 
 pub struct BlueprintSlot { pub share_code: String, pub placement: Placement, pub created_secs: u32,
                            pub copy: CopyOption }
@@ -558,12 +561,24 @@ client's ordinary arrangement save, which 052 validates. Each call answers its r
   for either) and its block is unlocked (`HOME_BLOCK_NOT_UNLOCKED`). Pushes `Lookup` (`Preview`);
   the reply answers the code and the decoded layout, or the lookup's retcode
   (`HOME_BLUEPRINT_NOT_EXIST` for a deleted code).
-- `HomeBlueprintInfoNotify` goes in 052's after-init order (`notify_info`): the 7.2 message
-  carries no field, and official sends the home's friend options, off by default.
-- Not built: `HomeSaveBlueprintToSlotReq` (open question 1: 3.4 has no such request);
-  `HomeSetBlueprintFriendOptionReq` and the owner-confirm flow
-  (`PlayerApplyCreateBlueprintResultReq`), which have no 7.2 command id; the create, option,
-  search and preview cooldowns (`HOME_BLUEPRINT_*_CD`), whose slots of
+- `HomeBlueprintInfoNotify` goes in 052's after-init order (`notify_info`) with the home
+  owner's friend option (official `notifyBlueprintInfo`, the home's option), off when the owner
+  is not in the world.
+- `HomeSetBlueprintFriendOptionReq` (7.2 28739), official `onHomeSetBlueprintFriendOptionReq`:
+  the reply echoes `is_allow_friend_copy` even refused (official sets it first) and 7.2's
+  `is_need_owner_confirm` beside it; in the own home (`in_own_home`'s two refusals) the option is
+  stored on `Blueprints`, saved, and `HomeBlueprintInfoNotify` goes to every player in the world
+  (official `notifyBlueprintInfoToAll`) before the reply. 3.4 has no owner confirmation; it is
+  stored and echoed as the client sends it.
+- `PlayerApplyCreateBlueprintResultReq` (7.2 25479), the owner's answer to a friend's copy
+  apply: no apply ever waits, since 7.2 has no command id for `PlayerApplyCreateBlueprintNotify`
+  (the apply to the owner) and 3.4 has no such flow, so the reply echoes `apply_uid` and
+  `is_agreed` with `FAIL`.
+- Not built: `HomeSaveBlueprintToSlotReq` (open question 1: 3.4 has no such request); a
+  friend's create in a home whose owner allows copies (official reads the owner's
+  `getIsAllowFriendCopy`; here the layout check reads the requester's own snapshot, so a friend's
+  create stays refused) and the owner-confirm apply (`PlayerApplyCreateBlueprintNotify` has no
+  7.2 command id); the create, option, search and preview cooldowns (`HOME_BLUEPRINT_*_CD`), whose slots of
   `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (5, 10, 1, 3 in 7.2) are not recovered (client recovery
   below); the audit refusal (`HOME_BLUEPRINT_CAN_NOT_CREATE_IN_AUDIT`), which needs an audit
   service.
@@ -739,9 +754,8 @@ time when it is 0), and accelerates from the apply time, as official
 `HomeResourceTakeHomeCoinReq`, `HomeResourceTakeFetterExpReq`, `FurnitureMakeReq`,
 `FurnitureMakeStartReq`, `TakeFurnitureMakeReq`, `TakeFurnitureMakeAllReq`,
 `FurnitureMakeCancelReq`, `FurnitureMakeSlotUnlockReq`, `FurnitureMakeHelpReq`, `HomeAvatarTalkReq`, `HomeAvatarRewardEventGetReq`,
-`GetHomeExchangeWoodInfoReq`, `HomeExchangeWoodReq`, `HomeGetBlueprintSlotInfoReq`
-(`HomeSetBlueprintFriendOptionReq` and `PlayerApplyCreateBlueprintResultReq` are not built: no
-7.2 command id). `on_notify`: `TryEnterHomeReq` (`Outbox::respond` only for
+`GetHomeExchangeWoodInfoReq`, `HomeExchangeWoodReq`, `HomeGetBlueprintSlotInfoReq`,
+`HomeSetBlueprintFriendOptionReq`, `PlayerApplyCreateBlueprintResultReq`. `on_notify`: `TryEnterHomeReq` (`Outbox::respond` only for
 a player-side refusal; 033 sends every other `TryEnterHomeRsp`) and
 `GetFurnitureCurModuleArrangeCountReq` (no response type; official
 `onGetFurnitureCurModuleArrangeCountReq` only sends `FurnitureCurModuleArrangeCountNotify`, here
@@ -870,7 +884,12 @@ Unit tests:
   `a_lookup_of_an_unknown_or_uncopyable_code_answers_share_code_invalid`,
   `a_found_code_answers_its_search_info`, `previewing_needs_edit_mode_and_a_known_code`,
   `previewing_needs_the_layouts_scene_realm_and_block`, `a_preview_reply_answers_the_layout`,
-  `a_preview_of_a_deleted_code_answers_not_exist`.
+  `a_preview_of_a_deleted_code_answers_not_exist`,
+  `the_friend_option_is_kept_and_told_to_the_whole_home`,
+  `the_friend_option_outside_the_own_home_is_refused_and_still_echoed`,
+  `the_info_notify_carries_the_home_owners_friend_option`,
+  `a_visitor_with_the_owner_away_hears_the_option_off`,
+  `an_apply_answer_with_no_apply_waiting_fails_and_echoes_it`.
 - multi's `blueprint/service.rs`: `a_publish_keeps_the_layouts_block`,
   `an_update_by_its_owner_sets_the_copy_flag`,
   `an_update_of_an_unknown_or_unowned_code_is_refused`.
@@ -1022,9 +1041,8 @@ single-file export):
 Client values not yet read: the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (7.2: 5, 10, 1,
 3) between the blueprint create, option, search and preview cooldowns (3.4 reads them through
 getters whose bodies are not in the sources); the cooldowns are built once the client's own use
-of the constant names them. `HomeSetBlueprintFriendOptionReq` and
-`PlayerApplyCreateBlueprintResultReq` have no 7.2 command id, so the friend copy option stays at
-its official default (off).
+of the constant names them. `PlayerApplyCreateBlueprintNotify` has no 7.2 command id, so no
+friend's copy apply reaches an owner.
 
 `TakeFurnitureMakeRsp`'s output and return item lists are in 7.2 at 1 and 7, under the
 obfuscated names `TakeAllForgeOutputRsp`'s lists carry, and are mapped now. `HomeExchangeWoodInfo`'s `wood_id`, `exchange_limit` and `exchanged_count` are
@@ -1332,3 +1350,14 @@ marked blocked in the crate's `INDEX.md`.
   `a_clock_set_back_pushes_the_rebased_slots_to_the_open_page` and
   `a_clock_set_back_pushes_nothing_without_a_craft`, the first seen failing first; in-game check
   under HOM-41, not run.
+- [11-26-2026] (17:56:11) HOM-77 on `feat/feature-gcg-invite-answer-and-blueprint-options`, on the recovered
+  ids: `HomeSetBlueprintFriendOptionReq` (28739) as official `onHomeSetBlueprintFriendOptionReq`
+  (own home, stored on `Blueprints::friend_copy`, saved as `HomeCompBin` 22 and 23,
+  `HomeBlueprintInfoNotify` to the whole world first), `notify_info` carrying the home owner's
+  option, and `PlayerApplyCreateBlueprintResultReq` (25479) answered `FAIL` with its fields
+  echoed. Agent picks: 7.2's `is_need_owner_confirm` is stored, echoed and notified as sent (3.4
+  has no such field); the apply answer's `FAIL`. Still blocked: the cooldowns (the slot order of
+  `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`) and the owner-confirm apply
+  (`PlayerApplyCreateBlueprintNotify` has no 7.2 command id). Not built: a friend's create in a
+  home allowing copies (the layout check reads the requester's snapshot). Tests seen failing on
+  `todo!()` first. In-game checks on HOM-77, not run.
