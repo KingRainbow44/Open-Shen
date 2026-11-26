@@ -42,7 +42,7 @@ pub struct JoinHostWorld {
     pub match_type: MatchType,
 }
 
-/// The seam starts the matched play in 051, or answers the members with a failure stop.
+/// The seam starts the matched play in 051; until 051 has plays it only logs, as official.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StartMatchedPlay {
     pub host: Uid,

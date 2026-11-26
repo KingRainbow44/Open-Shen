@@ -1714,3 +1714,7 @@ None.
   the new test `the_response_carries_the_retcode_and_no_entity_id` pins it; PRO-39's check and
   feature line are reworded to expect no entity id. The test passed on its first run, since it
   pins existing behaviour. Not run in-game.
+- [11-25-2026] (22:23:28) `feat/proto-v72-combat-and-preview-leftovers`: `EvtAnimatorParameterListNotify` (7.2 only, 26877) is forwarded like
+  `EvtAnimatorParameterNotify` but always `TO_ALL_EXCEPT_CUR` and never cached, since it has
+  no forward type or cache flag (agent pick). Test written with the implementation; in-game check
+  under CMB-163, not run.

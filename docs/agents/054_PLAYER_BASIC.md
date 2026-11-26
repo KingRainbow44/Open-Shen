@@ -345,7 +345,8 @@ Rules:
   each daily boundary (agent), so a player online past the auto pass time is not left waiting.
 - Submit counts reset at the first daily boundary of a later calendar month (official
   `onMonthlyRefresh` and `onLoginMonthlyRefresh`), in the region's `DailyRules` time zone. An earlier
-  month (a clock set back) only rewinds the stored month (agent).
+  month (a clock set back) changes nothing: the stored month and its counts hold until a later
+  month, the later clock rule 057 and 064 follow.
 - `PlayerNicknameAuditDataNotify` and `PlayerSignatureAuditDataNotify` carry `ContentAuditInfo {
   is_open: enabled, content, submit_count, audit_state, submit_limit }`.
 - `[game.audit]` keys: `url` (unset by default, so the audit is off), `timeout_ms` (5000),
@@ -918,7 +919,7 @@ login) counts as one crossed, so a new player gets `DailyRefresh { boundaries: 1
 
 A saved `last_boundary` after the current boundary (034's admin clock was set back) is stale: it
 counts as one boundary crossed, so the check warns, refreshes once and stamps the current
-boundary, and the audit month rewinds with it (agent); otherwise resets would stop until the clock
+boundary, while the audit month holds (above); otherwise resets would stop until the clock
 caught up. Pulling it back without a refresh lost the next reset whenever the boundary timer was
 the first check after the clock went back. Every saved per-day or per-week stamp follows the same
 rule: `boundaries_since` where the code counts boundaries, `on_later_day` where it only asks.
@@ -1288,7 +1289,9 @@ Unit tests, in the file they cover:
   `a_passing_verdict_sets_the_nickname_and_clears_the_audit`,
   `a_failing_verdict_keeps_the_old_text_and_marks_failed`,
   `a_verdict_for_other_text_is_ignored`, `a_waiting_audit_auto_passes_after_the_configured_hours`,
-  `submit_counts_reset_in_a_new_month`, `a_long_nickname_is_refused_before_any_audit`,
+  `submit_counts_reset_in_a_new_month`,
+  `a_rewind_to_an_earlier_month_keeps_the_later_month_and_its_counts`,
+  `a_long_nickname_is_refused_before_any_audit`,
   `born_audit_is_none_without_an_audit_service`,
   `born_verdict_passes_actions_zero_and_four_and_refuses_the_rest_as_word_illegal`,
   `a_failed_born_audit_call_passes_as_unchecked`,
@@ -1521,6 +1524,15 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   minus the pace, or the limit); which one was not recovered. Should `AdjustWorldLevelReq` there
   accept only the client's one target (stricter than official, so built but off by default), or
   both official targets? Until answered, both official targets (agent).
+- Two clock rewind rules disagree. The later clock rule (048, 049, 057, 061, 064, 070, 074, 075,
+  and the audit month here) holds a stamp from a later clock through its own day, week or month,
+  so a `time reset` after a `time shift` grants nothing twice. The stale rule above (a saved
+  `last_boundary` on a later day counts one boundary) still resets on such a stamp: the daily
+  reset itself (resin buys and every `DailyRefresh` listener), and every `boundaries_since`,
+  `on_later_day` and later-week check: 068's forge points, 069's requests, hunting, routines and
+  blossom sections, 071's match punishments, 060's commissions and random tasks, 052's weekend
+  merchant goods. Should those follow the later clock rule too (the boundary timer then keeps the
+  saved boundary and waits for the clock to pass it), or does the daily reset stay stale?
 
 ## Progress
 
@@ -1983,3 +1995,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   notify of any kind, here it is 10 s of running player clock. Test
   `a_running_clock_resends_the_player_time_every_ten_seconds_and_a_paused_one_never`, seen failing
   first. In-game check under ACC-286, not run.
+- [11-25-2026] (22:30:00) on `fix/world-gadget-env-zone-later-day`: `audit::monthly_refresh` moved
+  the stored month back on an earlier month, so a `time reset` after a `time shift` into a later
+  month zeroed the submit counts a second time once the real clock reached that month. An earlier
+  month now changes nothing. Test
+  `a_rewind_to_an_earlier_month_keeps_the_later_month_and_its_counts`, seen failing first.
+  In-game check under ACC-62, not run.

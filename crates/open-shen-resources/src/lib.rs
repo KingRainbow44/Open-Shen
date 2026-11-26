@@ -259,6 +259,7 @@ pub use excel::scene::{
     WorldAreaType, WorldLevelRow,
 };
 pub use excel::shop::{
+    ActivityShopOverallRow, ActivityShopSheetCond, ActivityShopSheetCondType, ActivityShopSheetRow,
     BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow,
     BattlePassScheduleRow, CardProductType, ProductCardRow, ProductIdRow, ProductMcoinRow,
     ProductPlayRow, ProductPlayType, RecommendCond, RecommendCondType, ShopGoodsRow,

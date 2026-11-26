@@ -142,6 +142,7 @@ impl Duel {
             skill: Some(damage.skill),
             element: Some(damage.element),
             target: Some(damage.target),
+            amount: Some(amount),
             reaction: reaction.map(|reaction| reaction.skill),
             ..Event::at(point, side)
         };

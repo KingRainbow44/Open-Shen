@@ -102,6 +102,8 @@ pub struct RoundVars {
     pub skill_uses: BTreeMap<(CardGuid, SkillId), u32>,
     /// Characters switched in this round that have finished no skill since.
     pub switched_in: BTreeSet<CardGuid>,
+    /// Keeps the turn once the current action ends.
+    pub act_again: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -120,8 +122,8 @@ pub struct Field {
     pub passed: bool,
     pub round_vars: RoundVars,
     pub used_legend: bool,
-    /// Ids of the cards played this match.
-    pub played: BTreeSet<CardId>,
+    /// Times each card id was played this match.
+    pub played: BTreeMap<CardId, u32>,
     /// Supports that left play this match.
     pub supports_discarded: u32,
 }
@@ -229,6 +231,8 @@ pub struct Duel {
     pub(crate) fresh_defeats: Vec<CardGuid>,
     /// Rerolls effects granted, taken in a `Reroll` phase once the operation resolves.
     pub(crate) pending_rerolls: [u8; 2],
+    /// Redraws effects granted, taken in a `Redraw` phase once the operation resolves.
+    pub(crate) pending_redraws: [bool; 2],
     pub(crate) deadlines: [Option<Deadline>; 2],
     pub(crate) clocks: [Clock; 2],
     pub(crate) stats: [DuelStats; 2],
@@ -299,6 +303,7 @@ impl Duel {
             die_queue: Vec::new(),
             fresh_defeats: Vec::new(),
             pending_rerolls: [0; 2],
+            pending_redraws: [false; 2],
             deadlines: [None, None],
             clocks: Default::default(),
             stats: Default::default(),

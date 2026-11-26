@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilitySyncStateInfo, AvatarDataNotify, AvatarExpeditionState, AvatarFetterInfo, AvatarInfo,
-    AvatarPropNotify, AvatarSkillInfo, AvatarSkillInfoNotify, AvatarType,
+    AvatarPriorityListNotify, AvatarPropNotify, AvatarSkillInfo, AvatarSkillInfoNotify, AvatarType,
     EntityRendererChangedInfo, PropPair, PropValue, SceneAvatarInfo, SceneReliquaryInfo,
     SceneWeaponInfo, prop_value,
 };
@@ -293,6 +293,12 @@ pub fn notify_all(world: &mut World, player: Entity) {
     if let Some(expeditions) = super::expedition::all_data_notify(world, player) {
         send(world, Recipient::Player(uid), expeditions);
     }
+    // The 7.2 crafting bench page stops in its set-up until this notify has created its lists.
+    send(
+        world,
+        Recipient::Player(uid),
+        AvatarPriorityListNotify::default(),
+    );
 }
 
 /// `AvatarSceneInfo` from the player-owned avatar components.
@@ -613,7 +619,7 @@ mod tests {
     }
 
     #[test]
-    fn the_burst_sends_the_avatar_data_then_the_weapon_skins_then_the_expeditions() {
+    fn the_burst_sends_the_avatar_data_weapon_skins_expeditions_then_the_empty_avatar_lists() {
         let mut harness = Harness::spawned();
         obtain_other(&mut harness);
         let player = harness.player;
@@ -624,8 +630,11 @@ mod tests {
             MessageKind::AvatarDataNotify,
             MessageKind::AvatarWeaponSkinDataNotify,
             MessageKind::AvatarExpeditionDataNotify,
+            MessageKind::AvatarPriorityListNotify,
         ];
         assert_eq!(kinds, burst);
+        let lists = AvatarPriorityListNotify::try_from(sent[3].clone()).unwrap();
+        assert_eq!(lists, AvatarPriorityListNotify::default());
         let data = AvatarDataNotify::try_from(sent[0].clone()).unwrap();
         let ids: Vec<_> = data.avatar_list.iter().map(|info| info.avatar_id).collect();
         assert_eq!(ids, [OTHER_AVATAR.0]);

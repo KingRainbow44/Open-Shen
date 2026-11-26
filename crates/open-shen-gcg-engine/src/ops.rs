@@ -153,7 +153,9 @@ impl Duel {
         }
 
         match (&self.awaiting, op) {
-            (Awaiting::Redraw { .. }, Operation::Redraw { cards }) => self.redraw(who, cards),
+            (Awaiting::Redraw { .. }, Operation::Redraw { cards }) => {
+                self.redraw(catalog, who, cards)
+            }
             (Awaiting::SelectOnStage { .. }, Operation::SelectOnStage { character, dice }) => {
                 self.choose_opening(catalog, who, character, &dice)
             }
@@ -203,7 +205,13 @@ impl Duel {
         }
     }
 
-    fn redraw(&mut self, who: Controller, cards: Vec<CardGuid>) -> Result<(), OpError> {
+    /// The opening redraw, or one an effect granted mid-turn, after which the turn goes on.
+    fn redraw(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        cards: Vec<CardGuid>,
+    ) -> Result<(), OpError> {
         self.check_hand_cards(who, &cards)?;
 
         if !cards.is_empty() {
@@ -228,7 +236,11 @@ impl Duel {
         }
 
         self.done_waiting(who);
-        if !self.awaiting.waits_for(who.other()) {
+
+        let opening = self.fields.iter().all(|field| field.active.is_none());
+        if !opening {
+            self.hand_turn(catalog);
+        } else if !self.awaiting.waits_for(who.other()) {
             self.finish_redraw();
         }
 
@@ -658,9 +670,12 @@ impl Duel {
         if stays {
             actions.push(Action::Fire(event(TriggerPoint::EnterPlay)));
         }
-        actions.push(Action::Fire(event(TriggerPoint::AfterPlayCard)));
+        actions.push(Action::Fire(Event {
+            created_before: Some(self.next_guid),
+            ..event(TriggerPoint::AfterPlayCard)
+        }));
         self.resolve(catalog, actions);
-        self.fields[who.index()].played.insert(def.id);
+        *self.fields[who.index()].played.entry(def.id).or_default() += 1;
         if slowly {
             self.after_combat_action(catalog, who);
         } else {
@@ -986,7 +1001,8 @@ impl Duel {
         if self.outcome.is_some() {
             return;
         }
-        if !self.fields[who.other().index()].passed {
+        let again = std::mem::take(&mut self.fields[who.index()].round_vars.act_again);
+        if !again && !self.fields[who.other().index()].passed {
             self.current = who.other();
         }
 
@@ -1004,7 +1020,9 @@ impl Duel {
         self.hand_turn(catalog);
     }
 
+    /// A granted extra action is spent on the fast action that earned it.
     fn after_fast_action(&mut self, catalog: &CardCatalog) {
+        self.fields[self.current.index()].round_vars.act_again = false;
         if self.outcome.is_none() {
             self.hand_turn(catalog);
         }

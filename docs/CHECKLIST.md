@@ -56,32 +56,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L6-19** The 7.2 `EvtAvatarEnterFocusNotify` carries an unmapped field 1 (-1); the guest
   still sees the aim. Tests: PRO-49.
 - [ ] **L12-1** The Mondstadt crafting bench page (talk 61025601) lists its recipes but ignores
-  tabs, close and Craft, its tab hints read "En", and only a relog leaves it. Not a server fix
-  yet: the client sends nothing after `NpcTalkRsp` (not even the page's pause), and the login
-  burst matches official 3.4 (`CombineDataNotify` only, open states 30, 37, 5102 and 5708 on).
-  The sub-panel lock (context +0x3B5) reads 0 on a stuck page, so it is not the blocker. Static
-  trace of the 7.2 client (RVAs, image base 0x140000000): the base page start-up (0x127F8F50)
-  runs the input-disable step (0x127F7630), then the page's `SetupView` (0x7C88930, called from
-  0x127F90C5, which is the caller the runtime trace saw), then 0x12805D00(ctx, 1), then a tail
-  call through vtable slot +0x298 at 0x127F90FA. The page's `BindViewCallbacks` (0x7C92B60) adds
-  every button listener through the base bind helper (0x127EEC90, which clears the runtime calls
-  and adds one), BtnSynthesis and BtnReturn included, with no condition. So an empty `onClick` on
-  both, unset key hints ("En" is the prefab text) and a dead input handler mean start-up stopped
-  inside or right after `SetupView`. No packet is sent or awaited in that stretch, and the client
-  log shows no exception at either open (other NullReferenceExceptions do get logged), so nothing
-  the server sends is known to gate it. `MonoUIDisableInput` is never removed: the base reads it
-  into context +0x28 and, unless client code switch 3802 is on, turns UI input off
-  (0xA1FE6F0(mgr, 0, 0, 0)) for its `disableDuration` with a timer at +0x130 and flag +0x1C1
-  that turns it back on. Next runtime probe, opening the bench once, then the bag for
-  comparison: trace 0x127F8F50, 0x7C88930 (entry and return), 0x12805D00, 0x7C92B60 and
-  0x127EEC90 (count, `this`); if `SetupView` returns, read the qwords at the context class
-  +0x240 and +0x298 (expected the `SetupView` and `BindViewCallbacks` pointers) and the
-  BtnSynthesis `onClick` call list again a few frames later; if it does not, trace its callees
-  0x7C794E0, 0x7C6FA60, 0x7C97360, 0xEE7D690, 0x11B27580 and 0x117C21E0 and the
-  null-reference raise 0x4C3A80 (return address = the faulting site). Also trace 0xA1FE6F0 and
-  log its second argument (expected a 0 then a 1), and read the `MonoUIDisableInput` at context
-  +0x28 (+0x18 `disableOnSetup`, +0x19 `disableOnActive`, +0x1C `disableDuration`) and +0x1C1.
-  Tests: PRO-264, FEA-118, FEA-98.
+  tabs, close and Craft, its tab hints read "En", and only a relog leaves it. The page's
+  `SetupView` throws before `BindViewCallbacks` runs: the bench's character pick dereferences two
+  avatar id lists the player module creates only on the 7.2-only notify 27330, which the server
+  never sent. Fixed for rerun: the avatar login burst sends `AvatarPriorityListNotify` (27330)
+  with both lists empty. Tests: PRO-264, FEA-118, FEA-98, ACC-287.
 - [ ] **L12-2** The 7.2 client logged repeated `EnetPingTimeout` delayed reconnects while every
   `PingReq` was answered. Not a server bug: the 3 s and 6 s ones come from the client's window
   focus handler, which sends a `PingReq` (answered within milliseconds) and keeps the session;
@@ -100,16 +79,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146, QST-234, QST-235, QST-236, QST-237
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181, QST-240
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
-- [ ] **FEA 10.2** Shops (M8): FEA-40, FEA-41
+- [ ] **FEA 10.2** Shops (M8): FEA-40
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-205
-- [ ] **FEA 10.17** Matching and drafts (M6, M7 (matched domain entry), M8 (card game matching)): FEA-220
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-263, FEA-341, FEA-273, FEA-343, FEA-344, FEA-281, FEA-285
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-23
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **GCG 12.13** Card behaviour (authored scripts) (M8): GCG-80
 - [ ] **WLD 2.5** Entity ids and the scene entity (M1): WLD-44
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-13, PRO-14, PRO-153, PRO-15
-- [ ] **WLD 4.7** Platforms, routes and seelies (M2): WLD-277
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-177, PLT-178, PLT-281, PLT-282, PLT-283, PLT-284, PLT-285, PLT-286, PLT-287, PLT-180
 - [ ] **WLD 4.1** Gadget spawn, state and interaction (M2, M3): WLD-218, WLD-221
 - [ ] **WLD 4.5** Ground drops and energy particles (M3): WLD-254
@@ -145,7 +122,7 @@ Setup batches first, then the rest by sub-area.
 
 - [ ] **Batch 2** Fresh account (40 tests): ACC-22, ACC-25, ACC-47, ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-116, FEA-141, HOM-27, PLT-16, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161
 - [ ] **Batch 3** Needs a pack edit (16 tests): WLD-357, WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, ACC-124
-- [ ] **Batch 4** Needs time shift / reset (48 tests): ACC-163, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-289, WLD-391, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-113, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-41, HOM-47, HOM-60, HOM-62, HOM-91, PRO-270, GCG-42, PRO-294
+- [ ] **Batch 4** Needs time shift / reset (51 tests): ACC-163, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-288, WLD-289, WLD-391, DUN-59, QST-113, QST-126, QST-162, FEA-34, FEA-46, FEA-57, FEA-113, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-41, HOM-47, HOM-60, HOM-62, HOM-91, PRO-270, GCG-42, PRO-294, ACC-62
 - [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (18 tests): ACC-241, WLD-242, FEA-10, FEA-11, FEA-293, FEA-29, FEA-225, FEA-227, FEA-236, FEA-251, FEA-262, FEA-264, FEA-265, FEA-269, FEA-349, PLT-213, PLT-305
 - [ ] **Batch 6** Serenitea Pot (own realm) (73 tests): WLD-115, WLD-333, DUN-22, QST-213, FEA-188, HOM-1, HOM-2, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-26, HOM-28, HOM-30, HOM-32, HOM-34, HOM-36, HOM-37, HOM-40, HOM-41, HOM-95, HOM-46, HOM-47, HOM-48, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-67, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-135, PRO-289, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-282, PRO-283, PRO-284, PRO-291, HOM-38, HOM-39, PRO-155, PRO-156, PRO-293, HOM-105, PRO-295, PRO-296, HOM-106
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-27, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
@@ -160,7 +137,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 16** Other (27 tests): QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-137, PRO-140
 - [ ] **Batch 17** Card game duels (136 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-21, GCG-24, GCG-85, GCG-25, GCG-26, GCG-89, GCG-90, GCG-32, GCG-86, GCG-92, GCG-59, PRO-76, PRO-142, PRO-150, PRO-286, QST-37, QST-57, GCG-2, GCG-16, GCG-28, GCG-29, GCG-30, GCG-33, GCG-34, GCG-35, GCG-36, GCG-37, GCG-42, GCG-50, GCG-51, GCG-52, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-83, GCG-84, PRO-140, PRO-143, PRO-144, PRO-287, PRO-292
 - [ ] **Batch 18** Server config and restarts (66 tests): ACC-16, ACC-28, ACC-31, ACC-33, ACC-60, ACC-61, ACC-79, ACC-86, ACC-95, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-226, PRO-38, PRO-88, PRO-275
-- [ ] **Batch 19** Packet checks (read the gate trace) (122 tests): ACC-263, ACC-199, WLD-50, WLD-393, QST-81, QST-147, FEA-91, FEA-94, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-187, PRO-29, PRO-32, PRO-33, PRO-35, PRO-37, PRO-40, PRO-193, PRO-194, PRO-195, PRO-196, PRO-197, PRO-42, PRO-43, PRO-198, PRO-199, PRO-200, PRO-46, PRO-47, PRO-48, PRO-202, PRO-203, PRO-206, PRO-55, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-71, PRO-75, PRO-227, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-228, PRO-229, PRO-230, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-102, PRO-190, PRO-207, PRO-239, PRO-243, PRO-244, PRO-245, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-256, PRO-257, PRO-259, PRO-260, PRO-116, PRO-117, PRO-118, PRO-263, PRO-264, PRO-265, PRO-266, PRO-120, PRO-269, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-280, PRO-285
+- [ ] **Batch 19** Packet checks (read the gate trace) (123 tests): ACC-263, ACC-199, WLD-50, WLD-393, QST-81, QST-147, FEA-91, FEA-94, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-187, PRO-29, PRO-32, PRO-33, PRO-35, PRO-37, PRO-40, PRO-193, PRO-194, PRO-195, PRO-196, PRO-197, PRO-42, PRO-43, PRO-198, PRO-199, PRO-200, PRO-46, PRO-47, PRO-48, PRO-202, PRO-203, PRO-206, PRO-55, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-71, PRO-75, PRO-227, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-228, PRO-229, PRO-230, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-102, PRO-190, PRO-207, PRO-239, PRO-243, PRO-244, PRO-245, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-256, PRO-257, PRO-259, PRO-260, PRO-116, PRO-117, PRO-118, PRO-263, PRO-264, PRO-265, PRO-266, PRO-120, PRO-269, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-280, PRO-285, PRO-301
 - [ ] **ACC 1.1** Logging in and the login burst (10 tests): ACC-7, ACC-248, ACC-8, ACC-9, ACC-12, ACC-13, ACC-18, ACC-19
 - [ ] **ACC 1.2** The born screen (2 tests): ACC-23, ACC-24
 - [ ] **ACC 1.3** Leaving, saving and offline grants (3 tests): ACC-33, ACC-37, ACC-39, ACC-40
@@ -175,11 +152,11 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.14** Bag notifies and payments (3 tests): ACC-103, ACC-104, ACC-105
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106
 - [ ] **ACC 1.16** Item use and cooldowns (6 tests): ACC-107, ACC-110, ACC-111, ACC-114
-- [ ] **ACC 1.17** Weapons (2 tests): ACC-260, ACC-119
+- [ ] **ACC 1.17** Weapons (3 tests): ACC-260, ACC-119, ACC-288
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-134
 - [ ] **ACC 1.22** Talents and constellations (3 tests): ACC-137, ACC-138
 - [ ] **ACC 1.23** Equipping weapons and artifacts (1 test): ACC-141
-- [ ] **ACC 1.24** Character stats and the character screen (1 test): ACC-142
+- [ ] **ACC 1.24** Character stats and the character screen (2 tests): ACC-142, ACC-287
 - [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (4 tests): ACC-151, ACC-153, ACC-155, ACC-266, ACC-157
 - [ ] **ACC 1.27** Friendship (1 test): ACC-160
 - [ ] **ACC 1.28** Expeditions (9 tests): ACC-162, ACC-163, ACC-165, ACC-267, ACC-166, ACC-167, ACC-268, ACC-269
@@ -230,7 +207,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.4** Gathering, trees and ore (8 tests): WLD-244, WLD-248, WLD-249
 - [ ] **WLD 4.5** Ground drops and energy particles (6 tests): WLD-253, WLD-255, WLD-256, WLD-257
 - [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (4 tests): WLD-261, WLD-264, WLD-266, WLD-268
-- [ ] **WLD 4.7** Platforms, routes and seelies (7 tests): WLD-271, WLD-272, WLD-278
+- [ ] **WLD 4.7** Platforms, routes and seelies (8 tests): WLD-271, WLD-272, WLD-277, WLD-278
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
 - [ ] **WLD 4.10** Env animals (7 tests): WLD-284, WLD-285, WLD-288
@@ -251,6 +228,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.10** Server buffs and satiation (2 tests): CMB-141, CMB-142
 - [ ] **CMB 7.11** HP debts (Bond of Life) (3 tests): CMB-67, CMB-68, CMB-69
 - [ ] **CMB 7.12** Elemental auras and reactions (3 tests): CMB-74
+- [ ] **CMB 7.13** Combat notify forwarding and co-op sync (1 test): CMB-163
 - [ ] **CMB 7.14** Chairs (1 test): CMB-80
 - [ ] **CMB 7.15** Skill cooldowns and share cooldowns (6 tests): CMB-82, CMB-83, CMB-84, CMB-153
 - [ ] **CMB 7.16** Fight statistics (2 tests): CMB-85, CMB-86
@@ -369,6 +347,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `AvatarExpeditionStartRsp` field 12): ACC-168
 - [ ] client recovery (7.2 `CheckAddItemExceedLimitNotify` item lists): ACC-96
 - [ ] client recovery (7.2 `CombatEndType` values and a combat end list): DUN-65
+- [ ] client recovery (7.2 `GetActivityShopSheetInfoReq`): FEA-41 (test)
 - [ ] client recovery (7.2 `PROP_MAX_TPS_STAMINA` number): FEA-143
 - [ ] client recovery (7.2 `PlayerLoginReq`, `PlayerLoginRsp` and `GetPlayerTokenRsp` fields): PLT-92
 - [ ] client recovery (7.2 `ReliquaryDecomposeReq`): ACC-264
@@ -588,10 +567,11 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (067's achievements): QST-149 (test), QST-166 (test)
 - [ ] prerequisite (CMB-98): CMB-97 (test)
 - [ ] prerequisite (FEA-169: the client learns tribe levels): FEA-167 (test)
-- [ ] prerequisite (FEA-220): FEA-328 (test)
 - [ ] prerequisite (QST-16): QST-222 (test)
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
+- [ ] prerequisite (a 7.2 draft that autostarts a gallery outside the island party; none does): FEA-220 (test)
 - [ ] prerequisite (a 7.2 group that sets `is_trigger_reload_group`; none does): WLD-113 (test)
+- [ ] prerequisite (a 7.2 matched play that opens; none does): FEA-328 (test)
 - [ ] prerequisite (a 7.2 play that spawns the `TowerDefenceV4` towers): CMB-128 (test)
 - [ ] prerequisite (a 7.2 script that starts a handball gallery): WLD-340 (test)
 - [ ] prerequisite (a 7.2 team that puts `TeamAbility_StarSuperconductor_Buff_AddHurt` on the active avatar): CMB-132 (test)
@@ -655,6 +635,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Gadget chain event groups"): WLD-369
 - [ ] server data (079 "Gadget play configs"): WLD-202
 - [ ] server data (079 "Gallery and activity ability groups"): WLD-331, CMB-98, FEA-246
+- [ ] server data (079 "Gallery transfer points and timeout"): FEA-220
 - [ ] server data (079 "Gameplay recommendation config"): ACC-177
 - [ ] server data (079 "Gate per-command frequency limits"): PLT-77
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-203, WLD-247

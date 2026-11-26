@@ -553,7 +553,7 @@ pub(crate) struct ZoneCount { last_refresh_s: u64, animals: u32 }
 #[derive(Component, Default)]
 pub struct EnvAnimalZones(BTreeMap<SceneId, BTreeMap<usize, ZoneCount>>);
 pub const ENV_ANIMAL_ZONES: PersistEntry;   // `world-gadget/env-animals`, WorldOwner
-/// Official `fromBin`'s day check, run by the game on player-core's `LoggedIn`.
+/// Official `fromBin`'s day check (a later day only), run by the game on player-core's `LoggedIn`.
 pub fn reset_env_animal_zones(world: &mut World, player: Entity, last: UnixMillis, now: UnixMillis);
 /// On a spawned gadget, official `GadgetEnvAnimalComp::zone_index_`.
 #[derive(Component)]
@@ -664,6 +664,8 @@ fn weather_excludes(tables: &MonsterTables, entity: AnimalEntity, id: u32, clima
   session's login, as player-core's `LoggedIn.last`) is not on today's day by the 4 am day start
   (`getTimeOffsetSec`) in `RefreshZone`'s time zone; the game's seam calls
   `reset_env_animal_zones` on `LoggedIn`, which clears every scene's counts of that player then.
+  A last login on a later day than today, which only a clock rewind leaves, clears nothing: the
+  counts hold until a login on a later day, the rule 048, 057 and 064 follow.
 - Not built: official's `VISION_MEET` appear of a spawned animal (spawns go out as `BORN`).
 - Tests: the rules' slots, `admit`, `release`, `group_avatars`, `count_by_group`,
   `candidates`, `ring_point`, `excludes` and `weather_excludes` as plain functions; the disabled
@@ -1566,3 +1568,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `WeatherChanged` it emits (official `refreshWeatherArea`'s `onWeatherChange` call, World
   scenes, hour and entry refreshes only). Wiring only, no new test; in-game check under WLD-288,
   not run.
+- [11-25-2026] (22:30:00) on `fix/world-gadget-env-zone-later-day`: `reset_env_animal_zones`
+  cleared the zone counts whenever the last login's day differed from now's, so a relog after
+  `time reset` (the last login stamped at a `time shift`) refilled every zone again. Only a login
+  on a later day than the last clears them now. Test
+  `a_relog_after_a_rewind_to_an_earlier_day_keeps_every_count`, seen failing first. In-game check
+  under WLD-288, not run.

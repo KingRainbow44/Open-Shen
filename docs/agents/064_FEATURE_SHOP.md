@@ -37,8 +37,8 @@ calendar service, its `BattlePassSeason` entries and the admin command that sets
 reversal would use (`055_PLAYER_ITEM`, `015_SAVE_FORMAT`); item and currency storage
 (`055_PLAYER_ITEM`); watcher progress (`061_WATCHER`); home realm, card game and city reputation
 shops whose preconditions read other leaves' state (`075_FEATURE_HOME`, `074_FEATURE_GCG`,
-`069_FEATURE_EXPLORATION`); activity shop sheets (stubbed here, owned by whichever plan designs
-those activities).
+`069_FEATURE_EXPLORATION`). Activity shop sheets are built here (official
+`onGetActivityShopSheetInfoReq`); the activity calendar they read is 062's, through the seam.
 
 ## Depends on
 
@@ -92,6 +92,7 @@ crates/open-shen-feature-shop/
   src/shop/buy.rs         check_buy, apply_buy, BuyError
   src/shop/handlers.rs    GetShopmallDataReq, GetShopReq (the recommend tab too), BuyGoodsReq,
                           BatchBuyGoodsReq, GetActivityShopSheetInfoReq
+  src/shop/sheets.rs      ScheduleReads, ScheduleWindow, the activity shop sheets
   src/battle_pass/mod.rs       BattlePass, Track, RewardTag, MissionStatus
   src/battle_pass/schedule.rs  BattlePassWindows, apply_battle_pass_windows, current
                                schedule, start and finish, mission refresh
@@ -146,7 +147,9 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   this crate (032 mechanism 6), so the shop never depends on another leaf; each precondition is
   evaluated from that component as it lands.
 - `bought` counts only if `period_start(cycle, last_buy) == period_start(cycle, now)`, so a cycle
-  boundary resets it without a timer. `RefreshCycle::None` never resets.
+  boundary resets it without a timer. `RefreshCycle::None` never resets. A purchase in a later
+  cycle than now's, which only a clock rewind leaves, also counts: it holds through its own cycle
+  (`still_counts`), the later clock rule.
 - `buyLimit` 0 or absent is `Unlimited`; `isBuyOnce` forces a limit of 1 with no refresh.
 - `limitStrategyList` entries (all of them home level gated in 7.2) are not applied.
 - Shop-level refresh (`ShopExcelConfigData.refreshType`, one row: Paimon's monthly shop) sets
@@ -723,7 +726,7 @@ crate below may depend on a purchase; quests that react to a purchase see the it
 ## Packets
 
 Handled: `GetShopmallDataReq`, `GetShopReq`, `BuyGoodsReq`, `BatchBuyGoodsReq`,
-`GetActivityShopSheetInfoReq` (empty sheet list, agent), `TakeBattlePassMissionPointReq`,
+`GetActivityShopSheetInfoReq` (official, below; no 7.2 command id), `TakeBattlePassMissionPointReq`,
 `TakeBattlePassRewardReq`, `BuyBattlePassLevelReq`, `SetBattlePassViewedReq`,
 `BattlePassSetRewardPlanReq` (7.2 only), `GetBattlePassProductReq`, `RechargeReq`, `TakeResinCardDailyRewardReq` (no resin card product
 exists in 7.2 data: answers `FAIL`).
@@ -751,6 +754,7 @@ product grant sends item notifies, then `OrderFinishNotify`. A free recharge sen
 | `BattlePassRewardExcelConfigData` | present; the index and the free and paid reward lists are scrambled keys | read by alias, matched by value against AstaPS-Resource |
 | `ShopmallRecommendConfigData` | present, 1 row; the cond param is a scrambled key | the recommend tab; the param read by alias, matched by value against AstaPS-Resource's `param1Str` |
 | `ProductIdConfigData`, `ProductMcoinDetailConfigData`, `ProductCardDetailConfigData`, `ProductPlayDetailConfigData` | present; the mcoin base and first-purchase amounts under two scrambled keys, equal on every row | listing and grants; the two amounts read by alias |
+| `ActivityShopOverallExcelConfigData`, `ActivityShopSheetExcelConfigData` | present, 25 and 43 rows, named | the activity shop sheets; four of the 25 shop type names (`TOY_BATTLE`, `FILMFEST`, `ALCHEMY_SIM`, `LANTERN_RITE_V6`) have no recovered code, so their rows match no shop |
 
 Shop buying works on 7.2 data as it is. The battle pass runs once an operator adds a season.
 
@@ -761,7 +765,8 @@ Unit tests:
 - `refresh.rs`: `a_daily_cycle_starts_at_the_reset_hour`,
   `a_weekly_cycle_starts_on_monday_at_the_reset_hour`,
   `a_monthly_cycle_starts_on_the_first_at_the_reset_hour`,
-  `no_cycle_never_refreshes`, `periods_passed_matches_the_official_day_week_and_month_counts`.
+  `no_cycle_never_refreshes`, `periods_passed_matches_the_official_day_week_and_month_counts`,
+  `a_purchase_in_a_later_cycle_holds_through_that_cycle_after_a_rewind`.
 - `rotate.rs`: `the_selling_item_moves_one_step_per_period_from_the_anchor`,
   `the_rotate_list_wraps_around`, `the_configured_anchor_overrides_the_row_begin_time`,
   `a_zero_refresh_param_sells_nothing`.
@@ -1409,3 +1414,30 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   `a_weekly_refresh_at_a_later_clock_holds_the_cross_watchers_through_that_week` replaces
   `a_weekly_refresh_stamped_in_a_later_week_is_stale_and_restarts_the_cross_watchers`, seen failing
   first. In-game check under FEA-46, not run.
+- [11-25-2026] (22:30:00) on `fix/world-gadget-env-zone-later-day`: the goods side of the later
+  clock rule. `same_cycle` compared the purchase's cycle with now's for equality, so a `time reset`
+  after a `time shift` into a later cycle cleared a goods row's bought count and let its buy limit
+  be bought twice. It is `still_counts` now: a purchase in a later cycle holds through it.
+  Test `a_purchase_in_a_later_cycle_holds_through_that_cycle_after_a_rewind`, seen failing first.
+  In-game check under FEA-34, not run.
+- [11-25-2026] (22:36:09) Activity shop sheets (`feat/world-platform-rot-round-and-activity-sheets`,
+  FEA-41), official 3.4 `onGetActivityShopSheetInfoReq`: 017 reads
+  `ActivityShopOverallExcelConfigData` (by schedule, its shop type as a code) and
+  `ActivityShopSheetExcelConfigData` (`open_day`, official `rewriteSheetConfig`: day 1, or the last
+  `ACTIVITY_SHOP_SHEET_COND_TIME_EQUAL_GREATER` cond's first param). `shop/sheets.rs` answers with
+  the sheets of the shop's first opening schedule (official `findOpeningActivityScheduleId`,
+  `isScheduleBeginning`), each from `getBeginTimeByOpenDay` of its open day to the schedule end;
+  an activity shop with no opening schedule is 706, as official `isShopOpen` says, and a shop no
+  schedule sells for is `FAIL`. Schedule windows come from `ScheduleReads`, which the game's shop
+  glue fills from 062's `ActivityCalendar` (the entry's times, its open conds unread); a world
+  without feature-activity opens no activity shop. Not built: the activity clause of official
+  `isShopOpen` in `GetShopReq` and `BuyGoodsReq`, and the goods' `secondary_sheet_id` display
+  check (`isActivityGoodsDisplaySatisfied`). The 7.2 client still has no command id for the
+  request, so nothing reaches the handler. Tests seen failing on `todo!()` first: resources
+  `a_sheet_opens_on_its_last_time_cond_s_day_and_on_day_one_without_one`; feature-shop
+  `an_opening_activity_shop_lists_its_sheets_from_their_open_day_to_the_schedule_end`,
+  `an_activity_shop_with_no_opening_schedule_is_not_open` and
+  `a_shop_that_sells_for_no_activity_schedule_has_no_sheets`. Also resources
+  `an_activity_shop_row_reads_its_shop_type_as_a_code` and the pack test
+  `the_real_pack_activity_shop_sheets_match_the_7_2_data` (run on a 7.2 pack). In-game check
+  under FEA-41, blocked on the request's 7.2 command id.

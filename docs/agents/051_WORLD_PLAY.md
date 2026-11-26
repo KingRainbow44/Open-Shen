@@ -1647,3 +1647,8 @@ None.
   kill-monster time limit and the keep-alive ticks keep running (agent: keep the time left); the
   next tick's `SealBattleProgressNotify` carries the moved end time. Test seen failing first;
   in-game check under WLD-391, not run.
+- [11-25-2026] (22:33:22) For 071's `AutostartGallery` (`feat/feature-match-matched-play-executors`):
+  official's autostart and match galleries read four server-only gallery columns, the transfer
+  group, its config ids, the transfer timeout and the pre-register groups
+  (079#gallery-transfer-points-and-timeout). `GalleryRow` loads none, and no 3.4 or 7.2 draft
+  outside the island party reaches them, so no transfer awaiter is built. No change in this crate.

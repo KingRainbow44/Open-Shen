@@ -1,10 +1,11 @@
-//! Shops and goods: refresh cycles, rotating goods, visibility, buying and the shop requests.
+//! Shops and goods: refresh cycles, rotating goods, visibility, buying, sheets and the requests.
 
 pub mod buy;
 pub mod goods;
 pub(crate) mod handlers;
 pub mod refresh;
 pub mod rotate;
+pub mod sheets;
 pub(crate) mod watchers;
 
 use std::collections::BTreeMap;

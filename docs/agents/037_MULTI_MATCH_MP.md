@@ -1289,3 +1289,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   of the 88 random-pool cards behind Mamere's pool are scripted; no further weekly guest becomes
   playable, so rooms keep refusing 246, 248, 256, 260, 261, 264, 268, 269, 296 and the later
   ones not yet scripted. `RULES_REVISION` is 17, so rooms of an older revision settle on start.
+- [11-25-2026] (22:27:25) Card scripts on `feat/gcg-engine-last-pool-cards` (GCG-80, 076): the
+  last 8 random-pool cards are scripted, so rooms now start weekly guests 246, 248, 264 and 269;
+  256, 260, 261, 268, 296 and the later ones not yet scripted stay refused. `RULES_REVISION` is
+  18, so rooms of an older revision settle on start.

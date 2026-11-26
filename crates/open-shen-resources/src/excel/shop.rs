@@ -27,6 +27,8 @@ const PRODUCT_ID_EXCEL: &str = "ExcelBinOutput/ProductIdConfigData.json";
 const PRODUCT_MCOIN_EXCEL: &str = "ExcelBinOutput/ProductMcoinDetailConfigData.json";
 const PRODUCT_CARD_EXCEL: &str = "ExcelBinOutput/ProductCardDetailConfigData.json";
 const PRODUCT_PLAY_EXCEL: &str = "ExcelBinOutput/ProductPlayDetailConfigData.json";
+const ACTIVITY_SHOP_OVERALL_EXCEL: &str = "ExcelBinOutput/ActivityShopOverallExcelConfigData.json";
+const ACTIVITY_SHOP_SHEET_EXCEL: &str = "ExcelBinOutput/ActivityShopSheetExcelConfigData.json";
 const REWARD_PLAN_OVERLAY: &str = "Server/BattlePassRewardPlan.json";
 
 /// Official `ShopType` codes by excel name; AnimeGameDataModels' table, checked against 7.2 goods.
@@ -409,6 +411,68 @@ impl Row for ShopRotateRow {
     }
 }
 
+/// An activity shop's sheets for one activity schedule, keyed by the schedule id.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ActivityShopOverallRow {
+    pub schedule_id: u32,
+    #[serde(deserialize_with = "shop_type_code")]
+    pub shop_type: u32,
+    pub sheet_list: Vec<u32>,
+}
+
+impl Row for ActivityShopOverallRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.schedule_id
+    }
+}
+
+/// `ACTIVITY_SHOP_SHEET_COND_*`; `None` is the list's empty padding.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum ActivityShopSheetCondType {
+    #[default]
+    None,
+    #[serde(rename = "ACTIVITY_SHOP_SHEET_COND_TIME_EQUAL_GREATER")]
+    TimeEqualGreater,
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ActivityShopSheetCond {
+    #[serde(rename = "type")]
+    pub cond_type: ActivityShopSheetCondType,
+    pub param: Vec<u32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ActivityShopSheetRow {
+    pub id: u32,
+    pub cond: Vec<ActivityShopSheetCond>,
+}
+
+impl Row for ActivityShopSheetRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl ActivityShopSheetRow {
+    /// Official `rewriteSheetConfig`: day 1, or the last time cond's first param.
+    pub fn open_day(&self) -> u32 {
+        let timed = self.cond.iter().rev().find(|cond| {
+            cond.cond_type == ActivityShopSheetCondType::TimeEqualGreater && !cond.param.is_empty()
+        });
+        timed.map_or(1, |cond| cond.param[0])
+    }
+}
+
 /// The begin and end strings are 1998 placeholders in 7.2; seasons come from the calendar.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -664,6 +728,8 @@ pub struct ShopTables {
     pub mcoin_products: Table<ProductMcoinRow>,
     pub card_products: Table<ProductCardRow>,
     pub play_products: Table<ProductPlayRow>,
+    pub activity_shop_overalls: Table<ActivityShopOverallRow>,
+    pub activity_shop_sheets: Table<ActivityShopSheetRow>,
 }
 
 impl ShopTables {
@@ -693,6 +759,8 @@ impl ShopTables {
             mcoin_products: table(pack, PRODUCT_MCOIN_EXCEL, &mut errors),
             card_products: table(pack, PRODUCT_CARD_EXCEL, &mut errors),
             play_products: table(pack, PRODUCT_PLAY_EXCEL, &mut errors),
+            activity_shop_overalls: table(pack, ACTIVITY_SHOP_OVERALL_EXCEL, &mut errors),
+            activity_shop_sheets: table(pack, ACTIVITY_SHOP_SHEET_EXCEL, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -716,6 +784,8 @@ impl ShopTables {
             self.mcoin_products.len(),
             self.card_products.len(),
             self.play_products.len(),
+            self.activity_shop_overalls.len(),
+            self.activity_shop_sheets.len(),
         ]
     }
 
@@ -854,6 +924,40 @@ mod tests {
         assert_eq!((row.shop_type, row.open_state), (1001, 1001));
         assert_eq!(row.refresh_type, ShopRefreshType::Monthly);
         assert_eq!(row.refresh_param, 1);
+    }
+
+    #[test]
+    fn an_activity_shop_row_reads_its_shop_type_as_a_code() {
+        let json = r#"{"scheduleId": 2001001, "sheetList": [1, 2],
+            "shopType": "SHOP_TYPE_ACTIVITY_ASTER"}"#;
+
+        let row: ActivityShopOverallRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.schedule_id, row.shop_type), (2001001, 1037));
+        assert_eq!(row.sheet_list, [1, 2]);
+    }
+
+    #[test]
+    fn a_sheet_opens_on_its_last_time_cond_s_day_and_on_day_one_without_one() {
+        let sheet = |json: &str| serde_json::from_str::<ActivityShopSheetRow>(json).unwrap();
+        let timed = sheet(
+            r#"{"id": 2, "cond": [
+                {"param": [8], "type": "ACTIVITY_SHOP_SHEET_COND_TIME_EQUAL_GREATER"},
+                {"param": [3], "type": "ACTIVITY_SHOP_SHEET_COND_TIME_EQUAL_GREATER"}]}"#,
+        );
+        let padded = sheet(r#"{"id": 1, "cond": [{}, {}], "isAheadPreview": true}"#);
+        let other = sheet(
+            r#"{"id": 40, "cond": [
+                {"param": [2], "type": "ACTIVITY_SHOP_SHEET_COND_ALCHEMY_SIM_PHASE"}]}"#,
+        );
+        let no_param = sheet(
+            r#"{"id": 41, "cond": [{"type": "ACTIVITY_SHOP_SHEET_COND_TIME_EQUAL_GREATER"}]}"#,
+        );
+
+        assert_eq!(timed.open_day(), 3);
+        assert_eq!(padded.open_day(), 1);
+        assert_eq!(other.open_day(), 1);
+        assert_eq!(no_param.open_day(), 1);
     }
 
     #[test]

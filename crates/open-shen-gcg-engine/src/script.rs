@@ -35,6 +35,9 @@ pub struct SkillScript {
     /// On its side's active character, that side's next turn is spent using this skill.
     #[serde(default)]
     pub prepare: Option<SkillId>,
+    /// As `prepare`, with its holder's Normal Attack.
+    #[serde(default)]
+    pub prepare_normal_attack: bool,
 }
 
 impl SkillScript {
@@ -133,6 +136,9 @@ pub struct Trigger {
     /// Hears every event of both sides, whatever character it is about.
     #[serde(default)]
     pub either_side: bool,
+    /// Heard only while this card is in its owner's hand.
+    #[serde(default)]
+    pub in_hand: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -270,6 +276,9 @@ pub enum Effect {
         /// Whose deck draws, from this card's owner.
         #[serde(default)]
         side: Side,
+        /// Random deck cards of the highest or the lowest current cost instead of the top ones.
+        #[serde(default)]
+        extreme_cost: bool,
     },
     GenDice {
         face: DiceGen,
@@ -415,6 +424,12 @@ pub enum Effect {
     IncreaseMaxHp {
         amount: Value,
         target: Target,
+        /// Only the targets whose rows carry this tag.
+        #[serde(default)]
+        tag: Option<CardTag>,
+        /// Only one of them, at random.
+        #[serde(default)]
+        random: bool,
     },
     /// The End Phase triggers of the summons `target` names, or of one of them at random, run now.
     TriggerEndPhase {
@@ -469,6 +484,16 @@ pub enum Effect {
     SwapHands,
     /// The owner's living characters share their HP out equally, the remainder from the active on.
     EqualizeHp,
+    /// Once the operation resolves the owner may switch any hand cards, as in the opening redraw.
+    Redraw,
+    /// The card whose id this card's `token` holds joins the owner's hand with one of each mark.
+    CreateFromToken {
+        token: TokenKey,
+        #[serde(default)]
+        marks: Vec<CardMark>,
+    },
+    /// The owner keeps the turn once its current action ends.
+    ActAgain,
 }
 
 /// Which hand cards a `HandToDeckBottom` takes; ties at random.
@@ -615,6 +640,9 @@ impl Effect {
             | Self::Invalidate { .. }
             | Self::SwapHands
             | Self::EqualizeHp
+            | Self::Redraw
+            | Self::CreateFromToken { .. }
+            | Self::ActAgain
             | Self::TriggerEndPhase { .. } => {}
         }
     }
@@ -1076,6 +1104,29 @@ pub enum Condition {
     },
     /// The event is about the character this card is attached to.
     EventAboutHolder,
+    /// The first character `target` names holds a card with shield points, or while active its
+    /// side has a combat status with them.
+    Shielded {
+        target: Target,
+    },
+    /// The event's character's row carries `tag`.
+    EventCharacterHasTag {
+        tag: CardTag,
+    },
+    /// It is this card's owner's turn in the action phase.
+    Acting,
+    /// The damage goes to a character of this card's opponent.
+    DamageToOpponent,
+    /// The event's switch left the character this card is attached to.
+    SwitchedFromHolder,
+    /// The owner's hand holds a card whose id is not in its starting deck.
+    HandOutsideStartingDeck,
+    /// Cards carrying `tag` the owner played this match, the one being played left out.
+    PlayedWithTag {
+        tag: CardTag,
+        cmp: Cmp,
+        value: Value,
+    },
 }
 
 impl Condition {
@@ -1107,7 +1158,8 @@ impl Condition {
             | Self::CharactersHolding { value, .. }
             | Self::CharacterHp { value, .. }
             | Self::CostDice { value, .. }
-            | Self::HandCards { value, .. } => {
+            | Self::HandCards { value, .. }
+            | Self::PlayedWithTag { value, .. } => {
                 out.push(*value);
             }
             Self::Always
@@ -1151,6 +1203,12 @@ impl Condition {
             | Self::DamagedBy { .. }
             | Self::Marked { .. }
             | Self::EventAboutHolder
+            | Self::Shielded { .. }
+            | Self::EventCharacterHasTag { .. }
+            | Self::Acting
+            | Self::DamageToOpponent
+            | Self::SwitchedFromHolder
+            | Self::HandOutsideStartingDeck
             | Self::CurCharacterElement { .. } => {}
         }
     }
@@ -1202,8 +1260,10 @@ pub enum Value {
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub enum EventValue {
-    /// The damage being revised, or the HP a heal gave.
+    /// The damage being revised or dealt, or the HP a heal gave.
     Amount,
+    /// The id of the event's cur card.
+    Card,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -1258,6 +1318,8 @@ pub enum Target {
     Next,
     /// The living character of either side with the most HP, the opponent's first on a tie.
     FieldHighestHp,
+    /// The owner's first combat status holding shield points.
+    ShieldCombatStatus,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -1339,6 +1401,8 @@ pub enum MarkPick {
     AtLeast(u32),
     DeckTop,
     DeckRandom,
+    /// This card, while it is in its owner's hand.
+    This,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -1675,5 +1739,50 @@ mod tests {
                 }
             }
         );
+    }
+
+    #[test]
+    fn the_last_pool_shapes_parse() {
+        let json = r#"{
+            "name": "Last_Pool",
+            "prepare_normal_attack": true,
+            "triggers": [{"point": "AfterSkill", "in_hand": true,
+                "when": {"type": "EventCharacterHasTag", "tag": "GCG_TAG_CAMP_MONSTER"},
+                "then": [
+                    {"type": "MarkCards", "marks": ["CostReduction"], "pick": "This"},
+                    {"type": "IncreaseMaxHp", "amount": 1, "target": "AllCharacters",
+                        "tag": "GCG_TAG_CAMP_MONSTER", "random": true},
+                    {"type": "Draw", "count": 1, "extreme_cost": true},
+                    {"type": "Redraw"},
+                    {"type": "ActAgain"},
+                    {"type": "CreateFromToken", "token": 120,
+                        "marks": ["CostReduction", "CostReduction"]},
+                    {"type": "ChangeCardVar", "token": 120, "op": "Set",
+                        "value": {"event": "Card"}, "target": "ShieldCombatStatus"}]}]
+        }"#;
+
+        let script: SkillScript = serde_json::from_str(json).unwrap();
+
+        assert!(script.prepare_normal_attack);
+        assert!(script.triggers[0].in_hand);
+        let then = &script.triggers[0].then;
+        assert_eq!(
+            then[5],
+            Effect::CreateFromToken {
+                token: TokenKey(120),
+                marks: vec![CardMark::CostReduction; 2],
+            }
+        );
+        assert!(matches!(
+            then[6],
+            Effect::ChangeCardVar {
+                value: Value::Event {
+                    event: EventValue::Card
+                },
+                target: Target::ShieldCombatStatus,
+                ..
+            }
+        ));
+        assert!(script.declared_keys().is_empty());
     }
 }

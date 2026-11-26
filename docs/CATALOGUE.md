@@ -329,7 +329,10 @@ Crates: player-core (`basic/audit.rs`), game (seam `audit.rs`, `intents.rs`). Pl
   - [ ] **In-game:** with `[game.audit]` pointing at a test service, rename the player; the profile shows the name under review, and after `player audit-result <uid> nickname <name> pass` through the admin API the new name shows without relog.
   - [ ] **In-game:** with `[game.audit] url` set, change the signature and log out, append an `AuditResult` op (signature, the new text, fail) for the uid through dbgate's `offline_op.append`, log in; the profile shows the signature as refused.
 - [x] **ACC-62** The monthly submit counts reset in a new local month, and turning the audit off drops a pending audit.
-  - unit-tested: player-core `submit_counts_reset_in_a_new_month`, `a_login_in_a_new_month_resets_the_submit_counts`, `a_text_set_with_the_audit_off_drops_a_pending_audit`, `nothing_auto_passes_with_the_audit_off`
+  - unit-tested: player-core `submit_counts_reset_in_a_new_month`, `a_rewind_to_an_earlier_month_keeps_the_later_month_and_its_counts`, `a_login_in_a_new_month_resets_the_submit_counts`, `a_text_set_with_the_audit_off_drops_a_pending_audit`, `nothing_auto_passes_with_the_audit_off`
+  - [ ] **In-game:** with `[game.audit] url` set, `time shift +31d` (into the next month) and relog,
+    change the signature once, then `time reset`, relog, `time shift +31d` and relog again;
+    `PlayerSignatureAuditDataNotify` still carries `submit_count` 1, not 0.
 - [x] **ACC-63** Audit calls run off the world task, never follow redirects, are counted on failure (`open_shen_game_audit_submit_failures_total`) and are drained at shutdown up to the save drain deadline.
   - unit-tested: game `the_audit_drain_gives_up_at_the_save_drain_deadline`
 - [ ] **ACC-64** A verdict is matched to its exact submission, not only to its text.
@@ -586,6 +589,10 @@ Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), g
 - [x] **ACC-120** Locking and unlocking a weapon or artifact (`SetEquipLockStateReq`); a weapon whose row says so starts locked, a lock-state-2 weapon only while the player prop `IsAutoUnlockSpecificEquip` (10044) is off.
   - unit-tested: player-core `locking_a_weapon_sends_it_locked_and_locking_it_again_sends_nothing`, `a_weapon_whose_row_says_so_starts_locked`, `a_lock_state_two_weapon_starts_locked_unless_the_player_auto_unlocks`
   - [x] **In-game:** lock a weapon in the bag, then unlock it; the gate trace shows `ReliquaryPendingDataNotify` on 229 in the login burst and a `SetEquipLockStateReq` with `is_locked` false on the unlock click, the lock icon shows and clears on the tile and the detail pane, and after a relog the weapon keeps the last state.
+- [x] **ACC-288** Unlocking (or locking) several weapons at once, as the 7.2 refine page's prompt to use locked weapons as materials does (`SetEquipLockStateBatchReq` 26018, answered on 26917); a guid the player does not own changes none of them.
+  - unit-tested: player-core `a_batch_unlock_unlocks_every_weapon_and_a_missing_one_unlocks_none`
+  - see also: PRO-301
+  - [ ] **In-game:** lock two duplicate weapons, open a third copy's Refine page, press Auto Add and confirm the prompt that locked weapons will be unlocked and used; the gate trace shows `SetEquipLockStateBatchReq` on 26018 answered by `SetEquipLockStateBatchRsp` on 26917 with retcode 0, the weapons show unlocked and the refinement goes ahead.
 - [ ] **ACC-262** The settings toggle for auto-locking new specific equipment (`SetIsAutoUnlockSpecificEquipReq`) sets prop 10044, so newly obtained lock-state-2 weapons arrive unlocked.
   - partial: the prop is honoured on grant (ACC-120) / no handler sets it
   - blocked: client recovery (7.2 `SetIsAutoUnlockSpecificEquipReq`)
@@ -723,7 +730,7 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), ga
 - [x] **ACC-144** Max energy is the energy skill's cost under its element; special energy bursts (Mavuika, Skirk) get their gauge size and burst cost (ACC-225's `energy` check shows both gauges).
   - unit-tested: player-core `max_energy_is_the_energy_skill_cost_under_its_element`, `a_special_energy_burst_gives_the_gauge_size_and_the_burst_cost`
 - [x] **ACC-145** `AvatarInfo` carries the level props, fight props, life state, skill levels, passives, constellations, skill charges and cooldowns, the worn gear, glider, trace effect and weapon skin; the burst sends avatar data, then weapon skins, then expeditions.
-  - unit-tested: player-core `avatar_info_carries_the_level_props_and_the_starting_glider`, `avatar_info_carries_the_depot_skills_and_the_worn_weapon`, `core_proud_level_counts_the_unlocked_constellations`, `the_burst_sends_the_avatar_data_then_the_weapon_skins_then_the_expeditions`, `the_world_view_fills_the_world_owned_fields_last`
+  - unit-tested: player-core `avatar_info_carries_the_level_props_and_the_starting_glider`, `avatar_info_carries_the_depot_skills_and_the_worn_weapon`, `core_proud_level_counts_the_unlocked_constellations`, `the_burst_sends_the_avatar_data_weapon_skins_expeditions_then_the_empty_avatar_lists`, `the_world_view_fills_the_world_owned_fields_last`
   - see also: CMB-3, CMB-4
   - [x] **In-game:** finish the born screen with a fresh account and open the party screen; the chosen traveler is listed at level 1 with the default wind glider.
 - [x] **ACC-146** Skill cooldowns ride with the avatar: those still cooling are sent when it joins a field (`AvatarSkillInfoNotify` to its own player), after a full entry or relogin, and saved when at least `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` is left.
@@ -737,6 +744,11 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), ga
   - unit-tested: player-core `the_7_2_force_row_parses_in_official_order`, `combat_force_weighs_every_layer_and_the_highest_element_bonuses`, `the_comparison_factor_follows_skill_levels_and_constellations`
   - partial: the 3.4 formula runs on the 7.2 nine-value row / 7.2's V2 row and convert ratio are not used
   - blocked: server data (079 "Trial avatar combat force")
+- [x] **ACC-287** The avatar burst ends with the 7.2-only `AvatarPriorityListNotify` (27330), both avatar id lists empty; the 7.2 crafting bench page's character pick reads both and stops the page's set-up when the notify never came.
+  - unit-tested: player-core `the_burst_sends_the_avatar_data_weapon_skins_expeditions_then_the_empty_avatar_lists`
+  - partial: both lists are sent empty / what the official server lists there is not recovered
+  - see also: PRO-301
+  - [ ] **In-game:** log in, open the Mondstadt crafting bench (talk 61025601), switch to the Convert tab, close the page with the X, open it again and craft one item; the tabs, the X and Craft respond, the tab hints show Q and E, and the gate trace shows `AvatarPriorityListNotify` on 27330 in the login burst, never undecodable.
 
 ### 1.25 Traveler elements
 Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056, 059. Milestone: M5.
@@ -4344,8 +4356,9 @@ Crates: world-gadget (`platform.rs`, `route.rs`, `rotation.rs`). Plans: 048. Mil
   - [ ] **In-game:** follow the seelie on `ROT_ROUND` route 310600152 (scene 3 group 131061695) to
     its first `reachStop`, then have a co-op partner join; the partner sees it at that point facing
     as the host does.
-- [ ] **WLD-277** A restored `ROT_ROUND` platform spawns turned to its saved point.
-  - partial: it spawns at its route index in its script rotation (048 task)
+- [x] **WLD-277** A restored `ROT_ROUND` platform spawns turned to its saved point.
+  - unit-tested: world-gadget `a_restored_rot_round_platform_comes_back_turned_to_its_saved_point`,
+    `a_restored_platform_off_a_rot_round_route_keeps_its_script_rotation`
   - [ ] **In-game:** follow the seelie on `ROT_ROUND` route 310600152 (scene 3 group 131061695) to
     its first `reachStop`, walk away until the group unloads and return; it faces as it did when
     left, with no snap.
@@ -4520,7 +4533,8 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `a_timed_out_gadget_hands_its_slot_back_to_the_owners_zone_count`,
     `clearing_sends_every_tracked_animal_off_with_a_miss_and_keeps_the_zone_counts`,
     `zone_counts_round_trip_through_the_save_part`,
-    `a_login_on_another_day_from_four_in_the_morning_clears_every_count`
+    `a_login_on_another_day_from_four_in_the_morning_clears_every_count`,
+    `a_relog_after_a_rewind_to_an_earlier_day_keeps_every_count`
   - plan: 048, 049
   - crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `scene_env_animal.rs`), game
     (`console/commands.rs`, `seam/scene.rs`)
@@ -4533,6 +4547,9 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     until five crabs have come out, walk more than 40 m from them for 12 s, then log out and back
     in (on a session begun after 4 am today) within 10 minutes of the first crab and return; no
     crab comes out until those 10 minutes are over.
+  - [ ] **In-game:** `time shift +1d` and relog, `tp -2785 199 -4618 3` and wait until five crabs
+    have come out, walk more than 40 m from them for 12 s, then `time reset`, relog and return; no
+    crab comes out (the zone keeps its five, stamped a day ahead).
 
 ### 4.11 Fish pools
 Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
@@ -5786,6 +5803,10 @@ Crates: world-combat (`forward.rs`, `invoke.rs`), world-ability (`init.rs`, `inv
 - [x] **CMB-144** Face-to-dir, animator and die-end notifies reach the other players, and a skill success notify counts as about its caster only when the caster is an avatar.
   - unit-tested: world-combat `a_skill_notify_is_about_its_caster_only_when_the_caster_is_an_avatar`
   - [x] **In-game:** in co-op, let a monster the host controls turn on the guest and die; the guest sees it face its target and play its death animation to the end.
+- [x] **CMB-163** The 7.2 client's batched animator parameters (`EvtAnimatorParameterListNotify` 26877, no forward type) go to the other viewers of the entity, as `TO_ALL_EXCEPT_CUR`.
+  - unit-tested: world-combat `an_animator_parameter_list_goes_to_the_other_viewers_of_its_entity`
+  - see also: PRO-301
+  - [ ] **In-game:** in co-op, let a monster the host controls chase the host through shallow water; the guest sees it move and swim in step with the host's screen, and the gate trace shows the host's 26877 inside `UnionCmdNotify` decoded and forwarded to the guest only.
 - [x] **CMB-145** Renderer changes (a stealth or dive skill hiding the model) reach the other players.
   - [ ] **In-game:** in co-op, the host uses a skill that hides or shows the avatar's model (a stealth or dive skill); the guest sees the model hide and return with the host's.
 - [x] **CMB-146** A bullet hit meant for a peer goes to that peer alone.
@@ -7664,10 +7685,13 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - unit-tested: feature-shop `mall_tabs_list_only_open_shops`
   - [x] **In-game:** open the shop from the Paimon menu; every tab the client shows (Paimon's Bargains, Recommended, Crystal Top-Up, ...) opens with its goods and none stays empty or loading.
 - [x] **FEA-34** Buy limits count per cycle (day, three days, week, month) from the reset hour in the region's time zone; the bought count resets after a cycle boundary and the refresh countdown names the next reset.
-  - unit-tested: feature-shop `the_cycle_reads_its_type_and_param`, `a_daily_cycle_starts_at_the_reset_hour`, `a_three_day_cycle_counts_from_the_row_begin`, `a_weekly_cycle_starts_on_its_week_day_at_the_reset_hour`, `a_monthly_cycle_starts_on_its_month_day_at_the_reset_hour`, `no_cycle_never_refreshes`, `periods_passed_matches_the_official_day_week_and_month_counts`, `the_next_refresh_is_the_next_reset_on_the_cycle_s_day`, `a_region_east_of_utc_resets_earlier`, `days_and_weeks_turn_at_the_reset_hour`, `the_wall_clock_text_is_on_the_region_time_zone`, `bought_resets_after_a_cycle_boundary`, `a_purchase_before_the_row_begin_counts_none`, `a_zero_buy_limit_is_unlimited`
+  - unit-tested: feature-shop `the_cycle_reads_its_type_and_param`, `a_daily_cycle_starts_at_the_reset_hour`, `a_three_day_cycle_counts_from_the_row_begin`, `a_weekly_cycle_starts_on_its_week_day_at_the_reset_hour`, `a_monthly_cycle_starts_on_its_month_day_at_the_reset_hour`, `no_cycle_never_refreshes`, `periods_passed_matches_the_official_day_week_and_month_counts`, `the_next_refresh_is_the_next_reset_on_the_cycle_s_day`, `a_region_east_of_utc_resets_earlier`, `days_and_weeks_turn_at_the_reset_hour`, `the_wall_clock_text_is_on_the_region_time_zone`, `bought_resets_after_a_cycle_boundary`, `a_purchase_before_the_row_begin_counts_none`, `a_zero_buy_limit_is_unlimited`, `a_purchase_in_a_later_cycle_holds_through_that_cycle_after_a_rewind`
   - [x] **In-game:** set `[game.daily] timezone = "America/New_York"`, restart, run `tp 2683 200
     -1642 3` (Mondstadt), open Blanche's general goods (shop 1004) and select Wheat; its refresh
     countdown ends at 04:00 New York time (09:00 UTC in winter), not 04:00 UTC.
+  - [ ] **In-game:** `time shift +1d`, `tp 2683 200 -1642 3` and buy Wheat at Blanche's general
+    goods (shop 1004) up to its limit, then `time reset` and relog; Wheat still shows no purchases
+    left and another buy is refused.
 - [x] **FEA-35** Rotating goods (Paimon's Bargains' monthly characters and weapons) sell the official `getSellingItemId` pick from the rotation anchor (`[game.shop] rotate_anchor`, 2020-10-01 by default).
   - unit-tested: feature-shop `the_selling_item_moves_one_step_per_period_from_the_anchor`, `the_rotate_list_wraps_around`, `the_configured_anchor_overrides_the_row_begin_time`, `a_daily_rotation_divides_the_days_by_its_param`, `a_zero_refresh_param_sells_nothing`, `a_rotating_row_outside_its_window_or_with_an_empty_list_sells_nothing`, `a_row_that_does_not_rotate_sells_its_own_item`, `the_rotating_goods_grant_the_item_on_sale_now`, `every_7_2_rotating_goods_row_sells_one_of_its_list_in_november_2026`
   - [x] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
@@ -7701,8 +7725,11 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [ ] **In-game:** with achievement 81138 open, buy a fishing rod (item 200901, goods 215004)
     from a fishing association shop (shop type 1064); the achievement finishes. Buying the
     shop's other goods first leaves it open.
-- [ ] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
-  - partial: the request answers an empty list / the sheets belong to each activity's plan, and the 7.2 request is not mapped
+- [x] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
+  - unit-tested: feature-shop `an_opening_activity_shop_lists_its_sheets_from_their_open_day_to_the_schedule_end`, `an_activity_shop_with_no_opening_schedule_is_not_open`, `a_shop_that_sells_for_no_activity_schedule_has_no_sheets`; resources `an_activity_shop_row_reads_its_shop_type_as_a_code`, `a_sheet_opens_on_its_last_time_cond_s_day_and_on_day_one_without_one`, `the_real_pack_activity_shop_sheets_match_the_7_2_data`
+  - plan: 064, 062 (calendar)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog, then send `GetActivityShopSheetInfoReq` for shop type 1037; the reply lists sheet 1 from the entry's begin and sheet 2 from the reset of its eighth day, both ending at the entry's end. With the entry removed it answers retcode 706 and no sheets.
+    - blocked: client recovery (7.2 `GetActivityShopSheetInfoReq`)
 - [x] **FEA-42** Shop records (bought counts and their cycles) are saved in the `feature-shop/shop` save part (relog check: FEA-36's limited item).
   - unit-tested: feature-shop `each_part_round_trips`, `each_part_matches_its_golden_bytes`, `an_empty_part_loads_empty_states`, `schema_matches_the_lock_file`
 
@@ -8914,8 +8941,8 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - [ ] **In-game:** on an account below Domain 5008's required level, choose co-op matching at its entrance (`tp 1699 257 -666 3`); the start is refused and no banner shows.
 - [x] **FEA-328** A banned player's start is refused with the ban's end.
   - unit-tested: feature-match `a_banned_player_is_told_the_ban_end`
-  - [ ] **In-game:** waits on FEA-216's bans being set (no play calls the force quit hook until FEA-220): with a ban running, choose co-op matching; the start is refused with the ban's end time.
-    - blocked: prerequisite (FEA-220)
+  - [ ] **In-game:** waits on FEA-216's bans being set (no play calls the force quit hook, since no 7.2 matched play opens): with a ban running, choose co-op matching; the start is refused with the ban's end time.
+    - blocked: prerequisite (a 7.2 matched play that opens; none does)
 - [x] **FEA-329** Matching is refused for a guest in another world, a player in a dungeon, a closed multiplayer open state and a second start.
   - unit-tested: feature-match `a_guest_in_another_world_cannot_start_a_match`, `a_player_in_a_dungeon_cannot_start_a_match`, `a_closed_multiplayer_open_state_refuses_the_start`, `starting_twice_is_refused_as_already_in_match`
   - [ ] **In-game:** as a guest in another player's world, choose co-op matching at a domain entrance; the start is refused.
@@ -8960,9 +8987,9 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - blocked: client recovery (the invite countdown, `getInviteValidTimeSec`, is not in the 7.2 client)
 - [x] **FEA-216** Force quit bans: each force quit of a match play lengthens the ban by the next punish row (the last reused), a ban past its end starts the next from now, and bans clear at the daily reset.
   - unit-tested: feature-match `each_force_quit_lengthens_the_ban_by_the_next_row`, `a_ban_past_its_end_starts_the_next_from_now`, `force_quits_past_the_table_reuse_the_last_row`, `bans_clear_at_the_daily_reset`, `a_ban_still_running_at_the_reset_keeps_its_end`, `the_7_2_punish_table_bans_a_first_force_quit_for_a_minute`
-  - partial: the ban rules are built / no play calls the force quit hook until FEA-220, and every force quit is forgiven at the first reset instead of the official daily recover count
+  - partial: the ban rules are built / no play calls the force quit hook (no 7.2 matched play opens), and every force quit is forgiven at the first reset instead of the official daily recover count
   - blocked: server data (079 "Match punish daily recover")
-  - [ ] **In-game:** waits on FEA-220 (no matched play starts yet): force quit a matched play (close the client mid-play), log back in and try to match it again; the start is refused with the ban's end time.
+  - [ ] **In-game:** waits on a 7.2 matched play that opens (none does): force quit a matched play (close the client mid-play), log back in and try to match it again; the start is refused with the ban's end time.
 - [ ] **FEA-331** `PlayerGetForceQuitBanInfoReq` answers the force quit ban info (today an empty answer).
   - blocked: client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id)
 - [x] **FEA-217** Scene plays: the login burst's `ScenePlayInfoListNotify` (rank 4200) lists activated and open plays, even empty; a closed play keeps its record.
@@ -8994,8 +9021,15 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - [ ] **In-game:** as host with a guest in the world, start a gallery draft;
     when the guest agrees the invite, both load onto their own draft
     transfer points before the second confirm shows.
-- [ ] **FEA-220** Executors for `StartMatchedPlay` and `RunDraftExec`'s `AutostartGallery`.
+- [x] **FEA-220** Executors for `StartMatchedPlay` and `RunDraftExec`'s `AutostartGallery`: a matched play that is not open is only logged, with no notify, as official (no 7.2 mp play, scene play battle or general match activity opens); a matched domain or card game never runs through it.
   - plan: 071 (task "Executors for `StartMatchedPlay`"), 051, 062
+  - partial: the `StartMatchedPlay` executor is built (log-only) / `AutostartGallery` is refused at the start with `FAIL`, and no 3.4 or 7.2 draft outside the island party reaches it
+  - blocked: server data (079 "Gallery transfer points and timeout")
+  - see also: FEA-210, FEA-212
+  - [ ] **In-game:** as host with a guest in the world, start a draft whose exec is
+    `DRAFT_EXEC_AUTOSTART_GALLERY` with no island party sub type; both load onto the gallery's
+    transfer points, the countdown shows, and the gallery starts when it ends.
+    - blocked: prerequisite (a 7.2 draft that autostarts a gallery outside the island party; none does)
 - [x] **FEA-332** Match bans and scene play records are saved in the `feature-match/match` save part.
   - unit-tested: feature-match `punish_and_play_records_round_trip`
 
@@ -10612,11 +10646,16 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** with Kazuha, use Chihayaburu on a Cryo-affected character; the team switches to the next character, Kazuha shows Midare Ranzan: Cryo, switching back to him is a fast action, and he then uses a Cryo Normal Attack by himself.
   - [ ] **In-game:** with Nilou's party of Hydro and Dendro characters, use her Elemental Skill, then trigger Bloom on the opponent; Bountiful Core appears as your summon instead of Dendro Core.
   - [ ] **In-game:** with Hanachirusato in play, let summons of either side leave play; its Cleansing Ritual Progress counts up to 3, and the next weapon or artifact costs 2 less and discards it.
-- [ ] **GCG-80** The remaining weekly guests: 246, 248, 256, 260, 261, 264, 268, 269, 296 and those after 270.
-  - partial: the other weekly guests from 222 and the NPC guests are scripted, and 80 of the 88 random-pool cards behind Mamere's pool / these wait on the last 8 (Vortex Vanquisher, Nature and Wisdom, Moon and Homeland, Art of Sleepy Meditation, Lil' Fungi's Fun-Tastic Fiesta, Fresh Wind of Freedom, Pilgrimage of the Return of the Sacred Flame, Return of the Three Moons) and unscripted characters (Wriothesley, Chevreuse, Navia, Clorinde, Illuga)
-  - unit-tested: gcg-engine `pack_cards` (one test per scripted random-pool card, under `OPEN_SHEN_TEST_PACK`)
-  - [ ] **In-game:** in a week whose roll holds weekly guest 246, challenge it; the start is refused with the card game's error and no table loads.
+- [ ] **GCG-80** The remaining weekly guests: 256, 260, 261, 268, 296 and those after 270.
+  - partial: the other weekly guests from 222, the NPC guests, every random-pool card behind Mamere's pool and the Technique pool are scripted, so 246, 248, 264 and 269 play / these wait on unscripted characters (Wriothesley, Chevreuse, Navia, Clorinde, Illuga)
+  - unit-tested: gcg-engine `pack_cards` (one test per scripted random-pool and Technique card, under `OPEN_SHEN_TEST_PACK`), `tests/pack_decks.rs` (every deck of guests 246, 248, 264 and 269)
+  - [ ] **In-game:** in a week whose roll holds weekly guest 256, challenge it; the start is refused with the card game's error and no table loads.
   - [ ] **In-game:** `give` Revelrous Beats and two weapon cards, build a deck holding them and duel an NPC guest; played with both weapons in hand, it draws two cards and adds two Omni dice.
+  - [ ] **In-game:** in a week whose roll holds weekly guest 246, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** in a week whose roll holds weekly guest 248, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** in a week whose roll holds weekly guest 264, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** in a week whose roll holds weekly guest 269, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** `give` Nature and Wisdom, build a deck holding it and duel an NPC guest; played, it draws one card and opens Switch Hand, and after confirming two switched cards your turn goes on.
 - [ ] **GCG-81** Every other card, authored from its description, so any deck a player builds can duel.
   - partial: a deck with an unwritten card is refused at setup / the text map extraction for the card game tables (076 stage 3 pack task) and the remaining cards are not done
   - blocked: server data (079 "GCG skill configs")
@@ -12212,6 +12251,9 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - [ ] **In-game:** `avatar add 10000096 @<uid>` (Arlecchino), put her in the team and use her elemental skill so she gains a Bond of Life; the gate trace shows `EntityFightPropChangeReasonNotify` on 2257 with `change_hp_debts` set, and the Bond of Life bar matches the HP debt the same trace's fight prop update carries.
 - [x] **PRO-202** The forwarded combat events decode on their 7.2 ids: `EvtDoSkillSuccNotify` (21893), `EvtBulletMoveNotify` (2475), `EvtBulletDeactiveNotify` (2060), `EvtBeingHitsCombineNotify` (8440), `EvtAvatarExitFocusNotify` (9718), `EvtAvatarUpdateFocusNotify` (25472), `EvtAnimatorParameterNotify` (29059), `AnimatorForceSetAirMoveNotify` (21512), `EvtEntityRenderersChangedNotify` (25907), `EvtEntityStartDieEndNotify` (135), `EvtFaceToDirNotify` (20780), `EvtFaceToEntityNotify` (7118), `EvtSetAttackTargetNotify` (29999), `ServerBuffChangeNotify` (714). Behaviour: CMB-20, WLD-363.
   - [ ] **In-game:** fight a hilichurl camp with a bow user and a melee user for a minute; the gate trace shows `EvtDoSkillSuccNotify` (21893), `EvtBulletMoveNotify` (2475), `EvtBeingHitsCombineNotify` (8440), `EvtFaceToDirNotify` (20780) and `ServerBuffChangeNotify` (714), none undecodable.
+- [x] **PRO-301** The 7.2-only client packets decode: `EvtAnimatorParameterListNotify` (26877, pairs at 3, entity at 7), `SetEquipLockStateBatchReq` (26018, guids at 13, lock at 1) with `SetEquipLockStateBatchRsp` (26917, retcode 14, lock 4), and `AvatarPriorityListNotify` (27330, lists at 1 and 8). Behaviour: CMB-163, ACC-288, ACC-287.
+  - unit-tested: proto-v72 `v72_animator_parameter_list_takes_26877_with_the_pairs_at_3_and_the_entity_at_7`, `v72_set_equip_lock_state_batch_takes_26018_and_answers_on_26917`, `v72_avatar_priority_list_takes_27330_with_its_lists_at_1_and_8`
+  - [ ] **In-game:** fight a hilichurl in water for a minute, then refine a weapon with a locked duplicate through Auto Add; the gate trace shows no undecodable 26877 or 26018.
 - [x] **PRO-203** Sitting on chairs decodes on their 7.2 ids: `EvtAvatarLockChairReq` (5375), `EvtAvatarLockChairRsp` (29981), `EvtAvatarSitDownNotify` (9888), `EvtAvatarStandUpNotify` (23346). Behaviour: CMB-80.
   - [ ] **In-game:** sit on a bench and stand up again; the gate trace shows `EvtAvatarLockChairReq` (5375) answered on 29981, `EvtAvatarSitDownNotify` (9888) and `EvtAvatarStandUpNotify` (23346), none undecodable.
 - [x] **PRO-204** Fight props and life state decode on their 7.2 ids: `AvatarFightPropNotify` (1629), `AvatarFightPropUpdateNotify` (6762), `AvatarLifeStateChangeNotify` (21416), `EntityFightPropUpdateNotify` (23211), `WorldPlayerDieNotify` (4889). Behaviour: ACC-132, CMB-3, CMB-120, CMB-64, CMB-38, CMB-6.
