@@ -18,7 +18,8 @@ deduction pages, the quest notifies and the quest save part.
 - `tests/pack.rs`: Against the real pack (`OPEN_SHEN_TEST_PACK`): 35104 held from the first
   login past the born step; Act I's mains, 394, 20101, 388 and 303 startable; 1000502 accepted on
   a forced 1000501's finish; all 63 statue steps accepted at login past 35205 or live with 353's
-  next steps on its finish, none before it; one statue talk finishes only its own step; each
+  next steps on its finish, none before it; main 1013 startable and 101301 accepted once 101407
+  finishes; one statue talk finishes only its own step; each
   ascension main a lock row names is startable and waits only on its adventure rank (25, 35, 45,
   50, 58), and a level-up from 24 to 25, or a login at 25, accepts 2500101 alone; 398's hidden
   counters 39805 and 39806 finish once 39801 to 39804 have (only on a pack with their `Inferred`

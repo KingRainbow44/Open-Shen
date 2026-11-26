@@ -303,10 +303,11 @@ mod tests {
         QuestContentType::FailDungeon,
     ];
 
-    const TALK_CONTENTS: [QuestContentType; 3] = [
+    const TALK_CONTENTS: [QuestContentType; 4] = [
         QuestContentType::FinishItemGiving,
         QuestContentType::BargainSucc,
         QuestContentType::BargainFail,
+        QuestContentType::ItemLessThanBargain,
     ];
 
     /// Post-3.4 rows recovered from the 7.2 data and their 3.4 siblings.

@@ -15,8 +15,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `bargain.rs`: Bargains after official `Bargain`, runtime only: `Bargains`, `start` (expected price
   and mood drawn from the row, `BargainStartNotify`), `stop`, pure `offer` (official `offerPrice`),
   `BargainOfferPriceReq` (404, 405, the item paid on a win, content `BARGAIN_SUCC` or
-  `BARGAIN_FAIL`, `BargainFinished`), `GetBargainDataReq`, `GetAllActivatedBargainDataReq`, and the
-  `START_BARGAIN` and `STOP_BARGAIN` execs.
+  `BARGAIN_FAIL`, `BargainFinished`), `GetBargainDataReq`, `GetAllActivatedBargainDataReq`, the
+  `START_BARGAIN` and `STOP_BARGAIN` execs, and the `ITEM_LESS_THAN_BARGAIN` content over
+  `below_limit` (official `isPlayerItemLessThanBargainLimit`).
 - `chapter.rs`: `set_state` (official `setChapterStateByParentQuestId`, a backward move warns),
   `chapter_of`, `begun_by_main`, `begun_by_quest`, `can_start_parent` (the chapter's level gate),
   `notify_unsent` (begun chapters only) and `ChapterStateNotify`, sent once per state.

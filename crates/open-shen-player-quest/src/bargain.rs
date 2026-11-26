@@ -3,13 +3,13 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::item::{Cost, check_cost, pay};
+use open_shen_player_core::item::{Cost, check_cost, count, pay};
 use open_shen_proto::game::{self as wire, ActionReasonType, BargainResultType};
 use open_shen_resources::{BargainRow, QuestContent, QuestExec};
 use open_shen_types::{ItemCount, Retcode};
 use tracing::debug;
 
-use crate::content::{ContentCx, ContentEvent, Step, first_is};
+use crate::content::{ContentCx, ContentEvent, ItemChange, Step, first_is};
 use crate::event::BargainFinished;
 use crate::exec::{ExecCx, ExecError, ExecParams};
 use crate::notify::{audience, uid};
@@ -288,6 +288,50 @@ fn ended(content: &QuestContent, event: &ContentEvent, won: bool) -> Option<Step
     (succeeded == won && first_is(content, bargain)).then_some(Step::Set(1))
 }
 
+/// Official `isPlayerItemLessThanBargainLimit`: an unfinished bargain's top price is unaffordable.
+pub(crate) fn below_limit(world: &World, player: Entity, id: u32) -> bool {
+    let data = tables(world);
+    let Some(row) = data.quest().bargains.get(id) else {
+        return false;
+    };
+    let &[_, top] = &row.expected_value[..] else {
+        return false;
+    };
+    let bargains = world.get::<Bargains>(player);
+    let unfinished = bargains
+        .and_then(|bargains| bargains.0.get(&id))
+        .is_some_and(|bargain| {
+            !matches!(
+                bargain.state,
+                BargainState::Succeeded | BargainState::Failed
+            )
+        });
+
+    unfinished && count(world, player, row.item_id) < top
+}
+
+/// Official matches any lost item, then reads the bargain; nothing sets it back to 0.
+pub(crate) fn item_less_than_bargain(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::Item {
+        change: ItemChange::Lost(_),
+        ..
+    } = event
+    else {
+        return None;
+    };
+    let id = u32::try_from(*content.params.first()?).ok()?;
+    below_limit(cx.world, cx.player, id).then_some(Step::Set(1))
+}
+
+pub(crate) fn item_less_than_bargain_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let id = u32::try_from(*content.params.first()?).ok()?;
+    below_limit(cx.world, cx.player, id).then_some(1)
+}
+
 /// Official ignores what `startBargain` answers; only a bad param fails the exec.
 pub(crate) fn start_bargain(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let id = ExecParams::of(exec).u32(0)?;
@@ -310,13 +354,15 @@ pub(crate) fn stop_bargain(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exec
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::item::{ActionReason, grant};
+    use open_shen_resources::QuestContentType;
+    use open_shen_types::MainQuestId;
 
     use super::*;
     use crate::api::state;
     use crate::gate::Gate;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
-    use crate::testing::{BARGAIN, BARGAIN_QUEST, Harness, MATERIAL};
+    use crate::testing::{BARGAIN, BARGAIN_QUEST, Harness, MATERIAL, content};
 
     fn row() -> BargainRow {
         BargainRow {
@@ -491,6 +537,136 @@ mod tests {
             QuestState::Finished
         );
         assert_eq!(again.retcode, Retcode::BARGAIN_FINISHED.0);
+    }
+
+    fn give(harness: &mut Harness, count: u32) {
+        let items = [ItemCount {
+            item: MATERIAL,
+            count,
+        }];
+        let reason = ActionReason::new(ActionReasonType::GM);
+        grant(&mut harness.world, harness.player, &items, reason);
+    }
+
+    fn take(harness: &mut Harness, count: u32) {
+        let cost = Cost(vec![ItemCount {
+            item: MATERIAL,
+            count,
+        }]);
+        let reason = ActionReasonType::QUEST_ITEM;
+        let token = check_cost(&harness.world, harness.player, &cost, reason).unwrap();
+        pay(&mut harness.world, token);
+        harness.settle();
+    }
+
+    fn accept_haggle(harness: &mut Harness) {
+        harness.push(QuestOp::Accept {
+            quest: BARGAIN_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+    }
+
+    fn set_state(harness: &mut Harness, state: BargainState) {
+        let mut bargains = harness.world.get_mut::<Bargains>(harness.player).unwrap();
+        bargains.0.get_mut(&BARGAIN).unwrap().state = state;
+    }
+
+    #[test]
+    fn the_bargain_limit_holds_only_under_an_unfinished_bargain_s_top_price() {
+        let mut harness = Harness::new();
+        give(&mut harness, 199);
+        let below = |harness: &Harness, id| below_limit(&harness.world, harness.player, id);
+        assert!(!below(&harness, BARGAIN));
+
+        start(&mut harness.world, harness.player, BARGAIN).unwrap();
+        assert!(below(&harness, BARGAIN));
+        assert!(!below(&harness, 4242));
+        set_state(&mut harness, BargainState::Unstarted);
+        assert!(below(&harness, BARGAIN));
+        set_state(&mut harness, BargainState::Succeeded);
+        assert!(!below(&harness, BARGAIN));
+        set_state(&mut harness, BargainState::Failed);
+        assert!(!below(&harness, BARGAIN));
+
+        set_state(&mut harness, BargainState::Started);
+        give(&mut harness, 1);
+        assert!(!below(&harness, BARGAIN));
+    }
+
+    #[test]
+    fn losing_items_under_a_running_bargain_s_top_price_fails_its_quest() {
+        let mut harness = Harness::new();
+        give(&mut harness, 500);
+        accept_haggle(&mut harness);
+        start(&mut harness.world, harness.player, BARGAIN).unwrap();
+        harness.settle();
+
+        take(&mut harness, 300);
+        assert_eq!(
+            state(&harness.world, harness.player, BARGAIN_QUEST),
+            QuestState::Unfinished
+        );
+        take(&mut harness, 1);
+
+        assert_eq!(
+            state(&harness.world, harness.player, BARGAIN_QUEST),
+            QuestState::Failed
+        );
+    }
+
+    #[test]
+    fn a_quest_started_too_poor_for_its_running_bargain_fails_at_once() {
+        let mut harness = Harness::new();
+        give(&mut harness, 50);
+        start(&mut harness.world, harness.player, BARGAIN).unwrap();
+
+        accept_haggle(&mut harness);
+
+        assert_eq!(
+            state(&harness.world, harness.player, BARGAIN_QUEST),
+            QuestState::Failed
+        );
+    }
+
+    fn cx(harness: &Harness) -> ContentCx<'_> {
+        ContentCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: BARGAIN_QUEST,
+            main: MainQuestId(934),
+            start_game_minutes: 0,
+        }
+    }
+
+    #[test]
+    fn the_bargain_limit_moves_on_a_lost_item_only_while_unaffordable() {
+        let mut harness = Harness::new();
+        give(&mut harness, 100);
+        start(&mut harness.world, harness.player, BARGAIN).unwrap();
+        let limit = content(QuestContentType::ItemLessThanBargain, &[i64::from(BARGAIN)]);
+        let changed = |change| ContentEvent::Item {
+            item: MATERIAL,
+            held: 100,
+            change,
+        };
+        let (lost, obtained) = (
+            changed(ItemChange::Lost(1)),
+            changed(ItemChange::Obtained(1)),
+        );
+
+        let poor = cx(&harness);
+        assert_eq!(
+            item_less_than_bargain(&poor, &limit, &lost),
+            Some(Step::Set(1))
+        );
+        assert_eq!(item_less_than_bargain(&poor, &limit, &obtained), None);
+        assert_eq!(item_less_than_bargain_now(&poor, &limit), Some(1));
+
+        give(&mut harness, 100);
+        let rich = cx(&harness);
+        assert_eq!(item_less_than_bargain(&rich, &limit, &lost), None);
+        assert_eq!(item_less_than_bargain_now(&rich, &limit), None);
     }
 
     #[test]

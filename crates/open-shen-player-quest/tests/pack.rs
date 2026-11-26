@@ -132,6 +132,44 @@ fn main_388_is_startable() {
     assert_eq!(found, Startability::Startable);
 }
 
+/// Main 1013, three bargains whose steps fail on `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN`.
+const BARGAIN_MAIN: MainQuestId = MainQuestId(1013);
+/// 1013's entrance, accepted once main 1014's step 101407 finishes.
+const BARGAIN_ENTRANCE: QuestId = QuestId(101301);
+const BARGAIN_ENTRANCE_AFTER: QuestId = QuestId(101407);
+
+#[test]
+fn the_bargain_main_is_startable() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let found = startability(data.quest(), BARGAIN_MAIN, &[]);
+
+    assert_eq!(found, Startability::Startable);
+}
+
+#[test]
+fn finishing_main_1014_s_last_step_accepts_the_bargain_main_s_entrance() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(&mut world, player, PlayerProp::PlayerLevel, 60);
+
+    force_accept(&mut world, player, BARGAIN_ENTRANCE_AFTER, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    force_finish(&mut world, player, BARGAIN_ENTRANCE_AFTER).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let state = book.quest(BARGAIN_ENTRANCE).map(|quest| quest.state);
+    assert_eq!(state, Some(QuestState::Unfinished));
+}
+
 #[test]
 fn a_forced_main_s_next_step_accepts_on_its_own() {
     let Some(data) = real_pack() else {
