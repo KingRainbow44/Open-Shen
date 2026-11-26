@@ -10308,20 +10308,22 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
   - [x] **In-game:** place a new field in edit mode, save and leave edit mode, then press F at it without leaving the realm; the plant screen shows its free slots (not 0/0) and a seed sows.
 - [x] **HOM-47** Crops grow by wall time, also while the home is unloaded: the sprout gadget appears after the sprout time and the crop after the full time, without leaving the realm (one timer at the earliest change, `HomePlantFieldNotify`).
   - unit-tested: world-home `a_seed_sprouts_after_sprout_time`, `a_sprout_is_ready_after_grow_time`, `growth_continues_while_the_home_is_unloaded`, `the_crop_timer_swaps_the_sprout_for_the_crop_and_tells_the_home`, `a_sprouting_sub_field_shows_its_sprout_gadget`
-  - [x] **In-game:** sow a field in the realm and stay there past the seed's sprout time; the sprout appears without leaving the realm, and after the full time it turns into the crop.
+  - [ ] **In-game:** sow a field in the realm and stay there past the seed's sprout time; the sprout appears without leaving the realm, and after the full time it turns into the crop.
   - [ ] **In-game:** sow seeds in a field, log out for the sprout time, log back in and enter the realm; the field shows sprouts, and after the full time the crop can be harvested.
   - [ ] **In-game:** in the own realm type `time shift +1d` on stdin, sow a field, wait a minute and type `time reset` while staying in the realm; the field keeps the growth it had (its end time not a day later) and the sprout appears once the seed's sprout time has passed since sowing.
 - [x] **HOM-48** Harvesting a ripe crop as the owner gives the item and frees the slot; a tree crop shows its fruit as separate gather points and goes with the last; visitors cannot harvest.
-  - unit-tested: world-home `a_harvest_takes_one_point_and_reports_the_field_and_gather`, `harvesting_the_last_point_clears_the_sub_field_and_its_gadgets`, `a_ripe_bundle_shows_its_base_and_a_gadget_per_point_left`, `visitors_may_not_harvest`
+  - unit-tested: world-home `a_harvest_takes_one_point_and_reports_the_field_and_gather`, `harvesting_the_last_point_clears_the_sub_field_and_its_gadgets`, `the_last_harvest_kills_the_tree_base_then_its_fruit_each_before_it_leaves`, `a_ripe_bundle_shows_its_base_and_a_gadget_per_point_left`, `visitors_may_not_harvest`
   - [x] **In-game:** harvest a ripe crop as the owner; the item reaches the bag, the crop goes and the field slot shows empty and can be sown again.
   - [ ] **In-game:** sow seed 130001 (a tree crop, bundle 150001) and wait until it is ripe; the tree stands with its fruit, each fruit is picked on its own, and the tree goes with the last.
+    - FAIL 2026-11-26 L17-5: after the last fruit of tree crop 130001 is picked, the base 77305001 gets a DIE disappear but the 7.2 client keeps drawing the tree until the realm is re-entered.
+      - Fixed for rerun: every crop gadget a sub field clears now gets `LifeStateChangeNotify` (dead) before its disappear, the tree base first, as official `HomeSubFieldData::clearGadget`.
   - [ ] **In-game:** with a friend visiting, the friend tries to harvest a ripe crop; the client offers no gather, or the server refuses it, and the owner can still harvest it.
 - [x] **HOM-49** Crops stay through a leave and return, and a field moved in edit mode keeps its crops; a removed field drops them.
   - unit-tested: world-home `moving_a_field_keeps_its_crops`, `removing_a_field_drops_its_crops`, `a_respawn_drops_the_crops_of_a_removed_field`, `an_old_save_without_gathers_left_refills_them`
   - [x] **In-game:** with a ripe crop, leave the realm and come back; the crop stands where it was and can still be harvested.
 - [x] **HOM-50** Weeding a sown sub field (`HomePlantWeedReq`) clears it and its crop.
   - unit-tested: world-home `weeding_clears_a_sown_sub_field`, `weeding_takes_the_crop_away`
-  - [x] **In-game:** sow a field, then remove the seedling from the field's menu; the slot shows empty at once and can be sown again.
+  - [ ] **In-game:** sow a field, then remove the seedling from the field's menu; the slot shows empty at once and can be sown again.
 - [ ] **HOM-51** The client asks for the plant data (`HomePlantInfoReq`).
   - partial: `HomePlantInfoNotify` is sent after init / the request has no 7.2 id
   - blocked: client recovery (`HomePlantInfoReq` command id)

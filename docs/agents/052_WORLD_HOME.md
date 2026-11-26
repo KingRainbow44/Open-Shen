@@ -713,6 +713,11 @@ pub(crate) fn on_gathered(world: &mut World, event: &Gathered);
   gather row's item once. The pack holds 33 of the 58 drop rows, each exactly that item once, so
   the two agree; the other 25 are `079#drop-trees` (agent pick).
 - `HomePlantWeedReq` clears a sub field and its gadgets (`VISION_MISS`).
+- Every clear of a sub field's gadgets (refresh, harvest, weeding) is official
+  `HomeSubFieldData::clearGadget`: in spawn order (the base, then the points by index), each
+  gadget dies with a `LifeStateChangeNotify` (dead) to its viewers and then leaves with the
+  clear's vision type. The harvested point itself has already died through 048, so on the last
+  harvest it leaves before the base, where official kills it inside the clear, after the base.
 - A save from before `gathers_left` existed loads a sown sub field with `fresh_gathers`, where
   official clears a sown sub field whose set is empty (agent pick, so no crop is lost).
 - `HomePlantInfoNotify` (after scene init, and to the owner after every arrangement save, as
@@ -2238,3 +2243,14 @@ None.
   `a_refresh_stamped_in_a_later_week_holds_its_goods_until_that_week_has_passed` and
   `a_copy_refreshed_in_a_later_week_keeps_its_spot_until_that_week_has_passed` replace the stale
   ones, seen failing first.
+- [11-26-2026] (14:51:09) on `fix/feature-home-plant-tree-base-disappear` (L17-5): a tree crop's
+  base stayed drawn after its last fruit was picked, having had only a `VISION_DIE` disappear.
+  Official `HomePlantComp::gather` takes the index (`removeBundleIndex`), and the last one runs
+  `clearGadget(VISION_DIE)`, which calls `changeLifeState(LIFE_DEAD)` with its notify on each
+  gadget before it leaves, base first; then the drop and `HomePlantFieldNotify`. `crops.rs` now
+  clears every sub field that way (048's `leave_dead_as`, now public), for the `VISION_MISS`
+  clears too. Test `the_last_harvest_kills_the_tree_base_then_its_fruit_each_before_it_leaves`
+  seen failing first. Not changed: 048 kills the picked fruit before the home side runs, so a
+  last harvest kills it before the base and any harvest before the field notify (official: after
+  both); the 7.2 client's disappear handling was not read. In-game: HOM-48 tree check rerun, and
+  the HOM-47 sprout swap and HOM-50 weeding checks unticked; none run.

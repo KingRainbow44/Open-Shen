@@ -22,6 +22,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
+- [ ] **L17-5** (fixed for rerun) After the last fruit of tree crop 130001 is picked, the tree
+  base gets a DIE disappear but the 7.2 client keeps drawing it until the realm is re-entered.
+  Official 3.4 kills each crop gadget (`LifeStateChangeNotify`, dead) before its disappear, base
+  first; ours sent the disappear alone. Every crop clear now does the same, so the sprout swap and
+  weeding checks are unticked for a rerun too. Tests: HOM-48, HOM-47, HOM-50.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2. The 7.2
