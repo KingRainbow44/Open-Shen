@@ -1241,3 +1241,10 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   `offset_seen`, raised or lowered, before the rewind; 054 sends the time notifies. Test
   `a_changed_offset_queues_one_shift_event_either_way`, seen failing first; gate green. In-game
   check under ACC-48, not run.
+- [11-26-2026] (07:06:59) on `fix/feature-battlepass-login-mission-later-clock`: `begin_wake`
+  queued `WallClockShifted` after `rewind_wall_clock` queued `WallClockRewound`, so the resends
+  of rebased times (a furniture craft's `FurnitureMakeRsp`) reached the client before the time
+  notifies, and an open Creation Queue showed the craft ready against the old clock for about
+  16 s. The shift is queued before the rewind now, as the 19:40 entry meant. Test
+  `a_lowered_offset_queues_the_shift_before_the_rewind`, seen failing first. In-game check under
+  ACC-48, not run.
