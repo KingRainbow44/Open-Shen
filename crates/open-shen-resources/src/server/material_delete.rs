@@ -56,8 +56,7 @@ enum ExpireType {
     DelayWeekCountDown,
 }
 
-/// `{"id": 101001, "expireType": "CountDown", "expireTimeParam": ["604800"],
-/// "returnItemMap": {"202": 1.5}, "roundType": "ROUND_TYPE_CEIL"}`, the 3.4 column names.
+/// `{"id": 101001, "expireType": "CountDown", "returnItemMap": {"202": 1.5}}`, 3.4 columns.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct MaterialDeleteJson {
