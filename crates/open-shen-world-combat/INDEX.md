@@ -146,7 +146,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `amplify_reaction` is Melt or Vaporize counts that for the attacker's player instead.
 - `src/recompute.rs`: `server_damage`, official 3.4 `Creature::onBeingHit` (defense,
   `LevelSuppressExcelConfigData`, `AttackAttenuationExcelConfigData`, the hashed critical roll,
-  rock ratios, the 0.01 floor, the 9,999,999 cap, `ClampDamageReceivedMixin`'s clamp, the Melt
+  rock ratios, a bullet's `bulletWane` ratio, the 0.01 floor, the 9,999,999 cap,
+  `ClampDamageReceivedMixin`'s clamp, the Melt
   and Vaporize amplify ratio with the attacker's reaction bonus and elemental mastery);
   `DamageHooks` (the attack site, the damage mixins, avatar levels and the hit's source, filled
   above this crate),

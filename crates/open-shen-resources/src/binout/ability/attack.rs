@@ -1,8 +1,11 @@
 //! Attack configs a hit names, and the damage mixins and hit predicates the recompute reads.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
+use crate::binout::ability::action::CampTargetType;
 use crate::binout::ability::dynamic::DynamicFloat;
 
 /// Official `ConfigAttackInfo`: what a hit's site deals.
@@ -14,7 +17,85 @@ pub struct AttackInfo {
     pub attenuation_group: String,
     pub can_hit_head: bool,
     pub can_be_modified_by: ModifiedBy,
-    pub bullet_wane: Option<Value>,
+    pub bullet_wane: Option<BulletWane>,
+}
+
+/// Official `ConfigBulletWane`'s damage half; 7.2 hides the damage keys among `unnamed`.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(from = "Map<String, Value>")]
+pub struct BulletWane {
+    pub wane_delay: f32,
+    /// `damageWaneInterval`, `damageWaneRatio` and `damageWaneMinRatio`, when any is named.
+    pub damage: Option<DamageWane>,
+    /// Every float under an unnamed key; any of them may be a damage field.
+    pub unnamed: Vec<f32>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DamageWane {
+    pub interval: f32,
+    pub ratio: f32,
+    pub min_ratio: f32,
+}
+
+impl From<Map<String, Value>> for BulletWane {
+    fn from(object: Map<String, Value>) -> Self {
+        let float = |key: &str| object.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        let named = DAMAGE_WANE_KEYS.iter().any(|key| object.contains_key(*key));
+        let damage = named.then(|| DamageWane {
+            interval: float(DAMAGE_WANE_KEYS[0]),
+            ratio: float(DAMAGE_WANE_KEYS[1]),
+            min_ratio: float(DAMAGE_WANE_KEYS[2]),
+        });
+        let unnamed = object
+            .iter()
+            .filter(|(key, _)| is_unnamed(key))
+            .filter_map(|(_, value)| value.as_f64())
+            .map(|value| value as f32)
+            .collect();
+
+        Self {
+            wane_delay: float("waneDelay"),
+            damage,
+            unnamed,
+        }
+    }
+}
+
+const DAMAGE_WANE_KEYS: [&str; 3] = [
+    "damageWaneInterval",
+    "damageWaneRatio",
+    "damageWaneMinRatio",
+];
+
+impl BulletWane {
+    /// Official `getDamagePercentageWaneRatio`; None while 7.2's hidden keys leave it open.
+    pub fn damage_ratio(&self, bullet_fly_time_ms: u32) -> Option<f32> {
+        let fly_s = (f64::from(bullet_fly_time_ms as i32) / 1000.0) as f32;
+        let elapsed = (fly_s - self.wane_delay).max(0.0);
+        if let Some(damage) = self.damage {
+            return Some(damage.ratio_after(elapsed));
+        }
+
+        // Any unnamed float may be the interval or the min ratio; 1 only if no choice changes it.
+        let stepped = |interval: f32| interval > f32::EPSILON && (elapsed / interval) as i32 != 0;
+        let open = self
+            .unnamed
+            .iter()
+            .any(|&value| stepped(value) || value > 1.0);
+        (!open).then_some(1.0)
+    }
+}
+
+impl DamageWane {
+    fn ratio_after(self, elapsed_s: f32) -> f32 {
+        if self.interval <= f32::EPSILON {
+            return 1.0;
+        }
+
+        let steps = (elapsed_s / self.interval) as i32;
+        self.min_ratio.max(1.0 - steps as f32 * self.ratio)
+    }
 }
 
 /// Official `ConfigAttackProperty`; every 3.4 field is named in 7.2, so its unnamed keys are new.
@@ -70,6 +151,24 @@ pub(crate) fn attack_info(object: &Value, nested: bool) -> Option<AttackInfo> {
         Some(info) => AttackInfo::deserialize(info).ok(),
         None => Some(AttackInfo::default()),
     }
+}
+
+/// `attackTargetMapEvent.attackInfoMap` by official `TargetType` code; unknown names are left out.
+pub(crate) fn attack_target_map(object: &Value) -> BTreeMap<u32, AttackInfo> {
+    let entries = object
+        .get("attackTargetMapEvent")
+        .and_then(|event| event.get("attackInfoMap"))
+        .and_then(Value::as_object);
+    let mut infos = BTreeMap::new();
+    for (name, info) in entries.into_iter().flatten() {
+        let target = CampTargetType::deserialize(Value::String(name.clone()));
+        let (Ok(target), Ok(info)) = (target, AttackInfo::deserialize(info)) else {
+            continue;
+        };
+        infos.insert(target as u32, info);
+    }
+
+    infos
 }
 
 /// `ModifyDamageMixin` and `ModifyBeHitDamageMixin`; a set float changes the attack.
@@ -245,6 +344,77 @@ mod tests {
 
         assert!(!tower.unread);
         assert!(other.unread);
+    }
+
+    #[test]
+    fn a_named_bullet_wane_steps_as_official() {
+        let wane: BulletWane = serde_json::from_value(object(
+            r#"{ "waneDelay": 0.5, "damageWaneInterval": 0.1, "damageWaneRatio": 0.1,
+                 "damageWaneMinRatio": 0.3, "hitLevelWaneMin": "Mute" }"#,
+        ))
+        .unwrap();
+        let flat = BulletWane {
+            damage: Some(DamageWane {
+                interval: 0.0,
+                ..wane.damage.unwrap()
+            }),
+            ..wane.clone()
+        };
+
+        assert_eq!(wane.wane_delay, 0.5);
+        assert!(wane.unnamed.is_empty());
+        assert_eq!(wane.damage_ratio(500), Some(1.0));
+        assert_eq!(wane.damage_ratio(560), Some(1.0));
+        assert_eq!(wane.damage_ratio(750), Some(0.8));
+        assert_eq!(wane.damage_ratio(2000), Some(0.3));
+        assert_eq!(flat.damage_ratio(2000), Some(1.0));
+    }
+
+    #[test]
+    fn an_unnamed_bullet_wane_is_one_only_before_any_candidate_step() {
+        let wane: BulletWane = serde_json::from_value(object(
+            r#"{ "BHJLGEGPPOG": 0.05, "CEPBCHBAGKA": 0.1, "KIHIAPGFJOO": 0.05,
+                 "LGKOBLJOIDA": 0.1, "MNGLPGMHFJE": 0.1, "NEJGAEOJPEF": 0.1,
+                 "PLEHJGPCBKK": 0.1, "hitLevelWaneMin": "Mute", "waneDelay": 0.7 }"#,
+        ))
+        .unwrap();
+        let above_one = BulletWane {
+            unnamed: vec![0.1, 1.5],
+            ..wane.clone()
+        };
+
+        assert_eq!(wane.damage, None);
+        assert_eq!(wane.unnamed.len(), 7);
+        assert_eq!(wane.damage_ratio(0), Some(1.0));
+        assert_eq!(wane.damage_ratio(740), Some(1.0));
+        assert_eq!(wane.damage_ratio(760), None);
+        assert_eq!(above_one.damage_ratio(0), None);
+    }
+
+    #[test]
+    fn trigger_attack_target_map_event_reads_its_attack_by_target_type() {
+        let event = object(
+            r#"{ "$type": "TriggerAttackTargetMapEvent", "attackTargetMapEvent": {
+                 "attackInfoMap": {
+                   "Alliance": { "attackTag": "Sucrose_WindBlackHole",
+                     "canBeModifiedBy": "OriginOwner" },
+                   "Enemy": { "attackProperty": { "damagePercentage": "Hole_Damage" },
+                     "attackTag": "Elemental_Art" },
+                   "ODDBALL": { "attackTag": "Unknown" } } } }"#,
+        );
+
+        let map = attack_target_map(&event);
+
+        let tags: Vec<(u32, &str)> = map
+            .iter()
+            .map(|(code, info)| (*code, info.attack_tag.as_str()))
+            .collect();
+        assert_eq!(tags, [(1, "Sucrose_WindBlackHole"), (2, "Elemental_Art")]);
+        assert_eq!(
+            map[&2].attack_property.damage_percentage,
+            DynamicFloat::Key(key_hash("Hole_Damage"))
+        );
+        assert!(attack_target_map(&object(r#"{ "$type": "x" }"#)).is_empty());
     }
 
     #[test]

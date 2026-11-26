@@ -226,6 +226,10 @@ fn insert_avatar_feature_tags(world: &mut World, avatar: Entity) {
     world.entity_mut(avatar).insert(FeatureTags(tags));
 }
 
+/// The monster row whose config official `findAttackEventConfig` reads anim events from.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MonsterConfigId(pub MonsterId);
+
 /// What a monster's embryos depend on beyond its excel row; `affixes` sorted, as official.
 pub struct MonsterEmbryos<'a> {
     pub monster_id: MonsterId,
@@ -249,7 +253,9 @@ pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &Mons
         .iter()
         .copied()
         .collect();
-    world.entity_mut(monster).insert(FeatureTags(tags));
+    world
+        .entity_mut(monster)
+        .insert((FeatureTags(tags), MonsterConfigId(embryos.monster_id)));
     let Some(non_humanoid) = non_humanoid_list(&data) else {
         return;
     };

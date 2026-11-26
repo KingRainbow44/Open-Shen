@@ -985,7 +985,8 @@ Unit tests:
   `defense_factor_matches_hand_values`, `level_suppression_follows_the_table`,
   `the_critical_roll_matches_the_official_hash`, `a_normal_hit_follows_the_official_formula`,
   `a_true_damage_hit_is_its_damage_extra`, `an_elemental_hit_keeps_the_client_damage`,
-  `a_clamp_received_caps_at_its_hp_ratio`, `the_origin_owner_walk_gives_up_past_ten_owners`.
+  `a_clamp_received_caps_at_its_hp_ratio`, `the_origin_owner_walk_gives_up_past_ten_owners`,
+  `a_bullet_wane_scales_the_normal_hit_before_defense`.
 - `kill.rs`: `kill_ignores_invincible_and_lock_hp`, `kill_spares_a_godmode_avatar`,
   `a_killing_hit_emits_creature_died_naming_the_killers_player`,
   `the_killer_uid_follows_an_owned_gadget_to_its_player`,
@@ -1181,10 +1182,15 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
   `HitSource.amplify_reaction` and the `Melt`/`Stream` branch.
 - [x] R8 amplify in `recompute.rs`: tests on `todo!()` stubs seen failing, then official
   `getElementAmplifyRatio` in `server_damage` and the overdose-only keep in `resolvable`.
-- [ ] `recompute.rs`: the attacks whose inputs 7.2 now maps but the server does not model yet:
+- [x] `recompute.rs`: the attacks whose inputs 7.2 now maps but the server does not model yet:
   anim event attacks (`hashed_anim_event_id` 155), gadget damage actions
   (`use_gadget_damage_action` 938, `gadget_damage_action_idx` 975), `TriggerAttackTargetMapEvent`
-  (`target_type` 1900) and `bulletWane` (`bullet_fly_time_ms` 1496).
+  (`target_type` 1900) and `bulletWane` (`bullet_fly_time_ms` 1496). Built in world-ability's
+  attack site and world-combat's formula (CMB-30).
+- [ ] Client recovery: which of the seven unnamed 7.2 `ConfigBulletWane` floats are
+  `damageWaneInterval`, `damageWaneRatio` and `damageWaneMinRatio` (the 7.2 client's wane reader
+  or its class layout), then name them in the pack; until then a 7.2 bullet past its `waneDelay`
+  keeps the client number.
 - [x] Route the four other official `Avatar::changeStamina` callers through
   `change_avatar_stamina`: world-ability's `deductStaminaHandler` action and its
   `AbilityCostStaminaMixin` cost (`cost_stamina`), each with its `is_swim` as `force_zero_die`;
@@ -1733,3 +1739,54 @@ None.
   it now sends the viewers' after it. The life state notify was already official (`sendProto` to
   the owner, after the HP). Test `the_entry_refresh_tells_the_owner_then_the_other_viewers_the_current_avatar_hp`,
   seen failing first. In-game check under CMB-136, not run.
+- [11-26-2026] (11:07:45) CMB-30 design, `feat/world-combat-recompute-mapped-attacks`, from official
+  3.4 `AttackResult::fromClient`, `fillByAttackInfo`, `getDamagePercentageWaneRatio`,
+  `Creature::findAttackEventConfig`, `Gadget::findAttackEventConfig` and
+  `Gadget::getTriggerAction`. Still behind `recompute_damage`, off by default.
+  - Site order, as official: a nonzero `hashed_anim_event_id` is an anim event attack, else
+    `use_gadget_damage_action` a gadget damage action, else the ability identifier. An anim event
+    is the attacker's config `combat.animEvents` entry whose name hashes (the ability string hash)
+    to the hit's; an avatar's config by its row's `combatConfigHash`, a monster's by the row id
+    world-ability now keeps on it (`MonsterConfigId`, set in `init_monster_abilities`), a
+    gadget's by its row's `jsonName` (045's `LuaCallHooks::gadget_id`). A gadget damage action is
+    the attacker gadget's `gadget.triggerActions[gadget_damage_action_idx]` for a
+    `ConfigBulletPattern` or `ConfigMultiBulletPattern`, `gadget.collisionActions[..]` for a
+    `ConfigGadgetCollidedPattern`, read only when that action is a
+    `ConfigGadgetDamageByAttackValue`. A `TriggerAttackTargetMapEvent` site reads the
+    `attackInfoMap` entry of the hit's `target_type` (official `TargetType` codes, the order
+    `CampTargetType` already uses). The resolved anim event name is what `ModifyDamage` mixins
+    match their `animEventNames` against (`AttackConfig.anim_event_id`).
+  - Outside an ability official evaluates each attack float as its fixed value; a keyed or
+    expression float there keeps the client number. An anim event the attacker's config lacks, a
+    non-damage or missing trigger action, a `target_type` the map lacks and an attacker that is no
+    gadget under `use_gadget_damage_action` keep it too (official would deal its empty attack).
+  - `bulletWane`, only for an attacker of excel type `Bullet` (official `EntityType` 3): official
+    `max(damageWaneMinRatio, 1 - int(max(0, fly_s - waneDelay) / damageWaneInterval) *
+    damageWaneRatio)`, 1 for an interval at or under `FLT_EPSILON`, `fly_s` the hit's
+    `bullet_fly_time_ms` over 1000. It multiplies the normal branch's elemental base before the
+    defense factor, as official; true damage and `ignoreAttackerProperty` hits skip it.
+    `AttackConfig.bullet_wane` carries it (None reads 1).
+  - Client recovery: the 7.2 pack hides the three damage wane keys among seven unnamed floats
+    (3.4 has seven wane floats besides `waneDelay`: damage, element durability and hit level), and
+    every 7.2 `bulletWane` holds the same values, so values cannot place them. The server reads
+    the 3.4 names when present; under hidden names the wane is 1 while no unnamed float, as an
+    interval, has stepped (and none exceeds 1, so none can be a min ratio above 1), else the hit
+    keeps the client number.
+  - Tests: resources `a_named_bullet_wane_steps_as_official`,
+    `an_unnamed_bullet_wane_is_one_only_before_any_candidate_step`,
+    `trigger_attack_target_map_event_reads_its_attack_by_target_type`,
+    `anim_events_and_gadget_damage_actions_read_their_attack_info`; world-combat
+    `a_bullet_wane_scales_the_normal_hit_before_defense`; world-ability
+    `an_anim_event_attack_resolves_from_the_attacker_config`,
+    `a_gadget_damage_action_resolves_from_the_gadget_pattern`,
+    `a_target_map_event_resolves_by_the_hit_target_type`,
+    `a_bullet_wane_applies_only_to_a_bullet_attacker`. No captured 7.2 hits exist yet
+    (`server_damage_matches_captured_hits`, CMB-31), so the golden numbers are the official
+    formulas'. In-game check under CMB-30, unticked.
+- [11-26-2026] (11:18:30) Built on `feat/world-combat-recompute-mapped-attacks` as the 11:07:45
+  design: resources `ConfigCombat.anim_events`, `ConfigEntity.damage_actions`, `BulletWane`
+  (`AttackInfo.bullet_wane`) and the `TriggerAttackTargetMapEvent` action kind with
+  `ActionParams::AttackTargetMap`; world-combat `AttackConfig.anim_event_id` and `bullet_wane`;
+  world-ability's attack site in official `fromClient` order and `MonsterConfigId`. Every test of
+  the design was seen failing on `todo!()` stubs (the formula test on the unwaned formula) before
+  its implementation. In-game checks under CMB-30 not run (this task may not start the client).

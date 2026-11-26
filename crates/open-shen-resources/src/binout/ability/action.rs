@@ -1,5 +1,6 @@
 //! Typed ability actions and mixins for the kinds the server runs; every other kind keeps its name.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use open_shen_types::{FightProp, GadgetId, ItemId, MonsterId};
@@ -8,7 +9,8 @@ use serde_json::Value;
 use tracing::debug;
 
 use crate::binout::ability::attack::{
-    AttackInfo, ClampDamageParams, ModifyDamageParams, attack_info, modify_damage,
+    AttackInfo, ClampDamageParams, ModifyDamageParams, attack_info, attack_target_map,
+    modify_damage,
 };
 use crate::binout::ability::dynamic::DynamicFloat;
 use crate::binout::ability::predicate::{ActionTarget, ConfigPredicate};
@@ -74,6 +76,7 @@ pub enum ActionKind {
     SetTeamFightPropertyToOverrideMapKey,
     Summon,
     TriggerAttackEvent,
+    TriggerAttackTargetMapEvent,
     TriggerCreateGadgetToEquipPart,
     TriggerDropEquipParts,
     TriggerThrowEquipPart,
@@ -84,7 +87,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 52] = [
+    pub const SERVER: [Self; 53] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddServerBuff,
@@ -133,6 +136,7 @@ impl ActionKind {
         Self::SetTeamFightPropertyToOverrideMapKey,
         Self::Summon,
         Self::TriggerAttackEvent,
+        Self::TriggerAttackTargetMapEvent,
         Self::TriggerCreateGadgetToEquipPart,
         Self::TriggerDropEquipParts,
         Self::TriggerThrowEquipPart,
@@ -196,6 +200,7 @@ impl ActionKind {
             Self::SetTeamFightPropertyToOverrideMapKey => "SetTeamFightPropertyToOverrideMapKey",
             Self::Summon => "Summon",
             Self::TriggerAttackEvent => "TriggerAttackEvent",
+            Self::TriggerAttackTargetMapEvent => "TriggerAttackTargetMapEvent",
             Self::TriggerCreateGadgetToEquipPart => "TriggerCreateGadgetToEquipPart",
             Self::TriggerDropEquipParts => "TriggerDropEquipParts",
             Self::TriggerThrowEquipPart => "TriggerThrowEquipPart",
@@ -248,6 +253,8 @@ pub enum ActionParams {
     AffixStart(AffixStartParams),
     /// `DamageByAttackValue` and `TriggerAttackEvent`: the attack a hit naming the site deals.
     Attack(Box<AttackInfo>),
+    /// `TriggerAttackTargetMapEvent`: the attack per official `TargetType` code of the hit.
+    AttackTargetMap(Box<BTreeMap<u32, AttackInfo>>),
     /// `AddServerBuff` and `RemoveServerBuff`.
     ServerBuff(ServerBuffParams),
     ShareCdSkillStart(ShareCdSkillStartParams),
@@ -905,6 +912,9 @@ impl ActionParams {
             ActionKind::DamageByAttackValue | ActionKind::TriggerAttackEvent => {
                 let nested = kind == ActionKind::TriggerAttackEvent;
                 attack_info(object, nested).map(|info| Self::Attack(Box::new(info)))
+            }
+            ActionKind::TriggerAttackTargetMapEvent => {
+                Some(Self::AttackTargetMap(Box::new(attack_target_map(object))))
             }
             ActionKind::AddServerBuff | ActionKind::RemoveServerBuff => {
                 typed(object).map(Self::ServerBuff)

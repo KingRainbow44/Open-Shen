@@ -39,9 +39,11 @@ authorities read.
   world-combat's share cooldowns; `ModifySkillCDByModifierCountMixin`'s invoke executor, registered
   in `mixins/mod.rs`.
 - `src/exec/damage.rs`: S4 behind world-combat's `[game.combat] recompute_damage` (off, every
-  hook returns at once): `DamageHooks.attack` (the hit's `DamageByAttackValue` or
-  `TriggerAttackEvent` site by its `ability_identifier`, floats through `eval`; none for an anim
-  event, a modifier attack, a level element ability, `canHitHead` or `bulletWane`) and
+  hook returns at once): `DamageHooks.attack` (official `fromClient`: the attacker config's anim
+  event by `hashed_anim_event_id`, a gadget's damage trigger action, else the hit's
+  `DamageByAttackValue`, `TriggerAttackEvent` or `TriggerAttackTargetMapEvent` site by its
+  `ability_identifier`, floats through `eval`, and a bullet's `bulletWane`; none for a modifier
+  attack, a level element ability, `canHitHead` or a 7.2 wane its unnamed keys leave open) and
   `DamageHooks.mixins` (an actor's mixins in official `foreachMixin` order: `ModifyDamageMixin`
   on `onHittingOther`, `ModifyBeHitDamageMixin` on `onBeHittingOther`, `MonsterDefendMixin` and
   `ClampDamageReceivedMixin` on `onBeingHit`, and `ElementShieldMixin` there, which takes a hit
@@ -99,8 +101,8 @@ authorities read.
   talent `ModifyAbility` specials into the server override map, those under 7.2's unnamed
   `Hexenzirkel` condition left out, `UnlockTalentParam` into `TalentParams`),
   `init_monster_abilities` and
-  `init_gadget_abilities` (excel `FeatureTags` on avatars and monsters, `GadgetEntityType` on
-  gadgets; official `getAllCommonAbility` order; none for a monster or moving
+  `init_gadget_abilities` (excel `FeatureTags` on avatars and monsters, `MonsterConfigId` on
+  monsters for their anim events, `GadgetEntityType` on gadgets; official `getAllCommonAbility` order; none for a monster or moving
   gadget while the pack leaves `nonHumanoidMoveAbilities` unnamed, nor for a gadget whose move
   type 7.2 obfuscates), the embryo diff
   `reconcile` (a dropped embryo's id keeps a client instance of another name) and its once-per-hash warning for an ability the pack lacks.

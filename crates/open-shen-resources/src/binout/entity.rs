@@ -1,11 +1,19 @@
-use serde::Deserialize;
+use std::collections::HashMap;
+
+use serde::{Deserialize, Deserializer};
+use serde_json::Value;
+
+use crate::binout::ability::attack::{AttackInfo, attack_info};
 
 /// The part of an avatar, monster or gadget config the world crates share.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ConfigEntity {
     pub abilities: Vec<EntityAbility>,
     pub combat: ConfigCombat,
+    /// A gadget pattern's `ConfigGadgetDamageByAttackValue`s, by official trigger action index.
+    #[serde(rename = "gadget", deserialize_with = "damage_actions")]
+    pub damage_actions: Vec<Option<AttackInfo>>,
     #[serde(rename = "move")]
     pub movement: ConfigMove,
     pub entity_tags: ConfigEntityTags,
@@ -39,11 +47,49 @@ pub struct ConfigEntityTags {
     pub init_tags: Vec<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct ConfigCombat {
     pub property: CombatProperty,
     pub summon: ConfigSummon,
+    /// Official `ConfigAttackEvent`s by anim event id; one whose attack fails to parse is left out.
+    #[serde(rename = "animEvents", deserialize_with = "anim_events")]
+    pub anim_events: HashMap<String, AttackInfo>,
+}
+
+fn anim_events<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<HashMap<String, AttackInfo>, D::Error> {
+    let events = Value::deserialize(deserializer)?;
+    let events = events.as_object().into_iter().flatten();
+
+    Ok(events
+        .filter_map(|(name, event)| Some((name.clone(), attack_info(event, false)?)))
+        .collect())
+}
+
+/// Official `Gadget::getTriggerAction`: a bullet's triggers, a collided gadget's collisions.
+fn damage_actions<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<Option<AttackInfo>>, D::Error> {
+    let pattern = Value::deserialize(deserializer)?;
+    let list = match pattern.get("$type").and_then(Value::as_str) {
+        Some("ConfigBulletPattern" | "ConfigMultiBulletPattern") => "triggerActions",
+        Some("ConfigGadgetCollidedPattern") => "collisionActions",
+        _ => return Ok(Vec::new()),
+    };
+    let actions = pattern.get(list).and_then(Value::as_array);
+
+    Ok(actions.into_iter().flatten().map(damage_action).collect())
+}
+
+fn damage_action(action: &Value) -> Option<AttackInfo> {
+    let kind = action.get("$type").and_then(Value::as_str);
+    if kind != Some("ConfigGadgetDamageByAttackValue") {
+        return None;
+    }
+
+    attack_info(action, false)
 }
 
 /// A monster's summon slots, official `ConfigSummon` read by `Monster::initAbility`.
@@ -80,6 +126,7 @@ pub struct ConfigMove {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::DynamicFloat;
 
     fn names(config: &ConfigEntity) -> Vec<&str> {
         config
@@ -186,6 +233,52 @@ mod tests {
         )
         .unwrap();
         assert_eq!(config.entity_tags.init_tags, ["Is_Fish", "CannonTarget"]);
+    }
+
+    #[test]
+    fn anim_events_and_gadget_damage_actions_read_their_attack_info() {
+        let avatar: ConfigEntity = serde_json::from_str(
+            r#"{ "combat": { "animEvents": {
+                "ATK01": { "attackInfo": { "attackProperty": { "damagePercentage": 0.28 },
+                  "attackTag": "NormalAttack_01" }, "attackPattern": {} },
+                "ATK02": { "attackInfo": { "canBeModifiedBy": "Nobody" } } } } }"#,
+        )
+        .unwrap();
+        let bullet: ConfigEntity = serde_json::from_str(
+            r#"{ "gadget": { "$type": "ConfigMultiBulletPattern", "triggerActions": [
+                { "$type": "ConfigGadgetDoAttackEvent", "attackEvent": "Explode" },
+                { "$type": "ConfigGadgetDamageByAttackValue",
+                  "attackInfo": { "attackTag": "Lazer" } } ] } }"#,
+        )
+        .unwrap();
+        let collided: ConfigEntity = serde_json::from_str(
+            r#"{ "gadget": { "$type": "ConfigGadgetCollidedPattern",
+                 "triggerActions": [ { "$type": "ConfigGadgetDamageByAttackValue" } ],
+                 "collisionActions": [ { "$type": "ConfigGadgetDamageByAttackValue",
+                   "attackInfo": { "attackTag": "Hit" } } ] } }"#,
+        )
+        .unwrap();
+        let other: ConfigEntity = serde_json::from_str(
+            r#"{ "gadget": { "$type": "ConfigCrystalPattern", "triggerActions": [
+                { "$type": "ConfigGadgetDamageByAttackValue" } ] } }"#,
+        )
+        .unwrap();
+
+        let atk01 = &avatar.combat.anim_events["ATK01"];
+        assert_eq!(
+            atk01.attack_property.damage_percentage,
+            DynamicFloat::Const(0.28)
+        );
+        assert_eq!(atk01.attack_tag, "NormalAttack_01");
+        assert!(!avatar.combat.anim_events.contains_key("ATK02"));
+        let tags = |config: &ConfigEntity| -> Vec<Option<String>> {
+            let tag = |action: &Option<AttackInfo>| action.as_ref().map(|i| i.attack_tag.clone());
+            config.damage_actions.iter().map(tag).collect()
+        };
+        assert_eq!(tags(&bullet), [None, Some("Lazer".to_owned())]);
+        assert_eq!(tags(&collided), [Some("Hit".to_owned())]);
+        assert!(other.damage_actions.is_empty());
+        assert!(avatar.damage_actions.is_empty());
     }
 
     #[test]

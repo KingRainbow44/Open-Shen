@@ -45,8 +45,8 @@ pub use binout::ability::action::{
     UseItemParams,
 };
 pub use binout::ability::attack::{
-    AttackInfo, AttackProperty, ClampDamageParams, DamageClampType, ModifiedBy, ModifyDamageParams,
-    is_unnamed,
+    AttackInfo, AttackProperty, BulletWane, ClampDamageParams, DamageClampType, DamageWane,
+    ModifiedBy, ModifyDamageParams, is_unnamed,
 };
 pub use binout::ability::dynamic::{DynamicFloat, Op, Token};
 pub use binout::ability::predicate::{
