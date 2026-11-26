@@ -233,7 +233,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.7** Platforms, routes and seelies (7 tests): WLD-271, WLD-272, WLD-278
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
-- [ ] **WLD 4.10** Env animals (9 tests): WLD-284, WLD-285, WLD-288
+- [ ] **WLD 4.10** Env animals (8 tests): WLD-284, WLD-285, WLD-288
 - [ ] **WLD 5.1** Monster spawn, names and levels (4 tests): WLD-298, WLD-372, WLD-373, WLD-301
 - [ ] **WLD 5.2** Alert and engaged players (1 test): WLD-307
 - [ ] **WLD 5.3** Monster death and drops (9 tests): WLD-311, WLD-312, WLD-313, WLD-314, WLD-319, WLD-320

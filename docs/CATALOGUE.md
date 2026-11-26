@@ -4524,7 +4524,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
   - plan: 048, 049
   - crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `scene_env_animal.rs`), game
     (`console/commands.rs`, `seam/scene.rs`)
-  - [ ] **In-game:** `tp -358 202 -695 3`, wait for butterflies, then `weather rain @<uid>`; the
+  - [x] **In-game:** `tp -358 202 -695 3`, wait for butterflies, then `weather rain @<uid>`; the
     butterflies already out fly off at once.
   - [ ] **In-game:** in scene 3, `spawn gadget 70590008` (a firefly, placed on the avatar); within a
     second it vanishes and a firefly appears 5 m away. Walk within 3 m of it; it blinks away again.
