@@ -181,6 +181,7 @@ fn init(world: &mut World, _: &WorldInit) {
         blossom_chest::blossom_chest_info,
         boss_chest::boss_chest_info,
         monster::scene_monster_info,
+        monster::summon::summon_info,
         npc::scene_npc_info,
         vehicle::avatar_vehicle_info,
         fish_pool::fish_pool_info,
@@ -251,6 +252,9 @@ fn init(world: &mut World, _: &WorldInit) {
         .expect("one executor per ability action kind");
     executors
         .action(ActionKind::KillServerGadget, ability::kill_server_gadget)
+        .expect("one executor per ability action kind");
+    executors
+        .action(ActionKind::Summon, monster::summon::summon)
         .expect("one executor per ability action kind");
     executors
         .action(ActionKind::GenerateElemBall, elem_ball::generate_elem_ball)

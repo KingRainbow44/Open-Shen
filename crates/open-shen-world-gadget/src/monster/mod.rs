@@ -7,6 +7,7 @@ pub mod hate;
 pub mod hp_drop;
 pub(crate) mod level;
 pub mod route;
+pub mod summon;
 pub(crate) mod watcher;
 
 use std::collections::BTreeSet;
@@ -17,7 +18,7 @@ use open_shen_proto::game::{
     MonsterBornType, MonsterForceAlertNotify, SceneEntityAiInfo, SceneEntityInfo, SceneMonsterInfo,
     SceneWeaponInfo, scene_entity_info,
 };
-use open_shen_resources::{MonsterDescribeRow, MonsterTables};
+use open_shen_resources::{MonsterDescribeRow, MonsterRow, MonsterTables, ResourcePack};
 use open_shen_types::{DropId, EntityCategory, GadgetId, LifeState, MonsterId, Uid, Vec3};
 use open_shen_world_ability::{Abilities, MonsterEmbryos, init_monster_abilities};
 use open_shen_world_combat::{Life, init_monster_props};
@@ -29,7 +30,7 @@ use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError, Sp
 use open_shen_world_scene::aoi::{Visibility, VisionLevel};
 use open_shen_world_scene::authority::{Authority, AuthorityRule};
 use open_shen_world_scene::entity::{
-    BornPos, SpawnId, SpawnSpec, Transform, despawn_entities, spawn_entities,
+    BornPos, SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
 };
 use open_shen_world_scene::ids::InScene;
 use tracing::warn;
@@ -38,6 +39,8 @@ use crate::error::SpawnError;
 use crate::gadget::{BORN, MISS, vision_level};
 use crate::monster::hp_drop::DroppedHpPercent;
 use crate::persist::SavedMonsters;
+
+pub use summon::{SummonSlots, Summoned};
 
 macro_rules! monster_kinds {
     ($($variant:ident = $code:literal => $name:literal,)*) => {
@@ -106,13 +109,6 @@ pub struct LevelRoute(pub u32);
 pub struct MonsterWeapon {
     pub gadget_id: GadgetId,
     pub monster: Entity,
-}
-
-/// On a monster another summoned; official `is_alive_by_owner_` makes it die with `summoner`.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Summoned {
-    pub summoner: Entity,
-    pub alive_by_owner: bool,
 }
 
 /// `script` is the group entry for group monsters; `entity` an entity to spawn onto.
@@ -184,6 +180,15 @@ fn lab_name(
 
 /// Spawns the monster and one weapon per non-zero `equips` entry, all or nothing.
 pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, SpawnError> {
+    spawn_monster_as(world, spawn, BORN)
+}
+
+/// `spawn_monster` with its appear's vision; official summons enter with `VISION_MEET`.
+pub(crate) fn spawn_monster_as(
+    world: &mut World,
+    spawn: MonsterSpawn,
+    vision: VisionContext,
+) -> Result<Entity, SpawnError> {
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .monster()
@@ -245,9 +250,10 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
         drop_tag: script.and_then(|script| script.drop_tag.clone()),
         weapons: weapons.clone(),
     };
+    let slots = summon_slots(&data, row);
     world
         .entity_mut(monster)
-        .insert((state, BornPos(spawn.pos)));
+        .insert((state, BornPos(spawn.pos), slots));
     let mp = level::mp_scale(world);
     if let Err(error) = init_monster_props(world, monster, row, spawn.level, mp) {
         warn!("monster {} spawns without HP: {error}", spawn.monster_id.0);
@@ -281,7 +287,7 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
             spec(EntityCategory::Weapon, Visibility::Hidden),
         ));
     }
-    match spawn_entities(world, specs, BORN) {
+    match spawn_entities(world, specs, vision) {
         Ok(spawned) => Ok(spawned[0]),
         Err(error) => {
             for weapon in weapons {
@@ -292,11 +298,22 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
             } else {
                 world
                     .entity_mut(monster)
-                    .remove::<(Monster, BornPos, Abilities)>();
+                    .remove::<(Monster, BornPos, Abilities, SummonSlots)>();
             }
             Err(error.into())
         }
     }
+}
+
+/// Official `Monster::initAbility`'s summon slots from the monster's config.
+fn summon_slots(data: &ResourcePack, row: &MonsterRow) -> SummonSlots {
+    let config = data
+        .path_hashes()
+        .path(row.combat_config_hash)
+        .and_then(|path| data.ability().entities.get(path));
+    config.map_or_else(SummonSlots::default, |config| {
+        SummonSlots::from_tags(&config.combat.summon.summon_tags)
+    })
 }
 
 /// `MemberBuilders::spawn` for a monster entry; raises `ANY_MONSTER_LIVE`.
@@ -486,7 +503,7 @@ mod tests {
     use open_shen_resources::{
         MonsterRow, MonsterSpecialNameRow, MultiTable, Table as ResourceTable,
     };
-    use open_shen_types::{ConfigId, GroupId};
+    use open_shen_types::{ConfigId, EntityId, GroupId};
     use open_shen_world_group::spawn::spawn_member;
 
     use super::*;
@@ -920,6 +937,9 @@ mod tests {
             let link = Summoned {
                 summoner,
                 alive_by_owner,
+                tag: 0,
+                master: EntityId::from_raw(0),
+                born_slot_index: 0,
             };
             harness.world.entity_mut(summon).insert(link);
 
