@@ -70,7 +70,9 @@ authorities read.
   `CostStaminaMixin` (an avatar's player or a vehicle, `stamina.rs`), `DebugMixin`, `ResistClimateMixin` into the player's
   `ClimateResists` and `climate_resist_ratio`, world-scene's `ClimateResistHook` (`climate.rs`),
   `ReviveElemEnergyMixin` (`energy.rs`), the
-  element, shield bar, elite and global shields (`shield.rs`), `AvatarSteerByCameraMixin`'s
+  element, shield bar, elite and global shields (`shield.rs`, with official
+  `shield_ability_name_map_`: an avatar's sub, element and elite shield mixins per ability, and
+  `ShieldSourceNumUpdated` with their ability count on each add), `AvatarSteerByCameraMixin`'s
   stamina hold (`steer.rs`), and `LimitHpDebtsByTagMixin` with `SwitchHealToHPDebtsMixin`, whose
   `switch_heal` `HealHP` asks first with its heal tag (`debt.rs`; inert while its predicates hold
   a kind the server cannot read, and its invoke ignored under a heal tag check).

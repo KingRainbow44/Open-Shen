@@ -27,6 +27,7 @@ use crate::instance::Abilities;
 use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers};
 
 pub(crate) use climate::climate_resist_ratio;
+pub use shield::ShieldSourceNumUpdated;
 
 pub(super) fn register(executors: &mut Executors) {
     let own: [(MixinKind, MixinHooks); 14] = [
@@ -235,6 +236,9 @@ fn run_hook(world: &mut World, config: &ConfigAbility, ctx: &ExecCtx, slot: Mixi
     let Some(Site::Mixin(mixin)) = config.sites.get(slot.local_id) else {
         return;
     };
+    if shield::is_shield_source(mixin.kind) {
+        shield::count_source(world, ctx.entity, config.hash, hook);
+    }
     let hooks = world.resource::<Executors>().hooks(mixin.kind);
     let run = match hook {
         Hook::Added => hooks.on_added,

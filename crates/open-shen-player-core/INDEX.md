@@ -24,7 +24,8 @@ the shared `PlayerEvent` and the player-to-world intents.
 - `src/equip/`: Wearing weapons and artifacts, indexed in `src/equip/INDEX.md`.
 - `src/event.rs`: `PlayerEvent`, `PlayerEventKind` (basic, `ItemsObtained`, `ItemsLost`,
   `AvatarObtained`, `AvatarLevelUp`, `AvatarPromoted`, `WeaponUpgraded`, `WeaponPromoted`,
-  `WeaponRefined`, `RelicUpgraded`, `SkillUpgraded`, `TalentUnlocked`, `EquipChanged`,
+  `WeaponRefined`, `RelicUpgraded`, `SkillUpgraded`, `TalentUnlocked`, `ExpeditionStarted`,
+  `EquipChanged`,
   `PointUnlocked`, `AreaUnlocked`, `SceneUnlocked`, `SceneLocked`, `ForceChanged`,
   `GadgetChainLevelChanged`, `DungeonFinished` and `LoggedIn`),
   `ProfileField`, `emit_player`.

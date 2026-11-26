@@ -32,7 +32,7 @@ pub use error::AbilityError;
 pub use exec::actions::{
     AbilityCookRequested, AvatarSkillStarted, HpDebtHooks, UseItemFromAbility, equip_affix_list,
 };
-pub use exec::mixins::{MixinSlot, MixinSource, MixinState, MixinStates};
+pub use exec::mixins::{MixinSlot, MixinSource, MixinState, MixinStates, ShieldSourceNumUpdated};
 pub use exec::predicates::{
     FeatureTags, GadgetEntityType, PredicateCtx, PredicateFn, run_predicates,
 };

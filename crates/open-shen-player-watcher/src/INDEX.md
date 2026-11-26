@@ -47,11 +47,13 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `GadgetInteractConsumed` (with the interact id), `MpAreaGathered` (official
   `MpAreaGatherTimesEvent`), `WorldGathered` (official `WorldGatherEvent`), `PlatformStarted`,
   `TalkCompleted` and `ClimateAreaEntered` from the game seam, `AvatarPromoted` with the avatar's
-  element (none for the traveler), `ElementTypeChanged`, `ExpeditionFinished` with the row's city,
+  element (none for the traveler), `ElementTypeChanged`, `ExpeditionStarted`, `ExpeditionFinished`
+  with the row's city,
   `SkillUpgraded`, `RelicChanged` (official `WearOrTakeOffEquipEvent` for a formal avatar's
   artifact, with what it wears after that step), `DungeonTeamDone` (fed after a `DungeonFinished`,
   the most of the player's field avatars sharing a current element), `PointJumped` from the game
-  seam, and `stats.rs`'s `Interval`,
+  seam, `ShieldSourceNumUpdated` (official `ShieldSourceNumUpdateEvent`) from the game seam, and
+  `stats.rs`'s `Interval`,
   `IntervalAbilityStates`, `IntervalHurtByAbility` and `RecordRaised`, `KilledByAbility` official
   `KilledBySpecificAbilityEvent` from the game seam), `ChallengeSuccess`, `WeeklyBoss`, `EventKind`,
   `SceneClass`,
@@ -125,7 +127,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_LUMINANCE_STONE_CHALLENGE_SCORE_REACH`, reported by feature-activity. `TRIGGER_QUEST_GLOBAL_VAR_EQUAL`,
   `TRIGGER_DAILY_TASK_VAR_EQUAL`, `TRIGGER_GALLERY_BALLOON_REACH_SCORE`,
   `TRIGGER_GALLERY_FALL_REACH_SCORE`, `TRIGGER_COIN_COLLECT_RESULT_REACH` and
-  `TRIGGER_FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` are the game seam's, which installs the first two's refreshes; `TRIGGER_USE_ENERGY_SKILL_NUM_TIMELIMIT` and
+  `TRIGGER_FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` and
+  `TRIGGER_FULL_SATIATION_TEAM_AVATAR_NUM` are the game seam's, which installs the first two's
+  refreshes and the last's; `TRIGGER_USE_ENERGY_SKILL_NUM_TIMELIMIT` and
   the three `TRIGGER_ELEMENT_REACTION_TIMELIMIT_*` kinds are moved by `stats.rs`. `TRIGGER_DO_COOK`,
   `TRIGGER_SKILLED_AT_RECIPE`, `TRIGGER_DO_COMPOUND`, `TRIGGER_DO_FORGE`, `TRIGGER_FORGE_WEAPON`,
   `TRIGGER_DO_COMBINE`, `TRIGGER_COMBINE_ITEM`, `TRIGGER_UNLOCK_RECIPE` and
@@ -146,7 +150,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE`,
   `AVATAR_PROMOTE_EXCLUDING_PLAYER` (p0 the promote level, p1 the element; the traveler never
   counts) and their refreshes, `ELEMENT_TYPE_CHANGE` (the new element), `AVATAR_EXPEDITION` (an
-  empty p0 or one listing the expedition's city) and `UPGRADE_TALENT` (its refresh: every skill
+  empty p0 or one listing the expedition's city), `START_AVATAR_EXPEDITION` (every start),
+  `SHIELD_SOURCE_NUM` (an avatar's shield abilities above 2 and at least p0) and `UPGRADE_TALENT`
+  (its refresh: every skill
   and core proud skill level past the first over the formal avatars' depots, the core proud
   level being the talent count).
 - `table/challenge.rs`: `FINISH_CHALLENGE` (dungeon or scene, group, challenge id or index),
