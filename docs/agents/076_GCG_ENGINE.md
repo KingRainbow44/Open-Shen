@@ -1280,6 +1280,64 @@ Agent picks:
   standby characters 1 and in Pneuma adds 2 and deals 1 Piercing to the least hurt own character,
   its one usage taken after the Normal Attack.
 
+### Nightsoul character vocabulary (stage 3)
+
+Next by character invitation decks after Ineffa and Aino (both on Lunar reactions and Moonsign,
+which no 7.2 rule enables) come Xilonen (1611), Citlali (1114), Iansan (1414) and Lauma (1711),
+then Kachina (1610). Xilonen and Citlali open Citlali's invitation games and weekly guest 277,
+Kachina opens hers and weekly guest 271, and with Xilonen Xilonen's own and weekly guest 274.
+Each character keeps its own Nightsoul's Blessing card (116111, 111141, 116104), all tagged
+`GCG_TAG_NYX_STATE`, holding its points in `NYX_VALUE`, at most 2. They need (agent, unless an
+official source is named):
+
+- `ChangeCardVar.max`: an `Add` stops at it, and a value already above it stays ("gain 1
+  Nightsoul point" at the cap of 2).
+- `ChangeCardVar.tag`: only the attachments of the characters `target` names whose rows carry
+  `tag` (Xilonen's talent regaining a point on whichever Nightsoul's Blessing its target holds).
+- `TriggerPoint::NightsoulGained` (the raising half of official `GCG_TRIGGER_ON_NYX_VALUE_CHANGE`):
+  the token went up, about the card's holder, the card the cur card, the points gained the amount
+  (Itzpapa's Cryo hit when Citlali reaches 2 points).
+
+Everything else is existing vocabulary. Combat Blading Gear (116112) and Turbo Twirly (116102) are
+Technique cards a skill attaches, discarded with their Nightsoul's Blessing at 0 points as Sharky
+Surfboard is. Xilonen's Source Samples are statuses on her: the Geo one's `LIFE` is its stacks
+and its scratch token 120 the Burst's heal, 1 plus one per other Sample; the Geo one's script
+(the only Sample with one) creates every Take Extra DMG card at Round Start. The five Take Extra
+DMG cards share one script, each modifier picking its element by `CharacterIs` on `This`.
+`RULES_REVISION` stays 19: the new vocabulary changes no existing operation list, and the
+fingerprint covers the new scripts. Tests: the vocabulary in `effect.rs`, each seen failing
+against a `todo!()` stub or a missing event; one `src/pack_cards.rs` test per card under
+`OPEN_SHEN_TEST_PACK`, each seen failing before its script existed; `tests/pack_decks.rs` gains
+the games of weekly guests 271, 274 and 277 and the invitation games of Kachina, Xilonen and
+Citlali, seen failing against the pack without the scripts.
+
+Iansan is not built: her Caloric Balancing Plan reads "after your character performs $[K53] or
+switches 2 times, if their Nightsoul points are 2", where 7.2's keyword 53 is Prepare Skill, and
+"their" may name Iansan or the character acting; her Kinetic Energy Scale names
+`$[C113151]`, a card of another character, for her own Nightsoul's Blessing (open question 2).
+
+Agent picks:
+
+- Yohual's Scratch deals no damage, as its text says, though its declared values carry 1 Geo.
+- Source Sample: Geo's row lists a Technique skill (1161131, named High-Speed Leap) that its
+  script refuses with a `play_when` that never holds, so it never shows as usable; its triggers
+  are the Samples' Round Start.
+- High-Speed Leap draws before it spends its point, and Twirly Twirly Bam Bam hits before it
+  spends its point, so the card leaving at 0 cuts no part of its effect short.
+- Tour of Tepeilhuitl is refused while Xilonen is already in Nightsoul's Blessing, as Yohual's
+  Scratch is; each regain counts against its twice a round whether or not the target is below 2.
+- A Take Extra DMG card is a combat status of the opposing side, so it raises the damage its
+  side's active character takes.
+- Itzpapa trades a point for an Opal Shield after every hit on an own character, and only while
+  Citlali has a point; Opal Shield stacks without a limit (`max_stack` 99).
+- Songs of Profound Mystery hears any own side's reacting hit, summons' included.
+- Mamaloaco's Frigid Rain (In Effect) adds 1 to any own Hydro or Pyro hit, summons' included,
+  two times; a second Melt or Frozen refreshes it.
+- Turbo Drill Field covers Turbo Twirly's Technique only, using one usage per use, so Let It Rip
+  deals its 1 and 1 unchanged.
+- Night Realm's Gift draws on Turbo Twirly's Technique, on Let It Rip newly entering play (its
+  switch-out trigger) and on its End Phase, once a round in all.
+
 ### Catalog
 
 ```rust
@@ -2015,6 +2073,12 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
    their upper limit" (3). Does official let Cryo Cicins' Normal Attack gain pass 3, and does the
    talent then take the usages back down? Built on an assumption pending the human: the gain
    passes 3, the talent deals 2 Cryo while the usages are above 3, and the usages stay.
+2. Iansan's Caloric Balancing Plan (14144 to 14146): 7.2's text reads "after your character
+   performs $[K53] or switches 2 times, if their Nightsoul points are 2, heal the most damaged
+   character on your side for 1 HP, otherwise gain 1 Nightsoul point", and keyword 53 is Prepare
+   Skill. Is the action a prepared skill or a Plunging Attack, whose Nightsoul points are read
+   and gained (Iansan's or the acting character's), and does her Kinetic Energy Scale's
+   `$[C113151]` mean her own Nightsoul's Blessing (114141)? Iansan waits on the answer.
 
 ## Progress
 
@@ -2490,3 +2554,9 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   counts Zhongli's every hit and own summons' Geo hits, 3 a round; Cicin's Cold Glare checks
   Cryo Cicins before their own gain in board order, so the Normal Attack that takes them to 4 deals
   no talent hit and the next skill does.
+- [11-26-2026] (02:54:17) Stage 3 Nightsoul characters on `feat/gcg-engine-nightsoul-characters`
+  (GCG-80): Xilonen, Citlali, Kachina and their talents are scripted (vocabulary under "Nightsoul
+  character vocabulary (stage 3)", `RULES_REVISION` still 19), so weekly guests 271, 274 and 277
+  play, as do the character invitation games of Kachina, Xilonen and Citlali. Iansan waits on open
+  question 2, Lauma, Ineffa and Aino on Lunar reactions or Moonsign. Agent picks as listed under
+  the vocabulary.
