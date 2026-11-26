@@ -80,7 +80,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **WLD 4.12** Vehicles (M8): WLD-294, WLD-295
 - [ ] **CMB 7.4** Server damage recompute (M3 (behind a switch, off), M8): CMB-30
 - [ ] **CMB 7.8** Elemental energy and special gauges (M3, M8): CMB-53
-- [ ] **CMB 7.15** Skill cooldowns and share cooldowns (M3, M8): CMB-153
 - [ ] **QST 9.3** Accept conditions (M5, M8 (leaf conds)): QST-38
 - [ ] **QST 9.4** Quest objectives (contents) (M5, M8 (leaf contents)): QST-215, QST-216, QST-58
 - [ ] **QST 9.5** Quest effects (execs) (M5, M8 (the later feature execs)): QST-222, QST-223
@@ -242,7 +241,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.11** HP debts (Bond of Life) (3 tests): CMB-67, CMB-68, CMB-69
 - [ ] **CMB 7.12** Elemental auras and reactions (3 tests): CMB-74
 - [ ] **CMB 7.14** Chairs (1 test): CMB-80
-- [ ] **CMB 7.15** Skill cooldowns and share cooldowns (4 tests): CMB-82, CMB-83
+- [ ] **CMB 7.15** Skill cooldowns and share cooldowns (9 tests): CMB-82, CMB-83, CMB-84, CMB-153
 - [ ] **CMB 7.16** Fight statistics (2 tests): CMB-85, CMB-86
 - [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (6 tests): CMB-88, CMB-89, CMB-90, CMB-91, CMB-95
 - [ ] **CMB 7.18** Ability actions and values (5 tests): CMB-104, CMB-105, CMB-106, CMB-111
@@ -578,7 +577,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (q077 follow-up): QST-123 (test)
 - [ ] human decision (shelved 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
 - [ ] prerequisite (067's achievements): QST-149 (test), QST-166 (test)
-- [ ] prerequisite (CMB-153): CMB-84 (test)
 - [ ] prerequisite (CMB-98): CMB-97 (test)
 - [ ] prerequisite (FEA-220): FEA-328 (test)
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
