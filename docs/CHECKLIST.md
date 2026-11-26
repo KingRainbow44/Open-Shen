@@ -22,11 +22,16 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
-  talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
-  official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2.
-- [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, WLD-295, QST-171. Blocks
-  QST-53.
+- [ ] **L10-5** (fixed for rerun) Npc 30249 is sent once cond 2016020 meets, but the 7.2 client
+  never draws it, so talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the
+  packets match official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on
+  7.2. The 7.2 `SceneEntityInfo` has an int motion at 25 (`interpolate_move_info`, PRO-304) that
+  AstaPS fills on every NPC appear and Open Shen never sent; it is now sent, rerun on it.
+- [ ] **L3-4** (fixed for rerun) A summoned Waverider is never drawn. Tests: WLD-291, WLD-295,
+  QST-171. Blocks QST-53. The 7.2 `SceneEntityInfo` has an int motion at 25
+  (`interpolate_move_info`, PRO-304) that AstaPS fills on vehicle, NPC, monster, avatar and item
+  appears and Open Shen never sent; it is now sent on the same appears. Rerun WLD-291's world
+  level 8 check on it.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,

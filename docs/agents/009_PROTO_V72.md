@@ -2554,3 +2554,15 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - `OneoffGatherPointDetectorData`'s scene at 4 is what the 7.2 Rsp handler files the hint's map
     mark under; the uint32 at 1 is copied into the mark unread on that path and stays unmapped.
   - Golden tests seen failing first.
+- [11-26-2026] (04:58:26) `fix/proto-v72-scene-entity-motion-field`, in-game failures L3-4 and
+  L10-5: the 7.2 `SceneEntityInfo` has a message at 25 that Open Shen never sent. Base gains
+  `InterpolateMoveInfo` (`entity_id` 1, entity id marked, `pos` 2 and `rot` 3 as `Vector3Int`,
+  `state` 4, `scene_time` 5) and `SceneEntityInfo.interpolate_move_info` (24); lock blessed. The
+  names are Starlight (kitkat-multiverse)'s 7.0 ones (`names.toml`); the 7.2 version dump has the
+  message at 25 with those five fields named at those numbers. Its `ref_id` 6, `params` 8 and
+  three unnamed fields (a uint32 at 7, two `Vector3Int` at 9 and 10) stay out: nothing fills them.
+  AstaPS fills 1 to 4 on avatar, monster, NPC, vehicle and item appears, position and rotation
+  times 1000 rounded (039 Progress). Golden test
+  `v72_scene_entity_info_carries_the_int_motion_at_25_with_its_named_fields`, seen failing first.
+  The scale is AstaPS's; the 7.2 client's reader was not read. In-game checks under WLD-291 and
+  FEA-348, not run.

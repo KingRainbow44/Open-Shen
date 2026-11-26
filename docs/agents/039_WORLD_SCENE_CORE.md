@@ -2394,3 +2394,10 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   every other rule so one notify carries both, and `force_authority` on a leader moves its
   followers in the same notify. `team::renew_weapon_id` gives a field avatar a new weapon id
   (official `createAndSetWeaponGadget`'s `genNewEntityId`), freeing the old reservation.
+- [11-26-2026] (04:58:26) `fix/proto-v72-scene-entity-motion-field`, in-game failures L3-4 and
+  L10-5: `build_entity_info` fills the 7.2 int motion `interpolate_move_info` (009 Progress) after
+  the entity hooks, on avatar, monster and NPC appears and on gadgets whose content is a vehicle or
+  a trifle item, as AstaPS does; other gadgets and an entity without a scene id go without. It
+  carries the entity id, the transform's position and rotation times 1000 rounded, and the motion
+  state; `scene_time` stays 0 as AstaPS leaves it. Three `info.rs` tests, seen failing on
+  `todo!()` stubs first. In-game checks under WLD-291 and FEA-348, not run.
