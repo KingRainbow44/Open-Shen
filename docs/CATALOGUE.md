@@ -10861,11 +10861,11 @@ Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors
 - [x] **HOM-69** A home takes four players and keeps a slot for an absent owner; entry is refused during edit mode.
   - unit-tested: world-home `admission_refuses_a_fifth_player`, `admission_keeps_a_slot_for_an_absent_owner`, `the_owner_and_allowed_visitors_always_pass_capacity`, `admission_refuses_entry_during_edit_mode`
   - [ ] **In-game:** with the owner away, let three friends try to enter the realm in turn; the third is refused as full, and with the owner inside a third and fourth player can enter.
-- [x] **HOM-70** The owner is told when a visitor enters (`OtherPlayerEnterHomeNotify`) and leaves, and everyone in the home gets the new player list (`WorldPlayerInfoNotify`) at each world enter and leave.
+- [x] **HOM-70** The owner is told when a visitor enters (`OtherPlayerEnterHomeNotify`) and leaves, everyone in the home gets the new player list (`WorldPlayerInfoNotify`) at each world enter and leave, and a home world's `WorldDataNotify` always says multiplayer, with no world level.
   - [x] **In-game:** with the owner in the realm, a friend enters and later leaves; the owner's client shows the friend's arrival and departure.
-  - unit-tested: world-home `a_visitors_first_home_scene_is_announced_to_the_owner_once`, `a_visitor_leaving_the_home_is_announced_to_the_owner`, `a_world_enter_tells_everyone_in_the_home_who_is_here_and_a_room_move_does_not`
+  - unit-tested: world-home `a_visitors_first_home_scene_is_announced_to_the_owner_once`, `a_visitor_leaving_the_home_is_announced_to_the_owner`, `a_world_enter_tells_everyone_in_the_home_who_is_here_and_a_room_move_does_not`; world-scene `a_home_world_entry_is_multiplayer_and_carries_no_world_level`
   - [ ] **In-game:** with the owner in the realm, a friend enters; the owner's map guest button lists the friend (with kick), and after the friend leaves it says "No guests currently" again.
-    - FAIL 2026-11-26 L18-3: the owner now gets `WorldPlayerInfoNotify` [owner, visitor] (and `ScenePlayerInfoNotify`, the avatar appear, `OtherPlayerEnterHomeNotify`), but its map still says "No guests currently" and Guest of the Realm "No guests in your realm" with the visitor inside.
+    - FAIL 2026-11-26 L18-3: the owner now gets `WorldPlayerInfoNotify` [owner, visitor] (and `ScenePlayerInfoNotify`, the avatar appear, `OtherPlayerEnterHomeNotify`), but its map still says "No guests currently" and Guest of the Realm "No guests in your realm" with the visitor inside. Fixed for rerun: the home world's `WorldDataNotify` said not multiplayer (prop 2 = 0, plus a world level); official 3.4 `HomeWorld::notifyAllWorldPropData` sends prop 2 = 1 alone, and now so do we.
 
 ### 11.13 Blueprints
 Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_world.rs`), multi (`blueprint/`). Plans: 075, 036. Milestone: M8.
