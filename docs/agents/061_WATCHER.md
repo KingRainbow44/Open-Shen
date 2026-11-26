@@ -1118,8 +1118,9 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [ ] M8 battle pass activity kinds (QST-181): the 58 3.4 activity kinds only 7.2 battle pass
   missions use, each a `Leaf` entry its 062 play reports, tests first.
   `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` is built; `..._FINISH_ALL_ONEOFF_DUNGEON` gets no
-  entry (3.4 never raises it); `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` waits on 062's open question;
-  the rest wait on their plays (Progress, 11-26 17:00).
+  entry (3.4 never raises it); `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` is built on the official
+  reading of 062's open question, pending its confirmation (Progress, 11-26 17:29); the rest
+  wait on their plays (Progress, 11-26 17:00).
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
@@ -2359,3 +2360,14 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
     kind's absence) in `table.rs`; in `channeller_slab.rs`, the watcher completing only on the
     last camp of the last stage, and one of another schedule staying. In-game: battle pass 75503,
     which needs a pack edit, as 2004's `levelRewardGadgetID` is not the 7.2 camps' reward gadget.
+- [11-26-2026] (17:29:46) `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` (QST-273,
+  `feat/feature-activity-fungus-gm-and-slab-conds`), on the coordinator's official reading of
+  062's open question while it awaits human confirmation: a `Leaf` entry in enum order after
+  `FUNGUS_FIGHTER_CAPTURE_FUNGUS`, reported by 062's `cultivate_by_gm` (now official
+  `cultivateByGm`'s cultivate row and step) on every call through `report_with`: one step when
+  `param[0]` is the row and `param[1]` is 0 or at least the step (official
+  `FungusFighterCultivateFungusWatcher`, a `ServerWatcher`, nothing on add). 7.2 rows: activity
+  watchers 1201711 to 1201730 (rows 1 to 10, any step, then a limit of 7) and battle pass 76805
+  (row 10, any step). Tests seen failing first: `fungus_cultivate_is_a_leaf_the_gm_cultivation_reports`
+  here, `every_gm_cultivation_moves_the_watchers_its_row_and_step_match` in 062. In-game checks
+  under QST-273, not run.
