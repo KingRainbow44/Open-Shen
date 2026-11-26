@@ -167,7 +167,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-177, PLT-178, PLT-281, PLT-282, PLT-283, PLT-284, PLT-285, PLT-286, PLT-287, PLT-180
 
 - [ ] **DUN 8.2** Group challenge conditions (M2, M3): DUN-8, DUN-80
-- [ ] **FEA 10.7** Cooking, processing, forging and crafting (M4): FEA-100
 - [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (M1, M2, M5): WLD-361
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
 - [ ] **WLD 6.4** Seal battles (M5): WLD-351
@@ -346,7 +345,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.4** Top-up and recharge (2 tests): FEA-294, FEA-295
 - [ ] **FEA 10.5** Mail (10 tests): FEA-69, FEA-70, FEA-71, FEA-72, FEA-74, FEA-76
 - [ ] **FEA 10.6** Friends, profiles and private chat (14 tests): FEA-80, FEA-82, FEA-83, FEA-87, FEA-90, FEA-91, FEA-96
-- [ ] **FEA 10.7** Cooking, processing, forging and crafting (15 tests): FEA-101, FEA-102, FEA-103, FEA-296, FEA-298, FEA-104, FEA-111, FEA-300, FEA-302, FEA-114, FEA-115, FEA-117, FEA-303, FEA-119
+- [ ] **FEA 10.7** Cooking, processing, forging and crafting (16 tests): FEA-100, FEA-101, FEA-102, FEA-103, FEA-296, FEA-298, FEA-104, FEA-111, FEA-300, FEA-302, FEA-114, FEA-115, FEA-117, FEA-303, FEA-119
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
 - [ ] **FEA 10.9** Ley line blossoms (2 tests): FEA-134, FEA-139
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (2 tests): FEA-149, FEA-304
@@ -708,6 +707,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Expiring material delete rows"): ACC-124
 - [ ] server data (079 "Fish catch drops"): FEA-318
 - [ ] server data (079 "Fleur fair dungeon params and section execs"): WLD-349, FEA-279
+- [ ] server data (079 "Forge and combine unlock methods"): FEA-100
 - [ ] server data (079 "Fungus fighter opening execs"): FEA-266
 - [ ] server data (079 "GCG AI trees and timing"): GCG-67
 - [ ] server data (079 "GCG card preview flags"): GCG-68
