@@ -215,9 +215,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the kick-from-list check could not run. Official 3.4 `HomeWorld::playerEnter` sends it to
   everyone in the home; a home world enter now does too (052, 11-26 entry). Tests: HOM-70,
   HOM-67.
-- [ ] **L18-3** The L17-1 rerun: the realm owner now gets `WorldPlayerInfoNotify` [owner,
-  visitor] when a friend visits, but the owner's map still says "No guests currently". What the
-  7.2 guest list reads is not recovered. Tests: HOM-70, HOM-67.
+- [ ] **L18-3** (fixed for rerun) The L17-1 rerun: the realm owner now gets
+  `WorldPlayerInfoNotify` [owner, visitor] when a friend visits, but the owner's map still says
+  "No guests currently". Every realm entry sent `WorldDataNotify` with the multiplayer flag 0 and
+  the world level; official 3.4 `HomeWorld::isInMpMode` is always true and its
+  `notifyAllWorldPropData` sends the flag 1 alone, which the burst now does in a home world (041,
+  11-26 entry). Tests: HOM-70, HOM-67.
 - [ ] **L17-2** (fixed for rerun) Columbina's burst field sent no `EntityTagChangeNotify` `is_add`
   false to either client when it ended. Not a server bug: official 3.4's `Creature::changeTag` is
   reached only from the `ChangeTag` action (spawn's init tags add without a notify), nothing

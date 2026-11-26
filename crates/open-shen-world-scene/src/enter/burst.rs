@@ -62,24 +62,6 @@ fn world_rows(
     me: &Recipient,
     presence: ScenePresence,
 ) -> Vec<(Recipient, Packet)> {
-    let state = world.resource::<WorldState>();
-    let owner = state.owner;
-    let owner_player = world.resource::<PlayerIndex>().get(owner);
-    let world_level = owner_player
-        .and_then(|player| world.get::<WorldLevel>(player))
-        .map_or(0, |level| level.0);
-    let is_mp = i64::from(state.mode == WorldMode::Multi);
-    let world_data = WorldDataNotify {
-        world_prop_map: [
-            (
-                WORLD_PROP_LEVEL,
-                world_prop(i64::from(world_level), WORLD_PROP_LEVEL),
-            ),
-            (WORLD_PROP_IS_MP, world_prop(is_mp, WORLD_PROP_IS_MP)),
-        ]
-        .into(),
-        ..WorldDataNotify::default()
-    };
     let forces = SceneForceUnlockNotify {
         force_id_list: scene_forces(world, presence.scene).into_iter().collect(),
         ..SceneForceUnlockNotify::default()
@@ -98,7 +80,7 @@ fn world_rows(
     let mut rows: Vec<Packet> = vec![
         server_time.into(),
         world_player_info(world).into(),
-        world_data.into(),
+        world_data(world).into(),
     ];
     // Official sends each visitor its own list in a home too; that needs its big world's tag ops.
     if world.resource::<WorldOwner>().kind == WorldKind::Big {
@@ -120,6 +102,34 @@ fn world_rows(
     rows.extend(entry_avatar_rows(world, player));
     rows.push(player_enter_scene_info(world, player).into());
     rows.into_iter().map(|row| (me.clone(), row)).collect()
+}
+
+/// Official `notifyAllWorldPropData`: a home world is always multiplayer and sends no level.
+fn world_data(world: &World) -> WorldDataNotify {
+    let world_prop_map = if world.resource::<WorldOwner>().kind == WorldKind::Home {
+        [(WORLD_PROP_IS_MP, world_prop(1, WORLD_PROP_IS_MP))].into()
+    } else {
+        let state = world.resource::<WorldState>();
+        let owner_player = world.resource::<PlayerIndex>().get(state.owner);
+        let world_level = owner_player
+            .and_then(|player| world.get::<WorldLevel>(player))
+            .map_or(0, |level| level.0);
+        let is_mp = i64::from(state.mode == WorldMode::Multi);
+
+        [
+            (
+                WORLD_PROP_LEVEL,
+                world_prop(i64::from(world_level), WORLD_PROP_LEVEL),
+            ),
+            (WORLD_PROP_IS_MP, world_prop(is_mp, WORLD_PROP_IS_MP)),
+        ]
+        .into()
+    };
+
+    WorldDataNotify {
+        world_prop_map,
+        ..WorldDataNotify::default()
+    }
 }
 
 /// Official `notifySceneAndHostData` ends with each scene team avatar's own rows.
@@ -323,6 +333,30 @@ mod tests {
 
         let same_scene = scene_init_burst(&harness.world, owner, SameScene::Yes);
         assert!(!kinds(&same_scene).contains(&skill));
+    }
+
+    #[test]
+    fn a_home_world_entry_is_multiplayer_and_carries_no_world_level() {
+        let mut harness = testing::harness();
+        let owner = harness.initialized_owner();
+        harness.world.resource_mut::<WorldOwner>().kind = WorldKind::Home;
+
+        let burst = scene_init_burst(&harness.world, owner, SameScene::No);
+
+        let props: Vec<Vec<(u32, i64)>> = burst
+            .iter()
+            .filter_map(|(_, packet)| match packet {
+                Packet::WorldDataNotify(notify) => Some(
+                    notify
+                        .world_prop_map
+                        .iter()
+                        .map(|(key, prop)| (*key, prop.val))
+                        .collect(),
+                ),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(props, [[(WORLD_PROP_IS_MP, 1)]]);
     }
 
     #[test]

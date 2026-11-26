@@ -1364,3 +1364,13 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   sets 013's new `RTT` tunnel flag on those two, the game's dispatch inserts `PlayerRtt` (ECS seam
   component) before the handler runs. Tests in world-scene, gate, transport and game, seen failing
   first. WLD-12's in-game check stays unticked, not run.
+- [11-26-2026] (18:00:19) On `fix/world-home-owner-guest-list`: L18-3. The realm owner's map
+  guest list stayed empty with a visitor inside although both got `WorldPlayerInfoNotify`
+  [owner, visitor]. The burst's `WorldDataNotify` (row 3) said not multiplayer in a home world
+  (prop 2 = 0, plus prop 1 world level); official 3.4 `HomeWorld::isInMpMode` always answers true
+  and `HomeWorld::notifyAllWorldPropData` sends prop 2 = 1 alone, at every home world enter. Row 3
+  now does that in a home world; a big world is unchanged. `WorldState::mode` stays `Single` in a
+  home world, so the server-side multiplayer checks (field placement, gallery `is_single`, the
+  clock pause, script `IsInMpMode`) still treat a lone owner as solo, unlike official. Test
+  `a_home_world_entry_is_multiplayer_and_carries_no_world_level`, seen failing first. In-game
+  check under HOM-70, not run.
