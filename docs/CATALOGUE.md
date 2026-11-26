@@ -8255,7 +8255,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     second message, 068 Open question 1).
 - [x] **FEA-109** Boosting processing (`PlayerCompoundMaterialBoostReq`) shortens the waiting items, never before now; without the boost item it is refused.
   - unit-tested: feature-craft `boosting_never_moves_an_item_before_now`, `a_partial_boost_shortens_the_waiting_items_and_takes_nothing`, `boosting_without_the_boost_item_is_refused`
-  - [ ] **In-game:** queue several items at the cooking pot and use the boost; the waiting time drops and the boost item is taken.
+  - [x] **In-game:** queue several items at the cooking pot and use the boost; the waiting time drops and the boost item is taken.
 - [x] **FEA-110** A compound unlocked from outside (a caught fish's compound, official `unlockCompoundId`) is stored once with `CompoundUnlockNotify` (its in-game check is FEA-319's catch).
   - unit-tested: feature-craft `a_locked_compound_unlocks_once_and_notifies`
 - [x] **FEA-111** Each processing request counts one toward `DO_COMPOUND`.
