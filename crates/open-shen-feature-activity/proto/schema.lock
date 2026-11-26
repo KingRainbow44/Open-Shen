@@ -101,8 +101,14 @@ message WinterCampDetailBin
   field 2 battle WinterCampBattleBin implicit
   field 3 drop_gen_index uint32 implicit
   field 4 is_content_closed bool implicit
+  field 5 is_race_started bool implicit
+  field 6 races WinterCampRaceBin repeated
 message WinterCampExploreBin
   field 1 id uint32 implicit
   field 2 drop_group_index uint32 implicit
   field 3 is_finished bool implicit
   field 4 drop_records map<uint32,uint32> repeated
+  field 5 total_progress uint32 implicit
+message WinterCampRaceBin
+  field 1 id uint32 implicit
+  field 2 max_score uint32 implicit

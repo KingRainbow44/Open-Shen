@@ -15,6 +15,15 @@ pub struct RegisterGroupBundle {
 
 impl Intent for RegisterGroupBundle {}
 
+/// Official `unregisterGroupBundle(bundle_id, false)`; the seam runs 069's `unregister`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnregisterGroupBundle {
+    pub uid: Uid,
+    pub bundle_id: u32,
+}
+
+impl Intent for UnregisterGroupBundle {}
+
 /// 069's answers; until the seam installs them no bundle is held or finished.
 #[derive(Resource, Clone, Copy)]
 pub struct GroupBundleReads {
@@ -56,6 +65,14 @@ pub(crate) fn register(world: &mut World, player: Entity, activity: ActivityId, 
         activity_id: activity.0,
     };
     request(world, register);
+}
+
+pub(crate) fn unregister(world: &mut World, player: Entity, bundle_id: u32) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+
+    request(world, UnregisterGroupBundle { uid, bundle_id });
 }
 
 #[cfg(test)]

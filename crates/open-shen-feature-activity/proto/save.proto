@@ -135,6 +135,9 @@ message WinterCampDetailBin {
   WinterCampBattleBin battle = 2;
   uint32 drop_gen_index = 3;
   bool is_content_closed = 4;
+  bool is_race_started = 5;
+  // Ascending race id.
+  repeated WinterCampRaceBin races = 6;
 }
 
 message WinterCampExploreBin {
@@ -143,6 +146,13 @@ message WinterCampExploreBin {
   bool is_finished = 3;
   // Snow drift config id to the drop id it gave, 0 for none.
   map<uint32, uint32> drop_records = 4;
+  // Official `getGroupGadgetNum` of the stage's group, read when the stage starts.
+  uint32 total_progress = 5;
+}
+
+message WinterCampRaceBin {
+  uint32 id = 1;
+  uint32 max_score = 2;
 }
 
 message WinterCampBattleBin {

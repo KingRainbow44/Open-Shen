@@ -18,7 +18,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents and camps),
   `LanternRiteDetailBin` (salvage stages),
   `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin`, the winter camp's
-  `WinterCampDetailBin`, `WinterCampExploreBin` and `WinterCampBattleBin`, `FindHilichurlDetailBin`, and the char
+  `WinterCampDetailBin`, `WinterCampExploreBin`, `WinterCampBattleBin` and `WinterCampRaceBin`, `FindHilichurlDetailBin`, and the char
   amusement's `CharAmusementDetailBin` (best finish time by stage); pinned by
   `proto/schema.lock`.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
@@ -52,7 +52,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/cond_exec.rs`: Cond `meetExec` and `expireExec` (official `execAction` and
   `refreshAction`): `CondAction` parsed from the server cond rows, run once per state change
   (quest accepts and cancels, dynamic groups, points, scene tags, weather, bundles, sales, and
-  the notify mail once per schedule with the schedule's end); the login replays the met conds'
+  the notify mail once per schedule with the schedule's end; a kind's own execs through its
+  `on_exec`); the login replays the met conds'
   dynamic groups. Other types are logged once and not run.
 - `src/delivery.rs`: The `DELIVERY` kind (official `DeliveryActivity`, reduced): its watcher
   table added on start and login and removed at settle; a progress of one raises
@@ -90,11 +91,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `opening_expedition`, `enter_region` and `finish_challenge` (paid once on its own reset day,
   refused for an unknown reward) for 053; the detail's challenge list and close time. Paths and
   assists are not built.
-- `src/find_hilichurl.rs`: The `FIND_HILICHURL` kind (official `FindHilichurlActivity`,
-  reduced): `finish_level` for the next day's level group (no open day check, as official), its
+- `src/find_hilichurl.rs`: The `FIND_HILICHURL` kind (official `FindHilichurlActivity`):
+  `finish_level` for the next day's level group (no open day check, as official), its
   `FINISH_FIND_HILICHURL_LEVEL_EQUAL` and `_LESS` conds, its `FINISH_FIND_HILICHURL_LEVEL`
-  watcher report (the new day index; 0 or empty for any), settle closes the content;
-  `opening_find_hilichurl` for 053. Assignments and the detail info are not built.
+  watcher report (the new day index; 0 or empty for any); the close exec, or the settle when it
+  has not run, closes the content and cancels every assignment's quest by day and index; the
+  info resent each daily refresh; the detail (level day starts, player day, content close time,
+  end quest, minimum level); `opening_find_hilichurl` for 053.
 - `src/fleur_fair.rs`: `latest_dungeon_section`, official `getLastestDungeonSectionId` of the
   player's opening `FLEUR_FAIR`: the highest section with a dungeon row that a
   `FLEUR_FAIR_OPEN_DUNGEON_SECTION` day exec opened by the schedule's day, 0 without one. No kind
@@ -111,9 +114,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `updateFinishedCampQuestProgress`), and the GM's first cultivation of a fungus its cultivate
   row's `taskId`. A newly held fungus moves its `FUNGUS_FIGHTER_CAPTURE_FUNGUS` watchers.
   Cultivation by request, the training runtime and round settle are not built.
-- `src/group_bundle.rs`: `RegisterGroupBundle` (069's `register`, run by the seam),
-  `GroupBundleReads` (069's held and finished answers) and the kinds' `register`, which skips a
-  bundle held or finished under the activity.
+- `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
+  and `unregister`, run by the seam), `GroupBundleReads` (069's held and finished answers), the
+  kinds' `register`, which skips a bundle held or finished under the activity, and `unregister`.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
   the requested opening records' sales),
@@ -132,8 +135,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   activity none of whose groups the table holds, the conds a blossom refresh row pairs with it.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
   and the schedule list built from a record; `send_info` for a kind's detail change.
-- `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked and group
-  bundle finish ones included, `base`), `ActivityKinds` from the builder, `KINDS` (channeller
+- `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked, group
+  bundle finish and kind exec ones included, `base`), `ActivityKinds` from the builder, `KINDS` (channeller
   slab, expedition, find hilichurl, fungus fighter, hide and seek, Lantern Rite, luminance,
   summer time, treasure map, treasure seelie, vintage, winter camp) and the type code lookup; a
   type with no 3.4 code runs on the base.
@@ -243,12 +246,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/watcher.rs`: Activity watcher progress to the client, auto-granted watchers and
   `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write.
-- `src/winter_camp.rs`: The `WINTER_CAMP` kind (official `WinterCampActivity`, reduced): the
-  explore and battle stages started by priority on their open day (at start, login and each
-  daily refresh), `explore_bundle`, `battle_bundle`, `snow_drift` (a drop picked among the
-  stage group's unused ones, granted, the stage finished at its last drift),
-  `opening_winter_camp` for 053, and each started stage's group link bundle registered with 069
-  (official `registerGroupBundle`). Battles, races, snowmen, gifts and the detail info are not
-  built.
+- `src/winter_camp.rs`: The `WINTER_CAMP` kind (official `WinterCampActivity`): the open and
+  close execs; explore, battle and race stages started by priority or day once opened (again at
+  login and each daily refresh), each started stage's group link bundle registered with 069 and
+  a finished one unregistered; `explore_bundle`, `battle_bundle`, `snow_drift` (a drop picked
+  among the stage group's unused ones, granted, the stage finished at its last drift),
+  `battle_challenge_succeeded`, `race_settled` (a race's best score), `WinterCampReads` (a
+  group's gadgets, the explore's total), the detail, and `opening_winter_camp` for 053.
+  Snowmen, gifts, wishes and rewards are not built.
 - `tests/pack.rs`: Real-pack tests of the 7.2 activity tables and 5049's cond group, run with
   `OPEN_SHEN_TEST_PACK`.

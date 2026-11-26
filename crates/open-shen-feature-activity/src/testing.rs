@@ -23,10 +23,10 @@ use open_shen_resources::{
     ConstValues, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow,
     DropTables, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
     EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
-    EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow,
-    FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow, FungusCultivateRow,
-    FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow,
-    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
+    EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FindHilichurlAssignmentRow,
+    FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow,
+    FungusCultivateRow, FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow,
+    GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
     HideAndSeekSlot, HideAndSeekTables, ItemTables, LogicType, LuminanceOverallRow,
     LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
     NewActivityRow, NewActivitySaleType, NewActivityType, QuestTables, ResourcePack, RewardRow,
@@ -36,7 +36,8 @@ use open_shen_resources::{
     SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
     TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarRow, TriggerConfig, TypeName,
     VintageCampRow, VintageDecoRow, VintagePresentRow, WatcherTriggerType, WeaponTables,
-    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
+    WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MonsterId,
@@ -48,11 +49,12 @@ use crate::event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
     ActivityTriggerFailed, ActivityTriggerUpdated,
 };
-use crate::group_bundle::{GroupBundleReads, RegisterGroupBundle};
+use crate::group_bundle::{GroupBundleReads, RegisterGroupBundle, UnregisterGroupBundle};
 use crate::ids::ActivityId;
 use crate::lifecycle::on_group_bundle_finished;
 use crate::record::{Activities, ActivityRecord};
 use crate::watcher::take_watcher_reward;
+use crate::winter_camp::WinterCampReads;
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -279,11 +281,22 @@ pub(crate) const TREASURE_SPOT_GROUP: GroupId = GroupId(133_220_219);
 pub(crate) const TREASURE_SPOT_TOKENS: u32 = 20;
 pub(crate) const TREASURE_BONUS_GROUP: GroupId = GroupId(133_220_387);
 pub(crate) const TREASURE_SOLUTION: [u32; 3] = [1, 0, 1];
-/// A `WINTER_CAMP`: explores 1 and 2 on the drift group from day 1, battle 1 from day 1.
+/// A `WINTER_CAMP`: explores 1 and 2 on the drift group and battles 1 and 2 from day 1.
 pub(crate) const WINTER_CAMP: u32 = 2009;
 pub(crate) const WINTER_DRIFT_GROUP: GroupId = GroupId(133_001_061);
+/// What `WinterCampReads` answers for the drift group.
+pub(crate) const WINTER_DRIFT_GADGETS: u32 = 2;
 pub(crate) const WINTER_EXPLORE_BUNDLES: [u32; 2] = [20_090_102, 20_090_103];
-pub(crate) const WINTER_BATTLE_BUNDLE: u32 = 20_090_201;
+/// Each battle's challenge index is 1.
+pub(crate) const WINTER_BATTLE_BUNDLES: [u32; 2] = [20_090_201, 20_090_202];
+/// Race 1 opens on day 1, race 2 on day 2.
+pub(crate) const WINTER_RACE_BUNDLES: [u32; 2] = [20_090_301, 20_090_302];
+pub(crate) const WINTER_RACE_GALLERIES: [u32; 2] = [13_002, 13_003];
+/// The winter camp's: met on day 1, opening the explores, battles and races.
+pub(crate) const COND_WINTER_OPEN: u32 = 2_009_005;
+/// The winter camp's: met on `WINTER_CLOSE_DAY`, closing the content.
+pub(crate) const COND_WINTER_CLOSE: u32 = 2_009_014;
+pub(crate) const WINTER_CLOSE_DAY: u64 = 3;
 /// Drop ids with no drop row, so a drift that picks one grants nothing.
 pub(crate) const WINTER_DROPS: [u32; 2] = [21_801_001, 21_801_011];
 /// A `FIND_HILICHURL` with one level on each of days 1 and 2.
@@ -291,6 +304,11 @@ pub(crate) const HILICHURL: u32 = 5024;
 pub(crate) const HILICHURL_GROUPS: [GroupId; 2] = [GroupId(133_001_603), GroupId(133_107_170)];
 /// The find hilichurl's: exactly two levels finished.
 pub(crate) const COND_HILICHURL_TWO: u32 = 5_024_001;
+/// The find hilichurl's: met on `HILICHURL_CLOSE_DAY`, closing the stage.
+pub(crate) const COND_HILICHURL_CLOSE: u32 = 5_024_003;
+pub(crate) const HILICHURL_CLOSE_DAY: u32 = 3;
+/// Its assignments' quests by day, then by `index`.
+pub(crate) const HILICHURL_ASSIGNMENT_QUESTS: [u32; 4] = [70_006, 70_020, 70_017, 70_013];
 /// The find hilichurl's finish level watcher on day 2.
 pub(crate) const HILICHURL_DAY_WATCHER: u32 = 1_502_402;
 /// The find hilichurl's finish level watcher on any day (param 0), three steps long.
@@ -345,6 +363,13 @@ fn cond_item(cond_type: NewActivityCondType, params: &[&str]) -> ActivityCondIte
     ActivityCondItem {
         cond_type: TypeName::Known(cond_type),
         params: params.iter().map(|param| (*param).into()).collect(),
+    }
+}
+
+fn kind_exec(action: NewActivityActionType) -> ActivityCondExec {
+    ActivityCondExec {
+        exec_type: TypeName::Known(action),
+        param: Vec::new(),
     }
 }
 
@@ -491,6 +516,37 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 &["2"],
             )],
         ),
+        ActivityCondRow {
+            meet_exec: vec![kind_exec(NewActivityActionType::CloseFindHilichurlStage)],
+            ..cond(
+                COND_HILICHURL_CLOSE,
+                vec![cond_item(
+                    NewActivityCondType::DaysGreatEqual,
+                    &[&HILICHURL_CLOSE_DAY.to_string()],
+                )],
+            )
+        },
+        ActivityCondRow {
+            meet_exec: vec![
+                kind_exec(NewActivityActionType::OpenWinterCampExplore),
+                kind_exec(NewActivityActionType::OpenWinterCampBattle),
+                kind_exec(NewActivityActionType::OpenWinterCampRace),
+            ],
+            ..cond(
+                COND_WINTER_OPEN,
+                vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
+            )
+        },
+        ActivityCondRow {
+            meet_exec: vec![kind_exec(NewActivityActionType::CloseWinterCampContent)],
+            ..cond(
+                COND_WINTER_CLOSE,
+                vec![cond_item(
+                    NewActivityCondType::DaysGreatEqual,
+                    &[&WINTER_CLOSE_DAY.to_string()],
+                )],
+            )
+        },
         cond(
             COND_FINAL_GALLERY,
             vec![cond_item(
@@ -687,13 +743,17 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(SEELIE, NewActivityType::TreasureSeelie),
         kind(SUMMER_TIME, NewActivityType::SummerTime),
         kind(TREASURE_MAP, NewActivityType::TreasureMap),
-        kind(WINTER_CAMP, NewActivityType::WinterCamp),
+        with_conds(
+            WINTER_CAMP,
+            NewActivityType::WinterCamp,
+            vec![COND_WINTER_OPEN, COND_WINTER_CLOSE],
+        ),
         NewActivityRow {
             watchers: vec![HILICHURL_DAY_WATCHER, HILICHURL_ANY_WATCHER],
             ..with_conds(
                 HILICHURL,
                 NewActivityType::FindHilichurl,
-                vec![COND_HILICHURL_TWO],
+                vec![COND_HILICHURL_TWO, COND_HILICHURL_CLOSE],
             )
         },
         kind(DELIVERY, NewActivityType::Delivery),
@@ -748,7 +808,24 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let hilichurl = FindHilichurlRow {
         activity_id: HILICHURL,
         level_ids: vec![2, 1],
+        assignment_id_list: vec![14, 11, 13, 12],
+        end_quest_id: 70_025,
     };
+    let assignment = |id, day_index, index, quest_id| FindHilichurlAssignmentRow {
+        id,
+        day_index,
+        index,
+        quest_id,
+    };
+    let [day_one_first, day_one_second, day_two_first, day_two_second] =
+        HILICHURL_ASSIGNMENT_QUESTS;
+    let assignments = vec![
+        assignment(11, 1, 2, day_one_second),
+        assignment(12, 1, 1, day_one_first),
+        assignment(13, 2, 3, day_two_first),
+        assignment(14, 2, 4, day_two_second),
+        assignment(15, 1, 0, 70_099),
+    ];
     let hilichurl_level = |id, group_id| FindHilichurlLevelRow {
         id,
         day_index: id,
@@ -795,6 +872,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         fungus: fungus_tables(),
         find_hilichurls: Table::from_rows("hilichurls", vec![hilichurl]).unwrap(),
         find_hilichurl_levels: Table::from_rows("hilichurl levels", hilichurl_levels).unwrap(),
+        find_hilichurl_assignments: Table::from_rows("assignments", assignments).unwrap(),
         day_execs: MultiTable::from_rows("day execs", fleur_fair_execs()),
         fleur_fair_dungeons: fleur_fair_sections(),
         treasure_map: treasure_map_tables(),
@@ -959,16 +1037,38 @@ fn winter_camp_tables() -> WinterCampTables {
         }],
     };
     let [first, second] = WINTER_EXPLORE_BUNDLES;
-    let battle = WinterCampBattleRow {
-        id: 1,
-        group_link_id: WINTER_BATTLE_BUNDLE,
+    let battle = |id, group_link_id| WinterCampBattleRow {
+        id,
+        group_link_id,
         open_day: 1,
-        priority: 1,
+        priority: id,
+        challenge_index: 1,
     };
+    let [first_battle, second_battle] = WINTER_BATTLE_BUNDLES;
+    let race = |id, gallery_id, group_link_id| WinterCampRaceRow {
+        id,
+        gallery_id,
+        group_link_id,
+        open_day: id,
+    };
+    let [first_gallery, late_gallery] = WINTER_RACE_GALLERIES;
+    let [first_race, late_race] = WINTER_RACE_BUNDLES;
     WinterCampTables {
         explores: Table::from_rows("explores", vec![explore(1, first), explore(2, second)])
             .unwrap(),
-        battles: Table::from_rows("battles", vec![battle]).unwrap(),
+        battles: Table::from_rows(
+            "battles",
+            vec![battle(1, first_battle), battle(2, second_battle)],
+        )
+        .unwrap(),
+        races: Table::from_rows(
+            "races",
+            vec![
+                race(1, first_gallery, first_race),
+                race(2, late_gallery, late_race),
+            ],
+        )
+        .unwrap(),
     }
 }
 
@@ -1445,6 +1545,7 @@ pub(crate) struct Caught {
     pub unregistered: Vec<UnregisterDynamicGroup>,
     pub scene_tags: Vec<SetSceneTag>,
     pub bundles: Vec<RegisterGroupBundle>,
+    pub unregistered_bundles: Vec<UnregisterGroupBundle>,
     pub mails: Vec<SendMail>,
     /// What `GroupBundleReads` answers, standing in for 069's records.
     pub held: BTreeSet<u32>,
@@ -1468,6 +1569,11 @@ const CATCHER: Plugin = Plugin {
         r.init_world(|world, _| {
             world.insert_resource(Caught::default());
             world.insert_resource(group_bundle_reads());
+            world.insert_resource(WinterCampReads {
+                group_gadgets: |_, group| {
+                    (group == WINTER_DRIFT_GROUP).then_some(WINTER_DRIFT_GADGETS)
+                },
+            });
         });
         r.on_event::<ActivityStarted>(|world, event| {
             world.resource_mut::<Caught>().started.push(*event)
@@ -1501,6 +1607,11 @@ const CATCHER: Plugin = Plugin {
             let mut caught = world.resource_mut::<Caught>();
             caught.held.insert(intent.bundle_id);
             caught.bundles.push(intent);
+        });
+        r.on_intent(|world, intent: UnregisterGroupBundle| {
+            let mut caught = world.resource_mut::<Caught>();
+            caught.held.remove(&intent.bundle_id);
+            caught.unregistered_bundles.push(intent);
         });
     },
 };
@@ -1722,6 +1833,12 @@ impl Harness {
     /// Every `RegisterGroupBundle`'s bundle id, in order.
     pub(crate) fn registered_bundles(&self) -> Vec<u32> {
         let bundles = self.caught().bundles.iter();
+        bundles.map(|intent| intent.bundle_id).collect()
+    }
+
+    /// Every `UnregisterGroupBundle`'s bundle id, in order.
+    pub(crate) fn unregistered_bundles(&self) -> Vec<u32> {
+        let bundles = self.caught().unregistered_bundles.iter();
         bundles.map(|intent| intent.bundle_id).collect()
     }
 

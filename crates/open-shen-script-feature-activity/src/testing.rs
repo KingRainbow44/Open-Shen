@@ -14,20 +14,21 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimit
 use open_shen_proto::Packet;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    AbilityTables, ActivityDayExec, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables,
-    AsterMidDifficultyRow, AvatarTables, BonusTreasureSolutionRow, ChallengeDifficulty, DropTables,
-    DungeonChallengeRow, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
-    EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
-    EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow,
-    FindHilichurlRow, FleurFairDungeonRow, FungusRow, FungusTables, GadgetRow, GadgetTables,
-    GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
+    AbilityTables, ActivityCondExec, ActivityCondItem, ActivityCondRow, ActivityDayExec,
+    ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables, AsterMidDifficultyRow,
+    AvatarTables, BonusTreasureSolutionRow, ChallengeDifficulty, DropTables, DungeonChallengeRow,
+    DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
+    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow,
+    ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow, FindHilichurlRow,
+    FleurFairDungeonRow, FungusRow, FungusTables, GadgetRow, GadgetTables, GalleryRow,
+    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
     HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, ItemTables, LuminanceStageRow,
-    MaterialRow, MonsterRow, MonsterTables, MultiTable, NewActivityActionType, NewActivityRow,
-    NewActivityType, NpcTables, QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables,
-    SlabCampRow, SlabConditionRow, SlabConditionType, SlabOneoffDungeonRow, SlabTables,
-    Table as ResourceTable, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow,
-    TreasureMapTables, TreasureSeelieRegionRow, TypeName, VintagePresentRow, WeaponTables,
-    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    MaterialRow, MonsterRow, MonsterTables, MultiTable, NewActivityActionType, NewActivityCondType,
+    NewActivityRow, NewActivityType, NpcTables, QuestTables, ResourcePack, RewardRow, SceneRow,
+    SceneTables, SlabCampRow, SlabConditionRow, SlabConditionType, SlabOneoffDungeonRow,
+    SlabTables, Table as ResourceTable, TreasureMapBonusRegionRow, TreasureMapRegionRow,
+    TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TypeName, VintagePresentRow,
+    WeaponTables, WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_script::{GadgetCall, call_gadget};
 use open_shen_types::{
@@ -147,6 +148,7 @@ pub(crate) const TREASURE_POINTS: [u32; 2] = [50, 51];
 pub(crate) const WINTER_CAMP: u32 = 2009;
 pub(crate) const WINTER_EXPLORE_BUNDLES: [u32; 2] = [20_090_102, 20_090_103];
 pub(crate) const WINTER_BATTLE_BUNDLE: u32 = 20_090_201;
+const WINTER_OPEN_COND: u32 = 2_009_005;
 /// Group 7's two gadgets, its snow drifts.
 pub(crate) const WINTER_DRIFTS: [u32; 2] = [60, 61];
 /// A `FIND_HILICHURL` whose day 1 level is group 7 and day 2 level group 8.
@@ -301,7 +303,10 @@ fn activities() -> ActivityTables {
         kind(ROGUELIKE, NewActivityType::RoguelikeDungeon),
         kind(ROGUE_DIARY, NewActivityType::RogueDiary),
         kind(TREASURE_MAP, NewActivityType::TreasureMap),
-        kind(WINTER_CAMP, NewActivityType::WinterCamp),
+        NewActivityRow {
+            cond_group: vec![WINTER_OPEN_COND],
+            ..kind(WINTER_CAMP, NewActivityType::WinterCamp)
+        },
         kind(HILICHURL, NewActivityType::FindHilichurl),
         kind(CRYSTAL_LINK, NewActivityType::CrystalLink),
         kind(DIG, NewActivityType::Dig),
@@ -330,6 +335,7 @@ fn activities() -> ActivityTables {
     let hilichurl = FindHilichurlRow {
         activity_id: HILICHURL,
         level_ids: vec![1, 2],
+        ..FindHilichurlRow::default()
     };
     let hilichurl_level = |id, group_id| FindHilichurlLevelRow {
         id,
@@ -358,6 +364,7 @@ fn activities() -> ActivityTables {
             fungus: ResourceTable::from_rows("fungus", vec![fungus]).unwrap(),
             ..FungusTables::default()
         },
+        conds: ResourceTable::from_rows("conds", vec![winter_open_cond()]).unwrap(),
         find_hilichurls: ResourceTable::from_rows("hilichurls", vec![hilichurl]).unwrap(),
         find_hilichurl_levels: ResourceTable::from_rows("levels", hilichurl_levels).unwrap(),
         treasure_map: treasure_map_tables(),
@@ -421,6 +428,26 @@ fn treasure_map_tables() -> TreasureMapTables {
     }
 }
 
+/// Official's server cond opening the winter camp's explores and battles from day 1.
+fn winter_open_cond() -> ActivityCondRow {
+    let open = |action| ActivityCondExec {
+        exec_type: TypeName::Known(action),
+        param: Vec::new(),
+    };
+    ActivityCondRow {
+        cond_id: WINTER_OPEN_COND,
+        items: vec![ActivityCondItem {
+            cond_type: TypeName::Known(NewActivityCondType::DaysGreatEqual),
+            params: vec!["1".into()],
+        }],
+        meet_exec: vec![
+            open(NewActivityActionType::OpenWinterCampExplore),
+            open(NewActivityActionType::OpenWinterCampBattle),
+        ],
+        ..ActivityCondRow::default()
+    }
+}
+
 fn winter_camp_tables() -> WinterCampTables {
     let [first, second] = WINTER_EXPLORE_BUNDLES;
     let explore = |id, group_link_id| WinterCampExploreRow {
@@ -438,11 +465,13 @@ fn winter_camp_tables() -> WinterCampTables {
         group_link_id: WINTER_BATTLE_BUNDLE,
         open_day: 1,
         priority: 1,
+        ..WinterCampBattleRow::default()
     };
     WinterCampTables {
         explores: ResourceTable::from_rows("explores", vec![explore(1, first), explore(2, second)])
             .unwrap(),
         battles: ResourceTable::from_rows("battles", vec![battle]).unwrap(),
+        ..WinterCampTables::default()
     }
 }
 
