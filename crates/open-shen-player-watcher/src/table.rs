@@ -11,7 +11,7 @@ mod scene;
 mod stats;
 mod world;
 
-pub(crate) use avatar::{cur_element, non_main_element};
+pub(crate) use avatar::{AVATAR_FILTER_TYPES, avatar_filter_param, cur_element, non_main_element};
 pub(crate) use equip::worn_relics;
 
 use open_shen_ecs::prelude::*;

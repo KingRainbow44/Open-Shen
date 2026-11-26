@@ -3,18 +3,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar;
 use open_shen_player_core::basic::cond::{self, CondKey, CondKind};
 use open_shen_proto::game::{
     CataLogFinishedGlobalWatcherAllDataNotify, CataLogGlobalWatcherFinishedData,
     CataLogNewFinishedGlobalWatcherNotify,
 };
 use open_shen_resources::{GlobalWatcherRow, ResourcePack, WatcherPredicate, WatcherPredicateType};
-use open_shen_types::QuestId;
+use open_shen_types::{Guid, QuestId};
 
 use crate::api::{insert, take};
 use crate::client::announce;
 use crate::push_tips;
 use crate::state::{WatcherConfig, WatcherId, WatcherKind, Watchers};
+use crate::table::{AVATAR_FILTER_TYPES, avatar_filter_param};
 
 /// Official `onLogin` global pass, first in the burst: drop rows that stopped holding.
 pub(crate) fn login_pass(world: &mut World, player: Entity) {
@@ -50,6 +52,109 @@ pub(crate) fn on_quest_finished(world: &mut World, player: Entity, quest: QuestI
         }
     }
     announce(world, player, &enabled);
+}
+
+/// Official `onChangeAvatar`: rows keyed on the old avatar go off, those on the new one come on.
+pub fn on_current_avatar_changed(world: &mut World, player: Entity, from: Guid, to: Guid) {
+    let old = keyed_on_avatar(world, player, from);
+    let new = keyed_on_avatar(world, player, to);
+    let mut changed = Vec::new();
+    for id in old.difference(&new) {
+        if try_disable(world, player, *id) {
+            changed.push(*id);
+        }
+    }
+    for id in &new {
+        if try_enable(world, player, *id) {
+            changed.push(*id);
+        }
+    }
+
+    announce(world, player, &changed);
+}
+
+/// Official `onGCGLevelUp`: each level's rows, stopping at the first level no row names.
+pub fn on_gcg_level_up(world: &mut World, player: Entity, before: u32, after: u32) {
+    let data = world.resource::<GameData>().0.clone();
+    for level in before + 1..=after {
+        let key = WatcherPredicate {
+            kind: WatcherPredicateType::GcgLevel,
+            params: vec![level],
+        };
+        let rows = rows_keyed_on(&data, &key);
+        if rows.is_empty() {
+            break;
+        }
+        let enabled: Vec<u32> = rows
+            .into_iter()
+            .filter(|id| try_enable(world, player, *id))
+            .collect();
+        announce(world, player, &enabled);
+    }
+}
+
+/// Official `onChangeAvatar`'s lambda: rows keyed on any of the avatar's three filter values.
+fn keyed_on_avatar(world: &World, player: Entity, guid: Guid) -> BTreeSet<u32> {
+    let Some(avatar) = avatar::by_guid(world, player, guid) else {
+        return BTreeSet::new();
+    };
+    let Some(avatar_id) = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id) else {
+        return BTreeSet::new();
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let mut rows = BTreeSet::new();
+    for filter_type in AVATAR_FILTER_TYPES {
+        let key = WatcherPredicate {
+            kind: WatcherPredicateType::CurrentAvatar,
+            params: vec![
+                filter_type,
+                avatar_filter_param(world, player, avatar_id, filter_type),
+            ],
+        };
+        rows.extend(rows_keyed_on(&data, &key));
+    }
+
+    rows
+}
+
+/// Official `predicate_global_watcher_map`: the rows naming exactly this predicate.
+fn rows_keyed_on(data: &ResourcePack, key: &WatcherPredicate) -> Vec<u32> {
+    data.watcher()
+        .globals
+        .iter()
+        .filter(|row| !row.is_disuse)
+        .filter(|row| {
+            row.predicate_configs.iter().any(|predicate| {
+                predicate.kind == key.kind && trimmed(predicate) == key.params.as_slice()
+            })
+        })
+        .map(|row| row.id)
+        .collect()
+}
+
+/// Official `tryEnableGlobalWatcher`, with no check of the row's other predicates.
+fn try_enable(world: &mut World, player: Entity, id: u32) -> bool {
+    let key = WatcherId::new(WatcherKind::Global, id);
+    if is_finished(world, player, id) || is_live(world, player, key) {
+        return false;
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.watcher().globals.get(id) else {
+        return false;
+    };
+
+    enable(world, player, row)
+}
+
+/// Official `tryDisableGlobalWatcher`.
+fn try_disable(world: &mut World, player: Entity, id: u32) -> bool {
+    let key = WatcherId::new(WatcherKind::Global, id);
+    if is_finished(world, player, id) || !is_live(world, player, key) {
+        return false;
+    }
+    disable(world, player, key);
+
+    true
 }
 
 /// Official `finishGlobalWatcher`: retire it for good, then start the push tips it names.
@@ -165,7 +270,7 @@ fn holds(world: &World, player: Entity, row: &GlobalWatcherRow) -> bool {
         .all(|predicate| predicate_holds(world, player, predicate))
 }
 
-/// The current avatar and the card game level have no source yet, so those rows stay off.
+/// Official `checkGlobalWatcherPredicateConfig`'s cases; a param count it rejects never holds.
 fn predicate_holds(world: &World, player: Entity, predicate: &WatcherPredicate) -> bool {
     match (predicate.kind, trimmed(predicate)) {
         (WatcherPredicateType::QuestFinish, &[quest]) => {
@@ -175,8 +280,29 @@ fn predicate_holds(world: &World, player: Entity, predicate: &WatcherPredicate) 
             };
             cond::eval(world, player, key)
         }
+        (WatcherPredicateType::GcgLevel, &[level]) => {
+            let key = CondKey {
+                kind: CondKind::GcgLevel,
+                params: [level, 0],
+            };
+            cond::eval(world, player, key)
+        }
+        (WatcherPredicateType::CurrentAvatar, &[filter_type, filter_param]) => {
+            current_avatar_matches(world, player, filter_type, filter_param)
+        }
         _ => false,
     }
+}
+
+fn current_avatar_matches(world: &World, player: Entity, filter_type: u32, param: u32) -> bool {
+    let Some(current) = world.get::<ActiveTeam>(player).map(|team| team.current) else {
+        return false;
+    };
+    let Some(avatar_id) = world.get::<Avatar>(current).map(|avatar| avatar.avatar_id) else {
+        return false;
+    };
+
+    avatar_filter_param(world, player, avatar_id, filter_type) == param
 }
 
 /// Official load strips trailing zeros: `[35101, 0]` is one param.
@@ -211,7 +337,8 @@ mod tests {
     use crate::push_tips::{PushTips, PushTipsState};
     use crate::state::{WatcherId, WatcherKind};
     use crate::testing::{
-        AVATAR_GLOBAL, GATE_QUEST, GATED_GLOBAL, Harness, ITEM, LOOSE_GLOBAL, TIP,
+        AVATAR_GLOBAL, BOWMAN, GATE_QUEST, GATED_GLOBAL, GCG_GLOBAL, Harness, ITEM, LOOSE_GLOBAL,
+        SWORDSMAN, TIP,
     };
 
     fn global(id: u32) -> WatcherId {
@@ -322,12 +449,85 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_predicate_keeps_the_row_off() {
+    fn a_current_avatar_row_is_off_without_a_matching_current_avatar() {
         let mut harness = Harness::new();
+        harness.login();
+        assert!(harness.progress(global(AVATAR_GLOBAL)).is_none());
 
+        harness.field(SWORDSMAN);
         harness.login();
 
         assert!(harness.progress(global(AVATAR_GLOBAL)).is_none());
+    }
+
+    #[test]
+    fn a_current_avatar_row_is_live_at_login_while_a_bow_user_leads() {
+        let mut harness = Harness::new();
+        harness.field(BOWMAN);
+
+        harness.login();
+
+        assert!(harness.progress(global(AVATAR_GLOBAL)).is_some());
+    }
+
+    #[test]
+    fn switching_the_current_avatar_turns_its_rows_on_and_off() {
+        let mut harness = Harness::new();
+        let bowman = harness.field(BOWMAN);
+        let swordsman = harness.field(SWORDSMAN);
+        harness.login();
+        harness.sent();
+
+        harness.run(|world, player| on_current_avatar_changed(world, player, swordsman, bowman));
+        assert!(harness.progress(global(AVATAR_GLOBAL)).is_some());
+        let changes: Vec<WatcherChangeNotify> = crate::testing::of(&harness.sent());
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].new_watcher_list, [AVATAR_GLOBAL]);
+
+        harness.run(|world, player| on_current_avatar_changed(world, player, bowman, swordsman));
+        assert!(harness.progress(global(AVATAR_GLOBAL)).is_none());
+        let changes: Vec<WatcherChangeNotify> = crate::testing::of(&harness.sent());
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].removed_watcher_list, [AVATAR_GLOBAL]);
+    }
+
+    #[test]
+    fn a_card_game_level_row_is_live_at_login_from_its_level() {
+        let mut harness = Harness::new();
+        harness.set_gcg_level(1);
+        harness.login();
+        assert!(harness.progress(global(GCG_GLOBAL)).is_none());
+
+        harness.set_gcg_level(2);
+        harness.login();
+
+        assert!(harness.progress(global(GCG_GLOBAL)).is_some());
+    }
+
+    #[test]
+    fn a_card_game_level_up_turns_on_the_rows_of_the_level_reached() {
+        let mut harness = Harness::new();
+        harness.set_gcg_level(1);
+        harness.login();
+        harness.sent();
+
+        harness.set_gcg_level(2);
+        harness.run(|world, player| on_gcg_level_up(world, player, 1, 2));
+
+        assert!(harness.progress(global(GCG_GLOBAL)).is_some());
+        let change: WatcherChangeNotify = harness.only_sent();
+        assert_eq!(change.new_watcher_list, [GCG_GLOBAL]);
+    }
+
+    #[test]
+    fn a_level_up_past_a_level_no_row_names_stops_there_as_official() {
+        let mut harness = Harness::new();
+        harness.login();
+
+        harness.set_gcg_level(2);
+        harness.run(|world, player| on_gcg_level_up(world, player, 0, 2));
+
+        assert!(harness.progress(global(GCG_GLOBAL)).is_none());
     }
 
     #[test]

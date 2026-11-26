@@ -63,8 +63,10 @@ pub(crate) const LOOSE_GLOBAL: u32 = 7001;
 /// Live once `GATE_QUEST` is finished; five of `ITEM`.
 pub(crate) const GATED_GLOBAL: u32 = 7002;
 pub(crate) const GATE_QUEST: QuestId = QuestId(35101);
-/// Waits on the current avatar, which nothing provides yet.
+/// Live while a bow user is the current avatar.
 pub(crate) const AVATAR_GLOBAL: u32 = 7003;
+/// Live from card game level 2.
+pub(crate) const GCG_GLOBAL: u32 = 7005;
 /// Its trigger has no handler.
 const UNSUPPORTED_GLOBAL: u32 = 7004;
 pub(crate) const TIP: u32 = 7101;
@@ -166,6 +168,12 @@ fn watcher_tables() -> WatcherTables {
             vec![predicate(WatcherPredicateType::CurrentAvatar, vec![2, 12])],
             trigger(WatcherTriggerType::CombatConfigCommon, "Ability:Modifier"),
             1,
+        ),
+        global(
+            GCG_GLOBAL,
+            vec![predicate(WatcherPredicateType::GcgLevel, vec![2, 0])],
+            trigger(WatcherTriggerType::ObtainMaterialNum, "900001"),
+            9,
         ),
         global(
             UNSUPPORTED_GLOBAL,
@@ -456,10 +464,19 @@ struct FinishedQuests(BTreeSet<u32>);
 #[derive(Resource, Default)]
 struct ProgressLog(Vec<WatcherProgressed>);
 
+#[derive(Resource, Default)]
+struct GcgLevel(u32);
+
 fn quest_finished(world: &World, _: Entity, params: [u32; 2]) -> bool {
     world
         .get_resource::<FinishedQuests>()
         .is_some_and(|quests| quests.0.contains(&params[0]))
+}
+
+fn gcg_level(world: &World, _: Entity, params: [u32; 2]) -> bool {
+    world
+        .get_resource::<GcgLevel>()
+        .is_some_and(|level| level.0 >= params[0])
 }
 
 const TEST_PLUGIN: Plugin = Plugin {
@@ -469,6 +486,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.add(crate::PLUGIN);
         registrar.init_world(|world, _| {
             register_cond(world, CondKind::QuestFinished, quest_finished);
+            register_cond(world, CondKind::GcgLevel, gcg_level);
         });
         registrar.on_event::<WatcherProgressed>(|world, event| {
             world.get_resource_or_init::<ProgressLog>().0.push(*event);
@@ -599,6 +617,24 @@ impl Harness {
         self.run(|world, player| {
             obtain(world, player, avatar_id, reason, AddNotify::Skip);
         });
+    }
+
+    /// Obtains `avatar_id` if needed and makes it the current avatar.
+    pub fn field(&mut self, avatar_id: AvatarId) -> Guid {
+        if by_id(&self.world, self.player, avatar_id).is_none() {
+            self.obtain_avatar(avatar_id);
+        }
+        let avatar = by_id(&self.world, self.player, avatar_id).unwrap();
+        let team = ActiveTeam {
+            avatars: vec![avatar],
+            current: avatar,
+        };
+        self.world.entity_mut(self.player).insert(team);
+        self.world.get::<ObjectGuid>(avatar).unwrap().0
+    }
+
+    pub fn set_gcg_level(&mut self, level: u32) {
+        self.world.insert_resource(GcgLevel(level));
     }
 
     pub fn set_tip(&mut self, tip: u32, state: PushTipsState) {

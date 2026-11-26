@@ -25,6 +25,7 @@ pub use api::{
     set_leaf_refresh,
 };
 pub use event::{PushTipsChanged, WatcherProgressed};
+pub use global::{on_current_avatar_changed, on_gcg_level_up};
 pub use input::{ChallengeSuccess, SceneClass, WatcherEvent, WeeklyBoss, feed};
 pub use persist::WATCHERS;
 pub use state::{WatcherConfig, WatcherId, WatcherKind, WatcherProgress, WatcherStatus, Watchers};

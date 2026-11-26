@@ -485,7 +485,9 @@ and info hooks, and the moderation callout.
   feature-home, report `watchers::wood_obtained` with the `MATERIAL_WOOD` count.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
-- `watcher.rs`: Routes into player-watcher's `feed`, and world-gadget's `WatcherProgressAdded`
+- `watcher.rs`: World-scene's `AvatarSwitched` and feature-gcg's `GcgLeveledUp` into
+  player-watcher's `on_current_avatar_changed` and `on_gcg_level_up`. Routes into player-watcher's
+  `feed`, and world-gadget's `WatcherProgressAdded`
   into `add_raw` (one step): a finished quest or parent quest, a monster
   death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it
   (with `MpMonsterKilled` when it lists several, then `MonsterDied` with the world's mode, the
