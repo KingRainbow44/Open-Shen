@@ -473,6 +473,7 @@ Setup batches first, then the rest by sub-area.
 
 Bugs are in section 1. By blocker: client recovery, human decisions, prerequisites, then server data (079 entry titles).
 
+- [ ] client recovery (037 "Discover refresh and character order (7.2)": what grants a refresh count, the `Discover` detail's refresh fields, when the client sends op 3, the 7.2 fields of `GCGMessage` cases 248, 1137 and 1539): GCG-30
 - [ ] client recovery (045 open question: area level override): CMB-33
 - [ ] client recovery (060 open question 2: notify fields 1 and 13, reply field 9): QST-122
 - [ ] client recovery (060 open question 3: what the "Use Long-Term Encounter Points" button sends): QST-125
@@ -509,6 +510,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`): PRO-60
 - [ ] client recovery (`AvatarSkillDepotExcelConfigData` special proud skill open keys, `AvatarFlycloakExcelConfigData` id pair): PLT-282
 - [ ] client recovery (`BackRebornGalleryReq` 7.2 command id): WLD-330
+- [ ] client recovery (the draft's round count, pick numbers and candidate rule): GCG-104
 - [ ] client recovery (the loop dungeon condition and reward requests have no 7.2 type): FEA-248
 - [ ] client recovery (`ChapterStateNotify` `need_player_level`, `need_begin_time`): PRO-164
 - [ ] client recovery (`CharAmusementInfo` `preview_stage_index`, `total_cost_time`): PRO-185
@@ -528,6 +530,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`FurnitureMakeHelpReq` cmd id): PRO-158
 - [ ] client recovery (`FurnitureMakeHelpReq` command id): HOM-42
 - [ ] client recovery (`GCGArenaSettle`'s win and fail counts, so `GCGSettleNotify.arena_settle`): GCG-102
+- [ ] client recovery (`GCGArenaValueExcelConfigData`'s fail and win limits among its unnamed numbers): GCG-102
+- [ ] client recovery (`GCGGetArenaScheduleInfoReq`/`Rsp`, `GCGArenaScheduleBriefInfoNotify` and the arena history requests have no 7.2 command id): GCG-102
 - [ ] client recovery (`GCGPVEStartGameRsp` has no 7.2 command id): GCG-103
 - [ ] client recovery (`GCGTCTavernInfoNotify` fields 3 and 10, the invited character's 7.2 point): GCG-41
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
@@ -614,6 +618,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (their command ids): HOM-57
 - [ ] client recovery (v72 field for `murderer_entity_id`): DUN-38
 - [ ] client recovery (v72 numbers of `invoke1st` to `invoke6th`): CMB-92
+- [ ] client recovery (what a `GCG_AFFIX_SKILL` and a `GCG_AFFIX_CHALLENGE` affix do in the duel): GCG-103
 - [ ] client recovery (what drives the 7.2 host HUD 1P marker, 033 Q3): MP-16
 - [ ] client recovery (what makes the 7.2 client give a monster its named top bar): WLD-300
 - [ ] client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
@@ -656,7 +661,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (031 open question 3): ACC-252
 - [ ] human decision (033 Q1), human decision (033 Q2): HOM-14
 - [ ] human decision (035 open question: keep the grant guard on `create_account`): PLT-203
-- [ ] human decision (037 open question 2: what discover refresh and change-character-index do): GCG-30
 - [ ] human decision (039 open question 2, keep the pick until evidence shows a tag dropped): WLD-99
 - [ ] human decision (039 open question 3, a margin around the polygon): WLD-76
 - [ ] human decision (040 open question 1): WLD-63
@@ -699,7 +703,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (068 Q1, Q2): FEA-108
 - [ ] human decision (068 Q3, Q4): FEA-106
 - [ ] human decision (072 Q1): FEA-195
-- [ ] human decision (074: official 3.4 has no card game arena, PvE activity or pick duel; each needs a design): GCG-102, GCG-103, GCG-104
 - [ ] human decision (075 Q1): HOM-76
 - [ ] human decision (076 open question 1: confirm the assumption Cicin's Cold Glare is built on, that Cryo Cicins' usages pass their limit and stay): GCG-80
 - [ ] human decision (076 open question 2: what Iansan's Caloric Balancing Plan counts, prepared skills or Plunging Attacks, and whose Nightsoul points it reads): GCG-80
@@ -796,6 +799,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "GCG AI trees and timing"): GCG-67
 - [ ] server data (079 "GCG card preview flags"): GCG-68
 - [ ] server data (079 "GCG match punish times"): GCG-46
+- [ ] server data (079 "GCG PvE intentions"): GCG-68
 - [ ] server data (079 "GCG skill configs"): GCG-81
 - [ ] server data (079 "GCG tavern character quests"): GCG-41
 - [ ] server data (079 "GCG tavern refresh interval"): GCG-38

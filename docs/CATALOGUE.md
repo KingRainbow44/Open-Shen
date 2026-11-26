@@ -11075,16 +11075,21 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - [ ] **In-game:** put unscripted Event card 332020 (in the 076 wave 15 hand-off list) into a valid deck and challenge a world NPC with it; the start is refused with 12111 and no table loads.
 - [x] **GCG-23** A duel start naming an activity level type (`JOURNEY` 10, `PVE` 11) answers `FEATURE_CLOSED` and creates nothing. Official 3.4 has no arena or activity duel; their own entry requests are GCG-102 to GCG-104.
 - [ ] **GCG-102** Arena duels (business type `ARENA`): the arena deck (`GCGSetArenaDeckReq`), the start and cancel (`GCGStartArenaChallengeReq`, `GCGCancelArenaChallengeReq`), the schedule and history requests and the arena settle (`GCGArenaSettle`).
-  - blocked: human decision (074: official 3.4 has no card game arena, PvE activity or pick duel; each needs a design)
+  - partial: designed (074 "Activity duels from the 7.2 client"; set deck, start and cancel have 7.2 ids) / not built
+  - blocked: client recovery (`GCGGetArenaScheduleInfoReq`/`Rsp`, `GCGArenaScheduleBriefInfoNotify` and the arena history requests have no 7.2 command id)
   - blocked: client recovery (`GCGArenaSettle`'s win and fail counts, so `GCGSettleNotify.arena_settle`)
+  - blocked: client recovery (`GCGArenaValueExcelConfigData`'s fail and win limits among its unnamed numbers)
   - [ ] **In-game:** with an arena schedule open, set an arena deck and start the arena challenge; the duel table loads, and the settle shows the arena result.
 - [ ] **GCG-103** Card game PvE activity duels (business type `PVE_ACTIVITY`, activity kinds `GCG_PVE`, `GCG_PVE_INFINITE`, `GCG_PVE_PUZZLE`): `GCGPVEStartGameReq` with its affixes and the PvE settle (`GCGPVEActivitySettle`).
-  - blocked: human decision (074: official 3.4 has no card game arena, PvE activity or pick duel; each needs a design)
+  - partial: designed (074 "Activity duels from the 7.2 client"; `GCGPVEStartGameReq` is 7.2 330) / not built
   - blocked: client recovery (`GCGPVEStartGameRsp` has no 7.2 command id)
+  - blocked: client recovery (what a `GCG_AFFIX_SKILL` and a `GCG_AFFIX_CHALLENGE` affix do in the duel)
+  - see also: GCG-68 (its monsters' intentions)
   - [ ] **In-game:** with a card game PvE activity open, start one of its levels with an affix chosen; the duel table loads, and the settle shows the level's score.
 - [ ] **GCG-104** Activity journey pick duels (business type `ACTIVITY_JOURNEY`, level type `JOURNEY`): `JourneyStartPickGameReq`, `JourneyInvitePickGameReq` and the `GCGPick*` draft requests.
-  - blocked: human decision (074: official 3.4 has no card game arena, PvE activity or pick duel; each needs a design)
+  - partial: designed (074 "Activity duels from the 7.2 client"; `GCGPickSelectReq` and `GCGPickConfirmReq` have 7.2 ids) / not built
   - blocked: client recovery (`JourneyStartPickGameReq`, `JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id)
+  - blocked: client recovery (the draft's round count, pick numbers and candidate rule)
   - [ ] **In-game:** with the journey activity open, start a pick game, pick and confirm the cards; the duel table loads with the picked deck.
   - partial: they answer feature closed, and a start of no level type answers `FAIL` as official
     `startLevel`'s default does / not built
@@ -11138,7 +11143,7 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - [x] **In-game:** with Kazuha, use Chihayaburu; your next character switches in on the table at once and your turn goes on.
 - [ ] **GCG-30** Technique (vehicle) operations, discover refresh and the change-character-index operation from the client.
   - partial: a Technique operation (`GCGOperationVehicle`) runs as the engine's attack with its skill and dice / discover refresh and change-character-index are refused as unsupported
-  - blocked: human decision (037 open question 2: what discover refresh and change-character-index do)
+  - blocked: client recovery (037 "Discover refresh and character order (7.2)": what grants a refresh count, the `Discover` detail's refresh fields, when the client sends op 3, and the 7.2 fields of `GCGMessage` cases 248, 1137 and 1539)
   - unit-tested: multi `operations_map_onto_the_engines_and_a_technique_is_an_attack`; gcg-engine `a_technique_of_a_card_on_the_active_character_runs_when_used_not_on_entering_play`, `a_technique_raises_after_technique_about_its_holder_with_its_card_as_the_cur_card`
   - [ ] **In-game:** with Xianyun, use her Burst and equip the Starwicker it creates, then use Adeptal Assistance from the client; it heals 2, Soaring on the Wind appears, Starwicker shows one usage left, and the next Normal Attack deals 1 more and 1 Anemo after it.
 
@@ -11378,13 +11383,16 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
   - partial: one `default` tree and a 1 s think time for every NPC / the tavern NPC deck trees and `AiDecks.json` (076 stage 4 pack task) are not loaded
   - blocked: server data (079 "GCG AI trees and timing")
 - [ ] **GCG-68** Skill preview, reconnect history and PvE intentions (engine stage 5 extras).
-  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill and each switch (HP, reactions, tokens, cards added and removed, effect switches) in the base notify, each skill's also in the per-target list the 7.2 client draws from (target 0) / hand card previews, and PvE intentions
-  - blocked: human decision (037 open question 3: build PvE intentions, which official 3.4 never sends)
+  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill and each switch (HP, reactions, tokens, cards added and removed, effect switches) in the base notify, each skill's also in the per-target list the 7.2 client draws from (target 0); PvE intentions of an AI seat replayed from `Server/Gcg/PveIntention.json` rows (info each round, removal on use and on defeat, the snapshot's list) / hand card previews, intentions for a character revived mid-round, clearing on an attack-blocking status, the AI following its intentions
   - blocked: server data (079 "GCG card preview flags")
+  - blocked: server data (079 "GCG PvE intentions")
   - unit-tested: multi `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, `the_ask_that_starts_the_duel_carries_no_history`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`, `the_side_whose_turn_opens_gets_a_skill_preview_after_its_packs`, `a_skill_preview_fills_each_option_as_official_to_client_does`, `each_skill_preview_also_goes_out_keyed_by_no_target`
   - see also: PRO-298
+  - unit-tested: gcg-engine `a_planned_side_announces_its_rounds_intentions_after_both_rolls`, `each_round_replaces_the_last_and_a_round_without_rows_announces_none`, `a_side_without_a_plan_announces_nothing`, `using_an_intended_skill_takes_it_off_before_the_skill_runs`, `a_skill_outside_the_intention_changes_nothing`, `a_defeated_character_loses_what_it_had_left`, `a_planned_seats_intentions_round_trip_through_the_setup_bin`; multi `the_ai_seat_carries_its_games_recorded_intentions_and_a_player_seat_none`, `a_duel_of_two_players_carries_no_intentions`, `an_intention_info_keys_each_intention_by_its_card`, `an_intention_change_removes_the_listed_skills`, `the_snapshot_lists_the_current_intentions_of_a_pve_side`; resources `intentions_key_by_game_round_and_slot`, `two_intentions_for_one_slot_and_round_are_refused`, `an_intention_with_an_unknown_key_is_refused`
   - unit-tested: gcg-engine `a_skill_preview_predicts_the_damage_and_aura_the_attack_then_deals`, `a_skill_preview_predicts_the_reaction_the_attack_then_sets_off`, `a_skill_preview_predicts_the_status_the_skill_creates`, `a_switch_preview_predicts_the_damage_its_trigger_deals`, `previewing_leaves_the_live_duel_as_it_was`, `only_the_acting_side_with_an_able_active_character_gets_a_preview`
   - [x] **In-game:** in a world NPC duel play two turns, relog and accept the prompt to go back; the duel table loads as it was, nothing on the board replays, and the duel log lists the earlier turns.
+  - [ ] **In-game:** with a `Server/Gcg/PveIntention.json` row for game 60111 round 1 slot 0, start PvE game 60111 against its NPC deck; after the round 1 dice the first opposing character shows the row's skill as its intention, and when that character uses the skill the intention clears.
+    - blocked: prerequisite (a recorded or hand-written intention row, and a start for a `PVE` game: GCG-103)
   - [ ] **In-game:** in a world NPC duel, on your turn hover your active character's Elemental Skill; the opposing active character shows the predicted damage number on its HP and the element it would apply, and hovering a standby character's switch shows what the switch would set off; nothing on the board changes until you confirm.
 
 ### 12.13 Card behaviour (authored scripts)
