@@ -49,6 +49,7 @@ const RANK_ROUTINE: LoginRank = LoginRank(4600);
 const RANK_GROUP_LINK: LoginRank = LoginRank(5800);
 const RANK_FISHING: LoginRank = LoginRank(5900);
 const RANK_ARANARA_COLLECTION: LoginRank = LoginRank(6700);
+const RANK_TRIBE: LoginRank = LoginRank(6900);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CityId(pub u32);
@@ -130,6 +131,10 @@ fn build(r: &mut Registrar) {
     r.on_request(natlan_bounty::on_get_offer);
     r.on_request(natlan_bounty::on_take_offer);
     r.on_request(natlan_bounty::on_give_up);
+    r.on_request(tribal::on_get_info);
+    r.on_request(tribal::on_take_level_reward);
+    r.on_request(tribal::on_take_explore_reward);
+    r.on_request(tribal::on_take_parent_quest_reward);
     r.on_request(investigation::on_take_reward);
     r.on_request(investigation::on_take_target_reward);
     r.on_notify(blossom::on_open_guide);
@@ -143,6 +148,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_GROUP_LINK, group_link::notify_all);
     r.login_notify(RANK_FISHING, fishing::notify_all);
     r.login_notify(RANK_ARANARA_COLLECTION, aranara::notify_all);
+    r.login_notify(RANK_TRIBE, tribal::notify_all);
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
@@ -170,6 +176,7 @@ mod tests {
             ("RANK_GROUP_LINK", RANK_GROUP_LINK),
             ("RANK_FISHING", RANK_FISHING),
             ("RANK_ARANARA_COLLECTION", RANK_ARANARA_COLLECTION),
+            ("RANK_TRIBE", RANK_TRIBE),
         ] {
             let line = format!("pub const {name}: LoginRank = LoginRank({});", rank.0);
             assert!(burst.contains(&line), "{line}");

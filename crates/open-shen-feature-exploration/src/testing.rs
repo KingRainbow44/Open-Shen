@@ -707,7 +707,7 @@ fn test_reads() -> BlossomReads {
     }
 }
 
-fn tribal_tables(tables: &mut ExplorationTables) {
+fn tribal_tables(tables: &mut ExplorationTables, entrances_closed: bool) {
     let tribe = |tribe_id, open_state: &str| TribeRow {
         tribe_id,
         city_id: TRIBE_CITY,
@@ -763,7 +763,20 @@ fn tribal_tables(tables: &mut ExplorationTables) {
         region(NATLAN_REGION, NATLAN_BUNDLE),
         region(NATLAN_REGION_2, NATLAN_BUNDLE_2),
     ];
-    tables.tribe_entrances = Table::from_rows("tribe entrances", vec![hunter]).unwrap();
+    let mut entrances = vec![hunter];
+    if entrances_closed {
+        for entrance in [ReputationEntrance::Explore, ReputationEntrance::Quest] {
+            entrances.push(TribeEntranceRow {
+                tribe_id: TRIBE,
+                entrance,
+                cond_vec: vec![EntranceCond {
+                    kind: EntranceCondType::TribalReputationLevel,
+                    param1: 99,
+                }],
+            });
+        }
+    }
+    tables.tribe_entrances = Table::from_rows("tribe entrances", entrances).unwrap();
     tables.natlan_bounty_regions = Table::from_rows("natlan bounty regions", regions).unwrap();
 }
 
@@ -1174,7 +1187,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
         ..ExplorationTables::default()
     };
     blossom_tables(&mut tables);
-    tribal_tables(&mut tables);
+    tribal_tables(&mut tables, entrances_closed);
     hunting_tables(&mut tables);
     aranara_tables(&mut tables);
     routine_tables(&mut tables);
@@ -1413,7 +1426,7 @@ impl Harness {
         self.settle();
     }
 
-    /// Gives the explore entrance a player level 99 cond.
+    /// Gives the explore entrance a player level 99 cond, `TRIBE`'s explore and quest a level 99.
     pub fn close_entrances(&mut self) {
         self.world.resource_mut::<GameData>().0 = Arc::new(test_pack(true));
     }

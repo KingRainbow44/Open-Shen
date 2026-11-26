@@ -269,7 +269,7 @@ pub(crate) fn in_own_world(world: &World, player: Entity) -> bool {
     WorldFacts::of(world, player).in_own_world
 }
 
-fn next_refresh_secs(world: &World) -> u32 {
+pub(crate) fn next_refresh_secs(world: &World) -> u32 {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
     let next = daily::next_week_start(now, rules);
@@ -577,7 +577,7 @@ pub(crate) fn on_take_parent_quest_reward(
 type Taken = (Vec<u32>, Vec<open_shen_proto::game::ItemParam>, Retcode);
 
 /// The official claim loop: success if any id paid, else the last refusal.
-fn take_each(
+pub(crate) fn take_each(
     world: &mut World,
     player: Entity,
     ids: &[u32],
