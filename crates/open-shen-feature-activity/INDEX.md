@@ -135,7 +135,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   client's `ActivityPlayOpenAnimNotify`.
 - `src/hide_and_seek.rs`: The `HIDEANDSEEK` kind (official `HideAndSeekActivity`, reduced):
   the runtime play counter and in-play state (`next_play_index`, `set_in_play`, `end_play`,
-  cleared on a new schedule) and the personal skill gallery indexes, none without 079's data.
+  cleared on a new schedule), the saved hider count and hunter pick (`hider_count`,
+  `count_identity`, `choose_hunter`) and the personal skill gallery indexes, none without 079's
+  data.
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId`, `ActivityCondId`, `ExhibitionId` (its
   series is `id / 1000`) and `ExhibitionSeriesId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher, dungeon, cond and score reward
