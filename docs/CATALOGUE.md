@@ -808,7 +808,7 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
   - [ ] **In-game:** type `time shift +1d` on stdin, send an avatar on a four hour expedition, wait a minute and type `time reset` while staying logged in; the expedition page shows the avatar's countdown at the time it had left (under four hours, not a day more), and the avatar shows as done when it ends.
 - [x] **ACC-164** A passive that shortens expeditions in its city (`PROUD_EFFECT_EXPEDITION_SHORTEN_TIME`) brings that avatar back early, fixed at the start.
   - unit-tested: player-core `the_shorten_ratio_is_the_best_one_for_the_expedition_s_city`, `the_duration_takes_the_ratio_off_and_lasts_at_least_a_second`, `a_city_shorten_proud_skill_brings_the_avatar_back_early`
-  - [ ] **In-game:** send Fischl or Bennett on a four hour Mondstadt expedition; the page shows three hours left, and the avatar is done after three hours, also across a relog. Another avatar sent at the same time still takes four.
+  - [x] **In-game:** send Fischl or Bennett on a four hour Mondstadt expedition; the page shows three hours left, and the avatar is done after three hours, also across a relog. Another avatar sent at the same time still takes four.
 - [x] **ACC-165** Collecting a reward (`AvatarExpeditionGetRewardReq`) rolls the hours' drop once, frees the avatar and lists the items per avatar (the 7.2 `item_data_list` with its guid).
   - unit-tested: player-core `taking_the_reward_rolls_its_drop_and_frees_the_avatar`, `the_reward_answer_lists_the_items_in_both_the_3_4_and_the_7_2_list`
   - [ ] **In-game:** collect a finished expedition's reward; the reward screen lists the items granted on a row that shows the avatar, not `?`.
@@ -12080,7 +12080,7 @@ Crates: proto, player-core, game (team seam), world-scene. Plans: 009, 056, 057.
 - [x] **PRO-212** The rest of the talent and constellation messages decode on their 7.2 ids: `AvatarSkillChangeNotify` (21869), `AvatarSkillMaxChargeCountNotify` (22892), `AvatarSkillUpgradeRsp` (22610), `AvatarUnlockTalentNotify` (3996), `ProudSkillChangeNotify` (29161), `UnlockAvatarTalentReq` (9415), `UnlockAvatarTalentRsp` (1528). Behaviour: ACC-138, ACC-133.
   - [x] **In-game:** unlock an avatar's first constellation and raise a talent; the gate trace shows `UnlockAvatarTalentReq` (9415) answered on 1528, `AvatarUnlockTalentNotify` (3996), `ProudSkillChangeNotify` (29161) and `AvatarSkillUpgradeRsp` (22610), none undecodable.
 - [x] **PRO-213** The rest of the expedition messages decode on their 7.2 ids: `AvatarExpeditionAllDataRsp` (25536), `AvatarExpeditionCallBackRsp` (25863), `AvatarExpeditionDataNotify` (28973). Behaviour: ACC-163.
-  - [ ] **In-game:** open the expedition page and recall an avatar; the gate trace shows `AvatarExpeditionAllDataRsp` (25536), `AvatarExpeditionCallBackRsp` (25863) and `AvatarExpeditionDataNotify` (28973), none undecodable.
+  - [x] **In-game:** open the expedition page and recall an avatar; the gate trace shows `AvatarExpeditionAllDataRsp` (25536), `AvatarExpeditionCallBackRsp` (25863) and `AvatarExpeditionDataNotify` (28973), none undecodable.
 
 ### 15.8 Items, weapons, artifacts and resin
 Crates: proto, player-core, game (item seam). Plans: 009, 055. Milestones: M2, M4.
