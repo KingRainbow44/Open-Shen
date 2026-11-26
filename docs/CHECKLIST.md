@@ -61,6 +61,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   avatar id lists the player module creates only on the 7.2-only notify 27330, which the server
   never sent. Fixed for rerun: the avatar login burst sends `AvatarPriorityListNotify` (27330)
   with both lists empty. Tests: PRO-264, FEA-118, FEA-98, ACC-287.
+- [ ] **MAIN27** After the refine page's Auto Add prompt is confirmed, `SetEquipLockStateBatchRsp`
+  answers retcode 0 and the refine slots stay empty until Auto Add is pressed again. The reply
+  and the store change before it match what the 7.2 client reads; what empties the slots is not
+  recovered (009, 11-26 entry). Tests: ACC-288.
 - [ ] **L12-2** The 7.2 client logged repeated `EnetPingTimeout` delayed reconnects while every
   `PingReq` was answered. Not a server bug: the 3 s and 6 s ones come from the client's window
   focus handler, which sends a `PingReq` (answered within milliseconds) and keeps the session;
@@ -551,7 +555,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (058 open question "`BinOutput/Quest/` fill for 13 excel quest 0 placeholders"; default: kept): QST-87
 - [ ] human decision (059 open question "UNREGISTER_DYNAMIC_GROUP third param"): QST-71
 - [ ] human decision (059 open question "finishCondComb / failCondComb of mixed lists"): QST-40
-- [ ] human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot): QST-234
+- [ ] human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot): QST-234, QST-254
 - [ ] human decision (063 Q1): FEA-13
 - [ ] human decision (064 Q1): FEA-51
 - [ ] human decision (064 Q2): FEA-53
@@ -574,6 +578,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
 - [ ] prerequisite (a 7.2 group that sets `is_trigger_reload_group`; none does): WLD-113 (test)
 - [ ] prerequisite (a 7.2 play that spawns the `TowerDefenceV4` towers): CMB-128 (test)
+- [ ] prerequisite (a 7.2 row using `OBTAIN_AVATAR`; none does): QST-254 (test)
 - [ ] prerequisite (a 7.2 script that starts a handball gallery): WLD-340 (test)
 - [ ] prerequisite (a 7.2 team that puts `TeamAbility_StarSuperconductor_Buff_AddHurt` on the active avatar): CMB-132 (test)
 - [ ] prerequisite (a 7.2 web event listing watcher 5002005): QST-160 (test)
