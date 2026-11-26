@@ -227,17 +227,19 @@ impl WorldTask {
     fn begin_wake(&mut self) {
         let now = self.env.clock.now();
         let world = &mut self.parts.world;
+        let offset = self.env.clock.offset_ms();
+        let moved = offset.saturating_sub(self.offset_seen);
+        self.offset_seen = offset;
+        // Before the rewind's resends, so the client holds the new clock when rebased times land.
+        if moved != 0 {
+            emit(world, WallClockShifted);
+        }
+
         let back = rewind_wall_clock(world, now);
         if !back.is_zero() {
             rewind_stamps(world, back);
         }
 
-        let offset = self.env.clock.offset_ms();
-        let moved = offset.saturating_sub(self.offset_seen);
-        self.offset_seen = offset;
-        if moved != 0 {
-            emit(world, WallClockShifted);
-        }
         if let Ok(raised) = u64::try_from(moved)
             && raised > 0
         {
@@ -512,7 +514,7 @@ mod tests {
 
     use open_shen_ecs::prelude::{
         Clock, Event, Fired, Outbox, Recipient, Registrar, Registry, Repeat, Resource, TimerSpec,
-        World, WorldKind, emit, schedule, send, spawn_player,
+        WallClockRewound, World, WorldKind, emit, schedule, send, spawn_player,
     };
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{PlayerNicknameNotify, ServerTimeNotify};
@@ -777,6 +779,41 @@ mod tests {
         let kept = shifts(&world).await;
 
         assert_eq!((unmoved, raised, lowered, kept), (0, 1, 2, 2));
+    }
+
+    #[derive(Resource, Default)]
+    struct ClockEvents(Vec<&'static str>);
+
+    fn shift_seen(world: &mut World, _: &WallClockShifted) {
+        world.resource_mut::<ClockEvents>().0.push("shifted");
+    }
+
+    fn rewind_seen(world: &mut World, _: &WallClockRewound) {
+        world.resource_mut::<ClockEvents>().0.push("rewound");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_lowered_offset_queues_the_shift_before_the_rewind() {
+        let mut registrar = Registrar::new();
+        registrar.init_world(|world, _| {
+            world.init_resource::<ClockEvents>();
+        });
+        registrar.on_event(shift_seen);
+        registrar.on_event(rewind_seen);
+        let env = env(registrar.finish().unwrap());
+        let world = env.directory.get_or_start(big(1), &env);
+        add_player(&world, 1).await;
+
+        env.clock.set_offset_ms(HOUR_MS);
+        world.run(|_| ()).await.unwrap();
+        env.clock.set_offset_ms(0);
+        world.run(|_| ()).await.unwrap();
+        let seen = world
+            .run(|cx| cx.world.resource::<ClockEvents>().0.clone())
+            .await
+            .unwrap();
+
+        assert_eq!(seen, ["shifted", "shifted", "rewound"]);
     }
 
     #[tokio::test(start_paused = true)]
