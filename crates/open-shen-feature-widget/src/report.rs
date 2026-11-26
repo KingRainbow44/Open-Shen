@@ -1,5 +1,7 @@
 //! `WidgetReportReq` and the world's answers to detectors: hints, misses, collected points.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item;
 use open_shen_proto::game::{
@@ -37,7 +39,7 @@ pub fn on_gather_hint(
     match config.kind {
         Some(WidgetKind::OneoffGatherPointDetector) => {
             state.detectors.insert(material, hint);
-            notify_detectors(world, player);
+            notify_detectors(world, player, &BTreeMap::new());
         }
         Some(WidgetKind::LightStone) => {
             state.sky_crystal = Some(hint);
@@ -60,16 +62,17 @@ pub fn on_gather_collected(world: &mut World, player: Entity, group: u32, config
     let Some(mut state) = world.get_mut::<WidgetState>(player) else {
         return;
     };
-    let before = state.detectors.len();
-    state.detectors.retain(|_, hint| !collected(hint));
-    let detectors_changed = state.detectors.len() != before;
+    let cleared: BTreeMap<_, _> = state
+        .detectors
+        .extract_if(.., |_, hint| collected(hint))
+        .collect();
     let sky_changed = state.sky_crystal.as_ref().is_some_and(collected);
     if sky_changed {
         state.sky_crystal = None;
     }
 
-    if detectors_changed {
-        notify_detectors(world, player);
+    if !cleared.is_empty() {
+        notify_detectors(world, player, &cleared);
     }
     if sky_changed {
         notify_sky_crystal(world, player);
@@ -107,11 +110,11 @@ pub fn report(world: &mut World, player: Entity, req: &WidgetReportReq) -> Resul
         return Ok(());
     }
     if req.is_clear_hint {
-        state
+        let hint = state
             .detectors
             .remove(&material)
             .ok_or(Retcode::WIDGET_DETECTOR_NO_HINT_TO_CLEAR)?;
-        notify_detectors(world, player);
+        notify_detectors(world, player, &BTreeMap::from([(material, hint)]));
         return Ok(());
     }
     if req.is_clear_sky_crystal_hint {
@@ -187,13 +190,13 @@ pub(crate) fn collector_to_client(
 
 pub(crate) fn detectors_to_client(
     world: &World,
-    state: &WidgetState,
+    hints: &BTreeMap<ItemId, DetectorHint>,
 ) -> Vec<OneoffGatherPointDetectorData> {
     let data = world.resource::<GameData>().0.clone();
     let radius =
         |material| WidgetConfig::find(&data, material).map_or(0, |config| config.hint_radius);
-    let hints = state.detectors.iter();
     hints
+        .iter()
         .map(|(&material, hint)| detector_data(material, Some(hint), radius(material)))
         .collect()
 }
@@ -236,17 +239,39 @@ pub(crate) fn sky_crystal_to_client(state: &WidgetState) -> SkyCrystalDetectorDa
     }
 }
 
-/// Official `notifyAllOneoffGatherPointDetectorData`: sent even when no hint is held.
-pub fn notify_detectors(world: &mut World, player: Entity) {
+/// Official `notifyAllOneoffGatherPointDetectorData`; 7.2 keeps any circle not sent back invalid.
+pub fn notify_detectors(
+    world: &mut World,
+    player: Entity,
+    cleared: &BTreeMap<ItemId, DetectorHint>,
+) {
     let state = world
         .get::<WidgetState>(player)
         .cloned()
         .unwrap_or_default();
+    let mut list = detectors_to_client(world, &state.detectors);
+    list.extend(invalid_to_client(world, cleared));
+
     let notify = OneoffGatherPointDetectorDataNotify {
-        oneoff_gather_point_detector_data_list: detectors_to_client(world, &state),
+        oneoff_gather_point_detector_data_list: list,
         ..OneoffGatherPointDetectorDataNotify::default()
     };
     send_to(world, player, notify);
+}
+
+fn invalid_to_client(
+    world: &World,
+    cleared: &BTreeMap<ItemId, DetectorHint>,
+) -> Vec<OneoffGatherPointDetectorData> {
+    let invalid = |data| OneoffGatherPointDetectorData {
+        is_hint_valid: false,
+        ..data
+    };
+
+    detectors_to_client(world, cleared)
+        .into_iter()
+        .map(invalid)
+        .collect()
 }
 
 fn notify_sky_crystal(world: &mut World, player: Entity) {
@@ -464,7 +489,40 @@ mod tests {
 
         assert!(harness.state().detectors.is_empty());
         let notify = harness.sent_of::<OneoffGatherPointDetectorDataNotify>();
-        assert_eq!(notify.len(), 1);
-        assert!(notify[0].oneoff_gather_point_detector_data_list.is_empty());
+        let [sent] = notify.try_into().unwrap();
+        let [data] = sent
+            .oneoff_gather_point_detector_data_list
+            .try_into()
+            .unwrap();
+        assert_eq!(
+            (data.material_id, data.group_id, data.config_id),
+            (DETECTOR.0, 9, 1)
+        );
+        assert!(!data.is_hint_valid);
+    }
+
+    #[test]
+    fn a_reported_clear_sends_the_hint_back_invalid() {
+        let mut harness = Harness::new();
+        harness.give(DETECTOR, 1);
+        let (world, player) = (&mut harness.world, harness.player);
+        on_gather_hint(world, player, DETECTOR, Some(hint(9, 1)));
+        harness.sent();
+        let clear = WidgetReportReq {
+            is_clear_hint: true,
+            ..report_req(DETECTOR)
+        };
+
+        let cleared = report(&mut harness.world, harness.player, &clear);
+
+        assert_eq!(cleared, Ok(()));
+        let notify = harness.sent_of::<OneoffGatherPointDetectorDataNotify>();
+        let [sent] = notify.try_into().unwrap();
+        let [data] = sent
+            .oneoff_gather_point_detector_data_list
+            .try_into()
+            .unwrap();
+        assert_eq!((data.material_id, data.hint_radius), (DETECTOR.0, 160));
+        assert!(!data.is_hint_valid);
     }
 }

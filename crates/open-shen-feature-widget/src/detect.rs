@@ -1,10 +1,12 @@
 //! The one-off gather point detector's quick use, settled once the seam has searched the world.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item;
 use open_shen_proto::game::OneoffGatherPointDetectorData;
 use open_shen_resources::ResourcePack;
-use open_shen_types::Retcode;
+use open_shen_types::{ItemId, Retcode};
 
 use crate::config::WidgetConfig;
 use crate::cooldown::{self, UseOutcome};
@@ -90,8 +92,9 @@ fn settle_find(
     let mut entity = world.entity_mut(player);
     let mut state = entity.entry::<WidgetState>().or_default().into_mut();
     state.detectors.insert(config.material, hint);
-    if clear_hint_group(&data, &mut state, config) {
-        notify_detectors(world, player);
+    let cleared = clear_hint_group(&data, &mut state, config);
+    if !cleared.is_empty() {
+        notify_detectors(world, player, &cleared);
     }
 
     if let Some(cost) = plan.cost {
@@ -109,20 +112,25 @@ fn settle_find(
     }
 }
 
-/// Official `procHintGroup`: true when a find took another detector's hint of its `hintGroup`.
-fn clear_hint_group(data: &ResourcePack, state: &mut WidgetState, config: &WidgetConfig) -> bool {
+/// Official `procHintGroup`: the other detectors' hints of its `hintGroup` that a find took.
+fn clear_hint_group(
+    data: &ResourcePack,
+    state: &mut WidgetState,
+    config: &WidgetConfig,
+) -> BTreeMap<ItemId, DetectorHint> {
     let in_group = |material| {
         WidgetConfig::find(data, material).is_some_and(|other| {
             other.kind == Some(WidgetKind::OneoffGatherPointDetector)
                 && other.hint_group == config.hint_group
         })
     };
-    let before = state.detectors.len();
+
     state
         .detectors
-        .retain(|&material, _| material == config.material || !in_group(material));
-
-    state.detectors.len() != before
+        .extract_if(.., |&material, _| {
+            material != config.material && in_group(material)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -304,10 +312,16 @@ mod tests {
         assert_eq!(detectors.keys().copied().collect::<Vec<_>>(), [DETECTOR]);
         let notify = harness.sent_of::<OneoffGatherPointDetectorDataNotify>();
         let [sent] = notify.try_into().unwrap();
-        let [data] = sent
+        let [found, cleared] = sent
             .oneoff_gather_point_detector_data_list
             .try_into()
             .unwrap();
-        assert_eq!((data.material_id, data.group_id), (DETECTOR.0, 4));
+        assert_eq!((found.material_id, found.group_id), (DETECTOR.0, 4));
+        assert!(found.is_hint_valid);
+        assert_eq!(
+            (cleared.material_id, cleared.group_id),
+            (DETECTOR_PAIR.0, 9)
+        );
+        assert!(!cleared.is_hint_valid);
     }
 }
