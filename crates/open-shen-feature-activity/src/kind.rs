@@ -7,7 +7,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::mirror::SnapshotKind;
 use open_shen_proto::ClientCode;
 use open_shen_proto::game::activity_info::Detail;
-use open_shen_resources::{ActivityCondItem, NewActivityType, TypeName};
+use open_shen_resources::{ActivityCondItem, NewActivityActionType, NewActivityType, TypeName};
 use open_shen_types::{GadgetId, GroupId};
 
 use crate::ids::ActivityId;
@@ -35,6 +35,8 @@ pub struct ActivityKind {
     pub on_general_reward_taken: fn(&mut World, Entity, ActivityId, GroupId, GadgetId),
     /// Asked for a cond type the base does not know.
     pub cond: fn(&World, Entity, ActivityId, &ActivityCondItem) -> Option<bool>,
+    /// Official `execAction` override: a cond exec only the kind runs; false when it has none.
+    pub on_exec: fn(&mut World, Entity, ActivityId, NewActivityActionType) -> bool,
     pub on_play: fn(&mut World, Entity, ActivityId, &PlaySettle),
     pub detail: fn(&World, Entity, ActivityId) -> Option<Detail>,
     /// The snapshot kind of the avatars it lends; the base removes them at settle and drop.
@@ -54,6 +56,7 @@ impl ActivityKind {
             on_group_bundle_finished: |_, _, _, _| {},
             on_general_reward_taken: |_, _, _, _, _| {},
             cond: |_, _, _, _| None,
+            on_exec: |_, _, _, _| false,
             on_play: |_, _, _, _| {},
             detail: |_, _, _| None,
             lends: None,
