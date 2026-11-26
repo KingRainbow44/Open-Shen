@@ -1573,6 +1573,14 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
     state as official `Entity::setMotionState` (`NONE`, `NOTIFY`, `LAND_SPEED`, `FORCE_SET_POS`
     and the same state keep it), and a turn into `SKIFF_DASH` costs `sprint_cost` once, notified
     (official `GadgetVehicleComp::setMotionState`).
+- Riders: an `ENTITY_MOVE` route after 039's and `on_vehicle_move` (`riders::carry_riders`)
+  passes a vehicle's applied move to every seated rider through 039's `carry_rider`, as official
+  `SceneHandler::processVehicleExtraMove` runs each rider's current avatar's `setMotionInfo` with
+  the vehicle's `MotionInfo` (039 drops a refused move, so no later route sees it). The seated
+  avatar, the player location and the sight centre follow the vehicle; official has no other
+  rule keeping a vehicle in its rider's view. Not built: the same function's
+  `MOTION_DESTROY_VEHICLE`, which kills the vehicle (`CHANGE_HP_SUB_KILL_SELF`). Test
+  (`riders.rs`): `a_rider_sailing_far_from_where_it_boarded_keeps_its_boat_in_sight`.
 - Killed: a vehicle with an owner still in the world, dying through its HP (042's
   `CreatureDied`, subscribed before the gadget death pipeline), raises `VehicleKilled { owner,
   vehicle_type, attacker }` (official `onDie`): the killer's top owner through the gadget owners,
@@ -3789,3 +3797,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [11-26-2026] (09:27:15) The pack generator for `Server/ViewpointOneoff.json` is built on the pack
   branch `feat/resources-viewpoint-oneoff-build` (018, PLT-286): 73 rows on the 7.2.0 pack, the
   73 viewpoints above. Until a pack built from it is live, the overlay in-game check still waits.
+- [11-26-2026] (10:30:00) In-game failure L16-4 on `fix/world-scene-vehicle-rider-sight`: a
+  ridden Waverider got `SceneEntityDisappearNotify MISS` to its own rider about 200 m from the
+  boarding point, since the 7.2 client moves only the boat and the rider's sight centre stayed
+  on the seated avatar's last own position. Fixed to official `processVehicleExtraMove`: the new
+  `riders.rs` route carries every rider's current avatar with the vehicle's move (039's
+  `carry_rider`). Test seen failing first; in-game check under WLD-400, not run. Follow-up:
+  `MOTION_DESTROY_VEHICLE`.

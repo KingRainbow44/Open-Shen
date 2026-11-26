@@ -26,6 +26,7 @@ pub mod platform;
 pub mod proto;
 pub mod reward;
 pub mod reward_point;
+mod riders;
 mod rotation;
 mod route;
 mod scene_env_animal;
@@ -216,9 +217,9 @@ fn init(world: &mut World, _: &WorldInit) {
         max: vehicle::max_stamina,
         change: vehicle::change_vehicle_stamina,
     });
-    world
-        .resource_mut::<CombatInvokeRoutes>()
-        .add(CombatTypeArgument::ENTITY_MOVE, vehicle::on_vehicle_move);
+    let mut routes = world.resource_mut::<CombatInvokeRoutes>();
+    routes.add(CombatTypeArgument::ENTITY_MOVE, vehicle::on_vehicle_move);
+    routes.add(CombatTypeArgument::ENTITY_MOVE, riders::carry_riders);
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);
     world.insert_resource(distance);

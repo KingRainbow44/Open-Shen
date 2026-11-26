@@ -721,6 +721,19 @@ of the three is speed checked, as official. `on_entity_move`:
    but are not forwarded (agent, following AstaPS's 7.2 handler); everything else forwards about
    the entity.
 
+`carry_rider(world, scene, rider, info)` is official `SceneHandler::processVehicleExtraMove`'s
+per-rider step, which 048 runs for each seated rider once a vehicle's move is applied: the
+rider's current avatar in `scene` takes the vehicle's motion through steps 5 and 6 as the
+rider's own current avatar move (the speed check under the rider's samples, then `Transform`,
+`Motion`, `PlayerLocation`, last valid and quest ranges), as official calls `setMotionInfo` on
+the avatar with the vehicle's `MotionInfo`. No bounds check (the vehicle's move passed step 4)
+and nothing forwarded. A motion with no position (a 7.2 landing) moves nothing. The sight centre
+is the current avatar's position, so the rider's view and load anchor follow the vehicle; the
+7.2 client sends no move for a seated avatar, so without this the rider's view stays at the
+boarding point and misses its own vehicle (L16-4). Tests: `movement.rs`
+`a_carried_riders_avatar_location_and_sight_follow_its_vehicle`,
+`a_vehicle_landing_without_a_position_leaves_its_rider_in_place`.
+
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MoveRejection { NotFound, NotController, NotFinite, OutOfBounds, TooFast }
@@ -2494,3 +2507,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   and stored client data (nothing handles `SetEntityClientDataNotify` or the AI sync notifies
   yet), and cached animator and renderer state. Tests seen failing on `todo!()` first. In-game
   checks under WLD-401, not run.
+- [11-26-2026] (10:30:00) On `fix/world-scene-vehicle-rider-sight` (L16-4, WLD-400): `carry_rider`
+  (official `processVehicleExtraMove`'s avatar step) moves a seated rider's current avatar, its
+  player location and so its sight centre with the vehicle; `on_entity_move`'s motion insert
+  moved into `apply_move`, shared by both. Tests seen failing first; in-game check under
+  WLD-400, not run.

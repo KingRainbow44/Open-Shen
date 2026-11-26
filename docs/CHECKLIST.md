@@ -58,6 +58,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   summon ("No space to summon"). The meet appear and the kept boat are official 3.4; the appear
   now carries the born pos and open AI, and a full logout saves the owner's boats (WLD-399). Rerun
   facing the water, the summon spot clear. Tests: WLD-291, WLD-399.
+- [ ] **L16-4** (fixed for rerun) A ridden Waverider was sent `SceneEntityDisappearNotify` MISS
+  to its own rider about 200 m from the boarding point: the 7.2 client moves only the boat, and
+  the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
+  move now carries its riders' current avatars (official `processVehicleExtraMove`). Tests:
+  WLD-400, WLD-291, WLD-295, QST-171 (81075, then 81078's dash, which was not judged).
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,

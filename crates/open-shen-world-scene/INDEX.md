@@ -160,7 +160,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   non-avatar every `InfoHooks::movable` allows, controlled by the sender under
   `strict_force_sync`; its motion, then its room in a room scene; out of the layout fails, and
   for the avatar reports `AvatarOutOfBounds`),
-  `place_player`,
+  `place_player`, `carry_rider` (official `processVehicleExtraMove`: a seated rider's current
+  avatar takes its vehicle's applied move, speed checked, with the player location, so the sight
+  centre follows the vehicle),
   `set_last_valid` (the script `UpdatePlayerValidPos` checks), `AvatarOutOfBounds` for an own
   avatar's move out of the layout or to `die_y` and below (official `Avatar::checkPosition`, the
   team killed in world-combat; none during a transfer), the speed drag-back and the
