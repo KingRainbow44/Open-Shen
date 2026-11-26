@@ -411,6 +411,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         Some(avatar::avatar_promote_excluding_player_refresh),
     ),
     server(T::DailyTask, On::DailyTaskFinished, quest::daily_task, None),
+    server(T::RandTask, On::RandTaskFinished, quest::rand_task, None),
     server(
         T::AvatarExpedition,
         On::ExpeditionFinished,

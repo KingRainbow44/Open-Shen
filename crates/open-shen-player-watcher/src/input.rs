@@ -225,6 +225,8 @@ pub enum WatcherEvent {
     },
     /// Official `DailyTaskRewardEvent`.
     DailyTaskFinished,
+    /// Official `RandTaskFinishEvent`, to each player a finished random task paid.
+    RandTaskFinished,
     /// Official `RoundMonsterDieEvent`; `mode` is the world's, `Multi` in co-op.
     MonsterDied {
         monster_id: MonsterId,
@@ -366,6 +368,7 @@ pub enum EventKind {
     DungeonEntryToBeExplored,
     PointJumped,
     DailyTaskFinished,
+    RandTaskFinished,
     MonsterDied,
     MpAreaGathered,
     MpMonsterKilled,
@@ -434,6 +437,7 @@ impl WatcherEvent {
             Self::DungeonEntryToBeExplored { .. } => EventKind::DungeonEntryToBeExplored,
             Self::PointJumped { .. } => EventKind::PointJumped,
             Self::DailyTaskFinished => EventKind::DailyTaskFinished,
+            Self::RandTaskFinished => EventKind::RandTaskFinished,
             Self::MonsterDied { .. } => EventKind::MonsterDied,
             Self::MpAreaGathered { .. } => EventKind::MpAreaGathered,
             Self::MpMonsterKilled { .. } => EventKind::MpMonsterKilled,

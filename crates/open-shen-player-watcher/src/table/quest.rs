@@ -111,6 +111,11 @@ pub(super) fn daily_task(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Opt
     matches!(event, WatcherEvent::DailyTaskFinished).then_some(Step::Add(1))
 }
 
+/// Official `RandTaskWatcher`: every paid random task, params unread.
+pub(super) fn rand_task(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    matches!(event, WatcherEvent::RandTaskFinished).then_some(Step::Add(1))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::WatcherTriggerType;
@@ -189,6 +194,21 @@ mod tests {
 
         harness.feed(WatcherEvent::DailyTaskFinished);
         harness.feed(WatcherEvent::DailyTaskFinished);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
+    }
+
+    #[test]
+    fn rand_task_counts_every_paid_random_task() {
+        let mut harness = Harness::new();
+        harness.add(
+            ID,
+            &config(WatcherTriggerType::RandTask, ["", "", "", "", ""], 3),
+        );
+
+        harness.feed(WatcherEvent::RandTaskFinished);
+        harness.feed(WatcherEvent::DailyTaskFinished);
+        harness.feed(WatcherEvent::RandTaskFinished);
 
         assert_eq!(harness.progress(ID).unwrap().cur, 2);
     }
