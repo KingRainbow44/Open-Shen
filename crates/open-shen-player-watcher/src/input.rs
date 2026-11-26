@@ -167,6 +167,10 @@ pub enum WatcherEvent {
         vehicle_type: u32,
         seated_s: u32,
     },
+    /// Official `VehicleFriendsEvent`: two players each boarded a vehicle the other owns.
+    VehicleFriends {
+        vehicle_type: u32,
+    },
     /// Official `VehicleKilledEvent`, to the vehicle's owner; `by_monster` is its attacker type 2.
     VehicleKilled {
         vehicle_type: u32,
@@ -317,6 +321,7 @@ pub enum EventKind {
     ClimateAreaEntered,
     VehicleEntered,
     VehicleExited,
+    VehicleFriends,
     VehicleKilled,
     GroupActionMarked,
     DungeonFinished,
@@ -377,6 +382,7 @@ impl WatcherEvent {
             Self::ClimateAreaEntered { .. } => EventKind::ClimateAreaEntered,
             Self::VehicleEntered { .. } => EventKind::VehicleEntered,
             Self::VehicleExited { .. } => EventKind::VehicleExited,
+            Self::VehicleFriends { .. } => EventKind::VehicleFriends,
             Self::VehicleKilled { .. } => EventKind::VehicleKilled,
             Self::GroupActionMarked { .. } => EventKind::GroupActionMarked,
             Self::DungeonFinished { .. } => EventKind::DungeonFinished,
