@@ -28,7 +28,7 @@ use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::VintageDetailBin;
 use crate::record::{Activities, read_detail, write_detail};
-use crate::vintage_camp;
+use crate::{vintage_camp, vintage_market};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start,
@@ -38,6 +38,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     on_group_bundle_finished: vintage_camp::on_bundle_finished,
     cond,
     detail,
+    coins: vintage_market::coins,
     ..ActivityKind::base(NewActivityType::Vintage)
 };
 
@@ -142,25 +143,34 @@ fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     unregister(world, player, groups.collect(), GroupUnload::Now);
 }
 
-/// Official `NEW_ACTIVITY_COND_FINISH_SEEK_PRESENT_STAGE`.
+/// Official `NEW_ACTIVITY_COND_FINISH_SEEK_PRESENT_STAGE` and the market's coin A.
 fn cond(
     world: &World,
     player: Entity,
     activity: ActivityId,
     item: &ActivityCondItem,
 ) -> Option<bool> {
-    if item.cond_type != TypeName::Known(NewActivityCondType::FinishSeekPresentStage) {
+    let TypeName::Known(cond_type) = &item.cond_type else {
         return None;
-    }
+    };
     let detail = read_detail::<VintageDetailBin>(world, player, activity)?;
+    match cond_type {
+        NewActivityCondType::FinishSeekPresentStage => Some(seek_met(world, &detail, item)),
+        NewActivityCondType::VintageMarketCoinA => Some(vintage_market::coin_a_met(&detail, item)),
+        _ => None,
+    }
+}
+
+/// Every param names a stage whose presents are all taken.
+fn seek_met(world: &World, detail: &VintageDetailBin, item: &ActivityCondItem) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let taken = |param: &str| {
         let stage = param.trim().parse::<u32>().ok();
-        stage.is_some_and(|stage| is_stage_taken(&data, &detail, stage))
+        stage.is_some_and(|stage| is_stage_taken(&data, detail, stage))
     };
     let mut params = item.params.iter().map(|param| &**param);
 
-    Some(!item.params.is_empty() && params.all(taken))
+    !item.params.is_empty() && params.all(taken)
 }
 
 /// Every stage of the rows by open order, its presents keyed by place, 1 up by present id.
@@ -196,6 +206,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     Some(Detail::VintageInfo(VintageActivityDetailInfo {
         present_stage_map: stages,
         camp_stage_map: vintage_camp::stage_map(&data, &detail, begin, rules),
+        market_info: Some(vintage_market::market_info(&data, &detail)),
         is_content_closed: detail.is_content_closed,
         ..VintageActivityDetailInfo::default()
     }))

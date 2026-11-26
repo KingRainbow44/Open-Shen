@@ -85,6 +85,9 @@ message SlabRoundBin
 message TreasureMapDetailBin
   field 1 spot_tokens map<uint32,uint32> repeated
   field 2 bonus_solutions map<uint32,uint32> repeated
+message VintageBargainBin
+  field 1 price uint32 implicit
+  field 2 rewarded bool implicit
 message VintageDetailBin
   field 1 open_stages uint32 repeated
   field 2 taken_presents uint32 repeated
@@ -93,6 +96,8 @@ message VintageDetailBin
   field 5 open_camps uint32 repeated
   field 6 finished_camps uint32 repeated
   field 7 collected_item_num uint32 implicit
+  field 8 coins map<uint32,uint32> repeated
+  field 9 bargains map<uint32,VintageBargainBin> repeated
 message WinterCampBattleBin
   field 1 id uint32 implicit
   field 2 is_finished bool implicit

@@ -37,6 +37,8 @@ pub struct ActivityKind {
     pub cond: fn(&World, Entity, ActivityId, &ActivityCondItem) -> Option<bool>,
     pub on_play: fn(&mut World, Entity, ActivityId, &PlaySettle),
     pub detail: fn(&World, Entity, ActivityId) -> Option<Detail>,
+    /// Official `fillActivityCoinInfo`: the record's activity coins by virtual item id.
+    pub coins: fn(&World, Entity, ActivityId) -> BTreeMap<u32, u32>,
     /// The snapshot kind of the avatars it lends; the base removes them at settle and drop.
     pub lends: Option<SnapshotKind>,
 }
@@ -56,6 +58,7 @@ impl ActivityKind {
             cond: |_, _, _, _| None,
             on_play: |_, _, _, _| {},
             detail: |_, _, _| None,
+            coins: |_, _, _| BTreeMap::new(),
             lends: None,
         }
     }

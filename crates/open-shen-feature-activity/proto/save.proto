@@ -103,6 +103,16 @@ message VintageDetailBin {
   repeated uint32 finished_camps = 6;
   // Official `collected_item_num_`: booth furniture obtained while the schedule was open.
   uint32 collected_item_num = 7;
+  // Official `activity_coin_map_`, by virtual item id.
+  map<uint32, uint32> coins = 8;
+  // Official `bargain_price_map_`, by market bargain id.
+  map<uint32, VintageBargainBin> bargains = 9;
+}
+
+// A finished market bargain's coin and whether its parent quest paid it.
+message VintageBargainBin {
+  uint32 price = 1;
+  bool rewarded = 2;
 }
 
 // `ActivityRecordBin.detail` of a Lantern Rite; official `LanternRiteScheduleBin`'s salvage stages.

@@ -35,12 +35,13 @@ use open_shen_resources::{
     SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
     SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
     TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarRow, TriggerConfig, TypeName,
-    VintageCampRow, VintageDecoRow, VintagePresentRow, WatcherTriggerType, WeaponTables,
-    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow, VintagePresentRow,
+    VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
+    WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MonsterId,
-    QuestId, Retcode, RewardId, SceneId, Uid, UnixMillis,
+    AvatarId, ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MainQuestId,
+    MonsterId, QuestId, Retcode, RewardId, SceneId, Uid, UnixMillis,
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
@@ -176,6 +177,15 @@ pub(crate) const VINTAGE_CAMP_WATCHER: u32 = 12_016_019;
 pub(crate) const VINTAGE_DECO_WATCHER: u32 = 12_016_016;
 /// Schedule 1's booth furniture.
 pub(crate) const BOOTH_FURNITURE: [ItemId; 2] = [ItemId(374_702), ItemId(374_703)];
+/// The vintage market's bargain, paid by `MARKET_QUEST`; a loss pays `MARKET_FAIL_COIN`.
+pub(crate) const MARKET_BARGAIN: u32 = 7;
+pub(crate) const MARKET_QUEST: MainQuestId = MainQuestId(70_518);
+pub(crate) const MARKET_QUEST_ITEM: ItemId = ItemId(120_049);
+pub(crate) const MARKET_FAIL_COIN: u32 = 3_000;
+/// The vintage's: coin A at least 5000.
+pub(crate) const COND_COIN_A: u32 = 2_016_024;
+/// The vintage's coin A watcher, at 5000.
+pub(crate) const VINTAGE_COIN_WATCHER: u32 = 12_016_033;
 /// A `DIG` whose `condGroupId` names `DIG_COND_GROUP`, as 7.2's 5049 does.
 pub(crate) const GROUPED_DIG: u32 = 5049;
 pub(crate) const DIG_COND_GROUP: u32 = 504_901;
@@ -471,6 +481,13 @@ pub(crate) fn activity_tables() -> ActivityTables {
             )],
         ),
         cond(
+            COND_COIN_A,
+            vec![cond_item(
+                NewActivityCondType::VintageMarketCoinA,
+                &["5000"],
+            )],
+        ),
+        cond(
             COND_STAGE_TWO,
             vec![cond_item(
                 NewActivityCondType::CurrentLuminanceStoneChallengeStage,
@@ -547,6 +564,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let capture = WatcherTriggerType::FungusFighterCaptureFungus;
     let finish_camp = WatcherTriggerType::VintageFinishCamp;
     let collect_deco = WatcherTriggerType::VintageCollectDecorationNum;
+    let coin_a = WatcherTriggerType::VintageMarketCoinA;
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
@@ -564,6 +582,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(FUNGUS_CAPTURE_WATCHER, capture, [1, 0], 2),
         exhibition_watcher(VINTAGE_CAMP_WATCHER, finish_camp, [2, 0], 2),
         exhibition_watcher(VINTAGE_DECO_WATCHER, collect_deco, [3, 0], 1),
+        exhibition_watcher(VINTAGE_COIN_WATCHER, coin_a, [5_000, 0], 1),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -666,11 +685,15 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(FLEUR_FAIR, NewActivityType::FleurFair),
         with_conds(GROUPED_DIG, NewActivityType::Dig, vec![DIG_COND_GROUP]),
         NewActivityRow {
-            watchers: vec![VINTAGE_CAMP_WATCHER, VINTAGE_DECO_WATCHER],
+            watchers: vec![
+                VINTAGE_CAMP_WATCHER,
+                VINTAGE_DECO_WATCHER,
+                VINTAGE_COIN_WATCHER,
+            ],
             ..with_conds(
                 VINTAGE,
                 NewActivityType::Vintage,
-                vec![COND_SEEK, COND_CAMP_BUNDLE],
+                vec![COND_SEEK, COND_CAMP_BUNDLE, COND_COIN_A],
             )
         },
         with_conds(
@@ -785,6 +808,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
         vintage_presents: Table::from_rows("presents", presents).unwrap(),
         vintage_camps: Table::from_rows("vintage camps", camps).unwrap(),
         vintage_decos: Table::from_rows("vintage decos", vec![vintage_deco()]).unwrap(),
+        vintage_bargains: Table::from_rows("vintage bargains", vintage_bargains()).unwrap(),
+        vintage_deals: Table::from_rows("vintage deals", vintage_deals()).unwrap(),
         luminance_stages: Table::from_rows("stages", stages).unwrap(),
         luminance_overalls: Table::from_rows("overalls", vec![luminance_overall()]).unwrap(),
         treasure_seelie_regions: Table::from_rows("regions", regions).unwrap(),
@@ -818,6 +843,29 @@ fn sales() -> Vec<ActivitySaleRow> {
         sale(VAR_SALE, SALE_WEAPON, "1.5"),
         sale(DOUBLE_SALE, SALE_WEAPON, "2.0"),
         sale(HALF_SALE, HALF_SALE_WEAPON, "0.5"),
+    ]
+}
+
+fn vintage_bargains() -> Vec<VintageBargainRow> {
+    vec![VintageBargainRow {
+        bargain_id: MARKET_BARGAIN,
+        quest_id: MARKET_QUEST,
+        quest_item_id: MARKET_QUEST_ITEM,
+        fail_coin_num: MARKET_FAIL_COIN,
+    }]
+}
+
+/// Trader 30235 asks for 100001 and 100002, trader 30236 for 100001 as well.
+fn vintage_deals() -> Vec<VintageDealRow> {
+    let demand = |id, num| VintageTraderDemand { id, num };
+    let deal = |item, trader_config| VintageDealRow {
+        item_id: ItemId(item),
+        trader_config,
+    };
+
+    vec![
+        deal(100_001, vec![demand(30_235, 5), demand(30_236, 2)]),
+        deal(100_002, vec![demand(30_235, 3)]),
     ]
 }
 
@@ -1387,6 +1435,12 @@ pub(crate) fn test_pack() -> ResourcePack {
         stack_limit: 9999,
         ..MaterialRow::default()
     };
+    let quest_item = MaterialRow {
+        id: MARKET_QUEST_ITEM,
+        item_type: ItemType::Material,
+        stack_limit: 99_999,
+        ..MaterialRow::default()
+    };
     let reward = |reward_id, count| RewardRow {
         reward_id,
         reward_item_list: vec![ItemCount { item: GEM, count }],
@@ -1418,7 +1472,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_weapon(WeaponTables::default());
     pack.set_quest(QuestTables::default());
     pack.set_item(ItemTables {
-        materials: Table::from_rows("materials", vec![gem]).unwrap(),
+        materials: Table::from_rows("materials", vec![gem, quest_item]).unwrap(),
         const_values: ConstValues::from_rows("const", vec![duration]).unwrap(),
         ..ItemTables::default()
     });

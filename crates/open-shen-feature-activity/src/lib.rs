@@ -45,6 +45,7 @@ mod treasure_seelie;
 pub mod vintage;
 mod vintage_booth;
 mod vintage_camp;
+mod vintage_market;
 mod watcher;
 pub mod winter_camp;
 
@@ -52,7 +53,10 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::event::PlayerEvent;
 use open_shen_player_core::item::WeaponSaleRatio;
-use open_shen_player_quest::event::{QuestGlobalVarChanged, QuestStateChanged, TalkFinished};
+use open_shen_player_quest::event::{
+    BargainFinished, ParentQuestStateChanged, QuestGlobalVarChanged, QuestStateChanged,
+    TalkFinished,
+};
 use open_shen_proto::Command;
 
 pub use calendar::{
@@ -112,6 +116,8 @@ fn build(r: &mut Registrar) {
     r.on_event(delivery::on_progressed);
     r.on_event::<TalkFinished>(retired_page::on_talk_finished);
     r.on_event::<QuestStateChanged>(delivery::on_quest_state_changed);
+    r.on_event::<BargainFinished>(vintage_market::on_bargain_finished);
+    r.on_event::<ParentQuestStateChanged>(vintage_market::on_parent_quest);
     r.on_request(handlers::on_get_activity_info);
     r.on_request(handlers::on_take_watcher_reward);
     r.on_request(handlers::on_take_watcher_reward_batch);

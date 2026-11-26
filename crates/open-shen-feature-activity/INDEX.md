@@ -15,7 +15,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   16, its quest contents at 17, its activated sales at 18, its notify mail flag at 19), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
   `ExhibitionBin`, the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
   fungus fighter's
-  `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents and camps),
+  `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps, market coins and
+  bargains) and `VintageBargainBin`,
   `LanternRiteDetailBin` (salvage stages),
   `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin`, the winter camp's
   `WinterCampDetailBin`, `WinterCampExploreBin` and `WinterCampBattleBin`, `FindHilichurlDetailBin`, and the char
@@ -130,10 +131,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   evaluates): its `condGroupId` resolved through the cond group table (official
   `activity_cond_set_map`; a group the table lacks reads as a cond id), then, only for an
   activity none of whose groups the table holds, the conds a blossom refresh row pairs with it.
-- `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
-  and the schedule list built from a record; `send_info` for a kind's detail change.
-- `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked and group
-  bundle finish ones included, `base`), `ActivityKinds` from the builder, `KINDS` (channeller
+- `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed;
+  the kind's activity coins) and the schedule list built from a record; `send_info` for a kind's
+  detail change, `send_coin_info` (`ActivityCoinInfoNotify`) for a coin change.
+- `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked, group
+  bundle finish and coin ones included, `base`), `ActivityKinds` from the builder, `KINDS` (channeller
   slab, expedition, find hilichurl, fungus fighter, hide and seek, Lantern Rite, luminance,
   summer time, treasure map, treasure seelie, vintage, winter camp) and the type code lookup; a
   type with no 3.4 code runs on the base.
@@ -230,8 +232,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   presents' groups each in its own scene (scene 3 when unknown), again at each login;
   `finish_present` pays a present once and unloads its groups out of range; the seek present
   cond over every stage it names; settle closes the content and unloads the rest at once;
-  `opening_vintage` for 053. The camp challenges are `vintage_camp.rs`; hunting and the market
-  are not built.
+  `opening_vintage` for 053; the market's coin A cond. The camp challenges are
+  `vintage_camp.rs`, the market `vintage_market.rs`; hunting is not built.
 - `src/vintage_booth.rs`: The `VINTAGE` kind's booth decorations, cut to the count: booth
   furniture obtained while the schedule is open adds to `collected_item_num` and moves the
   `VINTAGE_COLLECT_DECORATION_NUM` watchers. Decorating the booth is not built.
@@ -240,6 +242,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `GroupBundleFinished` in turn finishes it, moves its `VINTAGE_FINISH_CAMP` watchers (again on
   a repeat, as official) and opens and registers the next of its stage, and the detail's
   `camp_stage_map`. Camp rewards and the camp notifies are not built.
+- `src/vintage_market.rs`: The `VINTAGE` kind's market, cut to its bargains (official
+  `VintageActivity`): a finished market bargain records its price, its parent quest's finish
+  pays it once as coin A (148, kept on the activity) with the coin notify, the
+  `VINTAGE_MARKET_COIN_A` watchers and a cond update; the coin A cond and the detail's
+  `market_info` (trader demands, paid bargains). The store requests have no 7.2 command id and
+  stay stubbed.
 - `src/watcher.rs`: Activity watcher progress to the client, auto-granted watchers and
   `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write.
