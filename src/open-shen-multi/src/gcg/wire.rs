@@ -3,9 +3,10 @@
 use std::collections::BTreeMap;
 
 use open_shen_gcg_engine::{
-    CardCatalog, CardGuid, CardSnapshot, Controller, Cost, CostKind, CostRevise, DamageElement,
-    DieFace, Duel, DuelTime, HpChange, HpChangeKind, Msg, Operation, Pack, Phase, PreviewCard,
-    PreviewResult, ReactionPreview, SkillId, SkillPreview, SwitchPreview, TokenPreview, Zone,
+    CardCatalog, CardGuid, CardSnapshot, CardTag, Controller, Cost, CostKind, CostRevise,
+    DamageElement, DieFace, Duel, DuelTime, HpChange, HpChangeKind, Msg, Operation, Pack, Phase,
+    PreviewCard, PreviewResult, ReactionPreview, SkillId, SkillPreview, SwitchPreview,
+    TokenPreview, Zone,
 };
 use open_shen_proto::game::{
     Discover, GCGActionType, GCGAttackCostInfo, GCGCard, GCGChangeOnstageInfo,
@@ -16,10 +17,10 @@ use open_shen_proto::game::{
     GCGMsgDiceReroll, GCGMsgDiceRoll, GCGMsgDuelDataChange, GCGMsgGameOver, GCGMsgModifyAdd,
     GCGMsgModifyRemove, GCGMsgMoveCard, GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer,
     GCGMsgPass, GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards,
-    GCGMsgSelectOnStage, GCGMsgSkillResult, GCGMsgTokenChange, GCGMsgUpdateController,
-    GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase, GCGPhaseDetail,
-    GCGPhaseType, GCGPlayCardCostInfo, GCGPlayerBriefData, GCGPlayerField, GCGReason,
-    GCGSelectOnStageCostInfo, GCGSkillHpChangeType, GCGSkillPreviewCardInfo,
+    GCGMsgSelectOnStage, GCGMsgSelectOnStageByEffect, GCGMsgSkillResult, GCGMsgTokenChange,
+    GCGMsgUpdateController, GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase,
+    GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo, GCGPlayerBriefData, GCGPlayerField,
+    GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType, GCGSkillPreviewCardInfo,
     GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo, GCGSkillPreviewInfo,
     GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo, GCGSkillPreviewReactionInfo,
     GCGSkillPreviewTargetInfo, GCGSkillPreviewTokenChangeInfo, GCGSkillPreviewTokenInfo, GCGToken,
@@ -151,17 +152,17 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             ..GCGMsgMoveCard::default()
         }),
         Msg::NewCard { card } => Out::NewCard(GCGMsgNewCard {
-            card: Some(card_with_skills(card, catalog)),
+            card: Some(shown_card(card, catalog)),
             ..GCGMsgNewCard::default()
         }),
         Msg::CardUpdate { card } => Out::CardUpdate(GCGMsgCardUpdate {
-            card: Some(card_with_skills(card, catalog)),
+            card: Some(shown_card(card, catalog)),
             ..GCGMsgCardUpdate::default()
         }),
         Msg::CardHenshin { card, skills } => Out::CardHenshin(GCGMsgCardHenshin {
             card: Some(GCGCard {
                 skill_id_list: skills.iter().map(|skill| skill.0).collect(),
-                ..bare_card(card)
+                ..shown_card(card, catalog)
             }),
             ..GCGMsgCardHenshin::default()
         }),
@@ -174,6 +175,16 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             controller_id: controller.wire(),
             card_guid: card.get(),
             ..GCGMsgSelectOnStage::default()
+        }),
+        Msg::SelectOnStageByEffect {
+            controller,
+            card,
+            skill,
+        } => Out::SelectOnStageByEffect(GCGMsgSelectOnStageByEffect {
+            controller_id: controller.wire(),
+            skill_id: skill.0,
+            card_guid: card.get(),
+            ..GCGMsgSelectOnStageByEffect::default()
         }),
         Msg::DiceRoll {
             controller,
@@ -336,7 +347,8 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             perform_type: GCGClientPerformType(enum_value(kind.wire())),
             ..GCGMsgClientPerform::default()
         }),
-        Msg::CharDie { card } => Out::CharDie(GCGMsgCharDie {
+        Msg::CharDie { controller, card } => Out::CharDie(GCGMsgCharDie {
+            controller_id: controller.wire(),
             card_guid: card.get(),
             ..GCGMsgCharDie::default()
         }),
@@ -632,7 +644,7 @@ pub(crate) fn duel_snapshot(
         card_list: view
             .cards
             .iter()
-            .map(|card| card_with_skills(card, catalog))
+            .map(|card| shown_card(card, catalog))
             .collect(),
         show_info_list: show_infos(meta),
         phase: Some(phase_info),
@@ -784,16 +796,24 @@ fn bare_card(card: &CardSnapshot) -> GCGCard {
     }
 }
 
-/// A shown card lists its skills, as official `GCGCardDetailInfo::toClient`; 7.2 reads Techniques.
-pub(crate) fn card_with_skills(card: &CardSnapshot, catalog: &CardCatalog) -> GCGCard {
-    let skills = catalog
-        .character(card.id)
-        .map(|character| character.skills.as_slice())
-        .or_else(|| catalog.card(card.id).map(|def| def.skills.as_slice()))
-        .unwrap_or_default();
+/// Skills (7.2 reads Techniques there) and tags, as official `GCGCardDetailInfo::toClient`.
+pub(crate) fn shown_card(card: &CardSnapshot, catalog: &CardCatalog) -> GCGCard {
+    let (skills, tags) = match catalog.character(card.id) {
+        Some(character) => (character.skills.as_slice(), character.tags.as_slice()),
+        None => catalog
+            .card(card.id)
+            .map(|def| (def.skills.as_slice(), def.tags.as_slice()))
+            .unwrap_or_default(),
+    };
+
+    // Official keeps the tags in a `std::set`: ascending, each once.
+    let mut tag_list: Vec<u32> = tags.iter().filter_map(CardTag::wire).collect();
+    tag_list.sort_unstable();
+    tag_list.dedup();
 
     GCGCard {
         skill_id_list: skills.iter().map(|skill| skill.0).collect(),
+        tag_list,
         ..bare_card(card)
     }
 }
@@ -1224,6 +1244,40 @@ mod tests {
         let skills = [TestCatalog::EVENT_SKILL];
         assert_eq!(new.card.unwrap().skill_id_list, skills);
         assert_eq!(update.card.unwrap().skill_id_list, skills);
+    }
+
+    #[test]
+    fn a_switch_by_effect_carries_its_skill_its_side_and_the_card() {
+        let switch = Msg::SelectOnStageByEffect {
+            controller: Controller::B,
+            card: guid(6),
+            skill: SkillId(115),
+        };
+
+        let gcg_message::Message::SelectOnStageByEffect(switch) =
+            message(&switch, &test_catalog(), 0)
+        else {
+            panic!("a select on stage by effect");
+        };
+
+        assert_eq!(
+            (switch.controller_id, switch.card_guid, switch.skill_id),
+            (2, 6, 115)
+        );
+    }
+
+    #[test]
+    fn a_char_die_names_the_defeated_characters_controller() {
+        let die = Msg::CharDie {
+            controller: Controller::B,
+            card: guid(5),
+        };
+
+        let gcg_message::Message::CharDie(die) = message(&die, &test_catalog(), 0) else {
+            panic!("a char die");
+        };
+
+        assert_eq!((die.controller_id, die.card_guid), (2, 5));
     }
 
     #[test]

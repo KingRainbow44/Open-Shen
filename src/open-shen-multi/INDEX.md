@@ -72,8 +72,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   characters and their faces only) and `GCGOperation`; an `OpTimer` stop carries only its
   controller, a `NoDamageSkillResult` names its reaction skill on no card, an `UpdateController`
   lists its allowed seats both as the 7.2 pair list and the map, and a `CostRevise` sends its
-  skill and switch costs as pair lists (with `GCGDuel` carrying the viewer's); a shown new or
-  updated card lists its skills, as the snapshot does; a skill preview as
+  skill and switch costs as pair lists (with `GCGDuel` carrying the viewer's); every shown card,
+  new, updated, turned by a henshin or in the snapshot, lists its skills and its tags (client
+  `GCGTagType` values, ascending); a skill preview as
   official `GCGSkillPreviewInfo::toClient` fills it (the 7.2 codec keeps only side and active).
 - `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item
   and dungeon areas read into `Limits` on a blocking thread, the mail, social

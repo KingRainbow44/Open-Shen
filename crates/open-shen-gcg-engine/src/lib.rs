@@ -23,6 +23,7 @@ mod script;
 mod setup;
 mod state;
 mod store;
+mod tag;
 #[cfg(any(test, feature = "test-catalog"))]
 mod testing;
 mod trigger;

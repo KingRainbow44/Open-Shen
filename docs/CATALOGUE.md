@@ -10639,6 +10639,18 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
     (`GCGElement` read as the dice side order, physical and piercing as 0).
   - [ ] **In-game:** with Chiori in your deck, use Fluttering Hasode; the client shows the three offered dolls, and picking one (or the turn timer) summons it.
   - [ ] **In-game:** with Xilonen active, use her Elemental Skill; the fourth skill button (High-Speed Leap, from Combat Blading Gear) shows at once, with no relog and back to duel.
+- [x] **GCG-96** Every shown card (new, updated, turned by a henshin, and in the asked board) lists its tags as the client's `GCGTagType` values, ascending, as official `GCGCardDetailInfo::toClient`.
+  - unit-tested: gcg-engine `tags_take_the_client_enum_values_and_an_unknown_name_takes_none`; multi `a_shown_card_lists_its_tags_in_client_order_live_and_when_asked`
+  - partial: skills and tags / `skill_limits_list` stays empty: 7.2's `GCGLimitsInfo` has no mapped field, and the engine keeps no notified skill limits
+  - blocked: client recovery (the 7.2 `GCGLimitsInfo` fields)
+  - [ ] **In-game:** in a duel, draw a Food event card and open its details, then open your characters' details; the card shows the Food tag and each character its element, weapon and faction tags, the same before and after a relog and back to duel.
+- [x] **GCG-97** A defeated character's `GCGMsgCharDie` names its controller with the card, as official `GCGMsgCharDie::toClient` fills it.
+  - unit-tested: multi `a_char_die_names_the_defeated_characters_controller`; gcg-engine `a_defeated_active_character_forces_a_die_select_before_anything_else`, `character_defeated_fires_before_the_win_check_so_a_revive_saves_the_side`
+  - [ ] **In-game:** in a duel, defeat an opposing character, then let the NPC defeat one of yours; each defeated card greys out on its own side, and only the side that lost a character is asked to pick the next one.
+- [x] **GCG-98** A switch an effect makes (Overloaded, a card or skill that switches characters) goes out as `GCGMsgSelectOnStageByEffect` with the skill running it, as official `setOnStageBySkill`; a player's, the opening's and a defeat's choice stay `GCGMsgSelectOnStage`.
+  - unit-tested: gcg-engine `an_effect_switch_names_the_skill_running_it`; multi `a_switch_by_effect_carries_its_skill_its_side_and_the_card`
+  - [ ] **In-game:** in a duel, trigger Overloaded on the opposing active character; their next character switches in on the table and the duel goes on, with no relog and back to duel.
+  - [ ] **In-game:** with Kazuha, use Chihayaburu; your next character switches in on the table at once and your turn goes on.
 - [ ] **GCG-30** Technique (vehicle) operations, discover refresh and the change-character-index operation from the client.
   - partial: a Technique operation (`GCGOperationVehicle`) runs as the engine's attack with its skill and dice / discover refresh and change-character-index are refused as unsupported
   - blocked: human decision (037 open question 2: what discover refresh and change-character-index do)
@@ -10827,6 +10839,9 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
   - unit-tested: gcg-engine `a_skill_that_draws_keeps_its_draws_and_its_end_in_its_attack_pack`, `the_opening_deals_five_cards_each_with_the_first_side_first`
   - [ ] **In-game:** with Xilonen at full energy, use Ocelotlicue Point!; the damage, her heal and the drawn cards show at once and the turn passes on, with no relog and back to duel.
   - [ ] **In-game:** with Combat Blading Gear on Xilonen, use High-Speed Leap; the three drawn cards join the hand, Gear and Blessing leave, and the opponent's turn follows on the table without a relog.
+- [x] **GCG-99** The End Phase draws each go out in a `DRAW` pack of their own, and the round turns (`DuelDataChange`, round counts dropping) in a `PHASE_EXIT` pack after them, as official `GCGActionPhaseExit` runs `onRoundChange`; a draw into a full hand shows each card, then moves them all with every one failed.
+  - unit-tested: gcg-engine `the_end_phase_draws_alone_and_the_round_turns_in_its_own_phase_exit_pack`, `a_draw_past_the_hand_limit_removes_the_overflow`
+  - [ ] **In-game:** in a duel, pass every round until your hand holds 10 cards, then pass round after round; each End Phase gives way to the next round's Reroll screen, with no relog and back to duel (L15-6).
 
 ### 12.11 Elemental reactions
 Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plans: 076. Milestone: M8.
