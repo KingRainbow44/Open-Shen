@@ -56,6 +56,9 @@ pub(crate) const SET_RELICS: [ItemId; 5] = [
     ItemId(900_204),
     ItemId(900_205),
 ];
+/// Reading set 7, two books; no material carries set 99.
+pub(crate) const READING_SET: u32 = 7;
+pub(crate) const READINGS: [ItemId; 2] = [ItemId(900_301), ItemId(900_302)];
 /// Set 2, rank 4, a circlet.
 pub(crate) const OTHER_SET_CIRCLET: ItemId = ItemId(900_206);
 /// No predicate; two of `ITEM` finish it and start `TIP`. It and `GATED_GLOBAL` sync catalog 2.
@@ -220,6 +223,10 @@ fn item_tables() -> ItemTables {
         stack_limit: 9999,
         ..MaterialRow::default()
     };
+    let book = |id| MaterialRow {
+        set_id: READING_SET,
+        ..material(id)
+    };
     let relic = |id, rank_level| ReliquaryRow {
         id,
         rank_level,
@@ -248,7 +255,12 @@ fn item_tables() -> ItemTables {
     ItemTables {
         materials: Table::from_rows(
             "MaterialExcelConfigData.json",
-            vec![material(ITEM), material(OTHER_ITEM)],
+            vec![
+                material(ITEM),
+                material(OTHER_ITEM),
+                book(READINGS[0]),
+                book(READINGS[1]),
+            ],
         )
         .unwrap(),
         reliquaries: Table::from_rows("ReliquaryExcelConfigData.json", relics).unwrap(),

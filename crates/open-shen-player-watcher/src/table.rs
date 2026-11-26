@@ -210,6 +210,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     server(
+        T::CollectSetOfReadings,
+        On::ItemsObtained,
+        item::collect_set_of_readings,
+        Some(item::collect_set_of_readings_refresh),
+    ),
+    server(
         T::TeleportWithCertainPortal,
         On::PointJumped,
         scene::teleport_with_certain_portal,
