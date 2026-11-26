@@ -1,5 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table};
+use open_shen_player_quest::rand_task::RandTaskHooks;
 use open_shen_player_quest::{lua_notify, state};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{EntityCategory, EntityId, QuestId, Uid};
@@ -91,10 +92,10 @@ fn add_quest_progress(cx: &mut ScriptCx, key: String) -> Result<i64, ScriptError
     Ok(0)
 }
 
-/// Official's group and world scene checks; no group is a rand task's while none spawns.
+/// Official's group and world scene checks, then the encounter's finish; 0 for another group.
 fn finish_rand_task(
     cx: &mut ScriptCx,
-    (_rand_task_id, _is_succ): (u32, bool),
+    (rand_task_id, is_succ): (u32, bool),
 ) -> Result<i64, ScriptError> {
     cx.group()?;
     let kind = cx
@@ -108,7 +109,16 @@ fn finish_rand_task(
         });
     }
 
-    Ok(0)
+    let Some(finish) = cx
+        .world
+        .get_resource::<RandTaskHooks>()
+        .and_then(|hooks| hooks.finish)
+    else {
+        return Ok(0);
+    };
+    let (scene, group_id) = (cx.frame.scene, cx.frame.group_id);
+
+    Ok(finish(cx.world, scene, group_id, rand_task_id, is_succ).unwrap_or(0))
 }
 
 /// Official `Scene::getOwnPlayer`.
@@ -128,11 +138,12 @@ fn quest_state(cx: &ScriptCx, player: Entity, quest_id: u32) -> i64 {
 mod tests {
     use std::sync::Arc;
 
-    use open_shen_ecs::prelude::GameData;
+    use open_shen_ecs::prelude::{Entity, GameData, World};
     use open_shen_lua::ScriptEvent;
+    use open_shen_player_quest::rand_task::RandTaskHooks;
     use open_shen_player_quest::state::QuestState;
     use open_shen_resources::{DungeonRow, DungeonTables, ResourcePack, Table};
-    use open_shen_types::{DungeonId, EntityCategory};
+    use open_shen_types::{DungeonId, EntityCategory, GroupId};
     use open_shen_world_dungeon::{DungeonDef, DungeonScene};
     use open_shen_world_group::consts::QUEST_STATE;
     use open_shen_world_scene::kind::SceneKind;
@@ -287,6 +298,31 @@ Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 4242))";
             harness.set_scene_kind(refused);
             assert_eq!(harness.call(), ["-1"], "{refused:?}");
         }
+    }
+
+    fn finish_if_task_two(
+        _: &mut World,
+        _: Entity,
+        _: GroupId,
+        rand_task_id: u32,
+        is_succ: bool,
+    ) -> Option<i64> {
+        (rand_task_id == 2).then_some(if is_succ { 7 } else { 8 })
+    }
+
+    #[test]
+    fn finish_rand_task_hands_a_group_a_rand_task_created_to_the_encounter() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.FinishRandTask(context, 2, true))\n\
+             Record(context, ScriptLib.FinishRandTask(context, 2, false))\n\
+             Record(context, ScriptLib.FinishRandTask(context, 3, true))",
+        );
+        let hooks = RandTaskHooks {
+            finish: Some(finish_if_task_two),
+        };
+        harness.world.insert_resource(hooks);
+
+        assert_eq!(harness.call(), ["7", "8", "0"]);
     }
 
     #[test]

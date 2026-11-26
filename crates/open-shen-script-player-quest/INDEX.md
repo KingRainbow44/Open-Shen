@@ -21,7 +21,8 @@ The binding crate for player-quest (plan 053): the quest state reads, `AddQuestP
   player in the frame's scene), `GetHostQuestState` (the scene owner, in the big world, rooms
   and `INVOLVE_ONLY_SINGLE` dungeons) and `AddQuestProgress` (player-quest's `lua_notify` for the
   scene owner only, -1 for an empty key), `FinishRandTask` (-1 without a group or outside the
-  big world, else 0: no rand task spawns, so no group is one's).
+  big world, else player-quest's `RandTaskHooks` finish for a group a rand task created, 0 for
+  any other).
 - `src/testing.rs`: Test harness: group 7 running a call on `EVENT_LUA_NOTIFY` and recording
   both gadget giving events, gadgets 5 and 701 in its script, one quest finished by the Lua
   notify key `Q90101`, gadget giving 9304, a guest, owned scene entities, the `Record` probe.
