@@ -6170,8 +6170,8 @@ Crates: world-combat (`debt.rs`), world-ability (`exec/actions/debt.rs`, `exec/m
 - [x] **CMB-69** `SwitchHealToHPDebtsMixin` turns a heal into debt (sparing heals its tag check lists, inert while its predicates hold a kind the server cannot read); `LimitHpDebtsByTagMixin` caps the debt while it lasts.
   - unit-tested: world-ability `switch_heal_to_hp_debts_turns_a_heal_into_debt`, `a_switch_spares_the_heal_its_tag_check_lists`, `a_switch_invoke_under_a_heal_tag_check_stays_inert`, `a_full_avatar_without_debt_skips_the_switch`, `every_held_switch_turns_the_heal_into_debt`, `a_switch_whose_predicates_fail_heals_normally`, `the_switch_payload_decodes_amount_and_tag`, `limit_hp_debts_by_tag_sets_and_clears_the_cap`, `an_unnamed_7_2_limit_sets_no_cap`; world-combat `a_tag_limit_caps_debt_below_the_default`, `clearing_the_limit_restores_the_default_cap`
   - [ ] **In-game:** on the 7.2 pack, heal Clorinde from another avatar while her skill is up; the heal becomes Bond of Life instead of HP, while her own skill's heal still lands as HP, and the bond is still there after a relog.
-- [ ] **CMB-70** `LimitHpDebtsByTagMixin` reads its 7.2 `maxHpDebtRatio` and `hpDebtTags`, so the cap holds in game.
-  - blocked: client recovery (`maxHpDebtRatio` and `hpDebtTags`, hidden in 7.2; 018 names)
+- [x] **CMB-70** `LimitHpDebtsByTagMixin` reads its 7.2 `maxHpDebtRatio` and `hpDebtTags`, so the cap holds in game.
+  - unblocked: both keys are named in the resource pack's `Ability` binout name map (018, `LEKFLPFPKLC` and `GLMIOJMEJMA`), nothing left to build; a pack built from that name map is needed
   - [ ] **In-game:** once 018 names `maxHpDebtRatio` and `hpDebtTags` (7.2 hides both), with an avatar whose ability holds `LimitHpDebtsByTagMixin`, stack Bond of Life past the limit; the bond stops at the cap while the modifier lasts.
 - [ ] **CMB-71** Confirm `SwitchHealToHPDebtsMixin`'s 7.2 invoke layout and whether the client sends it on top of the server's `HealHP` conversion (built: a switch holding a heal tag check ignores its invoke).
   - blocked: human decision (045 open question: `SwitchHealToHPDebtsMixin` payload)

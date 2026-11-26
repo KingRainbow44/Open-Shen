@@ -348,7 +348,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.8** Elemental energy and special gauges (1 test): CMB-51
 - [ ] **CMB 7.9** Stamina (4 tests): CMB-57, CMB-59, CMB-60, CMB-61
 - [ ] **CMB 7.10** Server buffs and satiation (2 tests): CMB-141, CMB-142
-- [ ] **CMB 7.11** HP debts (Bond of Life) (4 tests): CMB-67, CMB-68, CMB-69, CMB-72
+- [ ] **CMB 7.11** HP debts (Bond of Life) (5 tests): CMB-67, CMB-68, CMB-69, CMB-70, CMB-72
 - [ ] **CMB 7.12** Elemental auras and reactions (3 tests): CMB-74
 - [ ] **CMB 7.13** Combat notify forwarding and co-op sync (1 test): CMB-163
 - [ ] **CMB 7.14** Chairs (1 test): CMB-80
@@ -535,7 +535,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the vintage camp notifies have no 7.2 command id): FEA-263
 - [ ] client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message): FEA-340
 - [ ] client recovery (`WinterCampEditSnowmanCombinationReq` and the winter camp gift, wish, reward and triathlon restart requests have no 7.2 command): FEA-343
-- [ ] client recovery (`maxHpDebtRatio` and `hpDebtTags`, hidden in 7.2; 018 names): CMB-70
 - [ ] client recovery (a 7.2 screen listing finished quests): QST-21 (test)
 - [ ] client recovery (a 7.2 screen that lists finished world quests; the quest log has no completed tab): QST-21 (test)
 - [ ] client recovery (a 7.2 screen that reads `ChapterStateNotify`): QST-25 (test)
