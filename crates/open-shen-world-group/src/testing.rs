@@ -125,6 +125,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<GroupMonstersCleared>);
         r.on_event(record::<GroupsReplaced>);
         r.on_event(record::<PlayerEnteredRegion>);
+        r.on_event(record::<crate::variable::GroupVariableSet>);
     },
 };
 

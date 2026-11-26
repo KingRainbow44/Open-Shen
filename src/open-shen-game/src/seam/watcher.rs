@@ -42,6 +42,7 @@ use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::gather::Gathered;
 use open_shen_world_gadget::interact::{EnvAnimalCaught, GadgetInteracted};
 use open_shen_world_gadget::platform::PlatformStarted;
+use open_shen_world_gadget::reward::GeneralRewardTaken;
 use open_shen_world_gadget::state::InteractEnabled;
 use open_shen_world_gadget::vehicle::{
     Vehicle, VehicleEntered, VehicleExitHooks, VehicleExited, VehicleKilled, rider_vehicle_type,
@@ -54,6 +55,7 @@ use open_shen_world_group::api::find_group;
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::event::PlayerActionMarked;
 use open_shen_world_group::group::Group;
+use open_shen_world_group::variable::GroupVariableSet;
 #[cfg(feature = "world-play")]
 use open_shen_world_play::{
     CoinCollectResult, GalleryId, GallerySettled, SettleDetail, StopReason,
@@ -124,6 +126,8 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(world_gathered);
     r.on_event(platform_started);
     r.on_event(interact_enabled);
+    r.on_event(general_reward_taken);
+    r.on_event(group_variable_set);
     r.on_event(gadget_died);
     r.on_event(climate_area_entered);
     r.on_event(point_jump_started);
@@ -489,6 +493,25 @@ fn platform_started(world: &mut World, event: &PlatformStarted) {
 fn interact_enabled(world: &mut World, event: &InteractEnabled) {
     let input = WatcherEvent::GadgetInteractable {
         gadget_id: event.gadget_id,
+    };
+    let owner = world.resource::<WorldOwner>().uid;
+    feed_uid(world, owner, &input);
+}
+
+/// Official `TakeGeneralRewardEvent` reaches the taker.
+fn general_reward_taken(world: &mut World, event: &GeneralRewardTaken) {
+    let input = WatcherEvent::GeneralRewardTaken {
+        gadget_id: event.gadget_id,
+    };
+    feed_uid(world, event.uid, &input);
+}
+
+/// Official `GroupVariableSetValueToEvent` reaches the group's owner player.
+fn group_variable_set(world: &mut World, event: &GroupVariableSet) {
+    let input = WatcherEvent::GroupVariableSet {
+        group_id: event.group_id,
+        name: event.name.clone(),
+        value: event.value,
     };
     let owner = world.resource::<WorldOwner>().uid;
     feed_uid(world, owner, &input);

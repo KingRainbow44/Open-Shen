@@ -1,5 +1,5 @@
 use open_shen_ecs::prelude::GameData;
-use open_shen_player_core::item;
+use open_shen_player_core::item::{self, ItemHistory};
 use open_shen_types::{ItemCount, ItemId};
 
 use super::{Cx, id_set};
@@ -94,6 +94,46 @@ pub(super) fn obtain_reliquary(
     (count > 0).then_some(Step::Add(count))
 }
 
+/// Official `CollectSetOfReadingsWatcher`: an obtained book of set p0 checks the whole set.
+pub(super) fn collect_set_of_readings(
+    cx: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::ItemsObtained { items } = event else {
+        return None;
+    };
+    let set_id = config.param(0)?;
+    let materials = &cx.world.resource::<GameData>().0.item().materials;
+    let in_set = |line: &ItemCount| {
+        materials
+            .get(line.item)
+            .is_some_and(|row| row.set_id == set_id)
+    };
+    if !items.iter().any(in_set) {
+        return None;
+    }
+
+    collect_set_of_readings_refresh(cx, config)
+}
+
+/// Official `isOnceGotAllItemsInSet`; a set with no book never holds.
+pub(super) fn collect_set_of_readings_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let set_id = config.param(0)?;
+    let history = cx.world.get::<ItemHistory>(cx.player);
+    let got = |id| history.is_some_and(|history| history.contains(id));
+    let data = &cx.world.resource::<GameData>().0;
+    let mut books = data
+        .item()
+        .materials
+        .iter()
+        .filter(|row| row.set_id == set_id)
+        .peekable();
+    books.peek()?;
+
+    books.all(|row| got(row.id)).then_some(Step::Set(1))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::WatcherTriggerType;
@@ -101,7 +141,9 @@ mod tests {
 
     use crate::input::WatcherEvent;
     use crate::state::{WatcherId, WatcherKind};
-    use crate::testing::{Harness, ITEM, OTHER_ITEM, RELIC_RANK_4, RELIC_RANK_5, config};
+    use crate::testing::{
+        Harness, ITEM, OTHER_ITEM, READING_SET, READINGS, RELIC_RANK_4, RELIC_RANK_5, config,
+    };
 
     const ID: WatcherId = WatcherId::new(WatcherKind::Achievement, 1);
 
@@ -188,5 +230,45 @@ mod tests {
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
         assert_eq!(harness.progress(at_least).unwrap().cur, 2);
+    }
+
+    #[test]
+    fn collect_set_of_readings_finishes_on_the_last_book_of_its_set() {
+        let mut harness = Harness::new();
+        let set_id = READING_SET.to_string();
+        let watcher = config(
+            WatcherTriggerType::CollectSetOfReadings,
+            [&set_id, "", "", "", ""],
+            1,
+        );
+        harness.add(ID, &watcher);
+
+        harness.obtain(READINGS[0], 1);
+        harness.obtain(ITEM, 1);
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
+        harness.obtain(READINGS[1], 1);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn collect_set_of_readings_refresh_counts_books_obtained_before_the_add() {
+        let mut harness = Harness::new();
+        harness.obtain(READINGS[0], 1);
+        harness.obtain(READINGS[1], 1);
+        let set = |set_id: &str| {
+            config(
+                WatcherTriggerType::CollectSetOfReadings,
+                [set_id, "", "", "", ""],
+                1,
+            )
+        };
+        let bookless = WatcherId::new(WatcherKind::Achievement, 2);
+
+        harness.add(ID, &set(&READING_SET.to_string()));
+        harness.add(bookless, &set("99"));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(bookless).unwrap().cur, 0);
     }
 }

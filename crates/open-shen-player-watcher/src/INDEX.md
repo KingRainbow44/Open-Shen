@@ -192,7 +192,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   (an avatar starting or stopping to wear the same-set count, empty read as 4, of one set at rank
   p0 or above), whose refreshes set progress to the formal avatars matching, and `worn_relics`.
 - `table/item.rs`: `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM`,
-  `OBTAIN_RELIQUARY_NUM`, `COST_MATERIAL`, `USE_ITEM`.
+  `OBTAIN_RELIQUARY_NUM`, `COST_MATERIAL`, `USE_ITEM`, `COLLECT_SET_OF_READINGS` (every book of
+  the reading set ever obtained, also its refresh).
 - `table/player.rs`: `LOGIN` and `ACCUMULATE_DAILY_LOGIN` (a login on a later reset day than the
   last, none while the daily reset holds a later day; the refresh counts the login a watcher was added in), `WORLD_LEVEL_UP` (the limit crossing
   p0; the refresh reads the stored limit).
@@ -225,8 +226,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `INTERACT_GADGET_WITH_INTERACT_ID`, `GADGET_INTERACTABLE` (gadget p0),
   `KILL_GADGETS_BY_SPECIFIC_SKILL` (p0 the abilities, p1 the gadgets, p2 the groups, empty any),
   `KILL_MONSTERS_WITHOUT_VEHICLE` (p0 the monsters, p1 the groups, empty any),
-  `WORLD_GATHER` (groups or point types, never both), `PLATFORM_START_MOVE`, `TALK_NUM`,
-  `ENTER_CLIMATE_AREA` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (the gadget or monster ids).
+  `WORLD_GATHER` (groups or point types, never both), `TAKE_GENERAL_REWARD` (the gadgets),
+  `GROUP_VARIABLE_SET_VALUE_TO` (the groups, the name, the value), `PLATFORM_START_MOVE`,
+  `TALK_NUM`, `ENTER_CLIMATE_AREA` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (the gadget or monster ids).
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city
   and a dungeon scene, a weekly boss dungeon, two avatars with two watcher ability groups, one

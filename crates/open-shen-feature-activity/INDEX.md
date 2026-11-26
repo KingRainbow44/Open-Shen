@@ -152,6 +152,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `finish_flower_theme_by_gm` (official GM `IRODORI FLOWER_FINISH`, publishing
   `IrodoriFlowerThemeFinished` once per theme and stepping its
   `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watchers) and the detail's finished flower themes; the
+  `IrodoriFlowerThemeFinished` and reporting `IRODORI_FINISH_FLOWER_THEME` once per theme) and
+  the detail's finished flower themes; the
   flower and poetry requests have no 7.2 command id.
   slab, expedition, find hilichurl, fungus fighter, hide and seek, Irodori, Lantern Rite, luminance,
   summer time, treasure map, treasure seelie, vintage, winter camp) and the type code lookup; a

@@ -76,6 +76,7 @@ mod tests {
     use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_protobuf::Message;
+    use open_shen_resources::TypeName;
 
     use super::*;
     use crate::testing::*;
@@ -162,5 +163,29 @@ mod tests {
         let flowers = flower_detail(&harness).unwrap();
         assert_eq!(flowers.finished_theme_list, [2, 4]);
         assert!(flowers.used_flower_list.is_empty());
+    }
+
+    #[test]
+    fn a_finished_theme_moves_its_flower_theme_watcher_once() {
+        let mut harness = Harness::open(IRODORI);
+        let watcher_of = |theme: &str| WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::IrodoriFinishFlowerTheme),
+            params: [theme, "", "", "", ""].map(Box::from),
+            progress: 1,
+        };
+        let theme_3 = WatcherId::new(WatcherKind::Activity, 12_012_303);
+        let unnamed = WatcherId::new(WatcherKind::Activity, 12_012_399);
+        let player = harness.player;
+        watcher::add(&mut harness.world, player, theme_3, &watcher_of("3"));
+        watcher::add(&mut harness.world, player, unnamed, &watcher_of(""));
+        harness.settle();
+
+        finish(&mut harness, 3).unwrap();
+        finish(&mut harness, 1).unwrap();
+        finish(&mut harness, 3).unwrap();
+
+        let cur = |id| watcher::progress(&harness.world, player, id).map(|progress| progress.cur);
+        assert_eq!(cur(theme_3), Some(1));
+        assert_eq!(cur(unnamed), Some(0));
     }
 }

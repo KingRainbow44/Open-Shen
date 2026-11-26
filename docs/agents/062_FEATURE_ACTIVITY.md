@@ -2762,6 +2762,10 @@ fn flower_theme_step(config: &WatcherConfig, theme_id: &u32) -> Option<Step>;
   so the step matches on the param and 017 loads no `watcherId` (agent: official's param rewrite
   for the kind has no body in the 3.4 source).
 - Not built: the GM's `CLEAR`, `MASTER` and `RESET_CG`, and `IRODORI_CHESS`.
+- 061's `TRIGGER_IRODORI_FINISH_FLOWER_THEME` leaf, reported beside the event (official
+  `IrodoriFinishFlowerThemeWatcher`: one step when `param[0]` is the theme; 061 Progress 11-26
+  16:25).
+- Not built: the GM's `CLEAR`, `MASTER` and `RESET_CG`, and `IRODORI_CHESS`.
 - Tests: `irodori.rs` (a finish publishes and records once; an unknown theme and a closed
   activity change nothing; the detail lists the satisfied themes; a newly satisfied theme moves
   its flower theme watcher once); 017's row; 059's three contents; 034's parser. In-game: QST-58,

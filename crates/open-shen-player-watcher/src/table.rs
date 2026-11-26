@@ -210,12 +210,24 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     server(
+        T::CollectSetOfReadings,
+        On::ItemsObtained,
+        item::collect_set_of_readings,
+        Some(item::collect_set_of_readings_refresh),
+    ),
+    server(
         T::TeleportWithCertainPortal,
         On::PointJumped,
         scene::teleport_with_certain_portal,
         None,
     ),
     server(T::WorldGather, On::WorldGathered, world::world_gather, None),
+    server(
+        T::TakeGeneralReward,
+        On::GeneralRewardTaken,
+        world::take_general_reward,
+        None,
+    ),
     server(
         T::BattleForMonsterDieOr,
         On::BossKilledByHate,
@@ -473,6 +485,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     server(
+        T::GroupVariableSetValueTo,
+        On::GroupVariableSet,
+        world::group_variable_set_value_to,
+        None,
+    ),
+    server(
         T::KillGadgetsBySpecificSkill,
         On::GadgetKilledByAbility,
         world::kill_gadgets_by_specific_skill,
@@ -546,6 +564,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::kill_group_specific,
         None,
     ),
+    leaf(T::TreasureMapDoneRegion),
     leaf(T::FinishFindHilichurlLevel),
     leaf(T::CombineItem),
     server(
@@ -896,6 +915,14 @@ mod tests {
     fn sit_down_in_point_is_a_leaf_the_seam_reports() {
         let mode = handler(T::SitDownInPoint).map(|entry| &entry.mode);
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_treasure_map_region_and_irodori_theme_kinds_are_leaves_their_activities_report() {
+        for kind in [T::TreasureMapDoneRegion, T::IrodoriFinishFlowerTheme] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
     }
 
     #[test]
