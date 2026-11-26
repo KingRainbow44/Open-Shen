@@ -1345,3 +1345,14 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `cur_world_owner_uid_`, where it was `ENTER_BACK` only for `TeamBack`. `TransferReason::from_code`
   decodes a cross-world move's reason off the tunnel. The `dest.rs` in-game check now expects
   `TransPoint` (42) and `ENTER_JUMP` out of the realm, unticked.
+- [11-25-2026] (23:41:54) In-game L12-3 (a visitor's console `relog` in an offline friend's
+  realm logged back into that realm) on `fix/game-login-never-resumes-other-home`: no code change.
+  The `relog` is a relogin within the reconnect hold, which rebinds in the world the player is
+  held in; official 3.4 does the same (`disconnectClientAndLogin` logs a player still in memory in
+  with `is_relogin`, and `reloginInHomeWorld` re-enters the current home world without checking
+  its owner), as MP-18 already does for a co-op guest. A fresh login always enters the own big
+  world, and `join_scene` and `leave_scene` write `SavedPresence` and the owner location only in
+  the own world (official `Scene::playerEnter` sets `setMyCurSceneId` only when the scene's owner
+  is the player), so a visit is never the login location. New test
+  `a_guests_moves_in_another_players_world_never_touch_its_saved_login_location`, seen failing
+  with either own-world guard removed. In-game checks on WLD-9 and HOM-64 unticked, not run.
