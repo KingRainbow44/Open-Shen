@@ -337,7 +337,8 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             perform_type: GCGClientPerformType(enum_value(kind.wire())),
             ..GCGMsgClientPerform::default()
         }),
-        Msg::CharDie { card } => Out::CharDie(GCGMsgCharDie {
+        Msg::CharDie { controller, card } => Out::CharDie(GCGMsgCharDie {
+            controller_id: controller.wire(),
             card_guid: card.get(),
             ..GCGMsgCharDie::default()
         }),
@@ -1233,6 +1234,20 @@ mod tests {
         let skills = [TestCatalog::EVENT_SKILL];
         assert_eq!(new.card.unwrap().skill_id_list, skills);
         assert_eq!(update.card.unwrap().skill_id_list, skills);
+    }
+
+    #[test]
+    fn a_char_die_names_the_defeated_characters_controller() {
+        let die = Msg::CharDie {
+            controller: Controller::B,
+            card: guid(5),
+        };
+
+        let gcg_message::Message::CharDie(die) = message(&die, &test_catalog(), 0) else {
+            panic!("a char die");
+        };
+
+        assert_eq!((die.controller_id, die.card_guid), (2, 5));
     }
 
     #[test]

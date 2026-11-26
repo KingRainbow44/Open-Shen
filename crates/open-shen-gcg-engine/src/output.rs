@@ -285,6 +285,7 @@ pub enum Msg {
         params: Vec<u32>,
     },
     CharDie {
+        controller: Controller,
         card: CardGuid,
     },
     /// A stop, official `tryStop`, has `begin` and `deadline` 0; official leaves its phase unset.
