@@ -115,8 +115,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   1800 s delayed unregister flushed at `Leaving`, the finish actions of
   `DailyTaskTables::finish_execs` (vars, the sure pool and the possible pool queue) and the quest
   cycle counts, the score reward, vars with their conds and
-  quest and talk execs, `NOTIFY_DAILY_TASK`, `filter_city` and `DailyTaskFilterCityReq`, and the
-  burst. Encounter points: `earn_attendance` (own world, open state 4104 or 4105, its own day,
+  quest and talk execs, `NOTIFY_DAILY_TASK`, `filter_city` and `DailyTaskFilterCityReq`, the
+  burst, and `world_notify` (the task list, sent by the game seam at the world enter). Encounter points: `earn_attendance` (own world, open state 4104 or 4105, its own day,
   the amounts of `DailyTaskTables::attendance`, a chest by its gadget's level),
   `on_parent_quest_changed` (a finished non-commission parent), `on_items_lost` (spent resin
   releases the long-term store), `take_attendance_reward` (1334, 1335, a row 2 commission drop

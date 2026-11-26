@@ -1246,7 +1246,7 @@ fn repair_filter(world: &mut World, player: Entity) {
     }
 }
 
-/// The burst: unlocked cities, the score state and vars, then the task list to the owner.
+/// The burst: unlocked cities, the score state and vars, then the encounter bar.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     repair_filter(world, player);
     let Some(uid) = uid(world, player) else {
@@ -1255,9 +1255,6 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
 
     notify_cities(world, player);
     send_data(world, player, uid);
-    if let Some(owner) = owner_notify(world, player) {
-        send(world, Recipient::Player(uid), owner);
-    }
     roll_attendance(world, player);
     send_attendance(world, player);
 }
@@ -1268,7 +1265,7 @@ fn broadcast(world: &mut World, player: Entity) {
         return;
     };
     send_data(world, player, uid);
-    let Some(owner) = owner_notify(world, player) else {
+    let Some(owner) = world_notify(world, player) else {
         return;
     };
 
@@ -1297,9 +1294,9 @@ fn send_data(world: &mut World, player: Entity, uid: Uid) {
     notify_vars(world, player, &keys);
 }
 
-/// Official `fillOwnerDailyTaskNotify`.
-fn owner_notify(world: &World, player: Entity) -> Option<wire::WorldOwnerDailyTaskNotify> {
-    let tasks = world.get::<DailyTasks>(player)?;
+/// Official `fillOwnerDailyTaskNotify`; heard before a level loads, the 7.2 client marks no map.
+pub fn world_notify(world: &World, owner: Entity) -> Option<wire::WorldOwnerDailyTaskNotify> {
+    let tasks = world.get::<DailyTasks>(owner)?;
     let data = tables(world);
     let rows = &data.quest().daily.tasks;
     let task_list = tasks.tasks.iter().filter_map(|(&id, task)| {
@@ -2285,7 +2282,7 @@ mod tests {
     }
 
     #[test]
-    fn the_burst_sends_cities_data_vars_the_task_list_then_the_encounter_bar() {
+    fn the_burst_sends_cities_data_vars_then_the_encounter_bar() {
         let mut harness = refreshed();
         open_page(&mut harness);
 
@@ -2295,9 +2292,9 @@ mod tests {
         let cities = of::<wire::DailyTaskUnlockedCitiesNotify>(&sent);
         assert_eq!(cities[0].unlocked_city_list, [1]);
         let kinds = kinds(&sent);
-        assert_eq!(kinds.len(), 5, "{kinds:?}");
-        assert!(wire::WorldOwnerDailyTaskNotify::try_from(sent[3].clone()).is_ok());
-        let bar = wire::DailyAttendanceDataNotify::try_from(sent[4].clone()).unwrap();
+        assert_eq!(kinds.len(), 4, "{kinds:?}");
+        assert!(wire::TaskVarNotify::try_from(sent[2].clone()).is_ok());
+        let bar = wire::DailyAttendanceDataNotify::try_from(sent[3].clone()).unwrap();
         assert_eq!(bar.max_point, 1600);
     }
 }

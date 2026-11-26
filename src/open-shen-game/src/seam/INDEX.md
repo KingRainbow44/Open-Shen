@@ -147,9 +147,11 @@ and info hooks, and the moderation callout.
   unregistering the settled activity's group link bundles; with feature-activity also the
   blossom activity cond read (official `isActivityCondMeet`) and 062's `ActivityCondChanged` to
   the player's own blossoms; `PlayerJoinedWorld` sends the guest
-  the host's `WorldAllRoutineTypeNotify`, `WorldOwnerBlossomBriefInfoNotify`,
-  `GroupLinkAllNotify` and `DeathZoneInfoNotify`, the owner's first `SceneInitFinished` the first
-  three (the 7.2 client drops the marks of bundles it hears before it knows the world's owner),
+  the host's `WorldOwnerDailyTaskNotify` (player-quest's `daily::world_notify`),
+  `WorldAllRoutineTypeNotify`, `WorldOwnerBlossomBriefInfoNotify`, `GroupLinkAllNotify` and
+  `DeathZoneInfoNotify`, the owner's first `SceneInitFinished` (again after a `Login`) the first
+  four (the 7.2 client drops the marks of bundles it hears before it knows the world's owner,
+  and the commission marks of a list heard before a level loads),
   and every `SceneInitFinished` the owner's `DeathZoneInfoNotify`; a 1 s player-clock timer per
   player walks the scene's common polygons (official `PlayerPolygonComp::updatePolygon`) and
   sends `PlayerDeathZoneNotify` when the zone stood in changes; `HuntingReads` (the

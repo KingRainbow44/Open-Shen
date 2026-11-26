@@ -25,6 +25,7 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{ActionReason, flush_item_notifies, grant_with_stack_limit};
 use open_shen_player_core::scene_progress::is_area_unlocked;
 use open_shen_player_core::team::facts::WorldFacts;
+use open_shen_player_quest::daily;
 use open_shen_player_quest::intent::{RefreshGroupSuite, SetAranaraCollection};
 use open_shen_player_quest::{QuestTrigger, WorldReads, trigger};
 use open_shen_proto::game::{
@@ -94,6 +95,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(bundle_reward_drop);
     r.on_event(player_joined_world);
     r.on_event(owner_scene_init_finished);
+    r.on_player(PlayerPhase::Login, forget_owner_data);
     r.on_event(death_zones_on_scene_init_finished);
     r.on_player(PlayerPhase::Spawned, start_polygon_check);
     r.on_event(monster_died);
@@ -282,13 +284,16 @@ fn is_relogin(world: &World, player: Entity) -> bool {
         .is_some_and(|info| info.kind == LoginKind::Relogin)
 }
 
-/// Official `notifyWorldAndOwnerData`: whoever enters gets the owner's routines, blossoms, bundles.
+/// Official `notifyWorldAndOwnerData`: the owner's commissions, routines, blossoms and bundles.
 fn player_joined_world(world: &mut World, event: &PlayerJoinedWorld) {
     let Some(host) = world.resource::<PlayerIndex>().get(event.host) else {
         return;
     };
 
     if world.resource::<WorldOwner>().kind == WorldKind::Big {
+        if let Some(commissions) = daily::world_notify(world, host) {
+            send(world, Recipient::Player(event.uid), commissions);
+        }
         let routines = routine::world_notify(world, host);
         send(world, Recipient::Player(event.uid), routines);
         let blossoms = blossom::world_notify(world, host);
@@ -379,11 +384,11 @@ fn check_polygon(world: &mut World, fired: Fired) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// On the owner once told their own world's routines and blossoms.
+/// On the owner once told their own world's commissions, routines and blossoms.
 #[derive(Component)]
-struct RoutinesNotified;
+struct OwnerDataNotified;
 
-/// Official `playerEnter` tells the owner too; scene changes after the first send nothing.
+/// Official `playerEnter` tells the owner too; later scene changes send nothing until a relogin.
 fn owner_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     let owner = *world.resource::<WorldOwner>();
     if event.uid != owner.uid || owner.kind != WorldKind::Big {
@@ -392,11 +397,14 @@ fn owner_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(owner.uid) else {
         return;
     };
-    if world.get::<RoutinesNotified>(player).is_some() {
+    if world.get::<OwnerDataNotified>(player).is_some() {
         return;
     }
 
-    world.entity_mut(player).insert(RoutinesNotified);
+    world.entity_mut(player).insert(OwnerDataNotified);
+    if let Some(commissions) = daily::world_notify(world, player) {
+        send(world, Recipient::Player(owner.uid), commissions);
+    }
     let routines = routine::world_notify(world, player);
     send(world, Recipient::Player(owner.uid), routines);
     let blossoms = blossom::world_notify(world, player);
@@ -404,6 +412,11 @@ fn owner_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     // The 7.2 client drops the marks of bundles it hears before it knows the world's owner.
     let bundles = group_link::world_notify(world, player);
     send(world, Recipient::Player(owner.uid), bundles);
+}
+
+/// Official `notifyWorldData`: a relogin tells the owner the world's owner data again.
+fn forget_owner_data(world: &mut World, player: Entity) {
+    world.entity_mut(player).remove::<OwnerDataNotified>();
 }
 
 fn hunting_reads() -> HuntingReads {
@@ -1261,16 +1274,17 @@ mod tests {
     use open_shen_feature_exploration::death_zone::DeathZones;
     use open_shen_feature_exploration::group_link::{GroupLinks, LinkedBundle};
     use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
+    use open_shen_player_quest::daily::DailyTasks;
     use open_shen_proto::game::{
         DeathZoneInfoNotify, GroupLinkAllNotify, WorldAllRoutineTypeNotify,
-        WorldOwnerBlossomBriefInfoNotify,
+        WorldOwnerBlossomBriefInfoNotify, WorldOwnerDailyTaskNotify,
     };
     use open_shen_resources::{
         AbilityTables, AvatarTables, CityLevelupAction, CityLevelupRow, CityRow, DropTables,
         DungeonTables, ExplorationTables, GadgetRow, GadgetTables, GroupLinksBundleRow,
         HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow, ItemTables, MonsterRow,
-        MonsterTables, RefreshPolicyRow, RefreshType, ResourcePack, SceneRow, SceneTables, Table,
-        WeaponTables, WorldAreaAction,
+        MonsterTables, QuestTables, RefreshPolicyRow, RefreshType, ResourcePack, SceneRow,
+        SceneTables, Table, WeaponTables, WorldAreaAction,
     };
     use open_shen_types::{SceneType, UnixMillis, Vec2};
     use open_shen_world_gadget::kill_monster;
@@ -1448,6 +1462,7 @@ suites = {
             city_levelups: Table::from_rows("city levels", vec![level_2]).unwrap(),
             ..ExplorationTables::default()
         });
+        pack.set_quest(QuestTables::default());
         pack
     }
 
@@ -1935,6 +1950,49 @@ suites = {
         let second = harness.routine_notifies_after_init_finish(OWNER);
 
         assert_eq!((guest, first, second), (0, 1, 0));
+    }
+
+    #[test]
+    fn a_relogin_tells_the_owner_the_world_routines_again() {
+        let mut harness = Harness::new();
+        let first = harness.routine_notifies_after_init_finish(OWNER);
+
+        forget_owner_data(&mut harness.world, harness.owner);
+        let relogin = harness.routine_notifies_after_init_finish(OWNER);
+
+        assert_eq!((first, relogin), (1, 1));
+    }
+
+    #[test]
+    fn the_owner_hears_the_commissions_first_at_the_first_scene_init() {
+        let mut harness = Harness::new();
+        let commissions = DailyTasks::default();
+        harness.world.entity_mut(harness.owner).insert(commissions);
+        harness.world.resource_mut::<Outbox>().take();
+        let finished = SceneInitFinished {
+            uid: OWNER,
+            scene_id: BIG_WORLD,
+        };
+
+        owner_scene_init_finished(&mut harness.world, &finished);
+
+        let sent = harness.world.resource_mut::<Outbox>().take();
+        let first = sent.first().unwrap();
+        assert_eq!(first.to, Recipient::Player(OWNER));
+        assert!(WorldOwnerDailyTaskNotify::try_from(first.packet.clone()).is_ok());
+    }
+
+    #[test]
+    fn a_guest_joining_the_world_hears_the_owners_commissions_first() {
+        let mut harness = Harness::new();
+        let commissions = DailyTasks::default();
+        harness.world.entity_mut(harness.owner).insert(commissions);
+
+        let sent = harness.join_guest();
+
+        let first = sent.first().unwrap();
+        assert_eq!(first.to, Recipient::Player(GUEST));
+        assert!(WorldOwnerDailyTaskNotify::try_from(first.packet.clone()).is_ok());
     }
 
     #[test]

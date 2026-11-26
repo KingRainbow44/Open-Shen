@@ -2102,3 +2102,18 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
     `QuestBook`, which the game crate cannot build in a test: a table test and an in-game check.
     In-game: investigation target 64001, battle pass missions 40101 and 40113, achievements
     80020 and 81078.
+- [11-26-2026] (07:06:59) on `fix/feature-battlepass-login-mission-later-clock` (L12-5): the
+  second count of mission 72001 came from no rewound login. Each run shifted the clock while the
+  player was online, so the daily refresh restarted 72001 at once (its refresh counts that day),
+  and the next relog at the shifted clock counted the login again, its last login being on an
+  earlier day: official 3.4 `LoginWatcher` does the same for a session left open across a reset.
+  The step lands after the login burst and a finished mission sends no update, so the 2 first
+  showed in the `BattlePassAllDataNotify` of the relog after `time reset`. The rewound login itself
+  counted nothing (`stamp_login` keeps the later login). One rewind case did count: a refresh at a
+  shifted clock with no login there, then `time reset`, then a login on a later real day before
+  the shifted one. `LOGIN` and `ACCUMULATE_DAILY_LOGIN` now count nothing while 054's
+  `DailyReset` holds a later day. Test
+  `a_login_while_the_daily_reset_holds_a_later_day_counts_nothing`, seen failing first;
+  `a_relog_after_a_shift_and_a_reset_counts_no_second_day` pins the shift, login, reset, relogin
+  case. Sign-in rewards are an empty stub (`SignInInfoRsp`), so no other path counts logins. The
+  QST-162 checks shift while logged out now; in-game, not run.
