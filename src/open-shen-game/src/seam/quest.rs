@@ -4,12 +4,13 @@ use open_shen_ecs::prelude::*;
 #[cfg(feature = "feature-gcg")]
 use open_shen_feature_gcg::progress::{self, GcgExpOverflowed};
 use open_shen_player_core::avatar::AvatarDepots;
+use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_quest::daily::{self, DailyEvent, PointSource};
 use open_shen_player_quest::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use open_shen_player_quest::{Entered, QuestTrigger, WorldReads, trigger};
 use open_shen_resources::{AvatarTables, SceneTables};
 use open_shen_types::{
-    ConfigId, DungeonId, EntityId, GadgetId, GroupId, SceneId, SkillId, Uid, Vec3,
+    ConfigId, DungeonId, EntityId, GadgetId, GroupId, MainQuestId, SceneId, SkillId, Uid, Vec3,
 };
 use open_shen_world_ability::AvatarSkillStarted;
 use open_shen_world_combat::SkillSucceeded;
@@ -20,12 +21,14 @@ use open_shen_world_gadget::monster::death::MonsterDied;
 use open_shen_world_gadget::state::{GadgetStateChanged, gadget_state};
 use open_shen_world_gadget::vehicle::{VehicleEntered, riding};
 use open_shen_world_gadget::{Gadget, GadgetDied};
-use open_shen_world_group::api::{find_active_group, member};
+use open_shen_world_group::api::{find_active_group, find_group, member};
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::event::{
     GroupMonstersCleared, GroupTriggerFired, PlayerEnteredRegion, RegionMove,
 };
-use open_shen_world_group::group::{FromGroup, Group, MemberKind};
+use open_shen_world_group::group::{
+    FromGroup, Group, GroupKey, GroupOrigin, MemberKind, PatternGroupIndex,
+};
 use open_shen_world_group::region::RegionMembers;
 use open_shen_world_group::scripts::SceneScripts;
 #[cfg(feature = "world-play")]
@@ -39,10 +42,13 @@ use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::{
     PlayerLocation, QuestSceneRange, register_quest_scene_range, unregister_quest_scene_range,
 };
-use open_shen_world_scene::scene::dummy_point;
+use open_shen_world_scene::scene::{dummy_point, scene_entity};
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::time::game_minutes;
 use open_shen_world_scene::world::owned_world;
+
+/// Official `getDefaultWorldMainSceneId`: pattern groups live only here.
+const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| world.insert_resource(world_reads()));
@@ -290,11 +296,36 @@ fn fired_trigger(scene: &SceneTables, event: &GroupTriggerFired) -> Option<Quest
     Some(QuestTrigger::GroupTrigger { trigger_id })
 }
 
+/// Official `onClearGroupMonster`: the group's id, then the main world's pattern group holding it.
 fn group_monsters_cleared(world: &mut World, event: &GroupMonstersCleared) {
     let cleared = QuestTrigger::GroupCleared {
         group_id: event.group_id,
     };
     to_owner(world, cleared);
+
+    let Some(GroupOrigin::Pattern {
+        pattern_id,
+        parent_quest,
+    }) = main_world_pattern(world, event.group_id)
+    else {
+        return;
+    };
+    let parent_quest = MainQuestId(parent_quest);
+    to_owner(
+        world,
+        QuestTrigger::PatternGroupCleared {
+            pattern_id,
+            parent_quest,
+        },
+    );
+}
+
+/// Official `findPatternGroup` on the main world scene, whichever scene cleared the id.
+fn main_world_pattern(world: &World, group: GroupId) -> Option<GroupOrigin> {
+    let scene = scene_entity(world, MAIN_WORLD_SCENE)?;
+    let key = GroupKey { scene, group };
+    let found = world.resource::<PatternGroupIndex>().get(key)?;
+    Some(world.get::<Group>(found)?.origin)
 }
 
 /// Official `Monster::onDie`: `KillMonster` to the killer's player, `MonsterDie` to the owner.
@@ -347,16 +378,34 @@ fn daily_to_owner(world: &mut World, event: DailyEvent) {
     daily::on_event(world, player, event);
 }
 
-/// The owner's commissions count the chest; the opener earns its encounter points.
+/// The owner's commissions and quests count the chest; the opener earns its encounter points.
 fn chest_opened(world: &mut World, event: &ChestOpened) {
     let daily = DailyEvent::Chest {
         config_id: event.config_id,
         group_id: event.group_id,
     };
     daily_to_owner(world, daily);
-    if let Some(opener) = world.resource::<PlayerIndex>().get(event.uid) {
-        daily::earn_attendance(world, opener, PointSource::Chest(event.gadget_id));
-    }
+    let Some(opener) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    daily::earn_attendance(world, opener, PointSource::Chest(event.gadget_id));
+
+    let scene_id = WorldFacts::of(world, opener).scene_id;
+    let opened = QuestTrigger::ChestOpened {
+        scene_id,
+        gadget_id: event.gadget_id,
+        area_id: group_area(world, scene_id, event.group_id).unwrap_or(0),
+    };
+    to_owner(world, opened);
+}
+
+/// Official `Group::getCityId` reads the group's block entry area, not the gadget's own.
+fn group_area(world: &World, scene_id: SceneId, group_id: GroupId) -> Option<u32> {
+    let scene = scene_entity(world, scene_id)?;
+    world
+        .get::<Group>(find_group(world, scene, group_id)?)?
+        .entry
+        .area
 }
 
 fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
