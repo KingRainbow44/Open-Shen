@@ -1,6 +1,8 @@
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{PlayerSetPauseReq, PlayerSetPauseRsp, PlayerTimeNotify};
+use open_shen_proto::game::{
+    PlayerSetPauseReq, PlayerSetPauseRsp, PlayerTimeNotify, ServerTimeNotify,
+};
 use open_shen_types::UnixMillis;
 
 use super::props::{PlayerProp, PropNotify, write_prop};
@@ -105,7 +107,7 @@ fn follow_request(world: &mut World, player: Entity) {
         ClockState::Paused => clock.pause(now),
         ClockState::Running => clock.resume(now),
     }
-    let player_time = clock.now_ms();
+    let notify = time_notify(&clock, now);
     emit_player(
         world,
         player,
@@ -114,13 +116,36 @@ fn follow_request(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    let notify = PlayerTimeNotify {
-        is_paused: wanted == ClockState::Paused,
-        player_time,
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `notifyPlayerTime`.
+fn time_notify(clock: &PausableClock, now: UnixMillis) -> PlayerTimeNotify {
+    PlayerTimeNotify {
+        is_paused: clock.state() == ClockState::Paused,
+        player_time: clock.now_ms(),
         server_time: now.0,
         ..Default::default()
-    };
-    send(world, Recipient::Player(uid), notify);
+    }
+}
+
+/// Login's time notifies again, so client countdowns follow the moved clock without a relog.
+pub(crate) fn on_clock_shifted(world: &mut World, _: &WallClockShifted) {
+    let now = world.resource::<WallClock>().now();
+    let mut players = world.query::<(&PlayerUid, &PausableClock)>();
+    let notifies: Vec<_> = players
+        .iter(world)
+        .map(|(uid, clock)| (uid.0, time_notify(clock, now)))
+        .collect();
+
+    for (uid, notify) in notifies {
+        let server_time = ServerTimeNotify {
+            server_time: now.0,
+            ..Default::default()
+        };
+        send(world, Recipient::Player(uid), server_time);
+        send(world, Recipient::Player(uid), notify);
+    }
 }
 
 pub(crate) fn on_set_pause(
@@ -139,11 +164,17 @@ pub(crate) fn on_set_pause(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::MessageKind;
+    use std::collections::BTreeMap;
+    use std::time::Duration;
+
+    use open_shen_proto::{MessageKind, Packet};
+    use open_shen_types::Uid;
 
     use super::*;
     use crate::basic::props::prop;
-    use crate::basic::testing::{Harness, NOW};
+    use crate::basic::testing::{Harness, NOW, UID};
+
+    const GUEST: Uid = Uid(10_002);
 
     fn clock_state(harness: &Harness) -> ClockState {
         harness
@@ -253,6 +284,56 @@ mod tests {
             [ClockState::Paused, ClockState::Running]
         );
         assert!(!time_notifies(&mut harness)[0].is_paused);
+    }
+
+    #[test]
+    fn a_clock_shift_sends_every_player_the_time_notifies_of_a_login() {
+        let mut harness = Harness::spawned();
+        pause_req(&mut harness, true);
+        let guest = harness
+            .registry
+            .restore_player(
+                &mut harness.world,
+                GUEST,
+                &SaveEnvelope::default(),
+                WorldRole::Guest,
+            )
+            .unwrap();
+        harness.settle();
+        harness.sent();
+
+        let later = NOW.saturating_add(Duration::from_secs(3_600));
+        harness.set_now(later);
+        advance_clocks(&mut harness.world);
+        let player_time = |player| {
+            let clock = harness.world.get::<PausableClock>(player).unwrap();
+            clock.now_ms()
+        };
+        let (paused_at, running_at) = (player_time(harness.player), player_time(guest));
+
+        emit(&mut harness.world, WallClockShifted);
+        harness.settle();
+        let mut sent: BTreeMap<Uid, Vec<Packet>> = BTreeMap::new();
+        for outbound in harness.world.resource_mut::<Outbox>().take() {
+            let Recipient::Player(uid) = outbound.to else {
+                panic!("a time notify went to {:?}", outbound.to);
+            };
+            sent.entry(uid).or_default().push(outbound.packet);
+        }
+
+        let server_time = ServerTimeNotify {
+            server_time: later.0,
+            ..Default::default()
+        };
+        let time = |is_paused, player_time| PlayerTimeNotify {
+            is_paused,
+            player_time,
+            server_time: later.0,
+            ..Default::default()
+        };
+        let owner = vec![server_time.clone().into(), time(true, paused_at).into()];
+        let visitor = vec![server_time.into(), time(false, running_at).into()];
+        assert_eq!(sent, BTreeMap::from([(UID, owner), (GUEST, visitor)]));
     }
 
     #[test]

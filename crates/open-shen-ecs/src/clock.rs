@@ -102,6 +102,12 @@ impl WallClockRewound {
 
 impl Event for WallClockRewound {}
 
+/// Queued by the runtime when the admin offset moved either way, for what clients clock from.
+#[derive(Debug)]
+pub struct WallClockShifted;
+
+impl Event for WallClockShifted {}
+
 /// Kept across wakes: building the query on every wake cost more than the clocks it moves.
 #[derive(Resource)]
 struct ClockQuery(QueryState<&'static mut PausableClock>);

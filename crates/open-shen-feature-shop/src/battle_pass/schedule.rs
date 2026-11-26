@@ -462,7 +462,8 @@ fn refresh_missions(
     let (Some(season), Some(schedule_id)) = (season, pass.schedule_id) else {
         return;
     };
-    if refresh::same_day(now, pass.last_refresh, rules) {
+    // Official `isSameDay`, but a refresh stamped at a later clock holds through its own day.
+    if refresh::day_index(pass.last_refresh, rules) >= refresh::day_index(now, rules) {
         return;
     }
     changes.replace(
@@ -1057,6 +1058,32 @@ mod tests {
         );
         let progress = watcher::progress(&harness.world, harness.player, watcher_id(DAILY_MISSION));
         assert_eq!(progress.map(|progress| progress.cur), Some(0));
+    }
+
+    #[test]
+    fn a_daily_refresh_at_a_later_clock_holds_through_that_day_after_a_rewind() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.set_now(at("2026-11-19 12:00:00"));
+        daily_refresh(&mut harness);
+        harness.progress_missions();
+
+        rewind_wall_clock(&mut harness.world, at("2026-11-18 13:00:00"));
+        harness.settle();
+        daily_refresh(&mut harness);
+        let rewound = harness.pass().missions[&DAILY_MISSION];
+        harness.set_now(at("2026-11-19 12:00:00"));
+        daily_refresh(&mut harness);
+        let on_the_refreshed_day = harness.pass().missions[&DAILY_MISSION];
+        harness.set_now(at("2026-11-20 04:00:00"));
+        daily_refresh(&mut harness);
+
+        assert_eq!(rewound, MissionStatus::Finished);
+        assert_eq!(on_the_refreshed_day, MissionStatus::Finished);
+        assert_eq!(
+            harness.pass().missions[&DAILY_MISSION],
+            MissionStatus::Unfinished
+        );
     }
 
     #[test]
