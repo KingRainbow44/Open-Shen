@@ -11870,7 +11870,10 @@ Crates: proto, gate, game (login, save), player-core. Plans: 009, 026, 031, 077.
   - unit-tested: proto-v72 `v72_combat_invocations_notify_reads_the_client_sequence_id_at_4`, `v72_entity_move_payload_decodes_as_entity_move`; proto `combat_and_ability_entries_have_payload_mappings`
   - [x] **In-game:** walk and sprint for 30 seconds; the gate's trace shows the `CombatInvocationsNotify` entries as `EntityMove` payloads, never `Raw`.
 - [x] **PRO-187** Session control and server clocks decode on their 7.2 ids: `UnionCmdNotify` (24007), `ServerDisconnectClientNotify` (94), `ClientReconnectNotify` (25625), `PlayerLogoutReq` (22252), `ServerTimeNotify` (8392), `PlayerTimeNotify` (28073). Behaviour: PLT-73, PLT-96, ACC-48, ACC-237, MP-29, ACC-29.
-  - [ ] **In-game:** log in, run `relog @<uid>` from the console, then close the client from the game's own exit option (not Exit to Login Interface); the gate trace shows `ServerTimeNotify` (8392) and `PlayerTimeNotify` (28073) at login, `UnionCmdNotify` (24007) unpacked into its inner commands while moving, `ClientReconnectNotify` (25625) on the relog and `PlayerLogoutReq` (22252) on the exit, none undecodable.
+  - [ ] **In-game:** log in, run `relog @<uid>` from the console, then close the client from the game's own exit option (not Exit to Login Interface); the gate trace shows `ServerTimeNotify` (8392) and `PlayerTimeNotify` (28073) at login, `UnionCmdNotify` (24007) unpacked into its inner commands while moving, `ClientReconnectNotify` (25625) on the relog, none undecodable, and on the exit the session closes
+    and the player is saved as logged out.
+  - [ ] **In-game:** find a client action that sends `PlayerLogoutReq` (22252); Paimon menu Exit to
+    Desktop sends none on 7.2 (only an empty 6151 every 3 s, then a KCP close).
 
 ### 15.3 Scene entry and transfer
 Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
