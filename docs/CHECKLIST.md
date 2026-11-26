@@ -148,7 +148,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
-- [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (M4, M8): ACC-132
 - [ ] **CMB 7.4** Server damage recompute (M3 (behind a switch, off), M8): CMB-30
 - [ ] **CMB 7.8** Elemental energy and special gauges (M3, M8): CMB-53
 - [ ] **QST 9.3** Accept conditions (M5, M8 (leaf conds)): QST-38
@@ -222,7 +221,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106
 - [ ] **ACC 1.16** Item use and cooldowns (6 tests): ACC-107, ACC-110, ACC-111, ACC-114
 - [ ] **ACC 1.17** Weapons (2 tests): ACC-260, ACC-119
-- [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-134
+- [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (2 tests): ACC-132, ACC-134
 - [ ] **ACC 1.22** Talents and constellations (3 tests): ACC-137, ACC-138
 - [ ] **ACC 1.23** Equipping weapons and artifacts (1 test): ACC-141
 - [ ] **ACC 1.24** Character stats and the character screen (1 test): ACC-142

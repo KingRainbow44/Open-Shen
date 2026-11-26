@@ -1084,3 +1084,8 @@ None.
   tests on the classifier and each caller, written failing first; in-game: a 10 s glide raises
   81020/81021 and drains stamina (player-watcher's `stats.rs`, world-combat's `stamina.rs`), not
   run.
+- [11-26-2026] (06:20:55) On `feat/feature-craft-unlocks-and-env-animal-codex` (056's ACC-132):
+  a level-up's diff reaches the owner as `AvatarFightPropUpdateNotify` before `AvatarUpgradeRsp`,
+  as official. Not changed here: official `notifyDiffProp` sends the avatar notify before the
+  entity notify, while `send_diff` (and its tests in `notify.rs`, `hp.rs`, `debt.rs`) sends the
+  entity notify first, as this plan's text says; left for this plan's owner.
