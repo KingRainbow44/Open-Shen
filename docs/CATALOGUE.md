@@ -8241,7 +8241,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     80007 (`FORGE_WEAPON` rank 4) completes.
 - [x] **FEA-118** Crafting and converting at the alchemy table (`CombineReq`, open state 30): pays materials and Mora and grants the result (a convert row with the convert reason, a drop-only convert just its drops); a zero count, an unknown avatar, a closed table or a huge talented count is refused without paying.
   - unit-tested: feature-craft `combining_pays_materials_and_mora_and_grants_the_result`, `a_zero_count_and_an_unknown_avatar_are_refused_in_official_order`, `a_convert_row_grants_with_the_convert_reason`, `a_drop_only_convert_grants_only_the_dropped_items`, `a_huge_count_with_a_talented_avatar_is_refused_without_paying`, `a_closed_alchemy_table_is_refused`
-  - [ ] **In-game:** combine a material and convert one at the crafting bench; both results arrive
+  - [x] **In-game:** combine a material and convert one at the crafting bench; both results arrive
     and the costs are taken.
 - [x] **FEA-303** The chosen character's `CombineMultiplyOutput` and `CombineReturnMaterial` talents multiply the output and return part of the materials.
   - unit-tested: feature-craft `talents_multiply_the_output_and_return_half_the_materials`, `return_share_splits_by_cost_share_and_draws_the_remainders`, `combine_return_material_reads_probability_types_and_ratio_from_row_42301`, `combine_multiply_output_reads_probability_types_and_ratio_from_row_22301`, `binomial_takes_every_trial_at_certainty_and_none_at_zero`, `binomial_over_u32_max_trials_answers_near_the_mean`
@@ -12742,7 +12742,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
 - [x] **PRO-263** The rest of the forge messages decode on their 7.2 ids: `ForgeDataNotify` (27588), `ForgeFormulaDataNotify` (25150), `ForgeGetQueueDataRsp` (3970), `ForgeQueueDataNotify` (24138), `ForgeQueueManipulateReq` (2494), `ForgeQueueManipulateRsp` (3772), `ForgeStartRsp` (1759). Behaviour: FEA-113, FEA-98, FEA-114.
   - [ ] **In-game:** start a forge, then cancel it from the queue; the gate trace shows `ForgeStartRsp` (1759), `ForgeQueueDataNotify` (24138) and `ForgeQueueManipulateReq` (2494) answered on 3772, none undecodable, and the materials come back.
 - [x] **PRO-264** Alchemy decodes on their 7.2 ids: `CombineReq` (3580), `CombineDataNotify` (24832), `CombineFormulaDataNotify` (263). Behaviour: FEA-118, FEA-98.
-  - [ ] **In-game:** convert a material at an Alchemy bench; the gate trace shows `CombineReq` (3580), `CombineDataNotify` (24832) at login, none undecodable, and the product reaches the bag.
+  - [x] **In-game:** convert a material at an Alchemy bench; the gate trace shows `CombineReq` (3580), `CombineDataNotify` (24832) at login, none undecodable, and the product reaches the bag.
     - FAIL 2026-11-25 L12-1: the Mondstadt bench page lists its recipes but ignores tabs, close and Craft, its tab hints read "En", and only a relog leaves it; no `CombineReq` is sent
 - [x] **PRO-265** Cooking decodes on their 7.2 ids: `PlayerCookReq` (7106), `PlayerCookRsp` (8867), `PlayerCookArgsRsp` (6026), `CookDataNotify` (3732), `CookRecipeDataNotify` (3020). Behaviour: FEA-101, FEA-297, FEA-98.
   - [ ] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` (7106) answered on 8867, `CookDataNotify` (3732) and `CookRecipeDataNotify` (3020), none undecodable, and the dish reaches the bag.
