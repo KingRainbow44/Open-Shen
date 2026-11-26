@@ -376,9 +376,10 @@ monster weapons and the monster death pipeline.
 - `src/weapon.rs`: `WeaponGadget` and `sync_field_weapons`, official `AvatarWeaponGadget`: a
   hidden `Weapon` entity, `ChildOf` the avatar, under 041's `OnField.weapon_id` for each field
   avatar whose weapon has an excel row; respawned when the item or the id changes (the seam renews
-  the id on a weapon wear) and despawned off the field. `init_weapon_props`, official
+  the id on a weapon wear) and despawned off the field. `init_weapon`, official
   `WeaponGadget::init` for every weapon (field, monster, equip part): props at level 1 and full
-  HP. `AvatarEquipChangeNotify` is the game seam's; the weapon's scene info is player-core's.
+  HP, then the gadget config's abilities. `AvatarEquipChangeNotify` is the game seam's; the
+  weapon's scene info is player-core's.
 - `src/worktop.rs`: `Worktop`, `set_options`, `del_option`, the `SelectWorktopOptionReq` handler
   and `WorktopSelected`. Options start as the script's `worktop_config.init_options`, and are
   saved only when the gadget is `persistent` and the config `is_persistent`.
