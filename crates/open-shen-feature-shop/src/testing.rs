@@ -12,6 +12,7 @@ use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
 use open_shen_proto::game::{ActionReasonType, ShopGoods};
 use open_shen_resources::{
+    ActivityShopOverallRow, ActivityShopSheetCond, ActivityShopSheetCondType, ActivityShopSheetRow,
     AvatarTables, BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow,
     BattlePassRewardRow, BattlePassScheduleRow, CardProductType, ConstValueRow, ConstValues,
     DropTables, ItemTables, LocalTime, MaterialRow, MultiTable, OpenStateRow, ProductCardRow,
@@ -35,6 +36,14 @@ pub(crate) const PAIMON: u32 = 1001;
 pub(crate) const CITY: u32 = 1002;
 pub(crate) const CARD_SHOP: u32 = 2000;
 pub(crate) const RECOMMEND: u32 = 900;
+/// `SHOP_TYPE_ACTIVITY_ASTER`, sold by an old and a current activity schedule.
+pub(crate) const ACTIVITY_SHOP: u32 = 1037;
+pub(crate) const ACTIVITY_SCHEDULE: u32 = 2_001_001;
+pub(crate) const OLD_ACTIVITY_SCHEDULE: u32 = 2_001_000;
+/// Opens on the schedule's first day.
+pub(crate) const FIRST_SHEET: u32 = 1;
+/// Opens on the schedule's third day.
+pub(crate) const THIRD_DAY_SHEET: u32 = 2;
 const MCOIN_SHOP: u32 = 903;
 pub(crate) const CITY_OPEN_STATE: u32 = 1002;
 pub(crate) const BATCH_LIMIT_IN_TESTS: u32 = 3;
@@ -158,6 +167,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         shop(CITY, CITY_OPEN_STATE),
         shop(CARD_SHOP, 0),
         shop(RECOMMEND, 0),
+        shop(ACTIVITY_SHOP, 0),
     ];
     let limited = ShopGoodsRow {
         item_count: 2,
@@ -228,6 +238,38 @@ pub(crate) fn shop_tables() -> ShopTables {
         mall_entrances: Table::from_rows("entrances", entrances.to_vec()).unwrap(),
         mall_recommends: Table::from_rows("recommends", recommends).unwrap(),
         rotates: MultiTable::from_rows("rotates", rotates),
+        ..activity_shop_tables()
+    }
+}
+
+fn activity_shop_tables() -> ShopTables {
+    let overall = |schedule_id, sheet_list: &[u32]| ActivityShopOverallRow {
+        schedule_id,
+        shop_type: ACTIVITY_SHOP,
+        sheet_list: sheet_list.to_vec(),
+    };
+    let overalls = vec![
+        overall(OLD_ACTIVITY_SCHEDULE, &[FIRST_SHEET]),
+        overall(ACTIVITY_SCHEDULE, &[FIRST_SHEET, THIRD_DAY_SHEET]),
+    ];
+    let third_day = ActivityShopSheetCond {
+        cond_type: ActivityShopSheetCondType::TimeEqualGreater,
+        param: vec![3],
+    };
+    let sheets = vec![
+        ActivityShopSheetRow {
+            id: FIRST_SHEET,
+            cond: vec![ActivityShopSheetCond::default()],
+        },
+        ActivityShopSheetRow {
+            id: THIRD_DAY_SHEET,
+            cond: vec![third_day],
+        },
+    ];
+
+    ShopTables {
+        activity_shop_overalls: Table::from_rows("activity shops", overalls).unwrap(),
+        activity_shop_sheets: Table::from_rows("activity sheets", sheets).unwrap(),
         ..battle_pass_tables()
     }
 }

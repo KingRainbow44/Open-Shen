@@ -17,6 +17,7 @@ use super::buy::{apply_buy, check_buy, check_shop_open, selling, view_of};
 use super::goods::{Remaining, Visibility};
 use super::refresh::{self, RefreshCycle};
 use super::rotate::Window;
+use super::sheets::sheet_infos;
 
 /// Official `SHOP_TYPE_RECOMMEND`: its goods belong to other shops.
 const SHOP_TYPE_RECOMMEND: u32 = 900;
@@ -232,16 +233,20 @@ fn batch_limit(world: &World) -> usize {
     first.and_then(|text| text.parse().ok()).unwrap_or(0)
 }
 
-/// No activity runs a shop sheet yet, so the list is empty.
 pub(crate) fn on_get_activity_shop_sheet_info(
-    _: &mut World,
-    _: &HandlerCtx,
+    world: &mut World,
+    ctx: &HandlerCtx,
     req: GetActivityShopSheetInfoReq,
 ) -> GetActivityShopSheetInfoRsp {
-    GetActivityShopSheetInfoRsp {
+    let mut rsp = GetActivityShopSheetInfoRsp {
         shop_type: req.shop_type,
         ..GetActivityShopSheetInfoRsp::default()
+    };
+    match sheet_infos(world, ctx.player, req.shop_type) {
+        Ok(sheets) => rsp.sheet_info_list = sheets,
+        Err(retcode) => rsp.retcode = retcode.0,
     }
+    rsp
 }
 
 /// Official `fillShopGoodsData`; `None` for hidden goods and a rotating row selling nothing.
