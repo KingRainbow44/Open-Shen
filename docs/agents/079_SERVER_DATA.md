@@ -192,6 +192,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/world-script-variable-bindings`).
 - [11-25-2026] (16:36:09) A dated line under the home reward event conditions entry: the summon
   rows' check (052, `feat/world-home-companion-summon`).
+- [11-25-2026] (19:39:38) The expiring material delete rows entry (055,
+  `feat/proto-v72-item-recoveries`).
 
 ## Entries
 
@@ -2917,3 +2919,33 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   needs one duel where it sits in the hand on a turn that opens.
 - **Recoverable:** full (for cards held in recorded duels).
 - **Recorded:** `[11-25-2026]` plan 076, `feat/gcg-engine-skill-preview`.
+
+### Expiring material delete rows
+
+- **Plans:** `055_PLAYER_ITEM.md` (`open-shen-resources` `server/material_delete.rs`,
+  `open-shen-player-core` `item/expire.rs`).
+- **Missing:** official `MaterialDeleteExcelConfig` (`MaterialDeleteData.txt`): which materials
+  expire, the expire type (`CountDown`, `DateTime`, `DelayWeekCountDown`), its time params, the
+  return items with their per unit ratios, and the round type. The `Server/MaterialDelete.json`
+  overlay ships empty, so no material expires unless an operator adds a row.
+- **Why server-side:** the 7.2 client holds only the Beyond table
+  (`BydMaterialDeleteExcelConfigData`); it learns a material's expiry from the server's
+  `delete_info`.
+- **Packets:**
+  - `PlayerStoreNotify` (down, 20892) in the login burst and `StoreItemChangeNotify` (down, 7608)
+    when an expiring material is obtained: each `Material.delete_info` (`has_delete_config`; the
+    oneof `count_down_delete` with `delete_time_num_map` and `config_count_down_time`,
+    `delay_week_count_down_delete` with `config_delay_week` and `config_count_down_time`, or
+    `date_delete.delete_time`), with the time each packet arrived.
+  - `MaterialDeleteReturnNotify` (down, 25858) after the bag's expired items dialog is taken
+    (`TakeMaterialDeleteReturnReq`, up, 5678): `delete_material_map` (14) and
+    `return_item_map` (15), and its `type` (4).
+- **Derivation:** the row id is the item id; the set oneof gives the expire type; `CountDown`
+  takes `config_count_down_time`, `DelayWeekCountDown` takes `config_delay_week` then
+  `config_count_down_time`, `DateTime` takes `delete_time` written as server local time
+  (`YYYY-MM-DD HH:MM:SS`). The return ratio of an item is its `return_item_map` count over the
+  deleted count, from a take that deleted one material only; deletions of two different counts
+  tell floor, round and ceil apart. A seed (`MATERIAL_HOME_SEED`) has no returns.
+- **Recoverable:** partial (only materials a recorded account obtains; ratios and the round type
+  need takes of known counts, one material at a time).
+- **Recorded:** `[11-25-2026]` plan 055, `feat/proto-v72-item-recoveries`.
