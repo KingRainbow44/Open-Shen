@@ -3050,6 +3050,7 @@ fn source_samples_put_take_extra_dmg_on_the_opponent_at_two_points_then_spend_th
 fn tour_of_tepeilhuitl_uses_yohuals_scratch_and_regains_a_point_switching_to_the_blessed() {
     let catalog = pack!();
     let mut duel = table(catalog, XILONEN, FOES);
+    let fresh = refused_on(&duel, catalog, 216111, 0);
 
     equip(&mut duel, catalog, 216111, 0);
     let entered = nightsoul(&duel, XILONEN_BLESSING);
@@ -3060,7 +3061,7 @@ fn tour_of_tepeilhuitl_uses_yohuals_scratch_and_regains_a_point_switching_to_the
     switch_to(&mut duel, catalog, 0);
 
     assert_eq!((entered, away), (1, 1));
-    assert!(refused);
+    assert!(!fresh && refused);
     assert_eq!(nightsoul(&duel, XILONEN_BLESSING), 2);
 }
 
