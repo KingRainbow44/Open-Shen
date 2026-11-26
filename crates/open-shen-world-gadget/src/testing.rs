@@ -1216,6 +1216,27 @@ impl Harness {
         self.restore(GUEST, WorldRole::Guest);
     }
 
+    /// The owner as if logged in from `envelope` instead of the empty save it started with.
+    pub fn restore_owner(&mut self, envelope: &SaveEnvelope) {
+        self.log_out_saved(OWNER);
+        self.registry
+            .restore_player(&mut self.world, OWNER, envelope, WorldRole::Owner)
+            .unwrap();
+    }
+
+    /// A logout: the `Leaving` hooks, then the save the player leaves with.
+    pub fn log_out_saved(&mut self, uid: Uid) -> SaveEnvelope {
+        self.registry.extract_player(&mut self.world, uid).unwrap()
+    }
+
+    /// A periodic save, which leaves the player in the world.
+    pub fn snapshot(&mut self, uid: Uid) {
+        let player = self.player(uid);
+        self.registry
+            .snapshot_player(&mut self.world, player)
+            .unwrap();
+    }
+
     pub fn big_world(&mut self) -> Entity {
         get_or_spawn_scene_of_kind(&mut self.world, BIG_WORLD, SceneKind::BigWorld).unwrap()
     }

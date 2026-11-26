@@ -1,6 +1,8 @@
 syntax = "proto3";
 package open_shen.world_gadget;
 
+import "open_shen/common.proto";
+
 // Save parts of this crate; field numbers are the save format and never change.
 
 // Tag `world-gadget/gadgets`, scope Group, on every group root: by config id.
@@ -97,4 +99,21 @@ message EnvZonePartBin {
   // Unix seconds, 0 for never refreshed.
   uint32 last_refresh_time = 1;
   uint32 animal_num = 2;
+}
+
+// Tag `world-gadget/vehicles`, scope WorldOwner, on the owner's root: by scene id.
+message OwnerVehiclesCompBin {
+  map<uint32, SceneVehiclesPartBin> scenes = 1;
+}
+
+// Official `SceneBin.vehicle_list`, by gadget id.
+message SceneVehiclesPartBin {
+  repeated SceneVehiclePartBin vehicle_list = 1;
+}
+
+// Official `SceneVehicleBin`; `config_id` is the gadget id.
+message SceneVehiclePartBin {
+  uint32 config_id = 1;
+  open_shen.common.VecBin cur_pos = 2;
+  open_shen.common.VecBin cur_rot = 3;
 }

@@ -33,6 +33,7 @@ pub mod state;
 pub mod subfield;
 pub mod trifle;
 pub mod vehicle;
+pub mod vehicle_save;
 pub mod view;
 pub mod wave;
 pub mod weapon;
@@ -146,6 +147,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::GADGET_PARTS);
     r.persist(persist::MONSTER_PARTS);
     r.persist(env_zones::ENV_ANIMAL_ZONES);
+    r.persist(vehicle_save::OWNER_VEHICLES);
 }
 
 fn init(world: &mut World, _: &WorldInit) {
@@ -184,6 +186,7 @@ fn init(world: &mut World, _: &WorldInit) {
         monster::summon::summon_info,
         npc::scene_npc_info,
         vehicle::avatar_vehicle_info,
+        vehicle::vehicle_ai_info,
         fish_pool::fish_pool_info,
         fish_pool::fish_info,
     ]);
@@ -198,6 +201,7 @@ fn init(world: &mut World, _: &WorldInit) {
     info_hooks.despawning.push(vehicle::on_scene_despawning);
     info_hooks.movable.push(gadget::movable);
     info_hooks.scene_locations.push(vehicle::vehicle_locations);
+    info_hooks.spawned.push(vehicle_save::restore_on_spawned);
     let mut view_hooks = world.resource_mut::<ViewHooks>();
     view_hooks.entered.push(platform::on_entered_view);
     view_hooks.exited.push(platform::on_exited_view);
