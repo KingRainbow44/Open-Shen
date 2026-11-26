@@ -37,9 +37,10 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
 - `src/unlock.rs`: The recipe, forge and combine unlock item ops, claimed at world init and run on
   `ItemUsed`, with `CookRecipeDataNotify`, `ForgeFormulaDataNotify`, `CombineFormulaDataNotify`
   and `MarkNewNotify`; a learned recipe is reported to the watchers and emitted as
-  `RecipeUnlocked` for the quests.
+  `RecipeUnlocked` for the quests, a stored forge to `UNLOCK_SPECIFIC_FORGE_OR`.
 - `src/watchers.rs`: The official 3.4 craft watcher reports (`DO_COOK`, `SKILLED_AT_RECIPE`,
   `DO_COMPOUND`, `DO_FORGE`, `FORGE_WEAPON`, `DO_COMBINE`, `COMBINE_ITEM`, `UNLOCK_RECIPE`,
-  `UNLOCK_SPECIFIC_RECIPE_OR`) and the refreshes of the recipe kinds.
+  `UNLOCK_SPECIFIC_RECIPE_OR`, `UNLOCK_SPECIFIC_FORGE_OR`) and the refreshes of the recipe and
+  forge kinds.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the cook, combine and
   forge open state ids against the 7.2 `OpenStateConfigData` rows.

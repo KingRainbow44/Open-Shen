@@ -101,6 +101,7 @@ pub(crate) fn unlock_forge(world: &mut World, player: Entity, forge_id: u32) {
     };
     send_to(world, player, formula);
     send_to(world, player, mark_new(MarkNewType::FORGE, forge_id));
+    watchers::forge_unlocked(world, player);
 }
 
 /// Official `unlockCombineByFormula`: only a stored combine counts as unlocked here.
@@ -313,6 +314,20 @@ mod tests {
         let before = harness.watched(watcher);
 
         use_item(&mut harness, RECIPE_SCROLL);
+
+        assert_eq!((before, harness.watched(watcher)), (1, 2));
+    }
+
+    #[test]
+    fn a_specific_forge_watcher_counts_its_listed_forges_unlocked() {
+        let mut harness = Harness::new();
+        harness.give(FORGE_FORMULA, 1);
+        let listed = format!("{FORGE};{LOCKED_FORGE}");
+        let kind = WatcherTriggerType::UnlockSpecificForgeOr;
+        let watcher = harness.watch(1, kind, [listed.as_str(), ""]);
+        let before = harness.watched(watcher);
+
+        use_item(&mut harness, FORGE_FORMULA);
 
         assert_eq!((before, harness.watched(watcher)), (1, 2));
     }

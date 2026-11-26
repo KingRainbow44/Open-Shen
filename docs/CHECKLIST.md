@@ -140,7 +140,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
-- [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (M4, M8): ACC-132
 - [ ] **CMB 7.4** Server damage recompute (M3 (behind a switch, off), M8): CMB-30
 - [ ] **CMB 7.8** Elemental energy and special gauges (M3, M8): CMB-53
 - [ ] **QST 9.3** Accept conditions (M5, M8 (leaf conds)): QST-38
@@ -159,7 +158,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-177, PLT-178, PLT-281, PLT-282, PLT-283, PLT-284, PLT-285, PLT-286, PLT-287, PLT-180
 
 - [ ] **DUN 8.2** Group challenge conditions (M2, M3): DUN-8, DUN-80
-- [ ] **FEA 10.7** Cooking, processing, forging and crafting (M4): FEA-100
+
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
 - [ ] **WLD 6.4** Seal battles (M5): WLD-351
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-88, QST-224, QST-225, QST-91, QST-92, QST-93, QST-94
@@ -208,7 +207,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106
 - [ ] **ACC 1.16** Item use and cooldowns (6 tests): ACC-107, ACC-110, ACC-111, ACC-114
 - [ ] **ACC 1.17** Weapons (2 tests): ACC-260, ACC-119
-- [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-134
+- [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (2 tests): ACC-132, ACC-134
 - [ ] **ACC 1.22** Talents and constellations (3 tests): ACC-137, ACC-138
 - [ ] **ACC 1.23** Equipping weapons and artifacts (1 test): ACC-141
 - [ ] **ACC 1.24** Character stats and the character screen (1 test): ACC-142
@@ -324,14 +323,14 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.19** Client-reported watchers (1 test): QST-147
 - [ ] **QST 9.22** Watcher triggers: items, logins, world level and quests (1 test): QST-165
 - [ ] **QST 9.24** Watcher triggers: movement, combat stats and records (1 test): QST-175
-- [ ] **QST 9.27** The Archive (codex) (1 test): QST-194
+- [ ] **QST 9.27** The Archive (codex) (2 tests): QST-194, QST-268
 - [ ] **FEA 10.1** Wishes (3 tests): FEA-17, FEA-290, FEA-26
 - [ ] **FEA 10.2** Shops (1 test): FEA-33
 - [ ] **FEA 10.3** Battle pass (2 tests): FEA-45, FEA-50
 - [ ] **FEA 10.4** Top-up and recharge (2 tests): FEA-294, FEA-295
 - [ ] **FEA 10.5** Mail (10 tests): FEA-69, FEA-70, FEA-71, FEA-72, FEA-74, FEA-76
 - [ ] **FEA 10.6** Friends, profiles and private chat (14 tests): FEA-80, FEA-82, FEA-83, FEA-87, FEA-90, FEA-91, FEA-96
-- [ ] **FEA 10.7** Cooking, processing, forging and crafting (15 tests): FEA-101, FEA-102, FEA-103, FEA-296, FEA-298, FEA-104, FEA-111, FEA-300, FEA-302, FEA-114, FEA-115, FEA-117, FEA-303, FEA-119
+- [ ] **FEA 10.7** Cooking, processing, forging and crafting (16 tests): FEA-100, FEA-101, FEA-102, FEA-103, FEA-296, FEA-298, FEA-104, FEA-111, FEA-300, FEA-302, FEA-114, FEA-115, FEA-117, FEA-303, FEA-119
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
 - [ ] **FEA 10.9** Ley line blossoms (2 tests): FEA-134, FEA-139
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (2 tests): FEA-149, FEA-304
@@ -699,6 +698,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Expiring material delete rows"): ACC-124
 - [ ] server data (079 "Fish catch drops"): FEA-318
 - [ ] server data (079 "Fleur fair dungeon params and section execs"): WLD-349, FEA-279
+- [ ] server data (079 "Forge and combine unlock methods"): FEA-100
 - [ ] server data (079 "Fungus fighter opening execs"): FEA-266
 - [ ] server data (079 "GCG AI trees and timing"): GCG-67
 - [ ] server data (079 "GCG card preview flags"): GCG-68

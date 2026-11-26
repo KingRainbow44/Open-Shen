@@ -263,8 +263,27 @@ fn check_op(
             check_loose(world, player, &reachable, REASON.into())
         }
         ItemUseOp::ReliveAvatar => check_relive(targets),
+        ItemUseOp::UnlockCookRecipe | ItemUseOp::UnlockForge | ItemUseOp::UnlockCombine => {
+            check_unlock(data, item_use)
+        }
         _ => Ok(()),
     }
+}
+
+/// Official `checkItemUseConfig` for the craft unlocks: param 0 must name a row of its table.
+fn check_unlock(data: &ResourcePack, item_use: &ItemUse) -> Result<(), Retcode> {
+    let param = item_use.use_param.first();
+    let id: u32 = param
+        .and_then(|param| param.trim().parse().ok())
+        .ok_or(Retcode::FAIL)?;
+    let craft = data.craft();
+    let known = match item_use.use_op {
+        ItemUseOp::UnlockCookRecipe => craft.recipes.get(id).is_some(),
+        ItemUseOp::UnlockForge => craft.forges.get(id).is_some(),
+        _ => craft.combines.get(id).is_some(),
+    };
+
+    known.then_some(()).ok_or(Retcode::FAIL)
 }
 
 /// Official `checkItemUseConfig` for `ITEM_USE_RELIVE_AVATAR`.
@@ -449,9 +468,9 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{
-        BUFF_DISH, CHAIN_ITEM, CLAIMABLE, DULL_BLADE, ENERGY_DISH, FRAGILE_RESIN, GADGET_ITEM,
-        HEAL_DISH, HP_ITEM, Harness, ITEM_CHAIN, LOOT_CHEST, ORE, REVIVE_DISH, STAMINA_DISH,
-        test_pack,
+        BLANK_FORMULA, BUFF_DISH, CHAIN_ITEM, CLAIMABLE, DULL_BLADE, ENERGY_DISH, FORGE_FORMULA,
+        FRAGILE_RESIN, GADGET_ITEM, HEAL_DISH, HP_ITEM, Harness, ITEM_CHAIN, LOOT_CHEST, ORE,
+        REVIVE_DISH, STAMINA_DISH, STRAY_COMBINE, STRAY_FORGE, STRAY_RECIPE, test_pack,
     };
     use crate::item::{EquipInit, count, grant, grant_equipment};
     use crate::scene_progress::GadgetChains;
@@ -850,5 +869,35 @@ mod tests {
         try_use(&mut harness, LOOT_CHEST, 3).unwrap();
         assert_eq!(count(&harness.world, harness.player, ORE), 6);
         assert_eq!(count(&harness.world, harness.player, LOOT_CHEST), 0);
+    }
+
+    #[test]
+    fn an_unlock_item_naming_no_row_is_refused_and_kept() {
+        let strays = [STRAY_RECIPE, STRAY_FORGE, STRAY_COMBINE, BLANK_FORMULA];
+        let held: Vec<_> = strays.iter().map(|&item| (item, 1)).collect();
+        let mut harness = holding(&held);
+        let ops = [
+            ItemUseOp::UnlockCookRecipe,
+            ItemUseOp::UnlockForge,
+            ItemUseOp::UnlockCombine,
+        ];
+        for op in ops {
+            claim_use_op(&mut harness.world, op);
+        }
+
+        for item in strays {
+            assert_eq!(try_use(&mut harness, item, 1).unwrap_err(), Retcode::FAIL);
+            assert_eq!(count(&harness.world, harness.player, item), 1);
+        }
+    }
+
+    #[test]
+    fn an_unlock_item_naming_a_row_is_used() {
+        let mut harness = holding(&[(FORGE_FORMULA, 1)]);
+        claim_use_op(&mut harness.world, ItemUseOp::UnlockForge);
+
+        try_use(&mut harness, FORGE_FORMULA, 1).unwrap();
+
+        assert_eq!(count(&harness.world, harness.player, FORGE_FORMULA), 0);
     }
 }

@@ -305,8 +305,10 @@ pub struct AvatarExpOutcome { pub old_level: u32, pub new_level: u32 }
   `checkAvatarUpgrade` on that one item (human answer: follow official); the result depends on
   list order. The maps come from
   `props::fight_prop_map` until world-combat's `FightProps` is on main. The 7.2
-  `AvatarUpgradeRsp` carries no maps, so the 7.2 level-up screen depends on 042 sending
-  `AvatarFightPropNotify` before the response.
+  `AvatarUpgradeRsp` carries no maps, so the 7.2 level-up screen reads 042's
+  `AvatarFightPropUpdateNotify`, which official 3.4 sends before the response (the handler's
+  `FightPropGuard` flushes the diff, `flushModifiedProps`); here the level-up rebuilds `Base`, and
+  042's recalc sends the diff in the settle that precedes every response.
 - `check_promote` (official `checkAvatarPromote` and `checkUpgradePromoteLevel`): open state 3
   shut is `OPEN_STATE_NOT_OPEN`; an unknown avatar is `FAIL`; at the avatar's top promote row is
   `AVATAR_ON_MAX_BREAK_LEVEL`; a level below the current row's `unlockMaxLevel` is
@@ -2172,3 +2174,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   both lists empty; without it the 7.2 crafting bench page never finished its set-up (L12-1).
   Client recovery still open: what the two avatar id lists hold. Burst test updated; in-game
   check under ACC-287, not run.
+- [11-26-2026] (06:20:55) On `feat/feature-craft-unlocks-and-env-animal-codex`, ACC-132 checked
+  against official 3.4: `onAvatarUpgradeReq` sends the level-up as `AvatarFightPropUpdateNotify`
+  (the guarded diff, then `EntityFightPropUpdateNotify` to viewers), not `AvatarFightPropNotify`,
+  before `AvatarUpgradeRsp`. Ours already does: the runtime pushes a response after the settle,
+  and 042's recalc sends the diff in it. Pinned by the game test
+  `a_level_up_settles_its_fight_prop_update_before_any_response` (it passed on the existing code,
+  as nothing changed). One difference left to 042: `send_diff` sends the entity notify first,
+  official `notifyDiffProp` the avatar notify first. In-game check under ACC-132, not run.

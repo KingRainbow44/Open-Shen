@@ -143,9 +143,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   refreshes and the last's; `TRIGGER_USE_ENERGY_SKILL_NUM_TIMELIMIT` and
   the three `TRIGGER_ELEMENT_REACTION_TIMELIMIT_*` kinds are moved by `stats.rs`. `TRIGGER_DO_COOK`,
   `TRIGGER_SKILLED_AT_RECIPE`, `TRIGGER_DO_COMPOUND`, `TRIGGER_DO_FORGE`, `TRIGGER_FORGE_WEAPON`,
-  `TRIGGER_DO_COMBINE`, `TRIGGER_COMBINE_ITEM`, `TRIGGER_UNLOCK_RECIPE` and
-  `TRIGGER_UNLOCK_SPECIFIC_RECIPE_OR` are feature-craft's, which installs the recipe refreshes and
-  reads `table::id_set`. `TRIGGER_FINISH_TOWER_LEVEL`, `TRIGGER_DONE_TOWER_STARS` (with its
+  `TRIGGER_DO_COMBINE`, `TRIGGER_COMBINE_ITEM`, `TRIGGER_UNLOCK_RECIPE`,
+  `TRIGGER_UNLOCK_SPECIFIC_RECIPE_OR` and `TRIGGER_UNLOCK_SPECIFIC_FORGE_OR` are feature-craft's,
+  which installs the recipe and forge refreshes and reads `table::id_set`. `TRIGGER_FINISH_TOWER_LEVEL`, `TRIGGER_DONE_TOWER_STARS` (with its
   refresh), `TRIGGER_TOWER_STARS_NUM`, `TRIGGER_DONE_TOWER_UNHURT` and
   `TRIGGER_DONE_TOWER_GADGET_UNHURT` are reported by feature-tower. `TRIGGER_BUY_SHOP_GOODS`,
   `_AND`, `_ITEM_ID` and `_COUNT` are feature-shop's. The home formula, craft,

@@ -11,8 +11,9 @@ and info hooks, and the moderation callout.
 
 - `achievement.rs`: With feature-achievement, world-gadget's `BossKilledByHate` to the codex
   `record` (`CodexInput::MonsterKilled`) for each uid on it, and `SceneryViewed` to
-  `CodexInput::ViewpointUnlocked` for the viewer; `record_catch` (`AnimalCaptured`, skipped
-  without the codex index) for the fishing and capture seams.
+  `CodexInput::ViewpointUnlocked` for the viewer, `EnvAnimalCaught` to `record_catch` for the
+  catcher; `record_catch` (`AnimalCaptured`, skipped without the codex index) for the env animal,
+  fishing and capture seams.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
   With player-quest too, the activity cond and schedule `WorldReads` over the records and the

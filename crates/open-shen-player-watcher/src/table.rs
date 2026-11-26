@@ -396,6 +396,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         equip::any_relic_upgrade,
         None,
     ),
+    leaf(T::UnlockSpecificForgeOr),
     leaf(T::UnlockSpecificAnimalCodex),
     server(
         T::ObtainItemNum,

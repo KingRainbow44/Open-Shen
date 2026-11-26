@@ -676,9 +676,9 @@ Crates: player-core (`avatar/level.rs`), game (seam `equip.rs`). Plans: 056. Mil
   - unit-tested: player-core `six_heros_wits_take_an_avatar_from_1_to_19_with_13600_exp`, `upgrade_mora_is_one_fifth_of_the_exp_and_the_books_are_paid`, `exp_stops_at_the_promote_cap_and_is_zeroed_there`, `an_upgrade_that_still_reaches_the_cap_without_one_book_is_refused`, `a_refused_item_stops_the_rest_and_keeps_what_was_applied`, `a_level_up_sends_the_changed_props_rebuilds_the_base_and_emits_the_event`
   - [x] **In-game:** level an avatar with Hero's Wit in the character screen; the level and exp bar rise to what the preview showed, Mora drops by a fifth of the exp, and the books leave the bag.
   - [x] **In-game:** feed Hero's Wit to a level 1 avatar in the character screen; it levels up and the books leave the bag.
-- [ ] **ACC-132** The level-up screen shows the old and new HP, ATK and DEF.
-  - partial: the fight prop maps are filled / the 7.2 `AvatarUpgradeRsp` has no such maps; it waits on the fight prop notify being sent before the response
-  - [ ] **In-game:** once 042 sends `AvatarFightPropNotify` before the response, level an avatar with exp books; the level-up screen shows the old and new HP, ATK and DEF. The 7.2 `AvatarUpgradeRsp` has no fight prop maps.
+- [x] **ACC-132** The level-up screen shows the old and new HP, ATK and DEF: as official 3.4, a level-up's `AvatarFightPropUpdateNotify` (the new max HP, ATK and DEF) reaches the owner before `AvatarUpgradeRsp`, since the response follows the settle that sends it; the 7.2 `AvatarUpgradeRsp` has no fight prop maps.
+  - unit-tested: game `a_level_up_settles_its_fight_prop_update_before_any_response`
+  - [ ] **In-game:** level an avatar with exp books in the character screen; the level-up screen shows the old and new HP, ATK and DEF, and the gate trace shows `AvatarFightPropUpdateNotify` (6762) before `AvatarUpgradeRsp` (29443).
 - [x] **ACC-133** Ascending a character (`AvatarPromoteReq`) at its level cap with the player level and materials; the cap rises, base stats change and the inherent passive of that ascension opens (`ProudSkillChangeNotify`).
   - unit-tested: player-core `promotion_needs_the_cap_level_and_the_player_level`, `a_promotion_short_of_any_cost_is_item_count_not_enough`, `promotion_pays_raises_the_cap_and_unlocks_the_inherent_proud_skill_of_that_level`, `the_proud_skill_change_carries_the_entity_id_the_world_view_reads`, `the_promote_handler_answers_the_check_retcode`
   - [x] **In-game:** ascend an avatar at its level cap; the cap shown rises to the next one, the gem, the materials and the Mora leave the bag, and the attributes page shows the new base HP, ATK and DEF.
@@ -7696,7 +7696,7 @@ Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 
 
 - [x] **QST-180** Leaf kinds their owners report move their watchers: wishes (FEA-29), shop buys (FEA-39), cooking (FEA-104), forging (FEA-117), combining (FEA-119), statue levels (FEA-125), blossoms (FEA-137, FEA-138), offering levels (FEA-144), routines (`FINISH_ROUTINE`, FEA-146), reputation (FEA-158), bounties (FEA-166), fishing counts (FEA-320; `FISHING_KEEP_BONUS` stays a client entry), the animal codex (QST-191), activity play kinds (FEA-272, FEA-282, FEA-289), tower kinds (DUN-72), the realm's kinds (HOM-82 to HOM-86, among them `HOME_GATHER_COUNT`, `HOME_FIELD_GATHER_COUNT`, `OBTAIN_WOOD_TYPE` and `OBTAIN_WOOD_COUNT`) and the card game kinds (GCG-82, GCG-83, among them `GCG_OBTAIN_CARD`).
   - unit-tested: player-watcher `gacha_num_is_a_leaf_the_wish_reports`, `a_gacha_num_report_adds_its_pulls`, `the_shop_buys_are_leaves_the_shop_reports`, `the_fishing_counts_are_leaves_and_keep_bonus_stays_client`, `the_card_game_kinds_are_leaves_and_the_unraised_ones_have_no_entry`, `the_animal_codex_and_reputation_level_reports_are_leaves`
-- [ ] **QST-181** Leaf kinds still waiting on their owners: `MP_PLAY_*` and `REACH_MP_PLAY_*`, `HOME_DO_PLANT`, the custom dungeon and music game kinds, `CAPTURE_ANIMAL` (FEA-195) and the miracle ring kinds, the client-side vehicle kinds, `RAND_TASK`, `UNLOCK_SPECIFIC_FORGE_OR` (FEA-100) and `GCG_OBTAIN_COIN` (3.4 never raises it).
+- [ ] **QST-181** Leaf kinds still waiting on their owners: `MP_PLAY_*` and `REACH_MP_PLAY_*`, `HOME_DO_PLANT`, the custom dungeon and music game kinds, `CAPTURE_ANIMAL` (FEA-195) and the miracle ring kinds, the client-side vehicle kinds, `RAND_TASK` and `GCG_OBTAIN_COIN` (3.4 never raises it); `UNLOCK_SPECIFIC_FORGE_OR` moved with FEA-100.
   - plan: 061 (task "M8 leaf entries with no table entry on main")
 - [ ] **QST-240** `ELEMENT_REACTION` (29 7.2 rows, all Imaginarium Theater targets of `RoleCombatExtraLevelTargetExcelConfigData`): no 3.4 type and no watcher row, so those targets never move.
   - plan: 061 (task "`ELEMENT_REACTION`")
@@ -7750,6 +7750,9 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
   - see also: QST-191, QST-241, FEA-194, FEA-320
   - [ ] **In-game:** at fish pool 1002 (`tp 1850 196 -1271 3`), catch a fish whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the fish.
   - [ ] **In-game:** `give 220043 1` (its row has `isEnterCodex`), slot it and catch a crab whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the crab.
+- [x] **QST-268** Catching a monster env animal by hand (a lizard, a crab) unlocks its Living Beings entry (official `PlayerCodexComp::onCatchEnvAnimal`); a new entry notifies and moves `UNLOCK_SPECIFIC_ANIMAL_CODEX` as a kill's does. A gadget env animal (a butterfly) names no monster and unlocks nothing, as official.
+  - see also: WLD-285, QST-235, QST-244
+  - [ ] **In-game:** catch a lizard by hand whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the lizard.
 - [x] **QST-192** Viewing entries (`ViewCodexReq`) clears their new-entry dot for unlocked, unviewed ids only, and keeps it cleared over a relog.
   - unit-tested: feature-achievement `viewing_marks_only_unlocked_unviewed_ids`
   - [x] **In-game:** open the Archive's Living Beings page on an entry already unlocked; the defeated count shows and the new-entry dot clears and stays cleared after a relog.
@@ -8442,6 +8445,10 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     the new combine shows with the new mark and can be crafted.
 - [ ] **FEA-100** The rest of official unlocks: the `UNLOCK_SPECIFIC_FORGE_OR` watcher report, the `unlock_method == FORMULA` check on forge and combine rows, and refusing an unlock op whose param names no row.
   - plan: 068 (task "The rest of official unlocks")
+  - partial: a stored forge moves `UNLOCK_SPECIFIC_FORGE_OR` (how many of param 0's forges are unlocked, refreshed on add), and an unlock item whose param names no recipe, forge or combine row is refused with `FAIL` and kept / the `FORMULA` method check
+  - blocked: server data (079 "Forge and combine unlock methods")
+  - unit-tested: feature-craft `a_specific_forge_watcher_counts_its_listed_forges_unlocked`; player-core `an_unlock_item_naming_no_row_is_refused_and_kept`, `an_unlock_item_naming_a_row_is_used`
+  - [ ] **In-game:** use a forge formula item never used before, then open the blacksmith; the new forge shows with the new mark, and an achievement or battle pass target whose `UNLOCK_SPECIFIC_FORGE_OR` lists that forge counts it.
 - [x] **FEA-101** Cooking (`PlayerCookReq`, open state 9): pays the ingredients, then grants the dish at the cooked quality; only a perfect cook raises proficiency up to the recipe's max; a closed state, locked recipe, short ingredient or quality above perfect is refused before paying.
   - unit-tested: feature-craft `a_zero_count_cooks_one_dish`, `a_closed_cook_state_is_refused_before_any_payment`, `a_locked_recipe_is_refused_before_any_payment`, `a_quality_above_perfect_fails`, `a_short_ingredient_is_item_count_not_enough`, `only_a_perfect_cook_raises_proficiency`, `proficiency_never_exceeds_the_recipe_max`
   - [ ] **In-game:** run `openstate 9 1`, `give 100064 4`, `give 100012 4` and `tp 2683 200 -1642 3`

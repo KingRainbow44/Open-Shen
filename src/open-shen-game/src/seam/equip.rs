@@ -165,9 +165,40 @@ fn fight_props(world: &World, avatar: Entity) -> std::collections::BTreeMap<u32,
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::ItemParam;
+    use open_shen_player_core::avatar::{AddNotify, add_exp, by_id, obtain};
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::{ActionReasonType, ItemParam};
+    use open_shen_types::{AvatarId, FightProp};
+    use open_shen_world_scene::kind::SceneKind;
+
+    use std::sync::Arc;
 
     use super::*;
+    use crate::coop::testing::{self, HOST};
+    use crate::login::born::tests::HERO;
+    use crate::runtime::testing::LEVEL;
+
+    /// The fixture hero's max HP at level 2: base 1000 on a curve of 1.5.
+    const HERO_LEVEL_2_HP: f32 = 1500.0;
+
+    /// The co-op test registry with world-combat, whose recalc sends the fight prop notifies.
+    fn combat_registry() -> Arc<Registry> {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(crate::coop::plugin());
+        registrar.add(open_shen_world_combat::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(LEVEL);
+        Arc::new(registrar.finish().unwrap())
+    }
+
+    fn settled(world: &mut World, registry: &Registry, react: &mut Schedule) -> Vec<Packet> {
+        settle(world, registry.routes(), react, SettleLimits::default());
+        testing::sent(world)
+            .into_iter()
+            .map(|(_, packet)| packet)
+            .collect()
+    }
 
     fn book(item_id: u32, count: u32) -> ItemParam {
         ItemParam {
@@ -219,5 +250,29 @@ mod tests {
         };
         let items = vec![(ItemId(104003), 0), (ItemId(104002), 1)];
         assert_eq!(upgrade_items(&req), items);
+    }
+
+    #[test]
+    fn a_level_up_settles_its_fight_prop_update_before_any_response() {
+        let registry = combat_registry();
+        let mut react = registry.build_react();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let (hero, reason) = (AvatarId(HERO), ActionReasonType::ADD_AVATAR);
+        obtain(&mut world, player, hero, reason, AddNotify::Skip);
+        let avatar = by_id(&world, player, hero).unwrap();
+        settled(&mut world, &registry, &mut react);
+
+        add_exp(&mut world, avatar, 1000);
+
+        let max_hp = settled(&mut world, &registry, &mut react)
+            .into_iter()
+            .find_map(|packet| match packet {
+                Packet::AvatarFightPropUpdateNotify(update) => {
+                    update.fight_prop_map.get(&FightProp::MaxHp.code()).copied()
+                }
+                _ => None,
+            });
+        assert_eq!(max_hp, Some(HERO_LEVEL_2_HP));
     }
 }

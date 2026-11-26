@@ -119,7 +119,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 - `use_item.rs`: Item use, official `checkUseItem` and `useItem`: `UseTarget` and `UseTargets` (the
   seam's view of the field, the current and the chosen avatar), `check_use` (count, a weapon or
   artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, held count, the use target, the
-  satiation filter, then each op's own check, the revive dish's included), `consume` (pays, runs
+  satiation filter, then each op's own check, the revive dish's and the craft unlocks' included:
+  an unlock item whose param names no recipe, forge or combine row is `FAIL`), `consume` (pays, runs
   `ADD_ITEM`, `OPEN_RANDOM_CHEST` and the 7.2 `ADD_GADGET_CHAIN_LEVEL`, returns `ItemEffect`s for
   the energy, stamina, `ADD_CUR_HP`, `RELIVE_AVATAR`, `ADD_SERVER_BUFF`, `MAKE_GADGET` ops and the
   satiation fill,

@@ -518,10 +518,12 @@ each; an empty cook filter list matches every food type or method, as official.
   reports `UNLOCK_RECIPE` and `UNLOCK_SPECIFIC_RECIPE_OR`, and emits `cook::RecipeUnlocked
   { uid, recipe_id }`, which the seam turns into `QuestTrigger::RecipeUnlocked` for 059's
   `UNLOCKED_RECIPE` content (official `PlayerQuestComp::onUnlockRecipeEvent`).
-- Not built: the official `unlock_method == FORMULA` check on forge and combine rows (the 7.2
-  rows carry no named unlock method; the obfuscated flag does not match the formula rows),
-  `triggerUnlockForge` (see Watcher reports), and official `checkItemUseConfig`'s refusal of an
-  unlock item whose id names no row (player-core's `check_op`, outside this crate).
+- A stored forge raises official `triggerUnlockForge` after its `MarkNewNotify` (see Watcher
+  reports). Player-core's `check_use` refuses an unlock item whose param 0 is not an id naming a
+  row of its table with `FAIL`, before the item is paid (official `checkItemUseConfig`).
+- Not built: the official `unlock_method == FORMULA` check on forge and combine rows. The 7.2 rows
+  carry no unlock method (the obfuscated flag does not match the 3.4 formula rows), so it is
+  server-side data (`079#forge-and-combine-unlock-methods`).
 - Quest-gated forge and combine locks (`lockForgeByQuest`) are not built: the 7.2 tables carry no
   named quest field (Data).
 
@@ -543,6 +545,7 @@ pub(crate) fn compounded(world: &mut World, player: Entity);
 pub(crate) fn forged(world: &mut World, player: Entity, report: &ForgeReport);
 pub(crate) fn combined(world: &mut World, player: Entity, report: &CombineReport);
 pub(crate) fn recipe_unlocked(world: &mut World, player: Entity);
+pub(crate) fn forge_unlocked(world: &mut World, player: Entity);
 
 impl Cooking {
     pub fn unlocked(&self, recipes: &Table<CookRecipeRow>) -> BTreeSet<u32>;
@@ -557,6 +560,7 @@ pub fn is_recipe_unlocked(world: &World, player: Entity, recipe_id: u32) -> bool
 | `SKILLED_AT_RECIPE` (3) | `SkilledAtRecipeWatcher`, refreshable | `Max` of `Cooking::maxed`, on each recipe that reaches its max and on add |
 | `UNLOCK_RECIPE` (4) | `UnlockRecipeWatcher`, refreshable | `Add(1)` per learned recipe; on add, `Max` of `Cooking::unlocked`'s size |
 | `UNLOCK_SPECIFIC_RECIPE_OR` (1) | `UnlockSpecificRecipeOrWatcher`, refreshable | `Set` to how many of param 0's recipes (`;` or `,` list) are unlocked, on each learned recipe and on add |
+| `UNLOCK_SPECIFIC_FORGE_OR` (0) | `UnlockSpecificForgeOrWatcher`, refreshable | `Set` to how many of param 0's forges are unlocked, on each forge a formula stores and on add |
 | `DO_COMPOUND` (2) | `DoCompoundWatcher` | `Add(1)` per processing request |
 | `DO_FORGE` (9) | `DoForgeWatcher` | `Add(items taken)` |
 | `FORGE_WEAPON` (2) | `ForgeWeaponWatcher` | `Add(items taken)` when an output weapon has param 0's `rankLevel` |
@@ -571,9 +575,11 @@ pub fn is_recipe_unlocked(world: &World, player: Entity, recipe_id: u32) -> bool
 - `Cooking::unlocked` is official `getRecipeDataMap`'s keys: the stored recipes and the default
   rows its `onLogin` adds. `Cooking::maxed` is official `countMaxProficiencyRecipes`: stored
   recipes at or above their row's max, a recipe with no row skipped.
-- `UNLOCK_SPECIFIC_FORGE_OR` (`UnlockSpecificForgeOrWatcher`, official `triggerUnlockForge`) is
-  not built: the 7.2 data has no row of it to fix its param slot, and its refresh reads official
-  `isForgeUnlocked`, which also counts the quest unlocks this crate lacks (Data).
+- `UNLOCK_SPECIFIC_FORGE_OR` (`UnlockSpecificForgeOrWatcher`, official `triggerUnlockForge`):
+  no 7.2 row has the kind, so its slot follows the param struct as the others do
+  (`UnlockSpecificForgeOrWatcherParam` holds one field, `forge_id_set`, read as param 0's list).
+  Its count is official `isForgeUnlocked` over the listed rows: shown by default or stored. That
+  official check also counts quest unlocks, but no 3.4 forge row unlocks by quest.
 - All of these rows belong to achievements (067), the battle pass (064), handbook targets (069)
   and H5 and reunion watchers (062); they move once their owner adds them.
 
@@ -787,6 +793,7 @@ Unit tests, next to the code:
   `an_item_naming_an_unknown_row_unlocks_nothing`,
   `a_learned_recipe_counts_toward_unlock_recipe`,
   `a_specific_recipe_watcher_counts_its_listed_recipes_unlocked`,
+  `a_specific_forge_watcher_counts_its_listed_forges_unlocked`,
   `a_learned_recipe_is_published_for_the_quests`.
 - `watchers.rs`: `do_cook_counts_cooks_at_or_above_its_quality`,
   `do_cook_with_its_below_flag_counts_only_cooks_under_its_quality`,
@@ -922,10 +929,9 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   `QUEST_CONTENT_UNLOCKED_RECIPE` (the finish condition of 7.2 quests 40015, subquests 4001503 and
   4001530, and 77681, subquests 7768109 and 7768110) through the seam; tests first.
 - [ ] The rest of official unlocks: the `triggerUnlockForge` watcher report
-  (`UNLOCK_SPECIFIC_FORGE_OR`, once a row fixes its slot and quest-gated forges are read); the
-  `unlock_method == FORMULA` check on forge and combine rows once the 7.2 field is named; and
-  player-core's `check_op` refusing an unlock op whose param names no recipe, forge or combine
-  row.
+  (`UNLOCK_SPECIFIC_FORGE_OR`) and player-core's `check_op` refusing an unlock op whose param
+  names no recipe, forge or combine row are built; the `unlock_method == FORMULA` check on forge
+  and combine rows waits on server data (`079#forge-and-combine-unlock-methods`).
 - [x] `persist.rs` and `proto/save.proto`: the three entries, with round-trip tests written
   alongside them.
 - [x] Login notifies through `login_notify` at ranks 1300, 2100, 4300; record the in-game items in
@@ -1137,3 +1143,12 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   `back_secs` and resends `CompoundDataNotify`, the rule forge and furniture crafting follow
   (agent). Test `a_clock_set_back_keeps_each_queue_its_time_left_and_resends_it`, seen failing
   first; in-game check under FEA-107, not run.
+- [11-26-2026] (06:20:55) On `feat/feature-craft-unlocks-and-env-animal-codex`, task "The rest of
+  official unlocks", as official 3.4: `UNLOCK_SPECIFIC_FORGE_OR` is a 061 leaf reported by
+  `watchers::forge_unlocked` after a formula stores a forge, refreshed on add (param 0's list, the
+  one field of its param struct; `forge::is_unlocked` per row, as no 3.4 forge unlocks by
+  quest), and player-core's `check_op` answers `FAIL` for an unlock item whose param names no row.
+  Not built: the `FORMULA` method check, as the 7.2 rows lack the column (server data, 079 entry
+  added). Tests `a_specific_forge_watcher_counts_its_listed_forges_unlocked` and player-core's
+  `an_unlock_item_naming_no_row_is_refused_and_kept`, `an_unlock_item_naming_a_row_is_used`,
+  seen failing on `todo!()` stubs first. In-game check under FEA-100, not run.

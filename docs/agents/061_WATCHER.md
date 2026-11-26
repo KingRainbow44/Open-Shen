@@ -663,7 +663,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `FishingEmptyPoolEvent` | 0 | `EMPTY_FISH_POOL` 0 | 069 `report` | M8+ |
 | `HomeDoPlantEvent` | 0 | `HOME_DO_PLANT` 0 | 075 `report` | M8+ |
 | `RandTaskFinishEvent` | 0 | `RAND_TASK` 0 | 060 random task finish (route) | M8+ |
-| `UnlockForgeEvent` | 0 | `UNLOCK_SPECIFIC_FORGE_OR` 0 | 068 `report_with`; not built, no row fixes its slot | M8+ |
+| `UnlockForgeEvent` | 0 | `UNLOCK_SPECIFIC_FORGE_OR` 0 | 068 `report_with` (param 0, the one field of its param struct); built | M8+ |
 
 #### 3.4 client triggers (963 rows, M5, through the client notifies)
 
@@ -1105,7 +1105,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   three `GCG_*` kinds of the card game task below, and: `MP_PLAY_*` and `REACH_MP_PLAY_*` (051; the scene play owner
   check and start invite are mapped since 11-24-2026, 21411 and 22320, their handlers are not built), `HOME_DO_PLANT` (052 and 075), the custom dungeon
   and music game kinds (073), `CAPTURE_ANIMAL` and the miracle ring kinds (072), the client-side
-  vehicle kinds, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`.
+  vehicle kinds and `RAND_TASK` (`UNLOCK_SPECIFIC_FORGE_OR` built since 11-26-2026, 068).
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
@@ -2228,3 +2228,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `a_current_avatar_row_is_off_without_a_matching_current_avatar`; the five new tests were seen
   failing first.
   Three in-game checks on QST-238, unticked, not run.
+- [11-26-2026] (06:20:55) On `feat/feature-craft-unlocks-and-env-animal-codex`:
+  `TRIGGER_UNLOCK_SPECIFIC_FORGE_OR` is a refreshable `Leaf` entry, reported by 068's
+  `watchers::forge_unlocked` (official `triggerUnlockForge`). No 7.2 row has the kind; its slot is
+  param 0, the only field of official `UnlockSpecificForgeOrWatcherParam`. Test is 068's.
