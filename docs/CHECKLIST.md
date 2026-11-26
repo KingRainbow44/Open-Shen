@@ -69,8 +69,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   still off stage and dropped their start trigger, the cast became a normal attack that moved the
   avatar off the fishing spot, and the client exited. The swap now sends the team update first,
   as official 3.4 `playerEnterFishing`, then the groups attach and every field avatar, the
-  traveler included, gets `AbilityChangeNotify`. A resonance resend still follows the team update
-  in the same pass. Tests: FEA-178. Blocks FEA-177, FEA-318 to FEA-320, WLD-290, QST-46.
+  traveler included, gets `AbilityChangeNotify`. The team update now carries the resonance list
+  and the traveler's resonance embryos itself, with no resend after it (041, 11-26 entry).
+  Tests: FEA-178, WLD-37. Blocks FEA-177, FEA-318 to FEA-320, WLD-290, QST-46.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
   and the season intro replays on every open. Fixed for rerun: the notifies' own `is_viewed` is
   sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.
@@ -194,7 +195,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   before its new resonance embryos were granted, so its client never added the ability to its own
   avatars; the grant now runs first. The server notifying no ATK percent is official 3.4 (no
   ability-layer prop is notified), so whether the page can show the bonus is unconfirmed; the new
-  packet check settles the server side (044, 11-26 entry). Tests: CMB-152.
+  packet check settles the server side (044, 11-26 entry). The guest's one scene team update on
+  joining now carries the list and its avatars' resonance embryos, with no resend (041, 11-26
+  entry). Tests: CMB-152, WLD-37.
 - [ ] **L16-7** (fixed for rerun, check reworded) A team entity modifier `REMOVED` was refused in
   a co-op fight: its add rode in the host's init for the guest's Mavuika battle weapon, which
   official 3.4 drops whole and then fails the `REMOVED` the same way. The gadget target not in
@@ -296,7 +299,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.1** Scene entry and login placement (7 tests): WLD-3, WLD-4, WLD-5, WLD-12
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-20, WLD-21
 - [ ] **WLD 2.3** World and scene membership (2 tests): WLD-23, WLD-28
-- [ ] **WLD 2.4** Scene team and field avatars (3 tests): WLD-32, WLD-33
+- [ ] **WLD 2.4** Scene team and field avatars (4 tests): WLD-32, WLD-33, WLD-37
 - [ ] **WLD 2.5** Entity ids and the scene entity (1 test): WLD-39
 - [ ] **WLD 2.6** Movement, position and the speed check (4 tests): WLD-47, WLD-51, WLD-54
 - [ ] **WLD 2.7** Sight: appear and disappear (3 tests): WLD-55, WLD-59

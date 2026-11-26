@@ -1655,12 +1655,21 @@ Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
   - [x] **In-game:** open the dressing room for an avatar that is not on the field and wear one of
     its outfits; the dressing room does not hang, the outfit shows as worn, and the avatar wears it
     once switched in.
-- [x] **WLD-37** A change in a field avatar's elemental resonance resends the scene team at once.
+- [x] **WLD-37** A team change sends one scene team update with the field's elemental resonance
+  already in it; a resonance change without a team change (a depot or promote change) resends the
+  scene team at once.
   - unit-tested: world-scene `a_field_avatars_resonance_change_resends_the_scene_team`,
-    `an_off_field_resonance_change_sends_nothing`
-  - see also: ACC-190
-  - [x] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then out;
-    the Pyro resonance shows at once and goes at once, without another team change.
+    `an_off_field_resonance_change_sends_nothing`,
+    `a_member_change_sends_one_update_carrying_the_rebuilt_resonances`,
+    `a_direct_team_sync_sends_its_one_update_in_place_with_the_resonances`,
+    `a_guest_joining_sends_one_update_carrying_the_rebuilt_resonances`,
+    `a_guest_leaving_sends_the_rest_one_update_carrying_the_rebuilt_resonances`; world-ability
+    `a_team_change_carries_a_joiners_new_embryos_and_tells_the_initialised_avatar_once`
+  - see also: ACC-190, CMB-152, FEA-178
+  - [ ] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then out;
+    the Pyro resonance shows at once and goes at once, and the packet log shows one
+    `SceneTeamUpdateNotify` per swap, its `team_resonance_list` already [10101] on the way in and
+    empty on the way out.
 - [x] **WLD-38** A trace effect change on any owned avatar sends one `AvatarChangeTraceEffectNotify`
   to the scene, as WLD-36 does for a costume, so it reaches the co-op partner.
   - unit-tested: world-scene
@@ -6316,7 +6325,7 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
 - [x] **CMB-151** A pose parameter meta row is stored for late joiners (CMB-96 replays it).
   - unit-tested: world-ability `set_pose_parameter_stores_it_for_late_joiners`
 - [x] **CMB-152** Elemental resonance counts on the server: the `TeamResonance_*` embryo player-core grants (ACC-190) takes the override map the 7.2 client echoes for it, so a recomputed hit includes the resonance's ATK bonus.
-  - unit-tested: world-ability `the_client_echo_of_an_embryo_sets_the_map_its_modifiers_read`; world-combat `the_observed_hits_differ_only_by_the_pyro_resonance`; world-ability `a_resonance_resend_carries_the_embryos_granted_in_the_same_pass`
+  - unit-tested: world-ability `the_client_echo_of_an_embryo_sets_the_map_its_modifiers_read`; world-combat `the_observed_hits_differ_only_by_the_pyro_resonance`; world-ability `a_resonance_resend_carries_the_embryos_granted_in_the_same_pass`, `a_team_change_carries_a_joiners_new_embryos_and_tells_the_initialised_avatar_once`
   - [x] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, set up Amber, Bennett, Zhongli and Kaeya (Pyro resonance), then hit a Lv1 hilichurl with Kaeya's E and another with Zhongli's normal attacks; each "server damage" line matches the client's number and the HP bar drops by it.
   - [ ] **In-game:** in co-op with two Pyro characters split across both players, the resonance applies once: ATK on each player's attributes page includes the 25% bonus a single time.
     - FAIL 2026-11-26 L16-6: Amber (host) and Mavuika (guest) get `team_resonance_list` [10101], but neither attributes page shows the 25% (Mavuika base and current ATK both 62.82).

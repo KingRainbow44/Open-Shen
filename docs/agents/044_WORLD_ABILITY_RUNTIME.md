@@ -1869,3 +1869,11 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   groups attach heard nothing, and the groups never reached the 7.2 client. Grants keep their
   init check. Test `a_group_attached_after_a_swap_reaches_the_avatar_that_joined`, seen failing
   first.
+- [11-26-2026] (17:36:24) On `fix/world-scene-single-team-update-with-resonance` (041, 11-26
+  entry): `sync_uninitialised_grants(world, avatars)` runs the grant sync now for the listed
+  avatars whose client init has not finished, without sending; the game seam calls it from
+  world-scene's `team_changed` hook, so the one scene team update carries a joiner's resonance
+  embryos. An initialised avatar is left to `sync_granted_abilities`, which sends its one
+  `AbilityChangeNotify` as before. Test
+  `a_team_change_carries_a_joiners_new_embryos_and_tells_the_initialised_avatar_once`, seen
+  failing first.

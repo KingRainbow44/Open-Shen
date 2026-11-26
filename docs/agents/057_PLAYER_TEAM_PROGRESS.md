@@ -1398,3 +1398,8 @@ None.
     `a_switch_raises_a_current_avatar_change_to_the_lent_lead` (game, char amusement), seen
     failing first except the last. No in-game check: nothing the client shows follows from the
     event.
+- [11-26-2026] (17:36:24) On `fix/world-scene-single-team-update-with-resonance` (041, 11-26
+  entry): `resonance::rebuild` is public; the game seam also runs it from world-scene's
+  `team_changed` hook, after refreshing `FieldAvatars`, so a team change's one
+  `SceneTeamUpdateNotify` carries the new `team_resonance_list` (official `onSceneTeamChange`).
+  The react system still covers depot and promote changes.

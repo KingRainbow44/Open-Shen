@@ -634,6 +634,32 @@ itself counted while it loads, so a loading guest beside its host gets 2, not 10
    and `SceneTeamChanged { uid }` is emitted; the leavers are then despawned (`InScene` removed,
    ids freed), as official deletes them after `notifySceneTeamUpdate`.
 
+Every team change sends one `SceneTeamUpdateNotify`, resonances included, as official
+`onSceneTeamChange` runs `refreshTeamResonances` and its ability guard before
+`notifySceneTeamUpdate` (`setPlayerAvatarTeamAndAddToScene`, `onPlayerLeave`, `playerEnter`):
+
+```rust
+/// Run before a team change's `SceneTeamUpdateNotify` is built, as official `onSceneTeamChange`.
+pub team_changed: Vec<fn(&mut World)>, // on InfoHooks
+/// The hooks, then the update to the world bar `except`; its avatars' lists are marked shown.
+pub(crate) fn send_team_change(world: &mut World, except: Option<Uid>);
+```
+
+- Step 4, `grow_field` and `leave_world` send through `send_team_change`; `SceneInitFinishReq`
+  runs the hooks after `join_scene` and before the burst, so the burst's update (a co-op join
+  included) carries them too. Each listed avatar's `ShownResonances` is then set to its list, so
+  `sync_team_resonance` sends no second update for the same change. It still resends for a list
+  that changes without a team change (a depot or promote change).
+- The game seam registers the one hook: it refreshes `FieldAvatars`, runs 057's resonance
+  `rebuild`, then 044's `sync_uninitialised_grants` over the field, so an avatar the client has
+  not initialised (a joiner, the fishing traveler, a co-op guest's own) gets its resonance embryos
+  in this update, its only source. An initialised avatar's new embryos follow as
+  `AbilityChangeNotify` from the react pass, as before.
+- Tests: world-scene's single update per path with a stand-in hook (member change, a direct
+  `sync_player_team`, a co-op join's burst, a co-op leave); world-ability's update carrying the
+  embryos and the initialised avatar's one `AbilityChangeNotify`. The seam's hook is wiring, an
+  in-game check (WLD-37).
+
 Order to the switching player for a pure switch: disappear (replace), appear (replace), then 032's
 `ChangeAvatarRsp`. For a team change: `SceneTeamUpdateNotify` alone, then `SetUpAvatarTeamRsp`;
 the client takes the new current from the notify (official 3.4; Starlight (kitkat-multiverse) on
@@ -1364,3 +1390,20 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   sets 013's new `RTT` tunnel flag on those two, the game's dispatch inserts `PlayerRtt` (ECS seam
   component) before the handler runs. Tests in world-scene, gate, transport and game, seen failing
   first. WLD-12's in-game check stays unticked, not run.
+- [11-26-2026] (17:36:24) On `fix/world-scene-single-team-update-with-resonance`: a team change
+  sent `SceneTeamUpdateNotify` twice while a resonance was active, since 057's rebuild ran in a
+  later react pass and `sync_team_resonance` resent the scene team, every ability embryo with it
+  (the fishing traveler's pool groups included). Official 3.4 `onSceneTeamChange` rebuilds the
+  resonances before `notifySceneTeamUpdate`, so every team change now runs
+  `InfoHooks::team_changed` first (step 4, `grow_field`, `leave_world`, the init burst) and marks
+  the lists it sent shown; the game seam's hook refreshes `FieldAvatars`, runs 057's `rebuild`
+  and 044's `sync_uninitialised_grants`. The fishing swap's update stays in place, before the
+  pool's groups attach. Tests `a_member_change_sends_one_update_carrying_the_rebuilt_resonances`,
+  `a_direct_team_sync_sends_its_one_update_in_place_with_the_resonances`,
+  `a_guest_joining_sends_one_update_carrying_the_rebuilt_resonances`,
+  `a_guest_leaving_sends_the_rest_one_update_carrying_the_rebuilt_resonances` (world-scene) and
+  `a_team_change_carries_a_joiners_new_embryos_and_tells_the_initialised_avatar_once`
+  (world-ability), all seen failing first. Still not official: an initialised avatar's new
+  resonance embryos follow the update as `AbilityChangeNotify` (official's guard sends it first),
+  and a co-op leave still sends `leave_world`'s update and then `grow_field`'s. WLD-37's check is
+  reworded and unticked, not run.
