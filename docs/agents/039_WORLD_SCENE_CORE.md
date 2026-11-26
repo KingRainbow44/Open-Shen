@@ -694,8 +694,15 @@ of the three is speed checked, as official. `on_entity_move`:
    official `Avatar::checkMoveSpeed`: `ForceDragAvatarNotify { entity_id, motion_info: the
    client's with the server position, scene_time: the move's, last_move_time_ms, delta_time_ms,
    is_first_valid: false }`; the next accepted move sends a bare `ForceDragAvatarNotify {
-   is_first_valid: true }`. `SpeedDrag { pending, last_move_ms }` on the player holds that state;
-   `last_move_ms` is the wall time of every checked move.
+   is_first_valid: true }`. `SpeedDrag { pending, last_move_ms, back_pos }` on the player holds
+   that state; `last_move_ms` is the wall time of every checked move and `back_pos` the server
+   position of the last refused one (official `setDragBackPos`). The notify moves nothing on the
+   client: the 7.2 client sums `delta_time_ms` (each capped at 500) over drags whose position is
+   more than `CONST_VALUE_FORCE_DRAG_BACK_PARAM` value 1 (20 m) from its avatar, and past value 0
+   (10 s) answers `ForceDragBackTransferNotify`; `is_first_valid` clears the sum. Official
+   `onForceDragBackTransferNotify`, with enforcement on and a `back_pos`, transfers the player in
+   place to `back_pos` with the current avatar's rotation (`ENTER_GOTO`, `VISION_MEET`,
+   `TransferReason::ForceDragBack`).
 6. Apply `Transform`, `Motion`; for the player's current avatar also `PlayerLocation`, and its
    `last_valid_*` by the official rule (`Avatar::setMotionInfo`): a ground state (`STANDBY`,
    `STANDBY_MOVE`, `WALK`, `RUN`, `DASH`, `SKIFF_NORMAL`, `SKIFF_DASH`) arms a wall timer 500 ms
@@ -2450,3 +2457,13 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `a_trace_effect_change_sends_one_trace_effect_notify_and_no_costume_notify` and
   `a_costume_and_trace_effect_change_together_sends_each_notify_once`, seen failing first. WLD-38's
   co-op check stays unticked, not run.
+- [11-26-2026] (09:33:49) On `fix/world-scene-force-drag-v72` (L16-3, WLD-53, WLD-357): the 7.2
+  client moves nothing on `ForceDragAvatarNotify`; it sums the drags' `delta_time_ms` while more
+  than 20 m off and then asks with `ForceDragBackTransferNotify` (009, 11-26 entry). With the
+  timing fields mapped, `SpeedDrag` keeps `back_pos` (official `setDragBackPos`) and the new
+  handler answers the request as official `onForceDragBackTransferNotify`: with enforcement on
+  and a `back_pos`, an in-place transfer there with the current avatar's rotation;
+  `TransferReason::ForceDragBack` now arrives with `VISION_MEET`. Tests
+  `a_drag_back_request_moves_the_avatar_to_its_server_position_in_place` and
+  `a_drag_back_request_needs_enforcement_and_an_earlier_drag`, seen failing first. WLD-53's and
+  WLD-357's checks now walk 20 s past the 20 m; both stay unticked, not run.

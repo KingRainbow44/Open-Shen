@@ -228,7 +228,8 @@ impl TransferReason {
     pub const fn code(self) -> u32;
     /// The reason whose `code` this is; carries a cross-world move's reason across the gate.
     pub fn from_code(code: u32) -> Option<Self>;
-    /// Vision for the arriving avatar (agent): Login, TeamJoin, TeamBack, TeamKick MEET; Revival,
+    /// Vision for the arriving avatar (agent): Login, TeamJoin, TeamBack, TeamKick MEET, and
+    /// ForceDragBack MEET (official `onForceDragBackTransferNotify`); Revival,
     /// DungeonReviveOnWaypoint REBORN; everything else TRANSPORT.
     pub const fn vision(self) -> VisionType;
 }

@@ -1044,7 +1044,8 @@ Folder `crates/open-shen-world-scene`. Scene entry, visibility, movement, time, 
 | `EntityForceSyncReq` | C->S | 25153 | entity_id, scene_time, motion_info, room_id | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: dump name (entity_id, scene_time, motion_info, room_id) | `src/movement.rs` `on_entity_force_sync`, `force_sync` |
 | `EntityForceSyncRsp` | S->C | 20971 | fail_motion, retcode, entity_id, scene_time | mapped | id and fields: dump name | `src/movement.rs` `on_entity_force_sync` |
 | `EntityMoveRoomNotify` | C->S | none | dest_room_id*, entity_id* | missing | no 7.2 type paired with this name; the client's room moves never reach the server; AstaPS lists it with no 7.2 id; v65, v66 and v70 map it | `src/aoi/system.rs` `on_entity_move_room` |
-| `ForceDragAvatarNotify` | S->C | 27804 | is_first_valid*, entity_id, motion_info, scene_time, last_move_time_ms*, delta_time_ms* | partial | id and fields: dump name; not mapped: is_first_valid, last_move_time_ms, delta_time_ms; the `is_first_valid` variant carries nothing a 7.2 client reads | `src/movement.rs` `check_and_drag`, `speed_drag_notify` |
+| `ForceDragAvatarNotify` | S->C | 27804 | is_first_valid, entity_id, motion_info, scene_time, last_move_time_ms, delta_time_ms | mapped | id and fields: dump name (entity_id, motion_info, scene_time); field shape (delta_time_ms and is_first_valid: the client's handler; last_move_time_ms: elimination, likely) | `src/movement.rs` `check_and_drag`, `speed_drag_notify` |
+| `ForceDragBackTransferNotify` | C->S | 29057 | none | mapped | id: cmd id getter (the class the `ForceDragAvatarNotify` handler sends) | `src/movement.rs` `on_force_drag_back_transfer` |
 | `GuestPostEnterSceneNotify` | S->C | 3660 | scene_id, uid | mapped | id and fields: dump name | `src/enter/handlers.rs` `on_post_enter_scene` |
 | `HostPlayerNotify` | S->C | 3672 | host_uid, host_peer_id | mapped | id and fields: dump name | `src/players.rs` `host_player` |
 | `LevelTagDataNotify` | S->C | 25174 | level_tag_id_list | mapped | id and fields: dump name | `src/enter/burst.rs` `world_rows`; `src/tags.rs` `change_level_tag_jumping` |
@@ -1935,7 +1936,7 @@ Missing or partial messages across every component, the ones a player hits in no
 ### World, combat and abilities
 
 34. `PlayerEyePointStateNotify` (world-scene, script): maps 6 of its 12 base fields: a region eye point lacks its region id, config id, shape, group and the two flags.
-35. `ForceDragAvatarNotify` (world-scene): the speed-check pull-back lacks `last_move_time_ms`, `delta_time_ms` and `is_first_valid`; the first-valid variant carries nothing a 7.2 client reads.
+35. `ForceDragAvatarNotify` (world-scene): closed, its timing fields are mapped (009, 11-26 entry).
 36. `EntityMoveRoomNotify` (world-scene): no 7.2 id, so room moves in house interiors are never decoded.
 37. `EvtCreateGadgetNotify` (world-gadget): `room_id` reads 0 and `is_true_life_time_by_owner` false, so a monster-fired gadget lands in room 0 and is not tied to its owner.
 38. `AbilityInvocationFixedNotify` (world-ability): the id is mapped but none of the six invoke fields, so fixed invocations decode empty.
@@ -2355,6 +2356,7 @@ Message, then every component that has it (row, or "(named)" only).
 - `FleurFairReplayMiniGameReq`: feature-activity
 - `FleurFairReplayMiniGameRsp`: feature-activity
 - `ForceDragAvatarNotify`: world-scene
+- `ForceDragBackTransferNotify`: world-scene
 - `ForgeDataNotify`: feature-craft
 - `ForgeFormulaDataNotify`: feature-craft
 - `ForgeGetQueueDataReq`: feature-craft

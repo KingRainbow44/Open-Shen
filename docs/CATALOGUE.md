@@ -1764,15 +1764,20 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
   - [ ] **In-game:** with `[game.world.speed_check] kick = true`, walk, sprint, swim and glide for
     two minutes; the session stays open.
 - [x] **WLD-357** With `[game.world.speed_check] enforce` an over-limit move drags the avatar back
-  (`ForceDragAvatarNotify`).
-  - unit-tested: world-scene `an_over_limit_move_drags_back_with_enforcement_on`
+  (`ForceDragAvatarNotify`); the client's `ForceDragBackTransferNotify` then moves it in place to
+  its server position (official `onForceDragBackTransferNotify`).
+  - unit-tested: world-scene `an_over_limit_move_drags_back_with_enforcement_on`,
+    `a_drag_back_request_moves_the_avatar_to_its_server_position_in_place`,
+    `a_drag_back_request_needs_enforcement_and_an_earlier_drag`
   - [ ] **In-game:** with `enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`
-    limits are 1, sprint; the avatar snaps back to where it stood, and walking slowly afterwards is
-    accepted with no second snap.
-- [ ] **WLD-359** The drag-back carries the 7.2 timing fields of `ForceDragAvatarNotify`.
-  - partial: entity, motion and scene time sent / `is_first_valid`, `last_move_time_ms` and
-    `delta_time_ms` unmapped for 7.2
-  - blocked: client recovery (`ForceDragAvatarNotify` timing fields)
+    limits are 1, sprint straight on for 20 s; once the avatar is more than 20 m from where it
+    started, about 10 s later the client sends `ForceDragBackTransferNotify` (29057) and the avatar
+    is put back where it started after a short same-scene load.
+    - FAIL 2026-11-26 L16-3: same cause as WLD-53's: no snap back. Fixed for rerun: see WLD-53.
+- [x] **WLD-359** The drag-back carries the 7.2 timing fields of `ForceDragAvatarNotify`.
+  - unit-tested: proto-v72
+    `v72_force_drag_avatar_notify_carries_the_drag_timing_at_8_11_and_13`
+  - see also: WLD-53, PRO-162
 - [x] **WLD-358** With `[game.world.speed_check] kick` an over-limit player is disconnected, once.
   - unit-tested: world-scene `speed_kick_is_emitted_once_per_player`
   - [ ] **In-game:** with `[game.world.speed_check] kick = true`, move the avatar far faster than it
@@ -1784,8 +1789,15 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
     `speed_limits_read_the_window_then_five_limits`; world-scene
     `each_move_type_reads_its_own_limit_and_the_skiff_types_read_the_first`
   - [ ] **In-game:** with `[game.world.speed_check] enforce = true` and a pack whose
-    `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` is `1000, 1, 100, 100, 100, 100`, walk slowly; the avatar
-    snaps back. With the row back at `1000, 40, 40, 40, 40, 40`, walking is accepted.
+    `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` is `1000, 1, 100, 100, 100, 100`, walk straight on for
+    20 s; once the avatar is more than 20 m from where it started, about 10 s later it is put back
+    there after a short same-scene load (the client's `CONST_VALUE_FORCE_DRAG_BACK_PARAM`
+    `10, 20`). With the row back at `1000, 40, 40, 40, 40, 40`, walking is accepted.
+    - FAIL 2026-11-26 L16-3: 11 `ForceDragAvatarNotify` over 2.5 s of walking, 10 m on; the
+      client kept walking and never snapped back. Fixed for rerun: the 7.2 notify now carries
+      `delta_time_ms` (8) and `is_first_valid` (11), which the client sums before it asks, and the
+      server answers its `ForceDragBackTransferNotify` (29057) with the in-place transfer; the
+      client asks only after about 10 s more than 20 m off, so the check walks 20 s.
 - [x] **WLD-54** Leaving a quest's scene range emits once and drops the range, for the quest that
   watches it.
   - unit-tested: world-scene `leaving_a_quest_scene_range_emits_once_and_drops_it`
@@ -12521,10 +12533,12 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - partial: 6 of 12 base fields are mapped / no region id, config id, shape, group or the two flags
   - blocked: client recovery (`PlayerEyePointStateNotify` region fields and flags)
   - [ ] **In-game:** walk into a region whose script sets an eye point (a large outdoor camp loading its far view); the gate trace shows `PlayerEyePointStateNotify` on 28986 with the region id and shape, and distant entities stream in around the eye point.
-- [ ] **PRO-162** `ForceDragAvatarNotify` (27804) carries its timing fields.
-  - partial: the drag decodes / `last_move_time_ms`, `delta_time_ms` and `is_first_valid` are unmapped
-  - blocked: client recovery (`ForceDragAvatarNotify` timing fields)
-  - [ ] **In-game:** step into a wind current that drags the avatar (an anemo airflow region set by a group script); the gate trace shows `ForceDragAvatarNotify` on 27804 with `delta_time_ms` set, and the avatar is pulled smoothly.
+- [x] **PRO-162** `ForceDragAvatarNotify` (27804) carries its timing fields: `delta_time_ms` at 8, `is_first_valid` at 11, `last_move_time_ms` at 13.
+  - unit-tested: proto-v72 `v72_force_drag_avatar_notify_carries_the_drag_timing_at_8_11_and_13`
+  - [ ] **In-game:** with `[game.world.speed_check] enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` limits are 1, walk for a few seconds; the gate trace shows `ForceDragAvatarNotify` on 27804 with `delta_time_ms` near 500 at 8, and once a move is accepted again one with only `is_first_valid` set at 11.
+- [x] **PRO-305** The client's drag-back request `ForceDragBackTransferNotify` decodes on 29057. Behaviour: WLD-357.
+  - unit-tested: proto-v72 `v72_force_drag_back_transfer_notify_is_29057`
+  - [ ] **In-game:** run WLD-53's strict-row walk; about 10 s after the avatar is more than 20 m from where it started, the gate trace shows `ForceDragBackTransferNotify` decoded on 29057, never an undecodable command.
 - [ ] **PRO-163** `EntityMoveRoomNotify` has a 7.2 command, so house room moves are decoded. Behaviour: WLD-65.
   - blocked: client recovery (`EntityMoveRoomNotify` cmd id)
   - [ ] **In-game:** in a Floating Abode realm, walk into the mansion and from room to room; the gate trace shows each `EntityMoveRoomNotify` decoded, never an undecodable command.
