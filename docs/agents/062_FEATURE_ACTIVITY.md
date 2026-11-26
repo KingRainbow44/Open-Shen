@@ -2972,7 +2972,7 @@ entry, set through admin):
 - [x] `irodori.rs`, a `KINDS` entry: the GM flower theme finish, its event, the detail's flower
   themes and the save, as designed under "Irodori flower themes"; 017's theme rows, 059's three
   contents, the seam and 034's `irodori`; tests first.
-- [ ] Irodori's flower edit, scan and fill poetry requests (FEA-356): client recovery of their
+- [ ] Irodori's flower edit, scan and fill poetry requests (FEA-358): client recovery of their
   7.2 command ids first.
 - [x] `char_amusement.rs`, a `KINDS` entry, and `effigy_v2.rs`, as designed under "Char
   amusement stage records and effigy V2 rooms": stage records, the detail, both watcher reports
@@ -3666,5 +3666,5 @@ None.
   `IrodoriFlowerThemeFinished`, the detail's finished themes and `IrodoriDetailBin` (lock
   blessed); 017's `irodori_flower_themes`; the seam into 059's `QuestTrigger::Irodori` and 034's
   `irodori flowerfinish`. Tests seen failing on `todo!()` stubs first. The flower edit, scan
-  and fill poetry requests stay unbuilt (client recovery, FEA-356), so the poetry contents
-  cannot be raised on 7.2. In-game checks under QST-58 and FEA-355, not run.
+  and fill poetry requests stay unbuilt (client recovery, FEA-358), so the poetry contents
+  cannot be raised on 7.2. In-game checks under QST-58 and FEA-357, not run.

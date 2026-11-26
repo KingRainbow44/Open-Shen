@@ -1534,4 +1534,4 @@ None.
   FLOWER_FINISH` over 062's `finish_flower_theme_by_gm`, replying `finished flower theme <id>`
   or `flower theme <id> refused: <retcode>`, so QST-58's flower steps can be finished while the
   flower edit request has no 7.2 command id. Parser test seen failing on a `todo!()` stub first.
-  In-game check under FEA-355, not run.
+  In-game check under FEA-357, not run.
