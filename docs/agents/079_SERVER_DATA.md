@@ -1199,6 +1199,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   so a pack without the file behaves as before. 5049's `GROUP_BUNDLE_FINISHED` cond 50490402 is
   evaluated only once the file carries group 504901 with it. The blossom stand-in above applies
   only to an activity none of whose groups the file holds.
+- `[11-26-2026]` The 7.2.0 pack carries official 3.4's 85 cond groups (504901 with 50490402
+  among them, 062's 11-26 entry); the 7.x activities' groups still have no row.
 
 - `[11-24-2026]` Cond server columns filled: the pack carries
   `Server/NewActivityCondExcelConfigData.json`, a server-only overlay table (source label
