@@ -127,7 +127,7 @@ authorities read.
   `is_ignore_auth`, nor for the scene entity), then dispatched when `is_ignore_auth` or
   `can_handle`: to `exec` with a `local_id`, else to `meta`.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (with world-combat's; grants sync before
-  `CombatSet::Recalc`) and the `InfoHooks` it registers.
+  `CombatSet::Recalc` and world-scene's `ResonanceResend`) and the `InfoHooks` it registers.
 - `src/meta.rs`: The meta invoke rows: modifier change (its `Actor_HpThresholdRatio`, fight prop
   properties and `duration` evaluated on the parent instance; an applied one with a
   `server_buff_uid` marks that buff added through world-combat's `record_modifier_added`, and

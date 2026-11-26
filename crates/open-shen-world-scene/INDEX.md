@@ -143,7 +143,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   (with the 7.2 int motion on avatar, monster, NPC, vehicle and item appears), `ShownLook` and the avatar costume notify,
   `joining`, `joined`, `dungeon_id`, `movable` and `scene_locations` hooks), `build_entity_info`, `ShownLook` and the avatar costume and trace effect notifies,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
-  `team_resonance_list` changes).
+  `team_resonance_list` changes, in `ResonanceResend` so embryo grants run first).
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `InvokeVerdict`
   (`Withhold` lets the later handlers run but forwards nothing), `official_forward`
   (the authority table), `controls`, `recipients`, `forward_rule`, `plan_forwards`,

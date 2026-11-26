@@ -1130,4 +1130,39 @@ mod tests {
             .ability_embryo_list;
         assert_eq!(embryos.last().unwrap().ability_name_hash, GRANTED.0);
     }
+
+    #[test]
+    fn a_resonance_resend_carries_the_embryos_granted_in_the_same_pass() {
+        use open_shen_ecs::seam::AvatarSceneInfo;
+        use open_shen_proto::game::{SceneAvatarInfo, SceneTeamUpdateNotify};
+
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.clear_sent();
+
+        let shown = SceneAvatarInfo {
+            team_resonance_list: vec![10101],
+            ..SceneAvatarInfo::default()
+        };
+        let mut entity = harness.world.entity_mut(avatar);
+        entity.insert(AvatarSceneInfo(shown));
+        let mut granted = entity.entry::<GrantedAbilities>().or_default().into_mut();
+        GrantedAbilities::set(&mut granted, AbilitySource::TeamResonance, vec![GRANTED]);
+        harness.settle();
+
+        let sent = harness.sent::<SceneTeamUpdateNotify>();
+        let (_, notify) = sent.last().expect("the resonance change resends the team");
+        let embryos = &notify.scene_team_avatar_list[0]
+            .ability_control_block
+            .as_ref()
+            .unwrap()
+            .ability_embryo_list;
+        assert!(
+            embryos
+                .iter()
+                .any(|embryo| embryo.ability_name_hash == GRANTED.0),
+            "an avatar not yet initialised learns its new embryos only from this resend"
+        );
+    }
 }
