@@ -911,6 +911,29 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `AddQuestContentProgressReq` (up, 6284, `FINISH_PLOT`). Recoverable from one account playing
   1014: the order of those two up messages, then the `QuestListUpdateNotify` (down, 24303) runs
   that finish 101404 and accept and finish 101407.
+- [11-26-2026] plan 080, official 3.4 over the seed: the resource pack's
+  `overlay/7.2.0/QuestAccept.json` now carries official 3.4's accept row (conds and comb) for
+  every seeded step whose row differs from it, in the 1,021 mains whose 7.2.0 step set equals
+  official 3.4's (5,485 steps), and for 398's counters 39805 and 39806 (on 99902's finish). Still
+  missing: the 77 mains 7.2 reworked keep the seed; 2,368 steps of the matching mains that
+  official 3.4 holds have no seed row and stay without one (080 open question); every main added
+  after 3.4. One new cycle: official 3.4 accepts 7308708 on its own finish, so it never runs there
+  either. Recoverable for the reworked and later mains as above.
+- [11-26-2026] plan 080 B3: 109 `Inferred` rows over 39 post-3.4 AQ mains from rules R1 to R4;
+  R5 is withdrawn, since official 3.4 serializes 904 of the 1,048 `LOGIC_OR` talk steps it holds
+  rows for. Left for a recording: mains 601, 605, 4005, 4012, 4015, 5018, 5024, 6000, 6001, 6011,
+  6015, 6026 and 8022 (an anchor with no row, a step with two anchors, a talk needing a later step
+  finished, a new hint, or a cycle), and every `ParallelTalk` group of a main official 3.4 does
+  not hold. Recoverable per main: a `QuestListNotify` (down, 7876) after a relog while a talk
+  group runs shows which of its steps are live together, and the `QuestListUpdateNotify` (down,
+  24303) run after each step finish shows which steps are accepted on it.
+- [11-26-2026] plan 080, the rest of official 3.4's rows: the 2,364 steps of those matching mains
+  that official 3.4 holds but the seed had no row for now carry official's row, and so do the 4
+  ascension and 11 personal line first steps it holds (1302001, line 26's, waits only on 99902
+  finished, never on the unlock). Still missing: 7066604, 7066704, 7066801 and 7066901, whose
+  official 3.4 rows wait on a cond (code 86) with no known 7.2.0 name. Recoverable from one
+  account that reaches mains 70666 to 70669: the `QuestListUpdateNotify` (down, 24303) that first
+  carries each step, and the conds that changed just before it.
 
 ### Post-3.4 quest, talk and watcher server types
 

@@ -303,7 +303,11 @@ pub fn settle(world: &mut World, routes: &Routes, react: &mut Schedule, limits: 
    reached `max_rounds`: then clear, record `GuardTrip::Rounds`, stop.
 
 800 is the official cap (`EventCenter::Context::process` gives up after 0x31F items with "maybe
-endless loop, clean pending_que_"). The rounds cap is (agent). Official group events never went
+endless loop, clean pending_que_"), but official counts per `process` call, and an event notified
+while nothing is processing runs at once (`tryProcess`), so the cap bounds one root event's
+cascade. A settle drains a whole wake, every root at once: a fresh login's accept pass on the 7.2.0
+pack with official 3.4's accept rows pushes about 860 capped signals, a finish of 99902 1,079. The
+default is therefore 4096 (agent, 080). The rounds cap is (agent). Official group events never went
 through that center: each group caps its own loop (046), so world-group's `GroupDispatch` and
 `GroupTriggerFired` stay out of the count, else a busy scene entry drops group events official
 handles. Subscribers may push; pushes land at

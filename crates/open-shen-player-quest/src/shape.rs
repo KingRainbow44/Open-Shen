@@ -64,7 +64,8 @@ impl ShapeKind {
 
     pub fn strength(self) -> Strength {
         match self {
-            Self::LateWatcher
+            Self::ParallelTalk
+            | Self::LateWatcher
             | Self::LostFail
             | Self::SerializedSubIdSet
             | Self::HiddenWorldStep => Strength::Hint,
@@ -1331,8 +1332,9 @@ mod tests {
     }
 
     #[test]
-    fn only_the_four_hint_kinds_are_hints() {
+    fn only_the_five_hint_kinds_are_hints() {
         let hints = [
+            ShapeKind::ParallelTalk,
             ShapeKind::LateWatcher,
             ShapeKind::LostFail,
             ShapeKind::SerializedSubIdSet,

@@ -131,7 +131,7 @@ src/open-shen-game/src/
 pub struct RuntimeConfig {
     pub tick_hz: u32,              // 10
     pub inbox_capacity: usize,     // 1024
-    pub max_signals: u32,          // 800, the official EventCenter cap
+    pub max_signals: u32,          // 4096, above the official EventCenter cap (020)
     pub max_rounds: u32,           // 16
     pub idle_unload_ms: u64,       // 30000
     pub home_idle_unload_ms: u64,  // 600000, the official home_no_player_destroy_time
@@ -148,7 +148,7 @@ impl RuntimeConfig {
 }
 ```
 
-Every value except `tick_hz` (human), `max_signals` and `home_idle_unload_ms` (official) is
+Every value except `tick_hz` (human) and `home_idle_unload_ms` (official) is
 (agent). `home_idle_unload_ms` is the official `home_no_player_destroy_time`: the 3.4 gameserver
 stops a home that has had no player for 600 s (`Home::onTimer`), and 033 relies on a home
 outliving its last player by that long. The TOML section is

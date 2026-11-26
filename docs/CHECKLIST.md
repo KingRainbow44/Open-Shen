@@ -161,7 +161,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
 - [ ] **WLD 6.4** Seal battles (M5): WLD-351
-- [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-88, QST-224, QST-225, QST-91, QST-92, QST-93, QST-94
+- [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-88, QST-224, QST-225, QST-90, QST-91, QST-92, QST-93, QST-94
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
 
 - [ ] **MP 13.1** Co-op availability and the co-op screen (M6): MP-7
@@ -624,7 +624,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (076 open question 3: whether Crucible of Death and Life's "Skills no longer consume Nightsoul points" covers Mavuika's Flamestrider Techniques or her Ring, which keyword 58 says are no skills): GCG-80
 - [ ] human decision (077 open question: whether native Windows splits `Astrolabe.dll.orig.<name>` at the last dot and finds the original in `Plugins/` as Wine does): PLT-238
 - [ ] human decision (080 open question "Per-row provenance": a row field or the README sentence): QST-96
-- [ ] human decision (080 open question "R5 successors with no counter or state content"): QST-90
 - [ ] human decision (080 open question on the `source` of rows that replace derived ones: `Curated` or a new source value): QST-96
 - [ ] human decision (q077 follow-up): QST-123 (test)
 - [ ] human decision (shelved 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
