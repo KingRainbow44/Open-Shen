@@ -17,7 +17,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `cond.rs`: `CondKind`, `CondKey`, `CondTable`, `register_cond`, `eval`.
 - `daily.rs`: `DailyReset`, `DailyRules`, `FirstLoginToday`, `next_boundary`, `last_boundary`,
   `boundaries_crossed`, `on_later_day` and `boundaries_since` (a saved stamp on a later day is
-  stale and counts one), the `Spawned` check and the wall timer at each boundary.
+  stale and counts one), `begin_secs_by_open_day` (official `getBeginTimeByOpenDay`), the
+  `Spawned` check and the wall timer at each boundary.
 - `guid.rs`: `GuidSeq`, `next_guid`, `raise_past_objects` (object and stack guids).
 - `level.rs`: `apply_exp` and `ExpStep`, the official level walk with its cap and spill;
   `level_limits`, `overflow_items`, `add_exp` and `ExpOutcome`, the world level raise and the

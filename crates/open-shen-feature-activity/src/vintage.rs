@@ -3,9 +3,7 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic::daily::{
-    DailyRules, boundaries_crossed, last_boundary, next_boundary,
-};
+use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day, boundaries_crossed};
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_player_quest::WorldReads;
 use open_shen_player_quest::intent::{
@@ -257,18 +255,6 @@ pub(crate) fn day_index(world: &World, player: Entity, activity: ActivityId) -> 
 fn stage_open_time(data: &ResourcePack, stage: u32, begin: UnixMillis, rules: DailyRules) -> u32 {
     let open_day = stage_rows(data, stage).map(|row| row.open_day).min();
     begin_secs_by_open_day(open_day.unwrap_or(1), begin, rules)
-}
-
-/// Official `getBeginTimeByOpenDay`: the begin for day 1, else the reset starting that day.
-pub(crate) fn begin_secs_by_open_day(open_day: u32, begin: UnixMillis, rules: DailyRules) -> u32 {
-    let at = if open_day <= 1 {
-        begin
-    } else {
-        let first = last_boundary(begin, rules);
-        (1..open_day).fold(first, |at, _| next_boundary(at, rules))
-    };
-
-    u32::try_from(at.as_secs()).unwrap_or(u32::MAX)
 }
 
 fn stage_rows(data: &ResourcePack, stage: u32) -> impl Iterator<Item = &VintagePresentRow> {

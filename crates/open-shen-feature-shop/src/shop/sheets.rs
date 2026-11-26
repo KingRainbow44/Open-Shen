@@ -1,7 +1,7 @@
 //! Activity shop sheets: the sheets of an activity shop's opening schedule, with their times.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic::daily::{DailyRules, last_boundary, next_boundary};
+use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
 use open_shen_proto::game::ActivityShopSheetInfo;
 use open_shen_resources::ActivityShopOverallRow;
 use open_shen_types::{Retcode, UnixMillis};
@@ -69,15 +69,6 @@ fn opening<'row>(
     let window = (reads.window)(world, row.schedule_id)?;
     let now = world.resource::<WallClock>().now();
     (window.begin <= now && now < window.end).then_some((row, window))
-}
-
-/// Official `BaseActivity::getBeginTimeByOpenDay`: the begin on day 1, else that day's reset.
-fn begin_secs_by_open_day(open_day: u32, begin: UnixMillis, rules: DailyRules) -> u32 {
-    if open_day <= 1 {
-        return secs(begin);
-    }
-    let first = last_boundary(begin, rules);
-    secs((1..open_day).fold(first, |at, _| next_boundary(at, rules)))
 }
 
 fn secs(at: UnixMillis) -> u32 {
