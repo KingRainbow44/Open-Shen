@@ -40,7 +40,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L4-3** Hide and seek shows none of its stage countdowns. Tests: WLD-347.
 - [ ] **T2-8** A face-the-avatar region spawn refuses with no zone after a console `tp` (fix on
   main, rerun). Tests: WLD-205.
-- [ ] **B-9** The gather point detector finds the point but no hint circle shows. Tests: FEA-196.
+- [ ] **B-9** (fixed for rerun) The gather point detector finds the point but no hint circle
+  shows. The 7.2 client files the hint's map mark under the detector data's `scene_id` (4), which
+  went out as 0; the hint now keeps the scene it was found in and sends it. A hint saved before
+  the fix has no scene, so gather its point before the rerun. Tests: FEA-196, PRO-152.
 - [ ] **B-13** The Anemoculus watcher event was never seen; the test now says to approach from out
   of sight, never by `tp` (the client reports it on sighting). Rerun QST-147.
 - [ ] **R01-7** Unlocking a character story spends the key but never accepts its first quest.
@@ -50,7 +53,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Tests: PRO-27.
 - [ ] **R14-3** Activity 5049's cond group has no row on the 7.2.0 pack. Tests: FEA-231.
 - [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Tests: DUN-85.
-- [ ] **CAT-3** The ore detector shows no cooldown ring. Tests: FEA-197.
+- [ ] **CAT-3** (fixed for rerun) The ore detector shows no cooldown ring. The 7.2 client sends
+  its own find in `QuickUseWidgetReq.client_detector_info` (18636, config ids at 2) and reads the
+  Rsp's `client_detector_result` (9577, success at 6); the quick use now starts the detector group
+  with that outcome and answers it. Tests: FEA-197.
 - [ ] **B-21** With the Gnostic Hymn bought and its paid reward claimed, the purchase page stays
   open and the level page still offers "Unlock Gnostic Hymn" after a relog (T2-1 on a later
   build). The button is 7.2 client behaviour; the page close is a new check to rerun. Tests: FEA-56.
