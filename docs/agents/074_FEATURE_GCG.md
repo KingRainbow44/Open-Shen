@@ -847,6 +847,29 @@ pub fn info_notify(week: &WeekState, tables: &GcgTables, gcg_level: u32, clock: 
 - The notify lists each guest with `unlock_time` the reset of its day (0 once due),
   `is_finished` (see Week duels), and `next_refresh_time` next Monday's reset.
 
+Pinning a week (no official twin, a test hook behind 034's admin `gcg week <guest_id...>`):
+
+```rust
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum PinError { NotOpen, NoWeek(u32), NotAGuest(u32), Repeated(u32), TooMany { size: usize } }
+/// A refresh to `ids`, in that order, in place of a roll.
+pub fn pin(week: &mut WeekState, ids: &[u32], inputs: &WeekInputs) -> Result<(), PinError>;
+/// `pin` on the player's week, then the daily refresh's notify, seating and broadcast;
+/// answers the guests unlocked now.
+pub fn pin_guests(world: &mut World, player: Entity, uid: Uid, ids: &[u32])
+    -> Result<Vec<u32>, PinError>;
+```
+
+- Refused while 3308 is closed (`NotOpen`), without a refresh row for the level (`NoWeek`), for
+  an id that is not a `GCGWeekLevelExcelConfigData` row (`NotAGuest`), an id given twice
+  (`Repeated`) and more ids than the row's week holds (`TooMany`); fewer are kept, and a level up
+  appends the rest as for any week. A guest's `openGcgLevel`, `openQuestId` and busy quests are
+  not checked, so a guest no roll can bring (269's `openQuestId` 103) is reachable.
+- Otherwise it is `refresh` with the ids in place of the roll: the finished guests' level
+  challenges are dropped, the refresh time and level are stamped now, due guests unlock on their
+  day as usual (the first `dailyRefreshCount` ids on Monday), and the notify goes out with
+  `is_notify_npc_change` true. Nothing is pinned past the week: the next Monday's reset rolls.
+
 Week duels, official `startWeekLevel` and `GCGWeekChallenge::onSettle`:
 
 ```rust
@@ -1134,6 +1157,8 @@ Unit tests:
 - `due_guests_unlock_at_the_level_their_conds_reach`
 - `the_week_refreshes_once_per_monday_reset`
 - `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`
+- `a_pin_refuses_an_unknown_repeated_or_extra_guest_and_keeps_the_week`
+- `a_pin_refreshes_to_the_given_guests_in_order_and_unlocks_the_due_ones`
 - `the_week_notify_lists_unlock_times_and_next_mondays_reset`
 - `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
 - `a_week_start_carries_the_guest_and_the_weeks_refresh_and_finish_times`
@@ -1868,3 +1893,8 @@ None.
   (`WeekClock::this_week_or_later` replaces `same_week`), the rule 064's daily refreshes follow.
   Test `a_refresh_at_a_later_clock_holds_through_its_own_week_after_a_rewind`, seen failing first.
   In-game check under GCG-42, not run.
+- [11-26-2026] (03:00:31) on `feat/feature-gcg-pin-week-guests`: `week::pin` and `pin_guests`
+  behind 034's admin `gcg week <guest_id...>`, so the weekly guest checks no longer wait on a roll or a
+  `time shift`. Tests `a_pin_refuses_an_unknown_repeated_or_extra_guest_and_keeps_the_week`,
+  `a_pin_refreshes_to_the_given_guests_in_order_and_unlocks_the_due_ones`, seen failing first.
+  In-game check under ACC-289, the GCG-80 guest checks reworded to start with it; none run.
