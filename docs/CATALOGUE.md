@@ -9944,7 +9944,7 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
 - [x] **HOM-103** Claiming every finished craft at once (7.2 `TakeFurnitureMakeAllReq`) runs each take from the last slot down; a refusal stops the rest and keeps the takes before it.
   - unit-tested: feature-home `taking_all_runs_each_take_from_the_highest_index_down`, `a_refused_take_stops_the_batch_and_keeps_the_takes_before_it`
   - see also: PRO-291, PRO-293
-  - [ ] **In-game:** with two furniture crafts finished, press the creation queue's claim-all button; both furnishings arrive and both slots are free.
+  - [x] **In-game:** with two furniture crafts finished, press the creation queue's claim-all button; both furnishings arrive and both slots are free.
 - [x] **HOM-104** The 7.2 craft slot unlock effect plays once per new slot: the count the client reports (`FurnitureMakeSlotUnlockReq`) is saved and returned in `FurnitureMakeRsp`.
   - unit-tested: feature-home `the_unlocked_slot_count_is_kept_and_sent_with_the_slots`, `home_state_round_trips`
   - see also: PRO-291
@@ -13018,7 +13018,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** take a finished craft and cancel a running one; the gate trace shows any `FurnitureMakeSlotUnlockReq` on 3084 answered on 25257, none undecodable.
 - [x] **PRO-293** `TakeFurnitureMakeAllRsp` carries the taken make ids at 5 (Starlight-Protocol's 6.5 `make_id_list`; the 7.2 client stores it and never reads it). Behaviour: HOM-103.
   - unit-tested: proto-v72 `v72_take_furniture_make_all_rsp_carries_the_make_ids_at_5`
-  - [ ] **In-game:** with two furniture crafts finished, press the creation queue's claim-all button; the gate trace decodes `TakeFurnitureMakeAllRsp` on 23934 with both make ids at 5 and no unknown field.
+  - [x] **In-game:** with two furniture crafts finished, press the creation queue's claim-all button; the gate trace decodes `TakeFurnitureMakeAllRsp` on 23934 with both make ids at 5 and no unknown field.
 - [x] **PRO-295** `HomeGetBasicInfoReq` decodes on 28172, an empty request. Behaviour: HOM-105.
   - unit-tested: proto-v72 `v72_home_get_basic_info_req_is_28172`
   - [x] **In-game:** enter your realm; the gate trace decodes `HomeGetBasicInfoReq` on 28172 with no fields, none undecodable.
