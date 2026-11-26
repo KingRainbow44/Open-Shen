@@ -120,11 +120,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   drops end as official: a slip revive costs a tenth of max HP, the die prompt allows 10 revives
   and the 240 s limit fails the run. Both 3001 checks are blocked (050, 11-26 entry). Tests:
   DUN-89, DUN-91.
-- [ ] **L15-4** The L13-2 rerun still shows no countdown in dungeon 4012, with `{1: 480}`, the way
-  points and an empty data notify before `EnterSceneDoneRsp`. Not the empty notify (the 7.2
-  client keeps key 1 in its own field) and not the unit (a scene second against `SceneTimeNotify`,
-  as official 3.4). Next: a client probe of the dungeon module's stored end time and the main
-  page's countdown widget after the load (050, 11-26 entry). Tests: DUN-89.
+- [ ] **L15-4** (fixed for rerun) The L13-2 rerun still showed no countdown in dungeon 4012, with
+  `{1: 480}`, the way points and an empty data notify before `EnterSceneDoneRsp`. A client probe
+  showed the 7.2 widget reads key 1 as a level-time deadline in ms, so 480 was already past and the
+  page's first tick reset it; the end time is now the run's scene ms plus the limit in ms (050,
+  11-26 14:00 entry). Tests: DUN-89.
 - [ ] **L14-1** (fixed for rerun) F on the talk gadget "Strange Traces" (group 133107249, config
   249005) sent `GadgetInteractReq` START, answered 802, and talk 1101925 never started. The 802 is
   official 3.4 (`Gadget::interactCheck` refuses a gadget whose script sets `is_enable_interact =

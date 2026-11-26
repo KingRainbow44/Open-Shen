@@ -2049,3 +2049,8 @@ None.
   `GetDungeonEntryExploreConditionReq` is 22287 (`scene_id` 1, `dungeon_entry_config_id` 4,
   `dungeon_entry_scene_point_id` 5), sent from the entrance popup for a not-explored entrance.
   Nothing here fills or handles them yet; the builder of the explore lists takes it from here.
+- [11-26-2026] (14:00:00) L15-4 (DUN-89) on `fix/world-dungeon-end-time-in-scene-ms`: the runtime probe
+  on dungeon 4012 showed the 7.2 countdown reads its level-time deadline in milliseconds. Key 1 of
+  480 was already behind a level clock of about 6600 ms at load, so the page's first tick reset the
+  widget. `end_time` now sends the run's scene ms plus the limit in ms, where official 3.4 sends
+  seconds; the relax resend follows. The empty second notify is harmless, as the static read said.

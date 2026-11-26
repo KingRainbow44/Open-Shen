@@ -44,13 +44,13 @@ pub(crate) fn on_scene_init_finished(world: &mut World, finished: &SceneInitFini
     send(world, me, data);
 }
 
-/// Official `DungeonCondInTime::notifyDungeonData`: the start's scene second, limit and relax.
+/// Official `DungeonCondInTime::notifyDungeonData`, in scene ms: the 7.2 countdown reads level time.
 fn end_time(instance: &DungeonScene) -> Option<DungeonDataNotify> {
-    let started_s = instance.started_ms? / 1000;
-    let limit = instance.pass.time_limit()?;
-    let end = u32::try_from(started_s)
+    let started_ms = instance.started_ms?;
+    let limit_ms = instance.pass.time_limit()?.saturating_mul(1000);
+    let end = u32::try_from(started_ms)
         .unwrap_or(u32::MAX)
-        .saturating_add(limit);
+        .saturating_add(limit_ms);
 
     Some(data_notify(DungeonDataType::DUNGEON_DATA_END_TIME, end))
 }
@@ -196,9 +196,9 @@ mod tests {
             .collect()
     }
 
-    fn started_s(harness: &Harness) -> u32 {
+    fn started_ms(harness: &Harness) -> u32 {
         let started_ms = harness.instance().started_ms.unwrap();
-        u32::try_from(started_ms / 1000).unwrap()
+        u32::try_from(started_ms).unwrap()
     }
 
     #[derive(Debug, PartialEq, Eq)]
@@ -251,12 +251,12 @@ mod tests {
     fn a_timed_first_arrival_gets_the_end_time_the_way_points_then_the_data_at_its_init() {
         let mut harness = Harness::new();
         enter_alone(&mut harness, PLOT);
-        let created = started_s(&harness);
+        let created = started_ms(&harness);
         harness.advance(Duration::from_secs(8));
 
         let sent = init_packets(&mut harness, OWNER);
 
-        let end = BTreeMap::from([(END_TIME, created + 60)]);
+        let end = BTreeMap::from([(END_TIME, created + 60_000)]);
         let data = Init::Data(BTreeMap::new());
         assert_eq!(sent, [Init::Data(end), Init::WayPoints, data]);
     }
@@ -270,12 +270,12 @@ mod tests {
 
         restart(&mut harness.world, player, RestartReason::Reenter).unwrap();
         harness.settle();
-        let reset = started_s(&harness);
+        let reset = started_ms(&harness);
         harness.advance(Duration::from_secs(2));
         maps(&mut harness);
         harness.init_scene(OWNER);
 
-        assert_eq!(end_times(&mut harness), [reset + 60]);
+        assert_eq!(end_times(&mut harness), [reset + 60_000]);
     }
 
     #[test]
@@ -293,7 +293,7 @@ mod tests {
         harness.settle();
         harness.init_scene(OWNER);
 
-        assert_eq!(end_times(&mut harness), [started_s(&harness) + 60]);
+        assert_eq!(end_times(&mut harness), [started_ms(&harness) + 60_000]);
     }
 
     #[test]
@@ -358,14 +358,14 @@ mod tests {
     fn a_relax_moves_a_running_run_s_end_and_tells_the_scene() {
         let mut harness = Harness::new();
         harness.enter(OWNER, PLOT);
-        let started = started_s(&harness);
+        let started = started_ms(&harness);
         maps(&mut harness);
         let player = harness.player(OWNER);
 
         relax_time(&mut harness.world, player, 0, 20).unwrap();
         harness.settle();
 
-        assert_eq!(end_times(&mut harness), [started + 80]);
+        assert_eq!(end_times(&mut harness), [started + 80_000]);
         harness.advance(Duration::from_secs(70));
         assert_eq!(harness.instance().phase, DungeonPhase::Running);
         harness.advance(Duration::from_secs(12));
