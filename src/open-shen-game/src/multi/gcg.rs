@@ -8,12 +8,12 @@ use open_shen_ecs::prelude::{
 use open_shen_feature_gcg::challenge::{DuelStats, Settle};
 use open_shen_feature_gcg::duel::{self, Created, DuelPlan, DuelProfile, MatchDuel, OpAnswer};
 use open_shen_feature_gcg::intent::{
-    AskDuel, BackToDuel, CreateDuel, ForwardDuelInit, ForwardDuelOperation, GiveUpDuel,
-    LeaveDungeon,
+    AskDuel, BackToDuel, CreateDuel, CreateInviteDuel, ForwardDuelInit, ForwardDuelOperation,
+    GiveUpDuel, LeaveDungeon,
 };
 use open_shen_feature_gcg::matching::{MatchSeat, check_can_match, refusal_end, refuse_match};
 use open_shen_feature_gcg::model::{
-    ChallengeId, GameId, GcgActiveDuel, GcgCardId, GcgDeck, GcgProgress,
+    BusinessType, ChallengeId, GameId, GcgActiveDuel, GcgCardId, GcgDeck, GcgProgress,
 };
 use open_shen_feature_match::request::{CardGameCheck, MatchRefusal};
 use open_shen_proto::Packet;
@@ -47,6 +47,7 @@ struct LastDuelPublish(Option<oneshot::Receiver<()>>);
 
 pub(crate) fn register(r: &mut Registrar) {
     r.on_intent(create_duel);
+    r.on_intent(create_invite_duel);
     r.on_intent(forward_init);
     r.on_intent(forward_operation);
     r.on_intent(ask_duel);
@@ -152,6 +153,23 @@ fn create_duel(world: &mut World, intent: CreateDuel) {
     calls(world).call(&multi::GCG_DUEL_CREATE, uid, request, move |cx, reply| {
         duel::on_created(cx.world, uid, created(reply, plan));
     });
+}
+
+/// Both seats play on this game; each hears the one reply.
+fn create_invite_duel(world: &mut World, intent: CreateInviteDuel) {
+    let request = invite_request(&intent);
+    let seats = [intent.host, intent.guest];
+    calls(world).call(
+        &multi::GCG_DUEL_CREATE,
+        intent.host,
+        request,
+        move |cx, reply| {
+            let duel = match_duel(&create_answer(reply));
+            for uid in seats {
+                duel::on_invite_formed(cx.world, uid, duel.clone());
+            }
+        },
+    );
 }
 
 fn forward_init(world: &mut World, intent: ForwardDuelInit) {
@@ -389,6 +407,23 @@ fn create_request(intent: &CreateDuel) -> CreateGcgDuelReq {
     }
 }
 
+fn invite_request(intent: &CreateInviteDuel) -> CreateGcgDuelReq {
+    let business_type = u32::try_from(BusinessType::Pvp.wire().0)
+        .expect("every offered GCGGameBusinessType is positive");
+    let host = &intent.host_seat;
+    let guest = &intent.guest_seat;
+
+    CreateGcgDuelReq {
+        business_type,
+        game_id: intent.game_id.0,
+        players: vec![
+            seat(intent.host, &host.deck, false, &host.player),
+            seat(intent.guest, &guest.deck, false, &guest.player),
+        ],
+        ..CreateGcgDuelReq::default()
+    }
+}
+
 /// `game` 0 makes multi seat the player on the game that sent the create.
 fn seat(uid: Uid, deck: &GcgDeck, fixed_deck: bool, player: &DuelProfile) -> GcgPlayerData {
     let ids = |cards: &[GcgCardId]| -> Vec<u32> { cards.iter().map(|card| card.0).collect() };
@@ -451,14 +486,19 @@ fn match_duel(rsp: &CreateGcgDuelRsp) -> MatchDuel {
     }
 }
 
-fn created(reply: Result<CreateGcgDuelRsp, String>, plan: DuelPlan) -> Created {
-    let rsp = reply.unwrap_or_else(|error| {
+/// A create multi never answered reads as `FAIL`.
+fn create_answer(reply: Result<CreateGcgDuelRsp, String>) -> CreateGcgDuelRsp {
+    reply.unwrap_or_else(|error| {
         warn!("duel create not answered: {error}");
         CreateGcgDuelRsp {
             retcode: Retcode::FAIL.0,
             ..CreateGcgDuelRsp::default()
         }
-    });
+    })
+}
+
+fn created(reply: Result<CreateGcgDuelRsp, String>, plan: DuelPlan) -> Created {
+    let rsp = create_answer(reply);
     let brief = rsp.brief.as_ref().and_then(brief_data);
 
     Created {
@@ -653,6 +693,50 @@ mod tests {
         assert_eq!((seat.card_back_id, seat.field_id), (7, 8));
         assert!(seat.fixed_deck);
         assert_eq!(seat.forbid_finish_challenges, [13]);
+    }
+
+    #[test]
+    fn an_invite_create_seats_the_host_then_the_guest_as_pvp() {
+        let seat = |nickname: &str, character| MatchSeat {
+            deck: GcgDeck {
+                characters: vec![GcgCardId(character)],
+                cards: vec![GcgCardId(311101)],
+                ..GcgDeck::default()
+            },
+            player: DuelProfile {
+                nickname: nickname.into(),
+                ..DuelProfile::default()
+            },
+        };
+        let intent = CreateInviteDuel {
+            host: Uid(100),
+            guest: Uid(200),
+            game_id: GameId(10),
+            host_seat: seat("Host", 1101),
+            guest_seat: seat("Guest", 1201),
+        };
+
+        let request = invite_request(&intent);
+
+        let pvp = u32::try_from(BusinessType::Pvp.wire().0).unwrap();
+        assert_eq!(request.business_type, pvp);
+        assert_eq!(request.game_id, 10);
+        assert_eq!(request.ai_deck, 0);
+        let seats: Vec<_> = request
+            .players
+            .iter()
+            .map(|seat| {
+                (
+                    seat.uid,
+                    seat.game,
+                    seat.nickname.as_str(),
+                    seat.characters.clone(),
+                )
+            })
+            .collect();
+        let expected = [(100, 0, "Host", vec![1101]), (200, 0, "Guest", vec![1201])];
+        assert_eq!(seats, expected);
+        assert!(request.players.iter().all(|seat| !seat.fixed_deck));
     }
 
     #[test]
