@@ -1254,6 +1254,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   group of such a cond stays missing; an `ActivityCondStateChangeNotify` naming the cond followed
   by `QuestListUpdateNotify` and `SceneEntityAppearNotify` for the group's entities gives its
   `meetExec`.
+- `[11-26-2026]` The vintage market's execs have no stand-in (062 "Vintage market"): official
+  opens the market and its stores with `NEW_ACTIVITY_ACTION_VINTAGE_OPEN_MARKET_CONTENT`,
+  `VINTAGE_OPEN_MARKET_SHOP` (its param the store id) and `VINTAGE_OPEN_MARKET_SHOP_CONTENT`, and
+  closes it with `VINTAGE_CLOSE_MARKET_CONTENT`, all `meetExec`s of the 2016 conds. Here no
+  store opens, so `open_store_list` stays empty. `ActivityInfoNotify` (down, 3191) of a recorded
+  2016 schedule after each cond meets, `vintage_info` (7.2 field 1180), its `market_info`
+  (field 6) `open_store_list` (field 7) entries' `store_id` (1) and `slot_count` (2), gives each
+  store's opening cond and starting slots; the content flags have no 7.2 field.
 
 ### Sign-in, bonus and op activity schedules
 
