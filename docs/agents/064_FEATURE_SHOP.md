@@ -1418,3 +1418,8 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   be bought twice. It is `still_counts` now: a purchase in a later cycle holds through it.
   Test `a_purchase_in_a_later_cycle_holds_through_that_cycle_after_a_rewind`, seen failing first.
   In-game check under FEA-34, not run.
+- [11-25-2026] (23:16:45) on `fix/player-core-daily-reset-later-clock`: `apply_buy` stamped `last_buy` with now,
+  so a goods row bought in a later cycle and again at a rewound clock lost the later cycle and
+  its count reset once the clock came back to it. It keeps the later of the old `last_buy` and
+  now (054's later clock rule, q151). Test
+  `a_buy_at_a_rewound_clock_counts_for_the_later_cycle_it_holds`, seen failing first.

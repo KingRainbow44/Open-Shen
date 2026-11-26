@@ -1261,3 +1261,11 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   failing first. In-game check for the encounter point bar added to
   `crates/open-shen-player-quest/src/INDEX.md`, not run. Gate: fmt, workspace clippy with `-D
   warnings` and workspace tests pass.
+- [11-25-2026] (23:16:45) on `fix/player-core-daily-reset-later-clock`: the later clock rule replaces the 04:45:39
+  stale rule (054, q151, never grant twice). The commission `last_refresh`, the encounter point
+  day and the random task reward stamp count with 054's `boundaries_crossed`, so a stamp on a
+  later day holds until that day has passed, and `record_reward` keeps the later of the old stamp
+  and now. Tests `a_refresh_stamped_on_a_later_day_holds_until_that_day_has_passed`,
+  `points_dated_on_a_later_day_hold_until_that_day_has_passed` and
+  `rewards_dated_on_a_later_day_count_until_that_day_has_passed` replace the stale ones, seen
+  failing first. In-game check under QST-113, not run.

@@ -974,3 +974,8 @@ In-game checks (need 037, 033 and 050):
 - [11-25-2026] (04:45:39) On `fix/player-core-daily-roll-future-stamp`: a force quit `last_refresh`
   on a later day (034's admin clock went back) counts as one reset through 054's `boundaries_since`.
   Test seen failing first. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+- [11-25-2026] (23:16:45) on `fix/player-core-daily-reset-later-clock`: the later clock rule replaces the 04:45:39
+  stale rule (054, q151, never grant twice): `punish::refresh` counts with 054's
+  `boundaries_crossed`, so a force quit `last_refresh` on a later day forgives nothing until a
+  reset passes it. Test `a_refresh_at_a_later_clock_holds_until_a_reset_passes_it` replaces the
+  stale one, seen failing first.

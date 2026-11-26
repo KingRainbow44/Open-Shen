@@ -2391,3 +2391,15 @@ None.
   tribe info 2632 (tribe at 4; answer 20531), its data notify 2674, a level and exp notify 9664, and
   the level, explore and parent quest claims 8637, 4488 and 27435 (answers 27642, 4390, 1494).
   In-game checks under FEA-167, unticked, not run.
+- [11-25-2026] (23:16:45) on `fix/player-core-daily-reset-later-clock`: the later clock rule replaces the 04:45:39
+  stale rule (054, q151, never grant twice). `daily::new_week` is true only once the week after
+  `last` has begun, so a request draw, hunting offers and the Natlan bounty board stamped in a
+  later week hold through it; a routine refreshes only once its next refresh time has come; and
+  blossom section pruning keeps a recent section from yesterday on and a day's start from today
+  on, later days included. Tests
+  `a_stamp_in_a_later_week_holds_until_that_week_has_passed`,
+  `a_draw_stamped_in_a_later_week_holds_until_that_week_has_passed`,
+  `offers_stamped_in_a_later_week_hold_until_that_week_has_passed`,
+  `a_refresh_stamped_in_a_later_week_holds_until_that_week_has_passed` and
+  `sections_used_on_a_later_day_hold_until_that_day_has_passed` replace the stale ones, seen
+  failing first.

@@ -1123,3 +1123,8 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   `ForgeQueueDataNotify` (agent: keep the time left, never grant time; `restart_if_ahead` stays
   for a save stamped on a later clock). Test seen failing first; in-game check under FEA-113, not
   run.
+- [11-25-2026] (23:16:45) on `fix/player-core-daily-reset-later-clock`: 054's daily reset follows the later clock
+  rule now (q151, never grant twice), so the forge point refill drops its `on_later_day` case: a
+  refill stamped at a later clock holds until the player's reset boundary passes it. Test
+  `a_point_refill_at_a_later_clock_holds_until_a_reset_passes_it` replaces the stale one, seen
+  failing first.
