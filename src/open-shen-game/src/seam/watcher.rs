@@ -16,11 +16,13 @@ use open_shen_player_quest::event::{
 };
 use open_shen_player_quest::state::{ChapterState, ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::vars::quest_global_var;
+#[cfg(feature = "feature-gcg")]
+use open_shen_player_watcher::on_gcg_level_up;
 use open_shen_player_watcher::stats::{self, Activity, MotionStep};
 use open_shen_player_watcher::table::{Cx, RefreshFn, id_set};
 use open_shen_player_watcher::{
     ChallengeSuccess, SceneClass, Step, WatcherConfig, WatcherEvent, WeeklyBoss, add_raw, feed,
-    on_current_avatar_changed, on_gcg_level_up, report_with, report_with_cx, set_leaf_refresh,
+    on_current_avatar_changed, report_with, report_with_cx, set_leaf_refresh,
 };
 use open_shen_proto::game::MotionState;
 use open_shen_resources::{AvatarTables, WatcherTriggerType};
@@ -940,7 +942,6 @@ fn shield_source_num_updated(world: &mut World, event: &ShieldSourceNumUpdated) 
     feed_uid(world, event.uid, &input);
 }
 
-/// Official `FullSatiationTeamAvatarNumWatcher`'s step is its refresh.
 fn avatar_switched(world: &mut World, event: &AvatarSwitched) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         on_current_avatar_changed(world, player, event.from, event.to);
@@ -954,6 +955,7 @@ fn gcg_leveled_up(world: &mut World, event: &GcgLeveledUp) {
     }
 }
 
+/// Official `FullSatiationTeamAvatarNumWatcher`'s step is its refresh.
 fn avatar_satiation_full(world: &mut World, event: &AvatarSatiationFull) {
     let kind = WatcherTriggerType::FullSatiationTeamAvatarNum;
     report_with_cx(world, event.player, kind, &(), |cx, config, _| {
