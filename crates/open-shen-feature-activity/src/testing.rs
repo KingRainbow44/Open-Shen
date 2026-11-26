@@ -268,6 +268,8 @@ pub(crate) const ONEOFF_REWARD: RewardId = RewardId(3_015_101);
 
 /// An `IRODORI`, with flower themes 1 to 4.
 pub(crate) const IRODORI: u32 = 2012;
+/// The Irodori's finish flower theme watcher on theme 3, two steps long.
+pub(crate) const IRODORI_THEME_WATCHER: u32 = 12_012_303;
 pub(crate) const FUNGUS: u32 = 2017;
 /// Camp 1's `taskId`, counted once fungus 1, 5, 9 and 11 are all held; camp 3 has none.
 pub(crate) const FUNGUS_CAMP_TASK: u32 = 4_008_106;
@@ -549,6 +551,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let capture = WatcherTriggerType::FungusFighterCaptureFungus;
     let finish_camp = WatcherTriggerType::VintageFinishCamp;
     let collect_deco = WatcherTriggerType::VintageCollectDecorationNum;
+    let flower_theme = WatcherTriggerType::IrodoriFinishFlowerTheme;
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
@@ -566,6 +569,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(FUNGUS_CAPTURE_WATCHER, capture, [1, 0], 2),
         exhibition_watcher(VINTAGE_CAMP_WATCHER, finish_camp, [2, 0], 2),
         exhibition_watcher(VINTAGE_DECO_WATCHER, collect_deco, [3, 0], 1),
+        exhibition_watcher(IRODORI_THEME_WATCHER, flower_theme, [3, 0], 2),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -699,7 +703,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
             )
         },
         kind(DELIVERY, NewActivityType::Delivery),
-        kind(IRODORI, NewActivityType::Irodori),
+        with_watchers(
+            IRODORI,
+            NewActivityType::Irodori,
+            vec![IRODORI_THEME_WATCHER],
+        ),
     ];
     let level =
         |id, schedule_id, dungeon_id, open_day, trial_avatar_id_list| ActivityMistTrialLevelRow {

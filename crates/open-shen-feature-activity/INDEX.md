@@ -136,7 +136,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   and the schedule list built from a record; `send_info` for a kind's detail change.
 - `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, reduced to its flower themes):
   `finish_flower_theme_by_gm` (official GM `IRODORI FLOWER_FINISH`, publishing
-  `IrodoriFlowerThemeFinished` once per theme) and the detail's finished flower themes; the
+  `IrodoriFlowerThemeFinished` once per theme and stepping its
+  `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watchers) and the detail's finished flower themes; the
   flower and poetry requests have no 7.2 command id.
 - `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked and group
   bundle finish ones included, `base`), `ActivityKinds` from the builder, `KINDS` (channeller
