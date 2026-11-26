@@ -59,6 +59,8 @@ message FungusBin
 message FungusFighterDetailBin
   field 1 fungus FungusBin repeated
   field 2 capture_order uint32 implicit
+message HideAndSeekDetailBin
+  field 1 hider_count uint32 implicit
 message IrodoriDetailBin
   field 1 satisfied_themes uint32 repeated
 message LanternRiteDetailBin

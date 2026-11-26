@@ -18,7 +18,7 @@ use open_shen_world_combat::{Life, saved_view};
 use open_shen_world_scene::enter::{ScenePresence, in_dungeon, is_entering};
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::team::{
-    Host, OnField, allowed_avatars, current_avatar, field_players_counting,
+    Host, OnField, allowed_avatars_now, current_avatar, field_players_counting,
 };
 
 use super::scene::retcode;
@@ -157,7 +157,7 @@ fn change_mp_team_avatar(
     let guids: Vec<Guid> = req.avatar_guid_list.iter().copied().map(Guid).collect();
     let facts = WorldFacts::of(world, ctx.player);
     let host = if facts.is_host { Host::Yes } else { Host::No };
-    let allowed = allowed_avatars(field_players_counting(world, ctx.player), host);
+    let allowed = allowed_avatars_now(world, field_players_counting(world, ctx.player), host);
     let allowed = usize::try_from(allowed).unwrap_or(usize::MAX);
 
     let dead = dead_avatars(world);

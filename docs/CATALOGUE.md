@@ -5667,8 +5667,15 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `an_entered_player_entering_again_sends_the_scene_the_info`,
     `a_late_entry_during_the_seek_is_not_counted`; script-world-play
     `the_play_reads_answer_0_and_empty_without_a_play`, `the_play_reads_follow_the_started_play`,
-    `the_prey_list_holds_entered_players_but_the_hunter`
-  - blocked: bug L4-3
+    `the_prey_list_holds_entered_players_but_the_hunter`,
+    `every_player_fields_one_avatar_from_the_start_to_the_end`,
+    `each_players_first_entry_reports_its_camp_once`; world-scene
+    `single_avatar_mode_allows_one_avatar_whatever_the_player_count`; feature-activity
+    `the_hunter_has_the_most_plays_as_a_hider_and_the_lowest_uid_breaks_a_tie`,
+    `a_hider_entry_counts_up_and_a_hunter_entry_starts_the_count_over`,
+    `the_count_reads_0_without_an_opening_activity`; game
+    `a_start_takes_the_player_with_the_most_plays_as_a_hider_as_hunter`
+  - blocked: bug L4-3, bug H26-1, bug H26-2, bug H26-3
   - see also: FEA-275
   - [ ] **In-game:** run
     `open-shen-cli activity calendar set activity 5111001 5111 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`;
@@ -5693,6 +5700,17 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     both players land on its born points; 80 s later, as the hide stage starts, the server log shows
     `LF_Assign_Character_Card is called` and no "ScriptLib.GetHideAndSeek" line saying "is not
     bound".
+  - [ ] **In-game:** (H26-1) with the setup above and both players on the born points, walk toward
+    the edge of the play area during the hide stage; the group's walls (suite 3) stand around it,
+    the client keeps the player inside gallery 7055's area, and the hunter stays penned at the
+    cage (gadget 118001) until the seek starts.
+  - [ ] **In-game:** (H26-2) with the setup above and each player fielding a full team before the
+    start, after the prepare's move onto the born points each client shows one avatar in its team
+    bar (its current one) and the other player's single avatar; after the play ends each team bar
+    is full again.
+  - [ ] **In-game:** (H26-3) run the setup above twice in the same world; the first round's hunter
+    is the lower uid, and the second round's hunter is the other player (the first round's
+    hider); at each hide stage the hunter sees the hunter banner and the hider the hider banner.
 - [x] **WLD-385** The owner's `hideandseek end` is refused while the play settles.
   - [x] **In-game:** run
     `open-shen-cli activity calendar set activity 5111001 5111 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`;

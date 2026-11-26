@@ -4,11 +4,13 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{HideAndSeekCamp, HideAndSeekSlot, NewActivityType, ResourcePack};
-use open_shen_types::Retcode;
+use open_shen_types::{Retcode, Uid};
 
 use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
 use crate::kind::ActivityKind;
+use crate::proto::HideAndSeekDetailBin;
+use crate::record::{read_detail, write_detail};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start: forget,
@@ -102,6 +104,44 @@ pub fn skill_gallery_indexes(
     HideAndSeekSlot::PERSONAL.into_iter().map(index).collect()
 }
 
+/// Official `getPlayerHiderCount`: the player's opening activity's count, 0 without one.
+pub fn hider_count(world: &World, player: Entity) -> u32 {
+    let Some(activity) = opening_hide_and_seek(world, player) else {
+        return 0;
+    };
+    let detail = read_detail::<HideAndSeekDetailBin>(world, player, activity);
+    detail.map_or(0, |detail| detail.hider_count)
+}
+
+/// Official `addAndLogPlayerIndentity`: the hunter's count starts over, a hider's grows by one.
+pub fn count_identity(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    camp: HideAndSeekCamp,
+) {
+    let Some(mut detail) = read_detail::<HideAndSeekDetailBin>(world, player, activity) else {
+        return;
+    };
+    detail.hider_count = match camp {
+        HideAndSeekCamp::Hunter => 0,
+        _ => detail.hider_count.saturating_add(1),
+    };
+    write_detail(world, player, activity, &detail);
+}
+
+/// Official `startHideAndSeekByGm`'s pick: the highest hider count, the lowest uid on a tie.
+pub fn choose_hunter(counts: &BTreeMap<Uid, u32>) -> Option<Uid> {
+    let mut hunter: Option<(Uid, u32)> = None;
+    for (&uid, &count) in counts {
+        if hunter.is_none_or(|(_, most)| most < count) {
+            hunter = Some((uid, count));
+        }
+    }
+
+    hunter.map(|(uid, _)| uid)
+}
+
 /// Official `onClear`.
 fn forget(world: &mut World, player: Entity, activity: ActivityId) {
     if let Some(mut states) = world.get_mut::<HideAndSeekStates>(player) {
@@ -111,6 +151,7 @@ fn forget(world: &mut World, player: Entity, activity: ActivityId) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_protobuf::Message;
     use open_shen_resources::ActivityTables;
 
     use super::*;
@@ -154,6 +195,47 @@ mod tests {
         assert_eq!(state(&harness.world, player, id()).play_index, 0);
         let banner = Harness::open(BANNER);
         assert_eq!(opening_hide_and_seek(&banner.world, banner.player), None);
+    }
+
+    #[test]
+    fn the_hunter_has_the_most_plays_as_a_hider_and_the_lowest_uid_breaks_a_tie() {
+        let pick = |pairs: &[(u32, u32)]| {
+            let counts = pairs.iter().map(|(uid, count)| (Uid(*uid), *count));
+            choose_hunter(&counts.collect())
+        };
+
+        assert_eq!(pick(&[(1, 0), (2, 0), (3, 0)]), Some(Uid(1)));
+        assert_eq!(pick(&[(1, 0), (2, 3), (3, 1)]), Some(Uid(2)));
+        assert_eq!(pick(&[(1, 2), (2, 1), (3, 2)]), Some(Uid(1)));
+        assert_eq!(pick(&[]), None);
+    }
+
+    #[test]
+    fn a_hider_entry_counts_up_and_a_hunter_entry_starts_the_count_over() {
+        let mut harness = Harness::open(HIDE_AND_SEEK);
+        let player = harness.player;
+        let world = &mut harness.world;
+        assert_eq!(hider_count(world, player), 0);
+
+        count_identity(world, player, id(), HideAndSeekCamp::Prey);
+        count_identity(world, player, id(), HideAndSeekCamp::Prey);
+        assert_eq!(hider_count(world, player), 2);
+        let detail = HideAndSeekDetailBin::decode(&harness.record(HIDE_AND_SEEK).detail[..]);
+        assert_eq!(detail.unwrap().hider_count, 2);
+
+        let world = &mut harness.world;
+        count_identity(world, player, id(), HideAndSeekCamp::Hunter);
+        assert_eq!(hider_count(world, player), 0);
+    }
+
+    #[test]
+    fn the_count_reads_0_without_an_opening_activity() {
+        let mut banner = Harness::open(BANNER);
+        let player = banner.player;
+
+        count_identity(&mut banner.world, player, id(), HideAndSeekCamp::Prey);
+
+        assert_eq!(hider_count(&banner.world, player), 0);
     }
 
     #[test]

@@ -69,6 +69,19 @@ pub const fn allowed_avatars(players: u32, host: Host) -> u32 {
     }
 }
 
+/// Official `SceneTeam::is_in_singe_avatar_mode_`: hide and seek fields one avatar per player.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SingleAvatarMode(pub bool);
+
+/// Official member `getAllowAvatarNum`: 1 in `SingleAvatarMode`, else `allowed_avatars`.
+pub fn allowed_avatars_now(world: &World, players: u32, host: Host) -> u32 {
+    let single = world.get_resource::<SingleAvatarMode>();
+    if single.is_some_and(|mode| mode.0) {
+        return 1;
+    }
+    allowed_avatars(players, host)
+}
+
 /// Team order truncated to `allowed`; a current avatar past the cut replaces the last kept one.
 pub fn field_avatars(team: &[Entity], current: Entity, allowed: u32) -> Vec<Entity> {
     let allowed = usize::try_from(allowed).unwrap_or(usize::MAX);
@@ -212,7 +225,7 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
     let players = field_players(world);
     let host = world_host(world, uid);
     let in_mp = host == Host::No || world.resource::<WorldState>().mode == WorldMode::Multi;
-    let allowed = allowed_avatars(players, host);
+    let allowed = allowed_avatars_now(world, players, host);
     let held = on_field(world, player);
     let desired = next_field(&held, &team.avatars, current, allowed, in_mp);
     let old_current = current_avatar(world, player);
@@ -295,7 +308,8 @@ pub fn grow_field(world: &mut World, player: Entity) {
 
     let held = on_field(world, player);
     let players = field_players(world);
-    let grown = grown_field(&held, &team.avatars, allowed_avatars(players, host));
+    let allowed = allowed_avatars_now(world, players, host);
+    let grown = grown_field(&held, &team.avatars, allowed);
     if grown.len() == held.len() {
         return;
     }
@@ -341,7 +355,7 @@ fn resize_field(world: &mut World, scene: Entity, uid: Uid, player: Entity, play
         return;
     };
 
-    let allowed = allowed_avatars(players, world_host(world, uid));
+    let allowed = allowed_avatars_now(world, players, world_host(world, uid));
     let held = on_field(world, player);
     let kept = resized_field(&held, current, allowed);
     if kept.len() == held.len() {
@@ -471,6 +485,20 @@ mod tests {
         assert_eq!(allowed_avatars(3, Host::No), 1);
         assert_eq!(allowed_avatars(4, Host::Yes), 1);
         assert_eq!(allowed_avatars(4, Host::No), 1);
+    }
+
+    #[test]
+    fn single_avatar_mode_allows_one_avatar_whatever_the_player_count() {
+        let mut world = World::new();
+        assert_eq!(allowed_avatars_now(&world, 1, Host::Yes), 10);
+        assert_eq!(allowed_avatars_now(&world, 2, Host::No), 2);
+
+        world.insert_resource(SingleAvatarMode(true));
+        assert_eq!(allowed_avatars_now(&world, 1, Host::Yes), 1);
+        assert_eq!(allowed_avatars_now(&world, 2, Host::Yes), 1);
+
+        world.insert_resource(SingleAvatarMode(false));
+        assert_eq!(allowed_avatars_now(&world, 2, Host::Yes), 2);
     }
 
     #[test]

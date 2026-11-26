@@ -1,4 +1,5 @@
 use open_shen_ecs::prelude::*;
+use open_shen_resources::HideAndSeekCamp;
 use open_shen_types::{ConfigId, GroupId, SceneId, Uid};
 
 use crate::gallery::{GalleryId, GalleryResult};
@@ -70,3 +71,13 @@ pub struct HideAndSeekEnded {
 }
 
 impl Event for HideAndSeekEnded {}
+
+/// Official `onPostEnterScene`'s first entry: the game seam counts the player's identity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HideAndSeekEntered {
+    pub uid: Uid,
+    pub activity_id: u32,
+    pub camp: HideAndSeekCamp,
+}
+
+impl Event for HideAndSeekEntered {}

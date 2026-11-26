@@ -15,11 +15,12 @@ use open_shen_world_group::find_or_load_group;
 use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene, scene_entity};
+use open_shen_world_scene::team::{SingleAvatarMode, grow_field};
 use tracing::warn;
 
 use super::{MultistageKind, MultistagePlay, SceneMultistagePlays, char_amusement};
 use crate::error::PlayError;
-use crate::events::HideAndSeekEnded;
+use crate::events::{HideAndSeekEnded, HideAndSeekEntered};
 use crate::gallery::{self, GalleryId, StopReason};
 
 /// Official `proto::HideAndSeekStageType`; a new play sits at `Game` until its first stage.
@@ -195,12 +196,31 @@ fn spawn_play(
         transport_points: map.transport_point_list.clone(),
         owner: start.owner,
     });
+    enter_single_avatar(world);
     let idle = char_amusement::IDLE;
     if let Err(error) = super::start_stage(world, play, 0, idle, "", &BTreeMap::new()) {
         super::drop_play(world, play);
         return Err(error);
     }
     Ok(play)
+}
+
+/// Official `setSceneTeamSingeAvatar(true)`: each player's next entry fields one avatar.
+fn enter_single_avatar(world: &mut World) {
+    world.insert_resource(SingleAvatarMode(true));
+}
+
+/// Official `setSceneTeamSingeAvatar(false)`; custom: fields grow back, no end transfer is built.
+fn leave_single_avatar(world: &mut World) {
+    world.insert_resource(SingleAvatarMode(false));
+    let players: Vec<Entity> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(_, player)| player)
+        .collect();
+    for player in players {
+        grow_field(world, player);
+    }
 }
 
 /// Official `findPlay<HideAndSeekMultistagePlay>(group, play_index)`.
@@ -343,6 +363,7 @@ fn stop_gallery(world: &mut World, play: Entity) {
 /// Official `onEnd`.
 pub(super) fn on_end(world: &mut World, play: Entity) {
     stop_gallery(world, play);
+    leave_single_avatar(world);
     let Some(held) = world.get::<HideAndSeekPlay>(play) else {
         return;
     };
@@ -369,6 +390,7 @@ pub(super) fn on_drop(world: &mut World, play: Entity) {
         return;
     };
 
+    leave_single_avatar(world);
     emit(world, HideAndSeekEnded { owner, play_index });
 }
 
@@ -457,9 +479,9 @@ pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) 
         let Some(mut held) = world.get_mut::<HideAndSeekPlay>(play) else {
             continue;
         };
-        if held.camp(event.uid).is_none() {
+        let Some(camp) = held.camp(event.uid) else {
             continue;
-        }
+        };
         if held.entered.contains(&event.uid) {
             super::notify_stage(world, play);
             continue;
@@ -472,6 +494,12 @@ pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) 
             continue;
         }
         held.entered.insert(event.uid);
+        let entered = HideAndSeekEntered {
+            uid: event.uid,
+            activity_id: held.activity_id,
+            camp,
+        };
+        emit(world, entered);
         super::notify_stage(world, play);
     }
 }
@@ -490,7 +518,7 @@ mod tests {
     use open_shen_world_group::load::{UnloadReason, unload_group};
 
     use super::*;
-    use crate::events::HideAndSeekEnded;
+    use crate::events::{HideAndSeekEnded, HideAndSeekEntered};
     use crate::gallery::{self, Gallery, GalleryStage};
     use crate::multistage::{self, MultistagePlay};
     use crate::testing::*;
@@ -505,6 +533,11 @@ mod tests {
             hunter,
             players: players.iter().copied().collect(),
         }
+    }
+
+    fn single_avatar(harness: &Harness) -> bool {
+        let mode = harness.world.get_resource::<SingleAvatarMode>();
+        mode.is_some_and(|mode| mode.0)
     }
 
     fn held(harness: &Harness, play: Entity) -> HideAndSeekPlay {
@@ -550,6 +583,7 @@ mod tests {
         let scene = harness.scene();
         assert_eq!(find(&harness.world, scene, CONTROL_GROUP, 1), None);
         assert_group_released(&harness);
+        assert!(!single_avatar(&harness));
     }
 
     #[test]
@@ -758,6 +792,7 @@ mod tests {
         };
         assert_eq!(harness.events::<HideAndSeekEnded>(), [ended]);
         assert_group_held(&harness);
+        assert!(!single_avatar(&harness));
     }
 
     #[test]
@@ -820,5 +855,44 @@ mod tests {
         harness.transfer(GUEST, BIG_WORLD);
 
         assert_eq!(held(&harness, play).entered, BTreeSet::from([OWNER]));
+    }
+
+    #[test]
+    fn each_players_first_entry_reports_its_camp_once() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        start(&mut harness.world, 1, round(GUEST, &[OWNER, GUEST])).unwrap();
+        harness.settle();
+
+        harness.arrive(OWNER);
+        harness.arrive(GUEST);
+        harness.transfer(OWNER, BIG_WORLD);
+
+        let entered = |uid, camp| HideAndSeekEntered {
+            uid,
+            activity_id: 5111,
+            camp,
+        };
+        assert_eq!(
+            harness.events::<HideAndSeekEntered>(),
+            [
+                entered(OWNER, HideAndSeekCamp::Prey),
+                entered(GUEST, HideAndSeekCamp::Hunter),
+            ]
+        );
+    }
+
+    #[test]
+    fn every_player_fields_one_avatar_from_the_start_to_the_end() {
+        let mut harness = Harness::new();
+        assert!(!single_avatar(&harness));
+
+        let play = start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
+        harness.settle();
+        assert!(single_avatar(&harness));
+
+        multistage::end(&mut harness.world, play, false);
+        harness.settle();
+        assert!(!single_avatar(&harness));
     }
 }

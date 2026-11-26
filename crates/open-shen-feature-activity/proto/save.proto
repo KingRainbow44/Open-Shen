@@ -256,3 +256,9 @@ message DeliveryDetailBin {
   // Positions in that day's daily row, in finish order.
   repeated uint32 finished_quest_indexes = 2;
 }
+
+// `ActivityRecordBin.detail` of a hide and seek; official `HideAndSeekScheduleBin.hider_count`.
+message HideAndSeekDetailBin {
+  // Plays entered as a hider since the last one entered as the hunter.
+  uint32 hider_count = 1;
+}

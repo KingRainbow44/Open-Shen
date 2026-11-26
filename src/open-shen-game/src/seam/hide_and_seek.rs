@@ -1,15 +1,16 @@
 //! With world-play and feature-activity, official `startHideAndSeekByGm` and the play's end.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityId;
 use open_shen_feature_activity::hide_and_seek::{
-    end_play, next_play_index, opening_hide_and_seek, set_in_play, state,
+    choose_hunter, count_identity, end_play, hider_count, next_play_index, opening_hide_and_seek,
+    set_in_play, state,
 };
 use open_shen_types::{Retcode, Uid};
-use open_shen_world_play::HideAndSeekEnded;
 use open_shen_world_play::multistage::hide_and_seek::{self, HideAndSeekStart};
+use open_shen_world_play::{HideAndSeekEnded, HideAndSeekEntered};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::scene_entity;
@@ -17,6 +18,7 @@ use tracing::warn;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_ended);
+    r.on_event(on_entered);
 }
 
 /// Official `startHideAndSeekByGm` and `initHideAndSeekPlay`; answers the new play index.
@@ -48,7 +50,7 @@ pub(crate) fn running_play(world: &World, player: Entity) -> Option<Entity> {
     hide_and_seek::find(world, scene, map.group_id, held.play_index)
 }
 
-/// Official's checks, in its order; the hunter is the lowest uid of every world player.
+/// Official's checks, in its order; the hunter is `choose_hunter` of every world player.
 fn check_start(
     world: &World,
     player: Entity,
@@ -83,10 +85,30 @@ fn check_start(
         map_id,
         activity_id: activity.0,
         owner: uid,
-        hunter: *players.first().expect("two players at least"),
+        hunter: hunter_of(world, &players).expect("two players at least"),
         players,
     };
     Ok((activity, start))
+}
+
+/// Official `getPlayerHiderCount` of each player, then the pick.
+fn hunter_of(world: &World, players: &BTreeSet<Uid>) -> Option<Uid> {
+    let index = world.resource::<PlayerIndex>();
+    let count = |uid: &Uid| {
+        index
+            .get(*uid)
+            .map_or(0, |player| hider_count(world, player))
+    };
+    let counts: BTreeMap<Uid, u32> = players.iter().map(|uid| (*uid, count(uid))).collect();
+    choose_hunter(&counts)
+}
+
+/// Official `addAndLogPlayerIndentity` on the entered player's activity of the play.
+fn on_entered(world: &mut World, event: &HideAndSeekEntered) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    count_identity(world, player, ActivityId(event.activity_id), event.camp);
 }
 
 /// Official `onEnd`'s `HideAndSeekActivity::onHideAndSeekEnd` on the owner, for its own play.
@@ -111,8 +133,8 @@ mod tests {
 
     use open_shen_feature_activity::{RawActivityEntry, apply_calendar};
     use open_shen_resources::{
-        ActivityTables, HideAndSeekMapRow, HideAndSeekTables, NewActivityRow, NewActivityType,
-        ResourcePack, Table, TypeName,
+        ActivityTables, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekTables, NewActivityRow,
+        NewActivityType, ResourcePack, Table, TypeName,
     };
     use open_shen_types::{SceneId, UnixMillis};
 
@@ -222,6 +244,33 @@ mod tests {
             players: BTreeSet::from([OWNER, GUEST]),
         };
         assert_eq!(start, expected);
+    }
+
+    #[test]
+    fn a_start_takes_the_player_with_the_most_plays_as_a_hider_as_hunter() {
+        let (mut world, owner, guest) = fixture(Some(GUEST));
+        let guest = guest.unwrap();
+        open(&mut world);
+        let prey = |uid| HideAndSeekEntered {
+            uid,
+            activity_id: ACTIVITY,
+            camp: HideAndSeekCamp::Prey,
+        };
+
+        on_entered(&mut world, &prey(GUEST));
+        on_entered(&mut world, &prey(GUEST));
+        on_entered(&mut world, &prey(OWNER));
+
+        assert_eq!(hider_count(&world, guest), 2);
+        assert_eq!(hider_count(&world, owner), 1);
+        assert_eq!(check_start(&world, owner, MAP).unwrap().1.hunter, GUEST);
+        let hunter = HideAndSeekEntered {
+            camp: HideAndSeekCamp::Hunter,
+            ..prey(GUEST)
+        };
+        on_entered(&mut world, &hunter);
+        assert_eq!(hider_count(&world, guest), 0);
+        assert_eq!(check_start(&world, owner, MAP).unwrap().1.hunter, OWNER);
     }
 
     #[test]

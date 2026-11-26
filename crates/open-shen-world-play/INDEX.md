@@ -15,7 +15,7 @@ mechanicus kinds.
   `SealBattleEnded`, `CharAmusementTeamSwitch` (the game seam lends the trial avatars),
   `CharAmusementEnded` (one per scene player at the play's end, for 062's activity; nothing
   receives it yet), `HideAndSeekEnded` (the game seam clears the owner's activity for that play
-  index).
+  index), `HideAndSeekEntered` (a play player's first entry and camp; the game seam counts it).
 - `src/gallery/ability.rs`: Official `BaseGallery`'s ability groups over world-ability's
   `attach_ability_groups`, one refresh per list: `GroupChange`, `change_selectable_group` (`FAIL` off a running gallery
   or past the row's selectable list; the listed uids, or all, among the gallery's players in its
@@ -101,8 +101,9 @@ mechanicus kinds.
   point transfers at prepare, the gallery from hide to seek's end, the end when too few entered,
   the info oneof with official `fillInBattleInfo`'s map (each player's current avatar, costume
   and camp default skills, empty off the scene, never ready), `entered` from `TransferFinished`
-  before hide, and `HideAndSeekEnded` (also when its group's removal drops it, which leaves the
-  group registered).
+  before hide with `HideAndSeekEntered`, world-scene's `SingleAvatarMode` from the start to the
+  end or drop (fields grow back), and `HideAndSeekEnded` (also when its group's removal drops it,
+  which leaves the group registered).
 - `src/multistage/mechanicus.rs`: Official `MechanicusMultistagePlay`'s init, points and end:
   `MechanicusPlay` (`rounds`, `init_building_points`, points by uid, the monster pool), its init
   (a dungeon scene, both params, every uid in the scene), `add_building_points` (official's

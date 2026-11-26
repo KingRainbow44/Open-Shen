@@ -201,8 +201,9 @@ and info hooks, and the moderation callout.
   world init and spawn hook that fetch multi's calendar into the world (`multi/calendar.rs`).
 - `hide_and_seek.rs`: With world-play and feature-activity, official `startHideAndSeekByGm`
   (`start_hide_and_seek`: the opening `HIDEANDSEEK` or `ACTIVITY_CLOSE`, the world owner or
-  `DRAFT_NOT_IN_MY_WORLD`, a big world scene, the map row, 2 to 4 world players with the lowest
-  uid as hunter, else `FAIL`; 062's counter, then 051's `start`), `running_play`, and
+  `DRAFT_NOT_IN_MY_WORLD`, a big world scene, the map row, 2 to 4 world players with 062's
+  `choose_hunter` over their hider counts as hunter, else `FAIL`; 062's counter, then 051's
+  `start`), `running_play`, `HideAndSeekEntered` counting the player's identity, and
   `HideAndSeekEnded` clearing the owner's activity while it holds that play index and no play of
   it runs.
 - `home.rs`: With world-home and feature-home, 052's arrangement, comfort, level and merchant

@@ -196,14 +196,15 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   scene tag there, even a skip-loading one, the n-th player to the n-th spot with the jump's
   rotation.
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity` and their spawns.
-- `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`, `renew_weapon_id`
-  (a field avatar's new weapon id, official `createAndSetWeaponGadget`),
-  `allowed_avatars`, `field_avatars`, `sync_scene_team` (switches and member changes),
-  `grown_field` and `grow_field` (a field cut for co-op grows back once a player has left),
-  `resized_field` and `resize_fields` (every other field in the scene cut to the player count on
-  an entry), `Unentered` and `field_players` (the count every field size reads, a guest on its
-  way in left out until its `join_scene` succeeds), `field_players_counting` (that count with the
-  asking player itself counted, for its own share).
+- `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`, `renew_weapon_id` (a
+  field avatar's new weapon id, official `createAndSetWeaponGadget`), `allowed_avatars`,
+  `SingleAvatarMode` and `allowed_avatars_now` (1 per player during hide and seek, what every field
+  size reads), `field_avatars`, `sync_scene_team` (switches and member changes), `grown_field` and
+  `grow_field` (a field cut for co-op grows back once a player has left), `resized_field` and
+  `resize_fields` (every other field in the scene cut to the player count on an entry), `Unentered`
+  and `field_players` (the count every field size reads, a guest on its way in left out until its
+  `join_scene` succeeds), `field_players_counting` (that count with the asking player itself
+  counted, for its own share).
 - `src/team/notify.rs`: `SceneTeamUpdateNotify` (`is_in_mp` and the avatar infos while a guest
   is in the world or its host is away, official `SceneTeam::isInMpMode`; the scene avatar info
   carries the owner's peer, as official `Avatar::toClient`; `is_on_scene` only for an avatar placed

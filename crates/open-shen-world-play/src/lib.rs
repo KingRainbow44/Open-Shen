@@ -18,7 +18,7 @@ use open_shen_world_scene::info::InfoHooks;
 pub use error::PlayError;
 pub use events::{
     CharAmusementEnded, CharAmusementTeamSwitch, GallerySettled, GalleryStarted, HideAndSeekEnded,
-    SealBattleEnded,
+    HideAndSeekEntered, SealBattleEnded,
 };
 pub use gallery::coin_collect::CoinCollectResult;
 pub use gallery::kinds::{
