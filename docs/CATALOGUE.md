@@ -4321,7 +4321,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - unit-tested: world-gadget `a_weapon_entity_appears_with_the_id_041_allocated`,
     `changing_equipment_replaces_the_weapon_entity`, `a_relic_change_keeps_the_weapon_entity`,
     `leaving_the_field_despawns_the_weapon`, `a_taken_weapon_id_spawns_no_weapon`
-  - [x] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
+  - [ ] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
     hand changes for the player and for a co-op partner.
   - [ ] **In-game:** hit a hilichurl with a catalyst or bow normal attack whose hit names the weapon
     entity; the hilichurl takes damage and the server log has no unknown attacker line.
@@ -4332,6 +4332,13 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [x] **In-game:** switch the current avatar's weapon; the gate trace's `AvatarEquipChangeNotify`
     names a weapon entity id other than the one before, and the new weapon shows in hand for the
     player and for a co-op partner.
+- [x] **WLD-395** A field weapon holds its gadget config's abilities, and each scene entry's enter
+  info and team update carry the weapon entity's ability state as the avatar's weapon ability
+  block (official `AvatarWeaponGadget` `toClient`), empty until the weapon spawns.
+  - unit-tested: world-gadget `a_field_weapon_holds_its_gadget_config_abilities`; world-ability
+    `both_enter_infos_carry_the_weapon_entitys_sync_state`,
+    `an_avatar_whose_weapon_has_not_spawned_sends_an_empty_weapon_block`
+  - see also: PRO-27
 - [x] **WLD-270** Monster weapons follow their monster's authority.
   - unit-tested: world-scene `a_follower_starts_on_its_leaders_holder`,
     `a_follower_moves_with_its_leader_in_the_same_notify`,
@@ -6332,8 +6339,10 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
 - [x] **DUN-85** Without `is_quit_immediately` a lone player's running run settles and the row's quit countdown moves them out; with it, or on a second request after the settle, they leave at once.
   - unit-tested: world-dungeon `a_quit_request_not_made_at_once_settles_and_leaves_on_the_quit_countdown`, `an_immediate_quit_request_settles_and_leaves_at_once`, `a_second_quit_request_after_the_settle_leaves_at_once`, `quitting_a_running_single_player_instance_settles_it_as_cancelled`
   - [x] **In-game:** quit a running domain alone from the pause menu; the player stays inside for the row's quit countdown (3 s for dungeon 10, 30 s for daily and boss domains, 999 s for some activity dungeons), then the loading screen returns them to the entrance, with no hang on the way.
-  - [ ] **In-game:** quit a daily domain (30 s quit countdown) alone from the pause menu, then a 999 s row (a `DUNGEON_CHAR_MASTER` dungeon); record whether the 7.2 client sends `PlayerQuitDungeonReq` again or sets `is_quit_immediately`; the player should not wait out the whole countdown. Seen 2026-11-24: daily 4200 sends `is_quit_immediately` at once; see the next check for the 999 s row.
-  - [ ] **In-game:** `dungeon 10001 @<uid>` (a `DUNGEON_CHAR_MASTER` row with a 999 s quit countdown) and pick Leave Domain from the pause menu; the player is taken out of the domain.
+  - [ ] **In-game:** quit a daily domain (30 s quit countdown) alone from the pause menu, then a 999 s row (`dungeon 2182 @<uid>`, a `DUNGEON_FIGHT` row); record whether the 7.2 client sends `PlayerQuitDungeonReq` again or sets `is_quit_immediately`; the player should not wait out the whole countdown. Seen 2026-11-24: daily 4200 sends `is_quit_immediately` at once; see the next check for the 999 s row.
+  - [ ] **In-game:** `dungeon 2182 @<uid>` (a `DUNGEON_FIGHT` row with a 999 s quit countdown) and pick Leave Domain from the pause menu; the gate trace shows `PlayerQuitDungeonReq` and the player is taken out of the domain.
+  - [ ] **In-game:** `dungeon 10001 @<uid>` (a `DUNGEON_CHAR_MASTER` row with a 999 s quit countdown) and pick Leave Domain from the pause menu; the gate trace shows `PlayerQuitDungeonReq` and the player is taken out of the domain.
+    - blocked: client recovery (what the 7.2 client's Leave Domain checks before it sends the quit for a char master row; the server sees no request)
     - FAIL 2026-11-24 CAT-2: the menu only closes (`PlayerSetPauseReq`), no `PlayerQuitDungeonReq` is sent, and only a relog leaves
 - [x] **DUN-86** A logout inside a running single-player run cancels it, and the next login starts at the entrance (the second half of DUN-25's check).
   - unit-tested: world-dungeon `logging_out_of_a_running_single_player_instance_settles_it_as_cancelled`
@@ -12316,7 +12325,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - blocked: human decision (009 q1)
 - [x] **PRO-27** `PlayerEnterSceneInfoNotify` (21761) carries each avatar's ability info at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` (1144) each `SceneTeamAvatar`'s at 8 and 6, so skills and bursts play after a transfer and a co-op guest sees the host's effects.
   - unit-tested: proto-v72 `v72_avatar_enter_scene_info_takes_the_avatar_abilities_at_8_and_the_weapon_at_5`, `v72_scene_team_avatar_takes_the_avatar_abilities_at_8_and_the_weapon_at_6`
-  - [x] **In-game:** log in, teleport to another waypoint, run `energy`, then switch to each avatar and use its skill and burst; each one plays.
+  - [ ] **In-game:** log in, teleport to another waypoint, run `energy`, then switch to each avatar and use its skill and burst; each one plays.
   - [ ] **In-game:** with a four-avatar team, teleport to another scene; the gate trace shows `PlayerEnterSceneInfoNotify` on 21761 with every avatar's ability info (abilities listed, inited once the client's ability init finished) at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` on 1144 with them at 8 and 6.
     - FAIL 2026-11-23 R04-2: every avatar's `weapon_ability_info` (5) went out empty (still built empty on main)
   - [ ] **In-game:** join a co-op world as the guest and watch the host use each avatar's skill and burst; the guest sees every effect, which needs the host's `SceneTeamAvatar` ability info read at 8 and the weapon's at 6.

@@ -727,6 +727,26 @@ impl Harness {
         avatar
     }
 
+    /// A hidden weapon entity beside the field `avatar`, under a fresh id its `OnField` now names.
+    pub fn field_weapon(&mut self, avatar: Entity, uid: Uid) -> Entity {
+        let scene = self.world.get::<InScene>(avatar).unwrap().scene;
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Weapon,
+            transform: Transform::default(),
+            visibility: Visibility::Hidden,
+            authority: AuthorityRule::Owner(uid),
+            id: SpawnId::Allocate,
+        };
+
+        let weapon = spawn_entities(&mut self.world, vec![(None, spec)], meet()).unwrap()[0];
+        let weapon_id = self.world.get::<InScene>(weapon).unwrap().id;
+        self.world.get_mut::<OnField>(avatar).unwrap().weapon_id = weapon_id;
+        self.settle();
+
+        weapon
+    }
+
     pub fn mp_level(&mut self, scene: Entity) -> Entity {
         let spec = SpawnSpec {
             scene,

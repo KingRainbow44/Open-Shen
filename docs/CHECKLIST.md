@@ -50,11 +50,16 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   converted Mora in both lists, reason 38), and the 7.2 client shows no popup for any GM Mora
   grant, a plain `give 202 1000` included, while a quest reward's Mora shows. The test now grants
   the exp through world quest 21023's reward; rerun it. Tests: ACC-76.
-- [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Tests: PRO-27.
+- [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Fixed for
+  rerun: field weapons hold their gadget config abilities and both enter infos carry the weapon
+  entity's ability state (WLD-395). Tests: PRO-27, WLD-268.
 - [ ] **R14-3** (fixed for rerun) Activity 5049's cond group had no row on the pack of the run,
   built before pack format 2.10. The live 7.2.0 pack carries official 3.4's group 504901 with
   50490402, pinned by a real-pack test; no rebuild needed. Tests: FEA-231.
-- [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Tests: DUN-85.
+- [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Reworded: the 7.2
+  client sends no quit for console-entered char master 10001 (client side; the server follows
+  official 3.4), so the 999 s check now runs on `DUNGEON_FIGHT` 2182 and the char master check
+  is blocked on client recovery. Tests: DUN-85.
 - [ ] **CAT-3** The ore detector shows no cooldown ring. Tests: FEA-197.
 - [ ] **B-21** With the Gnostic Hymn bought and its paid reward claimed, the purchase page stays
   open and the level page still offers "Unlock Gnostic Hymn" after a relog (T2-1 on a later
@@ -240,7 +245,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (8 tests): WLD-234, WLD-235, WLD-236, WLD-240
 - [ ] **WLD 4.4** Gathering, trees and ore (8 tests): WLD-244, WLD-248, WLD-249
 - [ ] **WLD 4.5** Ground drops and energy particles (7 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257
-- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (6 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-268, WLD-270
+- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (7 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-268, WLD-270
 - [ ] **WLD 4.7** Platforms, routes and seelies (8 tests): WLD-271, WLD-272, WLD-277, WLD-278
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
@@ -275,7 +280,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.3** Father and child challenges (4 tests): DUN-13, DUN-14
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (7 tests): DUN-17, DUN-18, DUN-19, DUN-20
-- [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (1 test): DUN-85
+- [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (2 tests): DUN-85
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (6 tests): DUN-30, DUN-31, DUN-32, DUN-89
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (2 tests): DUN-36, DUN-37
 - [ ] **DUN 8.11** Reward tree (statue) claims (1 test): DUN-42
@@ -358,7 +363,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.22** Containers, deployment and CI (11 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236
 - [ ] **PRO 15.1** Codec crate and generator (2 tests): PRO-8
 - [ ] **PRO 15.2** Session and login (4 tests): PRO-16, PRO-18, PRO-19
-- [ ] **PRO 15.3** Scene entry and transfer (2 tests): PRO-32
+- [ ] **PRO 15.3** Scene entry and transfer (3 tests): PRO-27, PRO-32
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36
 - [ ] **PRO 15.5** Game time, camera and reminders (2 tests): PRO-43, PRO-44
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
@@ -377,6 +382,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (060 open question 2: notify fields 1 and 13, reply field 9): QST-122
 - [ ] client recovery (060 open question 3: what the "Use Long-Term Encounter Points" button sends): QST-125
 - [ ] client recovery (6.5 to 7.0 scene entity id): WLD-356
+- [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
 - [ ] client recovery (7.2 Sennight Gauntlet progress bar source): GCG-42 (test)
 - [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields): ACC-129
 - [ ] client recovery (7.2 `AvatarChangeElementTypeRsp`): ACC-149
