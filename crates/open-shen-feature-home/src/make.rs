@@ -387,7 +387,7 @@ pub(crate) fn check_finish(world: &mut World, player: Entity) {
     }
 }
 
-/// Every craft keeps the time it had left; the page's next `FurnitureMakeReq` shows it.
+/// Each craft keeps its time left and is pushed, as 7.2 asks `FurnitureMakeReq` once a session.
 pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     let back = rewound.back_secs();
     let mut makings = world.query::<(Entity, &mut FurnitureMaking)>();
@@ -403,6 +403,8 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 
     for player in moved {
+        let pushed = make_rsp(&making(world, player));
+        send_to(world, player, pushed);
         check_finish(world, player);
     }
 }
@@ -454,7 +456,10 @@ pub(crate) fn on_make(
     ctx: &HandlerCtx,
     _: FurnitureMakeReq,
 ) -> FurnitureMakeRsp {
-    let making = making(world, ctx.player);
+    make_rsp(&making(world, ctx.player))
+}
+
+fn make_rsp(making: &FurnitureMaking) -> FurnitureMakeRsp {
     let make_info = making
         .make_times
         .iter()
@@ -464,7 +469,7 @@ pub(crate) fn on_make(
             ..FurnitureMakeMakeInfo::default()
         });
     FurnitureMakeRsp {
-        furniture_make_slot: Some(slot_proto(&making)),
+        furniture_make_slot: Some(slot_proto(making)),
         helped_data_list: making.helped_by.iter().map(helped_proto).collect(),
         make_info_list: make_info.collect(),
         furniture_make_slot_num: making.unlocked_slots,
@@ -714,6 +719,35 @@ mod tests {
         assert_eq!(made.begin_secs, begun - 3600);
         assert_eq!(early, 0);
         assert_eq!(harness.sent_of::<FurnitureMakeFinishNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_clock_set_back_pushes_the_rebased_slots_to_the_open_page() {
+        let mut harness = crafting();
+        start_chair(&mut harness).unwrap();
+        let begun = harness.now_secs();
+        harness.sent();
+
+        let now = harness.world.resource::<WallClock>().now();
+        rewind_wall_clock(&mut harness.world, now.saturating_sub(HOUR));
+        harness.settle();
+
+        let [pushed] = harness.sent_of::<FurnitureMakeRsp>().try_into().unwrap();
+        let slots = pushed.furniture_make_slot.unwrap().furniture_make_data_list;
+        let [slot] = slots.try_into().unwrap();
+        assert_eq!(slot.begin_time, begun - 3600);
+        assert_eq!(slot.make_id, CHAIR_MAKE);
+    }
+
+    #[test]
+    fn a_clock_set_back_pushes_nothing_without_a_craft() {
+        let mut harness = crafting();
+
+        let now = harness.world.resource::<WallClock>().now();
+        rewind_wall_clock(&mut harness.world, now.saturating_sub(HOUR));
+        harness.settle();
+
+        assert!(harness.sent_of::<FurnitureMakeRsp>().is_empty());
     }
 
     #[test]
