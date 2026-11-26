@@ -1293,7 +1293,8 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
 - [x] **WLD-5** The scene init burst sends the scene's tables in official order: world data, scene
   tags, level tags, forces, server time, game time, each field avatar's rows, then the team
   entities (`SyncScenePlayTeamEntityNotify` among them); a same-scene entry sends only the scene
-  rows.
+  rows, with no `PlayerEnterSceneInfoNotify` (official `Scene::playerEnter` sends the host data
+  and it only on a scene change, a relogin or `ENTER_GOTO_RECREATE`).
   - unit-tested: world-scene `scene_init_burst_returns_the_table_kinds_in_order`,
     `a_full_entry_sends_each_field_avatars_rows_between_the_game_time_and_the_team`,
     `a_same_scene_burst_has_only_the_scene_rows`, `scene_data_carries_the_active_tags_of_the_scene`,
@@ -1309,6 +1310,9 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
   - [ ] **In-game:** offer oculi at Mondstadt's Statue of the Seven until it reaches level 2
     (unlocks scene 3 force 1), then relog in Mondstadt; the burst's `SceneForceUnlockNotify` lists
     force 1 with `is_add` unset, and the wind current that level unlocks is still up.
+  - [ ] **In-game:** teleport to another waypoint in the same scene, then use each field avatar's
+    skill; the gate trace shows no `PlayerEnterSceneInfoNotify` between that `SceneInitFinishReq`
+    and its reply, and every skill plays.
 - [x] **WLD-6** The player's weather goes out at entry done, empty when no weather area holds the
   avatar.
   - unit-tested: world-scene `done_sends_the_player_its_weather`
@@ -4894,6 +4898,16 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   - unit-tested: world-gadget `monster_weapons_spawn_with_their_config_props_at_full_hp`
   - [ ] **In-game:** in co-op, fight a shield Mitachurl and hit its wooden shield until it breaks;
     the shield breaks off on both screens and the server log shows no refused hit on its weapon.
+- [x] **WLD-396** Monster and equip part weapons hold their gadget config's abilities from spawn
+  (official `WeaponGadget::init`, as field weapons: WLD-395), and a monster's appear carries each
+  weapon's ability state in its `SceneWeaponInfo` (official `WeaponGadget::toClient`).
+  - unit-tested: world-gadget `a_spawned_monster_weapon_holds_its_gadget_config_abilities`,
+    `scene_monster_info_carries_each_weapons_ability_state`,
+    `a_created_equip_part_weapon_holds_its_gadget_config_abilities`
+  - [ ] **In-game:** walk up to a hilichurl camp with a club-holding hilichurl; the gate trace's
+    `SceneEntityAppearNotify` for it carries the club in `weapon_list` with an ability block, the
+    server log has no unknown-entity line for the club's ability invokes, and the club's swing
+    effects play.
 
 ### 5.2 Alert and engaged players
 Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. Milestones: M3.

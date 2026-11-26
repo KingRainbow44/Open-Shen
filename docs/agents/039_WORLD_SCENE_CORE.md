@@ -2394,3 +2394,12 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   every other rule so one notify carries both, and `force_authority` on a leader moves its
   followers in the same notify. `team::renew_weapon_id` gives a field avatar a new weapon id
   (official `createAndSetWeaponGadget`'s `genNewEntityId`), freeing the old reservation.
+- [11-26-2026] (04:30:00) R04-2 follow-up checked against official 3.4: a same-scene teleport
+  sends no `PlayerEnterSceneInfoNotify`. `Player::enterSceneReady` keeps the current scene on a
+  same-scene entry (`disappearInCurScene`, no leave), so `Scene::playerEnter` at
+  `SceneInitFinishReq` sees the old scene equal to the new one and skips
+  `notifySceneAndHostData` and `notifyPlayerEnterSceneInfo`; they go out only on a scene change,
+  a relogin or `ENTER_GOTO_RECREATE` (which nothing here sends). `scene_init_burst` already does
+  this for every enter type (self, jump, goto, other), so nothing changed; WLD-5's text says so
+  and gains an unticked same-scene check, not run.
+
