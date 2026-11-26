@@ -3382,3 +3382,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   the blossom chest resends `BlossomChestInfoNotify`, the boss chest's appear carries no
   `dead_time`. Agent: keep the time left, never grant time. An unloaded group keeps its stamps.
   Tests seen failing first; in-game checks under WLD-238, WLD-239 and WLD-246, not run.
+- [11-25-2026] (20:40:00) on `fix/clock-rewind-weekly-and-fish-refresh`: the fish pool's daily count (official
+  `refreshDailyOutput`) reset whenever its stamp's day differed from today, so a `time reset` after
+  a `time shift +1d` zeroed it again and the pool's daily limit could be fished twice. A count
+  reset stamped at a later clock now holds through its own day (`refreshed_today` replaces
+  `same_day`), the rule 064 and 070 follow. Test
+  `a_count_reset_at_a_later_clock_holds_through_that_day_after_a_rewind`, seen failing first.
+  In-game check under WLD-289, not run.

@@ -1862,3 +1862,9 @@ None.
   `onSettle` for every won settle. Test
   `a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished`,
   seen failing first. No in-game check: the case needs a duel straddling the Monday reset.
+- [11-25-2026] (20:40:00) on `fix/clock-rewind-weekly-and-fish-refresh`: `needs_refresh` (official `isNeedRefresh`) compared the
+  refresh's week for equality, so a `time reset` after a `time shift` into a later week rolled new
+  guests again. A refresh stamped in this week or a later one now holds through its own week
+  (`WeekClock::this_week_or_later` replaces `same_week`), the rule 064's daily refreshes follow.
+  Test `a_refresh_at_a_later_clock_holds_through_its_own_week_after_a_rewind`, seen failing first.
+  In-game check under GCG-42, not run.
