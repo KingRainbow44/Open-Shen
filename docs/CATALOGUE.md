@@ -8941,8 +8941,8 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - [ ] **In-game:** on an account below Domain 5008's required level, choose co-op matching at its entrance (`tp 1699 257 -666 3`); the start is refused and no banner shows.
 - [x] **FEA-328** A banned player's start is refused with the ban's end.
   - unit-tested: feature-match `a_banned_player_is_told_the_ban_end`
-  - [ ] **In-game:** waits on FEA-216's bans being set (no play calls the force quit hook until FEA-220): with a ban running, choose co-op matching; the start is refused with the ban's end time.
-    - blocked: prerequisite (FEA-220)
+  - [ ] **In-game:** waits on FEA-216's bans being set (no play calls the force quit hook, since no 7.2 matched play opens): with a ban running, choose co-op matching; the start is refused with the ban's end time.
+    - blocked: prerequisite (a 7.2 matched play that opens; none does)
 - [x] **FEA-329** Matching is refused for a guest in another world, a player in a dungeon, a closed multiplayer open state and a second start.
   - unit-tested: feature-match `a_guest_in_another_world_cannot_start_a_match`, `a_player_in_a_dungeon_cannot_start_a_match`, `a_closed_multiplayer_open_state_refuses_the_start`, `starting_twice_is_refused_as_already_in_match`
   - [ ] **In-game:** as a guest in another player's world, choose co-op matching at a domain entrance; the start is refused.
@@ -8987,9 +8987,9 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - blocked: client recovery (the invite countdown, `getInviteValidTimeSec`, is not in the 7.2 client)
 - [x] **FEA-216** Force quit bans: each force quit of a match play lengthens the ban by the next punish row (the last reused), a ban past its end starts the next from now, and bans clear at the daily reset.
   - unit-tested: feature-match `each_force_quit_lengthens_the_ban_by_the_next_row`, `a_ban_past_its_end_starts_the_next_from_now`, `force_quits_past_the_table_reuse_the_last_row`, `bans_clear_at_the_daily_reset`, `a_ban_still_running_at_the_reset_keeps_its_end`, `the_7_2_punish_table_bans_a_first_force_quit_for_a_minute`
-  - partial: the ban rules are built / no play calls the force quit hook until FEA-220, and every force quit is forgiven at the first reset instead of the official daily recover count
+  - partial: the ban rules are built / no play calls the force quit hook (no 7.2 matched play opens), and every force quit is forgiven at the first reset instead of the official daily recover count
   - blocked: server data (079 "Match punish daily recover")
-  - [ ] **In-game:** waits on FEA-220 (no matched play starts yet): force quit a matched play (close the client mid-play), log back in and try to match it again; the start is refused with the ban's end time.
+  - [ ] **In-game:** waits on a 7.2 matched play that opens (none does): force quit a matched play (close the client mid-play), log back in and try to match it again; the start is refused with the ban's end time.
 - [ ] **FEA-331** `PlayerGetForceQuitBanInfoReq` answers the force quit ban info (today an empty answer).
   - blocked: client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id)
 - [x] **FEA-217** Scene plays: the login burst's `ScenePlayInfoListNotify` (rank 4200) lists activated and open plays, even empty; a closed play keeps its record.
