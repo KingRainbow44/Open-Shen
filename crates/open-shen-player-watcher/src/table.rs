@@ -563,6 +563,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::kill_group_specific,
         None,
     ),
+    leaf(T::TreasureMapDoneRegion),
     leaf(T::FinishFindHilichurlLevel),
     leaf(T::CombineItem),
     server(
@@ -749,6 +750,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         world::capture_env_animal_reach_num,
         None,
     ),
+    leaf(T::IrodoriFinishFlowerTheme),
     leaf(T::LuminanceStoneChallengeScoreReach),
     leaf(T::VintageCollectDecorationNum),
     leaf(T::VintageFinishCamp),
@@ -912,6 +914,14 @@ mod tests {
     fn sit_down_in_point_is_a_leaf_the_seam_reports() {
         let mode = handler(T::SitDownInPoint).map(|entry| &entry.mode);
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_treasure_map_region_and_irodori_theme_kinds_are_leaves_their_activities_report() {
+        for kind in [T::TreasureMapDoneRegion, T::IrodoriFinishFlowerTheme] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
     }
 
     #[test]
