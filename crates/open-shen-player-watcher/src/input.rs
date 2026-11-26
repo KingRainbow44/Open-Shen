@@ -12,8 +12,8 @@ use open_shen_player_core::item::{Reliquary, Weapon};
 use open_shen_player_core::team::facts::FieldAvatars;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_types::{
-    ConfigId, DungeonId, GadgetId, GroupId, Guid, ItemCount, ItemId, MainQuestId, MonsterId,
-    PointId, QuestId, SceneId, UnixMillis,
+    AvatarId, ConfigId, DungeonId, GadgetId, GroupId, Guid, ItemCount, ItemId, MainQuestId,
+    MonsterId, PointId, QuestId, SceneId, UnixMillis,
 };
 
 use crate::api::{Step, apply};
@@ -55,6 +55,12 @@ pub enum WatcherEvent {
         old: u32,
         new: u32,
         element: Option<u32>,
+    },
+    /// Official `ObtainAvatarEvent`, with what `getAvatarFilterParam` reads off the new avatar.
+    AvatarObtained {
+        avatar_id: AvatarId,
+        weapon_type: u32,
+        element: u32,
     },
     /// Official `ElementTypeChangeEvent`: the new element's code.
     ElementTypeChanged {
@@ -285,6 +291,7 @@ pub enum EventKind {
     LevelUp,
     AvatarLevelUp,
     AvatarPromoted,
+    AvatarObtained,
     ElementTypeChanged,
     ExpeditionStarted,
     ExpeditionFinished,
@@ -344,6 +351,7 @@ impl WatcherEvent {
             Self::LevelUp { .. } => EventKind::LevelUp,
             Self::AvatarLevelUp { .. } => EventKind::AvatarLevelUp,
             Self::AvatarPromoted { .. } => EventKind::AvatarPromoted,
+            Self::AvatarObtained { .. } => EventKind::AvatarObtained,
             Self::ElementTypeChanged { .. } => EventKind::ElementTypeChanged,
             Self::ExpeditionStarted => EventKind::ExpeditionStarted,
             Self::ExpeditionFinished { .. } => EventKind::ExpeditionFinished,
@@ -577,6 +585,9 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
             new: *promote_level,
             element: promoted_element(world, *guid),
         },
+        PlayerEventKind::AvatarObtained {
+            guid, avatar_id, ..
+        } => obtained_avatar(world, *guid, *avatar_id),
         PlayerEventKind::ElementChanged { new, .. } => WatcherEvent::ElementTypeChanged {
             element: new.code(),
         },
@@ -674,6 +685,20 @@ fn relic_changed(
 fn promoted_element(world: &World, guid: Guid) -> Option<u32> {
     let entity = world.get_resource::<GuidIndex>()?.get(guid)?;
     non_main_element(world, entity)
+}
+
+/// Official reads 0 for an avatar it cannot find or a row it lacks.
+fn obtained_avatar(world: &World, guid: Guid, avatar_id: AvatarId) -> WatcherEvent {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.avatar().avatars.get(avatar_id);
+    let entity = world
+        .get_resource::<GuidIndex>()
+        .and_then(|index| index.get(guid));
+    WatcherEvent::AvatarObtained {
+        avatar_id,
+        weapon_type: row.map_or(0, |row| row.weapon_type.code()),
+        element: entity.map_or(0, |entity| cur_element(world, entity)),
+    }
 }
 
 /// Official reads the row's `city_id` into a 0, so an unknown expedition counts as city 0.

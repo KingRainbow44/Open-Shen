@@ -98,6 +98,31 @@ pub(crate) fn cur_element(world: &World, avatar: Entity) -> u32 {
     element.code()
 }
 
+/// Official `AvatarFilterType` codes, read from an `OBTAIN_AVATAR` watcher's p0.
+const AVATAR_FILTER_AVATAR_ID: u32 = 1;
+const AVATAR_FILTER_WEAPON_TYPE: u32 = 2;
+const AVATAR_FILTER_ELEMENT_TYPE: u32 = 3;
+
+/// Official `ObtainAvatarWatcher`: p0 the filter type, p1 the value; p0 first is an assumption.
+pub(super) fn obtain_avatar(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    let WatcherEvent::AvatarObtained {
+        avatar_id,
+        weapon_type,
+        element,
+    } = *event
+    else {
+        return None;
+    };
+    // Official `getAvatarFilterParam` reads 0 for a filter type it does not know.
+    let filter_param = match config.param(0)? {
+        AVATAR_FILTER_AVATAR_ID => avatar_id.0,
+        AVATAR_FILTER_WEAPON_TYPE => weapon_type,
+        AVATAR_FILTER_ELEMENT_TYPE => element,
+        _ => 0,
+    };
+    (filter_param == config.param(1)?).then_some(Step::Add(1))
+}
+
 /// Official `ElementTypeChangeWatcher`: p0 the element to change to.
 pub(super) fn element_type_change(
     _: &Cx,
@@ -200,7 +225,7 @@ mod tests {
     use open_shen_player_core::avatar::{self, AvatarCore, AvatarDepots, DepotState, TalentId};
     use open_shen_player_core::event::PlayerEventKind;
     use open_shen_resources::WatcherTriggerType;
-    use open_shen_types::{AvatarId, Guid, SkillDepotId, SkillId};
+    use open_shen_types::{AvatarId, Guid, SkillDepotId, SkillId, WeaponType};
 
     use crate::input::WatcherEvent;
     use crate::state::{WatcherId, WatcherKind};
@@ -294,6 +319,46 @@ mod tests {
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
         assert_eq!(harness.progress(higher).unwrap().cur, 0);
+    }
+
+    fn obtain(filter_type: &str, value: &str) -> crate::WatcherConfig {
+        config(
+            WatcherTriggerType::ObtainAvatar,
+            [filter_type, value, "", "", ""],
+            1,
+        )
+    }
+
+    #[test]
+    fn obtain_avatar_counts_an_avatar_whose_filter_param_matches() {
+        let mut harness = Harness::new();
+        let bow = WatcherId::new(WatcherKind::Investigation, 2);
+        let fire = WatcherId::new(WatcherKind::Investigation, 3);
+        let other = WatcherId::new(WatcherKind::Investigation, 4);
+        harness.add(ID, &obtain("1", &BOWMAN.0.to_string()));
+        harness.add(bow, &obtain("2", &WeaponType::Bow.code().to_string()));
+        harness.add(fire, &obtain("3", &FIRE.to_string()));
+        harness.add(other, &obtain("1", &SWORDSMAN.0.to_string()));
+
+        harness.obtain_avatar(BOWMAN);
+
+        for counted in [ID, bow, fire] {
+            assert_eq!(harness.progress(counted).unwrap().cur, 1);
+        }
+        assert_eq!(harness.progress(other).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn obtain_avatar_reads_zero_for_an_unknown_filter_type() {
+        let mut harness = Harness::new();
+        let nonzero = WatcherId::new(WatcherKind::Investigation, 2);
+        harness.add(ID, &obtain("4", "0"));
+        harness.add(nonzero, &obtain("4", &BOWMAN.0.to_string()));
+
+        harness.obtain_avatar(BOWMAN);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(nonzero).unwrap().cur, 0);
     }
 
     #[test]
