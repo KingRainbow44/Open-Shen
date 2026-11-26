@@ -92,8 +92,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-177, PLT-178, PLT-281, PLT-282, PLT-283, PLT-284, PLT-285, PLT-286, PLT-287, PLT-180
 - [ ] **WLD 4.1** Gadget spawn, state and interaction (M2, M3): WLD-218, WLD-221
 - [ ] **WLD 4.5** Ground drops and energy particles (M3): WLD-254
-- [ ] **WLD 5.2** Alert and engaged players (M3): WLD-310
-- [ ] **WLD 5.3** Monster death and drops (M2, M3): WLD-317, WLD-318
+- [ ] **WLD 5.3** Monster death and drops (M2, M3): WLD-317
 - [ ] **DUN 8.1** Group challenges: start, banners, timers and view (M2, M3): DUN-5, DUN-74, DUN-75, DUN-76
 - [ ] **DUN 8.2** Group challenge conditions (M2, M3): DUN-8, DUN-80
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (M4): FEA-100
@@ -215,7 +214,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.10** Env animals (9 tests): WLD-284, WLD-285, WLD-288
 - [ ] **WLD 5.1** Monster spawn, names and levels (4 tests): WLD-298, WLD-372, WLD-373, WLD-301
 - [ ] **WLD 5.2** Alert and engaged players (1 test): WLD-307
-- [ ] **WLD 5.3** Monster death and drops (9 tests): WLD-311, WLD-312, WLD-313, WLD-314, WLD-319, WLD-320
+- [ ] **WLD 5.3** Monster death and drops (10 tests): WLD-311, WLD-312, WLD-313, WLD-314, WLD-318, WLD-319, WLD-320
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
 - [ ] **WLD 6.1** Galleries (timed minigames) (1 test): WLD-328
 - [ ] **WLD 6.4** Seal battles (1 test): WLD-392
