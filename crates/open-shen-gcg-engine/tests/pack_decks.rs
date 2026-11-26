@@ -81,6 +81,26 @@ const NIGHTSOUL_INVITATION_GAMES: [u32; 12] = [
 ];
 /// Mavuika's character invitation games, whose decks hold her, Xilonen and Citlali.
 const MAVUIKA_INVITATION_GAMES: [u32; 4] = [131501, 131502, 131503, 131504];
+/// One game per enemy deck of weekly guests 273, 278, 281, 284, 289 and 296.
+const LATER_GUEST_GAMES: [u32; 24] = [
+    2731, 2732, 2733, 2735, 2781, 2782, 2783, 2785, 2811, 2812, 2813, 2815, 2841, 2842, 2843, 2845,
+    2891, 2892, 2893, 2895, 2961, 2962, 2963, 2965,
+];
+/// The character invitation games of Sethos, Lan Yan, Mizuki, Escoffier, Dahlia and Illuga.
+const LATER_INVITATION_GAMES: [u32; 24] = [
+    141301, 141302, 141303, 141304, 151201, 151202, 151203, 151204, 151401, 151402, 151403, 151404,
+    111501, 111502, 111503, 111504, 121501, 121502, 121503, 121504, 161201, 161202, 161203, 161204,
+];
+/// One game per enemy deck of weekly guests 272, 275, 279, 283, 286 and 294.
+const LATEST_GUEST_GAMES: [u32; 24] = [
+    2721, 2722, 2723, 2725, 2751, 2752, 2753, 2755, 2791, 2792, 2793, 2795, 2831, 2832, 2833, 2835,
+    2861, 2862, 2863, 2865, 2941, 2942, 2943, 2945,
+];
+/// The character invitation games of Emilie, Chasca, Heizou, Ifa, Ororon and Durin.
+const LATEST_INVITATION_GAMES: [u32; 24] = [
+    171001, 171002, 171003, 171004, 151101, 151102, 151103, 151104, 151301, 151302, 151303, 151304,
+    151501, 151502, 151503, 151504, 141601, 141602, 141603, 141604, 131701, 131702, 131703, 131704,
+];
 /// Candace's character invitation games, whose decks hold her talent The Overflow.
 const TALENT_INVITATION_GAMES: [u32; 4] = [120701, 120702, 120703, 120704];
 /// The character invitation games of Wriothesley, Chevreuse, Zhongli and Navia.
@@ -139,6 +159,10 @@ fn scripted_games() -> impl Iterator<Item = u32> {
         .chain(NIGHTSOUL_GUEST_GAMES)
         .chain(NIGHTSOUL_INVITATION_GAMES)
         .chain(MAVUIKA_INVITATION_GAMES)
+        .chain(LATER_GUEST_GAMES)
+        .chain(LATER_INVITATION_GAMES)
+        .chain(LATEST_GUEST_GAMES)
+        .chain(LATEST_INVITATION_GAMES)
 }
 
 fn starter() -> DeckList {
