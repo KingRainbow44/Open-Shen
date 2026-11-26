@@ -1300,3 +1300,30 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
     holds no code naming them (its string table has none; the enum lives only in metadata), so
     079's capture decides them. `quest-report` now lists recovered talk execs per main.
   - Tests seen failing on `todo!()` stubs first. In-game (QST-227, QST-257), not run.
+- [11-26-2026] (02:38:00) Commission map marks on `fix/player-quest-commission-map-markers`
+  (CHECKLIST L12-7, QST-113): the handbook listed the day's commissions but the map showed no
+  mark. Official 3.4 sends `WorldOwnerDailyTaskNotify` only from `notifyWorldAndOwnerData`, first
+  in it, at the `SceneInitFinishReq` that enters the world (`playerEnter`, and `notifyWorldData` on
+  a relogin), to the owner and to each guest entering; `notifyAllData` sends only
+  `DailyTaskDataNotify` and the vars. Client recovery: the 7.2 client stores the list on receipt
+  and places each unfinished task's map mark ten frames later through the in-level mark manager,
+  whose `centerPosition` resolves through the client's own dummy points; with no level loaded yet
+  (the login burst) the mark is dropped and nothing adds it again. No task field is missing.
+  Design:
+  - `daily::world_notify(world, owner) -> Option<WorldOwnerDailyTaskNotify>` (official
+    `fillOwnerDailyTaskNotify`, the old private `owner_notify`); the login burst stops sending it.
+  - The game seam's `notifyWorldAndOwnerData` (`owner_scene_init_finished`, `player_joined_world`
+    in `seam/exploration.rs`, big world only) sends it first, before the routines. The owner's
+    once-per-session marker is cleared at `Login`, so a relogin (a rebind keeps the entity) hears
+    the owner data again, as official `notifyWorldData`; without it a relogin would lose the list.
+  - Tests: player-quest `the_burst_sends_cities_data_vars_then_the_encounter_bar` (renamed from
+    `the_burst_sends_cities_data_vars_the_task_list_then_the_encounter_bar`); game
+    `the_owner_hears_the_commissions_first_at_the_first_scene_init`,
+    `a_guest_joining_the_world_hears_the_owners_commissions_first`,
+    `a_relogin_tells_the_owner_the_world_routines_again`. In-game checks under QST-113 and
+    QST-121.
+  - Not built: official `HomeWorld::notifyWorldData` also sends the player's own list on a relogin
+    in a realm; Open Shen's realm seam has no `notifyWorldData` yet.
+  - Tests seen failing first. fmt and workspace clippy pass; `open-shen-player-quest` and
+    `open-shen-game` (with `feature-exploration`) tests pass; the workspace test run was not run.
+    In-game checks not run.
