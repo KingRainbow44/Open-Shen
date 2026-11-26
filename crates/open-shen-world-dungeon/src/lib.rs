@@ -26,7 +26,7 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_world_scene::info::InfoHooks;
 
-pub use candidate::{CandidateTeam, CandidateTeamChanged, CandidateTeamStarted};
+pub use candidate::{CandidateChecks, CandidateTeam, CandidateTeamChanged, CandidateTeamStarted};
 pub use config::DungeonConfig;
 pub use data::relax_time;
 pub use def::DungeonDef;
@@ -101,6 +101,7 @@ fn build(r: &mut Registrar) {
 }
 
 fn init(world: &mut World, _: &WorldInit) {
+    world.init_resource::<CandidateChecks>();
     world.init_resource::<CandidateTeam>();
     world.init_resource::<DungeonConfig>();
     let mut hooks = world.resource_mut::<InfoHooks>();

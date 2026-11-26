@@ -46,6 +46,16 @@ const SPECIAL_REPLAY: [&str; 10] = [
     "DUNGEON_DUEL_HEART",
 ];
 
+/// The `Other` kinds official's candidate team runs `checkEnterActivityDungeon` for.
+const CANDIDATE_ACTIVITY: [&str; 4] = [
+    "DUNGEON_FLEUR_FAIR",
+    "DUNGEON_CHANNELLER_SLAB_LOOP",
+    HACHI,
+    "DUNGEON_EFFIGY_CHALLENGE_V2",
+];
+
+pub(crate) const HACHI: &str = "DUNGEON_HACHI";
+
 /// The row's `type`; the names this crate reads by name, the other 7.2 values as `Other`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DungeonKind {
@@ -88,6 +98,15 @@ impl DungeonKind {
         match self {
             Self::Tower | Self::SummerV2 | Self::WindField => true,
             Self::Other(name) => SPECIAL_REPLAY.contains(&name.as_str()),
+            _ => false,
+        }
+    }
+
+    /// Official's candidate create and invite run the activity check only for these kinds.
+    pub fn runs_candidate_activity_check(&self) -> bool {
+        match self {
+            Self::BlitzRush | Self::Chess | Self::SummerV2 | Self::WindField => true,
+            Self::Other(name) => CANDIDATE_ACTIVITY.contains(&name.as_str()),
             _ => false,
         }
     }
@@ -364,6 +383,35 @@ mod tests {
         }
         for name in plain {
             assert!(!DungeonKind::from_name(name).is_special_replay(), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_candidate_activity_check_runs_for_the_eight_official_kinds() {
+        let checked = [
+            "DUNGEON_FLEUR_FAIR",
+            "DUNGEON_CHANNELLER_SLAB_LOOP",
+            "DUNGEON_BLITZ_RUSH",
+            "DUNGEON_CHESS",
+            "DUNGEON_HACHI",
+            "DUNGEON_SUMMER_V2",
+            "DUNGEON_WIND_FIELD",
+            "DUNGEON_EFFIGY_CHALLENGE_V2",
+        ];
+        let unchecked = [
+            "DUNGEON_FIGHT",
+            "DUNGEON_ACTIVITY",
+            "DUNGEON_CHANNELLER_SLAB_ONE_OFF",
+            "DUNGEON_THEATRE_MECHANICUS",
+        ];
+
+        for name in checked {
+            let kind = DungeonKind::from_name(name);
+            assert!(kind.runs_candidate_activity_check(), "{name}");
+        }
+        for name in unchecked {
+            let kind = DungeonKind::from_name(name);
+            assert!(!kind.runs_candidate_activity_check(), "{name}");
         }
     }
 

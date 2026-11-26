@@ -83,8 +83,8 @@ mechanicus kinds.
   `point` also finds hide and seek's born points.
 - `src/handlers.rs`: `InterruptGalleryReq` and `GetAllSceneGalleryInfoReq` (7.2 ids 29535, 346).
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-play`, after world-dungeon): the
-  gallery kinds, the info notify react system, the subscribers, the despawning hooks and the
-  seal's `leaving` hook.
+  gallery kinds, the info notify react system, the subscribers, the despawning hooks, the
+  seal's `leaving` hook and `any_running` as world-dungeon's candidate gallery check.
 - `src/multistage/char_amusement.rs`: Official `CharAmusementMultistagePlay` and
   `CharAmusementDungeonContext`: `CharAmusementContext` on the dungeon scene (`insert_context`
   from `DungeonScene.team`, none when the first level lends nothing, `next_level`,
