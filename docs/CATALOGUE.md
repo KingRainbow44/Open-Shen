@@ -615,8 +615,8 @@ Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), r
   - [ ] **In-game:** with the same row, grant ten chunks, relog after the two minutes; they are gone on login and the expired items dialog still offers the 20 Mora.
 - [x] **ACC-125** Exchanging Genesis Crystals for Primogems (`McoinExchangeHcoinReq` 6708, `McoinExchangeHcoinRsp` 9352), as official 3.4: the ratio is `CONST_VALUE_PRODUCT_PARAM`'s third value (1 in 7.2), an off-ratio or zero count is `FAIL`, short or owed crystals `MCOIN_NOT_ENOUGH`, a Primogem count past u32 `HCOIN_EXCEED_LIMIT`; the Primogems arrive with no add hint.
   - unit-tested: player-core `exchanging_pays_the_crystals_and_adds_the_primogems_without_a_hint`, `a_zero_count_or_a_count_off_the_ratio_fails_and_still_echoes`, `short_crystals_or_crystal_debt_is_not_enough`, `primogems_that_would_wrap_past_u32_are_refused_before_paying`
-  - [ ] **In-game:** with 100 Genesis Crystals (console), exchange 60 in the shop's Genesis Crystal panel; the panel closes without an error, the crystals read 40 and the Primogems rise by 60.
-  - [ ] **In-game:** with 10 Genesis Crystals, try to exchange 20; the client shows the not enough crystals message and nothing changes.
+  - [x] **In-game:** with 100 Genesis Crystals (console), exchange 60 in the shop's Genesis Crystal panel; the panel closes without an error, the crystals read 40 and the Primogems rise by 60.
+  - [x] **In-game:** with 10 Genesis Crystals, try to exchange 20; the client shows the not enough crystals message and nothing changes.
 - [x] **ACC-263** Dropping an item from the bag (`DropItemReq`) answers success and drops nothing, as official 3.4 (no ground drop exists there).
   - unit-tested: player-core `dropping_an_item_answers_success_and_keeps_it`
   - [ ] **In-game:** with the gate trace on, look for a 7.2 bag action that sends `DropItemReq` (3858); if one does, `DropItemRsp` answers retcode 0 and the item stays in the bag with its count.
