@@ -435,7 +435,7 @@ Crates: player-core (`basic/time.rs`, `basic/daily.rs`), game (seam `facts.rs`).
 - [x] **ACC-286** While the player clock runs, the player time is resent every 10 s (`PlayerTimeNotify`, official `PausableTimerMgr::update`); a paused clock resends nothing.
   - unit-tested: player-core `a_running_clock_resends_the_player_time_every_ten_seconds_and_a_paused_one_never`
   - see also: ACC-85
-  - [ ] **In-game:** log in and stand still for 30 s, then open the Paimon menu alone for 30 s; the gate trace shows `PlayerTimeNotify` (28073) about every 10 s while standing and none while the menu is open.
+  - [x] **In-game:** log in and stand still for 30 s, then open the Paimon menu alone for 30 s; the gate trace shows `PlayerTimeNotify` (28073) about every 10 s while standing and none while the menu is open.
 - [x] **ACC-86** The daily reset runs at 4 am in `[game.daily] timezone` (the host's zone when unset, DST-proof): a login counts every crossed boundary as one refresh, a player online at the boundary is refreshed by a timer (`ServerTimeNotify`), weeks start Monday at the reset hour.
   - unit-tested: player-core `next_boundary_is_four_in_the_morning_in_the_configured_zone`, `the_reset_stays_at_four_local_across_both_dst_changes`, `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`, `a_login_on_the_same_day_crosses_nothing`, `the_boundary_timer_refreshes_a_player_who_stays_online`, `local_month_follows_the_zone`; game `the_daily_time_zone_reads_an_iana_name_and_refuses_an_unknown_one`
   - [ ] **In-game:** with no `[game.daily] timezone` on a host whose clock is not UTC, open Mondstadt's general goods shop; its refresh countdown ends at the next 4 am on the host's clock.
