@@ -138,6 +138,8 @@ pub enum WatcherEvent {
         scene_id: SceneId,
         gadget_id: GadgetId,
         area_id: u32,
+        /// The block's area for the chest's group, official `deprecated_group_area_id`.
+        group_area_id: u32,
     },
     /// Official `InteractConsumeGadgetEvent`; `area_id` is the gadget's script entry's, else 0.
     GadgetInteractConsumed {

@@ -49,21 +49,23 @@ fn in_city_and_areas(cx: &Cx, config: &WatcherConfig, area_id: u32) -> bool {
     in_city && (areas.is_empty() || areas.contains(&area_id))
 }
 
-/// Official `OpenChestWithGadgetIdWatcher`: p0 the gadgets, p1 a city (0 any), p2 the areas.
+/// Official `OpenChestWithGadgetIdWatcher`: p0 the gadgets, p1 the group's city, p2 its areas.
 pub(super) fn open_chest_with_gadget_id(
     cx: &Cx,
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
     let WatcherEvent::ChestOpened {
-        gadget_id, area_id, ..
+        gadget_id,
+        group_area_id,
+        ..
     } = *event
     else {
         return None;
     };
     let listed = id_set(config, 0).contains(&gadget_id.0);
 
-    (listed && in_city_and_areas(cx, config, area_id)).then_some(Step::Add(1))
+    (listed && in_city_and_areas(cx, config, group_area_id)).then_some(Step::Add(1))
 }
 
 /// Official `MonsterDieWatcher`: p0 the monsters, p1 whether a co-op kill counts.
@@ -429,8 +431,34 @@ mod tests {
                 scene_id: scene,
                 gadget_id: gadget,
                 area_id: area,
+                group_area_id: area,
             });
         }
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn open_chest_with_gadget_id_filters_by_the_chest_group_s_area_not_the_chest_s() {
+        let mut harness = Harness::new();
+        let gadgets = CHEST.0.to_string();
+        let areas = AREA.to_string();
+        let watcher = config(
+            WatcherTriggerType::OpenChestWithGadgetId,
+            [&gadgets, "1", &areas, "", ""],
+            10,
+        );
+        harness.add(ID, &watcher);
+        let opened = |area_id, group_area_id| WatcherEvent::ChestOpened {
+            scene_id: SceneId(3),
+            gadget_id: CHEST,
+            area_id,
+            group_area_id,
+        };
+
+        harness.feed(opened(LONE_AREA, AREA));
+        harness.feed(opened(AREA, LONE_AREA));
+        harness.feed(opened(AREA, FAR_AREA));
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }

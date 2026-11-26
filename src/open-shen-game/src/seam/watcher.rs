@@ -640,6 +640,7 @@ fn chest_opened(world: &mut World, event: &ChestOpened) {
         scene_id,
         gadget_id: event.gadget_id,
         area_id: gadget_area(world, scene_id, event.group_id, event.config_id).unwrap_or(0),
+        group_area_id: group_area(world, scene_id, event.group_id).unwrap_or(0),
     };
     let owner = world.resource::<WorldOwner>().uid;
     feed_uid(world, owner, &input);
@@ -679,6 +680,13 @@ fn gadget_area(
     gadgets
         .find(|gadget| gadget.config_id == config_id)?
         .area_id
+}
+
+/// Official `Group::getAreaId`: the block's area for the group, none outside a group.
+fn group_area(world: &World, scene_id: SceneId, group_id: GroupId) -> Option<u32> {
+    let scene = scene_entity(world, scene_id)?;
+    let group = world.get::<Group>(find_group(world, scene, group_id)?)?;
+    group.entry.area
 }
 
 /// The monster's script entry area, 0 when unset; `None` without the entry, which official skips.
