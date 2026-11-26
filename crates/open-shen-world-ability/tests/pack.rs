@@ -5,26 +5,20 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
 use open_shen_types::{MonsterId, SceneId, Uid, UnixMillis, Vec2, Vec3};
-use open_shen_world_ability::{Abilities, MonsterEmbryos, init_monster_abilities};
+use open_shen_world_ability::{
+    Abilities, InstancedAbilityId, MonsterEmbryos, init_monster_abilities,
+};
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
 
 const HILICHURL: MonsterId = MonsterId(21010101);
+/// Its config repeats four sleep and sit entries, which the 7.2 client builds once.
+const ICE_HILICHURL: MonsterId = MonsterId(21010901);
 
 #[test]
 fn a_7_2_hilichurl_gets_the_non_humanoid_list_then_its_config_abilities() {
-    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
-        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+    let Some(data) = test_pack() else {
         return;
     };
-    let pack = PackDir::open(&ResourcesConfig { path: pack.into() }).unwrap();
-    let areas = [
-        Area::Ability,
-        Area::Avatar,
-        Area::Item,
-        Area::Monster,
-        Area::Gadget,
-    ];
-    let data = Arc::new(ResourcePack::load_from(&pack, &areas).unwrap());
     let mut world = new_world(&data);
     let monster = world.spawn_empty().id();
 
@@ -56,6 +50,47 @@ fn a_7_2_hilichurl_gets_the_non_humanoid_list_then_its_config_abilities() {
         .map(|instance| instance.config.name.as_str())
         .collect();
     assert_eq!(held, expected);
+}
+
+#[test]
+fn an_ice_hilichurl_holds_its_elite_set_at_the_id_its_7_2_client_names() {
+    let Some(data) = test_pack() else {
+        return;
+    };
+    let mut world = new_world(&data);
+    let monster = world.spawn_empty().id();
+
+    let embryos = MonsterEmbryos {
+        monster_id: ICE_HILICHURL,
+        affixes: &[],
+        is_elite: false,
+        is_light_config: false,
+    };
+    init_monster_abilities(&mut world, monster, &embryos);
+
+    let abilities = world.get::<Abilities>(monster).unwrap();
+    let elite_set = abilities.get(InstancedAbilityId(20)).unwrap();
+    assert_eq!(elite_set.config.name, "Monster_Hili_Ice_EliteSet");
+    assert_eq!(
+        elite_set.config.modifier(0).unwrap().name,
+        "UNIQUE_MonsterEliteAffix_DefaultState"
+    );
+}
+
+fn test_pack() -> Option<Arc<ResourcePack>> {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return None;
+    };
+    let pack = PackDir::open(&ResourcesConfig { path: pack.into() }).unwrap();
+    let areas = [
+        Area::Ability,
+        Area::Avatar,
+        Area::Item,
+        Area::Monster,
+        Area::Gadget,
+    ];
+    Some(Arc::new(ResourcePack::load_from(&pack, &areas).unwrap()))
 }
 
 fn new_world(data: &Arc<ResourcePack>) -> World {

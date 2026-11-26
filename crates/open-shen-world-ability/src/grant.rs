@@ -295,6 +295,10 @@ pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &Mons
     }
     wanted.extend(default_wanted(affix_names(false)));
 
+    // The 7.2 client builds a repeat once and spends no id on it; official 3.4 numbers it.
+    let mut seen = HashSet::new();
+    wanted.retain(|want| seen.insert((want.name, want.override_name)));
+
     reconcile(world, monster, &wanted);
 }
 
@@ -815,6 +819,39 @@ mod tests {
         assert_eq!(
             embryo_names(&harness, entity),
             Some(names.map(AbilityHash::of).to_vec())
+        );
+    }
+
+    #[test]
+    fn a_monster_skips_a_repeated_entry_so_its_ids_match_the_7_2_client() {
+        let mut harness = Harness::new();
+        let mut tables = testing::ability_tables();
+        tables.defaults.non_humanoid_move_abilities = Some(vec!["NonHumanoid_Test".to_owned()]);
+        let config = tables.entities.get_mut(testing::MONSTER_CONFIG).unwrap();
+        config.abilities.extend(config.abilities.clone());
+        let mut pack = testing::pack();
+        pack.set_ability(tables);
+        harness.world.insert_resource(GameData(Arc::new(pack)));
+        let entity = harness.world.spawn_empty().id();
+
+        init_monster_abilities(&mut harness.world, entity, &monster(true, false));
+
+        let names = [
+            "Affix_Pre",
+            "NonHumanoid_Test",
+            "Monster_Test_Light",
+            "Monster_Test_Config",
+            "Elite_Test",
+            "Affix_Post",
+        ];
+        assert_eq!(
+            embryo_names(&harness, entity),
+            Some(names.map(AbilityHash::of).to_vec())
+        );
+        let abilities = harness.world.get::<Abilities>(entity).unwrap();
+        assert_eq!(
+            abilities.find_by_hash(AbilityHash::of("Elite_Test")),
+            Some(InstancedAbilityId(5))
         );
     }
 
