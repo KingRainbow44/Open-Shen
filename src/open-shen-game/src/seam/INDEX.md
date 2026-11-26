@@ -276,8 +276,8 @@ and info hooks, and the moderation callout.
   not granted: an energy particle or orb goes to world-combat's `use_energy_item`. A reward statue
   takes world-dungeon's statue path first (`OPEN_STATUE`): world-gadget's `interact::reachable`
   (`ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` too far, either with interact type `NONE`),
-  `statue::plan`, `check_cost` (Primogems at player-core's `resin::purchase_price`), the
-  statue's drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll,
+  `statue::plan`, `check_cost` (Primogems at player-core's `resin::purchase_price`),
+  `statue::op_activity_drop_count` for an op activity claim, the statue's drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll,
   `check_loose`, then `pay` (a Primogem claim counted as the day's resin purchase), `grant` under
   `DUNGEON_STATUE_DROP`, `GadgetAutoPickDropInfoNotify` with what was granted (official's statue
   drop reason shows it) and `statue::apply`; a `Start` op only checks.

@@ -50,6 +50,7 @@ const MIST_TRIAL_STAT_EXCEL: &str =
     "ExcelBinOutput/ActivityMistTrialStatisticsListExcelConfigData.json";
 const SUMMER_TIME_FLOAT_SIGNAL_EXCEL: &str =
     "ExcelBinOutput/ActivitySummerTimeFloatSignalExcelConfigData.json";
+const OP_ACTIVITY_BONUS_EXCEL: &str = "ExcelBinOutput/OpActivityBonusExcelConfigData.json";
 const FIND_HILICHURL_EXCEL: &str = "ExcelBinOutput/FindHilichurlExcelConfigData.json";
 const FIND_HILICHURL_LEVEL_EXCEL: &str = "ExcelBinOutput/FindHilichurlHiliWeiExcelConfigData.json";
 const ASTER_MID_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/AsterMidDifficultyExcelConfigData.json";
@@ -734,6 +735,42 @@ impl Row for AsterMidDifficultyRow {
     }
 }
 
+/// The only source official 3.4 maps; 7.2's `SOURCE_TYPE_RELIQUARY_DUNGEON` is newer.
+const DUNGEON_BONUS: &str = "SOURCE_TYPE_DUNGEON";
+
+/// `OpActivityBonusExcelConfigData`: a double drop bonus and the sources it covers.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OpActivityBonusRow {
+    pub bonus_id: u32,
+    /// `SOURCE_TYPE_DUNGEON`, `SOURCE_TYPE_BLOSSOM`, ...
+    pub source_type: String,
+    /// `"4200,4201"` for a dungeon bonus: the dungeon ids.
+    pub source_param: String,
+}
+
+impl OpActivityBonusRow {
+    /// Official `rewriteOpActivityBonusExcelConfig`'s `dungeon_id_bonus_map` entries of this row.
+    pub fn dungeons(&self) -> Vec<DungeonId> {
+        if self.source_type != DUNGEON_BONUS {
+            return Vec::new();
+        }
+        self.source_param
+            .split([',', ';'])
+            .filter_map(|id| id.trim().parse().ok())
+            .map(DungeonId)
+            .collect()
+    }
+}
+
+impl Row for OpActivityBonusRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.bonus_id
+    }
+}
+
 /// `Area::Activity`; every file is optional, and a pack without them opens no activity.
 #[derive(Debug, Default)]
 pub struct ActivityTables {
@@ -763,6 +800,7 @@ pub struct ActivityTables {
     pub find_hilichurls: Table<FindHilichurlRow>,
     pub find_hilichurl_levels: Table<FindHilichurlLevelRow>,
     pub aster_mid_difficulties: Table<AsterMidDifficultyRow>,
+    pub op_activity_bonuses: Table<OpActivityBonusRow>,
     /// Empty when the pack has no `Server/NewActivityExec.json`.
     pub day_execs: MultiTable<ActivityDayExec>,
     pub fleur_fair_dungeons: Table<FleurFairDungeonRow>,
@@ -825,6 +863,7 @@ impl ActivityTables {
             find_hilichurls: table(pack, FIND_HILICHURL_EXCEL, &mut errors),
             find_hilichurl_levels: table(pack, FIND_HILICHURL_LEVEL_EXCEL, &mut errors),
             aster_mid_difficulties: table(pack, ASTER_MID_DIFFICULTY_EXCEL, &mut errors),
+            op_activity_bonuses: table(pack, OP_ACTIVITY_BONUS_EXCEL, &mut errors),
             day_execs,
             fleur_fair_dungeons,
             sales,
@@ -870,6 +909,7 @@ impl ActivityTables {
             self.find_hilichurls.len(),
             self.find_hilichurl_levels.len(),
             self.aster_mid_difficulties.len(),
+            self.op_activity_bonuses.len(),
             self.day_execs.len(),
             self.fleur_fair_dungeons.len(),
             self.sales.len(),
@@ -1114,6 +1154,24 @@ mod tests {
             (row.key(), row.schedule_id, row.trial_avatar_id),
             (62, 5_114_001, 6001)
         );
+    }
+
+    #[test]
+    fn a_dungeon_bonus_lists_its_dungeons_and_a_blossom_bonus_none() {
+        let dungeon = r#"{"bonusId": 1005, "bonusRatio": 2, "openLevel": 25,
+            "sourceParam": "4200,4201,4202", "sourceType": "SOURCE_TYPE_DUNGEON", "tabId": 2}"#;
+        let blossom = r#"{"bonusId": 1001, "bonusRatio": 2, "sourceParam": "1",
+            "sourceType": "SOURCE_TYPE_BLOSSOM"}"#;
+
+        let dungeon: OpActivityBonusRow = serde_json::from_str(dungeon).unwrap();
+        let blossom: OpActivityBonusRow = serde_json::from_str(blossom).unwrap();
+
+        assert_eq!(dungeon.key(), 1005);
+        assert_eq!(
+            dungeon.dungeons(),
+            [DungeonId(4200), DungeonId(4201), DungeonId(4202)]
+        );
+        assert!(blossom.dungeons().is_empty());
     }
 
     #[test]

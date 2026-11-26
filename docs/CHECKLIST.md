@@ -188,7 +188,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (M1, M3, M6): WLD-263
 - [ ] **MP 13.1** Co-op availability and the co-op screen (M6): MP-7
 
-- [ ] **DUN 8.11** Reward tree (statue) claims (M7): DUN-96
 - [ ] **DUN 8.12** Co-op domains: candidate teams (M7): DUN-49
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-147, PRO-148
 
@@ -764,7 +763,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Security channel decrypt tables"): ACC-17
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324
 - [ ] server data (079 "Server group, block and scene Lua"), server data (079 "Common Lua module bodies"): PLT-164
-- [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243
+- [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, DUN-96
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"); nothing sends `OpActivityStateNotify` yet: PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116
 - [ ] server data (079 "Strongbox output pools"): ACC-264

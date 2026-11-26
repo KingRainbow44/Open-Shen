@@ -6496,7 +6496,10 @@ Crates: world-dungeon (`statue.rs`), world-gadget (statue claims), game seam (`i
   - blocked: server data (079 "Boss and blossom chests")
   - [ ] **In-game:** defeat Childe in his weekly boss domain and touch the reward chest; it opens for 30 Original Resin in the week's first three claims (60 after) and grants the boss drop.
 - [ ] **DUN-96** Reward tree claims under a Reunion privilege or an op activity bonus (`REUNION_PRIVILEGE`, `OP_ACTIVITY`); Stellar Reunion itself is FUT-13.
-  - partial: both cost types are refused with `FAIL` / not built
+  - partial: refused as official refuses with neither open: a Reunion privilege `FAIL` before the cost, an op activity bonus after the cost check, `FAIL` for a dungeon no `SOURCE_TYPE_DUNGEON` bonus row covers and `OP_ACTIVITY_NOT_OPEN` for one it does / the claims themselves
+  - unit-tested: world-dungeon `a_reunion_privilege_claim_is_refused_as_no_privilege_is_ever_valid`, `an_op_activity_claim_is_priced_as_original_resin`, `the_op_activity_check_fails_without_a_bonus_and_is_not_open_with_one`; resources `a_dungeon_bonus_lists_its_dungeons_and_a_blossom_bonus_none`
+  - blocked: server data (079 "Sign-in, bonus and op activity schedules")
+  - blocked: prerequisite (FUT-13, Stellar Reunion privileges)
 
 ### 8.12 Co-op domains: candidate teams
 Crates: world-dungeon (`candidate.rs`), game seam (`dungeon.rs`). Plans: 050, 032. Milestones: M7.

@@ -53,6 +53,12 @@ pub fn plan(
     let scene = dungeon_of(world, player).ok_or(Retcode::FAIL)?;
     let instance = world.get::<DungeonScene>(scene).ok_or(Retcode::FAIL)?;
     let statue = instance.def.statue.ok_or(Retcode::FAIL)?;
+
+    // Official `isReunionPrivilegeValid`; Stellar Reunion is not built, so none ever is.
+    if cost_type == ResinCostType::REUNION_PRIVILEGE {
+        return Err(Retcode::FAIL);
+    }
+
     let times = claim_times(cost_type, times)?;
 
     let original = ItemCount {
@@ -61,10 +67,8 @@ pub fn plan(
     };
     let (cost, drop_count) = match cost_type {
         ResinCostType::NORMAL => (ClaimCost::Items(original), times),
-        // Reunion privileges and op activity bonuses are not built.
-        ResinCostType::REUNION_PRIVILEGE | ResinCostType::OP_ACTIVITY => {
-            return Err(Retcode::FAIL);
-        }
+        // The seam asks `op_activity_drop_count` for the rolls once the cost checks out.
+        ResinCostType::OP_ACTIVITY => (ClaimCost::Items(original), 0),
         _ => match stand_in_cost(world, cost_type, Some(original)) {
             Some(stand_in) => (stand_in?, CONDENSED_ROLLS),
             None => return Err(Retcode::GADGET_INTERACT_PARAM_ERROR),
@@ -80,6 +84,20 @@ pub fn plan(
         drop: statue.drop,
         drop_count,
     })
+}
+
+/// Official `tryGetMaxDropCountInDungeon`, run after the cost check; no op activity ever opens.
+pub fn op_activity_drop_count(world: &World, dungeon_id: DungeonId) -> Result<u32, Retcode> {
+    let data = &world.resource::<GameData>().0;
+    let bonuses = &data.activity().op_activity_bonuses;
+    if !bonuses
+        .iter()
+        .any(|row| row.dungeons().contains(&dungeon_id))
+    {
+        return Err(Retcode::FAIL);
+    }
+
+    Err(Retcode::OP_ACTIVITY_NOT_OPEN)
 }
 
 /// Official `interact` after the items: the claim, `EVENT_DUNGEON_REWARD_GET`, the claim event.
@@ -246,6 +264,39 @@ mod tests {
                 "{cost_type:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_reunion_privilege_claim_is_refused_as_no_privilege_is_ever_valid() {
+        let mut harness = Harness::new();
+
+        let refused = claim(&mut harness, FIGHT, ResinCostType::REUNION_PRIVILEGE);
+
+        assert_eq!(refused, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn an_op_activity_claim_is_priced_as_original_resin() {
+        let mut harness = Harness::new();
+
+        let plan = claim(&mut harness, FIGHT, ResinCostType::OP_ACTIVITY).unwrap();
+
+        let cost = ItemCount {
+            item: ORIGINAL_RESIN,
+            count: 20,
+        };
+        assert_eq!(plan.cost, ClaimCost::Items(cost));
+    }
+
+    #[test]
+    fn the_op_activity_check_fails_without_a_bonus_and_is_not_open_with_one() {
+        let harness = Harness::new();
+
+        let bare = op_activity_drop_count(&harness.world, DAILY);
+        let covered = op_activity_drop_count(&harness.world, FIGHT);
+
+        assert_eq!(bare, Err(Retcode::FAIL));
+        assert_eq!(covered, Err(Retcode::OP_ACTIVITY_NOT_OPEN));
     }
 
     #[test]
