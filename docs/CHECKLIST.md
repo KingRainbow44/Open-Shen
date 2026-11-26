@@ -55,12 +55,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   build). The button is 7.2 client behaviour; the page close is a new check to rerun. Tests: FEA-56.
 - [ ] **L6-19** The 7.2 `EvtAvatarEnterFocusNotify` carries an unmapped field 1 (-1); the guest
   still sees the aim. Tests: PRO-49.
-- [ ] **L12-1** The Mondstadt crafting bench page (talk 61025601) lists its recipes but ignores
-  tabs, close and Craft, its tab hints read "En", and only a relog leaves it. The page's
-  `SetupView` throws before `BindViewCallbacks` runs: the bench's character pick dereferences two
-  avatar id lists the player module creates only on the 7.2-only notify 27330, which the server
-  never sent. Fixed for rerun: the avatar login burst sends `AvatarPriorityListNotify` (27330)
-  with both lists empty. Tests: PRO-264, FEA-118, FEA-98, ACC-287.
 - [ ] **L12-2** The 7.2 client logged repeated `EnetPingTimeout` delayed reconnects while every
   `PingReq` was answered. Not a server bug: the 3 s and 6 s ones come from the client's window
   focus handler, which sends a `PingReq` (answered within milliseconds) and keeps the session;
@@ -156,7 +150,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-134
 - [ ] **ACC 1.22** Talents and constellations (3 tests): ACC-137, ACC-138
 - [ ] **ACC 1.23** Equipping weapons and artifacts (1 test): ACC-141
-- [ ] **ACC 1.24** Character stats and the character screen (2 tests): ACC-142, ACC-287
+- [ ] **ACC 1.24** Character stats and the character screen (1 test): ACC-142
 - [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (4 tests): ACC-151, ACC-153, ACC-155, ACC-266, ACC-157
 - [ ] **ACC 1.27** Friendship (1 test): ACC-160
 - [ ] **ACC 1.28** Expeditions (9 tests): ACC-162, ACC-163, ACC-165, ACC-267, ACC-166, ACC-167, ACC-268, ACC-269

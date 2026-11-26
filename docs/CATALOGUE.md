@@ -748,7 +748,7 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), ga
   - unit-tested: player-core `the_burst_sends_the_avatar_data_weapon_skins_expeditions_then_the_empty_avatar_lists`
   - partial: both lists are sent empty / what the official server lists there is not recovered
   - see also: PRO-301
-  - [ ] **In-game:** log in, open the Mondstadt crafting bench (talk 61025601), switch to the Convert tab, close the page with the X, open it again and craft one item; the tabs, the X and Craft respond, the tab hints show Q and E, and the gate trace shows `AvatarPriorityListNotify` on 27330 in the login burst, never undecodable.
+  - [x] **In-game:** log in, open the Mondstadt crafting bench (talk 61025601), switch to the Convert tab, close the page with the X, open it again and craft one item; the tabs, the X and Craft respond, the tab hints show Q and E, and the gate trace shows `AvatarPriorityListNotify` on 27330 in the login burst, never undecodable.
 
 ### 1.25 Traveler elements
 Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056, 059. Milestone: M5.
