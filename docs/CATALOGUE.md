@@ -1666,7 +1666,7 @@ Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
   - unit-tested: world-scene
     `a_trace_effect_change_sends_one_trace_effect_notify_and_no_costume_notify`,
     `a_costume_and_trace_effect_change_together_sends_each_notify_once`
-  - [ ] **In-game:** in co-op, the host changes the on-field avatar's trace effect; the guest sees
+  - [x] **In-game:** in co-op, the host changes the on-field avatar's trace effect; the guest sees
     the new effect on the next attack without a relog.
     - FAIL 2026-11-26 L16-2: no trace effect can be owned: `give 215006` (Zhongli's Echo)
       answers -1 and nothing calls the trace unlock, so the Dressing Room's Echo stays locked.
@@ -4324,7 +4324,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [ ] **In-game:** fight the Zharptitsa until it raises its ice pillars
     (`Zharptitsa_01_IcePillar_Impulse`, `levelOption` `Creator`, 999 HP); hitting a pillar wears it
     down and it breaks, and the server log has no `client gadget` drop warning.
-  - [ ] **In-game:** capturing packets in co-op, the host casts Columbina's elemental burst, once
+  - [x] **In-game:** capturing packets in co-op, the host casts Columbina's elemental burst, once
     with the guest standing beside the host and once with the guest joining while the field is up;
     each time the guest's screen draws the moon field on the ground as the host's does, and the
     field entity (gadget 41125001) in the guest's `SceneEntityAppearNotify` carries `life_state` 1.
@@ -4499,7 +4499,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - unit-tested: world-gadget `a_weapon_entity_appears_with_the_id_041_allocated`,
     `changing_equipment_replaces_the_weapon_entity`, `a_relic_change_keeps_the_weapon_entity`,
     `leaving_the_field_despawns_the_weapon`, `a_taken_weapon_id_spawns_no_weapon`
-  - [ ] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
+  - [x] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
     hand changes for the player and for a co-op partner.
   - [ ] **In-game:** hit a hilichurl with a catalyst or bow normal attack whose hit names the weapon
     entity; the hilichurl takes damage and the server log has no unknown attacker line.
@@ -6318,10 +6318,10 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
 - [x] **CMB-152** Elemental resonance counts on the server: the `TeamResonance_*` embryo player-core grants (ACC-190) takes the override map the 7.2 client echoes for it, so a recomputed hit includes the resonance's ATK bonus.
   - unit-tested: world-ability `the_client_echo_of_an_embryo_sets_the_map_its_modifiers_read`; world-combat `the_observed_hits_differ_only_by_the_pyro_resonance`; world-ability `a_resonance_resend_carries_the_embryos_granted_in_the_same_pass`
   - [x] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, set up Amber, Bennett, Zhongli and Kaeya (Pyro resonance), then hit a Lv1 hilichurl with Kaeya's E and another with Zhongli's normal attacks; each "server damage" line matches the client's number and the HP bar drops by it.
-  - [ ] **In-game:** in co-op with two Pyro characters split across both players, the resonance applies once: ATK on each player's attributes page includes the 25% bonus a single time.
+  - [x] **In-game:** in co-op with two Pyro characters split across both players, the resonance applies once: ATK on each player's attributes page includes the 25% bonus a single time.
     - FAIL 2026-11-26 L16-6: Amber (host) and Mavuika (guest) get `team_resonance_list` [10101], but neither attributes page shows the 25% (Mavuika base and current ATK both 62.82).
     - FAIL 2026-11-26 L16-6: `team_resonance_list [10101]` reached both, but neither page showed a bonus and the server's props for the guest's Mavuika held no `6`. Fixed for rerun: the guest's scene team resend went out before its new embryos were granted, so the guest's client never added `TeamResonance_Fire_Lv2` to its own avatars; the grant now runs first. No `6` in the server's notifies is official 3.4 (it notifies no ability-layer prop), so whether the page can show the bonus is unconfirmed.
-  - [ ] **In-game:** capturing packets, in co-op with two Pyro characters split across both players, let the guest join after the host's team is set; the guest's `ClientAbilityChangeNotify` adds `TeamResonance_Fire_Lv2` with `TeamResonance_Fire_Lv2_AttackRatio` 0.25 to each of its own field avatars, as the host's does.
+  - [x] **In-game:** capturing packets, in co-op with two Pyro characters split across both players, let the guest join after the host's team is set; the guest's `ClientAbilityChangeNotify` adds `TeamResonance_Fire_Lv2` with `TeamResonance_Fire_Lv2_AttackRatio` 0.25 to each of its own field avatars, as the host's does.
 - [x] **CMB-94** Modifiers (official bounds): id 0 and ids above 2000 refused (`[game.ability] max_instanced_modifier_id` raises the bound), server buff modifiers in their own id space; the code switch `expire_modifiers` (off, no config key, so no in-game check) removes a modifier one second past its duration.
   - unit-tested: world-ability `server_buff_modifiers_use_their_own_id_space`, `a_modifier_id_above_2000_is_refused_by_default_as_official`, `a_raised_bound_accepts_a_larger_modifier_id`, `a_modifier_past_its_duration_and_grace_is_expired`, `modifiers_never_expire_by_default`, `modifier_id_zero_is_rejected_as_official`
 - [x] **CMB-95** Client ability init (`ClientAbilityInitFinishNotify`, the combine notify, `ClientAbilityChangeNotify`) is dispatched with official caps, finishes init and is forwarded once to the other players; an avatar leaving its scene clears its abilities, and entering rebuilds them for the new scene.
@@ -6425,7 +6425,7 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
 - [x] **CMB-110** `ChangeTag` adds and removes entity tags with an `EntityTagChangeNotify` to the whole scene (none off any scene); the tags ride in `SceneEntityInfo.tag_list`.
   - unit-tested: world-ability `change_tag_adds_and_removes_entity_tags`, `change_tag_notifies_every_player_in_the_scene`, `change_tag_off_any_scene_keeps_the_tag_and_sends_nothing`, `entity_info_carries_the_entity_tags`
     - FAIL 2026-11-26 L17-2: add notify and the guest's `tag_list` arrive, but when the field ends (disappear to both, `EvtDestroyGadgetNotify`) no `EntityTagChangeNotify` with `is_add` false reaches either client.
-  - [ ] **In-game:** capturing packets, use Columbina's elemental burst, then have a co-op guest join while its field is up; the host receives an `EntityTagChangeNotify` when the tag is added, the field entity in the guest's `SceneEntityAppearNotify` carries `tag_list` `["Columbina_ElementalBurst_MoonField"]`, and when the field ends it leaves both clients through `SceneEntityDisappearNotify` with no `EntityTagChangeNotify` `is_add` false (official 3.4 erases a tag only through `ChangeTag`, which the field's ability never runs with `isAdd` false).
+  - [x] **In-game:** capturing packets, use Columbina's elemental burst, then have a co-op guest join while its field is up; the host receives an `EntityTagChangeNotify` when the tag is added, the field entity in the guest's `SceneEntityAppearNotify` carries `tag_list` `["Columbina_ElementalBurst_MoonField"]`, and when the field ends it leaves both clients through `SceneEntityDisappearNotify` with no `EntityTagChangeNotify` `is_add` false (official 3.4 erases a tag only through `ChangeTag`, which the field's ability never runs with `isAdd` false).
     - FAIL 2026-11-26 L17-2: the add notify and the guest's `tag_list` were right, but no `EntityTagChangeNotify` `is_add` false reached either client when the field ended. Fixed for rerun: official 3.4 sends none (a tag leaves only through a `ChangeTag` action, never at death), so the check is reworded to official.
 - [x] **CMB-111** `UseItem` requests the item from an avatar using it on itself (`UseItemFromAbility`, taken from the bag by ACC-114); `RequestEscoffierFood` emits `AbilityCookRequested` for the target avatar or its top owner avatar (the cook is FEA-105, its dish FEA-106).
   - unit-tested: world-ability `use_item_requests_the_item_from_the_avatars_player`, `use_item_aimed_at_another_entity_requests_nothing`, `use_item_on_a_non_avatar_requests_nothing`, `request_escoffier_food_emits_ability_cook_requested_for_the_avatar`, `request_escoffier_food_on_a_gadget_names_its_owner_avatar`, `request_escoffier_food_without_an_avatar_emits_nothing`
@@ -8644,7 +8644,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     `[game.console]` nickname, head icon and name card.
 - [x] **FEA-79** The 7.2 friends page's `GetBeyondPlayerInfoReq` is answered with its reason echoed and each player's online state (FEA-81), no Miliastra Wonderland data; `GetBeyondPlayerSocialInfoReq` (param echoed) is answered empty.
   - unit-tested: feature-social `beyond_social_info_echoes_the_param_with_no_player`
-  - [ ] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` answered
+  - [x] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` answered
     by `GetBeyondPlayerInfoRsp` and no undecodable frame.
 - [x] **FEA-80** Friend requests: `AskAddFriendReq` reaches the target through multi (asking yourself or an existing friend answers at once), the target sees the request badge and list, and `DealAddFriendReq` accepts (both lists show each other) or rejects.
   - unit-tested: feature-social `asking_yourself_answers_at_once`, `asking_a_friend_answers_already_friends_without_calling_multi`, `an_accept_reply_adds_the_friend_and_answers_alone`, `pushes_keep_the_cache_current_and_reach_the_client`
@@ -8661,6 +8661,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     player kick`); within a few seconds the gate trace shows A's `GetBeyondPlayerInfoRsp` (22697)
     with B's `online_state` 0, and B's row shows offline without reopening the list.
     - FAIL 2026-11-26 L16-8: with the list open ~6 min after the kick, the 7.2 client sent no `GetPlayerFriendListReq` and B stayed Online; its 2 s `GetBeyondPlayerInfoReq` poll was answered with no player info (fixed for rerun: the reply now carries each uid's state).
+    - FAIL 2026-11-26 L18-1: the poll reply now carries B offline from 2 s after the kick, but the open list kept B "Online" (35 s); reopening it showed "Today"/Offline. With the list open the other way round, B logging back in left the row Offline: the 7.2 list does not take a row's online state from the poll.
   - [ ] **In-game:** log a friend out, then open the list the next day; the friend shows offline for
     one day (`param`).
   - [ ] **In-game:** with `[game.daily] timezone = "Etc/GMT+5"`, log friend B out in the afternoon
@@ -10833,10 +10834,10 @@ Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors
   - [x] **In-game:** with two 7.2 clients, B online in Teyvat with the realm set to "friends need my approval", A visits B's Serenitea Pot from the friend list; B gets the visit request popup, B accepts, and A loads into B's realm at the exterior's born point.
   - [x] **In-game:** as above, but B declines; A's client shows the refusal and A stays where it was.
   - unit-tested: game `an_owner_who_must_confirm_is_asked`, `the_owners_answer_counts_for_ten_seconds_and_only_once`, `an_answer_past_ten_seconds_finds_no_apply_and_drops_it`, `an_answer_in_the_eleventh_whole_second_still_counts`, `an_answer_in_the_twelfth_whole_second_finds_no_apply`, `the_visitor_awaits_only_its_owners_answer_inside_ten_seconds`, `a_visitor_whose_owner_was_asked_gets_no_reply_until_the_owner_answers`, `the_owners_checks_refuse_in_official_order`
-  - [ ] **In-game:** as above, but B lets the request run out; after 10 s B's popup closes, and an answer B sends later lets nobody in.
-  - [ ] **In-game:** as above, but B lets the popup run out; B's client sends its own decline about 10 s after the popup opened, and the server log shows `PlayerApplyEnterHomeResultRsp` retcode 0 for it (official's whole-second window), not -1. A gets a `PlayerApplyEnterHomeResultNotify` and `TryEnterHomeRsp` 9737 only if that decline lands inside A's 10 s wait, else nothing, as official; note which on A's trace.
-  - [ ] **In-game:** with B in B's realm in edit mode and "friends need my approval", A visits B's Serenitea Pot; A is refused without B seeing a popup.
-  - [ ] **In-game:** with two 7.2 clients and B's realm set to "friends need my approval", A visits B's Serenitea Pot and B waits five seconds before accepting; A's gate trace shows one `TryEnterHomeRsp`, sent after B accepts, and A's client shows no transfer starting while B decides.
+  - [x] **In-game:** as above, but B lets the request run out; after 10 s B's popup closes, and an answer B sends later lets nobody in.
+  - [x] **In-game:** as above, but B lets the popup run out; B's client sends its own decline about 10 s after the popup opened, and the server log shows `PlayerApplyEnterHomeResultRsp` retcode 0 for it (official's whole-second window), not -1. A gets a `PlayerApplyEnterHomeResultNotify` and `TryEnterHomeRsp` 9737 only if that decline lands inside A's 10 s wait, else nothing, as official; note which on A's trace.
+  - [x] **In-game:** with B in B's realm in edit mode and "friends need my approval", A visits B's Serenitea Pot; A is refused without B seeing a popup.
+  - [x] **In-game:** with two 7.2 clients and B's realm set to "friends need my approval", A visits B's Serenitea Pot and B waits five seconds before accepting; A's gate trace shows one `TryEnterHomeRsp`, sent after B accepts, and A's client shows no transfer starting while B decides.
 - [x] **HOM-90** With "friends need my approval" and the owner offline, a visit is refused with `HOME_OWNER_OFFLINE`.
   - unit-tested: game `a_friend_is_turned_away_or_the_owner_asked_by_the_homes_option`, `a_home_enter_judges_on_the_owners_facts_it_carries`
   - [ ] **In-game:** with B's home set to "need confirmation" and B offline, A tries to visit; A's client shows the owner-offline prompt and A stays in A's world.
@@ -10864,6 +10865,7 @@ Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors
   - [x] **In-game:** with the owner in the realm, a friend enters and later leaves; the owner's client shows the friend's arrival and departure.
   - unit-tested: world-home `a_visitors_first_home_scene_is_announced_to_the_owner_once`, `a_visitor_leaving_the_home_is_announced_to_the_owner`, `a_world_enter_tells_everyone_in_the_home_who_is_here_and_a_room_move_does_not`
   - [ ] **In-game:** with the owner in the realm, a friend enters; the owner's map guest button lists the friend (with kick), and after the friend leaves it says "No guests currently" again.
+    - FAIL 2026-11-26 L18-3: the owner now gets `WorldPlayerInfoNotify` [owner, visitor] (and `ScenePlayerInfoNotify`, the avatar appear, `OtherPlayerEnterHomeNotify`), but its map still says "No guests currently" and Guest of the Realm "No guests in your realm" with the visitor inside.
 
 ### 11.13 Blueprints
 Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_world.rs`), multi (`blueprint/`). Plans: 075, 036. Milestone: M8.
@@ -12998,7 +13000,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - [ ] **In-game:** log in, teleport to another waypoint, run `energy`, then switch to each avatar and use its skill and burst; each one plays.
   - [ ] **In-game:** with a four-avatar team, teleport to another scene; the gate trace shows `PlayerEnterSceneInfoNotify` on 21761 with every avatar's ability info (abilities listed, inited once the client's ability init finished) at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` on 1144 with them at 8 and 6.
     - FAIL 2026-11-23 R04-2: every avatar's `weapon_ability_info` (5) went out empty (still built empty on main)
-  - [ ] **In-game:** join a co-op world as the guest and watch the host use each avatar's skill and burst; the guest sees every effect, which needs the host's `SceneTeamAvatar` ability info read at 8 and the weapon's at 6.
+  - [x] **In-game:** join a co-op world as the guest and watch the host use each avatar's skill and burst; the guest sees every effect, which needs the host's `SceneTeamAvatar` ability info read at 8 and the weapon's at 6.
 - [x] **PRO-28** `EnterTransPointRegionNotify` (25959) and `ExitTransPointRegionNotify` (3410) carry the statue's point id and scene, sent by the client only for Statues of the Seven.
   - unit-tested: proto-v72 `v72_trans_point_region_notifies_read_the_point_and_the_scene`
   - [x] **In-game:** walk onto a Statue of the Seven and away again (the client sends nothing for a plain waypoint); the gate trace shows `EnterTransPointRegionNotify` on 25959, then `ExitTransPointRegionNotify` on 3410, each with the statue's point id and scene 3.
@@ -13133,7 +13135,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - unit-tested: proto-v72 `v72_bullet_hit_reads_the_bullet_at_15_and_the_hit_entity_at_1`, `v72_rush_move_info_reads_the_velocity_targets_hash_and_face`, `v72_animator_state_info_reads_the_state_time_face_sync_and_layer`, `v72_enter_focus_reads_the_seven_flags_the_client_sends`, `v72_enter_focus_carries_the_7_2_int32_at_1_as_sent`, `v72_ai_sync_reads_the_alerted_list_at_2_and_the_flags_at_12_and_10`
   - partial: forwarded whole, so peers lose `EvtAvatarEnterFocusNotify`'s `fast_focus`, `can_move`, `show_cross_hair` and `MassiveEntityElementOpBatchNotify`'s `source_element_type`, `user_id`, `op_idx`, `reaction_source_type`
   - [ ] **In-game:** in co-op, the host fires a charged shot at a monster and uses a dash skill; the gate trace shows `EvtBulletHitNotify` with `single_bullet_id` at 15 and the monster at 1, `EvtRushMoveNotify` with `rush_to_pos` at 15, and `EvtAnimatorStateChangedNotify` with `to_state_hash` at 5 and `layer` at 9, and the guest sees the hit and the dash.
-  - [ ] **In-game:** in co-op, the host aims a bow; the gate trace shows `EvtAvatarEnterFocusNotify` with its set flags among 2, 4, 5, 7, 11, 12 and 13, `unknown_01` at 1 (-1 so far) and nothing unknown, the guest's copy carries the same `unknown_01`, and the guest sees the host aim.
+  - [x] **In-game:** in co-op, the host aims a bow; the gate trace shows `EvtAvatarEnterFocusNotify` with its set flags among 2, 4, 5, 7, 11, 12 and 13, `unknown_01` at 1 (-1 so far) and nothing unknown, the guest's copy carries the same `unknown_01`, and the guest sees the host aim.
     - FAIL 2026-11-25 L6-19: the 7.2 notify carries an unmapped varint field 1 (-1); the guest saw the aim
     - field 1 is now mapped as `unknown_01` and forwarded with the rest, rerun it
   - [ ] **In-game:** in co-op, lead a monster the host controls behind a wall; the gate trace shows `EntityAiSyncNotify` entries with `has_path_to_target` at 10 going false and no unknown fields.
@@ -13284,7 +13286,7 @@ Crates: proto, feature-social, game (chat), multi. Plans: 009, 066. Milestones: 
 - [x] **PRO-72** Friend list messages decode: `GetPlayerFriendListReq` (1684, empty) and `Rsp` (29281), `GetPlayerAskFriendListReq` (21795), `GetPlayerBlacklistReq` (20276), `GetRecentMpPlayerListReq` (3402) and `GetBeyondPlayerInfoReq` (25656, uids 5) with `Rsp` (22697, its `BeyondPlayerInfo` list at 12: uid 1, online state 2, world type 3).
   - unit-tested: proto-v72 `v72_get_player_friend_list_req_is_the_empty_class_at_1684`, `v72_social_list_requests_are_the_empty_classes`, `v72_beyond_player_info_takes_25656_and_22697`, `v72_beyond_player_info_list_is_at_12_with_uid_online_state_and_world_type_at_1_to_3`
   - [x] **In-game:** open the friend list; the gate trace shows `GetPlayerFriendListReq` on 1684 answered by `GetPlayerFriendListRsp` on 29281, and the list shows the server contact.
-  - [ ] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` on 25656 with the friends' uids at 5, answered by `GetBeyondPlayerInfoRsp` on 22697 with one entry per known uid at 12, neither undecodable.
+  - [x] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` on 25656 with the friends' uids at 5, answered by `GetBeyondPlayerInfoRsp` on 22697 with one entry per known uid at 12, neither undecodable.
 - [x] **PRO-73** Friend and blacklist actions carry the target uid: `AskAddFriendReq` (29876, uid 4, source 13), `DeleteFriendReq` (29990), `AddBlacklistReq` (27219, uid 7), `RemoveBlacklistReq` (20093, uid 1).
   - unit-tested: proto-v72 `v72_friend_and_blacklist_requests_carry_the_target_uid`
   - partial: `AskAddFriendReq`'s request source at 13 has no base field

@@ -180,6 +180,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   nothing on a logout. The 7.2 list polls `GetBeyondPlayerInfoReq` (reason 2) every 2 s and copies
   each reply entry's online state onto its friend; the reply now carries each uid's state from
   multi, the contact online (066, 11-26 entry). Tests: FEA-81, FEA-79, PRO-72.
+- [ ] **L18-1** The L16-8 rerun: the open friend list still never changes a friend's online
+  state. The poll reply now carries it (offline 2 s after a kick, online after the relog), but
+  the 7.2 row keeps what the list opened with; reopening shows the right state. What the poll
+  reply feeds is not recovered. Tests: FEA-81.
 - [ ] **GCG-95** (official shape untried) The redraw's drawn cards go out in a `DRAW` pack of
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
@@ -205,6 +209,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the kick-from-list check could not run. Official 3.4 `HomeWorld::playerEnter` sends it to
   everyone in the home; a home world enter now does too (052, 11-26 entry). Tests: HOM-70,
   HOM-67.
+- [ ] **L18-3** The L17-1 rerun: the realm owner now gets `WorldPlayerInfoNotify` [owner,
+  visitor] when a friend visits, but the owner's map still says "No guests currently". What the
+  7.2 guest list reads is not recovered. Tests: HOM-70, HOM-67.
 - [ ] **L17-2** (fixed for rerun) Columbina's burst field sent no `EntityTagChangeNotify` `is_add`
   false to either client when it ended. Not a server bug: official 3.4's `Creature::changeTag` is
   reached only from the `ChangeTag` action (spawn's init tags add without a notify), nothing
