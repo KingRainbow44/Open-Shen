@@ -168,7 +168,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 2** Fresh account (40 tests): ACC-22, ACC-25, ACC-47, ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-116, FEA-141, HOM-27, PLT-16, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161
 - [ ] **Batch 3** Needs a pack edit (16 tests): WLD-357, WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, ACC-124
 - [ ] **Batch 4** Needs time shift / reset (52 tests): ACC-163, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-289, WLD-391, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-63, FEA-113, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-184, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-41, HOM-47, HOM-60, HOM-62, HOM-91, PRO-270, GCG-42, PRO-294
-- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (18 tests): ACC-241, WLD-242, FEA-10, FEA-11, FEA-293, FEA-29, FEA-225, FEA-227, FEA-236, FEA-251, FEA-262, FEA-264, FEA-265, FEA-269, FEA-349, PLT-213, PLT-305
+- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (22 tests): ACC-241, WLD-242, FEA-10, FEA-11, FEA-293, FEA-29, FEA-41, FEA-352, FEA-225, FEA-227, FEA-236, FEA-251, FEA-262, FEA-264, FEA-265, FEA-269, FEA-349, PLT-213, PLT-305, PRO-301
 - [ ] **Batch 6** Serenitea Pot (own realm) (75 tests): WLD-115, WLD-333, DUN-22, QST-213, FEA-188, HOM-1, HOM-2, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-26, HOM-28, HOM-30, HOM-32, HOM-34, HOM-36, HOM-37, HOM-40, HOM-41, HOM-95, HOM-46, HOM-47, HOM-48, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-67, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-300, PRO-135, PRO-289, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-282, PRO-283, PRO-284, PRO-291, HOM-38, HOM-39, PRO-155, PRO-156, PRO-293, HOM-105, PRO-295, PRO-296, HOM-106
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-27, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (12 tests): WLD-259, WLD-289, FEA-179, FEA-180, PLT-187, PRO-151, PRO-119, PRO-267, QST-191, QST-244
@@ -391,7 +391,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `AvatarExpeditionStartRsp` field 12): ACC-168
 - [ ] client recovery (7.2 `CheckAddItemExceedLimitNotify` item lists): ACC-96
 - [ ] client recovery (7.2 `CombatEndType` values and a combat end list): DUN-65
-- [ ] client recovery (7.2 `GetActivityShopSheetInfoReq`): FEA-41 (test)
 - [ ] client recovery (7.2 `PROP_MAX_TPS_STAMINA` number): FEA-143
 - [ ] client recovery (7.2 `PlayerLoginReq`, `PlayerLoginRsp` and `GetPlayerTokenRsp` fields): PLT-92
 - [ ] client recovery (7.2 `ReliquaryDecomposeReq`): ACC-264
