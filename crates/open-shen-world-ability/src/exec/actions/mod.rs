@@ -15,7 +15,7 @@ pub(crate) mod stamina;
 mod tag;
 mod values;
 
-pub use affix::equip_affix_list;
+pub use affix::{equip_affix_list, notify_affix_cooldowns};
 pub use cook::AbilityCookRequested;
 pub(crate) use cooldown::modify_skill_cd_by_modifier_count;
 pub use debt::HpDebtHooks;
