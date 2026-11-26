@@ -1809,22 +1809,23 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - The scene entity id the 6.5 to 7.0 clients hard-code is not recovered. `SCENE_ENTITY_ID` holds
   the 7.2 value, and the gate converts it by shift like any id, which may not be what those
   clients expect. Recommended: read each client's scene id before supporting it.
-- How official 7.2 treats a level tag in no `LevelTagGroupsExcelConfigData` series is not
-  recovered. The 7.2 pack has 31 series covering 238 of 352 level tags, and 38 of the 58
+- Answered (human, 11-26-2026): keep the pick until a recording shows a `LevelTagDataNotify`
+  dropping a tag. How official 7.2 treats a level tag in no `LevelTagGroupsExcelConfigData`
+  series is not recovered. The 7.2 pack has 31 series covering 238 of 352 level tags, and 38 of the 58
   `QUEST_EXEC_CHANGE_SCENE_LEVEL_TAG` execs in its quests name a tag in none (137
   `5_2_TKC_02`, 190 `7_2_ZEBY_AF` and others). Official 3.4 answers -1 for such a tag, but its
   data predates them. Either the 7.2 server holds a series table the client lacks
   (`079#level-tag-series-beyond-the-client-table`) or its code changed after 3.4. Agent pick:
   `change_level_tag` applies such a tag's lists and stores it, removing no other level tag, so
   successive tags of one quest line (127, 128 and 129, `Mihai_P1` to `P3`) all stay in
-  `OwnedWorld.level_tags`. Recommended: keep the pick until a recording shows a
-  `LevelTagDataNotify` dropping one.
-- With `area_polygon_check` on, the polygon test reads `PlayerLocation.pos`, which only the
+  `OwnedWorld.level_tags`.
+- Answered (human, 11-26-2026): add the margin once the in-game check shows the lag. With
+  `area_polygon_check` on, the polygon test reads `PlayerLocation.pos`, which only the
   batched avatar moves update, while the client sends `EnterWorldAreaReq` as soon as its own
   position crosses. An honest player sprinting or gliding over a border can still be a few metres
   back on the old side and be refused, left with no `CurrentArea`. Official makes no polygon check
-  on area entry, so it has no answer. Recommended: also pass a point within a fixed margin of the
-  polygon (`AreaPolygon::distance_xz`, about 10 m), once the in-game check shows the lag.
+  on area entry. The margin would pass a point within a fixed distance of the polygon
+  (`AreaPolygon::distance_xz`, about 10 m).
 
 ## Progress
 

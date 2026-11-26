@@ -2057,7 +2057,7 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     it" line.
 - [ ] **WLD-76** With the polygon check on, an honest sprint or glide over a border is never refused
   for lagging a few metres behind (WLD-75's sprint and glide crossing checks it in-game).
-  - blocked: human decision (039 open question 3, a margin around the polygon)
+  - blocked: prerequisite (WLD-75's sprint and glide crossing check showing the lag)
 - [x] **WLD-77** The world scene list (`PlayerWorldSceneInfoListNotify`) shows which scenes are
   unlocked, resent on any unlock change; a home world sends none.
   - unit-tested: world-scene `scene_info_list_reads_is_locked_from_the_unlock_facts`,
@@ -2341,7 +2341,6 @@ Crates: world-scene (`tags.rs`). Plans: 039, 053, 059. Milestones: M1, M5.
 - [x] **WLD-99** A level tag in no series is applied and kept, removing no other level tag.
   - unit-tested: world-scene `a_level_tag_in_no_series_applies_and_leaves_the_others_alone`
   - blocked: server data (079 "Level tag series beyond the client table")
-  - blocked: human decision (039 open question 2, keep the pick until evidence shows a tag dropped)
   - [ ] **In-game:** at scene 3 point 1476 (`tp -141 1331 10077 3`), run
     `quest accept 7513607 --force` and `quest finish 7513607`, whose exec changes to level tag 137
     `5_2_TKC_02` (in no series); scene tag 1499 comes on (1517 is on by default), 1498 and 1500 go
@@ -2803,7 +2802,6 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
   - unit-tested: world-group `a_player_controlled_monster_released_in_a_region_raises_leave_region`,
     `a_player_controlled_monster_despawned_in_a_region_leaves_silently`
   - blocked: server data (079 "Post-3.4 ScriptLib and region behaviour")
-  - blocked: human decision (046 open question 2)
   - [ ] **In-game:** possess a monster with a quest ability that hands it to the player and walk it
     into a puzzle region; the region's trigger fires as the script expects.
 - [x] **WLD-139** A region's `vision_type_list` grants its group vision types only while inside,
@@ -3047,11 +3045,9 @@ Crates: script. Plans: 053. Milestones: M2, M8.
 - [ ] **WLD-364** The post-3.4 name `TrySetPlayerEyePoint` acts as official.
   - blocked: server data (079 "Post-3.4 ScriptLib and region behaviour")
 - [ ] **WLD-160** `StopReminder` stops the reminder it names (`StopReminderNotify`).
-  - blocked: human decision (053 open question on `StopReminderNotify` 4838 and
-    `SetLimitOptimizationNotify`)
+  - blocked: client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids)
 - [ ] **WLD-365** `SetLimitOptimization` sends its notify (`SetLimitOptimizationNotify`).
-  - blocked: human decision (053 open question on `StopReminderNotify` 4838 and
-    `SetLimitOptimizationNotify`)
+  - blocked: client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids)
 - [ ] **WLD-161** The reference-only name `CreateVariable` is bound.
   - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
   - blocked: human decision (053 open question on the reference-only names)
@@ -3136,8 +3132,6 @@ Crates: script (`fns/region.rs`, `fns/entity.rs`, `fns/authority.rs`). Plans: 05
     `kill_group_entity_without_a_policy_kills_the_listed_config_ids`,
     `deleting_sub_entities_takes_only_that_origins_and_answers_0`,
     `entity_getters_read_the_member_behind_an_id`, `entity_getters_answer_zero_for_a_missing_entity`
-  - blocked: human decision (053 open question on `GetConfigIdByEntityId` for a missing entity, 0
-    or -1)
   - [ ] **In-game:** `tp 5 1 0 33743` (group 233743007's block anchor), start the monster tide of
     that `force_clean_sub_entity` group and let monsters 7009, 7011, 7021 and 7022 fire; when the
     tide's 12th monster dies, every bullet and field those four left in the arena vanishes at once.
@@ -3631,7 +3625,6 @@ Crates: script-world-gadget (`monster.rs`). Plans: 049, 053. Milestones: M2, M3.
     `a_delayed_monster_spawns_after_a_refresh_it_followed`,
     `create_monster_by_pos_needs_a_place_and_refuses_a_live_one`,
     `create_monster_by_born_type_appears_with_that_born_type`
-  - blocked: human decision (053 open question on a fractional `delay_time`, truncated)
   - [ ] **In-game:** walk into region 130 of group 133002115 (scene 3, near x 1767, y 249, z -687);
     its delayed `CreateMonster` calls spawn 291 at once (0.5 truncates to 0), 292 and 293 together
     after 1 s (1.5 truncates to 1) and 294 after 2 s. Re-read if 053's `delay_time` question changes
@@ -3860,7 +3853,6 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
     `a_chest_its_script_left_without_a_drop_opens_with_its_fix`; game
     `a_failed_roll_refuses_with_fail_instead_of_opening_empty`
   - blocked: server data (079 "Chest drop fields in group scripts")
-  - blocked: human decision (048 open question on bare chests, keep official `FAIL`)
   - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
     has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
   - [ ] **In-game:** blocked until a console or test-only setup can give a common chest a `drop_tag`
@@ -4043,7 +4035,7 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     three claims cost the discounted resin (30), the fourth the full cost.
 - [ ] **WLD-241** Boss chests take the 7.2 stand-in resins (condensed and the others) as blossom
   chests do.
-  - blocked: human decision (048 open question on boss chest stand-ins)
+  - blocked: client recovery (whether the 7.2 boss chest dialog offers Condensed Resin)
   - [ ] **In-game:** with Condensed Resin and under 40 Original Resin, defeat the Electro Hypostasis
     (scene 3, group 133001313) and touch its chest; the dialog offers Condensed Resin and claiming
     with it grants the rewards.
@@ -4166,7 +4158,6 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `a_scene_without_players_drops_and_counts_nothing`,
     `the_drop_subfield_action_drops_from_a_gadget_or_monster_target_only`
   - blocked: server data (079 "Subfield drops")
-  - blocked: human decision (049 open question 3, the seeded `maxCount`)
   - [ ] **In-game:** strike an iron chunk ore vein (gadget 70520001) with a claymore until it
     breaks; the iron chunks drop where it stood and can be picked up. Cannot run until the pack
     carries `Server/DropSubfield.json` and `Server/EntityDropSubfield.json`.
@@ -4572,7 +4563,6 @@ Crates: world-gadget (`platform.rs`, `route.rs`, `rotation.rs`). Plans: 048. Mil
   official.
   - unit-tested: world-gadget
     `a_seelie_started_at_its_one_way_end_stays_running_there_and_raises_nothing`
-  - blocked: human decision (048 open question, a stricter switch to stop it)
   - [ ] **In-game:** a one way platform stays at its last point at its route end; watch one from
     start to end, it does not move on and other players entering view see it there.
 - [x] **WLD-274** Platforms start on first sight or wait for a script start; start, stop and route
@@ -4591,7 +4581,6 @@ Crates: world-gadget (`platform.rs`, `route.rs`, `rotation.rs`). Plans: 048. Mil
     `an_empty_route_starts_and_stops_without_moving`,
     `build_route_picks_the_official_move_and_rotate_params`,
     `a_platform_route_carries_no_reach_event_like_official_to_client`
-  - blocked: human decision (048 open question on packs without `BinOutput/LevelDesign/Routes`)
   - [ ] **In-game:** at scene 3 group 133210110, enter the suite whose disk starts platform 110001;
     it runs route 321000060 from its first point.
 - [x] **WLD-275** Point array platforms follow their array points (timed by pace or turn), turning
@@ -5287,7 +5276,7 @@ Crates: world-gadget (`monster/route.rs`). Plans: 049. Milestones: M2.
     `turn_mode_puts_every_point_at_the_monster`, `every_call_replaces_the_route_and_sends_it_again`,
     `an_unknown_point_array_or_point_changes_nothing`, `a_gadget_is_not_a_monster`,
     `the_route_rides_in_the_monster_info_and_the_ai_info`
-  - blocked: human decision (049 open question 1, the 7.2 `SceneEntityAiInfo` route field 9)
+  - blocked: client recovery (the 7.2 `SceneEntityAiInfo` route field 9)
   - [ ] **In-game:** at group 133301512 below, once the fungus walks its route to a reach event
     point, the server log shows the group's `PLATFORM_ARRIVAL` trigger with the point array id and
     point id; a client arrival at another point raises nothing.
@@ -5305,13 +5294,10 @@ Crates: world-gadget (`npc/`). Plans: 049, 059. Milestones: M2, M5.
     `kill_if_alive_leaves_an_npc_in_its_group`
   - [ ] **In-game:** walk to a group whose script places an NPC in its `npcs` table; the NPC stands
     where the group places it and its name shows.
-- [ ] **WLD-323** Quest groups spawn their NPCs visible only to the quest holder
-  (`Visibility::Quest`).
-  - partial: not built (049 tasks, M5)
-  - blocked: human decision (049 task `npc/scope.rs`: whether quest-created NPCs take quest
-    visibility)
+- [x] **WLD-323** Quest groups spawn their NPCs visible to everyone, as official groups do (no
+  `Visibility::Quest`, human 11-26-2026).
   - [ ] **In-game:** reach a quest step that places its NPC in a group; the NPC appears for the
-    quest holder, and a co-op guest without the quest does not see it.
+    quest holder, and a co-op guest without the quest sees it too.
 
 ### 5.6 World spawns overlay
 Crates: world-gadget (`world_spawns.rs`), world-group (`load.rs`). Plans: 049, 046. Milestones: M2.
@@ -5903,8 +5889,7 @@ Crates: world-combat (`hp.rs`, `guard.rs`, `persist.rs`), world-ability (`state.
   - unit-tested: world-ability `the_first_applier_stays_the_states_source_until_the_state_goes`, `a_timed_state_tells_its_sources_player_how_long_it_held`, `an_untimed_holder_or_a_holder_of_its_own_state_tells_nobody`
 - [x] **CMB-16** On scene leave every modifier's state pops, so invincible, lock HP, `NoHeal` and `Limbo` all clear (official, as built).
   - unit-tested: world-ability `an_avatar_leaving_its_scene_drops_its_ability_state_but_keeps_global_values`
-- [ ] **CMB-121** Decide whether a scene leave clears only invincible slot 1 and lock HP slot 0, leaving `NoHeal` and `Limbo` held, instead of CMB-16's official full pop.
-  - blocked: human decision (044 open question: scene leave guards)
+- [x] **CMB-121** A scene leave clears every guard slot by CMB-16's official full pop, not only invincible slot 1 and lock HP slot 0 (human, 11-21-2026).
 - [x] **CMB-17** `godmode on` makes the player's avatars take no damage for any reason (monsters are not covered); it is saved, so it follows a relog and a co-op join. The console command and its check are ACC-227 (ACC-228 points here).
   - unit-tested: world-combat `gm_invincible_blocks_avatar_damage_for_every_reason`, `gm_invincible_does_not_cover_monsters`, `kill_spares_a_godmode_avatar`, `a_non_finite_delta_changes_nothing_on_a_gm_invincible_avatar`, `godmode_round_trips_on_the_player_and_stays_off_when_off`
   - [x] **In-game:** run `godmode on` for a player, then have it join another player's world; in the host's world a monster's hits leave its HP bar full.
@@ -6091,7 +6076,7 @@ Crates: world-combat (`energy.rs`), world-ability (`exec/actions/skill.rs`, `exe
   - partial: the hit echo keeps the unnamed fields and 7.2 monsters get their crash and config abilities / no captured 7.2 session has the client send the invoke for this avatar-sourced modifier, and the in-game run after that fix is still to do
   - [ ] **In-game:** hold the Anemo Traveler's elemental skill next to a hilichurl until it ends in its explosion; Anemo particles drop from the hit hilichurl and fly to the Traveler.
 - [ ] **CMB-54** A 7.2 ball payload sent under `ABILITY_NONE` (as an `AvatarSkillStart` does) still spawns particles, as official `generateElemBallHandler` reads any argument.
-  - blocked: human decision (045 open question: read a raw ball body through the protocol facade, or leave it unread)
+  - blocked: prerequisite (a 7.2 session that sends a raw `GenerateElemBall` body)
 
 ### 7.9 Stamina
 Crates: world-combat (`stamina.rs`), world-ability (`exec/actions/stamina.rs`, `exec/mixins/stamina.rs`, `exec/mixins/steer.rs`). Plans: 042, 043, 045. Milestones: M3.
@@ -6261,8 +6246,7 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
   - [x] **In-game:** capturing packets, let a hilichurl trigger the Aquila Favonia passive of the field avatar, then log out at once and log back in; the login's `AvatarDataNotify` carries that avatar's `equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000, and getting hit below full HP again before that time is up does not trigger the passive.
     - FAIL 2026-11-25 L12-4: the login `AvatarDataNotify` carried `{111501, left_cd_time 11600}`, yet a hit 4 s after login healed again and the server restarted the cooldown (`AvatarEquipAffixStartNotify` 15000). Fixed for rerun: the cooldown is re-sent after the avatar appears.
   - [ ] **In-game:** let a hilichurl trigger the Aquila Favonia passive of the field avatar, then enter a domain at once; if the load ends inside the 15 s, getting hit below full HP before they are up does not trigger the passive.
-- [ ] **CMB-154** Decide whether the seam drops its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146); until answered it stays.
-  - blocked: human decision (045 open question: `AvatarSkillInfoNotify` on a full entry)
+- [x] **CMB-154** The seam keeps its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146; human, 11-24-2026).
 
 ### 7.16 Fight statistics
 Crates: world-combat (`mist_trial.rs`, `statistic.rs`). Plans: 043, 050, 051. Milestones: M7, M8.
@@ -6564,7 +6548,6 @@ Crates: world-group (`challenge/father.rs`, `mod.rs`). Plans: 047. Milestones: M
   - see also: DUN-14, PLT-309
   - [ ] **In-game:** on a pack of format 2.14, in co-op at the temari ball of group 133220185 (`tp -3040 204 -4232 3`), the host starts the hide ball round (child challenge 236) with the guest standing near, then walks out of the group's range while the guest stays; the round fails at once (its banner goes, `DungeonChallengeFinishNotify` 5786 in the trace) though the guest still sees the group.
 - [ ] **DUN-15** Settle which 7.2 row byte is `isSuccessWhenNotSettled` and what the client does with a father ending over a running flagged child, to confirm or replace the best guess.
-  - blocked: human decision (047 open question: `isSuccessWhenNotSettled`)
   - blocked: client recovery (the row reader's byte for the flag)
 
 ### 8.4 Challenge records
