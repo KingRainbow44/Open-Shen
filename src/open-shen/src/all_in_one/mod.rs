@@ -175,10 +175,13 @@ async fn start(explicit: Option<&Path>) -> Exit {
             return Exit::BadConfig;
         }
     };
-    if let Err(error) = init_logging(&logging) {
-        eprintln!("logging: {error}");
-        return Exit::BadConfig;
-    }
+    let _logging = match init_logging(&logging) {
+        Ok(guard) => guard,
+        Err(error) => {
+            eprintln!("logging: {error}");
+            return Exit::BadConfig;
+        }
+    };
     log_config(&doc);
     let (common, servers) = match configure(&mut doc) {
         Ok(configured) => configured,
