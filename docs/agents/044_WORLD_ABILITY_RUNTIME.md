@@ -1068,7 +1068,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] Resources: `AbilityState`, `AbilityKey`, `key_hash` in `binout/ability.rs`, and
   `ConfigEntity` in `binout/entity.rs` with a fixture per config kind. Built:
   `crates/open-shen-resources/src/binout/{ability,entity}.rs`.
-- [ ] Resources: `ConfigEntity` (`binout/entity.rs`) reads `entityTags.initTags` from
+- [x] Resources: `ConfigEntity` (`binout/entity.rs`) reads `entityTags.initTags` from
   `ConfigGadget` and `ConfigMonster`, test-first on an inline config, for 048 and 049 to insert
   into 045's `EntityTags` at spawn without a notify.
 - [x] Resources: `Stacking` is not read. The official 3.4 gameserver reads no modifier `stacking`
@@ -1836,3 +1836,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [11-25-2026] (19:31:07) On `feat/combat-equip-affix-abilities` (CMB-153): 056 now writes the
   `EquipAffix` grants and talents, so weapon passive and set bonus abilities reach
   `sync_granted_abilities` like any other source; no change in this crate.
+- [11-26-2026] (00:31:02) On `feat/world-gadget-init-tags-and-distance-consts`: `ConfigEntity`
+  reads `entityTags.initTags` as `entity_tags: ConfigEntityTags { init_tags }`, for gadgets and
+  monsters alike; test `a_gadget_config_reads_its_initial_entity_tags_in_file_order`, seen failing
+  first. 048's gadget spawn inserts them; 049's monster spawn does not yet.

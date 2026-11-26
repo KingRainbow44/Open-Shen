@@ -82,7 +82,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **WLD 2.5** Entity ids and the scene entity (M1): WLD-44
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-13, PRO-14, PRO-153, PRO-15
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-177, PLT-178, PLT-281, PLT-282, PLT-283, PLT-284, PLT-285, PLT-286, PLT-287, PLT-180
-- [ ] **WLD 4.1** Gadget spawn, state and interaction (M2, M3): WLD-221
 - [ ] **WLD 5.2** Alert and engaged players (M3): WLD-310
 - [ ] **WLD 5.3** Monster death and drops (M2, M3): WLD-317, WLD-318
 - [ ] **DUN 8.1** Group challenges: start, banners, timers and view (M2, M3): DUN-5, DUN-74, DUN-75, DUN-76
@@ -565,6 +564,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (QST-16): QST-222 (test)
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
 - [ ] prerequisite (a 7.2 draft that autostarts a gallery outside the island party; none does): FEA-220 (test)
+- [ ] prerequisite (a 7.2 gadget config that lists `entityTags.initTags`; none does): WLD-221 (test)
 - [ ] prerequisite (a 7.2 group that sets `is_trigger_reload_group`; none does): WLD-113 (test)
 - [ ] prerequisite (a 7.2 matched play that opens; none does): FEA-328 (test)
 - [ ] prerequisite (a 7.2 play that spawns the `TowerDefenceV4` towers): CMB-128 (test)

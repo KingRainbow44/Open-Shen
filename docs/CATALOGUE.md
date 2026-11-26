@@ -3686,8 +3686,14 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
 - [ ] **WLD-220** Post-3.4 gadget types carry the 7.2 client's entity type codes.
   - partial: 3.4's `ConfigEntityType` codes stand in (048 task)
   - blocked: client recovery (7.2 entity type codes)
-- [ ] **WLD-221** Gadget spawns carry their config's initial entity tags (`entityTags.initTags`).
-  - partial: not inserted (048 task, needs 045's `EntityTags` and 044's `ConfigEntity`)
+- [x] **WLD-221** Gadget spawns carry their config's initial entity tags (`entityTags.initTags`).
+  - unit-tested: resources `a_gadget_config_reads_its_initial_entity_tags_in_file_order`;
+    world-gadget `a_group_gadget_appears_with_its_config_initial_tags_and_no_tag_notify`,
+    `a_player_vehicle_spawns_with_its_config_initial_tags`
+  - [ ] **In-game:** blocked until a 7.2 gadget config lists `entityTags.initTags` (none does);
+    then load the group holding such a gadget; its appear carries the tags in `tag_list` and no
+    `EntityTagChangeNotify` follows.
+    - blocked: prerequisite (a 7.2 gadget config that lists `entityTags.initTags`; none does)
 
 ### 4.2 Chests and search points
 Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans: 048, 055. Milestones: M2, M3.

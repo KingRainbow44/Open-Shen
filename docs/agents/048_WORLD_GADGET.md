@@ -1948,7 +1948,7 @@ All present in animegamedata2 at 7.2 unless stated:
 - `ConstValueExcelConfigData` `CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID` (`[70600065]`), the drop
   gadget of an item without one.
 - `BinOutput/Gadget` configs (704 `ConfigGadget_*.json` files) through 018's path index: HP
-  presence. Their `misc.gear` is not read (see Gears); they carry no controller script name.
+  presence, and `entityTags.initTags` through 044's `ConfigEntity` (no 7.2 config lists any). Their `misc.gear` is not read (see Gears); they carry no controller script name.
 - `BinOutput/Gadget` `vehicle` blocks (`vehicleType`, `defaultLevel`,
   `stamina.staminaUpperLimit`) for player vehicles. `CONST_VALUE_VEHICLE_CONFIG` (`[30, 5, 1, 50,
   10]` in 7.2) holds official's create distance and cooldown, enter distance, vehicle distance and
@@ -2405,7 +2405,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `ServerCreateGadgetOnKillMixin`'s `on_owner_killed` is a 045 `KillFn`, handed the
   `CreatureDied` death; `ability::on_creature_died` runs `exec::owner_killed` before the death
   handlers despawn the actor.
-- [ ] Gadget spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
+- [x] Gadget spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
   a notify, as official `Gadget` init's `changeTag(.., false)`; 044's `ConfigEntity` reads the
   field.
 - [x] Install 045's `LuaCallHooks::gadget_id` at init (`gadget::lua_gadget_id`), so an ability
@@ -3525,3 +3525,15 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   (`079#distance-check-const-slot-order`, new). WLD-254 not built: `MAX_SPLIT_COUNT` stays
   `079#drop-landing-and-spread-constants` and `autoEnterBag` client recovery; neither is in the
   7.2.0 pack.
+- [11-26-2026] (00:46:10) Initial entity tags (`feat/world-gadget-init-tags-and-distance-consts`,
+  WLD-221), official 3.4 `Gadget::initByConfigWithParam`, which `EntityMgr::createGadget` runs
+  for every server gadget, vehicles included, and `createClientGadget` does not: design, test
+  first. 044's `ConfigEntity` gains `entity_tags: ConfigEntityTags { init_tags }`
+  (`entityTags.initTags`); `gadget::insert_init_tags` adds them to 045's `EntityTags` with no
+  `EntityTagChangeNotify`, after `init_gadget_abilities` and before the spawn, so the appear's
+  `tag_list` carries them; `spawn_gadget_as` and `create_player_vehicle` call it, client gadgets
+  do not. A config without tags inserts no component. Unit tests: the config read, a group
+  gadget's appear info and no notify, a vehicle's tags; each seen failing first (the field
+  skipped, a `todo!()` stub). No 7.2 gadget config lists `entityTags` (two obfuscated
+  single-list blocks are empty wherever they appear), so it changes nothing on today's data; the
+  in-game check under WLD-221 waits on such a config.
