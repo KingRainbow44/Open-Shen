@@ -24,6 +24,7 @@ use crate::basic::daily::DailyRules;
 
 const REASON: ActionReasonType = ActionReasonType::MATERIAL_DELETE_RETURN;
 const WEEK_SECS: u32 = 604_800;
+const HOUR_MS: i64 = 3_600_000;
 
 /// Official `delete_time_num_map_` per expiring material: delete time in Unix seconds to count.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -391,7 +392,7 @@ fn now_s(world: &World) -> u32 {
 /// Official `getWeekTime`: Monday at the daily reset, server local time.
 fn week_start_s(world: &World) -> u32 {
     let rules = *world.resource::<DailyRules>();
-    let reset_ms = i64::from(rules.reset_hour) * 3_600_000;
+    let reset_ms = i64::from(rules.reset_hour) * HOUR_MS;
     let now = world.resource::<WallClock>().now();
     let monday = rules.timezone.monday(now, reset_ms);
 
