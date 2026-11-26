@@ -175,7 +175,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/persist.rs`: `PRESENCE` and `OWNED_WORLD` persist entries; a transient dungeon's tag ops
   are never saved.
 - `src/players.rs`: World and scene player lists: `WorldPlayerInfoNotify`,
-  `ScenePlayerInfoNotify`, `HostPlayerNotify`.
+  `ScenePlayerInfoNotify`, `HostPlayerNotify`, and the 1 s `WorldPlayerRTTNotify` timer.
 - `src/plugin.rs`: `PLUGIN`: world init, timers, handlers, player hooks, persist entries;
   `BIG_WORLD_MAIN_SCENE`, scene 3, which the game seam also reads.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
