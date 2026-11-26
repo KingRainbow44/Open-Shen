@@ -67,6 +67,8 @@ pub(crate) const REVISED: DungeonId = DungeonId(14);
 pub(crate) const JUMP: DungeonId = DungeonId(15);
 /// As `JUMP`, a daily domain open to a team.
 pub(crate) const TEAM_JUMP: DungeonId = DungeonId(16);
+/// As `FIGHT`, with `isBanDieOptionReviveAfterSettle`.
+pub(crate) const BANNED: DungeonId = DungeonId(18);
 /// `SECOND_SCENE`'s group: one `SLIME` at script level 1, config id 1.
 pub(crate) const MONSTER_GROUP_ID: GroupId = GroupId(8);
 pub(crate) const SLIME: MonsterId = MonsterId(20010101);
@@ -360,6 +362,12 @@ fn dungeon_tables() -> DungeonTables {
         DungeonRow {
             pass_jump_dungeon: REVISED,
             ..dungeon(TEAM_JUMP, "DUNGEON_DAILY_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
+        },
+        DungeonRow {
+            revive_max_count: 5,
+            revive_interval_time: 10,
+            is_ban_die_option_revive_after_settle: true,
+            ..dungeon(BANNED, "DUNGEON_FIGHT", "INVOLVE_ONLY_SINGLE")
         },
     ];
     DungeonTables {
