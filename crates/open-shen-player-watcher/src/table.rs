@@ -223,6 +223,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     ),
     server(T::WorldGather, On::WorldGathered, world::world_gather, None),
     server(
+        T::TakeGeneralReward,
+        On::GeneralRewardTaken,
+        world::take_general_reward,
+        None,
+    ),
+    server(
         T::BattleForMonsterDieOr,
         On::BossKilledByHate,
         scene::battle_for_monster_die_or,
@@ -475,6 +481,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         T::BounceConjuringFinishCount,
         On::GalleryTimeUp,
         scene::gallery_time_up,
+        None,
+    ),
+    server(
+        T::GroupVariableSetValueTo,
+        On::GroupVariableSet,
+        world::group_variable_set_value_to,
         None,
     ),
     server(

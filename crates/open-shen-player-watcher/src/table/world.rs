@@ -225,6 +225,41 @@ pub(super) fn kill_gadgets_by_specific_skill(
     (named && gadget && group).then_some(Step::Add(1))
 }
 
+/// Official `TakeGeneralRewardWatcher`: p0 the gadgets.
+pub(super) fn take_general_reward(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::GeneralRewardTaken { gadget_id } = *event else {
+        return None;
+    };
+    id_set(config, 0)
+        .contains(&gadget_id.0)
+        .then_some(Step::Add(1))
+}
+
+/// Official `GroupVariableSetValueToWatcher`: p0 the groups, p1 the variable, p2 its value.
+pub(super) fn group_variable_set_value_to(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::GroupVariableSet {
+        group_id,
+        name,
+        value,
+    } = event
+    else {
+        return None;
+    };
+    let wanted: i64 = config.params[2].trim().parse().ok()?;
+    let listed = id_set(config, 0).contains(&group_id.0);
+    let named = name.as_str() == &*config.params[1];
+
+    (listed && named && *value == wanted).then_some(Step::Add(1))
+}
+
 /// Official `WorldGatherWatcher`: p0 the groups, p1 the point types; both filled never counts.
 pub(super) fn world_gather(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::WorldGathered {
@@ -839,5 +874,42 @@ mod tests {
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
         assert_eq!(harness.progress(any).unwrap().cur, 3);
+    }
+
+    #[test]
+    fn take_general_reward_counts_a_take_of_a_listed_gadget() {
+        let mut harness = Harness::new();
+        let kind = WatcherTriggerType::TakeGeneralReward;
+        harness.add(ID, &config(kind, ["70950021", "", "", "", ""], 18));
+        let taken = |gadget_id| WatcherEvent::GeneralRewardTaken {
+            gadget_id: GadgetId(gadget_id),
+        };
+
+        harness.feed(taken(70_950_021));
+        harness.feed(taken(70_330_041));
+        harness.feed(taken(70_950_021));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
+    }
+
+    #[test]
+    fn group_variable_set_value_to_counts_a_listed_group_setting_its_variable_to_the_value() {
+        let mut harness = Harness::new();
+        let kind = WatcherTriggerType::GroupVariableSetValueTo;
+        let groups = "155002024,155003017";
+        harness.add(ID, &config(kind, [groups, "isfinished", "1", "", ""], 9));
+        let set = |group_id, name: &str, value| WatcherEvent::GroupVariableSet {
+            group_id: GroupId(group_id),
+            name: name.to_owned(),
+            value,
+        };
+
+        harness.feed(set(155_003_017, "isfinished", 1));
+        harness.feed(set(155_003_017, "isfinished", 1));
+        harness.feed(set(155_003_017, "isfinished", 0));
+        harness.feed(set(155_003_017, "is_finished", 1));
+        harness.feed(set(155_005_010, "isfinished", 1));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
     }
 }

@@ -157,6 +157,16 @@ pub enum WatcherEvent {
         gadget_id: GadgetId,
         group_id: GroupId,
     },
+    /// Official `TakeGeneralRewardEvent`, to the taker once the reward is paid.
+    GeneralRewardTaken {
+        gadget_id: GadgetId,
+    },
+    /// Official `GroupVariableSetValueToEvent`: every script set, changed or not, to the owner.
+    GroupVariableSet {
+        group_id: GroupId,
+        name: String,
+        value: i64,
+    },
     /// Official `WorldGatherEvent`, raised for the scene's own player.
     WorldGathered {
         group_id: GroupId,
@@ -352,6 +362,8 @@ pub enum EventKind {
     GadgetInteractConsumed,
     GadgetInteractable,
     GadgetKilledByAbility,
+    GeneralRewardTaken,
+    GroupVariableSet,
     WorldGathered,
     PlatformStarted,
     TalkCompleted,
@@ -421,6 +433,8 @@ impl WatcherEvent {
             Self::GadgetInteractConsumed { .. } => EventKind::GadgetInteractConsumed,
             Self::GadgetInteractable { .. } => EventKind::GadgetInteractable,
             Self::GadgetKilledByAbility { .. } => EventKind::GadgetKilledByAbility,
+            Self::GeneralRewardTaken { .. } => EventKind::GeneralRewardTaken,
+            Self::GroupVariableSet { .. } => EventKind::GroupVariableSet,
             Self::WorldGathered { .. } => EventKind::WorldGathered,
             Self::PlatformStarted { .. } => EventKind::PlatformStarted,
             Self::TalkCompleted => EventKind::TalkCompleted,

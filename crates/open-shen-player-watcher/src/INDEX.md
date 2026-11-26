@@ -225,8 +225,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `INTERACT_GADGET_WITH_INTERACT_ID`, `GADGET_INTERACTABLE` (gadget p0),
   `KILL_GADGETS_BY_SPECIFIC_SKILL` (p0 the abilities, p1 the gadgets, p2 the groups, empty any),
   `KILL_MONSTERS_WITHOUT_VEHICLE` (p0 the monsters, p1 the groups, empty any),
-  `WORLD_GATHER` (groups or point types, never both), `PLATFORM_START_MOVE`, `TALK_NUM`,
-  `ENTER_CLIMATE_AREA` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (the gadget or monster ids).
+  `WORLD_GATHER` (groups or point types, never both), `TAKE_GENERAL_REWARD` (the gadgets),
+  `GROUP_VARIABLE_SET_VALUE_TO` (the groups, the name, the value), `PLATFORM_START_MOVE`,
+  `TALK_NUM`, `ENTER_CLIMATE_AREA` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (the gadget or monster ids).
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city
   and a dungeon scene, a weekly boss dungeon, two avatars with two watcher ability groups, one
