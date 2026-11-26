@@ -481,7 +481,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`): PRO-60
 - [ ] client recovery (`AvatarSkillDepotExcelConfigData` special proud skill open keys, `AvatarFlycloakExcelConfigData` id pair): PLT-282
 - [ ] client recovery (`BackRebornGalleryReq` 7.2 command id): WLD-330
-- [ ] client recovery (`ChannellerSlabSaveAssistInfoReq` and the loop dungeon condition and reward requests have no 7.2 type): FEA-248
+- [ ] client recovery (the loop dungeon condition and reward requests have no 7.2 type): FEA-248
 - [ ] client recovery (`ChapterStateNotify` `need_player_level`, `need_begin_time`): PRO-164
 - [ ] client recovery (`CharAmusementInfo` `preview_stage_index`, `total_cost_time`): PRO-185
 - [ ] client recovery (`CharAmusementInfo` `total_cost_time` and `preview_stage_index`): WLD-384
@@ -494,8 +494,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`EntityFightPropChangeReasonNotify.change_hp_debts`): PRO-51
 - [ ] client recovery (`EntityMoveRoomNotify` 7.2 command id): WLD-65
 - [ ] client recovery (`EntityMoveRoomNotify` cmd id): PRO-163
-- [ ] client recovery (`ExpeditionStartReq`, `ExpeditionChallengeEnterRegionNotify` cmd ids, `cur_challenge_id`): PRO-182
-- [ ] client recovery (`ExpeditionStartReq`, `ExpeditionRecallReq`, `ExpeditionTakeRewardReq` and `GetExpeditionAssistInfoListReq` have no 7.2 command id): FEA-259
+- [ ] client recovery (`ExpeditionChallengeEnterRegionNotify` cmd id, `cur_challenge_id`): PRO-182
 - [ ] client recovery (`FungusCultivateReq` and `FungusRenameReq` have no 7.2 type): FEA-267
 - [ ] client recovery (`FungusCultivateReq` has no 7.2 type): FEA-347
 - [ ] client recovery (`FurnitureMakeHelpReq` cmd id): PRO-158
@@ -511,7 +510,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`HomePlantInfoReq` command id): HOM-51
 - [ ] client recovery (`InBattleMechanicusBuildingPointsNotify` 7.2 command id): WLD-348
 - [ ] client recovery (`JourneyStartPickGameReq`, `JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id): GCG-104
-- [ ] client recovery (`IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq` have no 7.2 command id): QST-58, FEA-358
 - [ ] client recovery (`LanternRiteDoFireworksReformReq` cmd id): PRO-177
 - [ ] client recovery (`LevelEntity` and `dungeonAbilities` binout keys): PLT-172
 - [ ] client recovery (`META_TRIGGER_ELEMENT_REACTION`'s reaction, source and reactor type fields): DUN-77, DUN-78
@@ -528,7 +526,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`SceneGalleryLuminanceStoneChallengeInfo` counts and `LuminanceStoneChallengeGallerySettleInfo`): WLD-341
 - [ ] client recovery (`StartArenaChallengeLevelReq` has no 7.2 command id): DUN-8
 - [ ] client recovery (`StartEffigyChallengeReq` has no 7.2 command id; only the console enters): FEA-245
-- [ ] client recovery (`VintageDecorateBoothReq` and the vintage camp notifies have no 7.2 command id): FEA-263
+- [ ] client recovery (the vintage camp notifies have no 7.2 command id): FEA-263
 - [ ] client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message): FEA-340
 - [ ] client recovery (`WinterCampEditSnowmanCombinationReq` and the winter camp gift, wish, reward and triathlon restart requests have no 7.2 command): FEA-343
 - [ ] client recovery (`WorldRoutineTypeInfo` progress fields): PRO-168
@@ -562,7 +560,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the Lua key that fills `pos_follow_config_id_map`; it is not in the 3.4 sources): HOM-100
 - [ ] client recovery (the Sea Lamp cmd ids): PRO-174
 - [ ] client recovery (the V2 enter request has no 7.2 command id; only the console enters): FEA-246
-- [ ] client recovery (the Vintage Market cmd ids): PRO-175, FEA-341
 - [ ] client recovery (the activity dungeon entry cmd ids): PRO-159
 - [ ] client recovery (the anchor point cooldown fields): PRO-104
 - [ ] client recovery (the background widget's kind): FEA-201 (test)
@@ -723,6 +720,11 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (an activity that lends mirror avatars): ACC-173 (test)
 - [ ] prerequisite (drowning that kills the whole team): CMB-134 (test)
 - [ ] prerequisite (something that pushes the `AddServerBuff` intent; nothing does yet): CMB-164 (test)
+- [ ] prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq`): FEA-248, PRO-161
+- [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58, FEA-358
+- [ ] prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`): FEA-263
+- [ ] prerequisite (the 7.2 client lacks the Vintage Market requests): PRO-175, FEA-341
+- [ ] prerequisite (the 7.2 client lacks the expedition requests): FEA-259, PRO-182
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles): MP-7
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity group loading execs"): WLD-331, FEA-256
