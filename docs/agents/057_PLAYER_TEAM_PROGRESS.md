@@ -1335,3 +1335,7 @@ None.
   (29077; the map at 11, `is_enter_world` at 3) and sent to a guest on its world enter
   (`send_owner_levels`, the seam's `PlayerJoinedWorld` route); test seen failing on a `todo!()`
   stub first (`feat/proto-v72-item-recoveries`).
+- [11-25-2026] (21:14:30) On `feat/proto-v72-preview-and-session-recoveries` (ACC-200): the 7.2 client never uses the six access cards; the server
+  upgrades the held card when an `ITEM_USE_NOTIFY_UPGRADE_ITEM` material (121622, 121630) is
+  obtained, a rule official 3.4 lacks (`079#access-card-upgrades`). Not built; ACC-200's check
+  stays blocked on that entry.
