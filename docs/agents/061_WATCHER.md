@@ -1141,10 +1141,11 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [x] M8 avatar kinds (Progress, 11-25, 22:58): `START_AVATAR_EXPEDITION`,
   `FULL_SATIATION_TEAM_AVATAR_NUM` and `SHIELD_SOURCE_NUM`, with their producers; tests first.
 - [ ] The 3.4 kinds the 7.2 rows use that still have no entry, most used first:
-  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3), `SIT_DOWN_IN_POINT`,
-  `CAPTURE_ENV_ANIMAL_REACH_NUM`, `GADGET_INTERACTABLE`, `KILL_GADGETS_BY_SPECIFIC_SKILL` and
-  `DUNGEON_ENTRY_TO_BE_EXPLORED` (1 each). `OBTAIN_AVATAR` (open question 1) and
-  `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` have no 7.2 row and stay out.
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3), `GADGET_INTERACTABLE`,
+  `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` (1 each);
+  `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` are built (Progress, 11-26 06:30).
+  `OBTAIN_AVATAR` (open question 1) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` have no 7.2 row and
+  stay out.
 
 ## Open questions
 
@@ -2117,3 +2118,28 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `a_relog_after_a_shift_and_a_reset_counts_no_second_day` pins the shift, login, reset, relogin
   case. Sign-in rewards are an empty stub (`SignInInfoRsp`), so no other path counts logins. The
   QST-162 checks shift while logged out now; in-game, not run.
+- [11-26-2026] (05:40:00) Design, QST-235's last two kinds (`feat/world-scene-open-leftovers`), each
+  official 3.4 (`player/watcher/watcher.cpp`, the fire sites named).
+  - `SIT_DOWN_IN_POINT` (1 achievement, 81005: p0 `3`, p1 `SitPointOnStatue_ForAchievement`):
+    official `FightHandler::onEvtAvatarSitDownNotify`, past its scene and current avatar checks,
+    calls `triggerSitDown` with the player's scene id and the notify's `position`, and the
+    watcher adds 1 when the scene is p0 and that position lies within 10 (3D `getDistance`) of
+    the param position. The param parser has no body; its struct keeps a scene id and a position,
+    so p1 is read as the scene's dummy point of that name (the 7.2 row, like AstaPS-Resource's,
+    names one of scene 3's dummy points). World-combat's `on_sit_down` emits the new
+    `AvatarSatDown { player, scene_id, pos }` after seating the avatar. Player-watcher cannot read
+    the scene's dummy points, so the kind is a `Leaf` the seam reports with `report_with_cx`; a
+    missing dummy point never counts.
+  - `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 activity watcher, 12011305 under activity 2011: p0
+    `28050105`): official `GadgetEnvAnimalComp::interact` and `MonsterEnvAnimalComp::interact`
+    raise `EnvAnimalEvent` with the gadget or monster id to the catching player once the items
+    are granted; the watcher adds 1 when p0's id set holds it. World-gadget's `interact::apply`
+    emits the new `EnvAnimalCaught { uid, animal_id }` for a finished catch of either kind; the
+    seam feeds it as `WatcherEvent::EnvAnimalCaught { animal_id }` to a `Server` entry.
+  - Tests first, each against a `todo!()`: world-combat's sit-down event, world-gadget's catch
+    event for both kinds, the capture step against the harness, the seam's sit-down step over a
+    dummy point. In-game: achievement 81005; the 12011305 check waits on activity 2011.
+- [11-26-2026] (06:30:00) Built the 05:40 design on `feat/world-scene-open-leftovers`. Every new
+  step and event test was seen failing on its `todo!()` stub first; the `SIT_DOWN_IN_POINT`
+  table entry is its own implementation, so its leaf check passed once added. In-game checks
+  under QST-235 in `docs/CATALOGUE.md`, not run; the 12011305 one waits on activity 2011.

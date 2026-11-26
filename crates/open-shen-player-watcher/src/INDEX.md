@@ -47,7 +47,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `WorldLevelLimitChanged` from the `WorldLevelLimit` prop, `ElementEnergyItemUsed`,
   `GadgetInteractConsumed` (with the interact id), `MpAreaGathered` (official
   `MpAreaGatherTimesEvent`), `WorldGathered` (official `WorldGatherEvent`), `PlatformStarted`,
-  `TalkCompleted` and `ClimateAreaEntered` from the game seam, `AvatarPromoted` with the avatar's
+  `TalkCompleted`, `ClimateAreaEntered` and `EnvAnimalCaught` (official `EnvAnimalEvent`) from the
+  game seam, `AvatarPromoted` with the avatar's
   element (none for the traveler), `AvatarObtained` (official `ObtainAvatarEvent` with the row's
   weapon type and the avatar's current element), `ElementTypeChanged`, `ExpeditionStarted`, `ExpeditionFinished`
   with the row's city,
@@ -133,8 +134,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_LUMINANCE_STONE_CHALLENGE_SCORE_REACH`, reported by feature-activity. `TRIGGER_QUEST_GLOBAL_VAR_EQUAL`,
   `TRIGGER_DAILY_TASK_VAR_EQUAL`, `TRIGGER_GALLERY_BALLOON_REACH_SCORE`,
   `TRIGGER_GALLERY_FALL_REACH_SCORE`, `TRIGGER_COIN_COLLECT_RESULT_REACH` and
-  `TRIGGER_FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` and
-  `TRIGGER_FULL_SATIATION_TEAM_AVATAR_NUM` are the game seam's, which installs the first two's
+  `TRIGGER_FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN`, `TRIGGER_SIT_DOWN_IN_POINT`
+  and `TRIGGER_FULL_SATIATION_TEAM_AVATAR_NUM` are the game seam's, which installs the first two's
   refreshes and the last's; `TRIGGER_USE_ENERGY_SKILL_NUM_TIMELIMIT` and
   the three `TRIGGER_ELEMENT_REACTION_TIMELIMIT_*` kinds are moved by `stats.rs`. `TRIGGER_DO_COOK`,
   `TRIGGER_SKILLED_AT_RECIPE`, `TRIGGER_DO_COMPOUND`, `TRIGGER_DO_FORGE`, `TRIGGER_FORGE_WEAPON`,
@@ -214,7 +215,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `MP_KILL_MONSTER_ID_NUM`, `ELEMENT_BALL`, `UNLOCK_GATE_TEMPLE` (the gadgets, the area's city and the listed areas; with no city its
   refresh reads the interact counts), `KILL_MONSTER_IN_AREA` (the script areas, describe ids),
   `INTERACT_GADGET_WITH_INTERACT_ID`, `WORLD_GATHER` (groups or point types, never both),
-  `PLATFORM_START_MOVE`, `TALK_NUM` and `ENTER_CLIMATE_AREA`.
+  `PLATFORM_START_MOVE`, `TALK_NUM`, `ENTER_CLIMATE_AREA` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (the
+  gadget or monster ids).
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city
   and a dungeon scene, a weekly boss dungeon, two avatars with two watcher ability groups, one

@@ -739,6 +739,21 @@ mod tests {
     }
 
     #[test]
+    fn speed_limits_take_the_window_first_then_one_limit_per_move_type() {
+        let distinct = r#"[{"name": "CONST_VALUE_MOVE_SPEED_CHECK_PARAM",
+                            "value": ["1000", "11", "12", "13", "14", "15"]}]"#;
+        let limits = values(distinct).speed_limits();
+        let by_move_type = [11.0, 12.0, 13.0, 14.0, 15.0];
+        assert_eq!(
+            limits,
+            Some(SpeedLimits {
+                min_window_ms: 1000,
+                limits: by_move_type,
+            })
+        );
+    }
+
+    #[test]
     fn speed_limits_need_all_six_slots() {
         let short = r#"[{"name": "CONST_VALUE_MOVE_SPEED_CHECK_PARAM",
                          "value": ["1000", "40", "40", "40", "40", ""]}]"#;

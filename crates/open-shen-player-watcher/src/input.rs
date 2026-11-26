@@ -160,6 +160,10 @@ pub enum WatcherEvent {
     ClimateAreaEntered {
         climate_type: u32,
     },
+    /// Official `EnvAnimalEvent`: a caught env animal's gadget or monster id.
+    EnvAnimalCaught {
+        animal_id: u32,
+    },
     /// Official `EnterVehicleEvent`; `vehicle_type` is resources' `VehicleType::code`.
     VehicleEntered {
         vehicle_type: u32,
@@ -327,6 +331,7 @@ pub enum EventKind {
     PlatformStarted,
     TalkCompleted,
     ClimateAreaEntered,
+    EnvAnimalCaught,
     VehicleEntered,
     VehicleExited,
     VehicleFriends,
@@ -390,6 +395,7 @@ impl WatcherEvent {
             Self::PlatformStarted { .. } => EventKind::PlatformStarted,
             Self::TalkCompleted => EventKind::TalkCompleted,
             Self::ClimateAreaEntered { .. } => EventKind::ClimateAreaEntered,
+            Self::EnvAnimalCaught { .. } => EventKind::EnvAnimalCaught,
             Self::VehicleEntered { .. } => EventKind::VehicleEntered,
             Self::VehicleExited { .. } => EventKind::VehicleExited,
             Self::VehicleFriends { .. } => EventKind::VehicleFriends,

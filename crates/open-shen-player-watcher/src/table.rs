@@ -655,6 +655,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         stats::max_fly_map_distance,
         Some(stats::max_fly_map_distance_refresh),
     ),
+    leaf(T::SitDownInPoint),
     server(T::Dash, On::Interval, stats::dash, None),
     server(T::Climb, On::Interval, stats::climb, None),
     server(T::Fly, On::Interval, stats::fly, None),
@@ -697,6 +698,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::EmptyFishPool),
     leaf(T::FishingFailNum),
     leaf(T::ShockFishNum),
+    server(
+        T::CaptureEnvAnimalReachNum,
+        On::EnvAnimalCaught,
+        world::capture_env_animal_reach_num,
+        None,
+    ),
     leaf(T::LuminanceStoneChallengeScoreReach),
     leaf(T::VintageCollectDecorationNum),
     leaf(T::VintageFinishCamp),
@@ -852,6 +859,12 @@ mod tests {
     fn coin_collect_result_reach_is_a_leaf_the_gallery_settle_reports() {
         let mode = handler(T::CoinCollectResultReach).map(|entry| &entry.mode);
 
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn sit_down_in_point_is_a_leaf_the_seam_reports() {
+        let mode = handler(T::SitDownInPoint).map(|entry| &entry.mode);
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 

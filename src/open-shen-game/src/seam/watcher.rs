@@ -30,13 +30,13 @@ use open_shen_world_ability::{
     StateChange, StateTimerHooks,
 };
 use open_shen_world_combat::{
-    AvatarDied, AvatarFellHurt, AvatarMotionChanged, AvatarSatiationFull, CreatureDamaged,
-    ElementEnergyItemUsed, ReactionSite, WatchedReaction, satiation_full,
+    AvatarDied, AvatarFellHurt, AvatarMotionChanged, AvatarSatDown, AvatarSatiationFull,
+    CreatureDamaged, ElementEnergyItemUsed, ReactionSite, WatchedReaction, satiation_full,
 };
 use open_shen_world_dungeon::{ChallengeLeftTimes, DungeonOutcome, DungeonScene, DungeonSettled};
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::gather::Gathered;
-use open_shen_world_gadget::interact::GadgetInteracted;
+use open_shen_world_gadget::interact::{EnvAnimalCaught, GadgetInteracted};
 use open_shen_world_gadget::platform::PlatformStarted;
 use open_shen_world_gadget::vehicle::{
     Vehicle, VehicleEntered, VehicleExitHooks, VehicleExited, VehicleKilled, rider_vehicle_type,
@@ -57,12 +57,15 @@ use open_shen_world_scene::enter::{ScenePresence, is_entering};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::events::{ClimateAreaEntered, EnteredScene, PointJumpStarted};
 use open_shen_world_scene::kind::SceneKind;
-use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::scene::{dummy_point, scene_entity};
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::trace;
 
 /// Official `findTopOwner` gives up after ten owners.
 const OWNER_HOPS: usize = 10;
+
+/// Official `SitDownInPointWatcher` counts a seat closer than this to its point.
+const SIT_DOWN_RADIUS_M: f32 = 10.0;
 
 pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(quest_state_changed);
@@ -118,6 +121,8 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(dungeon_settled);
     r.on_event(shield_source_num_updated);
     r.on_event(avatar_satiation_full);
+    r.on_event(avatar_sat_down);
+    r.on_event(env_animal_caught);
 
     r.init_world(|world, _| {
         set_leaf_refresh(
@@ -463,6 +468,28 @@ fn point_jump_started(world: &mut World, event: &PointJumpStarted) {
         point_id: event.point_id,
     };
     feed_uid(world, event.uid, &input);
+}
+
+fn env_animal_caught(world: &mut World, event: &EnvAnimalCaught) {
+    let input = WatcherEvent::EnvAnimalCaught {
+        animal_id: event.animal_id,
+    };
+    feed_uid(world, event.uid, &input);
+}
+
+fn avatar_sat_down(world: &mut World, event: &AvatarSatDown) {
+    let kind = WatcherTriggerType::SitDownInPoint;
+    report_with_cx(world, event.player, kind, event, sit_down_in_point);
+}
+
+/// Official `SitDownInPointWatcher`: p0 the scene, p1 the dummy point its parser reads as a spot.
+fn sit_down_in_point(cx: &Cx, config: &WatcherConfig, sat: &AvatarSatDown) -> Option<Step> {
+    let scene_id = SceneId(config.param(0)?);
+    if scene_id != sat.scene_id {
+        return None;
+    }
+    let point = dummy_point(cx.world, scene_id, config.params[1].trim())?;
+    (point.pos.distance(sat.pos) < SIT_DOWN_RADIUS_M).then_some(Step::Add(1))
 }
 
 fn talk_finished(world: &mut World, event: &TalkFinished) {
@@ -969,7 +996,7 @@ mod tests {
         AbilityTables, AvatarSkillDepotRow, FeatureTagGroupRow, FeatureTagGroups,
         MonsterDescribeRow, MonsterRow, MonsterTables, ResourcePack, Table,
     };
-    use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, SceneId, SkillDepotId};
+    use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, SceneId, SkillDepotId, Vec3};
     use open_shen_world_gadget::vehicle::Rider;
     use open_shen_world_gadget::{Gadget, GadgetType};
     use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex};
@@ -1255,6 +1282,45 @@ mod tests {
         let config = coop_config(WatcherTriggerType::FullSatiationTeamAvatarNum, ["", "", ""]);
 
         assert_eq!(full_satiation_team(&cx, &config), Some(Step::Set(2)));
+    }
+
+    #[test]
+    fn a_sit_down_counts_within_ten_of_the_named_dummy_point_of_its_scene() {
+        let mut world = World::new();
+        let statue = open_shen_world_scene::scene::DummyPoint {
+            pos: Vec3::new(2317.717, 270.421, -754.95),
+            rot: Vec3::ZERO,
+        };
+        let points = [(Arc::from("SitPointOnStatue_ForAchievement"), statue)].into();
+        let scenes = [(SceneId(3), points)].into();
+        world.insert_resource(open_shen_world_scene::scene::SceneDummyPoints(Arc::new(
+            scenes,
+        )));
+        let vars = Default::default();
+        let cx = Cx {
+            world: &world,
+            player: Entity::PLACEHOLDER,
+            cur: 0,
+            vars: &vars,
+        };
+        let kind = WatcherTriggerType::SitDownInPoint;
+        let config = coop_config(kind, ["3", "SitPointOnStatue_ForAchievement", ""]);
+        let unnamed = coop_config(kind, ["3", "SitPointOnBench", ""]);
+        let sat = |scene_id, pos| AvatarSatDown {
+            player: Entity::PLACEHOLDER,
+            scene_id: SceneId(scene_id),
+            pos,
+        };
+        let near = Vec3::new(2317.717, 276.421, -747.05);
+        let above = Vec3::new(2317.717, 280.5, -754.95);
+
+        let on_it = sit_down_in_point(&cx, &config, &sat(3, near));
+        let too_high = sit_down_in_point(&cx, &config, &sat(3, above));
+        let other_scene = sit_down_in_point(&cx, &config, &sat(5, near));
+        let no_point = sit_down_in_point(&cx, &unnamed, &sat(3, near));
+
+        assert_eq!(on_it, Some(Step::Add(1)));
+        assert_eq!((too_high, other_scene, no_point), (None, None, None));
     }
 
     #[test]

@@ -359,7 +359,8 @@ mod tests {
     use super::*;
     use crate::gadget::{GadgetSpawn, Interactable, spawn_gadget};
     use crate::interact::{
-        self, GadgetInteracted, InteractEffect, InteractKind, InteractOp, InteractPlan,
+        self, EnvAnimalCaught, GadgetInteracted, InteractEffect, InteractKind, InteractOp,
+        InteractPlan,
     };
     use crate::testing::{BUTTERFLY, BUTTERFLY_WING, FIREFLY, Harness, OWNER, ROWLESS_BUTTERFLY};
 
@@ -666,6 +667,22 @@ mod tests {
         interact::apply(&mut fixture.harness.world, planned);
         fixture.harness.settle();
         assert!(fixture.harness.events::<GadgetInteracted>().is_empty());
+    }
+
+    #[test]
+    fn a_caught_butterfly_tells_its_catcher_its_gadget_id_on_finish_only() {
+        let mut fixture = fixture(BUTTERFLY, AT);
+        let started = fixture.try_catch(InteractOp::Start).unwrap();
+        interact::apply(&mut fixture.harness.world, started);
+        let planned = fixture.try_catch(InteractOp::Finish).unwrap();
+        interact::apply(&mut fixture.harness.world, planned);
+        fixture.harness.settle();
+
+        let caught = EnvAnimalCaught {
+            uid: OWNER,
+            animal_id: BUTTERFLY.0,
+        };
+        assert_eq!(fixture.harness.events::<EnvAnimalCaught>(), [caught]);
     }
 
     #[test]

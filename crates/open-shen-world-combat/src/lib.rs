@@ -61,7 +61,7 @@ pub use energy::{
 };
 pub use error::CombatError;
 pub use events::{
-    AvatarFellHurt, AvatarHpChanged, AvatarMotionChanged, AvatarSatiationFull,
+    AvatarFellHurt, AvatarHpChanged, AvatarMotionChanged, AvatarSatDown, AvatarSatiationFull,
     ElementEnergyItemUsed, HpRatioChanged, LifeStateChanged, SkillSucceeded,
 };
 pub use fall::FallingDamageRatio;

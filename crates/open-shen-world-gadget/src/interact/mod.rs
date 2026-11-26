@@ -151,6 +151,16 @@ pub struct GadgetInteracted {
 
 impl Event for GadgetInteracted {}
 
+/// Official `EnvAnimalEvent`, to the catcher once the catch's items are granted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EnvAnimalCaught {
+    pub uid: Uid,
+    /// The gadget id, or the monster id for a monster env animal.
+    pub animal_id: u32,
+}
+
+impl Event for EnvAnimalCaught {}
+
 const STATE_ACTION: &str = "INTERACT_ACTION_STATE";
 const CHAIN_BUFF_ACTION: &str = "INTERACT_ACTION_SET_GADGET_CHAIN_BUFF";
 
@@ -347,6 +357,7 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
     let interact_id = world
         .get::<Gadget>(gadget)
         .and_then(|held| held.interact_id);
+    let caught = caught(world, &plan);
     match plan.effect {
         InteractEffect::None => {}
         InteractEffect::SetState(state) => {
@@ -367,6 +378,9 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
         }
         InteractEffect::View => crate::view::view(world, gadget, plan.uid),
     }
+    if let Some(caught) = caught {
+        emit(world, caught);
+    }
     let env_animal = matches!(
         plan.kind,
         InteractKind::EnvAnimal | InteractKind::GadgetEnvAnimal
@@ -383,6 +397,22 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
         emit(world, interacted);
     }
     applied
+}
+
+/// Read before the capture, which despawns a monster env animal.
+fn caught(world: &World, plan: &InteractPlan) -> Option<EnvAnimalCaught> {
+    if plan.effect != InteractEffect::Capture {
+        return None;
+    }
+    let animal_id = match plan.kind {
+        InteractKind::GadgetEnvAnimal => plan.gadget_id.0,
+        InteractKind::EnvAnimal => world.get::<Monster>(plan.gadget)?.monster_id.0,
+        _ => return None,
+    };
+    Some(EnvAnimalCaught {
+        uid: plan.uid,
+        animal_id,
+    })
 }
 
 pub(crate) fn kind_of(world: &World, gadget: Entity) -> InteractKind {

@@ -1678,10 +1678,10 @@ Crates: world-scene (`ids.rs`, `entity.rs`, `scene.rs`, `kind.rs`). Plans: 039. 
     `a_home_scene_cannot_spawn_in_a_big_world`,
     `scene_types_map_to_kinds_and_unknown_types_are_unsupported`,
     `room_scenes_use_room_sight_and_dungeons_use_the_grid`
-- [ ] **WLD-44** The dungeon entry spawns its scene through the scene row's kind like every other
+- [x] **WLD-44** The dungeon entry spawns its scene through the scene row's kind like every other
   entry.
-  - partial: world-dungeon's `enter.rs` still picks `SceneKind::Dungeon` itself (039 follow-up task
-    for 050)
+  - unit-tested: world-dungeon `enter_puts_the_dungeon_type_on_the_scene` and the other enter
+    tests, unchanged (`check_enter` already refuses a scene row that is not a dungeon's)
 - [x] **WLD-45** A scene's dummy points resolve for script transfers in that scene only.
   - unit-tested: world-scene `a_dummy_point_is_found_only_in_its_own_scene`,
     `a_dummy_point_resolves_to_its_pos_and_rot_and_a_missing_one_is_not_found_config`
@@ -1768,9 +1768,15 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
   - unit-tested: world-scene `speed_kick_is_emitted_once_per_player`
   - [ ] **In-game:** with `[game.world.speed_check] kick = true`, move the avatar far faster than it
     can run (set its position a long way ahead every frame); the client shows the disconnect prompt.
-- [ ] **WLD-53** The speed limits read the `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` slots as official
-  3.4 does.
-  - partial: limits read in an assumed slot order / not confirmed against 3.4 (039 task)
+- [x] **WLD-53** The speed limits read the `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` slots as official
+  3.4 does: slot 0 the check window in ms, slots 1 to 5 the limits of move types 0 to 4, and any
+  later move type the first limit (official `getMoveSpeedLimit`).
+  - unit-tested: resources `speed_limits_take_the_window_first_then_one_limit_per_move_type`,
+    `speed_limits_read_the_window_then_five_limits`; world-scene
+    `each_move_type_reads_its_own_limit_and_the_skiff_types_read_the_first`
+  - [ ] **In-game:** with `[game.world.speed_check] enforce = true` and a pack whose
+    `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` is `1000, 1, 100, 100, 100, 100`, walk slowly; the avatar
+    snaps back. With the row back at `1000, 40, 40, 40, 40, 40`, walking is accepted.
 - [x] **WLD-54** Leaving a quest's scene range emits once and drops the range, for the quest that
   watches it.
   - unit-tested: world-scene `leaving_a_quest_scene_range_emits_once_and_drops_it`
@@ -7430,9 +7436,12 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - [ ] **In-game:** on an account that finished chapter 1001 before, open the Adventurer Handbook's investigation 50001; target 64001 (`FINISH_CHAPTER` 1001) shows done. On an account mid-chapter, finish the chapter's last quest; 64001 completes then.
   - [ ] **In-game:** with the running battle pass schedule's `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` mission open (40101 under schedule 7000, p0 5, 30), enhance a 5-star artifact from +0 to +4 and a 4-star one by any levels; the mission shows 4/30.
   - [ ] **In-game:** with the running schedule's `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` mission open (40113 under schedule 7000, 12), clear a Spiral Abyss chamber with 3 stars it never had; the mission rises by 3, and a replay earning no new star leaves it.
-- [ ] **QST-235** The 3.4 world and map kinds with no entry on main never move their watchers: `TELEPORT_WITH_CERTAIN_PORTAL`, `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 row each).
-  - partial: `WORLD_GATHER`, `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA` and `TALK_NUM` are built (QST-246), `TELEPORT_WITH_CERTAIN_PORTAL` too (QST-252) / `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` wait
+- [x] **QST-235** The 3.4 world and map kinds that had no entry on main move their watchers as official (1 row each): `TELEPORT_WITH_CERTAIN_PORTAL` (QST-252), `SIT_DOWN_IN_POINT` (a sit-down in scene p0 within 10 of its dummy point p1, official `onEvtAvatarSitDownNotify`) and `CAPTURE_ENV_ANIMAL_REACH_NUM` (a finished catch of a gadget or monster env animal p0 lists, official `EnvAnimalEvent`).
+  - unit-tested: world-combat `a_sit_down_tells_who_sat_where_in_which_scene`; world-gadget `a_caught_butterfly_tells_its_catcher_its_gadget_id_on_finish_only`, `a_caught_env_animal_tells_its_catcher_its_monster_id`; player-watcher `capture_env_animal_reach_num_counts_a_listed_animal`, `sit_down_in_point_is_a_leaf_the_seam_reports`; game `a_sit_down_counts_within_ten_of_the_named_dummy_point_of_its_scene`
   - plan: 061 (task "032 routes into `feed`")
+  - [ ] **In-game:** with hidden achievement 81005 (`SIT_DOWN_IN_POINT` scene 3, `SitPointOnStatue_ForAchievement`) open, sit on the seat in the hands of Mondstadt's Statue of the Anemo Archon (scene 3, near 2318, 270, -755); 81005 completes. Sitting on any other bench leaves it open.
+  - [ ] **In-game:** with activity 2011 open and its watcher 12011305 (`CAPTURE_ENV_ANIMAL_REACH_NUM` 28050105, 8) listed, catch a wisp of monster 28050105; the watcher moves by one, and catching a lizard leaves it.
+    - blocked: prerequisite (activity 2011, Michiae Matsuri, open with its watchers, and a wisp of 28050105 spawned)
 - [x] **QST-252** `TELEPORT_WITH_CERTAIN_PORTAL` moves its watcher as official `jumpToScene`: a transfer to scene point p0 of the main world scene (3) adds one when it starts.
   - unit-tested: world-scene `a_transfer_to_a_point_tells_who_jumped_where`; player-watcher `teleport_with_certain_portal_counts_its_point_in_the_main_scene_only`
   - [ ] **In-game:** with hidden achievement 81004 (`TELEPORT_WITH_CERTAIN_PORTAL` 25) open, walk into the portal of scene 3 point 25 (gadget 70110003, area 1); 81004 completes.

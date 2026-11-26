@@ -236,6 +236,20 @@ pub(super) fn enter_climate_area(
         .then_some(Step::Add(1))
 }
 
+/// Official `CaptureEnvAnimalReachNumWatcher`: p0 the gadget or monster ids.
+pub(super) fn capture_env_animal_reach_num(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::EnvAnimalCaught { animal_id } = *event else {
+        return None;
+    };
+    id_set(config, 0)
+        .contains(&animal_id)
+        .then_some(Step::Add(1))
+}
+
 /// Official `KillMonsterByTagWatcher`: p0 the areas, p1 the describe ids.
 pub(super) fn kill_monster_in_area(
     _: &Cx,
@@ -474,6 +488,23 @@ mod tests {
             group_id: GroupId(group_id),
             point_type,
         });
+    }
+
+    #[test]
+    fn capture_env_animal_reach_num_counts_a_listed_animal() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::CaptureEnvAnimalReachNum,
+            ["28050105", "", "", "", ""],
+            8,
+        );
+        harness.add(ID, &watcher);
+
+        for animal_id in [28_010_201, 28_050_105, 70_590_006] {
+            harness.feed(WatcherEvent::EnvAnimalCaught { animal_id });
+        }
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
 
     #[test]
