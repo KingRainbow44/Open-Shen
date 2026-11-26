@@ -756,6 +756,19 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     );
     assert_eq!(scene.weathers.get(12).unwrap().weather_area_id, 7);
     assert_eq!(scene.weathers.get(11).unwrap().max_height, Some(120.0));
+    assert_eq!(
+        scene.weathers.get(12).unwrap().template_name,
+        "Weather_Standard"
+    );
+    let after_rain = scene
+        .weather_template("Weather_Standard", "CLIMATE_RAIN")
+        .unwrap();
+    assert_eq!(after_rain.probs(), [20.0, 20.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+    assert!(
+        scene
+            .weather_template("Weather_Standard", "CLIMATE_SNOW")
+            .is_none()
+    );
     assert_eq!(scene.vision.len(), 2);
     let remote = scene.vision.get("VISION_LEVEL_REMOTE").unwrap();
     assert_eq!((remote.grid_width_m, remote.range_m), (200, 900));

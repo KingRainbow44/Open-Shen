@@ -12,6 +12,7 @@ use open_shen_types::{GadgetId, MonsterId, SceneId, Uid, Vec2, Vec3};
 use open_shen_world_scene::area::CurrentArea;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{Transform, despawn_entities};
+use open_shen_world_scene::events::WeatherChanged;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::current_avatar;
@@ -335,6 +336,11 @@ pub(crate) fn fireworm_blink(world: &mut World, scene: Entity, pos: Vec3, blinks
         animal.blinks = blinks;
     }
     track(world, scene, fireworm);
+}
+
+/// World-scene's forecast refresh moved a big world area's climate.
+pub(crate) fn on_weather_changed(world: &mut World, event: &WeatherChanged) {
+    on_weather_change(world, event.scene);
 }
 
 /// Official `onWeatherChange`: each tracked gadget the climate at its spot now excludes escapes.

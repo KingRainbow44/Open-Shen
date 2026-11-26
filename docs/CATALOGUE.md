@@ -2004,6 +2004,29 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
   - see also: ACC-231
   - [ ] **In-game:** in a sunny spot of Mondstadt run `weather rain @<uid>`; rain starts around the
     avatar, and walking out of that weather area and back keeps the forced rain until cleared.
+- [x] **WLD-394** A weather area without `isUseDefault` rolls its climate from its weather template
+  every `CONST_VALUE_WEATHER_INTERVAL` game hours (official `refreshWeatherArea`): on scene init, an
+  open, an entry and the game hour, held while the owner's weather is locked, saved with the
+  scene; an hour change notifies who stands in the area.
+  - unit-tested: world-scene `the_first_refresh_takes_the_default_and_forecasts_from_the_template`,
+    `each_interval_passed_takes_the_next_forecast_climate`,
+    `a_forecast_run_dry_rolls_the_change_from_the_default`,
+    `a_clock_set_back_pulls_the_next_change_back`,
+    `a_climate_without_template_odds_is_followed_by_the_default`,
+    `a_roll_picks_only_climates_with_odds`, `the_weather_interval_is_its_hours_in_game_minutes`,
+    `the_game_hour_past_a_change_moves_the_area_and_notifies_who_stands_in_it`,
+    `a_locked_weather_holds_the_area_on_its_default`,
+    `entering_an_area_past_its_change_takes_the_next_climate`,
+    `closing_an_area_drops_its_forecast_and_opening_starts_it_again`,
+    `owned_world_round_trips_without_a_transient_dungeons_tag_ops`
+  - partial: the refresh and its save are built / `SceneWeatherForcastReq` is not, and the forecast
+    length (12) is not recovered (079 "Weather forecast count")
+  - plan: 039
+  - [ ] **In-game:** on an account past the prologue (weather unlocked), `tp -358 202 -695 3 @<uid>`
+    (weather area 2000, `Weather_Standard`) and use the in-game clock to skip ahead 8 hours, five
+    times; at one skip or more the sky turns (cloud, rain or storm, or back to sun) with a
+    `SceneAreaWeatherNotify` for area 2000 in the gate trace, and no reload. Relog in place; the
+    sky keeps the climate it had.
 - [x] **WLD-81** An ability's weather change (`ChangeEnviroWeather`) wins over the forced and
   default climate in an open area, keeping its transition time.
   - unit-tested: world-scene `an_ability_climate_wins_over_the_default_and_keeps_its_transition`,
@@ -4466,8 +4489,8 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `clearing_sends_every_tracked_animal_off_with_a_miss_and_keeps_the_zone_counts`
 - [x] **WLD-288** Env animals escape on a weather change, fireworms blink, and the zone counts are
   saved.
-  - partial: the escape (official `onWeatherChange`), run by the console `weather` / the forecast
-    refresh that changes a climate on its own (039, not built), official's only caller
+  - see also: WLD-394 (the forecast refresh that runs the escape, official's only caller; the
+    console `weather` runs it too)
   - unit-tested: world-gadget
     `a_weather_change_sends_off_each_tracked_gadget_the_climate_excludes`,
     `weather_excludes_reads_the_gather_and_the_monster_rows_of_the_id`,
@@ -5789,15 +5812,16 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
   - unit-tested: world-ability `equip_affix_start_notifies_the_owner_with_the_cd`, `a_start_inside_the_cooldown_restarts_it`
   - [ ] **In-game:** equip a weapon whose passive has a cooldown (Favonius Sword) and land a crit that procs it; particles drop, and the passive does not proc again until its 12 s cooldown ends.
 - [x] **CMB-153** Weapon passives and artifact set bonuses grant their abilities and talents to the wielder (`AbilitySource::EquipAffix`): the weapon's affixes, then the active set bonuses, each by affix id, refreshed on wear, take-off, refinement and set count changes.
-  - partial: the grants and `AvatarInfo.equip_affix_list` (each affix's left cooldown, official `EquipComp::toClient`) are built / official's platform-exclusive weapon affix rules (server data, 079 "Platform exclusive weapon affixes": every passive applies on every platform) and the affix cooldowns' save (official `AvatarBin.avatar_equip_affix_list`), so a relog clears them
-  - unit-tested: player-core `equip_affixes_grant_the_weapon_affix_then_the_set_bonuses`, `a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none`, `one_piece_of_a_set_grants_no_bonus`, `a_worn_weapon_grants_its_affix_and_a_swap_moves_it`, `a_set_bonus_applies_at_two_pieces_and_drops_when_one_comes_off`, `refining_a_worn_weapon_grants_the_new_refinement_s_affix_params`; world-ability `the_equip_affix_list_holds_each_cooling_affix_with_its_left_time`, `an_avatar_without_affix_cooldowns_lists_none`
+  - partial: the grants, `AvatarInfo.equip_affix_list` (each affix's left cooldown, official `EquipComp::toClient`) and the affix cooldowns' save (official `AvatarBin.avatar_equip_affix_list`) are built / official's platform-exclusive weapon affix rules (server data, 079 "Platform exclusive weapon affixes": every passive applies on every platform)
+  - unit-tested: player-core `equip_affixes_grant_the_weapon_affix_then_the_set_bonuses`, `a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none`, `one_piece_of_a_set_grants_no_bonus`, `a_worn_weapon_grants_its_affix_and_a_swap_moves_it`, `a_set_bonus_applies_at_two_pieces_and_drops_when_one_comes_off`, `refining_a_worn_weapon_grants_the_new_refinement_s_affix_params`; world-ability `the_equip_affix_list_holds_each_cooling_affix_with_its_left_time`, `an_avatar_without_affix_cooldowns_lists_none`; player-core `cooling_equip_affixes_round_trip_and_finished_ones_drop`
   - plan: 044, 045, 056
-  - crates: player-core (`avatar/props.rs`), world-ability (`exec/actions/affix.rs`), game (`seam/avatar.rs`)
+  - crates: player-core (`avatar/props.rs`, `avatar/persist.rs`), world-ability (`exec/actions/affix.rs`), game (`seam/avatar.rs`)
   - [ ] **In-game:** equip Aquila Favonia on a sword user and let a hilichurl hit them below full HP; the passive heals them and hits nearby enemies, and does not trigger again for 15 s. Swap Aquila to another avatar; the first no longer triggers it.
   - [ ] **In-game:** wear 4-piece Noblesse Oblige and use the burst; the party shows the Noblesse ATK buff icon. Take one piece off and burst again; no buff icon appears.
   - [ ] **In-game:** note the heal of the Aquila Favonia check, refine the worn Aquila to refinement 2 and trigger the passive again at the same HP; the heal number is larger.
   - [ ] **In-game:** with Wavebreaker's Fin on a polearm user, use the burst on a training dummy with a four-member team, then swap two members for avatars with lower max energy (team change) and burst again; the second burst's damage is lower.
   - [ ] **In-game:** capturing packets in co-op, let a hilichurl trigger the Aquila Favonia passive of the host's field avatar, then within 15 s have the host swap another member of the team out (team change); the guest's `SceneTeamUpdateNotify` carries that avatar's `avatar_info.equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000. A team update more than 15 s after the trigger lists none.
+  - [ ] **In-game:** capturing packets, let a hilichurl trigger the Aquila Favonia passive of the field avatar, then log out at once and log back in; the login's `AvatarDataNotify` carries that avatar's `equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000, and getting hit below full HP again before that time is up does not trigger the passive.
 - [ ] **CMB-154** Decide whether the seam drops its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146); until answered it stays.
   - blocked: human decision (045 open question: `AvatarSkillInfoNotify` on a full entry)
 

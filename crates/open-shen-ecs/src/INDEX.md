@@ -30,7 +30,7 @@ are for the tick and react schedules only.
 - `seam.rs`: Shared seam components: `PlayerLevel`, `WorldLevel`, `ProtocolVersion`, `PlayerCard`,
   `Avatar`, `AvatarSceneInfo`, `ActiveTeam`, `Equipment`, `EquippedBy`, `EquipSummary`,
   `PropSources`, `GrantedAbilities`, `GrantedTalents`, `Stamina`, `SkillCooldowns` and its
-  `SkillCooldown` (official `updateCdTime` as `settle`).
+  `SkillCooldown` (official `updateCdTime` as `settle`), `AffixCooldowns` and its `AffixCooldown`.
 - `signal.rs`: `Event` (`COUNTS_TOWARD_CAP`), `Intent`, `SignalQueue`, `emit`, `request`,
   `Routes`, `settle` with its 800 signal and round guards, `SettleLimits`, `SettleReport`,
   `GuardTrip`.

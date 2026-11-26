@@ -13,7 +13,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables` with
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
   merged into `fetters` as official, the optional rename and inappropriate name rows with
-  `is_inappropriate_name` (official `isIpValidAvatarName`), `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
+  `is_inappropriate_name` (official `isIpValidAvatarName`), `WeaponTables`, `ItemTables`, `SceneTables` with `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
   `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows), `DropTables` (with the reward and mail rows), `CraftTables`,
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays and the optional `GachaRestrictConfigData`), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
@@ -365,7 +365,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   avatar id,
   `SceneTagRow` with `isSkipLoading` and `SceneTagCond`, `LevelTagRow`, `LevelTagGroupsRow` and
   `LevelTagGroup` (7.2's obfuscated keys through serde aliases), `TriggerRow`, `WeatherRow` keyed by `areaID` (with
-  `maxHeightStr` as `max_height`), `WorldLevelRow` keyed by world level, `RefreshPolicyRow`
+  `maxHeightStr` as `max_height` and its `templateName`), `WeatherTemplateRow` with `probs`, `WorldLevelRow` keyed by world level, `RefreshPolicyRow`
   and `RefreshType` with `next_refresh` (official `getNextRefreshTimeAndRefreshInterval`).
 - `excel/shop.rs`: `ShopTables` (`Area::Shop`): `ShopRow` keyed by shop type code (official
   `ShopType` and shop open state names to codes, unknown names dropped), `ShopGoodsRow` with its

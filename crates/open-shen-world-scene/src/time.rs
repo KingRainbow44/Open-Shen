@@ -12,6 +12,7 @@ use tracing::debug;
 use crate::enter::ScenePresence;
 use crate::error::SceneError;
 use crate::events::{GameHourPassed, GameTimeChanged};
+use crate::forecast::refresh_weather_on_time;
 use crate::scene::{SceneRoot, players_in_scene};
 use crate::weather::WeatherLock;
 use crate::world::{OwnedWorld, WorldMode, WorldState, owned_world, owned_world_mut};
@@ -62,6 +63,7 @@ pub fn force_set_game_time(world: &mut World, minute_of_day: u32, extra_days: u3
     let minutes = base.saturating_add(u64::from(extra_days).saturating_mul(day));
     move_game_time(world, minutes);
     notify_game_time(world);
+    refresh_weather_on_time(world);
 }
 
 /// Official `SkipTeyvatTime`'s clock half: on by `minutes`, then the Lua notify to `scene`.
@@ -100,6 +102,8 @@ pub fn skip_game_time(
     for to in players_in_scene(world, scene) {
         send(world, Recipient::Player(to), notify.clone());
     }
+    refresh_weather_on_time(world);
+
     Ok(())
 }
 
@@ -343,6 +347,7 @@ fn on_game_hour(world: &mut World, _: Fired) {
     let owner = world.resource::<WorldState>().owner;
     emit(world, GameHourPassed { owner, hour });
     schedule_game_hour(world);
+    refresh_weather_on_time(world);
 }
 
 /// Replaces the root's clock, keeping its run state, and moves the hour timer to match.

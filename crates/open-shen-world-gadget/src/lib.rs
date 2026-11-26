@@ -142,6 +142,7 @@ fn build(r: &mut Registrar) {
     r.on_event(kill_self::on_leave);
     r.on_event(vehicle::on_left_scene);
     r.on_event(fish_pool::on_creature_hurt);
+    r.on_event(scene_env_animal::on_weather_changed);
     r.persist(persist::GADGET_PARTS);
     r.persist(persist::MONSTER_PARTS);
     r.persist(env_zones::ENV_ANIMAL_ZONES);

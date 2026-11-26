@@ -19,6 +19,7 @@ message AvatarBin
   field 20 weapon_skin_id uint32 implicit
   field 21 mirror MirrorBin implicit
   field 22 skill_cds map<uint32,SkillCdBin> repeated
+  field 23 equip_affix_cds EquipAffixCdBin repeated
 message AvatarCompBin
   field 1 avatars AvatarBin repeated
   field 2 costumes uint32 repeated
@@ -75,6 +76,10 @@ message DungeonRecordsCompBin
   field 4 last_weekly_discount_ms fixed64 implicit
   field 5 boss_chests map<uint32,SceneBossChestsBin> repeated
   field 6 total_boss_chest_takes uint32 implicit
+message EquipAffixCdBin
+  field 1 id uint32 implicit
+  field 2 cd_ms uint32 implicit
+  field 3 cd_start_ms fixed64 implicit
 message ExpeditionBin
   field 1 state uint32 implicit
   field 2 exp_id uint32 implicit

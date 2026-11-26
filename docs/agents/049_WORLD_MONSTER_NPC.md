@@ -645,9 +645,10 @@ fn weather_excludes(tables: &MonsterTables, entity: AnimalEntity, id: u32, clima
   `checkEnvAnimalWeather`) off with `VISION_GATHER_ESCAPE`, through `record_left` as 048's
   escape. Monsters stay, no zone slot comes back and the list keeps the gone ones until the next
   pass drops them, as official. Official calls it only from `WeatherArea::refreshWeatherArea`
-  when a forecast changes an area's climate, which is not built here (039), and its GM `WEATHER`
-  does not call it; 034's `weather` command runs it on the player's scene after forcing or
-  clearing a climate (agent pick, so the escape can be checked in-game).
+  when a forecast changes an area's climate on the hour or an entry; 039's forecast refresh emits
+  `WeatherChanged` there, which world-gadget routes to it. Official GM `WEATHER` does not call
+  it; 034's `weather` command runs it on the player's scene after forcing or clearing a climate
+  (agent pick, so the escape can be checked in-game).
 - Fireworm blink (official `fireWormEscapeBlink`): `fireworm_blink(world, scene, pos, blinks)`
   spawns 70590008 at `pos` (level 1, state 0, no script or owner, official `GadgetParam`'s
   defaults) with `VISION_MEET` (`spawn_gadget_as`), sets its 048 `EnvAnimal` blink count to
@@ -1560,3 +1561,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   forecast changes the climate (039's forecast refresh, not built), never from GM `WEATHER`; the
   console `weather` runs it here (agent pick, see 034). Tests seen failing on `todo!()` stubs
   first. In-game checks under WLD-288, not run.
+- [11-25-2026] (21:12:44) On `feat/world-weather-forecast-refresh`: 039's forecast refresh is
+  built, and world-gadget's `on_weather_changed` runs `on_weather_change` on each
+  `WeatherChanged` it emits (official `refreshWeatherArea`'s `onWeatherChange` call, World
+  scenes, hour and entry refreshes only). Wiring only, no new test; in-game check under WLD-288,
+  not run.

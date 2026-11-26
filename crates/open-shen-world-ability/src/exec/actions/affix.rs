@@ -1,17 +1,12 @@
-use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
-use open_shen_ecs::seam::Avatar;
+use open_shen_ecs::seam::{AffixCooldown, AffixCooldowns, Avatar};
 use open_shen_proto::game::{AvatarEquipAffixInfo, AvatarEquipAffixStartNotify};
 use open_shen_resources::{ActionParams, ConfigAction};
 use tracing::{debug, warn};
 
 use crate::exec::{ExecCtx, ExecError, eval};
-
-/// Per avatar: equip affix id to the player time its cooldown ends, official `EquipComp`'s maps.
-#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct AffixCooldowns(BTreeMap<u32, u64>);
 
 /// Official `equipAffixStartHandler`; a start inside a running cooldown still restarts it.
 pub(super) fn equip_affix_start(
@@ -41,13 +36,21 @@ pub(super) fn equip_affix_start(
         .map_or(0, PausableClock::now_ms);
     let mut cooldowns = world.entity_mut(avatar);
     let mut cooldowns = cooldowns.entry::<AffixCooldowns>().or_default().into_mut();
-    if cooldowns.0.get(&affix).is_some_and(|&end| now < end) {
+    if cooldowns
+        .0
+        .get(&affix)
+        .is_some_and(|cooling| now < cooling.end_ms())
+    {
         let count = EARLY.fetch_add(1, Ordering::Relaxed) + 1;
         if count == 1 || count.is_power_of_two() {
             warn!("{avatar}: equip affix {affix} restarted inside its cooldown ({count} so far)");
         }
     }
-    cooldowns.0.insert(affix, now + u64::from(cd_ms));
+    let cooling = AffixCooldown {
+        start_ms: now,
+        cd_ms,
+    };
+    cooldowns.0.insert(affix, cooling);
 
     let notify = AvatarEquipAffixStartNotify {
         avatar_guid: guid,
@@ -74,10 +77,10 @@ pub fn equip_affix_list(world: &World, avatar: Entity) -> Vec<AvatarEquipAffixIn
     cooldowns
         .0
         .iter()
-        .filter(|&(_, &end)| now < end)
-        .map(|(&affix, &end)| AvatarEquipAffixInfo {
+        .filter(|(_, cooling)| now < cooling.end_ms())
+        .map(|(&affix, cooling)| AvatarEquipAffixInfo {
             equip_affix_id: affix,
-            left_cd_time: u32::try_from(end - now).unwrap_or(u32::MAX),
+            left_cd_time: u32::try_from(cooling.end_ms() - now).unwrap_or(u32::MAX),
             ..AvatarEquipAffixInfo::default()
         })
         .collect()
@@ -116,7 +119,7 @@ mod tests {
 
     fn cooldown_end(stage: &Stage) -> Option<u64> {
         let cooldowns = stage.harness.world.get::<AffixCooldowns>(stage.avatar)?;
-        cooldowns.0.get(&AFFIX).copied()
+        cooldowns.0.get(&AFFIX).map(AffixCooldown::end_ms)
     }
 
     #[test]
@@ -164,7 +167,9 @@ mod tests {
     fn the_equip_affix_list_holds_each_cooling_affix_with_its_left_time() {
         let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
         let avatar = stage.avatar;
-        let cooldowns = AffixCooldowns(BTreeMap::from([(AFFIX, 7_000), (115402, 5_000)]));
+        let cooling = |start_ms, cd_ms| AffixCooldown { start_ms, cd_ms };
+        let cooldowns =
+            AffixCooldowns([(AFFIX, cooling(1_000, 6_000)), (115402, cooling(0, 5_000))].into());
         stage.harness.world.entity_mut(avatar).insert(cooldowns);
         set_player_time(&mut stage, 5_000);
 
