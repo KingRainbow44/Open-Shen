@@ -94,6 +94,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(bundle_reward_drop);
     r.on_event(player_joined_world);
     r.on_event(owner_scene_init_finished);
+    r.on_player(PlayerPhase::Login, forget_owner_data);
     r.on_event(death_zones_on_scene_init_finished);
     r.on_player(PlayerPhase::Spawned, start_polygon_check);
     r.on_event(monster_died);
@@ -381,9 +382,9 @@ fn check_polygon(world: &mut World, fired: Fired) {
 
 /// On the owner once told their own world's routines and blossoms.
 #[derive(Component)]
-struct RoutinesNotified;
+struct OwnerDataNotified;
 
-/// Official `playerEnter` tells the owner too; scene changes after the first send nothing.
+/// Official `playerEnter` tells the owner too; later scene changes send nothing until a relogin.
 fn owner_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     let owner = *world.resource::<WorldOwner>();
     if event.uid != owner.uid || owner.kind != WorldKind::Big {
@@ -392,11 +393,11 @@ fn owner_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(owner.uid) else {
         return;
     };
-    if world.get::<RoutinesNotified>(player).is_some() {
+    if world.get::<OwnerDataNotified>(player).is_some() {
         return;
     }
 
-    world.entity_mut(player).insert(RoutinesNotified);
+    world.entity_mut(player).insert(OwnerDataNotified);
     let routines = routine::world_notify(world, player);
     send(world, Recipient::Player(owner.uid), routines);
     let blossoms = blossom::world_notify(world, player);
@@ -404,6 +405,11 @@ fn owner_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     // The 7.2 client drops the marks of bundles it hears before it knows the world's owner.
     let bundles = group_link::world_notify(world, player);
     send(world, Recipient::Player(owner.uid), bundles);
+}
+
+/// Official `notifyWorldData`: a relogin tells the owner the world's owner data again.
+fn forget_owner_data(world: &mut World, player: Entity) {
+    world.entity_mut(player).remove::<OwnerDataNotified>();
 }
 
 fn hunting_reads() -> HuntingReads {
@@ -1935,6 +1941,17 @@ suites = {
         let second = harness.routine_notifies_after_init_finish(OWNER);
 
         assert_eq!((guest, first, second), (0, 1, 0));
+    }
+
+    #[test]
+    fn a_relogin_tells_the_owner_the_world_routines_again() {
+        let mut harness = Harness::new();
+        let first = harness.routine_notifies_after_init_finish(OWNER);
+
+        forget_owner_data(&mut harness.world, harness.owner);
+        let relogin = harness.routine_notifies_after_init_finish(OWNER);
+
+        assert_eq!((first, relogin), (1, 1));
     }
 
     #[test]
