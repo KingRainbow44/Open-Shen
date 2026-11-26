@@ -22,6 +22,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
+- [ ] **V1-2** `JoinPlayerSceneRsp` (5538) never reaches the joining client: the transfer starts
+  at the owner's agree, so the guest's `JoinPlayerSceneReq` lands in a world it has already left
+  and goes unanswered. Tests: PRO-226.
 - [ ] **V1-1** Hilichurls 21010901 of group 133002425 draw an `AbilityInvocationFailNotify` from
   the server a few seconds after each appear: ability hash 738026896 (instanced ability 20) "has
   no modifier local id 0" on an `ABILITY_META_MODIFIER_CHANGE`. Tests: CMB-89.
