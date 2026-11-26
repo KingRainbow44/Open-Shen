@@ -1890,3 +1890,21 @@ None.
   - Tests seen failing on `todo!()` stubs first (world-dungeon, resources, player-core, game).
     In-game checks recorded unticked under DUN-89, DUN-90, DUN-91 and DUN-94, not run; DUN-94's
     is blocked: no 7.2 row with the flag can fail while a die prompt is up without a script.
+- [11-26-2026] (03:04:36) L13-3 on `fix/world-dungeon-maze-born-point`, DUN-89 and DUN-91: dungeon
+  3001 (scene 30001, the only foggy maze) dropped the team from (-4.706, 0.016, 4.189) into the
+  abyss over and over. No server or pack change:
+  - The born point is scene 30001's `born_pos`, which official `enterDungeon` takes when the
+    entry has no `EnterDungeonOption` pos.
+  - The maze floor is the scene's own level, not a gadget: none of the 21 groups has a gadget
+    within 40 m of the born point, and group 230001019 (the nearest) holds only an NPC, chests
+    and regions.
+  - Client recovery: the 7.2 client draws only fog there, shows the open-world "Down" prompt
+    instead of the dungeon one and no Leave Domain icon, so it does not treat 30001 as a
+    dungeon. Its scene row (comment "test", `scriptData` `LevelTest_CurseMaze`) carries the
+    usage enum value `NotUse` (Server, NotUse, Client), and the dungeon row is
+    `DUNGEON_STATE_TEST` and in no entrance. Read as: 7.2 ships no level for 30001.
+  - The drops already end as official: `reviveBySlip` with the 10 % no-hurt cut each time, the
+    die prompt's 10 revives (`reviveMaxCount`), and the 240 s `DUNGEON_COND_IN_TIME` failing
+    the run.
+  - Both 3001 checks blocked as a prerequisite (a foggy maze the 7.2 client draws); maze time
+    items 2026 and 2027 relax only play type 1, so DUN-91 has no other dungeon to run in.

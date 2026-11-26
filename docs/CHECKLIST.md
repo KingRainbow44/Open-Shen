@@ -78,6 +78,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   across a reset); the step lands after the burst and a finished mission sends no update, so it
   showed one relog late. The checks now shift while logged out, and a login while the daily reset
   holds a later day counts nothing (061, 11-26 entry). Tests: QST-162.
+- [ ] **L13-3** Dungeon 3001 (scene 30001, the only foggy maze) dropped the team from its born
+  point (-4.706, 0.016, 4.189) into the abyss until all four were down. Not a server bug: the
+  born point is the scene Lua's `born_pos`, which official `enterDungeon` takes without an entry
+  option, and the maze floor is the scene's own level (no gadget within 40 m of the born point).
+  The 7.2 client draws only fog there, shows the open-world "Down" prompt and no Leave Domain
+  icon, and its scene row marks 30001 (comment "test") as not used, so 7.2 lacks the level. The
+  drops end as official: a slip revive costs a tenth of max HP, the die prompt allows 10 revives
+  and the 240 s limit fails the run. Both 3001 checks are blocked (050, 11-26 entry). Tests:
+  DUN-89, DUN-91.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
@@ -590,6 +599,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 web event listing watcher 5002005): QST-160 (test)
 - [ ] prerequisite (a 7.2 web event listing watcher 5003020): QST-167 (test)
 - [ ] prerequisite (a Beyond handbook owner adding its watchers): QST-148 (test)
+- [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
 - [ ] prerequisite (a kind that raises an activity score): FEA-234 (test)
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)
