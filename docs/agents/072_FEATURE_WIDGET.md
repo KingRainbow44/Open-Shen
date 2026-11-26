@@ -498,11 +498,16 @@ pub fn on_gather_collected(world: &mut World, player: Entity, group: u32, config
   false, centre, group and config kept (official `fillClientData` of a cleared widget). The one-off gather point detector's own
   use answers in its Rsp instead (`detect.rs`, below); `on_gather_hint` stays for the sky crystal.
 - `WidgetReportReq`: a material with no widget row or kind is `INVALID_WIDGET_MATERIAL_ID`
-  (official `findBaseWidget`, whose widget outlives the last item); `is_client_collect` needs the
+  (official `findBaseWidget`, whose widget outlives the last item); otherwise only the material's
+  own kind reads the request (official `onClientReport` of that widget), and a flag meant for
+  another kind is ignored: retcode 0, except a collector's report without `is_client_collect`,
+  which official answers `FAIL` (-1). A collector's `is_client_collect` needs the
   collector in the quick-use slot (`WIDGET_NOT_SET_QUICK_USE`), then owned
   (`INVALID_WIDGET_MATERIAL_ID`), and adds `rechargePoints` up to `maxPoints`
-  (`ClientCollectorDataNotify`), `is_clear_hint` and `is_clear_sky_crystal_hint` clear a hint
-  (`WIDGET_DETECTOR_NO_HINT_TO_CLEAR` when none; the cleared detector hint goes out invalid), `weather_wizard_shield_value` sets the shield,
+  (`ClientCollectorDataNotify`); a one-off gather point detector's `is_clear_hint` and a light
+  stone's `is_clear_sky_crystal_hint` clear its hint (`WIDGET_DETECTOR_NO_HINT_TO_CLEAR` or
+  `WIDGET_SKY_CRYSTAL_NO_HINT_TO_CLEAR` when none; the cleared detector hint goes out invalid);
+  the weather wizard's `weather_wizard_shield_value` sets the shield whatever bools ride along,
   `FAIL` past the row's `shieldMax`.
 
 ### One-off gather point detectors (`detect.rs`)
@@ -903,7 +908,9 @@ Unit tests:
   `a_collect_report_needs_the_collector_slotted_then_owned`,
   `a_hint_left_by_the_last_detector_can_still_be_cleared`,
   `a_shield_value_past_the_maximum_is_refused`, `clearing_a_missing_hint_is_refused`,
-  `collecting_the_hinted_point_clears_the_hint`.
+  `collecting_the_hinted_point_clears_the_hint`, `a_flag_meant_for_another_kind_is_ignored`,
+  `a_light_stone_clears_its_sky_crystal_hint`,
+  `the_weather_wizard_sets_its_shield_whatever_flags_ride_along`.
 - `handlers.rs`: `the_login_burst_sends_all_widget_data_and_fireworks_at_their_own_ranks`.
 - `persist.rs`: `widget_state_round_trips`, `fireworks_round_trip_under_their_own_tag`.
 - `fireworks.rs`: `reforming_replaces_only_that_fireworks_params`,
@@ -1063,6 +1070,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   under the detector data's scene (4) and always passes the map layer (7), so 0 reads as a layer
   too. Which map layer an underground hint needs, and what the uint32 at 1 (copied into the mark
   unread on that path) means, are not recovered; both go out as 0.
+- Official 3.4's `WidgetClientCollector::onClientReport` decompiles to -1 (`FAIL`) after a
+  successful collect as well as without `is_client_collect`; Open Shen answers `SUCC` to a
+  collect. Follow official and answer `FAIL` to every collector report?
 
 ## Progress
 
@@ -1361,3 +1371,13 @@ In-game checks, recorded in the crate's `INDEX.md`:
     sky crystal hint (`is_clear_sky_crystal_hint` on any material), where official ignores it
     and answers 0. Left for a later change.
   - Golden test seen failing first; in-game check under FEA-196, not run.
+- [11-26-2026] (16:20:00) On `fix/feature-widget-report-by-kind`: `report::report` routes by the
+  material's own kind, as official `PlayerWidgetComp::onClientReport` hands the request to that
+  widget's `onClientReport`: a detector reads only `is_clear_hint`, a light stone only
+  `is_clear_sky_crystal_hint`, the weather wizard only its shield, every other kind answers 0
+  without reading anything. A collector's report without `is_client_collect` answers `FAIL`, as
+  official's collector returns -1 on that path; official's decompile returns -1 on a collector's
+  successful collect too, which stays `SUCC` here (Open questions). Tests seen failing first.
+  The buff toy keeps its own `buff_effect` rather than world-combat's `add_server_buff`: the type
+  check has to stay in the use plan to refuse before the cooldown, and `add_server_buff` takes an
+  avatar, so a team buff would newly need a current avatar.
