@@ -1072,6 +1072,7 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 1. Which way makes banner rows changeable without a restart: wider `BannerOverridesBin`
    overrides, rows in the database, or a reload of the gacha area ("Banner rows at runtime")?
    Recommended: wider overrides first, database rows when operators must author whole banners.
+   Answered (human, 11-24-2026): reload the gacha area, with every known banner as a pack row.
 
 ## Progress
 

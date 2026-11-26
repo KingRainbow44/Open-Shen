@@ -950,9 +950,10 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
    retcode message? It is mapped from the dump name alone, the one
    `TakeAllForgeOutputRsp.retcode_list` carries; the compound handler was not read. Agent
    recommendation: the claim-all in-game check with one dish at its stack limit settles it.
+   Answered (human, 11-21-2026): keep the claim all as built; the display is an in-game check.
 2. Should a claim all also send `CompoundDataNotify`? Official take never does; AstaPS sends one
    after its claim all. Agent recommendation: not sent; add it only if the claim-all in-game check
-   shows the pot's queues stale afterwards.
+   shows the pot's queues stale afterwards. Answered (human, 11-21-2026): not sent, as built.
 3. How is Escoffier's dish chosen, and is there a weekly limit? The 7.2
    `CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM` row reads `60, 30, 10, 21600016,
    21600017, 21600018`, three drop ids beside what look like their chances, and

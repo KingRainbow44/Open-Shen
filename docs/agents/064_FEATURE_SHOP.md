@@ -1040,10 +1040,11 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - Which reward plan does a player hold before choosing one, per tier: the schedule row's
   `levelRewardIndexId` (built: plan 1 on every 7.2-era schedule, as AstaPS sends), or none until
   the client's plan prompt answers? Official 3.4 has no plans; `079#battle-pass-reward-plans`
-  says how to record it.
+  says how to record it. Answered (human, 11-23-2026): plan 1 per tier, as built.
 - What does `BattlePassSetRewardPlanRsp`'s bool at 15 mean, and when does the server set it? The
   7.2 client fires one event for it instead of reading the tier list; base has no field for it or
   for the unread bool at 12, so 064 never sets either. `079#battle-pass-reward-plans` records it.
+  Answered (human, 11-23-2026): it waits on that server data.
 - ~~The 7.2 Beyond exchange shop (103000) buys its coins with `BatchBuyGoodsReq`, which official
   3.4's batch buy refuses for any shop but 2000 (`SHOP_BATCH_BUY_SHOP_LIMIT`), so that buy fails
   on Open Shen. Keep the official rule, or let the batch buy take shop 103000 too (or any shop)?~~

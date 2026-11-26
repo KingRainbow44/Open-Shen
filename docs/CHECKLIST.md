@@ -233,7 +233,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.5** Quest effects (execs) (M5, M8 (the later feature execs)): QST-222
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146, QST-234, QST-237
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181
-- [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
+- [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8, FEA-13
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.9** Player versus player (M8): GCG-44
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
@@ -669,10 +669,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (059 open question "UNREGISTER_DYNAMIC_GROUP third param"): QST-71
 - [ ] human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot): QST-234, QST-254
 - [ ] human decision (061 open question 2: `LEVEL_AVATAR_FINISH_DUNGEON_COUNT`'s slot order): QST-237
-- [ ] human decision (063 Q1): FEA-13
-- [ ] human decision (064 Q1): FEA-51
-- [ ] human decision (064 Q2): FEA-53
-- [ ] human decision (068 Q1, Q2): FEA-108
 - [ ] human decision (068 Q3, Q4): FEA-106
 - [ ] human decision (072 Q1): FEA-195
 - [ ] human decision (074: official 3.4 has no card game arena, PvE activity or pick duel; each needs a design): GCG-102, GCG-103, GCG-104

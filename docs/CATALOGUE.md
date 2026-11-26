@@ -8175,9 +8175,8 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     `GetGachaInfoRsp` for 1019 lists those three as its four-star up items and
     `display_up4_item_list`, and Ballad in Goblets' Details page lists them as its 4-Star
     promotional items (the panel art is a baked prefab and keeps its own).
-- [ ] **FEA-13** Banner rows (art, title, type, pool, rule) changeable without a restart.
-  - partial: windows, up lists and sort id change at runtime / the row itself is pack data read once
-  - blocked: human decision (063 Q1)
+- [ ] **FEA-13** Banner rows (art, title, type, pool, rule) changeable without a restart, by a reload of the gacha area with every known banner as a pack row (human, 11-24-2026).
+  - partial: windows, up lists and sort id change at runtime / the row itself is pack data read once, and the gacha area reload is not built
 - [x] **FEA-14** A wish costs the banner's fate: one or ten Acquaint or Intertwined Fate (Beginners' Wish ten-pull for 8 Acquaint Fate, no single pull there); without enough fates nothing is charged.
   - unit-tested: feature-gacha `a_single_pull_on_the_beginner_banner_is_refused`, `a_ten_pull_charges_ten_fates_and_hands_out_a_new_random`, `a_wish_without_enough_fates_charges_nothing`, `a_wish_on_a_schedule_that_is_not_open_is_refused`
   - [x] **In-game:** on Beginners' Wish, make a ten-pull holding 8 Acquaint Fate; it goes through
@@ -8423,7 +8422,6 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - partial: plan 1 (or the configured row) before a choice is an agent pick / what official holds
     before the client's prompt
   - blocked: server data (079 "Battle pass reward plans")
-  - blocked: human decision (064 Q1)
   - [x] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2 on
     the level page; the track redraws with plan 2's rewards and keeps them after a relog, and a
     reached level's plan 2 free reward can be claimed.
@@ -8450,7 +8448,6 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     reward arrives, and both plans show level 1's free reward as claimed.
 - [ ] **FEA-53** `BattlePassSetRewardPlanRsp`'s bool at 15 (and the unread bool at 12) set when official sets them.
   - blocked: server data (079 "Battle pass reward plans")
-  - blocked: human decision (064 Q2)
 - [x] **FEA-54** "Purchase Level" (`BuyBattlePassLevelReq`) costs the schedule's primogems per level, with official `tryBuyBattlePassLevel` retcodes (no season 1541, past the last level or `u32` 1543, zero levels `FAIL`).
   - unit-tested: feature-shop `buying_levels_costs_primogems_per_level`, `buying_past_the_last_level_or_without_a_season_is_refused`, `a_level_count_past_u32_or_a_season_without_its_row_answers_as_official`
   - [x] **In-game:** with a `battle-pass` calendar entry and enough primogems, press "Purchase
@@ -8819,7 +8816,6 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     pot shows the time the item had left, not a day more, and the item finishes when it ends.
 - [x] **FEA-108** Collecting processed items (`TakeCompoundOutputReq`) by group, and the 7.2 claim all: every finished output in one response, unfinished items kept, a full bag keeping that output in the pot with the bag-full notice; nothing ready answers not finished.
   - unit-tested: feature-craft `taking_a_random_compound_into_a_full_bag_keeps_the_queue`, `taking_with_nothing_ready_fails_with_not_finish`, `taking_by_group_collects_every_ready_compound`, `claiming_all_takes_every_finished_output_and_leaves_unfinished_items`, `claiming_all_with_nothing_finished_fails_with_not_finish`, `claiming_all_rolls_a_ready_random_compound_beside_the_others`, `claiming_all_takes_the_rest_when_one_compound_is_refused`, `a_lone_random_take_skips_the_strict_check_past_the_soft_kind_limit`, `an_unknown_group_is_not_found_config`
-  - blocked: human decision (068 Q1, Q2)
   - [x] **In-game:** at a cooking pot, finish two batches of different processed items (say raw meat
     and flour) and press claim all; both outputs enter the bag in one response.
   - [x] **In-game:** finish a batch of raw meat and one of flour at the cooking pot, give yourself
