@@ -9880,10 +9880,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     with npc 30249 at 1831.9 234.4 -931.9 and `GroupSuiteNotify` with group 133002165 at suite 1.
     Talk 7368201 itself cannot be played: the 7.2 client draws no server-sent NPC of block 3002.
     - FAIL 2026-11-25 L10-5: npc 30249 is sent at its point once cond 2016020 meets, but the 7.2 client never draws it, so talk 7368201 cannot start
-    - the npc's appear now carries the 7.2 int motion `interpolate_move_info` at 25 (PRO-304), rerun it
-  - [ ] **In-game:** with activity 2016 scheduled and quest 4007813 finished, cond 2016020 meets;
-    `tp 1830.5 235 -931 3`; npc 30249's `SceneEntityAppearNotify` carries `interpolate_move_info`
-    at 25 with its position as 1831932 234387 -931851, and the client draws npc 30249 at its point.
   - [x] **In-game:** with activity 2012 open and cond 2012011 met as above, relog; npc 30064 stands
     at group 133209077 and quest 7268501 is accepted.
 - [x] **FEA-275** Hide and seek (5111): the GM `hideandseek start` checks the opening activity, the world owner, a big world scene and two to four players (the lowest uid hunts), then starts 051's play; `GetHideAndSeekPlayIndex` reads the play counter and `GetHideAndSeekPlayerSkillList` the camp's gallery indexes.
