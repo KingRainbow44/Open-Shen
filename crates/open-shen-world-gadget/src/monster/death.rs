@@ -301,6 +301,7 @@ mod tests {
             reason: HpReason::SubKillSelf,
             attack_tag: None,
             kill_self_type: KillSelfType::Disappear,
+            hit_element: None,
         };
 
         on_creature_died(&mut harness.world, &died);
@@ -572,6 +573,7 @@ mod tests {
             reason: HpReason::SubAvatar,
             attack_tag: None,
             kill_self_type: KillSelfType::None,
+            hit_element: None,
         };
         on_creature_died(&mut harness.world, &died);
         harness.settle();
@@ -652,6 +654,7 @@ mod tests {
             reason: HpReason::SubKillSelf,
             attack_tag: None,
             kill_self_type: KillSelfType::Disappear,
+            hit_element: None,
         };
 
         on_creature_died(&mut harness.world, &died);
@@ -700,6 +703,7 @@ mod tests {
             reason: HpReason::SubFall,
             attack_tag: None,
             kill_self_type: KillSelfType::None,
+            hit_element: None,
         };
 
         on_creature_died(&mut harness.world, &died);

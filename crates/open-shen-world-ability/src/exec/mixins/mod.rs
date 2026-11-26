@@ -536,6 +536,7 @@ mod tests {
             reason: HpReason::SubKillSelf,
             attack_tag: None,
             kill_self_type: KillSelfType::Disappear,
+            hit_element: None,
         };
 
         owner_killed(&mut stage.harness.world, &died);
