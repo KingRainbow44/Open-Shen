@@ -9,17 +9,18 @@ use open_shen_resources::{
     AvatarExtraLevelRow, AvatarFlycloakRow, AvatarHeroEntityRow, AvatarIdentityType,
     AvatarInappropriateNameRow, AvatarLevelRow, AvatarPromoteRow, AvatarRenameRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
-    AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CurveInfo, DestroyRule, DropEntry,
-    DropRow, DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond, ExpeditionOpenCondType,
-    ExpeditionRow, ExpeditionTimeReward, ExpireRule, FetterCardRow, FetterCond, FetterCondType,
-    FetterLevelRow, FetterRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse,
-    ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime, MaterialDeleteRow, MaterialRow,
-    MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType, OpenStateRow,
-    OverflowTransformRow, PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType,
-    PropGrowCurve, ProudSkillRow, QualityType, QuestTables, ReliquaryAffixRow, ReliquaryLevelRow,
-    ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack, RewardRow, RoundType,
-    SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow,
-    TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CraftTables, CurveInfo,
+    DestroyRule, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond,
+    ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExpireRule, FetterCardRow,
+    FetterCond, FetterCondType, FetterLevelRow, FetterRow, ForgeRow, FurnitureRow,
+    InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime,
+    MaterialDeleteRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
+    OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
+    ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, QuestTables,
+    ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
+    ResourcePack, RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin, TalentType,
+    TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow,
+    WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -108,6 +109,13 @@ pub(crate) const HP_ITEM: ItemId = ItemId(900_004);
 /// A made-up chain item: `ITEM_USE_ADD_GADGET_CHAIN_LEVEL` 2 on `ITEM_CHAIN`, as 7.2's 121615 with 1.
 pub(crate) const CHAIN_ITEM: ItemId = ItemId(900_005);
 pub(crate) const ITEM_CHAIN: u32 = 100_010;
+/// Made-up unlock items: the first names `KNOWN_FORGE`, the rest no row or no id at all.
+pub(crate) const FORGE_FORMULA: ItemId = ItemId(900_006);
+pub(crate) const STRAY_RECIPE: ItemId = ItemId(900_007);
+pub(crate) const STRAY_FORGE: ItemId = ItemId(900_008);
+pub(crate) const STRAY_COMBINE: ItemId = ItemId(900_009);
+pub(crate) const BLANK_FORMULA: ItemId = ItemId(900_010);
+pub(crate) const KNOWN_FORGE: u32 = 901;
 /// A made-up material with `stackLimit` 1.
 pub(crate) const SINGLE: ItemId = ItemId(900_001);
 
@@ -344,6 +352,14 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_gadget(crate::scene_progress::tests::gadget_tables());
     pack.set_dungeon(crate::scene_progress::tests::dungeon_tables());
     pack.set_quest(QuestTables::default());
+    let forge = ForgeRow {
+        id: KNOWN_FORGE,
+        ..ForgeRow::default()
+    };
+    pack.set_craft(CraftTables {
+        forges: Table::from_rows("forges", vec![forge]).unwrap(),
+        ..CraftTables::default()
+    });
     let loot = DropRow {
         id: LOOT_CHEST_DROP,
         random_type: 1,
@@ -683,6 +699,11 @@ fn material_rows() -> Vec<MaterialRow> {
         usable(FRAGILE_RESIN, ItemUseOp::AddItem, &["106", "60"], 20),
         usable(LOOT_CHEST, ItemUseOp::OpenRandomChest, &["7000600"], 99),
         usable(CLAIMABLE, ItemUseOp::AddExp, &["1000"], 99),
+        usable(FORGE_FORMULA, ItemUseOp::UnlockForge, &["901"], 1),
+        usable(STRAY_RECIPE, ItemUseOp::UnlockCookRecipe, &["4242"], 1),
+        usable(STRAY_FORGE, ItemUseOp::UnlockForge, &["4242"], 1),
+        usable(STRAY_COMBINE, ItemUseOp::UnlockCombine, &["4242"], 1),
+        usable(BLANK_FORMULA, ItemUseOp::UnlockForge, &[""], 1),
         MaterialRow {
             use_target: ItemUseTarget::CurTeam,
             ..usable(HP_ITEM, ItemUseOp::AddCurHp, &["300"], 2)
