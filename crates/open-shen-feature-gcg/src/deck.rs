@@ -16,7 +16,9 @@ use open_shen_types::{Retcode, UnixMillis};
 
 use crate::DECK_SYSTEM_OPEN_STATE;
 use crate::duel::StartError;
-use crate::model::{Deck, DeckSlot, GcgCardId, GcgDeck, GcgDeckRenamed, GcgDeckSystem};
+use crate::model::{
+    Deck, DeckSlot, GcgCardId, GcgDeck, GcgDeckRenamed, GcgDeckSaved, GcgDeckSystem,
+};
 use crate::watchers;
 
 const NAME_LIMIT: &str = "CONST_VALUE_GCG_DECK_NAME_SIZE_LIMIT";
@@ -47,8 +49,8 @@ impl DeckLimits {
             characters: size(tables.limits.character_count),
             copies: size(tables.limits.copy_limit),
             name_len: size(read(NAME_LIMIT)),
-            save_cd: Duration::from_secs(read(SAVE_CD).into()),
-            rename_cd: Duration::from_secs(read(RENAME_CD).into()),
+            save_cd: Duration::from_millis(read(SAVE_CD).into()),
+            rename_cd: Duration::from_millis(read(RENAME_CD).into()),
         }
     }
 }
@@ -94,24 +96,24 @@ pub fn is_valid(deck: &Deck, tables: &GcgTables, limits: &DeckLimits) -> bool {
     characters_ok && cards_ok
 }
 
-/// Official `saveDeck`: an incomplete deck saves, an unowned card or an extra copy does not.
+/// Official `onGCGDSDeckSaveReq`: name, session cooldown, then `saveDeck`; incomplete decks save.
 pub fn check_save(
     sys: &GcgDeckSystem,
     slot: DeckSlot,
     deck: &Deck,
     tables: &GcgTables,
     limits: &DeckLimits,
+    last_save: Option<UnixMillis>,
     now: UnixMillis,
 ) -> Result<(), DeckError> {
-    if !sys.unlocked_slots.contains(&slot) {
-        return Err(DeckError::SlotLocked(slot));
-    }
     if deck.name.chars().count() > limits.name_len {
         return Err(DeckError::NameTooLong(limits.name_len));
     }
-    let saved = sys.decks.get(&slot).map(|saved| saved.saved_at);
-    if saved.is_some_and(|saved| now < saved.saturating_add(limits.save_cd)) {
+    if last_save.is_some_and(|last| now < last.saturating_add(limits.save_cd)) {
         return Err(DeckError::Cooldown);
+    }
+    if !sys.unlocked_slots.contains(&slot) {
+        return Err(DeckError::SlotLocked(slot));
     }
     if let Some(id) = deck
         .characters
@@ -326,7 +328,18 @@ pub(crate) fn on_deck_save(
         created_at: old.map_or(now, |old| old.created_at),
         saved_at: now,
     };
-    if let Err(error) = check_save(&sys, slot, &deck, data.gcg(), &limits, now) {
+
+    let last_save = world.get::<GcgDeckSaved>(ctx.player).map(|saved| saved.0);
+    let checked = check_save(&sys, slot, &deck, data.gcg(), &limits, last_save, now);
+    let refused_early = matches!(
+        checked,
+        Err(DeckError::NameTooLong(_) | DeckError::Cooldown)
+    );
+    // Official stamps any attempt past the name and cooldown, even one `saveDeck` refuses.
+    if !refused_early {
+        world.entity_mut(ctx.player).insert(GcgDeckSaved(now));
+    }
+    if let Err(error) = checked {
         return GCGDSDeckSaveRsp {
             retcode: error.retcode().0,
             deck_id: req.deck_id,
@@ -619,8 +632,8 @@ pub(crate) mod tests {
             characters: 2,
             copies: 2,
             name_len: 4,
-            save_cd: Duration::from_secs(300),
-            rename_cd: Duration::from_secs(300),
+            save_cd: Duration::from_millis(300),
+            rename_cd: Duration::from_millis(300),
         }
     }
 
@@ -661,6 +674,7 @@ pub(crate) mod tests {
                 &long,
                 &tables(),
                 &limits(),
+                None,
                 UnixMillis(0)
             ),
             Ok(())
@@ -681,34 +695,41 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn saving_a_deck_inside_the_cooldown_fails_with_cooldown() {
+    fn a_save_inside_the_cooldown_fails_whichever_slot_it_names() {
         let mut sys = owner();
-        let saved = Deck {
-            saved_at: UnixMillis(1_000),
-            ..deck(&[1], &[])
+        sys.unlocked_slots.insert(DeckSlot(2));
+        sys.decks.insert(DeckSlot(1), deck(&[1], &[]));
+        let last = Some(UnixMillis(1_000));
+        let save = |slot, now| {
+            check_save(
+                &sys,
+                DeckSlot(slot),
+                &deck(&[1, 2], &[]),
+                &tables(),
+                &limits(),
+                last,
+                UnixMillis(now),
+            )
         };
-        sys.decks.insert(DeckSlot(1), saved);
-        let again = deck(&[1, 2], &[]);
 
-        let early = check_save(
-            &sys,
-            DeckSlot(1),
-            &again,
-            &tables(),
-            &limits(),
-            UnixMillis(300_999),
-        );
-        let late = check_save(
-            &sys,
-            DeckSlot(1),
-            &again,
-            &tables(),
-            &limits(),
-            UnixMillis(301_000),
-        );
+        assert_eq!(save(1, 1_299), Err(DeckError::Cooldown));
+        assert_eq!(save(2, 1_299), Err(DeckError::Cooldown));
+        assert_eq!(save(2, 1_300), Ok(()));
+    }
 
-        assert_eq!(early, Err(DeckError::Cooldown));
-        assert_eq!(late, Ok(()));
+    #[test]
+    fn deck_limits_read_the_save_and_rename_cooldowns_as_milliseconds() {
+        let row = |name: &str| ConstValueRow {
+            name: name.into(),
+            value: vec!["300".into()],
+        };
+        let rows = vec![row(SAVE_CD), row(RENAME_CD)];
+        let values = ConstValues::from_rows("const", rows).unwrap();
+
+        let limits = DeckLimits::load(&tables(), &values);
+
+        assert_eq!(limits.save_cd, Duration::from_millis(300));
+        assert_eq!(limits.rename_cd, Duration::from_millis(300));
     }
 
     #[test]
@@ -724,6 +745,7 @@ pub(crate) mod tests {
             &deck(&[1], &[101, 101]),
             &tables(),
             &limits(),
+            None,
             now,
         );
         let none = check_save(
@@ -732,6 +754,7 @@ pub(crate) mod tests {
             &deck(&[1], &[102]),
             &tables(),
             &limits(),
+            None,
             now,
         );
 
@@ -753,15 +776,25 @@ pub(crate) mod tests {
             &deck(&[1], &[]),
             &tables(),
             &limits(),
+            None,
             now,
         );
-        let long = check_save(&owner(), DeckSlot(1), &named, &tables(), &limits(), now);
+        let long = check_save(
+            &owner(),
+            DeckSlot(1),
+            &named,
+            &tables(),
+            &limits(),
+            None,
+            now,
+        );
         let kind = check_save(
             &owner(),
             DeckSlot(1),
             &deck(&[101], &[]),
             &tables(),
             &limits(),
+            None,
             now,
         );
 
@@ -862,8 +895,8 @@ pub(crate) mod tests {
     fn renaming_inside_the_cooldown_fails_with_change_name_cd() {
         let last = Some(UnixMillis(1_000));
 
-        let early = check_rename("ab", &limits(), last, UnixMillis(300_999));
-        let late = check_rename("ab", &limits(), last, UnixMillis(301_000));
+        let early = check_rename("ab", &limits(), last, UnixMillis(1_299));
+        let late = check_rename("ab", &limits(), last, UnixMillis(1_300));
         let long = check_rename("abcde", &limits(), None, UnixMillis(0));
 
         assert_eq!(early, Err(Retcode::GCG_DS_DECK_CHANGE_NAME_CD));
