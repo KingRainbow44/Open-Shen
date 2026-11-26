@@ -12538,7 +12538,8 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - [ ] **In-game:** build `packs/7.2.0` from animegamedata2 and AstaPS-Resource, point `resources.path` at it, log in and walk to the Statue of The Seven at Mondstadt; the statue and the nearby teleport waypoint are interactable.
   - plan: 018 (built in the pack repository, not on this repository's main; the 018 tasks are ticked)
 - [ ] **PLT-177** The pack build merges overlays from `overlay/` with their provenance and seeds the drop, vision, quest accept and world spawn tables.
-  - partial: the seeded overlay files ship with the pack / the build's overlay merge step (rule 6 directories) is an open task
+  - unit-tested: open-shen-pack `version_overlay_rows_replace_common_rows_with_the_same_key`, `directory_overlay_files_replace_common_files_by_name`, `overlay_sources_count_each_tables_rows_and_files_by_the_layer_they_came_from`
+  - partial: the build merges `overlay/common/` and `overlay/<version>/` (rule 6 directories included) into `Server/`; `report.json`'s `overlaySources` counts each table's rows by layer on the resource pack repository's `feat/resources-overlay-merge-step` / that branch is not merged, no released pack carries it, and the `MonsterDrop` and `GadgetDropTag` seeds are not written
   - plan: 018
 - [ ] **PLT-178** The pack tool's `validate` runs as a CI job against the pinned Open Shen revision.
   - plan: 018
