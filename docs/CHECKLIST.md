@@ -90,6 +90,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   The 7.2 page context drops every input action while its sub-panel lock is set, which only
   client callbacks set and clear; next step is reading that lock on a stuck page. Tests: PRO-264,
   FEA-118, FEA-98.
+- [ ] **L12-2** The 7.2 client logged repeated `EnetPingTimeout` delayed reconnects while every
+  `PingReq` was answered. Not a server bug: the 3 s and 6 s ones come from the client's window
+  focus handler, which sends a `PingReq` (answered within milliseconds) and keeps the session;
+  every immediate one is the client's handler for `ClientReconnectNotify`, sent by a console
+  `relog` the moment before. `PingRsp` echoes `seq` and `client_time` as official 3.4. Rerun the
+  idle check to close it. Tests: PRO-19.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
@@ -346,7 +352,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.21** The all-in-one binary and the plugin facade (1 tests): PLT-226, PLT-227
 - [ ] **PLT 14.22** Containers, deployment and CI (11 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236
 - [ ] **PRO 15.1** Codec crate and generator (2 tests): PRO-8
-- [ ] **PRO 15.2** Session and login (3 tests): PRO-16, PRO-18, PRO-19
+- [ ] **PRO 15.2** Session and login (4 tests): PRO-16, PRO-18, PRO-19
 - [ ] **PRO 15.3** Scene entry and transfer (2 tests): PRO-32
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36
 - [ ] **PRO 15.5** Game time, camera and reminders (2 tests): PRO-43, PRO-44

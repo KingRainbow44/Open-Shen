@@ -11974,6 +11974,7 @@ Crates: proto, gate, game (login, save), player-core. Plans: 009, 026, 031, 077.
 - [x] **PRO-19** `PingReq` and `PingRsp` keep the session alive.
   - unit-tested: proto-v72 `v72_ping_req_decodes_hand_built_bytes`
   - [ ] **In-game:** stand idle for five minutes; the session stays connected on `PingReq` and `PingRsp`.
+  - [ ] **In-game:** stand idle for ten minutes with the game window focused and no console `relog`, kick or restart; the client's `LocalLog.log` shows no `EnetPingTimeout` (a window focus regain logs a delayed one, answered by its own `PingReq`, as 7.2 client behaviour).
 - [x] **PRO-20** The login burst decodes on 7.2: `PlayerDataNotify`, `OpenStateUpdateNotify`, `StoreWeightLimitNotify` (every count limit), `PlayerStoreNotify`, `AvatarDataNotify` and `PlayerEnterSceneNotify`.
   - unit-tested: proto-v72 `v72_store_weight_limit_notify_carries_every_count_limit`
   - [x] **In-game:** log in, pick up a material and open the bag; the capacity reads the configured material limit (2600 from the 7.2 const table) instead of `/0`, and the bag closes.
