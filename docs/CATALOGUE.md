@@ -9978,6 +9978,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - blocked: server data (079 "Group link bundle server fields")
 - [ ] **FEA-285** The stubbed activity requests, each a kind to design: Irodori chess (`EnterChessDungeonReq`), Sea Lamp contributions and their phase and contribution rewards, Lantern Rite fireworks reform, the bartender orders and formula, the trial avatar activity's dungeon and reward, the salesman, echo shell, spice, blessing picture, rhythm festival, arena challenge, buoyant combat, electrohercules battle, sumo team, coin collect skill, Aster mid difficulty, Graven Innocence photo, gacha activity reward and the roguelike runes and shikigami.
   - partial: their requests answer `RET_ACTIVITY_CLOSE` / most have no 7.2 type
+  - plan: 062 ("Sea Lamp, Lantern Rite fireworks and bartender requests": no 7.2 command ids, see also PRO-173, PRO-174, PRO-177)
 - [ ] **FEA-345** The `CHESS` kind for the 12 `DUNGEON_CHESS` dungeons (7400 to 7411), the chess counterpart of the mechanicus plays (WLD-348, WLD-387).
   - blocked: server data (079 "Tower defense controller scripts")
 - [ ] **FEA-286** The gear kind's quest content caller (`GearActivityFinishPlayPictureReq`, its `quest_state_trigger_id`).
