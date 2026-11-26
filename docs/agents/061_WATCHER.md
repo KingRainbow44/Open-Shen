@@ -2168,6 +2168,6 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `todo!()` stub or, for the new event fields, an emit of none. World-gadget's `set_interactable`
   now returns early on an unchanged flag. The tests that used `GADGET_INTERACTABLE` as the kind
   no handler drives use `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` now. In-game checks under QST-236 and
-  QST-259 in `docs/CATALOGUE.md`, not run; QST-236's two wait on content 7.2 lacks.
+  QST-262 in `docs/CATALOGUE.md`, not run; QST-236's two wait on content 7.2 lacks.
   `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` stay
   out (QST-237; open question 2).
