@@ -14,6 +14,8 @@ pub struct SceneRow {
     /// `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` and the like; empty on most rows.
     pub subtype: String,
     pub is_allow_map_mark_point: bool,
+    /// Official `isSceneDeleteMapMarkPoint`: marks here are refused and cleared at login.
+    pub is_delete_map_mark_point: bool,
     /// A `BinOutput/LevelEntity` config name; empty on most rows.
     pub level_entity_config: String,
     /// Only these formal avatars take the field here; empty on most rows.
@@ -548,6 +550,18 @@ mod tests {
 
         assert!(rows[0].is_allow_map_mark_point);
         assert!(!rows[1].is_allow_map_mark_point);
+    }
+
+    #[test]
+    fn a_scene_row_reads_whether_it_deletes_map_marks() {
+        let rows: Vec<SceneRow> = serde_json::from_str(
+            r#"[{"id": 4, "type": "SCENE_WORLD", "isDeleteMapMarkPoint": true},
+                {"id": 3, "type": "SCENE_WORLD"}]"#,
+        )
+        .unwrap();
+
+        assert!(rows[0].is_delete_map_mark_point);
+        assert!(!rows[1].is_delete_map_mark_point);
     }
 
     #[test]
