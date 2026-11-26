@@ -1078,6 +1078,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   nothing. Record a father ending over a running flagged child instead, e.g. the sandworm's
   2012002 when father 2012004 times out or is stopped: `DungeonChallengeFinishNotify` (down,
   5786) for the child index, or its absence.
+- `[11-26-2026]` 018 (`feat/resources-pack-seed-leftovers`): the exit-sight settle column is not a
+  7.2 client column after all: the 7.2 `DungeonChallengeConfigData` has no obfuscated key, so it is
+  server data, and official 3.4 sets it on challenges 235 and 236 only. To record it, run a child
+  challenge in co-op and walk every related player out of its group's sight:
+  `DungeonChallengeFinishNotify` (down, 5786) for the child at that moment means the flag is on,
+  none means off. One recording per child challenge id.
 
 ### Lua key server messages
 
@@ -3104,6 +3110,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (only materials a recorded account obtains; ratios and the round type
   need takes of known counts, one material at a time).
 - **Recorded:** `[11-25-2026]` plan 055, `feat/proto-v72-item-recoveries`.
+- `[11-26-2026]` 018 (`feat/resources-pack-seed-leftovers`): the overlay now carries the official
+  3.4 server's 98 rows (`source` `Extracted`): 3.4-era event materials, Transient Resin and three
+  seeds. Recordings are still needed for materials newer than 3.4 and to show whether the 7.2
+  server kept the 3.4 rows.
 
 ### Access card upgrades
 

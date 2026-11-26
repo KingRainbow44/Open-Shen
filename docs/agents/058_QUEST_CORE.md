@@ -641,9 +641,9 @@ pub(crate) fn substitute(params: &[Box<str>], values: &BTreeMap<Box<str>, Box<st
 
 - The roll runs once when the parent is created, with `WorldRng` (`below(n)` as 017's
   `drop::roll`); the values map is rebuilt from `factors` on load, so only `RandomInfo` is saved.
-- `RandomQuestEntranceExcelConfigData.filterList` uses obfuscated keys in 7.2, so an entrance
-  with a non-empty filter is skipped; a main with no entrance left is
-  `BlockReason::NoRandomEntrance` until 018's name map names the filter fields.
+- `RandomQuestEntranceExcelConfigData.filterList` is not read yet (018's name map names its
+  `filterType`, `filterFactor` and `filterParamList`), so an entrance with a non-empty filter is
+  skipped; a main with no entrance left is `BlockReason::NoRandomEntrance`.
 - Cond, content and exec params of the main's sub quests go through `substitute` before 059
   reads them. Sample rows whose type is no placeholder of the template (`{PlayerLevel}`,
   `{MonsterLevel}`) are sample conditions; their meaning is checked against the official
@@ -791,7 +791,7 @@ Handled: `AddQuestContentProgressReq`, `QuestUpdateQuestVarReq`, `InterpretInfer
 | `MainQuestExcelConfigData`, `QuestExcelConfigData` | animegamedata2 | present but key names partly scrambled; only used for fields the binout lacks |
 | `ChapterExcelConfigData` | animegamedata2 | present, 436 rows; `beginQuestId`, `endQuestId`, `needPlayerLevel` named |
 | `QuestGlobalVarConfigData` | animegamedata2 | present, 1,510 rows; `defaultValue` named |
-| `RandomMainQuestExcelConfigData`, `RandomQuestExcelConfigData`, `RandomQuestTemplateExcelConfigData`, `RandomQuestEntranceExcelConfigData`, `RandomQuestElemPoolExcelConfigData` | animegamedata2 | present: 26 mains, 98 sub quests, 32 entrances, 682 pool samples; entrance `filterList` keys obfuscated (entrances with filters skipped) |
+| `RandomMainQuestExcelConfigData`, `RandomQuestExcelConfigData`, `RandomQuestTemplateExcelConfigData`, `RandomQuestEntranceExcelConfigData`, `RandomQuestElemPoolExcelConfigData` | animegamedata2 | present: 26 mains, 98 sub quests, 32 entrances, 682 pool samples; entrance `filterList` keys named by 018's map (`filterType`, `filterFactor`, `filterParamList`); entrances with filters skipped until read |
 | `InferencePageExcelConfigData`, `InferenceWordExcelConfigData`, `InferenceConclusionExcelConfigData` | animegamedata2 | present: 55 pages, 296 words, 55 conclusions; one obfuscated word key not read |
 | `Quest/Share/Q<id>ShareConfig.lua` | AstaPS-Resource, 7.1-era | 2,882 files with `rewind_data` and `quest_data` keyed by sub quest, many entries empty |
 
