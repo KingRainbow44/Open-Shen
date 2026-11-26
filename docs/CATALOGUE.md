@@ -9929,6 +9929,7 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`, `a_clock_set_back_keeps_a_running_craft_its_remaining_time`
   - [x] **In-game:** start a furniture craft, relog after its time, claim; the furniture arrives in the furnishing inventory and trust rank exp rises on the first craft only.
   - [ ] **In-game:** type `time shift +1d` on stdin, start a furniture craft, wait a minute and type `time reset` while staying logged in; reopening the craft page shows the time it had left, not a day more, and the craft finishes when it ends.
+    - FAIL 2026-11-25 B-31: a craft started on a +7d shift still reads 7 days 13 hours on the open session after `time reset`; nothing is resent and the page asks `FurnitureMakeReq` once per session, a relog shows the right 13h53m
 - [x] **HOM-93** A running craft finished early pays the accelerate item.
   - unit-tested: feature-home `fast_finish_pays_the_accelerate_item`, `get_now_through_take_all_pays_the_accelerate_item`
   - see also: PRO-291

@@ -61,6 +61,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   every immediate one is the client's handler for `ClientReconnectNotify`, sent by a console
   `relog` the moment before. `PingRsp` echoes `seq` and `client_time` as official 3.4. Rerun the
   idle check to close it. Tests: PRO-19.
+- [ ] **B-31** A craft started on a clock shift keeps its shifted finish time on the open session
+  after `time reset`; only a relog shows the rebased time. Tests: HOM-41.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
