@@ -2,9 +2,10 @@ use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
-    AvatarChangeCostumeNotify, AvatarChangeTraceEffectNotify, AvatarEnterSceneInfo,
-    EntityAuthorityInfo, InterpolateMoveInfo, MPLevelEntityInfo, MotionInfo, MotionState,
-    ProtEntityType, SceneEntityInfo, ScenePlayerLocationNotify, SceneTeamAvatar,
+    AnimatorParameterValueInfoPair, AvatarChangeCostumeNotify, AvatarChangeTraceEffectNotify,
+    AvatarEnterSceneInfo, EntityAuthorityInfo, EntityClientData, EntityClientExtraInfo,
+    EntityRendererChangedInfo, InterpolateMoveInfo, MPLevelEntityInfo, MotionInfo, MotionState,
+    ProtEntityType, SceneEntityAiInfo, SceneEntityInfo, ScenePlayerLocationNotify, SceneTeamAvatar,
     TeamEnterSceneInfo, Vector3Int, scene_entity_info, scene_gadget_info,
 };
 use open_shen_types::{DungeonId, LifeState, SceneId, Vec3};
@@ -79,10 +80,10 @@ pub fn build_entity_info(world: &World, entity: Entity) -> SceneEntityInfo {
         life_state: LifeState::Alive.code(),
         last_move_scene_time_ms: motion.last_scene_time_ms,
         last_move_reliable_seq: motion.last_reliable_seq,
-        entity_authority_info: Some(EntityAuthorityInfo {
-            born_pos: world.get::<BornPos>(entity).map(|born| to_vector(born.0)),
-            ..EntityAuthorityInfo::default()
-        }),
+        // Official adds this one pair before filling it, so it goes out even with no parameter.
+        animator_para_list: vec![AnimatorParameterValueInfoPair::default()],
+        entity_client_data: Some(EntityClientData::default()),
+        entity_authority_info: Some(authority_info(world, entity)),
         ..SceneEntityInfo::default()
     };
     if let Some(kind) = world.get::<EntityKind>(entity) {
@@ -111,6 +112,29 @@ pub fn build_entity_info(world: &World, entity: Entity) -> SceneEntityInfo {
         info.interpolate_move_info = Some(int_motion(info.entity_id, transform, motion.state));
     }
     info
+}
+
+/// Official `Entity::toClient`: every entity's AI is open at its born pos, the anchor at 0.
+fn authority_info(world: &World, entity: Entity) -> EntityAuthorityInfo {
+    let born = world
+        .get::<BornPos>(entity)
+        .map_or(Vec3::ZERO, |born| born.0);
+    let ai_info = SceneEntityAiInfo {
+        is_ai_open: true,
+        born_pos: Some(to_vector(born)),
+        ..SceneEntityAiInfo::default()
+    };
+    let client_extra_info = EntityClientExtraInfo {
+        skill_anchor_position: Some(to_vector(Vec3::ZERO)),
+        ..EntityClientExtraInfo::default()
+    };
+    EntityAuthorityInfo {
+        renderer_changed_info: Some(EntityRendererChangedInfo::default()),
+        ai_info: Some(ai_info),
+        born_pos: Some(to_vector(born)),
+        client_extra_info: Some(client_extra_info),
+        ..EntityAuthorityInfo::default()
+    }
 }
 
 /// The appears AstaPS fills `interpolate_move_info` on; other gadgets go without.
@@ -369,6 +393,60 @@ mod tests {
         assert_eq!((pos.x, pos.y, pos.z), (1.0, 2.0, 3.0));
         let born = info.entity_authority_info.unwrap().born_pos.unwrap();
         assert_eq!((born.x, born.y, born.z), (4.0, 5.0, 6.0));
+    }
+
+    #[test]
+    fn every_appear_carries_the_official_entity_base_with_its_ai_open_at_the_born_pos() {
+        use open_shen_proto::game::{
+            AnimatorParameterValueInfoPair, EntityClientData, EntityClientExtraInfo,
+            EntityRendererChangedInfo, SceneEntityAiInfo,
+        };
+
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let npc = harness.spawn_in(scene, EntityCategory::Npc, Vec3::ZERO);
+        harness
+            .world
+            .entity_mut(npc)
+            .insert(BornPos(Vec3::new(4.0, 5.0, 6.0)));
+
+        let info = build_entity_info(&harness.world, npc);
+
+        let born = Some(to_vector(Vec3::new(4.0, 5.0, 6.0)));
+        let authority = info.entity_authority_info.unwrap();
+        assert_eq!(authority.born_pos, born);
+        let ai = SceneEntityAiInfo {
+            is_ai_open: true,
+            born_pos: born,
+            ..SceneEntityAiInfo::default()
+        };
+        assert_eq!(authority.ai_info, Some(ai));
+        let extra = EntityClientExtraInfo {
+            skill_anchor_position: Some(to_vector(Vec3::ZERO)),
+            ..EntityClientExtraInfo::default()
+        };
+        assert_eq!(authority.client_extra_info, Some(extra));
+        let renderer = EntityRendererChangedInfo::default();
+        assert_eq!(authority.renderer_changed_info, Some(renderer));
+        assert_eq!(info.entity_client_data, Some(EntityClientData::default()));
+        let pair = AnimatorParameterValueInfoPair::default();
+        assert_eq!(info.animator_para_list, [pair]);
+    }
+
+    #[test]
+    fn an_avatar_appears_born_at_the_origin_with_its_ai_open() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::new(7.0, 8.0, 9.0));
+
+        let info = build_entity_info(&harness.world, avatar);
+
+        let authority = info.entity_authority_info.unwrap();
+        let origin = Some(to_vector(Vec3::ZERO));
+        assert_eq!(authority.born_pos, origin);
+        let ai = authority.ai_info.unwrap();
+        assert!(ai.is_ai_open);
+        assert_eq!(ai.born_pos, origin);
     }
 
     fn as_monster(_: &World, _: Entity, info: &mut SceneEntityInfo) {

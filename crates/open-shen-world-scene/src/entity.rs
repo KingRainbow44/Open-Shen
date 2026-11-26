@@ -111,10 +111,14 @@ fn spawn(
             spec.authority,
             spec.visibility,
         );
+        let born = born_pos(&spec);
         let entity = match target {
             Some(entity) => world.entity_mut(entity).insert(base).id(),
             None => world.spawn(base).id(),
         };
+        if let Some(born) = born {
+            world.entity_mut(entity).insert(born);
+        }
         spawned.push(entity);
     }
     for entity in &spawned {
@@ -131,6 +135,16 @@ fn spawn(
         };
     }
     Ok(spawned)
+}
+
+/// Official sets it in `Monster`, `Npc` and `Gadget` init; avatars and client gadgets keep 0.
+fn born_pos(spec: &SpawnSpec) -> Option<BornPos> {
+    let kind = matches!(
+        spec.category,
+        EntityCategory::Monster | EntityCategory::Npc | EntityCategory::Gadget
+    );
+    let from_client = matches!(spec.id, SpawnId::FromClient(_));
+    (kind && !from_client).then_some(BornPos(spec.transform.pos))
 }
 
 type Allocs = HashMap<Entity, EntityIdAlloc>;
@@ -293,6 +307,44 @@ mod tests {
             authority: AuthorityRule::Host,
             id,
         }
+    }
+
+    #[test]
+    fn monsters_npcs_and_gadgets_are_born_where_they_spawn_and_client_gadgets_are_not() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let at = Vec3::new(1.0, 2.0, 3.0);
+        let placed = |category, id| SpawnSpec {
+            transform: Transform {
+                pos: at,
+                rot: Vec3::ZERO,
+            },
+            ..spec(scene, category, id)
+        };
+        let client_id = EntityId::from_raw(0xA030_0444);
+        let specs = vec![
+            (None, placed(EntityCategory::Monster, SpawnId::Allocate)),
+            (None, placed(EntityCategory::Npc, SpawnId::Allocate)),
+            (None, placed(EntityCategory::Gadget, SpawnId::Allocate)),
+            (
+                None,
+                placed(EntityCategory::Gadget, SpawnId::FromClient(client_id)),
+            ),
+        ];
+
+        let spawned = spawn_entities(&mut harness.world, specs, meet()).unwrap();
+
+        let born: Vec<Option<BornPos>> = spawned
+            .iter()
+            .map(|entity| harness.world.get::<BornPos>(*entity).copied())
+            .collect();
+        let expected = [
+            Some(BornPos(at)),
+            Some(BornPos(at)),
+            Some(BornPos(at)),
+            None,
+        ];
+        assert_eq!(born, expected);
     }
 
     #[test]
