@@ -3750,5 +3750,5 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     `a_saved_vehicle_stays_in_the_save_until_its_scene_spawns`,
     `a_guests_vehicle_stays_out_of_the_owners_save`,
     `a_player_vehicle_appears_born_where_it_was_summoned_with_its_ai_open`, each seen failing
-    first. WLD-397 added; WLD-291's world level check reworded (face the water, spot clear). In-game
+    first. WLD-399 added; WLD-291's world level check reworded (face the water, spot clear). In-game
     checks not run.

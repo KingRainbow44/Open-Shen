@@ -4754,7 +4754,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     `a_player_vehicle_appears_born_where_it_was_summoned_with_its_ai_open`,
     `a_second_vehicle_of_one_gadget_replaces_the_first_and_a_plain_gadget_is_refused`
   - blocked: bug L3-4
-  - see also: WLD-397
+  - see also: WLD-399
   - [ ] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
     Waverider, board it and sail; the boat appears on the water, the avatar sits in it and steers
     it, and a co-op guest sees the avatar seated.
@@ -4764,7 +4764,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     the water at waypoint 1003 (`tp 4887 440 4703 3`) and summon a Waverider, then do the same on
     an account at world level 8 (level 90) with no boat of its own on the summon spot; both boats
     are drawn on the water and offer the board prompt.
-    - FAIL 2026-11-26 L16-1: at world level 8 the boat appeared (`VISION_MEET`, level 90) and the 7.2 client built `Skiff_Normal_01` at the summon spot with its renderer on, but the camera faced away and no screenshot showed it; after a relog (a reconnect, so the same world) the boat was still there and every summon answered "No space to summon". Fixed for rerun: `VISION_MEET` and the boat staying are official 3.4 (`createPlayerVehicle` enters with the meet context, and the owner's vehicles live with the world and its save, WLD-397); the appear now carries the born pos and the open AI as official `Entity::toClient`. The check now faces the water and keeps the summon spot clear.
+    - FAIL 2026-11-26 L16-1: at world level 8 the boat appeared (`VISION_MEET`, level 90) and the 7.2 client built `Skiff_Normal_01` at the summon spot with its renderer on, but the camera faced away and no screenshot showed it; after a relog (a reconnect, so the same world) the boat was still there and every summon answered "No space to summon". Fixed for rerun: `VISION_MEET` and the boat staying are official 3.4 (`createPlayerVehicle` enters with the meet context, and the owner's vehicles live with the world and its save, WLD-399); the appear now carries the born pos and the open AI as official `Entity::toClient`. The check now faces the water and keeps the summon spot clear.
   - [ ] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
     the new one stays.
   - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
@@ -4823,7 +4823,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   - [ ] **In-game:** on an account without achievement 81077, sail a Waverider into monsters and
     let them destroy the boat; hidden achievement 81077 (`VEHICLE_KILLED_BY_MONSTER` type 2)
     completes.
-- [x] **WLD-397** The world owner's vehicles leave with the owner's save and come back where they
+- [x] **WLD-399** The world owner's vehicles leave with the owner's save and come back where they
   were left, at the world level of the time, when their scene loads again; a guest's are not kept.
   - unit-tested: world-gadget
     `the_owners_vehicle_comes_back_where_it_was_left_when_its_scene_spawns`,
