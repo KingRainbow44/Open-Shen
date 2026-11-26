@@ -424,7 +424,9 @@ when every step passes:
    id). The 7.2 dump carries none (its `BinOutput/Scene/Point` holds points only), so they are
    7.1-era like the scripts; `report.json` counts them (`pointArrays`).
 6. Overlay: start from `overlay/common/`, then for each table in `overlay/<version>/` replace rows
-   with the same key and append new ones.
+   with the same key and append new ones; a rule 6 file replaces the common file of its name.
+   `report.json` counts each table's rows, or each directory's files, by the layer they came from
+   (`overlaySources`); the table's provenance is its `overlay/README.md` row (agent).
 7. Write `pack.toml` and `report.json`.
 8. With `--zip <file>`: write the staged pack as a zip to `<file>.partial`, every file under one
    top-level folder named after `--out`'s folder (`7.2.0/pack.toml`), so unzipping recreates
@@ -439,6 +441,7 @@ when every step passes:
 {
   "namesUnresolved": { "EN": { "ITEM": 312, "MONSTER": 1647, "QUEST": 1882 } },
   "obfuscatedKeys": { "<Table>": ["<key>", "..."] },
+  "overlaySources": { "Server/<Table>": { "7.2.0": 8803, "common": 21885 } },
   "pathHashSources": { "file_name": 1078, "path": 11728 },
   "pointArrays": { "arrays": 1550, "scenes": 86 },
   "resolvedHashes": {
@@ -1252,3 +1255,11 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   carrying the table fails the build. Pack format 2.15, since the build adds a file; other pack
   branches hold 2.13 and 2.14, so the number may move at merge. Four tool tests seen failing on a
   `todo!()` first. Not merged, no pack rebuilt with it.
+- [11-26-2026] (16:21:03) Overlay merge provenance (PLT-177, resource pack repository branch
+  `feat/resources-overlay-merge-step`, unmerged): the merge step, rule 6 directories included,
+  was already on the pack repository's `main`; `report.json` now gains `overlaySources`, each
+  `Server/` table's rows (or directory's files) counted by the layer that wrote them, `common` or
+  the version (agent pick: layer counts, since the dump and revision stay in `overlay/README.md`).
+  On the real overlay the step's 1,518 output files are byte-identical to the previous build's.
+  No `format_minor` bump: the reader never reads `report.json`. One tool test seen failing first,
+  102 in all. The task box stays open for the `MonsterDrop` and `GadgetDropTag` seeds.
