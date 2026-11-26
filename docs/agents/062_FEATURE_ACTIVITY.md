@@ -2213,6 +2213,12 @@ answer lets calendar batches add per-activity logic). Each kind keeps only the s
   `FINISH_FIND_HILICHURL_LEVEL_EQUAL` (index equals param 1) and `_LESS` (index below it). The
   settle closes the content, refusing later finishes. Not built: assignments, the finish event,
   and the detail info.
+  `TreasureMapExcelConfigData` row. Not built: regions and their unlock, the detector, fragments,
+  the mp groups (none drawn, so official's mp branch never runs), the bonus challenge, tokens as
+  currency, quests and the detail info.
+- `WINTER_CAMP` (2301, official `WinterCampActivity`, `winter_camp.rs`) and `FIND_HILICHURL`
+  (1505, official `FindHilichurlActivity`, `find_hilichurl.rs`): built past this reduced state,
+  under "Winter camp and find hilichurl kinds".
 - `CRYSTAL_LINK` and `DIG` get no kind: the crystal link dungeon context comes only from
   `CrystalLinkEnterDungeonReq` (7.2 has its command; its level and team data are not built), so
   053 answers official's no-context -1.
@@ -2325,13 +2331,117 @@ Tests (`treasure_map.rs`, `winter_camp.rs`, `find_hilichurl.rs`, `dig.rs`, on th
 harness): `spot_tokens_split_by_tier_over_distinct_groups`,
 `bonus_solutions_are_distinct_and_keyed_by_group`, `a_spot_rolls_its_tier_misc_drop`,
 `the_start_draws_the_tokens_and_solutions_a_spot_then_reads`,
-`the_first_stages_start_on_their_open_day`, `a_snow_drift_drop_comes_from_the_stage_group`,
+`the_open_exec_starts_the_first_stages_on_their_open_day`, `a_snow_drift_drop_comes_from_the_stage_group`,
 `the_last_snow_drift_finishes_the_stage_and_starts_the_next`,
 `pick_drop_skips_given_drops_and_answers_none_past_them`,
 `a_level_finishes_from_its_group_and_updates_the_conds`,
 `a_settled_find_hilichurl_refuses_its_levels`, `the_dig_target_changes_once_per_bundle`.
 In-game, on the three kind files in the crate's `INDEX.md`: scheduling each kind's 7.2 activity
 (5011, 2009, 5024) lists it and its detail reads back after a relog; nothing else is reachable.
+
+### Winter camp and find hilichurl kinds (`winter_camp.rs`, `find_hilichurl.rs`, agent)
+
+Read against official 3.4 `winter_camp_activity.cpp`, `find_hilichurl_activity.cpp`,
+`ActivityWinterCampExcelConfig.cpp` and `ActivityMimiTomoExcelConfig.cpp`. Replaces the reduced
+bullets above.
+
+```rust
+// kind.rs: a new hook, false in `base`
+/// Official `execAction` override: a cond exec only the kind runs; false when it has none.
+pub on_exec: fn(&mut World, Entity, ActivityId, NewActivityActionType) -> bool,
+
+// group_bundle.rs
+/// Official `unregisterGroupBundle(bundle_id, false)`; the seam runs 069's `unregister`.
+pub struct UnregisterGroupBundle { pub uid: Uid, pub bundle_id: u32 }
+
+// winter_camp.rs
+pub struct WinterCampReads { pub group_gadgets: fn(&mut World, GroupId) -> Option<u32> }
+pub fn battle_challenge_succeeded(world: &mut World, player: Entity, activity: ActivityId,
+    bundle_id: u32, challenge_index: u32) -> bool;
+pub fn race_settled(world: &mut World, player: Entity, activity: ActivityId, gallery_id: u32,
+    score: u32) -> bool;
+fn detail_info(tables: &WinterCampTables, saved: &WinterCampDetailBin)
+    -> WinterCampActivityDetailInfo;
+
+// find_hilichurl.rs
+fn close_content(world: &mut World, player: Entity, activity: ActivityId);
+fn assignment_quests(tables: &ActivityTables, activity: ActivityId) -> Vec<MainQuestId>;
+fn detail_info(tables: &ActivityTables, activity: ActivityId, saved: &FindHilichurlDetailBin,
+    content_days: Option<u32>, cx: &DetailCx) -> Option<FindHilichurlDetailInfo>;
+```
+
+- Kind execs: 017's `NewActivityActionType` gains `OPEN_WINTER_CAMP_EXPLORE`, `_BATTLE`,
+  `_RACE`, `CLOSE_WINTER_CAMP_CONTENT` and `CLOSE_FIND_HILICHURL_STAGE`; `cond_exec.rs` parses
+  them as `CondAction::Kind` and runs them through the record's kind `on_exec` (official
+  per-kind `execAction`). They are server cond columns (`079#activity-schedules-and-conditions`):
+  official 3.4 puts the three opens on 2009005 and the closes on 2009014 and 5024003.
+- Winter camp stages start as official: nothing at `on_start` but the drop seed (`onStart` runs
+  after the conds, so the first explore's drop group is `0 % len`, as official). The explore and
+  battle opens mark a stage-0 kind finished and run `tryStartNextExplore` or `tryStartNextBattle`;
+  the race open sets `is_race_started` and runs `tryStartNextRace`. `on_login` and
+  `on_daily_refresh` run all three. A started explore saves `total_progress`, its group's gadget
+  count from `WinterCampReads` (the seam reads the group's script); a stage of a closed content
+  never starts. The close exec sets `is_content_closed` and resends the info; the settle no longer
+  closes it, as official `onSettle` does not.
+- Races, official `tryStartNextRace`: once started, every `WinterCampRaceExcelConfigData` row whose
+  `openDay` the day index reached and not yet held joins `races` (ascending id) with its
+  `groupLinkID` bundle registered; any new race resends the info. `race_settled` is official
+  `onGalleryFinishEvent`: the race of the gallery, held, a score above its best keeps it. Its
+  caller, the triathlon gallery's settle (official `TriathlonGallery::onStop`), is 051's and not
+  built, so no 7.2 race reaches it yet.
+- Battle finish, official `onChallengeFinishEvent`: a successful challenge whose group's bundle
+  (069's `bundle_of_group`) and index match the current unfinished battle row's `groupLinkID`
+  and `challengeIndex` finishes it (`finishBattle`). The seam routes world-group's
+  `ChallengeFinished` of the scene owner. A finished explore (last drift) or battle unregisters
+  its bundle (`UnregisterGroupBundle`) and starts the next stage.
+- Detail, official `toClient`: `is_content_closed`; `explore_info` with `id`, `is_finished` and,
+  for a stage with a row, `cur_progress` (drifts taken) and `total_progress`; `battle_info` with
+  `cur_progress` 0 or 1 of 1; `race_info_list` with `id` and `max_score`. 7.2's detail has no
+  taken reward or wish lists; `used_item_list` stays empty (snowmen not built).
+- Not sent: `WinterCampStageInfoChangeNotify` (official `sendStageInfoNotify` after every stage
+  change and daily refresh) and `WinterCampRaceScoreNotify`, neither with a 7.2 command.
+- Not built, each because the 7.2 client has no command for its request: snowmen
+  (`WinterCampEditSnowmanCombinationReq`; the home furniture path needs it first), gifts and
+  wishes (`WinterCampGiveFriendItemReq`, `WinterCampAcceptGiveItemReq`,
+  `WinterCampAcceptAllGiveItemReq`, `WinterCampSetWishListReq`, `WinterCampGetFriendWishListReq`,
+  `WinterCampGetCanGiveFriendItemReq`, `WinterCampGetRecvItemListReq`), the explore and battle
+  rewards (`WinterCampTakeExploreRewardReq`, `WinterCampTakeBattleRewardReq`) and
+  `WinterCampTriathlonRestartReq`. The activity coins go with them.
+- Find hilichurl assignments, official `FindHilichurlLevelInfo.quest_id_vec`: 017's
+  `FindHilichurlAssignmentExcelConfigData` rows (`dayIndex`, `index`, `questID`) the activity's
+  `assignmentIdList` names. Their quests are accepted by the base `ACCEPT_QUEST` cond execs;
+  `FindHilichurlAcceptQuestNotify` and `FindHilichurlFinishSecondQuestNotify` (official's
+  `ACCEPT_QUEST` and `LOAD_DYNAMIC_GROUP` overrides) have no 7.2 command, so they are not sent.
+- `close_content`, official `closeFindHilichurlContent`: run by the close exec and by the settle
+  when the exec has not: closed, every assignment's main quest cancelled by day then `index`
+  (official `clearAllQuests`), the info resent. Official also clears the base's game time groups,
+  which this crate does not hold. `on_daily_refresh` resends the info, as official.
+- The finish event is the `FINISH_FIND_HILICHURL_LEVEL` watcher report ("Play watcher leaves").
+  `SetGameTimeEvent`'s group event on the next level's group (official `onSetGameTimeEvent`)
+  is not built: no game time event reaches this crate.
+- Find hilichurl detail, official `toClient`: `day_index` (the record's day), `player_day_index`
+  (the smaller of `finished_day_index + 1` and the day), one `day_content_info_list` entry per
+  level day ascending with `start_time` its open time (`begin_secs_by_open_day`),
+  `is_content_closed`, `content_close_time` (the open time of the `DAYS_GREAT_EQUAL` day of the
+  activity cond whose meet closes the stage, official `content_duration`; 0 without one),
+  `is_end_quest_accept` (the `endQuestId` parent quest held), `min_open_player_level` (the
+  schedule's `PLAYER_LEVEL_GREATER` param plus one, 0 without one). No level, no detail.
+
+Tests:
+
+- `winter_camp.rs`: `the_open_exec_starts_the_first_stages_on_their_open_day`,
+  `the_last_snow_drift_finishes_the_stage_and_starts_the_next`,
+  `each_started_stage_registers_its_group_link_bundle`,
+  `its_battle_challenge_finishes_the_stage_and_starts_the_next`,
+  `races_open_by_their_day_once_the_race_exec_ran`, `a_race_keeps_its_best_score_from_its_gallery`,
+  `the_close_exec_closes_the_content_on_its_day`, `the_detail_reports_each_stage_and_race`.
+- `find_hilichurl.rs`: `the_close_exec_closes_the_content_on_its_day`,
+  `the_assignment_quests_go_by_day_then_index`, `the_detail_lists_each_day_from_its_open_time`.
+- 017: `a_race_row_reads_its_gallery_bundle_and_day`,
+  `a_battle_row_reads_its_bundle_and_challenge_index`,
+  `a_find_hilichurl_assignment_reads_its_day_order_and_quest`.
+- In-game, unticked in the catalogue (FEA-343, FEA-344): the 7.2 client draws no page for 2009 or
+  5024 (R12-1), so the checks read the packets and the server log.
 
 ### Hide and seek (`hide_and_seek.rs`, agent, 053 batch 14)
 
@@ -3002,6 +3112,10 @@ entry, set through admin):
   bundles with 069.
   - [x] The treasure map kind's regions, tokens, bonuses, detector and detail ("Treasure map
     regions, detector and bonus spots"); its mp groups and the token spend are not built.
+  - [x] The winter camp and find hilichurl kinds, as designed under "Winter camp and find
+    hilichurl kinds"; tests first.
+  - [ ] Winter camp snowmen, gifts, wishes, rewards and the triathlon restart; they wait on their
+    requests' 7.2 command ids (009). The race score waits on 051's triathlon gallery settle.
 - [ ] The crystal link entry (`CrystalLinkEnterDungeonReq`) and its dungeon context.
 - [x] `fleur_fair.rs`: `latest_dungeon_section` over 017's day execs and section rows, as
   described under "Fleur fair and Irodori"; tests first.
@@ -3701,3 +3815,14 @@ None.
   the detail. The mp groups, the mid-region fragment draw, the detector's play team entity and
   removal, the token spend and the notifies without a 7.2 command are not built. Unit tests in
   `treasure_map.rs`; in-game checks recorded unticked under FEA-273 and FEA-205.
+- [11-26-2026] (08:58:00) On `feat/feature-activity-winter-camp-and-find-hilichurl`: the winter
+  camp and find hilichurl kinds, as designed under "Winter camp and find hilichurl kinds"; each
+  test seen failing on a `todo!()` first. The winter camp's stages now wait on official's open
+  exec (cond 2009005, after quest 4002615) instead of starting at the record's start, and its
+  settle no longer closes the content; the script crate's fixture gained the open cond. Kind
+  execs read the existing `079#activity-schedules-and-conditions` columns. Agent pick:
+  "assignments" read as official `FindHilichurlLevelInfo.quest_id_vec`, the
+  `FindHilichurlAssignmentExcelConfigData` quests the close cancels. Left open: snowmen, gifts,
+  wishes, rewards and the triathlon restart (no 7.2 command), the race score's caller (051's
+  triathlon gallery), and the two find hilichurl quest notifies and
+  `WinterCampStageInfoChangeNotify` (no 7.2 command).

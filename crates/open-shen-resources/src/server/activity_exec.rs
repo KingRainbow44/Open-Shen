@@ -27,6 +27,11 @@ pub enum NewActivityActionType {
     ActivateSale,
     DeactivateSale,
     SendMail,
+    OpenWinterCampExplore,
+    OpenWinterCampBattle,
+    OpenWinterCampRace,
+    CloseWinterCampContent,
+    CloseFindHilichurlStage,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -53,6 +58,11 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_ACTIVATE_SALE" => Self::ActivateSale,
             "NEW_ACTIVITY_ACTION_DEACTIVATE_SALE" => Self::DeactivateSale,
             "NEW_ACTIVITY_ACTION_SEND_MAIL" => Self::SendMail,
+            "NEW_ACTIVITY_ACTION_OPEN_WINTER_CAMP_EXPLORE" => Self::OpenWinterCampExplore,
+            "NEW_ACTIVITY_ACTION_OPEN_WINTER_CAMP_BATTLE" => Self::OpenWinterCampBattle,
+            "NEW_ACTIVITY_ACTION_OPEN_WINTER_CAMP_RACE" => Self::OpenWinterCampRace,
+            "NEW_ACTIVITY_ACTION_CLOSE_WINTER_CAMP_CONTENT" => Self::CloseWinterCampContent,
+            "NEW_ACTIVITY_ACTION_CLOSE_FIND_HILICHURL_STAGE" => Self::CloseFindHilichurlStage,
             _ => return None,
         };
 
@@ -163,6 +173,14 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_SEND_MAIL"),
             Some(NewActivityActionType::SendMail)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_WINTER_CAMP_RACE"),
+            Some(NewActivityActionType::OpenWinterCampRace)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_FIND_HILICHURL_STAGE"),
+            Some(NewActivityActionType::CloseFindHilichurlStage)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),

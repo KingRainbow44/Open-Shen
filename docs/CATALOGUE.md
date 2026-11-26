@@ -9981,17 +9981,17 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5011001 5011
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
     after a relog the server log has no `unreadable detail` warning for activity 5011.
-- [x] **FEA-271** Winter camp (2009): explore and battle stages start by priority on their open day with their bundles registered; snow drifts (`WinterCampSnowDriftInteract`) grant an unused drop of the stage group and the last finishes the stage.
-  - unit-tested: feature-activity `the_first_stages_start_on_their_open_day`, `a_snow_drift_drop_comes_from_the_stage_group`, `the_last_snow_drift_finishes_the_stage_and_starts_the_next`, `each_started_stage_registers_its_group_link_bundle`, `pick_drop_skips_given_drops_and_answers_none_past_them`; script-feature-activity `the_bundle_ids_follow_the_started_stages`, `the_bundle_ids_are_minus_one_without_the_activity`, `a_snow_drift_records_once_and_the_last_one_finishes_the_stage`, `a_snow_drift_is_refused_without_the_activity_or_the_frames_group`
-  - partial: battles, races, snowmen, gifts and the detail are not built
-  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
+- [x] **FEA-271** Winter camp (2009): once official's open execs ran, explore and battle stages start by priority on their open day with their bundles registered; snow drifts (`WinterCampSnowDriftInteract`) grant an unused drop of the stage group and the last finishes the stage.
+  - unit-tested: feature-activity `the_open_exec_starts_the_first_stages_on_their_open_day`, `a_snow_drift_drop_comes_from_the_stage_group`, `the_last_snow_drift_finishes_the_stage_and_starts_the_next`, `each_started_stage_registers_its_group_link_bundle`, `pick_drop_skips_given_drops_and_answers_none_past_them`; script-feature-activity `the_bundle_ids_follow_the_started_stages`, `the_bundle_ids_are_minus_one_without_the_activity`, `a_snow_drift_records_once_and_the_last_one_finishes_the_stage`, `a_snow_drift_is_refused_without_the_activity_or_the_frames_group`
+  - partial: battles, races and the detail are FEA-343; snowmen and gifts are not built
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
     after a relog the server log has no `unreadable detail` warning for activity 2009.
 - [x] **FEA-272** Find hilichurl (5024): `FinishFindHilichurlLevel` finishes the next day's level from its group, its conds and `FINISH_FIND_HILICHURL_LEVEL` watcher move, with `CommonPlayerTipsNotify`.
   - unit-tested: feature-activity `a_finished_level_moves_the_watchers_of_its_day_and_of_any_day`, `a_level_finishes_from_its_group_and_updates_the_conds`, `a_settled_find_hilichurl_refuses_its_levels`; script-feature-activity `a_level_finishes_only_from_its_own_group_in_day_order`, `a_level_is_minus_one_without_the_activity_or_the_frames_group`
-  - partial: assignments and the detail are not built
+  - partial: assignments and the detail are FEA-344
   - blocked: server data (079 "Common Lua module bodies")
-  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
     after a relog the server log has no `unreadable detail` warning for activity 5024.
   - [ ] **In-game:** waits on the `V1_5/HilichurlLevel` common module body
@@ -10009,10 +10009,35 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** dig a spot of the first region; its tokens show in the event page currency and the spot group leaves.
   - [ ] **In-game:** dig every spot of the first region; the region finishes, a bonus spot's fragments show, and the next region's spots appear on its unlock day.
   - [ ] **In-game:** at an unlocked bonus spot, take its reward and win its challenge; the bonus reward is granted once and the bonus shows done.
-- [ ] **FEA-343** The winter camp kind past its reduced state: registering the stage bundles, the battle finish, `WinterCampStageInfoChangeNotify` (no 7.2 command), races, snowmen, gifts, rewards and the detail.
-  - plan: 062 (same task)
-- [ ] **FEA-344** The find hilichurl kind past its reduced state: assignments, the finish event and the detail.
-  - plan: 062 (same task)
+- [x] **FEA-343** Winter camp (2009) past its reduced state: official's open and close cond execs start the explores, battles and races and close the content; a successful challenge of the battle bundle's group at its index finishes the battle stage; a finished stage unregisters its bundle; races open by day with their bundles and keep their best triathlon score; the detail lists the stages, their progress and the races. `WinterCampStageInfoChangeNotify` and `WinterCampRaceScoreNotify` have no 7.2 command and are not sent.
+- [x] **FEA-344** Find hilichurl (5024) past its reduced state: the close cond exec (and the settle, if it has not) closes the content and cancels every assignment's quest by day and index; the info goes again each daily refresh; the detail lists each level day's start, the player's day, the content close time, the end quest and the schedule's minimum level. The finish event is FEA-272's watcher report.
+  - plan: 062 ("Winter camp and find hilichurl kinds")
+  - crates: feature-activity, resources, game
+  - unit-tested: feature-activity `the_open_exec_starts_the_first_stages_on_their_open_day`, `the_last_snow_drift_finishes_the_stage_and_starts_the_next`, `each_started_stage_registers_its_group_link_bundle`, `its_battle_challenge_finishes_the_stage_and_starts_the_next`, `races_open_by_their_day_once_the_race_exec_ran`, `a_race_keeps_its_best_score_from_its_gallery`, `the_close_exec_closes_the_content_on_its_day`, `the_detail_reports_each_stage_and_race`; resources `a_race_row_reads_its_gallery_bundle_and_day`, `a_battle_row_reads_its_bundle_and_challenge_index`, `the_cond_exec_names_read_as_their_actions`
+  - partial: built / no triathlon gallery settle reports a race score yet (051), and snowmen, gifts, wishes, the explore and battle rewards and the triathlon restart are not built
+  - blocked: client recovery (`WinterCampEditSnowmanCombinationReq`, the gift, wish and reward requests and `WinterCampTriathlonRestartReq` have no 7.2 command)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
+    <today>T00:00:00Z 2027-01-01T00:00:00Z`, then `quest accept 4002615 --force @<uid>` and
+    `quest finish 4002615` (cond 2009005), and relog; the gate trace's `GetActivityInfoRsp` entry
+    for 2009 carries `winter_camp_info` with explore 1 (its `total_progress` the gadget count of
+    group 133001061), battle 1 and race 1, and `GroupLinkAllNotify` lists bundles 20090102,
+    20090201 and 20090301 (the 7.2 client has no events page for 2009, R12-1).
+  - [ ] **In-game:** with the stages started as above, win the challenge of battle 1's bundle
+    20090201 at index 1; the gate trace shows `GroupLinkDeleteNotify` for 20090201 and a
+    `GroupLinkChangeNotify` for battle 2's bundle, and after a relog `battle_info` reads id 2.
+  - [ ] **In-game:** with the entry beginning 19 days before today, finish quest 4002615 and
+    relog; `winter_camp_info` reads `is_content_closed` true (cond 2009014) and no stage starts.
+  - crates: feature-activity, resources
+  - unit-tested: feature-activity `the_close_exec_closes_the_content_on_its_day`, `the_assignment_quests_go_by_day_then_index`, `the_detail_lists_each_day_from_its_open_time`; resources `a_find_hilichurl_level_reads_its_day_and_group`, `a_find_hilichurl_assignment_reads_its_day_order_and_quest`
+  - partial: built / `FindHilichurlAcceptQuestNotify` and `FindHilichurlFinishSecondQuestNotify` (no 7.2 command) are not sent, and the set game time group event is not built
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
+    <today>T00:00:00Z 2027-01-01T00:00:00Z` and log in; the gate trace's `GetActivityInfoRsp`
+    entry for 5024 carries `find_hilichurl_info` with seven day entries a day apart from the
+    begin, `day_index` and `player_day_index` 1, and `content_close_time` the start of day 11
+    (cond 5024003) (the 7.2 client has no events page for 5024, R12-1).
+  - [ ] **In-game:** accept quest 7000601 (`quest accept 7000601 --force @<uid>`), then set the
+    same entry to begin 10 days before today and relog; `find_hilichurl_info` reads
+    `is_content_closed` true and the quest log no longer lists main quest 70006.
 - [x] **FEA-274** Delivery (5006): its watcher table lives from start to settle; a failing watcher fails each unfinished quest of the day that lists it, rolling it back to its talk quest.
   - unit-tested: feature-activity `the_delivery_watchers_live_from_the_start_to_the_settle`, `a_watcher_fails_each_unfinished_quest_of_the_day_that_lists_it`, `progress_with_no_running_delivery_quest_fails_nothing`
   - partial: no detail, daily reward or day storage

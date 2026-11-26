@@ -116,11 +116,14 @@ pub(super) fn register(r: &mut Registrar) {
             world.resource_mut::<GroupLinkReads>().open_schedule = activity_schedule;
             world.resource_mut::<BlossomReads>().activity_cond = activity_cond;
             world.insert_resource(group_bundle_reads());
+            world.insert_resource(winter_camp_reads());
         });
         r.on_event(activity_settled);
         r.on_event(blossom_activity_cond_changed);
         r.on_intent(register_group_bundle);
+        r.on_intent(unregister_group_bundle);
         r.on_event(group_bundle_finished);
+        r.on_event(winter_camp_challenge_finished);
     }
 }
 
@@ -616,6 +619,52 @@ fn register_group_bundle(
     if !group_link::register(world, player, intent.bundle_id, intent.activity_id) {
         debug!("{intent:?} refused");
     }
+}
+
+#[cfg(feature = "feature-activity")]
+fn unregister_group_bundle(
+    world: &mut World,
+    intent: open_shen_feature_activity::group_bundle::UnregisterGroupBundle,
+) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    if !group_link::unregister(world, player, intent.bundle_id, false) {
+        debug!("{intent:?} refused");
+    }
+}
+
+/// Official `getGroupGadgetNum` reads the group's script, loaded or not.
+#[cfg(feature = "feature-activity")]
+fn winter_camp_reads() -> open_shen_feature_activity::winter_camp::WinterCampReads {
+    open_shen_feature_activity::winter_camp::WinterCampReads {
+        group_gadgets: |world, group| {
+            let script = load::block_group_script(world, group)?;
+            u32::try_from(script.gadgets.len()).ok()
+        },
+    }
+}
+
+/// Official `ChallengeFinishEvent` reaches the scene owner's winter camp battle stage.
+#[cfg(feature = "feature-activity")]
+fn winter_camp_challenge_finished(world: &mut World, event: &ChallengeFinished) {
+    use open_shen_feature_activity::winter_camp::{
+        battle_challenge_succeeded, opening_winter_camp,
+    };
+
+    if event.result != ChallengeResult::Success {
+        return;
+    }
+    let Some(owner) = scene_owner(world) else {
+        return;
+    };
+    let Some(activity) = opening_winter_camp(world, owner) else {
+        return;
+    };
+
+    let tables = world.resource::<GameData>().0.clone();
+    let bundle = group_link::bundle_of_group(tables.exploration(), event.group_id);
+    battle_challenge_succeeded(world, owner, activity, bundle.unwrap_or(0), event.index.0);
 }
 
 #[cfg(feature = "feature-activity")]

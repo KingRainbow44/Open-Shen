@@ -15,6 +15,7 @@ use tracing::{debug, warn};
 
 use crate::group_bundle;
 use crate::ids::{ActivityCondId, ActivityId};
+use crate::kind::kind_of;
 use crate::record::{Activities, CondState};
 use crate::sale::{self, SaleChange};
 use crate::vintage;
@@ -47,6 +48,8 @@ pub(crate) enum CondAction {
     Sale(u32, SaleChange),
     /// A `MailExcelConfigData` id.
     SendMail(u32),
+    /// Run by the activity's kind, official's per-kind `execAction` override.
+    Kind(NewActivityActionType),
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -103,6 +106,11 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::UnlockFleurFairDungeon | Action::FleurFairOpenDungeonSection => {
             return Err(ExecError::Unsupported);
         }
+        Action::OpenWinterCampExplore
+        | Action::OpenWinterCampBattle
+        | Action::OpenWinterCampRace
+        | Action::CloseWinterCampContent
+        | Action::CloseFindHilichurlStage => CondAction::Kind(action),
     };
 
     Ok(parsed)
@@ -281,7 +289,23 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::SendMail(config_id) => {
             send_notify_mail(world, uid, player, activity, config_id)
         }
+        CondAction::Kind(action) => run_kind(world, player, activity, action),
         CondAction::Nothing => debug!("activity {activity:?}: a group exec official only logs"),
+    }
+}
+
+fn run_kind(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    action: NewActivityActionType,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.activity().activities.get(activity.0) else {
+        return;
+    };
+    if !(kind_of(world, &row.activity_type).on_exec)(world, player, activity, action) {
+        debug!("activity {activity:?}: its kind does not run {action:?}");
     }
 }
 
@@ -474,6 +498,10 @@ mod tests {
             ),
             (exec(Action::SendMail, &["84"]), CondAction::SendMail(84)),
             (exec(Action::ForbidGroup, &[]), CondAction::Nothing),
+            (
+                exec(Action::CloseWinterCampContent, &[]),
+                CondAction::Kind(Action::CloseWinterCampContent),
+            ),
         ];
         for (exec, expected) in checks {
             assert_eq!(parse(&exec), Ok(expected), "{exec:?}");
