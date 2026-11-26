@@ -1,4 +1,6 @@
 # open_shen.feature_social; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message ChatEmojiCollectionBin
+  field 1 emoji_id_list uint32 repeated
 message ShowcaseCompBin
   field 1 avatars uint32 repeated
   field 2 show_avatar_details bool implicit
