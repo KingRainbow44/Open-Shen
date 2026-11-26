@@ -1770,7 +1770,7 @@ mod tests {
     }
 
     #[test]
-    fn offers_stamped_in_a_later_week_are_stale_and_redrawn() {
+    fn offers_stamped_in_a_later_week_hold_until_that_week_has_passed() {
         let mut harness = Harness::new();
         let player = harness.player;
         let now = harness.world.resource::<WallClock>().now();
@@ -1780,9 +1780,12 @@ mod tests {
         record.new_hunting = false;
 
         try_refresh(&mut harness.world, player);
+        let held = hunting(&harness);
+        harness.advance_to(now.0 + 21 * 86_400_000);
+        try_refresh(&mut harness.world, player);
 
+        assert_eq!((held.new_hunting, held.last_refresh), (false, later));
         assert!(hunting(&harness).new_hunting);
-        assert!(hunting(&harness).last_refresh < later);
     }
 
     #[test]

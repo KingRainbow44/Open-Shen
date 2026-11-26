@@ -896,12 +896,8 @@ pub struct DailyRules { pub reset_hour: u8, pub timezone: TimeZone }   // 4, [ga
 pub fn next_boundary(now: UnixMillis, rules: DailyRules) -> UnixMillis;
 /// Pure: the last reset boundary at or before `at`; not `next_boundary` less 24h on a DST day.
 pub fn last_boundary(at: UnixMillis, rules: DailyRules) -> UnixMillis;
-/// Pure: whole boundaries crossed in `(last, now]`.
+/// Pure: whole boundaries crossed in `(last, now]`; 0 for a `last` on a later day.
 pub fn boundaries_crossed(last: UnixMillis, now: UnixMillis, rules: DailyRules) -> u32;
-/// Pure: `stamp` on a later day than `now`, which only the admin clock going back leaves.
-pub fn on_later_day(stamp: UnixMillis, now: UnixMillis, rules: DailyRules) -> bool;
-/// Pure: `boundaries_crossed` for a saved stamp; one on a later day counts as one.
-pub fn boundaries_since(stamp: UnixMillis, now: UnixMillis, rules: DailyRules) -> u32;
 ```
 
 On `Spawned` and at each wall timer at `next_boundary`: when at least one boundary was crossed,
@@ -917,12 +913,18 @@ login) counts as one crossed, so a new player gets `DailyRefresh { boundaries: 1
 `PlayerDataNotify.is_first_login_today`; a refresh from the boundary timer sends
 `ServerTimeNotify`.
 
-A saved `last_boundary` after the current boundary (034's admin clock was set back) is stale: it
-counts as one boundary crossed, so the check warns, refreshes once and stamps the current
-boundary, while the audit month holds (above); otherwise resets would stop until the clock
-caught up. Pulling it back without a refresh lost the next reset whenever the boundary timer was
-the first check after the clock went back. Every saved per-day or per-week stamp follows the same
-rule: `boundaries_since` where the code counts boundaries, `on_later_day` where it only asks.
+A saved `last_boundary` after the current boundary (034's admin clock was set back) holds, the
+later clock rule of 048, 049, 057, 061, 064, 070, 074, 075 and the audit month above: the check
+warns, refreshes nothing and keeps the saved boundary, and the boundary timer still fires at each
+boundary (the audit auto pass runs there) and refreshes at the first one past the saved boundary.
+So a `time reset` after a `time shift` never refreshes the shifted day twice; a stamp far ahead,
+from a big shift, is waited out (orchestrator assumption, banked as q151 for the human: never grant
+twice). Every saved per-day or per-week stamp follows the same rule: `boundaries_crossed` (0 for
+a stamp on a later day) where the code counts boundaries, an earlier-than compare where it only
+asks. 068's forge points, 069's requests, hunting, Natlan bounties, routines and blossom
+sections, 071's match punishments, 060's commissions, encounter points and random tasks, 052's
+weekend merchant goods and 064's goods purchases hold this way; a counted stamp written again at
+a rewound clock (a random task reward, a goods purchase) keeps the later of the two.
 
 ### Guids and born data
 
@@ -1374,7 +1376,10 @@ Unit tests, in the file they cover:
   `the_reset_stays_at_four_local_across_both_dst_changes`,
   `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`,
   `a_login_on_the_same_day_crosses_nothing`,
-  `a_last_boundary_in_the_future_is_pulled_back_without_a_refresh`,
+  `a_stamp_on_a_later_day_crosses_no_boundary`,
+  `a_login_before_a_later_saved_boundary_holds_it_and_refreshes_nothing`,
+  `the_boundary_timer_waits_for_the_clock_to_pass_a_later_saved_boundary`,
+  `a_relog_after_a_shift_and_a_reset_refreshes_only_once_the_shifted_day_passed`,
   `a_login_in_a_new_month_resets_the_submit_counts`,
   `a_waiting_audit_auto_passes_at_a_boundary_while_online`.
 - `guid.rs`: `guids_carry_the_uid_in_the_high_word_and_increase`,
@@ -1524,15 +1529,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   minus the pace, or the limit); which one was not recovered. Should `AdjustWorldLevelReq` there
   accept only the client's one target (stricter than official, so built but off by default), or
   both official targets? Until answered, both official targets (agent).
-- Two clock rewind rules disagree. The later clock rule (048, 049, 057, 061, 064, 070, 074, 075,
-  and the audit month here) holds a stamp from a later clock through its own day, week or month,
-  so a `time reset` after a `time shift` grants nothing twice. The stale rule above (a saved
-  `last_boundary` on a later day counts one boundary) still resets on such a stamp: the daily
-  reset itself (resin buys and every `DailyRefresh` listener), and every `boundaries_since`,
-  `on_later_day` and later-week check: 068's forge points, 069's requests, hunting, routines and
-  blossom sections, 071's match punishments, 060's commissions and random tasks, 052's weekend
-  merchant goods. Should those follow the later clock rule too (the boundary timer then keeps the
-  saved boundary and waits for the clock to pass it), or does the daily reset stay stale?
 
 ## Progress
 
@@ -2001,3 +1997,15 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   month now changes nothing. Test
   `a_rewind_to_an_earlier_month_keeps_the_later_month_and_its_counts`, seen failing first.
   In-game check under ACC-62, not run.
+- [11-25-2026] (23:16:45) on `fix/player-core-daily-reset-later-clock`: the open question "Two clock rewind rules
+  disagree" is settled on the later clock rule (orchestrator assumption, banked as q151 for the
+  human: never grant twice). `refresh` now holds a saved `last_boundary` on a later day: no
+  `DailyRefresh`, no `bought_today` reset and no `FirstLoginToday` until the clock passes it,
+  and the boundary timer keeps firing at each boundary (the audit auto pass still runs) and
+  refreshes at the first one past it. `on_later_day` and `boundaries_since` are gone;
+  `boundaries_crossed` already gives 0 for a later stamp and every caller (068, 069, 071, 060)
+  uses it or an earlier-than compare. Tests `a_stamp_on_a_later_day_crosses_no_boundary`,
+  `a_login_before_a_later_saved_boundary_holds_it_and_refreshes_nothing`,
+  `the_boundary_timer_waits_for_the_clock_to_pass_a_later_saved_boundary` and
+  `a_relog_after_a_shift_and_a_reset_refreshes_only_once_the_shifted_day_passed` replace the
+  stale rule's three, seen failing first. In-game checks under ACC-86 and QST-113, not run.

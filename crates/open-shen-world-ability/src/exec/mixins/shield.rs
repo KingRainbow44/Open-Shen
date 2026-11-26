@@ -1,10 +1,12 @@
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
-use open_shen_resources::{ConfigMixin, MixinParams, key_hash};
-use open_shen_types::FightProp;
+use open_shen_resources::{ConfigMixin, MixinKind, MixinParams, key_hash};
+use open_shen_types::{AbilityHash, FightProp, Uid};
 use tracing::debug;
 
-use crate::exec::mixins::{MixinSlot, MixinState, hook_eval, set_state};
+use crate::exec::mixins::{Hook, MixinSlot, MixinState, hook_eval, set_state};
 use crate::exec::{ExecCtx, ExecError, MixinHooks, prop};
 use crate::instance::Abilities;
 
@@ -39,6 +41,54 @@ pub(super) const GLOBAL_SUB: MixinHooks = MixinHooks {
     on_removed: None,
     on_owner_killed: None,
 };
+
+/// Official `shield_ability_name_map_`: an avatar's held shield mixins per ability.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub(crate) struct ShieldSources(BTreeMap<AbilityHash, u32>);
+
+/// Official `triggerShieldSourceUpdate`'s input: an avatar's shield abilities after an add.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShieldSourceNumUpdated {
+    pub uid: Uid,
+    pub source_num: u32,
+}
+
+impl Event for ShieldSourceNumUpdated {}
+
+/// The mixins official `addMixins` counts as a shield source; `ShieldBarMixin` is not one.
+pub(super) const fn is_shield_source(kind: MixinKind) -> bool {
+    matches!(
+        kind,
+        MixinKind::GlobalSubShield | MixinKind::ElementShield | MixinKind::EliteShield
+    )
+}
+
+/// Official `addMixins` and `removeMixins` on an avatar's shield source of `ability`.
+pub(super) fn count_source(world: &mut World, actor: Entity, ability: AbilityHash, hook: Hook) {
+    if world.get::<Avatar>(actor).is_none() {
+        return;
+    }
+    let Ok(mut holder) = world.get_entity_mut(actor) else {
+        return;
+    };
+
+    let mut sources = holder.entry::<ShieldSources>().or_default().into_mut();
+    if hook == Hook::Removed {
+        if let Some(count) = sources.0.get_mut(&ability) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                sources.0.remove(&ability);
+            }
+        }
+        return;
+    }
+    *sources.0.entry(ability).or_default() += 1;
+    let source_num = u32::try_from(sources.0.len()).unwrap_or(u32::MAX);
+
+    if let Some((_, uid)) = owner_of(world, actor) {
+        emit(world, ShieldSourceNumUpdated { uid, source_num });
+    }
+}
 
 fn no_players(
     world: &mut World,
@@ -168,14 +218,18 @@ fn clear_cost_ratio(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_proto::game::{
         AbilityInvokeEntryHead, AbilityMixinElementShield, AbilityMixinShieldBar,
     };
-    use open_shen_resources::{DynamicFloat, LocalId, MixinKind, ShieldParams};
+    use open_shen_resources::{ConfigAbility, DynamicFloat, LocalId, ShieldParams, Sites};
 
     use super::*;
     use crate::exec::mixins::{MixinStates, recover_infos};
     use crate::exec::testing::{Stage, mixin};
+    use crate::ids::InstancedAbilityId;
+    use crate::instance::{DEFAULT_OVERRIDE, Origin};
 
     const BASE: [(FightProp, f32); 1] = [(FightProp::BaseHp, 1000.0)];
 
@@ -289,6 +343,69 @@ mod tests {
             None
         );
         assert!(recover_infos(world, monster).is_empty());
+    }
+
+    /// Gives `entity` an ability named `name` holding one ability mixin of each kind.
+    fn named_ability(
+        stage: &mut Stage,
+        entity: Entity,
+        name: &str,
+        kinds: &[MixinKind],
+    ) -> InstancedAbilityId {
+        let sites = kinds.iter().zip(0..).map(|(kind, index)| {
+            let local = LocalId::AbilityMixin {
+                mixin: index,
+                config: 0,
+                action: 0,
+            };
+            (local, mixin(*kind, MixinParams::None))
+        });
+        let config = ConfigAbility {
+            name: name.to_owned(),
+            hash: AbilityHash::of(name),
+            is_dynamic: false,
+            modifiers: Vec::new(),
+            specials: BTreeMap::new(),
+            sites: sites.collect::<Sites>(),
+        };
+        let world = &mut stage.harness.world;
+        let mut holder = world.entity_mut(entity);
+        let mut abilities = holder.entry::<Abilities>().or_default().into_mut();
+        let id = abilities.insert(None, Arc::new(config), DEFAULT_OVERRIDE, Origin::Config);
+        crate::exec::mixins::attach_ability(world, entity, id);
+        stage.harness.settle();
+        id
+    }
+
+    fn counted(stage: &Stage) -> Vec<u32> {
+        let events = stage.harness.events::<ShieldSourceNumUpdated>();
+        events.iter().map(|event| event.source_num).collect()
+    }
+
+    #[test]
+    fn an_avatar_counts_its_shield_abilities_on_each_add() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let sub = MixinKind::GlobalSubShield;
+
+        named_ability(&mut stage, avatar, "Shield_A", &[sub, sub]);
+        let element = named_ability(&mut stage, avatar, "Shield_B", &[MixinKind::ElementShield]);
+        named_ability(&mut stage, avatar, "Bar_C", &[MixinKind::ShieldBar]);
+        named_ability(&mut stage, monster, "Shield_D", &[sub]);
+        assert_eq!(counted(&stage), [1, 1, 2]);
+
+        crate::exec::mixins::detach_ability(&mut stage.harness.world, avatar, element);
+        named_ability(&mut stage, avatar, "Shield_E", &[MixinKind::EliteShield]);
+        named_ability(&mut stage, avatar, "Shield_F", &[sub]);
+
+        assert_eq!(counted(&stage), [1, 1, 2, 2, 3]);
+        let events = stage.harness.events::<ShieldSourceNumUpdated>();
+        assert!(
+            events
+                .iter()
+                .all(|event| event.uid == crate::testing::OWNER)
+        );
+        assert!(stage.harness.world.get::<ShieldSources>(monster).is_none());
     }
 
     #[test]

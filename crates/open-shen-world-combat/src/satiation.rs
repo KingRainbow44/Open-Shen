@@ -8,6 +8,7 @@ use open_shen_proto::game::{AvatarPropNotify, AvatarSatiationData, AvatarSatiati
 use open_shen_resources::ConstValues;
 use tracing::debug;
 
+use crate::events::AvatarSatiationFull;
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
 
@@ -89,6 +90,11 @@ pub fn add(
     }
 }
 
+/// Official `addSatiation`'s own check, stricter than `is_full`: a value at the bound is not full.
+fn ends_full(satiation: &Satiation, params: &SatiationParams) -> bool {
+    satiation.penalty_s > 0.0 || satiation.value > params.bound
+}
+
 pub fn satiation_full(world: &World, avatar: Entity) -> bool {
     let Some(mut satiation) = world.get::<Satiation>(avatar).copied() else {
         return false;
@@ -123,6 +129,11 @@ pub fn add_satiation(
         add(&mut satiation, param_a, param_b, count, max_hp, &params);
         world.entity_mut(avatar).insert(satiation);
         schedule_settle(world, player, avatar, &satiation, &params);
+        if ends_full(&satiation, &params)
+            && let Some((owner, _)) = owner_of(world, avatar)
+        {
+            emit(world, AvatarSatiationFull { player: owner });
+        }
 
         notify_props(world, avatar, &satiation);
         satiation_data_list.extend(satiation_data(world, avatar, &satiation, now_s, &params));
@@ -400,6 +411,23 @@ mod tests {
         assert_eq!(entry.finish_time, 610.0);
         assert_eq!(entry.penalty_finish_time, 500.0);
         assert!(!satiation_full(&scene.world, avatar));
+    }
+
+    #[test]
+    fn an_add_ending_penalised_or_over_the_bound_says_the_avatar_is_full() {
+        let (mut scene, avatar) = fed_scene();
+        let player = scene.player;
+        scene.world.entity_mut(avatar).insert(at(90.0, 0.0, 500.0));
+
+        add_satiation(&mut scene.world, player, &[avatar], 10.0, 0.0, 1);
+        assert!(scene.events::<AvatarSatiationFull>().is_empty());
+        add_satiation(&mut scene.world, player, &[avatar], 1.0, 0.0, 1);
+        add_satiation(&mut scene.world, player, &[avatar], 0.0, 0.0, 1);
+
+        assert_eq!(
+            scene.events::<AvatarSatiationFull>(),
+            [AvatarSatiationFull { player }; 2]
+        );
     }
 
     #[test]

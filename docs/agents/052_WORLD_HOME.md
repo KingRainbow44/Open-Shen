@@ -2231,3 +2231,10 @@ None.
   and sends `HomePlantFieldNotify` for each moved field of the current realm (agent: keep the
   growth, never grant time). An unloaded home keeps its stamps. Test seen failing first; in-game
   check under HOM-47, not run.
+- [11-25-2026] (23:16:45) on `fix/player-core-daily-reset-later-clock`: the later clock rule replaces the 04:45:39
+  stale rule (054, q151, never grant twice): the limited shop's `refresh_due` is only "a newer
+  week opened", so a `last_refresh` in a later week, in the home or on an owner's copy, keeps its
+  goods, bought counts and spot until that week has passed. Tests
+  `a_refresh_stamped_in_a_later_week_holds_its_goods_until_that_week_has_passed` and
+  `a_copy_refreshed_in_a_later_week_keeps_its_spot_until_that_week_has_passed` replace the stale
+  ones, seen failing first.

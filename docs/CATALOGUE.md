@@ -438,11 +438,12 @@ Crates: player-core (`basic/time.rs`, `basic/daily.rs`), game (seam `facts.rs`).
 - [x] **ACC-286** While the player clock runs, the player time is resent every 10 s (`PlayerTimeNotify`, official `PausableTimerMgr::update`); a paused clock resends nothing.
   - unit-tested: player-core `a_running_clock_resends_the_player_time_every_ten_seconds_and_a_paused_one_never`
   - see also: ACC-85
-  - [ ] **In-game:** log in and stand still for 30 s, then open the Paimon menu alone for 30 s; the gate trace shows `PlayerTimeNotify` (28073) about every 10 s while standing and none while the menu is open.
-- [x] **ACC-86** The daily reset runs at 4 am in `[game.daily] timezone` (the host's zone when unset, DST-proof): a login counts every crossed boundary as one refresh, a player online at the boundary is refreshed by a timer (`ServerTimeNotify`), weeks start Monday at the reset hour.
-  - unit-tested: player-core `next_boundary_is_four_in_the_morning_in_the_configured_zone`, `the_reset_stays_at_four_local_across_both_dst_changes`, `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`, `a_login_on_the_same_day_crosses_nothing`, `the_boundary_timer_refreshes_a_player_who_stays_online`, `local_month_follows_the_zone`; game `the_daily_time_zone_reads_an_iana_name_and_refuses_an_unknown_one`
+  - [x] **In-game:** log in and stand still for 30 s, then open the Paimon menu alone for 30 s; the gate trace shows `PlayerTimeNotify` (28073) about every 10 s while standing and none while the menu is open.
+- [x] **ACC-86** The daily reset runs at 4 am in `[game.daily] timezone` (the host's zone when unset, DST-proof): a login counts every crossed boundary as one refresh, a player online at the boundary is refreshed by a timer (`ServerTimeNotify`), weeks start Monday at the reset hour; a saved boundary on a later day (the clock set back since) holds, with no refresh until the clock passes it.
+  - unit-tested: player-core `next_boundary_is_four_in_the_morning_in_the_configured_zone`, `the_reset_stays_at_four_local_across_both_dst_changes`, `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`, `a_login_on_the_same_day_crosses_nothing`, `the_boundary_timer_refreshes_a_player_who_stays_online`, `a_stamp_on_a_later_day_crosses_no_boundary`, `a_login_before_a_later_saved_boundary_holds_it_and_refreshes_nothing`, `the_boundary_timer_waits_for_the_clock_to_pass_a_later_saved_boundary`, `a_relog_after_a_shift_and_a_reset_refreshes_only_once_the_shifted_day_passed`, `local_month_follows_the_zone`; game `the_daily_time_zone_reads_an_iana_name_and_refuses_an_unknown_one`
   - [ ] **In-game:** with no `[game.daily] timezone` on a host whose clock is not UTC, open Mondstadt's general goods shop; its refresh countdown ends at the next 4 am on the host's clock.
   - [ ] **In-game:** buy resin once, log out, and log in after the next 4 am boundary has passed while offline; the resin panel's purchase count is back to zero.
+  - [ ] **In-game:** type `time shift +1d` on stdin, buy resin once, then `time reset` and relog; the resin panel's purchase count still shows the one purchase (no second daily refresh of the shifted day).
 
 ### 1.12 The bag: granting items
 Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equipment.rs`). Plans: 055, 056, 054. Milestones: M2, M4, M8.
@@ -592,7 +593,7 @@ Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), g
 - [x] **ACC-288** Unlocking (or locking) several weapons at once, as the 7.2 refine page's prompt to use locked weapons as materials does (`SetEquipLockStateBatchReq` 26018, answered on 26917); a guid the player does not own changes none of them.
   - unit-tested: player-core `a_batch_unlock_unlocks_every_weapon_and_a_missing_one_unlocks_none`
   - see also: PRO-301
-  - [ ] **In-game:** lock two duplicate weapons, open a third copy's Refine page, press Auto Add and confirm the prompt that locked weapons will be unlocked and used; the gate trace shows `SetEquipLockStateBatchReq` on 26018 answered by `SetEquipLockStateBatchRsp` on 26917 with retcode 0, the weapons show unlocked and the refinement goes ahead.
+  - [x] **In-game:** lock two duplicate weapons, open a third copy's Refine page, press Auto Add and confirm the prompt that locked weapons will be unlocked and used; the gate trace shows `SetEquipLockStateBatchReq` on 26018 answered by `SetEquipLockStateBatchRsp` on 26917 with retcode 0, the weapons show unlocked and the refinement goes ahead.
 - [ ] **ACC-262** The settings toggle for auto-locking new specific equipment (`SetIsAutoUnlockSpecificEquipReq`) sets prop 10044, so newly obtained lock-state-2 weapons arrive unlocked.
   - partial: the prop is honoured on grant (ACC-120) / no handler sets it
   - blocked: client recovery (7.2 `SetIsAutoUnlockSpecificEquipReq`)
@@ -748,7 +749,7 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), ga
   - unit-tested: player-core `the_burst_sends_the_avatar_data_weapon_skins_expeditions_then_the_empty_avatar_lists`
   - partial: both lists are sent empty / what the official server lists there is not recovered
   - see also: PRO-301
-  - [ ] **In-game:** log in, open the Mondstadt crafting bench (talk 61025601), switch to the Convert tab, close the page with the X, open it again and craft one item; the tabs, the X and Craft respond, the tab hints show Q and E, and the gate trace shows `AvatarPriorityListNotify` on 27330 in the login burst, never undecodable.
+  - [x] **In-game:** log in, open the Mondstadt crafting bench (talk 61025601), switch to the Convert tab, close the page with the X, open it again and craft one item; the tabs, the X and Craft respond, the tab hints show Q and E, and the gate trace shows `AvatarPriorityListNotify` on 27330 in the login burst, never undecodable.
 
 ### 1.25 Traveler elements
 Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056, 059. Milestone: M5.
@@ -1009,7 +1010,7 @@ Crates: player-core (`scene_progress/chains.rs`, `scene_progress/trees.rs`), gam
   - partial: the item op and the interact buff (the world owner's level picks the chain row's `buffList` entry as a team buff) / no 7.2 item reaches the op: the client never uses the six access cards (121615 to 121620); the server upgrades the held card when an `ITEM_USE_NOTIFY_UPGRADE_ITEM` material (121622, 121630) is obtained, and the client only shows the access card dialog
   - unit-tested: player-core `a_chain_item_raises_its_chain_by_its_levels_and_tells_the_player`, `a_chain_item_stops_at_its_chains_max_level`, `the_chain_buff_is_the_levels_entry_and_none_at_0_or_past_the_list`; world-gadget `a_chain_buff_row_sets_its_state_and_names_the_gadgets_chain_on_finish`; resources `a_chain_item_reads_its_gadget_chain_op`, `a_gadget_chain_row_reads_its_levels_buffs_and_lua_revise_flag`
   - see also: FEA-142, WLD-369
-  - [ ] **In-game:** with chain 100002 at level 1 (a fresh account's Sacred Sakura level), `tp -4061 214 -839 3` (block group 133210063, the purple tree; 133209010 is dynamic and loads only for the Gallery 5005/5012 challenge) and interact with the Thunder Sakura seed (config 10053, gadget 70330064, interact 35); the seed turns to `GearStart`, the gate trace shows `ServerBuffChangeNotify` adding team buff 500301, and the party shows the buff for about 15 seconds. In co-op, a guest interacting with one gets the host's level's buff.
+  - [x] **In-game:** with chain 100002 at level 1 (a fresh account's Sacred Sakura level), `tp -4061 214 -839 3` (block group 133210063, the purple tree; 133209010 is dynamic and loads only for the Gallery 5005/5012 challenge) and interact with the Thunder Sakura seed (config 10053, gadget 70330064, interact 35); the seed turns to `GearStart`, the gate trace shows `ServerBuffChangeNotify` adding team buff 500301, and the party shows the buff for about 15 seconds. In co-op, a guest interacting with one gets the host's level's buff.
   - [ ] **In-game:** use chain item 121615 from the quest bag; chain 100010 rises by one with a `GadgetChainLevelChangeNotify`.
     - blocked: server data (079 "Access card upgrades")
 - [x] **ACC-271** A guest entering the world gets the owner's chain levels (`SceneOwnerGadgetChainLevelNotify` 29077, `is_enter_world` set) on its first scene init there.
@@ -3942,12 +3943,12 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `a_guest_a_reward_point_still_holds_cannot_be_kicked`,
     `only_a_host_in_co_op_waits_for_its_guests_last_reward_point`
   - see also: MP-28, MP-30
-  - [ ] **In-game:** with A in B's world at the Mondstadt ley line blossom (group 133001375, scene
+  - [x] **In-game:** with A in B's world at the Mondstadt ley line blossom (group 133001375, scene
     3, `tp 1561 268 -1325 3`, on a day it sits there), defeat its monsters so the chest appears and
     let only B claim it; within 30 seconds B kicks A. The kick is refused
     (`SceneKickPlayerRsp` retcode 1229 in the gate trace) and A stays; 30 seconds after the chest
     appeared the same kick sends A home.
-  - [ ] **In-game:** as above, within 30 seconds of the chest appearing and A not having claimed
+  - [x] **In-game:** as above, within 30 seconds of the chest appearing and A not having claimed
     it, B presses "Return to Single-Player"; `ChangeWorldToSingleModeRsp` answers 1230 with
     `quit_mp_valid_time` at the chest's appearance plus 30 seconds, A stays, and the same press
     after that time sends A home and turns B's world single.
@@ -4538,12 +4539,12 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
   - plan: 048, 049
   - crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `scene_env_animal.rs`), game
     (`console/commands.rs`, `seam/scene.rs`)
-  - [ ] **In-game:** `tp -358 202 -695 3`, wait for butterflies, then `weather rain @<uid>`; the
+  - [x] **In-game:** `tp -358 202 -695 3`, wait for butterflies, then `weather rain @<uid>`; the
     butterflies already out fly off at once.
   - [ ] **In-game:** in scene 3, `spawn gadget 70590008` (a firefly, placed on the avatar); within a
     second it vanishes and a firefly appears 5 m away. Walk within 3 m of it; it blinks away again.
     Walk within 3 m of the third one; it stays 3 to 4 s without blinking, then flies off.
-  - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260, at most five crabs per 600 s), wait
+  - [x] **In-game:** `tp -2785 199 -4618 3` (crab zone 260, at most five crabs per 600 s), wait
     until five crabs have come out, walk more than 40 m from them for 12 s, then log out and back
     in (on a session begun after 4 am today) within 10 minutes of the first crab and return; no
     crab comes out until those 10 minutes are over.
@@ -5856,7 +5857,7 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
   - [x] **In-game:** wear 4-piece Noblesse Oblige and use the burst; the party shows the Noblesse ATK buff icon. Take one piece off and burst again; no buff icon appears.
   - [x] **In-game:** note the heal of the Aquila Favonia check, refine the worn Aquila to refinement 2 and trigger the passive again at the same HP; the heal number is larger.
   - [ ] **In-game:** with Wavebreaker's Fin on a polearm user, use the burst on a training dummy with a four-member team, then swap two members for avatars with lower max energy (team change) and burst again; the second burst's damage is lower.
-  - [ ] **In-game:** capturing packets in co-op, let a hilichurl trigger the Aquila Favonia passive of the host's field avatar, then within 15 s have the host swap another member of the team out (team change); the guest's `SceneTeamUpdateNotify` carries that avatar's `avatar_info.equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000. A team update more than 15 s after the trigger lists none.
+  - [x] **In-game:** capturing packets in co-op, let a hilichurl trigger the Aquila Favonia passive of the host's field avatar, then within 15 s have the host swap another member of the team out (team change); the guest's `SceneTeamUpdateNotify` carries that avatar's `avatar_info.equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000. A team update more than 15 s after the trigger lists none.
   - [ ] **In-game:** capturing packets, let a hilichurl trigger the Aquila Favonia passive of the field avatar, then log out at once and log back in; the login's `AvatarDataNotify` carries that avatar's `equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000, and getting hit below full HP again before that time is up does not trigger the passive.
 - [ ] **CMB-154** Decide whether the seam drops its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146); until answered it stays.
   - blocked: human decision (045 open question: `AvatarSkillInfoNotify` on a full entry)
@@ -7013,10 +7014,11 @@ Crates: player-quest (`rename.rs`), player-core (renames). Plans: 059, 056. Mile
 ### 9.13 Daily commissions
 Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `quest_exec.rs`). Plans: 060. Milestone: M5.
 
-- [x] **QST-113** Commissions refresh once per day (official `PlayerDailyTaskComp`): at the daily reset, at login, when a city's commission quest opens and at the score talk, only in the player's own world; the first refresh issues the custom pool in id order, and with no open city nothing is issued until one opens.
-  - unit-tested: player-quest `a_refresh_with_no_open_city_issues_nothing_and_retries`, `opening_the_first_city_issues_the_custom_pool_and_starts_each_task`, `a_player_visiting_another_world_never_refreshes`, `a_second_refresh_the_same_day_does_nothing`, `a_login_on_a_new_day_refreshes_and_sends_nothing_before_the_burst`, `the_daily_refresh_event_refreshes_and_tells_the_client`, `the_first_refresh_takes_the_custom_pool_in_id_order`, `generate_never_exceeds_the_daily_count`, `open_cities_need_their_quest_finished_and_match_the_filter`
+- [x] **QST-113** Commissions refresh once per day (official `PlayerDailyTaskComp`): at the daily reset, at login, when a city's commission quest opens and at the score talk, only in the player's own world; the first refresh issues the custom pool in id order, and with no open city nothing is issued until one opens; a refresh stamped on a later day (the clock set back since) holds until that day has passed.
+  - unit-tested: player-quest `a_refresh_stamped_on_a_later_day_holds_until_that_day_has_passed`, `a_refresh_with_no_open_city_issues_nothing_and_retries`, `opening_the_first_city_issues_the_custom_pool_and_starts_each_task`, `a_player_visiting_another_world_never_refreshes`, `a_second_refresh_the_same_day_does_nothing`, `a_login_on_a_new_day_refreshes_and_sends_nothing_before_the_burst`, `the_daily_refresh_event_refreshes_and_tells_the_client`, `the_first_refresh_takes_the_custom_pool_in_id_order`, `generate_never_exceeds_the_daily_count`, `open_cities_need_their_quest_finished_and_match_the_filter`
   - [ ] **In-game:** on an account that finished Mondstadt's commission quest, log in after the daily reset; the first refresh's four commissions show in the handbook and on the map.
   - [ ] **In-game:** after the daily reset, open the commission list while commissions are blocked (no city's commission quest finished); it opens empty and the menu does not hang.
+  - [ ] **In-game:** on an account with commissions open, type `time shift +1d` on stdin and note the four commissions the reset gives, then `time reset` and relog; the handbook lists the same four commissions (no second daily refresh).
 - [x] **QST-114** Later refreshes draw from the common pool of `Server/DailyTaskPool.json` in official `generateDailyTask` order: satisfied tasks outside the exclude tags, by weight per sampled pool of a random city, the related tag narrowing, the city's backup list.
   - unit-tested: player-quest `a_refresh_past_the_custom_lists_issues_nothing_without_weights`, `the_common_pool_draws_one_weighted_task_per_sampled_pool_of_a_random_city`, `a_pool_with_no_weighted_task_falls_back_to_the_first_unpicked_backup`, `a_refresh_past_the_custom_lists_draws_the_common_pool`, `the_common_pool_fills_only_the_slots_the_custom_pool_left`, `an_unsatisfied_task_is_never_drawn`, `a_tag_a_picked_task_holds_at_the_same_packed_index_excludes_a_candidate`, `a_passed_related_tag_draw_narrows_a_later_pool_to_the_shared_tag`, `a_failed_related_tag_draw_keeps_the_whole_pool`, `the_none_comb_reads_only_the_first_cond_and_holds_with_none`, `the_and_comb_needs_every_cond`, `the_or_comb_needs_one_typed_cond`, `any_other_comb_never_holds`, `a_refresh_past_the_custom_lists_draws_the_common_pool_of_the_open_city`
   - partial: the draw runs on the pack's `Server/DailyTaskPool.json` rows (weights, tags, satisfied conds) / activity and achievement conds read false; the official columns stay missing
@@ -7071,7 +7073,7 @@ Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`)
   - blocked: client recovery (060 open question 3: what the "Use Long-Term Encounter Points" button sends)
   - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack and points in the long-term store, spend 30 resin on a ley line; the page's bar gains one stage and the store shrinks by as much.
 - [x] **QST-126** The daily reset empties the bar and its claims and keeps the long-term store.
-  - unit-tested: player-quest `a_new_day_clears_points_and_claims_but_keeps_the_long_term_store`, `points_reset_on_the_next_day`
+  - unit-tested: player-quest `a_new_day_clears_points_and_claims_but_keeps_the_long_term_store`, `points_reset_on_the_next_day`, `points_dated_on_a_later_day_hold_until_that_day_has_passed`
   - [x] **In-game:** with `Server/DailyTaskPool.json` in the pack, after the daily reset, reopen the page; the bar is empty again.
   - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, earn points, `time shift +2d`,
     earn more, `time reset`, then stay online past the next daily reset and reopen the page; the bar
@@ -7084,7 +7086,7 @@ Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`)
 Crates: player-quest (`rand_task.rs`). Plans: 060, 058. Milestone: M5.
 
 - [x] **QST-127** The random task reward counter (official `getRewardNum` and `updateRewardNum`) is kept and saved, and starts over after the daily boundary.
-  - unit-tested: player-quest `the_reward_count_starts_over_after_the_daily_boundary`, `rand_tasks_round_trip`
+  - unit-tested: player-quest `the_reward_count_starts_over_after_the_daily_boundary`, `rewards_dated_on_a_later_day_count_until_that_day_has_passed`, `rand_tasks_round_trip`
 - [ ] **QST-128** Random tasks spawn while roaming (`AddRandTaskInfoNotify` with their groups), pay under their reward cap and leave (`RemoveRandTaskInfoNotify`); `SpawnRandTask` from scripts.
   - partial: `FinishRandTask` answers (QST-84) / no spawning, no reward cap row
   - blocked: server data (079 "Random tasks and encounter quests")
@@ -7162,13 +7164,18 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - partial: the quest, `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened` and vehicle routes are built / the rest of 061's catalog rows wait
   - plan: 061 (task "032 routes into `feed`")
 - [ ] **QST-234** The 3.4 avatar and equipment kinds with no entry on main never move their watchers: `RELIQUARY_SET_NUM` (3 7.2 rows), `WEAR_RELIQUARY` (1), `FULL_SATIATION_TEAM_AVATAR_NUM` (1), `SHIELD_SOURCE_NUM` (1), `START_AVATAR_EXPEDITION` and `OBTAIN_AVATAR` (0 each).
-  - partial: `RELIQUARY_SET_NUM` and `WEAR_RELIQUARY` are built (QST-250) / the four others wait
+  - partial: `RELIQUARY_SET_NUM` and `WEAR_RELIQUARY` are built (QST-250), `FULL_SATIATION_TEAM_AVATAR_NUM`, `SHIELD_SOURCE_NUM` and `START_AVATAR_EXPEDITION` too (QST-253) / `OBTAIN_AVATAR` waits: official's param parser has no decompiled body, so which slot holds the avatar filter type is unknown
+  - blocked: human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot)
   - plan: 061 (task "032 routes into `feed`")
 - [x] **QST-250** The 3.4 artifact kinds move their watchers as official, through player-core's `EquipChanged` (one per official `internalWearEquip` or `internalTakeOffEquip`, a swap's take-offs first): `WEAR_RELIQUARY` (a formal avatar's wear leaving it at exactly p0 artifacts adds one, a take-off leaving it one below takes one back; the refresh counts avatars wearing p0 or more) and `RELIQUARY_SET_NUM` (an avatar starting or stopping to wear the same-set count, empty read as 4, of one set at rank p0 or above adds or takes back one; the refresh counts such avatars).
   - unit-tested: player-core `wear_updates_equipment_equipped_by_and_the_equip_prop_source`, `a_swap_raises_the_take_offs_then_the_wears_in_official_order`, `taking_off_an_artifact_empties_its_slot_and_its_props`; player-watcher `sub_stops_at_zero`, `wear_reliquary_adds_at_the_count_and_takes_back_below_it`, `wear_reliquary_follows_a_swap_between_two_avatars`, `wear_reliquary_refresh_counts_avatars_wearing_enough`, `reliquary_set_num_counts_an_avatar_reaching_four_of_one_set`, `reliquary_set_num_skips_artifacts_below_its_rank`, `reliquary_set_num_reads_its_same_set_count_when_given`, `reliquary_set_num_refresh_counts_avatars_with_the_set`
   - [x] **In-game:** with Adventurer Handbook target 60011 (`WEAR_RELIQUARY` 4) open, put a fourth artifact on one character; 60011 completes.
   - [x] **In-game:** with target 60070 (`RELIQUARY_SET_NUM` rank 4, 2 characters) open, give one character four 4-star artifacts of one set; 60070 shows 1/2. Take one of them off; it drops back to 0/2.
   - [ ] **In-game:** on an account where one character already wears four 3-star or better artifacts of one set, open target 60046 (`RELIQUARY_SET_NUM` rank 3); it shows complete at once.
+- [x] **QST-253** The 3.4 avatar kinds move their watchers as official: `START_AVATAR_EXPEDITION` (each avatar an expedition start sends out, from player-core's `ExpeditionStarted`), `FULL_SATIATION_TEAM_AVATAR_NUM` (a leaf the seam refreshes to the player's own field avatars that are full, rerun on world-combat's `AvatarSatiationFull` after an add ending penalised or above the bound) and `SHIELD_SOURCE_NUM` (world-ability keeps each avatar's sub, element and elite shield mixins per ability; each add reports the ability count, which adds one above 2 and at p0 or more).
+  - unit-tested: player-core `each_avatar_sent_out_tells_the_watchers`; world-combat `an_add_ending_penalised_or_over_the_bound_says_the_avatar_is_full`; world-ability `an_avatar_counts_its_shield_abilities_on_each_add`; player-watcher `start_avatar_expedition_counts_every_start`, `shield_source_num_counts_an_add_reaching_its_count_above_two`; game `the_full_satiation_count_takes_the_player_s_own_full_field_avatars`
+  - [ ] **In-game:** with hidden achievement 82040 (`FULL_SATIATION_TEAM_AVATAR_NUM` 4) open, feed each of the four party characters dishes until it is too full to eat, all within 30 s (the overeating penalty); 82040 completes with the fourth.
+  - [ ] **In-game:** with achievement 82062 (`SHIELD_SOURCE_NUM` 3) open, put three different characters' shields on the active character at once (Zhongli, Noelle and Diona, say); 82062 completes.
 - [ ] **QST-235** The 3.4 world and map kinds with no entry on main never move their watchers: `TELEPORT_WITH_CERTAIN_PORTAL`, `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 row each).
   - partial: `WORLD_GATHER`, `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA` and `TALK_NUM` are built (QST-246), `TELEPORT_WITH_CERTAIN_PORTAL` too (QST-252) / `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` wait
   - plan: 061 (task "032 routes into `feed`")
@@ -7698,7 +7705,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
     on sale match the official rotation for the current month from the 2020-10-01 anchor.
   - [ ] **In-game:** set `[game.shop] rotate_anchor = "2020-09-01T04:00:01+08:00"`, restart, open Paimon's Bargains; the monthly characters on sale are the pair the default rotation shows next month.
 - [x] **FEA-36** `BuyGoodsReq` checks in official `checkBuyGoods` order (shop, time, level, remaining count, the client's cost), then pays, grants, records the count and saves; a refused buy charges nothing. Item and Mora prices both reach the 7.2 client (the Mora purchase at Blanche's shop 1004 is PRO-120's ticked check).
-  - unit-tested: feature-shop `a_buy_pays_grants_and_counts_the_purchase`, `a_cost_mismatch_with_the_client_fails_with_content_not_match`, `buying_more_than_remaining_fails_with_buy_num_not_enough`, `a_rejected_buy_charges_nothing`, `goods_of_another_shop_or_out_of_time_are_refused`, `a_closed_shop_is_refused`, `a_buy_answers_the_goods_with_its_new_bought_count`
+  - unit-tested: feature-shop `a_buy_pays_grants_and_counts_the_purchase`, `a_buy_at_a_rewound_clock_counts_for_the_later_cycle_it_holds`, `a_cost_mismatch_with_the_client_fails_with_content_not_match`, `buying_more_than_remaining_fails_with_buy_num_not_enough`, `a_rejected_buy_charges_nothing`, `goods_of_another_shop_or_out_of_time_are_refused`, `a_closed_shop_is_refused`, `a_buy_answers_the_goods_with_its_new_bought_count`
   - [x] **In-game:** buy one limited item; the count left drops by one, the cost leaves the bag and
     the item arrives; relog and the count is still lower.
   - [x] **In-game:** try to buy more than the remaining count from a city shop; the client shows the
@@ -8231,7 +8238,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     Enhancement Ore and 1 Mystic Enhancement Ore arrive in one reward popup and the other 2 keep
     forging.
 - [x] **FEA-116** Forge points refill once per daily reset while the forge is open.
-  - unit-tested: feature-craft `points_refill_once_per_reset_and_only_while_the_forge_is_open`
+  - unit-tested: feature-craft `points_refill_once_per_reset_and_only_while_the_forge_is_open`, `a_point_refill_at_a_later_clock_holds_until_a_reset_passes_it`
   - [ ] **In-game:** with a fresh account past the forge open state, forge on a row with a
     `forgePoint` cost; the forge point balance drops by the cost and is full again after the next
     daily reset.
@@ -8241,7 +8248,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     80007 (`FORGE_WEAPON` rank 4) completes.
 - [x] **FEA-118** Crafting and converting at the alchemy table (`CombineReq`, open state 30): pays materials and Mora and grants the result (a convert row with the convert reason, a drop-only convert just its drops); a zero count, an unknown avatar, a closed table or a huge talented count is refused without paying.
   - unit-tested: feature-craft `combining_pays_materials_and_mora_and_grants_the_result`, `a_zero_count_and_an_unknown_avatar_are_refused_in_official_order`, `a_convert_row_grants_with_the_convert_reason`, `a_drop_only_convert_grants_only_the_dropped_items`, `a_huge_count_with_a_talented_avatar_is_refused_without_paying`, `a_closed_alchemy_table_is_refused`
-  - [ ] **In-game:** combine a material and convert one at the crafting bench; both results arrive
+  - [x] **In-game:** combine a material and convert one at the crafting bench; both results arrive
     and the costs are taken.
 - [x] **FEA-303** The chosen character's `CombineMultiplyOutput` and `CombineReturnMaterial` talents multiply the output and return part of the materials.
   - unit-tested: feature-craft `talents_multiply_the_output_and_return_half_the_materials`, `return_share_splits_by_cost_share_and_draws_the_remainders`, `combine_return_material_reads_probability_types_and_ratio_from_row_42301`, `combine_multiply_output_reads_probability_types_and_ratio_from_row_22301`, `binomial_takes_every_trial_at_certainty_and_none_at_zero`, `binomial_over_u32_max_trials_answers_near_the_mean`
@@ -8289,7 +8296,7 @@ Crates: feature-exploration (`city.rs`), script-feature-exploration (`owner.rs`)
 Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom.rs`), world-gadget (blossom chest), game (`seam/exploration.rs`). Plans: 069, 048, 053, 062. Milestone: M8.
 
 - [x] **FEA-128** Each city's due blossom refreshes are placed on a camp at login (`BlossomBriefInfoNotify`, rank 2900; `GetBlossomBriefInfoListReq` for the asked cities), each lasting until its refresh time; the day's first section is never yesterday's, and a level-up places a refresh the player now meets.
-  - unit-tested: feature-exploration `login_places_each_due_refresh_on_an_initial_camp`, `the_brief_info_shows_the_camp_where_its_group_stands`, `a_refresh_lasts_until_its_refresh_time`, `a_level_up_places_a_refresh_it_now_meets`, `the_days_first_section_is_never_one_used_yesterday`, `the_brief_info_request_lists_only_the_asked_cities`
+  - unit-tested: feature-exploration `login_places_each_due_refresh_on_an_initial_camp`, `the_brief_info_shows_the_camp_where_its_group_stands`, `a_refresh_lasts_until_its_refresh_time`, `a_level_up_places_a_refresh_it_now_meets`, `the_days_first_section_is_never_one_used_yesterday`, `sections_used_on_a_later_day_hold_until_that_day_has_passed`, `the_brief_info_request_lists_only_the_asked_cities`
   - partial: the blossom day starts at the 04:00 reset hour / official `getTimeOffsetSec`
   - blocked: server data (079 "Blossom day offset")
   - [x] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom shows
@@ -8392,7 +8399,7 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
   - [ ] **In-game:** with the sacred tree already at a level an achievement asks for, relog and open
     the achievements; that achievement shows as complete.
 - [x] **FEA-145** World routines (the snow mountain kind) open from the offering's `OPEN_ROUTINE`: a special, normal and backup routine drawn, shown on the owner's map and a co-op guest's (`WorldAllRoutineTypeNotify`, rank 4600), and redrawn at the weekly reset.
-  - unit-tested: feature-exploration `opening_draws_a_special_then_the_normal_then_the_backup_routine`, `an_unknown_type_does_not_open`, `the_weekly_refresh_redraws_and_resets_the_finished_count`, `a_relogin_before_the_refresh_registers_the_unfinished_groups_again`, `closing_unloads_every_group_and_tells_the_world`, `the_world_notify_lists_each_routine_and_the_next_refresh`, `the_offering_action_names_the_snow_mountain`
+  - unit-tested: feature-exploration `opening_draws_a_special_then_the_normal_then_the_backup_routine`, `an_unknown_type_does_not_open`, `the_weekly_refresh_redraws_and_resets_the_finished_count`, `a_refresh_stamped_in_a_later_week_holds_until_that_week_has_passed`, `a_relogin_before_the_refresh_registers_the_unfinished_groups_again`, `closing_unloads_every_group_and_tells_the_world`, `the_world_notify_lists_each_routine_and_the_next_refresh`, `the_offering_action_names_the_snow_mountain`
   - partial: `refreshNum` and `rewardLimitNum` are an agent pick of two unnamed 7.2 columns / their order from the client
   - [ ] **In-game:** raise the Dragonspine tree to its routine level; the routine markers show,
     clearing one pays its reward and the next 04:00 Monday redraws them.
@@ -8475,7 +8482,7 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - [x] **In-game:** on an account with Mondstadt reputation below level 8 and achievement 81024
     open, run `give 315` with enough exp to reach level 8; 81024 completes.
 - [x] **FEA-159** The request board's weekly draw: one request per NPC, flagged new, past history left out (a new request group clears it), redrawn once a week and again at `CONST_VALUE_CITY_REPUTATION_PARAM` slot 4's forced time; a closed city draws nothing and a request without quest data is never offered.
-  - unit-tested: feature-exploration `a_closed_city_draws_nothing`, `the_draw_takes_one_request_per_npc_and_flags_it_new`, `a_request_without_quest_data_is_never_offered`, `requests_refresh_once_per_week`, `a_forced_refresh_time_redraws_once_inside_the_week`, `the_forced_refresh_time_reads_slot_4_in_the_region_zone`, `the_draw_leaves_out_the_history`, `a_new_request_group_clears_the_history`, `the_info_lists_the_requests_and_the_accepted_count`, `the_map_info_flags_new_requests_until_one_is_accepted`
+  - unit-tested: feature-exploration `a_closed_city_draws_nothing`, `the_draw_takes_one_request_per_npc_and_flags_it_new`, `a_request_without_quest_data_is_never_offered`, `requests_refresh_once_per_week`, `a_forced_refresh_time_redraws_once_inside_the_week`, `a_draw_stamped_in_a_later_week_holds_until_that_week_has_passed`, `the_forced_refresh_time_reads_slot_4_in_the_region_zone`, `the_draw_leaves_out_the_history`, `a_new_request_group_clears_the_history`, `the_info_lists_the_requests_and_the_accepted_count`, `the_map_info_flags_new_requests_until_one_is_accepted`
   - partial: which unnamed column is `requestNum` and which `requestAcceptNum` is an agent pick
   - blocked: server data (079 "Quest accept data")
   - [ ] **In-game:** once the request quests have accept rows in the pack, in a city whose request
@@ -8491,7 +8498,7 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - [ ] **In-game:** once the request quests have accept rows in the pack, finish a request quest
     with achievement 81029's watcher open; its progress moves by one.
 - [x] **FEA-160** Bounty offers: each city offers one bounty per difficulty a week (`GetCityHuntingOfferReq`), the hunter page needed.
-  - unit-tested: feature-exploration `login_offers_one_bounty_per_difficulty_of_each_city`, `the_offer_list_needs_the_hunter_page`
+  - unit-tested: feature-exploration `login_offers_one_bounty_per_difficulty_of_each_city`, `the_offer_list_needs_the_hunter_page`, `offers_stamped_in_a_later_week_hold_until_that_week_has_passed`
   - blocked: server data (079 "Hunting bounty finish type and associated group")
   - [ ] **In-game:** open a city's reputation page, then its bounty board; one bounty per difficulty is offered.
 - [x] **FEA-308** Taking a bounty (`TakeHuntingOfferReq`) waits for its region; entering it loads the first clue and starts the clock.
@@ -8570,10 +8577,8 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - partial: board, take and give up / the difficulty pick, the fight and the reward are FEA-352
   - [ ] **In-game:** with a Natlan tribe at level 1 or more, open its reputation page, then its
     bounty board; one bounty per region shows, each with its bundle's monster.
-    - blocked: prerequisite (FEA-169: the client learns tribe levels)
   - [ ] **In-game:** on that board, accept a bounty; it shows as taken, still after a relog. Give
     it up from the board; it shows as not taken again.
-    - blocked: prerequisite (FEA-169: the client learns tribe levels)
 - [ ] **FEA-352** Natlan bounty fights and rewards: the difficulty pick at the region's board, the bounty monster's fight, its success, fail and time limit, the reward and the weekly cap.
   - plan: 069
   - blocked: server data (079 "Natlan bounty fights and rewards")
@@ -8591,14 +8596,20 @@ Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Mileston
 - [x] **FEA-168** Tribe records: every tribe starts at level 0, tribe exp items add exp, levels follow `nextLevelExp` and clamp at the last; level, explore (the tribe areas' percent) and parent quest rewards pay once; a closed tribe is refused, and an open state name with no known id counts as open (the 7.2 client gates the page); `TribalReputationFinishNum` counts tribes at their last level.
   - unit-tested: feature-exploration `login_gives_every_tribe_a_level_0_record`, `a_tribe_exp_item_adds_exp_to_its_tribe`, `exp_levels_up_through_next_level_exp`, `exp_past_the_last_level_is_clamped_and_the_level_stays`, `a_level_reward_needs_the_level_and_pays_once`, `an_explore_reward_needs_the_percent_of_the_tribe_areas`, `a_parent_quest_reward_needs_its_quest_finished`, `a_closed_tribe_is_refused_as_not_open`, `the_finish_num_cond_counts_tribes_at_their_last_level`, `tribal_reputation_names_resolve_to_their_7_2_ids`
   - partial: records, rules and all twelve open state ids resolved / the finish-num params' meaning is unconfirmed
-- [ ] **FEA-169** Tribal reputation reaches the client: info, data notify, level-up notify and the level, explore and parent quest claims, with the 7210 and 7203 refusals.
-  - blocked: client recovery (the tribal reputation messages' names, cmd ids and fields)
-  - [ ] **In-game:** once the tribal messages are recovered, in Natlan, open an unlocked tribe's
-    reputation page; its level and exp show. Claim an explore reward once the tribe's area percent
-    is met; the reward arrives once and the tribe's exp rises.
-  - [ ] **In-game:** once the tribal messages are recovered, claim a reached tribe level reward
-    before finishing quest 500119 (the 7.2 open state rows' cond); it is refused as not open. Finish
-    the quest and claim again; it arrives once.
+- [x] **FEA-169** Tribal reputation reaches the client: info (`GetTribalReputationInfoReq`), the login data notify (`TribalReputationDataNotify`), `TribalReputationExpNotify` on each exp change, and the level, explore and parent quest claims, with the 7210 and 7203 refusals.
+  - unit-tested: feature-exploration `the_info_shows_level_exp_claims_and_the_open_pages`, `a_tribe_below_its_hunter_level_shows_the_hunter_page_closed`, `a_closed_tribe_or_another_world_refuses_the_info`, `the_login_notify_lists_every_tribe_with_its_cap_and_open_flag`, `every_exp_change_notifies_the_level_exp_and_the_level_before`, `the_level_claim_echoes_its_tribe_and_level`, `the_explore_and_parent_quest_claims_answer_the_ids_paid_and_their_items`, `a_closed_entrance_refuses_the_explore_and_parent_quest_claims`; proto-v72 `v72_tribal_reputation_maps_its_info_brief_exp_and_claims`
+  - partial: info, notifies and claims / the 7210 and 7203 refusals and three unread info fields
+  - blocked: server data (079 "Tribal reputation refusals and info extras")
+  - [ ] **In-game:** in Natlan, open an unlocked tribe's reputation page; its level and exp show.
+    Claim an explore reward once the tribe's area percent is met; the reward arrives once and the
+    tribe's exp rises.
+  - [ ] **In-game:** claim a reached tribe level reward before finishing quest 500119 (the 7.2 open
+    state rows' cond); it is refused as not open. Finish the quest and claim again; it arrives once.
+  - [ ] **In-game:** with a tribe page open, run `give 319 150`; the tribe's level-up popup shows
+    and the page shows level 1 with the rest of the exp. Relog; the tribe page still shows that
+    level.
+  - [ ] **In-game:** with a tribe at level 1 or more, open its reputation page; its hunter entrance
+    shows as open and leads to the Natlan bounty board.
 - [ ] **FEA-315** The Natlan city total reward: the `ReputationCityTotalReward` rows' claim, with the unused `TribalReputation` fields.
   - plan: 069 (task "Recovery: the unused `TribalReputation` fields")
   - blocked: client recovery (the unused `TribalReputation` fields, the rows' `LLJPGFLHBBJ` and the request that claims them)
@@ -8986,7 +8997,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - plan: 071 (task "Register the draft guest replies, and build the mp play and scene play owner check, invite and guest reply handlers"; needs official `checkMatchAvailability`, `checkSkipMatchAvailability` and 051's scene play battles)
   - blocked: client recovery (the invite countdown, `getInviteValidTimeSec`, is not in the 7.2 client)
 - [x] **FEA-216** Force quit bans: each force quit of a match play lengthens the ban by the next punish row (the last reused), a ban past its end starts the next from now, and bans clear at the daily reset.
-  - unit-tested: feature-match `each_force_quit_lengthens_the_ban_by_the_next_row`, `a_ban_past_its_end_starts_the_next_from_now`, `force_quits_past_the_table_reuse_the_last_row`, `bans_clear_at_the_daily_reset`, `a_ban_still_running_at_the_reset_keeps_its_end`, `the_7_2_punish_table_bans_a_first_force_quit_for_a_minute`
+  - unit-tested: feature-match `each_force_quit_lengthens_the_ban_by_the_next_row`, `a_ban_past_its_end_starts_the_next_from_now`, `force_quits_past_the_table_reuse_the_last_row`, `bans_clear_at_the_daily_reset`, `a_refresh_at_a_later_clock_holds_until_a_reset_passes_it`, `a_ban_still_running_at_the_reset_keeps_its_end`, `the_7_2_punish_table_bans_a_first_force_quit_for_a_minute`
   - partial: the ban rules are built / no play calls the force quit hook (no 7.2 matched play opens), and every force quit is forgiven at the first reset instead of the official daily recover count
   - blocked: server data (079 "Match punish daily recover")
   - [ ] **In-game:** waits on a 7.2 matched play that opens (none does): force quit a matched play (close the client mid-play), log back in and try to match it again; the start is refused with the ban's end time.
@@ -10042,7 +10053,7 @@ Crates: world-home (`frames.rs`, `custom_tree.rs`), game seam `home_world.rs`. P
 Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `home_world.rs`. Plans: 052, 075. Milestone: M8.
 
 - [x] **HOM-60** The realm merchant's shop opens Friday 04:00 to Monday 04:00 (visitors from Saturday 04:00); the merchant appears and goes by timer without leaving the realm.
-  - unit-tested: world-home `the_week_starts_on_monday_in_the_configured_time_zone`, `a_visitor_cannot_buy_before_the_guest_open_time`, `the_shop_timer_fires_at_each_close_and_open`
+  - unit-tested: world-home `the_week_starts_on_monday_in_the_configured_time_zone`, `a_visitor_cannot_buy_before_the_guest_open_time`, `the_shop_timer_fires_at_each_close_and_open`, `a_refresh_stamped_in_a_later_week_holds_its_goods_until_that_week_has_passed`
   - partial: the window and timer work / `HomeLimitedShopInfoReq` has no 7.2 id
   - [ ] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor; the goods count matches the trust rank's shop slots, a buy lowers the remaining count for both, and a visitor cannot open it before Saturday 04:00.
   - [ ] **In-game:** stay in the realm across the shop's Friday 04:00 opening; the merchant appears without leaving the realm, and is gone after the Monday 04:00 close.
@@ -10054,7 +10065,7 @@ Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `
   - partial: buy and the shared limit work / `HomeLimitedShopGoods.goods_id` and `buy_limit` are not on the 7.2 wire
   - [ ] **In-game:** visit a friend's home on a Saturday and buy from the merchant; the goods arrive and the count drops for the owner too.
 - [x] **HOM-61** The merchant's spot is rolled on official's owner, realm and week seed, so the Serenitea Pot menu outside the home shows the same spot the merchant stands at inside.
-  - unit-tested: world-home `the_home_and_the_menu_outside_it_roll_the_same_merchant_spot`, `a_missing_copy_spot_rolls_one_and_hands_it_back`, `a_stale_copy_spot_rerolls_with_the_new_weeks_refresh`; feature-home `a_spot_rolled_in_a_newer_week_replaces_every_realms_spot`
+  - unit-tested: world-home `the_home_and_the_menu_outside_it_roll_the_same_merchant_spot`, `a_missing_copy_spot_rolls_one_and_hands_it_back`, `a_stale_copy_spot_rerolls_with_the_new_weeks_refresh`, `a_copy_refreshed_in_a_later_week_keeps_its_spot_until_that_week_has_passed`; feature-home `a_spot_rolled_in_a_newer_week_replaces_every_realms_spot`
   - [ ] **In-game:** on an account that chose a realm but has not entered it since the last Friday 04:00, log in outside the home between Friday 04:00 and Monday 04:00; the Serenitea Pot menu shows the merchant's spot before visiting the home, and the same spot after a relog.
   - [ ] **In-game:** on such an account, note the merchant's spot in the Serenitea Pot menu, then enter the realm; the merchant stands at that same spot.
 - [x] **HOM-62** A realm chosen or changed while the shop is open has its merchant at once.
@@ -10084,7 +10095,7 @@ Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors
 - [x] **HOM-107** An offline owner's friend entry option is the one its last social brief published, over the saved home's: the owner's game republishes the brief on each option change (and at login and logout), and the game judging a visit sets the brief's option on the home first, as official answers the option from the owner's brief.
   - unit-tested: multi `a_newer_brief_replaces_the_home_option_and_an_older_one_is_dropped`, `a_brief_without_home_facts_keeps_the_stored_ones`; game `the_brief_carries_the_friend_option_and_a_change_republishes_it`, `an_offline_owners_home_is_judged_on_the_option_its_brief_published`
   - see also: HOM-15, HOM-63, HOM-90
-  - [ ] **In-game:** B enters B's realm set to "allow friends directly" and goes back to Teyvat, sets "friends need my approval" and logs off; stop and start the game server, so only the published brief carries the change; A, a friend, visits B's Serenitea Pot from the friend list and gets the owner-offline prompt, staying in A's world. B logs in, sets "allow friends directly" and logs off; A visits again and loads into B's realm at the exterior's born point.
+  - [x] **In-game:** B enters B's realm set to "allow friends directly" and goes back to Teyvat, sets "friends need my approval" and logs off; stop and start the game server, so only the published brief carries the change; A, a friend, visits B's Serenitea Pot from the friend list and gets the owner-offline prompt, staying in A's world. B logs in, sets "allow friends directly" and logs off; A visits again and loads into B's realm at the exterior's born point.
 - [x] **HOM-66** A home hosted on another game server is judged there (`home.enter` carries the requested spot and the owner's facts), and the visitor lands in it across servers.
   - unit-tested: game `a_home_enter_from_another_game_is_judged_on_the_home_hosted_here`, `the_requested_spot_and_the_owners_facts_survive_home_enter`, `a_home_enter_judges_on_the_owners_facts_it_carries`, `a_home_claimed_elsewhere_is_entered_there`
   - see also: ACC-250
@@ -12253,7 +12264,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - [ ] **In-game:** fight a hilichurl camp with a bow user and a melee user for a minute; the gate trace shows `EvtDoSkillSuccNotify` (21893), `EvtBulletMoveNotify` (2475), `EvtBeingHitsCombineNotify` (8440), `EvtFaceToDirNotify` (20780) and `ServerBuffChangeNotify` (714), none undecodable.
 - [x] **PRO-301** The 7.2-only client packets decode: `EvtAnimatorParameterListNotify` (26877, pairs at 3, entity at 7), `SetEquipLockStateBatchReq` (26018, guids at 13, lock at 1) with `SetEquipLockStateBatchRsp` (26917, retcode 14, lock 4), and `AvatarPriorityListNotify` (27330, lists at 1 and 8). Behaviour: CMB-163, ACC-288, ACC-287.
   - unit-tested: proto-v72 `v72_animator_parameter_list_takes_26877_with_the_pairs_at_3_and_the_entity_at_7`, `v72_set_equip_lock_state_batch_takes_26018_and_answers_on_26917`, `v72_avatar_priority_list_takes_27330_with_its_lists_at_1_and_8`
-  - [ ] **In-game:** fight a hilichurl in water for a minute, then refine a weapon with a locked duplicate through Auto Add; the gate trace shows no undecodable 26877 or 26018.
+  - [x] **In-game:** fight a hilichurl in water for a minute, then refine a weapon with a locked duplicate through Auto Add; the gate trace shows no undecodable 26877 or 26018.
 - [x] **PRO-203** Sitting on chairs decodes on their 7.2 ids: `EvtAvatarLockChairReq` (5375), `EvtAvatarLockChairRsp` (29981), `EvtAvatarSitDownNotify` (9888), `EvtAvatarStandUpNotify` (23346). Behaviour: CMB-80.
   - [ ] **In-game:** sit on a bench and stand up again; the gate trace shows `EvtAvatarLockChairReq` (5375) answered on 29981, `EvtAvatarSitDownNotify` (9888) and `EvtAvatarStandUpNotify` (23346), none undecodable.
 - [x] **PRO-204** Fight props and life state decode on their 7.2 ids: `AvatarFightPropNotify` (1629), `AvatarFightPropUpdateNotify` (6762), `AvatarLifeStateChangeNotify` (21416), `EntityFightPropUpdateNotify` (23211), `WorldPlayerDieNotify` (4889). Behaviour: ACC-132, CMB-3, CMB-120, CMB-64, CMB-38, CMB-6.
@@ -12742,7 +12753,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
 - [x] **PRO-263** The rest of the forge messages decode on their 7.2 ids: `ForgeDataNotify` (27588), `ForgeFormulaDataNotify` (25150), `ForgeGetQueueDataRsp` (3970), `ForgeQueueDataNotify` (24138), `ForgeQueueManipulateReq` (2494), `ForgeQueueManipulateRsp` (3772), `ForgeStartRsp` (1759). Behaviour: FEA-113, FEA-98, FEA-114.
   - [ ] **In-game:** start a forge, then cancel it from the queue; the gate trace shows `ForgeStartRsp` (1759), `ForgeQueueDataNotify` (24138) and `ForgeQueueManipulateReq` (2494) answered on 3772, none undecodable, and the materials come back.
 - [x] **PRO-264** Alchemy decodes on their 7.2 ids: `CombineReq` (3580), `CombineDataNotify` (24832), `CombineFormulaDataNotify` (263). Behaviour: FEA-118, FEA-98.
-  - [ ] **In-game:** convert a material at an Alchemy bench; the gate trace shows `CombineReq` (3580), `CombineDataNotify` (24832) at login, none undecodable, and the product reaches the bag.
+  - [x] **In-game:** convert a material at an Alchemy bench; the gate trace shows `CombineReq` (3580), `CombineDataNotify` (24832) at login, none undecodable, and the product reaches the bag.
     - FAIL 2026-11-25 L12-1: the Mondstadt bench page lists its recipes but ignores tabs, close and Craft, its tab hints read "En", and only a relog leaves it; no `CombineReq` is sent
 - [x] **PRO-265** Cooking decodes on their 7.2 ids: `PlayerCookReq` (7106), `PlayerCookRsp` (8867), `PlayerCookArgsRsp` (6026), `CookDataNotify` (3732), `CookRecipeDataNotify` (3020). Behaviour: FEA-101, FEA-297, FEA-98.
   - [ ] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` (7106) answered on 8867, `CookDataNotify` (3732) and `CookRecipeDataNotify` (3020), none undecodable, and the dish reaches the bag.
@@ -12910,7 +12921,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** pick a realm and relog; the gate trace shows `PlayerHomeCompInfoNotify` on 25564 with the realm at 2, and the pot then loads into it with no choice page.
   - [ ] **In-game:** enter the realm through the main house option of the teapot menu; the gate trace shows `TryEnterHomeReq` on 1084 with the main house flag at 14.
     - blocked: client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly)
-  - [ ] **In-game:** with a companion's trust rank reward claimed in the realm, relog and open the trust rank page; the claimed rank shows taken, from `PlayerHomeCompInfo`'s taken levels at 15.
+  - [x] **In-game:** with a companion's trust rank reward claimed in the realm, relog and open the trust rank page; the claimed rank shows taken, from `PlayerHomeCompInfo`'s taken levels at 15.
 - [x] **PRO-300** `GetHomeLevelUpRewardReq` decodes on 4857 with the level at 9 and is answered on 2562 with the level at 13 and the retcode at 10 (base commands 1811 and 1812). Behaviour: HOM-36.
   - unit-tested: proto-v72 `v72_get_home_level_up_reward_takes_4857_with_the_level_at_9_and_answers_on_2562`
   - [x] **In-game:** in the realm open Tubby's Trust Rank page, Rank Bonus, and claim a reached rank's rewards; the gate trace shows `GetHomeLevelUpRewardReq` on 4857 with the level at 9 answered by `GetHomeLevelUpRewardRsp` on 2562 with the same level and retcode 0, and the page marks the rank claimed.

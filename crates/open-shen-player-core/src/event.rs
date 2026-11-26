@@ -127,6 +127,11 @@ pub enum PlayerEventKind {
     CostumeChanged {
         guid: Guid,
     },
+    /// Official `AvatarExpeditionStartEvent`, once per avatar a start request sent out.
+    ExpeditionStarted {
+        guid: Guid,
+        expedition_id: u32,
+    },
     /// Official `AvatarExpeditionFinishEvent`, when the timer ends it during a session.
     ExpeditionFinished {
         guid: Guid,

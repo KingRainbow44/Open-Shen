@@ -1441,3 +1441,8 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   `an_activity_shop_row_reads_its_shop_type_as_a_code` and the pack test
   `the_real_pack_activity_shop_sheets_match_the_7_2_data` (run on a 7.2 pack). In-game check
   under FEA-41, blocked on the request's 7.2 command id.
+- [11-25-2026] (23:16:45) on `fix/player-core-daily-reset-later-clock`: `apply_buy` stamped `last_buy` with now,
+  so a goods row bought in a later cycle and again at a rewound clock lost the later cycle and
+  its count reset once the clock came back to it. It keeps the later of the old `last_buy` and
+  now (054's later clock rule, q151). Test
+  `a_buy_at_a_rewound_clock_counts_for_the_later_cycle_it_holds`, seen failing first.
