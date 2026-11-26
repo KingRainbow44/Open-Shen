@@ -6368,7 +6368,8 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - [ ] **In-game:** `dungeon 4012 @<uid>` (scene 40013, a 480 s `DUNGEON_COND_IN_TIME`); once the domain loads its countdown shows about 8:00 and runs down with the scene clock.
     - FAIL 2026-11-26 L13-2: the domain loads but no countdown shows; the notify before `EnterSceneDoneRsp` is empty and the one after carries `{1: 488}`.
   - [ ] **In-game:** `dungeon 3001 @<uid>` (scene 30001, the foggy maze: 100 kills in 240 s); the countdown shows about 4:00, and each monster defeated raises the kill counter by one.
-    - FAIL 2026-11-26 L13-3: the team falls through the floor at the born point and re-enters every 2 s until all are down; only a relog leaves.
+    - blocked: prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3)
+    - FAIL 2026-11-26 L13-3: only fog and the HUD; the team fell from the born point (-4.706, 0.016, 4.189) into the abyss until all four were down, then the open-world "Down" prompt.
   - [ ] **In-game:** enter a Spiral Abyss chamber from the spire; it loads as before, and the gate trace shows `DungeonDataNotify` (29727) before `EnterSceneDoneRsp` carrying keys 4 and 5 (the schedule's `monthlyLevelConfigId` and the floor's `floorLevelConfigId`).
 - [x] **DUN-90** `DungeonReviseLevelNotify` tells each arrival the dungeon and its level revise (official `onPlayerPostEnterScene`; `scene_level` is official `getDungeonReviseLevel`).
   - crates: world-dungeon (`data.rs`)
@@ -6379,7 +6380,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - crates: world-dungeon (`data.rs`, `pass.rs`), resources (`excel/item.rs`), player-core (`item/mod.rs`), game seam (`dungeon.rs`)
   - unit-tested: world-dungeon `a_relax_moves_the_in_time_limit`, `a_rule_without_in_time_takes_no_relax`, `a_relax_moves_a_running_run_s_end_and_tells_the_scene`, `a_relax_for_another_play_type_changes_nothing`, `a_relax_outside_a_dungeon_is_refused`, `play_type_codes_follow_the_official_enum`; resources `a_maze_time_item_reads_its_dungeon_cond_time_op`; player-core `every_card_game_gain_op_and_the_dungeon_time_op_are_used_on_gain`; game `a_cond_time_item_relaxes_its_seconds_times_the_count`
   - [ ] **In-game:** `dungeon 3001 @<uid>`, then `give 2026` (20 s); the maze countdown jumps up by 20 s, and with no other kill the run fails about 260 s after it started instead of 240 s. `give 2027` adds 15 s the same way.
-    - FAIL 2026-11-26 L13-3: the maze born point has no floor (see DUN-89).
+    - blocked: prerequisite (a foggy maze the 7.2 client draws; items 2026 and 2027 relax only play type 1, L13-3)
 - [ ] **DUN-92** Dungeons whose group scripts require a stubbed common Lua module pass by script (the group side is WLD-122).
   - blocked: server data (079 "Common Lua module bodies")
 
