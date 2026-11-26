@@ -37,7 +37,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   through 058's `RegisterDynamicGroup`, a stage open from its chapter's `openDay` (079), again at
   each login and daily refresh, all unregistered at settle. The camp rotation on 048's
   `GeneralRewardTaken` of the activity's `levelRewardGadgetID`: the taken camp unregistered when
-  out of range, the round's next camp registered, the index kept in `ChannellerSlabDetailBin`.
+  out of range, the round's next camp registered, the index kept in `ChannellerSlabDetailBin`,
+  and the `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` watchers set to whether every camp is done.
   The detail (official `toClient`): every stage with a chapter row, its rounds' camps (group,
   reward, block position) and active camp index, open from its `openDay` (079); the loop dungeon
   stage and each loop dungeon a difficulty row names, at no score; the play end time; resent on

@@ -277,6 +277,10 @@ pub(crate) const FIRST_CAMP_GROUP: GroupId = GroupId(133_104_674);
 pub(crate) const SECOND_CAMP_GROUP: GroupId = GroupId(133_104_668);
 /// The slab activity's `levelRewardGadgetID`.
 pub(crate) const CAMP_REWARD_GADGET: GadgetId = GadgetId(70_360_163);
+/// The slab's finish all camp watcher on its own schedule, 1.
+pub(crate) const SLAB_ALL_CAMP_WATCHER: u32 = 7_550_301;
+/// The slab's finish all camp watcher on schedule 2.
+pub(crate) const SLAB_OTHER_SCHEDULE_WATCHER: u32 = 7_550_302;
 /// The slab activity's `activityStayTime`, as 7.2's 2004.
 pub(crate) const SLAB_STAY_DAYS: u32 = 17;
 /// The slab activity's loop dungeon preview `openDay`.
@@ -640,6 +644,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let collect_deco = WatcherTriggerType::VintageCollectDecorationNum;
     let coin_a = WatcherTriggerType::VintageMarketCoinA;
     let flower_theme = WatcherTriggerType::IrodoriFinishFlowerTheme;
+    let all_camp = WatcherTriggerType::ActivityChannellerSlabFinishAllCamp;
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
@@ -659,6 +664,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(VINTAGE_DECO_WATCHER, collect_deco, [3, 0], 1),
         exhibition_watcher(VINTAGE_COIN_WATCHER, coin_a, [5_000, 0], 1),
         exhibition_watcher(IRODORI_THEME_WATCHER, flower_theme, [3, 0], 2),
+        exhibition_watcher(SLAB_ALL_CAMP_WATCHER, all_camp, [SLAB, 1], 1),
+        exhibition_watcher(SLAB_OTHER_SCHEDULE_WATCHER, all_camp, [SLAB, 2], 1),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -749,7 +756,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::EffigyChallengeV2,
             vec![V2_ROOM_WATCHER, V2_HARD_ROOM_WATCHER],
         ),
-        kind(SLAB, NewActivityType::ChannelerSlab),
+        with_watchers(
+            SLAB,
+            NewActivityType::ChannelerSlab,
+            vec![SLAB_ALL_CAMP_WATCHER, SLAB_OTHER_SCHEDULE_WATCHER],
+        ),
         with_watchers(
             AMUSEMENT,
             NewActivityType::CharAmusement,
