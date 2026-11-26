@@ -2516,6 +2516,36 @@ For 053's fleur fair and Irodori chess names. Neither `FLEUR_FAIR` (activity 200
   command id (009), so 051's Irodori chess play is never inited. Its flowers, poetry and master
   galleries are out of this batch.
 
+### Sea Lamp, Lantern Rite fireworks and bartender requests (not built, FEA-285 batch 1)
+
+Three of the stubbed request groups, each read against official 3.4 and the 7.2 schema. None gets
+a kind or a handler: the 7.2 client has no command id for any of their requests, so it cannot
+send them, and their rows in `stubs.rs` stay. Client recovery, not server data.
+
+- Sea Lamp contributions (`NEW_ACTIVITY_SEA_LAMP`, 1, one 7.2 row): official 3.4's
+  gameserver handles none of `SeaLampContributeItemReq`, `SeaLampTakeContributionRewardReq` or
+  `SeaLampTakePhaseRewardReq`, and its `SeaLampActivity` keeps no phase or contribution, only
+  popularity, the lamp coin and its sections. 7.2 pairs no type with the three requests or their
+  responses, and its `SeaLampActivityDetailInfo` keeps only `progress` and `days` (PRO-174). Only
+  `SeaLampFlyLampReq` is official 3.4 logic, and 7.2 maps only its response (2966).
+- Lantern Rite fireworks reform (`NEW_ACTIVITY_SEA_LAMP_2_4`, 2402, activity 2010): official
+  `LanternRiteActivity::startFireworksReform`, `doFireworksReform` and `endFireworksReform` answer
+  `LanternRiteStartFireworksReformReq`, `LanternRiteDoFireworksReformReq` and
+  `LanternRiteEndFireworksReformReq`. 7.2 pairs no type with any of the six messages (PRO-177
+  names the `Do` one); only the detail's `LanternRiteFireworksInfo` stages and challenges remain,
+  which `lantern_rite.rs` sends empty, as without a reform no challenge can score. Not to be
+  confused with feature-widget's fireworks (`ReformFireworksReq`, FEA-203), a different system.
+- Bartender orders and formula (`NEW_ACTIVITY_BARTENDER`, 2502): official `BartenderActivity`'s
+  `completeOrder`, `getFormulaAndAffix`, `startLevel`, `finishLevel` and `cancelLevel`. 7.2 maps
+  `BartenderCompleteOrderRsp` (22650) and `BartenderGetFormulaRsp` (3364), keeps
+  `BartenderGetFormulaReq`, `BartenderCancelOrderRsp` and `BartenderLevelProgressNotify` as types
+  with no command id, and pairs nothing with `BartenderCompleteOrderReq`,
+  `BartenderCancelOrderReq` or the level requests (PRO-173). Its `bartender_info` detail (7.2
+  field 162) is left to the kind that builds the orders, since its unlocks only matter to them.
+
+When those ids are recovered (009), each becomes a `KINDS` entry built from the official class
+above, and its rows leave `stubs.rs` in the same change.
+
 ### Quest contents (`quest_content.rs`, M8 sweep batch 15)
 
 Official `BaseActivity::quest_content_map_`, the per-activity counters behind 059's
@@ -3826,3 +3856,10 @@ None.
   wishes, rewards and the triathlon restart (no 7.2 command), the race score's caller (051's
   triathlon gallery), and the two find hilichurl quest notifies and
   `WinterCampStageInfoChangeNotify` (no 7.2 command).
+- [11-26-2026] (15:15:07) FEA-285 batch 1, on `feat/feature-activity-stubbed-kinds-batch-1`: the
+  Sea Lamp contributions, the Lantern Rite fireworks reform and the bartender orders and formula,
+  read against official 3.4 and checked in the v72 schema, are recorded under "Sea Lamp, Lantern
+  Rite fireworks and bartender requests". No code: none of their requests has a 7.2 command id
+  (PRO-173, PRO-174, PRO-177), and official 3.4 itself no longer handles the Sea Lamp
+  contribution and reward requests. Their stubs stay; no in-game check, as the 7.2 client cannot
+  send them.
