@@ -1941,3 +1941,22 @@ None.
   state, which the server never sends). The 999 s check now runs on `DUNGEON_FIGHT` 2182; the
   char master check is blocked on that recovery.
 
+- [11-26-2026] (05:20:00) L15-4 (DUN-89) on `fix/world-dungeon-countdown-data-notify`: the L13-2
+  rerun still drew no countdown in dungeon 4012. No server change; the 7.2 client was read
+  statically and both suspects are ruled out. Client recovery, replacing the 03:11:51 assumption:
+  - `DungeonDataNotify` keeps `dungeon_data_map` at field 10 as the v72 proto says; 7.2 adds a
+    oneof of per-play detail messages (fields 2424 to 17690) that a plain dungeon never needs.
+  - The dungeon module's handler walks the map: key 1 goes into a field of its own and raises the
+    `DungeonCountDownUpdate` event, key 2 is the kill count, and the lists keys 3 and 5, 6 and 7
+    fill are emptied on every notify. A later notify without key 1, empty included, leaves the
+    end time alone; only the module's full reset clears it.
+  - The main page answers that event, and also checks the stored end time when it sets up its
+    view; non-zero, it builds the dungeon countdown widget in level-time mode, sets the deadline
+    and ticks it. Level time is the `SceneTimeNotify` clock in seconds, so key 1 is the scene
+    second the run ends, as official 3.4; a deadline already behind the clock hides the widget.
+  - Our order and values match official `notifySceneAndHostData`, and the burst's
+    `SceneTimeNotify` carries the fresh dungeon clock, so the deadline sits about 480 s ahead.
+  - Still open: whether the module's reset runs between the init's notify and the page set-up,
+    and whether a hotfix patches the handler. Both need the running client: read the module's
+    end time and the page's countdown widget once 4012 has loaded. Re-sending key 1 later would
+    leave official order on a guess, so it is not built. DUN-89's checks stay unticked, not run.

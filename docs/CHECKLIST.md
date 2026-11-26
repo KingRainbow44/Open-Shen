@@ -124,6 +124,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `{1: 488}` came only after it, from a run started on the first arrival. Official 3.4 starts the
   clock when the instance is made (and again on a reset), so the init now sends the end time, the
   way points, then the data, in official order (050, 11-26 entry). Tests: DUN-89.
+- [ ] **L15-4** The L13-2 rerun still shows no countdown in dungeon 4012, with `{1: 480}`, the way
+  points and an empty data notify before `EnterSceneDoneRsp`. Not the empty notify (the 7.2
+  client keeps key 1 in its own field) and not the unit (a scene second against `SceneTimeNotify`,
+  as official 3.4). Next: a client probe of the dungeon module's stored end time and the main
+  page's countdown widget after the load (050, 11-26 entry). Tests: DUN-89.
 - [ ] **L14-1** (fixed for rerun) F on the talk gadget "Strange Traces" (group 133107249, config
   249005) sent `GadgetInteractReq` START, answered 802, and talk 1101925 never started. The 802 is
   official 3.4 (`Gadget::interactCheck` refuses a gadget whose script sets `is_enable_interact =
