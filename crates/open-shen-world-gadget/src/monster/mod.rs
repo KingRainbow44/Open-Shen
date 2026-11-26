@@ -15,8 +15,8 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{MonsterScript, ScriptEvent};
 use open_shen_proto::game::{
-    MonsterBornType, MonsterForceAlertNotify, SceneEntityAiInfo, SceneEntityInfo, SceneMonsterInfo,
-    SceneWeaponInfo, scene_entity_info,
+    MonsterBornType, MonsterForceAlertNotify, SceneEntityInfo, SceneMonsterInfo, SceneWeaponInfo,
+    scene_entity_info,
 };
 use open_shen_resources::{MonsterDescribeRow, MonsterRow, MonsterTables, ResourcePack};
 use open_shen_types::{DropId, EntityCategory, GadgetId, LifeState, MonsterId, Uid, Vec3};
@@ -505,15 +505,9 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
         ..SceneMonsterInfo::default()
     };
     info.entity = Some(scene_entity_info::Entity::Monster(monster_info));
-    // Official `Entity::toClient` sends every entity with its AI open.
+    // The 7.2 client reads the route here, its `SceneMonsterInfo` has no field for it.
     if let Some(authority) = info.entity_authority_info.as_mut() {
-        // The 7.2 client reads the route here, its `SceneMonsterInfo` has no field for it.
-        authority.ai_info = Some(SceneEntityAiInfo {
-            is_ai_open: true,
-            born_pos: authority.born_pos.clone(),
-            monster_route: route,
-            ..SceneEntityAiInfo::default()
-        });
+        authority.ai_info.get_or_insert_default().monster_route = route;
     }
 }
 
