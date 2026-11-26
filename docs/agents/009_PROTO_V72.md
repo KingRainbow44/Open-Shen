@@ -2574,3 +2574,16 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   would move `VehicleInfo` out of the shared `define.proto` for no wire change. Golden test
   `v72_vehicle_info_keeps_the_shared_numbering_at_gadget_46`; it passes without a mapping change,
   as a pin. L3-4 is not a field mapping (048 Progress).
+- [11-26-2026] (06:25:04) From 048's WLD-263: `EvtCreateGadgetNotify` gains
+  `sight_group_with_owner` 8, `is_true_life_time_by_owner` 1817 and `life_by_owner_type` 126,
+  read statically from the 7.2 client: the create sender copies three gadget entity flags and the
+  life type into the class, the writer puts them at 8, 1817 and 126, and the gadget factory stores
+  its arguments there in the order the 2.8 client's named factory gives `sightGroupWithOwner` and
+  `lifeByOwnerV2`; the CreateGadget action passes its config's sight group flag, true for 1817
+  whenever either life flag is set, and `V3` or `V2` for 126 (AstaPS agrees on 126). Bools 11 and
+  914 are the factory's async load and peer flags and stay unmapped. Golden test
+  `v72_evt_create_gadget_notify_carries_the_owner_rules_at_8_1817_and_126`, seen failing first.
+  Client recovery, not mapped: `EvtDestroyServerGadgetNotify`. 29377 carries one entity id at 9,
+  sent for a server entity by a collider component that destroys a client entity locally instead,
+  but `EntityAiKillSelfNotify` is the other unmapped one-entity-id notify and nothing tells them
+  apart.

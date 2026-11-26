@@ -4230,16 +4230,19 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
 - [ ] **WLD-263** The rest of official client gadget handling: the 7.2 `sight_group_with_owner` and
   `life_by_owner_type` rules, the dungeon revise level, the owner-left notify for a switched-out
   avatar, `EvtDestroyServerGadgetNotify` and the destroy on a same-scene re-entry.
-  - partial: a `sight_group_with_owner` gadget joins its owner's sight group (the 7.2 field is
-    unmapped, so a 7.2 create never sets it); the dungeon revise level is WLD-302's; an avatar
-    owner switched out, or hidden by a same-scene re-entry, tells the scene each time and a hidden
-    one leaving says nothing more; a same-scene re-entry destroys no client gadget (official 3.4
-    destroys them only on a scene change) / the 7.2 `life_by_owner_type` rule and
-    `EvtDestroyServerGadgetNotify` are not built
-  - blocked: client recovery (7.2 `EvtCreateGadgetNotify` `sight_group_with_owner` field, which
-    `LifeByOwner` value is 3.4's by-owner life and what the owner-left notify's `life_by_owners`
-    carries, and an `EvtDestroyServerGadgetNotify` cmd id, which no 6.5 to 7.2 dump names)
-  - unit-tested: world-gadget `a_sight_group_gadget_is_seen_exactly_with_its_owner`,
+  - partial: a `sight_group_with_owner` gadget joins its owner's sight group and a by-owner one
+    marks its owner (the 7.2 create carries both at 8 and 1817, the bool set for a `V2` or `V3`
+    `life_by_owner_type`, which official 3.4 does not read); the owner-left notify's
+    `life_by_owners` stays empty as official 3.4 sends it; the owner lookup finds no hidden avatar;
+    the dungeon revise level is WLD-302's; an avatar owner switched out, or hidden by a same-scene
+    re-entry, tells the scene each time and a hidden one leaving says nothing more; a same-scene
+    re-entry destroys no client gadget (official 3.4 destroys them only on a scene change) /
+    `EvtDestroyServerGadgetNotify` is not built
+  - blocked: client recovery (a 7.2 `EvtDestroyServerGadgetNotify` cmd id: 29377, one entity id at
+    9, is not told apart from `EntityAiKillSelfNotify`)
+  - unit-tested: proto-v72 `v72_evt_create_gadget_notify_carries_the_owner_rules_at_8_1817_and_126`;
+    world-gadget `a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget`,
+    `a_sight_group_gadget_is_seen_exactly_with_its_owner`,
     `a_sight_group_gadget_owned_by_a_member_joins_the_members_group`,
     `a_sight_group_gadget_without_an_owner_is_seen_by_range`,
     `a_switched_out_avatar_owner_tells_the_scene_each_time_it_leaves_view`,
@@ -4251,15 +4254,17 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     switches to another avatar; the guest's gate trace shows `EvtLocalGadgetOwnerLeaveSceneNotify`
     naming the old avatar right after its `REPLACE` disappear, and the gadget vanishes on the
     guest's screen too.
-    - blocked: prerequisite (the 7.2 create's by-owner life field is unmapped, so no 7.2 gadget
-      is marked by-owner)
+  - [ ] **In-game:** in co-op, the host casts a skill whose `EvtCreateGadgetNotify` the gate trace
+    shows with `sight_group_with_owner` set, then walks the avatar out of the guest's view and
+    back; the gadget leaves and reappears on the guest's screen together with the avatar.
   - [ ] **In-game:** in co-op, the host casts a skill whose summon the gate trace shows arriving as
     an `EvtCreateGadgetNotify`, then teleports to a waypoint in the same scene before it ends; the
     guest's gate trace shows no server `SceneEntityDisappearNotify` for its id before the host's
     own `EvtDestroyGadgetNotify` for it.
 - [x] **WLD-264** Ability gadgets (`CreateGadget` by server, `CreateMovingPlatform`,
   `KillServerGadget`, on-kill gadgets) spawn at the payload's pose and room, held by the owner's
-  authority, and alive-by-owner ones die with it.
+  authority, alive-by-owner ones die with it, and `sightGroupWithOwner` ones join the owner's
+  sight group.
   - unit-tested: world-gadget `create_gadget_spawns_the_configured_gadget_at_the_target`,
     `create_gadget_not_run_by_server_spawns_nothing`,
     `create_gadget_owned_by_its_target_names_the_target_as_owner`,
@@ -4272,7 +4277,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `kill_server_gadget_kills_only_the_targets_created_gadgets_of_that_id`,
     `a_dying_creature_creates_its_on_kill_gadgets_where_it_died`,
     `random_create_makes_one_gadget_of_the_list`,
-    `create_gadget_places_the_gadget_in_the_actions_room`
+    `create_gadget_places_the_gadget_in_the_actions_room`,
+    `create_gadget_with_its_owners_sight_group_is_seen_exactly_with_the_owner`,
+    `a_moving_platform_with_its_owners_sight_group_is_seen_exactly_with_the_owner`
   - [ ] **In-game:** cast Albedo's elemental skill; the Solar Isotoma platform appears for both
     co-op players and lifts the avatar standing on it. Cast it again; the first one vanishes.
   - [ ] **In-game:** defeat a Cryo Abyss Mage; its on-kill gadget (44000606) appears where it died,
@@ -4284,6 +4291,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     climb him and strike the seal until he flies off; the climb collider (42901069) and seal
     (42901087) leave with him, so the spot he lay on can be walked across with no invisible wall,
     and the log has no "invoke target ... is not in the scene" for either.
+  - [ ] **In-game:** in co-op, fight the Geo Hypostasis until it raises its stone pillars
+    (42004201) while the guest stands far off; the pillars appear on the guest's screen exactly
+    when the Hypostasis does and leave its view with it.
 - [ ] **WLD-265** The rest of the ability gadget actions: `Summon`, `FieldEntityCountChangeMixin`,
   `ScenePropSyncMixin`, `WindSeedSpawnerMixin`, alive-by-owner sub creatures leaving with their
   owner (WLD-304, WLD-317), and an item that makes a gadget (`ITEM_USE_MAKE_GADGET`).
