@@ -1341,10 +1341,10 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
     -1-4302 error.
   - [x] **In-game:** enter the own home from the teapot, log out and log in after the reconnect hold
     ends; the avatar stands at the Teyvat spot it entered the home from.
-  - [ ] **In-game:** A visits friend B's realm from the friend list, logs out and logs in after the
+  - [x] **In-game:** A visits friend B's realm from the friend list, logs out and logs in after the
     two minute reconnect hold; A loads into A's own world at the Teyvat spot A left for the realm
     (`ENTER_SELF`), not into B's realm.
-  - [ ] **In-game:** A joins B's world, follows B through a waypoint to another spot, logs out and
+  - [x] **In-game:** A joins B's world, follows B through a waypoint to another spot, logs out and
     logs in after the two minute reconnect hold; A loads into A's own world where A stood before
     joining, not at B's spot.
 - [x] **WLD-10** Entering a scene that spawns on demand (an activity dungeon) works however long the
@@ -1489,7 +1489,7 @@ Crates: world-scene (`enter/membership.rs`, `players.rs`, `world.rs`, `peer.rs`)
   `HostPlayerNotify`) go out in peer order on every join and leave.
   - unit-tested: world-scene `world_player_info_lists_players_in_peer_order`,
     `scene_player_info_lists_only_that_scene`
-  - [ ] **In-game:** in co-op, open the co-op player list on both clients; both list the host first
+  - [x] **In-game:** in co-op, open the co-op player list on both clients; both list the host first
     and the guest second, with the host marked.
 - [x] **WLD-25** A player leaving a scene or the world takes its avatars, owned entities and team
   entity out of every view at once, and the others' team lists drop it (`DelTeamEntityNotify`).
@@ -1515,6 +1515,8 @@ Crates: world-scene (`enter/membership.rs`, `players.rs`, `world.rs`, `peer.rs`)
   - [ ] **In-game:** in co-op, the guest finishes loading into the host's world; the host's screen
     shows the guest's arrival once the guest's loading screen clears, and the co-op icon switches to
     co-op mode.
+    - FAIL 2026-11-26 L13-1: the host shows the guest's arrival at `EnterSceneDone`, about 5 s before
+      the guest's loading screen clears, and never gets a `WorldDataNotify`.
 - [x] **WLD-28** A dungeon instance despawns when its last player leaves, and stays while a player
   is on the way in.
   - unit-tested: world-scene `the_last_player_leaving_a_dungeon_despawns_it`,
@@ -1525,7 +1527,7 @@ Crates: world-scene (`enter/membership.rs`, `players.rs`, `world.rs`, `peer.rs`)
 - [x] **WLD-29** Each player's position reaches the others every 5 s while two or more are in the
   world (`WorldPlayerLocationNotify`, `ScenePlayerLocationNotify`).
   - unit-tested: world-scene `locations_go_out_every_five_seconds_only_with_two_players`
-  - [ ] **In-game:** in co-op, open the map on the guest; the host's marker moves as the host walks,
+  - [x] **In-game:** in co-op, open the map on the guest; the host's marker moves as the host walks,
     updating every few seconds.
 
 ### 2.4 Scene team and field avatars
@@ -4306,7 +4308,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - unit-tested: world-gadget `a_weapon_entity_appears_with_the_id_041_allocated`,
     `changing_equipment_replaces_the_weapon_entity`, `a_relic_change_keeps_the_weapon_entity`,
     `leaving_the_field_despawns_the_weapon`, `a_taken_weapon_id_spawns_no_weapon`
-  - [ ] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
+  - [x] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
     hand changes for the player and for a co-op partner.
   - [ ] **In-game:** hit a hilichurl with a catalyst or bow normal attack whose hit names the weapon
     entity; the hilichurl takes damage and the server log has no unknown attacker line.
@@ -4314,7 +4316,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   full HP at spawn, as official (monster and equip part weapons: WLD-306).
   - unit-tested: world-scene `renewing_a_weapon_id_reserves_a_new_one_and_frees_the_old`;
     world-gadget `a_field_weapon_spawns_with_its_config_props_at_full_hp`
-  - [ ] **In-game:** switch the current avatar's weapon; the gate trace's `AvatarEquipChangeNotify`
+  - [x] **In-game:** switch the current avatar's weapon; the gate trace's `AvatarEquipChangeNotify`
     names a weapon entity id other than the one before, and the new weapon shows in hand for the
     player and for a co-op partner.
 - [x] **WLD-270** Monster weapons follow their monster's authority.
@@ -4902,7 +4904,7 @@ Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. M
     `a_player_who_only_hurt_the_monster_is_not_engaged`,
     `engaged_players_leave_out_an_alerted_player_outside_the_monsters_scene`,
     `engaged_players_include_a_player_this_monster_killed_last`
-  - [ ] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits; the
+  - [x] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits; the
     host kills the hilichurl and the guest gets its drops too.
   - [ ] **In-game:** in co-op, the host never hits a hilichurl, dies to it, and revives at a
     waypoint in the same scene outside its camp's alert range; then the guest kills it. The host
@@ -5586,7 +5588,7 @@ Crates: world-combat (`props/`, `lib.rs`), world-ability (`props.rs`, `lib.rs`).
 - [x] **CMB-6** Monsters rescale for co-op: the MP percent column for the player count, rescaled with the HP ratio kept when players join or leave, and the official adjusted monster level formula.
   - unit-tested: world-combat `a_two_player_monster_gets_the_first_mp_percent_column`, `refresh_mp_props_rescales_and_keeps_the_hp_ratio`, `refresh_mp_props_ignores_a_monster_without_an_mp_row`, `adjusted_level_follows_the_official_formula`, `a_non_positive_adjusted_level_falls_back_to_the_base_level`
   - see also: MP-24, MP-26
-  - [ ] **In-game:** capturing packets, note a hilichurl's `FIGHT_PROP_MAX_HP` in its appear info while alone, then let a co-op guest join; its `EntityFightPropUpdateNotify` raises max HP by the two-player MP percent, the HP bar keeps the same fraction, and the value falls back once the guest leaves.
+  - [x] **In-game:** capturing packets, note a hilichurl's `FIGHT_PROP_MAX_HP` in its appear info while alone, then let a co-op guest join; its `EntityFightPropUpdateNotify` raises max HP by the two-player MP percent, the HP bar keeps the same fraction, and the value falls back once the guest leaves.
 - [x] **CMB-7** Gadgets get props as official `Gadget::assignProp`: the prop row's curve-scaled bases, else the config's flat props, else copied from their creator (base layer and level); a gadget with HP starts alive at full HP under its config's lock and invincible piles.
   - unit-tested: world-combat `a_prop_row_scales_each_base_by_its_curve`, `a_prop_row_without_a_curve_at_the_level_fails_as_official_assign_prop`, `a_config_property_gives_flat_props`, `a_creator_property_gadget_takes_its_props_from_the_creator`, `a_creator_property_gadget_copies_the_creators_unbuffed_props_and_level`, `a_gadget_with_hp_starts_alive_at_full_hp_under_its_config_piles`, `a_gadget_at_zero_hp_has_props_but_no_life`, `a_gadget_without_props_is_left_alone`
   - [ ] **In-game:** open a chest, pick a flower, then hit an ore deposit and a wooden crate; each still reacts to the interaction or the hit.
@@ -6364,7 +6366,9 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - crates: world-dungeon (`data.rs`, `tower.rs`), resources (`excel/tower.rs`), game seam (`tower.rs`)
   - unit-tested: world-dungeon `an_arrival_gets_the_dungeon_data_before_its_enter_scene_done`, `the_start_tells_the_scene_its_end_time`, `a_later_arrival_gets_the_end_time_at_its_init`, `a_run_without_a_time_limit_sends_no_end_time`, `a_foggy_maze_kill_tells_the_scene_its_count`, `a_kill_outside_a_foggy_maze_sends_no_count`, `a_tower_level_s_arrival_gets_its_level_config_ids`; resources `a_schedule_row_drops_its_padding_and_reads_both_times`, `floor_level_and_reward_rows_read_their_7_2_keys`; game `the_level_plan_takes_the_schedule_s_and_the_floor_s_level_config_ids`
   - [ ] **In-game:** `dungeon 4012 @<uid>` (scene 40013, a 480 s `DUNGEON_COND_IN_TIME`); once the domain loads its countdown shows about 8:00 and runs down with the scene clock.
+    - FAIL 2026-11-26 L13-2: the domain loads but no countdown shows; the notify before `EnterSceneDoneRsp` is empty and the one after carries `{1: 488}`.
   - [ ] **In-game:** `dungeon 3001 @<uid>` (scene 30001, the foggy maze: 100 kills in 240 s); the countdown shows about 4:00, and each monster defeated raises the kill counter by one.
+    - FAIL 2026-11-26 L13-3: the team falls through the floor at the born point and re-enters every 2 s until all are down; only a relog leaves.
   - [ ] **In-game:** enter a Spiral Abyss chamber from the spire; it loads as before, and the gate trace shows `DungeonDataNotify` (29727) before `EnterSceneDoneRsp` carrying keys 4 and 5 (the schedule's `monthlyLevelConfigId` and the floor's `floorLevelConfigId`).
 - [x] **DUN-90** `DungeonReviseLevelNotify` tells each arrival the dungeon and its level revise (official `onPlayerPostEnterScene`; `scene_level` is official `getDungeonReviseLevel`).
   - crates: world-dungeon (`data.rs`)
@@ -6375,6 +6379,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - crates: world-dungeon (`data.rs`, `pass.rs`), resources (`excel/item.rs`), player-core (`item/mod.rs`), game seam (`dungeon.rs`)
   - unit-tested: world-dungeon `a_relax_moves_the_in_time_limit`, `a_rule_without_in_time_takes_no_relax`, `a_relax_moves_a_running_run_s_end_and_tells_the_scene`, `a_relax_for_another_play_type_changes_nothing`, `a_relax_outside_a_dungeon_is_refused`, `play_type_codes_follow_the_official_enum`; resources `a_maze_time_item_reads_its_dungeon_cond_time_op`; player-core `every_card_game_gain_op_and_the_dungeon_time_op_are_used_on_gain`; game `a_cond_time_item_relaxes_its_seconds_times_the_count`
   - [ ] **In-game:** `dungeon 3001 @<uid>`, then `give 2026` (20 s); the maze countdown jumps up by 20 s, and with no other kill the run fails about 260 s after it started instead of 240 s. `give 2027` adds 15 s the same way.
+    - FAIL 2026-11-26 L13-3: the maze born point has no floor (see DUN-89).
 - [ ] **DUN-92** Dungeons whose group scripts require a stubbed common Lua module pass by script (the group side is WLD-122).
   - blocked: server data (079 "Common Lua module bodies")
 
@@ -10236,9 +10241,9 @@ Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors
   - [ ] **In-game:** set the realm to "don't allow friends", then have a friend visit your Serenitea Pot from the friend list; the friend sees the "doesn't allow visits" message. Set "allow friends directly" and the friend loads in.
 - [x] **HOM-64** A friend visits a realm directly from the friend list (visitor checks in official order: combat, match, dungeon, a gallery, a co-op blocking quest, a pending try, friendship), arriving at the exterior's born point; the realm is named after its owner even with the owner offline.
   - unit-tested: game `a_visitor_in_a_dungeon_or_on_the_move_is_refused`, `another_players_home_needs_a_friendship`, `a_visitor_in_a_match_is_refused_before_its_dungeon`, `an_allowed_friend_arrives_once_at_the_exteriors_born_pose`, `a_home_without_a_realm_takes_nobody_in`
-  - [ ] **In-game:** with B standing in B's realm and its home set to "allow friends directly", A visits B's Serenitea Pot from the friend list; A loads into B's realm and B's client says A entered.
+  - [x] **In-game:** with B standing in B's realm and its home set to "allow friends directly", A visits B's Serenitea Pot from the friend list; A loads into B's realm and B's client says A entered.
   - [ ] **In-game:** with A's home set to "allow friends directly", A enters A's realm once and leaves, then within ten minutes friend B visits it with A offline; B's client names the realm after A's nickname, not a blank owner.
-  - [ ] **In-game:** A visits offline friend B's realm and walks a few steps, then `relog` on the console; A logs back in inside B's realm where A stood (`ENTER_OTHER_HOME`), as official `reloginInHomeWorld` keeps a visitor held for reconnect in the home it stands in.
+  - [x] **In-game:** A visits offline friend B's realm and walks a few steps, then `relog` on the console; A logs back in inside B's realm where A stood (`ENTER_OTHER_HOME`), as official `reloginInHomeWorld` keeps a visitor held for reconnect in the home it stands in.
 - [x] **HOM-65** "Friends need my approval": an online owner gets the visit request popup (7.2 `PlayerApplyEnterHomeNotify`), accepts, declines or lets it run out after 10 s; the visitor's only reply comes after the owner's answer; an owner in edit mode or in a match refuses without a popup.
   - unit-tested: game `an_owner_who_must_confirm_is_asked`, `the_owners_answer_counts_for_ten_seconds_and_only_once`, `an_answer_past_ten_seconds_finds_no_apply_and_drops_it`, `the_visitor_awaits_only_its_owners_answer_inside_ten_seconds`, `a_visitor_whose_owner_was_asked_gets_no_reply_until_the_owner_answers`, `the_owners_checks_refuse_in_official_order`
   - [ ] **In-game:** with two 7.2 clients, B online in Teyvat with the realm set to "friends need my approval", A visits B's Serenitea Pot from the friend list; B gets the visit request popup, B accepts, and A loads into B's realm at the exterior's born point.
