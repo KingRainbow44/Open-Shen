@@ -1137,8 +1137,8 @@ pub enum Condition {
     Hurt {
         target: Target,
     },
-    /// The cur skill is a Normal Attack, its character's first since switching in this round or
-    /// holding a `GCG_TAG_FALL_ATTACK` card.
+    /// The cur skill (a skill's own on its effects) is its character's first Normal Attack since
+    /// switching in this round, or any skill of a holder of a `GCG_TAG_FALL_ATTACK` card.
     PlungingAttack,
     /// The dice of the cur card's cost as its row writes it.
     CurCardCost {
