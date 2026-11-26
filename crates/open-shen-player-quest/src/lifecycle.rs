@@ -84,20 +84,6 @@ pub(crate) fn check_accept(
     if book.quest(quest).is_some() {
         return Err(QuestError::Exists(quest));
     }
-    check_accept_again(world, player, quest, source, gate)
-}
-
-/// `check_accept` for a quest that may still be live, as a rollback target about to be removed.
-fn check_accept_again(
-    world: &World,
-    player: Entity,
-    quest: QuestId,
-    source: AcceptSource,
-    gate: Gate,
-) -> Result<(), QuestError> {
-    let book = world
-        .get::<QuestBook>(player)
-        .ok_or(QuestError::NotLive(quest))?;
     let data = tables(world);
     let row = data
         .quest()
@@ -651,12 +637,7 @@ fn rollback_parent(
     if target.is_none_or(|state| state == QuestState::Unstarted) {
         return Ok(());
     }
-    // Official re-accepts only targets with a begin exec; we do whenever its accept would pass.
-    if let Err(error) = check_accept_again(world, player, to, AcceptSource::Exec, Gate::Honour) {
-        warn!("rollback target {to} cannot be accepted again ({error}); only its progress resets");
-        reset_progress(world, player, to);
-        return Ok(());
-    }
+    // Official resets a target with no begin exec in place; we take its begin exec branch for all.
     let again = [
         QuestOp::Remove {
             quest: to,
@@ -671,20 +652,6 @@ fn rollback_parent(
     ];
     push_all(world, player, again);
     Ok(())
-}
-
-/// Official `Quest::resetProgress`; its `QuestProgressUpdateNotify` lacks a 7.2 fail list.
-fn reset_progress(world: &mut World, player: Entity, quest: QuestId) {
-    let Some(mut book) = world.get_mut::<QuestBook>(player) else {
-        return;
-    };
-    let Some(live) = book.quests.get_mut(&quest) else {
-        return;
-    };
-    live.finish_progress.fill(0);
-    live.fail_progress.fill(0);
-
-    notify::send_list_update(world, player, quest);
 }
 
 /// Official `Quest::checkAndUpdateState` on a live quest whose counters moved.
@@ -1503,7 +1470,7 @@ mod tests {
     }
 
     #[test]
-    fn a_rollback_target_its_conds_refuse_again_stays_with_its_progress_reset() {
+    fn a_rollback_target_its_conds_refuse_again_leaves_the_book() {
         let mut harness = rollback_harness();
         let player = harness.player;
         let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
@@ -1515,14 +1482,10 @@ mod tests {
 
         let book = harness.book();
         assert!(book.quest(ROLLBACK_FIGHT).is_none());
-        let entrance = book.quest(ROLLBACK_ENTRANCE).unwrap();
-        assert_eq!(
-            (entrance.state, &entrance.finish_progress[..]),
-            (QuestState::Finished, &[0][..])
-        );
+        assert!(book.quest(ROLLBACK_ENTRANCE).is_none());
+        assert!(book.parent(ROLLBACK_MAIN).is_some());
         let sent = harness.sent();
-        assert_eq!(deleted(&sent), [ROLLBACK_FIGHT.0]);
-        assert_eq!(updates(&sent).last(), Some(&(ROLLBACK_ENTRANCE.0, 3)));
+        assert_eq!(deleted(&sent), [ROLLBACK_FIGHT.0, ROLLBACK_ENTRANCE.0]);
     }
 
     #[test]
