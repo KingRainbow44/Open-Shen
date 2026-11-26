@@ -1342,7 +1342,7 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
   - [x] **In-game:** A visits friend B's realm from the friend list, logs out and logs in after the
     two minute reconnect hold; A loads into A's own world at the Teyvat spot A left for the realm
     (`ENTER_SELF`), not into B's realm.
-  - [ ] **In-game:** A joins B's world, follows B through a waypoint to another spot, logs out and
+  - [x] **In-game:** A joins B's world, follows B through a waypoint to another spot, logs out and
     logs in after the two minute reconnect hold; A loads into A's own world where A stood before
     joining, not at B's spot.
 - [x] **WLD-10** Entering a scene that spawns on demand (an activity dungeon) works however long the
