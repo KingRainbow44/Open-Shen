@@ -468,7 +468,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`PlayerLoginReq.client_token`, the four `PlayerLoginRsp` fields): PRO-17
 - [ ] client recovery (`QuestProgressUpdateNotify.fail_progress_list`): PRO-92
 - [ ] client recovery (`QuestUpdateQuestTimeVarNotify` cmd id): PRO-165
-- [ ] client recovery (`QuickUseWidgetReq.is_force_ignore_cd`, the three `WidgetReportReq` flags): PRO-105
+- [ ] client recovery (`QuickUseWidgetReq.is_force_ignore_cd`): PRO-105
 - [ ] client recovery (`RedeemLegendaryKeyReq` cmd id): PRO-166
 - [ ] client recovery (`RedeemLegendaryKeyReq` command id): QST-233
 - [ ] client recovery (`SceneGalleryLuminanceStoneChallengeInfo` counts and `LuminanceStoneChallengeGallerySettleInfo`): WLD-341

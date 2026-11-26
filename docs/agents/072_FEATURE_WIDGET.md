@@ -1305,3 +1305,21 @@ In-game checks, recorded in the crate's `INDEX.md`:
   - Proto: base `WidgetClientDetectorInfo`, `ClientDetectorResult` (`is_success` is an Open Shen
     name, guessed) and the two oneof members, mapped in v72 (009). Tests seen failing first; the
     in-game checks under FEA-196 and FEA-197, not run.
+- [11-26-2026] (14:28:50) L17-4 follow-up on `fix/feature-widget-report-clear-hint`, client
+  recovery (static, the 7.2 client; nothing for 079): `WidgetReportReq`'s three bools are mapped
+  in v72 (009): `is_client_collect` 2, `is_clear_sky_crystal_hint` 8, `is_clear_hint` 11.
+  - The widget module has one 5815 sender (0x14CCB1090), taking the material, three bools and
+    the shield. The weather wizard reports its shield with every bool clear. The client
+    collector's quick-use button sets 2, and only when its points are below the maximum.
+  - The detector module, when a gather point it holds a hint for is gathered (0x1490CCA60), sends
+    8 for a hint built from `SkyCrystalDetectorData` (it stamps those with one fixed scene) and
+    11 for any other, so a one-off gather detector's hint is cleared with 11; that is the bool
+    the client sends for 220002 on scene entry.
+  - `report::report` already follows official `onClientReport` for these names: a held detector
+    hint is cleared, none is `WIDGET_DETECTOR_NO_HINT_TO_CLEAR`, as official's 685. No Open Shen
+    code changes. Where it still differs from official, which hands the request only to the
+    material's own widget kind: a flag meant for another kind is answered with an error
+    (`is_clear_hint` on a non-detector, `is_client_collect` on a non-collector) or clears the
+    sky crystal hint (`is_clear_sky_crystal_hint` on any material), where official ignores it
+    and answers 0. Left for a later change.
+  - Golden test seen failing first; in-game check under FEA-196, not run.
