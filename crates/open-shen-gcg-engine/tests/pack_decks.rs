@@ -58,6 +58,10 @@ const WAVE9_GUEST_GAMES: [u32; 8] = [2631, 2632, 2633, 2635, 2651, 2652, 2653, 2
 const WAVE12_GUEST_GAMES: [u32; 8] = [2661, 2662, 2663, 2665, 2701, 2702, 2703, 2705];
 /// One game per enemy deck of weekly guest 267.
 const WAVE13_GUEST_GAMES: [u32; 4] = [2671, 2672, 2673, 2675];
+/// One game per enemy deck of weekly guests 246, 248, 264 and 269.
+const WAVE16_GUEST_GAMES: [u32; 16] = [
+    2461, 2462, 2463, 2465, 2481, 2482, 2483, 2485, 2641, 2642, 2643, 2645, 2691, 2692, 2693, 2695,
+];
 /// Every game of NPC guests 101 to 120.
 const NPC_GUEST_GAMES: [u32; 60] = [
     1011, 1012, 1013, 1014, 1015, 1021, 1022, 1023, 1024, 1025, 1031, 1032, 1033, 1034, 1035, 1041,
@@ -100,6 +104,7 @@ fn scripted_games() -> impl Iterator<Item = u32> {
         .chain(WAVE9_GUEST_GAMES)
         .chain(WAVE12_GUEST_GAMES)
         .chain(WAVE13_GUEST_GAMES)
+        .chain(WAVE16_GUEST_GAMES)
 }
 
 fn starter() -> DeckList {

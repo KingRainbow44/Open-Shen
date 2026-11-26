@@ -1762,3 +1762,403 @@ fn clink_clank_legion_makes_three_random_cards_of_original_cost_three() {
 
     assert_eq!(hand_size(&duel, A), before + 3);
 }
+
+/// Polearm Xiangling, catalyst Barbara and bow Ganyu.
+const POLEARM_PARTY: [u32; 3] = [1302, 1201, 1101];
+/// Three Monster characters.
+const MONSTERS: [u32; 3] = [2201, 2302, 2401];
+const CRYSTALLIZE: u32 = 111;
+/// Changing Shifts, an event of no cost and no target.
+const FREE_EVENT: u32 = 332002;
+
+/// `who`'s active character uses the Technique `skill` of the card it holds.
+fn use_technique(duel: &mut Duel, catalog: &CardCatalog, who: Controller, skill: u32) {
+    pay(duel, catalog, who, |dice| Operation::Attack {
+        skill: SkillId(skill),
+        dice,
+    });
+}
+
+/// Replaces `who`'s deck with fresh cards of `ids`, the last on top.
+fn stack_deck(duel: &mut Duel, who: Controller, ids: &[u32]) {
+    duel.fields[who.index()].deck.clear();
+    for id in ids {
+        let card = duel.add_card(CardId(*id), who, Zone::Deck);
+        duel.fields[who.index()].deck.push(card);
+    }
+}
+
+fn row_dice(catalog: &CardCatalog, id: CardId) -> usize {
+    let cost = catalog.card(id).unwrap().cost.as_ref().unwrap();
+
+    cost.dice_count()
+}
+
+#[test]
+fn vortex_vanquisher_adds_one_while_shielded_and_a_shield_point_after_an_elemental_skill() {
+    let catalog = pack!();
+    let mut duel = table(catalog, POLEARM_PARTY, FOES);
+    equip(&mut duel, catalog, 311404, 0);
+    let physical = damage("Physical", 1, "OpponentActive");
+    let bare = loss(&mut duel, catalog, A, &physical);
+
+    let shield = create(
+        &mut duel,
+        catalog,
+        A,
+        CRYSTALLIZE,
+        Place::CombatStatus { side: Side::Own },
+    );
+    let shielded = loss(&mut duel, catalog, A, &physical);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let once = token(&duel, shield, TokenKey::SHIELD);
+    b_passes(&mut duel, catalog);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+
+    assert_eq!((bare, shielded), (2, 3));
+    assert_eq!(once, 2);
+    assert_eq!(token(&duel, shield, TokenKey::SHIELD), 2);
+}
+
+#[test]
+fn nature_and_wisdom_draws_one_then_lets_the_hand_be_switched() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    let before = hand_size(&duel, A);
+
+    play_new(&mut duel, catalog, A, 331804, &[]);
+    let waiting = duel.awaiting().clone();
+    let cards = duel.fields[A.index()].hand[..2].to_vec();
+    duel.apply(catalog, A, Operation::Redraw { cards }, T0)
+        .unwrap();
+
+    assert_eq!(waiting, Awaiting::Redraw { who: [A].into() });
+    assert_eq!(duel.awaiting(), &Awaiting::Action { who: A });
+    assert_eq!(hand_size(&duel, A), before + 1);
+}
+
+#[test]
+fn moon_and_homeland_returns_the_next_card_played_at_the_next_round_start() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    play_new(&mut duel, catalog, A, 331807, &[]);
+
+    play_new(&mut duel, catalog, A, FREE_EVENT, &[]);
+    let recorded = in_play(&duel, A, 303184).len();
+    play_new(&mut duel, catalog, A, FREE_EVENT, &[]);
+    next_round(&mut duel, catalog);
+
+    assert_eq!(recorded, 1);
+    assert_eq!(hand_cards(&duel, A, FREE_EVENT), 1);
+    assert_eq!(in_play(&duel, A, 303183), []);
+    assert_eq!(in_play(&duel, A, 303184), []);
+}
+
+#[test]
+fn return_of_the_three_moons_discards_three_heals_next_round_and_returns_them_after() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    duel.fields[A.index()].hand.clear();
+    for id in [332004, 332001, 321004, 332055, FREE_EVENT] {
+        hand(&mut duel, A, id);
+    }
+    let hurt = character(&duel, A, 0);
+    set_hp(&mut duel, hurt, 5);
+
+    play_new(&mut duel, catalog, A, 330014, &[]);
+    let kept: Vec<CardId> = duel.fields[A.index()]
+        .hand
+        .iter()
+        .map(|card| duel.cards[card].id)
+        .collect();
+    next_round(&mut duel, catalog);
+    let healed = hp(&duel, A, 0);
+    let early = hand_cards(&duel, A, 321004);
+    next_round(&mut duel, catalog);
+
+    assert_eq!(kept, [CardId(332004), CardId(FREE_EVENT)]);
+    assert_eq!((healed, early), (8, 0));
+    for id in [332001, 321004, 332055] {
+        assert_eq!(hand_cards(&duel, A, id), 1, "card {id}");
+    }
+    assert_eq!(marks(&duel, A, CardMark::CostReduction).0, 9);
+    assert_eq!(in_play(&duel, A, 300012), []);
+}
+
+#[test]
+fn art_of_sleepy_meditation_offers_three_techniques_and_cuts_the_next_card_from_outside() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+
+    play_new(&mut duel, catalog, A, 332045, &[]);
+    let Awaiting::Discover { offered, .. } = duel.awaiting().clone() else {
+        panic!("no Discover waits: {:?}", duel.awaiting());
+    };
+    let ids: Vec<u32> = offered.iter().map(|card| duel.cards[card].id.0).collect();
+    pick(&mut duel, catalog, A);
+    let technique = *duel.fields[A.index()].hand.last().unwrap();
+    let id = duel.cards[&technique].id;
+    let before = dice(&duel, A);
+    let holder = character(&duel, A, 0);
+    play(&mut duel, catalog, A, technique, &[holder]);
+
+    assert_eq!(ids.len(), 3);
+    assert!(
+        ids.iter().all(|id| (313001..=313010).contains(id)),
+        "{ids:?}"
+    );
+    assert_eq!(
+        before - dice(&duel, A),
+        row_dice(catalog, id).saturating_sub(2)
+    );
+    assert_eq!(in_play(&duel, A, 303239), []);
+}
+
+#[test]
+fn xenochromatic_hunters_ray_deals_two_physical_and_spends_a_usage() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    let ray = equip(&mut duel, catalog, 313001, 0);
+    let foe = character(&duel, B, 0);
+
+    use_technique(&mut duel, catalog, A, 3130011);
+
+    assert_eq!(FOE_HP - duel.character(foe).unwrap().hp, 2);
+    assert_eq!(token(&duel, ray, TokenKey::LIFE), 1);
+}
+
+#[test]
+fn tepetlisaurus_draws_two_and_shields_its_holder_once_the_hand_holds_an_outside_card() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    equip(&mut duel, catalog, 313004, 0);
+    let before = hand_size(&duel, A);
+
+    use_technique(&mut duel, catalog, A, 3130041);
+    let drawn = hand_size(&duel, A) - before;
+    let unshielded = in_play(&duel, A, 301301).len();
+    b_passes(&mut duel, catalog);
+    hand(&mut duel, A, FREE_EVENT);
+    use_technique(&mut duel, catalog, A, 3130041);
+
+    assert_eq!((drawn, unshielded), (2, 0));
+    let paydirt = in_play(&duel, A, 301301);
+    assert_eq!(paydirt.len(), 1);
+    assert_eq!(token(&duel, paydirt[0], TokenKey::SHIELD), 2);
+    assert_eq!(in_play(&duel, A, 313004), []);
+}
+
+#[test]
+fn waverider_shields_its_holder_deals_two_and_gains_a_usage_when_switched_out() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    let waverider = equip(&mut duel, catalog, 313007, 0);
+    let shield = in_play(&duel, A, 301304);
+    let foe = character(&duel, B, 0);
+
+    use_technique(&mut duel, catalog, A, 3130071);
+    let used = token(&duel, waverider, TokenKey::LIFE);
+    b_passes(&mut duel, catalog);
+    switch_to(&mut duel, catalog, 1);
+
+    assert_eq!(shield.len(), 1);
+    assert_eq!(token(&duel, shield[0], TokenKey::SHIELD), 2);
+    assert_eq!(FOE_HP - duel.character(foe).unwrap().hp, 2);
+    assert_eq!((used, token(&duel, waverider, TokenKey::LIFE)), (1, 2));
+}
+
+#[test]
+fn tatankasaurus_spends_its_holders_next_two_turns_on_normal_attacks() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    equip(&mut duel, catalog, 313008, 0);
+    let holder = character(&duel, A, 0);
+    let normal = skill_of(catalog, CardId(PARTY[0]), SkillTag::Normal);
+
+    use_technique(&mut duel, catalog, A, 3130081);
+    let prepared = in_play(&duel, A, 301303).len();
+    b_passes(&mut duel, catalog);
+
+    assert_eq!(prepared, 1);
+    assert_eq!(duel.skill_uses(holder, normal), 2);
+    assert_eq!(in_play(&duel, A, 301303), []);
+    assert_eq!(in_play(&duel, A, 301305), []);
+    assert_eq!(duel.awaiting(), &Awaiting::Action { who: A });
+}
+
+#[test]
+fn rawr_rawr_creates_yikes_draws_a_technique_and_cuts_the_next_technique_by_two() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    let mut deck = vec![FILLER; 5];
+    deck.insert(1, 313002);
+    stack_deck(&mut duel, A, &deck);
+    equip(&mut duel, catalog, 313009, 0);
+    let yikes = in_play(&duel, A, 301306).len();
+
+    use_technique(&mut duel, catalog, A, 3130092);
+    let drawn = hand_cards(&duel, A, 313002);
+    b_passes(&mut duel, catalog);
+    let before = dice(&duel, A);
+    let technique = *duel.fields[A.index()]
+        .hand
+        .iter()
+        .find(|card| duel.cards[card].id == CardId(313002))
+        .unwrap();
+    let holder = character(&duel, A, 1);
+    play(&mut duel, catalog, A, technique, &[holder]);
+
+    assert_eq!((yikes, drawn), (1, 1));
+    assert_eq!(before - dice(&duel, A), 0);
+    assert_eq!(in_play(&duel, A, 301308), []);
+}
+
+#[test]
+fn yikes_shields_and_deals_three_as_the_sixth_technique_of_the_match_is_played() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    create(
+        &mut duel,
+        catalog,
+        A,
+        301306,
+        Place::CombatStatus { side: Side::Own },
+    );
+    duel.fields[A.index()].played.insert(CardId(313002), 4);
+    let foe = character(&duel, B, 0);
+
+    equip(&mut duel, catalog, 313002, 0);
+    let fifth = FOE_HP - duel.character(foe).unwrap().hp;
+    equip(&mut duel, catalog, 313002, 1);
+
+    assert_eq!(fifth, 0);
+    assert_eq!(FOE_HP - duel.character(foe).unwrap().hp, 3);
+    let cheers = in_play(&duel, A, 301307);
+    assert_eq!(cheers.len(), 1);
+    assert_eq!(token(&duel, cheers[0], TokenKey::SHIELD), 3);
+}
+
+#[test]
+fn blubberbeast_switches_to_the_next_character_and_draws_a_highest_or_lowest_cost_card() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    equip(&mut duel, catalog, 313010, 0);
+    stack_deck(&mut duel, A, &[332004, FREE_EVENT, 332001]);
+
+    use_technique(&mut duel, catalog, A, 3130101);
+
+    assert_eq!(duel.active(A), Some(character(&duel, A, 1)));
+    assert_eq!(in_deck(&duel, A, 332004), 1);
+    assert_eq!(duel.fields[A.index()].deck.len(), 2);
+}
+
+#[test]
+fn lil_fungis_fiesta_grows_cheaper_on_monster_skills_and_grows_a_monster_when_discarded() {
+    let catalog = pack!();
+    let mut duel = table(catalog, MONSTERS, FOES);
+    let fiesta = hand(&mut duel, A, 332063);
+    let max_hp = |duel: &Duel| -> u32 {
+        (0..3)
+            .map(|slot| duel.character(character(duel, A, slot)).unwrap().max_hp)
+            .sum()
+    };
+    let before = max_hp(&duel);
+
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    let reduced = duel.cards[&fiesta]
+        .marks
+        .get(&CardMark::CostReduction)
+        .copied();
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        r#"{"type": "DiscardCard", "card": 332063}"#,
+    );
+
+    assert_eq!(reduced, Some(1));
+    assert_eq!(max_hp(&duel), before + 1);
+}
+
+#[test]
+fn lil_fungis_fiesta_played_on_a_monster_adds_one_to_its_damage() {
+    let catalog = pack!();
+    let mut duel = table(catalog, MONSTERS, FOES);
+    let monster = character(&duel, A, 0);
+    play_new(&mut duel, catalog, A, 332063, &[monster]);
+
+    let hit = loss(
+        &mut duel,
+        catalog,
+        A,
+        &damage("Physical", 1, "OpponentActive"),
+    );
+
+    assert_eq!(hit, 2);
+    assert_eq!(in_play(&duel, A, 303249).len(), 1);
+}
+
+#[test]
+fn fresh_wind_of_freedom_keeps_the_turn_once_after_a_defeat_on_its_action() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    play_new(&mut duel, catalog, A, 330004, &[]);
+    let [first, second] = [0, 1].map(|slot| character(&duel, B, slot));
+    set_hp(&mut duel, first, 1);
+    set_hp(&mut duel, second, 1);
+
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    let next = character(&duel, B, 1);
+    let pick = Operation::SelectOnStage {
+        character: next,
+        dice: Vec::new(),
+    };
+    duel.apply(catalog, B, pick, T0).unwrap();
+    let again = duel.awaiting().clone();
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    let pick = Operation::SelectOnStage {
+        character: character(&duel, B, 2),
+        dice: Vec::new(),
+    };
+    duel.apply(catalog, B, pick, T0).unwrap();
+
+    assert_eq!(again, Awaiting::Action { who: A });
+    assert_eq!(duel.awaiting(), &Awaiting::Action { who: B });
+}
+
+#[test]
+fn pilgrimage_tallies_each_sides_damage_and_buffs_the_side_ahead_at_the_next_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    play_new(&mut duel, catalog, A, 330010, &[]);
+    let [ours, theirs] = [A, B].map(|side| in_play(&duel, side, 300006)[0]);
+    let start = token(&duel, ours, COUNTER);
+
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        &damage("Physical", 2, "OpponentActive"),
+    );
+    effect(
+        &mut duel,
+        catalog,
+        B,
+        &damage("Physical", 1, "OpponentActive"),
+    );
+    let tallies = (token(&duel, ours, COUNTER), token(&duel, theirs, COUNTER));
+    next_round(&mut duel, catalog);
+    let cleared = (token(&duel, ours, COUNTER), token(&duel, theirs, COUNTER));
+    let hit = loss(
+        &mut duel,
+        catalog,
+        A,
+        &damage("Physical", 1, "OpponentActive"),
+    );
+
+    assert_eq!(start, 1);
+    assert_eq!(tallies, (3, 1));
+    assert_eq!(cleared, (0, 1));
+    assert_eq!(hit, 2);
+    assert_eq!(in_play(&duel, B, 300007), []);
+}
