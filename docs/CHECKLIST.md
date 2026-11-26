@@ -61,6 +61,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   every immediate one is the client's handler for `ClientReconnectNotify`, sent by a console
   `relog` the moment before. `PingRsp` echoes `seq` and `client_time` as official 3.4. Rerun the
   idle check to close it. Tests: PRO-19.
+- [ ] **L12-3** A visitor's console `relog` in an offline friend's realm logged straight back into
+  that realm (`ENTER_OTHER_HOME`). Not a server bug: the `relog` is a relogin within the reconnect
+  hold, and official 3.4 `reloginInHomeWorld` re-enters the home world the player stands in,
+  whoever owns it (MP-18 is the same for a co-op guest). A visit is never saved as the login
+  location, so a login after the hold lands in the own world where the visitor left; rerun both
+  sides to close it. Tests: HOM-64, WLD-9.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
@@ -117,7 +123,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 3** Needs a pack edit (16 tests): WLD-357, WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, ACC-124
 - [ ] **Batch 4** Needs time shift / reset (53 tests): ACC-86, ACC-163, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-288, WLD-289, WLD-391, DUN-59, QST-113, QST-126, QST-162, FEA-34, FEA-46, FEA-57, FEA-113, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-41, HOM-47, HOM-60, HOM-62, HOM-91, PRO-270, GCG-42, PRO-294, ACC-62
 - [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (18 tests): ACC-241, WLD-242, FEA-10, FEA-11, FEA-293, FEA-29, FEA-225, FEA-227, FEA-236, FEA-251, FEA-262, FEA-264, FEA-265, FEA-269, FEA-349, PLT-213, PLT-305
-- [ ] **Batch 6** Serenitea Pot (own realm) (71 tests): WLD-115, WLD-333, DUN-22, QST-213, FEA-188, HOM-1, HOM-2, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-26, HOM-28, HOM-30, HOM-32, HOM-34, HOM-36, HOM-37, HOM-41, HOM-95, HOM-46, HOM-47, HOM-48, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-67, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-135, PRO-289, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-282, PRO-283, PRO-284, PRO-291, HOM-39, PRO-155, PRO-156, PRO-293, HOM-105, PRO-295, PRO-296, HOM-106
+- [ ] **Batch 6** Serenitea Pot (own realm) (72 tests): WLD-115, WLD-333, DUN-22, QST-213, FEA-188, HOM-1, HOM-2, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-26, HOM-28, HOM-30, HOM-32, HOM-34, HOM-36, HOM-37, HOM-41, HOM-95, HOM-46, HOM-47, HOM-48, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-67, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-135, PRO-289, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-282, PRO-283, PRO-284, PRO-291, HOM-39, PRO-155, PRO-156, PRO-293, HOM-105, PRO-295, PRO-296, HOM-106
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-27, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (12 tests): WLD-259, WLD-289, FEA-179, FEA-180, PLT-187, PRO-151, PRO-119, PRO-267, QST-191, QST-244
 - [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (18 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241
@@ -166,7 +172,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.42** Quest commands (2 tests): ACC-274, ACC-235
 - [ ] **ACC 1.43** Session, server and clock commands (3 tests): ACC-236, ACC-275, ACC-239
 - [ ] **ACC 1.44** Feature commands (2 tests): ACC-244, ACC-276
-- [ ] **WLD 2.1** Scene entry and login placement (5 tests): WLD-3, WLD-4, WLD-5
+- [ ] **WLD 2.1** Scene entry and login placement (7 tests): WLD-3, WLD-4, WLD-5, WLD-9
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-20, WLD-21
 - [ ] **WLD 2.3** World and scene membership (2 tests): WLD-23, WLD-28
 - [ ] **WLD 2.4** Scene team and field avatars (3 tests): WLD-32, WLD-33
