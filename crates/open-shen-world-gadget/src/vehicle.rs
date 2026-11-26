@@ -7,10 +7,10 @@ use std::time::Duration;
 
 use open_shen_proto::game::combat_invoke_entry::CombatData;
 use open_shen_proto::game::{
-    CombatInvokeEntry, CurVehicleInfo, GadgetBornType, MotionState, Retcode, SceneEntityAiInfo,
-    SceneEntityInfo, ScenePlayerLocationNotify, VehicleInfo, VehicleInteractReq,
-    VehicleInteractRsp, VehicleInteractType, VehicleLocationInfo, VehicleMember,
-    VehicleStaminaNotify, scene_entity_info,
+    CombatInvokeEntry, CurVehicleInfo, GadgetBornType, MotionState, Retcode, SceneEntityInfo,
+    ScenePlayerLocationNotify, VehicleInfo, VehicleInteractReq, VehicleInteractRsp,
+    VehicleInteractType, VehicleLocationInfo, VehicleMember, VehicleStaminaNotify,
+    scene_entity_info,
 };
 use open_shen_resources::{VehicleConfig, VehicleStamina, VehicleType};
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
@@ -816,28 +816,14 @@ pub(crate) fn avatar_vehicle_info(world: &World, entity: Entity, info: &mut Scen
     });
 }
 
-/// 039's `InfoHooks::entity`: official `Entity::toClient` opens the AI at the born pos.
-pub(crate) fn vehicle_ai_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
-    if world.get::<Vehicle>(entity).is_none() {
-        return;
-    }
-
-    let authority = info.entity_authority_info.get_or_insert_default();
-    authority.ai_info = Some(SceneEntityAiInfo {
-        is_ai_open: true,
-        born_pos: authority.born_pos.clone(),
-        ..SceneEntityAiInfo::default()
-    });
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
     use std::time::Duration;
 
     use open_shen_proto::game::{
-        EntityMoveInfo, MotionInfo, SceneAvatarInfo, SceneEntityAppearNotify, VisionType,
-        scene_gadget_info,
+        EntityMoveInfo, MotionInfo, SceneAvatarInfo, SceneEntityAiInfo, SceneEntityAppearNotify,
+        VisionType, scene_gadget_info,
     };
     use open_shen_types::{AvatarId, PeerId};
     use open_shen_world_ability::exec::EntityTags;

@@ -187,7 +187,6 @@ fn init(world: &mut World, _: &WorldInit) {
         monster::summon::summon_info,
         npc::scene_npc_info,
         vehicle::avatar_vehicle_info,
-        vehicle::vehicle_ai_info,
         fish_pool::fish_pool_info,
         fish_pool::fish_info,
     ]);
