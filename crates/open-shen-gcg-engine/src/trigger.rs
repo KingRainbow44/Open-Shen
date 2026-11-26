@@ -689,6 +689,16 @@ impl Duel {
                     .sum();
                 cmp.holds(number(tagged), self.value(catalog, ctx, *value))
             }
+            Condition::TargetHoldsTag { target, tag } => self
+                .targets(ctx, *target)
+                .first()
+                .and_then(|character| self.character(*character))
+                .is_some_and(|state| {
+                    state
+                        .attachments
+                        .iter()
+                        .any(|card| card_has(catalog, self.cards[card].id, tag))
+                }),
             Condition::CardInHand { card } => self.fields[owner.index()]
                 .hand
                 .iter()
@@ -2983,6 +2993,34 @@ mod tests {
             &ctx,
             &tagged("GCG_TAG_ELEMENT_HYDRO")
         ));
+    }
+
+    #[test]
+    fn target_holds_tag_reads_the_rows_of_the_cards_its_character_holds() {
+        let catalog = with_card(CardCatalog::for_tests(), CARD, GcgCardType::Modify, "")
+            .tags(CARD, &["GCG_TAG_TALENT"])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let held = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+        let about = |character| ScriptCtx {
+            event: Some(Event {
+                character: Some(character),
+                ..any_event()
+            }),
+            ..ScriptCtx::new(held, SkillId(0))
+        };
+        let talent =
+            r#"{"type": "TargetHoldsTag", "target": "EventCharacter", "tag": "GCG_TAG_TALENT"}"#;
+        let weapon =
+            r#"{"type": "TargetHoldsTag", "target": "EventCharacter", "tag": "GCG_TAG_WEAPON"}"#;
+
+        let active = duel.active(Controller::A).unwrap();
+        let standby = duel.field(Controller::A).characters[1];
+
+        assert!(holds_on(&duel, &catalog, &about(active), talent));
+        assert!(!holds_on(&duel, &catalog, &about(active), weapon));
+        assert!(!holds_on(&duel, &catalog, &about(standby), talent));
+        assert!(!holds_on(&duel, &catalog, &about(held), talent));
     }
 
     #[test]

@@ -1127,6 +1127,11 @@ pub enum Condition {
         cmp: Cmp,
         value: Value,
     },
+    /// The first character `target` names holds a card whose row carries `tag`.
+    TargetHoldsTag {
+        target: Target,
+        tag: CardTag,
+    },
 }
 
 impl Condition {
@@ -1209,6 +1214,7 @@ impl Condition {
             | Self::DamageToOpponent
             | Self::SwitchedFromHolder
             | Self::HandOutsideStartingDeck
+            | Self::TargetHoldsTag { .. }
             | Self::CurCharacterElement { .. } => {}
         }
     }
