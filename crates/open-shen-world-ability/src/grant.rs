@@ -194,6 +194,23 @@ pub(crate) fn sync_granted_abilities(
     }
 }
 
+/// Official `RefreshAbilityGuard` before a team update: an uninitialised avatar's embryos, now.
+pub fn sync_uninitialised_grants(world: &mut World, avatars: &[Entity]) {
+    for &avatar in avatars {
+        let initialised = world
+            .get::<Abilities>(avatar)
+            .is_some_and(|abilities| abilities.init == InitState::Finished);
+        if initialised {
+            continue;
+        }
+
+        insert_avatar_inputs(world, avatar);
+        let wanted = avatar_wanted(world, avatar);
+        reconcile(world, avatar, &wanted);
+        refresh_talents(world, avatar);
+    }
+}
+
 /// What predicates in the `Added` hooks read, so it must land before the embryos attach.
 pub(crate) fn insert_avatar_inputs(world: &mut World, avatar: Entity) {
     if world.get::<FeatureTags>(avatar).is_none() {
@@ -468,7 +485,8 @@ pub(crate) type GrantFilter = (
 mod tests {
     use std::sync::Arc;
 
-    use open_shen_proto::game::{AbilityChangeNotify, VisionType};
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::{AbilityChangeNotify, AbilityControlBlock, VisionType};
     use open_shen_resources::{AvatarTables, OpenConfigTable};
     use open_shen_types::{EntityCategory, Vec3};
     use open_shen_world_scene::aoi::Visibility;
@@ -476,6 +494,8 @@ mod tests {
     use open_shen_world_scene::entity::{
         SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
     };
+    use open_shen_world_scene::info::InfoHooks;
+    use open_shen_world_scene::team::{OnField, sync_player_team};
 
     use super::*;
     use crate::instance::AbilityInstance;
@@ -1170,5 +1190,77 @@ mod tests {
                 .any(|embryo| embryo.ability_name_hash == GRANTED.0),
             "an avatar not yet initialised learns its new embryos only from this resend"
         );
+    }
+
+    /// Stands in for the seam's `team_changed` hook: the field gains `GRANTED`, synced at once.
+    fn grant_to_field(world: &mut World) {
+        let field: Vec<Entity> = world
+            .query_filtered::<Entity, With<OnField>>()
+            .iter(world)
+            .collect();
+        for avatar in &field {
+            let mut entity = world.entity_mut(*avatar);
+            let mut granted = entity.entry::<GrantedAbilities>().or_default().into_mut();
+            GrantedAbilities::set(&mut granted, AbilitySource::TeamResonance, vec![GRANTED]);
+        }
+        sync_uninitialised_grants(world, &field);
+    }
+
+    /// Each team update or ability change: kind, entity id, and whether it holds `GRANTED`.
+    fn granted_sends(harness: &mut Harness, joiner: u32) -> Vec<(&'static str, u32, bool)> {
+        let holds = |block: Option<AbilityControlBlock>| {
+            block.is_some_and(|block| {
+                block
+                    .ability_embryo_list
+                    .iter()
+                    .any(|embryo| embryo.ability_name_hash == GRANTED.0)
+            })
+        };
+        let sent = harness.world.resource_mut::<Outbox>().take();
+
+        sent.into_iter()
+            .filter_map(|outbound| match outbound.packet {
+                Packet::SceneTeamUpdateNotify(update) => {
+                    let entry = update
+                        .scene_team_avatar_list
+                        .into_iter()
+                        .find(|entry| entry.entity_id == joiner)?;
+                    Some(("team", joiner, holds(entry.ability_control_block)))
+                }
+                Packet::AbilityChangeNotify(change) => {
+                    let held = holds(change.ability_control_block);
+                    Some(("change", change.entity_id, held))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_team_change_carries_a_joiners_new_embryos_and_tells_the_initialised_avatar_once() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let current = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.world.get_mut::<Abilities>(current).unwrap().init = InitState::Finished;
+        let joiner = harness.avatar(OWNER);
+        let player = harness.player(OWNER);
+        let team = ActiveTeam {
+            avatars: vec![current, joiner],
+            current,
+        };
+        harness.world.entity_mut(player).insert(team);
+        let mut hooks = harness.world.resource_mut::<InfoHooks>();
+        hooks.team_changed.push(grant_to_field);
+        harness.clear_sent();
+
+        sync_player_team(&mut harness.world, player);
+        harness.settle();
+
+        let joiner = harness.entity_id(joiner);
+        let expected = [
+            ("team", joiner, true),
+            ("change", harness.entity_id(current), true),
+        ];
+        assert_eq!(granted_sends(&mut harness, joiner), expected);
     }
 }
