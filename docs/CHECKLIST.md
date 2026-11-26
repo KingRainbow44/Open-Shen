@@ -334,7 +334,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.6** Quest entities, quest teleports and world routes (5 tests): QST-79, QST-81, QST-84
 - [ ] **QST 9.7** The startability gate and quest accept data (1 test): QST-85
 - [ ] **QST 9.8** NPC talks (5 tests): QST-97, QST-99, QST-100, QST-227, QST-257
-- [ ] **QST 9.9** Bargains (3 tests): QST-103, QST-104, QST-105
+- [ ] **QST 9.9** Bargains (5 tests): QST-103, QST-104, QST-105, QST-259
 - [ ] **QST 9.10** Item giving (5 tests): QST-106, QST-107, QST-108
 - [ ] **QST 9.11** Sumeru deduction pages (2 tests): QST-110, QST-111
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
@@ -557,6 +557,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (what makes the 7.2 client give a monster its named top bar): WLD-300
 - [ ] client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
 - [ ] client recovery (which 7.2 `GroupLinksBundle` column is `isDefaultShowMark`): PLT-175
+- [ ] client recovery (which game hours count as daytime for `IS_DAYTIME`, by the recovery rule of 059): QST-261
 - [ ] human decision (005 open questions: the agent's eviction choices, the `Evicted` close cause and its `Timeout` code, await confirmation): PLT-68
 - [ ] human decision (007 open questions 2 and 3: payload placement shapes and a selector re-sent without its payload): PLT-185
 - [ ] human decision (008 open question 1: the pointer commit subject): PLT-195
@@ -754,7 +755,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39, QST-59, QST-76, QST-221, QST-77, QST-102, QST-145
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87, QST-95, QST-96, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Random tasks and encounter quests"): WLD-150, QST-16, QST-128
-- [ ] server data (079 "Roguelike dungeon weights"): FEA-283
+- [ ] server data (079 "Roguelike dungeon weights"): FEA-283, QST-260
 - [ ] server data (079 "Scene climate areas"): WLD-86
 - [ ] server data (079 "Scene environment zones"): WLD-286
 - [ ] server data (079 "Scene nav data"): WLD-105

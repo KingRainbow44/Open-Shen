@@ -257,7 +257,7 @@ pub(crate) const TALK_UNOFFERED: QuestId = QuestId(93202);
 /// Accepted only by a GM, finished by `GIVE_EXACT`.
 const GIVE_MAIN: MainQuestId = MainQuestId(933);
 pub(crate) const GIVE_QUEST: QuestId = QuestId(93301);
-/// Accepted only by a GM, finished or failed by `BARGAIN`.
+/// Accepted only by a GM, finished or failed by `BARGAIN`, failed under its top price too.
 const BARGAIN_MAIN: MainQuestId = MainQuestId(934);
 pub(crate) const BARGAIN_QUEST: QuestId = QuestId(93401);
 /// Owns `TALK_SKIP`, whose execs block it.
@@ -990,7 +990,11 @@ fn task_subs(
     let bargain = [i64::from(BARGAIN)];
     let mut haggle = sub(BARGAIN_QUEST, BARGAIN_MAIN, 1, by_gm());
     haggle.finish_cond = vec![content(QuestContentType::BargainSucc, &bargain)];
-    haggle.fail_cond = vec![content(QuestContentType::BargainFail, &bargain)];
+    haggle.fail_cond_comb = LogicType::Or;
+    haggle.fail_cond = vec![
+        content(QuestContentType::BargainFail, &bargain),
+        content(QuestContentType::ItemLessThanBargain, &bargain),
+    ];
     let blocked = sub(QuestId(93501), TALK_BLOCKED_MAIN, 1, level());
     let daily_start = cond(QuestCondType::DailyTaskStart, &[i64::from(DAILY_QUEST)]);
     let daily = sub(DAILY_QUEST_STEP, DAILY_MAIN, 1, vec![daily_start]);

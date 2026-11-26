@@ -299,6 +299,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
     },
     official(QuestContentType::BargainSucc, bargain::bargain_succ, None),
     official(QuestContentType::BargainFail, bargain::bargain_fail, None),
+    official(
+        QuestContentType::ItemLessThanBargain,
+        bargain::item_less_than_bargain,
+        Some(bargain::item_less_than_bargain_now),
+    ),
     ContentHandler {
         kind: QuestContentType::ActivityTriggerFailed,
         needs: Needs::Plugin(ACTIVITY),
