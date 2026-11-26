@@ -13,8 +13,8 @@ and fireworks.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_widget`.
 - `proto/save.proto`: Save messages `WidgetCompBin` (with the armed capture skills),
-  `CooldownBin`, `AnchorPointBin`, `DetectorHintBin`, `VectorBin`, `FireworksCompBin` and its
-  reform, scheme and param messages; pinned by `proto/schema.lock`.
+  `CooldownBin`, `AnchorPointBin`, `DetectorHintBin` (with its scene), `VectorBin`,
+  `FireworksCompBin` and its reform, scheme and param messages; pinned by `proto/schema.lock`.
 - `src/anchor.rs`: Portable waypoints: `anchor_config`, `check_place` (invalid scene, full of
   unexpired anchors, cooldown), `place`, `expire` at login, `on_anchor_op` for the seam's
   `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`; the expiry
