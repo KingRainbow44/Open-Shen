@@ -9782,12 +9782,12 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
   - [ ] **In-game:** in the own realm type `time shift +1d` on stdin, sow a field, wait a minute and type `time reset` while staying in the realm; the field keeps the growth it had (its end time not a day later) and the sprout appears once the seed's sprout time has passed since sowing.
 - [x] **HOM-48** Harvesting a ripe crop as the owner gives the item and frees the slot; a tree crop shows its fruit as separate gather points and goes with the last; visitors cannot harvest.
   - unit-tested: world-home `a_harvest_takes_one_point_and_reports_the_field_and_gather`, `harvesting_the_last_point_clears_the_sub_field_and_its_gadgets`, `a_ripe_bundle_shows_its_base_and_a_gadget_per_point_left`, `visitors_may_not_harvest`
-  - [ ] **In-game:** harvest a ripe crop as the owner; the item reaches the bag, the crop goes and the field slot shows empty and can be sown again.
+  - [x] **In-game:** harvest a ripe crop as the owner; the item reaches the bag, the crop goes and the field slot shows empty and can be sown again.
   - [ ] **In-game:** sow seed 130001 (a tree crop, bundle 150001) and wait until it is ripe; the tree stands with its fruit, each fruit is picked on its own, and the tree goes with the last.
   - [ ] **In-game:** with a friend visiting, the friend tries to harvest a ripe crop; the client offers no gather, or the server refuses it, and the owner can still harvest it.
 - [x] **HOM-49** Crops stay through a leave and return, and a field moved in edit mode keeps its crops; a removed field drops them.
   - unit-tested: world-home `moving_a_field_keeps_its_crops`, `removing_a_field_drops_its_crops`, `a_respawn_drops_the_crops_of_a_removed_field`, `an_old_save_without_gathers_left_refills_them`
-  - [ ] **In-game:** with a ripe crop, leave the realm and come back; the crop stands where it was and can still be harvested.
+  - [x] **In-game:** with a ripe crop, leave the realm and come back; the crop stands where it was and can still be harvested.
 - [x] **HOM-50** Weeding a sown sub field (`HomePlantWeedReq`) clears it and its crop.
   - unit-tested: world-home `weeding_clears_a_sown_sub_field`, `weeding_takes_the_crop_away`
   - [x] **In-game:** sow a field, then remove the seedling from the field's menu; the slot shows empty at once and can be sown again.
