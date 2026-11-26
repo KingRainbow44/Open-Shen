@@ -477,8 +477,9 @@ Each item: intent, who pushes it, what the executor calls.
   EnergyGain::Flat(amount), PropChangeReason::NONE, &[])` (agent: the intent carries no reason).
   `ReviveAvatar { avatar, hp_ratio }`: `revive(world, avatar, ReviveHp::Ratio(hp_ratio),
   HpReason::AddRevive)` (agent, as the item revive). `AddServerBuff { avatar, buff_id, secs }`:
-  `add_avatar_buff(world, avatar, BuffId(buff_id), ms)`, `secs` truncated to milliseconds as
-  045's `AddServerBuff` action does, 0 taking the buff row's own time. `DelServerBuff { avatar,
+  043's `add_server_buff(world, avatar, BuffId(buff_id), ms)`, which puts the buff on the avatar
+  or its player's team by the row's `serverBuffType`, `secs` truncated to milliseconds as 045's
+  `AddServerBuff` action does, 0 taking the buff row's own time. `DelServerBuff { avatar,
   buff_id }`: `del_avatar_buff(world, avatar, BuffId(buff_id))`, which world-combat exports.
 - `AddAbilityGroup`, `RemoveAbilityGroup` (044): feature-activity, quest; world-ability.
 - `UseItemFromAbility { uid, item, count }` (045): world-ability; player-core's `check_cost` and
@@ -2140,3 +2141,7 @@ None.
 - [11-25-2026] (21:14:30) On `feat/proto-v72-preview-and-session-recoveries`: `pathfinding.rs` answers `PathfindingLeaveSceneReq` and
   `ToTheMoonLeaveSceneReq` with a 0 retcode (7.2 only, no 3.4 rule), which stops the client's
   3 s resend (WLD-393). Reply only, so no unit test; in-game checks under WLD-393, not run.
+- [11-26-2026] (14:12:44) On `fix/game-ability-server-buff-team-type`: the `AddServerBuff`
+  executor calls 043's `add_server_buff` instead of `add_avatar_buff`, so a team row lands on the
+  player's team instead of being refused. Nothing pushes the intent yet; CMB-164's in-game check
+  is blocked on that.

@@ -695,9 +695,15 @@ Rules, all official 3.4:
   ids are reallocated on load. A loaded own buff keeps its pending flag; a team buff saves and
   loads its `pending` as it is, so the entry gives its copy back pending to each listed avatar and
   not pending to the others, as official `isModifierAdded` reads the restored set.
-- Not built: `CreatureBuffComp` (monster and gadget buffs, `is_creature_buff`), the 045 and
-  player-core `AddServerBuff` and `DelServerBuff` executors, `addServerBuff`'s current avatar
-  routing, and 044's two calls above; nothing produces those inputs yet.
+- `add_server_buff(world, avatar, buff, duration_ms)` is official
+  `PlayerAvatarComp::addServerBuff`: an avatar row goes on `avatar` (`add_avatar_buff`), a team
+  row on its owner's team (`add_team_buff`), a row of no type is `WrongBuffType` and a missing
+  row `UnknownBuff`. Official puts an avatar row on the current avatar; here the caller names the
+  avatar (agent pick: the seam's `AddServerBuff` intent carries one). The `AddServerBuff`
+  ability action keeps calling `add_avatar_buff`, as official `addServerBuffHandler` goes to
+  `BuffComp::addBuff`, which refuses a team row.
+- Not built: `CreatureBuffComp` (monster and gadget buffs, `is_creature_buff`) and 044's two
+  calls above; nothing produces those inputs yet.
 
 ### Satiation (`satiation.rs`)
 
@@ -1723,3 +1729,10 @@ None.
   queue grew with every death. `DieRecords::push` now drops every expired record and every one
   stamped after the new death. Test `a_death_after_a_clock_set_back_drops_the_records_stamped_later`,
   seen failing first.
+- [11-26-2026] (14:12:44) On `fix/game-ability-server-buff-team-type`: `add_server_buff` routes
+  a buff by its row's `serverBuffType` as official `PlayerAvatarComp::addServerBuff` (avatar
+  row on the named avatar, team row on its owner's team, no type or no row refused), exported
+  for the seam's `AddServerBuff` intent. The ability action stays avatar-only, as official.
+  Tests `a_server_buff_goes_where_its_row_type_says` and
+  `a_server_buff_of_no_type_or_no_row_is_refused`, seen failing first; CMB-164, its in-game
+  check blocked until something pushes the intent.

@@ -664,6 +664,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (an activity listing watcher 1300136; no 7.2 activity does): FEA-137 (test)
 - [ ] prerequisite (an activity that lends mirror avatars): ACC-173 (test)
 - [ ] prerequisite (drowning that kills the whole team): CMB-134 (test)
+- [ ] prerequisite (something that pushes the `AddServerBuff` intent; nothing does yet): CMB-164 (test)
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity group loading execs"): WLD-331, FEA-256
 - [ ] server data (079 "Activity schedules and conditions"): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127
