@@ -9,9 +9,9 @@ use open_shen_lua::{FlowPlatform, LuaError, SandboxSpec, ScriptCache, Vm, VmLimi
 use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    AbilityTables, AreaPolygon, AvatarTables, DungeonChallengeRow, DungeonTables, ItemTables,
-    NpcBornGroups, RefreshPolicyRow, RefreshType, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
+    AbilityGroup, AbilityGroupTable, AbilityTables, AreaPolygon, AvatarTables, DungeonChallengeRow,
+    DungeonTables, ItemTables, NpcBornGroups, RefreshPolicyRow, RefreshType, ResourcePack,
+    SceneRow, SceneTables, Table as ResourceTable, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
 };
 use open_shen_types::{
     AvatarId, ConfigId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, MonsterId,
@@ -47,6 +47,8 @@ use crate::vm::{CurrentCall, ScriptInputs, VmInstallers};
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const BIG_WORLD: SceneId = SceneId(3);
 pub(crate) const DUNGEON: SceneId = SceneId(1001);
+/// The team ability group challenge 15's row grants.
+pub(crate) const TEAM_GROUP: &str = "TeamAbility_Test_Challenge";
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 /// Big world weather area over x and z 0 to 300, raining; `NEAR` in load tests is inside.
 const RAINY_AREA: u32 = 10;
@@ -118,6 +120,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         });
         r.on_event(record::<crate::challenge::ChallengeFinished>);
         r.on_event(record::<crate::challenge::ChallengeStarted>);
+        r.on_event(record::<crate::challenge::mark::ChallengeMarked>);
         r.on_event(record::<GroupTriggerFired>);
         r.on_event(record::<GroupMonstersCleared>);
         r.on_event(record::<GroupsReplaced>);
@@ -375,7 +378,10 @@ fn pack(npc_born: &[(u32, &[u32])]) -> ResourcePack {
         ..SceneTables::default()
     });
     pack.set_ability(AbilityTables::default());
-    pack.set_avatar(AvatarTables::default());
+    pack.set_avatar(AvatarTables {
+        ability_groups: ability_groups(),
+        ..AvatarTables::default()
+    });
     pack.set_item(ItemTables::default());
     pack.set_dungeon(DungeonTables {
         challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", challenges())
@@ -393,6 +399,14 @@ fn npc_born_groups(groups: &[(u32, &[u32])]) -> NpcBornGroups {
     NpcBornGroups { suites }
 }
 
+fn ability_groups() -> AbilityGroupTable {
+    let group = AbilityGroup {
+        target_type: "ABILITY_GROUP_TARGET_TEAM".to_owned(),
+        target_abilities: Vec::new(),
+    };
+    AbilityGroupTable::from_files(vec![[(TEAM_GROUP.to_owned(), group)].into()])
+}
+
 /// Challenge rows by id: 1 timed kills with a record, then one per type or flag the tests start.
 fn challenges() -> Vec<DungeonChallengeRow> {
     let row = |id, kind: &str| DungeonChallengeRow {
@@ -406,6 +420,12 @@ fn challenges() -> Vec<DungeonChallengeRow> {
     settles.is_settle_when_all_related_player_exit_sight_as_child = true;
     let mut unsettled = row(14, "CHALLENGE_KILL_COUNT");
     unsettled.is_success_when_not_settled = true;
+    let mut host_button = row(15, "CHALLENGE_KILL_COUNT");
+    host_button.interrupt_button_type = "INTERRUPT_BUTTON_TYPE_HOST".to_owned();
+    host_button.team_ability_group_list = vec![TEAM_GROUP.to_owned()];
+    let mut trans_back = row(16, "CHALLENGE_KILL_COUNT");
+    trans_back.interrupt_button_type = "INTERRUPT_BUTTON_TYPE_ALL".to_owned();
+    trans_back.is_trans_back_when_interrupt = true;
     vec![
         timed,
         row(2, "CHALLENGE_KILL_COUNT"),
@@ -421,6 +441,8 @@ fn challenges() -> Vec<DungeonChallengeRow> {
         row(12, "CHALLENGE_GUARD_HP"),
         row(13, "CHALLENGE_SURVIVE_IN_TIME"),
         unsettled,
+        host_button,
+        trans_back,
     ]
 }
 

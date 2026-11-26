@@ -474,6 +474,26 @@ pub fn unlock_compound(world: &mut World, player: Entity, compound_id: u32) {
     send(world, Recipient::Player(uid), notify);
 }
 
+/// Every queued item keeps the time it had left and the pot is told again.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let back = rewound.back_secs();
+    let mut pots = world.query::<(Entity, &mut CompoundQueues)>();
+    let mut moved = Vec::new();
+    for (player, mut pot) in pots.iter_mut(world) {
+        if pot.queues.values().all(VecDeque::is_empty) {
+            continue;
+        }
+        for time in pot.queues.values_mut().flatten() {
+            *time = time.saturating_sub(back);
+        }
+        moved.push(player);
+    }
+
+    for player in moved {
+        notify_all(world, player);
+    }
+}
+
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -566,6 +586,8 @@ pub(crate) fn on_compound_boost(
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use open_shen_player_core::item::{BagLimits, Limit};
     use open_shen_resources::WatcherTriggerType;
     use open_shen_types::UnixMillis;
@@ -609,6 +631,30 @@ mod tests {
         assert_eq!(queue.wait_count, 2);
         assert_eq!(queue.output_time, start + COMPOUND_SECS);
         assert_eq!(harness.count(RICE), 8);
+    }
+
+    #[test]
+    fn a_clock_set_back_keeps_each_queue_its_time_left_and_resends_it() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+        let start = now(&harness);
+        enqueue(&mut harness.world, harness.player, &material(COMPOUND, 2)).unwrap();
+        harness.sent();
+
+        let at = harness.world.resource::<WallClock>().now();
+        rewind_wall_clock(
+            &mut harness.world,
+            at.saturating_sub(Duration::from_secs(3600)),
+        );
+        harness.settle();
+
+        let moved = start - 3600;
+        let queues = harness.world.get::<CompoundQueues>(harness.player).unwrap();
+        let expected = [moved + COMPOUND_SECS, moved + 2 * COMPOUND_SECS];
+        assert_eq!(queues.queues[&COMPOUND], expected);
+        let [resent] = harness.sent_of::<CompoundDataNotify>().try_into().unwrap();
+        let [queue] = resent.compound_que_data_list.try_into().unwrap();
+        assert_eq!(queue.output_time, moved + COMPOUND_SECS);
     }
 
     #[test]

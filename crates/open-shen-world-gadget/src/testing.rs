@@ -11,7 +11,7 @@ use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, V
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AbilityTables, AnimalEntity, AvatarCurveRow, BlossomChestRow, BlossomRefreshType, BuffRow,
-    ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops, ConfigAiBeta, ConfigEntity,
+    ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops, ConfigAiBeta, ConfigEntity, ConfigEntityTags,
     ConstValueRow, ConstValues, CurveInfo, DropTables, DungeonChallengeRow, DungeonTables,
     EnvAnimalGatherRow, ExplorationTables, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo,
     GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop,
@@ -808,6 +808,25 @@ fn path_hashes() -> PathHashIndex {
         path: path.to_owned(),
     });
     PathHashIndex::from_rows(rows.into()).unwrap()
+}
+
+/// `pack` with `json_name`'s gadget config starting on `tags`.
+pub(crate) fn tagged_pack(json_name: &str, tags: &[&str]) -> ResourcePack {
+    let entity_tags = ConfigEntityTags {
+        init_tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+    };
+    let config = ConfigEntity {
+        entity_tags,
+        ..ConfigEntity::default()
+    };
+    let ability = AbilityTables {
+        gadgets: [(json_name.to_owned(), config)].into(),
+        ..AbilityTables::default()
+    };
+
+    let mut data = pack();
+    data.set_ability(ability);
+    data
 }
 
 /// The pack every harness world loads; drop tests read it directly too.

@@ -35,7 +35,8 @@ use crate::ability::MEET;
 use crate::consts::GadgetType;
 use crate::error::{SpawnError, VehicleError};
 use crate::gadget::{
-    Gadget, GadgetStateComp, Interactable, StateBeginTime, leave_dead, now_s, vision_level,
+    Gadget, GadgetStateComp, Interactable, StateBeginTime, insert_init_tags, leave_dead, now_s,
+    vision_level,
 };
 use crate::monster::level::owner_world_level;
 
@@ -244,6 +245,7 @@ pub fn create_player_vehicle(
     let level = adjust_monster_level(&data, owner_world_level(world), config.default_level);
     init_gadget_props(world, entity, row, level, None);
     init_gadget_abilities(world, entity, spawn.gadget_id);
+    insert_init_tags(world, entity, spawn.gadget_id);
 
     let spec = SpawnSpec {
         scene: spawn.scene,
@@ -807,6 +809,7 @@ pub(crate) fn avatar_vehicle_info(world: &World, entity: Entity, info: &mut Scen
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::time::Duration;
 
     use open_shen_proto::game::{
@@ -814,11 +817,12 @@ mod tests {
         scene_gadget_info,
     };
     use open_shen_types::{AvatarId, PeerId};
+    use open_shen_world_ability::exec::EntityTags;
     use open_shen_world_combat::TeamBuffs;
     use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 
     use super::*;
-    use crate::testing::{BIG_WORLD, GUEST, Harness, OWNER, PLAIN, SKIFF, SKIFF_BUFF};
+    use crate::testing::{BIG_WORLD, GUEST, Harness, OWNER, PLAIN, SKIFF, SKIFF_BUFF, tagged_pack};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const SKIFF_STAMINA: f32 = 240.0;
@@ -1000,6 +1004,18 @@ mod tests {
             gadget.content,
             Some(scene_gadget_info::Content::VehicleInfo(expected))
         );
+    }
+
+    #[test]
+    fn a_player_vehicle_spawns_with_its_config_initial_tags() {
+        let data = tagged_pack("Skiff_Normal_01", &["_Mark_Sorush_Interact"]);
+        let mut harness = Harness::with_data(&[], data);
+        let scene = harness.big_world();
+
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+
+        let tags = harness.world.get::<EntityTags>(skiff).unwrap();
+        assert_eq!(tags.0, BTreeSet::from(["_Mark_Sorush_Interact".to_owned()]));
     }
 
     #[test]

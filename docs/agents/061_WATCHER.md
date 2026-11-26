@@ -568,7 +568,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `TimeIntervalHurtEvent` | 1 | `CUR_AVATAR_HURT` 1 | 043 `CreatureDamaged` window (route) | M5 |
 | `UnlockScenePointEvent` | 1 | `UNLOCK_SCENE_POINT` 1 | 054 `PointUnlocked` | M5 |
 | `AvatarExpeditionStartEvent` | 0 | `START_AVATAR_EXPEDITION` 0 | 054 `ExpeditionStarted` | M5 |
-| `ObtainAvatarEvent` | 0 | `OBTAIN_AVATAR` 0 | 054 `AvatarObtained` | M5 |
+| `ObtainAvatarEvent` | 0 | `OBTAIN_AVATAR` 0 | 054 `AvatarObtained`; built on an assumed slot order | M5 |
 | `DailyTaskRewardEvent` | 40 | `DAILY_TASK` 40 | 060 `DailyTaskFinished` (route); built | M5+ |
 | `MainCoopSavePointAndEvent` | 37 | `MAIN_COOP_SAVE_POINT_AND` 37 | 060 `MainCoopSavePoint` (route) | M5+ |
 | `DailyTaskVarUpdateEvent` | 7 | `DAILY_TASK_VAR_EQUAL` 7 | 060 `DailyTaskVarChanged` (route) | M5+ |
@@ -1143,6 +1143,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
    `_WEAPON_TYPE` 2, `_ELEMENT_TYPE` 3) and which the value it must equal? The 3.4 param struct
    lists the type first, as `PREDICATE_CURRENT_AVATAR`'s params do, but the parser has no body and
    no 3.4 or 7.2 row uses the kind. Recommended: p0 the type, p1 the value.
+   Built on the orchestrator's assumption q153 (p0 the type, p1 the value), pending the human; the
+   element filter reads the avatar's current element.
 
 ## Progress
 
@@ -2017,3 +2019,13 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   test was seen failing on its `todo!()` stub first (the expedition start test on the missing
   event). In-game checks under QST-253 in `docs/CATALOGUE.md`, not run. `OBTAIN_AVATAR` waits on
   open question 1 (QST-234).
+- [11-26-2026] (00:16:48) `OBTAIN_AVATAR` on `feat/proto-v72-page-close-and-refine-batch`, built on
+  the orchestrator's assumption q153 for open question 1 (p0 the filter type, p1 the value),
+  pending the human. Official `PlayerAvatarComp::addAvatar` raises `ObtainAvatarEvent` for each new
+  formal avatar; `ObtainAvatarWatcher` adds 1 when `getAvatarFilterParam` (1 the avatar id, 2 the
+  row's weapon type, 3 an element through a virtual call this plan reads as the current element,
+  any other type 0 after a log) equals the filter param. Player-core's `AvatarObtained` becomes
+  `WatcherEvent::AvatarObtained` with the row's weapon type and the avatar's current element.
+  Tests `obtain_avatar_counts_an_avatar_whose_filter_param_matches` and
+  `obtain_avatar_reads_zero_for_an_unknown_filter_type`, seen failing on a `todo!()` first. No 7.2
+  row uses the kind, so its in-game check under QST-254 waits on one.

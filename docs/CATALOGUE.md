@@ -3684,8 +3684,10 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   - [ ] **In-game:** `give 107006 1`, `tp 1586 280 -1507` and open the Shrine of Depths of group 133001328 (config 328001, gadget 70360041) with its key; the key is used and the shrine opens.
 - [ ] **WLD-218** The distance check reads the default distance and the log interval from the
   `CONST_VALUE_DISTANCE_CHECK` slots official 3.4 reads.
-  - partial: first slot taken as the distance, second as the interval / unconfirmed against the 3.4
-    binary data (048 task)
+  - partial: first slot taken as the distance, second as the interval / unconfirmed: the 3.4
+    source dump holds no body of the const loader or the two getters, and the 7.2 client reads
+    nothing of the row (048 task)
+  - blocked: server data (079 "Distance check const slot order")
 - [x] **WLD-219** A quest gadget dies when used and drives its quest's `INTERACT_GADGET`.
   - unit-tested: world-gadget `a_quest_gadget_dies_when_used_and_reports_its_interaction`
   - [ ] **In-game:** reach a quest step that asks to examine an object (a quest gadget); pressing F
@@ -3693,8 +3695,14 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
 - [ ] **WLD-220** Post-3.4 gadget types carry the 7.2 client's entity type codes.
   - partial: 3.4's `ConfigEntityType` codes stand in (048 task)
   - blocked: client recovery (7.2 entity type codes)
-- [ ] **WLD-221** Gadget spawns carry their config's initial entity tags (`entityTags.initTags`).
-  - partial: not inserted (048 task, needs 045's `EntityTags` and 044's `ConfigEntity`)
+- [x] **WLD-221** Gadget spawns carry their config's initial entity tags (`entityTags.initTags`).
+  - unit-tested: resources `a_gadget_config_reads_its_initial_entity_tags_in_file_order`;
+    world-gadget `a_group_gadget_appears_with_its_config_initial_tags_and_no_tag_notify`,
+    `a_player_vehicle_spawns_with_its_config_initial_tags`
+  - [ ] **In-game:** blocked until a 7.2 gadget config lists `entityTags.initTags` (none does);
+    then load the group holding such a gadget; its appear carries the tags in `tag_list` and no
+    `EntityTagChangeNotify` follows.
+    - blocked: prerequisite (a 7.2 gadget config that lists `entityTags.initTags`; none does)
 
 ### 4.2 Chests and search points
 Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans: 048, 055. Milestones: M2, M3.
@@ -4085,6 +4093,8 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     particle lies on the ground and touching it removes it (no energy until 042).
 - [ ] **WLD-254** `MAX_SPLIT_COUNT` and the `autoEnterBag` flag come from official data.
   - partial: 10 and the pack's `DropMaterial.json` stand in (048 task)
+  - blocked: server data (079 "Drop landing and spread constants")
+  - blocked: client recovery (7.2 material `autoEnterBag` column)
 - [x] **WLD-255** Elemental skills that make particles drop `ceil(baseEnergy * ratio / per_ball)`
   balls per scene player (owner-only), each pickup filling the picker's burst; more than 20 is
   refused and big-world-only balls skip dungeons.
@@ -6112,16 +6122,19 @@ Crates: world-group (`challenge/mod.rs`, `kind.rs`). Plans: 047. Milestones: M2,
   - [x] **In-game:** in co-op, start a challenge with both players near it, then the guest walks out of range; the guest's banner goes while the host's challenge keeps counting.
   - [ ] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group; the guest's banner appears with the current kill count and time, and goes again on leaving.
   - [x] **In-game:** in co-op, the host starts a challenge with the guest near it, then the guest leaves the world from the co-op menu; the guest's own world shows no challenge banner while the host's challenge keeps counting.
-- [ ] **DUN-5** `DungeonInterruptChallengeReq` interrupts a running challenge from the client (official `finishChallengeByClient`, no success or fail event).
-  - partial: the finish reason exists / no handler
-  - [ ] **In-game:** start a challenge whose row shows an interrupt button (`interruptButtonType` set) and press it; the challenge ends with no success or fail event and its start device offers it again.
-- [ ] **DUN-74** A running challenge grants its row's `teamAbilityGroupList` groups to the team (32 challenge rows) and takes them back when it ends.
-  - partial: the ability group runtime exists (CMB-97) / world-group does not read the list
-  - see also: WLD-189
-- [ ] **DUN-75** `ActiveChallenge` first finishes the player's challenges in the group (official `finishAllPlayersChallengesInGroup`, the player challenge system).
-  - partial: not built
-- [ ] **DUN-76** `SetChallengeEventMark` raises `LuaMarkedChallengeEvent` for the activities that listen to it.
-  - partial: the mark is stored / the event is not raised
+- [x] **DUN-5** `DungeonInterruptChallengeReq` interrupts a running challenge from the client (official `finishChallengeByClient`): the request's row needs an `interruptButtonType`, a host button the sender in its own world; the challenge fails with the group's fail event (official checks the finish reason, not the interrupt stat, before skipping events), and a row with `isTransBackWhenInterrupt` moves the sender to the group's block entry. Every refusal answers -1.
+  - unit-tested: world-group `a_button_lets_through_everyone_but_a_host_button_only_the_world_owner`, `a_host_interrupt_fails_the_challenge_with_its_event`, `a_host_button_refuses_a_guest_and_a_row_without_one_refuses_everyone`, `an_interrupt_needs_a_known_row_a_loaded_group_and_a_running_index`, `a_trans_back_row_moves_the_interrupter_to_the_group_entry`
+  - [ ] **In-game:** at scene 3 x -676, z 1675 (`tp -676 172 1675 3`), option 177 on worktop 541003 of group 133106541 starts challenge 259 (index 666, a `TRIGGER_IN_TIME` with a host interrupt button); press the challenge banner's interrupt button: `DungeonInterruptChallengeRsp` answers 0, the banner closes as failed, and the group's fail trigger resets the device (worktop 541003 offers option 177 again).
+  - [ ] **In-game:** in co-op, the host starts the same challenge with the guest near it; the guest's interrupt is refused (retcode -1, the challenge keeps running), the host's ends it.
+- [x] **DUN-74** A running challenge grants its row's `teamAbilityGroupList` groups to the team (32 challenge rows) and takes them back when it ends: granted at begin to the group's viewers it is shown to and to a player's first sight of the group, taken at every finish, from a child dropped at its father's end and on leaving view (official `operatePlayerAbilityGroup`). The 3.4 `abilityGroupName` has no 7.2 column.
+  - unit-tested: world-group `a_running_challenge_holds_its_team_ability_groups_until_it_ends`, `a_guest_gets_the_team_ability_groups_on_sight_and_loses_them_out_of_view`, `a_child_dropped_at_its_father_end_gives_back_its_team_ability_groups`
+  - see also: WLD-189, CMB-97
+  - [ ] **In-game:** `dungeon 7703 @<uid>` (scene 35848), then option 94 on worktop 1041 of group 235848001 starts challenge 2010037; the gate trace shows `AbilityChangeNotify` for the team entity adding the abilities of `ActivityAbility_SummerTimeV2_KazuhaDungeon` (the Kazuha wind skill shows), and removing them when the challenge succeeds, fails or is interrupted.
+- [x] **DUN-75** `ActiveChallenge` and `StartChallenge` first fail every challenge of the groups the group's viewers see (official `finishAllPlayersChallengesInGroup`), so a running index restarts; `StartFatherChallenge` does it after its conditions, sparing the father and its children.
+  - unit-tested: world-group `finishing_the_players_challenges_fails_every_group_its_viewers_see`, `a_father_start_fails_the_rest_but_keeps_itself_and_its_children`; script `active_challenge_restarts_a_running_index_its_viewers_see`
+- [x] **DUN-76** `SetChallengeEventMark` and the marked challenge raise `ChallengeMarked` (official `LuaMarkedChallengeEvent`) to the world owner's activities: at the mark (gather marks only), on each counted trigger and at every finish; a time mark carries the seconds left, a gather mark the fire count and limit of its `EVENT_ANY_GADGET_DIE` trigger.
+  - unit-tested: world-group `marks_match_the_lua_table_codes`, `a_time_mark_carries_the_seconds_left_and_no_limit`, `a_gather_mark_carries_the_last_gadget_die_trigger_count_and_limit`, `only_a_trigger_of_its_event_reports_a_fire_count_and_limit`, `a_time_mark_waits_for_the_finish_and_carries_the_seconds_left`, `a_gather_mark_is_raised_at_once_on_each_counted_trigger_and_at_the_finish`
+  - partial: the event is raised / no activity listens yet (official flight and sprint boat), so nothing shows in game
 
 ### 8.2 Group challenge conditions
 Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2, M3.
@@ -7195,7 +7208,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - partial: the quest, `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened` and vehicle routes are built / the rest of 061's catalog rows wait
   - plan: 061 (task "032 routes into `feed`")
 - [ ] **QST-234** The 3.4 avatar and equipment kinds with no entry on main never move their watchers: `RELIQUARY_SET_NUM` (3 7.2 rows), `WEAR_RELIQUARY` (1), `FULL_SATIATION_TEAM_AVATAR_NUM` (1), `SHIELD_SOURCE_NUM` (1), `START_AVATAR_EXPEDITION` and `OBTAIN_AVATAR` (0 each).
-  - partial: `RELIQUARY_SET_NUM` and `WEAR_RELIQUARY` are built (QST-250), `FULL_SATIATION_TEAM_AVATAR_NUM`, `SHIELD_SOURCE_NUM` and `START_AVATAR_EXPEDITION` too (QST-253) / `OBTAIN_AVATAR` waits: official's param parser has no decompiled body, so which slot holds the avatar filter type is unknown
+  - partial: `RELIQUARY_SET_NUM` and `WEAR_RELIQUARY` are built (QST-250), `FULL_SATIATION_TEAM_AVATAR_NUM`, `SHIELD_SOURCE_NUM` and `START_AVATAR_EXPEDITION` too (QST-253), `OBTAIN_AVATAR` on an assumed slot order (QST-254) / the human confirms that order
   - blocked: human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot)
   - plan: 061 (task "032 routes into `feed`")
 - [x] **QST-250** The 3.4 artifact kinds move their watchers as official, through player-core's `EquipChanged` (one per official `internalWearEquip` or `internalTakeOffEquip`, a swap's take-offs first): `WEAR_RELIQUARY` (a formal avatar's wear leaving it at exactly p0 artifacts adds one, a take-off leaving it one below takes one back; the refresh counts avatars wearing p0 or more) and `RELIQUARY_SET_NUM` (an avatar starting or stopping to wear the same-set count, empty read as 4, of one set at rank p0 or above adds or takes back one; the refresh counts such avatars).
@@ -7207,6 +7220,11 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - unit-tested: player-core `each_avatar_sent_out_tells_the_watchers`; world-combat `an_add_ending_penalised_or_over_the_bound_says_the_avatar_is_full`; world-ability `an_avatar_counts_its_shield_abilities_on_each_add`; player-watcher `start_avatar_expedition_counts_every_start`, `shield_source_num_counts_an_add_reaching_its_count_above_two`; game `the_full_satiation_count_takes_the_player_s_own_full_field_avatars`
   - [ ] **In-game:** with hidden achievement 82040 (`FULL_SATIATION_TEAM_AVATAR_NUM` 4) open, feed each of the four party characters dishes until it is too full to eat, all within 30 s (the overeating penalty); 82040 completes with the fourth.
   - [ ] **In-game:** with achievement 82062 (`SHIELD_SOURCE_NUM` 3) open, put three different characters' shields on the active character at once (Zhongli, Noelle and Diona, say); 82062 completes.
+- [x] **QST-254** `OBTAIN_AVATAR` moves its watcher as official `ObtainAvatarWatcher`: each new formal avatar adds one when its filter param under the filter type (1 the avatar id, 2 the row's weapon type, 3 its current element; any other type reads 0) equals the value. Assumed, pending the human (061 open question 1): p0 holds the filter type and p1 the value.
+  - unit-tested: player-watcher `obtain_avatar_counts_an_avatar_whose_filter_param_matches`, `obtain_avatar_reads_zero_for_an_unknown_filter_type`
+  - blocked: human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot)
+  - [ ] **In-game:** with a watcher of kind `OBTAIN_AVATAR` open (p0 2, p1 12, say), obtain a bow character; the watcher completes.
+    - blocked: prerequisite (a 7.2 row using `OBTAIN_AVATAR`; none does)
 - [ ] **QST-235** The 3.4 world and map kinds with no entry on main never move their watchers: `TELEPORT_WITH_CERTAIN_PORTAL`, `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 row each).
   - partial: `WORLD_GATHER`, `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA` and `TALK_NUM` are built (QST-246), `TELEPORT_WITH_CERTAIN_PORTAL` too (QST-252) / `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` wait
   - plan: 061 (task "032 routes into `feed`")
@@ -8218,11 +8236,14 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - blocked: server data (079 "Escoffier cook drops")
   - blocked: human decision (068 Q3, Q4)
   - see also: CMB-111
-- [x] **FEA-107** Processing at the cooking pot (`PlayerCompoundMaterialReq`): queued items finish one after another up to the queue size; a locked compound is refused, and a random compound while its dish is at the stack limit; `GetCompoundDataReq` reports the queues.
-  - unit-tested: feature-craft `queued_items_finish_one_after_another`, `enqueueing_past_the_queue_size_is_refused`, `a_locked_compound_is_refused`, `a_default_or_unknown_compound_is_not_stored`, `a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit`, `queue_data_reports_zero_output_time_when_everything_is_ready`
+- [x] **FEA-107** Processing at the cooking pot (`PlayerCompoundMaterialReq`): queued items finish one after another up to the queue size; a locked compound is refused, and a random compound while its dish is at the stack limit; `GetCompoundDataReq` reports the queues; setting the clock back keeps each queued item the time it had left and resends the queues.
+  - unit-tested: feature-craft `queued_items_finish_one_after_another`, `enqueueing_past_the_queue_size_is_refused`, `a_locked_compound_is_refused`, `a_default_or_unknown_compound_is_not_stored`, `a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit`, `queue_data_reports_zero_output_time_when_everything_is_ready`, `a_clock_set_back_keeps_each_queue_its_time_left_and_resends_it`
   - [x] **In-game:** start processing two meat at the cooking pot, wait for the timer, collect; the
     processed items arrive and the queue empties. While one item waits and one is ready, the pot
     shows one ready and one waiting, not the reverse.
+  - [ ] **In-game:** type `time shift +1d` on stdin, start processing meat at the cooking pot and
+    type `time reset` while staying logged in; `CompoundDataNotify` arrives after the reset and the
+    pot shows the time the item had left, not a day more, and the item finishes when it ends.
 - [x] **FEA-108** Collecting processed items (`TakeCompoundOutputReq`) by group, and the 7.2 claim all: every finished output in one response, unfinished items kept, a full bag keeping that output in the pot with the bag-full notice; nothing ready answers not finished.
   - unit-tested: feature-craft `taking_a_random_compound_into_a_full_bag_keeps_the_queue`, `taking_with_nothing_ready_fails_with_not_finish`, `taking_by_group_collects_every_ready_compound`, `claiming_all_takes_every_finished_output_and_leaves_unfinished_items`, `claiming_all_with_nothing_finished_fails_with_not_finish`, `claiming_all_rolls_a_ready_random_compound_beside_the_others`, `claiming_all_takes_the_rest_when_one_compound_is_refused`, `a_lone_random_take_skips_the_strict_check_past_the_soft_kind_limit`, `an_unknown_group_is_not_found_config`
   - blocked: human decision (068 Q1, Q2)
@@ -9962,10 +9983,11 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - unit-tested: feature-home `max_slots_reads_the_level_rows_slot_count`, `max_slots_falls_back_to_config_without_the_name`, `every_trust_rank_names_its_craft_slot_count`
   - [x] **In-game:** at each trust rank reached, open the furniture craft screen; the slot count matches the level row's `furnitureMakeSlotCount`.
 - [x] **HOM-41** Crafting furniture: start pays the materials into a slot, the finish timer runs by wall clock, and take grants the furniture and frees the slot; setting the clock back keeps a running craft the time it had left.
-  - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`, `a_clock_set_back_keeps_a_running_craft_its_remaining_time`
+  - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`, `a_clock_set_back_keeps_a_running_craft_its_remaining_time`, `a_clock_set_back_pushes_the_rebased_slots_to_the_open_page`, `a_clock_set_back_pushes_nothing_without_a_craft`
   - [x] **In-game:** start a furniture craft, relog after its time, claim; the furniture arrives in the furnishing inventory and trust rank exp rises on the first craft only.
   - [ ] **In-game:** type `time shift +1d` on stdin, start a furniture craft, wait a minute and type `time reset` while staying logged in; reopening the craft page shows the time it had left, not a day more, and the craft finishes when it ends.
     - FAIL 2026-11-25 B-31: a craft started on a +7d shift still reads 7 days 13 hours on the open session after `time reset`; nothing is resent and the page asks `FurnitureMakeReq` once per session, a relog shows the right 13h53m
+  - [ ] **In-game:** with a craft running after `time shift +1d`, type `time reset` while staying logged in; the gate trace shows an unasked `FurnitureMakeRsp` right after the reset, the client logs no error for it, and the Creation Queue shows the rebased time left without a relog.
 - [x] **HOM-93** A running craft finished early pays the accelerate item.
   - unit-tested: feature-home `fast_finish_pays_the_accelerate_item`, `get_now_through_take_all_pays_the_accelerate_item`
   - see also: PRO-291
@@ -10696,15 +10718,22 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** with Nilou's party of Hydro and Dendro characters, use her Elemental Skill, then trigger Bloom on the opponent; Bountiful Core appears as your summon instead of Dendro Core.
   - [ ] **In-game:** with Hanachirusato in play, let summons of either side leave play; its Cleansing Ritual Progress counts up to 3, and the next weapon or artifact costs 2 less and discards it.
 - [ ] **GCG-80** The remaining weekly guests: 256, 260, 261, 268, 296 and those after 270.
-  - partial: the other weekly guests from 222, the NPC guests, every random-pool card behind Mamere's pool and the Technique pool are scripted, so 246, 248, 264 and 269 play / these wait on unscripted characters (Wriothesley, Chevreuse, Navia, Clorinde, Illuga)
-  - unit-tested: gcg-engine `pack_cards` (one test per scripted random-pool and Technique card, under `OPEN_SHEN_TEST_PACK`), `tests/pack_decks.rs` (every deck of guests 246, 248, 264 and 269)
-  - [ ] **In-game:** in a week whose roll holds weekly guest 256, challenge it; the start is refused with the card game's error and no table loads.
+  - partial: the other weekly guests from 222, the NPC guests, every random-pool card behind Mamere's pool, the Technique pool, the talents of scripted characters, Wriothesley, Chevreuse, Navia, Clorinde and Zhongli with their talents, and Cicin's Cold Glare (on the assumption under 076 open question 1) are scripted, so 246, 248, 256, 260, 261, 264 and 269 play / 268 waits on Furina, whose Arkhe switch changes her card id mid-duel (076 "Guest character vocabulary"); 296, the later guests, 65 talents and the talent events Bullet Trick and Lunar Cycles Unending wait on unscripted characters (Illuga, Ineffa, Aino and more)
+  - unit-tested: gcg-engine `pack_cards` (one test per scripted random-pool, Technique and talent card and per guest character's skills, under `OPEN_SHEN_TEST_PACK`), `tests/pack_decks.rs` (every deck of guests 246, 248, 256, 260, 261, 264 and 269, the invitation games of Candace, Wriothesley, Chevreuse, Zhongli and Navia), `target_holds_tag_reads_the_rows_of_the_cards_its_character_holds`, `convert_healing_stacks_the_heal_onto_its_card_unless_its_condition_fails`, `a_draw_filtered_by_card_takes_only_copies_of_that_card`, `create_card_with_a_max_stack_adds_its_usage_override_up_to_it`
+  - [ ] **In-game:** in a week whose roll holds weekly guest 268, challenge it; the start is refused with the card game's error and no table loads.
+  - [ ] **In-game:** in a week whose roll holds weekly guest 256, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** in a week whose roll holds weekly guest 260, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** in a week whose roll holds weekly guest 261, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** `give` Revelrous Beats and two weapon cards, build a deck holding them and duel an NPC guest; played with both weapons in hand, it draws two cards and adds two Omni dice.
   - [ ] **In-game:** in a week whose roll holds weekly guest 246, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** in a week whose roll holds weekly guest 248, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** in a week whose roll holds weekly guest 264, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** in a week whose roll holds weekly guest 269, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** `give` Nature and Wisdom, build a deck holding it and duel an NPC guest; played, it draws one card and opens Switch Hand, and after confirming two switched cards your turn goes on.
+  - [ ] **In-game:** `give` Genesis of Starsigns, build a deck with Mona holding it and duel an NPC guest; played with Mona active, she equips it and uses her Normal Attack, Genesis of Starsigns (In Effect) shows in your combat statuses, and her next Normal Attack costs one unaligned die less.
+  - [ ] **In-game:** `give` The Overflow, build a deck with Candace holding it and duel an NPC guest; played with Candace active and 2 energy, she equips it and uses her Burst, and after her next Normal Attack the opposing active character takes 1 more Hydro, once that round.
+  - [ ] **In-game:** `give` Book of Blinding Light, build a deck with Albedo holding it and duel an NPC guest; played as a fast action, Albedo equips it, Solar Isotoma appears as your summon, Silver Isotoma shows 2 usages in your combat statuses and one die is added.
+  - [ ] **In-game:** `give` Surge of Lightning, build a deck with Razor holding it and duel an NPC guest; played with Razor active, he equips it and gains The Wolf Within for 1 round, and its hit after his Normal Attack deals 3 Electro.
 - [ ] **GCG-81** Every other card, authored from its description, so any deck a player builds can duel.
   - partial: a deck with an unwritten card is refused at setup / the text map extraction for the card game tables (076 stage 3 pack task) and the remaining cards are not done
   - blocked: server data (079 "GCG skill configs")

@@ -416,9 +416,10 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied;
 back to 900 s. Official 3.4 reads both from that row (`getDefaultCheckDistance`,
 `getCheckDistanceAnticheatLogInterval`), but its loader is not in the decompiled source, so the
 order is read from the magnitudes (agent): 50 is a distance in metres, 900 an interval in
-seconds. The 7.2 client does not settle it: client analysis found no read of
-`CONST_VALUE_DISTANCE_CHECK` (const id 145) in the 7.2 client's native code (only an immediate
-id passed to its const value readers was searched), so the row reads as server-only.
+seconds (`079#distance-check-const-slot-order`). The 7.2 client does not settle it: client
+analysis found no read of `CONST_VALUE_DISTANCE_CHECK` (const id 145) in the 7.2 client's native
+code (only an immediate id passed to its const value readers was searched), so the row reads as
+server-only.
 Neither is the client's own interaction range: the 7.2 client offers
 interaction while the avatar is inside the gadget's intee trigger, radius 3.0 m by default and
 overridden per gadget config (median 2.0 m, largest 50 m; recovered from the 7.2 client), so a
@@ -1947,7 +1948,7 @@ All present in animegamedata2 at 7.2 unless stated:
 - `ConstValueExcelConfigData` `CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID` (`[70600065]`), the drop
   gadget of an item without one.
 - `BinOutput/Gadget` configs (704 `ConfigGadget_*.json` files) through 018's path index: HP
-  presence. Their `misc.gear` is not read (see Gears); they carry no controller script name.
+  presence, and `entityTags.initTags` through 044's `ConfigEntity` (no 7.2 config lists any). Their `misc.gear` is not read (see Gears); they carry no controller script name.
 - `BinOutput/Gadget` `vehicle` blocks (`vehicleType`, `defaultLevel`,
   `stamina.staminaUpperLimit`) for player vehicles. `CONST_VALUE_VEHICLE_CONFIG` (`[30, 5, 1, 50,
   10]` in 7.2) holds official's create distance and cooldown, enter distance, vehicle distance and
@@ -2369,10 +2370,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   mark, so the manifest records the peer field as an any-bit mask, 0x7E00000 (Open questions).
 - [ ] Confirm which `CONST_VALUE_DISTANCE_CHECK` element official 3.4 reads as its default check
   distance and which as its log interval (`getDefaultCheckDistance`,
-  `getCheckDistanceAnticheatLogInterval`, inlined in the 3.4 binary data); until then the first
-  and the second. No read of the row was found in the 7.2 client's native code, so only the 3.4
-  binary data settles it.
+  `getCheckDistanceAnticheatLogInterval`); until then the first and the second. Blocked: the 3.4
+  source dump holds no body of the loader or either getter, and no read of the row was found in
+  the 7.2 client's native code (`079#distance-check-const-slot-order`).
 - [ ] Find `MAX_SPLIT_COUNT` in the 3.4 binary data and `autoEnterBag` through 018's name map.
+  Blocked: `MAX_SPLIT_COUNT` is a function-local constant whose value the 3.4 source dump never
+  shows (`079#drop-landing-and-spread-constants`), and no 7.2 material column is located as
+  `autoEnterBag` (client recovery).
 - [ ] Recover the 7.2 client's entity type codes for the gadget types 3.4 lacks; 3.4's
   `ConfigEntityType` codes stand in.
 - [ ] Gather respawn by save type: confirm in the 3.4 binary data which
@@ -2401,7 +2405,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `ServerCreateGadgetOnKillMixin`'s `on_owner_killed` is a 045 `KillFn`, handed the
   `CreatureDied` death; `ability::on_creature_died` runs `exec::owner_killed` before the death
   handlers despawn the actor.
-- [ ] Gadget spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
+- [x] Gadget spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
   a notify, as official `Gadget` init's `changeTag(.., false)`; 044's `ConfigEntity` reads the
   field.
 - [x] Install 045's `LuaCallHooks::gadget_id` at init (`gadget::lua_gadget_id`), so an ability
@@ -3514,3 +3518,22 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `a_restored_rot_round_platform_comes_back_turned_to_its_saved_point` (seen failing first) and
   `a_restored_platform_off_a_rot_round_route_keeps_its_script_rotation`. In-game check under
   WLD-277, not run.
+- [11-26-2026] (00:31:02) On `feat/world-gadget-init-tags-and-distance-consts`: WLD-218 not
+  built. The 3.4 source dump declares `ConstValueExcelConfigMgr::loadConfig` without a body and
+  holds neither getter, and its `checkConfig` (default distance at least the gadget interact
+  check distance) passes either order, so the slot order stays the magnitude rule
+  (`079#distance-check-const-slot-order`, new). WLD-254 not built: `MAX_SPLIT_COUNT` stays
+  `079#drop-landing-and-spread-constants` and `autoEnterBag` client recovery; neither is in the
+  7.2.0 pack.
+- [11-26-2026] (00:46:10) Initial entity tags (`feat/world-gadget-init-tags-and-distance-consts`,
+  WLD-221), official 3.4 `Gadget::initByConfigWithParam`, which `EntityMgr::createGadget` runs
+  for every server gadget, vehicles included, and `createClientGadget` does not: design, test
+  first. 044's `ConfigEntity` gains `entity_tags: ConfigEntityTags { init_tags }`
+  (`entityTags.initTags`); `gadget::insert_init_tags` adds them to 045's `EntityTags` with no
+  `EntityTagChangeNotify`, after `init_gadget_abilities` and before the spawn, so the appear's
+  `tag_list` carries them; `spawn_gadget_as` and `create_player_vehicle` call it, client gadgets
+  do not. A config without tags inserts no component. Unit tests: the config read, a group
+  gadget's appear info and no notify, a vehicle's tags; each seen failing first (the field
+  skipped, a `todo!()` stub). No 7.2 gadget config lists `entityTags` (two obfuscated
+  single-list blocks are empty wherever they appear), so it changes nothing on today's data; the
+  in-game check under WLD-221 waits on such a config.

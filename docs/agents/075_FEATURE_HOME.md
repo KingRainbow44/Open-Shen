@@ -1323,3 +1323,12 @@ marked blocked in the crate's `INDEX.md`.
   `onGetHomeLevelUpRewardReq`, and `take_level_reward` now refuses before the home opens
   (`HOME_STATE_NOT_OPEN`, official `getHomeLevelUpReward`). Test seen failing first; in-game
   checks under HOM-36 and PRO-300, not run.
+- [11-26-2026] (00:16:23) on `fix/world-home-furniture-make-after-clock-rewind`: B-31 showed the
+  7.2 client sends `FurnitureMakeReq` once a session, so a rebased craft stayed on its shifted
+  finish time until a relog. `make::on_clock_rewound` now pushes the slots as an unasked
+  `FurnitureMakeRsp` (built by `make_rsp`, shared with `on_make`) before `check_finish`. Official
+  has no slot notify (its only other carrier, `FurnitureMakeBeHelpedNotify`, adds a helper entry),
+  so the reply shape is the agent's pick. Tests
+  `a_clock_set_back_pushes_the_rebased_slots_to_the_open_page` and
+  `a_clock_set_back_pushes_nothing_without_a_craft`, the first seen failing first; in-game check
+  under HOM-41, not run.

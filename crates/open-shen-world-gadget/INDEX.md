@@ -130,7 +130,8 @@ monster weapons and the monster death pipeline.
   `spawn_gadget` (an owned one inherits the owner's
   origin owner; a script gadget whose prop row has
   no curve at its level is refused, `NoGadgetCurve`; props from world-combat's
-  `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities`;
+  `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities` and
+  `insert_init_tags`, the config's `entityTags.initTags` as `EntityTags` with no notify;
   `spawn_gadget_as` appears with another vision type than `VISION_BORN`),
   046's spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living
   gadget's HP to zero), `report_death`, `record_left` (dead record through world-group's
@@ -334,6 +335,7 @@ monster weapons and the monster death pipeline.
 - `src/vehicle.rs`: `Vehicle` (official `GadgetVehicleComp`, on every excel type `Vehicle` gadget:
   owner, seats, stamina), `create_player_vehicle` (official `createPlayerVehicle`: needs type
   `Vehicle` and a `BinOutput/Gadget` vehicle block, `VISION_MEET`, the block's level and stamina,
+  the config's initial tags,
   an older vehicle of the same owner and gadget dies with `SUB_REPLACE`), `enter`, `exit`,
   `riding`, the `VehicleInteractReq` handler (success to the scene, a refusal to the sender),
   the `LeftScene` cleanup (a guest's vehicles die with `SUB_PLAYER_LEAVE`), the
