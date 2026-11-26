@@ -5,6 +5,7 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::props::level;
 use open_shen_player_quest::rand_task::{Payee, RandTaskHooks, reward};
+use open_shen_player_watcher::{WatcherEvent, feed};
 use open_shen_proto::game::remove_rand_task_info_notify::FinishReason;
 use open_shen_proto::game::{AddRandTaskInfoNotify, RemoveRandTaskInfoNotify, Vector};
 use open_shen_resources::{
@@ -534,7 +535,9 @@ fn pay(world: &mut World, scene: Entity, drop_id: DropId, cap: u32) {
             .get::<PlayerUid>(player)
             .is_some_and(|uid| uid.0 == owner_uid);
         let payee = if host { Payee::Host } else { Payee::Guest };
-        reward(world, player, drop_id, cap, payee);
+        if reward(world, player, drop_id, cap, payee) {
+            feed(world, player, &WatcherEvent::RandTaskFinished);
+        }
     }
 }
 
