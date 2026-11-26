@@ -6,7 +6,7 @@ use open_shen_player_core::basic::open_state::OpenStateId;
 use tracing::warn;
 
 /// Official 3.4 values; Sumeru's and Fontaine's match the 7.2 rows that open on their city quests.
-const NAMES: [(&str, u32); 24] = [
+const NAMES: [(&str, u32); 43] = [
     ("OPEN_STATE_CITY_REPUATION_MENGDE", 800),
     ("OPEN_STATE_CITY_REPUATION_LIYUE", 801),
     ("OPEN_STATE_CITY_REPUATION_INAZUMA", 803),
@@ -32,6 +32,26 @@ const NAMES: [(&str, u32); 24] = [
     ("OPEN_STATE_TRIBAL_REPUTATION_DRILLHEAD_02", 5215),
     ("OPEN_STATE_TRIBAL_REPUTATION_BISONSAURUS", 5502),
     ("OPEN_STATE_TRIBAL_REPUTATION_BISONSAURUS_02", 5503),
+    // The 7.2 client's constants for the offerings 3.4 lacks.
+    ("OPEN_STATE_OFFERINGPARI", 3600),
+    ("OPEN_STATE_WISHINGPOND", 4004),
+    ("OPEN_STATE_SILONG", 4400),
+    ("OPEN_STATE_NATLAN_TEMPLE_OFFERING", 5009),
+    ("OPEN_STATE_NORDKALAI_OFFERING_01", 6004),
+    ("OPEN_STATE_NORDKALAI_OFFERING_02", 6006),
+    ("OPEN_STATE_NORDKALAI_OFFERING_03", 6007),
+    ("OPEN_STATE_NORDKALAI_OFFERING_04", 6314),
+    ("OPEN_STATE_NORDKALAI_OFFERING_05", 6315),
+    ("OPEN_STATE_NORDKALAI_OFFERING_06", 6316),
+    ("OPEN_STATE_FIRMAMENTMNEMO", 6502),
+    ("OPEN_STATE_NORDKALAI_OFFERING_07", 6701),
+    ("OPEN_STATE_NORDKALAI_OFFERING_08", 6702),
+    ("OPEN_STATE_TPSALTAR", 7011),
+    ("OPEN_STATE_SNEZHNAYA_OFFERING_01", 7014),
+    ("OPEN_STATE_SNEZHNAYA_OFFERING_02", 7015),
+    ("OPEN_STATE_SNEZHNAYA_OFFERING_03", 7016),
+    ("OPEN_STATE_SNEZHNAYA_OFFERING_04", 7200),
+    ("OPEN_STATE_SNEZHNAYA_OFFERING_05", 7201),
 ];
 
 /// True for no state at all, an empty or `OPEN_STATE_NONE` name, and a `defaultState` row.
@@ -88,6 +108,35 @@ mod tests {
             assert_eq!(by_name(&name), Some(OpenStateId(id)), "{name}");
             let name = format!("{name}_02");
             assert_eq!(by_name(&name), Some(OpenStateId(second)), "{name}");
+        }
+    }
+
+    #[test]
+    fn post_3_4_offering_names_resolve_to_their_7_2_ids() {
+        let offerings = [
+            ("OPEN_STATE_OFFERINGPARI", 3600),
+            ("OPEN_STATE_WISHINGPOND", 4004),
+            ("OPEN_STATE_SILONG", 4400),
+            ("OPEN_STATE_NATLAN_TEMPLE_OFFERING", 5009),
+            ("OPEN_STATE_NORDKALAI_OFFERING_01", 6004),
+            ("OPEN_STATE_NORDKALAI_OFFERING_02", 6006),
+            ("OPEN_STATE_NORDKALAI_OFFERING_03", 6007),
+            ("OPEN_STATE_NORDKALAI_OFFERING_04", 6314),
+            ("OPEN_STATE_NORDKALAI_OFFERING_05", 6315),
+            ("OPEN_STATE_NORDKALAI_OFFERING_06", 6316),
+            ("OPEN_STATE_FIRMAMENTMNEMO", 6502),
+            ("OPEN_STATE_NORDKALAI_OFFERING_07", 6701),
+            ("OPEN_STATE_NORDKALAI_OFFERING_08", 6702),
+            ("OPEN_STATE_TPSALTAR", 7011),
+            ("OPEN_STATE_SNEZHNAYA_OFFERING_01", 7014),
+            ("OPEN_STATE_SNEZHNAYA_OFFERING_02", 7015),
+            ("OPEN_STATE_SNEZHNAYA_OFFERING_03", 7016),
+            ("OPEN_STATE_SNEZHNAYA_OFFERING_04", 7200),
+            ("OPEN_STATE_SNEZHNAYA_OFFERING_05", 7201),
+        ];
+
+        for (name, id) in offerings {
+            assert_eq!(by_name(name), Some(OpenStateId(id)), "{name}");
         }
     }
 

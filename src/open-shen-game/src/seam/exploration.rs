@@ -25,7 +25,7 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{ActionReason, flush_item_notifies, grant_with_stack_limit};
 use open_shen_player_core::scene_progress::is_area_unlocked;
 use open_shen_player_core::team::facts::WorldFacts;
-use open_shen_player_quest::intent::SetAranaraCollection;
+use open_shen_player_quest::intent::{RefreshGroupSuite, SetAranaraCollection};
 use open_shen_player_quest::{QuestTrigger, WorldReads, trigger};
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, GetInvestigationMonsterReq, GetInvestigationMonsterRsp,
@@ -703,6 +703,7 @@ fn group_request(world: &mut World, intent: GroupRequest) {
     let (uid, groups) = match &intent {
         GroupRequest::Register { uid, groups, .. }
         | GroupRequest::Unregister { uid, groups, .. } => (*uid, groups.clone()),
+        GroupRequest::Refresh { uid, group, .. } => (*uid, vec![*group]),
     };
     if uid != world.resource::<WorldOwner>().uid {
         debug!("{intent:?} outside the owner's world, ignored");
@@ -727,6 +728,15 @@ fn group_request(world: &mut World, intent: GroupRequest) {
                     Unload::WhenOutOfRange
                 };
                 unregister_dynamic_group(world, uid, scene, group, unload);
+            }
+            GroupRequest::Refresh { suite, .. } => {
+                let refresh = RefreshGroupSuite {
+                    uid,
+                    scene_id: scene,
+                    group_id: group,
+                    suite,
+                };
+                request(world, refresh);
             }
         }
     }

@@ -4,23 +4,27 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::CondKind;
-use open_shen_player_core::basic::open_state;
-use open_shen_player_core::item::{self, Cost};
-use open_shen_player_core::scene_progress::{ChainNotify, set_chain_level};
+use open_shen_player_core::basic::open_state::{self, OpenStateId};
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::item::{self, ActionReason, Cost};
+use open_shen_player_core::scene_progress::{ChainNotify, set_chain_level, unlock_point};
 use open_shen_player_core::team::facts::WorldFacts;
+use open_shen_player_quest::intent::{SetSceneTag, TagOp};
+use open_shen_player_quest::set_global_var;
 use open_shen_proto::game::{
-    ActionReasonType, ItemParam, OfferingInteractReq, OfferingInteractRsp, PlayerOfferingData,
-    PlayerOfferingDataNotify, PlayerOfferingReq, PlayerOfferingRsp, TakeOfferingLevelRewardReq,
-    TakeOfferingLevelRewardRsp,
+    ActionReasonType, CutSceneBeginNotify, ItemParam, OfferingInteractReq, OfferingInteractRsp,
+    PlayerOfferingData, PlayerOfferingDataNotify, PlayerOfferingReq, PlayerOfferingRsp,
+    TakeOfferingLevelRewardReq, TakeOfferingLevelRewardRsp,
 };
 use open_shen_resources::{
     ExplorationTables, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
     OfferingOpenStateRow,
 };
-use open_shen_types::{GroupId, ItemCount, Retcode};
+use open_shen_types::{GroupId, ItemCount, ItemId, PointId, Retcode, SceneId, Uid};
 use tracing::{debug, warn};
 
 use crate::events::{NotifyOfferingGroup, OfferingLevelChanged};
+use crate::groups::GroupRequest;
 use crate::{open_state as names, reward, routine, send_to};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -350,6 +354,12 @@ fn upgrade(world: &mut World, player: Entity, row: &OfferingLevelRow) {
                 };
                 set_chain_level(world, player, chain_id, level, ChainNotify::Send);
             }
+            OfferingActionType::SetQuestGlobalVar => {
+                set_quest_global_var(world, player, row.offering_id, &action.param);
+            }
+            OfferingActionType::GrantUniqueItem => {
+                grant_unique_item(world, player, row.offering_id, &action.param);
+            }
             kind => debug!("offering {} action {kind:?} is not built", row.offering_id),
         }
     }
@@ -365,14 +375,152 @@ fn upgrade(world: &mut World, player: Entity, row: &OfferingLevelRow) {
     }
 }
 
+/// `"<key>,<value>"`, as the quest exec of that name.
+fn set_quest_global_var(world: &mut World, player: Entity, offering_id: u32, param: &str) {
+    let pair = numbers(param).and_then(|values| match values[..] {
+        [key, value] => Some((key, i32::try_from(value).ok()?)),
+        _ => None,
+    });
+    let Some((key, value)) = pair else {
+        warn!("offering {offering_id}: bad quest global var {param:?}");
+        return;
+    };
+    set_global_var(world, player, key, value);
+}
+
+/// `"<item>"`; the 7.2 rows grant the same widget on several levels, so only while none is held.
+fn grant_unique_item(world: &mut World, player: Entity, offering_id: u32, param: &str) {
+    let Ok(item_id) = param.trim().parse().map(ItemId) else {
+        warn!("offering {offering_id}: bad unique item {param:?}");
+        return;
+    };
+    if item::count(world, player, item_id) > 0 {
+        return;
+    }
+
+    let line = ItemCount {
+        item: item_id,
+        count: 1,
+    };
+    let reason = ActionReason::new(ActionReasonType::OFFERING_LEVEL);
+    item::grant_with_stack_limit(world, player, &[line], reason);
+}
+
+/// An offering's open state opening runs its row's `actionVec`, as official `onOpenStateChange`.
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    let PlayerEventKind::OpenStateChanged { id, value } = event.kind else {
+        return;
+    };
+    if value == 0 {
+        return;
+    }
+    let data = tables(world);
+    for row in data.exploration().offering_open_states.iter() {
+        if names::by_name(&row.open_state) == Some(id) {
+            run_open_actions(world, event.player, event.uid, row);
+        }
+    }
+}
+
+fn run_open_actions(world: &mut World, player: Entity, uid: Uid, row: &OfferingOpenStateRow) {
+    for action in &row.action_vec {
+        let param = action.param.as_str();
+        let done = match action.action_type {
+            OfferingActionType::SetOpenState => set_open_state(world, player, param),
+            OfferingActionType::AddSceneTag => set_scene_tag(world, uid, param, TagOp::Add),
+            OfferingActionType::DelSceneTag => set_scene_tag(world, uid, param, TagOp::Del),
+            OfferingActionType::UnlockPoint => unlock_target(param, row.scene_id)
+                .is_some_and(|(scene, point)| unlock_point(world, player, scene, point)),
+            OfferingActionType::RefreshGroupSuite => refresh_group(world, uid, param),
+            OfferingActionType::PlayCutscene => play_cutscene(world, player, param),
+            kind => {
+                debug!(
+                    "offering {} open action {kind:?} is not built",
+                    row.offering_id
+                );
+                continue;
+            }
+        };
+        if !done {
+            warn!(
+                "offering {}: open action {:?} {param:?} failed",
+                row.offering_id, action.action_type
+            );
+        }
+    }
+}
+
+/// `"<id>,<value>"`.
+fn set_open_state(world: &mut World, player: Entity, param: &str) -> bool {
+    let Some(&[id, value]) = numbers(param).as_deref() else {
+        return false;
+    };
+    open_state::set(world, player, OpenStateId(id), value);
+    true
+}
+
+/// `"<scene>,<tag>"`.
+fn set_scene_tag(world: &mut World, uid: Uid, param: &str, op: TagOp) -> bool {
+    let Some(&[scene, tag]) = numbers(param).as_deref() else {
+        return false;
+    };
+    let intent = SetSceneTag {
+        uid,
+        scene_id: SceneId(scene),
+        tag,
+        op,
+    };
+    request(world, intent);
+    true
+}
+
+/// `"<point>"` in the row's scene, or `"<point>,<scene>"`.
+fn unlock_target(param: &str, row_scene: SceneId) -> Option<(SceneId, PointId)> {
+    match numbers(param)?[..] {
+        [point] => Some((row_scene, PointId(point))),
+        [point, scene] => Some((SceneId(scene), PointId(point))),
+        _ => None,
+    }
+}
+
+/// `"<group>,<suite>"`; the seam finds the group's scene.
+fn refresh_group(world: &mut World, uid: Uid, param: &str) -> bool {
+    let Some(&[group, suite]) = numbers(param).as_deref() else {
+        return false;
+    };
+    let refresh = GroupRequest::Refresh {
+        uid,
+        group: GroupId(group),
+        suite,
+    };
+    request(world, refresh);
+    true
+}
+
+/// To the player alone and waited on by nobody, unlike a script's scene-wide cutscene.
+fn play_cutscene(world: &mut World, player: Entity, param: &str) -> bool {
+    let Ok(cutscene_id) = param.trim().parse() else {
+        return false;
+    };
+    let notify = CutSceneBeginNotify {
+        cutscene_id,
+        ..CutSceneBeginNotify::default()
+    };
+    send_to(world, player, notify);
+    true
+}
+
+/// Comma-separated numbers; `None` when any part is not one.
+fn numbers(param: &str) -> Option<Vec<u32>> {
+    param
+        .split(',')
+        .map(|value| value.trim().parse().ok())
+        .collect()
+}
+
 /// `"<chain>,<level>"`; official reads the first two of any number of values.
 fn chain_param(param: &str) -> Option<(u32, u32)> {
-    let values: Vec<u32> = param
-        .split(',')
-        .map(|value| value.parse().ok())
-        .collect::<Option<_>>()?;
-
-    match values[..] {
+    match numbers(param)?[..] {
         [chain_id, level, ..] => Some((chain_id, level)),
         _ => None,
     }
@@ -500,9 +648,15 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::basic::cond::CondKind;
-    use open_shen_player_core::scene_progress::chain_level;
+    use open_shen_player_core::basic::open_state::{OpenStateId, OpenStates};
+    use open_shen_player_core::scene_progress::{chain_level, is_point_unlocked};
     use open_shen_player_core::team::facts::WorldFacts;
-    use open_shen_proto::game::{GadgetChainLevelChangeNotify, PlayerOfferingDataNotify};
+    use open_shen_player_quest::intent::{SetSceneTag, TagOp};
+    use open_shen_player_quest::quest_global_var;
+    use open_shen_player_quest::state::QuestBook;
+    use open_shen_proto::game::{
+        CutSceneBeginNotify, GadgetChainLevelChangeNotify, PlayerOfferingDataNotify,
+    };
     use open_shen_types::{GroupId, Retcode};
 
     use super::*;
@@ -700,6 +854,106 @@ mod tests {
     }
 
     #[test]
+    fn a_level_up_sets_its_quest_global_var() {
+        let mut harness = Harness::new();
+        let book = QuestBook::default();
+        harness.world.entity_mut(harness.player).insert(book);
+        harness.set_open_state(SHRINE_OPEN_STATE, 1);
+        harness.give(FRUIT, 2);
+        let var = |harness: &Harness| quest_global_var(&harness.world, harness.player, SHRINE_VAR);
+
+        harness.offer(OFFERING_SHRINE);
+        let before = var(&harness);
+        harness.offer(OFFERING_SHRINE);
+
+        assert_eq!(record(&harness, OFFERING_SHRINE).level, 2);
+        assert_eq!((before, var(&harness)), (0, 1));
+    }
+
+    #[test]
+    fn a_unique_item_is_granted_only_while_none_is_held() {
+        let mut harness = Harness::new();
+        harness.set_open_state(SHRINE_OPEN_STATE, 1);
+        harness.give(FRUIT, 2);
+
+        harness.offer(OFFERING_SHRINE);
+        let first = harness.count(WIDGET);
+        harness.offer(OFFERING_SHRINE);
+
+        assert_eq!(record(&harness, OFFERING_SHRINE).level, 2);
+        assert_eq!((first, harness.count(WIDGET)), (1, 1));
+    }
+
+    #[test]
+    fn an_offering_opening_runs_its_open_state_actions() {
+        let mut harness = Harness::new();
+
+        harness.set_open_state(SHRINE_OPEN_STATE, 1);
+
+        let states = harness.world.get::<OpenStates>(harness.player).unwrap();
+        assert!(states.is_open(OpenStateId(SHRINE_UI_STATE)));
+        let unlocked = |scene, point| {
+            is_point_unlocked(
+                &harness.world,
+                harness.player,
+                SceneId(scene),
+                PointId(point),
+            )
+        };
+        assert!(unlocked(CITY_SCENE, SHRINE_POINT));
+        assert!(unlocked(ROOM_SCENE, ROOM_POINT));
+        let tag = |tag, op| SetSceneTag {
+            uid: UID,
+            scene_id: SceneId(CITY_SCENE),
+            tag,
+            op,
+        };
+        let tags = [
+            tag(SHRINE_TAG_OLD, TagOp::Del),
+            tag(SHRINE_TAG_NEW, TagOp::Add),
+        ];
+        assert_eq!(harness.intents_of::<SetSceneTag>(), tags);
+        let refresh = GroupRequest::Refresh {
+            uid: UID,
+            group: GroupId(SHRINE_GROUP),
+            suite: 2,
+        };
+        assert!(harness.intents_of::<GroupRequest>().contains(&refresh));
+        let cutscenes = harness.sent_of::<CutSceneBeginNotify>();
+        assert_eq!(cutscenes.len(), 1);
+        assert_eq!(cutscenes[0].cutscene_id, SHRINE_CUTSCENE);
+        assert!(!cutscenes[0].is_wait_others);
+    }
+
+    #[test]
+    fn another_open_state_runs_no_offering_actions() {
+        let mut harness = Harness::new();
+
+        harness.open_offerings();
+
+        let states = harness.world.get::<OpenStates>(harness.player).unwrap();
+        assert!(!states.is_open(OpenStateId(SHRINE_UI_STATE)));
+        assert!(harness.intents_of::<SetSceneTag>().is_empty());
+        assert!(harness.sent_of::<CutSceneBeginNotify>().is_empty());
+    }
+
+    #[test]
+    fn an_unlock_point_takes_the_row_scene_unless_it_names_one() {
+        let scene = SceneId(3);
+
+        assert_eq!(
+            unlock_target("1708", scene),
+            Some((SceneId(3), PointId(1708)))
+        );
+        assert_eq!(
+            unlock_target("2,1159", scene),
+            Some((SceneId(1159), PointId(2)))
+        );
+        assert_eq!(unlock_target("2,x", scene), None);
+        assert_eq!(unlock_target("", scene), None);
+    }
+
+    #[test]
     fn each_level_reached_emits_offering_level_changed() {
         let mut harness = Harness::new();
         harness.open_offerings();
@@ -796,6 +1050,12 @@ mod tests {
             .iter()
             .map(|data| data.offering_id)
             .collect();
-        assert_eq!(ids, [OFFERING_STEP, OFFERING_CONTINUOUS, OFFERING_AUTO]);
+        let all = [
+            OFFERING_STEP,
+            OFFERING_CONTINUOUS,
+            OFFERING_AUTO,
+            OFFERING_SHRINE,
+        ];
+        assert_eq!(ids, all);
     }
 }
