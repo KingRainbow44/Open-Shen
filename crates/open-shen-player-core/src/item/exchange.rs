@@ -5,6 +5,7 @@ use open_shen_proto::game::{
     ActionReasonType, McoinExchangeHcoinReq, McoinExchangeHcoinRsp, Retcode,
 };
 use open_shen_types::ItemCount;
+use tracing::warn;
 
 use super::grant::add_hcoin;
 use super::pay::{Cost, check_cost, pay};
@@ -27,9 +28,11 @@ pub fn exchange_mcoin(
     }
 
     let data = world.resource::<GameData>().0.clone();
-    let ratio = data.item().const_values.u32_at(PRODUCT_PARAM, RATIO_SLOT);
-    let bought = mcoin_cost.checked_mul(ratio.unwrap_or(0));
-    if bought != Some(hcoin) {
+    let Some(ratio) = data.item().const_values.u32_at(PRODUCT_PARAM, RATIO_SLOT) else {
+        warn!("no Genesis Crystal exchange ratio in slot {RATIO_SLOT} of {PRODUCT_PARAM}");
+        return Err(Retcode::FAIL);
+    };
+    if mcoin_cost.checked_mul(ratio) != Some(hcoin) {
         return Err(Retcode::FAIL);
     }
 
