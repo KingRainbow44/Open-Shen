@@ -41,11 +41,12 @@ use crate::exec::{ExecCx, ExecError, ExecHandler};
 use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
-    ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather,
-    NotifyGroupLua, RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
-    RegisterDailyTaskGroups, RegisterDynamicGroup, RegisterQuestSceneRange, ReviveTeam,
-    SetActivityCondState, SetAranaraCollection, SetClimateArea, SetGameTime, SetSceneTag,
-    SetWeatherArea, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+    ChangeAvatarElement, ChangeLevelTag, CreatePatternGroup, FillCurAvatarEnergy, LockGameTime,
+    LockWeather, NotifyGroupLua, RefreshGroupMonster, RefreshGroupSuite,
+    RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup,
+    RegisterQuestSceneRange, RemovePatternGroup, ReviveTeam, SetActivityCondState,
+    SetAranaraCollection, SetClimateArea, SetGameTime, SetSceneTag, SetWeatherArea,
+    TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
     UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
@@ -1704,6 +1705,8 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<SetAranaraCollection>);
         registrar.on_intent(log_intent::<SetActivityCondState>);
         registrar.on_intent(log_intent::<RefreshGroupMonster>);
+        registrar.on_intent(log_intent::<CreatePatternGroup>);
+        registrar.on_intent(log_intent::<RemovePatternGroup>);
         registrar.on_intent(log_intent::<RegisterDynamicGroup>);
         registrar.on_intent(log_intent::<UnregisterDynamicGroup>);
         registrar.on_intent(log_intent::<RefreshWorldQuestFlowSuite>);

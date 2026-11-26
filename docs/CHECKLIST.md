@@ -98,7 +98,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **CMB 7.8** Elemental energy and special gauges (M3, M8): CMB-53
 - [ ] **QST 9.3** Accept conditions (M5, M8 (leaf conds)): QST-38
 - [ ] **QST 9.4** Quest objectives (contents) (M5, M8 (leaf contents)): QST-215, QST-216, QST-58
-- [ ] **QST 9.5** Quest effects (execs) (M5, M8 (the later feature execs)): QST-222, QST-223
+- [ ] **QST 9.5** Quest effects (execs) (M5, M8 (the later feature execs)): QST-222
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146, QST-234, QST-235, QST-236, QST-237
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181, QST-240
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
@@ -280,7 +280,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.2** The quest log, variables and quest notifies (3 tests): QST-22, QST-27, QST-29
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32
 - [ ] **QST 9.4** Quest objectives (contents) (11 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
-- [ ] **QST 9.5** Quest effects (execs) (22 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75
+- [ ] **QST 9.5** Quest effects (execs) (23 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223
 - [ ] **QST 9.6** Quest entities, quest teleports and world routes (5 tests): QST-79, QST-81, QST-84
 - [ ] **QST 9.7** The startability gate and quest accept data (1 test): QST-85
 - [ ] **QST 9.8** NPC talks (3 tests): QST-97, QST-99, QST-100
@@ -592,6 +592,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (067's achievements): QST-149 (test), QST-166 (test)
 - [ ] prerequisite (CMB-98): CMB-97 (test)
 - [ ] prerequisite (FEA-220): FEA-328 (test)
+- [ ] prerequisite (QST-16): QST-222 (test)
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
 - [ ] prerequisite (a 7.2 path that uses the chain items: their rows carry no `maxUseCount` and pair the op with `ITEM_USE_UPGRADE_ITEM`): ACC-200 (test)
 - [ ] prerequisite (a 7.2 group that sets `is_trigger_reload_group`; none does): WLD-113 (test)

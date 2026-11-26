@@ -6766,10 +6766,17 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
 - [ ] **QST-221** The post-3.4 `ENTER_VEHICLE` exec seats the player in a vehicle.
   - partial: found ambiguous, not recovered / not built
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
-- [ ] **QST-222** The 3.4 execs with no target on main: `CREATE_PATTERN_GROUP`, `REMOVE_PATTERN_GROUP`, `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` (no world entry point for the bored play); no 7.2 quest, talk or overlay row uses any of them, so none blocks a main.
+- [ ] **QST-222** The 3.4 execs once without a target on main: `CREATE_PATTERN_GROUP` (the pattern at a dummy point of scene 3, in the player's own world, owned by the exec's parent quest) and `REMOVE_PATTERN_GROUP` (that parent's group of the pattern), and `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` (no world entry point for the bored play).
   - plan: 059 (the M5 exec rows with no target)
-- [ ] **QST-223** Step 39808 of 398 seats the player in its chair (the chair lock it needs has no handler), so it finishes without a console force.
-  - partial: forced from the console at the M5 exit / no chair lock handler
+  - crates: player-quest (`exec/world.rs`, `intent.rs`), game (seam `quest_exec.rs`), world-group (`dynamic.rs`)
+  - partial: the two pattern execs built, as official (only the 7.2 random quest templates of mains 30000 to 30033 use them) / `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` not built: no 7.2 quest, random quest, talk or overlay row uses them
+  - unit-tested: player-quest `create_pattern_group_asks_for_the_pattern_at_a_big_world_point`, `create_pattern_group_fails_on_a_missing_point_or_a_bad_param`, `remove_pattern_group_names_the_pattern_of_the_exec_s_parent`; world-group `a_pattern_group_is_found_by_its_parent_quest_and_pattern`
+  - see also: WLD-150, QST-16
+  - [ ] **In-game:** take a random quest of mains 30000 to 30033 in scene 3; its pattern group's monsters appear at the quest's rescue point, and failing the quest removes them.
+    - blocked: prerequisite (QST-16)
+- [x] **QST-223** Step 39808 of 398 seats the player on the bench by `Q39808SitTarget` and finishes in play: the 7.2 client's chair lock is answered (CMB-80), then its `FINISH_PLOT` 39808 finishes the step.
+  - see also: CMB-80, PRO-203
+  - [ ] **In-game:** on main 398, finish 39807's talks, then walk to the step's marker by the bench; the avatar sits (the gate trace shows `EvtAvatarLockChairRsp` on 29981 with retcode 0), the plot plays and 39808 finishes with no console command.
 - [ ] **QST-77** The other post-3.4 execs the 7.2 data uses (`SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE`, `UNLOCK_AVATAR_TEAM_V2`, the `ABYSS_WAR_*` and vehicle kinds, `UNLOCK_EVENTS_ITEM`, the `DEFERRED_DUNGEON_*` execs and the rest of the 66; only `BATCH_SET_QUEST_VAR` is recovered); each blocks its main quests until recovered.
   - blocked: client recovery (each exec's meaning, by the recovery rule of 059)
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
