@@ -4287,6 +4287,12 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [ ] **In-game:** in a room scene, stand in a room other than the lobby and let a monster there
     fire at the avatar; the gate trace shows its `EvtCreateGadgetNotify` with that room's
     non-zero `room_id`, and the arrow hits the avatar.
+  - unit-tested: world-gadget `a_client_gadget_spawns_in_the_notifys_room`,
+    `a_by_owner_client_gadget_dies_with_its_owner`; proto-v72
+    `v72_evt_create_gadget_notify_carries_the_camp_room_and_targets`,
+    `v72_evt_create_gadget_notify_carries_the_owner_rules_at_8_1817_and_126`
+  - [ ] **In-game:** in a room scene, fight a monster that fires gadgets until it shoots; the shots
+    appear and hit, and the server log has no `client gadget` drop warning.
 - [x] **WLD-259** Client gadget ids must carry the sender version's client mark.
   - unit-tested: world-gadget `an_id_must_carry_the_client_mark_once_one_is_recovered`,
     `every_7_2_peer_id_carries_the_client_mark_and_no_server_id_does`,
@@ -4314,6 +4320,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `a_propless_client_gadget_copies_its_prop_owners_props`,
     `a_propless_client_gadget_without_a_prop_owner_copies_its_owners_props`,
     `a_guest_sees_a_propless_client_gadget_alive`
+    `a_client_gadgets_appear_echoes_the_creates_camp_and_targets`
   - [ ] **In-game:** fight the Zharptitsa until it raises its ice pillars
     (`Zharptitsa_01_IcePillar_Impulse`, `levelOption` `Creator`, 999 HP); hitting a pillar wears it
     down and it breaks, and the server log has no `client gadget` drop warning.
@@ -4325,6 +4332,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
       its appear carried no `life_state`. Fixed for rerun: the field's config takes
       `useCreatorProperty`, and a client gadget now copies its prop owner's props as official 3.4
       does, so it is created alive.
+  - [ ] **In-game:** in co-op, the guest fights the Zharptitsa while the host stands next to it, so
+    the host's client raises the ice pillars; on the guest's screen the guest's hits wear a pillar
+    down and the pillars' blasts hurt the guest, which needs the pillar's camp in its appear.
 - [x] **WLD-262** A by-owner gadget's owner leaving the scene tells the scene once
   (`EvtLocalGadgetOwnerLeaveSceneNotify`).
   - unit-tested: world-gadget `an_avatar_owner_leaving_the_scene_tells_the_scene_once`,
@@ -12925,8 +12935,7 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
   - unit-tested: proto-v72 `v72_monster_alert_change_notify_takes_the_client_numbering`
   - [ ] **In-game:** walk up to a hilichurl until it notices the avatar; the gate trace shows `MonsterAlertChangeNotify` on 1568 with the hilichurl in `monster_entity_list`, `is_alert` 1 and the avatar's entity id.
 - [x] **PRO-38** `EvtCreateGadgetNotify` (3100) carries a client-fired gadget's entity id at 7, its owners at 2 and 3 and its config at 9.
-  - unit-tested: proto-v72 `v72_evt_create_gadget_notify_is_3100_with_the_captured_numbering`
-  - partial: `room_id` reads 0 and `is_true_life_time_by_owner` false, so a monster-fired gadget lands in room 0 and is not tied to its owner
+  - unit-tested: proto-v72 `v72_evt_create_gadget_notify_is_3100_with_the_captured_numbering`, `v72_evt_create_gadget_notify_carries_the_camp_room_and_targets`
   - [ ] **In-game:** stand near a hilichurl archer until it shoots; the gate trace shows `EvtCreateGadgetNotify` on 3100 with the arrow's entity id at 7, the hilichurl at 2 and 3 and the gadget config at 9, never an undecodable 3100.
 - [x] **PRO-39** `SceneEntityDrownReq` (1724) carries the drowning entity at 4, and `SceneEntityDrownRsp` (21549, picked by elimination) holds an entity id at 10 and `retcode` at 4; the server fills only `retcode`, as official 3.4.
   - unit-tested: proto-v72 `v72_scene_entity_drown_req_reads_a_captured_request_at_1724`, `v72_scene_entity_drown_rsp_is_21549_with_the_entity_at_10`

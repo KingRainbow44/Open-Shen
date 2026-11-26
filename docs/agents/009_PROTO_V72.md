@@ -2890,3 +2890,12 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   The v65, v66 and v70 trees already held the info under obfuscated enum names, which now pair
   with base only as `OnlineState` and `WorldType`, so those two enum names are renamed there.
   Test `v72_beyond_player_info_list_is_at_12_with_uid_online_state_and_world_type_at_1_to_3`.
+- [11-26-2026] (14:15:22) `EvtCreateGadgetNotify` gains the fields official 3.4's
+  `GadgetClientComp` copies and `createClientGadget` reads (048): `camp_type` 5,
+  `camp_id` 14 and `is_peer_id_from_player` 914 from the 7.2 client's own creates (2, a camp id
+  and true; AstaPS gives the same numbers), and `room_id` 1, `guid` 15 and
+  `target_entity_id_list` 768 from AstaPS (`overrides.json`, source AstaPS). `is_async_load` stays
+  unmapped (AstaPS has no number for it; the earlier static reading's bool at 11 is the lead), as
+  does `target_lock_point_index_list` (AstaPS 763), which official 3.4 does not read. The v72
+  `ClientGadgetInfo` already carries base numbers 1 to 9, as AstaPS does. Golden test
+  `v72_evt_create_gadget_notify_carries_the_camp_room_and_targets`, seen failing first.

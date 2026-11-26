@@ -611,7 +611,7 @@ mod tests {
     use open_shen_world_scene::ids::EntityIndex;
 
     use super::*;
-    use crate::client::ClientGadgetLife;
+    use crate::client::{ClientGadgetEcho, ClientGadgetLife};
 
     const ANGLER: Uid = Uid(1);
     const OTHER: Uid = Uid(2);
@@ -625,8 +625,7 @@ mod tests {
                 creator,
                 prop_owner: None,
                 life: ClientGadgetLife::UntilDestroyed,
-                target: None,
-                peer_from_player: false,
+                echo: ClientGadgetEcho::default(),
             };
             world.entity_mut(entity).insert(client);
         }

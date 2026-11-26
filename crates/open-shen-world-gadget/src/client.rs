@@ -6,8 +6,8 @@ use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::world::DeferredWorld;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    EvtCreateGadgetNotify, EvtDestroyGadgetNotify, EvtLocalGadgetOwnerLeaveSceneNotify,
-    ForwardType, GadgetBornType, Vector, VisionType,
+    ClientGadgetInfo, EvtCreateGadgetNotify, EvtDestroyGadgetNotify,
+    EvtLocalGadgetOwnerLeaveSceneNotify, ForwardType, GadgetBornType, Vector, VisionType,
 };
 use open_shen_proto::{Command, ENTITY_CLIENT_MARK, client_entity_mark};
 use open_shen_resources::{GadgetCombatProperty, LevelOption};
@@ -39,16 +39,56 @@ pub struct ClientGadget {
     pub creator: Uid,
     pub prop_owner: Option<Entity>,
     pub life: ClientGadgetLife,
-    /// As the client sent it; only echoed back in `ClientGadgetInfo`.
-    pub target: Option<EntityId>,
-    /// Official `is_peer_id_from_player_`: the sender holds it whatever its owner.
-    pub peer_from_player: bool,
+    pub echo: ClientGadgetEcho,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClientGadgetLife {
     UntilDestroyed,
     ByOwner,
+}
+
+/// Official `GadgetClientComp`'s copy of the create, only echoed back in `ClientGadgetInfo`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClientGadgetEcho {
+    pub target: Option<EntityId>,
+    pub targets: Vec<EntityId>,
+    pub camp_id: u32,
+    pub camp_type: u32,
+    pub async_load: bool,
+    pub peer_id_from_player: bool,
+}
+
+impl ClientGadgetEcho {
+    fn from_create(notify: &EvtCreateGadgetNotify) -> Self {
+        let raw = notify.target_entity_id;
+        Self {
+            target: (raw != 0).then(|| EntityId::from_raw(raw)),
+            targets: notify
+                .target_entity_id_list
+                .iter()
+                .map(|raw| EntityId::from_raw(*raw))
+                .collect(),
+            camp_id: notify.camp_id,
+            camp_type: notify.camp_type,
+            async_load: notify.is_async_load,
+            peer_id_from_player: notify.is_peer_id_from_player,
+        }
+    }
+
+    /// Official `GadgetClientComp::toClient`; `guid` is never sent back.
+    pub(crate) fn info(&self, owner_entity_id: u32) -> ClientGadgetInfo {
+        ClientGadgetInfo {
+            camp_id: self.camp_id,
+            camp_type: self.camp_type,
+            owner_entity_id,
+            target_entity_id: self.target.map_or(0, EntityId::raw),
+            async_load: self.async_load,
+            is_peer_id_from_player: self.peer_id_from_player,
+            target_entity_id_list: self.targets.iter().map(|id| id.raw()).collect(),
+            ..ClientGadgetInfo::default()
+        }
+    }
 }
 
 /// Official `is_local_gadget_owner_`: on removal, despawn included, the scene hears it left.
@@ -128,8 +168,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         creator: ctx.uid,
         prop_owner: find(world, scene, notify.prop_owner_entity_id),
         life,
-        target: (notify.target_entity_id != 0).then(|| EntityId::from_raw(notify.target_entity_id)),
-        peer_from_player: notify.is_peer_id_from_player,
+        echo: ClientGadgetEcho::from_create(&notify),
     };
     let begin = StateBeginTime(now_s(world));
     let room = SpawnRoom(notify.room_id);
@@ -410,11 +449,10 @@ mod tests {
     use open_shen_proto::ENTITY_MAX_INDEX;
     use open_shen_proto::game::combat_invoke_entry::CombatData;
     use open_shen_proto::game::{
-        AbilityInvocationsNotify, AbilityInvokeEntry, AttackResult, ClientGadgetInfo,
-        CombatInvocationsNotify, CombatInvokeEntry, EntityMoveInfo, EvtBeingHitInfo,
-        EvtLocalGadgetOwnerLeaveSceneNotify, ForwardType, MotionInfo, MotionState,
-        SceneEntityAppearNotify, SceneEntityDisappearNotify, Vector, scene_entity_info,
-        scene_gadget_info,
+        AbilityInvocationsNotify, AbilityInvokeEntry, AttackResult, CombatInvocationsNotify,
+        CombatInvokeEntry, EntityMoveInfo, EvtBeingHitInfo, EvtLocalGadgetOwnerLeaveSceneNotify,
+        ForwardType, MotionInfo, MotionState, SceneEntityAppearNotify, SceneEntityDisappearNotify,
+        Vector, scene_entity_info, scene_gadget_info,
     };
     use open_shen_types::{ConfigId, EntityId, PeerId, Vec3};
     use open_shen_world_combat::{
@@ -580,8 +618,10 @@ mod tests {
                 creator: OWNER,
                 prop_owner: Some(field.monster),
                 life: ClientGadgetLife::UntilDestroyed,
-                target: Some(field.harness.entity_id(field.avatar)),
-                peer_from_player: false,
+                echo: ClientGadgetEcho {
+                    target: Some(field.harness.entity_id(field.avatar)),
+                    ..ClientGadgetEcho::default()
+                },
             })
         );
         assert!(field.harness.sent::<SceneEntityAppearNotify>().is_empty());
@@ -644,6 +684,47 @@ mod tests {
         );
         let arrow = field.gadget(ARROW).unwrap();
         assert_eq!(viewers_of(&field.harness.world, arrow), [OWNER, GUEST]);
+    }
+
+    #[test]
+    fn a_client_gadgets_appear_echoes_the_creates_camp_and_targets() {
+        let mut field = field();
+        field.harness.add_guest();
+        field.harness.enter(GUEST, field.scene, AT);
+        field.harness.sent_kinds();
+        let (avatar, monster) = (
+            field.harness.entity_id(field.avatar).raw(),
+            field.harness.entity_id(field.monster).raw(),
+        );
+        let mut camped = field.arrow(ARROW);
+        camped.target_entity_id_list = vec![avatar, monster];
+        camped.camp_id = 1001;
+        camped.camp_type = 2;
+        camped.is_async_load = true;
+        camped.is_peer_id_from_player = true;
+        camped.guid = 3;
+
+        field.harness.notify(OWNER, camped);
+
+        let appeared = field.harness.sent::<SceneEntityAppearNotify>();
+        let info = &appeared[0].1.entity_list[0];
+        let Some(scene_entity_info::Entity::Gadget(gadget)) = &info.entity else {
+            panic!("the arrow appears as no gadget: {info:?}");
+        };
+        let client = ClientGadgetInfo {
+            camp_id: 1001,
+            camp_type: 2,
+            owner_entity_id: monster,
+            target_entity_id: avatar,
+            async_load: true,
+            is_peer_id_from_player: true,
+            target_entity_id_list: vec![avatar, monster],
+            ..ClientGadgetInfo::default()
+        };
+        assert_eq!(
+            gadget.content,
+            Some(scene_gadget_info::Content::ClientGadget(client))
+        );
     }
 
     #[test]
