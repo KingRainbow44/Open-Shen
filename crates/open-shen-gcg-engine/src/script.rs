@@ -1385,6 +1385,9 @@ pub struct CardFilter {
     pub tag: Option<CardTag>,
     #[serde(default)]
     pub mark: Option<CardMark>,
+    /// Only cards of this id.
+    #[serde(default)]
+    pub card: Option<CardId>,
 }
 
 /// The 7.2 attachment cards 201, 202, 206 and 207 a hand or deck card can hold.

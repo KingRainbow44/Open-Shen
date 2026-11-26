@@ -1456,6 +1456,7 @@ impl Duel {
             && filter
                 .mark
                 .is_none_or(|mark| self.cards[&card].marks.contains_key(&mark))
+            && filter.card.is_none_or(|id| self.cards[&card].id == id)
     }
 
     fn pick_draws(
@@ -2628,6 +2629,7 @@ mod tests {
             kind: None,
             tag: Some(crate::script::CardTag("GCG_TAG_FOOD".into())),
             mark: None,
+            card: None,
         };
         run(
             &mut duel,
@@ -2652,6 +2654,37 @@ mod tests {
             .filter(|guid| duel.cards[guid].id.0 == food)
             .count();
         assert_eq!(drawn.len(), in_deck - top_two_food);
+    }
+
+    #[test]
+    fn a_draw_filtered_by_card_takes_only_copies_of_that_card() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let wanted = TestCatalog::EVENT.0 + 7;
+        let before = duel.field(Controller::A).hand.len();
+        let filter = crate::script::CardFilter {
+            kind: None,
+            tag: None,
+            mark: None,
+            card: Some(CardId(wanted)),
+        };
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            Effect::Draw {
+                count: Value::Const(3),
+                filter: Some(filter),
+                side: Side::Own,
+                extreme_cost: false,
+            },
+        );
+
+        let drawn = &duel.field(Controller::A).hand[before..];
+        assert_eq!(drawn.len(), 2);
+        assert!(drawn.iter().all(|guid| duel.cards[guid].id.0 == wanted));
     }
 
     #[test]
