@@ -5,6 +5,7 @@ use open_shen_proto::game::{
     EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp, EnterWorldAreaReq,
     EnterWorldAreaRsp, EntityForceSyncReq, EntityForceSyncRsp, EntityMoveRoomNotify,
     PostEnterSceneReq, PostEnterSceneRsp, SceneInitFinishReq, SceneInitFinishRsp,
+    SceneWeatherForcastReq, SceneWeatherForcastRsp,
 };
 use open_shen_types::SceneId;
 use tracing::warn;
@@ -20,6 +21,7 @@ use crate::enter::handlers::{
 };
 use crate::enter::leave_world;
 use crate::events::WorldFullKick;
+use crate::forecast::on_scene_weather_forcast;
 use crate::ids::EntityIndex;
 use crate::info::{InfoHooks, sync_avatar_look, sync_team_resonance};
 use crate::invoke::{CombatInvokeRoutes, on_combat_invocations};
@@ -77,6 +79,7 @@ fn build(r: &mut Registrar) {
     r.on_request::<SceneInitFinishReq, SceneInitFinishRsp>(on_scene_init_finish);
     r.on_request::<EnterSceneDoneReq, EnterSceneDoneRsp>(on_enter_scene_done);
     r.on_request::<PostEnterSceneReq, PostEnterSceneRsp>(on_post_enter_scene);
+    r.on_request::<SceneWeatherForcastReq, SceneWeatherForcastRsp>(on_scene_weather_forcast);
     r.on_player(PlayerPhase::Spawned, on_spawned);
     r.on_player(PlayerPhase::FirstLogin, time::on_first_login);
     r.on_player(PlayerPhase::Leaving, leave_world);

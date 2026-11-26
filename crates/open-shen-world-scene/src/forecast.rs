@@ -3,8 +3,9 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{SceneWeatherForcastReq, SceneWeatherForcastRsp};
 use open_shen_resources::{ConstValues, SceneTables, WeatherRow};
-use open_shen_types::{SceneId, SceneType};
+use open_shen_types::{Retcode, SceneId, SceneType};
 use tracing::debug;
 
 use crate::events::WeatherChanged;
@@ -12,8 +13,9 @@ use crate::ids::WeatherAreaId;
 use crate::scene::scene_entity;
 use crate::time::game_minutes;
 use crate::weather::{
-    ClimateType, PlayerWeather, WeatherAreas, WeatherLock, default_climate, players_in,
-    retune_standing, scene_type, scene_weather_areas, set_standing_climate, store_weather_areas,
+    ClimateType, ForcedClimates, PlayerWeather, WeatherAreas, WeatherLock, default_climate,
+    players_in, retune_standing, row_climate, scene_type, scene_weather_areas,
+    set_standing_climate, store_weather_areas,
 };
 use crate::world::{WorldState, owned_world};
 
@@ -237,6 +239,55 @@ pub(crate) fn refresh_weather_on_time(world: &mut World) {
         .filter(|area| !standing.contains(area))
         .collect();
     refresh_weather_areas(world, scene, &rest, Refresh::Query);
+}
+
+/// Official `onSceneWeatherForcastReq`: an open area of the main scene, after a `Query` refresh.
+pub(crate) fn on_scene_weather_forcast(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: SceneWeatherForcastReq,
+) -> SceneWeatherForcastRsp {
+    let failed = SceneWeatherForcastRsp {
+        retcode: Retcode::FAIL.0,
+        ..SceneWeatherForcastRsp::default()
+    };
+    let area = WeatherAreaId(req.weather_area_id);
+    // Official reads the asker's own world; a guest here gets the host's.
+    let Some(scene) = world.resource::<WorldState>().main_scene else {
+        debug!(
+            "{} asked a weather forecast in a world with no main scene",
+            ctx.uid
+        );
+        return failed;
+    };
+    if !scene_weather_areas(world, scene).open.contains(&area) {
+        debug!(
+            "{} asked the forecast of weather area {}, not open",
+            ctx.uid, area.0
+        );
+        return failed;
+    }
+
+    refresh_weather_areas(world, scene, &[area], Refresh::Query);
+
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.scene().weathers.get(area.0) else {
+        return failed;
+    };
+    let areas = scene_weather_areas(world, scene);
+    let climate = row_climate(row, &areas, world.get_resource::<ForcedClimates>());
+    let rolled = areas.forecasts.get(&area);
+    let forecast = rolled.into_iter().flat_map(|rolled| &rolled.forecast);
+
+    SceneWeatherForcastRsp {
+        forcast_climate_list: std::iter::once(climate)
+            .chain(forecast.copied())
+            .map(|climate| climate.0)
+            .collect(),
+        next_climate_time: rolled.map_or(0, |rolled| rolled.next_climate_time),
+        retcode: Retcode::SUCC.0,
+        ..SceneWeatherForcastRsp::default()
+    }
 }
 
 #[cfg(test)]
@@ -544,5 +595,77 @@ mod tests {
             (reopened.climate, reopened.next_climate_time),
             (RAIN, 2 * INTERVAL)
         );
+    }
+
+    fn query(harness: &mut testing::Harness, area: WeatherAreaId) -> SceneWeatherForcastRsp {
+        let ctx = harness.ctx(harness.owner);
+        let req = SceneWeatherForcastReq {
+            weather_area_id: area.0,
+            ..SceneWeatherForcastReq::default()
+        };
+        on_scene_weather_forcast(&mut harness.world, &ctx, req)
+    }
+
+    fn listed(climate: ClimateType, forecast: VecDeque<ClimateType>) -> Vec<u32> {
+        std::iter::once(climate)
+            .chain(forecast)
+            .map(|climate| climate.0)
+            .collect()
+    }
+
+    #[test]
+    fn a_forecast_query_answers_the_climate_then_the_forecast_and_the_next_change() {
+        let (mut harness, _) = standing_in_rain(WeatherLock::Free);
+
+        let rsp = query(&mut harness, testing::RAINY);
+
+        let expected = SceneWeatherForcastRsp {
+            forcast_climate_list: listed(RAIN, alternating(SNOW)),
+            next_climate_time: INTERVAL,
+            retcode: Retcode::SUCC.0,
+            ..SceneWeatherForcastRsp::default()
+        };
+        assert_eq!(rsp, expected);
+    }
+
+    #[test]
+    fn a_forecast_query_past_a_change_rolls_the_area_without_a_notify() {
+        let (mut harness, owner) = standing_in_rain(WeatherLock::Free);
+        lock_weather(&mut harness.world, WeatherLock::Locked);
+        force_set_game_time(&mut harness.world, 481, 0);
+        lock_weather(&mut harness.world, WeatherLock::Free);
+        harness.clear_sent();
+
+        let rsp = query(&mut harness, testing::RAINY);
+
+        assert_eq!(rsp.forcast_climate_list, listed(SNOW, alternating(RAIN)));
+        assert_eq!(rsp.next_climate_time, 2 * INTERVAL);
+        assert_eq!(climate_of(&harness, owner), SNOW);
+        assert_eq!(sent_weather(&mut harness), []);
+        assert!(harness.events::<WeatherChanged>().is_empty());
+    }
+
+    #[test]
+    fn a_forecast_query_for_an_area_not_open_fails() {
+        let (mut harness, _) = standing_in_rain(WeatherLock::Free);
+
+        let failed = SceneWeatherForcastRsp {
+            retcode: Retcode::FAIL.0,
+            ..SceneWeatherForcastRsp::default()
+        };
+        for area in [testing::RAINY_ABOVE, WeatherAreaId(999)] {
+            assert_eq!(query(&mut harness, area), failed, "{area:?}");
+        }
+    }
+
+    #[test]
+    fn a_locked_weather_answers_the_default_alone() {
+        let (mut harness, _) = standing_in_rain(WeatherLock::Locked);
+
+        let rsp = query(&mut harness, testing::RAINY);
+
+        assert_eq!(rsp.forcast_climate_list, [RAIN.0]);
+        assert_eq!(rsp.next_climate_time, 0);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
     }
 }
