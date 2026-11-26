@@ -1339,7 +1339,7 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
     -1-4302 error.
   - [x] **In-game:** enter the own home from the teapot, log out and log in after the reconnect hold
     ends; the avatar stands at the Teyvat spot it entered the home from.
-  - [ ] **In-game:** A visits friend B's realm from the friend list, logs out and logs in after the
+  - [x] **In-game:** A visits friend B's realm from the friend list, logs out and logs in after the
     two minute reconnect hold; A loads into A's own world at the Teyvat spot A left for the realm
     (`ENTER_SELF`), not into B's realm.
   - [ ] **In-game:** A joins B's world, follows B through a waypoint to another spot, logs out and
@@ -10168,9 +10168,9 @@ Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors
   - [ ] **In-game:** set the realm to "don't allow friends", then have a friend visit your Serenitea Pot from the friend list; the friend sees the "doesn't allow visits" message. Set "allow friends directly" and the friend loads in.
 - [x] **HOM-64** A friend visits a realm directly from the friend list (visitor checks in official order: combat, match, dungeon, a gallery, a co-op blocking quest, a pending try, friendship), arriving at the exterior's born point; the realm is named after its owner even with the owner offline.
   - unit-tested: game `a_visitor_in_a_dungeon_or_on_the_move_is_refused`, `another_players_home_needs_a_friendship`, `a_visitor_in_a_match_is_refused_before_its_dungeon`, `an_allowed_friend_arrives_once_at_the_exteriors_born_pose`, `a_home_without_a_realm_takes_nobody_in`
-  - [ ] **In-game:** with B standing in B's realm and its home set to "allow friends directly", A visits B's Serenitea Pot from the friend list; A loads into B's realm and B's client says A entered.
+  - [x] **In-game:** with B standing in B's realm and its home set to "allow friends directly", A visits B's Serenitea Pot from the friend list; A loads into B's realm and B's client says A entered.
   - [ ] **In-game:** with A's home set to "allow friends directly", A enters A's realm once and leaves, then within ten minutes friend B visits it with A offline; B's client names the realm after A's nickname, not a blank owner.
-  - [ ] **In-game:** A visits offline friend B's realm and walks a few steps, then `relog` on the console; A logs back in inside B's realm where A stood (`ENTER_OTHER_HOME`), as official `reloginInHomeWorld` keeps a visitor held for reconnect in the home it stands in.
+  - [x] **In-game:** A visits offline friend B's realm and walks a few steps, then `relog` on the console; A logs back in inside B's realm where A stood (`ENTER_OTHER_HOME`), as official `reloginInHomeWorld` keeps a visitor held for reconnect in the home it stands in.
 - [x] **HOM-65** "Friends need my approval": an online owner gets the visit request popup (7.2 `PlayerApplyEnterHomeNotify`), accepts, declines or lets it run out after 10 s; the visitor's only reply comes after the owner's answer; an owner in edit mode or in a match refuses without a popup.
   - unit-tested: game `an_owner_who_must_confirm_is_asked`, `the_owners_answer_counts_for_ten_seconds_and_only_once`, `an_answer_past_ten_seconds_finds_no_apply_and_drops_it`, `the_visitor_awaits_only_its_owners_answer_inside_ten_seconds`, `a_visitor_whose_owner_was_asked_gets_no_reply_until_the_owner_answers`, `the_owners_checks_refuse_in_official_order`
   - [ ] **In-game:** with two 7.2 clients, B online in Teyvat with the realm set to "friends need my approval", A visits B's Serenitea Pot from the friend list; B gets the visit request popup, B accepts, and A loads into B's realm at the exterior's born point.
