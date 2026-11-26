@@ -25,9 +25,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **V1-2** `JoinPlayerSceneRsp` (5538) never reaches the joining client: the transfer starts
   at the owner's agree, so the guest's `JoinPlayerSceneReq` lands in a world it has already left
   and goes unanswered. Tests: PRO-226.
-- [ ] **V1-1** Hilichurls 21010901 of group 133002425 draw an `AbilityInvocationFailNotify` from
-  the server a few seconds after each appear: ability hash 738026896 (instanced ability 20) "has
-  no modifier local id 0" on an `ABILITY_META_MODIFIER_CHANGE`. Tests: CMB-89.
+- [ ] **V1-1** (fixed for rerun) Hilichurls 21010901 of group 133002425 draw an
+  `AbilityInvocationFailNotify` from the server a few seconds after each appear: ability hash
+  738026896 (instanced ability 20) "has no modifier local id 0" on an
+  `ABILITY_META_MODIFIER_CHANGE`. The 7.2 client builds a repeated entry of a monster's ability
+  list once; the ice hilichurl's config repeats four sleep and sit abilities, so its id 20 is
+  `Monster_Hili_Ice_EliteSet` where ours was the second `Hili_None_TurnToSit`. Monster embryos now
+  skip repeats too. Tests: CMB-89.
 - [ ] **L17-6** (fixed for rerun) The realm merchant never showed in the realm: its
   `HomeBasicInfoNotify` carried no `djinn_pos`/`djinn_rot`, as the in-realm shop info sent the
   spot only while the shop was open. The 7.2 client builds the merchant itself from that pose and
