@@ -217,8 +217,14 @@ pub fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteRetur
 
     let notify = MaterialDeleteReturnNotify {
         r#type: kind,
-        delete_material_map: deleted.iter().map(|(item, &count)| (item.0, count)).collect(),
-        return_item_map: returns.iter().map(|(item, &count)| (item.0, count)).collect(),
+        delete_material_map: deleted
+            .iter()
+            .map(|(item, &count)| (item.0, count))
+            .collect(),
+        return_item_map: returns
+            .iter()
+            .map(|(item, &count)| (item.0, count))
+            .collect(),
         ..MaterialDeleteReturnNotify::default()
     };
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
@@ -562,7 +568,11 @@ mod tests {
         give(&mut harness, EXPIRING, 2);
         let player = harness.player;
         let mut deletes = harness.world.get_mut::<MaterialDeletes>(player).unwrap();
-        deletes.0.get_mut(&EXPIRING).unwrap().insert(secs(NOW) + 30, 1);
+        deletes
+            .0
+            .get_mut(&EXPIRING)
+            .unwrap()
+            .insert(secs(NOW) + 30, 1);
 
         spend(&mut harness, EXPIRING, 2);
         assert!(batches(&harness, EXPIRING).is_empty());
