@@ -8709,9 +8709,9 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
 - [x] **FEA-145** World routines (the snow mountain kind) open from the offering's `OPEN_ROUTINE`: a special, normal and backup routine drawn, shown on the owner's map and a co-op guest's (`WorldAllRoutineTypeNotify`, rank 4600), and redrawn at the weekly reset.
   - unit-tested: feature-exploration `opening_draws_a_special_then_the_normal_then_the_backup_routine`, `an_unknown_type_does_not_open`, `the_weekly_refresh_redraws_and_resets_the_finished_count`, `a_refresh_stamped_in_a_later_week_holds_until_that_week_has_passed`, `a_relogin_before_the_refresh_registers_the_unfinished_groups_again`, `closing_unloads_every_group_and_tells_the_world`, `the_world_notify_lists_each_routine_and_the_next_refresh`, `the_offering_action_names_the_snow_mountain`
   - partial: `refreshNum` and `rewardLimitNum` are an agent pick of two unnamed 7.2 columns / their order from the client
-  - [ ] **In-game:** raise the Dragonspine tree to its routine level; the routine markers show,
+  - [x] **In-game:** raise the Dragonspine tree to its routine level; the routine markers show,
     clearing one pays its reward and the next 04:00 Monday redraws them.
-  - [ ] **In-game:** run `openstate 1406 1`, `give 107010 70`, `tp 1291 300 -1049 3`, `quest accept
+  - [x] **In-game:** run `openstate 1406 1`, `give 107010 70`, `tp 1291 300 -1049 3`, `quest accept
     7014118 --force` and `quest finish 7014118`, then offer to the Frostbearing Tree up to level 8
     (its `OPEN_ROUTINE`); `relog`; the routine markers show on the Dragonspine map, and a second
     account joining in co-op sees them too.
