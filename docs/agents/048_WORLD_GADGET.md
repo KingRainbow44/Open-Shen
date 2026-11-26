@@ -1348,14 +1348,15 @@ pub(crate) fn sync_field_weapons(world: &mut World);
   crate sends none.
 - `weapon_scene_info` is not built: player-core's `scene_weapon` already fills `SceneWeaponInfo`
   (gadget, item, guid, level, promote level, affixes) and world-scene's info hook sets its
-  `entity_id` from `OnField.weapon_id`. `init_weapon_props(world, weapon, gadget_id, owner)` is
-  official `WeaponGadget::init` for every weapon, avatar, monster and equip part: 042's
-  `init_gadget_props` at level 1 (`Creature`'s default) with the holder as owner, at full HP. A
-  field weapon also gets its gadget config's abilities through 044's `init_gadget_abilities`
-  (official `initAbility(false)`'s `setInitAbilities`), and 044's enter info hooks send the weapon
-  entity's ability state as each avatar's `weapon_ability_info`. Official instantiates them only
-  at the client's ability init finish; here they are instantiated at spawn, as for every gadget.
-  Not built: monster and equip part weapons' abilities.
+  `entity_id` from `OnField.weapon_id`. `init_weapon(world, weapon, gadget_id, owner)` is
+  official `WeaponGadget::init` for every weapon, avatar, monster and equip part:
+  `init_weapon_props`, 042's `init_gadget_props` at level 1 (`Creature`'s default) with the holder
+  as owner, at full HP, then the gadget config's abilities through 044's `init_gadget_abilities`
+  (official `initAbility(false)`'s `setInitAbilities`). 044's enter info hooks send a field weapon
+  entity's ability state as each avatar's `weapon_ability_info`, and `scene_monster_info` sends
+  each monster weapon's as its `SceneWeaponInfo.ability_info` (official `WeaponGadget::toClient`).
+  Official instantiates them only at the client's ability init finish; here they are instantiated
+  at spawn, as for every gadget.
 - Monster weapons: 049 calls `spawn_monster_weapon(world, monster, gadget_id)` for each excel
   `equips` entry; their entity ids go into `SceneMonsterInfo.weapon_list`.
 
@@ -3624,3 +3625,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `both_enter_infos_carry_the_weapon_entitys_sync_state`,
   `an_avatar_whose_weapon_has_not_spawned_sends_an_empty_weapon_block`, seen failing first. WLD-395
   added; PRO-27's and WLD-268's first checks unticked for the rerun.
+- [11-26-2026] (04:30:00) R04-2 follow-ups on
+  `fix/world-scene-enter-info-and-monster-weapon-abilities`: monster and equip part weapons get
+  their gadget config abilities at spawn through the new `init_weapon` (official
+  `WeaponGadget::init`, shared with field weapons), and a monster's `SceneWeaponInfo` carries each
+  weapon's ability state. Tests `a_spawned_monster_weapon_holds_its_gadget_config_abilities`,
+  `scene_monster_info_carries_each_weapons_ability_state`,
+  `a_created_equip_part_weapon_holds_its_gadget_config_abilities`, seen failing first. WLD-396
+  added with its in-game check, not run.

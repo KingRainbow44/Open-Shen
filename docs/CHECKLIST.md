@@ -55,7 +55,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the exp through world quest 21023's reward; rerun it. Tests: ACC-76.
 - [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Fixed for
   rerun: field weapons hold their gadget config abilities and both enter infos carry the weapon
-  entity's ability state (WLD-395). Tests: PRO-27, WLD-268.
+  entity's ability state (WLD-395); monster and equip part weapons hold theirs and the monster
+  appear carries them (WLD-396). No `PlayerEnterSceneInfoNotify` on a same-scene teleport is
+  official 3.4 (`Scene::playerEnter` sends it only on a scene change, a relogin or
+  `ENTER_GOTO_RECREATE`), so PRO-27's check teleports to another scene and WLD-5 checks the
+  same-scene case. Tests: PRO-27, WLD-268, WLD-5, WLD-396.
 - [ ] **R14-3** (fixed for rerun) Activity 5049's cond group had no row on the pack of the run,
   built before pack format 2.10. The live 7.2.0 pack carries official 3.4's group 504901 with
   50490402, pinned by a real-pack test; no rebuild needed. Tests: FEA-231.
@@ -218,7 +222,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.42** Quest commands (2 tests): ACC-274, ACC-235
 - [ ] **ACC 1.43** Session, server and clock commands (3 tests): ACC-236, ACC-275, ACC-239
 - [ ] **ACC 1.44** Feature commands (2 tests): ACC-244, ACC-276
-- [ ] **WLD 2.1** Scene entry and login placement (5 tests): WLD-3, WLD-4, WLD-5
+- [ ] **WLD 2.1** Scene entry and login placement (6 tests): WLD-3, WLD-4, WLD-5
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-20, WLD-21
 - [ ] **WLD 2.3** World and scene membership (2 tests): WLD-23, WLD-28
 - [ ] **WLD 2.4** Scene team and field avatars (3 tests): WLD-32, WLD-33
@@ -256,7 +260,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
 - [ ] **WLD 4.10** Env animals (6 tests): WLD-284, WLD-285, WLD-288
-- [ ] **WLD 5.1** Monster spawn, names and levels (6 tests): WLD-298, WLD-372, WLD-373, WLD-301, WLD-304, WLD-306
+- [ ] **WLD 5.1** Monster spawn, names and levels (7 tests): WLD-298, WLD-372, WLD-373, WLD-301, WLD-304, WLD-306, WLD-396
 - [ ] **WLD 5.2** Alert and engaged players (1 test): WLD-307
 - [ ] **WLD 5.3** Monster death and drops (11 tests): WLD-311, WLD-312, WLD-313, WLD-314, WLD-317, WLD-318, WLD-319, WLD-320
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322

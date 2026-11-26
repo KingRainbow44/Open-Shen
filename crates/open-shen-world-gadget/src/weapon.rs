@@ -117,8 +117,7 @@ fn spawn(world: &mut World, wanted: Wanted) {
     let weapon = world
         .spawn((wanted.weapon, ChildOf(wanted.weapon.holder)))
         .id();
-    init_weapon_props(world, weapon, wanted.weapon.gadget_id, wanted.weapon.holder);
-    init_gadget_abilities(world, weapon, wanted.weapon.gadget_id);
+    init_weapon(world, weapon, wanted.weapon.gadget_id, wanted.weapon.holder);
     let spec = SpawnSpec {
         scene: wanted.scene,
         category: EntityCategory::Weapon,
@@ -139,13 +138,14 @@ fn spawn(world: &mut World, wanted: Wanted) {
 /// Official `Creature`'s level until something sets one, and nothing sets a weapon's.
 const WEAPON_LEVEL: u32 = 1;
 
-/// Official `WeaponGadget::init`: props at full HP, the owner's copied where the gadget has none.
-pub(crate) fn init_weapon_props(
-    world: &mut World,
-    weapon: Entity,
-    gadget_id: GadgetId,
-    owner: Entity,
-) {
+/// Official `WeaponGadget::init` for every weapon; props first, so ability modifiers act on them.
+pub(crate) fn init_weapon(world: &mut World, weapon: Entity, gadget_id: GadgetId, owner: Entity) {
+    init_weapon_props(world, weapon, gadget_id, owner);
+    init_gadget_abilities(world, weapon, gadget_id);
+}
+
+/// Props at full HP, the owner's copied where the gadget has none.
+fn init_weapon_props(world: &mut World, weapon: Entity, gadget_id: GadgetId, owner: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.gadget().gadgets.get(gadget_id) else {
         return;
