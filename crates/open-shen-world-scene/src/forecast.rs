@@ -290,6 +290,38 @@ pub(crate) fn on_scene_weather_forcast(
     }
 }
 
+/// Official GM `WEATHER`'s count: the area's first `count` forecasts turn `climate`; how many did.
+pub fn force_forecast(
+    world: &mut World,
+    player: Entity,
+    climate: ClimateType,
+    count: usize,
+) -> usize {
+    let Some(area) = world
+        .get::<PlayerWeather>(player)
+        .map(|weather| weather.area)
+    else {
+        return 0;
+    };
+
+    let data = world.resource::<GameData>().0.clone();
+    let Some(scene) = data.scene().weathers.get(area.0).map(|row| row.scene_id) else {
+        return 0;
+    };
+
+    let mut areas = scene_weather_areas(world, scene);
+    let Some(rolled) = areas.forecasts.get_mut(&area) else {
+        return 0;
+    };
+    let overwritten = count.min(rolled.forecast.len());
+    for forecast in rolled.forecast.iter_mut().take(count) {
+        *forecast = climate;
+    }
+    store_weather_areas(world, scene, areas);
+
+    overwritten
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{MotionState, SceneAreaWeatherNotify};
@@ -301,7 +333,7 @@ mod tests {
     use crate::testing;
     use crate::time::force_set_game_time;
     use crate::weather::{
-        WEATHER_CHECK_PERIOD, close_weather_area, lock_weather, open_weather_area,
+        WEATHER_CHECK_PERIOD, close_weather_area, force_climate, lock_weather, open_weather_area,
     };
 
     const RAIN: ClimateType = ClimateType(3);
@@ -667,5 +699,43 @@ mod tests {
         assert_eq!(rsp.forcast_climate_list, [RAIN.0]);
         assert_eq!(rsp.next_climate_time, 0);
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
+    }
+
+    #[test]
+    fn the_gm_forecast_count_overwrites_the_first_forecasts_after_the_forced_climate() {
+        let (mut harness, owner) = standing_in_rain(WeatherLock::Free);
+        force_climate(&mut harness.world, owner, Some(SNOW));
+
+        let overwritten = force_forecast(&mut harness.world, owner, SNOW, 3);
+
+        assert_eq!(overwritten, 3);
+        let mut forecast = alternating(SNOW);
+        forecast
+            .iter_mut()
+            .take(3)
+            .for_each(|climate| *climate = SNOW);
+        let rsp = query(&mut harness, testing::RAINY);
+        assert_eq!(rsp.forcast_climate_list, listed(SNOW, forecast));
+    }
+
+    #[test]
+    fn a_gm_forecast_count_stops_at_the_end_of_the_forecast() {
+        let (mut harness, owner) = standing_in_rain(WeatherLock::Free);
+
+        let overwritten = force_forecast(&mut harness.world, owner, RAIN, 50);
+
+        assert_eq!(overwritten, FORECAST_COUNT);
+        let areas = scene_weather_areas(&harness.world, SceneId(3));
+        let forecast = &areas.forecasts[&testing::RAINY].forecast;
+        assert!(forecast.iter().all(|&climate| climate == RAIN));
+    }
+
+    #[test]
+    fn an_area_never_rolled_has_no_forecast_to_overwrite() {
+        let (mut harness, owner) = standing_in_rain(WeatherLock::Locked);
+
+        assert_eq!(force_forecast(&mut harness.world, owner, SNOW, 3), 0);
+        let areas = scene_weather_areas(&harness.world, SceneId(3));
+        assert!(areas.forecasts.is_empty());
     }
 }

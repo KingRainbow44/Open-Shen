@@ -124,8 +124,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/forecast.rs`: The forecast refresh (official `refreshWeatherArea`, `randNextWeather`,
   `refreshWeatherOnTime`): `AreaForecast`, `Refresh`, `roll`, `rand_next_weather` over 017's
   weather templates every `CONST_VALUE_WEATHER_INTERVAL` game hours, `refresh_weather_areas`
-  (owner's weather lock, the hour notify, `WeatherChanged`), `refresh_weather_on_time`
-  and `on_scene_weather_forcast` (official `onSceneWeatherForcastReq`).
+  (owner's weather lock, the hour notify, `WeatherChanged`), `refresh_weather_on_time`,
+  `on_scene_weather_forcast` (official `onSceneWeatherForcastReq`) and `force_forecast` (GM
+  `WEATHER`'s count).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id` (the 7.2 client's `SCENE_ENTITY_ID` names the scene root),
   `CLIENT_ID_BIT` (the top bit the 7.2 client sets on its own ids) and `unmarked`, which
