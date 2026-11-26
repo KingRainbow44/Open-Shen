@@ -56,6 +56,7 @@ The `player-core/teams` part: team presets and the active team written into the 
   `TeamMode::Specified`, over a quest lock held at entry; a later lock or unlock drops it; none
   owned drops the list), `set_scene_team` (official `setSceneTeamAndAddToScene` for held guids,
   trials included; empty drops it), `set_scene_team_led` (the same with a named lead),
-  `may_enter` (official `beginEnterScene`: a listed scene needs one owned), `enter_scene`
+  `set_entry_team` (`set_scene_team` without `CurrentAvatarChanged`, for official
+  `initEnterSceneAvatar` and `initEnterDungeonAvatar`), `may_enter` (official `beginEnterScene`: a listed scene needs one owned), `enter_scene`
   (world-scene's `joining` hook: the entered scene row's list, before the field is placed),
   `is_specified`.

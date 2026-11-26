@@ -2146,3 +2146,9 @@ None.
   executor calls 043's `add_server_buff` instead of `add_avatar_buff`, so a team row lands on the
   player's team instead of being refused. Nothing pushes the intent yet; CMB-164's in-game check
   is blocked on that.
+- [11-26-2026] (16:14:20) On `fix/game-mist-trial-entry-team-quiet`: `mist_trial.rs`'s entry lend
+  and `char_amusement.rs`'s entry field their lent team through 057's `set_entry_team`, so a scene
+  entry raises no `CurrentAvatarChanged` (official `initEnterDungeonAvatar` and
+  `initEnterSceneAvatar` skip `changeCurAvatar`); the char amusement switch, the recalls and
+  fishing keep `set_scene_team`. The test runtime records the event (`record_avatar_changes`,
+  `avatar_changes`, `first_team`). Tests in 057's progress; no in-game check.

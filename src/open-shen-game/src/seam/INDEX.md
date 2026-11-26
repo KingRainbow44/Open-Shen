@@ -62,7 +62,7 @@ and info hooks, and the moderation callout.
   `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
   trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of
   the same avatar reused, a refused grant taking the slot's others back) and fielded alone with
-  `set_scene_team`, the last level's others recalled; lent on `CharAmusementTeamSwitch` (a slot
+  `set_scene_team` (`set_entry_team` on entry), the last level's others recalled; lent on `CharAmusementTeamSwitch` (a slot
   once) and on joining the context's scene (after `specified::enter_scene`, the lent ones again
   or the current level's); all recalled on `LeftScene`. With feature-activity, a won
   `CharAmusementEnded` goes to 062's `char_amusement::finish_stage` with its cost time.
@@ -329,8 +329,8 @@ and info hooks, and the moderation callout.
   `serverGlobalValueKey` set to 1 on the owner's team entity in that scene; nothing without the
   owner, off a dungeon, or without the activity, the row or the team entity. Joining a scene
   whose context is 062's `MistTrial` lends its picks (official `checkGrantDungeonAvatars`: reason
-  4 trial avatars and `MIST_TRIAL_ACTIVITY` mirrors as the scene team, all taken back when one
-  fails), leaving any scene recalls them, and a settled mist trial gallery of the dungeon's
+  4 trial avatars and `MIST_TRIAL_ACTIVITY` mirrors as the scene team through `set_entry_team`,
+  all taken back when one fails), leaving any scene recalls them, and a settled mist trial gallery of the dungeon's
   creator goes to 062's `gallery_settled` with the lent team, the strongest blow and the avatar
   that dealt it, a success being `LuaSuccess`. The first joining enables world-combat's mist
   trial stats with the level's `statisticsIdList`; `MistTrialStatRaised` of a player in the scene

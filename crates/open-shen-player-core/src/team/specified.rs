@@ -77,6 +77,18 @@ pub fn set_scene_team(world: &mut World, player: Entity, guids: &[Guid]) {
 
 /// `set_scene_team` led by `lead`, official's `cur_avatar_guid` argument; an empty list drops it.
 pub fn set_scene_team_led(world: &mut World, player: Entity, guids: &[Guid], lead: Guid) {
+    hold_scene_team(world, player, guids, lead);
+    write_active(world, player);
+}
+
+/// A team lent on scene entry: `set_scene_team` without official `changeCurAvatar`.
+pub fn set_entry_team(world: &mut World, player: Entity, guids: &[Guid]) {
+    let lead = guids.first().copied().unwrap_or_default();
+    hold_scene_team(world, player, guids, lead);
+    place_active(world, player);
+}
+
+fn hold_scene_team(world: &mut World, player: Entity, guids: &[Guid], lead: Guid) {
     if guids.is_empty() {
         world.entity_mut(player).remove::<SpecifiedTeam>();
     } else {
@@ -86,8 +98,6 @@ pub fn set_scene_team_led(world: &mut World, player: Entity, guids: &[Guid], lea
         };
         world.entity_mut(player).insert(team);
     }
-
-    write_active(world, player);
 }
 
 /// Official `beginEnterScene`: a listed scene refuses a player who owns none of its avatars.
@@ -262,6 +272,24 @@ mod tests {
         set_scene_team(&mut harness.world, player, &[aether]);
 
         assert_eq!(avatar_changes(&mut harness)[before..], [(other, aether)]);
+    }
+
+    #[test]
+    fn an_entry_team_fields_the_lent_avatars_without_a_current_avatar_change() {
+        let mut harness = Harness::spawned();
+        let (aether, _) = full_team(&mut harness);
+        let player = harness.player;
+        let aether_guid = harness.world.get::<ObjectGuid>(aether).unwrap().0;
+        let before = avatar_changes(&mut harness).len();
+
+        set_entry_team(&mut harness.world, player, &[aether_guid]);
+
+        let active = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(
+            (active.avatars.clone(), active.current),
+            (vec![aether], aether)
+        );
+        assert!(avatar_changes(&mut harness)[before..].is_empty());
     }
 
     #[test]

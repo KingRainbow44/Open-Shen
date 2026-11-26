@@ -9,7 +9,7 @@ use open_shen_feature_activity::mist_trial::{
 use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
 use open_shen_player_core::avatar::{avatar_info, by_guid_with_trials};
-use open_shen_player_core::team::specified::set_scene_team;
+use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
 use open_shen_proto::game::{AvatarType, MistTrialBestAvatar};
 use open_shen_types::{Guid, SceneId, Uid};
 use open_shen_world_ability::values::set_server_global_value;
@@ -98,7 +98,7 @@ fn lend(world: &mut World, player: Entity, lends: &[MistTrialLend]) {
         guids.push(guid);
     }
 
-    set_scene_team(world, player, &guids);
+    set_entry_team(world, player, &guids);
 }
 
 /// A trial avatar of reason 4, or official `createMistTrialMirrorAvatar`'s snapshot.
@@ -303,6 +303,8 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_feature_activity::{RawActivityEntry, apply_calendar};
+    use open_shen_player_core::avatar::TrialId;
+    use open_shen_player_core::team::specified::is_specified;
     use open_shen_resources::{
         ActivityMistTrialLevelRow, ActivityTables, DungeonRow, DungeonTables, NewActivityRow,
         NewActivityType, ResourcePack, Table, TypeName, key_hash,
@@ -312,7 +314,9 @@ mod tests {
     use open_shen_world_dungeon::DungeonDef;
 
     use super::*;
-    use crate::runtime::testing::{LEVEL, fixture_pack};
+    use crate::runtime::testing::{
+        LEVEL, avatar_changes, first_team, fixture_pack, record_avatar_changes,
+    };
 
     const OWNER: Uid = Uid(1);
     const MIST_TRIAL: u32 = 5114;
@@ -323,9 +327,13 @@ mod tests {
     /// 2026-11-18 03:00 UTC.
     const NOW: UnixMillis = UnixMillis(1_794_970_800_000);
     const DAY_MS: u64 = 86_400_000;
+    /// The minimal pack's only trial row.
+    const TRIAL: TrialId = TrialId(1);
 
     struct Fixture {
         world: World,
+        registry: Arc<Registry>,
+        react: Schedule,
         scene: Entity,
         team: Entity,
     }
@@ -369,6 +377,7 @@ mod tests {
         registrar.add(open_shen_feature_activity::PLUGIN);
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(LEVEL);
+        record_avatar_changes(&mut registrar);
         let registry = Arc::new(registrar.finish().unwrap());
         let init = WorldInit {
             owner: OWNER,
@@ -377,7 +386,8 @@ mod tests {
             data: Arc::new(pack()),
             now: NOW,
         };
-        let mut world = registry.new_world(&init, &|_| {}).world;
+        let parts = registry.new_world(&init, &|_| {});
+        let (mut world, react) = (parts.world, parts.react);
         registry
             .restore_player(
                 &mut world,
@@ -400,7 +410,17 @@ mod tests {
         };
         let team = world.spawn((TeamEntity { owner: OWNER }, in_scene)).id();
 
-        Fixture { world, scene, team }
+        Fixture {
+            world,
+            registry,
+            react,
+            scene,
+            team,
+        }
+    }
+
+    fn changes(fixture: &mut Fixture) -> Vec<(Guid, Guid)> {
+        avatar_changes(&mut fixture.world, &fixture.registry, &mut fixture.react)
     }
 
     fn open_mist_trial(world: &mut World) {
@@ -447,5 +467,21 @@ mod tests {
         assert_eq!(floor_level(&fixture), None);
         assert_eq!(floor_level(&off_dungeon), None);
         assert_eq!(floor_level(&no_row), None);
+    }
+
+    #[test]
+    fn the_entry_lends_the_team_without_a_current_avatar_change() {
+        let mut fixture = fixture(Some(DUNGEON));
+        let player = fixture.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        first_team(&mut fixture.world, player);
+
+        lend(&mut fixture.world, player, &[MistTrialLend::Trial(TRIAL)]);
+        let specified = is_specified(&fixture.world, player);
+        let entered = changes(&mut fixture);
+        recall(&mut fixture.world, player);
+
+        assert!(specified);
+        assert!(entered.is_empty());
+        assert_eq!(changes(&mut fixture).len(), 1);
     }
 }

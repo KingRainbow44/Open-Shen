@@ -58,4 +58,5 @@ packets to it, dispatch, settle and the flush back to the gates.
   held on request and answered `STALE` at or below the row's version), the login `Harness`
   (`with_world` for real plugins, `with_offline_ops` for a handler table, `start` for both,
   `multi` for the fake multi, `homes` for `Homes`, `mp_removals`, `serve_locate`, `peer` for a
-  second game on the bus as `Peer`) and the `LEVEL` saved test component.
+  second game on the bus as `Peer`), the `LEVEL` saved test component and
+  `record_avatar_changes` with `avatar_changes` (settled `CurrentAvatarChanged` pairs).
