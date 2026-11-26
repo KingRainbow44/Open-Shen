@@ -79,7 +79,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146, QST-234, QST-235, QST-236, QST-237
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181, QST-240
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
-- [ ] **FEA 10.2** Shops (M8): FEA-40, FEA-41
+- [ ] **FEA 10.2** Shops (M8): FEA-40
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-205
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-263, FEA-341, FEA-273, FEA-343, FEA-344, FEA-281, FEA-285
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-23
@@ -87,7 +87,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **GCG 12.13** Card behaviour (authored scripts) (M8): GCG-80
 - [ ] **WLD 2.5** Entity ids and the scene entity (M1): WLD-44
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-13, PRO-14, PRO-153, PRO-15
-- [ ] **WLD 4.7** Platforms, routes and seelies (M2): WLD-277
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-177, PLT-178, PLT-281, PLT-282, PLT-283, PLT-284, PLT-285, PLT-286, PLT-287, PLT-180
 - [ ] **WLD 4.1** Gadget spawn, state and interaction (M2, M3): WLD-218, WLD-221
 - [ ] **WLD 4.5** Ground drops and energy particles (M3): WLD-254
@@ -208,7 +207,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.4** Gathering, trees and ore (8 tests): WLD-244, WLD-248, WLD-249
 - [ ] **WLD 4.5** Ground drops and energy particles (6 tests): WLD-253, WLD-255, WLD-256, WLD-257
 - [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (4 tests): WLD-261, WLD-264, WLD-266, WLD-268
-- [ ] **WLD 4.7** Platforms, routes and seelies (7 tests): WLD-271, WLD-272, WLD-278
+- [ ] **WLD 4.7** Platforms, routes and seelies (8 tests): WLD-271, WLD-272, WLD-277, WLD-278
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
 - [ ] **WLD 4.10** Env animals (9 tests): WLD-284, WLD-285, WLD-288
@@ -348,6 +347,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `AvatarExpeditionStartRsp` field 12): ACC-168
 - [ ] client recovery (7.2 `CheckAddItemExceedLimitNotify` item lists): ACC-96
 - [ ] client recovery (7.2 `CombatEndType` values and a combat end list): DUN-65
+- [ ] client recovery (7.2 `GetActivityShopSheetInfoReq`): FEA-41 (test)
 - [ ] client recovery (7.2 `PROP_MAX_TPS_STAMINA` number): FEA-143
 - [ ] client recovery (7.2 `PlayerLoginReq`, `PlayerLoginRsp` and `GetPlayerTokenRsp` fields): PLT-92
 - [ ] client recovery (7.2 `ReliquaryDecomposeReq`): ACC-264

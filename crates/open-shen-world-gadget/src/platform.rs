@@ -280,7 +280,7 @@ pub(crate) fn restore(platform: &mut Platform, part: PlatformPart) -> bool {
 }
 
 /// Official `initRouteState` with `is_use_last_index`: a config platform moves to `start_index`.
-pub(crate) fn last_point(world: &World, scene: Entity, platform: &mut Platform) -> Option<Vec3> {
+pub(crate) fn last_point(world: &World, scene: Entity, platform: &mut Platform) -> Option<Pose> {
     if platform.kind != PlatformKind::Config {
         return None;
     }
@@ -291,9 +291,11 @@ pub(crate) fn last_point(world: &World, scene: Entity, platform: &mut Platform) 
     if route.half_built {
         return None;
     }
-    // Official also turns to the point on a `ROT_ROUND` route; the spawn keeps the script's.
-    let at = route.position(platform.start_index)?;
-    platform.from = at;
+
+    let at = route.pose(platform.start_index, platform.from_rot)?;
+    platform.from = at.pos;
+    platform.from_rot = at.rot;
+
     Some(at)
 }
 
@@ -1493,7 +1495,7 @@ mod tests {
         };
         let mut held = platform(&harness, gadget);
         assert!(restore(&mut held, part));
-        let saved_at = last_point(&harness.world, scene, &mut held);
+        let saved_at = last_point(&harness.world, scene, &mut held).map(|at| at.pos);
         assert_eq!(saved_at, Some(Vec3::new(150.0, 0.0, 150.0)));
         harness.world.entity_mut(gadget).insert(held);
 

@@ -16,6 +16,7 @@ use open_shen_proto::Command;
 pub use battle_pass::{BattlePassWindows, RawSeasonEntry, apply_battle_pass_windows};
 pub use recharge::{Product, grant_product};
 pub use shop::ShopRules;
+pub use shop::sheets::{ScheduleReads, ScheduleWindow};
 
 pub const PLUGIN: Plugin = Plugin {
     name: "feature-shop",

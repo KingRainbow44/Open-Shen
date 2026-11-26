@@ -1017,8 +1017,10 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   route is looked up by the gadget's scene on each use, not kept on `Platform`. `from` starts at
   the script position; a restored platform with a saved route, or a flow disk platform under
   `MOVING_PLATFORM_USE_CONFIG`, spawns at point `route_index` of its scene route (official
-  `initRouteState` with `is_use_last_index`; the `ROT_ROUND` rotation it also sets is not applied:
-  the spawn keeps the script rotation until `gadget.rs` takes the point's).
+  `initRouteState` with `is_use_last_index`), turned to that point's rotation (its reach dir) on a
+  `ROT_ROUND` route only, as official `getPositionAndRotationByIndex`; any other route keeps the
+  script rotation. `from` and `from_rot` take the spawn pose, as official `platform_transform_`.
+  Only the route index is saved (official `GadgetPlatformBin`); the rotation follows from it.
 - Simulation state on `Platform` (official `PlatformComp`): `start_index` (`route_index_`, the
   last reached point), `route_time_ms` (time since it), `start_scene_ms`, `last_update_ms`,
   `temp_start_ms`, `from` (`platform_transform_`'s position), `first_trigger_remains` and the reach
@@ -2347,8 +2349,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   point (official `initRouteState` with `is_use_last_index`).
 - [x] Rotation along a scene route (017's `rotType`, `rotAngleType` and waypoint rotations, official
   `RoutePoint::simulateTowardsThisPointByTime`), written to the gadget on every update.
-- [ ] A restored `ROT_ROUND` platform spawns turned to its saved point (official `initRouteState`
-  with `is_use_last_index`): `gadget.rs`'s spawn has to take the point's rotation from `last_point`.
+- [x] A restored `ROT_ROUND` platform spawns turned to its saved point (official `initRouteState`
+  with `is_use_last_index`): `last_point` returns the point's pose and `gadget.rs`'s spawn takes it.
 - [x] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
 - [x] `client.rs`: the `levelOption` level and fight props (017 loads the gadget config's
   `combat.property` `level` and `levelOption`).
@@ -3191,8 +3193,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     keeps the previous rotation. Point arrays are unchanged.
   - `platform.rs`: the route is built with the gadget's rotation, and `move_to` writes the simulated
     rotation for every route (official `setRotation`), so `platform_info`'s `start_rot`, the
-    gadget's rotation, follows it. Not built: a restored `ROT_ROUND` platform spawning turned to its
-    saved point (official `initRouteState`), which needs `gadget.rs`'s spawn to take the rotation.
+    gadget's rotation, follows it. A restored `ROT_ROUND` platform spawning turned to its saved
+    point (official `initRouteState`) followed on 11-25-2026 (WLD-277).
   - Tests: resources `a_route_reads_its_rotation_type_axis_and_waypoint_turns`; `rotation.rs`
     `a_round_turn_adds_a_full_turn_for_each_round_past_the_first`,
     `the_rot_angle_axis_is_x_by_default_and_y_or_z_when_named`; `route.rs`
@@ -3503,3 +3505,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `same_day`), the rule 064 and 070 follow. Test
   `a_count_reset_at_a_later_clock_holds_through_that_day_after_a_rewind`, seen failing first.
   In-game check under WLD-289, not run.
+- [11-25-2026] (22:36:09) Restored `ROT_ROUND` platform rotation
+  (`feat/world-platform-rot-round-and-activity-sheets`, WLD-277), official 3.4 `initRouteState`
+  with `is_use_last_index`: `last_point` now returns `SimRoute::pose` (official
+  `getPositionAndRotationByIndex`), the point's reach dir on a `ROT_ROUND` route and the script
+  rotation on any other, sets `from` and `from_rot` to it, and the spawn takes both. Nothing new is
+  saved: official `GadgetPlatformBin` holds only the route index. Tests
+  `a_restored_rot_round_platform_comes_back_turned_to_its_saved_point` (seen failing first) and
+  `a_restored_platform_off_a_rot_round_route_keeps_its_script_rotation`. In-game check under
+  WLD-277, not run.
