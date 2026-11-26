@@ -296,6 +296,18 @@ pub(super) fn vehicle_duration(
     (config.param(0) == Some(vehicle_type) && long_enough).then_some(Step::Add(1))
 }
 
+/// Official `VehicleFriendsWatcher`: p0 the vehicle type; the 7.2 row's p1 is unread.
+pub(super) fn vehicle_friends(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::VehicleFriends { vehicle_type } = *event else {
+        return None;
+    };
+    (config.param(0) == Some(vehicle_type)).then_some(Step::Add(1))
+}
+
 /// Official `VehicleKilledByMonsterWatcher`: p0 the vehicle type; the 7.2 row's p1 is unread.
 pub(super) fn vehicle_killed_by_monster(
     _: &Cx,
@@ -724,6 +736,24 @@ mod tests {
         harness.feed(exited(2, 900));
 
         assert_eq!(harness.progress(ID).unwrap().cur, 2);
+    }
+
+    #[test]
+    fn vehicle_friends_counts_each_swap_of_its_type() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::VehicleFriends,
+            ["2", "1", "", "", ""],
+            2,
+        );
+        harness.add(ID, &watcher);
+
+        harness.feed(WatcherEvent::VehicleEntered { vehicle_type: 2 });
+        harness.feed(WatcherEvent::VehicleFriends { vehicle_type: 3 });
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
+        harness.feed(WatcherEvent::VehicleFriends { vehicle_type: 2 });
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
 
     #[test]

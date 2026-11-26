@@ -443,6 +443,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     server(
+        T::VehicleFriends,
+        On::VehicleFriends,
+        scene::vehicle_friends,
+        None,
+    ),
+    server(
         T::VehicleKilledByMonster,
         On::VehicleKilled,
         scene::vehicle_killed_by_monster,
