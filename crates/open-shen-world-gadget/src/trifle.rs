@@ -96,7 +96,7 @@ pub fn landing(pack: &ResourcePack, item: ItemId) -> Landing {
         return Landing::Bag;
     }
     match pack.item().materials.get(item) {
-        Some(row) if row.auto_enter_bag => match row.material_type {
+        Some(row) if row.auto_enter_bag == Some(true) => match row.material_type {
             MaterialType::FakeAbsorbate | MaterialType::Wood => Landing::ShownInBag,
             _ => Landing::Bag,
         },
@@ -385,6 +385,7 @@ mod tests {
     use open_shen_proto::game::{
         SceneEntityAppearNotify, TrifleGadget, VisionType, equip, item, scene_entity_info,
     };
+    use open_shen_resources::{ItemTables, MaterialRow, Table as ResourceTable};
     use open_shen_world_scene::aoi::{PlayerView, Visibility};
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::InScene;
@@ -421,6 +422,23 @@ mod tests {
         for item in [ItemId(101), ItemId(102), ItemId(105), SIGIL] {
             assert_eq!(landing(&pack, item), Landing::Bag, "{item}");
         }
+    }
+
+    #[test]
+    fn a_material_whose_column_says_no_auto_enter_bag_lands_on_the_ground() {
+        let row = MaterialRow {
+            id: SIGIL,
+            auto_enter_bag: Some(false),
+            ..MaterialRow::default()
+        };
+        let materials = ResourceTable::from_rows("MaterialExcelConfigData.json", vec![row]);
+        let mut pack = pack();
+        pack.set_item(ItemTables {
+            materials: materials.unwrap(),
+            ..ItemTables::default()
+        });
+
+        assert_eq!(landing(&pack, SIGIL), Landing::Ground);
     }
 
     #[test]

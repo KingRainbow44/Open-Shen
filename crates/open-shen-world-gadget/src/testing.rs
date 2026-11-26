@@ -127,7 +127,7 @@ pub(crate) const MORA_DROP: GadgetId = GadgetId(70590011);
 /// `isSplitDrop`; its drop gadget is a `GatherObject` that a gather row also names.
 pub(crate) const ORE: ItemId = ItemId(101003);
 pub(crate) const ORE_DROP: GadgetId = GadgetId(70560002);
-/// `autoEnterBag` through the overlay, like the Anemo Sigil.
+/// `autoEnterBag`, like the Anemo Sigil.
 pub(crate) const SIGIL: ItemId = ItemId(305);
 /// `MATERIAL_FAKE_ABSORBATE` and `autoEnterBag`: bag, plus a fake trifle.
 pub(crate) const FAKE: ItemId = ItemId(145);
@@ -747,11 +747,11 @@ fn material_rows() -> Vec<MaterialRow> {
             ..row(ORE, ItemType::Material, ORE_DROP)
         },
         MaterialRow {
-            auto_enter_bag: true,
+            auto_enter_bag: Some(true),
             ..row(SIGIL, ItemType::Material, DEFAULT_DROP)
         },
         MaterialRow {
-            auto_enter_bag: true,
+            auto_enter_bag: Some(true),
             material_type: MaterialType::FakeAbsorbate,
             ..row(FAKE, ItemType::Virtual, FAKE_DROP)
         },
@@ -822,21 +822,36 @@ fn path_hashes() -> PathHashIndex {
 
 /// `pack` with `json_name`'s gadget config starting on `tags`.
 pub(crate) fn tagged_pack(json_name: &str, tags: &[&str]) -> ResourcePack {
-    let entity_tags = ConfigEntityTags {
-        init_tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
-    };
-    let config = ConfigEntity {
-        entity_tags,
-        ..ConfigEntity::default()
-    };
     let ability = AbilityTables {
-        gadgets: [(json_name.to_owned(), config)].into(),
+        gadgets: [(json_name.to_owned(), tagged_config(tags))].into(),
         ..AbilityTables::default()
     };
 
     let mut data = pack();
     data.set_ability(ability);
     data
+}
+
+/// `pack` with `HILI`'s monster config starting on `tags`.
+pub(crate) fn tagged_monster_pack(tags: &[&str]) -> ResourcePack {
+    let mut ability = monster_configs();
+    ability
+        .entities
+        .insert(HILI_CONFIG.1.to_owned(), tagged_config(tags));
+
+    let mut data = pack();
+    data.set_ability(ability);
+    data
+}
+
+fn tagged_config(tags: &[&str]) -> ConfigEntity {
+    let entity_tags = ConfigEntityTags {
+        init_tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+    };
+    ConfigEntity {
+        entity_tags,
+        ..ConfigEntity::default()
+    }
 }
 
 /// The pack every harness world loads; drop tests read it directly too.

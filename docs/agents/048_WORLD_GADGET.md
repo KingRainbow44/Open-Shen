@@ -626,11 +626,12 @@ Official 3.4 (`ChestComp::interact`, `DropUtils::dropAndSplitItems`, `Scene::dro
   The value of official `MAX_SPLIT_COUNT` is not in the decompiled code, so
   `[game.world.drop] max_split_count` holds it, 10 until it is recovered (agent).
 - Landing (`landing`, official `checkIsDirectAddDropItem`): items 101, 102 and 105 always go to
-  the bag (hard-coded in official), and so does a material whose row sets `autoEnterBag`. That
-  field is hidden in 7.2 (no key by that name in the 7.2 or 7.1 data, and no obfuscated material
-  key matches it), so 017 reads it from the 3.4 name, which 018's name map would give it, or from
-  the optional `Server/DropMaterial` overlay's `autoPick` (seeded from AstaPS-Resource, as AstaPS
-  uses it), verified in-game. A bag item whose material type is `MATERIAL_FAKE_ABSORBATE` or
+  the bag (hard-coded in official), and so does a material whose row sets `autoEnterBag`. The 7.2
+  data strips that field (no key by that name in the 7.2 or 7.1 data, and no obfuscated material
+  key matches it), so 018's pack tool seeds the column from the official 3.4 values (pack format
+  2.12, later materials false) and 017 reads it under the 3.4 name; only on a pack without the
+  column does the optional `Server/DropMaterial` overlay's `autoPick` (seeded from
+  AstaPS-Resource, as AstaPS uses it) stand in, verified in-game. A bag item whose material type is `MATERIAL_FAKE_ABSORBATE` or
   `MATERIAL_WOOD` is `ShownInBag`: official adds it and also spawns a fake trifle, which only plays
   the pickup. Everything else lies on the `Ground`, weapons and artifacts included.
 - Spawn (`spawn_world_drops`), one trifle per `Ground` or `ShownInBag` line, for `origin.owner`
@@ -1947,8 +1948,8 @@ All present in animegamedata2 at 7.2 unless stated:
   `CONST_VALUE_GADGET_INTERACT_CHECK_DISTANCE` (`[5]`) and `CONST_VALUE_DISTANCE_CHECK`
   (`[50, 900]`) for `InteractDistance` (017 needs both rows listed).
 - `MaterialExcelConfigData`: `gadgetId` for drop appearance, `isSplitDrop` and `materialType`
-  (`MATERIAL_FAKE_ABSORBATE`, `MATERIAL_WOOD`); `autoEnterBag` is hidden in 7.2 (see world
-  drops). `WeaponExcelConfigData` and `ReliquaryExcelConfigData`: `gadgetId`.
+  (`MATERIAL_FAKE_ABSORBATE`, `MATERIAL_WOOD`); `autoEnterBag`, the pack's seeded column (see
+  world drops). `WeaponExcelConfigData` and `ReliquaryExcelConfigData`: `gadgetId`.
 - `ConstValueExcelConfigData` `CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID` (`[70600065]`), the drop
   gadget of an item without one.
 - `BinOutput/Gadget` configs (704 `ConfigGadget_*.json` files) through 018's path index: HP
@@ -2376,10 +2377,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `getCheckDistanceAnticheatLogInterval`); until then the first and the second. Blocked: the 3.4
   source dump holds no body of the loader or either getter, and no read of the row was found in
   the 7.2 client's native code (`079#distance-check-const-slot-order`).
-- [ ] Find `MAX_SPLIT_COUNT` in the 3.4 binary data and `autoEnterBag` through 018's name map.
-  Blocked: `MAX_SPLIT_COUNT` is a function-local constant whose value the 3.4 source dump never
-  shows (`079#drop-landing-and-spread-constants`), and no 7.2 material column is located as
-  `autoEnterBag` (client recovery).
+- [x] Read `autoEnterBag` from the pack's material column, which 018's pack tool seeds from the
+  official 3.4 values; `Server/DropMaterial` only on a pack without it.
+- [ ] Find `MAX_SPLIT_COUNT` in the 3.4 binary data. Blocked: it is a function-local constant
+  whose value the 3.4 source dump never shows (`079#drop-landing-and-spread-constants`).
 - [ ] Recover the 7.2 client's entity type codes for the gadget types 3.4 lacks; 3.4's
   `ConfigEntityType` codes stand in.
 - [ ] Gather respawn by save type: confirm in the 3.4 binary data which
@@ -3555,3 +3556,21 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `renewing_a_weapon_id_reserves_a_new_one_and_frees_the_old`; `weapon.rs`
   `a_field_weapon_spawns_with_its_config_props_at_full_hp` (the respawn on an id change is
   `sync_field_weapons`' existing id match). In-game: the weapon switch under WLD-269.
+- [11-26-2026] (01:40:00) `autoEnterBag` from the pack
+  (`feat/world-gadget-monster-tags-and-auto-enter-bag`, WLD-254), official 3.4
+  `Scene::checkIsDirectAddDropItem` (and `checkDropExcelConfig`'s gadget check, not built), which
+  read the material row's `auto_enter_bag`: design, test first. The 7.2 data strips the column, so
+  018's pack tool now writes it on every material row (format 2.12, branch
+  `feat/seed-material-auto-enter-bag` of the resource pack repository, unmerged): true on the
+  1,941 materials whose official 3.4 row sets it, false on the rest, materials newer than 3.4
+  included. 017's `MaterialRow::auto_enter_bag` becomes an `Option<bool>`: `None` only on a pack
+  without the column, where `Server/DropMaterial`'s `autoPick` still fills it; with the column the
+  overlay goes unread. `trifle::landing` takes only `Some(true)` to the bag. Tests seen failing
+  on `todo!()` stubs first: the column read, the overlay skipped beside the column, a `Some(false)`
+  material landing on the ground; 017's real pack test counts 1,941 on a scratch pack carrying the
+  column and still 1,929 through the overlay on the 7.2.0 pack without it. 12 materials reach the
+  bag that the overlay missed (food 108475 to 108479, 109518, music scores 141088 to 141093); no
+  7.2 monster drop holds an `autoEnterBag` material, so the monster drop check under WLD-254 waits
+  on one, and the chest check runs on a 2.12 pack. `MAX_SPLIT_COUNT` stays
+  `079#drop-landing-and-spread-constants`. The spincrystal check under WLD-223 is unticked, its
+  path now the column.
