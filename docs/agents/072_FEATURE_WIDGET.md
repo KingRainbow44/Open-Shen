@@ -1267,3 +1267,16 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `isEnterCodex`, set on net 220043), `WidgetConfig::enters_codex`, and the seam's capture
   records the catch with 067 when it is set. The 017 parse test extended first. In-game check
   under QST-244, not run.
+- [11-25-2026] (17:47:00) on `fix/game-clock-rewind-deadlines`: `anchor::on_clock_rewound` moves every portable waypoint's
+  `end` back by `WallClockRewound::back`, re-arms the expiry timer and resends
+  `AnchorPointDataNotify` (agent: keep the time left, never grant time). The cooldown stamps
+  (`cooldown::settle`) still wait for the next login. Test seen failing first; in-game check under
+  FEA-191, not run.
+- [11-25-2026] (18:27:37) on `fix/game-clock-rewind-stamps`: `cooldown::on_clock_rewound` moves every wall clock
+  group's `last_use` and the bonfire use back by `WallClockRewound::back` and resends the moved
+  groups in one `WidgetCoolDownNotify`; an `isUnderTimeScale` group is left alone, since the
+  player's `PausableClock` keeps counting through a rewind. `anchor::on_clock_rewound` moves
+  `last_anchor_use` too, so the resent `AnchorPointDataNotify` carries the moved
+  `next_usable_time` (agent: keep the time left, never grant time; `settle` stays for a save
+  stamped on a later clock). Tests seen failing first; in-game checks under FEA-184 and FEA-191,
+  not run. FEA-184's ticked relog check is unticked, since a live rewind now moves the stamp first.

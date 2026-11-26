@@ -139,7 +139,10 @@ message PlayerBrief {
   repeated BriefStat stats = 15;
   bool mp_available = 16;          // official PlayerMpBriefData.is_mp_avaliable at publish time
   uint32 head_picture_id = 17;
-  PlayerHomeBrief home = 18;       // absent from a game without the home feature, or before it
+  // Publish order: node's login epoch, then the game's count within it; 0 on an older row.
+  fixed64 login_epoch = 18;
+  uint64 sequence = 19;
+  PlayerHomeBrief home = 20;       // absent from a game without the home feature, or before it
 }
 
 // Official `PlayerHomeBriefData`, the part a visit to an offline owner's home reads.

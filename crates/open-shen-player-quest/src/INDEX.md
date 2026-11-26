@@ -301,7 +301,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
   `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, and the
   300 s check timer that moves the contents and runs the accepts, started by the exec or at login
-  with a first check at once.
+  with a first check at once; `on_clock_rewound` moves every time var back by a live rewind and
+  resends each moved parent's map.
 - `tribal.rs`: Tribal Chronicles, post-3.4 and assumed (058): `TribalChapterDataNotify` in the
   quest burst and `TribalChapterUpdateNotify` on a chapter change, one entry per
   `TribalQuestChapterExcelConfigData` row; a begun chapter is `UNLOCK`, an ended one `FINISH`,

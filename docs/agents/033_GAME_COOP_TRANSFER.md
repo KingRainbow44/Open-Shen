@@ -2206,7 +2206,7 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
     and an offline owner's home judged on its saved option, then on the published
     `NEED_CONFIRM` (`HOME_OWNER_OFFLINE`), then on the published `DIRECT` (allowed).
 - [11-25-2026] (19:00:35) Built on `feat/multi-brief-home-option` as designed above: common's
-  `PlayerHomeBrief` on `PlayerBrief.home` (18), multi's `brief::merge`, the game's brief carrying
+  `PlayerHomeBrief` on `PlayerBrief.home` (20), multi's `brief::merge`, the game's brief carrying
   the option and republished on `FriendEnterHomeOptionChanged`, and `judge_started` with
   `briefed_option` in `coop/home_entry.rs` (seam `home.rs`'s `set_enter_option` shared with the
   option change). Tests `a_newer_brief_replaces_the_home_option_and_an_older_one_is_dropped`,

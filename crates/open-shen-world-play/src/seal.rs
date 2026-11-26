@@ -284,6 +284,17 @@ fn now_s(world: &World) -> u64 {
     world.resource::<WallClock>().now().0 / 1000
 }
 
+/// Every running battle keeps the time it had left; its next tick sends the moved end time.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let back = u64::from(rewound.back_secs());
+    let mut battles = world.resource_mut::<SealBattles>();
+    for battle in battles.0.values_mut() {
+        battle.start_s = battle.start_s.saturating_sub(back);
+        battle.last_tick_s = battle.last_tick_s.saturating_sub(back);
+        battle.fail_start_s = battle.fail_start_s.map(|at| at.saturating_sub(back));
+    }
+}
+
 fn on_tick(world: &mut World, fired: Fired) {
     let gadget = Entity::from_bits(fired.payload);
     let Some(mut battle) = battle(world, gadget).cloned() else {
@@ -594,6 +605,32 @@ mod tests {
         stand_at(&mut harness, 18.0);
         harness.advance(Duration::from_secs(1));
 
+        assert!(battle(&harness.world, gadget).is_none());
+        assert!(!harness.events::<SealBattleEnded>()[0].win);
+    }
+
+    #[test]
+    fn a_clock_set_back_keeps_a_seal_battle_its_remaining_time() {
+        let mut harness = Harness::new();
+        let gadget = seal(&mut harness);
+        start(&mut harness.world, gadget, OWNER, kill_monster(100)).unwrap();
+        harness.advance(Duration::from_secs(1));
+        harness.sent::<SealBattleProgressNotify>();
+
+        let now = harness.world.resource::<WallClock>().now();
+        rewind_wall_clock(
+            &mut harness.world,
+            now.saturating_sub(Duration::from_secs(3600)),
+        );
+        harness.settle();
+        harness.advance(Duration::from_secs(1));
+        let progress = harness.sent::<SealBattleProgressNotify>();
+        harness.advance(Duration::from_secs(98));
+        let before_the_end = battle(&harness.world, gadget).is_some();
+        harness.advance(Duration::from_secs(1));
+
+        assert_eq!(progress[0].1.end_time, 1_700_000_100 - 3600);
+        assert!(before_the_end);
         assert!(battle(&harness.world, gadget).is_none());
         assert!(!harness.events::<SealBattleEnded>()[0].win);
     }

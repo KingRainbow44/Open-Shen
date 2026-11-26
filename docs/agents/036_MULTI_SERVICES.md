@@ -901,7 +901,7 @@ message PlayerBrief {
   repeated BriefStat stats = 15;      // achievements, abyss and theater records, by kind
   bool mp_available = 16;             // co-op availability at publish (066)
   uint32 head_picture_id = 17;        // the worn profile picture (054)
-  PlayerHomeBrief home = 18;          // absent from a game without the home feature (033)
+  PlayerHomeBrief home = 20;          // absent from a game without the home feature (033)
 }
 message PlayerHomeBrief { uint32 enter_option = 1; }    // FriendEnterHomeOption
 message ShowAvatar { uint32 avatar_id = 1; uint32 level = 2; uint32 costume_id = 3; }
@@ -2031,8 +2031,13 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [11-25-2026] (12:15:42) `MailExcelConfigData` now loads in 017's `Drop` area as
   `DropTables.mails` (`id`, `rewardId` only), for the game's template reward attach (065). Multi
   still loads only `Area::Item` and `Area::Dungeon`, so template `expireDays` is still not read.
+- [11-25-2026] (18:16:28) 066's L11-5 fix on `fix/multi-brief-login-generation`: `brief.update`
+  drops a brief only when its `(login_epoch, sequence)` is below the stored one's, no longer by
+  `last_active_ms`, superseding the "Briefs" paragraph's drop rule. `PlayerBrief` gains
+  `login_epoch = 18` (fixed64) and `sequence = 19`; a row stored before them reads (0, 0) and
+  loses to any versioned publish.
 - [11-25-2026] (19:00:35) From 033 (`feat/multi-brief-home-option`): `PlayerBrief` gains `home`
-  (field 18, common's `PlayerHomeBrief { enter_option }`, official `PlayerHomeBriefData`'s
-  option); `brief_update` goes through `brief::merge`, where a publish without `home` keeps the
-  stored one as `show_avatars` does, and the game judging a visit to an offline owner's home calls
-  `brief.peek`. Common's schema lock re-blessed; tests seen failing on `todo!()` first.
+  (field 20, common's `PlayerHomeBrief { enter_option }`, official `PlayerHomeBriefData`'s
+  option); `brief_update` goes through `brief::merge`, which keeps the `(login_epoch, sequence)`
+  drop rule and where a publish without `home` keeps the stored one as `show_avatars` does, and
+  the game judging a visit to an offline owner's home calls `brief.peek`. Common's schema lock re-blessed; tests seen failing on `todo!()` first.

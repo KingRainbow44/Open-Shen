@@ -533,6 +533,28 @@ pub fn sync(world: &mut World, player: Entity) {
     }
 }
 
+/// Every queue keeps the time it had left, as the rewound timer does, and is sent again.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let back = rewound.back_secs();
+    let mut forges = world.query::<(Entity, &mut ForgeQueues)>();
+    let mut moved = Vec::new();
+    for (player, mut queues) in forges.iter_mut(world) {
+        if queues.queues.is_empty() {
+            continue;
+        }
+        for queue in queues.queues.values_mut() {
+            queue.start_secs = queue.start_secs.saturating_sub(back);
+        }
+        moved.push(player);
+    }
+
+    for player in moved {
+        sync(world, player);
+        let all = all_queue_data(world, player);
+        notify_queues(world, player, all, Vec::new());
+    }
+}
+
 fn timer_fired(world: &mut World, fired: Fired) {
     if let Some(mut queues) = world.get_mut::<ForgeQueues>(fired.owner) {
         queues.timer = None;
@@ -689,6 +711,8 @@ mod tests {
     use super::*;
     use crate::testing::*;
 
+    const HOUR: Duration = Duration::from_secs(3600);
+
     fn req(forge_id: u32, forge_count: u32) -> ForgeStartReq {
         ForgeStartReq {
             forge_id,
@@ -769,6 +793,39 @@ mod tests {
         assert!(queue.restart_if_ahead(1_000));
         assert_eq!((queue.next_finish(), queue.finished_at(1_000)), (1_100, 1));
         assert!(!queue.restart_if_ahead(1_000));
+    }
+
+    #[test]
+    fn a_clock_set_back_keeps_each_queue_its_remaining_time_and_resends_it() {
+        let mut harness = Harness::new();
+        ready(&mut harness);
+        start(&mut harness.world, harness.player, &req(FORGE, 2)).unwrap();
+        harness.sent();
+        let started = queue(&harness, 1).start_secs;
+
+        let now = harness.world.resource::<WallClock>().now();
+        rewind_wall_clock(&mut harness.world, now.saturating_sub(HOUR));
+        harness.settle();
+        let [resent] = harness
+            .sent_of::<ForgeQueueDataNotify>()
+            .try_into()
+            .unwrap();
+        harness.advance_secs(u64::from(FORGE_SECS));
+        let [finished] = harness
+            .sent_of::<ForgeQueueDataNotify>()
+            .try_into()
+            .unwrap();
+
+        let moved = started - 3600;
+        assert_eq!(
+            resent.forge_queue_map[&1].next_finish_timestamp,
+            moved + FORGE_SECS
+        );
+        assert_eq!(
+            resent.forge_queue_map[&1].total_finish_timestamp,
+            moved + 2 * FORGE_SECS
+        );
+        assert_eq!(finished.forge_queue_map[&1].finish_count, 1);
     }
 
     #[test]

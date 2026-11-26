@@ -1614,27 +1614,28 @@ mod tests {
     async fn a_brief_older_than_the_stored_one_is_dropped() {
         let fixture = Fixture::new(1, &[0]).await;
         let (service, partition) = fixture.owner(7);
-        let update = |nickname: &str, last_active_ms: u64| UpdatePlayerBriefNotify {
+        let update = |nickname: &str, login_epoch: u64| UpdatePlayerBriefNotify {
             uid: 7,
             brief: Some(PlayerBrief {
                 nickname: nickname.to_owned(),
-                last_active_ms,
+                login_epoch,
+                sequence: 1,
                 ..brief(7)
             }),
             ..UpdatePlayerBriefNotify::default()
         };
 
         service
-            .brief_update(partition, update("new", 20))
+            .brief_update(partition, update("new", 9))
             .await
             .unwrap();
         service
-            .brief_update(partition, update("old", 10))
+            .brief_update(partition, update("old", 7))
             .await
             .unwrap();
         let kept = service.stored_brief(Uid(7)).await.unwrap().unwrap();
         service
-            .brief_update(partition, update("same", 20))
+            .brief_update(partition, update("same", 9))
             .await
             .unwrap();
         let tied = service.stored_brief(Uid(7)).await.unwrap().unwrap();

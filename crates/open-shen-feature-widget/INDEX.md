@@ -19,7 +19,8 @@ and fireworks.
   unexpired anchors, cooldown), `place`, `expire` at login, `on_anchor_op` for the seam's
   `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`; the expiry
   timer (official `refreshAllWidgets`): `next_expiry`, `arm_expiry` on spawn, placing and each op,
-  its firing notifying and emitting `AnchorPointsExpired`.
+  its firing notifying and emitting `AnchorPointsExpired`; `on_clock_rewound` moves every end
+  and the placing cooldown back by a live rewind, re-arms and resends.
 - `src/attach_group.rs`: Attach ability group widgets (official
   `ConfigWidgetUseAttachAbilityGroup` and the capture class under it): a quick use toggles the
   second group (`WidgetUseAttachAbilityGroupChangeNotify`), leaving quick use takes it off
@@ -40,8 +41,9 @@ and fireworks.
   `start_and_notify` (`WidgetCoolDownNotify`), `may_ignore` with `IGNORE_CD_NODE` (`testing.widget.ignore_cd`), `set_detector_result` (official
   `setClientDetectorCoolDownResult`: a client detector's group, else `NOT_FOUND_CONFIG`),
   `Clocks` (wall and game time), `settle`/`settle_player` (at each login, a use stamped past its
-  group's clock restarts at now: a rewind, or a wall stamp left on a game time group), `clear`
-  (every group, anchor and bonfire cooldown, each group sent as ready).
+  group's clock restarts at now: a rewind, or a wall stamp left on a game time group),
+  `on_clock_rewound` (a live rewind moves the wall groups and the bonfire use back and resends
+  the groups), `clear` (every group, anchor and bonfire cooldown, each group sent as ready).
 - `src/detect.rs`: `apply_gather_search` (official `WidgetOneoffGatherPointDetector::onQuickUse`
   past the cooldown) settles a one-off gather point detector's quick use from the seam's
   `GatherFound`: own world, held hint (`PREV_DETECTED_GATHER_NOT_FOUND`), avatar, all collected,

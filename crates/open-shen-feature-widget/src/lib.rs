@@ -80,6 +80,8 @@ fn build(r: &mut Registrar) {
     r.on_request(fireworks::on_reform);
     r.on_request(fireworks::on_launch);
     r.on_request(attach_group::on_update_extra_cd);
+    r.on_event(anchor::on_clock_rewound);
+    r.on_event(cooldown::on_clock_rewound);
     r.on_event(weather_wizard::on_player_event);
     r.on_event(attach_group::on_player_event);
     r.login_notify(RANK_WIDGET, handlers::notify_all);

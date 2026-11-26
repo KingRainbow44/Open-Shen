@@ -75,14 +75,17 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - [x] **In-game:** Login places the avatar where it logged out: after the born screen, walk some distance, log out, wait for the save, log in again; the loading screen clears and the avatar stands where it logged out.
 - [x] **ACC-245** The login batch is the ranked burst, then the scene entry, then `PlayerLoginRsp` as its last packet; packets pushed before the burst are dropped.
   - unit-tested: game `the_login_response_is_the_last_packet_of_the_batch`, `player_enter_scene_follows_the_burst`, `packets_pushed_before_the_burst_are_dropped`
-  - [ ] **In-game:** log in on an existing account with the gate trace on; `PlayerEnterSceneNotify` follows `PlayerDataNotify` and the rest of the burst, and `PlayerLoginRsp` is the last packet of the login batch.
+  - [x] **In-game:** log in on an existing account with the gate trace on; `PlayerEnterSceneNotify` follows `PlayerDataNotify` and the rest of the burst, and `PlayerLoginRsp` is the last packet of the login batch.
 - [x] **ACC-2** The login burst runs every plugin's part in the official player component order (`RANK_*`, 100 times the official component index), player data first.
   - unit-tested: game `burst_hooks_run_in_rank_order_whatever_the_registration_order`, `equal_ranks_keep_registration_order`, `player_data_rank_is_the_lowest`; player-core `the_burst_sends_player_data_first_and_the_signature_audit_last`
   - [x] **In-game:** Login burst (`PlayerDataNotify`): log in with an existing account; the paimon menu shows its nickname, adventure rank and world level.
 - [x] **ACC-3** The burst carries the configured `[game] region_id` and the taken adventure rank rewards.
   - unit-tested: player-core `the_burst_sends_the_region_id_and_the_taken_level_rewards`; game `a_preset_world_carries_the_region_id_and_the_legendary_key_limit`
-  - [ ] **In-game:** set `[game] region_id = 1` and log in with an existing account; the login completes and the paimon menu opens as it does with 0.
-  - [ ] **In-game:** teleport between two waypoints after login; no Adventure Rank banner appears.
+  - [x] **In-game:** set `[game] region_id = 1` and log in with an existing account; the login completes and the paimon menu opens as it does with 0.
+  - [ ] **In-game:** claim an Adventure Rank reward at Katheryne, relog and open her Adventure Rank
+    Rewards again; that level shows as claimed and cannot be claimed twice. The top-centre
+    "Adventure Rank N" circle after every loading screen is the 7.2 client's own load tip, not a
+    reward reminder.
 - **ACC-4** `client_token` and the login reply fields: see PRO-17.
 - [x] **ACC-5** A session that never sends `PlayerLoginReq` within `[game.login_save] login_req_timeout_ms` (10 s) is closed; the whole login runs under `login_timeout_ms` (30 s).
   - unit-tested: game `no_login_request_within_ten_seconds_closes_the_session`
@@ -128,11 +131,11 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - [x] **In-game:** stay logged in and idle for five minutes; the session stays open and the ping display keeps updating.
 - [x] **ACC-15** The highest client total tick time seen on any ping is kept with the saved pivot and sent back in `PlayerLoginRsp.total_tick_time`, whether or not the ping checks are on.
   - unit-tested: game `ping_checks_off_still_track_the_highest_tick_time`, `the_highest_tick_time_seen_is_kept`, `the_login_response_carries_the_highest_total_tick_time_seen`; player-core `a_tick_pivot_moved_alone_reaches_the_next_save`
-  - [ ] **In-game:** with `ping_checks` left off, play a minute and log out; set `[game.login_save] ping_checks = true`, restart the game server, log in and play a minute; the log shows no `total_tick_time` failure.
+  - [x] **In-game:** with `ping_checks` left off, play a minute and log out; set `[game.login_save] ping_checks = true`, restart the game server, log in and play a minute; the log shows no `total_tick_time` failure.
 - [x] **ACC-16** With `[game.login_save] ping_checks` on, each ping runs the total tick time check and the timescale check on the gate's `sent_ms`; failures are counted in `open_shen_game_ping_check_failures_total` and the ping is still answered.
   - unit-tested: game `a_tick_time_ahead_of_the_wall_clock_past_the_delay_is_a_tick_time_failure`, `a_tick_time_behind_the_pivot_is_a_tick_time_failure`, `a_client_counting_on_from_the_saved_total_passes_against_the_saved_pivot`, `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_sent_ms_going_back_is_a_ue_time_failure`, `a_ping_check_failure_still_answers_the_ping`
-  - [ ] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide and idle for five minutes; the session stays open and the log shows no `total_tick_time` failure.
-  - [ ] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide, fight and idle for five minutes; the log shows no `failed the timescale check` line.
+  - [x] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide and idle for five minutes; the session stays open and the log shows no `total_tick_time` failure.
+  - [x] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide, fight and idle for five minutes; the log shows no `failed the timescale check` line.
   - [ ] **In-game:** with `[game.login_save] ping_checks = true`, play a minute, log out, wait for the save, close and restart the client, log in and play a minute; the log shows no `total_tick_time` or timescale failure after the second login.
   - [ ] **In-game:** with `[game.login_save] ping_checks = true`, play a minute, kill the client, restart it and log in before the hold ends, play a minute; the log shows no `total_tick_time` failure after the second login.
 - [ ] **ACC-17** The security channel report on `PingReq` is checked as official `verifySecurityChannelReportOnPingReq`.
@@ -199,7 +202,7 @@ Crates: game (`save/`, `login/node.rs`), dbgate. Plans: 031, 015, 021, 029, 036.
   - unit-tested: game `a_second_submit_waits_for_the_first_ack`, `a_newer_queued_job_replaces_an_older_one`, `transient_errors_back_off_doubling_up_to_the_cap`, `a_retry_resends_the_same_version`, `stale_above_the_highest_sent_version_is_foreign`, `a_save_is_sealed_and_acknowledged`, `a_lost_aggregate_stays_listed_until_a_later_save_is_acknowledged`
 - [x] **ACC-33** World state the player changed (opened chests, picked plants, searched points) is saved in the owner's block rows with the player and comes back after a restart of every server.
   - unit-tested: game `a_saved_block_comes_back_after_a_restart_and_a_login`, `player_data_encoding_matches_the_golden_bytes`, `block_data_encoding_matches_the_golden_bytes`
-  - [ ] **In-game:** open a chest, log out, restart every server, log in; the chest is still opened and the Mora from it is still in the bag.
+  - [x] **In-game:** open a chest, log out, restart every server, log in; the chest is still opened and the Mora from it is still in the bag.
   - [ ] **In-game:** as a guest, join another player's world, leave, return to your own world; a chest you opened in your world before joining is still opened.
   - [ ] **In-game:** pick an apple and investigate a search point, stop the game server with Ctrl-C, start it and log in; the apple and the search point are both still gone.
 - [x] **ACC-34** A shutdown (Ctrl-C) leaves every present player through the save, cuts save backoffs every second and waits up to `save_drain_timeout_ms`, reporting anything left unsaved; the clients show the server shutdown prompt.
@@ -337,7 +340,7 @@ Crates: player-core (`basic/props.rs`, `basic/open_state.rs`, `basic/cond.rs`, `
 
 - [x] **ACC-65** Player props use the client's prop type numbers, are clamped to their bounds, and changes in one react pass go out as one batched `PlayerPropNotify` with the last value (nothing for an unchanged value); currency props read the bag and debt props the debt.
   - unit-tested: player-core `prop_ids_match_the_client_prop_type_numbers`, `setting_a_prop_twice_in_one_round_sends_one_notify_with_the_last_value`, `a_prop_set_back_to_its_old_value_sends_nothing`, `set_prop_clamps_to_the_bounds_table`, `currency_props_are_read_from_the_material_map`, `debt_props_are_read_from_currency_debt`
-  - [ ] **In-game:** grant 100 Mora twice in quick succession with commands; the Mora counter shows each rise and ends 200 higher, and the gate trace shows one `PlayerPropNotify` per grant.
+  - [x] **In-game:** grant 100 Mora twice in quick succession with commands; the Mora counter shows each rise and ends 200 higher, and the gate trace shows one `PlayerPropNotify` per grant.
 - [x] **ACC-66** Stamina follows the 7.2 constants: a first login starts full and able to dive, a save without current stamina logs in full, and the stamina limit is sent on spawn and on each change, clamped at the extra limit.
   - unit-tested: player-core `a_first_login_starts_with_full_stamina`, `a_save_without_current_stamina_logs_in_full_at_its_raised_limit`, `first_login_makes_the_player_able_to_dive`, `stamina_rules_read_the_7_2_const_values`, `the_dive_stamina_bound_is_the_7_2_dive_stamina_limit`, `the_stamina_limit_is_emitted_on_spawn_and_on_each_change`, `add_stamina_limit_stops_at_the_extra_limit`
   - [ ] **In-game:** log in with an existing account whose stamina read 0; the stamina wheel is full and the avatar can sprint.
@@ -757,7 +760,7 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
 - [x] **ACC-154** Wind gliders: a glider item gains its glider (`AvatarGainFlycloakNotify`), the default 140001 is owned from the start, the owned list rides in the login data and the save, and `AvatarWearFlycloakReq` puts an owned glider on each avatar of the 7.2 guid list (all or none), telling the world once per avatar whose glider changed (`AvatarFlycloakChangeNotify`).
   - unit-tested: player-core `unlocking_a_flycloak_owns_it_and_notifies_once`, `a_flycloak_goes_only_on_found_avatars_from_the_owned_ones`, `wearing_a_flycloak_shows_in_the_info_and_the_scene_and_tells_the_world_once`, `a_flycloak_request_without_a_list_reads_the_single_guid`, `owned_and_worn_flycloaks_round_trip`, `a_flycloak_item_unlocks_its_glider_on_gain_and_is_not_stored`; proto-v72 `v72_flycloak_messages_carry_the_avatar_guid_list`
   - [x] **In-game:** grant the Starlit glider item 140002 by command; the glider unlock popup shows and the glider page lists it as owned, also after a relog.
-  - [ ] **In-game:** on the glider page wear the Starlit glider on the current avatar (and on several at once if the 7.2 page offers it); the page shows it worn, gliding in the open world shows it, a co-op partner sees it, and it is still worn after a relog. Wear the default glider again; it changes back. Record whether the 7.2 client needs the response's second guid list (field 14, unmapped).
+  - [x] **In-game:** on the glider page wear the Starlit glider on the current avatar (and on several at once if the 7.2 page offers it); the page shows it worn, gliding in the open world shows it, a co-op partner sees it, and it is still worn after a relog. Wear the default glider again; it changes back. Record whether the 7.2 client needs the response's second guid list (field 14, unmapped).
 - [ ] **ACC-285** A platform-exclusive glider is refused (169) and taken off at login on another platform, as official `ExclusiveRuleExcelConfig` rules them.
   - blocked: server data (079 "Platform exclusive gliders")
 - [x] **ACC-155** Weapon skins are owned: a skin item unlocks its skins, with `AvatarWeaponSkinDataNotify` on unlock and in the burst.
@@ -799,9 +802,10 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
   - unit-tested: player-core `one_request_sends_two_avatars_and_answers_with_both`, `a_start_request_reads_the_7_2_list_before_the_single_fields`, `a_refused_entry_is_skipped_and_an_all_refused_request_answers_its_retcode`, `the_traveler_cannot_go_on_an_expedition`, `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`
   - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point 7), then from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne at the Adventurers' Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between, the avatar shows as done, the reward is collected and the avatar is free again. Call back a second one early; it returns with no reward. Both states hold after a relog.
   - [ ] **In-game:** send two characters on expeditions at once; both show as dispatched, and after their time both rewards can be collected.
-- [x] **ACC-163** An expedition finishes on a wall timer after its hours (across a relog, and correctly after the clock is set back), the avatar shows as done (`AvatarExpeditionDataNotify`) and the watchers hear it.
-  - unit-tested: player-core `an_expedition_finishes_after_its_hours_even_across_a_relog`, `an_expedition_the_timer_finishes_tells_the_watchers`, `a_running_expedition_is_rescheduled_on_load`, `an_expedition_started_before_the_clock_went_back_restarts_on_load`, `an_expedition_still_running_when_the_clock_went_back_finishes_at_its_end`
+- [x] **ACC-163** An expedition finishes on a wall timer after its hours (across a relog, and correctly after the clock is set back, keeping the time it had left and resent at once), the avatar shows as done (`AvatarExpeditionDataNotify`) and the watchers hear it.
+  - unit-tested: player-core `a_clock_set_back_keeps_a_running_expedition_its_remaining_time_and_resends_it`, `an_expedition_finishes_after_its_hours_even_across_a_relog`, `an_expedition_the_timer_finishes_tells_the_watchers`, `a_running_expedition_is_rescheduled_on_load`, `an_expedition_started_before_the_clock_went_back_restarts_on_load`, `an_expedition_still_running_when_the_clock_went_back_finishes_at_its_end`
   - [ ] **In-game:** with the admin clock offset at +1 hour, send an avatar on a four hour expedition, wait a minute and set the offset back to 0; the avatar shows as done when the page's countdown ends, and its reward can be collected without a relog.
+  - [ ] **In-game:** type `time shift +1d` on stdin, send an avatar on a four hour expedition, wait a minute and type `time reset` while staying logged in; the expedition page shows the avatar's countdown at the time it had left (under four hours, not a day more), and the avatar shows as done when it ends.
 - [x] **ACC-164** A passive that shortens expeditions in its city (`PROUD_EFFECT_EXPEDITION_SHORTEN_TIME`) brings that avatar back early, fixed at the start.
   - unit-tested: player-core `the_shorten_ratio_is_the_best_one_for_the_expedition_s_city`, `the_duration_takes_the_ratio_off_and_lasts_at_least_a_second`, `a_city_shorten_proud_skill_brings_the_avatar_back_early`
   - [ ] **In-game:** send Fischl or Bennett on a four hour Mondstadt expedition; the page shows three hours left, and the avatar is done after three hours, also across a relog. Another avatar sent at the same time still takes four.
@@ -1029,7 +1033,7 @@ Crates: game (`console/`), admin, feature-social (server contact). Plans: 034, 0
 - [x] **ACC-210** `[game.console] chat = false` turns the chat console off; the Server contact's profile comes from `[game.console]`.
   - unit-tested: game `a_contact_message_with_chat_off_is_ignored`, `the_contact_profile_is_filled_from_config`, `the_console_section_defaults_and_reads_its_language`
   - see also: FEA-95
-  - [ ] **In-game:** with `[game.console] chat = false`, send the server contact `help`; the line shows as sent and no reply arrives.
+  - [x] **In-game:** with `[game.console] chat = false`, send the server contact `help`; the line shows as sent and no reply arrives.
 - [x] **ACC-211** Commands are gated by the caller's permission nodes (`command.<name>`, `.others` for another player, a force node, `-` negation over a wildcard); the console holds every node; `help` lists only what the caller may run plus the other nodes it holds, `help <command>` prints that command's usage and summary, and an empty line says how to get help.
   - unit-tested: game `targeting_another_player_needs_the_others_node`, `force_needs_its_own_node`, `a_negated_node_refuses_what_a_wildcard_grants`, `a_player_without_any_permission_is_refused_the_command_node`, `a_chat_line_is_checked_against_the_players_online_permissions`, `help_lists_only_the_commands_the_caller_may_run`, `help_lists_the_other_nodes_the_caller_holds`, `an_empty_line_says_how_to_get_help`
   - [x] **In-game:** Chat console permissions: with no permissions, send the server contact `give 202 1000`; the reply says no permission and Mora is unchanged.
@@ -1067,7 +1071,7 @@ Crates: game (`console/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
 - [x] **ACC-272** `recharge mcoin <config_id>` grants a Genesis Crystal product as if bought, with its first-purchase bonus once.
   - unit-tested: game `recharge_parses_into_a_product_grant`, `a_product_the_shop_refuses_or_an_unset_kind_is_refused`
   - see also: FEA-61
-  - [ ] **In-game:** send `recharge mcoin <config_id>` for a Genesis Crystal product; the crystals appear in the wallet, with the first-purchase bonus the first time only.
+  - [x] **In-game:** send `recharge mcoin <config_id>` for a Genesis Crystal product; the crystals appear in the wallet, with the first-purchase bonus the first time only.
 - [x] **ACC-220** `mail <title> <text> [item:count...]` sends a mail to the target.
   - unit-tested: game `mail_attachments_parse_as_item_and_count_pairs`, `mail_and_kick_for_another_player_need_their_others_nodes`
   - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives in the client's mailbox, and claiming it raises the Mora count by 100.
@@ -1354,10 +1358,10 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
     `a_same_scene_transfer_emits_neither_left_nor_entered_scene`,
     `every_finished_transfer_emits_transfer_finished`,
     `a_peer_sees_a_same_scene_mover_missed_off_scene_then_transported`
-  - [ ] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
+  - [x] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
     host's avatar shows at the waypoint once, switching characters still works, and no duplicate of
     the old avatar stays behind (ids kept, short burst).
-  - [ ] **In-game:** in co-op with the guest beside the host, the host runs `tp` to a spot in the
+  - [x] **In-game:** in co-op with the guest beside the host, the host runs `tp` to a spot in the
     same scene 30 m straight up and glides down, then does it again; on the guest's client the
     host's avatar and glider show at the new spot each time and stay drawn after landing (B-29).
 - [x] **WLD-15** Walking up to a locked waypoint unlocks it (`UnlockTransPointReq`): own world only,
@@ -2210,7 +2214,7 @@ Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.
 - [x] **WLD-104** Both scene-entry pathfinding requests (`PathfindingEnterSceneReq`,
   `ToTheMoonEnterSceneReq`) answer `SUCC` on every scene entry.
   - partial: answered / no nav data loaded
-  - [ ] **In-game:** log in, then teleport to a waypoint in another scene; on each scene entry the
+  - [x] **In-game:** log in, then teleport to a waypoint in another scene; on each scene entry the
     gate trace shows `PathfindingEnterSceneRsp` on 2340 and `ToTheMoonEnterSceneRsp` on 6179
     answering the `PathfindingEnterSceneReq` on 2375 and `ToTheMoonEnterSceneReq` on 6191, one
     response per request, in request order.
@@ -3776,14 +3780,20 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
   - [ ] **In-game:** in co-op, with the guest at the host's world level, clear the ley line blossom
     of group 133001375 (scene 3); each player opens the chest once, and 10 s after the first claim
     the chest fades for both.
-- [x] **WLD-238** A blossom chest comes back with its claims and life timer after its group reloads.
-  - unit-tested: world-gadget `a_reloaded_group_brings_its_blossom_chest_back_with_its_claims`
+- [x] **WLD-238** A blossom chest comes back with its claims and life timer after its group reloads,
+  also after the clock was set back during its life (`BlossomChestInfoNotify` resent).
+  - unit-tested: world-gadget `a_reloaded_group_brings_its_blossom_chest_back_with_its_claims`,
+    `a_clock_set_back_keeps_a_claimed_chest_its_remaining_life_and_resends_it`
   - [ ] **In-game:** in co-op, clear a ley line blossom and have only the host open its chest, then
     the host walks away until the camp's group unloads and returns within the 10 s; the chest is
     still there, the host's second claim is refused as taken and the guest can still claim it.
+  - [ ] **In-game:** in co-op, type `time shift +1d` on stdin, clear a ley line blossom, have only
+    the host open its chest and type `time reset` at once; the host walks away until the camp's
+    group unloads and returns; the chest is gone 10 s after the claim, not a day later.
 - [x] **WLD-239** A world boss's chest outside dungeons activates on the boss's death (or waits up
   to 300 scene seconds for it), opens for the drop owners and the scene owner with the script's
-  resin and weekly take count, rolls at the boss's level, and goes unclaimed at its life time.
+  resin and weekly take count, rolls at the boss's level, and goes unclaimed at its life time, which
+  a clock set back keeps across a reload.
   - unit-tested: world-gadget
     `a_chest_made_after_its_boss_died_takes_the_death_and_shows_it_on_appear`,
     `a_death_older_than_five_scene_minutes_leaves_the_chest_locked`,
@@ -3792,7 +3802,8 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `a_claim_rolls_the_drop_tag_at_the_bosss_level_not_the_chests`,
     `each_claim_leaves_the_chest_opened_and_the_last_one_destroys_it`,
     `an_unclaimed_chest_goes_at_its_life_time`,
-    `a_reloaded_group_brings_its_boss_chest_back_with_its_claims_and_timer`
+    `a_reloaded_group_brings_its_boss_chest_back_with_its_claims_and_timer`,
+    `a_clock_set_back_keeps_a_boss_chest_its_remaining_life_across_a_reload`
   - blocked: server data (079 "Boss and blossom chests")
   - [ ] **In-game:** with at least 40 Original Resin, defeat the Electro Hypostasis (scene 3, group
     133001313); its chest (config 3279) appears, opens for 40 resin, the rewards reach the bag once
@@ -3801,6 +3812,9 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     fades unclaimed.
   - [ ] **In-game:** defeat the Electro Hypostasis, log out before claiming and log back in within
     ten minutes; the chest is still there and opens.
+  - [ ] **In-game:** type `time shift +1d` on stdin, defeat the Electro Hypostasis, type `time
+    reset`, relog and leave the chest unclaimed; it fades ten minutes after the defeat, not a day
+    later.
   - [ ] **In-game:** with less than 40 Original Resin, touch the Electro Hypostasis's chest (scene
     3, group 133001313); the resin shortage message shows and the chest stays.
 - [x] **WLD-240** Weekly bosses show the weekly discount (half resin) in the chest dialog for the
@@ -3882,8 +3896,10 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
   - [ ] **In-game:** in co-op, the guest tries to pick a plant the host's world marks as forbidden
     to guests; the guest's pick is refused and the plant stays for the host.
 - [x] **WLD-246** Picked plants respawn after `respawn_after`, also at group load when due; picked
-  extra-suite points stay gone.
+  extra-suite points stay gone; setting the clock back keeps a loaded group's picks their time to
+  respawn.
   - unit-tested: world-gadget `a_gather_point_respawns_after_its_refresh_period`,
+    `a_clock_set_back_keeps_a_picked_point_its_time_to_respawn`,
     `a_due_gather_point_is_back_as_soon_as_its_group_loads`,
     `a_dead_gather_point_without_a_refresh_record_is_back_when_its_group_loads`,
     `a_due_one_off_point_whose_record_expires_with_the_version_is_back_at_load`,
@@ -3891,6 +3907,9 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `a_broken_gather_gadget_waits_for_its_refresh`
   - [x] **In-game:** pick a plant, leave until its group unloads, wait past `respawn_after` and
     return; the plant is there as soon as the group loads.
+  - [ ] **In-game:** type `time shift +1d` on stdin, pick a plant, type `time reset` and stay near
+    it, then type `time shift +2d` (the default 48 h `respawn_after`); the plant is back within a
+    minute (it stays gone when the pick kept the later clock).
 - [ ] **WLD-247** Gather points respawn by their save type (interval or day begin) as official.
   - partial: a flat `respawn_after` / save type slots unrecovered (048 task)
   - blocked: server data (079 "Gather respawn and gather point lists")
@@ -5243,8 +5262,10 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
     `keep_alive_fails_once_it_sat_at_zero_for_the_fail_time`
 - [x] **WLD-391** A seal battle is lost when its time runs out, the first second nobody stands inside
   a kill-monster seal's ring, when the starter leaves the scene, or at once when the seal despawns;
-  the ring and timer go and the seal stays closed.
+  the ring and timer go and the seal stays closed. Setting the clock back mid-battle keeps the
+  battle the time it had left.
   - unit-tested: world-play `a_seal_battle_is_lost_when_time_runs_out`,
+    `a_clock_set_back_keeps_a_seal_battle_its_remaining_time`,
     `a_kill_monster_seal_is_lost_the_first_second_nobody_stands_inside`,
     `the_starter_leaving_the_scene_loses_the_battle`,
     `a_seal_battle_is_lost_at_once_when_its_gadget_despawns`,
@@ -5252,6 +5273,10 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
   - [ ] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
     `tp 1564 254 -1641 3`) and walk out of the 18 m ring; the battle is lost within a second, the
     ring and timer go and the seal stays closed.
+  - [ ] **In-game:** type `time shift +1d` on stdin, start the "Into the Fray" seal (worktop 1817
+    of group 133001106, `tp 1564 254 -1641 3`), stay in the ring without killing and type
+    `time reset` after ten seconds; the timer keeps counting down from where it was, not from a
+    day more, and the battle is lost when it reaches zero.
 - [x] **WLD-392** A team wipe of a starter alone in the scene loses the seal battle (official
   `TeamDeadEvent`).
   - [ ] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
@@ -6391,10 +6416,14 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - [ ] **In-game:** play a main quest whose data writes a quest var at index 5 or above; the write lands, the client's quest var notify carries it and the step it gates advances.
 - [x] **QST-23** Quest global vars read their row default until set; a write sends `QuestGlobalVarNotify` and re-runs the accepts and contents of that key.
   - unit-tested: player-quest `an_unset_global_var_reads_its_row_default`, `a_global_var_write_moves_its_contents`, `global_var_conds_compare_signed_against_the_row_default`
-- [x] **QST-24** Quest time vars (`INIT_TIME_VAR` keys 0 to 9, `CLEAR_TIME_VAR`, the `TIME_VAR_GT_EQ` hours and `TIME_VAR_PASS_DAY` reset-day conds and contents) move on a 300 s check timer, started by the exec or at login with a first check at once, and reach the client inside `ParentQuest.time_var_map`.
-  - unit-tested: player-quest `init_time_var_marks_now_on_the_exec_s_parent_and_sends_the_whole_map`, `init_time_var_refuses_a_key_past_nine_and_a_parent_never_accepted`, `clear_time_var_reads_parent_0_as_its_own_and_notifies_only_a_cleared_key`, `clear_time_var_clears_another_parent_s_key`, `time_var_gt_eq_holds_once_the_hours_pass_and_never_while_unset`, `time_var_pass_day_counts_daily_reset_boundaries_not_24_hours`, `a_time_var_content_moves_on_the_check_timer_and_not_on_start`, `the_check_timer_accepts_quests_waiting_on_a_time_var_cond`, `starting_the_check_timer_checks_at_once_without_a_timer_firing`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`, `a_time_var_content_with_an_unreadable_param_str_matches_as_official`, `a_parent_carries_its_time_vars_to_the_client`
+- [x] **QST-24** Quest time vars (`INIT_TIME_VAR` keys 0 to 9, `CLEAR_TIME_VAR`, the `TIME_VAR_GT_EQ` hours and `TIME_VAR_PASS_DAY` reset-day conds and contents) move on a 300 s check timer, started by the exec or at login with a first check at once, and reach the client inside `ParentQuest.time_var_map`; setting the clock back keeps each time var the age it had.
+  - unit-tested: player-quest `a_clock_set_back_keeps_a_time_var_its_age_and_resends_the_map`, `init_time_var_marks_now_on_the_exec_s_parent_and_sends_the_whole_map`, `init_time_var_refuses_a_key_past_nine_and_a_parent_never_accepted`, `clear_time_var_reads_parent_0_as_its_own_and_notifies_only_a_cleared_key`, `clear_time_var_clears_another_parent_s_key`, `time_var_gt_eq_holds_once_the_hours_pass_and_never_while_unset`, `time_var_pass_day_counts_daily_reset_boundaries_not_24_hours`, `a_time_var_content_moves_on_the_check_timer_and_not_on_start`, `the_check_timer_accepts_quests_waiting_on_a_time_var_cond`, `starting_the_check_timer_checks_at_once_without_a_timer_firing`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`, `a_time_var_content_with_an_unreadable_param_str_matches_as_official`, `a_parent_carries_its_time_vars_to_the_client`
   - partial: time vars ride `ParentQuest` / `QuestUpdateQuestTimeVarNotify` has no 7.2 cmd id and is dropped at the gate
   - [x] **In-game:** `quest accept 7080401 --force` and `quest finish 7080401` (its exec `INIT_TIME_VAR` key 0 of parent 70804), then `quest accept 7080201 --force` (`TIME_VAR_PASS_DAY` on 70804 key 0, one day); it stays open; `time shift +1d` past the daily reset; within five minutes 7080201 finishes without a relog.
+  - [ ] **In-game:** type `time shift +1d` on stdin, `quest accept 7080401 --force` and `quest finish
+    7080401`, then type `time reset` while staying logged in and `quest accept 7080201 --force`;
+    type `time shift +1d`; within five minutes 7080201 finishes without a relog (it stays open when
+    the time var kept the later clock).
 - [x] **QST-25** Quest chapters: a chapter's state moves with its quests (`ChapterStateNotify`, sent once per state and for begun chapters only), its level gate holds back its first quest.
   - unit-tested: player-quest `a_chapter_moving_back_takes_the_new_state_and_is_told_again`, `a_chapter_already_told_its_state_is_not_told_again`, `begin_chapter_notifies_are_sent_once_at_login`, `an_unsent_chapter_that_is_not_begun_stays_silent_at_login`
   - partial: states are sent / `need_player_level` and `need_begin_time` have no 7.2 field number, so a locked chapter shows no requirement
@@ -6986,7 +7015,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - [ ] **In-game:** with hidden achievement 81004 (`TELEPORT_WITH_CERTAIN_PORTAL` 25) open, walk into the portal of scene 3 point 25 (gadget 70110003, area 1); 81004 completes.
 - [x] **QST-246** The 3.4 world and map kinds move their watchers as official: `WORLD_GATHER` (a gather in a listed group or of a listed point type, to the world owner), `UNLOCK_SCENE_POINT` (a listed domain entry of the scene; the refresh counts scene 3's unlocked ones), `ENTER_CLIMATE_AREA` (the area's climate type turning to a listed one, behind `[game.world] climate_meter`) and `TALK_NUM` (every finished talk).
   - unit-tested: player-watcher `world_gather_counts_a_listed_group_or_a_listed_point_type`, `unlock_scene_point_counts_a_listed_domain_entry_of_its_scene`, `unlock_scene_point_refreshes_from_the_main_world_s_unlocked_entries`, `enter_climate_area_counts_a_listed_climate_type`, `talk_num_counts_every_finished_talk`; world-gadget `gathering_records_the_time_and_despawns_the_point`; world-scene `only_a_move_into_another_nonzero_climate_type_emits_an_area_entry`
-  - [ ] **In-game:** with achievement 81023 (`TALK_NUM`, 10000) open, note its count, then finish one talk with any NPC; the count rises by one.
+  - [x] **In-game:** with achievement 81023 (`TALK_NUM`, 10000) open, note its count, then finish one talk with any NPC; the count rises by one.
   - [ ] **In-game:** with achievement 81155 (`UNLOCK_SCENE_POINT` scene 3, point 351) open, walk up to domain entry 351 in scene 3 (area 17) until it unlocks; 81155 completes, and on an account that already unlocked 351 it shows complete after a relog.
   - [ ] **In-game:** with `[game.world] climate_meter` on and push tip 1107 not yet shown (global watcher 1107, `ENTER_CLIMATE_AREA` 8), walk into a Tatarasuna climate area (`TatariRegion`, type 8); tip 1107 enters the tips list.
   - [ ] **In-game:** once an activity lists watchers 1200101 to 1200106 (activity 2001's `WORLD_GATHER` rows; no 7.2 activity does), gather a point in group 302001005; watcher 1200101 moves by one.
@@ -7787,7 +7816,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     `[game.console]` nickname, head icon and name card.
 - [x] **FEA-79** The 7.2 friends page's `GetBeyondPlayerInfoReq` (reason echoed) and `GetBeyondPlayerSocialInfoReq` (param echoed) are answered empty.
   - unit-tested: feature-social `beyond_social_info_echoes_the_param_with_no_player`
-  - [ ] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` answered
+  - [x] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` answered
     by `GetBeyondPlayerInfoRsp` and no undecodable frame.
 - [x] **FEA-80** Friend requests: `AskAddFriendReq` reaches the target through multi (asking yourself or an existing friend answers at once), the target sees the request badge and list, and `DealAddFriendReq` accepts (both lists show each other) or rejects.
   - unit-tested: feature-social `asking_yourself_answers_at_once`, `asking_a_friend_answers_already_friends_without_calling_multi`, `an_accept_reply_adds_the_friend_and_answers_alone`, `pushes_keep_the_cache_current_and_reach_the_client`
@@ -7843,8 +7872,9 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - unit-tested: feature-social `the_own_detail_carries_the_players_co_op_availability`
   - [ ] **In-game:** open your own profile card while in a story quest domain; the co-op state shows
     unavailable; after leaving the domain it shows available again.
-- [x] **FEA-89** Profile changes (signature, picture, showcase) republish the player's brief, so friends see them.
-  - unit-tested: feature-social `the_brief_carries_the_showcase_in_display_order`
+- [x] **FEA-89** Profile changes (signature, picture, showcase) republish the player's brief, so friends see them; multi keeps the brief of the newest login and publish, whatever the region clock says.
+  - unit-tested: feature-social `the_brief_carries_the_showcase_in_display_order`; multi `an_old_sessions_late_leave_is_older_than_a_new_logins_brief`, `a_restarted_games_reset_count_wins_under_its_newer_epoch`, `within_a_login_the_count_orders_and_a_redelivery_is_not_older`, `a_row_from_before_the_version_loses_even_with_a_later_last_active`, `a_brief_older_than_the_stored_one_is_dropped`; game `a_brief_is_stamped_with_its_sessions_login_epoch_and_count`
+  - [ ] **In-game:** with a friend online, run `time shift +1d`, change the signature, run `time reset`, relog and change the signature again; the friend reopens this profile and sees the second signature, and the server log shows no "older than the stored one dropped" line for this uid.
   - [ ] **In-game:** change the signature with a friend online; the friend reopens this profile and
     sees the new signature.
   - [ ] **In-game:** change the profile picture with a friend online; the friend's list and this
@@ -8004,10 +8034,11 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
 - [x] **FEA-302** A reduce-time forging talent of the selected character halves the item time.
   - unit-tested: feature-craft `a_reduce_time_talent_halves_the_item_time`, `forge_reduce_time_reads_types_and_ratio_from_row_22501`
   - [ ] **In-game:** forge a row the talent covers with the character of the 7.2 talent row 22501 selected; the shown time is half the row's.
-- [x] **FEA-113** Forge queues finish on the wall clock with `ForgeDataNotify` per finished item, keep running while logged out (rescheduled on spawn), and a queue stamped before the clock went back keeps its finished items.
-  - unit-tested: feature-craft `finished_items_follow_the_single_time_and_stop_at_the_count`, `a_queue_stamped_before_the_clock_went_back_keeps_its_finished_items`, `the_timer_notifies_each_finished_item_and_taking_all_removes_the_queue`, `the_timer_is_rescheduled_from_saved_start_times_on_spawn`
+- [x] **FEA-113** Forge queues finish on the wall clock with `ForgeDataNotify` per finished item, keep running while logged out (rescheduled on spawn), and a queue stamped before the clock went back keeps its finished items; setting the clock back while online keeps every queue the time it had left and resends it.
+  - unit-tested: feature-craft `a_clock_set_back_keeps_each_queue_its_remaining_time_and_resends_it`, `finished_items_follow_the_single_time_and_stop_at_the_count`, `a_queue_stamped_before_the_clock_went_back_keeps_its_finished_items`, `the_timer_notifies_each_finished_item_and_taking_all_removes_the_queue`, `the_timer_is_rescheduled_from_saved_start_times_on_spawn`
   - [ ] **In-game:** start forging enhancement ores at the blacksmith, log out, wait past the shown
     time, log in; the queue shows finished and claiming grants the ores.
+  - [ ] **In-game:** type `time shift +1d` on stdin, start forging enhancement ores at the blacksmith, wait a minute and type `time reset` while staying logged in; the forge page shows the queue's countdown at the time it had left, not a day more, and the first ore finishes when it ends.
 - [x] **FEA-114** `ForgeQueueManipulateReq` collects a queue's finished items or stops it, refunding the rest with forge points capped at the day limit; collecting before anything finishes answers queue empty.
   - unit-tested: feature-craft `taking_before_anything_finishes_is_forge_queue_empty`, `stopping_takes_the_finished_and_refunds_the_rest_with_points`, `stopping_returns_points_capped_at_the_day_limit`
   - [ ] **In-game:** cancel a forge before it finishes; materials and mora come back.
@@ -8312,9 +8343,10 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - unit-tested: feature-exploration `the_bounty_monster_succeeds_and_its_reward_pays_once_then_redraws_the_slot`, `the_finish_type_picks_between_the_bounty_kill_and_the_final_group_clear`
   - partial: both finish types are built / every 7.2 row's `huntingFinishType` is `NONE`, so every bounty finishes on the kill
   - blocked: server data (079 "Hunting bounty finish type and associated group")
-- [x] **FEA-311** A bounty fails at its time limit and the board offers it again.
-  - unit-tested: feature-exploration `the_bounty_fails_at_its_time_limit`
+- [x] **FEA-311** A bounty fails at its time limit and the board offers it again; setting the clock back mid-chase keeps the chase the time it had left and resends it (`HuntingOngoingNotify`).
+  - unit-tested: feature-exploration `the_bounty_fails_at_its_time_limit`, `a_clock_set_back_keeps_the_chase_its_remaining_time_and_resends_it`
   - [ ] **In-game:** take a Mondstadt bounty, walk into its region so the clock starts and wait past its time limit without defeating it; the bounty fails and the board offers it again.
+  - [ ] **In-game:** type `time shift +1d` on stdin, take a Mondstadt bounty and walk into its region so the clock starts, then type `time reset`; the bounty's countdown shows the time it had left, not a day more, and the bounty fails when it ends.
 - [x] **FEA-312** A bounty's refresh conds hold the chase in the region until their game hours or weather hold.
   - unit-tested: feature-exploration `a_refresh_cond_needs_its_game_hours_or_its_weather`, `the_chase_waits_in_the_region_until_its_refresh_conds_hold`
   - [ ] **In-game:** take a bounty whose row has a game-hour refresh cond and walk into its region outside those hours; no clue spawns until the in-game clock is set inside them.
@@ -8527,11 +8559,14 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     it after a relog.
   - [ ] **In-game:** run `openstate all` on an account in the opening quests; the gate trace shows
     each `GetWidgetQuickSlotListReq` answered and the burst stops short of the rate limit.
-- [x] **FEA-184** Cooldown groups (official `checkWidgetGroupCoolDown`, 60 s and 5 s defaults; an `isUnderTimeScale` group counts the player's game time): a group's cooldown blocks every widget of it, a failed detection uses the fail cooldown, and a use stamped on a clock later rewound is clamped at login; `widget clearcd` clears them all.
-  - unit-tested: feature-widget `a_group_cooldown_blocks_every_widget_of_the_group`, `a_failed_detection_uses_the_fail_cooldown`, `a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group`, `settling_keeps_a_use_stamped_before_now`, `settling_a_player_keeps_the_clamped_uses`, `a_relog_after_a_rewind_restarts_a_later_stamped_use_at_now`, `a_wall_stamped_use_of_a_game_time_group_restarts_at_the_game_time`, `a_relog_settles_a_game_time_group_on_the_player_time`, `clearing_drops_every_cooldown_and_sends_each_group_ready`, `a_group_without_a_config_row_is_not_found`, `stock_is_checked_before_the_group_cooldown`
+- [x] **FEA-184** Cooldown groups (official `checkWidgetGroupCoolDown`, 60 s and 5 s defaults; an `isUnderTimeScale` group counts the player's game time): a group's cooldown blocks every widget of it, a failed detection uses the fail cooldown, and a use stamped on a clock later rewound is clamped at login; setting the clock back while online keeps every wall clock group the cooldown it had left and resends it (`WidgetCoolDownNotify`); `widget clearcd` clears them all.
+  - unit-tested: feature-widget `a_clock_set_back_keeps_a_wall_group_its_remaining_cooldown_and_resends_it`, `a_group_cooldown_blocks_every_widget_of_the_group`, `a_failed_detection_uses_the_fail_cooldown`, `a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group`, `settling_keeps_a_use_stamped_before_now`, `settling_a_player_keeps_the_clamped_uses`, `a_relog_after_a_rewind_restarts_a_later_stamped_use_at_now`, `a_wall_stamped_use_of_a_game_time_group_restarts_at_the_game_time`, `a_relog_settles_a_game_time_group_on_the_player_time`, `clearing_drops_every_cooldown_and_sends_each_group_ready`, `a_group_without_a_config_row_is_not_found`, `stock_is_checked_before_the_group_cooldown`
   - see also: ACC-242
-  - [x] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then `time
+  - [ ] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then `time
     reset` and relog; the widget's cooldown ring shows at most its own length, not 8 h more.
+  - [ ] **In-game:** type `time shift +1d` on stdin, quick-use the widget in slot (e.g. 220027) and
+    type `time reset` while staying logged in; without a relog the cooldown ring shows at most the
+    widget's own length, not a day more, and the widget can be used again once it ends.
   - [x] **In-game:** on an account whose capture net E button showed a huge number, relog, slot
     220043 and press Z; E shows no ring or at most 10 s, then shoots and sends its extra CD.
   - [x] **In-game:** `give 220017 2`, slot the gadget builder 220017 in quick use and use it twice
@@ -8582,8 +8617,8 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     instead of dying.
   - [x] **In-game:** place a bonfire, `spawn monster 21010101 1` within 40 m of it and attack; when
     the character enters combat the bonfire vanishes.
-- [x] **FEA-191** Portable waypoints: placed at the avatar in the own world (capped, behind their own cooldown), teleported to from the map (`AnchorPointOpReq`), removed with their gadget, respawned on scene entry, and expired on a timer at their lasting time (`AnchorPointDataNotify`).
-  - unit-tested: feature-widget `placing_past_the_anchor_cap_is_refused`, `an_expired_anchor_no_longer_counts_toward_the_cap`, `placing_again_waits_for_the_anchor_cooldown`, `expired_anchors_are_dropped_at_login`, `using_an_anchor_returns_a_transfer_effect`, `the_expiry_timer_waits_for_the_earliest_live_end`, `the_expiry_timer_drops_the_anchor_at_its_end_and_tells_the_client`, `a_bag_use_places_the_anchor_point_at_the_avatar_whatever_the_request_says`, `an_anchor_point_outside_the_players_own_world_is_refused`, `an_anchor_point_needs_no_location_and_skips_the_group_cooldown`, `an_expired_anchor_point_makes_room_for_the_next`
+- [x] **FEA-191** Portable waypoints: placed at the avatar in the own world (capped, behind their own cooldown), teleported to from the map (`AnchorPointOpReq`), removed with their gadget, respawned on scene entry, and expired on a timer at their lasting time (`AnchorPointDataNotify`); setting the clock back keeps each, and the placing cooldown, the time it had left and resends them.
+  - unit-tested: feature-widget `a_clock_set_back_keeps_an_anchor_its_remaining_time_and_resends_it`, `a_clock_set_back_keeps_the_anchor_cooldown_its_remaining_time_and_resends_it`, `placing_past_the_anchor_cap_is_refused`, `an_expired_anchor_no_longer_counts_toward_the_cap`, `placing_again_waits_for_the_anchor_cooldown`, `expired_anchors_are_dropped_at_login`, `using_an_anchor_returns_a_transfer_effect`, `the_expiry_timer_waits_for_the_earliest_live_end`, `the_expiry_timer_drops_the_anchor_at_its_end_and_tells_the_client`, `a_bag_use_places_the_anchor_point_at_the_avatar_whatever_the_request_says`, `an_anchor_point_outside_the_players_own_world_is_refused`, `an_anchor_point_needs_no_location_and_skips_the_group_cooldown`, `an_expired_anchor_point_makes_room_for_the_next`
   - partial: `AnchorPointDataNotify` is partly mapped on 7.2
   - see also: PRO-104
   - [x] **In-game:** place a portable waypoint, walk
@@ -8595,6 +8630,12 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     remove it from the map; the waypoint gadget vanishes with it.
   - [x] **In-game:** place a portable waypoint, enter a domain and
     leave it; the waypoint gadget stands again where it was placed.
+  - [ ] **In-game:** type `time shift +1d` on stdin, place a portable waypoint, note its time left
+    on the map, wait a minute and type `time reset`; the map shows about a minute less than noted,
+    not a day more.
+  - [ ] **In-game:** type `time shift +1d` on stdin, place a portable waypoint and type `time reset`
+    at once; the portable waypoint's cooldown ring in the gadget bag shows at most its own length,
+    not a day more.
 - [x] **FEA-192** Ability group generators in the attach-avatar slot (the seelie) add their group, follow the active character, come back at login and are replaced by a second one; feathers and attach ability triggers carry their group in quick use, also after a relog.
   - unit-tested: feature-widget `a_second_attach_avatar_widget_replaces_the_first_and_its_other_slot`, `the_attach_avatar_slot_adds_and_removes_its_ability_group`, `a_slotted_generator_gets_its_group_back_when_the_player_spawns`, `a_slotted_feather_gets_its_group_back_with_the_seelie_when_the_player_spawns`, `a_feather_or_trigger_carries_its_ability_group_in_quick_use`, `a_feather_or_trigger_quick_use_starts_its_group_and_asks_for_nothing`, `a_team_row_adds_its_ability_group_to_the_team`
   - [x] **In-game:** slot the feather in quick use; its ability applies to the team, and clearing
@@ -8746,7 +8787,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
 - [x] **FEA-217** Scene plays: the login burst's `ScenePlayInfoListNotify` (rank 4200) lists activated and open plays, even empty; a closed play keeps its record.
   - unit-tested: feature-match `a_closed_play_keeps_its_record_marked_closed`, `the_login_list_holds_the_activated_and_open_scene_plays_open_only_when_open`, `a_player_without_scene_plays_still_gets_an_empty_list`, `the_scene_play_burst_rank_matches_the_game_table`
   - partial: phase codes are the declaration order / official `ScenePlayPhase` values (071 open question 1)
-  - [ ] **In-game:** log in; the gate trace shows `ScenePlayInfoListNotify` (27732) once in the
+  - [x] **In-game:** log in; the gate trace shows `ScenePlayInfoListNotify` (27732) once in the
     login burst, with no undecodable frame.
 - [x] **FEA-218** Drafts alone (`DraftOwnerStartInviteReq`): official start checks (min players, a dungeon, a second draft); a lone owner's gallery draft runs at once, jumping the avatar to the draft's transfer point (`MoveToDraftPositions`) and starting the gallery (`RunDraftExec`); activity and island party execs answer closed and an autostart gallery `FAIL`.
   - unit-tested: feature-match `a_draft_below_min_players_is_refused`, `a_lone_owner_runs_the_draft_at_once_without_invites`, `a_lone_owner_is_moved_to_the_draft_positions`, `an_autostart_gallery_is_refused_until_it_has_an_executor`, `a_lone_owner_in_a_dungeon_is_refused`, `an_activity_exec_is_refused_as_closed`, `a_second_draft_while_one_runs_is_refused`, `an_island_party_autostart_gallery_is_refused_as_closed`, `only_the_gallery_execs_are_run_here`, `the_7_2_drafts_run_eleven_galleries_and_the_rest_are_activities`
@@ -8783,7 +8824,7 @@ Crates: feature-ugc. Plans: 073. Milestone: M8 (last).
 - [x] **FEA-221** The login burst's `UgcNotify` (rank 6300, 27319) closes publishing and share links, and an empty `UgcDungeonStarredDungeonAndRoomNotify` is sent.
   - unit-tested: feature-ugc `the_burst_rank_matches_the_game_table`, `login_sends_ugc_notify_with_publishing_closed`
   - partial: the 7.2 numbering maps only `is_ugc_feature_closed`, so a 7.2 client sees publishing and share links open; the starred notify has no 7.2 command id and is dropped at the gate
-  - [ ] **In-game:** log in; the gate trace shows `UgcNotify` (27319) once in the login burst and no undecodable frame.
+  - [x] **In-game:** log in; the gate trace shows `UgcNotify` (27319) once in the login burst and no undecodable frame.
 - [x] **FEA-222** The music game and UGC dungeon write requests answer their not-open retcodes (`GetUgcReq` `UGC_DATA_NOT_FOUND`, `SaveUgcReq` `UGC_NOT_OPEN`, the starred dungeon and room ops, candidate team create and shop buy `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN`), echoing the requests' identifying fields.
   - unit-tested: feature-ugc `every_write_request_answers_its_features_not_open_retcode`, `answers_echo_the_requests_identifying_fields`
   - [ ] **In-game:** open the music game beatmap browser from its event or gadget; the list opens
@@ -9549,8 +9590,8 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - unit-tested: feature-home `leaving_the_home_keeps_the_realm_map_and_sends_it`; game `only_the_owner_leaving_its_home_keeps_and_sends_the_realm_map`, `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info`
   - blocked: server data (079 "Home block auto-gen configs")
   - see also: HOM-106
-  - [x] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
-  - [x] **In-game:** enter your realm and open the map; the teapot spirit, placed companions and the
+  - [ ] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
+  - [ ] **In-game:** enter your realm and open the map; the teapot spirit, placed companions and the
     safe point show as marks, and the map's safe point teleport lands at the exterior's spawn.
   - [x] **In-game:** in edit mode place a teleport waypoint furnishing (373501) and a Paimon piece
     (368134), save and leave edit mode; both show on the realm map at their spots, without leaving
@@ -9640,9 +9681,10 @@ Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapsh
   - blocked: client recovery (`GetHomeLevelUpRewardReq` command id)
   - unit-tested: feature-home `a_level_reward_is_taken_once`, `an_unreached_level_reward_is_refused`
   - [ ] **In-game:** reach a new trust rank and claim its reward from the Tubby menu; the reward arrives once.
-- [x] **HOM-37** Realm currency and companionship exp accrue by wall clock at the most comfortable realm's rate up to the store cap, and `HomeResourceNotify` shows the stored amounts.
-  - unit-tested: feature-home `accrual_counts_only_whole_intervals`, `accrual_stops_at_the_store_cap`, `time_spent_full_is_not_banked`, `a_rate_change_applies_the_old_rate_up_to_now`, `opening_the_pot_seeds_the_jar_with_the_base_value`, `the_rates_follow_the_most_comfortable_realm`
+- [x] **HOM-37** Realm currency and companionship exp accrue by wall clock at the most comfortable realm's rate up to the store cap, and `HomeResourceNotify` shows the stored amounts; setting the clock back keeps each store the time to its next interval and resends it.
+  - unit-tested: feature-home `a_clock_set_back_keeps_the_jar_its_interval_and_resends_it`, `accrual_counts_only_whole_intervals`, `accrual_stops_at_the_store_cap`, `time_spent_full_is_not_banked`, `a_rate_change_applies_the_old_rate_up_to_now`, `opening_the_pot_seeds_the_jar_with_the_base_value`, `the_rates_follow_the_most_comfortable_realm`
   - [ ] **In-game:** with a realm above zero adeptal energy, wait two hours and open the realm currency jar from the Tubby menu; the stored realm currency and companionship exp have risen by the realm's rates.
+  - [ ] **In-game:** in the own realm type `time shift +1d` on stdin, claim the realm currency jar on Tubby's Trust Rank page, wait a minute and type `time reset`; the jar's timer shows under an hour to the next realm currency, not a day more, and the jar fills when it ends.
 - [x] **HOM-38** Claiming the realm currency jar (`HomeResourceTakeHomeCoinReq`), only from inside a home world (a friend's included), as official; a `HomeResourceNotify` with the emptied jar goes out before the reply, since the 7.2 page reads only the notify.
   - unit-tested: feature-home `taking_coin_grants_the_whole_store_and_empties_it`, `taking_coin_before_the_pot_opens_is_refused`, `taking_either_store_outside_a_home_world_is_refused`, `each_take_resends_the_emptied_store_in_a_resource_notify`
   - see also: PRO-155
@@ -9659,9 +9701,10 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
 - [x] **HOM-40** The craft page loads its slots (`FurnitureMakeReq` 28799), as many as the trust rank's `furnitureMakeSlotCount`.
   - unit-tested: feature-home `max_slots_reads_the_level_rows_slot_count`, `max_slots_falls_back_to_config_without_the_name`, `every_trust_rank_names_its_craft_slot_count`
   - [ ] **In-game:** at each trust rank reached, open the furniture craft screen; the slot count matches the level row's `furnitureMakeSlotCount`.
-- [x] **HOM-41** Crafting furniture: start pays the materials into a slot, the finish timer runs by wall clock, and take grants the furniture and frees the slot.
-  - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`
+- [x] **HOM-41** Crafting furniture: start pays the materials into a slot, the finish timer runs by wall clock, and take grants the furniture and frees the slot; setting the clock back keeps a running craft the time it had left.
+  - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`, `a_clock_set_back_keeps_a_running_craft_its_remaining_time`
   - [ ] **In-game:** start a furniture craft, relog after its time, claim; the furniture arrives in the furnishing inventory and trust rank exp rises on the first craft only.
+  - [ ] **In-game:** type `time shift +1d` on stdin, start a furniture craft, wait a minute and type `time reset` while staying logged in; reopening the craft page shows the time it had left, not a day more, and the craft finishes when it ends.
 - [x] **HOM-93** A running craft finished early pays the accelerate item.
   - unit-tested: feature-home `fast_finish_pays_the_accelerate_item`, `get_now_through_take_all_pays_the_accelerate_item`
   - see also: PRO-291
@@ -9731,6 +9774,7 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
   - unit-tested: world-home `a_seed_sprouts_after_sprout_time`, `a_sprout_is_ready_after_grow_time`, `growth_continues_while_the_home_is_unloaded`, `the_crop_timer_swaps_the_sprout_for_the_crop_and_tells_the_home`, `a_sprouting_sub_field_shows_its_sprout_gadget`
   - [ ] **In-game:** sow a field in the realm and stay there past the seed's sprout time; the sprout appears without leaving the realm, and after the full time it turns into the crop.
   - [ ] **In-game:** sow seeds in a field, log out for the sprout time, log back in and enter the realm; the field shows sprouts, and after the full time the crop can be harvested.
+  - [ ] **In-game:** in the own realm type `time shift +1d` on stdin, sow a field, wait a minute and type `time reset` while staying in the realm; the field keeps the growth it had (its end time not a day later) and the sprout appears once the seed's sprout time has passed since sowing.
 - [x] **HOM-48** Harvesting a ripe crop as the owner gives the item and frees the slot; a tree crop shows its fruit as separate gather points and goes with the last; visitors cannot harvest.
   - unit-tested: world-home `a_harvest_takes_one_point_and_reports_the_field_and_gather`, `harvesting_the_last_point_clears_the_sub_field_and_its_gadgets`, `a_ripe_bundle_shows_its_base_and_a_gadget_per_point_left`, `visitors_may_not_harvest`
   - [ ] **In-game:** harvest a ripe crop as the owner; the item reaches the bag, the crop goes and the field slot shows empty and can be sown again.
@@ -10292,15 +10336,13 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
   - partial: one `default` tree and a 1 s think time for every NPC / the tavern NPC deck trees and `AiDecks.json` (076 stage 4 pack task) are not loaded
   - blocked: server data (079 "GCG AI trees and timing")
 - [ ] **GCG-68** Skill preview, reconnect history and PvE intentions (engine stage 5 extras).
-  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill and each switch (HP, reactions, tokens, cards added and removed, effect switches) in the base notify / hand card previews, the 7.2 numbering of the preview lists, and PvE intentions
+  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill and each switch (HP, reactions, tokens, cards added and removed, effect switches) in the base notify / hand card previews, and PvE intentions
   - blocked: human decision (037 open question 3: build PvE intentions, which official 3.4 never sends)
   - blocked: server data (079 "GCG card preview flags")
-  - blocked: client recovery (7.2 `GCGSkillPreviewNotify` list numbering)
   - unit-tested: multi `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, `the_ask_that_starts_the_duel_carries_no_history`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`, `the_side_whose_turn_opens_gets_a_skill_preview_after_its_packs`, `a_skill_preview_fills_each_option_as_official_to_client_does`
   - unit-tested: gcg-engine `a_skill_preview_predicts_the_damage_and_aura_the_attack_then_deals`, `a_skill_preview_predicts_the_reaction_the_attack_then_sets_off`, `a_skill_preview_predicts_the_status_the_skill_creates`, `a_switch_preview_predicts_the_damage_its_trigger_deals`, `previewing_leaves_the_live_duel_as_it_was`, `only_the_acting_side_with_an_able_active_character_gets_a_preview`
   - [x] **In-game:** in a world NPC duel play two turns, relog and accept the prompt to go back; the duel table loads as it was, nothing on the board replays, and the duel log lists the earlier turns.
   - [ ] **In-game:** in a world NPC duel, on your turn hover your active character's Elemental Skill; the opposing active character shows the predicted damage number on its HP and the element it would apply, and hovering a standby character's switch shows what the switch would set off; nothing on the board changes until you confirm.
-    - blocked: client recovery (7.2 `GCGSkillPreviewNotify` list numbering)
 
 ### 12.13 Card behaviour (authored scripts)
 Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trigger.rs`, `ops.rs`), resource pack (`Server/Gcg/Skill/`). Plans: 076, 018. Milestone: M8.
@@ -10429,6 +10471,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - [x] **In-game:** with accounts A and B online, A opens the Paimon menu's co-op screen and searches B's UID; B's card shows with B's name, level, head image and the join button.
   - [x] **In-game:** A searches a UID that is offline, then one no account has; each shows the client's player-not-found message.
   - [ ] **In-game:** with B online but co-op not yet unlocked (below its adventure rank or quest), A searches B's UID; A sees the not-found message, and B is not in A's nearby list.
+  - [ ] **In-game:** with B logged in and B's Co-Op Mode button active, restart the server; B's client reconnects on its own, then B confirms the "Server restarting" dialog and logs in again; A logs in and searches B's UID; B's card shows (L11-5).
 - [x] **MP-5** The co-op screen's nearby players list (`GetOnlinePlayerListReq`) shows a sample of listed players from multi's directory, leaving out the viewer and the viewer's blacklist.
   - unit-tested: game `the_list_answers_one_card_per_listing`; multi `joinable_drops_only_the_viewer_and_the_viewers_blacklist`, `joinable_samples_at_most_the_limit`, `published_listings_are_listed_to_others_and_a_guest_is_got_with_its_host`, `the_head_picture_survives_the_bin`
   - [x] **In-game:** B logs in fresh, so B's world is in single-player mode with no guest since, and
@@ -10571,11 +10614,9 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
     `ChangeWorldToSingleModeReq` (6686) from A.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
   - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `a_kicked_guest_arrives_in_its_own_world_as_team_kick`, `coop_reason_maps_joins_to_team_join_kicks_to_team_kick_and_returns_to_team_back`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
-  - [ ] **In-game:** as B, kick A from the co-op menu; A's client toasts "World host has
+  - [x] **In-game:** as B, kick A from the co-op menu; A's client toasts "World host has
     disconnected" (the 7.2 kick toast), then loads into A's own world behind "Co-Op team has been
     changed, returning to your own world...".
-    - FAIL 2026-11-25 L10-7: on MAIN14 A loaded home but showed "World host has disconnected", not a kick line; `PlayerQuitFromMpNotify` `KICK_BY_HOST` went out before `SceneKickPlayerNotify`.
-    - FAIL 2026-11-25 L10-7: rerun on MAIN18, A still shows "World host has disconnected", then "Co-Op team has been changed, returning to your own world..."; A arrives home as `TEAM_KICK` (51) and the challenge banner is gone, but no kick line shows.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
   - [x] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
@@ -10991,7 +11032,7 @@ Crates: kcp. Plans: 005, 026. Milestone: M1.
   - [ ] **In-game:** with the client behind a NAT, delete its UDP mapping on the NAT host (`conntrack -D -p udp --dport <gate port>`) while logged in, then keep walking; the session continues from the new source port with no disconnect.
 - [x] **PLT-67** A client close (`Peer { code }`) closes the session with the client's code; a disconnect with a wrong token is ignored.
   - unit-tested: kcp `client_disconnect_closes_with_its_code`, `disconnect_with_a_wrong_token_is_ignored`
-  - [ ] **In-game:** quit to the title screen from the in-game menu; the 7.2 client sends `PlayerForceExitReq` and closes its link, and the gate log shows the session closed by KCP as `Local(ClientClose)` within a second (the 7.2 client sends no `Peer` disconnect code).
+  - [x] **In-game:** quit to the title screen from the in-game menu; the 7.2 client sends `PlayerForceExitReq` and closes its link, and the gate log shows the session closed by KCP as `Local(ClientClose)` within a second (the 7.2 client sends no `Peer` disconnect code).
 - [x] **PLT-251** A session idle for 30 s closes as `Idle` and is sent a disconnect.
   - unit-tested: kcp `idle_session_closes_after_the_timeout_and_sends_disconnect`
   - [ ] **In-game:** while logged in, block the client's UDP traffic for 40 s (firewall rule) and restore it; the gate closes the session as `Idle` after 30 s and the client reports a disconnect.
@@ -11191,7 +11232,7 @@ Crates: dbgate, data, transport (`proto/dbgate.proto`). Plans: 029, 014, 015, 03
   - [ ] **In-game:** log in on account A, note the uid in the bottom-right corner, log out, log in on account B, then on A again; A shows its original uid and B a different one.
 - [x] **PLT-112** Player, block and home saves are versioned: a save below the stored version is stale and names it, a retry at the same version is written again, a corrupt blob is rejected leaving the row unchanged, and one bad block does not stop the others.
   - unit-tested: dbgate `a_saved_player_loads_back_with_its_version_and_first_block_page`, `a_save_below_the_stored_version_is_stale_and_names_the_stored_version`, `a_retried_save_with_the_same_version_is_written_again`, `a_corrupt_blob_is_rejected_and_the_row_is_unchanged`, `one_rejected_block_does_not_stop_the_other_blocks`, `a_save_with_data_version_zero_is_invalid`, `a_block_listed_twice_in_one_save_is_invalid`
-  - [ ] **In-game:** with a world explored enough to touch several blocks (open three chests in different areas), log out, restart dbgate and game, log in; all three chests stay opened.
+  - [x] **In-game:** with a world explored enough to touch several blocks (open three chests in different areas), log out, restart dbgate and game, log in; all three chests stay opened.
 - [x] **PLT-113** A login loads its blocks in pages of up to 30 under the broker's 10 MiB cap.
   - unit-tested: dbgate `block_pages_walk_every_block_once_in_ascending_order`, `a_full_page_points_at_its_last_block`, `a_short_page_ends_the_paging`, `a_page_of_the_largest_block_page_fits_under_the_broker_cap`, `a_block_page_outside_one_to_thirty_fails_to_load`
 - [x] **PLT-114** Requests run on per-key lanes (player, home, account, multi blob) in submit order, an older queued save is superseded by a newer one, a full lane answers unavailable; several dbgate instances share the work without regressing a save.
@@ -11681,7 +11722,7 @@ Crates: bootstrap. Plans: 022, 030. Milestone: M1.
   - [ ] **In-game:** start the all-in-one with `OPEN_SHEN__GAME__RUNTIME__TICK_HZ=20` and log in; the startup log lists `game.runtime.tick_hz` as overridden and walking still works.
 - [x] **PLT-219** Config errors name the dotted path and the bad key; unknown keys are refused; `[server]`, `[logging]` and `[crypto]` are shared by every server.
   - unit-tested: bootstrap `a_section_error_names_the_dotted_path_and_the_bad_key`, `an_unknown_key_in_a_deny_unknown_fields_section_is_rejected`, `absent_common_sections_take_their_defaults`, `a_regional_kind_without_a_region_is_a_config_error`, `server_id_zero_is_rejected`
-  - [ ] **In-game:** add `bogus = 1` under `[gate]` and start the gate; it refuses to start and names `gate.bogus`.
+  - [x] **In-game:** add `bogus = 1` under `[gate]` and start the gate; it refuses to start and names `gate.bogus`.
 - [x] **PLT-220** Logging: `RUST_LOG` or `[logging] level`, one-line text (default), pretty or JSON to stdout, with the NATS client capped at `warn`.
   - unit-tested: bootstrap `an_empty_rust_log_falls_back_to_the_configured_level`, `async_nats_is_capped_at_warn_but_never_raised`, `logging_defaults_to_one_line_text_and_pretty_is_its_own_format`
   - [ ] **In-game:** set `[logging] format = "json"` and start a server; every stdout line is one JSON object.
@@ -11705,7 +11746,7 @@ Crates: open-shen (facade, `all_in_one/`, `bin/open-shen.rs`). Plans: 022, 030, 
   - blocked: human decision (022 open question: wait 60 s for the `World` stage's ping or 5 s for every stage)
 - [x] **PLT-226** The all-in-one runs multi with the example's `[multi]` services and admin (loopback, plaintext) when `[admin]` is present.
   - unit-tested: open-shen `plan_servers_starts_admin_in_services_only_when_its_section_is_present`, `a_non_loopback_admin_listen_without_tls_is_bad_config`, `admin_tokens_that_its_run_would_refuse_are_bad_config`, `the_example_admin_section_loads_once_uncommented`, `a_multi_section_listing_no_service_is_bad_config`
-  - [ ] **In-game:** in the all-in-one with the example's `[multi]`, log in, open the mailbox and the friend list; both answer at once instead of timing out, and the log shows multi serving its services and no social or mail request timing out.
+  - [x] **In-game:** in the all-in-one with the example's `[multi]`, log in, open the mailbox and the friend list; both answer at once instead of timing out, and the log shows multi serving its services and no social or mail request timing out.
   - [ ] **In-game:** with `[admin]` uncommented in the example file (loopback) and `OPEN_SHEN_ADMIN_TOKEN` set to a 32-byte token, start the all-in-one and run `open-shen-cli server list` with the same variable; it lists the region's servers with admin among them, and the log shows admin listening on `127.0.0.1:22400` (plaintext).
 - [x] **PLT-227** The published `open-shen` crate re-exports the logic crates and servers behind Cargo features matching the game crate's, with a changelog naming the plugin API version, so a custom game binary can be built from `GameBuilder::stock()` with features added or left out.
   - unit-tested: open-shen `every_server_library_is_a_feature_in_all_servers`, `facade_features_match_the_game_crate_features`, `every_script_binding_crate_has_a_feature_needing_world_group_and_its_provider`, `changelog_names_the_current_plugin_api`
@@ -11769,7 +11810,7 @@ Crates: proto. Plans: 009, 008. Milestone: M1.
   - unit-tested: proto scripts/v72 (bun) "reports a number 7.2 gives another field and a field 7.2 lacks", "tells a same-shape holder apart from one of another shape", "compares enum numbers, not their spelling", "lists every shared message and enum the dump has no counterpart for"
 - [x] **PRO-7** The `v72` manifest entry has entity id shift 27, 27 index bits, `GetPlayerTokenReq` as its first packet and client entity mark `0x7E00000` (the peer field), so entity ids reach the 7.2 client unshifted and its own ids are told apart.
   - unit-tested: proto `entity_max_index_fits_every_manifest_version`, `v72_client_mark_is_the_peer_field`, `every_manifest_version_has_its_client_mark_by_name`; proto-v72 `v72_scene_entity_info_entity_id_is_carried_unshifted`, `v72_entity_fight_prop_update_notify_entity_id_is_carried_unshifted`
-  - [ ] **In-game:** use Amber's elemental skill (Baron Bunny) and fire a charged shot; the gate trace shows the client-created entity ids with the peer bits set in `0x7E00000`, and the game never treats them as its own ids (Baron Bunny draws aggro and explodes).
+  - [x] **In-game:** use Amber's elemental skill (Baron Bunny) and fire a charged shot; the gate trace shows the client-created entity ids with the peer bits set in `0x7E00000`, and the game never treats them as its own ids (Baron Bunny draws aggro and explodes).
 - [x] **PRO-8** `v72/client_codes.toml` holds 147 7.2-only enum codes (128 activity types, the `REGISTER_DAYS_LESS_EQUAL` cond type, the chronicled wish gacha type and 17 client-mode watcher trigger types), each read from the client's enum, and `open_shen_proto::client_codes("v72")` serves them to the game.
   - unit-tested: proto `v72_client_codes_hold_the_7_2_enum_values`
   - [ ] **In-game:** with a chronicled wish banner scheduled, open the wish screen; the banner shows under the chronicled wish type.
@@ -11816,7 +11857,7 @@ Crates: proto, gate, game (login, save), player-core. Plans: 009, 026, 031, 077.
 - [x] **PRO-22** `PlayerForceExitReq` (22134, empty) and `PlayerForceExitRsp` (6417) carry Exit to Login Interface, so the server sees a logout instead of a dropped connection.
   - unit-tested: proto-v72 `v72_player_force_exit_req_is_22134_and_empty`
   - see also: ACC-29
-  - [ ] **In-game:** choose Exit to Login Interface from the Paimon menu; the gate trace shows `PlayerForceExitReq` on 22134, answered by `PlayerForceExitRsp` on 6417, and the game log shows the player leaving with `Logout` instead of a disconnect held for reconnect.
+  - [x] **In-game:** choose Exit to Login Interface from the Paimon menu; the gate trace shows `PlayerForceExitReq` on 22134, answered by `PlayerForceExitRsp` on 6417, and the game log shows the player leaving with `Logout` instead of a disconnect held for reconnect.
 - [x] **PRO-23** `CombatInvocationsNotify` carries the client's sequence id at 4 and each `EntityMove` entry as a typed payload, never `Raw`.
   - unit-tested: proto-v72 `v72_combat_invocations_notify_reads_the_client_sequence_id_at_4`, `v72_entity_move_payload_decodes_as_entity_move`; proto `combat_and_ability_entries_have_payload_mappings`
   - [x] **In-game:** walk and sprint for 30 seconds; the gate's trace shows the `CombatInvocationsNotify` entries as `EntityMove` payloads, never `Raw`.
@@ -11851,7 +11892,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - [ ] **In-game:** let the whole party fall in the open world and press revive; the gate trace shows `WorldPlayerReviveReq` on 21369 answered by `WorldPlayerReviveRsp` on 22826.
 - [x] **PRO-31** The scene-entry pathfinding requests (`PathfindingEnterSceneReq` 2375, `ToTheMoonEnterSceneReq` 6191) carry the scene, `ObstacleModifyNotify` (2330) its obstacles at 14 (shape at 4) and removed ids at 15, and `ClientAIStateNotify` (868) the monster at 2 and its tactic at 1.
   - unit-tested: proto-v72 `v72_scene_entry_pathfinding_requests_read_the_scene`, `v72_obstacle_modify_notify_reads_the_removed_ids_at_15`, `v72_obstacle_info_reads_the_shape_at_4`, `v72_client_ai_state_notify_reads_the_entity_at_2_and_the_tactic_at_1`
-  - [ ] **In-game:** log in and walk near monsters until one changes its behaviour; the gate trace shows `PathfindingEnterSceneReq` on 2375 and `ToTheMoonEnterSceneReq` on 6191 with scene 3, `ObstacleModifyNotify` on 2330 with obstacles at 14 (shape at 4) and removed ids at 15, and `ClientAIStateNotify` on 868 with the monster's entity id at 2 and its tactic at 1, none of them undecodable.
+  - [x] **In-game:** log in and walk near monsters until one changes its behaviour; the gate trace shows `PathfindingEnterSceneReq` on 2375 and `ToTheMoonEnterSceneReq` on 6191 with scene 3, `ObstacleModifyNotify` on 2330 with obstacles at 14 (shape at 4) and removed ids at 15, and `ClientAIStateNotify` on 868 with the monster's entity id at 2 and its tactic at 1, none of them undecodable.
 - [x] **PRO-32** The path queries decode: `ToTheMoonQueryPathReq` (6111) with the query id at 1, the scene at 4 and option 2 `FIRST_CAN_GO` with its candidate destinations at 10, and `QueryPathReq` (2302) option 3 as `FIRST_CAN_GO_SUCCESS_ONLY`.
   - unit-tested: proto-v72 `v72_to_the_moon_query_path_req_reads_the_client_numbering_at_6111`, `v72_to_the_moon_query_path_req_reads_the_first_can_go_destinations_at_10`, `v72_query_path_req_reads_option_3_as_first_can_go_success_only`
   - [ ] **In-game:** stand near a flying monster until it moves; the gate trace shows `ToTheMoonQueryPathReq` decoded on 6111 with the query id at 1 and scene 3 at 4.
@@ -11873,7 +11914,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - blocked: client recovery (`EntityMoveRoomNotify` cmd id)
   - [ ] **In-game:** in a Floating Abode realm, walk into the mansion and from room to room; the gate trace shows each `EntityMoveRoomNotify` decoded, never an undecodable command.
 - [x] **PRO-188** Scene entry replies and the scene and world state notifies decode on their 7.2 ids: `EnterSceneReadyRsp` (9948), `SceneInitFinishRsp` (21392), `EnterSceneDoneRsp` (298), `PostEnterSceneRsp` (26760), `EnterScenePeerNotify` (28392), `GuestPostEnterSceneNotify` (3660), `SceneDataNotify` (3377), `ScenePlayerInfoNotify` (29039), `SceneTimeNotify` (2094), `LevelTagDataNotify` (25174), `ScenePlayerBackgroundAvatarRefreshNotify` (9170), `SyncScenePlayTeamEntityNotify` (25445), `WorldDataNotify` (7828), `WorldPlayerInfoNotify` (20401), `PlayerWorldSceneInfoListNotify` (29592), `HostPlayerNotify` (3672), `SyncTeamEntityNotify` (28486), `DelTeamEntityNotify` (22143). Behaviour: DUN-89, WLD-23, WLD-27, WLD-96, WLD-24, WLD-89.
-  - [ ] **In-game:** log in and teleport to another scene; the gate trace shows the four enter-scene replies, `SceneDataNotify`, `ScenePlayerInfoNotify`, `SceneTimeNotify`, `WorldDataNotify`, `WorldPlayerInfoNotify`, `HostPlayerNotify` and `SyncTeamEntityNotify` on their ids, none undecodable, and the world loads.
+  - [x] **In-game:** log in and teleport to another scene; the gate trace shows the four enter-scene replies, `SceneDataNotify`, `ScenePlayerInfoNotify`, `SceneTimeNotify`, `WorldDataNotify`, `WorldPlayerInfoNotify`, `HostPlayerNotify` and `SyncTeamEntityNotify` on their ids, none undecodable, and the world loads.
 
 ### 15.4 Entities, AI and movement
 Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plans: 009, 040, 046, 048, 049. Milestones: M1, M2.
@@ -11900,7 +11941,7 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
   - [ ] **In-game:** play a quest step that moves an NPC on the client; the gate trace shows `EntityForceSyncReq` on 25153 with the entity at 3 and its motion at 10.
 - [x] **PRO-41** `AvatarEnterElementViewNotify` (948) carries Elemental Sight's flag at 8 and the avatar at 1.
   - unit-tested: proto-v72 `v72_avatar_enter_element_view_notify_reads_the_flag_at_8_and_the_avatar_at_1`
-  - [ ] **In-game:** hold Elemental Sight; the gate trace shows `AvatarEnterElementViewNotify` on 948 with the flag at 8 and the avatar's entity id at 1.
+  - [x] **In-game:** hold Elemental Sight; the gate trace shows `AvatarEnterElementViewNotify` on 948 with the flag at 8 and the avatar's entity id at 1.
 - [x] **PRO-192** Entity movement, authority and life state decode on their 7.2 ids: `SceneEntityMoveNotify` (1647), `SceneEntityDisappearNotify` (1530), `EntityAuthorityChangeNotify` (3518), `EntityForceSyncRsp` (20971), `AvatarFollowRouteNotify` (7558), `EntityPropNotify` (27039), `LifeStateChangeNotify` (7450). Behaviour: WLD-59, WLD-50, QST-79, WLD-69, WLD-102, WLD-215.
   - [ ] **In-game:** in co-op, let the guest walk near the host's monsters and kill one; the gate trace shows `SceneEntityMoveNotify` (1647), `EntityAuthorityChangeNotify` (3518), `LifeStateChangeNotify` (7450) and `SceneEntityDisappearNotify` (1530), none undecodable, and both clients see the monster move and die.
 - [x] **PRO-193** The pathfinding replies decode on their 7.2 ids: `PathfindingEnterSceneRsp` (2340), `QueryPathRsp` (2377), `ToTheMoonEnterSceneRsp` (6179), `ToTheMoonQueryPathRsp` (6156). Behaviour: WLD-104, WLD-105.
@@ -11941,7 +11982,7 @@ Crates: proto, world-scene, script, player-quest. Plans: 009, 053, 054. Mileston
 - [x] **PRO-200** Script-driven client tips, guides, sounds and effects decode on their 7.2 ids: `ShowCommonTipsNotify` (9157), `CloseCommonTipsNotify` (5764), `ShowClientGuideNotify` (23660), `ShowClientTutorialNotify` (21174), `ScenePlayerSoundNotify` (22378), `LuaEnvironmentEffectNotify` (25685), `PerformOperationNotify` (7546), `LuaSetOptionNotify` (24883), `NormalUidOpNotify` (8577), `DungeonShowReminderNotify` (20868). Behaviour: WLD-171, WLD-173, WLD-169.
   - [ ] **In-game:** enter a group whose script shows a common tip and a client guide (a tutorial puzzle); the gate trace shows `ShowCommonTipsNotify` (9157), `CloseCommonTipsNotify` (5764) and `ShowClientGuideNotify` (23660), none undecodable, and the tip shows and closes.
 - [x] **PRO-201** Server announcements and messages decode on their 7.2 ids: `ServerAnnounceNotify` (2228), `ShowMessageNotify` (25545).
-  - [ ] **In-game:** run `announce <text>` from the console; the gate trace shows `ServerAnnounceNotify` (2228) and the banner shows the text.
+  - [x] **In-game:** run `announce <text>` from the console; the gate trace shows `ServerAnnounceNotify` (2228) and the banner shows the text.
 
 ### 15.6 Combat and abilities
 Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Milestone: M3.
@@ -12105,22 +12146,22 @@ Crates: proto, player-core, game. Plans: 009, 054, 057. Milestones: M1, M4.
 - [x] **PRO-218** Naming and the opening decode on their 7.2 ids: `SetPlayerNameReq` (9429), `SetPlayerNameRsp` (21931), `PlayerNicknameNotify` (20881), `PlayerNicknameAuditDataNotify` (7718), `SetPlayerBornDataReq` (8541), `SetPlayerBornDataRsp` (414), `DoSetPlayerBornDataNotify` (5008). Behaviour: ACC-53, ACC-22.
   - [ ] **In-game:** on a fresh account, pick the traveler and name them in the opening; the gate trace shows `SetPlayerBornDataReq` (8541) and `SetPlayerNameReq` (9429), each answered, none undecodable, and the name shows on the profile.
 - [x] **PRO-219** Namecards, signature and birthday decode on their 7.2 ids: `SetNameCardReq` (3230), `SetNameCardRsp` (5735), `UnlockNameCardNotify` (23430), `SetPlayerSignatureReq` (4867), `SetPlayerSignatureRsp` (1869), `PlayerSignatureNotify` (344), `PlayerSignatureAuditDataNotify` (24086), `SetPlayerBirthdayReq` (26764), `SetPlayerBirthdayRsp` (459), `UpdatePlayerShowNameCardListReq` (28628), `UpdatePlayerShowNameCardListRsp` (21097). Behaviour: ACC-55, ACC-56, ACC-54, ACC-256, FEA-90.
-  - [ ] **In-game:** on the profile, pick another namecard, change the signature and set a birthday; the gate trace shows `SetNameCardReq` (3230), `SetPlayerSignatureReq` (4867) and `SetPlayerBirthdayReq` (26764), each answered, none undecodable, and the profile shows them after a relog.
+  - [x] **In-game:** on the profile, pick another namecard, change the signature and set a birthday; the gate trace shows `SetNameCardReq` (3230), `SetPlayerSignatureReq` (4867) and `SetPlayerBirthdayReq` (26764), each answered, none undecodable, and the profile shows them after a relog.
 
 ### 15.10 Friends, chat and profiles
 Crates: proto, feature-social, game (chat), multi. Plans: 009, 066. Milestones: M2, M6.
 
 - [x] **PRO-72** Friend list messages decode: `GetPlayerFriendListReq` (1684, empty) and `Rsp` (29281), `GetPlayerAskFriendListReq` (21795), `GetPlayerBlacklistReq` (20276), `GetRecentMpPlayerListReq` (3402) and `GetBeyondPlayerInfoReq` (25656, uids 5) with `Rsp` (22697).
   - unit-tested: proto-v72 `v72_get_player_friend_list_req_is_the_empty_class_at_1684`, `v72_social_list_requests_are_the_empty_classes`, `v72_beyond_player_info_takes_25656_and_22697`
-  - [ ] **In-game:** open the friend list; the gate trace shows `GetPlayerFriendListReq` on 1684 answered by `GetPlayerFriendListRsp` on 29281, and the list shows the server contact.
-  - [ ] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` on 25656 with the friends' uids at 5, answered by `GetBeyondPlayerInfoRsp` on 22697, neither undecodable.
+  - [x] **In-game:** open the friend list; the gate trace shows `GetPlayerFriendListReq` on 1684 answered by `GetPlayerFriendListRsp` on 29281, and the list shows the server contact.
+  - [x] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` on 25656 with the friends' uids at 5, answered by `GetBeyondPlayerInfoRsp` on 22697, neither undecodable.
 - [x] **PRO-73** Friend and blacklist actions carry the target uid: `AskAddFriendReq` (29876, uid 4, source 13), `DeleteFriendReq` (29990), `AddBlacklistReq` (27219, uid 7), `RemoveBlacklistReq` (20093, uid 1).
   - unit-tested: proto-v72 `v72_friend_and_blacklist_requests_carry_the_target_uid`
   - partial: `AskAddFriendReq`'s request source at 13 has no base field
   - [ ] **In-game:** open the friend page, then send a friend request from a co-op team row, delete a friend, block a player and unblock them; the gate trace shows `GetPlayerAskFriendListReq` on 21795, `GetPlayerBlacklistReq` on 20276, `GetRecentMpPlayerListReq` on 3402, `AskAddFriendReq` on 29876 with the uid at 4, `DeleteFriendReq` on 29990 and `AddBlacklistReq` on 27219 with the uid at 7, and `RemoveBlacklistReq` on 20093 with the uid at 1, each with no unknown fields but `AskAddFriendReq`'s request source at 13, which base lacks.
 - [x] **PRO-74** Chat history decodes: `PullPrivateChatRsp` (29757) with its lines at 15 and `PullRecentChatRsp` with its lines at 5.
   - unit-tested: proto-v72 `v72_pull_private_chat_rsp_carries_its_lines_at_15`, `v72_pull_recent_chat_rsp_carries_its_lines_at_5`
-  - [ ] **In-game:** send the server contact a line, close its chat and open it again; the gate trace shows `PullPrivateChatRsp` on 29757 carrying the lines at 15, and the window lists them.
+  - [x] **In-game:** send the server contact a line, close its chat and open it again; the gate trace shows `PullPrivateChatRsp` on 29757 carrying the lines at 15, and the window lists them.
 - [x] **PRO-75** Profile card messages decode: `UpdatePlayerShowAvatarListReq` (21087, ids 4, shown flag 15), `PlayerReportReq` (27416, uid 5, reason 15), `GetChatEmojiCollectionReq` (27745) and `GetFriendShowAvatarInfoReq` (5651, uid 8) with `Rsp` (2283).
   - unit-tested: proto-v72 `v72_update_player_show_avatar_list_req_reads_the_list_at_4_and_the_flag_at_15`, `v72_player_report_req_reads_the_client_numbering`, `v72_get_friend_show_avatar_info_req_reads_the_uid_at_8`
   - partial: `UpdatePlayerShowAvatarListReq`'s second flag at 10 has no base field
@@ -12132,11 +12173,11 @@ Crates: proto, feature-social, game (chat), multi. Plans: 009, 066. Milestones: 
 - [x] **PRO-220** Friend requests, blocks and remarks decode on their 7.2 ids: `AddBlacklistRsp` (22850), `AddFriendNotify` (537), `AskAddFriendNotify` (21995), `AskAddFriendRsp` (4237), `DealAddFriendReq` (9350), `DealAddFriendRsp` (7832), `DeleteFriendNotify` (23556), `DeleteFriendRsp` (22275), `GetPlayerBlacklistRsp` (23647), `GetRecentMpPlayerListRsp` (20871), `RemoveBlacklistRsp` (5960), `SetFriendRemarkNameReq` (28252), `SetFriendRemarkNameRsp` (29846). Behaviour: FEA-80, FEA-84.
   - [ ] **In-game:** with two accounts, A sends B a friend request, B accepts, A sets a remark name on B, then removes B; the gate trace shows `AskAddFriendNotify` (21995), `DealAddFriendReq` (9350), `AddFriendNotify` (537), `SetFriendRemarkNameReq` (28252) and `DeleteFriendNotify` (23556), none undecodable.
 - [x] **PRO-221** The profile card and report replies decode on their 7.2 ids: `GetPlayerSocialDetailReq` (533), `GetPlayerSocialDetailRsp` (9233), `UpdatePlayerShowAvatarListRsp` (29078), `PlayerReportRsp` (6611). Behaviour: FEA-87.
-  - [ ] **In-game:** open another player's profile card from the friend list; the gate trace shows `GetPlayerSocialDetailReq` (533) answered on 9233, none undecodable, and the card shows their level, signature and namecard.
+  - [x] **In-game:** open another player's profile card from the friend list; the gate trace shows `GetPlayerSocialDetailReq` (533) answered on 9233, none undecodable, and the card shows their level, signature and namecard.
 - [x] **PRO-222** The emoji collection decodes on their 7.2 ids: `GetChatEmojiCollectionRsp` (9375), `SetChatEmojiCollectionReq` (2125), `SetChatEmojiCollectionRsp` (9390).
   - [ ] **In-game:** add an emoji to the chat favourites; the gate trace shows `SetChatEmojiCollectionReq` (2125) answered on 9390, and after a relog `GetChatEmojiCollectionRsp` (9375) lists it.
 - [x] **PRO-223** Private chat decodes on their 7.2 ids: `PrivateChatReq` (2018), `PrivateChatRsp` (24603), `PrivateChatNotify` (28274), `PullPrivateChatReq` (9281), `PullRecentChatReq` (1556), `ReadPrivateChatReq` (22944), `ReadPrivateChatRsp` (23267). Behaviour: FEA-93, FEA-94.
-  - [ ] **In-game:** send the server contact a line and read its answer; the gate trace shows `PrivateChatReq` (2018) answered on 24603, `PrivateChatNotify` (28274) and `ReadPrivateChatReq` (22944), none undecodable.
+  - [x] **In-game:** send the server contact a line and read its answer; the gate trace shows `PrivateChatReq` (2018) answered on 24603, `PrivateChatNotify` (28274) and `ReadPrivateChatReq` (22944), none undecodable.
 - [x] **PRO-224** Co-op world chat decodes on their 7.2 ids: `PlayerChatReq` (8841), `PlayerChatRsp` (996), `PlayerChatNotify` (21635), `PlayerChatCDNotify` (21023). Behaviour: MP-34, MP-36.
   - [ ] **In-game:** in co-op, send a line in the team chat; the gate trace shows `PlayerChatReq` (8841) answered on 996 and `PlayerChatNotify` (21635) to both players, none undecodable.
 
@@ -12250,11 +12291,11 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
 - [x] **PRO-235** Item giving records decode on their 7.2 ids: `GivingRecordNotify` (27680), `GivingRecordChangeNotify` (22665), `TakeBackGivingItemReq` (9292), `TakeBackGivingItemRsp` (29228). Behaviour: QST-107, QST-109.
   - [ ] **In-game:** hand items to an NPC in a quest giving, then take them back where the giving allows it; the gate trace shows `GivingRecordChangeNotify` (22665) and `TakeBackGivingItemReq` (9292) answered on 29228, none undecodable.
 - [x] **PRO-236** The watcher snapshot decodes on their 7.2 ids: `WatcherAllDataNotify` (329). Behaviour: QST-143, QST-151.
-  - [ ] **In-game:** log in with achievements in progress; the gate trace shows `WatcherAllDataNotify` (329), never undecodable, and the achievement page shows the progress.
+  - [x] **In-game:** log in with achievements in progress; the gate trace shows `WatcherAllDataNotify` (329), never undecodable, and the achievement page shows the progress.
 - [x] **PRO-237** Achievements decode on their 7.2 ids: `AchievementAllDataNotify` (4164), `AchievementUpdateNotify` (4301), `TakeAchievementGoalRewardReq` (29257), `TakeAchievementGoalRewardRsp` (9846), `TakeAchievementRewardReq` (4716), `TakeAchievementRewardRsp` (21155). Behaviour: QST-182, QST-183, QST-186, QST-185.
   - [ ] **In-game:** finish an achievement and claim it, then claim a category goal reward; the gate trace shows `AchievementUpdateNotify` (4301), `TakeAchievementRewardReq` (4716) answered on 21155 and `TakeAchievementGoalRewardReq` (29257) answered on 9846, none undecodable.
 - [x] **PRO-238** The rest of the Archive messages decode on their 7.2 ids: `CodexDataFullNotify` (26852), `CodexDataUpdateNotify` (27062), `QueryCodexMonsterBeKilledNumReq` (2690), `ViewCodexReq` (27775). Behaviour: QST-189, QST-200, QST-190, QST-192.
-  - [ ] **In-game:** open the Archive's Living Beings page and an entry; the gate trace shows `CodexDataFullNotify` (26852) at login, `ViewCodexReq` (27775) and `QueryCodexMonsterBeKilledNumReq` (2690), none undecodable.
+  - [x] **In-game:** open the Archive's Living Beings page and an entry; the gate trace shows `CodexDataFullNotify` (26852) at login, `ViewCodexReq` (27775) and `QueryCodexMonsterBeKilledNumReq` (2690), none undecodable.
 
 ### 15.13 Map, exploration, reputation and commissions
 Crates: proto, feature-exploration, script-feature-exploration, player-core, player-quest, world-play, game. Plans: 009, 060, 069, 051. Milestones: M5, M8.
@@ -12325,7 +12366,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
 - [x] **PRO-241** The rest of the bounty messages decode on their 7.2 ids: `GetCityHuntingOfferRsp` (22960), `GetHuntingOfferRewardRsp` (20985), `HuntingFailNotify` (24546), `HuntingGiveUpReq` (28339), `HuntingGiveUpRsp` (23520), `HuntingOngoingNotify` (20887), `HuntingRevealClueNotify` (9486), `HuntingRevealFinalNotify` (7247), `HuntingStartNotify` (9151), `HuntingSuccessNotify` (23514), `TakeHuntingOfferRsp` (27750). Behaviour: FEA-310, FEA-164.
   - [ ] **In-game:** take a bounty, follow its clues and defeat the target; the gate trace shows `HuntingStartNotify` (9151), `HuntingRevealClueNotify` (9486), `HuntingRevealFinalNotify` (7247) and `HuntingSuccessNotify` (23514), none undecodable; give one up and `HuntingGiveUpReq` (28339) is answered on 23520.
 - [x] **PRO-242** The rest of the handbook messages decode on their 7.2 ids: `PlayerInvestigationAllInfoNotify` (507), `PlayerInvestigationNotify` (27147), `PlayerInvestigationTargetNotify` (24668), `TakeInvestigationRewardRsp` (21327), `TakeInvestigationTargetRewardRsp` (21430), `GetInvestigationMonsterRsp` (22631), `InvestigationMonsterUpdateNotify` (26189). Behaviour: FEA-150, FEA-154.
-  - [ ] **In-game:** open the handbook's Experience tab and the map's investigation filter; the gate trace shows `PlayerInvestigationAllInfoNotify` (507) at login, `GetInvestigationMonsterRsp` (22631) and `TakeInvestigationTargetRewardRsp` (21430), none undecodable.
+  - [x] **In-game:** open the handbook's Experience tab and the map's investigation filter; the gate trace shows `PlayerInvestigationAllInfoNotify` (507) at login, `GetInvestigationMonsterRsp` (22631) and `TakeInvestigationTargetRewardRsp` (21430), none undecodable.
 - [x] **PRO-243** The rest of the offering messages decode on their 7.2 ids: `OfferingInteractRsp` (8177), `PlayerOfferingDataNotify` (8849), `PlayerOfferingRsp` (20556), `TakeOfferingLevelRewardReq` (26724), `TakeOfferingLevelRewardRsp` (24799). Behaviour: FEA-140, FEA-141.
   - [ ] **In-game:** offer to a sacred tree and claim its level reward; the gate trace shows `OfferingInteractRsp` (8177), `PlayerOfferingRsp` (20556), `PlayerOfferingDataNotify` (8849) and `TakeOfferingLevelRewardReq` (26724) answered on 24799, none undecodable.
 - [x] **PRO-244** The rest of the ley line blossom messages decode on their 7.2 ids: `BlossomBriefInfoNotify` (4404), `GetBlossomBriefInfoListRsp` (20090), `WorldOwnerBlossomBriefInfoNotify` (20409), `BlossomChestCreateNotify` (1107), `WorldOwnerBlossomScheduleInfoNotify` (5954), `BlossomChestInfoNotify` (26105). Behaviour: FEA-128, FEA-129, FEA-130, WLD-237.
@@ -12339,7 +12380,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
 - [x] **PRO-248** The Aranara collection snapshot decodes on their 7.2 ids: `AranaraCollectionDataNotify` (21372). Behaviour: FEA-170.
   - [ ] **In-game:** log in with Aranara collection entries found; the gate trace shows `AranaraCollectionDataNotify` (21372), never undecodable, and the Aranyaka lists them.
 - [x] **PRO-249** The domain entry list reply decodes on their 7.2 ids: `GetDailyDungeonEntryInfoRsp` (27460).
-  - [ ] **In-game:** open the map's domain popup; the gate trace shows `GetDailyDungeonEntryInfoRsp` (27460), never undecodable, and the popup lists today's domains.
+  - [x] **In-game:** open the map's domain popup; the gate trace shows `GetDailyDungeonEntryInfoRsp` (27460), never undecodable, and the popup lists today's domains.
 - [x] **PRO-250** Seal battles end and multistage plays decode on their 7.2 ids: `SealBattleEndNotify` (3720), `MultistagePlayInfoNotify` (23302), `MultistagePlayStageEndNotify` (9751), `MultistagePlayEndNotify` (26192). Behaviour: WLD-350, WLD-345.
   - [ ] **In-game:** finish the seal battle of scene 3 group 133001106; the gate trace shows `SealBattleEndNotify` (3720), never undecodable, and the reward chest appears; in a multistage play, each stage ends with `MultistagePlayStageEndNotify` (9751).
 
@@ -12506,7 +12547,7 @@ Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
   - [x] **In-game:** open the shop's Crystal Top-Up and choose a crystal product; the gate trace shows `RechargeReq` on 7780 with the product at 11, not undecodable. Choose the Welkin Moon; it shows the card product at 4.
   - [x] **In-game:** with a battle pass season set through admin, buy the paid tier on the Battle Pass purchase page; the gate trace shows `RechargeReq` on 7780 with the battle pass product at 2 (product id at 1, price tier at 2, the season's schedule id at 3).
 - [x] **PRO-268** The rest of the wish messages and the wish history key decode on their 7.2 ids: `DoGachaReq` (8150), `GachaSimpleInfoNotify` (1463), `GachaWishRsp` (25996), `GetAuthkeyReq` (24322), `GetAuthkeyRsp` (21983). Behaviour: FEA-1, FEA-24, FEA-28.
-  - [ ] **In-game:** pull once on a banner and open the wish history; the gate trace shows `DoGachaReq` (8150), `GachaWishRsp` (25996) where a path is set, and `GetAuthkeyReq` (24322) answered on 21983, none undecodable, and the history page opens.
+  - [x] **In-game:** pull once on a banner and open the wish history; the gate trace shows `DoGachaReq` (8150), `GachaWishRsp` (25996) where a path is set, and `GetAuthkeyReq` (24322) answered on 21983, none undecodable, and the history page opens.
 - [x] **PRO-269** The rest of the battle pass messages decode on their 7.2 ids: `BattlePassMissionDelNotify` (20285), `BattlePassMissionUpdateNotify` (9580), `SetBattlePassViewedRsp` (27852), `TakeBattlePassMissionPointRsp` (21012), `TakeBattlePassRewardReq` (20588), `TakeBattlePassRewardRsp` (6385). Behaviour: FEA-50.
   - [ ] **In-game:** with a battle pass season set through admin, finish a mission and claim a level reward; the gate trace shows `BattlePassMissionUpdateNotify` (9580) and `TakeBattlePassRewardReq` (20588) answered on 6385, none undecodable.
 - [x] **PRO-270** The rest of the top-up messages decode on their 7.2 ids: `CardProductRewardNotify` (1938), `PlayerRechargeDataNotify` (2678), `RechargeRsp` (27370), `TakeResinCardDailyRewardReq` (23759), `TakeResinCardDailyRewardRsp` (1395). Behaviour: FEA-63, FEA-59, FEA-295.
@@ -12520,18 +12561,18 @@ Crates: proto, feature-mail, game. Plans: 009, 065. Milestone: M6.
 - [x] **PRO-124** The mailbox opens through `GetAllMailNotify` (8992, `is_collected` 1) answered by `GetAllMailResultNotify` (pages at 4 and 14); the 7.2 client never sends `GetAllMailReq`.
   - unit-tested: proto-v72 `v72_get_all_mail_notify_is_8992_with_is_collected_at_1`, `v72_get_all_mail_result_notify_pages_at_4_and_14`
   - see also: FEA-67
-  - [ ] **In-game:** with a mail in the inbox, open the mailbox; the gate trace shows `GetAllMailNotify` on 8992 twice, `is_collected` at 1 set the second time, each answered by `GetAllMailResultNotify` with `total_page_count` at 4 and `page_index` at 14, and the list shows the mail instead of hanging on "Receiving Mail".
+  - [x] **In-game:** with a mail in the inbox, open the mailbox; the gate trace shows `GetAllMailNotify` on 8992 twice, `is_collected` at 1 set the second time, each answered by `GetAllMailResultNotify` with `total_page_count` at 4 and `page_index` at 14, and the list shows the mail instead of hanging on "Receiving Mail".
 - [x] **PRO-125** Mail actions decode: `ReadMailNotify` (6678, id 6), `GetMailItemReq` (29775, id 15) with `Rsp` (25280), and `DelMailReq` (24171, id 7) with `Rsp` (21184).
   - unit-tested: proto-v72 `v72_mailbox_requests_carry_their_mail_ids_at_15_7_and_6`
   - see also: FEA-67
-  - [ ] **In-game:** with an unread mail holding items, use Claim All in the mailbox; the gate trace shows `ReadMailNotify` on 6678 with the mail id at 6 and `GetMailItemReq` on 29775 with the id at 15, answered by `GetMailItemRsp` on 25280, and the items reach the bag.
-  - [ ] **In-game:** after claiming a mail's items with Claim All, use Delete Read in the mailbox; the gate trace shows `DelMailReq` on 24171 with the id at 7, answered by `DelMailRsp` on 21184, and the mail leaves the list.
+  - [x] **In-game:** with an unread mail holding items, use Claim All in the mailbox; the gate trace shows `ReadMailNotify` on 6678 with the mail id at 6 and `GetMailItemReq` on 29775 with the id at 15, answered by `GetMailItemRsp` on 25280, and the items reach the bag.
+  - [x] **In-game:** after claiming a mail's items with Claim All, use Delete Read in the mailbox; the gate trace shows `DelMailReq` on 24171 with the id at 7, answered by `DelMailRsp` on 21184, and the mail leaves the list.
 - [x] **PRO-126** `ClientNewMailNotify` (1412) carries the red dot flag at 7.
   - unit-tested: proto-v72 `v72_client_new_mail_notify_sends_only_the_red_dot_flag_at_7`
   - partial: `not_read_num` and `not_got_attachment_num` are unmapped, so no unread or unclaimed counts
   - [ ] **In-game:** send a mail to the player while the mailbox is closed; `ClientNewMailNotify` on 1412 carries the flag at 7 and the mailbox icon shows its red dot.
 - [x] **PRO-272** The rest of the mail messages decode on their 7.2 ids: `ChangeMailStarNotify` (4479), `MailChangeNotify` (1675). Behaviour: FEA-70.
-  - [ ] **In-game:** star a mail, then receive one while the mailbox is open; the gate trace shows `ChangeMailStarNotify` (4479) and `MailChangeNotify` (1675), none undecodable, and the list updates.
+  - [x] **In-game:** star a mail, then receive one while the mailbox is open; the gate trace shows `ChangeMailStarNotify` (4479) and `MailChangeNotify` (1675), none undecodable, and the list updates.
 
 ### 15.19 Activities, galleries and UGC
 Crates: proto, feature-activity, script-feature-activity, world-play, feature-ugc. Plans: 009, 051, 062, 073. Milestone: M8.
@@ -12666,10 +12707,10 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** in the realm's edit mode, press Save with nothing changed; the gate trace shows
     `HomeSaveArrangementNoChangeReq` on 21325 with the scene at 12, answered by
     `HomeSaveArrangementNoChangeRsp` on 20008.
-- [x] **PRO-290** `HomeMarkPointNotify` (5234) decodes with the exterior's safe point at 13 and the
-  teapot spirit at 9. Behaviour: HOM-22.
-  - [x] **In-game:** enter your realm; the gate trace decodes `HomeMarkPointNotify` on 5234 with the
-    exterior's safe point at 13 and the teapot spirit at 9 on every scene.
+- [x] **PRO-290** `HomeMarkPointNotify` (5234) decodes with the exterior's safe point at 9 and the
+  teapot spirit at 13. Behaviour: HOM-22.
+  - [ ] **In-game:** enter your realm; the gate trace decodes `HomeMarkPointNotify` on 5234 with the
+    exterior's safe point at 9 and the teapot spirit at 13 on every scene.
 - [x] **PRO-136** Fields decode: `HomePlantSeedReq` (20900, seeds 10, index 3, field 9) with `Rsp` (25392, retcode 10) and `HomePlantSubFieldData` (gather 5, seed 15).
   - unit-tested: proto-v72 `v72_home_plant_seed_req_is_20900_with_the_seeds_at_10_the_index_at_3_and_the_field_at_9`, `v72_home_plant_seed_rsp_is_25392_with_the_retcode_at_10`, `v72_home_plant_sub_field_reads_the_gather_at_5_and_the_seed_at_15`
   - [x] **In-game:** plant a seed in a home field; the gate trace shows `HomePlantSeedReq` on 20900 with the seeds at 10, the index at 3 and the field at 9.
