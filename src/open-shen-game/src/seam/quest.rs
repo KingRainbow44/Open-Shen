@@ -8,7 +8,9 @@ use open_shen_player_quest::daily::{self, DailyEvent, PointSource};
 use open_shen_player_quest::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use open_shen_player_quest::{Entered, QuestTrigger, WorldReads, trigger};
 use open_shen_resources::{AvatarTables, SceneTables};
-use open_shen_types::{ConfigId, DungeonId, GadgetId, GroupId, SceneId, SkillId, Uid, Vec3};
+use open_shen_types::{
+    ConfigId, DungeonId, EntityId, GadgetId, GroupId, SceneId, SkillId, Uid, Vec3,
+};
 use open_shen_world_ability::AvatarSkillStarted;
 use open_shen_world_combat::SkillSucceeded;
 use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled, dungeon_of};
@@ -23,7 +25,7 @@ use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::event::{
     GroupMonstersCleared, GroupTriggerFired, PlayerEnteredRegion, RegionMove,
 };
-use open_shen_world_group::group::{Group, MemberKind};
+use open_shen_world_group::group::{FromGroup, Group, MemberKind};
 use open_shen_world_group::region::RegionMembers;
 use open_shen_world_group::scripts::SceneScripts;
 #[cfg(feature = "world-play")]
@@ -32,6 +34,7 @@ use open_shen_world_scene::enter::{ScenePresence, is_entering};
 use open_shen_world_scene::events::{
     EnteredScene, GameHourPassed, GameTimeChanged, LeftQuestSceneRange, LevelTagChanged,
 };
+use open_shen_world_scene::ids::entity_by_id;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::{
     PlayerLocation, QuestSceneRange, register_quest_scene_range, unregister_quest_scene_range,
@@ -96,9 +99,22 @@ fn world_reads() -> WorldReads {
         own_world: super::quest_exec::own_world,
         cur_vehicle,
         in_group_region,
+        talk_gadget,
         // exploration.rs, activity.rs, craft.rs and `register_gcg` fill in leaf reads after this.
         ..WorldReads::default()
     }
+}
+
+/// Official `Scene::findEntity` on the player's scene; a gadget off any group reads 0 and 0.
+fn talk_gadget(world: &World, player: Entity, entity_id: EntityId) -> Option<(GroupId, ConfigId)> {
+    let presence = world.get::<ScenePresence>(player)?;
+    let entity = entity_by_id(world, presence.scene, entity_id)?;
+    world.get::<Gadget>(entity)?;
+
+    let from = world.get::<FromGroup>(entity);
+    Some(from.map_or((GroupId(0), ConfigId(0)), |from| {
+        (from.group_id, from.config_id)
+    }))
 }
 
 fn cur_vehicle(world: &World, player: Entity) -> Option<GadgetId> {

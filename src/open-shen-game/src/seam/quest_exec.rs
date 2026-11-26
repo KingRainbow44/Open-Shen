@@ -7,17 +7,18 @@ use open_shen_player_quest::intent::{
     AreaState, ChangeAvatarElement, ChangeLevelTag, CreatePatternGroup, FillCurAvatarEnergy,
     GroupUnload, InitSuite, LockGameTime, LockWeather, NotifyGroupLua, QuestLock, QuestLuaEvent,
     RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups,
-    RegisterDynamicGroup, RemovePatternGroup, ReviveTeam, ScenePoint, SetClimateArea, SetGameTime,
-    SetSceneTag, SetWeatherArea, TagOp, TeamRefill, TransferToScenePoint,
-    UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+    RegisterDynamicGroup, RemovePatternGroup, ReviveTeam, ScenePoint, SetClimateArea,
+    SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea, TagOp, TeamRefill,
+    TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
 };
 use open_shen_proto::game::PropChangeReason;
-use open_shen_types::{GroupId, LifeState, SceneId, SceneType, Uid};
+use open_shen_types::{EntityId, GroupId, LifeState, SceneId, SceneType, Uid};
 use open_shen_world_combat::props::FightProps;
 use open_shen_world_combat::{
     EnergyGain, HpReason, Life, ReviveHp, ReviveRules, add_energy, revive, set_hp_ratio,
     zero_energy,
 };
+use open_shen_world_gadget::state::set_talk_state;
 use open_shen_world_group::api::{find_or_load_group, notify_lua, refresh_all_monsters};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{
@@ -25,14 +26,14 @@ use open_shen_world_group::dynamic::{
     register_daily_task_groups, register_dynamic_group, remove_pattern_group,
     unregister_daily_task_groups, unregister_dynamic_group,
 };
-use open_shen_world_group::event::GroupTarget;
-use open_shen_world_group::group::GroupIndex;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
+use open_shen_world_group::group::{FromGroup, GroupIndex};
 use open_shen_world_group::suite::{
     ChestRecords, RefreshRequest, SuiteRef, refresh, refresh_world_quest_flow_suite,
 };
 use open_shen_world_scene::climate::modify_climate_area;
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
-use open_shen_world_scene::ids::{LevelTagId, SceneTagId, WeatherAreaId};
+use open_shen_world_scene::ids::{LevelTagId, SceneTagId, WeatherAreaId, entity_by_id};
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::tags::{self, SceneTagOp};
 use open_shen_world_scene::team::{current_avatar, on_field};
@@ -70,6 +71,7 @@ pub(super) fn register_groups(r: &mut Registrar) {
     r.on_intent(refresh_world_quest_flow);
     r.on_intent(create_pattern);
     r.on_intent(remove_pattern);
+    r.on_intent(set_gadget_talk_state);
     r.on_player(PlayerPhase::Login, queue_dynamic_save_cleanup);
     r.on_intent(clear_dynamic_saves);
 }
@@ -337,6 +339,52 @@ fn notify_group_lua(world: &mut World, intent: NotifyGroupLua) {
     };
 
     notify_lua(world, GroupTarget::Group(group), event);
+}
+
+/// Official talk exec: `setGadgetTalkState`, then a non-zero state's `Group::handleEvent`.
+fn set_gadget_talk_state(world: &mut World, intent: SetGadgetTalkState) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    let Some(scene) = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene)
+    else {
+        return;
+    };
+    let Some(gadget) = entity_by_id(world, scene, intent.entity_id) else {
+        debug!("{intent:?}: the gadget left the scene, ignored");
+        return;
+    };
+    if let Err(error) = set_talk_state(world, gadget, intent.state) {
+        warn!("{intent:?} refused: {error}");
+        return;
+    }
+
+    let Some(&from) = world.get::<FromGroup>(gadget) else {
+        return;
+    };
+    if intent.state == 0 {
+        return;
+    }
+    // Official puts the avatar id here, not the avatar's entity id.
+    let avatar_id = current_avatar(world, player)
+        .and_then(|avatar| world.get::<Avatar>(avatar))
+        .map(|avatar| EntityId::from_raw(avatar.avatar_id.0));
+    let event = ScriptEvent {
+        param1: i64::from(from.config_id.0),
+        param2: i64::from(intent.state),
+        source_eid: Some(intent.entity_id),
+        target_eid: avatar_id,
+        uid: Some(intent.uid),
+        source_name: intent.talk.0.to_string(),
+        ..Default::default()
+    };
+    let target = GroupTarget::Group(from.group);
+    raise_now(
+        world,
+        GroupEvent::new(EventType::GadgettalkDone, target, event),
+    );
 }
 
 fn set_scene_tag(world: &mut World, intent: SetSceneTag) {
