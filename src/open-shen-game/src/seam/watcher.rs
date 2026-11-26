@@ -38,6 +38,7 @@ use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::gather::Gathered;
 use open_shen_world_gadget::interact::GadgetInteracted;
 use open_shen_world_gadget::platform::PlatformStarted;
+use open_shen_world_gadget::state::InteractEnabled;
 use open_shen_world_gadget::vehicle::{
     Vehicle, VehicleEntered, VehicleExitHooks, VehicleExited, VehicleKilled, rider_vehicle_type,
     riding,
@@ -113,6 +114,7 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(gathered);
     r.on_event(world_gathered);
     r.on_event(platform_started);
+    r.on_event(interact_enabled);
     r.on_event(climate_area_entered);
     r.on_event(point_jump_started);
     r.on_event(dungeon_settled);
@@ -444,6 +446,15 @@ fn world_gathered(world: &mut World, event: &Gathered) {
 /// Official `PlatformStartMoveEvent` reaches the scene's own player.
 fn platform_started(world: &mut World, event: &PlatformStarted) {
     let input = WatcherEvent::PlatformStarted {
+        gadget_id: event.gadget_id,
+    };
+    let owner = world.resource::<WorldOwner>().uid;
+    feed_uid(world, owner, &input);
+}
+
+/// Official `GadgetInteractableEvent` reaches the scene's own player.
+fn interact_enabled(world: &mut World, event: &InteractEnabled) {
+    let input = WatcherEvent::GadgetInteractable {
         gadget_id: event.gadget_id,
     };
     let owner = world.resource::<WorldOwner>().uid;

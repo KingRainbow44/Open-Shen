@@ -182,6 +182,18 @@ pub(super) fn interact_gadget_with_interact_id(
         .then_some(Step::Add(1))
 }
 
+/// Official `GadgetInteractableWatcher`: p0 the gadget.
+pub(super) fn gadget_interactable(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::GadgetInteractable { gadget_id } = *event else {
+        return None;
+    };
+    (config.param(0)? == gadget_id.0).then_some(Step::Add(1))
+}
+
 /// Official `WorldGatherWatcher`: p0 the groups, p1 the point types; both filled never counts.
 pub(super) fn world_gather(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::WorldGathered {
@@ -649,5 +661,24 @@ mod tests {
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
         assert_eq!(harness.progress(by_id).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn gadget_interactable_counts_its_gadget_turning_interactable() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::GadgetInteractable,
+            ["70510009", "", "", "", ""],
+            1,
+        );
+        harness.add(ID, &watcher);
+
+        for gadget_id in [SHRINE.0, 70_510_009] {
+            harness.feed(WatcherEvent::GadgetInteractable {
+                gadget_id: GadgetId(gadget_id),
+            });
+        }
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
 }

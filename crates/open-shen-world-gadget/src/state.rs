@@ -32,6 +32,15 @@ pub struct GadgetStateChanged {
 
 impl Event for GadgetStateChanged {}
 
+/// Official `GadgetInteractableEvent`: `set_interactable` turned the flag on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InteractEnabled {
+    pub gadget: Entity,
+    pub gadget_id: GadgetId,
+}
+
+impl Event for InteractEnabled {}
+
 pub fn gadget_state(world: &World, gadget: Entity) -> Option<u32> {
     world.get::<GadgetStateComp>(gadget).map(|state| state.0)
 }
@@ -123,6 +132,7 @@ fn change_state(
     Ok(())
 }
 
+/// Official `setEnableInteract`: a change notifies the viewers, turning on tells the watchers.
 pub fn set_interactable(
     world: &mut World,
     gadget: Entity,
@@ -131,10 +141,18 @@ pub fn set_interactable(
     let Some(held) = world.get::<Interactable>(gadget).copied() else {
         return Err(GadgetError::NotAGadget(gadget));
     };
-    if held != value {
-        write_interactable(world, gadget, value);
-        notify_state(world, gadget);
+    if held == value {
+        return Ok(());
     }
+
+    write_interactable(world, gadget, value);
+    notify_state(world, gadget);
+
+    let gadget_id = world.get::<Gadget>(gadget).map(|held| held.gadget_id);
+    if let (Interactable::Enabled, Some(gadget_id)) = (value, gadget_id) {
+        emit(world, InteractEnabled { gadget, gadget_id });
+    }
+
     Ok(())
 }
 
@@ -412,6 +430,24 @@ mod tests {
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].1.gadget_state, GadgetState::GEAR_STOP);
         assert!(!sent[0].1.is_enable_interact);
+    }
+
+    #[test]
+    fn turning_interact_on_tells_the_watchers_once() {
+        let (mut harness, group) = harness();
+        let gear = harness.gadget(group, 1).unwrap();
+        let gadget_id = harness.world.get::<Gadget>(gear).unwrap().gadget_id;
+
+        set_interactable(&mut harness.world, gear, Interactable::Disabled).unwrap();
+        set_interactable(&mut harness.world, gear, Interactable::Enabled).unwrap();
+        set_interactable(&mut harness.world, gear, Interactable::Enabled).unwrap();
+        harness.settle();
+
+        let enabled = InteractEnabled {
+            gadget: gear,
+            gadget_id,
+        };
+        assert_eq!(harness.events::<InteractEnabled>(), [enabled]);
     }
 
     #[test]

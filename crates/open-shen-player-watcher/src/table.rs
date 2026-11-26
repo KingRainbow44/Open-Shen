@@ -198,6 +198,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     server(
+        T::GadgetInteractable,
+        On::GadgetInteractable,
+        world::gadget_interactable,
+        None,
+    ),
+    server(
         T::TeleportWithCertainPortal,
         On::PointJumped,
         scene::teleport_with_certain_portal,
@@ -819,7 +825,7 @@ mod tests {
 
     #[test]
     fn an_unsupported_kind_has_no_handler() {
-        assert!(handler(T::GadgetInteractable).is_none());
+        assert!(handler(T::LevelAvatarFinishDungeonCount).is_none());
         assert!(handler(T::FinishQuestAnd).is_some());
     }
 

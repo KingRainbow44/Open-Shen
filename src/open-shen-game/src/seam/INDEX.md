@@ -499,6 +499,7 @@ and info hooks, and the moderation callout.
   world-combat's `ElementEnergyItemUsed`, a `Gathered` in another player's world or dungeon as
   `MpAreaGathered` (the gather row's area) to the player and every `Gathered` as `WorldGathered`
   (group and point type) to the world owner, world-gadget's `PlatformStarted` to the world owner,
+  world-gadget's `InteractEnabled` as `GadgetInteractable` to the world owner,
   player-quest's `TalkFinished` as `TalkCompleted`, world-scene's `ClimateAreaEntered` and
   `PointJumpStarted` (as `PointJumped`) to the player, a won `DungeonSettled` to each settled
   player as the `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` report (p0 the dungeon,

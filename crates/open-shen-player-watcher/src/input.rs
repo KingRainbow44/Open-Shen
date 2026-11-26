@@ -145,6 +145,10 @@ pub enum WatcherEvent {
         area_id: u32,
         interact_id: u32,
     },
+    /// Official `GadgetInteractableEvent`: a script turned the gadget interactable.
+    GadgetInteractable {
+        gadget_id: GadgetId,
+    },
     /// Official `WorldGatherEvent`, raised for the scene's own player.
     WorldGathered {
         group_id: GroupId,
@@ -323,6 +327,7 @@ pub enum EventKind {
     ChallengeSucceeded,
     ChestOpened,
     GadgetInteractConsumed,
+    GadgetInteractable,
     WorldGathered,
     PlatformStarted,
     TalkCompleted,
@@ -386,6 +391,7 @@ impl WatcherEvent {
             Self::ChallengeSucceeded(_) => EventKind::ChallengeSucceeded,
             Self::ChestOpened { .. } => EventKind::ChestOpened,
             Self::GadgetInteractConsumed { .. } => EventKind::GadgetInteractConsumed,
+            Self::GadgetInteractable { .. } => EventKind::GadgetInteractable,
             Self::WorldGathered { .. } => EventKind::WorldGathered,
             Self::PlatformStarted { .. } => EventKind::PlatformStarted,
             Self::TalkCompleted => EventKind::TalkCompleted,

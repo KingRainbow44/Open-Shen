@@ -170,7 +170,7 @@ fn watcher_tables() -> WatcherTables {
         global(
             UNSUPPORTED_GLOBAL,
             vec![padding],
-            trigger(WatcherTriggerType::GadgetInteractable, ""),
+            trigger(WatcherTriggerType::LevelAvatarFinishDungeonCount, ""),
             1,
         ),
     ];

@@ -92,8 +92,8 @@ pub use reward::{GeneralReward, RewardDrop};
 pub use rotation::child_pose;
 pub use scene_env_animal::{on_weather_change, switch_scene_env_animals};
 pub use state::{
-    GadgetStateChanged, gadget_state, reset_state, revert_to_script, set_interactable, set_state,
-    set_talk_state, state_begin_time,
+    GadgetStateChanged, InteractEnabled, gadget_state, reset_state, revert_to_script,
+    set_interactable, set_state, set_talk_state, state_begin_time,
 };
 pub use subfield::{SubfieldDropCount, SubfieldDropped, drop_subfield};
 pub use vehicle::{Vehicle, VehicleSpawn, create_player_vehicle};

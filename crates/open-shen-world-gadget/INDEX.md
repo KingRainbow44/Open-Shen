@@ -332,7 +332,8 @@ monster weapons and the monster death pipeline.
   `fireWormEscapeBlink`) spawns the blinked fireworm with `VISION_MEET`. Zone counts live in
   `env_zones.rs`.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
-  `state_begin_time`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on a
+  `state_begin_time`, `set_interactable` (`InteractEnabled` when it turns the flag on, official
+  `GadgetInteractableEvent`), `set_talk_state` (`GadgetTalkChangeNotify` on a
   change), `revert_to_script`, `GadgetStateChanged` (with the gadget entity), the
   `GadgetStateNotify` send and the `ChangeGadgetState` ability action registered in `lib.rs`.
 - `src/subfield.rs`: `drop_subfield`, official `Creature::internalDropSubfield`: the entity's
