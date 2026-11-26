@@ -781,7 +781,7 @@ product grant sends item notifies, then `OrderFinishNotify`. A free recharge sen
 | `BattlePassRewardExcelConfigData` | present; the index and the free and paid reward lists are scrambled keys | read by alias, matched by value against AstaPS-Resource |
 | `ShopmallRecommendConfigData` | present, 1 row; the cond param is a scrambled key | the recommend tab; the param read by alias, matched by value against AstaPS-Resource's `param1Str` |
 | `ProductIdConfigData`, `ProductMcoinDetailConfigData`, `ProductCardDetailConfigData`, `ProductPlayDetailConfigData` | present; the mcoin base and first-purchase amounts under two scrambled keys, equal on every row | listing and grants; the two amounts read by alias |
-| `ActivityShopOverallExcelConfigData`, `ActivityShopSheetExcelConfigData` | present, 25 and 43 rows, named | the activity shop sheets; four of the 25 shop type names (`TOY_BATTLE`, `FILMFEST`, `ALCHEMY_SIM`, `LANTERN_RITE_V6`) have no recovered code, so their rows match no shop |
+| `ActivityShopOverallExcelConfigData`, `ActivityShopSheetExcelConfigData` | present, 25 and 43 rows, named | the activity shop sheets; every shop type name has a code (the four post-3.4 ones, `TOY_BATTLE`, `FILMFEST`, `ALCHEMY_SIM` and `LANTERN_RITE_V6`, recovered from the 7.2 client) |
 
 Shop buying works on 7.2 data as it is. The battle pass runs once an operator adds a season.
 
@@ -1494,3 +1494,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   mapping). Not built: the 7.2 `ShopGoods.secondary_sheet_id` stays unmapped (PRO-120), quest and
   sea lamp sheet conds (no 7.2 sheet uses them). In-game checks under FEA-41, FEA-354 and PRO-302,
   not run.
+- [11-26-2026] (06:53:09) On `fix/resources-post-34-enum-codes`: the 7.2 client's codes for the material types after 3.4
+  (017), so the shop watcher rows naming 53 (achievement 82209, photograph poses) and 57
+  (80373 to 80375, music game book themes) count; FEA-40 is built. The 16 shop type names 7.2
+  shops use that the type table lacked now read with the client's codes (FEA-355). The two
+  resources pin tests were seen failing first; the feature-shop test was rewritten for the new
+  reading. In-game checks under FEA-40 and FEA-355, not run.

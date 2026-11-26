@@ -2189,6 +2189,12 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
   - [x] **In-game:** with quest 72155 accepted, stand in scene 3's Tatari area 10 where area 11 does
     not reach (around x -4410, z -4110) and watch the climate meter fill; `quest finish 7215523`;
     the meter stops filling there and drains, as the area is closed.
+- [x] **WLD-398** A weather area whose default climate is 7.2's `CLIMATE_VOLCANO_OUTSIDE` carries
+  the 7.2 client's code 8, not `CLIMATE_NONE`.
+  - unit-tested: world-scene `climate_names_map_to_the_official_codes`
+  - [ ] **In-game:** walk into weather area 6151 of scene 3 (default climate
+    `CLIMATE_VOLCANO_OUTSIDE`); the gate trace shows `SceneAreaWeatherNotify` with
+    `weather_area_id` 6151 and `climate_type` 8, and the client draws that area's weather.
 
 ### 2.12 Game time
 Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039, 054. Milestones: M1, M5, M6.
@@ -3732,9 +3738,12 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   - unit-tested: world-gadget `a_quest_gadget_dies_when_used_and_reports_its_interaction`
   - [ ] **In-game:** reach a quest step that asks to examine an object (a quest gadget); pressing F
     on it advances the quest and the object goes.
-- [ ] **WLD-220** Post-3.4 gadget types carry the 7.2 client's entity type codes.
-  - partial: 3.4's `ConfigEntityType` codes stand in (048 task)
-  - blocked: client recovery (7.2 entity type codes)
+- [x] **WLD-220** Post-3.4 gadget types carry the 7.2 client's entity type codes
+  (`UgcSpecialGadget` 73 to `BrokenIce` 78) in `SceneGadgetInfo.gadget_type`.
+  - unit-tested: world-gadget `the_gadget_types_after_3_4_carry_the_7_2_client_s_entity_type_codes`
+  - [ ] **In-game:** `tp -2675 200 9727 3 @<uid>` and stand by gadget 38016 of group 133515038 (gadget
+    70292227, a `CurveMoveGadget`); the gate trace shows its `SceneEntityAppearNotify` with
+    `gadget_type` 76 and the client shows the gadget.
 - [x] **WLD-221** Gadget spawns carry their config's initial entity tags (`entityTags.initTags`).
   - unit-tested: resources `a_gadget_config_reads_its_initial_entity_tags_in_file_order`;
     world-gadget `a_group_gadget_appears_with_its_config_initial_tags_and_no_tag_notify`,
@@ -8085,12 +8094,15 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
     516005) once; hidden achievement 81230 shows as finished.
   - [x] **In-game:** with Adventurer Handbook target 60050 listed and quest 35901 finished, buy any goods from Marjorie's souvenir shop (shop 201, the one `SHOP_TYPE_CITY` shop); the target finishes.
   - [x] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the souvenir shop opens (`GetShopReq` shop type 1002). Before 35901 finishes she answers that the shop is under renovation (talk 6143501) and no `GetShopReq` is sent.
-- [ ] **FEA-40** Shop watcher rows naming material types count purchases of those types.
-  - partial: rows naming 3.4 codes (33 fishing rods, 42 card game cards) count / rows naming 53 and 57 count nothing until the 7.2 client's codes for the post-3.4 material types are recovered
-  - unit-tested: feature-shop `a_row_naming_material_types_counts_only_a_material_of_a_listed_type`, `a_post_3_4_material_type_matches_no_listed_type`; resources `a_material_type_carries_its_3_4_code_and_a_later_name_none`
+- [x] **FEA-40** Shop watcher rows naming material types count purchases of those types, by the 3.4 codes and the 7.2 client's codes for the later types (53 photograph poses, 57 music game book themes).
+  - unit-tested: feature-shop `a_row_naming_material_types_counts_only_a_material_of_a_listed_type`, `a_row_naming_post_3_4_material_types_counts_them_by_their_7_2_codes`; resources `a_material_type_carries_its_3_4_code_and_an_unknown_name_none`, `a_post_3_4_material_type_carries_the_7_2_client_s_code`
   - [ ] **In-game:** with achievement 81138 open, buy a fishing rod (item 200901, goods 215004)
     from a fishing association shop (shop type 1064); the achievement finishes. Buying the
     shop's other goods first leaves it open.
+  - [ ] **In-game:** with achievement 80373 open, buy one music game book theme (goods 1055001,
+    item 319001) from the music game book shop (shop type 2200); the achievement finishes.
+  - [ ] **In-game:** with achievement 82209 open, buy three photograph poses (goods 1054001 to
+    1054003) from the pose shop (shop type 2100); the achievement finishes on the third.
 - [x] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
   - unit-tested: feature-shop `an_opening_activity_shop_lists_its_sheets_from_their_open_day_to_the_schedule_end`, `an_activity_shop_with_no_opening_schedule_is_not_open`, `a_shop_that_sells_for_no_activity_schedule_has_no_sheets`; resources `an_activity_shop_row_reads_its_shop_type_as_a_code`, `a_sheet_opens_on_its_last_time_cond_s_day_and_on_day_one_without_one`, `the_real_pack_activity_shop_sheets_match_the_7_2_data`
   - plan: 064, 062 (calendar)
@@ -8103,6 +8115,10 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [ ] **In-game:** remove the entry and relog; opening shop 1037 (or sending `GetShopReq` for it) answers `GetShopRsp` retcode 706 with no goods.
 - [x] **FEA-42** Shop records (bought counts and their cycles) are saved in the `feature-shop/shop` save part (relog check: FEA-36's limited item).
   - unit-tested: feature-shop `each_part_round_trips`, `each_part_matches_its_golden_bytes`, `an_empty_part_loads_empty_states`, `schema_matches_the_lock_file`
+- [x] **FEA-355** The shop types newer than the shop type table (NPC shops such as Macuahuitl's, Kofitse's and Kuzmich's, and the toy battle, film festival, alchemy sim, great festival and Lantern Rite activity shops) read with the 7.2 client's codes, so their shops load instead of being dropped.
+  - unit-tested: resources `the_7_2_client_s_shop_types_carry_its_codes`
+  - [ ] **In-game:** talk to the NPC Macuahuitl and open the shop (shop 712); the gate trace shows
+    `GetShopReq` with shop type 1125 answered with its goods, where before it was refused.
 
 ### 10.3 Battle pass
 Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (missions). Plans: 064, 036, 035, 061. Milestone: M8.

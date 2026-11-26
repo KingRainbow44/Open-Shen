@@ -64,7 +64,7 @@ pub enum ItemUseTarget {
     Other,
 }
 
-/// `materialType`: the 3.4 names, each with its 3.4 code; a later name is `Other`.
+/// `materialType`: the 7.2 client's names, each with its code; an unknown name is `Other`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum MaterialType {
     #[serde(rename = "MATERIAL_FOOD")]
@@ -159,13 +159,107 @@ pub enum MaterialType {
     RenameItem,
     #[serde(rename = "MATERIAL_GCG_EXCHANGE_ITEM")]
     GcgExchangeItem,
+    #[serde(rename = "MATERIAL_QUEST_EVENT_BOOK")]
+    QuestEventBook,
+    #[serde(rename = "MATERIAL_PROFILE_PICTURE")]
+    ProfilePicture,
+    #[serde(rename = "MATERIAL_RAINBOW_PRINCE_HAND_BOOK")]
+    RainbowPrinceHandBook,
+    #[serde(rename = "MATERIAL_PHOTO_DISPLAY_BOOK")]
+    PhotoDisplayBook,
+    #[serde(rename = "MATERIAL_REMUS_MUSIC_BOX")]
+    RemusMusicBox,
+    #[serde(rename = "MATERIAL_GREATEFESTIVALV2_INVITE")]
+    Greatefestivalv2Invite,
+    #[serde(rename = "MATERIAL_PHOTOGRAPH_POSE")]
+    PhotographPose,
+    #[serde(rename = "MATERIAL_AVATAR_TRACE")]
+    AvatarTrace,
+    #[serde(rename = "MATERIAL_PHOTOV5_HAND_BOOK")]
+    Photov5HandBook,
+    #[serde(rename = "MATERIAL_FIRE_MASTER_AVATAR_TALENT_ITEM")]
+    FireMasterAvatarTalentItem,
+    #[serde(rename = "MATERIAL_MUSIC_GAME_BOOK_THEME")]
+    MusicGameBookTheme,
+    #[serde(rename = "MATERIAL_CHEST_BATCH_USE_WITH_GROUP")]
+    ChestBatchUseWithGroup,
+    #[serde(rename = "MATERIAL_NATLAN_RELATION_A")]
+    NatlanRelationA,
+    #[serde(rename = "MATERIAL_NATLAN_RELATION_B")]
+    NatlanRelationB,
+    #[serde(rename = "MATERIAL_NATLAN_RACE_ALBUM")]
+    NatlanRaceAlbum,
+    #[serde(rename = "MATERIAL_NATLAN_RACE_ENVELOPE")]
+    NatlanRaceEnvelope,
+    #[serde(rename = "MATERIAL_LANV5_PAIMON_GREETING_CARD")]
+    Lanv5PaimonGreetingCard,
+    #[serde(rename = "MATERIAL_QUEST_ALBUM")]
+    QuestAlbum,
+    #[serde(rename = "MATERIAL_MIKAWA_FLOWER_INVITE")]
+    MikawaFlowerInvite,
+    #[serde(rename = "MATERIAL_WEAPON_SKIN")]
+    WeaponSkin,
+    #[serde(rename = "MATERIAL_HOLIDAY_MEMORY_BOOK")]
+    HolidayMemoryBook,
+    #[serde(rename = "MATERIAL_PHOTOV6_HAND_BOOK")]
+    Photov6HandBook,
+    #[serde(rename = "MATERIAL_ROBO_GIFT")]
+    RoboGift,
+    #[serde(rename = "MATERIAL_HOLIDAY_RESORT_INVITE")]
+    HolidayResortInvite,
+    #[serde(rename = "MATERIAL_AGENT_RECON_PHOTO")]
+    AgentReconPhoto,
+    #[serde(rename = "MATERIAL_RARE_GROWTH_MATERIAL")]
+    RareGrowthMaterial,
+    #[serde(rename = "MATERIAL_AVATAR_TALENT_MATERIAL")]
+    AvatarTalentMaterial,
+    #[serde(rename = "MATERIAL_PROFILE_FRAME")]
+    ProfileFrame,
+    #[serde(rename = "MATERIAL_CLUE_SHOP_HANDBOOK")]
+    ClueShopHandbook,
+    #[serde(rename = "MATERIAL_MOON_NIGHT_CARD")]
+    MoonNightCard,
+    #[serde(rename = "MATERIAL_MAGIC_STORY_BOOK")]
+    MagicStoryBook,
+    #[serde(rename = "MATERIAL_BRONZE_CARRIAGE_BOX")]
+    BronzeCarriageBox,
+    #[serde(rename = "MATERIAL_BEYOND_COSTUME_SELECTABLE_CHEST")]
+    BeyondCostumeSelectableChest,
+    #[serde(rename = "MATERIAL_BUBBLE_DRAMA_INVITE")]
+    BubbleDramaInvite,
+    #[serde(rename = "MATERIAL_NATURALIST_CODEX")]
+    NaturalistCodex,
+    #[serde(rename = "MATERIAL_SUMERU_ADVENTURE_GLOSSARY")]
+    SumeruAdventureGlossary,
+    #[serde(rename = "MATERIAL_MARIONETTE_TEA_TIME_INVITE")]
+    MarionetteTeaTimeInvite,
+    #[serde(rename = "MATERIAL_ODETTE_QUEST_MANGA_BOOK")]
+    OdetteQuestMangaBook,
+    #[serde(rename = "MATERIAL_ODETTE_QUEST_PHOTO_BOOK")]
+    OdetteQuestPhotoBook,
+    #[serde(rename = "MATERIAL_ZDAQ_BOOK_PHOTO")]
+    ZdaqBookPhoto,
+    #[serde(rename = "MATERIAL_TPS_ACCESSORY")]
+    TpsAccessory,
+    #[serde(rename = "MATERIAL_TPS_CLOAK_UPGRADE")]
+    TpsCloakUpgrade,
+    #[serde(rename = "MATERIAL_LUNARITEV2_INVITE")]
+    Lunaritev2Invite,
+    #[serde(rename = "MATERIAL_VESNA_FASHION")]
+    VesnaFashion,
+    #[serde(rename = "MATERIAL_VODYANITSA_OUTLOOK")]
+    VodyanitsaOutlook,
+    #[serde(rename = "MATERIAL_WORKER_NOTEBOOK")]
+    WorkerNotebook,
+    #[serde(rename = "MATERIAL_CHANGE_ORNAMENT")]
+    ChangeOrnament,
     #[default]
     #[serde(other)]
     Other,
 }
 
 impl MaterialType {
-    /// The 3.4 `MaterialType` code, which watcher params name; `None` for a post-3.4 name.
+    /// The client's `MaterialType` code, which watcher params name; 3.4's, then 7.2's from 49.
     pub const fn code(self) -> Option<u32> {
         match self {
             Self::Food => Some(1),
@@ -214,6 +308,53 @@ impl MaterialType {
             Self::DeshretManual => Some(46),
             Self::RenameItem => Some(47),
             Self::GcgExchangeItem => Some(48),
+            Self::QuestEventBook => Some(49),
+            Self::ProfilePicture => Some(50),
+            Self::RainbowPrinceHandBook => Some(51),
+            Self::PhotoDisplayBook => Some(52),
+            Self::RemusMusicBox => Some(4601),
+            Self::Greatefestivalv2Invite => Some(4602),
+            Self::PhotographPose => Some(53),
+            Self::AvatarTrace => Some(54),
+            Self::Photov5HandBook => Some(55),
+            Self::FireMasterAvatarTalentItem => Some(56),
+            Self::MusicGameBookTheme => Some(57),
+            Self::ChestBatchUseWithGroup => Some(58),
+            Self::NatlanRelationA => Some(59),
+            Self::NatlanRelationB => Some(60),
+            Self::NatlanRaceAlbum => Some(61),
+            Self::NatlanRaceEnvelope => Some(62),
+            Self::Lanv5PaimonGreetingCard => Some(63),
+            Self::QuestAlbum => Some(64),
+            Self::MikawaFlowerInvite => Some(65),
+            Self::WeaponSkin => Some(66),
+            Self::HolidayMemoryBook => Some(67),
+            Self::Photov6HandBook => Some(68),
+            Self::RoboGift => Some(69),
+            Self::HolidayResortInvite => Some(70),
+            Self::AgentReconPhoto => Some(71),
+            Self::RareGrowthMaterial => Some(72),
+            Self::AvatarTalentMaterial => Some(73),
+            Self::ProfileFrame => Some(74),
+            Self::ClueShopHandbook => Some(75),
+            Self::MoonNightCard => Some(76),
+            Self::MagicStoryBook => Some(77),
+            Self::BronzeCarriageBox => Some(78),
+            Self::BeyondCostumeSelectableChest => Some(79),
+            Self::BubbleDramaInvite => Some(80),
+            Self::NaturalistCodex => Some(81),
+            Self::SumeruAdventureGlossary => Some(82),
+            Self::MarionetteTeaTimeInvite => Some(83),
+            Self::OdetteQuestMangaBook => Some(84),
+            Self::OdetteQuestPhotoBook => Some(85),
+            Self::ZdaqBookPhoto => Some(86),
+            Self::TpsAccessory => Some(87),
+            Self::TpsCloakUpgrade => Some(88),
+            Self::Lunaritev2Invite => Some(89),
+            Self::VesnaFashion => Some(90),
+            Self::VodyanitsaOutlook => Some(91),
+            Self::WorkerNotebook => Some(92),
+            Self::ChangeOrnament => Some(93),
             Self::Other => None,
         }
     }
@@ -835,7 +976,7 @@ mod tests {
     }
 
     #[test]
-    fn a_material_type_carries_its_3_4_code_and_a_later_name_none() {
+    fn a_material_type_carries_its_3_4_code_and_an_unknown_name_none() {
         let types: Vec<MaterialType> = serde_json::from_str(
             r#"["MATERIAL_FISH_ROD", "MATERIAL_GCG_CARD", "MATERIAL_EXCHANGE", "MATERIAL_LATER"]"#,
         )
@@ -843,6 +984,66 @@ mod tests {
         let codes: Vec<Option<u32>> = types.into_iter().map(MaterialType::code).collect();
 
         assert_eq!(codes, [Some(33), Some(42), Some(4), None]);
+    }
+
+    /// The 7.2 client's `MaterialType` past 3.4's, in its declaration order.
+    const POST_3_4_CODES: [(&str, u32); 47] = [
+        ("MATERIAL_QUEST_EVENT_BOOK", 49),
+        ("MATERIAL_PROFILE_PICTURE", 50),
+        ("MATERIAL_RAINBOW_PRINCE_HAND_BOOK", 51),
+        ("MATERIAL_PHOTO_DISPLAY_BOOK", 52),
+        ("MATERIAL_REMUS_MUSIC_BOX", 4601),
+        ("MATERIAL_GREATEFESTIVALV2_INVITE", 4602),
+        ("MATERIAL_PHOTOGRAPH_POSE", 53),
+        ("MATERIAL_AVATAR_TRACE", 54),
+        ("MATERIAL_PHOTOV5_HAND_BOOK", 55),
+        ("MATERIAL_FIRE_MASTER_AVATAR_TALENT_ITEM", 56),
+        ("MATERIAL_MUSIC_GAME_BOOK_THEME", 57),
+        ("MATERIAL_CHEST_BATCH_USE_WITH_GROUP", 58),
+        ("MATERIAL_NATLAN_RELATION_A", 59),
+        ("MATERIAL_NATLAN_RELATION_B", 60),
+        ("MATERIAL_NATLAN_RACE_ALBUM", 61),
+        ("MATERIAL_NATLAN_RACE_ENVELOPE", 62),
+        ("MATERIAL_LANV5_PAIMON_GREETING_CARD", 63),
+        ("MATERIAL_QUEST_ALBUM", 64),
+        ("MATERIAL_MIKAWA_FLOWER_INVITE", 65),
+        ("MATERIAL_WEAPON_SKIN", 66),
+        ("MATERIAL_HOLIDAY_MEMORY_BOOK", 67),
+        ("MATERIAL_PHOTOV6_HAND_BOOK", 68),
+        ("MATERIAL_ROBO_GIFT", 69),
+        ("MATERIAL_HOLIDAY_RESORT_INVITE", 70),
+        ("MATERIAL_AGENT_RECON_PHOTO", 71),
+        ("MATERIAL_RARE_GROWTH_MATERIAL", 72),
+        ("MATERIAL_AVATAR_TALENT_MATERIAL", 73),
+        ("MATERIAL_PROFILE_FRAME", 74),
+        ("MATERIAL_CLUE_SHOP_HANDBOOK", 75),
+        ("MATERIAL_MOON_NIGHT_CARD", 76),
+        ("MATERIAL_MAGIC_STORY_BOOK", 77),
+        ("MATERIAL_BRONZE_CARRIAGE_BOX", 78),
+        ("MATERIAL_BEYOND_COSTUME_SELECTABLE_CHEST", 79),
+        ("MATERIAL_BUBBLE_DRAMA_INVITE", 80),
+        ("MATERIAL_NATURALIST_CODEX", 81),
+        ("MATERIAL_SUMERU_ADVENTURE_GLOSSARY", 82),
+        ("MATERIAL_MARIONETTE_TEA_TIME_INVITE", 83),
+        ("MATERIAL_ODETTE_QUEST_MANGA_BOOK", 84),
+        ("MATERIAL_ODETTE_QUEST_PHOTO_BOOK", 85),
+        ("MATERIAL_ZDAQ_BOOK_PHOTO", 86),
+        ("MATERIAL_TPS_ACCESSORY", 87),
+        ("MATERIAL_TPS_CLOAK_UPGRADE", 88),
+        ("MATERIAL_LUNARITEV2_INVITE", 89),
+        ("MATERIAL_VESNA_FASHION", 90),
+        ("MATERIAL_VODYANITSA_OUTLOOK", 91),
+        ("MATERIAL_WORKER_NOTEBOOK", 92),
+        ("MATERIAL_CHANGE_ORNAMENT", 93),
+    ];
+
+    #[test]
+    fn a_post_3_4_material_type_carries_the_7_2_client_s_code() {
+        for (name, code) in POST_3_4_CODES {
+            let material_type: MaterialType = serde_json::from_value(name.into()).unwrap();
+
+            assert_eq!(material_type.code(), Some(code), "{name}");
+        }
     }
 
     #[test]
@@ -998,7 +1199,7 @@ mod tests {
         assert_eq!(row.item_use.len(), 1);
         assert_eq!(row.item_use[0].use_op, ItemUseOp::AddExp);
         assert_eq!(row.item_use[0].use_param[0], "20000");
-        assert_eq!(ore.material_type, MaterialType::Other);
+        assert_eq!(ore.material_type, MaterialType::RareGrowthMaterial);
         assert_eq!(ore.item_use[0].use_op, ItemUseOp::Other);
     }
 

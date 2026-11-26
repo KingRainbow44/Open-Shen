@@ -40,7 +40,7 @@ fn buy_shop_goods_count(config: &WatcherConfig, buy: &ShopBuy) -> Option<Step> {
     shop_type_matches(config, buy).then_some(Step::Add(buy.count))
 }
 
-/// An empty p1 takes any item; else the item is a material whose 3.4 type code p1 lists.
+/// An empty p1 takes any item; else the item is a material whose type code p1 lists.
 fn shop_type_matches(config: &WatcherConfig, buy: &ShopBuy) -> bool {
     if !id_set(config, 0).contains(&buy.shop_type) {
         return false;
@@ -157,14 +157,19 @@ mod tests {
     }
 
     #[test]
-    fn a_post_3_4_material_type_matches_no_listed_type() {
-        let goods = config(WatcherTriggerType::BuyShopGoods, "1086", "57");
-        let later = ShopBuy {
+    fn a_row_naming_post_3_4_material_types_counts_them_by_their_7_2_codes() {
+        let goods = config(WatcherTriggerType::BuyShopGoods, "1086", "53;57");
+        let theme = ShopBuy {
+            material_type: Some(MaterialType::MusicGameBookTheme),
+            ..buy(FIRST, 1)
+        };
+        let unknown = ShopBuy {
             material_type: Some(MaterialType::Other),
             ..buy(FIRST, 1)
         };
 
-        assert_eq!(buy_shop_goods(&goods, &later), None);
+        assert_eq!(buy_shop_goods(&goods, &theme), Some(Step::Add(1)));
+        assert_eq!(buy_shop_goods(&goods, &unknown), None);
     }
 
     #[test]

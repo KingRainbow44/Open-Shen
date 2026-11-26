@@ -31,9 +31,10 @@ const ACTIVITY_SHOP_OVERALL_EXCEL: &str = "ExcelBinOutput/ActivityShopOverallExc
 const ACTIVITY_SHOP_SHEET_EXCEL: &str = "ExcelBinOutput/ActivityShopSheetExcelConfigData.json";
 const REWARD_PLAN_OVERLAY: &str = "Server/BattlePassRewardPlan.json";
 
-/// Official `ShopType` codes by excel name; AnimeGameDataModels' table, checked against 7.2 goods.
-const SHOP_TYPES: [(&str, u32); 184] = [
+/// `ShopType` codes by excel name, each as the 7.2 client's enum has it.
+const SHOP_TYPES: [(&str, u32); 207] = [
     ("SHOP_TYPE_RECOMMEND", 900),
+    ("SHOP_TYPE_HCOIN", 901),
     ("SHOP_TYPE_PACKAGE", 902),
     ("SHOP_TYPE_MCOIN", 903),
     ("SHOP_TYPE_PAIMON", 1001),
@@ -142,6 +143,7 @@ const SHOP_TYPES: [(&str, u32); 184] = [
     ("SHOP_TYPE_NPC_Wolsey", 1104),
     ("SHOP_TYPE_NPC_Pitot", 1105),
     ("SHOP_TYPE_NPC_Fonta_make_meka", 1106),
+    ("SHOP_TYPE_NPC_Pahsiv_01", 1107),
     ("SHOP_TYPE_NPC_Pahsiv_02", 1108),
     ("SHOP_TYPE_NPC_Lianfang", 1109),
     ("SHOP_TYPE_NPC_Fengtai", 1110),
@@ -155,12 +157,15 @@ const SHOP_TYPES: [(&str, u32); 184] = [
     ("SHOP_TYPE_NPC_Cintli", 1118),
     ("SHOP_TYPE_NPC_Imix", 1119),
     ("SHOP_TYPE_NPC_Amazolli", 1120),
+    ("SHOP_TYPE_NPC_Oroluk", 1121),
     ("SHOP_TYPE_FISH_NATLAN", 1122),
     ("SHOP_TYPE_NPC_Anchieta", 1123),
     ("SHOP_TYPE_EXPIRED_WIDGET_FONTAIN", 1124),
+    ("SHOP_TYPE_NPC_Macuahuitl", 1125),
     ("SHOP_TYPE_NPC_Teuciztli", 1126),
     ("SHOP_TYPE_NPC_Fournier", 1127),
     ("SHOP_TYPE_NPC_Motolinia", 1128),
+    ("SHOP_TYPE_FISH_NODKRAI", 1129),
     ("SHOP_TYPE_NPC_Katya", 1130),
     ("SHOP_TYPE_NPC_Lyulka", 1131),
     ("SHOP_TYPE_NPC_Reko", 1132),
@@ -173,6 +178,10 @@ const SHOP_TYPES: [(&str, u32); 184] = [
     ("SHOP_TYPE_NPC_Tarno", 1139),
     ("SHOP_TYPE_NPC_Punchkickduck", 1140),
     ("SHOP_TYPE_NPC_Nataba", 1141),
+    ("SHOP_TYPE_NPC_Kofitse", 1142),
+    ("SHOP_TYPE_NPC_Kuzmich01", 1143),
+    ("SHOP_TYPE_NPC_Kuzmich02", 1144),
+    ("SHOP_TYPE_NPC_Kuzmich03", 1145),
     ("SHOP_TYPE_NPC_Josephus", 1146),
     ("SHOP_TYPE_NPC_Frith", 1147),
     ("SHOP_TYPE_NPC_Benthem", 1148),
@@ -188,11 +197,18 @@ const SHOP_TYPES: [(&str, u32); 184] = [
     ("SHOP_TYPE_NPC_Knyazev", 1158),
     ("SHOP_TYPE_NPC_Zheleznov", 1159),
     ("SHOP_TYPE_NPC_Tolstaya", 1160),
+    ("SHOP_TYPE_NPC_Sapieha", 1161),
+    ("SHOP_TYPE_NPC_Kranov", 1162),
+    ("SHOP_TYPE_NPC_Prazhna", 1163),
+    ("SHOP_TYPE_NPC_Vlasta", 1164),
+    ("SHOP_TYPE_NPC_Parnov", 1165),
+    ("SHOP_TYPE_NPC_Neklan", 1166),
     ("SHOP_TYPE_GCG_CARD", 2000),
     ("SHOP_TYPE_GCG_CARD_FACE", 2001),
     ("SHOP_TYPE_GCG_APPEARANCE", 2002),
     ("SHOP_TYPE_GCG_EXCHANGE", 2003),
     ("SHOP_TYPE_NPC_WOLF_POSE", 2100),
+    ("SHOP_TYPE_NPC_WOLF_BOOK", 2101),
     ("SHOP_TYPE_MUSIC_GAME_BOOK", 2200),
     ("SHOP_TYPE_ACTIVITY_CHANNELLER_SLAB", 15001),
     ("SHOP_TYPE_ACTIVITY_SUMMER_TIME", 16001),
@@ -205,12 +221,19 @@ const SHOP_TYPES: [(&str, u32); 184] = [
     ("SHOP_TYPE_ACTIVITY_ROGUE_DIARY", 27001),
     ("SHOP_TYPE_ACTIVITY_SUMMER_TIME_V2", 28001),
     ("SHOP_TYPE_ACTIVITY_GRAVEN_INNOCENCE", 30001),
+    ("SHOP_TYPE_ACTIVITY_TREASURE_SEELIE", 30002),
     ("SHOP_TYPE_ACTIVITY_VINTAGE_ANGEL_S_SHARE", 31001),
     ("SHOP_TYPE_ACTIVITY_FUNGUS_FIGHTER", 32001),
     ("SHOP_TYPE_ACTIVITY_EFFIGY_V2", 32002),
     ("SHOP_TYPE_ACTIVITY_BRICK_BREAKER", 33001),
     ("SHOP_TYPE_ACTIVITY_FLEURFAIR_V2", 35001),
     ("SHOP_TYPE_ACTIVITY_JOURNEY", 37001),
+    ("SHOP_TYPE_ACTIVITY_TOY_BATTLE", 40001),
+    ("SHOP_TYPE_ACTIVITY_TREASURE_HUNT_V4", 43001),
+    ("SHOP_TYPE_ACTIVITY_FILMFEST", 43002),
+    ("SHOP_TYPE_ACTIVITY_ALCHEMY_SIM", 45001),
+    ("SHOP_TYPE_ACTIVITY_GREAT_FESTIVAL_V2_NPC", 46001),
+    ("SHOP_TYPE_ACTIVITY_LANTERN_RITE_V6", 63001),
     ("SHOP_TYPE_BEYOND_MCOIN", 100000),
     ("SHOP_TYPE_BEYOND_COSTUME", 101000),
     ("SHOP_TYPE_BEYOND_FACE_PART", 102000),
@@ -912,6 +935,39 @@ mod tests {
 
         assert_eq!(names.len(), SHOP_TYPES.len());
         assert_eq!(codes.len(), SHOP_TYPES.len());
+    }
+
+    #[test]
+    fn the_7_2_client_s_shop_types_carry_its_codes() {
+        let later = [
+            ("SHOP_TYPE_HCOIN", 901),
+            ("SHOP_TYPE_NPC_Pahsiv_01", 1107),
+            ("SHOP_TYPE_NPC_Oroluk", 1121),
+            ("SHOP_TYPE_NPC_Macuahuitl", 1125),
+            ("SHOP_TYPE_FISH_NODKRAI", 1129),
+            ("SHOP_TYPE_NPC_Kofitse", 1142),
+            ("SHOP_TYPE_NPC_Kuzmich01", 1143),
+            ("SHOP_TYPE_NPC_Kuzmich02", 1144),
+            ("SHOP_TYPE_NPC_Kuzmich03", 1145),
+            ("SHOP_TYPE_NPC_Sapieha", 1161),
+            ("SHOP_TYPE_NPC_Kranov", 1162),
+            ("SHOP_TYPE_NPC_Prazhna", 1163),
+            ("SHOP_TYPE_NPC_Vlasta", 1164),
+            ("SHOP_TYPE_NPC_Parnov", 1165),
+            ("SHOP_TYPE_NPC_Neklan", 1166),
+            ("SHOP_TYPE_NPC_WOLF_BOOK", 2101),
+            ("SHOP_TYPE_ACTIVITY_TREASURE_SEELIE", 30002),
+            ("SHOP_TYPE_ACTIVITY_TOY_BATTLE", 40001),
+            ("SHOP_TYPE_ACTIVITY_TREASURE_HUNT_V4", 43001),
+            ("SHOP_TYPE_ACTIVITY_FILMFEST", 43002),
+            ("SHOP_TYPE_ACTIVITY_ALCHEMY_SIM", 45001),
+            ("SHOP_TYPE_ACTIVITY_GREAT_FESTIVAL_V2_NPC", 46001),
+            ("SHOP_TYPE_ACTIVITY_LANTERN_RITE_V6", 63001),
+        ];
+
+        for (name, code) in later {
+            assert_eq!(code_of(&SHOP_TYPES, name), Some(code), "{name}");
+        }
     }
 
     #[test]

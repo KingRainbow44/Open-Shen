@@ -176,10 +176,11 @@ A gadget whose type has no built component spawns as a plain gadget (state, appe
 the client still sees it; interacting with it returns `Retcode::GADGET_INTERACT_COND_NOT_MEET`.
 
 `SceneGadgetInfo.gadget_type` carries the official 3.4 `ConfigEntityType` code of the excel type
-(`AOE` 5, `Chest` 26, `Worktop` 30, `DangerZone` 55 to `CoinCollectLevelGadget` 72). The 7.2 data
-also names types 3.4 lacks (`CurveMoveGadget` 226 rows, `UgcSpecialGadget` 12,
-`JourneyGearOperatorGadget` 9, `UgcTowerLevelUpGadget` 6, `BrokenIce` 1); they code as 0 until the
-7.2 client's values are recovered (Tasks), and 3.4's codes stand in for the rest.
+(`AOE` 5, `Chest` 26, `Worktop` 30, `DangerZone` 55 to `CoinCollectLevelGadget` 72). The types 3.4
+lacks carry the 7.2 client's entity type codes, recovered from it: `UgcSpecialGadget` 73,
+`UgcTowerLevelUpGadget` 74, `JourneyGearOperatorGadget` 75, `CurveMoveGadget` 76 (226 rows),
+`MagnetPlant` 77 (no 7.2 row) and `BrokenIce` 78. The client keeps 3.4's codes for every other
+type.
 
 ### Gadget core (`gadget.rs`)
 
@@ -2423,7 +2424,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   official 3.4 values; `Server/DropMaterial` only on a pack without it.
 - [ ] Find `MAX_SPLIT_COUNT` in the 3.4 binary data. Blocked: it is a function-local constant
   whose value the 3.4 source dump never shows (`079#drop-landing-and-spread-constants`).
-- [ ] Recover the 7.2 client's entity type codes for the gadget types 3.4 lacks; 3.4's
+- [x] Recover the 7.2 client's entity type codes for the gadget types 3.4 lacks; 3.4's
   `ConfigEntityType` codes stand in.
 - [ ] Gather respawn by save type: confirm in the 3.4 binary data which
   `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID` slot each `GatherSaveType` takes (no read of the
@@ -3728,3 +3729,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     `a_moving_platform_with_its_owners_sight_group_is_seen_exactly_with_the_owner`,
     `a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget` and 009's golden test,
     each seen failing first. In-game checks under WLD-263 and WLD-264, unticked, not run.
+- [11-26-2026] (06:53:09) On `fix/resources-post-34-enum-codes`, from static analysis of the 7.2 client: its entity type
+  enum keeps 3.4's codes and adds `UgcSpecialGadget` 73 to `BrokenIce` 78, which `GadgetType`
+  now carries (WLD-220). Excel types `Avatar` (9 rows), `NPC` (2) and `Monster` (1) are 3.4
+  entity types `GadgetType` does not list, so they still code as 0. Test seen failing first;
+  in-game check under WLD-220, not run.

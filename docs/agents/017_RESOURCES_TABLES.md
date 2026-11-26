@@ -1745,3 +1745,10 @@ In-game checks:
   `WeatherRow.template_name` and `SceneTables.weather_templates` (`WeatherTemplateRow`,
   `weather_template`, `probs` in climate order), required in the pack; the fixture pack gains two
   template rows, checked by the load test.
+- [11-26-2026] (06:53:09) On `fix/resources-post-34-enum-codes`, from static analysis of the 7.2 client: `MaterialType`
+  reads the 47 names after 3.4's with the client's codes (49 to 93, `REMUS_MUSIC_BOX` 4601 and
+  `GREATEFESTIVALV2_INVITE` 4602), so 064's shop watcher rows naming 53 and 57 count (FEA-40);
+  every name the 7.2 pack uses has a code. The shop type table gains the 23 `ShopType` names the
+  7.2 client has and it lacked (`HCOIN` 901 to `ACTIVITY_LANTERN_RITE_V6` 63001), 16 of them
+  named by 7.2 shops that were dropped before (FEA-355); its 184 earlier codes all match the
+  client. Tests seen failing first.
