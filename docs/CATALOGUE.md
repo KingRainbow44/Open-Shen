@@ -8243,7 +8243,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     the cooking pot three times; the target completes.
 - [x] **FEA-112** Forging (`ForgeStartReq`, open state 37) pays materials, Mora and forge points and opens a queue; a closed forge is refused.
   - unit-tested: feature-craft `a_closed_forge_is_refused`, `starting_pays_materials_mora_and_points_and_opens_a_queue`, `queue_ids_restart_at_one_once_every_queue_is_collected`, `no_queue_id_past_the_highest_live_one_is_refused_before_paying`
-  - [ ] **In-game:** forge a weapon at the Mondstadt blacksmith, wait past the shown time and
+  - [x] **In-game:** forge a weapon at the Mondstadt blacksmith, wait past the shown time and
     collect it; the weapon arrives and the queue empties.
 - [x] **FEA-299** The forge queue cap grows with the player level (the highest queue row reached) and each queue holds its capacity.
   - unit-tested: feature-craft `max_queues_takes_the_highest_row_reached_and_zero_below_the_first`, `the_queue_cap_and_the_per_queue_capacity_are_enforced`
