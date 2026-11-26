@@ -106,7 +106,7 @@ pub(crate) const HP_ITEM: ItemId = ItemId(900_004);
 /// A made-up material with `stackLimit` 1.
 pub(crate) const SINGLE: ItemId = ItemId(900_001);
 
-/// Goes 60 s after it is obtained; each unit returns 1.5 Mora and 0.1 ore, rounded down.
+/// Goes 60 s after it is obtained; returns 1.5 Mora and 0.1 ore a unit, the total rounded down.
 pub(crate) const EXPIRING: ItemId = ItemId(900_401);
 
 /// Goes an hour into the week after the one it was obtained in.
