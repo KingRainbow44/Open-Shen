@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     ActionReasonType, QuickUseWidgetReq, WidgetCreateLocationInfo, WidgetCreatorInfo,
     WidgetCreatorOpType, WidgetDoBagReq, quick_use_widget_req, widget_do_bag_req,
 };
-use open_shen_resources::ResourcePack;
+use open_shen_resources::{ResourcePack, ServerBuffType};
 use open_shen_types::{GadgetId, ItemCount, ItemId, PermissionSet, Retcode, SceneId, Vec3};
 
 use crate::config::{AbilityScope, CdGroupId, ConsumeMode, WidgetConfig};
@@ -60,6 +60,9 @@ pub enum WidgetEffect {
         scope: AbilityScope,
     },
     AddAvatarBuff {
+        buff: u32,
+    },
+    AddTeamBuff {
         buff: u32,
     },
     Transfer {
@@ -296,7 +299,7 @@ fn check_use(
     }
 
     let attached = attach_group::is_attached(world, player, material);
-    let effect = effect_of(kind, &config, param, attached)?;
+    let effect = effect_of(data, kind, &config, param, attached)?;
     let cost = check_consume(world, player, &config, kind)?;
     let starts_group = match kind {
         WidgetKind::ThunderBirdFeather | WidgetKind::UseAttachAbilityTrigger => config.group.0 != 0,
@@ -369,6 +372,7 @@ fn check_anchor_use(
 
 /// The effect a kind's use asks for; a param of the wrong shape is `QUICK_USE_REQ_PARAM_ERROR`.
 pub fn effect_of(
+    data: &ResourcePack,
     kind: WidgetKind,
     config: &WidgetConfig,
     param: UseParam,
@@ -407,9 +411,11 @@ pub fn effect_of(
             | WidgetKind::ClientCollector,
             _,
         ) => WidgetEffect::None,
-        (WidgetKind::AddBuffToy, _) => WidgetEffect::AddAvatarBuff {
-            buff: config.buff.ok_or(Retcode::FAIL)?,
-        },
+        (WidgetKind::AddBuffToy, _) => {
+            let buff = config.buff.ok_or(Retcode::FAIL)?;
+            let row = data.item().buffs.get(buff).ok_or(Retcode::FAIL)?;
+            buff_effect(buff, row.server_buff_type)?
+        }
         (WidgetKind::ClientDetector, UseParam::ClientDetection { found }) => {
             WidgetEffect::DetectNearby {
                 material,
@@ -453,6 +459,15 @@ pub fn effect_of(
     };
 
     Ok(effect)
+}
+
+/// Official `PlayerAvatarComp::addServerBuff`: the buff's type picks the avatar or the team.
+fn buff_effect(buff: u32, kind: ServerBuffType) -> Result<WidgetEffect, Retcode> {
+    match kind {
+        ServerBuffType::Avatar => Ok(WidgetEffect::AddAvatarBuff { buff }),
+        ServerBuffType::Team => Ok(WidgetEffect::AddTeamBuff { buff }),
+        ServerBuffType::None | ServerBuffType::Other => Err(Retcode::FAIL),
+    }
 }
 
 /// Official `WidgetGadgetCreator::doAction`; a retract of entity 0 is refused.
@@ -910,7 +925,30 @@ mod tests {
         assert_eq!(unowned.err(), Some(Retcode::ITEM_COUNT_IS_ZERO));
         assert_eq!(builder.err(), Some(Retcode::FAIL));
         let effect = apply_use(&mut harness.world, harness.player, buff.unwrap());
-        assert_eq!(effect, WidgetEffect::AddAvatarBuff { buff: BUFF });
+        assert_eq!(effect, WidgetEffect::AddTeamBuff { buff: BUFF });
+    }
+
+    #[test]
+    fn a_buff_toy_gives_an_avatar_buff_to_the_avatar_and_a_team_buff_to_the_team() {
+        let avatar = buff_effect(BUFF, ServerBuffType::Avatar);
+        let team = buff_effect(BUFF, ServerBuffType::Team);
+        let none = buff_effect(BUFF, ServerBuffType::None);
+        let other = buff_effect(BUFF, ServerBuffType::Other);
+
+        assert_eq!(avatar, Ok(WidgetEffect::AddAvatarBuff { buff: BUFF }));
+        assert_eq!(team, Ok(WidgetEffect::AddTeamBuff { buff: BUFF }));
+        assert_eq!((none, other), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
+    }
+
+    #[test]
+    fn a_buff_toy_whose_buff_has_no_row_is_refused_before_its_group_starts() {
+        let mut harness = Harness::new();
+        harness.give(UNKNOWN_BUFF_TOY, 1);
+
+        let refused = check_bag(&harness, &bag(UNKNOWN_BUFF_TOY, None));
+
+        assert_eq!(refused.err(), Some(Retcode::FAIL));
+        assert!(harness.sent_of::<WidgetCoolDownNotify>().is_empty());
     }
 
     #[test]
