@@ -66,6 +66,10 @@ const WAVE16_GUEST_GAMES: [u32; 16] = [
 const WAVE17_GUEST_GAMES: [u32; 12] = [
     2561, 2562, 2563, 2565, 2601, 2602, 2603, 2605, 2611, 2612, 2613, 2615,
 ];
+/// One game per enemy deck of weekly guest 268, whose Furina changes her card mid-duel.
+const WAVE18_GUEST_GAMES: [u32; 4] = [2681, 2682, 2683, 2685];
+/// Clorinde's character invitation games, whose decks hold Furina.
+const WAVE18_INVITATION_GAMES: [u32; 4] = [141201, 141202, 141203, 141204];
 /// Candace's character invitation games, whose decks hold her talent The Overflow.
 const TALENT_INVITATION_GAMES: [u32; 4] = [120701, 120702, 120703, 120704];
 /// The character invitation games of Wriothesley, Chevreuse, Zhongli and Navia.
@@ -119,6 +123,8 @@ fn scripted_games() -> impl Iterator<Item = u32> {
         .chain(WAVE17_GUEST_GAMES)
         .chain(TALENT_INVITATION_GAMES)
         .chain(WAVE17_INVITATION_GAMES)
+        .chain(WAVE18_GUEST_GAMES)
+        .chain(WAVE18_INVITATION_GAMES)
 }
 
 fn starter() -> DeckList {

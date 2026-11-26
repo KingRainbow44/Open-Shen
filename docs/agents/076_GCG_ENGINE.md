@@ -1200,10 +1200,8 @@ Dark-Shattering Flame's stacks), spent by a `DealDamage` trigger with the same c
 `DamageRevise` it feeds. "After an opposing character takes X reaction DMG" is a `TakeDamage`
 trigger heard on either side, `EventOnSide` opponent and `HitReactionIn`.
 
-Furina is not scripted: Seats Sacred and Secular switches her between cards 1211 (Arkhe: Pneuma)
-and 1212 (Arkhe: Ousia), each with its own skills, and the engine has no operation that changes a
-character's card id mid-duel, nor a recovered 7.2 message that shows one to the client. Weekly
-guest 268 and Clorinde's invitation games stay refused until that is built.
+Furina needed a character changing its card id mid-duel; that is built under "Character change
+vocabulary (stage 3)" below, and with it weekly guest 268 and Clorinde's invitation games.
 
 Cicin's Cold Glare is built on an assumption pending the human (open question 1): Cryo Cicins'
 Normal Attack gain is no longer capped at 3, and once their usages are above 3 the talent deals 2
@@ -1214,6 +1212,73 @@ Tests: the vocabulary in `effect.rs` and `modifier.rs`, each seen failing first;
 failing before its script existed; `tests/pack_decks.rs` gains the games of guests 256, 260 and
 261 and the character invitation games of Wriothesley, Chevreuse, Zhongli and Navia, seen failing
 against the pack without the scripts.
+
+### Character change vocabulary (stage 3)
+
+Furina's Seats Sacred and Secular switches her between cards 1211 and 1212, each with its own
+Normal Attack and Elemental Skill, and turns Salon Members (112111) and Singer of Many Waters
+(112112) into each other. Official 3.4 has no card that changes its id, so no source names the
+rule; the card text says "switch Furina's state", so she keeps all she holds.
+
+How the 7.2 client learns it (client recovery, static): the maintainer-supplied 7.2 version dump
+holds `GCGMessage` case 1594, `card_henshin`, a message carrying one whole `GCGCard` at 1. The
+client's message collector (0x150466520) hands the card of cases 812 (new card), 1295 (card
+update) and 1594 alike to its card record writer (0x150466960), which files the card's id under
+its guid and registers each id of its skill list for that guid; two smaller readers (0x151313D70,
+0x149EF56E0) take the controller and guid of a 1594 card. So a henshin sends the same guid with
+the new id and the new card's skills. Base gains `GCGMsgCardHenshin` (field 35 of `GCGMessage`)
+and v72 maps it at 1594 (protocol repository); multi's wire sends `Msg::CardHenshin` as it.
+Not recovered: the record writer files a card under the value of its token 18 instead of its id
+when it carries one; nothing here sends token 18.
+
+The engine needs (agent, unless an official source is named):
+
+- `Effect::Henshin { pairs }`: each of the owner's cards in play (not in the hand, the deck or
+  removed) whose id is one half of a pair takes the other half. Its guid, HP, maximum HP,
+  energy, aura, attachments, tokens, round uses and skill counts stay; its skills, triggers and
+  modifiers are the new id's from then on. Each changed card sends `Msg::CardHenshin { card,
+  skills }`, the snapshot under the new id and the new id's skill list.
+- `Target::LeastHurt`: the owner's living character missing the least HP, the first in deck order
+  of a tie (Salon Members' and Center of Attention's "character who has taken the least DMG").
+- `Condition::CharacterIs { target, card }`: the first character `target` names has id `card` as
+  it is now (Center of Attention's state, the talent's skill).
+- `Condition::AnyCharacterHp { cmp, value }`: one of the owner's living characters has HP `cmp`
+  `value` (Salon Members' "at least 6 HP", Singer of Many Waters' "no more than 5 HP").
+- The catalog counts both halves of every pair as cards the script reaches for playability, and a
+  pair naming neither a card nor a character fails the load (`UnknownHenshinCard`).
+
+`RULES_REVISION` stays 19: the new vocabulary changes no existing operation list. Tests:
+`henshin_turns_the_owners_cards_into_their_pair_keeping_what_they_hold` and
+`least_hurt_names_the_owners_living_character_missing_the_least_hp` in `effect.rs`,
+`character_is_reads_the_id_the_character_has_now` and
+`any_character_hp_holds_when_one_living_character_of_the_owner_matches` in `trigger.rs`, each seen
+failing against `todo!()`; `a_card_is_playable_only_when_every_card_it_turns_into_is` and
+`a_henshin_naming_neither_a_card_nor_a_character_fails_the_load` in `catalog.rs`; multi's
+`a_card_henshin_carries_the_new_id_its_skills_and_the_same_guid`; v72's golden
+`v72_gcg_card_henshin_is_message_1594_carrying_the_new_card_at_1`. `src/pack_cards.rs` plays
+Furina's kit, Seats, both summons, the Burst's statuses and the talent under
+`OPEN_SHEN_TEST_PACK`, each seen failing before the scripts existed; `tests/pack_decks.rs` gains
+the games of guest 268 and Clorinde's invitation games 141201 to 141204.
+
+Agent picks:
+
+- 1211 is Ousia and 1212 Pneuma, as their Elemental Skill texts and their Normal Attacks'
+  declared values (Heal on 1211's, IndirectDamage on 1212's) say, though the rows' Arkhe tags read
+  the other way round.
+- The Normal Attack's once-per-round Seats lives in the hidden passive 12114 both cards hold, so a
+  switch does not reset it; it is spent only when a card is made, so 1211's Normal Attack with
+  Seats in hand leaves it for later that round.
+- Seats needs a living Furina and changes the cards whatever character the player chose; the
+  client's own choice row (1010) asks for a living card 1211.
+- Salon Members' and Singer of Many Waters' second part is checked after the first has resolved.
+- Revelry adds 1 to any damage of its side, summons' included, and stacks to 99; Universal
+  Revelry adds one stack when the side's living active character takes damage or gains HP.
+- The talent uses the Elemental Skill of Furina's current card and applies Center of Attention
+  after either Salon Solitaire, its own use included; its row text names skill 12123, which no
+  card holds. It is refused unless played on an active Furina.
+- Center of Attention changes the Normal Attack's Physical to Hydro, then in Ousia heals the
+  standby characters 1 and in Pneuma adds 2 and deals 1 Piercing to the least hurt own character,
+  its one usage taken after the Normal Attack.
 
 ### Catalog
 
@@ -1395,6 +1460,7 @@ pub enum Msg {                                  // GCGMessage oneof, same names
                failed: Vec<CardGuid>, reason: Reason },
     NewCard { card: CardSnapshot },
     CardUpdate { card: CardSnapshot },
+    CardHenshin { card: CardSnapshot, skills: Vec<SkillId> },
     SelectOnStage { controller: Controller, card: CardGuid, reason: Reason },
     DiceRoll { controller: Controller, faces: Vec<DieFace>, count: u32 },
     DiceReroll { controller: Controller, selected: Vec<u32>, faces: Vec<(u32, DieFace)> },
@@ -1914,8 +1980,7 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [x] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  270 done but 256, 260, 261 and 268, which wait on unscripted characters; NPC guests 101 to 120
-  done.
+  270 done, 296 and the guests after 270 left; NPC guests 101 to 120 done.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the

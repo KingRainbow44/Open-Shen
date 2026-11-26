@@ -56,6 +56,16 @@ impl SkillScript {
         cards
     }
 
+    /// Every card id a `Henshin` of this script names, either half of each pair.
+    pub fn henshin_cards(&self) -> Vec<CardId> {
+        let mut cards = Vec::new();
+        for effect in self.effects() {
+            effect.henshin_cards(&mut cards);
+        }
+
+        cards
+    }
+
     fn effects(&self) -> impl Iterator<Item = &Effect> {
         let triggered = self.triggers.iter().flat_map(|trigger| &trigger.then);
 
@@ -499,6 +509,10 @@ pub enum Effect {
     },
     /// The owner keeps the turn once its current action ends.
     ActAgain,
+    /// The owner's cards in play of one id of a pair become the other, keeping all they hold.
+    Henshin {
+        pairs: Vec<[CardId; 2]>,
+    },
 }
 
 /// Which hand cards a `HandToDeckBottom` takes; ties at random.
@@ -556,6 +570,17 @@ impl Effect {
             _ => {
                 for effect in self.inner() {
                     effect.created_cards(out);
+                }
+            }
+        }
+    }
+
+    fn henshin_cards(&self, out: &mut Vec<CardId>) {
+        match self {
+            Self::Henshin { pairs } => out.extend(pairs.iter().flatten()),
+            _ => {
+                for effect in self.inner() {
+                    effect.henshin_cards(out);
                 }
             }
         }
@@ -648,6 +673,7 @@ impl Effect {
             | Self::Redraw
             | Self::CreateFromToken { .. }
             | Self::ActAgain
+            | Self::Henshin { .. }
             | Self::TriggerEndPhase { .. } => {}
         }
     }
@@ -1144,6 +1170,16 @@ pub enum Condition {
         target: Target,
         tag: CardTag,
     },
+    /// The first character `target` names has id `card`, as it is now.
+    CharacterIs {
+        target: Target,
+        card: CardId,
+    },
+    /// One of the owner's living characters has HP `cmp` `value`.
+    AnyCharacterHp {
+        cmp: Cmp,
+        value: Value,
+    },
 }
 
 impl Condition {
@@ -1176,6 +1212,7 @@ impl Condition {
             | Self::CharacterHp { value, .. }
             | Self::CostDice { value, .. }
             | Self::HandCards { value, .. }
+            | Self::AnyCharacterHp { value, .. }
             | Self::PlayedWithTag { value, .. } => {
                 out.push(*value);
             }
@@ -1227,6 +1264,7 @@ impl Condition {
             | Self::SwitchedFromHolder
             | Self::HandOutsideStartingDeck
             | Self::TargetHoldsTag { .. }
+            | Self::CharacterIs { .. }
             | Self::CurCharacterElement { .. } => {}
         }
     }
@@ -1338,6 +1376,8 @@ pub enum Target {
     FieldHighestHp,
     /// The owner's first combat status holding shield points.
     ShieldCombatStatus,
+    /// The owner's living character missing the least HP, the first of a tie.
+    LeastHurt,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

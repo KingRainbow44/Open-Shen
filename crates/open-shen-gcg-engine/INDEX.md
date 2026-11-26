@@ -47,7 +47,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/effect.rs`: The `Effect` interpreter (`Duel::run_effect`), `Target` resolution, cards
   entering play (`CreateCard`, starting `LIFE` and `SHIELD`) and leaving it, `set_token` and
   `consume`; an `AttachElement` that reacts sends `NoDamageSkillResult` first, and its reaction's
-  hits name that result as their origin.
+  hits name that result as their origin; `Henshin` turns cards in play into their pair's other id
+  in place, one `CardHenshin` each.
 - `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`, `AiError`.
 - `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
   `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
@@ -64,7 +65,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   A combat action or pass ends the turn (`UpdateController` allowing nobody before its pack) and
   the next turn opens with a change from `Main` to `Main`, as official `toNextPhase`.
 - `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof, `NoDamageSkillResult` for an attach
-  that reacted), `CostRevise`, `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
+  that reacted, `CardHenshin` with the new id's skills), `CostRevise`, `ActionKind`, `Reason`,
+  `PerformKind`, `CardSnapshot`.
 - `src/pack_cards.rs`: Under `OPEN_SHEN_TEST_PACK`: one test per random-pool Event, Artifact,
   Weapon, Arcane Legend and Technique script, per talent and per guest character's skills, played
   on a table against the pack's catalog.
@@ -103,7 +105,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   checks and `Value` reads.
 - `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.
 - `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the scripted NPC decks
-  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 267, 269 and
-  270, every game of NPC guests 101 to 120, the invitation games of Candace, Wriothesley,
-  Chevreuse, Zhongli and Navia) set up with no unplayable card, and the starter deck plays four
+  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 270, every
+  game of NPC guests 101 to 120, the invitation games of Candace, Wriothesley, Chevreuse,
+  Zhongli, Navia and Clorinde) set up with no unplayable card, and the starter deck plays four
   rounds against each, and against itself, over three seeds.
