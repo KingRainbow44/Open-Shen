@@ -2972,3 +2972,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Already mapped, so their catalogue lines were stale: `change_hp_debts` (11),
     `AbilityMixinGlobalShield.max_shield` (8) and the `WorldRoutineInfo` progress fields,
     which a new golden test pins.
+- [11-26-2026] (18:45:44) On `fix/proto-v72-recover-fields-b`, two more fields:
+  `AbilityMetaTriggerElementReaction.trigger_entity_id` at 6 (named like
+  `HomeBalloonGalleryScoreNotify`'s 8, the only field official 3.4 has in both) and
+  `GCGOperationReq.redirect_uid` at 2 (the request's only unnamed field beside `op` and
+  `op_seq`, as in official 3.4 and 7.0). The reaction meta's reaction, source and reactor fields
+  stay open (DUN-77, DUN-78). Golden tests
+  `v72_trigger_element_reaction_reads_the_trigger_entity_at_6` and
+  `v72_gcg_operation_req_carries_the_redirect_uid_at_2`.

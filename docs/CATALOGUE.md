@@ -6538,9 +6538,11 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - blocked: server data (079 "Challenge settle and counting")
 - [ ] **DUN-77** The reaction count types (`ELEMENT_REACTION_COUNT`, `CRYSTAL_ELEMENT_REACTION_COUNT`, `SWIRL_ELEMENT_REACTION_COUNT`) count the team's reactions near the group.
   - partial: refused at begin today (DUN-73)
+  - partial: `AbilityMetaTriggerElementReaction.trigger_entity_id` recovered (6), nothing reads it
   - blocked: client recovery (`META_TRIGGER_ELEMENT_REACTION`'s reaction, source and reactor type fields)
 - [ ] **DUN-78** `FREEZE_ENEMY_IN_TIME` counts monsters frozen inside its time.
   - partial: refused at begin today (DUN-73)
+  - partial: `AbilityMetaTriggerElementReaction.trigger_entity_id` recovered (6), nothing reads it
   - blocked: client recovery (`META_TRIGGER_ELEMENT_REACTION`'s reaction, source and reactor type fields)
 - [ ] **DUN-79** `SHEILD_ABSORB_DAMAGE_COUNT` counts the damage a shield absorbs.
   - partial: refused at begin today (DUN-73) / needs CMB-32's server-side shield absorb
@@ -13959,8 +13961,8 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - [x] **In-game:** challenge a world card game NPC; after `GCGAskDuelRsp` the gate trace shows `GCGDuelPrepareReq` on 21398, empty and decoded, answered once by `GCGDuelPrepareRsp` on 838 with the retcode at 13, then `GCGInitFinishReq` on 28305.
   - [x] **In-game:** challenge a world card game NPC; the VS screen shows your avatar and name against the stage's title and description, then leaves "Preparing..." for the table, from `GCGGameBriefDataNotify` on 8691 (brief at 15, players at 12) and `GCGAskDuelRsp` on 27205 (duel at 9, its fields at 9).
 - [x] **PRO-143** Playing a duel decodes: `GCGOperationReq` (21496, op seq 15) with `GCGOperationRsp` (27313), `GCGMessagePackNotify` (action trans id 10) with `GCGMsgPhaseChange` (new phase 8, old 11, allowed sides 9, discover detail 14), `GCGBackToDuelReq` (1562, `is_back` 10) with `Rsp` (25883, retcode 1), and `GCGSettleOptionReq` (27669, option 2) with `Rsp` (25780, option 9).
-  - unit-tested: proto-v72 `v72_gcg_operation_req_carries_its_op_seq_at_15`, `v72_gcg_message_pack_carries_its_action_trans_id_at_10`, `v72_gcg_phase_change_takes_its_phases_at_11_and_8_and_offers_a_discover_at_14`, `v72_gcg_settle_option_req_reads_the_option_at_2_and_its_rsp_at_9`
-  - partial: `GCGOperationReq.redirect_uid`, `GCGMsgPhaseChange.allow_controller_map`, `GCGMsgTokenChange` before, after and type, the `GCGMsgAddDice` maps, most of `GCGMsgSkillResult`, `GCGMsgSkillLimitsChange`, `GCGLimitsInfo`, the `GCGCostReviseInfo` lists and `Discover.is_can_refresh` are unmapped
+  - unit-tested: proto-v72 `v72_gcg_operation_req_carries_its_op_seq_at_15`, `v72_gcg_message_pack_carries_its_action_trans_id_at_10`, `v72_gcg_phase_change_takes_its_phases_at_11_and_8_and_offers_a_discover_at_14`, `v72_gcg_settle_option_req_reads_the_option_at_2_and_its_rsp_at_9`, `v72_gcg_operation_req_carries_the_redirect_uid_at_2`
+  - partial: `GCGOperationReq.redirect_uid` recovered (2), nothing reads it; `GCGMsgPhaseChange.allow_controller_map`, `GCGMsgTokenChange` before, after and type, the `GCGMsgAddDice` maps, most of `GCGMsgSkillResult`, `GCGMsgSkillLimitsChange`, `GCGLimitsInfo`, the `GCGCostReviseInfo` lists and `Discover.is_can_refresh` are unmapped
   - blocked: client recovery (the listed card game message fields)
   - see also: GCG-26
   - [ ] **In-game:** play a duel to its first Action Phase; the table follows each phase, from `GCGMsgPhaseChange` with the new phase at 8, the old at 11 and the allowed sides at 9.
