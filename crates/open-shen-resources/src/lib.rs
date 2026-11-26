@@ -130,8 +130,9 @@ pub use excel::coop::{
     MainCoopRow,
 };
 pub use excel::craft::{
-    CombineRow, CompoundBoostRow, CompoundRow, CompoundType, CookBonusRow, CookBonusType,
-    CookFoodType, CookMethodType, CookRecipeRow, ForgeRow, ForgeUpdateRow, RecipeType,
+    CombineRow, CombineUnlockMethod, CompoundBoostRow, CompoundRow, CompoundType, CookBonusRow,
+    CookBonusType, CookFoodType, CookMethodType, CookRecipeRow, ForgeRow, ForgeUnlockMethod,
+    ForgeUpdateRow, RecipeType,
 };
 pub use excel::daily_task::{
     CityTaskOpenRow, DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow,
