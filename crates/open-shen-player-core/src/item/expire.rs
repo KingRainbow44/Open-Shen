@@ -144,16 +144,14 @@ pub fn check_material_delete(world: &mut World, player: Entity, items: &[ItemId]
     }
 
     if !due.is_empty() {
-        let token = match check_cost(world, player, &Cost(due.clone()), REASON) {
-            Ok(token) => token,
-            Err(retcode) => {
-                error!("expired materials {due:?} could not be removed: {retcode:?}");
-                return;
+        match check_cost(world, player, &Cost(due.clone()), REASON) {
+            Ok(token) => {
+                owe(world, player, &due, &returns);
+                pay(world, token);
+                debug!("expired materials {due:?} removed, {returns:?} owed");
             }
-        };
-        owe(world, player, &due, &returns);
-        pay(world, token);
-        debug!("expired materials {due:?} removed, {returns:?} owed");
+            Err(retcode) => error!("expired materials {due:?} could not be removed: {retcode:?}"),
+        }
     }
 
     reschedule(world, player, items, now);
