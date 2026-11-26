@@ -22,6 +22,9 @@ pub struct MaterialRow {
     pub material_type: MaterialType,
     /// Star rarity, 1 to 5; 0 on the materials that omit it.
     pub rank_level: u32,
+    /// The reading set a book belongs to; 0 for none.
+    #[serde(rename = "setID")]
+    pub set_id: u32,
     /// The pack's 3.4-seeded column; `None` on an older pack, which `Server/DropMaterial` fills.
     pub auto_enter_bag: Option<bool>,
     #[serde(deserialize_with = "item_uses")]
@@ -1058,6 +1061,17 @@ mod tests {
         .unwrap();
 
         assert_eq!((rows[0].rank_level, rows[1].rank_level), (5, 0));
+    }
+
+    #[test]
+    fn a_material_row_reads_its_reading_set_under_its_excel_spelling() {
+        let rows: Vec<MaterialRow> = serde_json::from_str(
+            r#"[{"id": 100178, "materialType": "MATERIAL_QUEST", "setID": 3},
+                {"id": 101001}]"#,
+        )
+        .unwrap();
+
+        assert_eq!((rows[0].set_id, rows[1].set_id), (3, 0));
     }
 
     #[test]
