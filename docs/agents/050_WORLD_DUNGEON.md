@@ -1977,3 +1977,8 @@ None.
   resources `OpActivityBonusRow` (`ActivityTables::op_activity_bonuses`, optional file). The
   claims themselves wait on 079's op activity schedules and FUT-13. The op activity and bonus
   row tests were seen failing first, the Reunion one pins the refusal kept; no in-game check, as no client offers either cost without an open bonus or privilege.
+- [11-26-2026] (14:00:00) L15-4 (DUN-89) on `fix/world-dungeon-end-time-in-scene-ms`: the runtime probe
+  on dungeon 4012 showed the 7.2 countdown reads its level-time deadline in milliseconds. Key 1 of
+  480 was already behind a level clock of about 6600 ms at load, so the page's first tick reset the
+  widget. `end_time` now sends the run's scene ms plus the limit in ms, where official 3.4 sends
+  seconds; the relax resend follows. The empty second notify is harmless, as the static read said.
