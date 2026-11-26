@@ -157,6 +157,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   in a `PHASE_EXIT` pack (`onRoundChange`). The engine now does too (GCG-99). The whole-hand
   overdraw (all cards in `fail_guid_list` and `card_guid_list`) and the hidden deck add in the
   `TRIGGER` pack match official. Tests: GCG-80, GCG-95, GCG-99.
+- [ ] **L15-7** (fixed for rerun) A Serenitea Pot visit request the owner answered 10.1 s after
+  the notify (the 7.2 owner client's own decline as its popup ran out) got
+  `PlayerApplyEnterHomeResultRsp` -1, and the visitor's card stayed "Pending Approval". The
+  owner's pending apply was timed in milliseconds; official 3.4 `getApplyPlayerAppId` compares
+  whole seconds, a 10 to 11 s window, and now so does the server. Official sends the visitor
+  nothing when its own 10 s wait runs out, and drops a result arriving after it, so a run-out
+  decline can still leave the card pending, as official; a reply on run-out is a human decision
+  (033, 11-26 entry). Tests: HOM-65.
 - [ ] **GCG-95** (official shape untried) The redraw's drawn cards go out in a `DRAW` pack of
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.

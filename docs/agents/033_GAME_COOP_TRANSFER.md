@@ -722,7 +722,8 @@ runs on the visitor's game (A):
      `PLAYER_ENTER_OPTION_REFUSE`; `DIRECT` agrees (`PLAYER_ENTER_OPTION_DIRECT`); under
      `NEED_CONFIRM` a match not idle `HOST_IN_MATCH`, the owner in its own home in edit mode
      `HOST_IN_EDIT_MODE`, else the notify goes to the owner and `HomeApplies` keeps the
-     applicant for 10 s (official `getApplyPlayerAppId`).
+     applicant for 10 s in whole seconds (official `getApplyPlayerAppId` compares `getNow`
+     seconds, `now <= since + 10`, so an answer counts 10 to 11 s after the apply).
    - O's immediate answer comes back in `MpApplyRsp`: queued, A sends no `TryEnterHomeRsp`
      (official `onServerGetFriendEnterHomeOptionRsp` replies to `NEED_CONFIRM` only from the
      owner's answer) and marks the visitor `ApplyingHome` for 10 s (official `home_apply_timer_`, which only ends the
@@ -2273,3 +2274,20 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `onWorldPlayerChangeEvent` while a quit is pending, so a world the last guest left stays
   multiplayer until the host returns to single-player, as here. The WLD-27 checks are reworded to
   that behaviour; in-game, not run.
+- [11-26-2026] (06:47:24) L15-7 on `fix/home-visit-late-answer`: an owner answering a home visit
+  request 10.1 s after the notify (the 7.2 owner client's own decline when its popup runs out) got
+  `PlayerApplyEnterHomeResultRsp` -1. Official 3.4 `getApplyPlayerAppId` compares whole `getNow`
+  seconds (`now <= since + 10`), so its window is 10 to 11 s; `HomeApplies` compared milliseconds
+  and dropped that answer. It now compares whole seconds. Official flow, rechecked: the visitor
+  gets no `TryEnterHomeRsp` while the owner decides; accept is the result notify then
+  `TryEnterHomeRsp` 0 and the transfer; refuse is the notify then 9737 (9742 for `PRIOR_CHECK`);
+  owner offline is 9719 at once; when the visitor's `home_apply_timer_` (10 s, `startS(10)` on the
+  200 ms player unix timer) ends, `onApplyEnterHomeEnd` only clears the flag and sends nothing, and
+  a result arriving after it is dropped (`is_applying_enter_home_ is false`); an owner answer past
+  its window is -1 with nothing sent to the visitor. So the owner's run-out decline, which reaches
+  the visitor about 10.1 s after its timer started, is dropped by official too unless the 200 ms
+  tick fires late; `ApplyingHome` starts after `MpApplyRsp` returns, slightly later than
+  official's, and stays at 10 s. Not built: a reply to the visitor when its window runs out
+  (official sends none and 7.2 has no retcode for it); a human decision. Tests:
+  `an_answer_in_the_eleventh_whole_second_still_counts`,
+  `an_answer_in_the_twelfth_whole_second_finds_no_apply`, seen failing first. In-game, not run.
