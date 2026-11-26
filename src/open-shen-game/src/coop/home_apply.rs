@@ -57,8 +57,7 @@ struct OwnerPending {
 impl HomeApplies {
     /// Official `onBeApplied`: a repeat apply replaces the earlier one; run out ones are dropped.
     fn record(&mut self, applicant: Uid, reply_game: ServerId, now: UnixMillis) {
-        self.0
-            .retain(|_, pending| now <= pending.since.saturating_add(HOME_APPLY_WINDOW));
+        self.0.retain(|_, pending| pending.answerable(now));
         self.0.insert(
             applicant,
             OwnerPending {
@@ -68,11 +67,17 @@ impl HomeApplies {
         );
     }
 
-    /// Official `getApplyPlayerAppId` then `removeApplyPlayer`: gone either way, `None` past 10 s.
+    /// Official `getApplyPlayerAppId` then `removeApplyPlayer`: gone either way, `None` when late.
     fn take(&mut self, applicant: Uid, now: UnixMillis) -> Option<ServerId> {
         let pending = self.0.remove(&applicant)?;
-        let expires = pending.since.saturating_add(HOME_APPLY_WINDOW);
-        (now <= expires).then_some(pending.reply_game)
+        pending.answerable(now).then_some(pending.reply_game)
+    }
+}
+
+impl OwnerPending {
+    /// Whole seconds, as official `getNow`: 10 to 11 s after the apply, by its fraction.
+    fn answerable(self, now: UnixMillis) -> bool {
+        now.as_secs() <= self.since.as_secs() + HOME_APPLY_WINDOW.as_secs()
     }
 }
 
@@ -577,6 +582,37 @@ mod tests {
 
         assert_eq!(late, None);
         assert!(applies.0.is_empty());
+    }
+
+    #[test]
+    fn an_answer_in_the_eleventh_whole_second_still_counts() {
+        let asked = NOW.saturating_add(Duration::from_millis(486));
+        let mut applies = HomeApplies::default();
+        applies.record(APPLICANT, game(3), asked);
+
+        let answer = applies.take(
+            APPLICANT,
+            asked.saturating_add(Duration::from_millis(10_115)),
+        );
+
+        assert_eq!(answer, Some(game(3)));
+    }
+
+    #[test]
+    fn an_answer_in_the_twelfth_whole_second_finds_no_apply() {
+        let asked = NOW.saturating_add(Duration::from_millis(999));
+        let mut applies = HomeApplies::default();
+        applies.record(APPLICANT, game(3), asked);
+        applies.record(OWNER, game(4), asked);
+
+        let inside = applies.take(
+            APPLICANT,
+            later(10).saturating_add(Duration::from_millis(999)),
+        );
+        let late = applies.take(OWNER, later(11));
+
+        assert_eq!(inside, Some(game(3)));
+        assert_eq!(late, None);
     }
 
     #[test]
