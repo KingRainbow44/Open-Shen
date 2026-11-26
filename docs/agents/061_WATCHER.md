@@ -1129,16 +1129,20 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [x] M8 watcher kinds batch 2 (Progress, 11-25): `RELIQUARY_SET_NUM`, `WEAR_RELIQUARY`,
   `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` and `TELEPORT_WITH_CERTAIN_PORTAL`, with their
   producers; tests first.
+- [x] M8 avatar kinds (Progress, 11-25, 22:58): `START_AVATAR_EXPEDITION`,
+  `FULL_SATIATION_TEAM_AVATAR_NUM` and `SHIELD_SOURCE_NUM`, with their producers; tests first.
 - [ ] The 3.4 kinds the 7.2 rows use that still have no entry, most used first:
-  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3), `FULL_SATIATION_TEAM_AVATAR_NUM`,
-  `SHIELD_SOURCE_NUM`, `SIT_DOWN_IN_POINT`, `CAPTURE_ENV_ANIMAL_REACH_NUM`,
-  `GADGET_INTERACTABLE`, `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` (1
-  each). `START_AVATAR_EXPEDITION`, `OBTAIN_AVATAR` and
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3), `SIT_DOWN_IN_POINT`,
+  `CAPTURE_ENV_ANIMAL_REACH_NUM`, `GADGET_INTERACTABLE`, `KILL_GADGETS_BY_SPECIFIC_SKILL` and
+  `DUNGEON_ENTRY_TO_BE_EXPLORED` (1 each). `OBTAIN_AVATAR` (open question 1) and
   `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` have no 7.2 row and stay out.
 
 ## Open questions
 
-None.
+1. `OBTAIN_AVATAR`: which param holds the filter type (official `AVATAR_FILTER_AVATAR_ID` 1,
+   `_WEAPON_TYPE` 2, `_ELEMENT_TYPE` 3) and which the value it must equal? The 3.4 param struct
+   lists the type first, as `PREDICATE_CURRENT_AVATAR`'s params do, but the parser has no body and
+   no 3.4 or 7.2 row uses the kind. Recommended: p0 the type, p1 the value.
 
 ## Progress
 
@@ -1980,3 +1984,36 @@ None.
   the old `cur` and now. Test
   `a_login_at_a_rewound_clock_keeps_the_later_login_as_the_current_one`, seen failing first.
   In-game check under QST-162, not run.
+- [11-25-2026] (22:58:11) Design, avatar and equipment kinds (`feat/player-quest-avatar-equip-watchers`),
+  each official 3.4 (`player/watcher/watcher.cpp`, the fire sites named). The plan's "stay out" for
+  `START_AVATAR_EXPEDITION` is lifted (QST-234 asks for it; nothing in it is guessed).
+  - `START_AVATAR_EXPEDITION` (no 7.2 row): official `ExpeditionComp` raises
+    `AvatarExpeditionStartEvent` once a start's timer runs; the watcher adds 1 for each. Player-core's
+    `expedition::start` raises the new `PlayerEventKind::ExpeditionStarted { guid, expedition_id }`,
+    translated to `WatcherEvent::ExpeditionStarted`.
+  - `FULL_SATIATION_TEAM_AVATAR_NUM` (achievement 82040, no params): official `Avatar::addSatiation`
+    raises `FullSatiationEvent` when an add ends with a penalty or above the bound; the watcher's
+    step is its refresh, `tryCorrectProgress` to `getFullSatiationTeamAvatarNum` (the player's own
+    scene team avatars with `isSatiationFull`). World-combat's `add_satiation` emits the new
+    `AvatarSatiationFull { player }` per such avatar. The kind is a `Leaf`: this crate cannot read
+    satiation, so the seam installs the refresh (`Step::Set` to the player's own `FieldAvatars`
+    that `satiation_full` holds for) and reruns it on the event.
+  - `SHIELD_SOURCE_NUM` (achievement 82062, p0 the count): official `AbilityComp::addMixins` keeps
+    per avatar a count of held `GlobalSubShieldMixin`, `ElementShieldMixin` and `EliteShieldMixin`
+    per ability name (`removeMixins` takes one back, erasing at 0) and, on each add, calls
+    `triggerShieldSourceUpdate` with the number of names, which raises `ShieldSourceNumUpdateEvent`
+    above 2. World-ability keeps `ShieldSources` (by ability hash) on the avatar in its mixin add
+    and remove hooks and emits the new `ShieldSourceNumUpdated { uid, source_num }` on each add; the
+    seam feeds it as `WatcherEvent::ShieldSourceNumUpdated`. The step adds 1 when the count is
+    above 2 and at least p0.
+  - Stays out: `OBTAIN_AVATAR` (no 7.2 row). Official compares `getAvatarFilterParam` of the
+    obtained avatar under the watcher's filter type (1 avatar id, 2 weapon type, 3 element) with its
+    filter param, but `rewriteAndCheckWatcherParam` has no decompiled body, so which slot holds
+    the type is unknown.
+  - Tests first, each against a `todo!()`: the expedition start event, world-combat's full event,
+    world-ability's shield source count, every step against the harness, the seam's full team
+    count. In-game: 82040 and 82062.
+- [11-25-2026] (23:40:00) Built the 22:58 design on `feat/player-quest-avatar-equip-watchers`; every
+  test was seen failing on its `todo!()` stub first (the expedition start test on the missing
+  event). In-game checks under QST-253 in `docs/CATALOGUE.md`, not run. `OBTAIN_AVATAR` waits on
+  open question 1 (QST-234).
