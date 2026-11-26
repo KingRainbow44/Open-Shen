@@ -1133,7 +1133,7 @@ id) and `bargains` (field 9, official `bargain_price_map_`, by bargain id:
   `the_detail_lists_trader_demands_and_recorded_bargains`,
   `coin_a_is_virtual_item_148_in_the_base_schema`; the save round trip rides on a relog in the
   first test.
-- In-game, unticked under FEA-355: the gate trace shows the coin and the cond after the three
+- In-game, unticked under FEA-356: the gate trace shows the coin and the cond after the three
   bargain quests (70518, 70522, 70523). The 7.2 Events Overview draws no `VINTAGE` page (R12-1),
   so the checks read packets.
 
@@ -3707,4 +3707,4 @@ None.
   061's `VINTAGE_MARKET_COIN_A` leaf and the detail's `market_info`. Tests seen failing against
   `todo!()` stubs (resources: wrong keys) first. The store play, delivery, strategy and slot
   requests have no 7.2 command id and stay stubbed (PRO-175); the market's open and store execs
-  are server-only (079). In-game checks recorded unticked under FEA-355, not run.
+  are server-only (079). In-game checks recorded unticked under FEA-356, not run.
