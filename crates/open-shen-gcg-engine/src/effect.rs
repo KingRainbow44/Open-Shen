@@ -630,7 +630,7 @@ impl Duel {
             }
 
             Effect::ChangeOnstage { to } => match self.switching(ctx, *to) {
-                Some((side, hop)) => self.change_onstage(catalog, side, hop),
+                Some((side, hop)) => self.change_onstage(catalog, side, hop, ctx.skill),
                 None => Vec::new(),
             },
 
@@ -1746,7 +1746,13 @@ impl Duel {
     }
 
     /// Switches `side`'s active character to the next or previous living one, wrapping, or a slot.
-    fn change_onstage(&mut self, catalog: &CardCatalog, side: Controller, hop: Hop) -> Vec<Action> {
+    fn change_onstage(
+        &mut self,
+        catalog: &CardCatalog,
+        side: Controller,
+        hop: Hop,
+        skill: SkillId,
+    ) -> Vec<Action> {
         let field = &self.fields[side.index()];
         let Some(from) = field.active else {
             return Vec::new();
@@ -1772,10 +1778,10 @@ impl Duel {
             .round_vars
             .switched_in
             .insert(card);
-        self.emit(Msg::SelectOnStage {
+        self.emit(Msg::SelectOnStageByEffect {
             controller: side,
             card,
-            reason: Reason::Effect,
+            skill,
         });
         let event = Event {
             character: Some(card),
@@ -2984,6 +2990,31 @@ mod tests {
             .map(|guid| duel.character(*guid).unwrap().energy)
             .collect();
         assert_eq!(energy, [1, 1, 0]);
+    }
+
+    #[test]
+    fn an_effect_switch_names_the_skill_running_it() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let ctx = ScriptCtx::new(own[0], SkillId(13011));
+        let effect = Effect::ChangeOnstage { to: SwitchTo::Next };
+        duel.log.clear();
+
+        duel.resolve(&catalog, vec![Action::Effect { ctx, effect }]);
+
+        let msgs: Vec<&Msg> = duel.log.iter().flat_map(|pack| &pack.msgs).collect();
+        let by_effect = Msg::SelectOnStageByEffect {
+            controller: Controller::A,
+            card: own[1],
+            skill: SkillId(13011),
+        };
+        assert!(msgs.contains(&&by_effect), "{msgs:?}");
+        assert!(
+            !msgs
+                .iter()
+                .any(|msg| matches!(msg, Msg::SelectOnStage { .. }))
+        );
     }
 
     #[test]

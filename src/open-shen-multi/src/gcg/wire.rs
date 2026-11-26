@@ -17,10 +17,10 @@ use open_shen_proto::game::{
     GCGMsgDiceReroll, GCGMsgDiceRoll, GCGMsgDuelDataChange, GCGMsgGameOver, GCGMsgModifyAdd,
     GCGMsgModifyRemove, GCGMsgMoveCard, GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer,
     GCGMsgPass, GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards,
-    GCGMsgSelectOnStage, GCGMsgSkillResult, GCGMsgTokenChange, GCGMsgUpdateController,
-    GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase, GCGPhaseDetail,
-    GCGPhaseType, GCGPlayCardCostInfo, GCGPlayerBriefData, GCGPlayerField, GCGReason,
-    GCGSelectOnStageCostInfo, GCGSkillHpChangeType, GCGSkillPreviewCardInfo,
+    GCGMsgSelectOnStage, GCGMsgSelectOnStageByEffect, GCGMsgSkillResult, GCGMsgTokenChange,
+    GCGMsgUpdateController, GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase,
+    GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo, GCGPlayerBriefData, GCGPlayerField,
+    GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType, GCGSkillPreviewCardInfo,
     GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo, GCGSkillPreviewInfo,
     GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo, GCGSkillPreviewReactionInfo,
     GCGSkillPreviewTargetInfo, GCGSkillPreviewTokenChangeInfo, GCGSkillPreviewTokenInfo, GCGToken,
@@ -175,6 +175,16 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             controller_id: controller.wire(),
             card_guid: card.get(),
             ..GCGMsgSelectOnStage::default()
+        }),
+        Msg::SelectOnStageByEffect {
+            controller,
+            card,
+            skill,
+        } => Out::SelectOnStageByEffect(GCGMsgSelectOnStageByEffect {
+            controller_id: controller.wire(),
+            skill_id: skill.0,
+            card_guid: card.get(),
+            ..GCGMsgSelectOnStageByEffect::default()
         }),
         Msg::DiceRoll {
             controller,
@@ -1234,6 +1244,26 @@ mod tests {
         let skills = [TestCatalog::EVENT_SKILL];
         assert_eq!(new.card.unwrap().skill_id_list, skills);
         assert_eq!(update.card.unwrap().skill_id_list, skills);
+    }
+
+    #[test]
+    fn a_switch_by_effect_carries_its_skill_its_side_and_the_card() {
+        let switch = Msg::SelectOnStageByEffect {
+            controller: Controller::B,
+            card: guid(6),
+            skill: SkillId(115),
+        };
+
+        let gcg_message::Message::SelectOnStageByEffect(switch) =
+            message(&switch, &test_catalog(), 0)
+        else {
+            panic!("a select on stage by effect");
+        };
+
+        assert_eq!(
+            (switch.controller_id, switch.card_guid, switch.skill_id),
+            (2, 6, 115)
+        );
     }
 
     #[test]

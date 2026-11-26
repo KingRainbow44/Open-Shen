@@ -189,6 +189,12 @@ pub enum Msg {
         card: CardGuid,
         reason: Reason,
     },
+    /// A switch an effect made, official `setOnStageBySkill`; `skill` is the one running it.
+    SelectOnStageByEffect {
+        controller: Controller,
+        card: CardGuid,
+        skill: SkillId,
+    },
     /// `faces` is emptied for the opponent; `count` stays.
     DiceRoll {
         controller: Controller,
