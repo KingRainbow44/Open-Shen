@@ -306,6 +306,7 @@ impl Duel {
         self.first = self.first_passer.take().unwrap_or(self.first);
         self.current = self.first;
         self.pending_rerolls = [0; 2];
+        self.pending_redraws = [false; 2];
         for field in &mut self.fields {
             field.passed = false;
             field.round_vars = Default::default();
@@ -390,6 +391,17 @@ impl Duel {
             self.wait(Awaiting::Discover { who, offered });
             return;
         }
+        let redraw = Controller::ALL
+            .into_iter()
+            .find(|side| self.pending_redraws[side.index()]);
+        if let Some(side) = redraw {
+            self.pending_redraws[side.index()] = false;
+            self.change_phase_in_pack(Phase::Redraw, vec![side]);
+            self.wait(Awaiting::Redraw {
+                who: BTreeSet::from([side]),
+            });
+            return;
+        }
         let granted = Controller::ALL
             .into_iter()
             .find(|side| self.pending_rerolls[side.index()] > 0);
@@ -403,7 +415,10 @@ impl Duel {
             });
             return;
         }
-        if matches!(self.phase, Phase::Die | Phase::Reroll | Phase::Discover) {
+        if matches!(
+            self.phase,
+            Phase::Die | Phase::Reroll | Phase::Discover | Phase::Redraw
+        ) {
             self.change_phase_in_pack(Phase::Main, vec![self.current]);
         }
         if let Some((card, skill)) = self.preparing(catalog, self.current) {
@@ -535,7 +550,13 @@ impl Duel {
         self.cards[&card].prepares.or_else(|| {
             self.scripted_skills(catalog, card)
                 .into_iter()
-                .find_map(|skill| catalog.script(skill)?.prepare)
+                .find_map(|skill| {
+                    let script = catalog.script(skill)?;
+                    match script.prepare_normal_attack {
+                        true => self.normal_attack(catalog, self.own_character(card)?),
+                        false => script.prepare,
+                    }
+                })
         })
     }
 
@@ -1613,5 +1634,27 @@ mod tests {
         let tunes: Vec<(CardGuid, crate::dice::DieFace)> =
             hand[1..].iter().map(|&card| (card, ice)).collect();
         assert_eq!(revise.tunes, tunes);
+    }
+
+    #[test]
+    fn a_card_preparing_a_normal_attack_spends_the_turn_on_its_holders_normal_attack() {
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            PREPARING,
+            GcgCardType::State,
+            r#""prepare_normal_attack": true"#,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let [a, b] = Controller::ALL.map(|side| duel.active(side).unwrap());
+        let preparing = create(&mut duel, &catalog, Controller::A, PREPARING, ON_ACTIVE);
+        duel.take_log();
+
+        duel.hand_turn(&catalog);
+
+        assert_eq!(duel.skill_uses(a, SkillId(11011)), 1);
+        assert_eq!(duel.character(b).unwrap().hp, 10 - 2);
+        assert_eq!(duel.card(preparing).unwrap().zone, Zone::Removed);
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
     }
 }

@@ -69,13 +69,14 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   Weapon and Arcane Legend script, played on a table against the pack's catalog.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end, round start and end phase triggers, the `Reroll`
-  phase an effect grants, a prepared skill spending its side's next turn (a script's `prepare` or
-  one its creator named), and `BeforeAction` triggers as a turn opens. Each side done with a
-  shared wait (redraw, opening character, reroll, defeat replacement) sends who is still allowed,
-  as official `notifyControllerDone`; the change to `Dice` allows both sides. Each Main wait
-  sends both sides' `CostRevise` in a `NotifyCost` pack (official `notifyCost`), which the 7.2
-  client needs before it lets a skill or switch through: costs, the usable skill ids, each hand
-  card's cost, the playable card ids and the face each hand card tunes to.
+  and `Redraw` phases an effect grants, a prepared skill spending its side's next turn (a
+  script's `prepare` or one its creator named), and `BeforeAction` triggers as a turn opens.
+  Each side done with a shared wait (redraw, opening character, reroll, defeat replacement) sends
+  who is still allowed, as official `notifyControllerDone`; the change to `Dice` allows both
+  sides. Each Main wait sends both sides' `CostRevise` in a `NotifyCost` pack (official
+  `notifyCost`), which the 7.2 client needs before it lets a skill or switch through: costs, the
+  usable skill ids, each hand card's cost, the playable card ids and the face each hand card
+  tunes to.
 - `src/preview.rs`: `Duel::skill_preview` (official `doSpecificControllerSkillPreview`): each
   active skill and each switch run on a clone of the duel, read back as `PreviewResult` (HP,
   reactions from the clone's `Attach` record, tokens, cards added and removed out of hand and
