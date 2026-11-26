@@ -69,6 +69,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   does, on join and on leave), shows the guest's arrival at `EnterSceneDone` about 5 s before the
   guest's loading screen clears, and keeps the co-op icon after the last guest leaves. Check the
   official order, then fix or reword. Tests: WLD-27.
+- [ ] **L13-2** Dungeon 4012 shows no countdown: the `DungeonDataNotify` before `EnterSceneDoneRsp`
+  is empty and the later one carries `{1: 488}`. Tests: DUN-89.
+- [ ] **L13-3** Dungeon 3001 (foggy maze) has no floor at its born point: the team falls, re-enters
+  every 2 s and dies (`ABYSS`); only a relog leaves. Tests: DUN-89, DUN-91.
 - [ ] **L12-5** (fixed for rerun) Battle pass `LOGIN` mission 72001 read 2 in the
   `BattlePassAllDataNotify` of the relog after `time reset`. No rewound login counted: each
   `time shift` ran online, so the daily refresh restarted 72001 at once and the next relog at the
