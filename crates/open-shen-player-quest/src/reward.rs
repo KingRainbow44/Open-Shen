@@ -39,7 +39,10 @@ pub(crate) fn grant(world: &mut World, player: Entity, main: MainQuestId) {
 
     match reward::items(&data, reward_id) {
         Ok(items) => {
-            let reason = ActionReason::new(ActionReasonType::QUEST_REWARD);
+            let reason = ActionReason {
+                quest_id: main.0,
+                ..ActionReason::new(ActionReasonType::QUEST_REWARD)
+            };
             item::grant(world, player, &items, reason);
         }
         Err(error) => warn!("parent {main}: {error}"),
@@ -50,6 +53,7 @@ pub(crate) fn grant(world: &mut World, player: Entity, main: MainQuestId) {
 mod tests {
     use open_shen_player_core::item;
     use open_shen_proto::MessageKind;
+    use open_shen_proto::game::{ActionReasonType, ItemAddHintNotify};
     use open_shen_types::ItemId;
 
     use crate::ops::QuestOp;
@@ -86,6 +90,24 @@ mod tests {
         let parent = at(MessageKind::FinishedParentQuestUpdateNotify);
         assert!(parent < at(MessageKind::PlayerPropNotify), "{sent:?}");
         assert!(parent < at(MessageKind::ItemAddHintNotify), "{sent:?}");
+    }
+
+    #[test]
+    fn the_reward_hint_names_its_parent_quest() {
+        let mut harness = Harness::with_live_quest();
+        harness.push(QuestOp::Finish { quest: QUEST });
+        harness.sent();
+
+        harness.push(QuestOp::Finish { quest: NEXT });
+
+        let hint = harness
+            .sent()
+            .into_iter()
+            .find(|packet| packet.kind() == MessageKind::ItemAddHintNotify)
+            .map(|packet| ItemAddHintNotify::try_from(packet).unwrap())
+            .unwrap();
+        assert_eq!(hint.reason, ActionReasonType::QUEST_REWARD.0 as u32);
+        assert_eq!(hint.quest_id, MAIN.0);
     }
 
     #[test]

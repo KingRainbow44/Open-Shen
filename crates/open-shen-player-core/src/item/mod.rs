@@ -64,6 +64,8 @@ pub struct ActionReason {
     pub reason_type: ActionReasonType,
     pub is_show_check_add_item_exceed_limit_notify: bool,
     pub item_exceed_msg_type: ItemExceedLimitMsgType,
+    /// The parent quest a quest reward is for, 0 otherwise; the hint carries it.
+    pub quest_id: u32,
 }
 
 impl ActionReason {
@@ -72,6 +74,7 @@ impl ActionReason {
             reason_type,
             is_show_check_add_item_exceed_limit_notify: true,
             item_exceed_msg_type: ItemExceedLimitMsgType::DEFAULT,
+            quest_id: 0,
         }
     }
 }

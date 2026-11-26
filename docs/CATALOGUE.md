@@ -397,6 +397,8 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
     - FAIL 2026-11-26 L15-5: Mora rose by 5000 and the hint was as named, but the reward popup showed only the 20 Primogems, no Mora tile.
     - FAIL 2026-11-23 R03-28: Mora rises by 1000 and the hint carries the converted item, but no pickup popup shows (the 7.2 client drops the Mora line).
     - The hint matches official 3.4's for a GM grant, and the 7.2 client shows no popup for a GM (38) Mora grant at all (`give 202 1000` too); the test now grants through a quest reward, rerun it
+    - FAIL 2026-11-26 L15-5: the reason 2 hint went out as described, but the Obtained popup listed only Primogem 20, no Mora.
+    - The hint now also carries `quest_id` 21023 as official 3.4's does (QST-7); the 7.2 handler queues every `item_list` line for the popup and never reads the overflow list, so rerun it, and trace the popup's list at runtime if the Mora still misses
 - [x] **ACC-77** Adventure rank rewards (`TakePlayerLevelRewardReq`): a reached level's reward is granted once, a level above the player's answers 140, a reward the bag refuses stays untaken, and taken levels are saved and sent at login.
   - unit-tested: player-core `a_reached_level_s_reward_is_granted_once`, `a_level_above_the_player_s_answers_the_official_140`, `a_reward_the_bag_check_refuses_stays_untaken`, `the_take_request_answers_with_the_level_alone`, `a_taken_level_survives_a_save`
   - [x] **In-game:** at adventure rank 2 or above, claim the rank 2 reward from the adventure rank page of the paimon menu; 10000 Mora, 3 Fine Enhancement Ore and 5 Wanderer's Advice arrive, and after a relog the rank 2 reward shows as claimed.
@@ -6674,9 +6676,10 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
 - [x] **QST-6** Finishing a main's last step ends the parent: its child states are recorded, `FinishedParentQuestUpdateNotify` goes out, its profile pictures unlock (repaired at login for parents finished before), then the main's reward is granted.
   - unit-tested: player-quest `finishing_the_last_quest_ends_the_parent_and_records_its_children`, `a_parent_reports_finished_once_it_recorded_children`, `finishing_a_parent_unlocks_its_profile_picture`, `login_unlocks_the_pictures_of_parents_finished_before`
   - [ ] **In-game:** finish main 72105 (`quest accept 7210501 --force`, then `quest finish` its steps 7210501 to 7210511), whose parent unlocks profile picture 100010; open Profile > Change Profile Picture; the picture is listed, and still is after a relog.
-- [x] **QST-7** The main's reward (`rewardIdList[reward_index]`) is granted once as `QUEST_REWARD`, after the finished parent update; an index past the list grants nothing.
-  - unit-tested: player-quest `finish_parent_grants_the_reward_once`, `the_finished_parent_update_goes_out_before_the_reward_items`, `a_reward_index_past_the_list_grants_nothing`
+- [x] **QST-7** The main's reward (`rewardIdList[reward_index]`) is granted once as `QUEST_REWARD`, after the finished parent update, and its hint names the parent in `quest_id`; an index past the list grants nothing.
+  - unit-tested: player-quest `finish_parent_grants_the_reward_once`, `the_finished_parent_update_goes_out_before_the_reward_items`, `the_reward_hint_names_its_parent_quest`, `a_reward_index_past_the_list_grants_nothing`
   - [ ] **In-game:** finish a whole short quest; the completion banner shows and the reward items appear in the bag.
+  - [ ] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, and the reward popup lists the 20 Primogems and the Mora.
 - [x] **QST-8** A step that fails its parent removes the parent at once (its post steps run first), so the quest leaves the log and can be accepted again.
   - unit-tested: player-quest `a_failed_parent_is_removed_and_its_quest_can_be_accepted_again`, `a_failed_quest_s_post_quests_run_before_its_parent_fails`
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at once, and after a relog it can be accepted again.
