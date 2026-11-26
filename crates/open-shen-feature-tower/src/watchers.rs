@@ -26,6 +26,8 @@ pub(crate) fn install_refreshes(world: &mut World) {
 pub(crate) fn report_stars(world: &mut World, player: Entity, new_stars: u32) {
     let kind = WatcherTriggerType::TowerStarsNum;
     report_with(world, player, kind, &new_stars, tower_stars_num);
+    let kind = WatcherTriggerType::TowerStarsNumCrossBpSchedule;
+    report_with(world, player, kind, &new_stars, tower_stars_num);
 
     let stars = entrance_stars(world, player);
     let kind = WatcherTriggerType::DoneTowerStars;
@@ -73,7 +75,7 @@ pub(crate) fn report_finish(world: &mut World, player: Entity, floor_index: u32,
     trigger(world, player, finished);
 }
 
-/// Official `TowerStarsNumWatcher`.
+/// Official `TowerStarsNumWatcher`; the cross schedule kind is assumed to count alike.
 fn tower_stars_num(_: &WatcherConfig, &stars: &u32) -> Option<Step> {
     (stars > 0).then_some(Step::Add(stars))
 }
@@ -148,6 +150,22 @@ mod tests {
 
         assert_eq!(tower_stars_num(&watcher, &2), Some(Step::Add(2)));
         assert_eq!(tower_stars_num(&watcher, &0), None);
+    }
+
+    #[test]
+    fn the_cross_schedule_mission_counts_the_stars_each_pass_adds() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let id = WatcherId::new(WatcherKind::BattlePass, 40113);
+        let watcher = config(WatcherTriggerType::TowerStarsNumCrossBpSchedule, ["", ""]);
+        open_shen_player_watcher::add(&mut harness.world, player, id, &watcher);
+
+        report_stars(&mut harness.world, player, 3);
+        report_stars(&mut harness.world, player, 0);
+        harness.settle();
+
+        let progress = open_shen_player_watcher::progress(&harness.world, player, id);
+        assert_eq!(progress.unwrap().cur, 3);
     }
 
     #[test]
