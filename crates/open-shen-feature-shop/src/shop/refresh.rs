@@ -170,11 +170,6 @@ pub(crate) fn day_index(at: UnixMillis, rules: DailyRules) -> i64 {
     Local::of(at, rules).day
 }
 
-/// Official `isSameDay`, days turning at the reset hour.
-pub(crate) fn same_day(a: UnixMillis, b: UnixMillis, rules: DailyRules) -> bool {
-    day_index(a, rules) == day_index(b, rules)
-}
-
 /// Official `getWeekTime`: the reset that opens the Monday of `at`'s week.
 pub(crate) fn week_start(at: UnixMillis, rules: DailyRules) -> UnixMillis {
     day_start(Local::of(at, rules).monday, rules)
@@ -403,16 +398,9 @@ mod tests {
     fn days_and_weeks_turn_at_the_reset_hour() {
         let saturday = at("2026-11-21 12:00:00");
 
-        assert!(same_day(
-            at("2026-11-21 04:00:00"),
-            at("2026-11-22 03:59:59"),
-            utc()
-        ));
-        assert!(!same_day(
-            at("2026-11-21 03:59:59"),
-            at("2026-11-21 04:00:00"),
-            utc()
-        ));
+        let day = |text| day_index(at(text), utc());
+        assert_eq!(day("2026-11-21 04:00:00"), day("2026-11-22 03:59:59"));
+        assert_eq!(day("2026-11-21 03:59:59") + 1, day("2026-11-21 04:00:00"));
         assert_eq!(week_start(saturday, utc()), at("2026-11-16 04:00:00"));
         assert_eq!(
             week_start(at("2026-11-16 03:00:00"), utc()),
