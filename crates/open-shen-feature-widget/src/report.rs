@@ -79,59 +79,77 @@ pub fn on_gather_collected(world: &mut World, player: Entity, group: u32, config
     }
 }
 
-/// Official `onClientReport`, by the material's kind; only a collect needs the widget owned.
+/// Official `onClientReport` of the material's own kind; other kinds' flags are ignored.
 pub fn report(world: &mut World, player: Entity, req: &WidgetReportReq) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let material = ItemId(req.material_id);
     let config = WidgetConfig::find(&data, material).ok_or(Retcode::INVALID_WIDGET_MATERIAL_ID)?;
     let kind = config.kind.ok_or(Retcode::INVALID_WIDGET_MATERIAL_ID)?;
-    if req.is_client_collect && kind == WidgetKind::ClientCollector {
-        let slots = world.get::<WidgetSlots>(player);
-        if slots.and_then(|slots| slots.quick_use) != Some(material) {
-            return Err(Retcode::WIDGET_NOT_SET_QUICK_USE);
+
+    match kind {
+        WidgetKind::ClientCollector => report_collect(world, player, req, &config),
+        WidgetKind::OneoffGatherPointDetector if req.is_clear_hint => {
+            let mut state = world.get_mut::<WidgetState>(player);
+            let hint = state
+                .as_mut()
+                .and_then(|state| state.detectors.remove(&material))
+                .ok_or(Retcode::WIDGET_DETECTOR_NO_HINT_TO_CLEAR)?;
+
+            notify_detectors(world, player, &BTreeMap::from([(material, hint)]));
+            Ok(())
         }
-        if item::count(world, player, material) == 0 {
-            return Err(Retcode::INVALID_WIDGET_MATERIAL_ID);
+        WidgetKind::LightStone if req.is_clear_sky_crystal_hint => {
+            let mut state = world.get_mut::<WidgetState>(player);
+            state
+                .as_mut()
+                .and_then(|state| state.sky_crystal.take())
+                .ok_or(Retcode::WIDGET_SKY_CRYSTAL_NO_HINT_TO_CLEAR)?;
+
+            notify_sky_crystal(world, player);
+            Ok(())
         }
+        WidgetKind::WeatherWizard => {
+            if req.weather_wizard_shield_value > config.shield_max {
+                return Err(Retcode::FAIL);
+            }
+
+            let mut entity = world.entity_mut(player);
+            entity.entry::<WidgetState>().or_default().into_mut().shield =
+                req.weather_wizard_shield_value;
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Official `WidgetClientCollector::onClientReport`: slotted, then owned.
+fn report_collect(
+    world: &mut World,
+    player: Entity,
+    req: &WidgetReportReq,
+    config: &WidgetConfig,
+) -> Result<(), Retcode> {
+    if !req.is_client_collect {
+        return Err(Retcode::FAIL);
+    }
+
+    let slots = world.get::<WidgetSlots>(player);
+    if slots.and_then(|slots| slots.quick_use) != Some(config.material) {
+        return Err(Retcode::WIDGET_NOT_SET_QUICK_USE);
+    }
+    if item::count(world, player, config.material) == 0 {
+        return Err(Retcode::INVALID_WIDGET_MATERIAL_ID);
     }
 
     let mut entity = world.entity_mut(player);
     let mut state = entity.entry::<WidgetState>().or_default().into_mut();
-    if req.is_client_collect {
-        if kind != WidgetKind::ClientCollector {
-            return Err(Retcode::FAIL);
-        }
-        collect(&mut state, &config);
-        let notify = ClientCollectorDataNotify {
-            client_collector_data_list: vec![collector_to_client(&state, &config)],
-            ..ClientCollectorDataNotify::default()
-        };
-        send_to(world, player, notify);
-        return Ok(());
-    }
-    if req.is_clear_hint {
-        let hint = state
-            .detectors
-            .remove(&material)
-            .ok_or(Retcode::WIDGET_DETECTOR_NO_HINT_TO_CLEAR)?;
-        notify_detectors(world, player, &BTreeMap::from([(material, hint)]));
-        return Ok(());
-    }
-    if req.is_clear_sky_crystal_hint {
-        state
-            .sky_crystal
-            .take()
-            .ok_or(Retcode::WIDGET_SKY_CRYSTAL_NO_HINT_TO_CLEAR)?;
-        notify_sky_crystal(world, player);
-        return Ok(());
-    }
-    if kind == WidgetKind::WeatherWizard {
-        if req.weather_wizard_shield_value > config.shield_max {
-            return Err(Retcode::FAIL);
-        }
-        state.shield = req.weather_wizard_shield_value;
-    }
+    collect(&mut state, config);
+    let notify = ClientCollectorDataNotify {
+        client_collector_data_list: vec![collector_to_client(&state, config)],
+        ..ClientCollectorDataNotify::default()
+    };
 
+    send_to(world, player, notify);
     Ok(())
 }
 
@@ -418,7 +436,7 @@ mod tests {
         };
         let clear_sky = WidgetReportReq {
             is_clear_sky_crystal_hint: true,
-            ..report_req(DETECTOR)
+            ..report_req(LIGHT_STONE)
         };
 
         let (world, player) = (&mut harness.world, harness.player);
@@ -436,6 +454,83 @@ mod tests {
         assert!(harness.state().detectors.is_empty());
         let unknown = report(&mut harness.world, harness.player, &report_req(ItemId(1)));
         assert_eq!(unknown, Err(Retcode::INVALID_WIDGET_MATERIAL_ID));
+    }
+
+    #[test]
+    fn a_flag_meant_for_another_kind_is_ignored() {
+        let mut harness = Harness::new();
+        harness.give(COLLECTOR, 1);
+        harness.slot(COLLECTOR);
+        let (world, player) = (&mut harness.world, harness.player);
+        on_gather_hint(world, player, DETECTOR, Some(hint(9, 1)));
+        on_gather_hint(world, player, LIGHT_STONE, Some(hint(8, 1)));
+        harness.sent();
+        let on_detector = WidgetReportReq {
+            is_client_collect: true,
+            is_clear_sky_crystal_hint: true,
+            ..report_req(DETECTOR)
+        };
+        let on_collector = WidgetReportReq {
+            is_clear_hint: true,
+            is_clear_sky_crystal_hint: true,
+            ..report_req(COLLECTOR)
+        };
+        let on_light_stone = WidgetReportReq {
+            is_client_collect: true,
+            is_clear_hint: true,
+            ..report_req(LIGHT_STONE)
+        };
+
+        let (world, player) = (&mut harness.world, harness.player);
+        let detector = report(world, player, &on_detector);
+        let collector = report(world, player, &on_collector);
+        let light_stone = report(world, player, &on_light_stone);
+
+        assert_eq!(
+            (detector, collector, light_stone),
+            (Ok(()), Err(Retcode::FAIL), Ok(()))
+        );
+        let state = harness.state();
+        assert_eq!(state.detectors[&DETECTOR], hint(9, 1));
+        assert_eq!(state.sky_crystal, Some(hint(8, 1)));
+        assert!(state.collectors.is_empty());
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_light_stone_clears_its_sky_crystal_hint() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+        on_gather_hint(world, player, LIGHT_STONE, Some(hint(8, 1)));
+        harness.sent();
+        let clear = WidgetReportReq {
+            is_clear_sky_crystal_hint: true,
+            ..report_req(LIGHT_STONE)
+        };
+
+        let cleared = report(&mut harness.world, harness.player, &clear);
+
+        assert_eq!(cleared, Ok(()));
+        assert_eq!(harness.state().sky_crystal, None);
+        let notify = harness.sent_of::<SkyCrystalDetectorDataUpdateNotify>();
+        assert_eq!(notify.len(), 1);
+    }
+
+    #[test]
+    fn the_weather_wizard_sets_its_shield_whatever_flags_ride_along() {
+        let mut harness = Harness::new();
+        let req = WidgetReportReq {
+            is_client_collect: true,
+            is_clear_hint: true,
+            is_clear_sky_crystal_hint: true,
+            weather_wizard_shield_value: 2,
+            ..report_req(WEATHER_WIZARD)
+        };
+
+        let reported = report(&mut harness.world, harness.player, &req);
+
+        assert_eq!(reported, Ok(()));
+        assert_eq!(harness.state().shield, 2);
     }
 
     #[test]

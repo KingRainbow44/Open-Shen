@@ -56,6 +56,7 @@ pub(crate) const FINCH: MonsterId = MonsterId(28020101);
 pub(crate) const FINCH_DROP: DropId = DropId(21330001);
 pub(crate) const FINCH_TRIFLE: ItemId = ItemId(2800);
 pub(crate) const COLLECTOR: ItemId = ItemId(220004);
+pub(crate) const LIGHT_STONE: ItemId = ItemId(220006);
 pub(crate) const SEELIE: ItemId = ItemId(220014);
 pub(crate) const SEELIE_ABILITY: &str = "DynamicAbility_Toys_Seelie03";
 /// Takes both slots, so attaching another avatar widget clears it from quick use too.
@@ -139,6 +140,7 @@ fn widget_tables() -> WidgetTables {
         recharge_points: 1,
         ..row(COLLECTOR, "ConfigWidgetClientCollector", 9, &[ActionPanel])
     };
+    let light_stone = row(LIGHT_STONE, "ConfigWidgetLightStone", 1, &[ActionPanel]);
     let seelie = WidgetRow {
         ability_group_name: SEELIE_ABILITY.to_owned(),
         is_team: true,
@@ -272,6 +274,7 @@ fn widget_tables() -> WidgetTables {
         detector_pair,
         scan_camera,
         collector,
+        light_stone,
         seelie,
         both,
         ring,
