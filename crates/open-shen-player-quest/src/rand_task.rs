@@ -1,8 +1,27 @@
-//! Random task reward counting after official `PlayerRandTaskComp`; spawning is not built.
+//! Random task rewards after official `PlayerRandTaskComp`; the encounter itself is the seam's.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
-use open_shen_types::UnixMillis;
+use open_shen_proto::game::ActionReasonType;
+use open_shen_types::{DropId, GroupId, UnixMillis};
+
+use crate::daily::grant_drop;
+
+/// Official `isCreatedByRandTask`, then `finishRandTask` on the scene; `None` when not created.
+pub type FinishRandTask = fn(&mut World, Entity, GroupId, u32, bool) -> Option<i64>;
+
+/// The seam's scene encounter, which bindings can't reach; unset, no group is a rand task's.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct RandTaskHooks {
+    pub finish: Option<FinishRandTask>,
+}
+
+/// Whose world the reward is paid in, official `ACTION_REASON_RAND_TASK_HOST` or `_GUEST`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Payee {
+    Host,
+    Guest,
+}
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RandTasks {
@@ -38,6 +57,22 @@ pub fn record_reward(world: &mut World, player: Entity) {
     }
 }
 
+/// Official `finishRandTask`'s per-player step: the drop and the count, only under `cap`.
+pub fn reward(world: &mut World, player: Entity, drop_id: DropId, cap: u32, payee: Payee) -> bool {
+    if reward_num(world, player) >= cap {
+        return false;
+    }
+
+    let reason = match payee {
+        Payee::Host => ActionReasonType::RAND_TASK_HOST,
+        Payee::Guest => ActionReasonType::RAND_TASK_GUEST,
+    };
+    grant_drop(world, player, drop_id, reason);
+    record_reward(world, player);
+
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -59,6 +94,18 @@ mod tests {
 
         assert_eq!((today, next_day), (2, 0));
         assert_eq!(reward_num(&harness.world, player), 1);
+    }
+
+    #[test]
+    fn a_reward_is_paid_and_counted_only_under_the_cap() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let drop_id = DropId(1);
+
+        let paid = [0; 3].map(|_| reward(&mut harness.world, player, drop_id, 2, Payee::Host));
+
+        assert_eq!(paid, [true, true, false]);
+        assert_eq!(reward_num(&harness.world, player), 2);
     }
 
     #[test]
