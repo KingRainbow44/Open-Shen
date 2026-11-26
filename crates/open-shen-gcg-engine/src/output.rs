@@ -179,6 +179,11 @@ pub enum Msg {
     CardUpdate {
         card: CardSnapshot,
     },
+    /// A card in play under a new id, same guid; 7.2 rereads its skills from `skills`.
+    CardHenshin {
+        card: CardSnapshot,
+        skills: Vec<SkillId>,
+    },
     SelectOnStage {
         controller: Controller,
         card: CardGuid,
