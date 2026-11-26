@@ -7040,17 +7040,24 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - blocked: server data (079 "Quest accept data")
   - blocked: human decision (058 open question "Quest 0 placeholder accept lists"; default: excluded)
   - blocked: human decision (058 open question "`BinOutput/Quest/` fill for 13 excel quest 0 placeholders"; default: kept)
-- [ ] **QST-88** Quest accept audit B1 (P0), main 1014 reshaped by rule R2, so 101301 accepts once 1014 ends.
+- [ ] **QST-88** Quest accept audit B1 (P0), main 1014: rule R2 withdrawn, since official 3.4 accepts 101407 on 101404 finished as the seed does; on those rows 1014 ends when talk 101404 follows 101404's plot finish, and 101301 waits on 101407.
   - plan: 080 (task B1)
+  - partial: 1014 ends on its seeded rows / 101301's main 1013 is held by the gate
+  - unit-tested: player-quest `main_1014_ends_on_its_seeded_rows_and_101301_waits_on_its_end` (real pack)
+  - [ ] **In-game:** play main 1014 to its end (talk to the NPC of 101404 and watch its dialog through); the hidden 101407 finishes on that talk and 1014 leaves the quest log.
   - [ ] **In-game:** play main 1014 to its end; 101301 is accepted on its own and shows in the quest log.
-- [ ] **QST-224** Quest accept audit B1 (P0), main 1015 reshaped by rule R2, so 101604 accepts once 1015 ends.
+    - blocked: prerequisite (main 1013 uses `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN`, which has no handler, so the gate holds 101301)
+- [ ] **QST-224** Quest accept audit B1 (P0), main 1015: rule R2 withdrawn, since official 3.4 accepts 101515 on 101506, 101510 on 101515 and 101512 on 101511 finished, as the seed does; on those rows 1015 ends when each shared talk follows its plot step's finish, and 101604 accepts.
   - plan: 080 (task B1)
-  - [ ] **In-game:** play main 1015 to its end; 101604 is accepted on its own and shows in the quest log.
-- [ ] **QST-225** Quest accept audit B1 (P0), main 2009 reshaped by rule R2, so its parent finishes.
+  - unit-tested: player-quest `main_1015_ends_on_its_seeded_rows_and_accepts_101604` (real pack)
+  - [ ] **In-game:** play main 1015 to its end; the hidden 101515 and 101512 finish on talks 101506 and 101511, 1015 leaves the quest log, and 101604 is accepted on its own and shows in the quest log.
+- [ ] **QST-225** Quest accept audit B1 (P0), main 2009: rule R2 withdrawn, since official 3.4 accepts 200926 on 200904 and 200905 on 200926 finished, as the seed does; on those rows the parent finishes when talk 200935 follows 200904's plot finish.
   - plan: 080 (task B1)
-  - [ ] **In-game:** play main 2009 to its end; the quest completes with its banner and leaves the log.
-- [ ] **QST-89** The quest accept shape check: `TalkRow` begin conds, `shape.rs`, `quest-report --shape`, the `quest_accept_shape` example and its wiki page.
+  - unit-tested: player-quest `main_2009_s_parent_finishes_on_its_seeded_rows` (real pack, forced from 200912, past the item giving)
+  - [ ] **In-game:** play main 2009 to its end; the hidden 200926 finishes on talk 200935, 200905 is offered next, and the quest completes with its banner and leaves the log.
+- [x] **QST-89** The quest accept shape check: `TalkRow` begin conds, `shape.rs` (080's detectors D1 to D5, D7 and D8 as 12 finding kinds, with anchors and blocking), `quest-report --shape [--main <id>] [--json]`, the `quest_accept_shape` example and its wiki page `docs/wiki/missing-resources/quest-accept-shape.md`.
   - plan: 080 (task T1)
+  - unit-tested: resources `talk_begin_conds_drop_blank_padding`; player-quest `finished_before_closes_over_and_rows`, `finished_before_intersects_or_rows`, `finished_before_survives_a_cycle`, `finished_before_is_none_without_a_row`, `a_counter_accepted_after_its_producer_is_late`, `a_counter_accepted_with_its_producer_is_not`, `a_co_accepted_row_clears_its_finding`, `a_talk_needing_a_finished_step_live_gates`, `a_never_finishing_side_step_off_the_finish_parent_path_is_not_blocking`, `an_or_talk_group_the_rows_serialize_is_parallel`, `a_watcher_its_anchor_waits_on_deadlocks`, `a_finish_on_a_step_finished_before_accept_never_holds`, `a_fail_on_a_step_finished_before_accept_fails_at_accept`, `a_fail_on_a_sibling_s_finishing_talk_is_a_branch`, `a_chained_second_finish_parent_is_unreachable`, `a_finish_that_holds_at_accept_is_a_late_watcher`, `a_fail_on_a_step_accepted_after_it_is_lost`, `a_sub_id_set_the_rows_serialize_is_flagged`, `a_hidden_world_step_on_a_chain_row_is_flagged`, `each_kind_s_co_accepted_fixture_is_quiet`, `only_the_four_hint_kinds_are_hints`, `the_text_render_counts_the_findings_and_names_each_anchor`, `the_json_render_writes_a_missing_anchor_as_null`; game `shape_findings_are_kept_to_the_main_asked_for`
 - [ ] **QST-90** Quest accept audit B2 (P0): main 371 (37115 with 37109), 398's talk group, 1029 and 11014.
   - plan: 080 (task B2)
   - partial: 398's counters 39805 and 39806 finish once its three talk steps have, on a pack with their `Inferred` rows (QST-66) / the rest of B2

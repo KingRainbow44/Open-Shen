@@ -869,6 +869,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   account that unlocks it: the `UnlockPersonalLineRsp` (down, 27915) and the
   `QuestListUpdateNotify` (down, 24303) right after it naming the step that accepted; each later
   step's own accept follows from the `QuestListUpdateNotify` that first carries it.
+- [11-26-2026] plan 080 B1: withdrawn, no rows. Official 3.4 accepts 101407, 101510, 101512,
+  101515, 200905 and 200926 exactly as the seed does, so rule R2 (a hidden step finished by a
+  talk offered only while its plot step runs is co-accepted with that step) contradicts official
+  for mains 1014, 1015 and 2009. On those rows a hidden step finishes only if the client's
+  `NpcTalkReq` (up, 28616) for the shared talk reaches the server after the plot step's
+  `AddQuestContentProgressReq` (up, 6284, `FINISH_PLOT`). Recoverable from one account playing
+  1014: the order of those two up messages, then the `QuestListUpdateNotify` (down, 24303) runs
+  that finish 101404 and accept and finish 101407.
 
 ### Post-3.4 quest, talk and watcher server types
 
