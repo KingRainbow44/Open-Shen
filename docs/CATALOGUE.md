@@ -10724,15 +10724,17 @@ Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors
   - unit-tested: world-home `a_kicked_visitor_gets_the_quit_notify`, `a_kick_outside_a_home_world_is_refused`
   - [ ] **In-game:** with A visiting B's realm, B kicks A from the realm's player list; A gets the kicked message and loads back into A's own world where A stood before.
     - FAIL 2026-11-26 L17-1: the owner's map says "No guests currently" with the visitor inside; the visitor's join sent `WorldPlayerInfoNotify` [owner, visitor] to the visitor only.
+    - FAIL 2026-11-26 L17-1: with the visitor standing in the realm, B's map guest button said "No guests currently"; the visitor's `WorldPlayerInfoNotify` `[B, A]` went only to the visitor, B's stayed `[B]`. Fixed for rerun: a home world enter sends it to everyone in the home, as official `HomeWorld::playerEnter` (HOM-70).
 - [x] **HOM-68** Visitors stay when the owner logs out or leaves (edit mode ends, the owner card refreshes, the home saves).
   - unit-tested: world-home `visitors_stay_when_the_owner_logs_out`, `the_owner_leaving_ends_edit_mode_and_refreshes_the_card`, `the_owner_leaving_asks_for_a_save_and_a_visitor_leaving_does_not`
   - [x] **In-game:** with a friend visiting, the owner logs out; the friend stays in the realm and can keep walking around it.
 - [x] **HOM-69** A home takes four players and keeps a slot for an absent owner; entry is refused during edit mode.
   - unit-tested: world-home `admission_refuses_a_fifth_player`, `admission_keeps_a_slot_for_an_absent_owner`, `the_owner_and_allowed_visitors_always_pass_capacity`, `admission_refuses_entry_during_edit_mode`
   - [ ] **In-game:** with the owner away, let three friends try to enter the realm in turn; the third is refused as full, and with the owner inside a third and fourth player can enter.
-- [x] **HOM-70** The owner is told when a visitor enters (`OtherPlayerEnterHomeNotify`) and leaves.
-  - unit-tested: world-home `a_visitors_first_home_scene_is_announced_to_the_owner_once`, `a_visitor_leaving_the_home_is_announced_to_the_owner`
+- [x] **HOM-70** The owner is told when a visitor enters (`OtherPlayerEnterHomeNotify`) and leaves, and everyone in the home gets the new player list (`WorldPlayerInfoNotify`) at each world enter and leave.
   - [x] **In-game:** with the owner in the realm, a friend enters and later leaves; the owner's client shows the friend's arrival and departure.
+  - unit-tested: world-home `a_visitors_first_home_scene_is_announced_to_the_owner_once`, `a_visitor_leaving_the_home_is_announced_to_the_owner`, `a_world_enter_tells_everyone_in_the_home_who_is_here_and_a_room_move_does_not`
+  - [ ] **In-game:** with the owner in the realm, a friend enters; the owner's map guest button lists the friend (with kick), and after the friend leaves it says "No guests currently" again.
 
 ### 11.13 Blueprints
 Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_world.rs`), multi (`blueprint/`). Plans: 075, 036. Milestone: M8.
