@@ -1,9 +1,10 @@
 //! Official `IrodoriActivity`'s flower themes; the flower and poetry requests lack 7.2 ids.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{IrodoriActivityDetailInfo, IrodoriFlowerData};
-use open_shen_resources::NewActivityType;
+use open_shen_resources::{NewActivityType, WatcherTriggerType};
 use open_shen_types::Retcode;
 
 use crate::dungeon_context::opening_of_type;
@@ -44,11 +45,18 @@ pub fn finish_flower_theme_by_gm(
     if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
         emit(world, IrodoriFlowerThemeFinished { uid, theme_id });
     }
+    let kind = WatcherTriggerType::IrodoriFinishFlowerTheme;
+    watcher::report_with(world, player, kind, &theme_id, flower_theme_step);
     detail.satisfied_themes.push(theme_id);
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
 
     Ok(())
+}
+
+/// Official `IrodoriFinishFlowerThemeWatcher`: `param[0]` the theme.
+fn flower_theme_step(config: &WatcherConfig, theme_id: &u32) -> Option<Step> {
+    (config.param(0) == Some(*theme_id)).then_some(Step::Add(1))
 }
 
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
@@ -65,6 +73,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_protobuf::Message;
 
@@ -82,6 +91,12 @@ mod tests {
         let record = harness.record(IRODORI);
         let detail = IrodoriDetailBin::decode(&record.detail[..]).unwrap();
         detail.satisfied_themes
+    }
+
+    fn theme_watcher(harness: &Harness) -> u32 {
+        let id = WatcherId::new(WatcherKind::Activity, IRODORI_THEME_WATCHER);
+        let progress = watcher::progress(&harness.world, harness.player, id);
+        progress.map_or(0, |progress| progress.cur)
     }
 
     fn flower_detail(harness: &Harness) -> Option<IrodoriFlowerData> {
@@ -121,6 +136,18 @@ mod tests {
         for harness in [&harness, &closed] {
             assert!(harness.caught().flower_themes.is_empty());
         }
+    }
+
+    #[test]
+    fn a_newly_satisfied_theme_moves_its_flower_theme_watcher_once() {
+        let mut harness = Harness::open(IRODORI);
+
+        finish(&mut harness, 1).unwrap();
+        assert_eq!(theme_watcher(&harness), 0);
+        finish(&mut harness, 3).unwrap();
+        finish(&mut harness, 3).unwrap();
+
+        assert_eq!(theme_watcher(&harness), 1);
     }
 
     #[test]

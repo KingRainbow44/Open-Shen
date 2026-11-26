@@ -10355,10 +10355,11 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [ ] **FEA-347** The fungus fighter's runtime cultivation counting its cultivate row's `taskId` (the GM path already counts it).
   - plan: 062 (task "The runtime cultivation's cultivate row `taskId`", needs a runtime value)
   - blocked: client recovery (`FungusCultivateReq` has no 7.2 type)
-- [x] **FEA-357** Irodori (2012) flower themes: the GM `irodori flowerfinish <theme_id>` (official `IRODORI FLOWER_FINISH`) satisfies a theme with a row once, publishing the theme's quest event, and the detail lists the satisfied themes.
-  - unit-tested: feature-activity `a_finished_theme_is_published_and_recorded_once`, `an_unknown_theme_or_a_closed_activity_changes_nothing`, `the_detail_lists_the_satisfied_themes_and_nothing_else`; resources `an_irodori_flower_theme_is_keyed_by_its_theme_id`; game `irodori_parses_flowerfinish_and_refuses_a_bad_line`
+- [x] **FEA-357** Irodori (2012) flower themes: the GM `irodori flowerfinish <theme_id>` (official `IRODORI FLOWER_FINISH`) satisfies a theme with a row once, publishing the theme's quest event and stepping its `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watcher, and the detail lists the satisfied themes.
+  - unit-tested: feature-activity `a_finished_theme_is_published_and_recorded_once`, `an_unknown_theme_or_a_closed_activity_changes_nothing`, `the_detail_lists_the_satisfied_themes_and_nothing_else`, `a_newly_satisfied_theme_moves_its_flower_theme_watcher_once`; resources `an_irodori_flower_theme_is_keyed_by_its_theme_id`; game `irodori_parses_flowerfinish_and_refuses_a_bad_line`
   - see also: QST-58
   - [ ] **In-game:** with the 2012 calendar entry of QST-58, log in and in chat `irodori flowerfinish 1`; it replies `finished flower theme 1` and the gate trace shows `ActivityInfoNotify` for 2012 whose `irodori_info` lists finished theme 1. A second `irodori flowerfinish 1` sends no notify, `irodori flowerfinish 9` replies `flower theme 9 refused: Retcode(-1)`, and the `GetActivityInfoRsp` after a relog still lists theme 1.
+  - [ ] **In-game:** with the 2012 calendar entry of QST-58, log in and in chat `irodori flowerfinish 3`; the gate trace shows `ActivityUpdateWatcherNotify` for 2012 with watcher 12012303 at 1 of 1 without a relog, and no update for 12012301, 12012302 or 12012304.
 - [ ] **FEA-358** Irodori flower arranging, poetry scanning and filling, chess and master galleries by request (official `IrodoriActivity`'s requests).
   - plan: 062 ("Irodori flower themes")
   - blocked: client recovery (`IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq` have no 7.2 command id)
