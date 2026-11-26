@@ -13,7 +13,7 @@ use open_shen_world_scene::enter::{
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::scene::{
-    despawn_scene, get_or_spawn_scene_of_kind, players_in_scene, scene_entity,
+    despawn_scene, get_or_spawn_scene, players_in_scene, scene_entity,
 };
 use open_shen_world_scene::team::on_field;
 use tracing::{debug, warn};
@@ -179,7 +179,7 @@ pub fn enter(world: &mut World, plan: EnterPlan) -> Result<Entity, DungeonError>
     let id = plan.dungeon_id;
     let def = DungeonDef::resolve(world.resource::<GameData>(), id)?;
     let scene_id = def.scene_id;
-    let scene = get_or_spawn_scene_of_kind(world, scene_id, SceneKind::Dungeon)
+    let scene = get_or_spawn_scene(world, scene_id)
         .map_err(|error| DungeonError::Refused(id, error.retcode()))?;
     let created = world.get::<DungeonScene>(scene).is_none();
     if created {
