@@ -113,11 +113,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   drops end as official: a slip revive costs a tenth of max HP, the die prompt allows 10 revives
   and the 240 s limit fails the run. Both 3001 checks are blocked (050, 11-26 entry). Tests:
   DUN-89, DUN-91.
-- [ ] **L13-2** (fixed for rerun) Dungeon 4012 (a 480 s `DUNGEON_COND_IN_TIME`) loaded with no
-  countdown: the init's `DungeonDataNotify` before `EnterSceneDoneRsp` was empty, and the end time
-  `{1: 488}` came only after it, from a run started on the first arrival. Official 3.4 starts the
-  clock when the instance is made (and again on a reset), so the init now sends the end time, the
-  way points, then the data, in official order (050, 11-26 entry). Tests: DUN-89.
 - [ ] **L15-4** The L13-2 rerun still shows no countdown in dungeon 4012, with `{1: 480}`, the way
   points and an empty data notify before `EnterSceneDoneRsp`. Not the empty notify (the 7.2
   client keeps key 1 in its own field) and not the unit (a scene second against `SceneTimeNotify`,
