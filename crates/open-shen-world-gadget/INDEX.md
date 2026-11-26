@@ -32,7 +32,7 @@ monster weapons and the monster death pipeline.
   `on_creature_died`, subscribed before the death handlers, kills alive-by-owner sub creatures and
   runs world-ability's `owner_killed`; `leaving_with_owner`, 039's `InfoHooks::leaving_with`, takes
   the living alive-by-owner ones out in their owner's disappear. `spawn_at_avatar`
-  (`ITEM_USE_MAKE_GADGET`) has no caller.
+  (`ITEM_USE_MAKE_GADGET`, the game seam's item effect).
 - `src/amber_wind.rs`: Official `getAmberWindNewGadgetId`: a group `AmberWind` gadget in a group
   with an area spawns as the id its city's reached statue level names (`new_gadget_id`), the level
   read through `CityLevelRead`, which the game installs.

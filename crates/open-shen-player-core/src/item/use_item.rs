@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
 use open_shen_resources::{ItemUse, ItemUseOp, ItemUseTarget, MaterialRow, ResourcePack, drop};
-use open_shen_types::{DropId, Guid, ItemCount, ItemId, ItemType, LifeState};
+use open_shen_types::{DropId, GadgetId, Guid, ItemCount, ItemId, ItemType, LifeState};
 use tracing::warn;
 
 use super::cooldown::{in_cooldown, start};
@@ -46,6 +46,10 @@ pub enum ItemEffect {
         buff: u32,
         duration_ms: u32,
         avatars: Vec<Guid>,
+    },
+    /// `ITEM_USE_MAKE_GADGET`: one gadget ahead of the current avatar, never times the count.
+    MakeGadget {
+        gadget_id: GadgetId,
     },
     /// Official `afterUseItem`, after every op.
     Satiation {
@@ -102,9 +106,10 @@ impl UsePlan {
 const REASON: ActionReasonType = ActionReasonType::PLAYER_USE_ITEM;
 
 /// Not built: the `PLAYER_AVATAR` target, an unknown target, unclaimed ops.
-const BUILT_OPS: [ItemUseOp; 9] = [
+const BUILT_OPS: [ItemUseOp; 10] = [
     ItemUseOp::AddItem,
     ItemUseOp::OpenRandomChest,
+    ItemUseOp::MakeGadget,
     ItemUseOp::AddElemEnergy,
     ItemUseOp::AddAllEnergy,
     ItemUseOp::AddCurStamina,
@@ -305,6 +310,7 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
                 }
             }
             ItemUseOp::OpenRandomChest => open_chest(world, player, &data, item_use, count),
+            ItemUseOp::MakeGadget => effects.extend(made_gadget(item_use)),
             ItemUseOp::AddElemEnergy => effects.extend(elem_energy(item_use, count)),
             ItemUseOp::AddAllEnergy => {
                 let value = param_f32(item_use, 0).map(|value| value * count as f32);
@@ -420,6 +426,14 @@ fn add_chain_levels(world: &mut World, player: Entity, item_use: &ItemUse, count
     set_chain_level(world, player, chain_id, raised, ChainNotify::Send);
 }
 
+/// Official `useItemMakeGadget` gives up on a param 0 that is no number.
+fn made_gadget(item_use: &ItemUse) -> Option<ItemEffect> {
+    let gadget_id = item_use.use_param.first()?.parse().ok()?;
+    Some(ItemEffect::MakeGadget {
+        gadget_id: GadgetId(gadget_id),
+    })
+}
+
 fn param_f32(item_use: &ItemUse, slot: usize) -> Option<f32> {
     item_use.use_param.get(slot)?.parse().ok()
 }
@@ -435,8 +449,9 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{
-        BUFF_DISH, CHAIN_ITEM, CLAIMABLE, DULL_BLADE, ENERGY_DISH, FRAGILE_RESIN, HEAL_DISH,
-        HP_ITEM, Harness, ITEM_CHAIN, LOOT_CHEST, ORE, REVIVE_DISH, STAMINA_DISH, test_pack,
+        BUFF_DISH, CHAIN_ITEM, CLAIMABLE, DULL_BLADE, ENERGY_DISH, FRAGILE_RESIN, GADGET_ITEM,
+        HEAL_DISH, HP_ITEM, Harness, ITEM_CHAIN, LOOT_CHEST, ORE, REVIVE_DISH, STAMINA_DISH,
+        test_pack,
     };
     use crate::item::{EquipInit, count, grant, grant_equipment};
     use crate::scene_progress::GadgetChains;
@@ -507,6 +522,19 @@ mod tests {
             current: team.first().copied(),
             chosen,
         }
+    }
+
+    #[test]
+    fn a_gadget_item_makes_its_gadget() {
+        let mut harness = holding(&[(GADGET_ITEM, 2)]);
+
+        let effects = try_use(&mut harness, GADGET_ITEM, 1).unwrap();
+
+        let made = ItemEffect::MakeGadget {
+            gadget_id: GadgetId(70_300_080),
+        };
+        assert_eq!(effects, [made]);
+        assert_eq!(count(&harness.world, harness.player, GADGET_ITEM), 1);
     }
 
     #[test]
