@@ -72,7 +72,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
   monster or gadget config (with `lightWeightRemove`; 7.2's level entity `abilityName` by alias),
   its `combat.property` HP guards
-  (`CombatProperty`) and its `move` type (`ConfigMove`).
+  (`CombatProperty`), its `move` type (`ConfigMove`) and its `entityTags.initTags`
+  (`ConfigEntityTags`).
 - `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
   attack, defense, lock HP, invincible, creator property, `level` and `LevelOption`) and the
   `equipment.attachTo` point (`attach_point`, a monster weapon's part), the `vehicle` block

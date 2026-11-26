@@ -8,6 +8,7 @@ pub struct ConfigEntity {
     pub combat: ConfigCombat,
     #[serde(rename = "move")]
     pub movement: ConfigMove,
+    pub entity_tags: ConfigEntityTags,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -20,6 +21,12 @@ pub struct EntityAbility {
     pub ability_override: String,
     /// Left off a light config monster, as official `getAllStaticConfigAbilities`.
     pub light_weight_remove: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ConfigEntityTags {
+    pub init_tags: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -104,6 +111,15 @@ mod tests {
         assert!(config.combat.property.is_lock_hp);
         assert!(!config.combat.property.is_invincible);
         assert_eq!(config.movement.kind, "ConfigAnimatorMove");
+    }
+
+    #[test]
+    fn a_gadget_config_reads_its_initial_entity_tags_in_file_order() {
+        let config: ConfigEntity = serde_json::from_str(
+            r#"{ "entityTags": { "initTags": ["Is_Fish", "CannonTarget"] }, "hasModel": true }"#,
+        )
+        .unwrap();
+        assert_eq!(config.entity_tags.init_tags, ["Is_Fish", "CannonTarget"]);
     }
 
     #[test]
