@@ -27,6 +27,7 @@ pub enum NewActivityActionType {
     ActivateSale,
     DeactivateSale,
     SendMail,
+    OpenVintageOpenBooth,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -53,6 +54,7 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_ACTIVATE_SALE" => Self::ActivateSale,
             "NEW_ACTIVITY_ACTION_DEACTIVATE_SALE" => Self::DeactivateSale,
             "NEW_ACTIVITY_ACTION_SEND_MAIL" => Self::SendMail,
+            "NEW_ACTIVITY_ACTION_OPEN_VINTAGE_OPEN_BOOTH" => Self::OpenVintageOpenBooth,
             _ => return None,
         };
 
@@ -163,6 +165,10 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_SEND_MAIL"),
             Some(NewActivityActionType::SendMail)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_VINTAGE_OPEN_BOOTH"),
+            Some(NewActivityActionType::OpenVintageOpenBooth)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),

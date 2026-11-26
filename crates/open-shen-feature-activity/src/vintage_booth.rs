@@ -1,14 +1,34 @@
-//! Official `VintageActivity`'s booth decorations, cut to the collected count and its watcher.
+//! Official `VintageActivity`'s booth: its opening, the collected decorations and their watcher.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
+use open_shen_proto::game::VintageBoothUsedItemData;
 use open_shen_resources::{NewActivityType, WatcherTriggerType};
 use tracing::debug;
 
 use crate::dungeon_context::opening_of_type;
+use crate::ids::ActivityId;
+use crate::info::send_info;
 use crate::proto::VintageDetailBin;
 use crate::record::{read_detail, write_detail};
+
+/// Official `execAction`'s `OPEN_VINTAGE_OPEN_BOOTH`: the booth opens, the info goes out.
+pub(crate) fn open_booth(world: &mut World, player: Entity, activity: ActivityId) {
+    let mut detail = read_detail::<VintageDetailBin>(world, player, activity).unwrap_or_default();
+    detail.booth_open = true;
+    write_detail(world, player, activity, &detail);
+
+    send_info(world, player, activity);
+}
+
+/// Official `VintageBoothUsedItemData::toClient`; no decoration is stored, so no gadget.
+pub(crate) fn booth_data(detail: &VintageDetailBin) -> VintageBoothUsedItemData {
+    VintageBoothUsedItemData {
+        is_open: detail.booth_open,
+        ..VintageBoothUsedItemData::default()
+    }
+}
 
 /// Official `VintageActivity::onObtainItemEvent`: booth furniture got while open adds up.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
@@ -58,11 +78,12 @@ mod tests {
     use open_shen_player_core::event::emit_player;
     use open_shen_player_core::item::ObtainedItem;
     use open_shen_player_watcher::{WatcherId, WatcherKind};
-    use open_shen_proto::game::ActionReasonType;
+    use open_shen_proto::game::activity_info::Detail;
+    use open_shen_proto::game::{ActionReasonType, ActivityInfo, ActivityInfoNotify};
     use open_shen_types::ItemId;
 
     use super::*;
-    use crate::ids::ActivityId;
+    use crate::info::activity_info;
     use crate::proto::VintageDetailBin;
     use crate::record::read_detail;
     use crate::testing::*;
@@ -119,5 +140,43 @@ mod tests {
         obtain(&mut closed, BOOTH_FURNITURE[0], 3);
 
         assert_eq!((collected(&closed), watcher_cur(&closed)), (0, 0));
+    }
+
+    fn booth(info: Option<ActivityInfo>) -> Option<VintageBoothUsedItemData> {
+        let Some(Detail::VintageInfo(detail)) = info?.detail else {
+            return None;
+        };
+
+        detail.booth_data
+    }
+
+    #[test]
+    fn the_open_booth_exec_opens_the_booth_and_resends_the_info() {
+        let mut harness = Harness::open(VINTAGE);
+        harness.sent();
+
+        open_booth(&mut harness.world, harness.player, ActivityId(VINTAGE));
+
+        let infos = harness.sent_of::<ActivityInfoNotify>();
+        let sent: Vec<_> = infos
+            .into_iter()
+            .map(|notify| booth(notify.activity_info))
+            .collect();
+        let open = VintageBoothUsedItemData {
+            is_open: true,
+            ..VintageBoothUsedItemData::default()
+        };
+        assert_eq!(sent, [Some(open.clone())]);
+        let info = activity_info(&harness.world, harness.player, ActivityId(VINTAGE));
+        assert_eq!(booth(info), Some(open));
+    }
+
+    #[test]
+    fn a_booth_never_opened_shows_closed_in_the_detail() {
+        let harness = Harness::open(VINTAGE);
+
+        let info = activity_info(&harness.world, harness.player, ActivityId(VINTAGE));
+
+        assert_eq!(booth(info), Some(VintageBoothUsedItemData::default()));
     }
 }

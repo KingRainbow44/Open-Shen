@@ -453,8 +453,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/NewActivityExec.json` (`activityId`, `openDay`, `type`, `param`: official
   `NewActivityExec` with the activity day it ran on) by activity; an activity the excel lacks, a
   day 0 or a repeated row fails the load, and an action no reader runs keeps its name; the
-  enum also names the cond exec types feature-activity's `cond_exec.rs` runs, the sale and mail
-  ones included.
+  enum also names the cond exec types feature-activity's `cond_exec.rs` runs, the sale, mail
+  and vintage booth ones included.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
   the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not

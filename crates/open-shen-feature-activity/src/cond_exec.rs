@@ -18,6 +18,7 @@ use crate::ids::{ActivityCondId, ActivityId};
 use crate::record::{Activities, CondState};
 use crate::sale::{self, SaleChange};
 use crate::vintage;
+use crate::vintage_booth;
 
 /// Official `getDefaultWorldMainSceneId`, the scene of a point exec without a scene param.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
@@ -47,6 +48,7 @@ pub(crate) enum CondAction {
     Sale(u32, SaleChange),
     /// A `MailExcelConfigData` id.
     SendMail(u32),
+    OpenVintageBooth,
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -103,6 +105,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::UnlockFleurFairDungeon | Action::FleurFairOpenDungeonSection => {
             return Err(ExecError::Unsupported);
         }
+        Action::OpenVintageOpenBooth => CondAction::OpenVintageBooth,
     };
 
     Ok(parsed)
@@ -281,6 +284,7 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::SendMail(config_id) => {
             send_notify_mail(world, uid, player, activity, config_id)
         }
+        CondAction::OpenVintageBooth => vintage_booth::open_booth(world, player, activity),
         CondAction::Nothing => debug!("activity {activity:?}: a group exec official only logs"),
     }
 }
@@ -473,6 +477,10 @@ mod tests {
                 CondAction::Sale(8, SaleChange::Deactivate),
             ),
             (exec(Action::SendMail, &["84"]), CondAction::SendMail(84)),
+            (
+                exec(Action::OpenVintageOpenBooth, &["1"]),
+                CondAction::OpenVintageBooth,
+            ),
             (exec(Action::ForbidGroup, &[]), CondAction::Nothing),
         ];
         for (exec, expected) in checks {

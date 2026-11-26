@@ -28,6 +28,7 @@ use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::VintageDetailBin;
 use crate::record::{Activities, read_detail, write_detail};
+use crate::vintage_booth;
 use crate::vintage_camp;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
@@ -196,6 +197,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     Some(Detail::VintageInfo(VintageActivityDetailInfo {
         present_stage_map: stages,
         camp_stage_map: vintage_camp::stage_map(&data, &detail, begin, rules),
+        booth_data: Some(vintage_booth::booth_data(&detail)),
         is_content_closed: detail.is_content_closed,
         ..VintageActivityDetailInfo::default()
     }))
