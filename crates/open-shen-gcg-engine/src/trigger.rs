@@ -9,7 +9,7 @@ use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
 use crate::phase::Phase;
 use crate::resolve::Action;
 use crate::script::{
-    CardMark, CardTag, Condition, Count, EventValue, Parity, Side, TriggerPoint, Value,
+    CardMark, CardTag, Condition, Count, EventValue, Parity, Side, Trigger, TriggerPoint, Value,
 };
 use crate::state::{Duel, Life, Zone};
 
@@ -279,40 +279,63 @@ impl Duel {
         events
     }
 
-    /// The first `WouldBeDefeated` trigger of `character`'s attachments that holds now.
+    /// The first `WouldBeDefeated` trigger that holds now: `character`'s attachments', then the
+    /// `either_side` ones of its owner's other cards in board order.
     pub(crate) fn defeat_guard(
         &self,
         catalog: &CardCatalog,
         character: CardGuid,
     ) -> Option<Action> {
+        let owner = self.owner(character);
         let event = Event {
             character: Some(character),
-            ..Event::at(TriggerPoint::WouldBeDefeated, self.owner(character))
+            ..Event::at(TriggerPoint::WouldBeDefeated, owner)
         };
         let attachments = self.character(character)?.attachments.clone();
+        let elsewhere: Vec<CardGuid> = self
+            .board(catalog, owner)
+            .into_iter()
+            .filter(|card| self.owner(*card) == owner && !attachments.contains(card))
+            .collect();
 
-        attachments.into_iter().find_map(|card| {
-            self.scripted_skills(catalog, card)
-                .into_iter()
-                .find_map(|skill| {
-                    let script = catalog.script(skill)?;
-                    let ctx = ScriptCtx {
-                        event: Some(event.clone()),
-                        ..ScriptCtx::new(card, skill)
-                    };
-                    let index = script.triggers.iter().position(|trigger| {
-                        trigger.point == TriggerPoint::WouldBeDefeated
-                            && self.holds(catalog, &ctx, &trigger.when)
-                    })?;
-                    self.round_use_left(catalog, card, skill)
-                        .then(|| Action::Trigger {
-                            card,
-                            skill,
-                            index,
-                            event: event.clone(),
-                        })
+        attachments
+            .into_iter()
+            .find_map(|card| self.defeat_guard_of(catalog, card, &event, |_| true))
+            .or_else(|| {
+                elsewhere.into_iter().find_map(|card| {
+                    self.defeat_guard_of(catalog, card, &event, |trigger| trigger.either_side)
                 })
-        })
+            })
+    }
+
+    fn defeat_guard_of(
+        &self,
+        catalog: &CardCatalog,
+        card: CardGuid,
+        event: &Event,
+        heard: impl Fn(&Trigger) -> bool,
+    ) -> Option<Action> {
+        self.scripted_skills(catalog, card)
+            .into_iter()
+            .find_map(|skill| {
+                let script = catalog.script(skill)?;
+                let ctx = ScriptCtx {
+                    event: Some(event.clone()),
+                    ..ScriptCtx::new(card, skill)
+                };
+                let index = script.triggers.iter().position(|trigger| {
+                    trigger.point == TriggerPoint::WouldBeDefeated
+                        && heard(trigger)
+                        && self.holds(catalog, &ctx, &trigger.when)
+                })?;
+                self.round_use_left(catalog, card, skill)
+                    .then(|| Action::Trigger {
+                        card,
+                        skill,
+                        index,
+                        event: event.clone(),
+                    })
+            })
     }
 
     /// Whether the script of `skill` on `card` may still act this round.

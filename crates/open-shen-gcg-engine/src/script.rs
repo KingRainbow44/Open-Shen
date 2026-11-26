@@ -462,6 +462,9 @@ pub enum Effect {
         /// Only the summons whose rows carry this tag.
         #[serde(default)]
         tag: Option<CardTag>,
+        /// Only the summons of this id.
+        #[serde(default)]
+        card: Option<CardId>,
     },
     /// That many of the opponent's highest current cost hand cards move to the owner's hand.
     StealHand {
@@ -520,6 +523,10 @@ pub enum Effect {
     /// The owner's cards in play of one id of a pair become the other, keeping all they hold.
     Henshin {
         pairs: Vec<[CardId; 2]>,
+    },
+    /// This card, while in its owner's hand, takes the id `card`.
+    HenshinInHand {
+        card: CardId,
     },
 }
 
@@ -586,6 +593,7 @@ impl Effect {
     fn henshin_cards(&self, out: &mut Vec<CardId>) {
         match self {
             Self::Henshin { pairs } => out.extend(pairs.iter().flatten()),
+            Self::HenshinInHand { card } => out.push(*card),
             _ => {
                 for effect in self.inner() {
                     effect.henshin_cards(out);
@@ -682,6 +690,7 @@ impl Effect {
             | Self::CreateFromToken { .. }
             | Self::ActAgain
             | Self::Henshin { .. }
+            | Self::HenshinInHand { .. }
             | Self::TriggerEndPhase { .. } => {}
         }
     }
@@ -1389,6 +1398,10 @@ pub enum Target {
     ShieldCombatStatus,
     /// The owner's living character missing the least HP, the first of a tie.
     LeastHurt,
+    /// The opponent's living character with the least HP, the first of a tie.
+    OpponentLowestHp,
+    /// The opponent's living character before its active one, wrapping; none when it is alone.
+    OpponentPrevious,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -1475,6 +1488,8 @@ pub enum MarkPick {
     DeckRandom,
     /// This card, while it is in its owner's hand.
     This,
+    /// The firing event's cur card, while it is in its owner's hand.
+    EventCard,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -1505,6 +1520,8 @@ pub enum SwitchTo {
     Selected,
     /// The living character this card is attached to.
     Holder,
+    /// The opponent's living character nearest the cur character's position, the lower on a tie.
+    OpponentNearest,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
