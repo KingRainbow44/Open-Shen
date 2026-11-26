@@ -627,7 +627,7 @@ Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), r
   - [x] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and `Server/ReliquarySubStatWeight.json`, `give 51110 1 @100000005` (a one-star artifact), then destroy it from the bag's artifact page; it leaves the bag and Mora rises by 420.
 - [x] **ACC-124** Expiring materials disappear at their time and return what their delete row gives (`TakeMaterialDeleteReturnReq` 5678, `MaterialDeleteReturnNotify` 25858, `delete_info` in the bag), as official 3.4: count down and delay week batches, a date time stack at once, the earliest batch spent first, returns owed until taken, seed returns never granted.
   - unit-tested: player-core `returns_round_by_the_round_type_on_the_whole_count`, `a_count_down_batch_expires_its_seconds_after_it_was_obtained`, `a_delay_week_batch_expires_in_the_later_week`, `a_date_time_material_expires_all_at_once`, `spending_takes_the_earliest_batch_first`, `taking_returns_grants_only_the_requested_type`, `a_relog_after_the_delete_time_expires_on_spawn`, `the_bag_shows_each_batch_and_the_row_s_config`; resources `each_expire_type_reads_its_params`, `rows_official_refuses_fail_the_load`
-  - partial: built on the `Server/MaterialDelete.json` overlay / no rows ship: the general rows are server-side and the 7.2 client holds only the Beyond ones; `MaterialDeleteUpdateNotify` has no 7.2 id and is not sent
+  - partial: built on the `Server/MaterialDelete.json` overlay, which ships the official 3.4 server's 98 rows (PLT-285) / rows for materials newer than 3.4 are server-side and the 7.2 client holds only the Beyond ones; `MaterialDeleteUpdateNotify` has no 7.2 id and is not sent
   - blocked: server data (079 "Expiring material delete rows")
   - [ ] **In-game:** add a `Server/MaterialDelete.json` row `{"id": 101001, "expireType": "CountDown", "expireTimeParam": ["120"], "returnItemMap": {"202": 2}}`, restart, grant ten Crystal Chunks (101001); the bag shows them with a two-minute expiry, after two minutes they leave the bag, and the bag's expired items dialog shows the ten chunks and 20 Mora, which taking it grants.
   - [ ] **In-game:** with the same row, grant ten chunks, relog after the two minutes; they are gone on login and the expired items dialog still offers the 20 Mora.
@@ -12120,12 +12120,19 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
 - [ ] **PLT-281** A `packs/7.2.0` pack is built and released, passing `the_real_pack_loads_without_errors`.
   - plan: 018
 - [ ] **PLT-282** `names/excel/` is seeded for the M1 and M2 tables from evidence.
+  - partial: every M1 and M2 key a plan reads or waits on and evidence locates is named (`unlockType`, `transformBaseCount`, `shareCDID`, the three special energy keys, `isDeleteMapMarkPoint`) / the special proud skill opens and the glider id pair are not
+  - blocked: client recovery (`AvatarSkillDepotExcelConfigData` special proud skill open keys, `AvatarFlycloakExcelConfigData` id pair)
   - plan: 018
-- [ ] **PLT-283** The obfuscated `RandomQuestEntranceExcelConfigData.filterList` keys are named.
-  - plan: 018
-- [ ] **PLT-284** `TeamCounterAvatars` is seeded (the `ReliquaryPowerupWeight` half of the same 018 box is done, PLT-273).
+- [x] **PLT-283** The obfuscated `RandomQuestEntranceExcelConfigData.filterList` keys are named (`filterType`, `filterFactor`, `filterParamList`).
+  - plan: 018, 058
+- [x] **PLT-284** `TeamCounterAvatars` needs no overlay: 057 builds the moon phase and Hexenzirkel lists from the 7.2 client tables (the `ReliquaryPowerupWeight` half of the same 018 box is done, PLT-273).
+  - unit-tested: player-core `the_counter_lists_come_from_the_feature_tags_and_topics`
+  - see also: ACC-191
   - plan: 018, 057
-- [ ] **PLT-285** `MaterialDelete` rows and `GachaProbRule`'s `radiance` come from the recovered rows.
+- [x] **PLT-285** `Server/MaterialDelete.json` ships the official 3.4 server's 98 rows (`Extracted`, pack format 2.13) and `GachaProbRuleConfig`'s character event rule its `radiance` (`Recovered`).
+  - unit-tested: resources `each_expire_type_reads_its_params`, `rows_official_refuses_fail_the_load`, `a_prob_rule_reads_its_item_type_rows_and_radiance_table`
+  - see also: ACC-124
+  - [ ] **In-game:** on a pack carrying the seeded `Server/MaterialDelete.json`, `give 101801 1 @100000005` (Asterism Shard, a `DateTime` row whose time has passed); it leaves the bag at once and the bag's expired items dialog lists it.
   - plan: 018, 055, 063
 - [ ] **PLT-286** `Server/ViewpointOneoff.json` is generated in the build.
   - plan: 018, 048

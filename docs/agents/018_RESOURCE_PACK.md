@@ -232,13 +232,18 @@ entry exists its consumer runs on its configured fallback.
 | `Ability` | `LEKFLPFPKLC`, `GLMIOJMEJMA`; `$type` value `EKFEGIIACOL` | `maxHpDebtRatio`, `hpDebtTags`; `ByHealTag` | added, located (the one `LimitHpDebtsByTagMixin`'s dynamic float key and string list; the 7.2 client's heal tag check, Starlight's name) | 043, 045 |
 | `Common/ConfigGlobalCombat.json` | `DGMMHCBBEJK`, if it is | `dungeonAbilities` | added once 044 identifies it (`ECKEKIALKKH` is `nonHumanoidMoveAbilities`) | 044, 045, 050 |
 | `OverflowTransformExcelConfigData` | `LMHOIAPIKIF` | `transformBaseCount` | located (3.4 `transform_base_count`; 1 on the one row) | 054 |
-| `ProfilePictureExcelConfigData` | `FBFBNKHLFAO` | `unlockType` | located (`PROFILE_PICTURE_UNLOCK_BY_*` values; post-3.4, so no 3.4 name); not yet in the map, 017 reads it through an alias meanwhile | 054 |
+| `ProfilePictureExcelConfigData` | `FBFBNKHLFAO` | `unlockType` | added, located (`PROFILE_PICTURE_UNLOCK_BY_*` values; post-3.4, so no 3.4 name); 017 keeps its alias for older packs | 054 |
+| `RandomQuestEntranceExcelConfigData` | `filterList[].NJEPLOJHBCE`, `DIDEGDKGONM`, `NEBMMPNGPJG` | `filterType`, `filterFactor`, `filterParamList` | added, located by type against the 3.4 `RandomQuestFilterConfig` (hk4e-sources): the one `RQ_FILTER_*` enum, the one placeholder string, the one number list | 058 |
+| `SceneExcelConfigData` | `EBDNOHNPCAI` | `isDeleteMapMarkPoint` | added, located by value: true on scenes 4, 7 and 9, exactly the official 3.4 rows that set it, and on no other scene the 3.4 table has; AstaPS-Resource's `isDeleteMapMarkPoint` (`HFGEEFKGLCB`) is none of the three; not read yet | 057 |
+| `AvatarSkillExcelConfigData` | `DLHLHKFPKDI`, `GCDLBAKIMND`, `KMGPLDMAFNC` | `specialEnergyCostType`, `specialEnergyCostMax`, `specialEnergyCostStart` | added, located by value (AstaPS-Resource's rows 11065, 11145 and 11147); 017 keeps its aliases for older packs | 045 |
+| `AvatarSkillDepotExcelConfigData` | `LHFOOPMJHBN`, its entries' `FINHFCNILNN` and `HGNPCIHMABD` | the special proud skill opens, their open condition type and its params | to locate on the 7.2 client: post-3.4, so no 3.4 name, and AstaPS-Resource names only the list and the type (`specialProudSkillOpens`, `unlockCondition`), leaving the params (the quest ids) obfuscated | 056 |
+| `AvatarFlycloakExcelConfigData` | `FBBOPPGICOK`, `FLEHHGDBLBH` | `flycloakId` and one other id | to locate on the 7.2 client: the two keys are equal on all 19 rows, as AstaPS-Resource's `flycloakId` and `material_id` are, so the values cannot tell them apart; 017 reads `FBBOPPGICOK` by its 7.2 key | 056 |
 | `AvatarExtraLevelExcelConfigData` | `DEBJGHMLJKG`, `IICJAJNFIOC` | `fromLevel`, `toLevel` | added, located by value (90 to 95, 95 to 100) | 056 |
 | `AvatarWeaponSkinExcelConfigData` | `FBONEHOCBGM` | `weaponSkinId` | added, located by value (the ids `ITEM_USE_ADD_WEAPON_SKIN` lists, and AstaPS-Resource's `weaponSkinId` on the same `itemId`); the 7.2 client's skin table loader keys its dictionary by this field | 056 |
 | `AvatarWeaponSkinExcelConfigData` | `OHIOEHOEJMI` | the use time type | to locate: the 7.2 client types it as the `USE_TIME_TYPE_*` enum (20 rows read `USE_TIME_TYPE_LEY_LINE`), but keeps no field names for the table, and AstaPS-Resource's dump leaves it obfuscated too; 056's skin expiry waits on it | 056 |
 | `AvatarWeaponSkinExcelConfigData` | `NJOCABMDBMO` | not the group id | to locate: values 1001, 1002 and 101, each 1001 or 1002 spanning two `AvatarWeaponSkinGroupExcelConfigData` groups, so group membership comes from the group table's own skin lists; no plan reads it | 056 |
 | `MaterialExcelConfigData` | none by the 3.4 name | `autoEnterBag` | not in the 7.2 data (no obfuscated material key matches it); the pack tool seeds the column from the official 3.4 values (format 2.12), and `Server/DropMaterial`'s `autoPick` stands in only on an older pack | 048 |
-| `DungeonChallengeConfigData` | none by the 3.4 name | `isSettleWhenAllRelatedPlayerExitSightAsChild` | to locate through the 3.4 name; reads false until then | 047 |
+| `DungeonChallengeConfigData` | none | `isSettleWhenAllRelatedPlayerExitSightAsChild` | not in the 7.2 data: the 7.2 table has no obfuscated key, and the official 3.4 data sets the column on challenges 235 and 236 only, so it is server data (`079#challenge-settle-and-counting`); reads false | 047 |
 | `GCGRuleExcelConfigData` | `NHAGNPBLKNA`, `EGFNJPBJFGM` | `initTimeOut`, `disconnectTimeOut` | added, located by value: 7.2 rule 1 matches AstaPS-Resource's rule 1 (100, `disconnectTimeOut` 120) | 037, 074 |
 | `GCGRuleExcelConfigData` | none | the monster think time | not in the 7.2 client: its rule class holds no list or scalar a think time could be (037, 11-24-2026), so it is server data (`079#gcg-ai-trees-and-timing`); 037's 1 s config stands in | 037 |
 | `GCGRuleExcelConfigData` | `GGMHGAOOLCH`, `AGHKEPGNNDE`, `NMIOMMNKBEF` | `handCardLimit`, `firstDrawNum`, `secondDrawNum` | located by value against AstaPS-Resource's rules 1 to 3 (10, 5, 5; the only key at 10 on rules 2 and 3); the two draw counts are 5 on every row, so their order is to confirm on the 7.2 client before a row tells them apart; not yet in the map, 017 reads them through aliases meanwhile | 076 |
@@ -522,11 +527,11 @@ Initial tables:
 | `Gcg/CardLimit` (a rule 1 table in the `Gcg/` folder) | `cardId` | none: 3.4's server-only `GCGDeckCardExcelConfig::limit`, `{"cardId", "limit"}` (`079#card-game-card-count-limits`); a server-only overlay table, source label `Extracted` | optional; read (absent: no copy limit) | 074 |
 | `NewActivityCondExcelConfigData` server columns | `condId` | none: 3.4's server-only cond columns, `{"condId", "defaultState", "isOnlyMeetOnce", "meetExec", "expireExec"}` written onto the client table's rows (`079#activity-schedules-and-conditions`); keeps the official name; a server-only overlay table, source label `Extracted` | optional; read (absent: the `LOGIC_OR` stand-in, no execs) | 017, 062 |
 | `HomeWorldWood` | `woodId` | none: 3.4's server-only `HomeWorldWoodExcelConfig` columns, `{"woodId", "exchangeLimit", "refreshType", "materialList"}` written onto the client table's wood rows (`079#home-wood-exchange-limit`); a server-only overlay table, source label `Extracted` | optional; read (absent or a wood without a row: limit 50, weekly; the client's `materialList` wins) | 075 |
-| `TeamCounterAvatars` | `counter` | AstaPS moon phase and hexenzirkel avatar id lists (fan-made) | seed available | 057, M4 |
+| `TeamCounterAvatars` | `counter` | none: 057 builds the lists from the 7.2 client tables (`FeatureTagGroupExcelConfigData` tag 2001, 10 avatars; `HexenzirkelTopicExcelConfigData` `avatarId`, 12) | not an overlay | 057, M4 |
 | `ReliquarySubStatWeight` | `affixId` | AstaPS-Resource `ExcelBinOutput/ReliquaryAffixExcelConfigData.json` `weight`, `upgradeWeight` (older client; `id` written as `affixId`) | seeded | 055, M2 |
 | `ReliquaryPowerupWeight` | `multiple` | Grasscutter's 90, 9, 1 per hundred (fan-made) | seeded (pack format 2.3) | 055, M4 |
 | `ReliquaryMainStatWeight` | `mainPropId` | AstaPS-Resource `ExcelBinOutput/ReliquaryMainPropExcelConfigData.json` `weight` (older client; `id` written as `mainPropId`) | seeded | 055, M2 |
-| `MaterialDelete` | `id` | none: the 3.4 table was server-side and the 7.2 client holds no general rows, so rows come from recorded play (`079#expiring-material-delete-rows`) or an operator | read, ships empty (`server/material_delete.rs`) | 055, M4 |
+| `MaterialDelete` | `id` | the official 3.4 server's 98 rows (hk4e-sources), `source` `Extracted`; the 7.2 client holds no general rows, so newer materials come from recorded play (`079#expiring-material-delete-rows`) or an operator | seeded (pack format 2.13); read (`server/material_delete.rs`) | 055, M4 |
 | `WorldSpawns` | `sceneId`, `groupId` | Grasscutter `Spawns.json` (fan-made); `GadgetSpawns.json` left out, its spawns carrying `gatherItemId` and `gadgetState`, which 017's `WorldSpawn` lacks, and no `blockId` | seeded (pack format 2.5, 3,194 entries); read only behind 049's switch, off by default; an entry may carry `refreshId` (046's refresh policy), which the seed lacks, so seeded kills never come back | 046, 049 |
 | `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` | `scheduleId`; `poolId` and `itemId`; `id`; `id` | none; Grasscutter's hand-authored banner file is the nearest | blocked, seedable; rows carry no window, banner windows are operator calendar entries (063, 036) | 063 |
 | `ShopStock` | `shopId` | only for shops absent from `ShopGoodsExcelConfigData` | not needed yet | 064 |
@@ -759,14 +764,17 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   their evidence in `names/SOURCES.md`, rebuild `packs/7.2.0` and its zip.
 - [x] Overlay licence (human: "overlay AGPL-3.0") in the README, `overlay/README.md` and SPEC.md.
 - [ ] Seed `names/excel/` for the M1 and M2 tables from evidence.
-- [ ] Name the obfuscated `RandomQuestEntranceExcelConfigData.filterList` keys in
+- [x] Name the obfuscated `RandomQuestEntranceExcelConfigData.filterList` keys in
   `names/excel/` (058 skips filtered entrances until then).
 - [x] Seed `ReliquaryMainStatWeight` and `ReliquarySubStatWeight` (055, M2) from AstaPS-Resource,
   keyed by `mainPropId` and `affixId` in the build; tests first. Rebuild `packs/7.2.0` and its zip.
-- [ ] Seed `TeamCounterAvatars` (057) and `ReliquaryPowerupWeight` (055).
-- [ ] `MaterialDelete` (055) and `GachaProbRule`'s `radiance` (063): take the recovered rows from
-  their plans, marked `Recovered`. `MaterialDelete` is read (`server/material_delete.rs`) and has
-  no rows to take: they are server data, `079#expiring-material-delete-rows`.
+- [x] Seed `TeamCounterAvatars` (057) and `ReliquaryPowerupWeight` (055). `TeamCounterAvatars` needs
+  no overlay: 057 builds it from the 7.2 client tables.
+- [x] `MaterialDelete` (055) and `GachaProbRule`'s `radiance` (063): take the recovered rows from
+  their plans. `MaterialDelete` carries the official 3.4 server's rows, labelled `Extracted`, the
+  reader's label for server rows (`Recovered` is no `OverlaySource`); rows for newer materials
+  stay server data, `079#expiring-material-delete-rows`. `radiance` (`Recovered`) was seeded on
+  the character event rule with 063.
 - [x] M3: the 7.2 binout rename table for `ConfigGlobalCombat` (`defaultTeamAbilities`,
   `nonHumanoidMoveAbilities`) and the HP debt keys of `Ability` (and its heal tag `$type`) in
   `names/binout/7.2.0/`, from evidence. Merge order: the pack branch
@@ -1199,3 +1207,16 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   the 7.2.0 table; any other row reads false, and a dump field the name maps call `autoEnterBag`
   would win. Pack format 2.12. The `Server/DropMaterial` overlay stays for older servers; 017
   reads it only on a pack without the column. Three tool tests seen failing on a `todo!()` first.
+- [11-26-2026] (08:00:12) Seed leftovers (resource pack repository branch
+  `feat/resources-pack-seed-leftovers`, unmerged): `names/excel/` gains
+  `RandomQuestEntranceExcelConfigData` (`filterType`, `filterFactor`, `filterParamList`, the 3.4
+  `RandomQuestFilterConfig` fields matched by type), `SceneExcelConfigData` `isDeleteMapMarkPoint`
+  (matched against the official 3.4 values) and the three special energy keys of
+  `AvatarSkillExcelConfigData`, each with its `names/SOURCES.md` row.
+  `overlay/common/MaterialDelete.json` carries the official 3.4 server's 98 rows, `Extracted`
+  (pack format 2.13). `TeamCounterAvatars` needs no overlay (057's client tables) and `radiance`
+  was already seeded with 063. Left for the
+  7.2 client: the special proud skill opens and the glider id pair; the exit-sight settle column is
+  not in the 7.2 data at all. The M1 and M2 tables' other obfuscated keys stay unnamed, since no
+  plan reads them. No Open Shen loader changed: 017 reads the special energy keys by name already,
+  and nothing reads the filter or map mark fields yet.
