@@ -67,6 +67,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   whoever owns it (MP-18 is the same for a co-op guest). A visit is never saved as the login
   location, so a login after the hold lands in the own world where the visitor left; rerun both
   sides to close it. Tests: HOM-64, WLD-9.
+- [ ] **L12-4** After a relog, Aquila Favonia's passive triggered again inside the cooldown the
+  login's `AvatarDataNotify` carried (`left_cd_time` 11600). The 7.2 client reads only the affix
+  ids of `equip_affix_list` and sets each to ready when it creates the avatar; only an
+  `AvatarEquipAffixStartNotify` after that arms the cooldown. Fixed for rerun: a full entry
+  re-sends each cooling affix's start notify with its left time at `PostEnterScene`.
+  Tests: CMB-153.
 - [ ] **B-31** A craft started on a clock shift keeps its shifted finish time on the open session
   after `time reset`; only a relog shows the rebased time. Tests: HOM-41.
 ## 2. Unbuilt work

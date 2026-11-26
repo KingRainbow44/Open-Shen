@@ -2757,3 +2757,23 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   the ecs seam as `AffixCooldowns(BTreeMap<u32, AffixCooldown { start_ms, cd_ms }>)`, official
   `EquipComp`'s start time and cd maps, so player-core saves it (056); `equip_affix_list` reads
   `end_ms`. The three affix tests cover it unchanged in behaviour.
+- [11-26-2026] (00:02:40) On `fix/world-ability-affix-cd-after-login` (L12-4): after a relog the
+  7.2 client let Aquila Favonia's passive trigger inside the cooldown the login's
+  `AvatarDataNotify` carried. Static trace of the 7.2 client (the 7.0 build, whose names survive,
+  matched function for function): the avatar data item keeps `equip_affix_list` as affix id to
+  left time, but the avatar entity's combat component, when created, copies only the ids and sets
+  each to 0 (ready); the `AvatarEquipAffixStartNotify` handler alone writes `left_cd_time / 1000`
+  into the entity's map, and only when the avatar's entity already exists. So the login burst
+  order cannot help: any cooldown sent before the avatar appears is dropped. Official 3.4 sends
+  only `AvatarInfo.equip_affix_list` at login (`EquipComp::toClient`, `cd - pass_cd`) and on an
+  early start only logs `ANTI_CHEAT_ACTION_EQUIP_AFFIX_CD_WRONG` and restarts the cooldown
+  (`EquipComp::onAffixStart`), so the server keeps restarting it and refuses no effect (the heal
+  is client-simulated). Fix, not official: world-ability's `notify_affix_cooldowns` sends each
+  cooling affix's start notify with its left time, and the game seam calls it for every field
+  avatar on `EnteredScene` (`PostEnterScene` of a full entry), next to the skill info repeat.
+  Tests seen failing first: world-ability
+  `the_cooling_affixes_are_notified_again_with_their_left_time`, game
+  `a_relogin_rearms_the_cooling_affixes_after_the_avatar_appears`. In-game: CMB-153's relog check
+  (rerun) and a new domain entry check, unticked. Not built: a team change or same-scene entry
+  creates new avatar entities too, which the same reset would hit; whether a start notify sent at
+  the join reaches the new entity is unverified.
