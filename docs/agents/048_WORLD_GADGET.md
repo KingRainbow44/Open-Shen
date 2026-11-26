@@ -2335,8 +2335,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `ability.rs` remainder: `Summon`, `FieldEntityCountChangeMixin` and `ScenePropSyncMixin`,
   alive-by-owner sub creatures leaving with their owner, and the caller of `spawn_at_avatar`
   (11-26-2026 progress). `MoveStateMixin` needs nothing: official has no hook for it.
-- [ ] `Summon`'s 7.2 keys: client recovery of the obfuscated `aliveByOwner`, `hasDrop`, `isElite`,
-  `levelDelta` and `affixList`, then apply `isElite` and `affixList` at the spawn.
+- [ ] `Summon`'s 7.2 keys: client recovery of the obfuscated `hasDrop`, `isElite`, `levelDelta`
+  and `affixList`, then apply `isElite` and `affixList` at the spawn.
 - [ ] `WindSeedSpawnerMixin` with the scene's wind seed play (no 7.2 site).
 - [x] `interact/`: check tests on `&World`, then `plan` and `apply` skeleton.
 - [x] `chest.rs`, `gather.rs`, `worktop.rs`: tests, then each kind; record the in-game items.
@@ -3606,3 +3606,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     `ItemEffect::MakeGadget`, once per use) makes the game seam call `spawn_at_avatar`.
   - Tests seen failing first on `todo!()` stubs (the resources ones by not compiling, the HP drop
     ban with its check removed); in-game checks under WLD-265, WLD-304 and WLD-317, not run.
+- [11-26-2026] (02:08:55) `Summon` reads 7.2's `ODMJLJOHHCN` as `aliveByOwner` (orchestrator
+  assumption q162, pending the human): it is set on the 7.2 Summon rows whose official 3.4 rows
+  set `aliveByOwner`. WLD-304 and WLD-317 are no longer blocked; their in-game checks stay unrun.
+  `hasDrop`, `isElite`, `levelDelta` and `affixList` stay hidden. Test
+  `a_7_2_summon_reads_its_alive_by_owner_key`, seen failing before the alias.

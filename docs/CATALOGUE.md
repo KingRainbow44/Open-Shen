@@ -4240,9 +4240,8 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     summons leaving in their owner's disappear, and `ITEM_USE_MAKE_GADGET` built /
     `WindSeedSpawnerMixin` (no 7.2 site, no wind seed play) and the summon's `isElite` and
     `affixList` not built
-  - blocked: client recovery (the 7.2 `Summon` keys for `aliveByOwner`, `hasDrop`, `isElite`,
-    `levelDelta` and `affixList`; until then a 7.2 summon lives on after its summoner and drops no
-    HP drops)
+  - blocked: client recovery (the 7.2 `Summon` keys for `hasDrop`, `isElite`, `levelDelta` and
+    `affixList`; until then a 7.2 summon drops no HP drops)
   - unit-tested: world-gadget
     `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`,
     `a_summon_appears_at_the_payload_naming_its_summoner_and_tag`,
@@ -4852,13 +4851,11 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   - see also: MP-24, MP-26
   - [x] **In-game:** in co-op, damage a hilichurl, then a guest joins; the hilichurl's HP bar shows
     the rescaled maximum.
-- [ ] **WLD-304** Summons alive by their owner leave the scene with it.
+- [x] **WLD-304** Summons alive by their owner leave the scene with it.
   - unit-tested: world-gadget `summons_living_by_their_owner_leave_the_scene_with_it`,
     `a_silent_removal_takes_the_weapons_and_raises_no_die`,
     `a_summon_alive_by_its_summoner_leaves_the_scene_with_it`; resources
     `a_7_2_summon_reads_its_alive_by_owner_key`
-  - partial: the owner-leave handling and `Summon` (WLD-265, the 7.2 `aliveByOwner` key read) built
-    / not seen in game
   - [ ] **In-game:** let a Cryo Cicin Mage summon her cicins, then walk out of sight of the camp
     until it unloads; the cicins leave with the mage.
 - [x] **WLD-305** Monster spawns carry their config's initial entity tags.
@@ -4978,14 +4975,12 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_disappear_kill_emits_no_boss_killed_by_hate_but_still_drops`
   - [ ] **In-game:** in co-op, both players engage the Electro Hypostasis (scene 3, group 133001313)
     and the host lands the kill; the Archive's kill count for it rises on both players' accounts.
-- [ ] **WLD-317** Summons alive by their owner die with it.
+- [x] **WLD-317** Summons alive by their owner die with it.
   - unit-tested: world-gadget `summons_living_by_their_owner_die_with_it`,
-    `a_summon_alive_by_its_summoner_dies_with_it`
-  - partial: the owner-death handling, reached through `Summon` (WLD-265), built / no 7.2 summon is
-    alive by its owner
-  - blocked: client recovery (the 7.2 `Summon` key for `aliveByOwner`)
-  - [ ] **In-game:** once the 7.2 key is read, let a Cryo Cicin Mage summon her cicins, then kill
-    her; the cicins die with her.
+    `a_summon_alive_by_its_summoner_dies_with_it`; resources
+    `a_7_2_summon_reads_its_alive_by_owner_key`
+  - [ ] **In-game:** let a Cryo Cicin Mage summon her cicins, then kill her; the cicins die with
+    her.
 - [x] **WLD-318** The rest of official `Monster::onDie`: a monster whose excel row names a
   `serverScript` runs `Scripts/Monster/<name>.lua`'s `OnDie(context, element_type, strike_type)`
   after its death drops, still in the scene (the killing hit's element and strike 0, else 0 and

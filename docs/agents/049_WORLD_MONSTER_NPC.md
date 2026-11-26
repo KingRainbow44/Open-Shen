@@ -1669,3 +1669,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   summoner's slot (official `onSummonMonsterDie`) right after its own summons die. The 7.2 key of
   `aliveByOwner` is still obfuscated, so no 7.2 summon is alive by its owner yet (WLD-304, WLD-317
   blocked on client recovery). Test `a_summon_alive_by_its_summoner_dies_with_it`.
+- [11-26-2026] (02:08:55) 045's `Summon` now reads 7.2's `ODMJLJOHHCN` as `aliveByOwner`
+  (orchestrator assumption q162, pending the human; it matches the official 3.4 Summon rows), so
+  a Cryo Cicin Mage's cicins are alive by her: WLD-304 and WLD-317 are no longer blocked, their
+  in-game checks not run.
