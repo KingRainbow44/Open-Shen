@@ -1677,3 +1677,14 @@ None.
   reach; `StartSealBattle` reads its table; 019 parses `kill_score` and world-gadget hands it to
   `MonsterDied`. Tests seen failing on `todo!()` stubs, then passing. In-game checks under WLD-351
   (a pack edit, no 7.2 group starts one), not run.
+- [11-26-2026] (16:33:54) L4-3 on `fix/world-play-hide-and-seek-countdowns`: hide and seek's stage
+  notifies already match official 3.4 (`startStage` sets `begin_time` to the scene second and
+  `duration` to the map's seconds before `notifyStage`; the 7.2 field numbers match the
+  maintainer-supplied 7.2 version dump).
+  Client recovery, from static reading of the 7.2 client: its multistage module routes
+  `play_type` 3 by `hide_and_seek_info.stage_type` to five stage events, and the in-level page
+  draws from them only short countdowns, each `begin_time + duration` against the scene clock
+  `SceneTimeNotify` keeps: prepare opens the skill pick page in its waiting state (no countdown),
+  pick fills it and counts down its last 5 seconds (only for a uid in `battle_info_map`), hide
+  closes it and counts down its last 3 seconds, seek and settle draw none (the seek's timer is
+  the group's 240 s challenge). No server change; WLD-347's check is reworded to that.

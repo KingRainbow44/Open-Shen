@@ -63,7 +63,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
   and the season intro replays on every open. Fixed for rerun: the notifies' own `is_viewed` is
   sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.
-- [ ] **L4-3** Hide and seek shows none of its stage countdowns. Tests: WLD-347.
+- [ ] **L4-3** (fixed for rerun) Hide and seek shows none of its stage countdowns. Official 3.4
+  sends each stage's `MultistagePlayInfoNotify` with the stage's scene second and map duration, as
+  ours does, and the 7.2 client reads `begin_time + duration` against its scene clock, but it
+  draws no full stage countdown: the prepare shows the pick page waiting, the pick counts down its
+  last 5 s, the hide its last 3 s, and the seek's timer is the group's challenge. No server
+  change; the check is reworded to what 7.2 draws (051, 11-26 16:33 entry). Tests: WLD-347.
 - [ ] **T2-8** A face-the-avatar region spawn refuses with no zone after a console `tp` (fix on
   main, rerun). Tests: WLD-205.
 - [ ] **B-9** (fixed for rerun) The gather point detector finds the point but no hint circle
