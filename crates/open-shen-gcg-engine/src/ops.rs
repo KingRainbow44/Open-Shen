@@ -4,7 +4,7 @@ use crate::catalog::{CardCatalog, CardDef, CardKind, SkillRun, SkillTag};
 use crate::dice::{Cost, DieFace, Payment, pay};
 use crate::effect::SUPPORTS_MAX;
 use crate::error::OpError;
-use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId};
+use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
 use crate::modifier::Used;
 use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
 use crate::phase::{Awaiting, Phase};
@@ -687,9 +687,23 @@ impl Duel {
 
     /// The `play_when` of `skill`'s script, read on `source`, the character or Technique card.
     pub(crate) fn may_use(&self, catalog: &CardCatalog, source: CardGuid, skill: SkillId) -> bool {
-        catalog.script(skill).is_none_or(|script| {
-            self.holds(catalog, &ScriptCtx::new(source, skill), &script.play_when)
-        })
+        self.holds_special_energy(catalog, source, skill)
+            && catalog.script(skill).is_none_or(|script| {
+                self.holds(catalog, &ScriptCtx::new(source, skill), &script.play_when)
+            })
+    }
+
+    /// Whether `source` holds the Fighting Spirit the cost of `skill` asks for.
+    fn holds_special_energy(
+        &self,
+        catalog: &CardCatalog,
+        source: CardGuid,
+        skill: SkillId,
+    ) -> bool {
+        let cost = catalog.skill(skill).and_then(|def| def.cost.as_ref());
+        let needed = cost.map_or(0, Cost::special_energy);
+        let held = self.cards[&source].tokens.get(&TokenKey::SPECIAL_ENERGY);
+        held.copied().unwrap_or(0) >= i32::try_from(needed).unwrap_or(i32::MAX)
     }
 
     /// Every `play_when` of the card's scripts, read with the chosen targets.
@@ -1040,7 +1054,6 @@ mod tests {
 
     use super::*;
     use crate::dice::{CostKind, Dice, Element};
-    use crate::ids::TokenKey;
     use crate::phase::Phase;
     use crate::script::{Place, Side, Target};
     use crate::testing::{T0, TestCatalog, create, give_omni, in_main, msgs, with_card};
@@ -2093,6 +2106,45 @@ mod tests {
         assert_eq!(duel.character(b).unwrap().hp, 7);
         assert_eq!(duel.character(active).unwrap().energy, 1);
         assert_eq!(duel.current(), Controller::B);
+    }
+
+    #[test]
+    fn a_skill_needs_the_fighting_spirit_it_costs_and_its_cost_spends_none() {
+        let burst_cost = [
+            (CostKind::Element(Element::Cryo), 3),
+            (CostKind::SpecialEnergy, 3),
+        ];
+        let catalog = CardCatalog::for_tests()
+            .skill(
+                11013,
+                "Effect_Damage_Ice_5",
+                SkillTag::Burst,
+                &burst_cost,
+                0,
+            )
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let active = duel.active(Controller::A).unwrap();
+        let burst = || Operation::Attack {
+            skill: SkillId(11013),
+            dice: vec![0, 1, 2],
+        };
+        let spirit = |duel: &mut Duel, value| {
+            let tokens = &mut duel.cards.get_mut(&active).unwrap().tokens;
+            tokens.insert(TokenKey::SPECIAL_ENERGY, value);
+        };
+
+        spirit(&mut duel, 2);
+        let short = duel.clone().apply(&catalog, Controller::A, burst(), T0);
+        spirit(&mut duel, 3);
+        duel.apply(&catalog, Controller::A, burst(), T0).unwrap();
+
+        assert_eq!(
+            short.unwrap_err(),
+            OpError::SkillUnavailable(SkillId(11013))
+        );
+        assert_eq!(duel.cards[&active].tokens[&TokenKey::SPECIAL_ENERGY], 3);
     }
 
     #[test]
