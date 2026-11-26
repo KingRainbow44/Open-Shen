@@ -10858,7 +10858,7 @@ Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_wo
   - unit-tested: feature-home `a_delete_reply_clears_the_slot`, `a_preview_of_a_deleted_code_answers_not_exist`; multi `only_the_owner_deletes_a_code`
   - [x] **In-game:** delete a filled slot; it empties, and a search for its code finds nothing.
 - [ ] **HOM-76** Saving a searched blueprint into an own slot (`HomeSaveBlueprintToSlotReq`, 7.2 2900).
-  - blocked: human decision (075 Q1)
+  - blocked: client recovery (which slot the 7.2 client saves a searched blueprint into, and what a full set answers)
 - [ ] **HOM-77** Blueprint cooldowns and the friend copy option.
   - blocked: client recovery (the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`)
   - unblocked: command ids recovered (`HomeSetBlueprintFriendOptionReq` 28739, `PlayerApplyCreateBlueprintResultReq` 25479), handlers not built

@@ -626,6 +626,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (whether the 7.2 boss chest dialog offers Condensed Resin): WLD-241
 - [ ] client recovery (which 7.2 `GroupLinksBundle` column is `isDefaultShowMark`): PLT-175
 - [ ] client recovery (which game hours count as daytime for `IS_DAYTIME`, by the recovery rule of 059): QST-261
+- [ ] client recovery (which slot the 7.2 client saves a searched blueprint into, and what a full set answers): HOM-76
 - [ ] human decision (005 open questions: the agent's eviction choices, the `Evicted` close cause and its `Timeout` code, await confirmation): PLT-68
 - [ ] human decision (007 open questions 2 and 3: payload placement shapes and a selector re-sent without its payload): PLT-185
 - [ ] human decision (008 open question 1: the pointer commit subject): PLT-195
@@ -672,7 +673,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (068 Q3, Q4): FEA-106
 - [ ] human decision (072 Q1): FEA-195
 - [ ] human decision (074: official 3.4 has no card game arena, PvE activity or pick duel; each needs a design): GCG-102, GCG-103, GCG-104
-- [ ] human decision (075 Q1): HOM-76
 - [ ] human decision (076 open question 2: what Iansan's Caloric Balancing Plan counts, prepared skills or Plunging Attacks, and whose Nightsoul points it reads): GCG-80
 - [ ] human decision (076 open question 4: which Normal Attack Mika's Soulwind makes cheaper, and when his talent's +2 lands, since a Normal Attack ends the turn): GCG-80
 - [ ] human decision (077 open question: whether native Windows splits `Astrolabe.dll.orig.<name>` at the last dot and finds the original in `Plugins/` as Wine does): PLT-238

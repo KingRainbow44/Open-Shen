@@ -1039,7 +1039,8 @@ marked blocked in the crate's `INDEX.md`.
    `HomeWorldBlueprintSlotExcelConfigData`, or another rule), and what a full set of slots
    answers, are not decided. The client checks the capacity before sending (009). The 3.4 game and multi servers
    neither handle the request nor answer 9816 (`HOME_BLUEPRINT_SLOT_FULL`, base enum) anywhere,
-   so stage 2 does not build it; it needs a human ruling (11-24-2026).
+   so stage 2 does not build it. Answered (human, 11-24-2026): reverse engineer the 7.2 client
+   and build only what it shows.
 
 ## Progress
 
