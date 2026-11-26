@@ -12570,6 +12570,8 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - partial: the pack branch `feat/resources-viewpoint-oneoff-build` generates it (73 rows on the 7.2.0 pack, pack format 2.15) / not merged, and no live pack is rebuilt with it yet
 - [ ] **PLT-287** `names/SOURCES.md` exists and carries the name entries server plans asked for, each with its evidence.
   - plan: 018
+  - partial: the pack branch `feat/resources-name-sources` adds the 18 located excel keys and the 3 card game declared value kinds the plans read by alias, each with its `names/SOURCES.md` row / not merged, and the entries only the 7.2 client can place are missing
+  - blocked: client recovery (018's name map rows the 7.2 values cannot place: order-only pairs and unconfirmed candidates)
 - [ ] **PLT-179** Card-game-only text strings are extracted from the 7.2 rows (`gcg-text`).
   - blocked: human decision (018: the extraction is still undesigned)
   - plan: 018, 076
