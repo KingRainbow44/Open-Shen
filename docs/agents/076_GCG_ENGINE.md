@@ -2638,8 +2638,8 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   `RULES_REVISION` still 19), so her character invitation games play; she opens no weekly guest.
   Crucible of Death and Life's Nightsoul line waits on open question 3. Agent picks as listed
   under the vocabulary.
-- [11-26-2026] (04:53:00) L15-3 fix on `fix/gcg-engine-draw-action-packs` (GCG-94): an effect's
+- [11-26-2026] (04:53:00) L15-3 fix on `fix/gcg-engine-draw-action-packs` (GCG-95): an effect's
   draws stay in the pack of the action running it, with reason `EFFECT`, as official
   `GCGExecEffectDraw`; only the opening, End Phase and redraw draws open a `DRAW` pack (Output,
   above). `RULES_REVISION` stays: the board is unchanged, only the packs. In-game checks under
-  GCG-94 unticked.
+  GCG-95 unticked.
