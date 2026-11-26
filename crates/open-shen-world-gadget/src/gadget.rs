@@ -11,6 +11,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::ChestDropFixRow;
 use open_shen_types::{DropId, EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
+use open_shen_world_ability::exec::EntityTags;
 use open_shen_world_ability::init_gadget_abilities;
 use open_shen_world_combat::{HpOutcome, HpReason, gadget_combat, init_gadget_props, kill};
 use open_shen_world_group::consts::EventType;
@@ -272,6 +273,7 @@ pub(crate) fn spawn_gadget_as(
         world.entity_mut(entity).insert(DieDrop(DropId(drop)));
     }
     init_gadget_abilities(world, entity, spawn.gadget_id);
+    insert_init_tags(world, entity, spawn.gadget_id);
     let spec = SpawnSpec {
         scene: spawn.scene,
         category: EntityCategory::Gadget,
@@ -292,6 +294,25 @@ pub(crate) fn spawn_gadget_as(
             Err(error.into())
         }
     }
+}
+
+/// Official `initByConfigWithParam`'s `changeTag(.., false)`: no `EntityTagChangeNotify`.
+pub(crate) fn insert_init_tags(world: &mut World, entity: Entity, gadget_id: GadgetId) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.gadget().gadgets.get(gadget_id) else {
+        return;
+    };
+    let Some(config) = data.ability().gadgets.get(&row.json_name) else {
+        return;
+    };
+    let init_tags = &config.entity_tags.init_tags;
+    if init_tags.is_empty() {
+        return;
+    }
+
+    let mut holder = world.entity_mut(entity);
+    let tags = &mut holder.entry::<EntityTags>().or_default().into_mut().0;
+    tags.extend(init_tags.iter().cloned());
 }
 
 /// Official `TimeUtils::getNow`, unix seconds.
@@ -635,7 +656,9 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{AbilitySyncStateInfo, SceneEntityAppearNotify, scene_entity_info};
+    use open_shen_proto::game::{
+        AbilitySyncStateInfo, EntityTagChangeNotify, SceneEntityAppearNotify, scene_entity_info,
+    };
     use open_shen_types::{ConfigId, GroupId, Vec3};
     use open_shen_world_ability::exec::lua::LuaCallHooks;
     use open_shen_world_combat::FightProps;
@@ -644,8 +667,8 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        CHEST, FLOWER, FLOWER_ITEM, GATHER_POINT, HALF_REMOTE, Harness, IN_AIR_POINT, LEVELED,
-        NEARBY_PLANT, NEARBY_POINT, OWNER, PLAIN, SEARCH_POINT,
+        CHEST, CRATE, FLOWER, FLOWER_ITEM, GATHER_POINT, HALF_REMOTE, Harness, IN_AIR_POINT,
+        LEVELED, NEARBY_PLANT, NEARBY_POINT, OWNER, PLAIN, SEARCH_POINT, tagged_pack,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -680,6 +703,31 @@ mod tests {
             Some(&Interactable::Enabled)
         );
         assert!(harness.world.get::<Chest>(gadget).is_some());
+    }
+
+    #[test]
+    fn a_group_gadget_appears_with_its_config_initial_tags_and_no_tag_notify() {
+        let source = group(&format!(
+            "{{ config_id = 1, gadget_id = {CRATE}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1 }}"
+        ));
+        let data = tagged_pack("Crate", &["Is_Fish", "CannonTarget"]);
+        let mut harness = Harness::with_data(&[(7, AT, source.as_str())], data);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.load(scene, 7);
+        let gadget = harness.gadget(group, 1).expect("spawned by the builder");
+        let id = harness.entity_id(gadget).raw();
+
+        let appeared = harness.sent::<SceneEntityAppearNotify>();
+        let info = appeared
+            .iter()
+            .flat_map(|(_, notify)| &notify.entity_list)
+            .find(|info| info.entity_id == id)
+            .expect("the gadget appears to the player beside it");
+
+        assert_eq!(info.tag_list, ["CannonTarget", "Is_Fish"]);
+        assert_eq!(harness.sent::<EntityTagChangeNotify>(), []);
     }
 
     #[test]
