@@ -493,6 +493,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   source label `Extracted`) written onto the wood rows; a wood without a row takes the seed 50, the
   excel's `materialList` wins over the overlay's; an unknown or repeated wood, a limit of 0 or a
   refresh type other than weekly fails the load.
+- `server/material_delete.rs`: `MaterialDeleteRow`, `ExpireRule` and `RoundType`, the optional
+  `Server/MaterialDelete.json` overlay of expiring materials (official 3.4
+  `MaterialDeleteExcelConfig`: `id`, `expireType`, `expireTimeParam`, `returnItemMap`,
+  `roundType`), read into `ItemTables::material_deletes`; a non-material, a zero count down, a
+  delay outside 1 to 54 weeks, a bad date, a seed with returns or a bad return fails the load.
 - `server/quest_accept.rs`: `AcceptData` and `OverlaySource` (`Curated` seen in game or
   maintainer-confirmed, `Inferred` hand-written and unchecked, `Extracted` server-only overlay
   rows), the optional
