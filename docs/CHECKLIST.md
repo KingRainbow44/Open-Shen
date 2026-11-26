@@ -668,9 +668,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (046 open question 3, off by default until each group's suite is settled): WLD-118
 - [ ] human decision (053 open question on the reference-only names): WLD-161, WLD-366, WLD-367, WLD-368
 - [ ] human decision (054 open question 1): ACC-75
-- [ ] human decision (054 open question 2): ACC-64
-- [ ] human decision (054 open question 3): ACC-78
-- [ ] human decision (056 open question 8): ACC-158
 - [ ] human decision (058 open question "Quest scripts"): QST-18
 - [ ] human decision (058 open question "Random parent quests": official creates them only from scene encounters): QST-16
 - [ ] human decision (059 open question "UNREGISTER_DYNAMIC_GROUP third param"): QST-71

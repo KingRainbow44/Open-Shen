@@ -1459,8 +1459,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   conds): its param is the pose's own `fetterId`, and `MATERIAL_PHOTOGRAPH_POSE` items unlock it
   through `ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`. Building it needs an owned pose set in the save, that
   use op in 055 and the 7.2 notify the client expects, none recovered or decided; until then the
-  cond is false and those poses stay locked. Recommended: a `Wardrobe` pose set saved in
-  `AvatarCompBin`, filled by the use op, with the notify recovered from the 7.2 client first.
+  cond is false and those poses stay locked. Answered (human, 11-21-2026): recover the 7.2 notify
+  first, then build (a `Wardrobe` pose set saved in `AvatarCompBin`, filled by the use op).
 - The 7.2 `AvatarExpeditionStartRsp` holds a repeated int32 at 12 that base does not name (base's
   `unknown_01`; maybe per-entry retcodes, like the reward answer's 5). Not recovered, so a refused
   entry is only logged.

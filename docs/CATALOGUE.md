@@ -337,9 +337,7 @@ Crates: player-core (`basic/audit.rs`), game (seam `audit.rs`, `intents.rs`). Pl
     `PlayerSignatureAuditDataNotify` still carries `submit_count` 1, not 0.
 - [x] **ACC-63** Audit calls run off the world task, never follow redirects, are counted on failure (`open_shen_game_audit_submit_failures_total`) and are drained at shutdown up to the save drain deadline.
   - unit-tested: game `the_audit_drain_gives_up_at_the_save_drain_deadline`
-- [ ] **ACC-64** A verdict is matched to its exact submission, not only to its text.
-  - partial: verdicts match by content, as official / a text submitted, replaced and submitted again takes the verdict of its first submission
-  - blocked: human decision (054 open question 2)
+- [x] **ACC-64** A verdict is matched to its pending submission by content only, as official (human, 11-19-2026): a text submitted, replaced and submitted again takes the verdict of its first submission.
 
 ### 1.8 Player props, stamina and open states
 Crates: player-core (`basic/props.rs`, `basic/open_state.rs`, `basic/cond.rs`, `basic/mod.rs`). Plans: 054. Milestones: M1, M2, M4.
@@ -405,7 +403,6 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
   - [x] **In-game:** at adventure rank 2 or above, claim the rank 2 reward from the adventure rank page of the paimon menu; 10000 Mora, 3 Fine Enhancement Ore and 5 Wanderer's Advice arrive, and after a relog the rank 2 reward shows as claimed.
 - [x] **ACC-78** Lowering and restoring the world level from the Paimon menu (`AdjustWorldLevelReq`): only the limit or the pace below it, a 24 hour cooldown, refused in co-op and in a dungeon, raised along with a risen limit.
   - unit-tested: player-core `world_level_can_be_lowered_by_one_and_not_again_within_the_cooldown`, `world_level_is_restored_to_the_limit_after_the_cooldown`, `only_the_limit_and_the_pace_below_it_are_accepted`, `the_adjust_request_is_refused_in_co_op_and_in_a_dungeon`, `a_risen_limit_raises_a_lowered_world_level_by_as_much`, `a_login_keeps_a_world_level_lowered_below_its_limit`
-  - blocked: human decision (054 open question 3)
   - see also: MP-58, PRO-71
   - [x] **In-game:** lower the world level from the paimon menu at a World Level limit of 3 or
     more; it shows one below the limit (2 at limit 3), a second change is refused until the 24 hour
@@ -817,7 +814,6 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
 - [ ] **ACC-158** Photograph poses unlock through their items and friendship condition (`FETTER_COND_UNLOCK_PHOTOGRAPH_POSE`).
   - partial: the condition reads false, so those poses stay locked
   - blocked: client recovery (the 7.2 pose notify)
-  - blocked: human decision (056 open question 8)
 
 ### 1.27 Friendship
 Crates: player-core (`avatar/fetter.rs`). Plans: 056, 075. Milestones: M4, M8.
