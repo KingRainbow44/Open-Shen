@@ -2,14 +2,18 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    PathfindingEnterSceneReq, PathfindingEnterSceneRsp, QueryPathReq, QueryPathRsp, Retcode,
-    ToTheMoonEnterSceneReq, ToTheMoonEnterSceneRsp, ToTheMoonQueryPathReq, ToTheMoonQueryPathRsp,
-    query_path_req, query_path_rsp, to_the_moon_query_path_req, to_the_moon_query_path_rsp,
+    PathfindingEnterSceneReq, PathfindingEnterSceneRsp, PathfindingLeaveSceneReq,
+    PathfindingLeaveSceneRsp, QueryPathReq, QueryPathRsp, Retcode, ToTheMoonEnterSceneReq,
+    ToTheMoonEnterSceneRsp, ToTheMoonLeaveSceneReq, ToTheMoonLeaveSceneRsp, ToTheMoonQueryPathReq,
+    ToTheMoonQueryPathRsp, query_path_req, query_path_rsp, to_the_moon_query_path_req,
+    to_the_moon_query_path_rsp,
 };
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(pathfinding_enter_scene);
     r.on_request(to_the_moon_enter_scene);
+    r.on_request(pathfinding_leave_scene);
+    r.on_request(to_the_moon_leave_scene);
     r.on_request(query_path);
     r.on_request(to_the_moon_query_path);
 }
@@ -35,6 +39,30 @@ fn to_the_moon_enter_scene(
     ToTheMoonEnterSceneRsp {
         retcode: Retcode::SUCC.0,
         ..ToTheMoonEnterSceneRsp::default()
+    }
+}
+
+/// 7.2 only, no 3.4 rule; the client resends the request every 3 s until a 0 retcode answers it.
+fn pathfinding_leave_scene(
+    _: &mut World,
+    _: &HandlerCtx,
+    _: PathfindingLeaveSceneReq,
+) -> PathfindingLeaveSceneRsp {
+    PathfindingLeaveSceneRsp {
+        retcode: Retcode::SUCC.0,
+        ..PathfindingLeaveSceneRsp::default()
+    }
+}
+
+/// As above for the flyer service; its next path query enters the scene again first.
+fn to_the_moon_leave_scene(
+    _: &mut World,
+    _: &HandlerCtx,
+    _: ToTheMoonLeaveSceneReq,
+) -> ToTheMoonLeaveSceneRsp {
+    ToTheMoonLeaveSceneRsp {
+        retcode: Retcode::SUCC.0,
+        ..ToTheMoonLeaveSceneRsp::default()
     }
 }
 
