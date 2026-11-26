@@ -151,6 +151,7 @@ pub(crate) fn from_bin(bin: QuestCompBin, quests: &QuestTables) -> Result<QuestB
             accept_time_secs: saved.accept_time_secs,
             start_time_secs: saved.start_time_secs,
             start_game_minutes: saved.start_game_minutes,
+            mp_block: row.is_mp_block,
         };
         book.quests.insert(id, quest);
     }
@@ -242,6 +243,8 @@ fn fit(quest: QuestId, mut progress: Vec<u32>, len: usize) -> Vec<u32> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::{SubQuestRow, Table};
+
     use super::*;
     use crate::api::state;
     use crate::gate::Gate;
@@ -263,6 +266,7 @@ mod tests {
                 accept_time_secs: 1_795_003_200,
                 start_time_secs: 1_795_003_201,
                 start_game_minutes: 480,
+                mp_block: false,
             },
         );
         let mut parent = ParentQuest::new(MAIN);
@@ -355,6 +359,22 @@ mod tests {
 
         assert!(book.quest(QuestId(4_242_424)).is_none());
         assert!(book.quest(NEXT).is_some());
+    }
+
+    #[test]
+    fn a_loaded_quest_carries_its_rows_mp_block_flag() {
+        let row = SubQuestRow {
+            id: NEXT,
+            main: MAIN,
+            is_mp_block: true,
+            ..SubQuestRow::default()
+        };
+        let subs = Table::from_rows("subs", vec![row]).unwrap();
+        let tables = QuestTables::new(Table::default(), subs, Table::default(), Table::default());
+
+        let book = from_bin(to_bin(&sample()), &tables).unwrap();
+
+        assert!(book.quest(NEXT).unwrap().mp_block);
     }
 
     #[test]

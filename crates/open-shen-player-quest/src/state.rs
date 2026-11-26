@@ -95,6 +95,8 @@ pub struct SubQuest {
     pub accept_time_secs: u32,
     pub start_time_secs: u32,
     pub start_game_minutes: u32,
+    /// The row's `isMpBlock`, so the co-op checks walk the book without a table lookup.
+    pub mp_block: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
