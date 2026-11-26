@@ -11,6 +11,8 @@ deduction pages, the quest notifies and the quest save part.
 ---
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.player_quest`.
+- `examples/quest_accept_shape.rs`: Writes `docs/wiki/missing-resources/quest-accept-shape.md`,
+  the shape findings by main quest type.
 - `proto/save.proto`: Save messages `QuestCompBin`, `SubQuestBin`, `ParentQuestBin`,
   `InferenceWordBin`, `ChapterBin`, `TalkCompBin`, `GivingCompBin`, `GivingRecordBin`; pinned by
   `proto/schema.lock`.
