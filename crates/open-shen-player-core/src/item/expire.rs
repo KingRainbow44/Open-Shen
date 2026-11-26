@@ -127,8 +127,13 @@ pub(crate) fn take_batches(world: &mut World, player: Entity, item: ItemId, take
 }
 
 /// Official `checkMaterialDelete`: removes every due unit of `items`, then moves the timer earlier.
-pub fn check_material_delete(world: &mut World, player: Entity, items: &[ItemId]) {
+pub(crate) fn check_material_delete(world: &mut World, player: Entity, items: &[ItemId]) {
     let data = world.resource::<GameData>().0.clone();
+    let deletes = &data.item().material_deletes;
+    if !items.iter().any(|&item| deletes.get(item).is_some()) {
+        return;
+    }
+
     let now = now_s(world);
     let mut due = Vec::new();
     let mut returns = Vec::new();
