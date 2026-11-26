@@ -29,8 +29,8 @@ settle and its countdown.
 - `src/config.rs`: `DungeonConfig` (`[game.dungeon]`, both switches stricter than official and
   off by default).
 - `src/data.rs`: Official `notifyDungeonData`, `notifyReviseLevel` and
-  `relaxTimeRestriction`: `DungeonDataNotify` at `SceneInitFinished` (end time, foggy maze kill
-  count, level config ids), at the start, on a counted foggy maze kill and on a relax;
+  `relaxTimeRestriction`: `DungeonDataNotify` at `SceneInitFinished` (end time, the way points, then foggy
+  maze kill count and level config ids), on a counted foggy maze kill and on a relax;
   `DungeonReviseLevelNotify` on each arrival; `relax_time` (the time limit timer moved).
 - `src/def.rs`: `DungeonDef` and `resolve` (017's `DungeonRow` joined with its `DungeonPassRow`),
   `DungeonKind` (`Other` for unnamed types), `SubKind`, `PlayType`, `Involve`,
@@ -75,8 +75,8 @@ settle and its countdown.
   challenge's seconds left at its finish, `least` over the groups for an index), `DungeonPhase`, `create` (world-gadget's
   `SceneReviseLevel` from the row's `levelRevise`, a dynamic level dungeon's `DungeonWorldLevel`,
   a persistent dungeon's stored groups and points), `reset` (world-group's `reset_instance_groups`
-  and world-scene's `reset_instance_forces`, as official's restart builds a new scene), the start on
-  the first `TransferFinished` with the `InTime` timer (`schedule_time_limit`), an arrival into a closing run sent out,
+  and world-scene's `reset_instance_forces`, as official's restart builds a new scene), `start` at the
+  creating `enter` and the end of `reset`, with the `InTime` timer (`schedule_time_limit`), an arrival into a closing run sent out,
   the pass inputs (`MonsterDied`, `GroupMonstersCleared`, `ChallengeFinished`, `pass_input`,
   the scene's `apply_input`),
   039's despawning hook cancelling a run nobody finished, and `scene_dungeon_id`, 041's
@@ -94,7 +94,7 @@ settle and its countdown.
   world-group's; `snapshot_live` (official `PlayerSceneComp::toBin`) does the same for a live
   instance before each save of the owner, written only on a change.
 - `src/points.rs`: `DungeonWayPointActivateReq` and `DungeonSlipRevivePointActivateReq`,
-  `DungeonWayPointNotify` (an add to the instance, the whole list on arrival),
+  `DungeonWayPointNotify` (an add to the instance, the whole list at each arrival's scene init),
   `activate_check_point` (Lua's scene-keyed activation, repeats made newest); way points from
   either are held back after a reset until an arrival; each list's newest activation second.
 - `src/proto.rs`: The generated save messages.

@@ -128,7 +128,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   their levels, `delete_notify`), `GCGWeekChallengeInfoNotify` with each
   guest's finish, the week duel's start gate and params (official `startWeekLevel`) and its
   settle (official `onSettle`: this week's guest finishes once every challenge of its level is
-  done, a past week's settle grants once and drops the level's challenges). Each change seats
+  done, a past week's settle grants once and drops the level's challenges), and the console's
+  pinned week (`pin`, `pin_guests`, `PinError`, no official twin). Each change seats
   the new unlocked guests (`scene::seat_new_guests`); the notifying ones also broadcast the
   tavern NPCs.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one
