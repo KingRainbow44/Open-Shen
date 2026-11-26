@@ -209,13 +209,19 @@ fn claim_blossom_chest(
         Some(cost) => Some(check_claim_cost(world, player, cost, BLOSSOM_REASON)?),
         None => None,
     };
+    let drop_count = match cost_type {
+        ResinCostType::OP_ACTIVITY => {
+            blossom_chest::op_activity_drop_count(world, plan.refresh_id)?
+        }
+        _ => plan.drop_count,
+    };
     if op == InteractOp::Start {
         return Ok(());
     }
 
     let roll = InteractReward::Drop {
         drop: plan.drop,
-        count: plan.drop_count,
+        count: drop_count,
         owner_items: ItemLimit::BlossomChestDrop,
     };
     let items = reward_items(world, player, &roll)?;

@@ -3926,6 +3926,13 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
   - [ ] **In-game:** in co-op, type `time shift +1d` on stdin, clear a ley line blossom, have only
     the host open its chest and type `time reset` at once; the host walks away until the camp's
     group unloads and returns; the chest is gone 10 s after the claim, not a day later.
+- [ ] **WLD-397** Ley line blossom chest claims under a Reunion privilege or an op activity bonus
+  (`REUNION_PRIVILEGE`, `OP_ACTIVITY`); Stellar Reunion itself is FUT-13.
+  - partial: refused as official refuses with neither open: a Reunion privilege `FAIL` before the cost, an op activity bonus after the cost check, `FAIL` for a refresh id no `SOURCE_TYPE_BLOSSOM` bonus row covers and `OP_ACTIVITY_NOT_OPEN` for one it does / the claims themselves
+  - unit-tested: world-gadget `a_reunion_privilege_claim_is_refused_before_its_times_are_checked`, `an_op_activity_claim_is_priced_as_original_resin`, `the_op_activity_check_fails_without_a_bonus_and_is_not_open_with_one`; resources `a_blossom_bonus_lists_its_refresh_ids_and_a_dungeon_bonus_none`
+  - blocked: server data (079 "Sign-in, bonus and op activity schedules")
+  - blocked: prerequisite (FUT-13, Stellar Reunion privileges)
+  - see also: DUN-96
 - [x] **WLD-239** A world boss's chest outside dungeons activates on the boss's death (or waits up
   to 300 scene seconds for it), opens for the drop owners and the scene owner with the script's
   resin and weekly take count, rolls at the boss's level, and goes unclaimed at its life time, which
@@ -6314,9 +6321,10 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - [ ] **In-game:** in scene 40021 (`tp 0 1 0 40021`), pick option 186 on worktop 9001 of group 240021009; group 240021019's `CHALLENGE_SURVIVE` (challenge 3, 300 s) starts as the first wave monster appears. Losing one avatar keeps it running, losing the whole team fails it.
   - [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), add suite 1 by hand with `suite 133004441 1 @<uid>` (its chest 441011 is in no suite, so normal play never adds it), then pick the option on gadget 441004 to start its `CHALLENGE_KILL_COUNT_FROZEN_LESS`; each freeze of the active avatar raises the frozen counter and the third one fails the challenge.
 - [ ] **DUN-8** `CHALLENGE_DIE_LESS_IN_TIME` at a difficulty selector: picking a difficulty adds its suite and father challenge.
-  - partial: the condition is built / the server does not raise `EVENT_SELECT_DIFFICULTY`, and the selector's `dynamic_load` groups are registered by nothing in 7.2
+  - partial: the condition is built / the server does not raise `EVENT_SELECT_DIFFICULTY`, which official 3.4 raises for this selector only from `StartArenaChallengeLevelReq` (arena challenge activity 5019, gallery 5001); the selector's `dynamic_load` groups load while activity 5019 runs (cond 5019001's `LOAD_DYNAMIC_GROUP`)
+  - blocked: client recovery (`StartArenaChallengeLevelReq` has no 7.2 command id)
   - plan: 047, 046 (the event)
-  - [ ] **In-game:** at group 133001575's difficulty selector (gadget 575010, scene 3, near x 1564, z -1642) pick difficulty 2, which adds group 133001576 suite 3 and father index 506 (challenge 110151); its `CHALLENGE_DIE_LESS_IN_TIME` child 110154 (index 110254) allows one death, so the first avatar death raises its counter to 1 and the second fails it. Blocked: groups 133001575 and 133001576 are `dynamic_load` with nothing in 7.2 registering them, and the server does not raise `EVENT_SELECT_DIFFICULTY`.
+  - [ ] **In-game:** at group 133001575's difficulty selector (gadget 575010, scene 3, near x 1564, z -1642) pick difficulty 2, which adds group 133001576 suite 3 and father index 506 (challenge 110151); its `CHALLENGE_DIE_LESS_IN_TIME` child 110154 (index 110254) allows one death, so the first avatar death raises its counter to 1 and the second fails it. Needs schedule 5019001 (activity 5019) on the operator calendar, which loads groups 133001575 and 133001576. Blocked: the server does not raise `EVENT_SELECT_DIFFICULTY` until `StartArenaChallengeLevelReq` has a 7.2 command id.
 - [x] **DUN-9** `CHALLENGE_GUARD_HP` fails when the guarded gadget falls below its percent or dies, and at begin without its gadget.
   - unit-tested: world-group `guard_hp_breaks_below_its_percent`, `guard_hp_fails_at_begin_without_its_gadget`, `guard_hp_breaks_when_its_gadget_dies`, `a_guarded_gadget_falling_below_its_limit_fails_the_challenge`, `a_guarded_gadget_dying_fails_the_challenge`
   - [ ] **In-game:** start a challenge that guards a gadget's HP (`CHALLENGE_GUARD_HP`) and let the monsters hit it below the limit; the challenge fails.

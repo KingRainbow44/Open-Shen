@@ -315,10 +315,11 @@ pub struct BlossomChest { pub blossom_chest_id: u32, pub drop: DropId, pub refre
 pub fn create(world: &mut World, group: Entity, config_id: ConfigId, chest: BlossomChest)
     -> Result<Entity, GroupError>;
 pub struct BlossomChestPlan { pub gadget: Entity, pub uid: Uid, pub cost: Option<ItemCount>,
-    pub drop: DropId, pub drop_count: u32 }
+    pub drop: DropId, pub drop_count: u32, pub refresh_id: u32 }
 pub fn is_blossom_chest(world: &World, gadget: Entity) -> bool;
 pub fn plan(world: &World, player: Entity, gadget: Entity, cost_type: ResinCostType)
     -> Result<BlossomChestPlan, Retcode>;
+pub fn op_activity_drop_count(world: &World, refresh_id: u32) -> Result<u32, Retcode>;
 pub fn apply(world: &mut World, plan: &BlossomChestPlan);
 ```
 
@@ -337,8 +338,13 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan);
   resin (106) times the chest row's `resin` for one roll, none when it is 0; condensed resin
   (`CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT`) for three rolls (official 3.4 rolls two;
   the 7.2 recipe takes 60 original resin, three 20-resin claims) only where `resin` equals
-  the count it replaces, else `INVALID_REPLACE_RESIN_COUNT` (681); reunion and op activity
-  bonuses refuse (`FAIL`), not built.
+  the count it replaces, else `INVALID_REPLACE_RESIN_COUNT` (681). `REUNION_PRIVILEGE` is `FAIL`
+  before the cost, as official `isReunionPrivilegeValid` with no Stellar Reunion (FUT-13).
+  `OP_ACTIVITY` prices the row's original resin; once the seam's cost check passes,
+  `op_activity_drop_count` (official `tryGetMaxDropCountInBlossom`) answers `FAIL` for a chest
+  refresh id no `SOURCE_TYPE_BLOSSOM` row of `OpActivityBonusExcelConfigData` names and
+  `OP_ACTIVITY_NOT_OPEN` for one a row names, since no op activity schedule ever opens
+  ([079](079_SERVER_DATA.md#sign-in-bonus-and-op-activity-schedules)).
 - The seam, as the reward statue: world-gadget's `interact::reachable` first (official
   `onGadgetInteractReq`: `ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` past the check distance,
   either answered with interact type `NONE`),
@@ -2467,3 +2473,12 @@ None.
   `a_refresh_stamped_in_a_later_week_holds_until_that_week_has_passed` and
   `sections_used_on_a_later_day_hold_until_that_day_has_passed` replace the stale ones, seen
   failing first.
+- [11-26-2026] (06:38:50) on `fix/world-gadget-blossom-claims-and-difficulty` (WLD-397): the blossom
+  chest's two unbuilt cost types now refuse as official 3.4 does with no reunion and no op
+  activity open, the way DUN-96's statue claims do: `REUNION_PRIVILEGE` `FAIL` before the cost
+  (and before the claim count); `OP_ACTIVITY` priced as original resin, then after the seam's cost
+  check `blossom_chest::op_activity_drop_count` answers `FAIL` or `OP_ACTIVITY_NOT_OPEN` by the
+  new resources `OpActivityBonusRow::blossom_refreshes`. `BlossomChestPlan` carries the chest's
+  `refresh_id`. The claims themselves wait on 079's op activity schedules and FUT-13. Tests seen
+  failing first; no in-game check, as no client offers either cost without an open bonus or
+  privilege.

@@ -157,8 +157,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-13, PRO-14, PRO-153, PRO-15
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-177, PLT-178, PLT-281, PLT-282, PLT-283, PLT-284, PLT-285, PLT-286, PLT-287, PLT-180
 
-- [ ] **DUN 8.2** Group challenge conditions (M2, M3): DUN-8, DUN-80
-
+- [ ] **DUN 8.2** Group challenge conditions (M2, M3): DUN-80
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
 - [ ] **WLD 6.4** Seal battles (M5): WLD-351
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-88, QST-224, QST-225, QST-90, QST-91, QST-92, QST-93, QST-94
@@ -472,6 +471,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`RedeemLegendaryKeyReq` cmd id): PRO-166
 - [ ] client recovery (`RedeemLegendaryKeyReq` command id): QST-233
 - [ ] client recovery (`SceneGalleryLuminanceStoneChallengeInfo` counts and `LuminanceStoneChallengeGallerySettleInfo`): WLD-341
+- [ ] client recovery (`StartArenaChallengeLevelReq` has no 7.2 command id): DUN-8
 - [ ] client recovery (`StartEffigyChallengeReq` has no 7.2 command id; only the console enters): FEA-245
 - [ ] client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message): FEA-340
 - [ ] client recovery (`WorldRoutineTypeInfo` progress fields): PRO-168
@@ -748,7 +748,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Security channel decrypt tables"): ACC-17
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324
 - [ ] server data (079 "Server group, block and scene Lua"), server data (079 "Common Lua module bodies"): PLT-164
-- [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, DUN-96
+- [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, DUN-96, WLD-397
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"); nothing sends `OpActivityStateNotify` yet: PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116
 - [ ] server data (079 "Strongbox output pools"): ACC-264

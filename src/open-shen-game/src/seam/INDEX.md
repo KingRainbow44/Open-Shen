@@ -288,7 +288,8 @@ and info hooks, and the moderation callout.
   A blossom chest takes world-gadget's `blossom_chest` path the same way (`OPEN_CHEST`):
   `reachable`, `blossom_chest::check`, open state 45 set if closed (official `interactCheck`),
   `blossom_chest::plan`, `check_cost` (any item refusal `RESIN_NOT_ENOUGH`, as official;
-  Primogems as the statue's), the drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll, `check_loose`,
+  Primogems as the statue's), `blossom_chest::op_activity_drop_count` for an op activity claim,
+  the drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll, `check_loose`,
   then `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
   `GADGET_NOT_INTERACTIVE`. A boss chest outside dungeons takes world-gadget's `boss_chest` path
   (`OPEN_CHEST`): `reachable`, `boss_chest::check`, the week's takes from player-core at or above
