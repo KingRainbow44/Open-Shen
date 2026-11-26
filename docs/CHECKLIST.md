@@ -55,6 +55,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   build). The button is 7.2 client behaviour; the page close is a new check to rerun. Tests: FEA-56.
 - [ ] **L6-19** The 7.2 `EvtAvatarEnterFocusNotify` carries an unmapped field 1 (-1); the guest
   still sees the aim. Tests: PRO-49.
+- [ ] **L12-6** (MAIN27, minor: ACC-288 itself passed) After the refine page's Auto Add prompt is confirmed, `SetEquipLockStateBatchRsp`
+  answers retcode 0 and the refine slots stay empty until Auto Add is pressed again. The reply
+  and the store change before it match what the 7.2 client reads; what empties the slots is not
+  recovered (009, 11-26 entry). Tests: ACC-288.
 - [ ] **L12-2** The 7.2 client logged repeated `EnetPingTimeout` delayed reconnects while every
   `PingReq` was answered. Not a server bug: the 3 s and 6 s ones come from the client's window
   focus handler, which sends a `PingReq` (answered within milliseconds) and keeps the session;
@@ -558,7 +562,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (058 open question "`BinOutput/Quest/` fill for 13 excel quest 0 placeholders"; default: kept): QST-87
 - [ ] human decision (059 open question "UNREGISTER_DYNAMIC_GROUP third param"): QST-71
 - [ ] human decision (059 open question "finishCondComb / failCondComb of mixed lists"): QST-40
-- [ ] human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot): QST-234
+- [ ] human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot): QST-234, QST-254
 - [ ] human decision (063 Q1): FEA-13
 - [ ] human decision (064 Q1): FEA-51
 - [ ] human decision (064 Q2): FEA-53
@@ -581,6 +585,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 group that sets `is_trigger_reload_group`; none does): WLD-113 (test)
 - [ ] prerequisite (a 7.2 matched play that opens; none does): FEA-328 (test)
 - [ ] prerequisite (a 7.2 play that spawns the `TowerDefenceV4` towers): CMB-128 (test)
+- [ ] prerequisite (a 7.2 row using `OBTAIN_AVATAR`; none does): QST-254 (test)
 - [ ] prerequisite (a 7.2 script that starts a handball gallery): WLD-340 (test)
 - [ ] prerequisite (a 7.2 team that puts `TeamAbility_StarSuperconductor_Buff_AddHurt` on the active avatar): CMB-132 (test)
 - [ ] prerequisite (a 7.2 web event listing watcher 5002005): QST-160 (test)

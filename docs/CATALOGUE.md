@@ -7198,7 +7198,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - partial: the quest, `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened` and vehicle routes are built / the rest of 061's catalog rows wait
   - plan: 061 (task "032 routes into `feed`")
 - [ ] **QST-234** The 3.4 avatar and equipment kinds with no entry on main never move their watchers: `RELIQUARY_SET_NUM` (3 7.2 rows), `WEAR_RELIQUARY` (1), `FULL_SATIATION_TEAM_AVATAR_NUM` (1), `SHIELD_SOURCE_NUM` (1), `START_AVATAR_EXPEDITION` and `OBTAIN_AVATAR` (0 each).
-  - partial: `RELIQUARY_SET_NUM` and `WEAR_RELIQUARY` are built (QST-250), `FULL_SATIATION_TEAM_AVATAR_NUM`, `SHIELD_SOURCE_NUM` and `START_AVATAR_EXPEDITION` too (QST-253) / `OBTAIN_AVATAR` waits: official's param parser has no decompiled body, so which slot holds the avatar filter type is unknown
+  - partial: `RELIQUARY_SET_NUM` and `WEAR_RELIQUARY` are built (QST-250), `FULL_SATIATION_TEAM_AVATAR_NUM`, `SHIELD_SOURCE_NUM` and `START_AVATAR_EXPEDITION` too (QST-253), `OBTAIN_AVATAR` on an assumed slot order (QST-254) / the human confirms that order
   - blocked: human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot)
   - plan: 061 (task "032 routes into `feed`")
 - [x] **QST-250** The 3.4 artifact kinds move their watchers as official, through player-core's `EquipChanged` (one per official `internalWearEquip` or `internalTakeOffEquip`, a swap's take-offs first): `WEAR_RELIQUARY` (a formal avatar's wear leaving it at exactly p0 artifacts adds one, a take-off leaving it one below takes one back; the refresh counts avatars wearing p0 or more) and `RELIQUARY_SET_NUM` (an avatar starting or stopping to wear the same-set count, empty read as 4, of one set at rank p0 or above adds or takes back one; the refresh counts such avatars).
@@ -7210,6 +7210,11 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - unit-tested: player-core `each_avatar_sent_out_tells_the_watchers`; world-combat `an_add_ending_penalised_or_over_the_bound_says_the_avatar_is_full`; world-ability `an_avatar_counts_its_shield_abilities_on_each_add`; player-watcher `start_avatar_expedition_counts_every_start`, `shield_source_num_counts_an_add_reaching_its_count_above_two`; game `the_full_satiation_count_takes_the_player_s_own_full_field_avatars`
   - [ ] **In-game:** with hidden achievement 82040 (`FULL_SATIATION_TEAM_AVATAR_NUM` 4) open, feed each of the four party characters dishes until it is too full to eat, all within 30 s (the overeating penalty); 82040 completes with the fourth.
   - [ ] **In-game:** with achievement 82062 (`SHIELD_SOURCE_NUM` 3) open, put three different characters' shields on the active character at once (Zhongli, Noelle and Diona, say); 82062 completes.
+- [x] **QST-254** `OBTAIN_AVATAR` moves its watcher as official `ObtainAvatarWatcher`: each new formal avatar adds one when its filter param under the filter type (1 the avatar id, 2 the row's weapon type, 3 its current element; any other type reads 0) equals the value. Assumed, pending the human (061 open question 1): p0 holds the filter type and p1 the value.
+  - unit-tested: player-watcher `obtain_avatar_counts_an_avatar_whose_filter_param_matches`, `obtain_avatar_reads_zero_for_an_unknown_filter_type`
+  - blocked: human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot)
+  - [ ] **In-game:** with a watcher of kind `OBTAIN_AVATAR` open (p0 2, p1 12, say), obtain a bow character; the watcher completes.
+    - blocked: prerequisite (a 7.2 row using `OBTAIN_AVATAR`; none does)
 - [ ] **QST-235** The 3.4 world and map kinds with no entry on main never move their watchers: `TELEPORT_WITH_CERTAIN_PORTAL`, `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 row each).
   - partial: `WORLD_GATHER`, `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA` and `TALK_NUM` are built (QST-246), `TELEPORT_WITH_CERTAIN_PORTAL` too (QST-252) / `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` wait
   - plan: 061 (task "032 routes into `feed`")

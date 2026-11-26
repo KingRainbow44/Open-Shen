@@ -1846,3 +1846,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   the single lock's on-scene check, then every guid must be owned before any lock changes (agent
   pick; 3.4 has no batch). Test written with the implementation; in-game check under ACC-288,
   not run.
+- [11-26-2026] (00:18:12) `feat/proto-v72-page-close-and-refine-batch`: the MAIN27 failure of
+  ACC-288 (slots empty after the batch unlock) traced in the 7.2 client (009, 11-26 entry): the
+  refine page fills its pending materials from the 26917 reply when its retcode is 0 and
+  `is_locked` false, which the server already sends after the store change, so `set_locks` and
+  the handler are unchanged. The check stays open under ACC-288 with its `FAIL` line.
