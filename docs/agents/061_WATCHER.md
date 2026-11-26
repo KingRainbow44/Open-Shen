@@ -2228,3 +2228,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `a_current_avatar_row_is_off_without_a_matching_current_avatar`; the five new tests were seen
   failing first.
   Three in-game checks on QST-238, unticked, not run.
+- [11-26-2026] (09:17:46) Correction to the 11-23 (03:58:08) entry: vehicle type 3 no longer
+  waits on the client's codes. Resources read the 7.2 codes since 11-23 (06:38), `Sorush` 3,
+  `Natsaurus` 4 and `ParamMove` 5, and 032 feeds `VehicleEntered` and `VehicleExited` for any type
+  with a code, so the type 3 rows (achievements 81335 and 81336) count a Sorush ride. Only an
+  `Unrecovered` vehicle type stays unfed.
