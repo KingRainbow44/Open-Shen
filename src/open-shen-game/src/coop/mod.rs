@@ -187,6 +187,9 @@ pub(crate) fn send_now(cx: &WorldCx<'_>, uid: Uid, packet: Packet) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::MessageKind;
+    use open_shen_proto::game::PingReq;
+
     use super::*;
 
     #[test]
@@ -224,6 +227,44 @@ mod tests {
         assert_eq!(wire.target, Some(player));
         assert_eq!(wire.enter_reason, TransferReason::TransPoint.code());
         assert!(wire.from_own_home);
+    }
+
+    /// Ticks and timers fired over `secs` seconds.
+    async fn pace(coop: &testing::Coop, secs: u64) -> (u64, u64) {
+        let world = coop.world(testing::HOST);
+        let stats = || world.run(|cx| cx.stats().clone());
+        let before = stats().await.unwrap();
+        coop.pass(secs).await;
+        let after = stats().await.unwrap();
+
+        (
+            after.ticks - before.ticks,
+            after.timers_fired - before.timers_fired,
+        )
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_joined_world_keeps_its_pace_after_a_clock_shift_and_reset() {
+        const SHIFT_MS: i64 = 8 * 3_600_000;
+
+        let mut coop = testing::Coop::joined().await;
+        let clock = coop.harness.env.clock.clone();
+        let (_, timers_before) = pace(&coop, 60).await;
+
+        clock.set_offset_ms(SHIFT_MS);
+        pace(&coop, 20).await;
+        clock.set_offset_ms(0);
+        let (ticks, timers) = pace(&coop, 60).await;
+        let ping = PingReq::default().into();
+        let answered = coop.request(9, ping, MessageKind::PingRsp).await;
+
+        assert!(ticks >= 590, "{ticks} ticks in a minute");
+        assert!(
+            timers <= 2 * timers_before,
+            "{timers} timers, {timers_before} before"
+        );
+        assert!(matches!(answered, Packet::PingRsp(_)));
+        coop.shutdown().await;
     }
 
     #[test]

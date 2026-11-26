@@ -499,3 +499,48 @@ async fn coop_inputs_near_a_monster_camp_cost_the_host_world() {
 
     coop.shutdown().await;
 }
+
+/// The mixed inputs' cost, then the ticks and timers of `idle` with no input, per second.
+async fn pace(coop: &Coop, script: &mut Script, label: &str, idle: Duration) {
+    let world = coop.world(HOST);
+    let inputs = mixed(20);
+    let elapsed = run(coop, script, &inputs).await;
+    let before = world.run(|cx| cx.stats().clone()).await.unwrap();
+    tokio::time::sleep(idle).await;
+    let after = world.run(|cx| cx.stats().clone()).await.unwrap();
+    let secs = idle.as_secs_f64();
+    let ticks = (after.ticks - before.ticks) as f64 / secs;
+    let timers = (after.timers_fired - before.timers_fired) as f64 / secs;
+    eprintln!(
+        "{label:<8} {}, {ticks:5.1} ticks/s, {timers:7.1} timers/s",
+        per_input(elapsed, inputs.len())
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs OPEN_SHEN_TEST_PACK and minutes; run with --ignored --nocapture"]
+async fn coop_inputs_near_a_camp_cost_the_same_after_a_clock_shift_and_reset() {
+    const SHIFT_MS: i64 = 8 * 3_600_000;
+
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let mut coop = coop_at_camp(pack.into()).await;
+    let _frames = drain(&mut coop);
+    let world = coop.world(HOST);
+    let mut script = actors_at_camp(&world).await;
+    run(&coop, &mut script, &mixed(3)).await;
+    let clock = coop.harness.env.clock.clone();
+    let today = clock.offset_ms();
+
+    pace(&coop, &mut script, "before", Duration::from_secs(5)).await;
+    clock.set_offset_ms(today + SHIFT_MS);
+    pace(&coop, &mut script, "shifted", Duration::from_secs(15)).await;
+    clock.set_offset_ms(today);
+    for label in ["reset", "+20s", "+40s", "+60s"] {
+        pace(&coop, &mut script, label, Duration::from_secs(10)).await;
+    }
+
+    coop.shutdown().await;
+}
