@@ -1487,7 +1487,7 @@ Crates: world-scene (`enter/membership.rs`, `players.rs`, `world.rs`, `peer.rs`)
   `HostPlayerNotify`) go out in peer order on every join and leave.
   - unit-tested: world-scene `world_player_info_lists_players_in_peer_order`,
     `scene_player_info_lists_only_that_scene`
-  - [ ] **In-game:** in co-op, open the co-op player list on both clients; both list the host first
+  - [x] **In-game:** in co-op, open the co-op player list on both clients; both list the host first
     and the guest second, with the host marked.
 - [x] **WLD-25** A player leaving a scene or the world takes its avatars, owned entities and team
   entity out of every view at once, and the others' team lists drop it (`DelTeamEntityNotify`).
@@ -1523,7 +1523,7 @@ Crates: world-scene (`enter/membership.rs`, `players.rs`, `world.rs`, `peer.rs`)
 - [x] **WLD-29** Each player's position reaches the others every 5 s while two or more are in the
   world (`WorldPlayerLocationNotify`, `ScenePlayerLocationNotify`).
   - unit-tested: world-scene `locations_go_out_every_five_seconds_only_with_two_players`
-  - [ ] **In-game:** in co-op, open the map on the guest; the host's marker moves as the host walks,
+  - [x] **In-game:** in co-op, open the map on the guest; the host's marker moves as the host walks,
     updating every few seconds.
 
 ### 2.4 Scene team and field avatars
@@ -4851,7 +4851,7 @@ Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. M
     `a_player_who_only_hurt_the_monster_is_not_engaged`,
     `engaged_players_leave_out_an_alerted_player_outside_the_monsters_scene`,
     `engaged_players_include_a_player_this_monster_killed_last`
-  - [ ] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits; the
+  - [x] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits; the
     host kills the hilichurl and the guest gets its drops too.
   - [ ] **In-game:** in co-op, the host never hits a hilichurl, dies to it, and revives at a
     waypoint in the same scene outside its camp's alert range; then the guest kills it. The host
