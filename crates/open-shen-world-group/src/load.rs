@@ -1197,10 +1197,11 @@ pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
         } else {
             config.unload_delay
         };
-        let at = *record
-            .unload_at
-            .entry(key.group)
-            .or_insert_with(|| now.saturating_add(delay));
+        let latest = now.saturating_add(delay);
+        let stamped = record.unload_at.entry(key.group).or_insert(latest);
+        // One further off was stamped before a clock set back, and would hold the group that long.
+        *stamped = (*stamped).min(latest);
+        let at = *stamped;
         if at <= now {
             due.push((at, key.group, entity));
         }
@@ -1869,6 +1870,23 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         let sent = harness.sent::<GroupUnloadNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].1.group_list, [2]);
+    }
+
+    #[test]
+    fn a_clock_set_back_still_unloads_a_group_out_of_range_after_the_delay() {
+        let (mut harness, scene) = harness(&[(1, NEAR, PLAIN)], &[], GroupLoadConfig::default());
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        let start = harness.world.resource::<WallClock>().now();
+        let shifted = start.saturating_add(secs(8 * 3600));
+        harness.world.resource_mut::<WallClock>().set(shifted);
+        harness.move_anchor(OWNER, FAR);
+        harness.advance(secs(1));
+
+        rewind_wall_clock(&mut harness.world, start);
+        harness.advance(secs(12));
+
+        assert!(loaded(&harness, scene).is_empty());
     }
 
     #[test]
