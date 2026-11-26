@@ -73,7 +73,7 @@ pub use binout::global_combat::{
     DefaultAbilities, ElementReactions, EliteShieldRatios, EliteShieldTable,
 };
 pub use binout::level_entity::LevelEntity;
-pub use binout::quest::SubQuestRow;
+pub use binout::quest::{QuestShowType, SubQuestRow};
 pub use binout::scene_npc_born::NpcBornGroups;
 pub use binout::scene_point::{
     FishpondPoint, ScenePoint, ScenePointKind, ScenePoints, TransPointType,
@@ -269,7 +269,7 @@ pub use excel::shop::{
     ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow,
     ShopmallRecommendRow,
 };
-pub use excel::talk::{TalkExec, TalkExecType, TalkRow, TalkTables};
+pub use excel::talk::{TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::tower::{
     LocalTime, TowerBuffRow, TowerCond, TowerFloorRow, TowerLevelRow, TowerRewardRow,
     TowerScheduleDetail, TowerScheduleRow,

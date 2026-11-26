@@ -23,6 +23,9 @@ pub struct SubQuestRow {
     #[serde(rename = "mainId")]
     pub main: MainQuestId,
     pub order: u32,
+    pub show_type: QuestShowType,
+    /// 0 for a step in no set.
+    pub sub_id_set: u32,
     #[serde(skip)]
     pub accept: Option<AcceptData>,
     /// Absent from every 7.2 binout row; `Server/QuestAccept.json` fills it from older dumps.
@@ -43,6 +46,16 @@ pub struct SubQuestRow {
     /// Granted on finish; 7.2 binout rows carry none, so `Server/QuestAccept.json` seeds them.
     #[serde(deserialize_with = "gain_lines")]
     pub gain_items: Vec<ItemCount>,
+}
+
+/// `showType`; 7.2 writes only `QUEST_HIDDEN` and leaves shown steps without the key.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum QuestShowType {
+    #[default]
+    #[serde(rename = "QUEST_SHOW")]
+    Show,
+    #[serde(rename = "QUEST_HIDDEN")]
+    Hidden,
 }
 
 /// Count-0 lines are padding too, as the pack builder reads them; kept, they'd block the overlay.

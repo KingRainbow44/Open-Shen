@@ -217,15 +217,16 @@ Rows land in the resource pack repository's `overlay/7.2.0/QuestAccept.json`, th
 `seed-quest-accept` never rewrites:
 
 ```json
-{"subId": 101407, "acceptCond": [{"type": "QUEST_COND_STATE_EQUAL", "param": [101403, 3], "param_str": ""}], "source": "Curated"}
+{"subId": 101407, "acceptCond": [{"type": "QUEST_COND_STATE_EQUAL", "param": [101403, 3], "param_str": ""}], "source": "Inferred"}
 ```
 
 - A version row replaces the common row of the same `subId` whole, so it restates every field
   the seeded row carried: `acceptCondComb`, `beginExec`, `finishCondComb`, `failCondComb`,
   `gainItems`. It never carries `seededFrom`.
 - State conds use two params, `[quest, state]`, as the existing `Curated` rows do.
-- `source` is `Curated` for every row this plan produces, derived or captured (default until
-  answered, see Open questions).
+- `source` is `Inferred` for every row this plan produces until its in-game check is seen working
+  or the maintainer confirms it, then `Curated` (058's human answer of 11-22 21:43:58, which
+  postdates this plan's first draft).
 - One batch per commit in the resource pack repository, its rows appended in `subId` order.
 
 Provenance lives where it does today, since the server reads overlay rows with
@@ -402,8 +403,8 @@ after the anchor's event, a counter reaches its count, and the parent finishes w
 finished in data order. `shape` over the real pack reports no strong finding for the batch's
 mains.
 
-In-game checks, per batch, unticked on the `tests/pack.rs` entry of
-`crates/open-shen-player-quest/INDEX.md`: play each fixed main from its entrance on a fresh or
+In-game checks, per batch, unticked under the batch's feature in `docs/CATALOGUE.md` (QST-88 to
+QST-94, QST-224 and QST-225): play each fixed main from its entrance on a fresh or
 prepared account, and see its parent finish and the next main start. A batch of more than ten
 mains records one check per main for its AQ and LQ mains and a sample of three for the rest.
 
@@ -425,11 +426,13 @@ mains records one check per main for its AQ and LQ mains and a sample of three f
 Priorities: P0 mains with a row on every step, which players reach today; P1 story mains (AQ,
 then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
 
-- [ ] **B1 (P0).** Mains 1014, 1015 and 2009 by R2: 101407 with 101404, 101512 with 101511,
+- [x] **B1 (P0).** Mains 1014, 1015 and 2009 by R2: 101407 with 101404, 101512 with 101511,
   101515 with 101506 (R0: 101510 then waits on 101506), 200926 with 200904 (R0: 200905 then
-  waits on 200904). Resource rows, real pack tests that 101301 and 101604 accept once 1014 and
-  1015 end and that 2009's parent finishes, in-game checks.
-- [ ] **T1.** `TalkRow` begin conds; `shape.rs` with its tests seen failing first; `quest-report
+  waits on 200904). Withdrawn, no rows written: official 3.4 accepts every one of these six
+  steps exactly as the seed does (Progress, 11-26). Real pack tests that the three mains end on
+  their seeded rows when each shared talk follows its plot step's finish, that 101604 accepts and
+  that 101301 waits on 101407; in-game checks QST-88, QST-224 and QST-225 decide the talk order.
+- [x] **T1.** `TalkRow` begin conds; `shape.rs` with its tests seen failing first; `quest-report
   --shape`; the `quest_accept_shape` example and its wiki page; check the counts above (they may
   move by the batches already applied, record both).
 - [ ] **B2 (P0).** Main 371 (R2: 37115 with 37109; 37114 is a hint and goes to capture), 398's
@@ -462,6 +465,12 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   answered).
 - R5 successors with no counter or state content tying the group: wait on all of the group
   (`LOGIC_AND`) or on any. Default until answered: leave the main to capture.
+- Mains whose official 3.4 accept rows differ from the seed (371, 398, 3007 and 3022 among the
+  AQ list): take official's rows before any rule runs, or run the rules over the seed. Default
+  until answered: B2 and B3 wait.
+- `TalkGate` (D2) fires on 1014, 1015 and 2009, whose rows official holds as they are: keep it
+  `Derived`, demote it to `Hint`, or narrow it to talks whose gating step does not finish on
+  its own plot. Default until answered: `Derived`, as designed.
 
 ## Progress
 
@@ -477,3 +486,35 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   among them, and 279 stay (079's quest accept entry, 11-26 line). The pack needs a rebuild to
   carry the rows; the fixture's second block lists the cycles they break, which a pack built
   before them still holds.
+- [11-26-2026] (04:35:29) B1 withdrawn on `feat/player-quest-accept-audit-b1`: official 3.4
+  accepts 101407 on 101404, 101515 on 101506, 101510 on 101515, 101512 on 101511, 200926 on
+  200904 and 200905 on 200926 finished, exactly as the seed does, so R2 contradicts official for
+  all three mains and no row was written (C2's rule: a rule official contradicts is withdrawn).
+  On those rows a hidden step finishes only when the client's talk reaches the server after its
+  plot step's `FINISH_PLOT`, the order official's rows imply; QST-88, QST-224 and QST-225 check
+  it in game, and 079's quest accept entry records what to capture. Real pack tests
+  `main_1014_ends_on_its_seeded_rows_and_101301_waits_on_its_end`,
+  `main_1015_ends_on_its_seeded_rows_and_accepts_101604` and
+  `main_2009_s_parent_finishes_on_its_seeded_rows` pin it (they pass on the unchanged pack, so
+  there was no failing stage). 101301 still never accepts on its own: the gate holds main 1013,
+  which uses `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN` (059 lists it, 060 has not built it).
+- [11-26-2026] (04:35:29) T1 built on the same branch: `TalkRow::begin_cond` (`TalkCond`, string
+  params with trailing blanks dropped) and `begin_cond_comb`, `SubQuestRow::show_type` and
+  `sub_id_set` (017); `shape.rs` with 12 kinds (D6 has none: R6 says nothing here), tests seen
+  failing first; `quest-report --shape [--main <id>] [--json]`; the `quest_accept_shape` example
+  and `docs/wiki/missing-resources/quest-accept-shape.md`. `finished_before` follows a step's
+  conds within its own main only (a step of another main counts but is not followed), which
+  keeps the whole-pack run under a minute. Counts on the 7.2.0 pack built on 11-24 (findings,
+  not steps, so a step with two anchors counts twice), plan value in brackets: 8,372 findings in
+  1,785 mains [1,791], 1,215 with a derived one [910], 469 blocking [529]; LateCounter 320
+  [558 contents], TalkGate 600 [542 steps], ParallelTalk 1,873 [423 steps in 222 groups],
+  StateDeadlock 403 [384], StateNeverHolds 8 [8], FailAtAccept 285 [285], BranchTalk 218 [266],
+  UnreachableFinishParent 434 [432], LateWatcher 1,182 [1,180], LostFail 423 [358],
+  SerializedSubIdSet 937 [397 of 427 groups], HiddenWorldStep 1,689 [1,689]. ParallelTalk takes
+  every `LOGIC_OR` talk a main owns, which the audit's scripts did not; derived mains by type:
+  AQ 121, LQ 221, IQ 156, EQ 99, WQ 618; blocking: AQ 48, LQ 76, IQ 50, EQ 45, WQ 250.
+- [11-26-2026] (04:35:29) B3 not started. Official 3.4 holds accept rows for many of the
+  3.4-era AQ mains in B2 and B3 and they differ from the seed on some steps (371: 15, 398: 15,
+  3007: 10, 3022: 28), so where official holds a main its rows, not R1 to R5, settle it. Which
+  source wins is a question for the human before B2 and B3 go on; the post-3.4 AQ mains (600 to 606, 3035, 3036, 4001 and later) have no
+  official row and stay on the rules.
