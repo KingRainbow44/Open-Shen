@@ -5,12 +5,14 @@ use open_shen_player_core::avatar::by_guid;
 use open_shen_player_core::item::{
     EquipLock, ItemEffect, UseTarget, UseTargets, check_use, consume, on_calc_return_items,
     on_reliquary_upgrade, on_weapon_awaken, on_weapon_promote, on_weapon_upgrade, set_lock,
+    set_locks,
 };
 use open_shen_proto::game::{
     CalcWeaponUpgradeReturnItemsReq, CalcWeaponUpgradeReturnItemsRsp, PropChangeReason,
-    ReliquaryUpgradeReq, ReliquaryUpgradeRsp, Retcode, SetEquipLockStateReq, SetEquipLockStateRsp,
-    UseItemReq, UseItemRsp, WeaponAwakenReq, WeaponAwakenRsp, WeaponPromoteReq, WeaponPromoteRsp,
-    WeaponUpgradeReq, WeaponUpgradeRsp,
+    ReliquaryUpgradeReq, ReliquaryUpgradeRsp, Retcode, SetEquipLockStateBatchReq,
+    SetEquipLockStateBatchRsp, SetEquipLockStateReq, SetEquipLockStateRsp, UseItemReq, UseItemRsp,
+    WeaponAwakenReq, WeaponAwakenRsp, WeaponPromoteReq, WeaponPromoteRsp, WeaponUpgradeReq,
+    WeaponUpgradeRsp,
 };
 use open_shen_types::{ElementType, Guid, ItemId};
 use open_shen_world_combat::{
@@ -29,6 +31,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(weapon_awaken);
     r.on_request(reliquary_upgrade);
     r.on_request(set_equip_lock_state);
+    r.on_request(set_equip_lock_state_batch);
     r.on_request(use_item);
 }
 
@@ -119,6 +122,34 @@ fn set_equip_lock_state(
             retcode: retcode.0,
             ..Default::default()
         },
+    }
+}
+
+/// The 7.2 refine page's batch unlock, behind the same on-scene check as the single lock.
+fn set_equip_lock_state_batch(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: SetEquipLockStateBatchReq,
+) -> SetEquipLockStateBatchRsp {
+    if !cur_avatar_on_scene(world, ctx.player) {
+        return SetEquipLockStateBatchRsp {
+            retcode: OFF_SCENE,
+            ..Default::default()
+        };
+    }
+
+    let lock = if req.is_locked {
+        EquipLock::Locked
+    } else {
+        EquipLock::Unlocked
+    };
+    let guids: Vec<Guid> = req.equip_guid_list.iter().copied().map(Guid).collect();
+    let retcode = set_locks(world, ctx.player, &guids, lock).err();
+
+    SetEquipLockStateBatchRsp {
+        retcode: retcode.map_or(0, |retcode| retcode.0),
+        is_locked: req.is_locked,
+        ..Default::default()
     }
 }
 
