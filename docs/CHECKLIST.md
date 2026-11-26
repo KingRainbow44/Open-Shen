@@ -26,7 +26,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2.
 - [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, WLD-295, QST-171. Blocks
-  QST-53.
+  QST-53. Reworded with evidence, not a field mapping: the 7.2 `VehicleInfo` keeps the shared
+  numbers 1 to 3 (its 4 to 6 are post-3.4 fields 3.4 never fills), the appear matches official
+  3.4's vehicle `toClient`, and the same appear on 11-23 (boat level 30) was drawn and boarded by
+  the same 7.2 client, while both failing appears in the log were at boat levels 90 and 69 on
+  newer accounts.
+  Rerun WLD-291's low world level check first to split account state from build.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,

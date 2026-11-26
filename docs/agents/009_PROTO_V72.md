@@ -2543,3 +2543,12 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   so the guest now gets it back. Its meaning is not recovered. Golden test
   `v72_enter_focus_carries_the_7_2_int32_at_1_as_sent`, seen failing first; the PRO-49 check is
   reworded, not run.
+- [11-26-2026] (09:10:00) `fix/proto-v72-vehicle-info-fields`, in-game failure L3-4: the 7.2
+  `VehicleInfo` is `member_list` 1, `owner_uid` 2, `cur_stamina` 3, as the shared numbering, plus
+  three post-3.4 fields: an entity id at 4, a float at 5 and `anim_hash` at 6 (named in the
+  version dump; the 7.0 dump names 4 `transform_entity_id` and 5 `cur_phlogiston`, and 6.5, 6.6
+  and 7.0 number all six the same). `VehicleMember` keeps 1 to 3 and `SceneGadgetInfo` keeps
+  `vehicle_info` at 46. Official 3.4 fills none of 4 to 6, so they stay unmapped: an entity id
+  would move `VehicleInfo` out of the shared `define.proto` for no wire change. Golden test
+  `v72_vehicle_info_keeps_the_shared_numbering_at_gadget_46`; it passes without a mapping change,
+  as a pin. L3-4 is not a field mapping (048 Progress).

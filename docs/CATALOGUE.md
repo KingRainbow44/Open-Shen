@@ -4687,6 +4687,9 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     it, and a co-op guest sees the avatar seated.
     - FAIL 2026-11-24 L3-4: the summoned Waverider's appear reached the client (vehicle info,
       stamina, fight props) but no boat was drawn and no board prompt showed, on both clients
+  - [ ] **In-game:** on an account at world level 0 (the boat appears at level 30), summon a
+    Waverider at waypoint 1003 (`tp 4887 440 4703 3`), then do the same on an account at world
+    level 8 (level 90); both boats are drawn on the water and offer the board prompt.
   - [ ] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
     the new one stays.
   - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
