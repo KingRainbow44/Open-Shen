@@ -11,16 +11,16 @@ use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, V
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AbilityTables, AnimalEntity, AvatarCurveRow, BlossomChestRow, BlossomRefreshType, BuffRow,
-    ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops, ConfigAiBeta, ConfigEntity, ConfigEntityTags,
-    ConstValueRow, ConstValues, CurveInfo, DropTables, DungeonChallengeRow, DungeonTables,
-    EnvAnimalGatherRow, ExplorationTables, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo,
-    GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop,
-    InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType,
-    MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash,
-    PathHashIndex, PathHashRow, PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow,
-    ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes,
-    SceneRow, SceneTables, ServerBuffType, Table as ResourceTable, VehicleConfig, VehicleStamina,
-    VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
+    ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops, ConfigAiBeta, ConfigEntity,
+    ConfigEntityTags, ConstValueRow, ConstValues, CurveInfo, DropTables, DungeonChallengeRow,
+    DungeonTables, EnvAnimalGatherRow, ExplorationTables, GadgetCombatProperty, GadgetConfigs,
+    GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables,
+    GatherRow, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow,
+    MaterialType, MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow,
+    NpcTables, PathHash, PathHashIndex, PathHashRow, PlatformPoint, PointArray, PropGrowCurve,
+    ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute,
+    SceneRoutes, SceneRow, SceneTables, ServerBuffType, Table as ResourceTable, VehicleConfig,
+    VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
