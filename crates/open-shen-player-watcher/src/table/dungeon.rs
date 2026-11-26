@@ -125,13 +125,25 @@ pub(super) fn done_dungeon_with_same_element_avatars(
     (most_of_one_element >= config.param(0)?).then_some(Step::Add(1))
 }
 
+/// Official `DungeonEntryToBeExploredWatcher`: p0 the entrance's scene point.
+pub(super) fn dungeon_entry_to_be_explored(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::DungeonEntryToBeExplored { point_id } = *event else {
+        return None;
+    };
+    (config.param(0)? == point_id.0).then_some(Step::Add(1))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::dungeon_records::{DungeonRecords, FirstPass, RunMode};
     use open_shen_player_core::event::{PlayerEventKind, emit_player};
     use open_shen_player_core::team::facts::FieldAvatars;
     use open_shen_resources::WatcherTriggerType;
-    use open_shen_types::{ConfigId, DungeonId, GroupId};
+    use open_shen_types::{ConfigId, DungeonId, GroupId, PointId};
 
     use crate::input::{WatcherEvent, WeeklyBoss};
     use crate::state::{WatcherId, WatcherKind};
@@ -359,5 +371,24 @@ mod tests {
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
         assert_eq!(harness.progress(three).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn dungeon_entry_to_be_explored_counts_its_entrance() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::DungeonEntryToBeExplored,
+            ["50", "", "", "", ""],
+            1,
+        );
+        harness.add(ID, &watcher);
+
+        for point_id in [131, 50] {
+            harness.feed(WatcherEvent::DungeonEntryToBeExplored {
+                point_id: PointId(point_id),
+            });
+        }
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
 }

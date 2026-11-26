@@ -154,6 +154,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         Some(player::world_level_up_refresh),
     ),
     server(
+        T::DungeonEntryToBeExplored,
+        On::DungeonEntryToBeExplored,
+        dungeon::dungeon_entry_to_be_explored,
+        None,
+    ),
+    server(
         T::UnlockGateTemple,
         On::GadgetInteractConsumed,
         world::unlock_gate_temple,
@@ -195,6 +201,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         T::ElementTypeChange,
         On::ElementTypeChanged,
         avatar::element_type_change,
+        None,
+    ),
+    server(
+        T::GadgetInteractable,
+        On::GadgetInteractable,
+        world::gadget_interactable,
         None,
     ),
     server(
@@ -455,6 +467,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         T::BounceConjuringFinishCount,
         On::GalleryTimeUp,
         scene::gallery_time_up,
+        None,
+    ),
+    server(
+        T::KillGadgetsBySpecificSkill,
+        On::GadgetKilledByAbility,
+        world::kill_gadgets_by_specific_skill,
         None,
     ),
     server(
@@ -826,7 +844,7 @@ mod tests {
 
     #[test]
     fn an_unsupported_kind_has_no_handler() {
-        assert!(handler(T::GadgetInteractable).is_none());
+        assert!(handler(T::LevelAvatarFinishDungeonCount).is_none());
         assert!(handler(T::FinishQuestAnd).is_some());
     }
 

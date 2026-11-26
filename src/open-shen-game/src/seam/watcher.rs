@@ -38,12 +38,13 @@ use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::gather::Gathered;
 use open_shen_world_gadget::interact::{EnvAnimalCaught, GadgetInteracted};
 use open_shen_world_gadget::platform::PlatformStarted;
+use open_shen_world_gadget::state::InteractEnabled;
 use open_shen_world_gadget::vehicle::{
     Vehicle, VehicleEntered, VehicleExitHooks, VehicleExited, VehicleKilled, rider_vehicle_type,
     riding,
 };
 use open_shen_world_gadget::{
-    BossKilledByHate, Gadget, Monster, MonsterDied, MonsterKind, WatcherProgressAdded,
+    BossKilledByHate, Gadget, GadgetDied, Monster, MonsterDied, MonsterKind, WatcherProgressAdded,
 };
 use open_shen_world_group::api::find_group;
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
@@ -116,6 +117,8 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(gathered);
     r.on_event(world_gathered);
     r.on_event(platform_started);
+    r.on_event(interact_enabled);
+    r.on_event(gadget_died);
     r.on_event(climate_area_entered);
     r.on_event(point_jump_started);
     r.on_event(dungeon_settled);
@@ -453,6 +456,30 @@ fn platform_started(world: &mut World, event: &PlatformStarted) {
     };
     let owner = world.resource::<WorldOwner>().uid;
     feed_uid(world, owner, &input);
+}
+
+/// Official `GadgetInteractableEvent` reaches the scene's own player.
+fn interact_enabled(world: &mut World, event: &InteractEnabled) {
+    let input = WatcherEvent::GadgetInteractable {
+        gadget_id: event.gadget_id,
+    };
+    let owner = world.resource::<WorldOwner>().uid;
+    feed_uid(world, owner, &input);
+}
+
+/// Official `Gadget::onDie` tells every player in the scene which ability killed the gadget.
+fn gadget_died(world: &mut World, event: &GadgetDied) {
+    let Some(ability) = &event.ability else {
+        return;
+    };
+    let input = WatcherEvent::GadgetKilledByAbility {
+        ability: ability.clone(),
+        gadget_id: event.gadget_id,
+        group_id: event.group_id,
+    };
+    for uid in open_shen_world_scene::scene::players_in_scene(world, event.scene) {
+        feed_uid(world, uid, &input);
+    }
 }
 
 fn climate_area_entered(world: &mut World, event: &ClimateAreaEntered) {

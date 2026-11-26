@@ -234,6 +234,33 @@ pub fn is_explorable(
     }
 }
 
+/// Official `isExploreDungeonEntry`: the 3.4 entry types 1 to 6, three spelt `DUNGEN_`.
+const EXPLORE_TYPES: [&str; 6] = [
+    "DUNGEN_ENTRY_TYPE_AVATAR_EXP",
+    "DUNGEN_ENTRY_TYPE_WEAPON_PROMOTE",
+    "DUNGEN_ENTRY_TYPE_AVATAR_TALENT",
+    "DUNGEN_ENTRY_TYPE_RELIQUARY",
+    "DUNGEN_ENTRY_TYPE_SCOIN",
+    "DUNGEON_ENTRY_TYPE_OBSCURAE",
+];
+
+/// Official `onTriggerDungeonEntryEvent`: the scene's explore entrances `was` refuses, `is` passes.
+pub fn newly_explorable(
+    data: &ResourcePack,
+    scene_id: SceneId,
+    was: impl Fn(&DungeonEntryRow) -> bool,
+    is: impl Fn(&DungeonEntryRow) -> bool,
+) -> Vec<PointId> {
+    let explore_type = |row: &DungeonEntryRow| EXPLORE_TYPES.contains(&row.entry_type.as_str());
+    data.dungeon()
+        .entries
+        .iter()
+        .filter(|row| row.scene_id == scene_id && explore_type(row))
+        .filter(|row| !was(row) && is(row))
+        .map(|row| row.dungeon_entry_id)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
@@ -783,6 +810,34 @@ mod tests {
 
         assert_eq!(explorable(9), [false, true]);
         assert_eq!(explorable(10), [true, true]);
+    }
+
+    #[test]
+    fn only_explore_entrances_of_the_scene_the_change_opened_are_newly_explorable() {
+        let gated = |id, point, entry_type: &str| DungeonEntryRow {
+            entry_type: entry_type.to_owned(),
+            cond_comb: LogicType::Or,
+            satisfied_cond: level_or_quest(),
+            ..entrance(id, point, true)
+        };
+        let weapons = gated(2, ENTRANCE, "DUNGEN_ENTRY_TYPE_WEAPON_PROMOTE");
+        let normal = gated(3, WAYPOINT, "DUNGEON_ENTRY_TYPE_NORMAL");
+        let elsewhere = DungeonEntryRow {
+            scene_id: SceneId(5),
+            ..gated(4, TRIAL, "DUNGEN_ENTRY_TYPE_RELIQUARY")
+        };
+        let default_open = DungeonEntryRow {
+            is_default_open: true,
+            ..gated(5, DAILY_DOMAIN, "DUNGEN_ENTRY_TYPE_AVATAR_TALENT")
+        };
+        let data = handbook(vec![weapons, normal, elsewhere, default_open]);
+        let at = |level| move |row: &DungeonEntryRow| is_explorable(row, level, nothing_finished);
+
+        let reached = newly_explorable(&data, SCENE, at(9), at(10));
+        let past = newly_explorable(&data, SCENE, at(10), at(11));
+
+        assert_eq!(reached, [ENTRANCE]);
+        assert!(past.is_empty());
     }
 
     #[test]

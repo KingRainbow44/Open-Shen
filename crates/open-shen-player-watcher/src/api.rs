@@ -507,7 +507,7 @@ mod tests {
     #[test]
     fn an_unsupported_kind_never_progresses() {
         let mut harness = Harness::new();
-        let kind = WatcherTriggerType::GadgetInteractable;
+        let kind = WatcherTriggerType::LevelAvatarFinishDungeonCount;
         let unsupported = config(kind, ["", "", "", "", ""], 1);
         let unknown = WatcherConfig {
             trigger: TypeName::Unknown("TRIGGER_FROM_8_0".into()),

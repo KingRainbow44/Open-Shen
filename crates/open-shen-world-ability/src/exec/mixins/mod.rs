@@ -559,6 +559,7 @@ mod tests {
             attack_tag: None,
             kill_self_type: KillSelfType::Disappear,
             hit_element: None,
+            ability: None,
         };
 
         owner_killed(&mut stage.harness.world, &died);

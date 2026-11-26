@@ -1146,6 +1146,11 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` are built (Progress, 11-26 06:30).
   `OBTAIN_AVATAR` (open question 1) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` have no 7.2 row and
   stay out.
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3, waits on an arena challenge activity),
+  `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 each); `GADGET_INTERACTABLE`,
+  `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` are built (Progress,
+  11-26 05:37). `OBTAIN_AVATAR` (open question 1) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (open
+  question 2) have no 7.2 row and stay out.
 
 ## Open questions
 
@@ -1155,6 +1160,11 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
    no 3.4 or 7.2 row uses the kind. Recommended: p0 the type, p1 the value.
    Built on the orchestrator's assumption q153 (p0 the type, p1 the value), pending the human; the
    element filter reads the avatar's current element.
+2. `LEVEL_AVATAR_FINISH_DUNGEON_COUNT`: which params hold the least level, the avatar ids and the
+   dungeon ids? Official `LevelAvatarFinishDungeonCountWatcher` adds 1 on a listed dungeon's
+   `FinishDungeonEvent` when an avatar of the player's scene team is at that level or above and
+   listed; the param struct holds the level first, but the parser has no body and no 3.4 or 7.2
+   row uses the kind. Recommended: p0 the level, p1 the avatars, p2 the dungeons. Not built.
 
 ## Progress
 
@@ -2143,3 +2153,51 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   step and event test was seen failing on its `todo!()` stub first; the `SIT_DOWN_IN_POINT`
   table entry is its own implementation, so its leaf check passed once added. In-game checks
   under QST-235 in `docs/CATALOGUE.md`, not run; the 12011305 one waits on activity 2011.
+- [11-26-2026] (05:37:43) Design, the gadget and domain kinds still waiting (QST-236, QST-237,
+  `feat/player-quest-gadget-and-domain-watchers`), each official 3.4 (`watcher.cpp`, the fire
+  sites named).
+  - `GADGET_INTERACTABLE` (achievement 80001, p0 the gadget): official `Gadget::setEnableInteract`
+    raises `GadgetInteractableEvent` to the scene's own player when the flag turns on; only
+    ScriptLib `SetGadgetEnableInteract` and the tower defense foundation (none on main) call it
+    with `true`, and `initEnableInteract`, `fromBin` and `revertInitState` write the flag without
+    it. World-gadget's `set_interactable` (the ScriptLib path) emits the new
+    `InteractEnabled { gadget, gadget_id }` on a change to `Enabled`; the seam feeds the world
+    owner `WatcherEvent::GadgetInteractable { gadget_id }`, as `PLATFORM_START_MOVE`. Adds 1 when
+    the gadget is p0.
+  - `KILL_GADGETS_BY_SPECIFIC_SKILL` (activity watcher 1200524, p0 the ability names, p1 the
+    gadgets, p2 the groups, each empty for any; the slots are read off that row): official
+    `Gadget::onDie` raises `KillGadgetsBySpecificSkillEvent` to every player in the scene when
+    the killing change carries an ability (`ChangeHpContext::ability_wtr`).
+    World-combat's `CreatureDied` gains `ability` (the killing change's, as `AvatarDied`'s);
+    world-gadget's `GadgetDied` carries its name; the seam feeds `players_in_scene` each
+    `WatcherEvent::GadgetKilledByAbility { ability, gadget_id, group_id }`.
+  - `DUNGEON_ENTRY_TO_BE_EXPLORED` (global watcher 3009, p0 the entrance's scene point): official
+    `Scene::onTriggerDungeonEntryEvent`, run on the main world scene on the owner's
+    `PlayerLevelupEvent` and `FinishQuestEvent`, moves each entrance of its login-time
+    `not_explored_set` (the explore types 1 to 6, `isExploreDungeonEntry`, not explorable at
+    login) that `checkDungeonEntryCanBeExplore` now passes to `to_be_explored_set`, then sends
+    `DungeonEntryToBeExploreNotify` and raises `DungeonEntryChangeToBeExploredEvent` with the
+    point. Level and finished quests only grow, so that set is the entrances not explorable just
+    before the change: world-dungeon's `entry::newly_explorable` lists the explore-type entrances
+    of a scene that `is_explorable` refuses before and passes after, and the seam's dungeon entry
+    crossing feeds each as `WatcherEvent::DungeonEntryToBeExplored { point_id }` on player-core's
+    `LevelUp` and player-quest's finished `QuestStateChanged`, for the main world scene. Adds 1
+    when the point is p0. The notify, the relock of an entrance unlocked while not explorable and
+    the refused unlock stay out (the explore state, not a watcher).
+  - Stays out: `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (official reads the open
+    `ArenaChallengeActivity`, `ActivityArenaChallengeExcelConfig`'s level by challenge index and
+    the activity's finished watchers; feature-activity has no arena challenge activity and the
+    resources load no arena table, and the three 7.2 rows belong to battle pass schedules 1400,
+    2000 and 2800, which never run) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (no 7.2 row, and
+    which slot holds the level, the avatars and the dungeons is unknown: the parser has no body).
+  - Tests first, each against a `todo!()`: every step against the harness, world-gadget's
+    interact event, world-combat's killing ability, world-gadget's death name, world-dungeon's
+    `newly_explorable`. In-game: 80001, 1200524 and 3009 (the seam routes).
+- [11-26-2026] (06:21:31) Built the 05:37 design on
+  `feat/player-quest-gadget-and-domain-watchers`; every test was seen failing first, on its
+  `todo!()` stub or, for the new event fields, an emit of none. World-gadget's `set_interactable`
+  now returns early on an unchanged flag. The tests that used `GADGET_INTERACTABLE` as the kind
+  no handler drives use `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` now. In-game checks under QST-236 and
+  QST-262 in `docs/CATALOGUE.md`, not run; QST-236's two wait on content 7.2 lacks.
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` stay
+  out (QST-237; open question 2).

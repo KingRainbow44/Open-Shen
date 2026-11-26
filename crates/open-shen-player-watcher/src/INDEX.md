@@ -45,7 +45,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   official `MpKillMonsterNumEvent`, `WeeklyBossKilled` official `WeeklyBossKillEvent`, fed after a
   weekly boss domain's `DungeonFinished` or by the seam for an open-world kill, `LoggedIn`,
   `WorldLevelLimitChanged` from the `WorldLevelLimit` prop, `ElementEnergyItemUsed`,
-  `GadgetInteractConsumed` (with the interact id), `MpAreaGathered` (official
+  `GadgetInteractConsumed` (with the interact id), `GadgetInteractable` (official
+  `GadgetInteractableEvent`) and `GadgetKilledByAbility` (official
+  `KillGadgetsBySpecificSkillEvent`) from the game seam, `MpAreaGathered` (official
   `MpAreaGatherTimesEvent`), `WorldGathered` (official `WorldGatherEvent`), `PlatformStarted`,
   `TalkCompleted`, `ClimateAreaEntered` and `EnvAnimalCaught` (official `EnvAnimalEvent`) from the
   game seam, `AvatarPromoted` with the avatar's
@@ -55,7 +57,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `SkillUpgraded`, `FetterLevelUpdated` from player-core's `FetterLevelUp`, `RelicChanged`
   (official `WearOrTakeOffEquipEvent` for a formal avatar's
   artifact, with what it wears after that step), `DungeonTeamDone` (fed after a `DungeonFinished`,
-  the most of the player's field avatars sharing a current element), `PointJumped` from the game
+  the most of the player's field avatars sharing a current element), `DungeonEntryToBeExplored`
+  (official `DungeonEntryChangeToBeExploredEvent`) and `PointJumped` from the game
   seam, `ShieldSourceNumUpdated` (official `ShieldSourceNumUpdateEvent`) from the game seam, and
   `stats.rs`'s `Interval`,
   `IntervalAbilityStates`, `IntervalHurtByAbility` and `RecordRaised`, `KilledByAbility` official
@@ -171,8 +174,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   player-core's passed dungeons) and `MP_DUNGEON_TIMES` (co-op runs), on `DungeonFinished`, and
   `WEEKLY_BOSS_KILL` (any weekly boss domain run, or an open-world kill whose `group:config` p0
   lists), `WORLD_BOSS_REWARD` (each open-world boss chest take; with p0 set its refresh raises
-  it to player-core's lifetime takes) and `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` (p0 or more
-  field avatars of one element at the win).
+  it to player-core's lifetime takes), `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` (p0 or more
+  field avatars of one element at the win) and `DUNGEON_ENTRY_TO_BE_EXPLORED` (entrance p0).
 - `table/equip.rs`: `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`,
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
   only with trace back `1`), `SPECIFIED_WEAPON_UPGRADE` and `SPECIFIED_WEAPON_AWAKEN`
@@ -214,9 +217,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `STEAL_FOOD_TIMES` (`MpAreaGathered` in a listed area), `MP_KILL_MONSTER_NUM` (describe ids),
   `MP_KILL_MONSTER_ID_NUM`, `ELEMENT_BALL`, `UNLOCK_GATE_TEMPLE` (the gadgets, the area's city and the listed areas; with no city its
   refresh reads the interact counts), `KILL_MONSTER_IN_AREA` (the script areas, describe ids),
-  `INTERACT_GADGET_WITH_INTERACT_ID`, `WORLD_GATHER` (groups or point types, never both),
-  `PLATFORM_START_MOVE`, `TALK_NUM`, `ENTER_CLIMATE_AREA` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (the
-  gadget or monster ids).
+  `INTERACT_GADGET_WITH_INTERACT_ID`, `GADGET_INTERACTABLE` (gadget p0),
+  `KILL_GADGETS_BY_SPECIFIC_SKILL` (p0 the abilities, p1 the gadgets, p2 the groups, empty any),
+  `WORLD_GATHER` (groups or point types, never both), `PLATFORM_START_MOVE`, `TALK_NUM`,
+  `ENTER_CLIMATE_AREA` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (the gadget or monster ids).
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city
   and a dungeon scene, a weekly boss dungeon, two avatars with two watcher ability groups, one

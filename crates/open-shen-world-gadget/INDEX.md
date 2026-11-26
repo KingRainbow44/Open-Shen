@@ -91,7 +91,7 @@ monster weapons and the monster death pipeline.
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
   tables and `SANDBOX_TABLES`.
 - `src/death.rs`: `GadgetDied` (room, killer, owners: the killer else the world owner, the
-  script's drop) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
+  script's drop, the killing ability's name) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
   gadget killed through its HP: the event, `GadgetDieHooks` (053's controller `OnDie`) while the
   gadget is still there, a gather point's refresh time, `VISION_DIE`, then `ANY_GADGET_DIE`
   naming the killer.
@@ -335,7 +335,8 @@ monster weapons and the monster death pipeline.
   `fireWormEscapeBlink`) spawns the blinked fireworm with `VISION_MEET`. Zone counts live in
   `env_zones.rs`.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
-  `state_begin_time`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on a
+  `state_begin_time`, `set_interactable` (`InteractEnabled` when it turns the flag on, official
+  `GadgetInteractableEvent`), `set_talk_state` (`GadgetTalkChangeNotify` on a
   change), `revert_to_script`, `GadgetStateChanged` (with the gadget entity), the
   `GadgetStateNotify` send and the `ChangeGadgetState` ability action registered in `lib.rs`.
 - `src/subfield.rs`: `drop_subfield`, official `Creature::internalDropSubfield`: the entity's

@@ -222,6 +222,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.add(crate::PLUGIN);
         r.on_event(record::<crate::gear::GearTicked>);
         r.on_event(record::<crate::state::GadgetStateChanged>);
+        r.on_event(record::<crate::state::InteractEnabled>);
         r.on_event(record::<crate::chest::ChestOpened>);
         r.on_event(record::<crate::blossom_chest::BlossomChestOpened>);
         r.on_event(record::<crate::gather::Gathered>);

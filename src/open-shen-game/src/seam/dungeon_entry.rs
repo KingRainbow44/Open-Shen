@@ -3,15 +3,21 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::dungeon_records::{self, WeeklyBossRules, roster_dungeons};
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::scene_progress::is_point_unlocked;
 use open_shen_player_quest::api::is_quest_finished;
+use open_shen_player_quest::event::QuestStateChanged;
 use open_shen_player_quest::state::{QuestBook, QuestState, SubQuest};
+use open_shen_player_watcher::{WatcherEvent, feed};
 use open_shen_proto::game::{
     DailyDungeonEntryInfo, DungeonEntryInfo, DungeonEntryInfoReq, DungeonEntryInfoRsp,
     GetDailyDungeonEntryInfoReq, GetDailyDungeonEntryInfoRsp,
 };
+use open_shen_resources::DungeonEntryRow;
 use open_shen_types::{DungeonId, PointId, Retcode, SceneId, UnixMillis};
-use open_shen_world_dungeon::entry::{DailyEntrance, daily_entrances, entrance_list};
+use open_shen_world_dungeon::entry::{
+    DailyEntrance, daily_entrances, entrance_list, is_explorable, newly_explorable,
+};
 use open_shen_world_scene::BIG_WORLD_MAIN_SCENE;
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
@@ -30,6 +36,50 @@ const REQUESTS_PER_WINDOW: u32 = 2;
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(dungeon_entry_info);
     r.on_request(daily_dungeon_entry_info);
+    r.on_event(level_up_explores);
+    r.on_event(quest_finish_explores);
+}
+
+/// Official `Scene::onPlayerLevelUp` on the main world: what the new level opens.
+fn level_up_explores(world: &mut World, event: &PlayerEvent) {
+    let PlayerEventKind::LevelUp { old, new } = event.kind else {
+        return;
+    };
+    let finished = |quest| is_quest_finished(world, event.player, quest);
+    let was = |row: &DungeonEntryRow| is_explorable(row, old, finished);
+    let is = |row: &DungeonEntryRow| is_explorable(row, new, finished);
+    let data = &world.resource::<GameData>().0;
+    let opened = newly_explorable(data, BIG_WORLD_MAIN_SCENE, was, is);
+
+    to_be_explored(world, event.player, &opened);
+}
+
+/// Official `Scene::onQuestFinish` on the main world: what the finished quest opens.
+fn quest_finish_explores(world: &mut World, event: &QuestStateChanged) {
+    if event.state != QuestState::Finished {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+
+    let level = world.get::<PlayerLevel>(player).map_or(0, |level| level.0);
+    let before = |quest| quest != event.quest_id && is_quest_finished(world, player, quest);
+    let after = |quest| quest == event.quest_id || is_quest_finished(world, player, quest);
+    let was = |row: &DungeonEntryRow| is_explorable(row, level, before);
+    let is = |row: &DungeonEntryRow| is_explorable(row, level, after);
+    let data = &world.resource::<GameData>().0;
+    let opened = newly_explorable(data, BIG_WORLD_MAIN_SCENE, was, is);
+
+    to_be_explored(world, player, &opened);
+}
+
+/// Official `DungeonEntryChangeToBeExploredEvent`; the explore notify is not sent.
+fn to_be_explored(world: &mut World, player: Entity, opened: &[PointId]) {
+    for &point_id in opened {
+        let input = WatcherEvent::DungeonEntryToBeExplored { point_id };
+        feed(world, player, &input);
+    }
 }
 
 /// Counts the request; true past the second one within a second of the window's first.

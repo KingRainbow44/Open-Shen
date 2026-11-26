@@ -30,6 +30,8 @@ pub struct GadgetDied {
     pub owners: Vec<Uid>,
     /// The script's `drop_id`, rolled once.
     pub drop: Option<DropId>,
+    /// The killing change's ability name, for official `triggerKillGadgetsBySpecificSkill`.
+    pub ability: Option<String>,
 }
 
 impl Event for GadgetDied {}
@@ -69,6 +71,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
         owners: vec![owner],
         drop: world.get::<DieDrop>(died.entity).map(|drop| drop.0),
+        ability: died.ability.as_ref().map(|ability| ability.name.clone()),
     };
     emit(world, event);
     let hooks = world.resource::<GadgetDieHooks>().0.clone();
@@ -92,9 +95,15 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
     use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
-    use open_shen_types::LifeState;
-    use open_shen_world_combat::{CreatureLevel, FightProps, HpReason, Life, kill};
+    use open_shen_resources::{ConfigAbility, Sites};
+    use open_shen_types::{AbilityHash, LifeState};
+    use open_shen_world_combat::{
+        CreatureLevel, FightProps, HpChange, HpReason, Life, change_hp, kill,
+    };
     use open_shen_world_group::api::spawn_by_config;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::spawn::{RemoveMode, remove_member};
@@ -188,6 +197,30 @@ mod tests {
         assert_eq!(harness.log(), [format!("7 died 1 {}", OWNER.0)]);
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.dead.contains(&(MemberKind::Gadget, ConfigId(1))));
+    }
+
+    #[test]
+    fn a_gadget_killed_by_an_ability_names_it_on_its_death() {
+        let (mut harness, _, gadget) = loaded(&crate_with_drop());
+        let name = "SceneObj_Area_Common_Property_Prop_HiliSeaLookoutShield_01";
+        let ability = ConfigAbility {
+            name: name.to_owned(),
+            hash: AbilityHash::of(name),
+            is_dynamic: false,
+            modifiers: Vec::new(),
+            specials: BTreeMap::new(),
+            sites: Sites::default(),
+        };
+        let change = HpChange {
+            ability: Some(Arc::new(ability)),
+            ..HpChange::new(-100.0, HpReason::SubGear)
+        };
+
+        change_hp(&mut harness.world, gadget, change);
+        harness.settle();
+
+        let died = harness.events::<GadgetDied>();
+        assert_eq!(died[0].ability.as_deref(), Some(name));
     }
 
     fn probe_die_hook(world: &mut World, gadget: Entity) {
