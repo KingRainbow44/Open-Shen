@@ -997,7 +997,7 @@ Crates: player-core (`scene_progress/chains.rs`, `scene_progress/trees.rs`), gam
   - partial: the item op and the interact buff (the world owner's level picks the chain row's `buffList` entry as a team buff) / no 7.2 item reaches the op: the client never uses the six access cards (121615 to 121620); the server upgrades the held card when an `ITEM_USE_NOTIFY_UPGRADE_ITEM` material (121622, 121630) is obtained, and the client only shows the access card dialog
   - unit-tested: player-core `a_chain_item_raises_its_chain_by_its_levels_and_tells_the_player`, `a_chain_item_stops_at_its_chains_max_level`, `the_chain_buff_is_the_levels_entry_and_none_at_0_or_past_the_list`; world-gadget `a_chain_buff_row_sets_its_state_and_names_the_gadgets_chain_on_finish`; resources `a_chain_item_reads_its_gadget_chain_op`, `a_gadget_chain_row_reads_its_levels_buffs_and_lua_revise_flag`
   - see also: FEA-142, WLD-369
-  - [ ] **In-game:** with chain 100002 at level 1 (a fresh account's Sacred Sakura level), `tp -4061 214 -839 3` (block group 133210063, the purple tree; 133209010 is dynamic and loads only for the Gallery 5005/5012 challenge) and interact with the Thunder Sakura seed (config 10053, gadget 70330064, interact 35); the seed turns to `GearStart`, the gate trace shows `ServerBuffChangeNotify` adding team buff 500301, and the party shows the buff for about 15 seconds. In co-op, a guest interacting with one gets the host's level's buff.
+  - [x] **In-game:** with chain 100002 at level 1 (a fresh account's Sacred Sakura level), `tp -4061 214 -839 3` (block group 133210063, the purple tree; 133209010 is dynamic and loads only for the Gallery 5005/5012 challenge) and interact with the Thunder Sakura seed (config 10053, gadget 70330064, interact 35); the seed turns to `GearStart`, the gate trace shows `ServerBuffChangeNotify` adding team buff 500301, and the party shows the buff for about 15 seconds. In co-op, a guest interacting with one gets the host's level's buff.
   - [ ] **In-game:** use chain item 121615 from the quest bag; chain 100010 rises by one with a `GadgetChainLevelChangeNotify`.
     - blocked: server data (079 "Access card upgrades")
 - [x] **ACC-271** A guest entering the world gets the owner's chain levels (`SceneOwnerGadgetChainLevelNotify` 29077, `is_enter_world` set) on its first scene init there.
@@ -3930,12 +3930,12 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `a_guest_a_reward_point_still_holds_cannot_be_kicked`,
     `only_a_host_in_co_op_waits_for_its_guests_last_reward_point`
   - see also: MP-28, MP-30
-  - [ ] **In-game:** with A in B's world at the Mondstadt ley line blossom (group 133001375, scene
+  - [x] **In-game:** with A in B's world at the Mondstadt ley line blossom (group 133001375, scene
     3, `tp 1561 268 -1325 3`, on a day it sits there), defeat its monsters so the chest appears and
     let only B claim it; within 30 seconds B kicks A. The kick is refused
     (`SceneKickPlayerRsp` retcode 1229 in the gate trace) and A stays; 30 seconds after the chest
     appeared the same kick sends A home.
-  - [ ] **In-game:** as above, within 30 seconds of the chest appearing and A not having claimed
+  - [x] **In-game:** as above, within 30 seconds of the chest appearing and A not having claimed
     it, B presses "Return to Single-Player"; `ChangeWorldToSingleModeRsp` answers 1230 with
     `quit_mp_valid_time` at the chest's appearance plus 30 seconds, A stays, and the same press
     after that time sends A home and turns B's world single.
@@ -5835,7 +5835,7 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
   - [x] **In-game:** wear 4-piece Noblesse Oblige and use the burst; the party shows the Noblesse ATK buff icon. Take one piece off and burst again; no buff icon appears.
   - [x] **In-game:** note the heal of the Aquila Favonia check, refine the worn Aquila to refinement 2 and trigger the passive again at the same HP; the heal number is larger.
   - [ ] **In-game:** with Wavebreaker's Fin on a polearm user, use the burst on a training dummy with a four-member team, then swap two members for avatars with lower max energy (team change) and burst again; the second burst's damage is lower.
-  - [ ] **In-game:** capturing packets in co-op, let a hilichurl trigger the Aquila Favonia passive of the host's field avatar, then within 15 s have the host swap another member of the team out (team change); the guest's `SceneTeamUpdateNotify` carries that avatar's `avatar_info.equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000. A team update more than 15 s after the trigger lists none.
+  - [x] **In-game:** capturing packets in co-op, let a hilichurl trigger the Aquila Favonia passive of the host's field avatar, then within 15 s have the host swap another member of the team out (team change); the guest's `SceneTeamUpdateNotify` carries that avatar's `avatar_info.equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000. A team update more than 15 s after the trigger lists none.
   - [ ] **In-game:** capturing packets, let a hilichurl trigger the Aquila Favonia passive of the field avatar, then log out at once and log back in; the login's `AvatarDataNotify` carries that avatar's `equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000, and getting hit below full HP again before that time is up does not trigger the passive.
 - [ ] **CMB-154** Decide whether the seam drops its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146); until answered it stays.
   - blocked: human decision (045 open question: `AvatarSkillInfoNotify` on a full entry)
