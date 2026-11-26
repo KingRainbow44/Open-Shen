@@ -1513,6 +1513,8 @@ Crates: world-scene (`enter/membership.rs`, `players.rs`, `world.rs`, `peer.rs`)
   - [ ] **In-game:** in co-op, the guest finishes loading into the host's world; the host's screen
     shows the guest's arrival once the guest's loading screen clears, and the co-op icon switches to
     co-op mode.
+    - FAIL 2026-11-26 L13-1: the host shows the guest's arrival at `EnterSceneDone`, about 5 s before
+      the guest's loading screen clears, and never gets a `WorldDataNotify`.
 - [x] **WLD-28** A dungeon instance despawns when its last player leaves, and stays while a player
   is on the way in.
   - unit-tested: world-scene `the_last_player_leaving_a_dungeon_despawns_it`,
