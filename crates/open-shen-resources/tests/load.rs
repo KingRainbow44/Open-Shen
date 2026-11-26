@@ -4263,4 +4263,11 @@ fn the_real_pack_activity_shop_sheets_match_the_7_2_data() {
     assert_eq!(shop.activity_shop_sheets.len(), 43);
     let open_days = [1, 2].map(|sheet| shop.activity_shop_sheets.get(sheet).unwrap().open_day());
     assert_eq!(open_days, [1, 8]);
+    let previews = [1, 22].map(|sheet| {
+        shop.activity_shop_sheets
+            .get(sheet)
+            .unwrap()
+            .is_ahead_preview
+    });
+    assert_eq!(previews, [true, false]);
 }

@@ -379,7 +379,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   battle pass play rows (`ProductPlayType` with official's request codes and 7.2's two discount
   types, `battle_pass_products`, `play_product`), and the activity shop rows:
   `ActivityShopOverallRow` (a schedule's shop type code and sheets) and `ActivityShopSheetRow`
-  with `open_day` (official `rewriteSheetConfig`).
+  with `open_day` (official `rewriteSheetConfig`) and `is_ahead_preview`.
 - `excel/talk.rs`: `TalkRow` (owning main quest, finish execs without padding), `TalkExec`,
   `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.
 - `excel/tower.rs`: `LocalTime` (zone-less excel times, `in_zone`), `TowerScheduleRow` with its
