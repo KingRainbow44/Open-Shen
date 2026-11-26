@@ -175,54 +175,54 @@ pub fn check_all(world: &mut World, player: Entity) {
 /// Official `takeMaterialDeleteReturnItem`; seed returns are never granted, as official.
 pub fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnType) {
     check_all(world, player);
-    let Some(mut owed) = world.get::<DeleteReturns>(player).cloned() else {
+    let Some(owed) = world.get::<DeleteReturns>(player).cloned() else {
         return;
     };
-    if owed == DeleteReturns::default() {
-        return;
-    }
 
     let data = world.resource::<GameData>().0.clone();
-    let mut notify = MaterialDeleteReturnNotify {
-        r#type: kind,
-        ..MaterialDeleteReturnNotify::default()
+    let deleted: BTreeMap<ItemId, u32> = owed
+        .deleted
+        .into_iter()
+        .filter(|&(item, _)| return_type(&data, item) == kind)
+        .collect();
+    let returns = match kind {
+        MaterialDeleteReturnType::BAG => owed.returns,
+        _ => BTreeMap::new(),
     };
-    owed.deleted.retain(|&item, &mut count| {
-        if return_type(&data, item) != kind {
-            return true;
-        }
-        notify.delete_material_map.insert(item.0, count);
-        false
-    });
-
-    if kind == MaterialDeleteReturnType::BAG && !owed.returns.is_empty() {
-        let lines: Vec<ItemCount> = owed
-            .returns
-            .iter()
-            .map(|(&item, &count)| ItemCount { item, count })
-            .collect();
-        let reason = ActionReason {
-            is_show_check_add_item_exceed_limit_notify: false,
-            ..ActionReason::new(REASON)
-        };
-        if let Err(retcode) = check_grant(world, player, &lines, reason) {
-            debug!("delete returns {lines:?} kept owed: {retcode:?}");
-            world.entity_mut(player).insert(owed);
-            return;
-        }
-        grant(world, player, &lines, reason);
-        notify.return_item_map = owed
-            .returns
-            .iter()
-            .map(|(item, &count)| (item.0, count))
-            .collect();
-        owed.returns.clear();
-    }
-    world.entity_mut(player).insert(owed);
-
-    if notify.delete_material_map.is_empty() && notify.return_item_map.is_empty() {
+    if deleted.is_empty() && returns.is_empty() {
         return;
     }
+
+    let lines: Vec<ItemCount> = returns
+        .iter()
+        .map(|(&item, &count)| ItemCount { item, count })
+        .collect();
+    let reason = ActionReason {
+        is_show_check_add_item_exceed_limit_notify: false,
+        ..ActionReason::new(REASON)
+    };
+    if !lines.is_empty()
+        && let Err(retcode) = check_grant(world, player, &lines, reason)
+    {
+        debug!("delete returns {lines:?} kept owed: {retcode:?}");
+        return;
+    }
+
+    // Cleared before the grant: its own expiry check can owe into this record.
+    if let Some(mut owed) = world.get_mut::<DeleteReturns>(player) {
+        owed.deleted.retain(|item, _| !deleted.contains_key(item));
+        owed.returns.retain(|item, _| !returns.contains_key(item));
+    }
+    if !lines.is_empty() {
+        grant(world, player, &lines, reason);
+    }
+
+    let notify = MaterialDeleteReturnNotify {
+        r#type: kind,
+        delete_material_map: deleted.iter().map(|(item, &count)| (item.0, count)).collect(),
+        return_item_map: returns.iter().map(|(item, &count)| (item.0, count)).collect(),
+        ..MaterialDeleteReturnNotify::default()
+    };
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         send(world, Recipient::Player(uid), notify);
     }
@@ -636,6 +636,22 @@ mod tests {
             MaterialDeleteReturnType::BAG,
         );
         harness.settle();
+        assert!(sent_returns(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn returns_that_do_not_fit_stay_owed_with_their_deletions() {
+        let mut harness = Harness::spawned();
+        give(&mut harness, EXPIRING, 3);
+        advance(&mut harness, Duration::from_secs(60));
+        give(&mut harness, MORA, u32::MAX);
+        let before = owed(&harness);
+
+        let player = harness.player;
+        take_returns(&mut harness.world, player, MaterialDeleteReturnType::BAG);
+        harness.settle();
+
+        assert_eq!(owed(&harness), before);
         assert!(sent_returns(&mut harness).is_empty());
     }
 
