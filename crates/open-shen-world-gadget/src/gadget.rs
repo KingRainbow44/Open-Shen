@@ -5,9 +5,8 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{
-    ClientGadgetInfo, GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, SceneEntityInfo,
-    SceneGadgetInfo, StatueGadgetInfo, VisionType, WorktopInfo, scene_entity_info,
-    scene_gadget_info,
+    GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, SceneEntityInfo, SceneGadgetInfo,
+    StatueGadgetInfo, VisionType, WorktopInfo, scene_entity_info, scene_gadget_info,
 };
 use open_shen_resources::ChestDropFixRow;
 use open_shen_types::{DropId, EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
@@ -589,11 +588,9 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
             ..GatherGadgetInfo::default()
         }))
     } else if let Some(client) = world.get::<ClientGadget>(entity) {
-        Some(scene_gadget_info::Content::ClientGadget(ClientGadgetInfo {
-            owner_entity_id: entity_id(gadget.owner),
-            target_entity_id: client.target.map_or(0, EntityId::raw),
-            ..ClientGadgetInfo::default()
-        }))
+        Some(scene_gadget_info::Content::ClientGadget(
+            client.echo.info(entity_id(gadget.owner)),
+        ))
     } else if let Some(reward) = world.get::<GeneralReward>(entity) {
         Some(scene_gadget_info::Content::GeneralReward(
             crate::reward::info(reward),
