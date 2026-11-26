@@ -7222,7 +7222,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
 - [ ] **QST-58** The three `IRODORI_*` objectives (with feature-activity): each sets 1 on its own Irodori event when the theme id is `params[0]` (10 steps of mains 72687 to 72693).
   - unit-tested: player-quest `each_irodori_content_sets_1_on_its_own_event_and_theme_only`, `activity_entries_are_official_and_need_its_plugin`
   - partial: the three contents, and the flower one raised by the GM `irodori flowerfinish` (FEA-357) / the poetry events and the flower edit request (FEA-358)
-  - blocked: client recovery (`IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq` have no 7.2 command id)
+  - blocked: prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`)
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2012001 2012 <begin> <end>` (`<begin>` before now, `<end>` a month later, both like `2026-11-22T04:00:00Z`), log in, `quest accept 7268702 --force` (the first step has no accept data), then in chat `irodori flowerfinish 2`; step 7268702 stays open. Then `irodori flowerfinish 1`; it finishes and 7268703 starts.
 - [ ] **QST-260** The roguelike objective `ENTER_ROGUE_DUNGEON` (11 steps of mains 40020 to 40022): official 3.4 adds 1 when a roguelike dungeon's stage matches `params[0]`.
   - plan: 059, 062 (the `NEW_ACTIVITY_ROGUELIKE_DUNGEON` kind, not built)
@@ -9948,7 +9948,8 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     challenge timer starts at 10:00 (condition 201) and condition 315's branch raises the first tide
     to 4, so 7 monsters spawn (6 without it).
 - [ ] **FEA-248** Slab buffs, tokens, the assist and the loop dungeons' condition picks and first pass rewards.
-  - blocked: client recovery (`ChannellerSlabSaveAssistInfoReq` and the loop dungeon condition and reward requests have no 7.2 type)
+  - blocked: prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq`)
+  - blocked: client recovery (the loop dungeon condition and reward requests have no 7.2 type)
 - [x] **FEA-249** Char amusement (activity 5099): the dungeon on its first level's gallery scene (`actdungeon amusement`); each level fields its trial avatars alone (lent as reason 13), switching at each level and recalled on leaving; a won stage open from its day keeps its best finish time and moves `CHAR_AMUSEMENT_FINISH_STAGE_ID`.
   - unit-tested: feature-activity `start_char_amusement_enters_the_dungeon_on_its_first_level_gallery_scene`, `start_char_amusement_needs_the_opening_activity_and_its_overall_row`, `a_won_stage_keeps_its_best_time_through_a_relog`, `the_detail_lists_every_stage_open_from_its_day_with_its_record`, `a_stage_not_yet_open_or_a_closed_activity_records_nothing`, `a_won_stage_moves_its_finish_stage_watcher`
   - blocked: server data (079 "Char amusement overall server fields")
@@ -10080,7 +10081,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `ExpeditionChallengeEnterRegionNotify` for the 7.2 client. Finish the challenge, then walk out
     and in again; nothing more is dropped for it.
 - [ ] **FEA-259** Expedition paths, assists and their requests.
-  - blocked: client recovery (`ExpeditionStartReq`, `ExpeditionRecallReq`, `ExpeditionTakeRewardReq` and `GetExpeditionAssistInfoListReq` have no 7.2 command id)
+  - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq`, `ExpeditionRecallReq`, `ExpeditionTakeRewardReq` and `GetExpeditionAssistInfoListReq`)
 - [x] **FEA-260** Vintage (2016) presents: a stage opens on its rows' first open day and loads its untaken presents' groups in their own scenes; taking a present (`VintageFinishGroupByPresentId`) pays it once and unloads its groups out of range; the seek present cond; settle unloads the rest at once.
   - unit-tested: feature-activity `a_present_stage_opens_on_its_open_day_and_loads_its_groups`, `login_registers_the_open_untaken_presents_again`, `finishing_a_present_pays_it_once_and_unloads_its_groups`, `a_present_of_a_closed_stage_or_no_row_is_refused`, `a_full_bag_refuses_the_present_and_keeps_it_open`, `the_last_present_of_a_stage_meets_its_seek_cond`, `the_seek_cond_needs_every_stage_it_names_taken`, `a_present_group_of_another_scene_registers_and_unloads_in_that_scene`, `settling_closes_the_content_and_unloads_the_open_presents_now`, `the_detail_lists_every_stage_and_present`; script-feature-activity `vintage_finish_group_by_present_id_pays_once_then_is_minus_one`, `vintage_finish_group_by_present_id_is_minus_one_without_the_activity_or_for_a_closed_stage`, `vintage_finish_group_by_present_id_is_minus_five_without_the_frames_group`, `vintage_finish_group_by_present_id_answers_a_refused_grants_retcode`
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin> <end>`,
@@ -10108,7 +10109,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     trace shows `ActivityUpdateWatcherNotify` with watcher 12016016 at 1 of 1 without a relog.
 - [ ] **FEA-263** Vintage booth decorating (`VintageDecorateBoothReq`, the `VINTAGE_DECORATION_COMPLETE` watcher), the camp rewards and their notifies.
   - partial: presents, camps, the decoration count, the booth opening (`OPEN_VINTAGE_OPEN_BOOTH` exec) and the camp rewards (each camp's watcher reward) are built / the booth edit, its watcher and the camp notifies are not
-  - blocked: client recovery (`VintageDecorateBoothReq`, `VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify` have no 7.2 command id)
+  - blocked: prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`)
+  - blocked: client recovery (`VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify` have no 7.2 command id)
   - unit-tested: resources `the_cond_exec_names_read_as_their_actions`; feature-activity `each_run_exec_reads_its_params`, `the_open_booth_exec_opens_the_booth_and_resends_the_info`, `a_booth_never_opened_shows_closed_in_the_detail`
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin> <end>`,
     with `<begin>` three days ago and `<end>` a month later, log in, then
@@ -10121,7 +10123,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - blocked: client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message)
 - [ ] **FEA-341** The Vintage Market store (`VintageMarketStartStorePlayReq`, `VintageMarketFinishStorePlayReq`, `VintageMarketDeliverItemReq` and the store strategy and slot requests).
   - partial: designed in 062 "Vintage market"; the bargain half is built (FEA-356) / the requests answer `RET_ACTIVITY_CLOSE`, and stores, rounds, strategies, events, help skills, dividends and coins B and C are not built
-  - blocked: client recovery (the Vintage Market cmd ids)
+  - blocked: prerequisite (the 7.2 client lacks the Vintage Market store and delivery requests)
   - see also: PRO-175, FEA-356
 - [x] **FEA-356** Vintage Market bargains (2016): a market bargain finished while the event is open records its coin (the quest item left on a win, the row's fail coin on a loss), and its parent quest's finish pays it once as coin A (148, kept on the activity) with `ActivityCoinInfoNotify`; coin A meets `VINTAGE_MARKET_COIN_A` conds, moves its watchers and shows in `ActivityInfo.activity_coin_map`; the detail's `market_info` lists the traders' demands and the paid bargains.
   - unit-tested: feature-activity `a_won_bargain_pays_its_leftover_coin_when_its_parent_quest_finishes`, `a_lost_bargain_pays_its_fail_coin`, `a_parent_quest_pays_only_a_recorded_bargain_and_only_once`, `a_bargain_finished_twice_keeps_its_first_price`, `a_bargain_without_a_row_or_an_open_vintage_records_nothing`, `the_coin_a_cond_meets_once_coin_a_reaches_it`, `a_coin_a_watcher_moves_once_the_total_reaches_it`, `the_detail_lists_trader_demands_and_recorded_bargains`, `coin_a_is_virtual_item_148_in_the_base_schema`; resources `a_vintage_bargain_row_reads_its_scrambled_keys`, `a_vintage_deal_row_drops_its_empty_trader_slot`, `the_real_pack_vintage_market_rows_match_the_7_2_data`
@@ -10401,7 +10403,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with the 2012 calendar entry of QST-58, log in and in chat `irodori flowerfinish 3`; the gate trace shows `ActivityUpdateWatcherNotify` for 2012 with watcher 12012303 at 1 of 1 without a relog, and no update for 12012301, 12012302 or 12012304.
 - [ ] **FEA-358** Irodori flower arranging, poetry scanning and filling, chess and master galleries by request (official `IrodoriActivity`'s requests).
   - plan: 062 ("Irodori flower themes")
-  - blocked: client recovery (`IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq` have no 7.2 command id)
+  - blocked: prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`)
 
 ### 10.23 Exhibitions
 Crates: feature-activity (`exhibition.rs`, `watcher.rs`), script-feature-activity (`exhibition.rs`). Plans: 062, 053. Milestone: M8 (last).
@@ -10874,7 +10876,10 @@ Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_wo
 - [ ] **HOM-76** Saving a searched blueprint into an own slot (`HomeSaveBlueprintToSlotReq`, 7.2 2900).
   - blocked: human decision (075 Q1)
 - [ ] **HOM-77** Blueprint cooldowns and the friend copy option.
-  - blocked: client recovery (the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`; `HomeSetBlueprintFriendOptionReq` and `PlayerApplyCreateBlueprintResultReq` command ids)
+  - blocked: client recovery (the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`)
+  - unblocked: command ids recovered (`HomeSetBlueprintFriendOptionReq` 28739, `PlayerApplyCreateBlueprintResultReq` 25479), handlers not built
+  - [ ] **In-game:** on the realm blueprint page, step the friend copy option through its three choices; the gate trace shows `HomeSetBlueprintFriendOptionReq` (28739) decoded each time, `is_allow_friend_copy` set for the first and third choice and `is_need_owner_confirm` only for the third.
+  - [ ] **In-game:** with owner confirmation on, a friend applies to copy a blueprint and the owner accepts; the gate trace shows `PlayerApplyCreateBlueprintResultReq` (25479) decoded with the friend's uid and `is_agreed` true.
 
 ### 11.14 Wood exchange
 Crates: feature-home (`wood.rs`). Plans: 075. Milestone: M8.
@@ -11210,10 +11215,11 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
 Crates: feature-gcg (`invite.rs`, `matching.rs`), multi (`matching/`), game (`multi/matching.rs`). Plans: 074, 037, 071. Milestone: M8.
 
 - [ ] **GCG-44** Inviting a co-op guest to a duel (`GCGInviteGuestBattleReq` 8032): the checks in official order and the guest's prompt with its countdown; the guest's answer.
-  - partial: the invite and `GCGInviteBattleNotify` to the guest are built / the guest's answer (`GCGApplyInviteBattleReq`) has no 7.2 id, so no invite is accepted
-  - blocked: client recovery (`GCGApplyInviteBattleReq` command id)
+  - partial: the invite and `GCGInviteBattleNotify` to the guest are built / the guest's answer (`GCGApplyInviteBattleReq`, 7.2 26351) has no handler, so no invite is accepted
+  - unblocked: command id recovered (`GCGApplyInviteBattleReq` 26351), handler not built
   - unit-tested: feature-gcg `inviting_a_guest_notifies_the_guest_and_keeps_the_invite_on_the_host`, `an_invite_refuses_self_a_stranger_and_closed_open_states_in_official_order`, `a_guest_without_a_valid_deck_is_refused_with_the_target_retcode`
   - [ ] **In-game:** in co-op, both players past open state 3303 with a valid deck, the host sends the guest a card game duel invite; the guest gets the duel prompt with a 30 s countdown and the host sees no error toast.
+  - [ ] **In-game:** in co-op, the guest declines one duel invite and accepts the next; the gate trace shows `GCGApplyInviteBattleReq` (26351) decoded each time, `is_agree` false then true, never undecodable.
 - [x] **GCG-45** Random card game matching: `check_can_match` (3302, ban, row, punishment, no duel, a valid current deck), two units pair and confirm in multi's card game pool, and the formed team gets one duel (game 10) pushed to both games; a unit past its AI time is paired with an AI seat.
   - unit-tested: feature-gcg `check_can_match_refuses_a_ban_a_punishment_and_an_unknown_match_id`, `a_match_needs_a_valid_current_deck_and_no_duel`, `a_formed_match_duel_is_active_and_briefs_the_client`; multi `two_card_game_units_pair_and_form_after_both_agree`, `a_formed_card_game_team_creates_one_duel_and_pushes_it_to_both_games`, `a_card_game_unit_past_its_ai_time_is_paired_with_an_ai_seat`
   - see also: FEA-212
@@ -13724,6 +13730,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - blocked: client recovery (the Effigy Challenge cmd ids)
   - [ ] **In-game:** with an Effigy Challenge event scheduled, pick a challenge skill and a condition on its page; the gate trace shows `EffigyChallengeV2ChooseSkillReq` and `SelectEffigyChallengeConditionReq` decoded, never undecodable.
 - [ ] **PRO-161** The Channeller Slab loop dungeon requests have 7.2 commands: `ChannellerSlabEnterLoopDungeonReq`, `ChannellerSlabLoopDungeonSelectConditionReq`, `ChannellerSlabLoopDungeonTakeFirstPassRewardReq` and `ChannellerSlabSaveAssistInfoReq` (and their `ChannelerSlab` spellings).
+  - blocked: prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq`)
   - blocked: client recovery (the Channeller Slab loop dungeon cmd ids)
   - [ ] **In-game:** with a Channeller Slab event scheduled, pick a loop dungeon condition and an assist avatar on its page; the gate trace shows both requests decoded, never undecodable.
 - [ ] **PRO-173** The Bartender requests have 7.2 commands: `BartenderCancelOrderReq`, `BartenderCompleteOrderReq` (its `Rsp` is 22650) and `BartenderGetFormulaReq` (a 7.2 type with no cmd id; its `BartenderGetFormulaRsp` is 3364).
@@ -13733,7 +13740,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - blocked: client recovery (the Sea Lamp cmd ids)
   - [ ] **In-game:** with the Sea Lamp event scheduled, contribute an item on its page; the gate trace shows `SeaLampContributeItemReq` decoded, never undecodable.
 - [ ] **PRO-175** The Vintage Market requests have 7.2 commands: `VintageMarketDeliverItemReq`, `VintageMarketStartStorePlayReq`, `VintageMarketFinishStorePlayReq`, `VintageMarketStoreChooseStrategyReq`, `VintageMarketStoreUnlockSlotReq` and `VintageMarketStoreViewStrategyReq`.
-  - blocked: client recovery (the Vintage Market cmd ids)
+  - blocked: prerequisite (the 7.2 client lacks the six Vintage Market requests)
   - [ ] **In-game:** with the Vintage Market event scheduled, start a store round and deliver an item; the gate trace shows `VintageMarketStartStorePlayReq` and `VintageMarketDeliverItemReq` decoded, never undecodable.
 - [ ] **PRO-176** The Fungus Fighters requests have 7.2 commands: `FungusCultivateReq` and `FungusRenameReq`.
   - blocked: client recovery (the Fungus cmd ids)
@@ -13754,7 +13761,8 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - blocked: client recovery (the listed activity request cmd ids)
   - [ ] **In-game:** with a character trial event scheduled, finish a trial and claim its reward; the gate trace shows `ReceivedTrialAvatarActivityRewardReq` decoded, never undecodable.
 - [ ] **PRO-182** The expedition challenge activity has 7.2 commands and fields: `ExpeditionStartReq`, `ExpeditionChallengeEnterRegionNotify` and `ExpeditionActivityDetailInfo.cur_challenge_id`.
-  - blocked: client recovery (`ExpeditionStartReq`, `ExpeditionChallengeEnterRegionNotify` cmd ids, `cur_challenge_id`)
+  - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq`)
+  - blocked: client recovery (`ExpeditionChallengeEnterRegionNotify` cmd id, `cur_challenge_id`)
   - [ ] **In-game:** with the expedition challenge event scheduled, start a challenge and walk into its region; the gate trace shows `ExpeditionStartReq` decoded and the region entry notified, never undecodable.
 - [ ] **PRO-183** The mist trial floor and dig mark notifies have 7.2 commands: `MistTrialFloorLevelNotify` and `DigActivityMarkPointChangeNotify`.
   - blocked: client recovery (`MistTrialFloorLevelNotify`, `DigActivityMarkPointChangeNotify` cmd ids)

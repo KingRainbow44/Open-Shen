@@ -2908,3 +2908,42 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   the one-off gather detector 220002. Golden test
   `v72_widget_report_req_carries_the_collect_at_2_and_the_hint_clears_at_8_and_11`, seen failing
   first.
+- [11-26-2026] (17:21:07) `fix/proto-v72-recover-activity-cmds`, client recovery of the command
+  ids the section 4 blockers named, read statically from the 7.2 client. Each request class was
+  tied to its cmd id getter through the class's own methods, then to its senders; each mapping is
+  an `overrides.json` entry with a golden test seen failing first.
+  - `GCGApplyInviteBattleReq` 26351 (`is_agree` 4): the only 7.2 request with a lone bool whose
+    obfuscated name `GCGApplyInviteBattleNotify.is_agree` carries, sent only for the current
+    inviter's duel invite; closing the prompt sends false (GCG-44).
+  - `HomeSetBlueprintFriendOptionReq` 28739: its caller's three-option pick sends 13 for the
+    first and third choice and 7 for the third only, so 13 is `is_allow_friend_copy` and 7
+    `is_need_owner_confirm`; the mapped reply (22594: 1 and 11) and `HomeBlueprintInfoNotify`
+    (22111: 1 and 10) carry the same two names. `PlayerApplyCreateBlueprintResultReq` 25479
+    (`apply_uid` 3, `is_agreed` 6) by elimination: of the three 7.2 requests holding only those two
+    names, the other two are the mp and home apply results; base gives it command 1847. Its reply
+    `PlayerApplyCreateBlueprintResultRsp` is 26914 (`retcode` 1, `apply_uid` 9, `is_agreed` 12)
+    (HOM-77; the `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` slot order stays open).
+  - The 7.2 client lacks these, now prerequisites in the catalogue, not recovery work:
+    - The Irodori poetry and flower requests. The custom gadget tree editor's send switch handles
+      furniture, flower, island, cat cafe, fairy tale and one type the 6.7 client lacks, never
+      the Irodori flower (4) or vintage booth (7) types, so `IrodoriEditFlowerCombinationReq` and
+      `VintageDecorateBoothReq` are never sent; the one 7.2 request holding a tree and an entity id
+      alone (28663) is that new type's. `IrodoriScanEntityRsp`'s shape survives without a cmd id,
+      no 7.2 command carries `IrodoriPoetryThemeData`, and nothing has `IrodoriFillPoetryRsp`'s
+      shape, so the scan and fill requests are gone with their replies.
+    - The Vintage Market requests: no 7.2 command carries the obfuscated `trader_id` or
+      `store_id` (only `VintageMarketTraderInfo` and `VintageMarketStoreInfo` do), and nothing has
+      `VintageMarketFinishStorePlayRsp`'s shape.
+    - The expedition requests: every class holding the obfuscated `path_id` (the start, recall
+      and take reward shapes among them) has no cmd id, and `GetExpeditionAssistInfoListRsp`
+      survives without one too.
+    - `ChannellerSlabSaveAssistInfoReq` and its reply: both classes survive without a cmd id.
+    - `FinishDeliveryNotify`: no 7.2 command carries the obfuscated `day_index`.
+  - Undecided, left as they were: the empty requests (`FurnitureMakeHelpReq`,
+    `HomePlantInfoReq`, `RedeemLegendaryKeyReq`; the home module sends two unmapped empty
+    requests, 5161 and 7994, not told apart), `TakeDeliveryDailyRewardReq`,
+    `StartArenaChallengeLevelReq` (7.2 has two request and reply pairs holding only the arena
+    challenge id and level, 21238 and 1151, without the gadget entity official 3.4 sends), the
+    journey pick and `GCGPickDetailReq` and `GCGPickGiveUpReq` requests, `GCGPVEStartGameRsp`
+    (retcode only), the vintage camp notifies, `ExpeditionChallengeEnterRegionNotify` and the
+    rest of the section 4 command id blockers, which this pass did not reach.
