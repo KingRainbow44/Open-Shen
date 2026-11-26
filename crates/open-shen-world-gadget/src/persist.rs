@@ -435,8 +435,8 @@ mod tests {
     use crate::interact::{InteractOp, apply, plan};
     use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
-        CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY, SEARCH_POINT,
-        SEELIE_ROUTE, SLIME, WORKTOP,
+        CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY, ROUND_ROUTE,
+        SEARCH_POINT, SEELIE_ROUTE, SLIME, WORKTOP,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -576,6 +576,48 @@ mod tests {
         assert_eq!(harness.world.get::<Transform>(platform).unwrap().pos, at);
         let held = harness.world.get::<Platform>(platform).unwrap();
         assert_eq!((held.start_index, held.from), (2, at));
+    }
+
+    fn restored_at_point_one(route_id: u32) -> (Transform, Platform) {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLATFORM}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, rot = {{ x = 0, y = 30, z = 0 }}, level = 1, \
+               route_id = {route_id}, start_route = false, persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let platform = harness.gadget(group, 1).unwrap();
+        harness
+            .world
+            .get_mut::<Platform>(platform)
+            .unwrap()
+            .start_index = 1;
+
+        let group = reload(&mut harness, scene, group);
+        let platform = harness.gadget(group, 1).unwrap();
+        let transform = *harness.world.get::<Transform>(platform).unwrap();
+        let held = harness.world.get::<Platform>(platform).unwrap().clone();
+
+        (transform, held)
+    }
+
+    #[test]
+    fn a_restored_rot_round_platform_comes_back_turned_to_its_saved_point() {
+        let (transform, held) = restored_at_point_one(ROUND_ROUTE);
+        let facing = Vec3::new(0.0, 90.0, 0.0);
+        assert_eq!(transform.pos, Vec3::new(170.0, 0.0, 150.0));
+        assert_eq!((transform.rot, held.from_rot), (facing, facing));
+    }
+
+    #[test]
+    fn a_restored_platform_off_a_rot_round_route_keeps_its_script_rotation() {
+        let (transform, held) = restored_at_point_one(SEELIE_ROUTE);
+        let script = Vec3::new(0.0, 30.0, 0.0);
+        assert_eq!(transform.pos, Vec3::new(160.0, 0.0, 150.0));
+        assert_eq!((transform.rot, held.from_rot), (script, script));
     }
 
     fn persistent_seelie() -> (Harness, Entity, Entity, Entity) {

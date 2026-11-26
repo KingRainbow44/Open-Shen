@@ -316,8 +316,18 @@ impl SimRoute {
         Some(if self.half_built { 0 } else { next })
     }
 
-    pub(crate) fn position(&self, index: i32) -> Option<Vec3> {
-        self.point(index).map(|point| point.pos)
+    /// Official `getPositionAndRotationByIndex`, turned only on a `ROT_ROUND` route.
+    pub(crate) fn pose(&self, index: i32, rot: Vec3) -> Option<Pose> {
+        let point = self.point(index)?;
+        let rot = match self.rot_type {
+            RotType::Round => point.rot,
+            RotType::None | RotType::Angle => rot,
+        };
+
+        Some(Pose {
+            pos: point.pos,
+            rot,
+        })
     }
 
     pub(crate) fn point_id(&self, index: i32) -> Option<u32> {

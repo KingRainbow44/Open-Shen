@@ -50,6 +50,7 @@ use crate::platform::{
     Platform, PlatformPart, last_point, platform_info, restore as restore_platform,
 };
 use crate::reward::GeneralReward;
+use crate::route::Pose;
 use crate::trifle::Trifle;
 use crate::vehicle::Vehicle;
 use crate::view::View;
@@ -275,8 +276,8 @@ pub(crate) fn spawn_gadget_as(
         scene: spawn.scene,
         category: EntityCategory::Gadget,
         transform: Transform {
-            pos: saved_at.unwrap_or(spawn.pos),
-            rot: spawn.rot,
+            pos: saved_at.map_or(spawn.pos, |at| at.pos),
+            rot: saved_at.map_or(spawn.rot, |at| at.rot),
         },
         visibility: Visibility::Range(level),
         authority: AuthorityRule::Viewer,
@@ -317,7 +318,7 @@ fn insert_platform(
     scene: Entity,
     kind: GadgetType,
     script: Option<&GadgetScript>,
-) -> Option<Vec3> {
+) -> Option<Pose> {
     let script = script?;
     let mut platform = Platform::for_script(kind, script)?;
     let restored = world

@@ -260,7 +260,7 @@ monster weapons and the monster death pipeline.
   `platform_point_array` back the two script calls. `part` saves a route platform simulated to the
   save, only past point 0 and off its temp route, and a point array platform's point id by its
   `record_mode` (official `toBin`, `getPointIdToSave`). A restored platform, or a flow disk's `MOVING_PLATFORM_USE_CONFIG` one, spawns at its
-  route index, in its script rotation. Every update writes the simulated rotation to the gadget,
+  route index, turned to that point on a `ROT_ROUND` route, else in its script rotation. Every update writes the simulated rotation to the gadget,
   so a `ROT_ANGLE` or `ROT_ROUND` scene route turns it and `platform_info`'s `start_rot` follows.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/reward.rs`: `CONDENSED_ROLLS`, `MAX_CLAIM_TIMES` and `claim_times` (the 7.2 multiple
