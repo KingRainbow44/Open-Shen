@@ -1144,7 +1144,12 @@ The seam (`seam/fishing.rs`), every handler on the requester's own pool, officia
 - `EnterFishingReq { fish_pool_id }` (an entity id): world-gadget's `check_enter` (avatar,
   distance 11004, combat 11005, already angling here is 0 at once), then the team swap above,
   reviving a dead choose avatar at the hurt revive percent first (official), the swap through
-  player-core's `set_scene_team_led`, then world-gadget's `enter`. A swap stores the old current
+  player-core's `set_scene_team_led` and world-scene's `sync_player_team` at once, then
+  world-gadget's `enter`. The flush is official `setSceneTeamAndAddToScene`, which sends the
+  `SceneTeamUpdateNotify` in place: the traveler is fielded without the pool's ability groups,
+  and their attach then sends `AbilityChangeNotify` to every field avatar, the traveler included.
+  Left to the React pass, the groups rode in the traveler's first sync and the 7.2 client added
+  them while it was off stage, losing their start trigger (R01-6). A swap stores the old current
   avatar and team on the player under the pool it was saved for (`AnglerTeams` in the seam,
   official `Angler::cur_avatar_guid` and `ori_avatar_guid_vec`, one per angler of a pool); that
   pool's `AnglerExited` restores it (official `recoverAvatar`), reviving the old current avatar
@@ -2482,3 +2487,14 @@ None.
   `refresh_id`. The claims themselves wait on 079's op activity schedules and FUT-13. Tests seen
   failing first; no in-game check, as no client offers either cost without an open bonus or
   privilege.
+- [11-26-2026] (16:54:00) on `fix/game-fishing-enter-ability-order` (R01-6): a swap entry fields
+  the traveler before the pool's ability groups attach, as official 3.4 `playerEnterFishing`
+  (`changeDefaultAvatar`'s `setSceneTeamAndAddToScene`, then `addNoneFilterAbilityGroup`,
+  `addTeamAbilityGroup` and `tryRefreshAbilityGroup`). The seam's `swap_team` calls world-scene's
+  `sync_player_team`, now public, right after `set_scene_team_led`, and 044's group refresh tells
+  an avatar in the scene whatever its client init (official `refreshAbilityOnGuardFinish` needs
+  only an entity id). Tests `a_swap_fields_the_traveler_before_the_handler_attaches_the_fishing_groups`
+  (game) and `a_group_attached_after_a_swap_reaches_the_avatar_that_joined` (world-ability), seen
+  failing first. Still not official: the team update is followed in the same pass by the scene
+  team resend for the traveler's team resonance list, which official sends in the first one.
+  FEA-178's check is reworded for the rerun and stays unticked.

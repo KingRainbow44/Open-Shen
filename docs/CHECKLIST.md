@@ -63,8 +63,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   field is created alive; a client gadget now does too (048, 11-26 entry). The appear still lacks
   official's `ClientGadgetInfo` camp and peer fields, which the 7.2 create carries unmapped at 5,
   14 and 914; if the rerun still fails, map those next. Tests: WLD-261.
-- [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
-  FEA-318 to FEA-320, WLD-290, QST-46.
+- [ ] **R01-6** (fixed for rerun) The 7.2 client leaves fishing on the first cast. On a swap to
+  the traveler the server attached the fishing ability groups before the traveler was fielded, so
+  they rode in its first `SceneTeamUpdateNotify`; the client added them while the traveler was
+  still off stage and dropped their start trigger, the cast became a normal attack that moved the
+  avatar off the fishing spot, and the client exited. The swap now sends the team update first,
+  as official 3.4 `playerEnterFishing`, then the groups attach and every field avatar, the
+  traveler included, gets `AbilityChangeNotify`. A resonance resend still follows the team update
+  in the same pass. Tests: FEA-178. Blocks FEA-177, FEA-318 to FEA-320, WLD-290, QST-46.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
   and the season intro replays on every open. Fixed for rerun: the notifies' own `is_viewed` is
   sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.

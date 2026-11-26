@@ -772,8 +772,9 @@ pub fn detach_ability_groups<'a>(world: &mut World, player: Entity, target: Grou
   player that holds `Abilities` is reconciled against `avatar_wanted`, which now ends with the
   owner's avatar groups (`Origin::Group`, each group's `targetAbilities` in group name order),
   and every team entity of the player's uid against the team list, the owner's team groups last.
-  An entity that changed and whose client init finished gets `AbilityChangeNotify`, as
-  `sync_granted_abilities` sends it. A team entity spawned later reads the groups in
+  An entity in the scene that changed gets `AbilityChangeNotify`, its client init finished or
+  not: official `refreshAbilityOnGuardFinish` checks only the entity id, and an avatar fielded
+  just before the attach (069's fishing swap) has to hear it. A team entity spawned later reads the groups in
   `init_server_entity_abilities`; an avatar entering a scene reads them in `rebuild_abilities`.
 - Not built: `targetTalents` (dynamic talents; only `AbilityGroup_Activity_EnergyDisk` and
   `AbilityGroup_Activity_Rogue_V2` carry them in 7.2), official's avatar, guid and feature tag
@@ -1862,3 +1863,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   over (`canHandleAbilityInvoke`, which passes weather, scene and team entities), entries on the
   sender's own team entity included, and `metaHandlerModifierChange` answers a `REMOVED` it cannot
   find with `invokeFailNotify`. In-game checks under CMB-152 and CMB-160, not run.
+- [11-26-2026] (16:54:00) on `fix/game-fishing-enter-ability-order` (R01-6): the group refresh
+  sends `AbilityChangeNotify` to an entity in the scene whether or not its client init finished,
+  as official `refreshAbilityOnGuardFinish`; the traveler fishing fields right before the pool's
+  groups attach heard nothing, and the groups never reached the 7.2 client. Grants keep their
+  init check. Test `a_group_attached_after_a_swap_reaches_the_avatar_that_joined`, seen failing
+  first.

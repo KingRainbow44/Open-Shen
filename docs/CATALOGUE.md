@@ -6360,8 +6360,8 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - [ ] **In-game:** in co-op, the host eats a team buff dish (ACC-111), then the guest joins; the
     host's buff still shows on the host's avatar, ends on time, and neither client logs a missing
     modifier when it ends.
-- [x] **CMB-97** Ability groups: `attach_ability_groups` and `detach_ability_groups` change the player's avatar or team groups and reconcile each synced avatar or the team entity once (an unknown or held group refused, a name the pack lacks warns once per world), telling only the owner with `AbilityChangeNotify`.
-  - unit-tested: world-ability `attaching_an_avatar_group_adds_its_abilities_to_every_avatar_of_the_player`, `attaching_a_team_group_adds_its_abilities_to_the_team_entity`, `an_unknown_or_held_group_is_refused`, `a_team_group_change_tells_the_team_owner`, `detaching_removes_the_abilities_and_notifies_only_the_owner`, `a_list_of_groups_refreshes_each_avatar_once`, `a_team_entity_spawned_later_holds_the_team_groups`
+- [x] **CMB-97** Ability groups: `attach_ability_groups` and `detach_ability_groups` change the player's avatar or team groups and reconcile each synced avatar or the team entity once (an unknown or held group refused, a name the pack lacks warns once per world), telling only the owner with `AbilityChangeNotify` for each one in the scene, its client init finished or not.
+  - unit-tested: world-ability `attaching_an_avatar_group_adds_its_abilities_to_every_avatar_of_the_player`, `attaching_a_team_group_adds_its_abilities_to_the_team_entity`, `an_unknown_or_held_group_is_refused`, `a_team_group_change_tells_the_team_owner`, `detaching_removes_the_abilities_and_notifies_only_the_owner`, `a_list_of_groups_refreshes_each_avatar_once`, `a_team_entity_spawned_later_holds_the_team_groups`, `a_group_attached_after_a_swap_reaches_the_avatar_that_joined`
   - see also: DUN-74
   - [ ] **In-game:** blocked on CMB-98 (no gallery group the 7.2 pack defines): start a gallery whose `teamAbilityGroupList` names a group the pack defines; the team entity gets the group's abilities while it runs, and they go when it stops.
     - blocked: prerequisite (CMB-98)
@@ -9374,13 +9374,14 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
     lead, enter fishing at another pond, then walk more than 50 m from it; the team screen edits the
     preset team again, not a fishing team.
 - [x] **FEA-178** Casting, the bite and the battle (`StartFishingReq`, `FishCastRodReq` with the bag's bait, `FishBiteReq` paying the bait, `FishBattleBeginReq`, `FishBattleEndReq`); `ExitFishingReq` and the script's `StopFishing` end it.
-  - unit-tested: script-feature-exploration `stop_fishing_needs_the_player_in_the_frames_scene`
-  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
+  - unit-tested: script-feature-exploration `stop_fishing_needs_the_player_in_the_frames_scene`, game `a_swap_fields_the_traveler_before_the_handler_attaches_the_fishing_groups`, world-ability `a_group_attached_after_a_swap_reaches_the_avatar_that_joined`
+  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6). Fixed for rerun: the swap's team update now goes out before the fishing ability groups attach.
   - see also: WLD-290
-  - [ ] **In-game:** at the pond of pool 1002 (`tp 1850 196 -1271 3`) cast near a fish with a bait
-    it takes, wait for the bite and win the QTE; one bait is spent, the fish's reward arrives in the
-    bag and the result screen lists it.
-    - FAIL 2026-11-23 R01-6: the 7.2 client leaves fishing on the first cast although every enter and start reply matches official
+  - [ ] **In-game:** at the pond of pool 1002 (`tp 1850 196 -1271 3`), from a team without the
+    traveler on the field, enter fishing and cast near a fish with a bait it takes; the rod is cast
+    and `FishCastRodReq` follows with no `ExitFishingReq`. Wait for the bite and win the QTE; one
+    bait is spent, the fish's reward arrives in the bag and the result screen lists it.
+    - FAIL 2026-11-23 R01-6: the 7.2 client leaves fishing on the first cast although every enter and start reply matches official. Fixed for rerun: the fishing groups rode in the swapped-in traveler's first `SceneTeamUpdateNotify`, added while it was off stage; the team update now goes first, then `AbilityChangeNotify` to every field avatar, as official 3.4.
 - [x] **FEA-318** A won fish battle pays the fish's reward row, then the pool's drop, with the bag checks.
   - partial: the reward row and the pool drop pay / the fish's own `dropIdList` (no 7.2 fish row has it)
   - blocked: server data (079 "Fish catch drops")
