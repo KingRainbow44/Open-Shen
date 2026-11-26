@@ -1731,7 +1731,7 @@ Crates: world-scene (`ids.rs`, `entity.rs`, `scene.rs`, `kind.rs`). Plans: 039. 
   - see also: WLD-291 (L3-4)
   - [ ] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
     Waverider; the boat is drawn on the water and offers the board prompt.
-  - [ ] **In-game:** with the gate trace on, walk up to a monster camp, an NPC and a chest; each
+  - [x] **In-game:** with the gate trace on, walk up to a monster camp, an NPC and a chest; each
     `SceneEntityAppearNotify` entity carries `entity_authority_info.ai_info` with `is_ai_open`
     and the `born_pos` it spawned at, and the gate log shows no decode error.
   - [ ] **In-game:** walk up to a monster camp and fight it; the monsters patrol, alert and
@@ -2414,7 +2414,7 @@ Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.
   - [ ] **In-game:** after entering a scene, pull a group of monsters; they still chase the avatar
     and path around obstacles as before, and every `QueryPathReq` on 2302 in the gate trace is
     answered by `QueryPathRsp` on 2377.
-  - [ ] **In-game:** pull a flying or swimming monster; while it chases, the gate trace shows each
+  - [x] **In-game:** pull a flying or swimming monster; while it chases, the gate trace shows each
     `ToTheMoonQueryPathReq` on 6111 answered by `ToTheMoonQueryPathRsp` on 6156 with the same
     `query_id`, one with option 2 (`FIRST_CAN_GO`) included if the client sends any.
 - [x] **WLD-393** Both pathfinding services' leave requests (`PathfindingLeaveSceneReq`,
@@ -6321,7 +6321,7 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - [ ] **In-game:** in co-op with two Pyro characters split across both players, the resonance applies once: ATK on each player's attributes page includes the 25% bonus a single time.
     - FAIL 2026-11-26 L16-6: Amber (host) and Mavuika (guest) get `team_resonance_list` [10101], but neither attributes page shows the 25% (Mavuika base and current ATK both 62.82).
     - FAIL 2026-11-26 L16-6: `team_resonance_list [10101]` reached both, but neither page showed a bonus and the server's props for the guest's Mavuika held no `6`. Fixed for rerun: the guest's scene team resend went out before its new embryos were granted, so the guest's client never added `TeamResonance_Fire_Lv2` to its own avatars; the grant now runs first. No `6` in the server's notifies is official 3.4 (it notifies no ability-layer prop), so whether the page can show the bonus is unconfirmed.
-  - [ ] **In-game:** capturing packets, in co-op with two Pyro characters split across both players, let the guest join after the host's team is set; the guest's `ClientAbilityChangeNotify` adds `TeamResonance_Fire_Lv2` with `TeamResonance_Fire_Lv2_AttackRatio` 0.25 to each of its own field avatars, as the host's does.
+  - [x] **In-game:** capturing packets, in co-op with two Pyro characters split across both players, let the guest join after the host's team is set; the guest's `ClientAbilityChangeNotify` adds `TeamResonance_Fire_Lv2` with `TeamResonance_Fire_Lv2_AttackRatio` 0.25 to each of its own field avatars, as the host's does.
 - [x] **CMB-94** Modifiers (official bounds): id 0 and ids above 2000 refused (`[game.ability] max_instanced_modifier_id` raises the bound), server buff modifiers in their own id space; the code switch `expire_modifiers` (off, no config key, so no in-game check) removes a modifier one second past its duration.
   - unit-tested: world-ability `server_buff_modifiers_use_their_own_id_space`, `a_modifier_id_above_2000_is_refused_by_default_as_official`, `a_raised_bound_accepts_a_larger_modifier_id`, `a_modifier_past_its_duration_and_grace_is_expired`, `modifiers_never_expire_by_default`, `modifier_id_zero_is_rejected_as_official`
 - [x] **CMB-95** Client ability init (`ClientAbilityInitFinishNotify`, the combine notify, `ClientAbilityChangeNotify`) is dispatched with official caps, finishes init and is forwarded once to the other players; an avatar leaving its scene clears its abilities, and entering rebuilds them for the new scene.
@@ -7347,7 +7347,7 @@ Crates: game (seam `quest.rs`, `quest_entity.rs`, `quest_transmit.rs`), script-p
 - [x] **QST-80** Every quest entity a player created leaves when its creator disconnects or leaves the world, so a reconnect never doubles it.
   - [x] **In-game:** on 35504 with the tear lying, drop the connection and log in again within two minutes; exactly one tear stands where Paimon points.
 - [x] **QST-81** `QuestDestroyNpcReq` removes only a quest NPC of that id and parent, else answers `FAIL`; `QuestDestroyEntityReq` removes a created entity.
-  - [ ] **In-game:** start Prologue Act I's 352 and 353 after 351 (the client sends `QuestDestroyNpcReq` for Paimon, 1005, at each start); the gate log shows `QuestDestroyNpcRsp` answered with retcode -1 and the server removes no NPC.
+  - [x] **In-game:** start Prologue Act I's 352 and 353 after 351 (the client sends `QuestDestroyNpcReq` for Paimon, 1005, at each start); the gate log shows `QuestDestroyNpcRsp` answered with retcode -1 and the server removes no NPC.
   - [ ] **In-game:** during 35101, only one Paimon is visible, and the quest marker shows over her when she stops.
 - [x] **QST-82** Quest teleports (`QuestTransmitReq`, official `onQuestTransmitReq`): the quest's parent must run, the point is its share config's transmit point, and the player is moved to its dummy point, out of a dungeon too; a point in the other world kind or a dungeon the player is not in answers `FAIL`.
   - unit-tested: game `a_transmit_point_is_found_by_id_under_the_quests_quest_data_only`, `a_main_without_a_share_config_is_an_error`, `only_a_running_parent_of_a_known_quest_may_transmit`, `a_dungeon_point_is_reachable_only_from_inside_that_dungeon_scene`
@@ -8644,7 +8644,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     `[game.console]` nickname, head icon and name card.
 - [x] **FEA-79** The 7.2 friends page's `GetBeyondPlayerInfoReq` is answered with its reason echoed and each player's online state (FEA-81), no Miliastra Wonderland data; `GetBeyondPlayerSocialInfoReq` (param echoed) is answered empty.
   - unit-tested: feature-social `beyond_social_info_echoes_the_param_with_no_player`
-  - [ ] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` answered
+  - [x] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` answered
     by `GetBeyondPlayerInfoRsp` and no undecodable frame.
 - [x] **FEA-80** Friend requests: `AskAddFriendReq` reaches the target through multi (asking yourself or an existing friend answers at once), the target sees the request badge and list, and `DealAddFriendReq` accepts (both lists show each other) or rejects.
   - unit-tested: feature-social `asking_yourself_answers_at_once`, `asking_a_friend_answers_already_friends_without_calling_multi`, `an_accept_reply_adds_the_friend_and_answers_alone`, `pushes_keep_the_cache_current_and_reach_the_client`
@@ -9930,7 +9930,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     dungeon 4050 (scene 40061) loads. Start its challenge at the worktop of group 240061001; suite 3
     (difficulty 2's) loads and its Hydro Hypostasis spawns at Lv. 70 (difficulty 2's revise level 69
     on the group's 1). `actdungeon effigy2 3 0` enters normal dungeon 4054 instead.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open Events Overview; the gate trace
     shows `GetActivityInfoRsp`'s 5107 entry with `effigy_challenge_info` (7.2 field 1504) listing
     every level, those whose `dayIndex` has come open. The 7.2 client draws no page for 5107 (062).
@@ -10058,7 +10058,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     Taking it is not built.
 - [x] **FEA-257** The slab event page: every stage with its rounds' camps and active camp, the loop dungeon stages, the play end time; resent on a camp take and on a daily refresh that opens something.
   - unit-tested: feature-activity `the_detail_lists_each_stage_with_its_rounds_camps_and_active_index`, `stages_and_loop_dungeons_open_from_their_open_day`, `open_times_and_the_play_end_fall_on_the_begin_of_their_days`, `days_open_something_only_when_a_listed_stage_or_loop_dungeon_opens_in_them`, `a_daily_refresh_resends_the_slab_only_on_a_day_something_opens`, `a_refresh_crossing_several_days_resends_the_slab_when_a_skipped_day_opened_something`, `a_slab_whose_calendar_entry_is_removed_keeps_its_opened_stages_open`, `an_activity_without_a_slab_preview_row_has_no_detail`, `taking_a_camp_reward_resends_the_detail_at_the_rounds_next_camp`
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open Events Overview; the gate trace
     shows `GetActivityInfoRsp`'s 2004 entry with the slab detail (7.2 field 89): stages 1 to 3, each
     with its rounds' camps and active camp, loop dungeon stages 5 to 7 and the play end time. The
@@ -12951,7 +12951,7 @@ Crates: proto, gate, game (login, save), player-core. Plans: 009, 026, 031, 077.
 - [x] **PRO-16** `GetPlayerTokenReq` (24604) carries the dispatch ticket at 965, `account_type` at 15 and the client language at 793.
   - unit-tested: proto-v72 `v72_get_player_token_req_decodes_hand_built_bytes`, `v72_get_player_token_req_reads_lang_at_793_and_account_type_at_15`
   - partial: `account_ext` and `psn_region` (strings 1 and 5, order unknown) are left out; `GetPlayerTokenRsp` has no 7.2 `gm_uid`, `account_type`, `reg_platform`, `is_proficient_player`, `is_login_white_list` or `is_watchdog_uid`, which the gate never sets
-  - [ ] **In-game:** log in with the 7.2 client and capture the first `GetPlayerTokenReq` the gate receives; field 965 holds the dispatch ticket string, 15 a plausible `account_type` and 793 the client language.
+  - [x] **In-game:** log in with the 7.2 client and capture the first `GetPlayerTokenReq` the gate receives; field 965 holds the dispatch ticket string, 15 a plausible `account_type` and 793 the client language.
 - [ ] **PRO-17** `PlayerLoginReq` (23172) and `PlayerLoginRsp` (20835) carry every field the server reads or writes. Behaviour: ACC-4, PLT-92.
   - partial: the request and reply decode and login works / `client_token` is unmapped, so a relogin reads 0 and cannot be told from a new client; the reply's `is_new_player`, `player_data_version`, `is_transfer` and `target_home_owner_uid` are not on the wire
   - blocked: client recovery (`PlayerLoginReq.client_token`, the four `PlayerLoginRsp` fields)
@@ -13013,7 +13013,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - [x] **In-game:** log in and walk near monsters until one changes its behaviour; the gate trace shows `PathfindingEnterSceneReq` on 2375 and `ToTheMoonEnterSceneReq` on 6191 with scene 3, `ObstacleModifyNotify` on 2330 with obstacles at 14 (shape at 4) and removed ids at 15, and `ClientAIStateNotify` on 868 with the monster's entity id at 2 and its tactic at 1, none of them undecodable.
 - [x] **PRO-32** The path queries decode: `ToTheMoonQueryPathReq` (6111) with the query id at 1, the scene at 4 and option 2 `FIRST_CAN_GO` with its candidate destinations at 10, and `QueryPathReq` (2302) option 3 as `FIRST_CAN_GO_SUCCESS_ONLY`.
   - unit-tested: proto-v72 `v72_to_the_moon_query_path_req_reads_the_client_numbering_at_6111`, `v72_to_the_moon_query_path_req_reads_the_first_can_go_destinations_at_10`, `v72_query_path_req_reads_option_3_as_first_can_go_success_only`
-  - [ ] **In-game:** stand near a flying monster until it moves; the gate trace shows `ToTheMoonQueryPathReq` decoded on 6111 with the query id at 1 and scene 3 at 4.
+  - [x] **In-game:** stand near a flying monster until it moves; the gate trace shows `ToTheMoonQueryPathReq` decoded on 6111 with the query id at 1 and scene 3 at 4.
   - [ ] **In-game:** watch flying and swimming monsters move; any `ToTheMoonQueryPathReq` on 6111 with option 2 reads as `FIRST_CAN_GO` with its candidate destinations at 10, and the trace shows no unknown field 10 on it.
   - [ ] **In-game:** let a monster chase the avatar across uneven ground; any `QueryPathReq` on 2302 with option 3 reads as `FIRST_CAN_GO_SUCCESS_ONLY`.
 - [x] **PRO-299** The pathfinding services' leave pairs decode: `PathfindingLeaveSceneReq` (2343) and `ToTheMoonLeaveSceneReq` (6151), both empty, answered on 2359 and 6112 with the retcode at 9 (base commands 1813 to 1816). Behaviour: WLD-393.
@@ -13054,7 +13054,7 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
   - [ ] **In-game:** walk up to a hilichurl until it notices the avatar; the gate trace shows `MonsterAlertChangeNotify` on 1568 with the hilichurl in `monster_entity_list`, `is_alert` 1 and the avatar's entity id.
 - [x] **PRO-38** `EvtCreateGadgetNotify` (3100) carries a client-fired gadget's entity id at 7, its owners at 2 and 3 and its config at 9.
   - unit-tested: proto-v72 `v72_evt_create_gadget_notify_is_3100_with_the_captured_numbering`, `v72_evt_create_gadget_notify_carries_the_camp_room_and_targets`
-  - [ ] **In-game:** stand near a hilichurl archer until it shoots; the gate trace shows `EvtCreateGadgetNotify` on 3100 with the arrow's entity id at 7, the hilichurl at 2 and 3 and the gadget config at 9, never an undecodable 3100.
+  - [x] **In-game:** stand near a hilichurl archer until it shoots; the gate trace shows `EvtCreateGadgetNotify` on 3100 with the arrow's entity id at 7, the hilichurl at 2 and 3 and the gadget config at 9, never an undecodable 3100.
 - [x] **PRO-39** `SceneEntityDrownReq` (1724) carries the drowning entity at 4, and `SceneEntityDrownRsp` (21549, picked by elimination) holds an entity id at 10 and `retcode` at 4; the server fills only `retcode`, as official 3.4.
   - unit-tested: proto-v72 `v72_scene_entity_drown_req_reads_a_captured_request_at_1724`, `v72_scene_entity_drown_rsp_is_21549_with_the_entity_at_10`
   - [x] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownReq` on 1724 with the hilichurl's entity id at 4.
@@ -13079,7 +13079,7 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
 - [x] **PRO-196** Platforms, monster routes and forced alerts decode on their 7.2 ids: `MonsterPointArrayRouteUpdateNotify` (5997), `PlatformStartRouteNotify` (28296), `PlatformStopRouteNotify` (25529), `PlatformChangeRouteNotify` (1089), `MonsterForceAlertNotify` (8523). Behaviour: WLD-321, WLD-274, WLD-207.
   - [ ] **In-game:** ride a moving platform that a group script starts and stops; the gate trace shows `PlatformStartRouteNotify` (28296) and `PlatformStopRouteNotify` (25529), none undecodable, and the platform moves along its route.
 - [x] **PRO-197** Group suites, unloads and client script events decode on their 7.2 ids: `ClientScriptEventNotify` (2568), `GroupSuiteNotify` (22857), `GroupUnloadNotify` (23385). Behaviour: WLD-152, WLD-117, WLD-118.
-  - [ ] **In-game:** walk into a camp until its group loads, clear it so the next suite starts, then walk away until it unloads; the gate trace shows `GroupSuiteNotify` (22857) and `GroupUnloadNotify` (23385), none undecodable.
+  - [x] **In-game:** walk into a camp until its group loads, clear it so the next suite starts, then walk away until it unloads; the gate trace shows `GroupSuiteNotify` (22857) and `GroupUnloadNotify` (23385), none undecodable.
 
 ### 15.5 Game time, camera and reminders
 Crates: proto, world-scene, script, player-quest. Plans: 009, 053, 054. Milestones: M1, M2, M5.
@@ -13088,7 +13088,7 @@ Crates: proto, world-scene, script, player-quest. Plans: 009, 053, 054. Mileston
   - unit-tested: proto-v72 `v72_client_set_game_time_req_is_the_7_2_skip_player_game_time_pair`, `v72_game_time_messages_read_the_client_numbering`
   - [x] **In-game:** open the time menu and skip to another hour; the in-game clock moves, and the gate trace shows `ClientSetGameTimeReq` on 792 answered by `ClientSetGameTimeRsp` on 3517.
   - [ ] **In-game:** talk to an NPC; the gate trace shows `ClientLockGameTimeNotify` on 4743 with the lock flag at 12 set as the dialogue opens and cleared as it ends.
-  - [ ] **In-game:** open the Paimon menu clock, turn the hour hand and confirm (the client reaches the sender through `GlobalActor.ChangeDay24TimeClock`); the gate trace shows `ChangeGameTimeReq` decoded on 9625 with the game time at 7, never undecodable.
+  - [x] **In-game:** open the Paimon menu clock, turn the hour hand and confirm (the client reaches the sender through `GlobalActor.ChangeDay24TimeClock`); the gate trace shows `ChangeGameTimeReq` decoded on 9625 with the game time at 7, never undecodable.
 - [x] **PRO-43** `BeginCameraSceneLookNotify` (7050) maps every field the dump left out (look and follow positions, flags, screen position, radius, blend), and `BeginCameraSceneLookWithTemplateNotify` (20452) carries both positions and its timing at 5, 8 and 12, so script camera looks turn to the right spot.
   - unit-tested: proto-v72 `v72_camera_scene_look_maps_every_field`, `v72_camera_scene_look_carries_the_temple_room_look`, `v72_camera_scene_look_with_template_carries_both_positions`, `v72_camera_scene_look_with_template_reads_its_timing_at_5_8_and_12`
   - [x] **In-game:** with quest 30602 unfinished (`quest accept 30602 --force`), `tp 2134 208 -1167 3`, enter domain 1001 (scene 20009) through Amber's door and walk into the first room; the gate trace shows `BeginCameraSceneLookNotify` on 7050 with a 28-byte body, and the camera turns to x -147.3, y 33, z 49.9 for 2 s, not to another room, then gives control back.
@@ -13182,7 +13182,7 @@ Crates: proto, player-core, game (team seam), world-scene. Plans: 009, 056, 057.
 - [x] **PRO-56** Cosmetics decode: `AvatarDataNotify.owned_trails_list` at 14, `AvatarChangeTraceEffectReq` (23711, guid 4, trace 6) and `Rsp` (25284), `AvatarWeaponSkinDataNotify` (26932, skin id nested at 10) and `ClientLoadingCostumeVerificationNotify` (23544, guid 8, outfit 1).
   - unit-tested: proto-v72 `v72_avatar_data_notify_carries_the_owned_trails_at_14`, `v72_avatar_change_trace_effect_req_reads_the_guid_at_4_and_the_trace_at_6`, `v72_avatar_weapon_skin_data_notify_nests_the_skin_id_at_10`, `v72_client_loading_costume_verification_notify_reads_the_client_numbering`
   - [ ] **In-game:** open an avatar's trail picker; every granted trace effect is listed as owned, which needs `AvatarDataNotify.owned_trails_list` read at 14.
-  - [ ] **In-game:** apply an owned trace effect in the avatar's trail picker; the gate trace shows `AvatarChangeTraceEffectReq` on 23711 with the guid at 4 and the trace effect at 6, answered by `AvatarChangeTraceEffectRsp` on 25284.
+  - [x] **In-game:** apply an owned trace effect in the avatar's trail picker; the gate trace shows `AvatarChangeTraceEffectReq` on 23711 with the guid at 4 and the trace effect at 6, answered by `AvatarChangeTraceEffectRsp` on 25284.
   - [x] **In-game:** log in with an owned weapon skin; the gate trace shows `AvatarWeaponSkinDataNotify` on 26932 and the skin is listed as owned.
   - [x] **In-game:** log in with an avatar wearing an outfit; the gate trace shows `ClientLoadingCostumeVerificationNotify` on 23544 with the avatar guid at 8 and the outfit at 1.
 - [x] **PRO-57** `AvatarExtraLevelUpgradeReq` (3595, from level 7, guid 12) and `Rsp` (5936, levels 8 and 13) carry the level 90 to 95 and 95 to 100 steps; the level itself reaches the client through `AvatarPropNotify` (no `AvatarInfo` field carries extra level state).
@@ -13284,7 +13284,7 @@ Crates: proto, feature-social, game (chat), multi. Plans: 009, 066. Milestones: 
 - [x] **PRO-72** Friend list messages decode: `GetPlayerFriendListReq` (1684, empty) and `Rsp` (29281), `GetPlayerAskFriendListReq` (21795), `GetPlayerBlacklistReq` (20276), `GetRecentMpPlayerListReq` (3402) and `GetBeyondPlayerInfoReq` (25656, uids 5) with `Rsp` (22697, its `BeyondPlayerInfo` list at 12: uid 1, online state 2, world type 3).
   - unit-tested: proto-v72 `v72_get_player_friend_list_req_is_the_empty_class_at_1684`, `v72_social_list_requests_are_the_empty_classes`, `v72_beyond_player_info_takes_25656_and_22697`, `v72_beyond_player_info_list_is_at_12_with_uid_online_state_and_world_type_at_1_to_3`
   - [x] **In-game:** open the friend list; the gate trace shows `GetPlayerFriendListReq` on 1684 answered by `GetPlayerFriendListRsp` on 29281, and the list shows the server contact.
-  - [ ] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` on 25656 with the friends' uids at 5, answered by `GetBeyondPlayerInfoRsp` on 22697 with one entry per known uid at 12, neither undecodable.
+  - [x] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` on 25656 with the friends' uids at 5, answered by `GetBeyondPlayerInfoRsp` on 22697 with one entry per known uid at 12, neither undecodable.
 - [x] **PRO-73** Friend and blacklist actions carry the target uid: `AskAddFriendReq` (29876, uid 4, source 13), `DeleteFriendReq` (29990), `AddBlacklistReq` (27219, uid 7), `RemoveBlacklistReq` (20093, uid 1).
   - unit-tested: proto-v72 `v72_friend_and_blacklist_requests_carry_the_target_uid`
   - partial: `AskAddFriendReq`'s request source at 13 has no base field
@@ -13372,7 +13372,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
 - [x] **PRO-88** Hangout requests decode: `UnlockCoopChapterReq` (687, chapter 2), `SetCoopChapterViewedReq` (29066, chapter 13), `CancelCoopTaskReq` (26546, chapter 4), `TakeCoopRewardReq` (2646, reward 9).
   - unit-tested: proto-v72 `v72_hangout_requests_take_their_7_2_cmd_ids_and_numbers`
   - [ ] **In-game:** in a hangout event, unlock a new chapter and confirm; the gate trace shows `UnlockCoopChapterReq` on 687 with the chapter id at 2, not undecodable.
-  - [ ] **In-game:** open a hangout chapter not viewed before; the gate trace shows `SetCoopChapterViewedReq` on 29066 with the chapter id at 13, not undecodable.
+  - [x] **In-game:** open a hangout chapter not viewed before; the gate trace shows `SetCoopChapterViewedReq` on 29066 with the chapter id at 13, not undecodable.
   - [ ] **In-game:** in a hangout chapter with a started act, cancel the act and confirm; the gate trace shows `CancelCoopTaskReq` on 26546 with the chapter id at 4, not undecodable.
   - [ ] **In-game:** take a hangout ending reward; the gate trace shows `TakeCoopRewardReq` on 2646 with the reward config id at 9, not undecodable.
 - [ ] **PRO-89** `SaveCoopDialogReq` and its `Rsp` have 7.2 commands, so a hangout dialog choice is saved. Behaviour: QST-135.
@@ -13502,7 +13502,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
 - [x] **PRO-244** The rest of the ley line blossom messages decode on their 7.2 ids: `BlossomBriefInfoNotify` (4404), `GetBlossomBriefInfoListRsp` (20090), `WorldOwnerBlossomBriefInfoNotify` (20409), `BlossomChestCreateNotify` (1107), `WorldOwnerBlossomScheduleInfoNotify` (5954), `BlossomChestInfoNotify` (26105). Behaviour: FEA-128, FEA-129, FEA-130, WLD-237.
   - [ ] **In-game:** at adventure rank 12 or more, open the map; the gate trace shows `BlossomBriefInfoNotify` (4404) or `GetBlossomBriefInfoListRsp` (20090) listing the blossoms, and clearing one sends `BlossomChestCreateNotify` (1107) and `BlossomChestInfoNotify` (26105), none undecodable.
 - [x] **PRO-245** Daily routines decode on their 7.2 ids: `PlayerRoutineDataNotify` (2582), `WorldRoutineChangeNotify` (21220), `WorldRoutineTypeCloseNotify` (28414), `WorldRoutineTypeRefreshNotify` (28291).
-  - [ ] **In-game:** with daily routines open, log in and finish a routine step; the gate trace shows `PlayerRoutineDataNotify` (2582) and `WorldRoutineChangeNotify` (21220), none undecodable.
+  - [x] **In-game:** with daily routines open, log in and finish a routine step; the gate trace shows `PlayerRoutineDataNotify` (2582) and `WorldRoutineChangeNotify` (21220), none undecodable.
 - [x] **PRO-246** Group links and region searches decode on their 7.2 ids: `GroupLinkAllNotify` (4929), `GroupLinkChangeNotify` (22695), `GroupLinkDeleteNotify` (24562), `GroupLinkMarkUpdateNotify` (5049), `RegionSearchNotify` (28985). Behaviour: FEA-171, FEA-264, FEA-172, FEA-173.
   - [ ] **In-game:** run `grouplink register 20160112 2016`, then walk into a region search area; the gate trace shows `GroupLinkAllNotify` (4929), `GroupLinkChangeNotify` (22695) and `RegionSearchNotify` (28985), none undecodable, and the map shows the link mark.
 - [x] **PRO-247** City levelling and exploration progress decode on their 7.2 ids: `LevelupCityReq` (9518), `LevelupCityRsp` (2872), `GetAreaExplorePointRsp` (9854). Behaviour: FEA-121.
@@ -13573,8 +13573,8 @@ Crates: proto, world-dungeon, world-group (challenges), feature-tower, feature-m
   - unit-tested: proto-v72 `v72_player_start_match_req_takes_20106_with_the_client_numbering`, `v72_player_confirm_match_req_takes_8928_with_the_type_at_4_and_the_answer_at_10`
   - partial: `PlayerMatchInfoNotify` has no begin time or cost estimate, and `mechanicus_difficult_level` is unmapped (that mode is refused anyway); `PlayerGetForceQuitBanInfoReq` has no 7.2 type
   - blocked: server data (079 "Match punish daily recover")
-  - [ ] **In-game:** alone, `tp 1710 258 -663 3 @100000005`, press F at Valley of Remembrance and pick co-op matching for difficulty I; the gate trace shows `PlayerStartMatchReq` on 20106 with `match_type` 1 at 12 and `dungeon_id` 5008 at 4.
-  - [ ] **In-game:** two accounts match Valley of Remembrance I and the guest accepts the prompt; the gate trace shows `PlayerConfirmMatchReq` on 8928 with `match_type` 1 at 4 and `is_agreed` at 10.
+  - [x] **In-game:** alone, `tp 1710 258 -663 3 @100000005`, press F at Valley of Remembrance and pick co-op matching for difficulty I; the gate trace shows `PlayerStartMatchReq` on 20106 with `match_type` 1 at 12 and `dungeon_id` 5008 at 4.
+  - [x] **In-game:** two accounts match Valley of Remembrance I and the guest accepts the prompt; the gate trace shows `PlayerConfirmMatchReq` on 8928 with `match_type` 1 at 4 and `is_agreed` at 10.
 - [x] **PRO-111** Gallery drafts decode: `DraftGuestReplyInviteReq` (2104, draft 1, answer 2) and `DraftGuestReplyTwiceConfirmReq` (23440, answer 12, draft 15), answered on 22684 and 21833.
   - unit-tested: proto-v72 `v72_draft_guest_reply_invite_req_is_2104_with_the_draft_at_1_and_the_answer_at_2`, `v72_draft_guest_reply_twice_confirm_req_is_23440_with_the_answer_at_12_and_the_draft_at_15`
   - partial: `DraftInviteResultNotify` and `DraftTwiceConfirmResultNotify` lack `is_all_agree`, so every result reads as a refusal
@@ -13716,7 +13716,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - unit-tested: proto-v72 `v72_get_activity_info_req_takes_22947_with_the_ids_at_5`, `v72_get_activity_info_rsp_takes_26746`, `v72_activity_info_reads_the_met_conds_at_3_and_the_expired_at_12`, `v72_activity_info_reads_the_channeler_slab_detail_at_89`, `v72_activity_cond_state_change_notify_reads_the_expired_at_6_and_the_met_at_11`
   - partial: `ActivityInfo` has no `is_play_open_anim` or `is_starting` in 7.2 (so `ActivityInfoNotify`, 3191, lacks them too), and `ExpeditionActivityDetailInfo.cur_challenge_id` is unmapped
   - blocked: server data (079 "Activity schedules and conditions")
-  - [ ] **In-game:** with the Channeller Slab activity 2004 scheduled, open Events Overview; the gate trace shows `GetActivityInfoRsp`'s 2004 entry with the Channeller Slab detail at 89 decoded, its stage list at 1 and loop dungeon stage info at 4, never undecodable. The 7.2 client draws no slab page (062).
+  - [x] **In-game:** with the Channeller Slab activity 2004 scheduled, open Events Overview; the gate trace shows `GetActivityInfoRsp`'s 2004 entry with the Channeller Slab detail at 89 decoded, its stage list at 1 and loop dungeon stage info at 4, never undecodable. The 7.2 client draws no slab page (062).
   - [x] **In-game:** schedule an activity, log in and open the Events menu; the gate trace shows `GetActivityInfoReq` on 22947 with the activity's id at 5, not undecodable, answered by `GetActivityInfoRsp` on 26746 with its info at 2.
   - [ ] **In-game:** meet an activity condition (for example a shop bundle condition); the gate trace shows `ActivityCondStateChangeNotify` on 26073 with the condition packed at 11, and after a relog `ActivityInfo` carries it at 3; the condition's entry unlocks in the UI.
 - [x] **PRO-128** Sign-in decodes: `SignInInfoReq` (28108, empty) and `Rsp` (27018, list 9, retcode 6), sent by the client after a sign-in entry of `OpActivityStateNotify` (20380).
