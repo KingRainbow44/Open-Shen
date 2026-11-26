@@ -426,7 +426,8 @@ and info hooks, and the moderation callout.
   `create_player_vehicle`; no distance or cooldown check, their const slots are unrecovered).
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
   battle pass seasons open; left to gacha's glue when feature-gacha is built in, as one fetch
-  serves both.
+  serves both. With feature-activity too, the shop's `ScheduleReads` over the activity
+  calendar's entry times, so activity shop sheets list for an opening schedule.
 - `tavern.rs`: With feature-gcg, world-group and world-dungeon, the card game tavern: an
   `EnteredScene` into `CONST_VALUE_GCG_TAVERN_SCENE_ID` hands feature-gcg's
   `scene::on_enter_tavern` the scene's player count, whether the player last left the duel
