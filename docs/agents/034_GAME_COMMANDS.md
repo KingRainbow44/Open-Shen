@@ -248,7 +248,7 @@ pub enum CommandError {
 | `openstate` | | `openstate <id> [value] \| openstate all` | `command.openstate` | Online | custom | 054 |
 | `relog` | `reconnect` | `relog` | `command.relog` | Online | custom | the target's game |
 | `avatar` | | `avatar add <avatar_id>` | `command.avatar` | Online | custom | 056 |
-| `weather` | | `weather sunny\|cloudy\|rain\|thunderstorm\|snow\|mist\|desert\|clear` | `command.weather` | Online | custom | 039, 049 |
+| `weather` | | `weather sunny\|cloudy\|rain\|thunderstorm\|snow\|mist\|desert [forecasts] \| weather clear` | `command.weather` | Online | custom | 039, 049 |
 | `grouplink` | | `grouplink register <bundle_id> <activity_id> \| grouplink unregister <bundle_id> [force] \| grouplink activate\|finish <bundle_id> \| grouplink clear` | `command.grouplink` | Online | custom | 069 (with `feature-exploration`) |
 | `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...] \| actdungeon fungus <dungeon_id> \| actdungeon fungusplot <dungeon_id> <fungus_id...>` | `command.actdungeon` | Online | custom | 062, 032 |
 | `fungus` | | `fungus capture\|cultivate <fungus_id>` | `command.fungus` | Online | custom | 062 |
@@ -1506,3 +1506,10 @@ None.
   forcing or clearing the climate, so env animals the new climate excludes fly off (WLD-288).
   Agent pick, not official: GM `WEATHER` only sets the area's climate, and official runs
   `onWeatherChange` from the forecast refresh alone, which is not built (039).
+- [11-25-2026] (21:59:11) On `feat/world-scene-weather-forecast-req`: `weather` takes official GM
+  `WEATHER`'s count, `weather <climate> [forecasts]`: after `force_climate` it runs 039's
+  `force_forecast`, so the first that many forecast climates of the area become the climate
+  (official `setCurrentWeatherTypeByGm`), and the reply adds `and its next <n> forecasts` when it
+  overwrote any. `clear` takes no count; a count that is no number is refused. Test
+  `weather_takes_a_climate_name_in_any_case_and_a_forecast_count_or_clear`, seen failing on a
+  `todo!()` stub first. In-game check added under ACC-231, not run.
