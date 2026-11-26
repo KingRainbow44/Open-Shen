@@ -69,7 +69,7 @@ pub use error::{
 };
 pub use gadget::{
     Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, StatueClaims, TalkState,
-    spawn_gadget,
+    leave_dead_as, spawn_gadget,
 };
 pub use gear::{Gear, GearSet, GearTicked, GearValue, gear_value, set_gear_value};
 pub use monster::alert::MonsterAlert;
