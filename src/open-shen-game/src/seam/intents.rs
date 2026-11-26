@@ -13,8 +13,8 @@ use open_shen_proto::game::{ActionReasonType, PropChangeReason};
 use open_shen_types::{AccountId, Guid, ItemCount};
 use open_shen_world_ability::UseItemFromAbility;
 use open_shen_world_combat::{
-    self as combat, BuffId, EnergyGain, HpReason, ReviveHp, add_avatar_buff, add_energy,
-    del_avatar_buff, heal, revive,
+    self as combat, BuffId, EnergyGain, HpReason, ReviveHp, add_energy, del_avatar_buff, heal,
+    revive,
 };
 use open_shen_world_scene::enter::begin_transfer;
 use tracing::{debug, warn};
@@ -84,8 +84,9 @@ fn add_server_buff(world: &mut World, intent: AddServerBuff) {
     let Some(avatar) = avatar_of(world, intent.avatar) else {
         return;
     };
+    let buff = BuffId(intent.buff_id);
     let duration_ms = (1000.0 * intent.secs) as i32 as u32;
-    if let Err(error) = add_avatar_buff(world, avatar, BuffId(intent.buff_id), duration_ms) {
+    if let Err(error) = combat::add_server_buff(world, avatar, buff, duration_ms) {
         debug!("{intent:?} added no buff: {error}");
     }
 }
