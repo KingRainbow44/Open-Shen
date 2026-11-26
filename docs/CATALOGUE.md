@@ -802,7 +802,8 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
   - partial: the skin shows after the next scene entry / what refreshes the field weapon, the notify timestamp, `expire_time` and the use time type are unrecovered
   - blocked: client recovery (7.2 reaction to `AvatarWeaponSkinDataNotify`, its timestamp and the use time type key)
 - [x] **ACC-157** Trace effects: unlocking one adds it to the wardrobe (`AvatarGainTraceEffectNotify`), `AvatarChangeTraceEffectReq` puts it on its own avatar only (0 takes it off), shown on the field after a scene entry.
-  - unit-tested: player-core `unlocking_a_trace_effect_adds_it_to_the_wardrobe`, `a_trace_effect_goes_only_on_its_avatar`, `a_trace_effect_the_player_lacks_is_refused`, `trace_effect_zero_takes_it_off`, `owned_and_worn_trace_effects_round_trip`
+  - unit-tested: player-core `unlocking_a_trace_effect_adds_it_to_the_wardrobe`, `a_trace_effect_goes_only_on_its_avatar`, `a_trace_effect_the_player_lacks_is_refused`, `trace_effect_zero_takes_it_off`, `owned_and_worn_trace_effects_round_trip`, `a_trace_effect_item_unlocks_its_trace_effect_on_gain_and_is_not_stored`, `every_7_2_trace_effect_item_classifies_and_unlocks_its_own_trace_effect` (real pack); resources `a_trace_effect_item_reads_its_unlock_op`
+  - [ ] **In-game:** `give 215006` (Zhongli's Echo, a `useOnGain` `ITEM_USE_UNLOCK_AVATAR_TRACE` item); the grant is not refused, Character > Dressing Room > Echo lists "Echo: Vago Mundo" as owned at once and after a relog, and the item is not in the bag.
   - [ ] **In-game:** unlock a trace effect for an owned avatar and apply it in the trail picker; the picker shows it owned and worn, and after the next scene entry the effect shows on the field.
 - [ ] **ACC-158** Photograph poses unlock through their items and friendship condition (`FETTER_COND_UNLOCK_PHOTOGRAPH_POSE`).
   - partial: the condition reads false, so those poses stay locked
@@ -1649,6 +1650,7 @@ Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
     `a_costume_and_trace_effect_change_together_sends_each_notify_once`
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's trace effect; the guest sees
     the new effect on the next attack without a relog.
+    - FAIL 2026-11-26 L16-2: `give 215006` (Zhongli's Echo) was refused with retcode -1 and Dressing Room > Echo stayed locked, so no trace effect could be owned and the check never started. Fixed for rerun: a trace effect item now unlocks its trace effect on grant (ACC-157); `give 215006` first, then rerun it.
 
 ### 2.5 Entity ids and the scene entity
 Crates: world-scene (`ids.rs`, `entity.rs`, `scene.rs`, `kind.rs`). Plans: 039. Milestones: M1.

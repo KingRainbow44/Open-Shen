@@ -134,6 +134,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   in a `PHASE_EXIT` pack (`onRoundChange`). The engine now does too (GCG-99). The whole-hand
   overdraw (all cards in `fail_guid_list` and `card_guid_list`) and the hidden deck add in the
   `TRIGGER` pack match official. Tests: GCG-80, GCG-95, GCG-99.
+- [ ] **L16-2** (fixed for rerun) No trace effect could be owned: `give 215006` (Zhongli's Echo)
+  answered retcode -1, since `ITEM_USE_UNLOCK_AVATAR_TRACE` was not a `useOnGain` op grant ran,
+  and nothing else called `unlock_trace_effect`. A trace effect item now unlocks its own trace
+  effect on grant and sends `AvatarGainTraceEffectNotify` (056, 11-26 entry). Grant 215006 before
+  the co-op check. Tests: ACC-157, WLD-38.
 - [ ] **GCG-95** (official shape untried) The redraw's drawn cards go out in a `DRAW` pack of
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
@@ -212,7 +217,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.22** Talents and constellations (3 tests): ACC-137, ACC-138
 - [ ] **ACC 1.23** Equipping weapons and artifacts (1 test): ACC-141
 - [ ] **ACC 1.24** Character stats and the character screen (1 test): ACC-142
-- [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (4 tests): ACC-151, ACC-153, ACC-155, ACC-266, ACC-157
+- [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (6 tests): ACC-151, ACC-153, ACC-155, ACC-266, ACC-157
 - [ ] **ACC 1.27** Friendship (1 test): ACC-160
 - [ ] **ACC 1.28** Expeditions (8 tests): ACC-162, ACC-165, ACC-267, ACC-166, ACC-167, ACC-268, ACC-269
 - [ ] **ACC 1.29** Trial and mirror characters (2 tests): ACC-169, ACC-171
