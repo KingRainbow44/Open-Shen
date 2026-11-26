@@ -175,7 +175,8 @@ monster weapons and the monster death pipeline.
   monster's set with no authority check and leaves the monsters missing since its last list;
   `AlertMonsters`, the player's alert set
   (official `alert_monster_set_`, cleared on leaving or re-entering the scene and as a monster
-  despawns), read by `player_in_alert` for world-combat's `StaminaHooks`.
+  despawns), read by `player_in_alert` for world-combat's `StaminaHooks`. Both paths skip a
+  monster official `isLogIgnored` holds for: no AI config, or `aibeta.friendliness` above 0.
 - `src/monster/death.rs`: `kill_monster` (official `killSuiteEntity`: a monster with HP goes to
   zero through world-combat's `kill` with `SubScript`, a one-off recorded dead at once; one without
   runs the pipeline), the official

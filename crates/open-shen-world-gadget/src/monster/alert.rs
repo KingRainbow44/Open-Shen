@@ -70,6 +70,9 @@ pub(crate) fn on_alert_change(
             );
             continue;
         }
+        if alerts_ignored(world, monster) {
+            continue;
+        }
         set_alert(world, monster, avatar, is_alert);
         set_player_alert(world, owner, monster, is_alert);
     }
@@ -90,6 +93,9 @@ pub(crate) fn on_ai_sync_alerts(world: &mut World, sync: &AiSyncAlerts) {
             debug!("ai sync names no monster {id:?}");
             continue;
         };
+        if alerts_ignored(world, monster) {
+            continue;
+        }
         set_alert(world, monster, sync.player, true);
         set_player_alert(world, sync.player, monster, true);
         listed.insert(monster);
@@ -108,6 +114,22 @@ pub(crate) fn on_ai_sync_alerts(world: &mut World, sync: &AiSyncAlerts) {
             set_alert(world, *monster, sync.player, false);
         }
     }
+}
+
+/// Official `Monster::isLogIgnored`: a monster without an AI config, or a friendly one.
+fn alerts_ignored(world: &World, monster: Entity) -> bool {
+    let Some(monster_id) = world.get::<Monster>(monster).map(|state| state.monster_id) else {
+        return true;
+    };
+    let data = &world.resource::<GameData>().0;
+    let config = data
+        .monster()
+        .monsters
+        .get(monster_id)
+        .and_then(|row| data.path_hashes().path(row.combat_config_hash))
+        .and_then(|path| data.ability().entities.get(path));
+
+    config.is_none_or(|config| config.ai.friendliness > 0)
 }
 
 /// 042's `StaminaHooks::in_monster_alert`, official `getMonsterAlertCount` not 0.
@@ -199,7 +221,7 @@ fn raise_battle(world: &mut World, monster: Entity) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::VisionType;
-    use open_shen_types::{Guid, Vec3};
+    use open_shen_types::{Guid, MonsterId, Vec3};
     use open_shen_world_scene::aoi::Visibility;
     use open_shen_world_scene::authority::AuthorityRule;
     use open_shen_world_scene::entity::{
@@ -208,13 +230,17 @@ mod tests {
 
     use super::*;
     use crate::engaged_players;
-    use crate::testing::{GUEST, HILI, Harness, OWNER};
+    use crate::testing::{FRIENDLY, GUEST, HILI, Harness, OWNER, SLIME};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
     fn camp() -> (Harness, Entity, Entity) {
+        camp_of(HILI)
+    }
+
+    fn camp_of(monster_id: MonsterId) -> (Harness, Entity, Entity) {
         let source = format!(
-            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, \
+            "monsters = {{ {{ config_id = 1, monster_id = {monster_id}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
              triggers = {{ {{ config_id = 11, name = \"battle\", \
                event = EventType.EVENT_MONSTER_BATTLE, source = \"\", \
@@ -280,6 +306,29 @@ mod tests {
         };
         emit(&mut harness.world, sync);
         harness.settle();
+    }
+
+    fn assert_both_paths_ignore(monster_id: MonsterId) {
+        let (mut harness, avatar, monster) = camp_of(monster_id);
+        let owner = harness.player(OWNER);
+
+        alert(&mut harness, OWNER, avatar, monster, true);
+        ai_sync(&mut harness, OWNER, &[monster]);
+
+        assert!(harness.log().is_empty());
+        assert!(!player_in_alert(&harness.world, owner));
+        assert!(harness.world.get::<MonsterAlert>(monster).is_none());
+        assert!(engaged_players(&harness.world, monster).is_empty());
+    }
+
+    #[test]
+    fn both_alert_paths_ignore_a_monster_without_an_ai_config() {
+        assert_both_paths_ignore(SLIME);
+    }
+
+    #[test]
+    fn both_alert_paths_ignore_a_friendly_monster() {
+        assert_both_paths_ignore(FRIENDLY);
     }
 
     #[test]
