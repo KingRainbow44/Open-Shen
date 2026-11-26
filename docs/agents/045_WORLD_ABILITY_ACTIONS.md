@@ -2794,3 +2794,11 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
 - [11-26-2026] (16:10:00) `exec/damage.rs` `hit_source` searches the server buff scope when the
   hit's `AbilityIdentifier.is_serverbuff_modifier` is set, now that 7.2 maps it at 1 (009's batch
   4 entry); test `a_server_buff_hit_finds_its_modifier_in_the_server_buff_scope`.
+- [11-26-2026] (13:42:32) On `fix/world-ability-entity-tag-removal` (L17-2): Columbina's burst
+  field sent no `EntityTagChangeNotify` `is_add` false when it ended. Official 3.4 matches the
+  build: `Creature::changeTag` is called only from `AbilityComp::changeTag` (the `ChangeTag`
+  action, notify on) and the gadget and monster init tags (notify off); no death, destroy or
+  modifier removal path erases `tag_set_`. The 7.2 field ability
+  (`Avatar_Columbina_ElementalBurst_MoonField`) runs `ChangeTag` only with `isAdd` true, and its
+  life timer ends in `KillSelf`, so official sends no removal either. No behaviour change; the
+  `EntityTags` doc names the trap and CMB-110's check is reworded to expect none.
