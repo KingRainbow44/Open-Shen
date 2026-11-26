@@ -582,7 +582,7 @@ fn candidates(
         .collect()
 }
 
-/// Official feeds a degree-ranged angle to `cos` and `sin` as radians; height stays the avatar's.
+/// `angle` in radians, height kept; official's spawn passes a degree-ranged angle unconverted.
 pub(crate) fn ring_point(center: Vec3, radius_m: u32, angle: f32) -> Vec3 {
     let radius = radius_m as f32;
     Vec3::new(
