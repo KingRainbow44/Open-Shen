@@ -735,6 +735,13 @@ impl Duel {
                     })
                 })
             }
+            Condition::HandMatching { filter, cmp, value } => {
+                let held = self.fields[owner.index()]
+                    .hand
+                    .iter()
+                    .filter(|guid| self.fits(catalog, **guid, filter));
+                cmp.holds(count(held.count()), self.value(catalog, ctx, *value))
+            }
             Condition::CardInHand { card } => self.fields[owner.index()]
                 .hand
                 .iter()
@@ -2952,6 +2959,37 @@ mod tests {
 
         assert_eq!(count(crate::script::Count::Defeated), 1);
         assert_eq!(count(crate::script::Count::HandMarkKinds), 2);
+    }
+
+    #[test]
+    fn hand_matching_counts_the_hand_cards_its_filter_takes() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let hand = duel.field(Controller::A).hand.clone();
+        let id = duel.cards[&hand[0]].id;
+        let copies = hand
+            .iter()
+            .filter(|card| duel.cards[*card].id == id)
+            .count();
+        let theirs = duel.field(Controller::B).hand[0];
+        for card in [hand[1], theirs] {
+            duel.cards
+                .get_mut(&card)
+                .unwrap()
+                .marks
+                .insert(crate::script::CardMark::Empowerment, 1);
+        }
+        let matching = |filter: &str, count: usize| {
+            format!(
+                r#"{{"type": "HandMatching", "filter": {filter}, "cmp": "Eq", "value": {count}}}"#
+            )
+        };
+        let by_id = format!(r#"{{"card": {}}}"#, id.0);
+
+        assert!(holds_on(&duel, &catalog, &ctx, &matching(&by_id, copies)));
+        let empowered = matching(r#"{"mark": "Empowerment"}"#, 1);
+        assert!(holds_on(&duel, &catalog, &ctx, &empowered));
+        let increased = matching(r#"{"mark": "CostIncrease"}"#, 0);
+        assert!(holds_on(&duel, &catalog, &ctx, &increased));
     }
 
     #[test]

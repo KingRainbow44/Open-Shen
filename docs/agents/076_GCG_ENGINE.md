@@ -1549,6 +1549,83 @@ Agent picks:
   keeps the turn (`ActAgain`) and marks Pre-Existing Guilt, whose Charge then deals 5, or 6 with
   Curious Casefiles; unmarked it deals 4 when his next turn opens.
 
+### Moonsign vocabulary (stage 3)
+
+Ineffa (1417, weekly guest 287), Aino (1216), Flins (1418), Lauma (1711), Nefer (1712) and
+Jahoda (1516) are scripted with their talents, so weekly guests 287, 290 to 293 and 295 play, and
+with them the six characters' invitation games. Their Moonsign passives turn the opponent's
+Electro-Charged into Lunar-Charged (reaction 141) and Bloom into Lunar-Bloom (142). No 7.2 rule
+lists 141 to 143, so a converted reaction needs no rule entry; its reaction skill is a pack script
+(`Reaction_141`, `Reaction_142`), and a card converting to a reaction whose skill cannot run is
+not playable. Varesa (1415) and Gaming (1316) are not built: every deck holding them (weekly
+guests 282 and 285, their invitation games) also holds Iansan, who waits on open question 2. They
+need (agent, unless an official source is named):
+
+- `Modifier::ConvertReaction { to }`: while its card is in play, a reaction set off on a character
+  of the holder's opponent, on the element pair of reaction row `to`, is reaction `to` instead.
+- `CardMark::ElectricShock` (card 204): stacks on a hand card. Once both sides' End Phase triggers
+  are done, each hand card holding it, first side first, deals its stacks as Piercing to its
+  owner's living character with the most HP, the first in deck order on a tie.
+- `Target::OpponentHighestHp`: the opponent's living character with the most HP, the first of a
+  tie (Flins's passive).
+- `Condition::HandMatching { filter, cmp, value }`: the owner's hand cards a `CardFilter` takes
+  (a card with Empowerment, Seeds of Deceit in hand).
+- `Effect::Unmark { mark }`: one random hand card of the owner holding `mark` loses it, every
+  stack (Lauma's Elemental Skill).
+- `MarkPick::All` and `MarkPick::DeckAll`: every hand card, or every deck card, the filter takes
+  ("all Seeds of Deceit in your Hand and deck").
+- `MarkPick::EventCard` reads the hand of the side being marked, so an opposing card marked by an
+  event can be marked again (Ineffa's Untunable).
+- `Effect::CopyOpponentHand { count }`: copies of `count` random distinct cards of the opponent's
+  hand join the owner's hand (Jahoda's talent).
+
+`RULES_REVISION` stays 20: the new names were unknown before, no existing script marks with
+`EventCard` on the opponent's side, and nothing marks Electric Shock but the new scripts. Tests:
+`a_converted_reaction_on_the_holders_opponent_runs_the_row_of_its_pair`,
+`electric_shock_pierces_its_owners_highest_hp_character_by_its_stacks_after_the_end_phase`,
+`opponent_highest_hp_names_the_opposing_living_character_with_the_most_hp`,
+`hand_matching_counts_the_hand_cards_its_filter_takes`,
+`unmark_takes_every_stack_of_the_mark_off_one_hand_card_holding_it`,
+`mark_cards_all_marks_every_hand_or_deck_card_its_filter_takes`,
+`mark_cards_on_an_opposing_event_card_marks_that_card_in_its_owners_hand` and
+`copy_opponent_hand_copies_distinct_random_cards_of_the_opposing_hand` in `effect.rs`,
+`trigger.rs`, `damage.rs` and `phase.rs`, and
+`a_card_is_playable_only_when_every_reaction_it_converts_to_can_run` in `catalog.rs`, each seen
+failing against
+a `todo!()` stub or the old behaviour; one `src/pack_cards.rs` test per skill set, created card
+family and talent, each seen failing before its scripts existed; `tests/pack_decks.rs` gains the
+games of weekly guests 287, 290 to 293 and 295 and the six invitation games. In-game: one check
+per new weekly guest under GCG-80.
+
+Agent picks:
+
+- A Moonsign passive acts only while its character lives, as every passive. The shared conversion
+  script (`Char_Skill_14174`, also Flins's hidden passive) and Lauma's and Nefer's are the
+  passives with no declared values; the other passive of each holds the rest of its text.
+- Lunar-Charged deals no extra damage: it makes Thundercloud (205) on the side that set it off,
+  adding a usage to one there with no limit, then marks one random opposing hand card with
+  Electric Shock. Lunar-Bloom adds 1 and gives Cost Reduction to one random hand card of the side
+  that set it off. Lunar-Crystallize (143) is not built: no card here converts to it.
+- Thundercloud's second skill (1732) is empty; its shock comes from the reaction.
+- Ineffa's talent marks Cost Increase twice, each on any random card, so one card can take both.
+- Flins's Elemental Skill deals 1 and attaches Manifest Flame on its first use of a round; later
+  uses that round spend 2 Energy and prepare Thunderous Symphony on Manifest Flame, which leaves
+  once the Burst is used. With less than 2 Energy a later use is refused. His hidden test skill
+  (14187) is empty.
+- Aino's talent splits its +2 (a modifier on the hit) and its Empowerment (after the reaction)
+  over its two skills, each once a round. Her passive raises Cool Your Jets Ducky's usages by 1
+  with no limit.
+- Lauma's Frostgrove Sanctuary deals its `COUNTER`, 1 or 2; the Burst deals no damage, as its
+  text. Pale Hymn adds to any own Lunar-Bloom, summons' included.
+- RES (210) takes 1 off one hit per stack, spending that stack.
+- Nefer's Elemental Skill sets scratch token 120 on her, read as her side's next turn opens to
+  mark up to 3 highest current cost Seeds of Deceit. Her Burst deals 5 with one Seeds in hand.
+  Her talent places the 3 Seeds at the starts of the deck's thirds (`DeckSpot::Spread`).
+- Jahoda's Flask turns, while in hand, when Jahoda becomes active, to the first of Pyro, Hydro,
+  Electro and Cryo on the opposing active character. Its first skill holds both hits, the others
+  are empty. Purrsonal Coordinated Assistance Robots deals Anemo for an Anemo, Dendro or Geo
+  active character. "Lunar Reaction or Swirl" is reactions 141 to 143 and 107 to 110.
+
 ### Catalog
 
 ```rust
@@ -2273,9 +2350,9 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [x] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  275, 277 to 279, 281, 283, 284, 286, 289, 294 and 296 done; 297 left (Varka, on keyword texts
-  the 7.2 data leaves empty), 288 on open question 4, the rest on Iansan (open question 2) or
-  Lunar reactions; NPC guests 101 to 120 done.
+  297 done but 280, 282 and 285 (Iansan, open question 2; Varesa and Gaming wait with them), 288
+  (open question 4) and 297 (Varka, on keyword texts the 7.2 data leaves empty); NPC guests 101
+  to 120 done.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -2873,3 +2950,10 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   "Weekly guests 272 to 294 vocabulary (stage 3)", `RULES_REVISION` still 20), so weekly guests
   272, 275, 279, 283, 286 and 294 play, as do six invitation games. Varka (297) and Venti's
   Embrace of Winds are not built, with reasons under the vocabulary. Agent picks as listed there.
+- [11-26-2026] (16:56:45) Stage 3 Moonsign weekly guests on `feat/gcg-weekly-guests-rest`
+  (GCG-80): Ineffa, Aino, Flins, Lauma, Nefer and Jahoda are scripted with their talents, with
+  Lunar-Charged and Lunar-Bloom as pack reaction scripts (vocabulary under "Moonsign vocabulary
+  (stage 3)", `RULES_REVISION` still 20), so weekly guests 287, 290 to 293 and 295 play, as do
+  the six characters' invitation games. Left: 280, 282 and 285 (Iansan, open question 2; Varesa
+  and Gaming not built since every deck holding them holds Iansan), 288 (Mika, open question 4)
+  and 297 (Varka). Agent picks as listed under the vocabulary.

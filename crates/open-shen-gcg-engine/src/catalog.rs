@@ -120,6 +120,24 @@ impl ReactionTable {
             .copied()
     }
 
+    /// Row `to`, when it shares row `from`'s element pair.
+    pub(crate) fn paired(&self, from: u32, to: u32) -> Option<Reaction> {
+        let rows = self
+            .pairs
+            .values()
+            .find(|rows| rows.iter().any(|reaction| reaction.id == from))?;
+
+        rows.iter().find(|reaction| reaction.id == to).copied()
+    }
+
+    fn by_id(&self, id: u32) -> Option<Reaction> {
+        self.pairs
+            .values()
+            .flatten()
+            .find(|reaction| reaction.id == id)
+            .copied()
+    }
+
     fn insert(&mut self, first: Element, second: Element, reaction: Reaction) {
         let rows = self.pairs.entry(pair(first, second)).or_default();
         rows.push(reaction);
@@ -277,8 +295,24 @@ impl CardCatalog {
             return false;
         }
 
-        let scripts = skills.iter().filter_map(|skill| self.script(*skill));
+        let scripts: Vec<&SkillScript> = skills
+            .iter()
+            .filter_map(|skill| self.script(*skill))
+            .collect();
+        let converts_to_runnable = |id: u32| {
+            self.reactions
+                .by_id(id)
+                .is_some_and(|reaction| self.can_run(reaction.skill))
+        };
+        let mut converted = scripts
+            .iter()
+            .flat_map(|script| script.converted_reactions());
+        if !converted.all(converts_to_runnable) {
+            return false;
+        }
+
         let created: Vec<CardId> = scripts
+            .iter()
             .flat_map(|script| [script.created_cards(), script.henshin_cards()])
             .flatten()
             .collect();
@@ -799,6 +833,22 @@ mod tests {
             .skill(12031, "Char_Skill_12031", SkillTag::Normal, &[], 0)
             .character(1203, 10, 2, Element::Hydro, &[12031])
             .build();
+
+        assert!(catalog.is_playable(CardId(900_001)));
+        assert!(!catalog.is_playable(CardId(900_002)));
+    }
+
+    #[test]
+    fn a_card_is_playable_only_when_every_reaction_it_converts_to_can_run() {
+        let convert =
+            |to: u32| format!(r#""modifiers": [{{"type": "ConvertReaction", "to": {to}}}]"#);
+        let catalog = CardCatalog::for_tests()
+            .reaction(141, Element::Hydro, Element::Pyro, 141)
+            .skill(141, "Effect_Damage_Physic_1", SkillTag::Passive, &[], 0)
+            .reaction(142, Element::Hydro, Element::Dendro, 142)
+            .skill(142, "Reaction_142", SkillTag::Passive, &[], 0);
+        let catalog = with_card(catalog, 900_001, GcgCardType::State, &convert(141));
+        let catalog = with_card(catalog, 900_002, GcgCardType::State, &convert(142)).build();
 
         assert!(catalog.is_playable(CardId(900_001)));
         assert!(!catalog.is_playable(CardId(900_002)));

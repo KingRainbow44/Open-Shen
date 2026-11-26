@@ -1,12 +1,13 @@
 use std::collections::BTreeSet;
 
 use crate::catalog::{CardCatalog, SkillRun, SkillTag};
+use crate::damage::{Damage, DamageElement};
 use crate::dice::Dice;
 use crate::ids::{CardGuid, Controller, DuelTime, SkillId, TokenKey};
 use crate::ops::Operation;
 use crate::output::{ActionKind, CostRevise, Msg, Pack, PerformKind, Reason};
 use crate::resolve::{Action, SkillUse};
-use crate::script::TriggerPoint;
+use crate::script::{CardMark, TriggerPoint};
 use crate::setup::{FirstHand, PhaseTimers};
 use crate::state::{Clock, Deadline, Duel, EndReason, Life};
 use crate::trigger::Event;
@@ -14,6 +15,8 @@ use crate::trigger::Event;
 /// Official `init_dice_num`.
 const ROLL_DICE: u8 = 8;
 const REROLLS: u8 = 1;
+/// Electric Shock's (card 204) one skill in the 7.2 `GCGCardExcelConfigData`.
+const ELECTRIC_SHOCK_SKILL: SkillId = SkillId(2041);
 
 /// `GCGPhaseType`; `Redraw`, `Reroll` and `Die` open inside another phase.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -602,6 +605,10 @@ impl Duel {
         if self.outcome.is_some() {
             return;
         }
+        self.electric_shocks(catalog);
+        if self.outcome.is_some() {
+            return;
+        }
         let draws = usize::try_from(self.rule.draw_per_round).expect("a draw count fits usize");
         let mut drawn = Vec::new();
         for controller in [self.first, self.first.other()] {
@@ -628,6 +635,39 @@ impl Duel {
             return;
         }
         self.enter_dice(catalog);
+    }
+
+    /// Each hand card's Electric Shock, `first`'s side first, in one `Trigger` pack.
+    fn electric_shocks(&mut self, catalog: &CardCatalog) {
+        let mut opened = false;
+        for side in [self.first, self.first.other()] {
+            for card in self.fields[side.index()].hand.clone() {
+                let Some(stacks) = self.cards[&card].marks.get(&CardMark::ElectricShock) else {
+                    continue;
+                };
+                let amount = *stacks;
+                let Some(target) = self.highest_hp(side) else {
+                    continue;
+                };
+                if !opened {
+                    self.open_pack(ActionKind::Trigger, None);
+                    opened = true;
+                }
+
+                let hit = Damage {
+                    source: card,
+                    target,
+                    element: DamageElement::Piercing,
+                    amount,
+                    skill: ELECTRIC_SHOCK_SKILL,
+                    from_seq: 0,
+                };
+                self.resolve(catalog, vec![Action::Damage(hit)]);
+                if self.outcome.is_some() {
+                    return;
+                }
+            }
+        }
     }
 
     /// Runs `point` for `first`, then the other side, in a `Trigger` pack; false when none fired.
@@ -1648,6 +1688,37 @@ mod tests {
             revise.switches,
             [(characters[1], switch.clone()), (characters[2], switch)]
         );
+    }
+
+    #[test]
+    fn electric_shock_pierces_its_owners_highest_hp_character_by_its_stacks_after_the_end_phase() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let foes = duel.field(Controller::B).characters.clone();
+        for (character, hp) in own.iter().zip([5, 8, 8]) {
+            duel.character_mut(*character).unwrap().hp = hp;
+        }
+        let hand = duel.field(Controller::A).hand.clone();
+        let theirs = duel.field(Controller::B).hand[0];
+        for (card, stacks) in [(hand[0], 2), (hand[1], 1), (theirs, 1)] {
+            duel.cards
+                .get_mut(&card)
+                .unwrap()
+                .marks
+                .insert(crate::script::CardMark::ElectricShock, stacks);
+        }
+
+        pass_round(&catalog, &mut duel);
+
+        let hp = |characters: &[CardGuid]| -> Vec<u32> {
+            characters
+                .iter()
+                .map(|guid| duel.character(*guid).unwrap().hp)
+                .collect()
+        };
+        assert_eq!(hp(&own), [5, 6, 7]);
+        assert_eq!(hp(&foes), [9, 10, 10]);
     }
 
     #[test]

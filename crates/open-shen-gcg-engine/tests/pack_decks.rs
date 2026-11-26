@@ -101,6 +101,17 @@ const LATEST_INVITATION_GAMES: [u32; 24] = [
     171001, 171002, 171003, 171004, 151101, 151102, 151103, 151104, 151301, 151302, 151303, 151304,
     151501, 151502, 151503, 151504, 141601, 141602, 141603, 141604, 131701, 131702, 131703, 131704,
 ];
+/// One game per enemy deck of weekly guests 287, 290 to 293 and 295, whose decks hold Moonsign
+/// characters.
+const MOONSIGN_GUEST_GAMES: [u32; 24] = [
+    2871, 2872, 2873, 2875, 2901, 2902, 2903, 2905, 2911, 2912, 2913, 2915, 2921, 2922, 2923, 2925,
+    2931, 2932, 2933, 2935, 2951, 2952, 2953, 2955,
+];
+/// The character invitation games of Ineffa, Aino, Flins, Lauma, Nefer and Jahoda.
+const MOONSIGN_INVITATION_GAMES: [u32; 24] = [
+    141701, 141702, 141703, 141704, 121601, 121602, 121603, 121604, 141801, 141802, 141803, 141804,
+    171101, 171102, 171103, 171104, 171201, 171202, 171203, 171204, 151601, 151602, 151603, 151604,
+];
 /// Candace's character invitation games, whose decks hold her talent The Overflow.
 const TALENT_INVITATION_GAMES: [u32; 4] = [120701, 120702, 120703, 120704];
 /// The character invitation games of Wriothesley, Chevreuse, Zhongli and Navia.
@@ -163,6 +174,8 @@ fn scripted_games() -> impl Iterator<Item = u32> {
         .chain(LATER_INVITATION_GAMES)
         .chain(LATEST_GUEST_GAMES)
         .chain(LATEST_INVITATION_GAMES)
+        .chain(MOONSIGN_GUEST_GAMES)
+        .chain(MOONSIGN_INVITATION_GAMES)
 }
 
 fn starter() -> DeckList {

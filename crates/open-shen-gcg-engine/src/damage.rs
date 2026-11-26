@@ -241,6 +241,7 @@ impl Duel {
             aura.keep(shell);
         }
         let after = aura.elements().to_vec();
+        let reaction = reaction.map(|reaction| self.converted_reaction(catalog, target, reaction));
         if let Some(attaches) = &mut self.attaches {
             let reacted_with = reaction.and_then(|_| {
                 before.iter().copied().find(|present| {
@@ -340,7 +341,7 @@ mod tests {
     use crate::ids::{CardId, Controller};
     use crate::ops::Operation;
     use crate::output::Msg;
-    use crate::script::{Place, Target, Value};
+    use crate::script::{Place, Side, Target, Value};
     use crate::state::Zone;
     use crate::testing::{T0, TestCatalog, create, give_omni, in_main, msgs, run, with_card};
 
@@ -474,6 +475,32 @@ mod tests {
     fn cryo_aura(duel: &mut Duel, catalog: &CardCatalog, target: CardGuid) {
         let aura = &mut duel.character_mut(target).unwrap().aura;
         aura.apply(Element::Cryo, catalog.reactions(), &[101]);
+    }
+
+    #[test]
+    fn a_converted_reaction_on_the_holders_opponent_runs_the_row_of_its_pair() {
+        const VAPORIZE: u32 = 102;
+        const LUNAR: u32 = 141;
+        let body = format!(r#""modifiers": [{{"type": "ConvertReaction", "to": {LUNAR}}}]"#);
+        let catalog = CardCatalog::for_tests()
+            .reaction(LUNAR, Element::Hydro, Element::Pyro, LUNAR)
+            .skill(LUNAR, "Effect_Damage_Physic_1", SkillTag::Passive, &[], 0);
+        let catalog = with_card(catalog, ADD, GcgCardType::OnStage, &body).build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let combat = Place::CombatStatus { side: Side::Own };
+        create(&mut duel, &catalog, Controller::A, ADD, combat);
+        let own = duel.active(Controller::A).unwrap();
+        let foe = duel.active(Controller::B).unwrap();
+        for character in [own, foe] {
+            let aura = &mut duel.character_mut(character).unwrap().aura;
+            aura.keep(Element::Pyro);
+        }
+
+        let on_foe = duel.react(&catalog, foe, Element::Hydro);
+        let on_own = duel.react(&catalog, own, Element::Hydro);
+
+        assert_eq!(on_foe.map(|reaction| reaction.id), Some(LUNAR));
+        assert_eq!(on_own.map(|reaction| reaction.id), Some(VAPORIZE));
     }
 
     #[test]

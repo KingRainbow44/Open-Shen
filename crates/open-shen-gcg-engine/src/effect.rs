@@ -406,7 +406,7 @@ impl Duel {
                 };
                 let count = amount(self, *count).unsigned_abs() as usize;
                 let in_hand = |card: Option<CardGuid>| -> Vec<CardGuid> {
-                    let hand = &self.fields[owner.index()].hand;
+                    let hand = &self.fields[whose.index()].hand;
                     card.filter(|card| hand.contains(card))
                         .into_iter()
                         .collect()
@@ -475,6 +475,34 @@ impl Duel {
                 Vec::new()
             }
 
+            Effect::Unmark { mark } => {
+                let holding: Vec<CardGuid> = self.fields[owner.index()]
+                    .hand
+                    .iter()
+                    .copied()
+                    .filter(|card| self.cards[card].marks.contains_key(mark))
+                    .collect();
+                if !holding.is_empty() {
+                    let bound = u32::try_from(holding.len()).expect("a hand fits u32");
+                    let card = holding[self.rng.below(bound) as usize];
+                    let state = self.cards.get_mut(&card).expect("hand cards exist");
+                    state.marks.remove(mark);
+                }
+                Vec::new()
+            }
+            Effect::CopyOpponentHand { count } => {
+                let count = amount(self, *count).unsigned_abs() as usize;
+                let mut theirs = self.fields[owner.other().index()].hand.clone();
+                self.rng.shuffle(&mut theirs);
+                theirs.truncate(count);
+                let ids: Vec<CardId> = theirs.iter().map(|card| self.cards[card].id).collect();
+
+                let mut actions = Vec::new();
+                for id in ids {
+                    actions.extend(self.create_in_hand(owner, id));
+                }
+                actions
+            }
             Effect::ActAgain => {
                 self.fields[owner.index()].round_vars.act_again = true;
                 Vec::new()
@@ -971,6 +999,7 @@ impl Duel {
             Target::Next => self.next_character(owner).into_iter().collect(),
             Target::FieldHighestHp => self.field_highest_hp(owner).into_iter().collect(),
             Target::OpponentLowestHp => self.lowest_hp(owner.other()).into_iter().collect(),
+            Target::OpponentHighestHp => self.highest_hp(owner.other()).into_iter().collect(),
             Target::OpponentPrevious => {
                 self.previous_character(owner.other()).into_iter().collect()
             }
@@ -1057,6 +1086,19 @@ impl Duel {
             .filter(alive)
             .find(|guid| hp(guid) == most)
             .copied()
+    }
+
+    /// `side`'s living character with the most HP, the first of a tie.
+    pub(crate) fn highest_hp(&self, side: Controller) -> Option<CardGuid> {
+        let living = self.fields[side.index()]
+            .characters
+            .iter()
+            .copied()
+            .filter(|guid| self.life(*guid) == Some(Life::Alive));
+
+        living
+            .rev()
+            .max_by_key(|guid| self.character(*guid).map_or(0, |state| state.hp))
     }
 
     /// `side`'s living character with the least HP, the first of a tie.
@@ -1242,6 +1284,8 @@ impl Duel {
                 .filter(|card| self.current_dice(catalog, *card) >= dice as usize)
                 .collect(),
             MarkPick::DeckRandom => deck,
+            MarkPick::All => return hand,
+            MarkPick::DeckAll => return deck,
             MarkPick::This | MarkPick::EventCard => Vec::new(),
         };
         self.rng.shuffle(&mut pool);
@@ -1567,7 +1611,7 @@ impl Duel {
 
     /// The top `count` deck cards, or with a filter the matching ones nearest the top.
     /// Whether `card` passes `filter`.
-    fn fits(&self, catalog: &CardCatalog, card: CardGuid, filter: &CardFilter) -> bool {
+    pub(crate) fn fits(&self, catalog: &CardCatalog, card: CardGuid, filter: &CardFilter) -> bool {
         let Some(def) = catalog.card(self.cards[&card].id) else {
             return false;
         };
@@ -4767,6 +4811,166 @@ mod tests {
 
         assert_eq!(tied, [foes[0]]);
         assert_eq!(duel.targets(&ctx, Target::OpponentLowestHp), [foes[2]]);
+    }
+
+    #[test]
+    fn opponent_highest_hp_names_the_opposing_living_character_with_the_most_hp() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let foes = duel.field(Controller::B).characters.clone();
+        let ctx = ScriptCtx::new(own[0], SkillId(0));
+        let tied = duel.targets(&ctx, Target::OpponentHighestHp);
+
+        set_hp(&mut duel, foes[0], 4);
+        set_hp(&mut duel, foes[1], 9);
+        duel.character_mut(foes[1]).unwrap().life = Life::Defeated;
+        set_hp(&mut duel, foes[2], 6);
+
+        assert_eq!(tied, [foes[0]]);
+        assert_eq!(duel.targets(&ctx, Target::OpponentHighestHp), [foes[2]]);
+    }
+
+    #[test]
+    fn unmark_takes_every_stack_of_the_mark_off_one_hand_card_holding_it() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let hand = duel.field(Controller::A).hand.clone();
+        let theirs = duel.field(Controller::B).hand[0];
+        let mut give = |card: CardGuid, held: &[(CardMark, u32)]| {
+            duel.cards
+                .get_mut(&card)
+                .unwrap()
+                .marks
+                .extend(held.iter().copied());
+        };
+        give(hand[0], &[(CardMark::CostReduction, 2)]);
+        give(
+            hand[1],
+            &[(CardMark::CostReduction, 1), (CardMark::Untunable, 1)],
+        );
+        give(theirs, &[(CardMark::CostReduction, 1)]);
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "Unmark", "mark": "CostReduction"}"#),
+        );
+
+        let left = [marks(&duel, hand[0]), marks(&duel, hand[1])];
+        let first_lost = [
+            vec![],
+            vec![(CardMark::CostReduction, 1), (CardMark::Untunable, 1)],
+        ];
+        let second_lost = [
+            vec![(CardMark::CostReduction, 2)],
+            vec![(CardMark::Untunable, 1)],
+        ];
+        assert!(left == first_lost || left == second_lost, "{left:?}");
+        assert!(marked(&duel, &hand[2..]).is_empty());
+        assert_eq!(marks(&duel, theirs), [(CardMark::CostReduction, 1)]);
+    }
+
+    #[test]
+    fn mark_cards_all_marks_every_hand_or_deck_card_its_filter_takes() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let picked = duel.cards[&duel.field(Controller::A).deck[0]].id;
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "MarkCards", "marks": ["CostReduction"], "pick": "All"}"#),
+        );
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(&format!(
+                r#"{{"type": "MarkCards", "marks": ["Untunable"], "pick": "DeckAll",
+                "filter": {{"card": {}}}}}"#,
+                picked.0
+            )),
+        );
+
+        let field = duel.field(Controller::A);
+        for card in &field.hand {
+            assert_eq!(marks(&duel, *card), [(CardMark::CostReduction, 1)]);
+        }
+        for card in &field.deck {
+            let expected = match duel.cards[card].id == picked {
+                true => vec![(CardMark::Untunable, 1)],
+                false => Vec::new(),
+            };
+            assert_eq!(marks(&duel, *card), expected);
+        }
+        assert!(marked(&duel, &duel.field(Controller::B).hand).is_empty());
+    }
+
+    #[test]
+    fn mark_cards_on_an_opposing_event_card_marks_that_card_in_its_owners_hand() {
+        let catalog = status(
+            r#""triggers": [{"point": "Marked", "either_side": true,
+                "when": {"type": "All", "of": [{"type": "EventOnSide", "side": "Opponent"},
+                    {"type": "MarkIn", "marks": ["CostIncrease"]}]},
+                "then": [{"type": "MarkCards", "marks": ["Untunable"], "pick": "EventCard",
+                    "side": "Opponent"}]}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        let theirs = duel.field(Controller::B).hand.clone();
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(
+                r#"{"type": "MarkCards", "marks": ["CostIncrease"], "pick": "Random",
+                "side": "Opponent"}"#,
+            ),
+        );
+
+        let picked = marked(&duel, &theirs);
+        assert_eq!(picked.len(), 1);
+        let both = [(CardMark::CostIncrease, 1), (CardMark::Untunable, 1)];
+        assert_eq!(marks(&duel, picked[0]), both);
+        assert!(marked(&duel, &duel.field(Controller::A).hand).is_empty());
+    }
+
+    #[test]
+    fn copy_opponent_hand_copies_distinct_random_cards_of_the_opposing_hand() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let theirs = duel.field(Controller::B).hand.clone();
+        let own = duel.field(Controller::A).hand.clone();
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "CopyOpponentHand", "count": 2}"#),
+        );
+
+        let copies: Vec<CardId> = duel
+            .field(Controller::A)
+            .hand
+            .iter()
+            .filter(|card| !own.contains(card))
+            .map(|card| duel.cards[card].id)
+            .collect();
+        let mut sources: Vec<CardId> = theirs.iter().map(|card| duel.cards[card].id).collect();
+        assert_eq!(copies.len(), 2);
+        for id in copies {
+            let index = sources.iter().position(|source| *source == id).unwrap();
+            sources.remove(index);
+        }
+        assert_eq!(duel.field(Controller::B).hand, theirs);
     }
 
     #[test]
