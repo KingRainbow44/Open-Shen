@@ -11,7 +11,7 @@ use tracing::debug;
 use crate::hp::{Blocked, HpChange, HpOutcome, HpReason};
 use crate::kill::{KillHooks, kill, on_killed};
 
-/// Official `onSceneEntityDrownReq`; the client resends it until a drowning monster dies.
+/// Official `onSceneEntityDrownReq` leaves `entity_id` unset; the client resends until it dies.
 pub(crate) fn on_drown(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -75,7 +75,7 @@ mod tests {
     use crate::props::testing::with_base;
     use crate::testing::{OWNER, Scene};
 
-    fn drown(scene: &mut Scene, entity_id: u32) -> i32 {
+    fn drown_rsp(scene: &mut Scene, entity_id: u32) -> SceneEntityDrownRsp {
         let ctx = HandlerCtx {
             uid: OWNER,
             player: scene.player,
@@ -86,7 +86,11 @@ mod tests {
             entity_id,
             ..SceneEntityDrownReq::default()
         };
-        on_drown(&mut scene.world, &ctx, req).retcode
+        on_drown(&mut scene.world, &ctx, req)
+    }
+
+    fn drown(scene: &mut Scene, entity_id: u32) -> i32 {
+        drown_rsp(scene, entity_id).retcode
     }
 
     fn monster(scene: &mut Scene) -> Entity {
@@ -120,6 +124,17 @@ mod tests {
             (died.entity_id, died.die_type),
             (id, game::PlayerDieType::DRAWN)
         );
+    }
+
+    #[test]
+    fn the_response_carries_the_retcode_and_no_entity_id() {
+        let mut scene = Scene::new();
+        let monster = monster(&mut scene);
+        let id = scene.entity_id(monster);
+
+        let rsp = drown_rsp(&mut scene, id);
+
+        assert_eq!((rsp.retcode, rsp.entity_id), (Retcode::SUCC.0, 0));
     }
 
     #[test]
