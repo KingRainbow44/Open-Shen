@@ -9763,7 +9763,7 @@ Crates: world-home (`spawn.rs`), feature-home (`companion.rs`). Plans: 052, 075.
   - see also: HOM-22
   - [ ] **In-game:** in your realm with a companion placed whose character owns a second outfit, change that character's outfit from the character screen and close it; the placed companion wears the new outfit without leaving the realm, and a friend visiting at the time sees it too.
   - [ ] **In-game:** visit a friend's realm, then change the outfit of a character placed as a companion in your own realm; the client gets `HomeMarkPointNotify` with that companion's `costume_id` set to the new outfit, and the friend gets no `HomeAvatarCostumeChangeNotify`.
-  - [ ] **In-game:** in Teyvat, change the outfit of a character placed as a companion in your realm, then enter the realm through the Serenitea Pot; the companion stands in the new outfit and the `HomeMarkPointNotify` after `HomeSceneInitFinishReq` carries its new `costume_id`.
+  - [x] **In-game:** in Teyvat, change the outfit of a character placed as a companion in your realm, then enter the realm through the Serenitea Pot; the companion stands in the new outfit and the `HomeMarkPointNotify` after `HomeSceneInitFinishReq` carries its new `costume_id`.
 
 ### 11.8 Gardening
 Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
