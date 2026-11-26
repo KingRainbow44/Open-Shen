@@ -1709,6 +1709,24 @@ Crates: world-scene (`ids.rs`, `entity.rs`, `scene.rs`, `kind.rs`). Plans: 039. 
     `a_dummy_point_resolves_to_its_pos_and_rot_and_a_missing_one_is_not_found_config`
 - [x] **WLD-46** Scene errors answer with the protocol's retcodes.
   - unit-tested: world-scene `scene_retcodes_match_the_protocol`
+- [x] **WLD-401** Every appear carries official 3.4 `Entity::toClient`'s base: the AI open at the
+  born pos (`ai_info`), `born_pos`, `client_extra_info` with the skill anchor (0 until one is
+  synced), an empty `entity_client_data` and renderer info, and the one animator pair official
+  always adds. Monsters, NPCs and gadgets are born where they spawn; avatars and client gadgets
+  at 0.
+  - unit-tested: world-scene
+    `every_appear_carries_the_official_entity_base_with_its_ai_open_at_the_born_pos`,
+    `an_avatar_appears_born_at_the_origin_with_its_ai_open`,
+    `monsters_npcs_and_gadgets_are_born_where_they_spawn_and_client_gadgets_are_not`; world-combat
+    `a_stored_skill_anchor_appears_in_the_authority_info`
+  - see also: WLD-291 (L3-4)
+  - [ ] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
+    Waverider; the boat is drawn on the water and offers the board prompt.
+  - [ ] **In-game:** with the gate trace on, walk up to a monster camp, an NPC and a chest; each
+    `SceneEntityAppearNotify` entity carries `entity_authority_info.ai_info` with `is_ai_open`
+    and the `born_pos` it spawned at, and the gate log shows no decode error.
+  - [ ] **In-game:** walk up to a monster camp and fight it; the monsters patrol, alert and
+    attack as before, and none snaps back to a spot other than where it stood.
 - [ ] **WLD-356** 6.5 to 7.0 clients resolve the scene entity, so their abilities and heals hanging
   off the scene work.
   - partial: the gate shifts the 7.2 scene entity id like any id / the id those clients hard-code

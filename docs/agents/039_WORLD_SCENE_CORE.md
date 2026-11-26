@@ -444,7 +444,10 @@ pub fn despawn_entities_except(world: &mut World, entities: &[Entity], vision: V
 
 - `spawn_entities` is all or nothing for id allocation: every target and scene is checked and
   every id allocated first (`UnknownEntity`, `InvalidId`, `IdTaken`, `IdsExhausted`), and an
-  error leaves the world unchanged. Kind crates add their own components on the returned entities, or
+  error leaves the world unchanged. Monsters, NPCs and gadgets get `BornPos` at their spawn
+  position, as official `Monster`, `Npc` and `Gadget` init; avatars and client gadgets
+  (`SpawnId::FromClient`) get none, so they appear born at 0 as official.
+  Kind crates add their own components on the returned entities, or
   pass `Some(entity)` to attach the base to an entity they spawned already (048 does that so
   its appear info is complete when the notify is built).
 - Appear notifies are built and pushed inside the call (resolved recipients,
@@ -512,7 +515,11 @@ so `Scene::entityDisappear` on it.
 
 `build_entity_info` fills `entity_type`, `entity_id`, `motion_info` (pos, rot, speed, state from
 `Transform` and `Motion`), `life_state = 1` (alive; 042 overwrites), `last_move_scene_time_ms`,
-`last_move_reliable_seq`, `entity_authority_info.born_pos`, and the `avatar` member from the
+`last_move_reliable_seq`, official `Entity::toClient`'s base for every kind (`born_pos` from
+`BornPos`, 0 without one; `ai_info` with `is_ai_open` and the same born pos; `client_extra_info`
+with a zero skill anchor, 042 overwrites; empty `renderer_changed_info` and
+`entity_client_data`; one default `animator_para_list` pair, which official adds before its fill
+loop), and the `avatar` member from the
 `AvatarSceneInfo` seam component when present (with `peer_id` from the owner's `Peer`; its
 `costume_id`, `trace_effect_id` and `weapon_skin_id` as 056 wrote them), then runs `entity` hooks.
 A hook reading a component that is missing writes nothing.
@@ -1548,8 +1555,11 @@ Unit tests:
   `a_failed_spawn_allocates_nothing`, `despawn_reports_ids_of_entities_removed_in_the_same_call`,
   `a_malformed_or_colliding_client_id_is_refused`,
   `a_missing_target_or_scene_fails_before_anything_is_spawned`,
-  `an_entity_listed_twice_disappears_once`.
+  `an_entity_listed_twice_disappears_once`,
+  `monsters_npcs_and_gadgets_are_born_where_they_spawn_and_client_gadgets_are_not`.
 - `info.rs`: `entity_info_hooks_run_in_registration_order`,
+  `every_appear_carries_the_official_entity_base_with_its_ai_open_at_the_born_pos`,
+  `an_avatar_appears_born_at_the_origin_with_its_ai_open`,
   `avatar_info_carries_the_owner_peer`, `spawned_hooks_run_after_a_scene_spawns`,
   `despawning_hooks_run_while_the_scene_members_exist`,
   `avatar_info_carries_the_trace_effect_and_weapon_skin`,
@@ -2471,3 +2481,16 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `a_drag_back_request_moves_the_avatar_to_its_server_position_in_place` and
   `a_drag_back_request_needs_enforcement_and_an_earlier_drag`, seen failing first. WLD-53's and
   WLD-357's checks now walk 20 s past the 20 m; both stay unticked, not run.
+- [11-26-2026] (09:32:38) `fix/world-scene-entity-appear-official-fields`: official 3.4
+  `Entity::toClient` (and `Creature`, `Avatar`, `Monster`, `Npc`, `Gadget` above it) read in
+  full against `build_entity_info` and its hooks. Missing on our appears and now filled in the
+  shared builder for every kind: `ai_info` (`is_ai_open` true, born pos), `born_pos` (0 without
+  `BornPos`), `client_extra_info` (zero skill anchor until 042's anchor hook overwrites it),
+  `entity_client_data`, `renderer_changed_info` and official's single animator pair.
+  `spawn_entities` inserts `BornPos` for monsters, NPCs and gadgets, not client gadgets; the
+  monster hook only adds its route to that `ai_info`. All of these are mapped in 7.2 (the moved
+  `SceneEntityInfo` family plus the shared `define.proto` messages). Not filled: `name` (official
+  names per kind and per gadget type, a debug string), the AI skill CDs, threat map and tactic,
+  and stored client data (nothing handles `SetEntityClientDataNotify` or the AI sync notifies
+  yet), and cached animator and renderer state. Tests seen failing on `todo!()` first. In-game
+  checks under WLD-401, not run.
