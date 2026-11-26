@@ -73,7 +73,7 @@ pub use gadget::{
 };
 pub use gear::{Gear, GearSet, GearTicked, GearValue, gear_value, set_gear_value};
 pub use monster::alert::MonsterAlert;
-pub use monster::death::{BossKilledByHate, MonsterDied, kill_monster};
+pub use monster::death::{BossKilledByHate, MonsterDieHooks, MonsterDied, kill_monster};
 pub use monster::hate::engaged_players;
 pub use monster::hp_drop::{DroppedHpPercent, MonsterHpDropped};
 pub use monster::level::{DungeonWorldLevel, SceneReviseLevel, rescale_monsters};
@@ -232,6 +232,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<gather::GatherConfig>();
     world.init_resource::<trifle::DropConfig>();
     world.init_resource::<death::GadgetDieHooks>();
+    world.init_resource::<monster::death::MonsterDieHooks>();
     world.init_resource::<vehicle::VehicleExitHooks>();
     gather::schedule_respawns(world);
     scene_env_animal::start(world);

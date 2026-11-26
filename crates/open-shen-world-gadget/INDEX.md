@@ -185,7 +185,9 @@ monster weapons and the monster death pipeline.
   killer, else the world owner), `BossKilledByHate` (the monster's group and config, engaged
   players and the killer, skipped on a `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, and
   `on_creature_died`, world-combat's `CreatureDied` subscriber. A boss chest's boss reports its
-  death to `boss_chest` before `MonsterDied`; its `kill_self_type` is
+  death to `boss_chest` before `MonsterDied`; `MonsterDieHooks` (053's controller `OnDie`) run
+  right after `MonsterDied`, the monster still in the scene, with the killing hit's element; its
+  `kill_self_type` is
   `ANY_MONSTER_DIE`'s `param2` and its `HpReason` both death events' `param3`.
 - `src/monster/env_animal.rs`: Official `MonsterEnvAnimalComp`: an env animal's plan (its
   `EnvAnimalGatherExcelConfigData` items, `FAIL` for any other monster or a missing row) and

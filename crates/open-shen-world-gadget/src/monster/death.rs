@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_resources::KillSelfType;
-use open_shen_types::{ConfigId, DropId, EntityId, GroupId, MonsterId, Uid, Vec3};
+use open_shen_types::{ConfigId, DropId, ElementType, EntityId, GroupId, MonsterId, Uid, Vec3};
 use open_shen_world_combat::{Blocked, CreatureDied, HpOutcome, HpReason};
 use open_shen_world_group::challenge;
 use open_shen_world_group::consts::EventType;
@@ -61,12 +61,17 @@ pub struct BossKilledByHate {
 
 impl Event for BossKilledByHate {}
 
+/// Run with a dying monster still in the scene and the killing hit's element; 053's `OnDie`.
+#[derive(Resource, Default)]
+pub struct MonsterDieHooks(pub Vec<fn(&mut World, Entity, Option<ElementType>)>);
+
 /// How a monster died, as official `ChangeHpContext` carries it into `onDie`.
 #[derive(Clone, Copy, Debug)]
 struct Death {
     killer: Option<Uid>,
     reason: HpReason,
     kill_self_type: KillSelfType,
+    hit_element: Option<ElementType>,
 }
 
 /// Official `killSuiteEntity`: HP to zero when it has some, else the pipeline at once.
@@ -90,6 +95,7 @@ pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
         killer,
         reason: HpReason::SubScript,
         kill_self_type: KillSelfType::None,
+        hit_element: None,
     };
     kill_monster_as(world, monster, death);
 }
@@ -99,6 +105,7 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         killer,
         reason,
         kill_self_type,
+        hit_element,
     } = death;
     let (Some(state), Some(in_scene)) = (
         world.get::<Monster>(monster).cloned(),
@@ -127,6 +134,10 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
     };
     crate::boss_chest::on_boss_died(world, monster, died.level, &died.owners);
     emit(world, died);
+    let hooks = world.resource::<MonsterDieHooks>().0.clone();
+    for hook in hooks {
+        hook(world, monster, hit_element);
+    }
     if kill_self_type != KillSelfType::Disappear {
         let hated = BossKilledByHate {
             monster_id: state.monster_id,
@@ -189,6 +200,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
             killer: died.killer,
             reason: died.reason,
             kill_self_type: died.kill_self_type,
+            hit_element: died.hit_element,
         };
         kill_monster_as(world, died.entity, death);
     }
@@ -233,6 +245,9 @@ mod tests {
         AttackResult, CombatInvocationsNotify, CombatInvokeEntry, EvtBeingHitInfo, ForwardType,
         SceneEntityDisappearNotify, VisionType,
     };
+    use open_shen_resources::{
+        DropSubfieldRow, DropTables, EntitySubfieldRow, ResourcePack, SubfieldDrops,
+    };
     use open_shen_world_group::api::spawn_by_config;
     use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex, begin};
     use open_shen_world_group::group::MemberKind;
@@ -243,7 +258,10 @@ mod tests {
     use super::*;
     use crate::monster::Summoned;
     use crate::monster::alert::MonsterAlert;
-    use crate::testing::{GUEST, HILI, HILI_KILL_DROP, Harness, OWNER, WEAPON_HILI};
+    use crate::subfield::drop_subfield;
+    use crate::testing::{
+        GUEST, HILI, HILI_KILL_DROP, Harness, OWNER, Sequence, WEAPON_HILI, pack,
+    };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -288,6 +306,81 @@ mod tests {
         kill_monster(&mut harness.world, monster, None);
         harness.settle();
         assert_eq!(harness.log(), ["7 before 1 1 0", "7 died 1 0 1 0"]);
+    }
+
+    /// `HILI` drops subfield `MoraDrop` once per monster.
+    fn with_mora_subfield() -> ResourcePack {
+        let drops: Vec<DropSubfieldRow> =
+            serde_json::from_str(r#"[{"id": 140, "maxLevel": 1000, "dropId": 21000000}]"#).unwrap();
+        let entities: Vec<EntitySubfieldRow> = serde_json::from_str(&format!(
+            r#"[{{"entityType": "Monster", "entityId": {HILI}, "maxCount": 1,
+                  "subfields": [{{"name": "MoraDrop", "dropSubfieldId": 140}}]}}]"#
+        ))
+        .unwrap();
+        let mut data = pack();
+        data.set_drops(DropTables {
+            subfields: SubfieldDrops::from_rows("Server/EntityDropSubfield.json", drops, entities)
+                .unwrap(),
+            ..DropTables::default()
+        });
+        data
+    }
+
+    /// A controller's `OnDie` in small: drop a subfield, which needs the monster in its scene.
+    fn drop_on_die(world: &mut World, monster: Entity, hit_element: Option<ElementType>) {
+        let dropped = drop_subfield(world, monster, "MoraDrop");
+        let line = format!("hook {hit_element:?} {dropped:?}");
+        world.resource_mut::<Sequence>().0.push(line);
+    }
+
+    #[test]
+    fn die_hooks_run_after_the_kill_event_while_the_monster_is_in_the_scene() {
+        let source = camp(HILI);
+        let mut harness = Harness::with_data(&[(7, AT, source.as_str())], with_mora_subfield());
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let (hit, scripted) = (
+            harness.monster(group, 1).unwrap(),
+            harness.monster(group, 2).unwrap(),
+        );
+        harness
+            .world
+            .resource_mut::<MonsterDieHooks>()
+            .0
+            .push(drop_on_die);
+        harness.settle();
+        harness.sequence();
+        let died = CreatureDied {
+            entity: hit,
+            scene,
+            killer: Some(OWNER),
+            killer_entity: None,
+            reason: HpReason::SubAvatar,
+            attack_tag: None,
+            kill_self_type: KillSelfType::None,
+            hit_element: Some(ElementType::Fire),
+        };
+
+        on_creature_died(&mut harness.world, &died);
+        harness.settle();
+        kill_monster(&mut harness.world, scripted, None);
+        harness.settle();
+
+        let seen: Vec<String> = harness
+            .sequence()
+            .into_iter()
+            .filter(|line| !line.starts_with("7 ") && line != "CreatureDied")
+            .collect();
+        let one_death = |element: &str| {
+            [
+                format!("hook {element} Ok(())"),
+                "MonsterDied".to_owned(),
+                "SubfieldDropped".to_owned(),
+                "BossKilledByHate".to_owned(),
+            ]
+        };
+        assert_eq!(seen, [one_death("Some(Fire)"), one_death("None")].concat());
     }
 
     #[test]
