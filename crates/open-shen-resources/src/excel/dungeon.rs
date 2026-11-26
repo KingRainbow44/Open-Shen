@@ -222,7 +222,7 @@ pub struct DungeonPassCond {
     pub param: Vec<u32>,
 }
 
-/// The 3.4 settle and hide flags read false on 7.2, whose rows carry no key by those names.
+/// 7.2 has no 3.4 settle or hide column; the pack seeds the settle flag, the hide flag reads false.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DungeonChallengeRow {
@@ -274,6 +274,16 @@ mod tests {
             row.team_ability_group_list,
             ["ActivityAbility_ContinuousTrampoline"]
         );
+    }
+
+    #[test]
+    fn a_challenge_row_reads_the_exit_sight_settle_flag_under_its_3_4_name() {
+        let rows: Vec<DungeonChallengeRow> = serde_json::from_str(
+            r#"[{"id": 235, "isSettleWhenAllRelatedPlayerExitSightAsChild": true}]"#,
+        )
+        .unwrap();
+
+        assert!(rows[0].is_settle_when_all_related_player_exit_sight_as_child);
     }
 
     #[test]
