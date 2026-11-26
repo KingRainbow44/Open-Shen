@@ -1368,9 +1368,18 @@ pub(crate) fn sync_field_weapons(world: &mut World);
 /// The owner is `Gadget::owner`, read by 043's `KillHooks::gadget_owner` as for server gadgets.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct ClientGadget { pub creator: Uid, pub prop_owner: Option<Entity>,
-                          pub life: ClientGadgetLife }
+                          pub life: ClientGadgetLife, pub echo: ClientGadgetEcho }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClientGadgetLife { UntilDestroyed, ByOwner }
+/// Official `GadgetClientComp`'s copy of the create, only echoed back in `ClientGadgetInfo`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClientGadgetEcho { pub target: Option<EntityId>, pub targets: Vec<EntityId>,
+                              pub camp_id: u32, pub camp_type: u32, pub async_load: bool,
+                              pub peer_id_from_player: bool }
+impl ClientGadgetEcho {
+    fn from_create(notify: &EvtCreateGadgetNotify) -> Self;
+    pub(crate) fn info(&self, owner_entity_id: u32) -> ClientGadgetInfo;
+}
 
 fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGadgetNotify);
 fn on_destroy(world: &mut World, ctx: &HandlerCtx, notify: EvtDestroyGadgetNotify);
@@ -1404,7 +1413,9 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    living owner of a `ByOwner` gadget gets `LocalGadgetOwner` (official
    `setIsLocalGadgetOwner`), and when a non-zero owner id is missing or not alive, push
    `EvtLocalGadgetOwnerLeaveSceneNotify { entity_id }` to the scene's players (official). The
-   prop owner is looked up the same way and kept, and `target_entity_id` is kept for the appear.
+   prop owner is looked up the same way and kept, and `ClientGadgetEcho` keeps what official
+   `GadgetClientComp` copies for the appear: `target_entity_id`, `target_entity_id_list`,
+   `camp_id`, `camp_type`, `is_async_load` and `is_peer_id_from_player`.
    The 7.2 create carries `is_true_life_time_by_owner` at 1817, which the client sets whenever
    its `life_by_owner_type` (126) is `V2` or `V3` (009); official 3.4 reads only the bool, so
    the type is not read.
@@ -1425,9 +1436,10 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    sender's uid as `param` and the sender excluded (official), `level` from the gadget row's
    `vision_level`. Official `notifyEntityAppear` adds a client-created entity to every viewer's
    view, the creator's included, and leaves only the creator, whose client already shows it, out of
-   the appear (`VisionContext.exclude_uid`); the appear carries `SceneGadgetInfo.client_gadget` with
-   the owner and target ids (official `GadgetClientComp::toClient`; camp, guid, async load and the
-   peer flag are unmapped in the 7.2 create and stay 0). Combat and ability entries about the gadget
+   the appear (`VisionContext.exclude_uid`); the appear carries `SceneGadgetInfo.client_gadget`
+   (official `GadgetClientComp::toClient`): the owner's entity id, then the echo's target,
+   targets, camp id and type, async load and peer flag; `guid` is never sent. The 7.2 create maps
+   all but async load (009), which stays false. Combat and ability entries about the gadget
    reach its viewers, the creator included, and a server-side despawn sends them all the disappear.
    Under `sight_group_with_owner` with an owner found, the gadget joins the owner's sight group
    (official `getOrCreateSightGroup`): `Visibility::WithOwner(owner)`, or the owner's own root when
@@ -3728,3 +3740,20 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     `a_moving_platform_with_its_owners_sight_group_is_seen_exactly_with_the_owner`,
     `a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget` and 009's golden test,
     each seen failing first. In-game checks under WLD-263 and WLD-264, unticked, not run.
+- [11-26-2026] (14:15:22) WLD-261 follow-up to the L17-2 guest field: `ClientGadget` keeps a
+  `ClientGadgetEcho` of what official 3.4 `GadgetClientComp` copies from the create (target,
+  target list, camp id and type, async load, peer flag), and the appear's `ClientGadgetInfo`
+  echoes it as official `toClient` does; `guid` is never sent back. 009 maps the 7.2 create's
+  `camp_type` 5, `camp_id` 14, `is_peer_id_from_player` 914, `room_id` 1, `guid` 15 and
+  `target_entity_id_list` 768, so `SpawnRoom` reads the real room (WLD-371 is built);
+  `is_async_load` stays unmapped and reads false.
+  - Vehicles: `create_player_vehicle` passes no creator to `init_gadget_props`, as official 3.4
+    `Scene::createPlayerVehicle` builds its `GadgetParam` with no owner or prop owner, so
+    `assignProp` has none; no change.
+  - Follow-ups, not built: official `createClientGadget` sets the gadget's owner and prop owner
+    before `Gadget::init`, so `assignProp` copies a creator-property client gadget's props from
+    its prop owner, else its owner, where `init_props` passes no creator; and official picks the
+    authority peer from `is_peer_id_from_player` and the owner, where `AuthorityRule::Owner`
+    always takes the sender.
+  - Tests `a_client_gadgets_appear_echoes_the_creates_camp_and_targets` and 009's golden test,
+    each seen failing first. In-game checks under WLD-261 and WLD-371, unticked, not run.
