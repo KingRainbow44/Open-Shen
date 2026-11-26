@@ -55,7 +55,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/modifier.rs`: `Modifier`s in play: damage element and amount revisions, being-hit
   modifiers, element shells, skill, card and switch cost revisions with `apply_delta`, quick
   switches, fixed dice, extra rerolls and `NoEnergyGain`; `revise_heal` for `NoHealing` and
-  `NegateHealing`.
+  `NegateHealing`, `heal_conversion` for `ConvertHealing`.
 - `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack (refused
   by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached, or while the skill's
   `play_when` fails; a Technique of an attached card too), play card, tune (any die, Omni and

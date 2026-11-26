@@ -41,11 +41,16 @@ pub struct SkillScript {
 }
 
 impl SkillScript {
-    /// Every card id a `CreateCard` or `CreateRandomCard` of this script names, at any depth.
+    /// Every card id a `CreateCard`, `CreateRandomCard` or `ConvertHealing` of this script names.
     pub fn created_cards(&self) -> Vec<CardId> {
         let mut cards = Vec::new();
         for effect in self.effects() {
             effect.created_cards(&mut cards);
+        }
+        for modifier in &self.modifiers {
+            if let Modifier::ConvertHealing { card, .. } = modifier {
+                cards.push(*card);
+            }
         }
 
         cards
@@ -767,6 +772,12 @@ pub enum Modifier {
         #[serde(default)]
         when: Condition,
     },
+    /// As `NoHealing`, and the heal's amount, before the HP cap, is added to a `card` status on it.
+    ConvertHealing {
+        card: CardId,
+        #[serde(default)]
+        when: Condition,
+    },
 }
 
 impl Modifier {
@@ -792,7 +803,8 @@ impl Modifier {
             | Self::SetDamageElement { when, .. }
             | Self::FixRerollDice { when, .. }
             | Self::NoEnergyGain { when }
-            | Self::NoHealing { when } => {
+            | Self::NoHealing { when }
+            | Self::ConvertHealing { when, .. } => {
                 when.values(out);
             }
             Self::ElementShell { .. } | Self::ExtraReroll { .. } | Self::NegateHealing => {}

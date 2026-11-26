@@ -1,7 +1,7 @@
 use crate::catalog::CardCatalog;
 use crate::damage::{Damage, DamageElement};
 use crate::dice::{Cost, CostItem, CostKind, DieFace, Element};
-use crate::ids::{CardGuid, Controller, SkillId, TokenKey};
+use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
 use crate::script::{
     CardMark, CostDelta, CostSlot, DiceGen, HitScope, Modifier, ReviseScope, Side, TriggerPoint,
 };
@@ -292,6 +292,30 @@ impl Duel {
         used
     }
 
+    /// The card of the first `ConvertHealing` covering `target` that holds for this heal.
+    pub(crate) fn heal_conversion(
+        &self,
+        catalog: &CardCatalog,
+        ctx: &ScriptCtx,
+        target: CardGuid,
+        amount: u32,
+    ) -> Option<CardId> {
+        let side = self.owner(target);
+        let event = heal_event(ctx, side, target, amount);
+
+        self.held(catalog, side)
+            .into_iter()
+            .filter(|held| self.covers(held.card, target))
+            .find_map(|held| match &held.modifier {
+                Modifier::ConvertHealing { card, when }
+                    if self.holds(catalog, &self.ctx(&held, event.clone()), when) =>
+                {
+                    Some(*card)
+                }
+                _ => None,
+            })
+    }
+
     /// The heal `target` gets after `NoHealing` and `NegateHealing`, and each negator's usage left.
     pub(crate) fn revise_heal(
         &self,
@@ -301,12 +325,7 @@ impl Duel {
         amount: u32,
     ) -> (u32, Vec<(CardGuid, i32)>) {
         let side = self.owner(target);
-        let event = Event {
-            character: Some(target),
-            skill: Some(ctx.skill),
-            amount: Some(amount),
-            ..Event::at(TriggerPoint::Healed, side)
-        };
+        let event = heal_event(ctx, side, target, amount);
         let covering: Vec<Held> = self
             .held(catalog, side)
             .into_iter()
@@ -692,6 +711,16 @@ pub(crate) fn apply_delta(cost: &Cost, delta: CostDelta) -> Cost {
     items.retain(|item| item.count > 0);
 
     Cost(items)
+}
+
+/// A heal to `target` as a modifier hears it, its skill the cur one.
+fn heal_event(ctx: &ScriptCtx, side: Controller, target: CardGuid, amount: u32) -> Event {
+    Event {
+        character: Some(target),
+        skill: Some(ctx.skill),
+        amount: Some(amount),
+        ..Event::at(TriggerPoint::Healed, side)
+    }
 }
 
 #[cfg(test)]
@@ -1758,5 +1787,43 @@ mod tests {
 
         assert_eq!(blocked, 4);
         assert_eq!(hp(&duel, a), 6);
+    }
+
+    #[test]
+    fn convert_healing_stacks_the_heal_onto_its_card_unless_its_condition_fails() {
+        let bond = CARD + 1;
+        let body = format!(
+            r#""modifiers": [{{"type": "ConvertHealing", "card": {bond}, "when": {{"type": "Not",
+                "of": {{"type": "CurSkillIn", "skills": [7]}}}}}}]"#
+        );
+        let catalog = with_card(
+            with_card(CardCatalog::for_tests(), CARD, GcgCardType::State, &body),
+            bond,
+            GcgCardType::State,
+            r#""usage": {"count": 1}"#,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+        set_hp(&mut duel, a, 9);
+
+        run(&mut duel, &catalog, a, heal(2));
+        run(&mut duel, &catalog, a, heal(3));
+        let converted = duel.character(a).unwrap().attachments.clone();
+        let stacks = duel.cards[&converted[1]].tokens[&TokenKey::LIFE];
+        let ctx = ScriptCtx::new(a, SkillId(7));
+        duel.resolve(
+            &catalog,
+            vec![Action::Effect {
+                ctx,
+                effect: heal(2),
+            }],
+        );
+
+        assert_eq!(converted.len(), 2);
+        assert_eq!(duel.cards[&converted[1]].id, CardId(bond));
+        assert_eq!(stacks, 5);
+        assert_eq!(hp(&duel, a), 10);
     }
 }

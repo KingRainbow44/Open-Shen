@@ -57,6 +57,12 @@ impl Duel {
                 let amount = amount(self, *value).unsigned_abs();
                 let mut actions = Vec::new();
                 for target in self.living(ctx, *target) {
+                    if amount > 0
+                        && let Some(card) = self.heal_conversion(catalog, ctx, target, amount)
+                    {
+                        actions.extend(self.convert_heal(catalog, ctx, target, card, amount));
+                        continue;
+                    }
                     let (amount, negated) = self.revise_heal(catalog, ctx, target, amount);
                     for (card, left) in negated {
                         actions.extend(self.set_token(
@@ -1362,6 +1368,33 @@ impl Duel {
         self.emit_token(target, TokenKey::HP, before, after, Reason::EffectHeal);
 
         after - before
+    }
+
+    /// A heal turned into `amount` more usages of a `card` status on `target`, no cap.
+    fn convert_heal(
+        &mut self,
+        catalog: &CardCatalog,
+        ctx: &ScriptCtx,
+        target: CardGuid,
+        card: CardId,
+        amount: u32,
+    ) -> Vec<Action> {
+        let holder = ScriptCtx::new(target, ctx.skill);
+        let created = Created {
+            id: card,
+            place: Place::Status {
+                on: Target::Character,
+            },
+            max_stack: Some(Value::Const(i32::MAX)),
+            duration: None,
+            counter: None,
+            one_per_side: false,
+            usage: Some(Value::Const(i32::try_from(amount).unwrap_or(i32::MAX))),
+            shield: None,
+            prepare: None,
+        };
+
+        self.create_card(catalog, &holder, created)
     }
 
     fn revive(&mut self, target: CardGuid, hp: u32) {
