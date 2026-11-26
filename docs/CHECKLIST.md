@@ -22,6 +22,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
+- [ ] **L17-4** (fixed for rerun) Gathering the point a detector hint marks sent an empty
+  `OneoffGatherPointDetectorDataNotify` and the map and minimap kept the circle. Official 3.4
+  sends the cleared detector back with `is_hint_valid` false; the notify now does too (072,
+  11-26 entry). The three `GadgetInteractRsp` (ok, 504, 504) answer three Reqs the client sent
+  together, as official. Tests: FEA-196.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2. The 7.2
