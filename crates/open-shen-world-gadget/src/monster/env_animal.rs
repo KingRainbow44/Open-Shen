@@ -36,6 +36,7 @@ pub(crate) fn plan(
         cost: None,
         reward: InteractReward::None,
         effect: InteractEffect::None,
+        chain_buff: None,
     };
     if op == InteractOp::Start {
         return Ok(plan);

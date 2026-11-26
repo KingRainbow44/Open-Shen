@@ -257,7 +257,8 @@ and info hooks, and the moderation callout.
   roll split and landed by world-gadget's `split_drops`, then `check_loose` for a chest or
   `check_grant` for a gather point, a caught env animal (monster or gadget) or a picked trifle,
   under `OPEN_CHEST`, `GATHER`, `MONSTER_ENV_ANIMAL`, `GADGET_ENV_ANIMAL` or the trifle's own
-  reason; only then `pay`, `grant` of the bag lines (a chest's one by one through
+  reason; only then `pay`, the `chain_buff` team buff read from the world owner's chain level,
+  `grant` of the bag lines (a chest's one by one through
   `grant_with_stack_limit`, as official `Scene::dropItem`) with a `DropHintNotify` each (chests and
   pickups), player-core's `flush_item_notifies` (so the item notifies go out before the gadget's
   packets, as official), the chest's world drops, and world-gadget's `apply`, items first. An

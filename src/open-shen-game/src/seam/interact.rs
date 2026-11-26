@@ -14,13 +14,14 @@ use open_shen_player_core::item::{
     ActionReason, Cost, CostToken, auto_pick_drop_info, check_cost, check_grant, check_loose,
     classify, flush_item_notifies, grant, grant_with_stack_limit, pay,
 };
+use open_shen_player_core::scene_progress::chain_buff;
 use open_shen_proto::game::{
     ActionReasonType, DropHintNotify, GadgetInteractReq, GadgetInteractRsp, InteractType,
     ResinCostType, Retcode, SceneEntityInfo, scene_entity_info, scene_gadget_info,
 };
 use open_shen_resources::{ResourcePack, drop, reward};
 use open_shen_types::{DropId, EntityId, ItemCount, ItemId, RewardId, Uid, Vec3};
-use open_shen_world_combat::use_energy_item;
+use open_shen_world_combat::{BuffId, add_team_buff, use_energy_item};
 use open_shen_world_dungeon::statue;
 use open_shen_world_gadget::boss_chest::{self, BossChestClaim};
 use open_shen_world_gadget::chest::Chest;
@@ -615,6 +616,9 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     if let Some(token) = token {
         pay(world, token);
     }
+    if let Some(chain_id) = plan.chain_buff {
+        grant_chain_buff(world, player, chain_id);
+    }
 
     if plan.kind == InteractKind::OpenChest
         && auto_picked(world, player, plan.gadget, &items, reason)
@@ -648,6 +652,23 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     interact::apply(world, plan);
 
     Ok(())
+}
+
+/// Official reads the scene owner's level, so a guest gets the host's buff, not its own.
+fn grant_chain_buff(world: &mut World, player: Entity, chain_id: u32) {
+    let owner_uid = world.resource::<WorldOwner>().uid;
+    let Some(owner) = world.resource::<PlayerIndex>().get(owner_uid) else {
+        debug!("chain {chain_id} buff skipped, owner {owner_uid} not in the world");
+        return;
+    };
+    let Some(buff) = chain_buff(world, owner, chain_id) else {
+        debug!("chain {chain_id} grants no buff at its owner's level");
+        return;
+    };
+
+    if let Err(error) = add_team_buff(world, player, BuffId(buff), 0) {
+        debug!("chain {chain_id} buff {buff} not added: {error}");
+    }
 }
 
 /// Official `Scene::dropItem` adds each chest bag line alone, cut at its stack limit.
@@ -1460,6 +1481,7 @@ mod tests {
                 limit: ItemLimit::Gather,
             },
             effect: InteractEffect::Gather,
+            chain_buff: None,
         };
 
         assert_eq!(act(&mut world, player, plan), Ok(()));
