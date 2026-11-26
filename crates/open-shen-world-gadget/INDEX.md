@@ -304,7 +304,8 @@ monster weapons and the monster death pipeline.
   (`release_zone`, official `onEnvAnimalTimeout`, skipped for the first zone).
   `switch_scene_env_animals` backs 053's `SwitchSceneEnvAnimal` (official
   `setIsEnableRefreshEnvAnimal`, and `clearEnvAnimals` with `VISION_MISS` for type 0).
-  `on_weather_change` (official `onWeatherChange`, run by the game's `weather` command) sends off
+  `on_weather_change` (official `onWeatherChange`, run by world-scene's `WeatherChanged` and the
+  game's `weather` command) sends off
   each tracked gadget the climate at its spot excludes; `fireworm_blink` (official
   `fireWormEscapeBlink`) spawns the blinked fireworm with `VISION_MEET`. Zone counts live in
   `env_zones.rs`.
