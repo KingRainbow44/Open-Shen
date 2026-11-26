@@ -1718,3 +1718,8 @@ None.
   `EvtAnimatorParameterNotify` but always `TO_ALL_EXCEPT_CUR` and never cached, since it has
   no forward type or cache flag (agent pick). Test written with the implementation; in-game check
   under CMB-163, not run.
+- [11-26-2026] (02:33:08) on `fix/game-world-worker-spin-after-clock-move` (ACC-42): after a clock set back the die records' front
+  held a record stamped at the later clock, so none was dropped until real time passed it and the
+  queue grew with every death. `DieRecords::push` now drops every expired record and every one
+  stamped after the new death. Test `a_death_after_a_clock_set_back_drops_the_records_stamped_later`,
+  seen failing first.

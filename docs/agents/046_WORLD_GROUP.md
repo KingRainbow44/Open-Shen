@@ -2583,3 +2583,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   there. Before this the realm loaded all eight gallery groups of the 2001 block at their script
   spots. `pos_follow_config_id_map` not built (its Lua key is not in the 3.4 sources). Tests
   seen failing on `todo!()` stubs first.
+- [11-26-2026] (02:33:08) on `fix/game-world-worker-spin-after-clock-move` (ACC-42): an `unload_at` stamped at a later clock held its
+  group loaded until real time passed it, so after `time shift` and `time reset` every group
+  left behind stayed loaded for the whole shift. The unload pass now caps a deadline at one
+  `unload_delay` from now. Test
+  `a_clock_set_back_still_unloads_a_group_out_of_range_after_the_delay`, seen failing first.
