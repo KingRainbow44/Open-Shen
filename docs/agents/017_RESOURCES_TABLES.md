@@ -626,7 +626,7 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   weapon skin name map) and
   `AvatarTraceEffectExcelConfigData` (`avatarId`, `itemId`) in the `Avatar` area (056). The group
   table is not read: the unlock item's `ITEM_USE_ADD_WEAPON_SKIN` param lists the skins, and 017's
-  `ItemUseOp` gains `AddWeaponSkin`.
+  `ItemUseOp` gains `AddWeaponSkin` and, for the trace effect items, `UnlockAvatarTrace`.
 - `DungeonEntryExcelConfigData`: `type` (a `DungeonEntryType` enum with `Unknown`;
   `DUNGEON_ENTRY_TYPE_TRIAL` names the weekly boss dungeons) (057);
   `is_show_in_adv_handbook` (`isShowInAdvHandbook`, 51 7.2 rows, all in scene 3), the entrances

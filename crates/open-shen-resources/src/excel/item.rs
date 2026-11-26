@@ -285,6 +285,9 @@ pub enum ItemUseOp {
     /// Param 0 is a comma list of weapon skin ids.
     #[serde(rename = "ITEM_USE_ADD_WEAPON_SKIN")]
     AddWeaponSkin,
+    /// 7.2 only; the trace effect id, the item's own.
+    #[serde(rename = "ITEM_USE_UNLOCK_AVATAR_TRACE")]
+    UnlockAvatarTrace,
     /// The costume id.
     #[serde(rename = "ITEM_USE_GAIN_COSTUME")]
     GainCostume,
@@ -1085,6 +1088,21 @@ mod tests {
         assert_eq!(row.item_use.len(), 1);
         assert_eq!(row.item_use[0].use_op, ItemUseOp::AddWeaponSkin);
         assert_eq!(row.item_use[0].use_param[0], "380001");
+    }
+
+    #[test]
+    fn a_trace_effect_item_reads_its_unlock_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 215006, "useOnGain": true, "materialType": "MATERIAL_AVATAR_TRACE",
+                "itemUse": [{"useOp": "ITEM_USE_UNLOCK_AVATAR_TRACE",
+                             "useParam": ["215006", "", "", "", ""]},
+                {"useParam": ["", "", ""]}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use.len(), 1);
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::UnlockAvatarTrace);
+        assert_eq!(row.item_use[0].use_param[0], "215006");
     }
 
     #[test]
