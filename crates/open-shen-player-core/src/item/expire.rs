@@ -65,7 +65,6 @@ fn multiply(round: RoundType, ratio: f32, count: u32) -> u32 {
         RoundType::Round => total.round(),
         RoundType::Ceil => total.ceil(),
     };
-
     rounded.clamp(0.0, f64::from(u32::MAX)) as u32
 }
 
@@ -166,7 +165,6 @@ pub fn check_all(world: &mut World, player: Entity) {
         .iter()
         .map(|row| row.item_id)
         .collect();
-
     check_material_delete(world, player, &items);
 }
 
@@ -239,7 +237,6 @@ pub fn on_take_material_delete_return(
     req: TakeMaterialDeleteReturnReq,
 ) -> TakeMaterialDeleteReturnRsp {
     take_returns(world, ctx.player, req.r#type);
-
     TakeMaterialDeleteReturnRsp::default()
 }
 

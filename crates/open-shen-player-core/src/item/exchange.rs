@@ -56,7 +56,6 @@ pub fn on_mcoin_exchange_hcoin(
     req: McoinExchangeHcoinReq,
 ) -> McoinExchangeHcoinRsp {
     let result = exchange_mcoin(world, ctx.player, req.mcoin_cost, req.hcoin);
-
     McoinExchangeHcoinRsp {
         mcoin_cost: req.mcoin_cost,
         hcoin: req.hcoin,

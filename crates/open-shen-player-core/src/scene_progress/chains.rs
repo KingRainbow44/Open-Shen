@@ -109,7 +109,6 @@ pub fn send_owner_levels(world: &mut World, owner: Entity, guest: Uid) {
         is_enter_world: true,
         ..SceneOwnerGadgetChainLevelNotify::default()
     };
-
     send(world, Recipient::Player(guest), notify);
 }
 
