@@ -279,7 +279,11 @@ fn client_gadget_level(
 }
 
 /// Official `getOrCreateSightGroup`: an owner already in a group shares that group, not its own.
-fn sight_visibility(world: &World, owner: Option<Entity>, level: VisionLevel) -> Visibility {
+pub(crate) fn sight_visibility(
+    world: &World,
+    owner: Option<Entity>,
+    level: VisionLevel,
+) -> Visibility {
     let Some(owner) = owner else {
         return Visibility::Range(level);
     };
