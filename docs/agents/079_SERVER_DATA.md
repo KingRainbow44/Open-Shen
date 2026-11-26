@@ -1053,6 +1053,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   nothing. Record a father ending over a running flagged child instead, e.g. the sandworm's
   2012002 when father 2012004 times out or is stopped: `DungeonChallengeFinishNotify` (down,
   5786) for the child index, or its absence.
+- `[11-26-2026]` 018 (`feat/resources-named-key-readers`): the exit-sight settle column is
+  seeded from the official 3.4 server rows (true on 235 and 236, pack format 2.14). A recording is
+  still needed for challenges newer than 3.4: run the child in co-op, walk its related player out
+  of the group's sight while another stays, and a `DungeonChallengeFinishNotify` (down, 5786) for
+  the child at that moment means the flag is on.
 
 ### Lua key server messages
 

@@ -641,9 +641,13 @@ pub(crate) fn substitute(params: &[Box<str>], values: &BTreeMap<Box<str>, Box<st
 
 - The roll runs once when the parent is created, with `WorldRng` (`below(n)` as 017's
   `drop::roll`); the values map is rebuilt from `factors` on load, so only `RandomInfo` is saved.
-- `RandomQuestEntranceExcelConfigData.filterList` uses obfuscated keys in 7.2, so an entrance
-  with a non-empty filter is skipped; a main with no entrance left is
-  `BlockReason::NoRandomEntrance` until 018's name map names the filter fields.
+- `RandomQuestEntranceExcelConfigData` is read (`QuestTables.random_entrances`, official
+  `findEntranceConfigVec`) with `filterLogicType` and its typed `filterList` (`RandomQuestFilter`:
+  `filterType`, `filterFactor`, `filterParamList`, the names 018's map gives); 7.2's typeless
+  padding entries read `RandomQuestFilterType::None`, which official makes no filter of. The
+  filters are evaluated by official `generateRandomSampleMap` (position ring to a dummy point, NPC
+  not occupied, player level in a `low,high` sample), which waits with the rest of `random.rs` on
+  the open question below, so `BlockReason::NoRandomEntrance` stays unbuilt.
 - Cond, content and exec params of the main's sub quests go through `substitute` before 059
   reads them. Sample rows whose type is no placeholder of the template (`{PlayerLevel}`,
   `{MonsterLevel}`) are sample conditions; their meaning is checked against the official
@@ -791,7 +795,7 @@ Handled: `AddQuestContentProgressReq`, `QuestUpdateQuestVarReq`, `InterpretInfer
 | `MainQuestExcelConfigData`, `QuestExcelConfigData` | animegamedata2 | present but key names partly scrambled; only used for fields the binout lacks |
 | `ChapterExcelConfigData` | animegamedata2 | present, 436 rows; `beginQuestId`, `endQuestId`, `needPlayerLevel` named |
 | `QuestGlobalVarConfigData` | animegamedata2 | present, 1,510 rows; `defaultValue` named |
-| `RandomMainQuestExcelConfigData`, `RandomQuestExcelConfigData`, `RandomQuestTemplateExcelConfigData`, `RandomQuestEntranceExcelConfigData`, `RandomQuestElemPoolExcelConfigData` | animegamedata2 | present: 26 mains, 98 sub quests, 32 entrances, 682 pool samples; entrance `filterList` keys obfuscated (entrances with filters skipped) |
+| `RandomMainQuestExcelConfigData`, `RandomQuestExcelConfigData`, `RandomQuestTemplateExcelConfigData`, `RandomQuestEntranceExcelConfigData`, `RandomQuestElemPoolExcelConfigData` | animegamedata2 | present: 26 mains, 98 sub quests, 32 entrances, 682 pool samples; entrances read with their typed `filterList` (018's names); the filters are not evaluated yet |
 | `InferencePageExcelConfigData`, `InferenceWordExcelConfigData`, `InferenceConclusionExcelConfigData` | animegamedata2 | present: 55 pages, 296 words, 55 conclusions; one obfuscated word key not read |
 | `Quest/Share/Q<id>ShareConfig.lua` | AstaPS-Resource, 7.1-era | 2,882 files with `rewind_data` and `quest_data` keyed by sub quest, many entries empty |
 
@@ -1556,3 +1560,13 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   again; a group a non-rewind step or a finish exec registered is gone after a login, on official
   too. Test `login_runs_the_begin_exec_of_the_live_rewind_step_again` pins this; it passed as
   written, since the behaviour was already built. The QST-17 in-game check is reworded, not run.
+- [11-26-2026] (08:27:00) On `feat/resources-named-key-readers`: resources reads
+  `RandomQuestEntranceExcelConfigData` into `QuestTables.random_entrances` (a `MultiTable`, the
+  entrance id repeats per template), `RandomEntranceRow` with `filterLogicType` and the typed
+  `RandomQuestFilter` list, `RandomQuestFilterType` the official `RQ_FILTER_*` values (`None` for
+  padding and types official makes no filter of). Tests
+  `an_entrance_reads_its_filters_under_their_named_keys`,
+  `padding_and_unknown_filter_types_read_as_none`, the fixture's two templates of entrance 1 and
+  `the_real_pack_random_entrances_read_their_filters` (32 rows, 31 with a typed filter). Not
+  built: evaluating the filters and `NoRandomEntrance`, both part of `random.rs`, still under the
+  open question "Random parent quests". No in-game check: nothing a player sees changes.
