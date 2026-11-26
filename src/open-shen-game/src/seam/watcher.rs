@@ -4,6 +4,8 @@ use open_shen_ecs::prelude::{
     Avatar, Entity, GameData, PausableClock, PlayerIndex, PlayerUid, Registrar, World, WorldOwner,
     owner_of,
 };
+#[cfg(feature = "feature-gcg")]
+use open_shen_feature_gcg::progress::GcgLeveledUp;
 use open_shen_player_core::avatar::AvatarDepots;
 use open_shen_player_core::dungeon_records::RunMode;
 use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
@@ -18,7 +20,7 @@ use open_shen_player_watcher::stats::{self, Activity, MotionStep};
 use open_shen_player_watcher::table::{Cx, RefreshFn, id_set};
 use open_shen_player_watcher::{
     ChallengeSuccess, SceneClass, Step, WatcherConfig, WatcherEvent, WeeklyBoss, add_raw, feed,
-    report_with, report_with_cx, set_leaf_refresh,
+    on_current_avatar_changed, on_gcg_level_up, report_with, report_with_cx, set_leaf_refresh,
 };
 use open_shen_proto::game::MotionState;
 use open_shen_resources::{AvatarTables, WatcherTriggerType};
@@ -56,7 +58,9 @@ use open_shen_world_play::{
 };
 use open_shen_world_scene::enter::{ScenePresence, is_entering};
 use open_shen_world_scene::entity::Transform;
-use open_shen_world_scene::events::{ClimateAreaEntered, EnteredScene, PointJumpStarted};
+use open_shen_world_scene::events::{
+    AvatarSwitched, ClimateAreaEntered, EnteredScene, PointJumpStarted,
+};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{dummy_point, scene_entity};
 use open_shen_world_scene::world::{WorldMode, WorldState};
@@ -126,6 +130,7 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(avatar_satiation_full);
     r.on_event(avatar_sat_down);
     r.on_event(env_animal_caught);
+    r.on_event(avatar_switched);
 
     r.init_world(|world, _| {
         set_leaf_refresh(
@@ -137,6 +142,11 @@ pub(super) fn register_world(r: &mut Registrar) {
         hooks.0.push(vehicle_exited);
         world.resource_mut::<StateTimerHooks>().timed = Some(is_non_animal_monster);
     });
+}
+
+#[cfg(feature = "feature-gcg")]
+pub(super) fn register_gcg(r: &mut Registrar) {
+    r.on_event(gcg_leveled_up);
 }
 
 #[cfg(feature = "world-play")]
@@ -931,6 +941,19 @@ fn shield_source_num_updated(world: &mut World, event: &ShieldSourceNumUpdated) 
 }
 
 /// Official `FullSatiationTeamAvatarNumWatcher`'s step is its refresh.
+fn avatar_switched(world: &mut World, event: &AvatarSwitched) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        on_current_avatar_changed(world, player, event.from, event.to);
+    }
+}
+
+#[cfg(feature = "feature-gcg")]
+fn gcg_leveled_up(world: &mut World, event: &GcgLeveledUp) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        on_gcg_level_up(world, player, event.before, event.after);
+    }
+}
+
 fn avatar_satiation_full(world: &mut World, event: &AvatarSatiationFull) {
     let kind = WatcherTriggerType::FullSatiationTeamAvatarNum;
     report_with_cx(world, event.player, kind, &(), |cx, config, _| {

@@ -13,6 +13,10 @@ pub struct PlayerLevel(pub u32);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WorldLevel(pub u32);
 
+/// Runtime only: official `Player::setRtt`, the gate's KCP round trip from the last stamped ping.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlayerRtt(pub u32);
+
 /// The session's manifest version name from the gate ("v72"); empty when the gate named none.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProtocolVersion(pub String);

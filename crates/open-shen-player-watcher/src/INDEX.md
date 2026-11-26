@@ -29,11 +29,12 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   level, weapon promote level and artifact rank's level a change passed, capped as official,
   and each gadget's finished interacts (official `PlayerSceneComp`'s); only refreshes read them.
 - `event.rs`: `WatcherProgressed`, `PushTipsChanged`.
-- `global.rs`: Global watchers: the login pass (official `onLogin`), `on_quest_finished` (official
-  `onFinishQuest`), `finish` (official `finishGlobalWatcher`, which starts the push tips and sends
+- `global.rs`: Global watchers: the login pass (official `onLogin`, every predicate kind as
+  `checkGlobalWatcherPredicateConfig`), `on_quest_finished`, `on_current_avatar_changed` and
+  `on_gcg_level_up` (official `onFinishQuest`, `onChangeAvatar`, `onGCGLevelUp`), `finish`
+  (official `finishGlobalWatcher`, which starts the push tips and sends
   `CataLogNewFinishedGlobalWatcherNotify` for a watcher a catalog syncs) and `catalog_all_data`
-  (the burst's `CataLogFinishedGlobalWatcherAllDataNotify`); only `PREDICATE_QUEST_FINISH` is
-  evaluated, so current avatar and card game level rows stay off.
+  (the burst's `CataLogFinishedGlobalWatcherAllDataNotify`).
 - `input.rs`: `WatcherEvent` (`BossKilledByHate` is official `MonsterBeKilledByHateListEvent`,
   `GalleryTimeUp` official `GalleryTimeUpEvent`, `VehicleEntered` and `VehicleExited` official
   `EnterVehicleEvent` and `ExitVehicleEvent` with the 3.4 vehicle type code, `VehicleDashed`
@@ -157,7 +158,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   character and boss challenge kinds, each with its refresh, are feature-gcg's;
   `TRIGGER_GCG_OBTAIN_COIN`, `_FINISH_WEEK_CHALLENGE` and `_CHALLENGE_PROGRESS` have no entry,
   as nothing raises them yet.
-- `table/avatar.rs`: `OBTAIN_AVATAR` (p0 the filter type, 1 avatar id, 2 weapon type, 3 element,
+- `table/avatar.rs`: `avatar_filter_param` (official `getAvatarFilterParam` on the formal avatar,
+  shared with the global predicates), `OBTAIN_AVATAR` (p0 the filter type, 1 avatar id, 2 weapon type, 3 element,
   p1 the value; the slot order is an assumption), `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE`,
   `AVATAR_PROMOTE_EXCLUDING_PLAYER` (p0 the promote level, p1 the element; the traveler never
   counts) and their refreshes, `ELEMENT_TYPE_CHANGE` (the new element), `AVATAR_EXPEDITION` (an

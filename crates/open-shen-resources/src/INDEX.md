@@ -159,7 +159,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ActivityMistTrialLevelRow` (with `openDay`, `trialAvatarIdList` and `statisticsIdList`),
   `ActivityMistTrialAvatarRow`, `ActivityMistTrialStatRow` and its `MistTrialStatType`,
   `VintagePresentRow`, `VintageCampRow`, `LuminanceStageRow`, `LuminanceOverallRow` (activity
-  and final gallery), `SummerTimeFloatSignalRow`, `FindHilichurlRow`, `FindHilichurlLevelRow`, `AsterMidDifficultyRow`
+  and final gallery), `SummerTimeFloatSignalRow`, `FindHilichurlRow`, `FindHilichurlLevelRow`, `AsterMidDifficultyRow`,
+  `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map` and `winter_camp`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
   `cond_groups`, the `fleur_fair_dungeons` and the `sales`), every file optional.

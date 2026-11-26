@@ -86,7 +86,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `StartRequest`, the runtime `GcgPreLevel` (the last level started, for a restart),
   `BusinessType` and its proto number.
 - `src/persist.rs`: The five `feature-gcg/*` save parts with a golden test.
-- `src/progress.rs`: Official `addExp` through the level table: none before the level's open
+- `src/progress.rs`: `GcgLeveledUp` (official `GCGLevelUpEvent`, the levels before and after),
+  raised by each level-up. Official `addExp` through the level table: none before the level's open
   state (3300) or at the max level, where no notify is sent either; exp capped at what the max
   level needs, a `GCGLevelLock` row holding its level until its main quest is finished and raising
   `GcgExpOverflowed` on reaching or filling it; a lock whose main's first step has no accept

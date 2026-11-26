@@ -307,6 +307,7 @@ mod tests {
             flags: FrameFlags::BATCH_END,
             body: body.into(),
             sent_ms: None,
+            rtt_ms: None,
         }
     }
 

@@ -625,8 +625,14 @@ pub fn apply(world: &mut World, plan: &StatuePlan);
   `stand_in_cost`: Fragile and Transient Resin pay one item from `CONST_VALUE_FRAGILE_RESIN_PARAM`
   and `CONST_VALUE_TIMING_RESIN_PARAM` (each `[item, 20]`), Primogems pay the day's `BuyResinReq`
   price where one purchase (`CONST_VALUE_RESIN_PARAM` slot 3, 60) is three claims of the cost,
-  and count as that day's purchase (055's `resin::purchase_price`, `count_purchase`). Reunion and
-  op activity costs are not built (`FAIL`).
+  and count as that day's purchase (055's `resin::purchase_price`, `count_purchase`).
+  `REUNION_PRIVILEGE` is `FAIL` before the cost, as official `isReunionPrivilegeValid` with no
+  Stellar Reunion (FUT-13). `OP_ACTIVITY` prices the row's original resin cost; once the seam's
+  cost check passes, `op_activity_drop_count` (official `tryGetMaxDropCountInDungeon`) answers
+  `FAIL` for a dungeon no `SOURCE_TYPE_DUNGEON` row of `OpActivityBonusExcelConfigData` names and
+  `OP_ACTIVITY_NOT_OPEN` for one a row names, since no op activity schedule ever opens
+  ([079](079_SERVER_DATA.md#sign-in-bonus-and-op-activity-schedules)). 7.2's
+  `SOURCE_TYPE_RELIQUARY_DUNGEON` rows are not read: 3.4 maps only `SOURCE_TYPE_DUNGEON`.
 - The seam answers a claim with `GadgetAutoPickDropInfoNotify` of what it granted (official
   `ACTION_REASON_DUNGEON_STATUE_DROP` sets `is_show_gadget_auto_pick_drop_info_notify`), which the
   7.2 client's reward panel is believed to wait on (runtime check pending).
@@ -1964,3 +1970,10 @@ None.
     and whether a hotfix patches the handler. Both need the running client: read the module's
     end time and the page's countdown widget once 4012 has loaded. Re-sending key 1 later would
     leave official order on a guess, so it is not built. DUN-89's checks stay unticked, not run.
+- [11-26-2026] (06:26:35] on `fix/world-scene-m6-leftovers` (DUN-96): the statue's two unbuilt cost types
+  now refuse as official 3.4 does with no reunion and no op activity open: `REUNION_PRIVILEGE`
+  `FAIL` before the cost; `OP_ACTIVITY` priced as original resin, then after the seam's cost
+  check `statue::op_activity_drop_count` answers `FAIL` or `OP_ACTIVITY_NOT_OPEN` by the new
+  resources `OpActivityBonusRow` (`ActivityTables::op_activity_bonuses`, optional file). The
+  claims themselves wait on 079's op activity schedules and FUT-13. The op activity and bonus
+  row tests were seen failing first, the Reunion one pins the refusal kept; no in-game check, as no client offers either cost without an open bonus or privilege.

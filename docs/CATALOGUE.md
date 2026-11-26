@@ -140,6 +140,7 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - [ ] **In-game:** with `[game.login_save] ping_checks = true`, play a minute, kill the client, restart it and log in before the hold ends, play a minute; the log shows no `total_tick_time` failure after the second login.
 - [ ] **ACC-17** The security channel report on `PingReq` is checked as official `verifySecurityChannelReportOnPingReq`.
   - partial: the tick time and timescale checks are built / the security channel check is not ported (031 task `login/ping.rs`)
+  - blocked: server data (079 "Security channel decrypt tables")
 - [x] **ACC-18** `PlayerSetLanguageReq` sets the player's client language (zero or unknown refused); the player carries it and its creation time, and the chat console answers in that language.
   - unit-tested: game `set_language_zero_or_unknown_is_refused`, `set_language_updates_client_language`, `the_player_carries_its_creation_time_and_client_language`, `every_client_language_reads_its_own_text_map`
   - [ ] **In-game:** switch the client to another text language, then send the server contact `help`; the reply comes in that language.
@@ -1375,10 +1376,18 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
     after the challenge, `tp 0 1 -67 40508`, press F at the statue; the resin dialog opens and
     claiming grants the drop and takes 20 resin (the re-entered domain still names its dungeon id,
     so the statue claim works).
-- [ ] **WLD-12** Scene entry pads the avatar route start with the player's round trip time, as
-  official, once a seam hands the world task the player's ping.
-  - partial: `move_avatar_by_point_array` built / the `min(rtt, 999)` ms start offset missing (041
-    task)
+- [x] **WLD-12** A scripted avatar route (`MoveAvatarByPointArray`) starts the player's round trip
+  time late, capped at 999 ms, as official; the gate stamps its KCP round trip on `PingReq` and
+  `SceneInitFinishReq` (tunnel `RTT` flag) and the game keeps the last one.
+  - unit-tested: world-scene `the_route_starts_the_players_rtt_late_capped_at_999_ms`; gate
+    `only_a_ping_or_scene_init_finish_carries_a_nonzero_rtt`,
+    `a_forwarded_ping_carries_the_sessions_kcp_rtt`; transport
+    `an_rtt_data_frame_golden_bytes_put_the_rtt_after_sent_ms`,
+    `an_rtt_alone_sits_right_after_the_header`, `decode_rejects_an_rtt_on_a_frame_other_than_data`,
+    `decode_rejects_an_rtt_data_frame_too_short_for_its_rtt`,
+    `a_body_with_sent_ms_and_rtt_fits_less_their_twelve_bytes`, `received_frames_carry_the_gates_rtt`,
+    `a_gate_built_before_the_rtt_header_is_refused`; game
+    `a_frame_rtt_is_the_players_rtt_from_its_handler_on`
   - [ ] **In-game:** with a ping above 200 ms, reach a quest step whose script calls
     `MoveAvatarByPointArray`; the avatar's route starts in step with the client, not a jump ahead.
 
@@ -1635,9 +1644,11 @@ Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
   - see also: ACC-190
   - [x] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then out;
     the Pyro resonance shows at once and goes at once, without another team change.
-- [ ] **WLD-38** A trace effect change on a field avatar reaches the co-op partner.
-  - partial: the trace effect is kept in the avatar's look and appear info / no change notify is
-    sent (`AvatarChangeTraceEffectNotify` not in the base schema)
+- [x] **WLD-38** A trace effect change on any owned avatar sends one `AvatarChangeTraceEffectNotify`
+  to the scene, as WLD-36 does for a costume, so it reaches the co-op partner.
+  - unit-tested: world-scene
+    `a_trace_effect_change_sends_one_trace_effect_notify_and_no_costume_notify`,
+    `a_costume_and_trace_effect_change_together_sends_each_notify_once`
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's trace effect; the guest sees
     the new effect on the next attack without a relog.
 
@@ -6526,7 +6537,10 @@ Crates: world-dungeon (`statue.rs`), world-gadget (statue claims), game seam (`i
   - blocked: server data (079 "Boss and blossom chests")
   - [ ] **In-game:** defeat Childe in his weekly boss domain and touch the reward chest; it opens for 30 Original Resin in the week's first three claims (60 after) and grants the boss drop.
 - [ ] **DUN-96** Reward tree claims under a Reunion privilege or an op activity bonus (`REUNION_PRIVILEGE`, `OP_ACTIVITY`); Stellar Reunion itself is FUT-13.
-  - partial: both cost types are refused with `FAIL` / not built
+  - partial: refused as official refuses with neither open: a Reunion privilege `FAIL` before the cost, an op activity bonus after the cost check, `FAIL` for a dungeon no `SOURCE_TYPE_DUNGEON` bonus row covers and `OP_ACTIVITY_NOT_OPEN` for one it does / the claims themselves
+  - unit-tested: world-dungeon `a_reunion_privilege_claim_is_refused_as_no_privilege_is_ever_valid`, `an_op_activity_claim_is_priced_as_original_resin`, `the_op_activity_check_fails_without_a_bonus_and_is_not_open_with_one`; resources `a_dungeon_bonus_lists_its_dungeons_and_a_blossom_bonus_none`
+  - blocked: server data (079 "Sign-in, bonus and op activity schedules")
+  - blocked: prerequisite (FUT-13, Stellar Reunion privileges)
 
 ### 8.12 Co-op domains: candidate teams
 Crates: world-dungeon (`candidate.rs`), game seam (`dungeon.rs`). Plans: 050, 032. Milestones: M7.
@@ -7509,12 +7523,15 @@ Crates: player-watcher (`client.rs`, `stage.rs`). Plans: 061. Milestones: M5, M8
 ### 9.20 Global watchers and tips
 Crates: player-watcher (`global.rs`, `push_tips.rs`), game (seam). Plans: 061. Milestone: M5.
 
-- [x] **QST-151** Global watchers (tutorial tips, guide catalogs, world rows) are enabled at login when their quest predicate holds (only `PREDICATE_QUEST_FINISH` is evaluated) or from login with none, and on the quest finish that meets it; a finished one is never added again and leaves the burst.
-  - unit-tested: player-watcher `a_global_watcher_is_enabled_when_its_quest_predicate_holds`, `a_row_with_no_predicate_is_live_from_login`, `a_dormant_global_watcher_at_its_target_retires_on_login`, `a_finished_global_watcher_is_never_added_again`, `an_unknown_predicate_keeps_the_row_off`, `a_disabled_global_watcher_keeps_its_progress`
+- [x] **QST-151** Global watchers (tutorial tips, guide catalogs, world rows) are enabled at login when their predicates hold or from login with none, and on the quest finish that meets a quest predicate; a finished one is never added again and leaves the burst.
+  - unit-tested: player-watcher `a_global_watcher_is_enabled_when_its_quest_predicate_holds`, `a_row_with_no_predicate_is_live_from_login`, `a_dormant_global_watcher_at_its_target_retires_on_login`, `a_finished_global_watcher_is_never_added_again`, `a_disabled_global_watcher_keeps_its_progress`
   - [ ] **In-game:** finish quest 35725, which gates global row 1026 (an `ENTER_AIRFLOW` client watcher), then ride an airflow without relogging; the gate trace shows `WatcherChangeNotify` with 1026 in its new list and tip 1026 enters the tips list.
   - [ ] **In-game:** finish quest 35725, relog, then ride an airflow; the burst's `WatcherAllDataNotify` lists 1026 and tip 1026 enters the tips list.
-- [ ] **QST-238** Global watchers gated on a current avatar or card game level predicate are enabled when it holds.
-  - partial: `PREDICATE_QUEST_FINISH` is evaluated / the current avatar and card game level predicate rows stay off
+- [x] **QST-238** Global watchers gated on a current avatar predicate (avatar id, weapon type or element of the formal avatar) or a card game level predicate are live at login while it holds; a switch of the current avatar turns the old avatar's rows off and the new one's on, and a card game level-up turns on each reached level's rows, stopping at the first level no row names, as official.
+  - unit-tested: player-watcher `a_current_avatar_row_is_off_without_a_matching_current_avatar`, `a_current_avatar_row_is_live_at_login_while_a_bow_user_leads`, `switching_the_current_avatar_turns_its_rows_on_and_off`, `a_card_game_level_row_is_live_at_login_from_its_level`, `a_card_game_level_up_turns_on_the_rows_of_the_level_reached`, `a_level_up_past_a_level_no_row_names_stops_there_as_official`
+  - [ ] **In-game:** with Amber (avatar 10000021, a bow user) and a sword user on the team, switch to Amber, then away; the gate trace shows `WatcherChangeNotify` with 1022, 1023 and 1025 in its new list, then in its removed list.
+  - [ ] **In-game:** log in with Amber as the current avatar; the burst's `WatcherAllDataNotify` lists 1022, 1023 and 1025.
+  - [ ] **In-game:** on an account at card game level 1, win a duel that raises it to 2; the gate trace shows `WatcherChangeNotify` with 10053 in its new list.
 - [x] **QST-152** Finishing a global watcher starts its push tips; a catalog's watchers are told as they finish (`CataLogNewFinishedGlobalWatcherNotify`) and listed in the burst (`CataLogFinishedGlobalWatcherAllDataNotify`), so the guide book shows them done.
   - unit-tested: player-watcher `finishing_a_global_watcher_starts_its_push_tips`, `the_burst_lists_each_catalogs_finished_global_watchers`, `finishing_a_catalogs_global_watcher_tells_the_client`
   - [ ] **In-game:** log in on an account past the Deshret guide's first watchers (catalog 2, sync watchers 9013 to 9058 and 10046); the burst's `CataLogFinishedGlobalWatcherAllDataNotify` lists catalog type 2 with the finished ones, and the guide book shows those entries done.

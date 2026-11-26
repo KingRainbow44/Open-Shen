@@ -3,6 +3,7 @@ use std::net::SocketAddr;
 use std::ops::Deref;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::time::Duration;
 
 use open_shen_kcp::{Conv, Token};
 use open_shen_proto::Version;
@@ -44,6 +45,8 @@ pub struct SessionHandle {
     pub kcp_token: OnceLock<Token>,
     /// 0 is none; `ServerId` is never 0.
     game: AtomicU32,
+    /// KCP's smoothed round trip in ms, written by the udp task on each delivered message.
+    rtt_ms: AtomicU32,
     /// Cancelled when KCP closed the conv, even if the inbox was too full to say so.
     pub(crate) gone: CancellationToken,
 }
@@ -56,6 +59,15 @@ impl SessionHandle {
 
     pub(crate) fn set_peer(&self, peer: SocketAddr) {
         *self.peer.lock().expect("peer lock is never poisoned") = peer;
+    }
+
+    pub fn rtt_ms(&self) -> u32 {
+        self.rtt_ms.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn set_rtt(&self, srtt: Duration) {
+        let rtt_ms = u32::try_from(srtt.as_millis()).unwrap_or(u32::MAX);
+        self.rtt_ms.store(rtt_ms, Ordering::Relaxed);
     }
 
     pub fn game(&self) -> Option<ServerId> {
@@ -125,6 +137,7 @@ impl SessionTable {
             uid: OnceLock::new(),
             account: OnceLock::new(),
             kcp_token: OnceLock::new(),
+            rtt_ms: AtomicU32::new(0),
             game: AtomicU32::new(0),
             gone: CancellationToken::new(),
         });

@@ -598,6 +598,7 @@ pub(crate) mod testing {
             let head = ClientHead {
                 seq: client_seq,
                 sent_ms: None,
+                rtt_ms: None,
             };
             self.client_with(packet, head)
         }

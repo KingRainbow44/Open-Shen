@@ -2,10 +2,10 @@ use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
-    AvatarChangeCostumeNotify, AvatarEnterSceneInfo, EntityAuthorityInfo, InterpolateMoveInfo,
-    MPLevelEntityInfo, MotionInfo, MotionState, ProtEntityType, SceneEntityInfo,
-    ScenePlayerLocationNotify, SceneTeamAvatar, TeamEnterSceneInfo, Vector3Int, scene_entity_info,
-    scene_gadget_info,
+    AvatarChangeCostumeNotify, AvatarChangeTraceEffectNotify, AvatarEnterSceneInfo,
+    EntityAuthorityInfo, InterpolateMoveInfo, MPLevelEntityInfo, MotionInfo, MotionState,
+    ProtEntityType, SceneEntityInfo, ScenePlayerLocationNotify, SceneTeamAvatar, TeamEnterSceneInfo,
+    Vector3Int, scene_entity_info, scene_gadget_info,
 };
 use open_shen_types::{DungeonId, LifeState, SceneId, Vec3};
 
@@ -210,15 +210,22 @@ pub(crate) fn sync_avatar_look(world: &mut World, avatars: &mut QueryState<LookQ
         let Some(shown) = shown else {
             continue;
         };
-        // Trace effects are only remembered: the base schema has no trace effect notify yet.
-        if shown.costume_id == look.costume_id {
-            continue;
+        if shown.costume_id != look.costume_id {
+            let notify = AvatarChangeCostumeNotify {
+                entity_info: Some(build_entity_info(world, avatar)),
+                ..AvatarChangeCostumeNotify::default()
+            };
+            send(world, Recipient::World { except: None }, notify);
         }
-        let notify = AvatarChangeCostumeNotify {
-            entity_info: Some(build_entity_info(world, avatar)),
-            ..AvatarChangeCostumeNotify::default()
-        };
-        send(world, Recipient::World { except: None }, notify);
+
+        // Newer than 3.4, so it follows official `notifyCostumeChange`.
+        if shown.trace_effect_id != look.trace_effect_id {
+            let notify = AvatarChangeTraceEffectNotify {
+                entity_info: Some(build_entity_info(world, avatar)),
+                ..AvatarChangeTraceEffectNotify::default()
+            };
+            send(world, Recipient::World { except: None }, notify);
+        }
     }
 }
 
@@ -542,6 +549,44 @@ mod tests {
                 trace_effect_id: 0
             })
         );
+    }
+
+    #[test]
+    fn a_trace_effect_change_sends_one_trace_effect_notify_and_no_costume_notify() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.settle();
+        harness.sent::<AvatarChangeCostumeNotify>();
+        harness.sent::<AvatarChangeTraceEffectNotify>();
+
+        costume(&mut harness.world, avatar, 0, 801);
+        harness.settle();
+        assert!(harness.sent::<AvatarChangeCostumeNotify>().is_empty());
+        let sent = harness.sent::<AvatarChangeTraceEffectNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::World { except: None });
+        let Some(scene_entity_info::Entity::Avatar(info)) =
+            sent[0].1.entity_info.clone().unwrap().entity
+        else {
+            panic!("no avatar member");
+        };
+        assert_eq!(info.trace_effect_id, 801);
+    }
+
+    #[test]
+    fn a_costume_and_trace_effect_change_together_sends_each_notify_once() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.settle();
+        harness.sent::<AvatarChangeCostumeNotify>();
+        harness.sent::<AvatarChangeTraceEffectNotify>();
+
+        costume(&mut harness.world, avatar, 203, 801);
+        harness.settle();
+        assert_eq!(harness.sent::<AvatarChangeCostumeNotify>().len(), 1);
+        assert_eq!(harness.sent::<AvatarChangeTraceEffectNotify>().len(), 1);
     }
 
     #[test]

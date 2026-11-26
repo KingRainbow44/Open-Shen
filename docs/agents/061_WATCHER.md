@@ -337,17 +337,28 @@ Global watchers are owned by this crate: the 973 rows of `GlobalWatcherConfigDat
 `isDisuse`, never added). A finished global watcher is never added again. Disabling one (its
 predicate stopped holding at login) keeps its progress dormant for a later enable.
 
-1. At `PlayerPhase::Login` and when a predicate input changes (quest finished, GCG level, current
-   avatar), each row whose `predicateConfigs` all hold is added as
-   `WatcherId::new(WatcherKind::Global, row id)` and each that stopped holding is removed (official `tryEnableGlobalWatcher`, `tryDisableGlobalWatcher`).
+1. At `PlayerPhase::Login` each row whose `predicateConfigs` all hold is added as
+   `WatcherId::new(WatcherKind::Global, row id)` and each that stopped holding is removed (official `tryEnableGlobalWatcher`, `tryDisableGlobalWatcher`);
+   a predicate input changing (quest finished, GCG level, current avatar) enables or disables
+   only the rows keyed on it, below.
    Predicates: `PREDICATE_QUEST_FINISH` (72 uses), `PREDICATE_CURRENT_AVATAR` (3),
    `PREDICATE_GCG_LEVEL` (2); a row with an unknown predicate stays off. Trailing zeros of each
    param list are stripped, as the official load does (`[35101, 0]` is one param). The login pass
    runs the full AND check; a finished quest (`WatcherEvent::QuestFinished`, through the seam)
    enables every row naming it in a `QUEST_FINISH` predicate without checking the others, as
    official `onFinishQuest`. Quest state is read through player-core's `QuestFinished` cond, not a
-   `GlobalFacts` component (agent). `CURRENT_AVATAR` (avatar id, weapon type or element of the
-   current avatar) and `GCG_LEVEL` have no source yet, so those rows stay off.
+   `GlobalFacts` component (agent). Official `checkGlobalWatcherPredicateConfig` needs exactly one
+   param for `QUEST_FINISH` and `GCG_LEVEL` and two for `CURRENT_AVATAR`, else the row is off.
+   `CURRENT_AVATAR` `[filter type, value]` holds when official `getAvatarFilterParam` of
+   `ActiveTeam.current`'s avatar id equals the value: type 1 the avatar id, 2 the row's weapon
+   type, 3 the formal avatar's current element, 0 when the player has no formal avatar of that id
+   (a trial). `GCG_LEVEL` `[level]` holds from that card game level (player-core's `GcgLevel`
+   cond, feature-gcg's evaluator). A current avatar switch (world-scene's `AvatarSwitched`, seam
+   to `on_current_avatar_changed`) disables the rows keyed on the old avatar's three filter values
+   that the new one's do not share and enables the new one's, with no check of other predicates,
+   as official `onChangeAvatar`. A card game level-up (feature-gcg's `GcgLeveledUp`, seam to
+   `on_gcg_level_up`) enables each level's rows from `before + 1` to `after`, stopping at the
+   first level no row names, as official `onGCGLevelUp`'s `break`.
 2. A finished global watcher is recorded in `finished_global` and removed at once, listed as
    removed in its change notify (official `finishGlobalWatcher` runs
    `internalDisableGlobalWatcher`, whose `delWatcher` erases it from the watcher map); every
@@ -950,7 +961,13 @@ Unit tests:
 - `global.rs`: `a_global_watcher_is_enabled_when_its_quest_predicate_holds`,
   `a_row_with_no_predicate_is_live_from_login`, `finishing_a_global_watcher_starts_its_push_tips`,
   `a_dormant_global_watcher_at_its_target_retires_on_login`,
-  `a_finished_global_watcher_is_never_added_again`, `an_unknown_predicate_keeps_the_row_off`,
+  `a_finished_global_watcher_is_never_added_again`,
+  `a_current_avatar_row_is_off_without_a_matching_current_avatar`,
+  `a_current_avatar_row_is_live_at_login_while_a_bow_user_leads`,
+  `switching_the_current_avatar_turns_its_rows_on_and_off`,
+  `a_card_game_level_row_is_live_at_login_from_its_level`,
+  `a_card_game_level_up_turns_on_the_rows_of_the_level_reached`,
+  `a_level_up_past_a_level_no_row_names_stops_there_as_official`,
   `a_disabled_global_watcher_keeps_its_progress`.
 - `push_tips.rs`: `a_state_code_round_trips`, `taking_a_reward_finishes_the_tips_and_grants_once`,
   `one_bad_tip_refuses_the_whole_batch`.
@@ -2201,3 +2218,13 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   QST-262 in `docs/CATALOGUE.md`, not run; QST-236's two wait on content 7.2 lacks.
   `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` stay
   out (QST-237; open question 2).
+- [11-26-2026] (06:26:42] on `fix/world-scene-m6-leftovers` (QST-238): the `CURRENT_AVATAR` and `GCG_LEVEL`
+  global predicates are evaluated as official `checkGlobalWatcherPredicateConfig` (param counts
+  included), and the rows keyed on them follow official `onChangeAvatar` and `onGCGLevelUp`
+  through two new pub functions, `on_current_avatar_changed` and `on_gcg_level_up`, which the game
+  seam calls on world-scene's `AvatarSwitched` and feature-gcg's new `GcgLeveledUp` (official
+  `GCGLevelUpEvent`, raised from `onLevelUp` with the levels before and after).
+  `an_unknown_predicate_keeps_the_row_off` is now
+  `a_current_avatar_row_is_off_without_a_matching_current_avatar`; the five new tests were seen
+  failing first.
+  Three in-game checks on QST-238, unticked, not run.

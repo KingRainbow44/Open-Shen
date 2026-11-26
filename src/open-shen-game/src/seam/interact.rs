@@ -533,13 +533,17 @@ fn claim_statue(
     }
     let plan = statue::plan(world, player, gadget, cost_type, times)?;
     let payment = check_claim_cost(world, player, plan.cost, STATUE_REASON)?;
+    let drop_count = match cost_type {
+        ResinCostType::OP_ACTIVITY => statue::op_activity_drop_count(world, plan.dungeon_id)?,
+        _ => plan.drop_count,
+    };
     if op == InteractOp::Start {
         return Ok(());
     }
 
     let roll = InteractReward::Drop {
         drop: plan.drop,
-        count: plan.drop_count,
+        count: drop_count,
         owner_items: ItemLimit::Chest,
     };
     let items = reward_items(world, player, &roll)?;

@@ -2,7 +2,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::fetter::AvatarFetter;
 use open_shen_player_core::avatar::{self, AvatarCore, AvatarDepots, DepotState};
 use open_shen_resources::AvatarIdentityType;
-use open_shen_types::ElementType;
+use open_shen_types::{AvatarId, ElementType};
 
 use super::equip::raise_to;
 use super::{Cx, crossed, id_set};
@@ -103,6 +103,31 @@ pub(crate) fn cur_element(world: &World, avatar: Entity) -> u32 {
 const AVATAR_FILTER_AVATAR_ID: u32 = 1;
 const AVATAR_FILTER_WEAPON_TYPE: u32 = 2;
 const AVATAR_FILTER_ELEMENT_TYPE: u32 = 3;
+pub(crate) const AVATAR_FILTER_TYPES: [u32; 3] = [
+    AVATAR_FILTER_AVATAR_ID,
+    AVATAR_FILTER_WEAPON_TYPE,
+    AVATAR_FILTER_ELEMENT_TYPE,
+];
+
+/// Official `getAvatarFilterParam`: 0 for an avatar id the player has no formal avatar of.
+pub(crate) fn avatar_filter_param(
+    world: &World,
+    player: Entity,
+    avatar_id: AvatarId,
+    filter_type: u32,
+) -> u32 {
+    let Some(formal) = avatar::by_id(world, player, avatar_id) else {
+        return 0;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.avatar().avatars.get(avatar_id);
+    match filter_type {
+        AVATAR_FILTER_AVATAR_ID => avatar_id.0,
+        AVATAR_FILTER_WEAPON_TYPE => row.map_or(0, |row| row.weapon_type.code()),
+        AVATAR_FILTER_ELEMENT_TYPE => cur_element(world, formal),
+        _ => 0,
+    }
+}
 
 /// Official `ObtainAvatarWatcher`: p0 the filter type, p1 the value; p0 first is an assumption.
 pub(super) fn obtain_avatar(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {

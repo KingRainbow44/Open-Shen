@@ -54,7 +54,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   first appear so the appear carries it).
 - `src/avatar_route.rs`: `PointArrayMove`, `move_avatar_by_point_array` (official
   `internalMoveAvatarByPointArray`: a lead point facing each array point, the script speed over
-  each point's velocity, `AvatarFollowRouteNotify` to the avatar's viewers at the scene time).
+  each point's velocity, `AvatarFollowRouteNotify` to the avatar's viewers at the scene time plus
+  `min(PlayerRtt, 999)` ms).
 - `src/climate.rs`: `climate_area_type` and `modify_climate_area` (official
   `getClimateTypeByClimateAreaId` and `modifyClimateAreaType`) over 017's climate area types and
   the scene's `WeatherAreas` climate state; type 0 closes an area. `climate_area_at` (official
@@ -140,6 +141,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   the full entry's per-avatar rows, `player_leaving`, `leaving`, `leaving_with`, scene `despawning`, `may_enter`,
   `joining`, `joined`, `dungeon_id`, `movable` and `scene_locations` hooks), `build_entity_info`
   (with the 7.2 int motion on avatar, monster, NPC, vehicle and item appears), `ShownLook` and the avatar costume notify,
+  `joining`, `joined`, `dungeon_id`, `movable` and `scene_locations` hooks), `build_entity_info`, `ShownLook` and the avatar costume and trace effect notifies,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
   `team_resonance_list` changes).
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `InvokeVerdict`

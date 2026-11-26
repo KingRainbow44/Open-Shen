@@ -278,8 +278,8 @@ and info hooks, and the moderation callout.
   not granted: an energy particle or orb goes to world-combat's `use_energy_item`. A reward statue
   takes world-dungeon's statue path first (`OPEN_STATUE`): world-gadget's `interact::reachable`
   (`ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` too far, either with interact type `NONE`),
-  `statue::plan`, `check_cost` (Primogems at player-core's `resin::purchase_price`), the
-  statue's drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll,
+  `statue::plan`, `check_cost` (Primogems at player-core's `resin::purchase_price`),
+  `statue::op_activity_drop_count` for an op activity claim, the statue's drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll,
   `check_loose`, then `pay` (a Primogem claim counted as the day's resin purchase), `grant` under
   `DUNGEON_STATUE_DROP`, `GadgetAutoPickDropInfoNotify` with what was granted (official's statue
   drop reason shows it) and `statue::apply`; a `Start` op only checks.
@@ -487,7 +487,9 @@ and info hooks, and the moderation callout.
   feature-home, report `watchers::wood_obtained` with the `MATERIAL_WOOD` count.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
-- `watcher.rs`: Routes into player-watcher's `feed`, and world-gadget's `WatcherProgressAdded`
+- `watcher.rs`: World-scene's `AvatarSwitched` and feature-gcg's `GcgLeveledUp` into
+  player-watcher's `on_current_avatar_changed` and `on_gcg_level_up`. Routes into player-watcher's
+  `feed`, and world-gadget's `WatcherProgressAdded`
   into `add_raw` (one step): a finished quest or parent quest, a monster
   death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it
   (with `MpMonsterKilled` when it lists several, then `MonsterDied` with the world's mode, the
