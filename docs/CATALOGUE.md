@@ -442,7 +442,7 @@ Crates: player-core (`basic/time.rs`, `basic/daily.rs`), game (seam `facts.rs`).
 - [x] **ACC-86** The daily reset runs at 4 am in `[game.daily] timezone` (the host's zone when unset, DST-proof): a login counts every crossed boundary as one refresh, a player online at the boundary is refreshed by a timer (`ServerTimeNotify`), weeks start Monday at the reset hour.
   - unit-tested: player-core `next_boundary_is_four_in_the_morning_in_the_configured_zone`, `the_reset_stays_at_four_local_across_both_dst_changes`, `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`, `a_login_on_the_same_day_crosses_nothing`, `the_boundary_timer_refreshes_a_player_who_stays_online`, `local_month_follows_the_zone`; game `the_daily_time_zone_reads_an_iana_name_and_refuses_an_unknown_one`
   - [ ] **In-game:** with no `[game.daily] timezone` on a host whose clock is not UTC, open Mondstadt's general goods shop; its refresh countdown ends at the next 4 am on the host's clock.
-  - [ ] **In-game:** buy resin once, log out, and log in after the next 4 am boundary has passed while offline; the resin panel's purchase count is back to zero.
+  - [x] **In-game:** buy resin once, log out, and log in after the next 4 am boundary has passed while offline; the resin panel's purchase count is back to zero.
 
 ### 1.12 The bag: granting items
 Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equipment.rs`). Plans: 055, 056, 054. Milestones: M2, M4, M8.
