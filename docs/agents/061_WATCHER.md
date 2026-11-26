@@ -662,7 +662,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `VehicleKilledEvent` | 1 | `VEHICLE_KILLED_BY_MONSTER` 1 | 051 vehicle (route; assumed) | M8+ |
 | `FishingEmptyPoolEvent` | 0 | `EMPTY_FISH_POOL` 0 | 069 `report` | M8+ |
 | `HomeDoPlantEvent` | 0 | `HOME_DO_PLANT` 0 | 075 `report`; built | M8+ |
-| `RandTaskFinishEvent` | 0 | `RAND_TASK` 0 | 060 random task finish (route) | M8+ |
+| `RandTaskFinishEvent` | 0 | `RAND_TASK` 0 | 060 random task finish (route); built | M8+ |
 | `UnlockForgeEvent` | 0 | `UNLOCK_SPECIFIC_FORGE_OR` 0 | 068 `report_with` (param 0, the one field of its param struct); built | M8+ |
 
 #### 3.4 client triggers (963 rows, M5, through the client notifies)
@@ -1106,14 +1106,15 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   three `GCG_*` kinds of the card game task below, and: `MP_PLAY_*` and `REACH_MP_PLAY_*` (051; the scene play owner
   check and start invite are mapped since 11-24-2026, 21411 and 22320, their handlers are not built), `HOME_DO_PLANT` (052 and 075), the custom dungeon
   and music game kinds (073), `CAPTURE_ANIMAL` and the miracle ring kinds (072), the client-side
-  vehicle kinds and `RAND_TASK` (`UNLOCK_SPECIFIC_FORGE_OR` built since 11-26-2026, 068).
+  vehicle kinds (`UNLOCK_SPECIFIC_FORGE_OR` built since 11-26-2026, 068; `RAND_TASK` since
+  11-26, Progress).
 - [ ] M8 leaf entries with no table entry on main (11-23-2026), each waiting on its owner
   (`HOME_DO_PLANT` and `KILL_MONSTERS_WITHOUT_VEHICLE` built 11-26): `GCG_OBTAIN_COIN` (3.4
   never raises it), `MP_PLAY_*` and `REACH_MP_PLAY_*` (051; the scene play owner check and start
   invite are mapped since 11-24-2026, 21411 and 22320, their handlers are not built), the custom
   dungeon and music game kinds (073, stubs only), `CAPTURE_ANIMAL` (072 open question) and the
-  miracle ring kinds (072, stub-only widget), `RAND_TASK` (060, no random task spawns or
-  finishes) and `UNLOCK_SPECIFIC_FORGE_OR` (068, no row fixes its slot).
+  miracle ring kinds (072, stub-only widget) and `UNLOCK_SPECIFIC_FORGE_OR` (068, no row fixes
+  its slot). `RAND_TASK` is built (Progress, 11-26 15:36).
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
@@ -2286,3 +2287,11 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `Natsaurus` 4 and `ParamMove` 5, and 032 feeds `VehicleEntered` and `VehicleExited` for any type
   with a code, so the type 3 rows (achievements 81335 and 81336) count a Sorush ride. Only an
   `Unrecovered` vehicle type stays unfed.
+- [11-26-2026] (15:36:43) `RAND_TASK` (official `RandTaskWatcher`, a `ServerWatcher` adding 1 on
+  `RandTaskFinishEvent`, params unread): a `Server` entry on the new
+  `WatcherEvent::RandTaskFinished`. Official `SceneEncounterRandTask::finishRandTask` raises the
+  event only for a successful task, to each paid player, after the drop and `updateRewardNum`; a
+  player at the daily cap gets neither. The seam's `rand_task.rs` feeds it where
+  `rand_task::reward` reports a payment. No 7.2 row uses the kind. Test seen failing first.
+  QST-269; its in-game check waits on the pattern scripts (079 "Random tasks and encounter
+  quests").
