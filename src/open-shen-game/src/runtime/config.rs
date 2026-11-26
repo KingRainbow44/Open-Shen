@@ -8,7 +8,7 @@ use serde::Deserialize;
 pub struct RuntimeConfig {
     pub tick_hz: u32,
     pub inbox_capacity: usize,
-    /// The official `EventCenter` cap.
+    /// Above official's 800 `EventCenter` cap, which counts one root event's cascade, not a wake.
     pub max_signals: u32,
     pub max_rounds: u32,
     pub idle_unload_ms: u64,
@@ -24,7 +24,7 @@ impl Default for RuntimeConfig {
         Self {
             tick_hz: 10,
             inbox_capacity: 1024,
-            max_signals: 800,
+            max_signals: 4096,
             max_rounds: 16,
             idle_unload_ms: 30_000,
             home_idle_unload_ms: 600_000,
@@ -88,7 +88,7 @@ mod tests {
         assert_eq!(config.panic_limit, 3);
         assert_eq!(config.panic_window(), Duration::from_secs(60));
         let limits = config.settle_limits();
-        assert_eq!((limits.max_signals, limits.max_rounds), (800, 16));
+        assert_eq!((limits.max_signals, limits.max_rounds), (4096, 16));
     }
 
     #[test]
