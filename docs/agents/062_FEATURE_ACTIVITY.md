@@ -948,7 +948,8 @@ part of the "Not built" line above.
 - Not built: level records (best time, challenge mode score, difficulty, skill), which need the
   dungeon settle; 7.2's `EffigyChallengeV2LevelData` fields 4 to 6 stay unmapped.
 - Test: `effigy_v2.rs` `the_detail_lists_every_level_open_from_its_day`.
-- In-game, unticked on the crate index: the 5107 Events Overview page lists its levels.
+- In-game, unticked in the catalogue (FEA-246): `GetActivityInfoRsp`'s 5107 entry lists its
+  levels. The 7.2 client draws no page for 5107 (progress, 11-26 entry).
 
 ### Play watcher leaves (agent, M8 sweep)
 
@@ -2133,8 +2134,8 @@ pub group_pos: fn(&World, GroupId) -> Option<Vec3>,
   `a_refresh_crossing_several_days_resends_the_slab_when_a_skipped_day_opened_something`,
   `a_slab_whose_calendar_entry_is_removed_keeps_its_opened_stages_open`; 017's
   `slab_previews_read_the_stay_time_and_the_loop_dungeon_open_day`; the protocol's golden
-  `v72_activity_info_reads_the_channeler_slab_detail_at_89`. That the tab lists its stages is an
-  in-game check.
+  `v72_activity_info_reads_the_channeler_slab_detail_at_89`. That `GetActivityInfoRsp` carries
+  the stages is an in-game check; the 7.2 client draws no page for 2004 (progress, 11-26 entry).
 
 ### Roguelike dungeon and rogue diary (not built)
 
@@ -3575,3 +3576,23 @@ None.
   Vintage scene tags 152 and 153, while monsters of the same appear batch draw. Client recovery:
   the 7.2 client's rule for showing a server-sent NPC (its `NpcActor` binding). The FEA-348 check
   is reworded to the packets; talk 7368201 stays unplayable on 7.2.
+- [11-26-2026] (03:41:26) R14-3, 5049's bundle finish cond 50490402 never met, on
+  `fix/feature-activity-cond-group-and-overview-checks`: no code change. The run's pack predates
+  pack format 2.10, so it had no `Server/NewActivityCondGroupExcelConfigData.json`; the live 7.2.0
+  pack carries official 3.4's table, group 504901 listing 50490402, and 7.2's 5049 names group
+  504901. Real-pack test `activity_5049_reads_its_bundle_finish_cond_through_the_official_3_4_group_row`
+  seen failing on the older pack and passing on the live one. No pack rebuild; the FEA-231 check
+  is to be run again.
+- [11-26-2026] (03:41:26) R12-1, blank Events Overview pages, on the same branch: nothing wrong on
+  the server, so no code change. The run's `GetActivityInfoRsp` carried each page's detail (2004's
+  slab detail at 89 with stages 1 to 3, their camps and loop dungeon stages 5 to 7; 5107's
+  `effigy_challenge_info` at 1504 with levels 1 to 4 open), and clicking 5107's tab sent no
+  request and logged no client exception. A static read of the 7.2 client: Events Overview builds a page from the
+  activity type alone (a switch over 171 page handlers with hard-coded prefab paths, reading no
+  `ActivityInfo` field and sending no request). `VINTAGE` 3103 (2016), `FUNGUS_FIGHTER` 3201
+  (2017), `FIND_HILICHURL` 1505 (5024), 1600 (2005) and 2301 (2009) have no case, so no page can
+  draw; `CHANNELER_SLAB` 1502 (2004), `EFFIGY` 1202 (5014), `SEA_LAMP_2_4` 2402 (2010) and
+  `EFFIGY_CHALLENGE_V2` 3203 (5107) have a handler that runs, but their prefab never shows, most
+  likely retired from the 7.2 bundles (not proven). The server's type codes match the 7.2 enum,
+  and 5011 renders with no detail at all. The FEA-246, FEA-257 and PRO-127 page checks now read
+  the packets.

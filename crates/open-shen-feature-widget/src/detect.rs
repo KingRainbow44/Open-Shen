@@ -138,6 +138,7 @@ mod tests {
 
     fn hint(group: u32, config: u32) -> DetectorHint {
         DetectorHint {
+            scene: SceneId(3),
             centre: Vec3::new(100.0, 0.0, 200.0),
             group,
             config,

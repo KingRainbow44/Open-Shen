@@ -3,8 +3,11 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::basic::level::add_exp;
+use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::{PlayerProp, level, prop};
 use open_shen_player_core::basic::{set_born_data, set_prop};
+use open_shen_player_core::item::{ActionReason, grant};
+use open_shen_player_quest::personal_line::unlock;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::talk::on_talk;
@@ -16,7 +19,9 @@ use open_shen_protobuf::Message;
 use open_shen_resources::{
     Area, OverlaySource, QuestCondType, ResourcePack, ResourcesConfig, TypeName,
 };
-use open_shen_types::{AvatarId, EntityId, MainQuestId, QuestId, TalkId, Uid, UnixMillis};
+use open_shen_types::{
+    AvatarId, EntityId, ItemCount, ItemId, MainQuestId, QuestId, TalkId, Uid, UnixMillis,
+};
 
 const UID: Uid = Uid(10001);
 const AETHER: AvatarId = AvatarId(10000005);
@@ -484,4 +489,103 @@ fn past_first_statue() -> SaveEnvelope {
     SaveEnvelope {
         components: [(QUEST_BOOK.tag.to_owned(), blob)].into(),
     }
+}
+
+/// The 3.4 lines; 30 and later came after 3.4 and have no step waiting on their unlock yet.
+const LINES_OF_3_4: std::ops::RangeInclusive<u32> = 1..=29;
+
+#[test]
+fn every_3_4_line_in_the_pack_has_a_step_waiting_on_its_unlock() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let lines = data.quest().personal_lines.iter();
+    for line in lines.filter(|row| LINES_OF_3_4.contains(&row.id)) {
+        let kind = QuestCondType::PersonalLineUnlock;
+        let waiting = data.quest().accept_candidates(kind, i64::from(line.id));
+        assert!(!waiting.is_empty(), "line {}", line.id);
+    }
+}
+
+/// Official 3.4's global var conds on a line's first step; a 7.2 finish exec sets each to 1.
+const LINE_GLOBAL_VARS: [(u32, i64); 16] = [
+    (1, 20001),
+    (3, 20009),
+    (6, 10006),
+    (8, 10006),
+    (9, 10002),
+    (10, 10004),
+    (11, 10005),
+    (13, 10003),
+    (14, 10014),
+    (15, 1201801),
+    (16, 1202401),
+    (20, 20015),
+    (20, 103106),
+    (21, 1201801),
+    (22, 301409),
+    (25, 302617),
+];
+
+#[test]
+fn a_3_4_line_s_first_step_also_waits_on_its_global_var() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let quests = data.quest();
+    let var_cond = TypeName::Known(QuestCondType::QuestGlobalVarEqual);
+
+    for (line, var) in LINE_GLOBAL_VARS {
+        let kind = QuestCondType::PersonalLineUnlock;
+        let waiting = quests.accept_candidates(kind, i64::from(line));
+        let gated = waiting.iter().any(|&step| {
+            let accept = quests.subs.get(step).and_then(|sub| sub.accept.as_ref());
+            let conds = accept.map_or(&[][..], |accept| &accept.conds);
+            conds
+                .iter()
+                .any(|cond| cond.kind == var_cond && cond.params == [var, 1])
+        });
+        assert!(gated, "line {line}, var {var}");
+    }
+}
+
+/// Albedo's story: chapter 2017 needs adventure rank 40, and 38406 is its only pre quest.
+const ALBEDO_LINE: u32 = 9;
+const ALBEDO_PRE_QUEST: QuestId = QuestId(38406);
+const ALBEDO_FIRST_STEP: QuestId = QuestId(1104001);
+const PERSONAL_LINES: OpenStateId = OpenStateId(57);
+const STORY_KEY: ItemId = ItemId(107);
+
+#[test]
+fn unlocking_albedo_s_story_spends_a_key_and_accepts_its_first_step() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(&mut world, player, PlayerProp::PlayerLevel, 45);
+    open_state::set(&mut world, player, PERSONAL_LINES, 1);
+
+    let key = [ItemCount {
+        item: STORY_KEY,
+        count: 1,
+    }];
+    let reason = ActionReason::new(ActionReasonType::NONE);
+    grant(&mut world, player, &key, reason);
+
+    force_accept(&mut world, player, ALBEDO_PRE_QUEST, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    force_finish(&mut world, player, ALBEDO_PRE_QUEST).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    unlock(&mut world, player, ALBEDO_LINE).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let state = book.quest(ALBEDO_FIRST_STEP).map(|quest| quest.state);
+    assert_eq!(state, Some(QuestState::Unfinished));
+    assert_eq!(prop(&world, player, PlayerProp::LegendaryKey), 0);
 }

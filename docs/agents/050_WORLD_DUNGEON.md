@@ -1930,3 +1930,14 @@ None.
     `a_restart_s_arrival_gets_the_end_time_from_the_reset`,
     `the_entry_starts_the_instance_before_any_arrival`, and the restart, replay and pre-arrival
     settle tests now reading `Running`. In-game checks under DUN-89 unticked, not run.
+- [11-26-2026] (03:45:00) CAT-2 (DUN-85, Leave Domain in dungeon 10001 sends nothing) on
+  `fix/world-dungeon-quit-countdown-leave`: no server change. The client run of 2026-11-24 saw
+  the 7.2 client send only `PlayerSetPauseReq` after the confirm in console-entered
+  `DUNGEON_CHAR_MASTER` 10001, while daily 4200 sent `PlayerQuitDungeonReq` with
+  `is_quit_immediately` at once, so no request reaches the server. The handler already follows
+  official 3.4 `handlePlayerQuitDungeon` (`is_quit_immediately`, then the quit countdown), and
+  3.4 has no `DUNGEON_CHAR_MASTER` type. Client recovery: what the 7.2 client's Leave Domain checks
+  before sending the request for a char master row (likely the 7.x char master feature's own
+  state, which the server never sends). The 999 s check now runs on `DUNGEON_FIGHT` 2182; the
+  char master check is blocked on that recovery.
+

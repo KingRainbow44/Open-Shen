@@ -859,6 +859,47 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (down, 22857) or `SceneEntityAppearNotify` (down) of the customer's group right after its
   `QuestListUpdateNotify` (down, 24303). The item half also follows from the client's daily row,
   so those rows can be offline `Inferred` overlay rows.
+- [11-26-2026] plan 060: the personal lines added after 3.4 (30 to 50 in
+  `PersonalLineExcelConfigData`) have no step waiting on `QUEST_COND_PERSONAL_LINE_UNLOCK`, so
+  unlocking one spends the key and accepts nothing; their mains are also blocked by other steps
+  with no accept row (13030 by 1303006 and 1303007, 14007 by 1400703, 14004 by 1400407, 14023 by
+  1400307, 12044 by 1204404). The client's pre quest finish execs set a quest global var the start
+  step likely also waits on (line 9: 38406 sets 10002); the `Inferred` rows for lines 1 to 29
+  leave it out, so the unlock's pre quest check is their only gate. Recoverable per line from one
+  account that unlocks it: the `UnlockPersonalLineRsp` (down, 27915) and the
+  `QuestListUpdateNotify` (down, 24303) right after it naming the step that accepted; each later
+  step's own accept follows from the `QuestListUpdateNotify` that first carries it.
+- [11-26-2026] plan 060: the `Inferred` rows for lines 1 to 29 now carry the
+  `QUEST_COND_QUEST_GLOBAL_VAR_EQUAL` conds of their official 3.4 rows (15 rows; 1104001 waits on
+  10002 at 1, which 38406's finish sets). Still missing: every accept cond of lines 30 to 50's
+  first steps, which step each line accepts, and the official rows of 1102701, 1301901 and
+  1302401 (lines 29, 28 and 27), which official 3.4 lacks. Every var cond of those 15 rows is one
+  their line's `preQuestId` finish execs set, though not every such var is a cond (lines 2, 4, 7,
+  12, 23, 24 and 26 have none, line 3 one of two); a recording settles only which held at the
+  unlock: the `QuestGlobalVarNotify` (down, 2810) state before the `UnlockPersonalLineRsp` (down,
+  27915). Official accepts inside the request handler, so the step's `QuestListUpdateNotify`
+  (down, 24303) goes out just before the reply, not after it.
+- [11-26-2026] plan 080 ("Accept cycles", `formula::accept_cycle`): an accept cycle is a set of
+  step accepts and finishes each of which official reaches only after another of the set, so its
+  main stops for good. Rule: a step's accept comes before its finish; a required state cond
+  `[p, 3]` puts p's finish before the accept (`[p, 2]` p's accept); a required
+  `QUEST_STATE_EQUAL` content does the same for the finish; a progress producer the count cannot
+  do without comes after the consumer's accept and before its finish, as official counts progress
+  only for accepted steps. The 7.2.0 pack held 511, each but main 77278's through `FanSeed`
+  rows: the seed's order chain, not the pack tool's merge and not a 7.2 change. Main 11019 (test
+  run L14-1): the seed accepted 1101923 on 1101929's finish and 1101929 on 1101928's, but 1101929
+  counts the finishes of 1101925 to 1101928 and its finish feeds 1101923; official 3.4 accepts
+  1101923 and 1101925 to 1101929 together on 1101922's finish. The resource pack's
+  `overlay/7.2.0/QuestAccept.json` now holds 748 `Official` rows, the official 3.4 accept conds of
+  the seeded steps in the 232 cycles (164 mains) whose every accepted step has an official 3.4
+  row; a pack rebuilt with them keeps
+  279, listed in `crates/open-shen-resources/tests/fixtures/accept-cycles.txt`: 273 in 225 mains
+  with no official 3.4 row for any step (main 77278's has no accept in it, only finishes), 4 in
+  mains 8010, 73235 and 73281 with rows for only some steps, and 2 in main 8009 that its official
+  3.4 rows close too (800914 counts 800911 to 800913, accepted after them). Recoverable per main
+  as above: the `QuestListUpdateNotify` (down, 24303) run after each step finish shows which steps
+  are accepted together, and `QuestProgressUpdateNotify` (down, 4955) right after a producer's
+  finish proves its counter was live.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -1189,6 +1230,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   so a pack without the file behaves as before. 5049's `GROUP_BUNDLE_FINISHED` cond 50490402 is
   evaluated only once the file carries group 504901 with it. The blossom stand-in above applies
   only to an activity none of whose groups the file holds.
+- `[11-26-2026]` The 7.2.0 pack carries official 3.4's 85 cond groups (504901 with 50490402
+  among them, 062's 11-26 entry); the 7.x activities' groups still have no row.
 
 - `[11-24-2026]` Cond server columns filled: the pack carries
   `Server/NewActivityCondExcelConfigData.json`, a server-only overlay table (source label

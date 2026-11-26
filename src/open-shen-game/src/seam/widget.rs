@@ -23,11 +23,11 @@ use open_shen_feature_widget::weather_wizard;
 use open_shen_feature_widget::{AnchorPointsExpired, ApplyWidgetEffect};
 use open_shen_player_quest::QuestTrigger;
 use open_shen_proto::game::{
-    AnchorPointOpReq, AnchorPointOpRsp, GadgetBornType, QuickUseWidgetReq, QuickUseWidgetRsp,
-    UseWidgetCreateGadgetReq, UseWidgetCreateGadgetRsp, VisionType, WidgetCreateLocationInfo,
-    WidgetCreatorInfo, WidgetCreatorOpType, WidgetDoBagReq, WidgetDoBagRsp,
-    WidgetGadgetAllDataNotify, WidgetGadgetData, WidgetGadgetDataNotify, WidgetGadgetDestroyNotify,
-    quick_use_widget_req, quick_use_widget_rsp, widget_do_bag_req,
+    AnchorPointOpReq, AnchorPointOpRsp, ClientDetectorResult, GadgetBornType, QuickUseWidgetReq,
+    QuickUseWidgetRsp, UseWidgetCreateGadgetReq, UseWidgetCreateGadgetRsp, VisionType,
+    WidgetCreateLocationInfo, WidgetCreatorInfo, WidgetCreatorOpType, WidgetDoBagReq,
+    WidgetDoBagRsp, WidgetGadgetAllDataNotify, WidgetGadgetData, WidgetGadgetDataNotify,
+    WidgetGadgetDestroyNotify, quick_use_widget_req, quick_use_widget_rsp, widget_do_bag_req,
 };
 use open_shen_resources::WidgetGadgetRow;
 use open_shen_types::{GadgetId, PermissionSet, Retcode, SceneId, Uid, UnixMillis, Vec3};
@@ -153,6 +153,10 @@ fn quick_use(
     let cx = context(world, ctx.player, ctx.uid, &permissions);
     let plan = check_quick_use(world, ctx.player, req, &cx)?;
     let material_id = plan.material;
+    let detection = match plan.effect {
+        WidgetEffect::DetectNearby { found, .. } => found,
+        _ => None,
+    };
     let used = match plan.effect {
         WidgetEffect::FindGatherPoint { .. } => {
             let answer = detect::find_gather_point(world, ctx.player, cx.in_own_world, plan);
@@ -174,6 +178,13 @@ fn quick_use(
     let collector = collector_data(world, ctx.player, material_id);
     if let Some(collector) = collector {
         *param = Some(quick_use_widget_rsp::Param::ClientCollectorData(collector));
+    }
+    if let Some(found) = detection {
+        let result = ClientDetectorResult {
+            is_success: found,
+            ..ClientDetectorResult::default()
+        };
+        *param = Some(quick_use_widget_rsp::Param::ClientDetectorResult(result));
     }
 
     super::quest::raise(world, ctx.player, QuestTrigger::UseWidget { material_id });

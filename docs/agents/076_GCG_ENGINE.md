@@ -1338,6 +1338,66 @@ Agent picks:
 - Night Realm's Gift draws on Turbo Twirly's Technique, on Let It Rip newly entering play (its
   switch-out trigger) and on its End Phase, once a round in all.
 
+### Mavuika vocabulary (stage 3)
+
+Mavuika (1315) opens her character invitation games 131501 to 131504, whose decks also hold
+Xilonen and Citlali. Games 2761 to 2765 hold her deck too, but no `GCGWeekLevelExcelConfigData`
+row names them, so she opens no weekly guest. Her Burst costs 3 Fighting Spirit
+(`GCG_COST_SPECIAL_ENERGY`), a gauge her row sizes at 6 (`GCG_TOKEN_MAX_SPECIAL_ENERGY`).
+
+How the 7.2 client learns it (client recovery, static): the 7.1 client numbers
+`GCG_COST_SPECIAL_ENERGY` 19 in `GCGCostType` and `GCG_TOKEN_SPECIAL_ENERGY` 28 and
+`GCG_TOKEN_MAX_SPECIAL_ENERGY` 29 in `GCGTokenType`, as its 6.7 and 7.0 builds do; the 7.2 values
+are not recovered yet. Its "Character has insufficient Fighting Spirit" tip says the client reads
+the token against the cost itself.
+
+The engine needs (agent, unless an official source is named):
+
+- `GcgCostType::SpecialEnergy` (`open-shen-resources`) and `CostKind::SpecialEnergy` (wire 19):
+  no die. A skill whose cost holds it is refused, in `Duel::may_use`, so neither the client's
+  usable list nor the AI offers it, until its user's `TokenKey::SPECIAL_ENERGY` (28) reaches it;
+  the cost takes none, the skill's own script spending it. `TokenKey::MAX_SPECIAL_ENERGY` (29) is
+  the gauge.
+- `Condition::CurCardIsThis`: the event's cur card is this card itself, not another copy (Soaring
+  Ascent's "after you discard this card", which an equipped copy must not hear).
+
+Everything else is existing vocabulary. "This character cannot gain Energy" is her row's maximum
+energy of 0. `RULES_REVISION` stays 19: a skill with the new cost was unplayable before, so no
+existing operation list changes, and the fingerprint covers the new cost kind and scripts. Tests:
+`a_fighting_spirit_cost_reads_as_special_energy` in `open-shen-resources`,
+`fighting_spirit_is_cost_type_19_and_takes_no_die` in `dice.rs`,
+`a_skill_needs_the_fighting_spirit_it_costs_and_its_cost_spends_none` in `ops.rs` and
+`cur_card_is_this_holds_only_for_the_card_running_the_script` in `trigger.rs`, each seen failing
+against a `todo!()` stub or a missing name; one `src/pack_cards.rs` test per card under
+`OPEN_SHEN_TEST_PACK`, each seen failing before the scripts existed; `tests/pack_decks.rs` gains
+Mavuika's invitation games.
+
+Agent picks:
+
+- The Burst's 3 Fighting Spirit is a floor, not a payment: it consumes every point, the cost's 3
+  included, and deals that many Pyro, so only a full gauge of 6 attaches Crucible of Death and
+  Life.
+- Fighting Spirit rises by 1 per Normal Attack of any own character and per drop of any own
+  card's Nightsoul points (one per drop, whatever it spent), up to the gauge. Her passive sets the
+  gauge to 6 and the points to 0 as round 1's action phase begins.
+- Crucible of Death and Life's +1 to own Normal Attacks takes one usage per hit. Its first line
+  acts on nothing: keyword 58 says using a Technique is not using a skill, and no character skill
+  of the pack spends Nightsoul points (open question 3).
+- All-Fire Armaments: Ring of Searing Radiance hears another own character's Normal Attack and
+  Technique, and hits before it spends Mavuika's point, so the Blessing leaving at 0, and the Ring
+  with it, cuts no part of its effect short. Her Nightsoul's Blessing leaves by its own script at
+  0 points.
+- A Flamestrider Technique is usable while Mavuika holds no point, spending one only when she
+  does: its text sets no condition and the client has no tip for it. Each use takes one usage, as
+  the Saurian Techniques do, and Soaring Ascent's discard hit also comes when it is tuned, as every
+  discard trigger does.
+- Blazing Trail's Technique switches first, then turns two non-Omni dice to Omni, then keeps the
+  turn.
+- Full Throttle (In Effect) 113158 creates its 2 Omni at the next Round Start and leaves; its row
+  holds no usage.
+- "Humanity's Name" Unfettered regains a point only while Mavuika holds her Blessing below 2
+  points, and only then spends its once a round.
+
 ### Catalog
 
 ```rust
@@ -2079,6 +2139,11 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
    Skill. Is the action a prepared skill or a Plunging Attack, whose Nightsoul points are read
    and gained (Iansan's or the acting character's), and does her Kinetic Energy Scale's
    `$[C113151]` mean her own Nightsoul's Blessing (114141)? Iansan waits on the answer.
+3. Mavuika's Crucible of Death and Life (113152) reads "All your characters' Skills no longer
+   consume Nightsoul points", and keyword 58 says using a Technique is not using a skill. No
+   character skill of the pack spends points, only Techniques (her Flamestriders among them) and
+   statuses (her Ring). Built on keyword 58, so the line acts on nothing: does it cover the
+   Flamestrider Techniques, or the Ring's spend?
 
 ## Progress
 
@@ -2560,3 +2625,8 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   play, as do the character invitation games of Kachina, Xilonen and Citlali. Iansan waits on open
   question 2, Lauma, Ineffa and Aino on Lunar reactions or Moonsign. Agent picks as listed under
   the vocabulary.
+- [11-26-2026] (03:55:28) Stage 3 Mavuika on `feat/gcg-engine-mavuika` (GCG-80): Mavuika, her
+  Flamestriders and her talent are scripted (vocabulary under "Mavuika vocabulary (stage 3)",
+  `RULES_REVISION` still 19), so her character invitation games play; she opens no weekly guest.
+  Crucible of Death and Life's Nightsoul line waits on open question 3. Agent picks as listed
+  under the vocabulary.

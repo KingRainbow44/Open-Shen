@@ -548,7 +548,8 @@ and info hooks, and the moderation callout.
   `AvatarSwitched` takes a quick-use attach ability group off, so do `VehicleEntered` and
   `TransferFinished`, which also refreshes a slotted weather wizard and sends
   `OneoffGatherPointDetectorDataNotify` with every held hint; a collector's quick use
-  answers its `client_collector_data`. A bag or quick use that went through raises the quest's `UseWidget`
+  answers its `client_collector_data`, a client detector's 7.2 detection its
+  `client_detector_result`. A bag or quick use that went through raises the quest's `UseWidget`
   with its material. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A
   one-off gather point detector, a camera scan and the treasure map detector go to
   `widget/detect.rs` inside the quick use; the gather detector's answer fills the Rsp's

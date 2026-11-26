@@ -32,8 +32,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
   and the season intro replays on every open. Fixed for rerun: the notifies' own `is_viewed` is
   sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.
-- [ ] **R12-1** The Events Overview page stays blank for the new level list detail (rerun).
-  Tests: FEA-246, FEA-257.
 - [ ] **L4-9** One world worker spins after `time shift` and `time reset` under co-op load.
   Rerun: no clock loop found, two set-back leaks fixed; the log shows the same slowdown in co-op
   fights without a clock move, so profile the load next. Tests: ACC-42.
@@ -47,22 +45,42 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L4-3** Hide and seek shows none of its stage countdowns. Tests: WLD-347.
 - [ ] **T2-8** A face-the-avatar region spawn refuses with no zone after a console `tp` (fix on
   main, rerun). Tests: WLD-205.
-- [ ] **B-9** The gather point detector finds the point but no hint circle shows. Tests: FEA-196.
+- [ ] **B-9** (fixed for rerun) The gather point detector finds the point but no hint circle
+  shows. The 7.2 client files the hint's map mark under the detector data's `scene_id` (4), which
+  went out as 0; the hint now keeps the scene it was found in and sends it. A hint saved before
+  the fix has no scene, so gather its point before the rerun. Tests: FEA-196, PRO-152.
 - [ ] **B-13** The Anemoculus watcher event was never seen; the test now says to approach from out
   of sight, never by `tp` (the client reports it on sighting). Rerun QST-147.
 - [ ] **R01-7** Unlocking a character story spends the key but never accepts its first quest.
-  Tests: QST-137.
+  Fixed for rerun: the failed run's pack had no `PERSONAL_LINE_UNLOCK` accept row; the resource
+  pack's main now carries them for lines 1 to 29, and a pack test unlocks line 9 into 1104001.
+  Rerun on a current pack. Tests: QST-137.
 - [ ] **R03-28** The 7.2 client shows no pickup popup for Mora granted with adventure exp.
-  Tests: ACC-76.
-- [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Tests: PRO-27.
-- [ ] **R14-3** Activity 5049's cond group has no row on the 7.2.0 pack. Tests: FEA-231.
-- [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Tests: DUN-85.
-- [ ] **CAT-3** The ore detector shows no cooldown ring. Tests: FEA-197.
+  Reworded to the client side: the props and the hint match official 3.4's for a GM grant (the
+  converted Mora in both lists, reason 38), and the 7.2 client shows no popup for any GM Mora
+  grant, a plain `give 202 1000` included, while a quest reward's Mora shows. The test now grants
+  the exp through world quest 21023's reward; rerun it. Tests: ACC-76.
+- [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Fixed for
+  rerun: field weapons hold their gadget config abilities and both enter infos carry the weapon
+  entity's ability state (WLD-395). Tests: PRO-27, WLD-268.
+- [ ] **R14-3** (fixed for rerun) Activity 5049's cond group had no row on the pack of the run,
+  built before pack format 2.10. The live 7.2.0 pack carries official 3.4's group 504901 with
+  50490402, pinned by a real-pack test; no rebuild needed. Tests: FEA-231.
+- [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Reworded: the 7.2
+  client sends no quit for console-entered char master 10001 (client side; the server follows
+  official 3.4), so the 999 s check now runs on `DUNGEON_FIGHT` 2182 and the char master check
+  is blocked on client recovery. Tests: DUN-85.
+- [ ] **CAT-3** (fixed for rerun) The ore detector shows no cooldown ring. The 7.2 client sends
+  its own find in `QuickUseWidgetReq.client_detector_info` (18636, config ids at 2) and reads the
+  Rsp's `client_detector_result` (9577, success at 6); the quick use now starts the detector group
+  with that outcome and answers it. Tests: FEA-197.
 - [ ] **B-21** With the Gnostic Hymn bought and its paid reward claimed, the purchase page stays
   open and the level page still offers "Unlock Gnostic Hymn" after a relog (T2-1 on a later
   build). The button is 7.2 client behaviour; the page close is a new check to rerun. Tests: FEA-56.
-- [ ] **L6-19** The 7.2 `EvtAvatarEnterFocusNotify` carries an unmapped field 1 (-1); the guest
-  still sees the aim. Tests: PRO-49.
+- [ ] **L6-19** (fixed for rerun) The 7.2 `EvtAvatarEnterFocusNotify` carries an unmapped field 1
+  (-1); the guest still sees the aim. Field 1 is the 7.2 message's only int32, mapped as base
+  `unknown_01` and forwarded with the rest (3.4 has no such field, so its meaning is not
+  recovered). Tests: PRO-49.
 - [ ] **L12-6** (MAIN27, minor: ACC-288 itself passed) After the refine page's Auto Add prompt is confirmed, `SetEquipLockStateBatchRsp`
   answers retcode 0 and the refine slots stay empty until Auto Add is pressed again. The reply
   and the store change before it match what the 7.2 client reads; what empties the slots is not
@@ -73,13 +91,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   every immediate one is the client's handler for `ClientReconnectNotify`, sent by a console
   `relog` the moment before. `PingRsp` echoes `seq` and `client_time` as official 3.4. Rerun the
   idle check to close it. Tests: PRO-19.
-- [ ] **L13-1** The host never gets `WorldDataNotify` for the co-op mode change (only the guest
-  does, on join and on leave), shows the guest's arrival at `EnterSceneDone` about 5 s before the
-  guest's loading screen clears, and keeps the co-op icon after the last guest leaves. Check the
-  official order, then fix or reword. Tests: WLD-27.
-- [ ] **L14-1** Talk gadget 249005 (fight traces, quest 11019) refuses the interact with 802
-  `GADGET_NOT_INTERACTIVE` because its group config disables interaction; the 7.2 client shows the
-  F prompt and waits for the interact before it starts talk 1101925. Tests: QST-227.
+- [ ] **L13-1** In co-op the host seemed never to get `WorldDataNotify`, saw the guest's arrival
+  about 5 s before the guest's loading screen cleared, and stayed in co-op mode after the last
+  guest left. Not a server bug: the host got the flag at the first join (07:06:03, before its
+  in-place reload), and official 3.4 `setIsInMpMode` notifies only on a change, so later joins
+  and every leave send none; the guest's `{1, 2}` rows are its own enter bursts. Official shows
+  the guest's avatar at its `EnterSceneDoneReq`, before its `PostEnterSceneReq` clears its
+  loading screen, and the toast rides that spawn (033). A world goes single only through the
+  host's `internalQuitMpMode` (the last leave ends only a pending quit). Checks reworded to
+  official (033, 11-26 entry). Tests: WLD-27.
 - [ ] **L13-3** Dungeon 3001 (scene 30001, the only foggy maze) dropped the team from its born
   point (-4.706, 0.016, 4.189) into the abyss until all four were down. Not a server bug: the
   born point is the scene Lua's `born_pos`, which official `enterDungeon` takes without an entry
@@ -94,6 +114,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `{1: 488}` came only after it, from a run started on the first arrival. Official 3.4 starts the
   clock when the instance is made (and again on a reset), so the init now sends the end time, the
   way points, then the data, in official order (050, 11-26 entry). Tests: DUN-89.
+- [ ] **L14-1** (fixed for rerun) F on the talk gadget "Strange Traces" (group 133107249, config
+  249005) sent `GadgetInteractReq` START, answered 802, and talk 1101925 never started. The 802 is
+  official 3.4 (`Gadget::interactCheck` refuses a gadget whose script sets `is_enable_interact =
+  false`, and nothing enables this one); the run lacked quest 1101923, which talk 1101925's begin
+  cond needs running, so no talk was offered. The check now accepts 1101929, 1101925 and 1101923
+  first (060, 11-26 entry). Tests: QST-227.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
@@ -140,7 +166,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (139 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, WLD-27, WLD-60, WLD-73, WLD-78, WLD-89, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-264, WLD-265, WLD-266, WLD-267, WLD-268, WLD-270, WLD-306, WLD-276, WLD-281, WLD-285, WLD-293, WLD-308, WLD-309, WLD-316, WLD-320, CMB-22, CMB-73, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-202, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-81, FEA-84, FEA-85, FEA-86, FEA-87, FEA-88, FEA-89, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-75, PRO-220, PRO-224, PRO-77, PRO-225, PRO-226, PRO-191, PRO-109, PRO-111, PRO-258, PRO-261, PRO-262, PRO-172, PRO-278, PRO-145, PRO-288, HOM-106, ACC-271, WLD-310, CMB-163, FEA-328, FEA-219, FEA-220, GCG-42
+- [ ] **Batch 1** Co-op / second client (141 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, WLD-27, WLD-60, WLD-73, WLD-78, WLD-89, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-264, WLD-265, WLD-266, WLD-267, WLD-268, WLD-270, WLD-306, WLD-276, WLD-281, WLD-285, WLD-293, WLD-308, WLD-309, WLD-316, WLD-320, CMB-22, CMB-73, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-202, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-81, FEA-84, FEA-85, FEA-86, FEA-87, FEA-88, FEA-89, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-75, PRO-220, PRO-224, PRO-77, PRO-225, PRO-226, PRO-191, PRO-109, PRO-111, PRO-258, PRO-261, PRO-262, PRO-172, PRO-278, PRO-145, PRO-288, HOM-106, ACC-271, WLD-310, CMB-163, FEA-328, FEA-219, FEA-220, GCG-42, WLD-27, WLD-27
 - [ ] **Batch 2** Fresh account (40 tests): ACC-22, ACC-25, ACC-47, ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-116, FEA-141, HOM-27, PLT-16, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161
 - [ ] **Batch 3** Needs a pack edit (16 tests): WLD-357, WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, ACC-124
 - [ ] **Batch 4** Needs time shift / reset (40 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-288, WLD-289, WLD-391, DUN-59, QST-113, QST-126, QST-162, FEA-34, FEA-46, FEA-57, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, HOM-62, HOM-91, PRO-270, GCG-42, PRO-294, ACC-62
@@ -227,7 +253,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (8 tests): WLD-234, WLD-235, WLD-236, WLD-240
 - [ ] **WLD 4.4** Gathering, trees and ore (8 tests): WLD-244, WLD-248, WLD-249
 - [ ] **WLD 4.5** Ground drops and energy particles (7 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257
-- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (6 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-268, WLD-270
+- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (7 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-268, WLD-270
 - [ ] **WLD 4.7** Platforms, routes and seelies (8 tests): WLD-271, WLD-272, WLD-277, WLD-278
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
@@ -262,7 +288,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.3** Father and child challenges (4 tests): DUN-13, DUN-14
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (7 tests): DUN-17, DUN-18, DUN-19, DUN-20
-- [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (1 test): DUN-85
+- [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (2 tests): DUN-85
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (6 tests): DUN-30, DUN-31, DUN-32, DUN-89
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (2 tests): DUN-36, DUN-37
 - [ ] **DUN 8.11** Reward tree (statue) claims (1 test): DUN-42
@@ -345,7 +371,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.22** Containers, deployment and CI (11 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236
 - [ ] **PRO 15.1** Codec crate and generator (2 tests): PRO-8
 - [ ] **PRO 15.2** Session and login (4 tests): PRO-16, PRO-18, PRO-19
-- [ ] **PRO 15.3** Scene entry and transfer (2 tests): PRO-32
+- [ ] **PRO 15.3** Scene entry and transfer (3 tests): PRO-27, PRO-32
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36
 - [ ] **PRO 15.5** Game time, camera and reminders (2 tests): PRO-43, PRO-44
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
@@ -364,6 +390,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (060 open question 2: notify fields 1 and 13, reply field 9): QST-122
 - [ ] client recovery (060 open question 3: what the "Use Long-Term Encounter Points" button sends): QST-125
 - [ ] client recovery (6.5 to 7.0 scene entity id): WLD-356
+- [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
 - [ ] client recovery (7.2 Sennight Gauntlet progress bar source): GCG-42 (test)
 - [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields): ACC-129
 - [ ] client recovery (7.2 `AvatarChangeElementTypeRsp`): ACC-149
@@ -583,6 +610,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (075 Q1): HOM-76
 - [ ] human decision (076 open question 1: confirm the assumption Cicin's Cold Glare is built on, that Cryo Cicins' usages pass their limit and stay): GCG-80
 - [ ] human decision (076 open question 2: what Iansan's Caloric Balancing Plan counts, prepared skills or Plunging Attacks, and whose Nightsoul points it reads): GCG-80
+- [ ] human decision (076 open question 3: whether Crucible of Death and Life's "Skills no longer consume Nightsoul points" covers Mavuika's Flamestrider Techniques or her Ring, which keyword 58 says are no skills): GCG-80
 - [ ] human decision (077 open question: whether native Windows splits `Astrolabe.dll.orig.<name>` at the last dot and finds the original in `Plugins/` as Wine does): PLT-238
 - [ ] human decision (080 open question "Per-row provenance": a row field or the README sentence): QST-96
 - [ ] human decision (080 open question "R5 successors with no counter or state content"): QST-90
@@ -609,6 +637,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a Beyond handbook owner adding its watchers): QST-148 (test)
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
 - [ ] prerequisite (a kind that raises an activity score): FEA-234 (test)
+- [ ] prerequisite (a pack rebuilt with the resource pack's `Official` accept rows): QST-258 (test)
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)
 - [ ] prerequisite (a three-game setup; the local run starts one game server): HOM-15 (test)
