@@ -364,15 +364,15 @@ fn world_level_changed(world: &mut World, player: Entity, new: u32) {
     }
 }
 
-/// Official `tryRefreshSectionData`: keeps sections used today or yesterday, and today's starts.
+/// Official `tryRefreshSectionData`, but a section from a later day (a rewound clock) stays too.
 fn prune_sections(world: &mut World, player: Entity) {
     let (now, rules) = (now_secs(world), rules(world));
     let today = section_day(now, rules);
     update(world, player, |blossoms| {
         let recent = &mut blossoms.recent_sections;
-        recent.retain(|_, at| (today - 1..=today).contains(&section_day(*at, rules)));
+        recent.retain(|_, at| section_day(*at, rules) >= today - 1);
         let initial = &mut blossoms.initial_sections;
-        initial.retain(|_, (_, at)| section_day(*at, rules) == today);
+        initial.retain(|_, (_, at)| section_day(*at, rules) >= today);
     });
 }
 
@@ -1294,19 +1294,22 @@ mod tests {
     }
 
     #[test]
-    fn a_section_used_on_a_later_day_is_stale_and_pruned() {
+    fn sections_used_on_a_later_day_hold_until_that_day_has_passed() {
         let mut harness = Harness::new();
         let player = harness.player;
         let now = now_secs(&harness.world);
-        let (yesterday, later) = (now - DAY_SECS, now + 2 * DAY_SECS);
+        let (older, yesterday, later) = (now - 2 * DAY_SECS, now - DAY_SECS, now + 2 * DAY_SECS);
         update(&mut harness.world, player, |blossoms| {
-            blossoms.recent_sections = BTreeMap::from([(1, yesterday), (2, later)]);
+            blossoms.recent_sections = BTreeMap::from([(1, older), (2, yesterday), (3, later)]);
+            blossoms.initial_sections = BTreeMap::from([(1, (4, yesterday)), (2, (5, later))]);
         });
 
         prune_sections(&mut harness.world, player);
 
-        let recent = &blossoms(&harness).recent_sections;
-        assert_eq!(recent.keys().copied().collect::<Vec<_>>(), [1]);
+        let blossoms = blossoms(&harness);
+        let recent: Vec<u32> = blossoms.recent_sections.keys().copied().collect();
+        let initial: Vec<u32> = blossoms.initial_sections.keys().copied().collect();
+        assert_eq!((recent, initial), (vec![2, 3], vec![2]));
     }
 
     #[test]

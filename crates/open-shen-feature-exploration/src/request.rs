@@ -538,13 +538,15 @@ mod tests {
     }
 
     #[test]
-    fn a_draw_stamped_in_a_later_week_is_stale_and_due() {
+    fn a_draw_stamped_in_a_later_week_holds_until_that_week_has_passed() {
         let rules = DailyRules::default();
         let monday = daily::next_week_start(UnixMillis(0), rules);
         let at = |days: u64| UnixMillis(monday.0 + days * 86_400_000);
+        let forced = Some(at(2));
 
-        assert!(refresh_due(at(15), at(1), None, rules));
-        assert!(!refresh_due(at(3), at(1), None, rules));
+        assert!(!refresh_due(at(15), at(1), forced, rules));
+        assert!(!refresh_due(at(15), at(20), forced, rules));
+        assert!(refresh_due(at(15), at(21), forced, rules));
     }
 
     #[test]

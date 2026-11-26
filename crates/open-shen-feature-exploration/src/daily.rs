@@ -10,11 +10,9 @@ pub(crate) fn next_week_start(now: UnixMillis, rules: DailyRules) -> UnixMillis 
     rules.timezone.day_start(monday + 7, reset)
 }
 
-/// A week turned since `last`; a `last` in a later week is stale, as the admin clock went back.
+/// A week turned since `last`; a `last` in a later week (a rewound clock) holds through it.
 pub(crate) fn new_week(last: UnixMillis, now: UnixMillis, rules: DailyRules) -> bool {
-    let next = next_week_start(last, rules);
-
-    next <= now || next > next_week_start(now, rules)
+    next_week_start(last, rules) <= now
 }
 
 /// Official `getTimeDay`: local days since the epoch, each starting `start` seconds in.
@@ -71,15 +69,25 @@ mod tests {
     }
 
     #[test]
-    fn a_week_turns_at_monday_and_a_stamp_in_a_later_week_is_stale() {
+    fn a_week_turns_at_monday() {
         let tuesday = UnixMillis(MONDAY_RESET.0 + DAY_MS);
         let wednesday = UnixMillis(MONDAY_RESET.0 + 2 * DAY_MS);
         let friday_before = UnixMillis(MONDAY_RESET.0 - 3 * DAY_MS);
-        let next_tuesday = UnixMillis(tuesday.0 + 7 * DAY_MS);
 
         assert!(new_week(friday_before, tuesday, rules()));
         assert!(!new_week(MONDAY_RESET, tuesday, rules()));
         assert!(!new_week(wednesday, tuesday, rules()));
-        assert!(new_week(next_tuesday, tuesday, rules()));
+    }
+
+    #[test]
+    fn a_stamp_in_a_later_week_holds_until_that_week_has_passed() {
+        let tuesday = UnixMillis(MONDAY_RESET.0 + DAY_MS);
+        let next_tuesday = UnixMillis(tuesday.0 + 7 * DAY_MS);
+        let monday_after = UnixMillis(MONDAY_RESET.0 + 14 * DAY_MS);
+        let just_before = UnixMillis(monday_after.0 - 1);
+
+        assert!(!new_week(next_tuesday, tuesday, rules()));
+        assert!(!new_week(next_tuesday, just_before, rules()));
+        assert!(new_week(next_tuesday, monday_after, rules()));
     }
 }
