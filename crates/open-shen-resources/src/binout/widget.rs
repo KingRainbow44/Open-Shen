@@ -69,6 +69,10 @@ pub struct WidgetRow {
     pub hint_radius: u32,
     /// One-off gather point detectors sharing one clear each other's hints.
     pub hint_group: u32,
+    /// The treasure map detector's reach past a region's radius.
+    pub radius_succ: u32,
+    /// The treasure map detector's reach to a spot.
+    pub detect_range: u32,
     pub gather_point_type: u32,
     /// In Remote mesh cells around the avatar's cell.
     pub grid_search_range: u32,
