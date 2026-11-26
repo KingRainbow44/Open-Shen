@@ -2747,9 +2747,9 @@ Crates: world-group (`trigger.rs`, `event.rs`, `variable.rs`, `timer.rs`). Plans
   - [ ] **In-game:** from inside a domain, leave it back to Mondstadt, then `tp -644 135 3750 3`;
     the server log shows no `settle guard tripped` line, and with `RUST_LOG=open_shen_script=debug`
     group 133301142 logs its `TD_DeathFieldStandard GroupLoad` lines.
-- [x] **WLD-134** Group variables raise `VARIABLE_CHANGE` with new and old values (an equal value
-  raises nothing); temp values and created variables follow official rules.
-  - unit-tested: world-group `setting_an_equal_value_raises_nothing`,
+- [x] **WLD-134** Group variables raise `VARIABLE_CHANGE` with new and old values on every write,
+  an equal value included; temp values and created variables follow official rules.
+  - unit-tested: world-group `an_equal_set_or_a_zero_change_still_raises_variable_change`,
     `variable_change_carries_new_and_old_values`,
     `a_created_variable_is_written_like_a_declared_one_and_only_once`,
     `a_temp_value_cannot_take_a_declared_variable_name`,
