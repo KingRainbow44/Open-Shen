@@ -2947,3 +2947,62 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     journey pick and `GCGPickDetailReq` and `GCGPickGiveUpReq` requests, `GCGPVEStartGameRsp`
     (retcode only), the vintage camp notifies, `ExpeditionChallengeEnterRegionNotify` and the
     rest of the section 4 command id blockers, which this pass did not reach.
+- [11-26-2026] (17:46:49) `fix/proto-v72-recover-activity-cmds-2`, second pass over the section 4
+  command id blockers, same method. Each mapping is an `overrides.json` entry with a golden test
+  seen failing first.
+  - `EntityMoveRoomNotify` 8527 (`entity_id` 3, `dest_room_id` 5): its only sender runs when the
+    local avatar's position enters another room of the room list (each room's bounds tested),
+    with the avatar's entity id and the new room, and only when the room changed (WLD-65).
+  - `MistTrialFloorLevelNotify` 29696 (`dungeon_scene_id` 2, `floor_level` 13): the obfuscated
+    `dungeon_scene_id` occurs only here and in `MistTrialSettleNotify`; the client never sends it.
+  - `EnterTrialAvatarActivityDungeonReq` 20741 (`trial_avatar_index_id` 3, `activity_id` 7,
+    `enter_point_id` 10): the only class holding the three names together; its reply 29493 was
+    mapped already.
+  - `RedeemLegendaryKeyReq` 21489 (empty): its sender refuses while the counted commissions
+    (prop 10041) are below the cost or the held story keys (item 107) are at their limit, and
+    otherwise sends 21489 (QST-233).
+  - `MpPlayOwnerCheckReq` 29037 (`mp_play_id` 14, `is_skip_match` 5) and
+    `MpPlayOwnerStartInviteReq` 8549 (`mp_play_id` 7, `is_skip_match` 10), base commands 1848
+    and 1849: the two unmapped requests holding only those names, sent by one co-op controller.
+    The `MpPlayOwnerCheckRsp` handler sends 8549 on retcode 0 (after a confirmation when others
+    are in the world), and the 8549 sender clears the controller's reply table, as the
+    `ScenePlayOwnerStartInviteReq` sender does. 071 handles both, so open question 5's condition
+    holds for these two.
+  - The 7.2 client lacks these, now prerequisites in the catalogue: every class holding their
+    obfuscated fields has no cmd id, or no 7.2 command holds them at all.
+    - Classes without a cmd id: `CoinCollectChooseSkillReq` and its reply,
+      `CrystalLinkEnterDungeonReq` and its reply, `StartEffigyChallengeReq` and its reply,
+      `SelectEffigyChallengeConditionReq` and its reply, `TakeEffigyFirstPassRewardReq` and its
+      reply, `EnterChessDungeonReq`, `LanternRiteDoFireworksReformReq` and its reply,
+      `BartenderCompleteOrderReq`, `BartenderCancelOrderReq` (and its reply),
+      `BartenderGetFormulaReq`, `FleurFairReplayMiniGameReq` and its reply,
+      `SelectAsterMidDifficultyReq`, the three Channeller Slab loop dungeon requests (enter,
+      condition, first pass reward), `JourneyStartPickGameReq`, and the balloon shoot notify's
+      shape.
+    - No 7.2 command holds their fields: the seven gallery score notifies (every command holding
+      `gallery_id` was checked), `DigActivityMarkPointChangeNotify` (only
+      `DigActivityDetailInfo` holds the mark list), `QuestUpdateQuestTimeVarNotify` (only
+      `ParentQuest` holds `time_var_map`), `ExpeditionChallengeEnterRegionNotify`,
+      `FungusCultivateReq`, `FungusRenameReq`, `EffigyChallengeV2EnterDungeonReq`,
+      `EffigyChallengeV2ChooseSkillReq`, `StartBuoyantCombatGalleryReq`,
+      `ElectroherculesBattleSelectDifficultyReq`, `StartRogueDiaryPlayReq` (and its reply),
+      `RogueSwitchAvatarReq`, `UpgradeRoguelikeShikigamiRsp`, `FleurFairMusicGameSettleRsp`,
+      `SeaLampContributeItemReq` and `SeaLampTakeContributionRewardReq`.
+    - `InBattleMechanicusBuildingPointsNotify`: no Mechanicus command has a 7.2 type, and of the
+      three commands holding one uint32 map, 1757 is a client request, 7176 is handled by the
+      item module and 27165 by a dispatcher of 67 commands none of which maps to a 3.4 message.
+  - Undecided, left as they were: the empty requests (`FurnitureMakeHelpReq` and
+    `HomePlantInfoReq`, still 5161 and 7994 untold; `PlayerGetForceQuitBanInfoReq`, one of the
+    co-op controller's empty requests 375, 3385 and 26756;
+    `GetActivityScheduleReq`, `GetOpActivityInfoReq`, `GachaActivityCreateRobotReq`);
+    `ActivityTakeAllScoreRewardReq` (its reply is likely 5544, the one command holding
+    `activity_id`, `retcode` and one repeated uint32, unmapped until the request is found);
+    `BackRebornGalleryReq` (eight unmapped requests hold `gallery_id` alone);
+    `EnterIrodoriChessDungeonReq` (22129 and its reply 2275 share a level id and a bool, but that
+    bool's name is common to many activity enter infos); `StartArenaChallengeLevelReq`;
+    `VintageHuntingStartGalleryReq` and `VintageCampStageFinishNotify` (three commands hold
+    `stage_id` alone); `VintageCampGroupBundleRegisterNotify`; `TakeDeliveryDailyRewardReq`;
+    `SeaLampTakePhaseRewardReq` (34102 and its reply 37682 hold `activity_id` and one unnamed
+    uint32); `FleurFairMusicGameStartReq`; `EquipRoguelikeRuneReq` and
+    `TriggerRoguelikeRuneReq`; `JourneyInvitePickGameReq`, `GCGPickDetailReq`,
+    `GCGPickGiveUpReq` and `GCGPVEStartGameRsp`.
