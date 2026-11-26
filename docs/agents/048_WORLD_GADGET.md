@@ -1341,14 +1341,16 @@ pub(crate) fn sync_field_weapons(world: &mut World);
   leaves no entity. It runs in the same settle as 041's `join_scene`; world-scene never calls this
   crate.
 - Official `EquipComp::createAndSetWeaponGadget` gives the new weapon a new entity id on each
-  change. Here the reserved id is kept (agent): the seam's `send_equip_change` sends
-  `AvatarEquipChangeNotify` naming `OnField.weapon_id` before the react pass runs, and it is the
-  only sender of that notify, so this crate sends none.
+  change: the seam calls 039's `renew_weapon_id` for each avatar a weapon wear changed, then
+  `send_equip_change` sends `AvatarEquipChangeNotify` naming the new `OnField.weapon_id`, and the
+  react pass respawns the weapon under it. The seam is the only sender of that notify, so this
+  crate sends none.
 - `weapon_scene_info` is not built: player-core's `scene_weapon` already fills `SceneWeaponInfo`
   (gadget, item, guid, level, promote level, affixes) and world-scene's info hook sets its
-  `entity_id` from `OnField.weapon_id`. Not built either: the weapon's own abilities, props and HP
-  (official `WeaponGadget::init` gives every weapon gadget `calcProp` and full HP), as for monster
-  weapons, the equip part ones included (open task).
+  `entity_id` from `OnField.weapon_id`. `init_weapon_props(world, weapon, gadget_id, owner)` is
+  official `WeaponGadget::init` for every weapon, avatar, monster and equip part: 042's
+  `init_gadget_props` at level 1 (`Creature`'s default) with the holder as owner, at full HP. Not
+  built: the weapon's own abilities.
 - Monster weapons: 049 calls `spawn_monster_weapon(world, monster, gadget_id)` for each excel
   `equips` entry; their entity ids go into `SceneMonsterInfo.weapon_list`.
 
@@ -1398,13 +1400,15 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    126), not yet seen in a captured packet, so `ByOwner` stays inactive on 7.2 until it is
    mapped.
 4. The level by the gadget config's `levelOption` (official: 3 the owner creature's level, 1 the
-   dungeon revise level, 2 the sender's world level, else the config's `level`; no
-   `combat.property` block or a 0 result is 1), then 042's `init_gadget_props` at it, so a client
-   gadget with HP can be hit. `DungeonLevel` keeps the config's `level` until a dungeon revise
-   level exists (049's `SpawnLevelOverride`). The owner's level is its `CreatureLevel`, which only
-   monsters and gadgets carry, so an avatar owner under `Creator` reads 1 where official
-   `Creature::getLevel` gives the avatar's level (agent): the avatar level is player-core's
-   `AvatarCore`, which world-gadget cannot reach until the seam puts a level on field avatars.
+   dungeon revise level, 2 the sender's world level, else the config's `level`; no `combat.property`
+   block or a 0 result is 1), then 042's `init_gadget_props` at it, so a client gadget with HP can
+   be hit. `DungeonLevel` reads 049's `dungeon_revise_level` for the sender's scene (its
+   `SceneReviseLevel` plus 1, adjusted in a dynamic level dungeon), and keeps the config's `level`
+   outside a dungeon, as official without a current dungeon. The owner's level is its
+   `CreatureLevel`, which only monsters and gadgets carry, so an avatar owner under `Creator` reads
+   1 where official `Creature::getLevel` gives the avatar's level (agent): the avatar level is
+   player-core's `AvatarCore`, which world-gadget cannot reach until the seam puts a level on field
+   avatars.
 5. Spawn with `GadgetBornType::PLAYER`, `Gadget { owner, .. }`, `GadgetStateComp(0)`,
    `StateBeginTime`, `ClientGadget`, world-ability's `init_gadget_abilities`, then `SpawnSpec { id:
    SpawnId::FromClient(entity_id), authority: AuthorityRule::Owner(sender), visibility:
@@ -2316,13 +2320,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `weapon.rs` for M1: the field weapon entity spawned, respawned on a weapon change and
   despawned off the field (`sync_field_weapons`); `weapon_scene_info` is player-core's
   `scene_weapon` and `AvatarEquipChangeNotify` the seam's.
-- [ ] A new weapon entity id on each weapon change, as official `createAndSetWeaponGadget`: the
+- [x] A new weapon entity id on each weapon change, as official `createAndSetWeaponGadget`: the
   seam has to respawn the weapon before `send_equip_change` and rewrite `OnField.weapon_id`.
 - [x] `ability.rs` (S2 of 045): `CreateGadget`, `CreateMovingPlatform` (an `Ability` platform),
   `KillServerGadget`, the `ServerCreateGadgetOnKillMixin` kill hook with the `CreatureDied`
   subscription, and `spawn_at_avatar` for 032. (`ChangeGadgetState` and `DropSubfield` were built
   earlier; the `SpawnTrifles` intent does not exist, `elem_ball.rs` spawns its trifles itself.)
-- [ ] Weapon props and HP at spawn, official `WeaponGadget::init` (`calcProp`, full HP): the field
+- [x] Weapon props and HP at spawn, official `WeaponGadget::init` (`calcProp`, full HP): the field
   weapons of `weapon.rs` and 049's monster and equip part weapons through 042's
   `init_gadget_props`.
 - [ ] `ability.rs` remainder: `Summon` (017 loads no `ConfigMonster` `summonTags`, and 7.2 hides
@@ -2356,10 +2360,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `client.rs`: the `levelOption` level and fight props (017 loads the gadget config's
   `combat.property` `level` and `levelOption`).
 - [ ] `client.rs` remainder: `sight_group_with_owner` once 7.2 maps the flag, the 7.2
-  `life_by_owner_type` rule once mapped, the `DungeonLevel` option's dungeon revise level once
-  050 and 049 model it, the owner-left notify for an avatar owner switched out of the field,
-  `EvtDestroyServerGadgetNotify` (017 to read `canRemoveByClient`; needs a 7.2 command id, 009),
-  and the destroy on a same-scene re-entry.
+  `life_by_owner_type` rule once mapped, the owner-left notify for an avatar owner switched out of
+  the field, `EvtDestroyServerGadgetNotify` (017 to read `canRemoveByClient`; needs a 7.2 command
+  id, 009), and the destroy on a same-scene re-entry.
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
   `interact/check.rs` and `InteractLogRecord`, with their tests.
@@ -3537,3 +3540,18 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   skipped, a `todo!()` stub). No 7.2 gadget config lists `entityTags` (two obfuscated
   single-list blocks are empty wherever they appear), so it changes nothing on today's data; the
   in-game check under WLD-221 waits on such a config.
+- [11-26-2026] (00:57:05) Design for `feat/world-gadget-weapon-spawn-props` (WLD-269), official
+  3.4 `EquipComp::wearEquip` and `createAndSetWeaponGadget`: a weapon wear runs
+  `createAndSetWeaponGadget` for the wearer and for the avatar it swapped with, and a field
+  avatar's new weapon gadget takes `genNewEntityId(PROT_ENTITY_WEAPON)` before
+  `equipChangeNotify` names it; the old one leaves with `VISION_DIE`. 039's team module gains
+  `renew_weapon_id(world, avatar)`: a field avatar reserves a new weapon id in its scene, its old
+  reservation is freed (a spawned weapon frees its id on despawn) and `OnField.weapon_id` takes
+  the new one; anything off the field is left alone. The seam's `try_wear` calls it for each
+  changed avatar before `send_equip_change` when the slot is the weapon, so the notify names the
+  new id, and `sync_field_weapons` sees the id change and respawns the weapon under it (the
+  21:24:28 agent pick of keeping the id is dropped). The field weapon also runs
+  `init_weapon_props` (049's design of this hour) with the avatar as owner. Tests: world-scene
+  `renewing_a_weapon_id_reserves_a_new_one_and_frees_the_old`; `weapon.rs`
+  `a_field_weapon_spawns_with_its_config_props_at_full_hp` (the respawn on an id change is
+  `sync_field_weapons`' existing id match). In-game: the weapon switch under WLD-269.

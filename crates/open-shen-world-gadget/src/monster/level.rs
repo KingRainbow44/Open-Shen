@@ -6,6 +6,7 @@ use open_shen_world_combat::{Life, MpScale, adjust_monster_level, refresh_mp_pro
 use open_shen_world_group::group::{FromGroup, Group};
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::scene::SceneRoot;
 
 use super::Monster;
 
@@ -36,6 +37,30 @@ pub(crate) fn group_spawn_level(world: &World, group: Entity, base_level: u32) -
 
     let world_level = dungeon_level.unwrap_or_else(|| owner_world_level(world));
     adjust(world, world_level, base_level)
+}
+
+/// The group spawn level capped at the top monster curve level, as official caps monsters only.
+pub(crate) fn monster_spawn_level(world: &World, group: Entity, base_level: u32) -> u32 {
+    let level = group_spawn_level(world, group, base_level);
+    let curves = &world.resource::<GameData>().0.monster().curves;
+    // Official caps at 0 without curves; a pack lacking them keeps the level instead.
+    let top = curves.iter().map(|curve| curve.level).max();
+    top.map_or(level, |top| level.min(top))
+}
+
+/// Official `AbilityComp::getDungeonReviseLevel`; none outside a dungeon scene.
+pub(crate) fn dungeon_revise_level(world: &World, scene: Entity) -> Option<u32> {
+    if world.get::<SceneRoot>(scene)?.kind != SceneKind::Dungeon {
+        return None;
+    }
+    let revise = world
+        .get::<SceneReviseLevel>(scene)
+        .map_or(0, |revise| revise.0);
+    let revise = revise.saturating_add(1);
+    match world.get::<DungeonWorldLevel>(scene) {
+        Some(created) => Some(adjust(world, created.0, revise)),
+        None => Some(revise),
+    }
 }
 
 fn adjust(world: &World, world_level: u32, base_level: u32) -> u32 {
@@ -97,7 +122,7 @@ mod tests {
     use open_shen_world_scene::scene::get_or_spawn_scene_of_kind;
 
     use super::*;
-    use crate::testing::{BIG_WORLD, GUEST, Harness, MP_HILI, OWNER, SLIME};
+    use crate::testing::{BIG_WORLD, GUEST, Harness, MP_HILI, OWNER, SLIME, TOP_CURVE_LEVEL};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -217,6 +242,58 @@ mod tests {
         held.entry.is_ignore_world_level_revise = true;
 
         assert_eq!(group_spawn_level(&harness.world, group, 1), 1);
+    }
+
+    #[test]
+    fn a_group_monster_level_caps_at_the_highest_monster_curve_level() {
+        let mut harness = Harness::new(&[(7, AT, source(250).as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+
+        assert_eq!(group_spawn_level(&harness.world, group, 250), 250);
+        assert_eq!(
+            monster_spawn_level(&harness.world, group, 250),
+            TOP_CURVE_LEVEL
+        );
+        assert_eq!(monster_spawn_level(&harness.world, group, 30), 30);
+    }
+
+    fn dungeon(harness: &mut Harness) -> Entity {
+        let dungeon = SceneKind::Dungeon;
+        get_or_spawn_scene_of_kind(&mut harness.world, BIG_WORLD, dungeon).unwrap()
+    }
+
+    #[test]
+    fn the_dungeon_revise_level_is_the_scene_revise_plus_one() {
+        let mut harness = at_world_level(8);
+        let scene = dungeon(&mut harness);
+        assert_eq!(dungeon_revise_level(&harness.world, scene), Some(1));
+
+        harness.world.entity_mut(scene).insert(SceneReviseLevel(24));
+
+        assert_eq!(dungeon_revise_level(&harness.world, scene), Some(25));
+    }
+
+    #[test]
+    fn a_dynamic_dungeon_adjusts_its_revise_level_by_its_world_level() {
+        let mut harness = at_world_level(8);
+        let scene = dungeon(&mut harness);
+
+        harness
+            .world
+            .entity_mut(scene)
+            .insert((SceneReviseLevel(29), DungeonWorldLevel(1)));
+
+        assert_eq!(dungeon_revise_level(&harness.world, scene), Some(33));
+    }
+
+    #[test]
+    fn outside_a_dungeon_there_is_no_dungeon_revise_level() {
+        let mut harness = at_world_level(8);
+        let scene = harness.big_world();
+        harness.world.entity_mut(scene).insert(SceneReviseLevel(24));
+
+        assert_eq!(dungeon_revise_level(&harness.world, scene), None);
     }
 
     fn mp_hili_camp() -> String {

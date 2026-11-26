@@ -124,8 +124,8 @@ and info hooks, and the moderation callout.
   then player-core's `equip`, and `upgrade_in_order` (the 3.4 pair when its count is set, then
   each 7.2 `item_param_list` entry, stopping at the first refusal);
   `AvatarEquipChangeNotify` to the world for each avatar whose slot changed, the weapon's entity
-  id from world-scene's `OnField`; the upgrade's fight prop maps from player-core's
-  `fight_prop_map`.
+  id from world-scene's `OnField`, renewed first on a weapon wear (`renew_weapon_id`); the
+  upgrade's fight prop maps from player-core's `fight_prop_map`.
 - `exploration.rs`: Explore points from `ChestOpened`, `Gathered`, temple `GadgetInteracted` and
   items obtained in an owned domain, `GetInvestigationMonsterReq` (with a group's next refresh,
   loaded or saved, and a boss chest's resin with the weekly boss discount), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,

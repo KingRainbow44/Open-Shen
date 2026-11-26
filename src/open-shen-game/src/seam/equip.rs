@@ -13,7 +13,8 @@ use open_shen_proto::game::{
 };
 use open_shen_types::{Guid, ItemId};
 use open_shen_world_scene::enter::{ScenePresence, is_entering};
-use open_shen_world_scene::team::{CurrentAvatar, OnField};
+use open_shen_world_scene::team::{CurrentAvatar, OnField, renew_weapon_id};
+use tracing::warn;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(wear_equip);
@@ -59,6 +60,9 @@ fn try_wear(
     let plan = check_wear(world, player, Guid(req.avatar_guid), Guid(req.equip_guid))?;
     let slot = plan.slot();
     for avatar in wear(world, plan) {
+        if slot == EquipSlot::Weapon {
+            renew_weapon(world, avatar);
+        }
         send_equip_change(world, avatar, slot);
     }
     Ok(())
@@ -93,6 +97,13 @@ fn try_takeoff(
         send_equip_change(world, avatar, slot);
     }
     Ok(())
+}
+
+/// Official `createAndSetWeaponGadget`: a new weapon id, which the notify sent next names.
+fn renew_weapon(world: &mut World, avatar: Entity) {
+    if let Err(error) = renew_weapon_id(world, avatar) {
+        warn!("{avatar}'s new weapon keeps its old entity id: {error}");
+    }
 }
 
 /// Official `Avatar::notifySceneTeam`: the scene team is the world's, so every player in it.
