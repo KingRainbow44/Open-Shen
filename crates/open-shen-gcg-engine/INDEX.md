@@ -114,10 +114,11 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   checks and `Value` reads.
 - `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.
 - `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the scripted NPC decks
-  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 275, 277 to
-  279, 281, 283, 284, 286, 287, 289 to 296, every game of NPC guests 101 to 120, the invitation
+  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 275 and 277
+  to 297, every game of NPC guests 101 to 120, the invitation
   games of Candace, Wriothesley, Chevreuse, Zhongli, Navia, Clorinde, Kachina, Xilonen, Citlali,
   Sethos, Lan Yan, Mizuki, Escoffier, Dahlia, Illuga, Emilie, Chasca, Heizou, Ifa, Ororon,
-  Durin, Ineffa, Aino, Flins, Lauma, Nefer and Jahoda) set up with no unplayable
+  Durin, Ineffa, Aino, Flins, Lauma, Nefer, Jahoda, Iansan, Varesa, Gaming, Mika and Varka) set
+  up with no unplayable
   card, and the starter deck plays four rounds against each, and against itself, over three
   seeds.
