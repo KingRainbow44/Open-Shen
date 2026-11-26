@@ -47,8 +47,9 @@ impl WeekClock {
             .day_start(monday + i64::from(day) - 1, self.reset_ms())
     }
 
-    pub fn same_week(self, at: UnixMillis) -> bool {
-        self.monday(at) == self.monday(self.now)
+    /// A stamp at a later clock, which only a rewind leaves, counts as this week's.
+    pub fn this_week_or_later(self, at: UnixMillis) -> bool {
+        self.monday(at) >= self.monday(self.now)
     }
 
     fn monday(self, at: UnixMillis) -> i64 {
@@ -173,9 +174,9 @@ pub fn try_unlock(guests: &mut [WeekGuest], inputs: &WeekInputs) -> bool {
     unlocked
 }
 
-/// Official `isNeedRefresh`.
+/// Official `isNeedRefresh`, but a refresh at a later clock holds through its own week.
 pub fn needs_refresh(week: &WeekState, clock: WeekClock) -> bool {
-    week.refreshed_at == UnixMillis(0) || !clock.same_week(week.refreshed_at)
+    week.refreshed_at == UnixMillis(0) || !clock.this_week_or_later(week.refreshed_at)
 }
 
 /// Official `refreshNpcInfo`; false keeps last week's guests, as official does without a plan.
@@ -950,6 +951,26 @@ mod tests {
         assert!(!needs_refresh(&week, clock()));
         week.refreshed_at = UnixMillis(MONDAY_RESET.0 - 1);
         assert!(needs_refresh(&week, clock()));
+    }
+
+    #[test]
+    fn a_refresh_at_a_later_clock_holds_through_its_own_week_after_a_rewind() {
+        let next_monday = UnixMillis(MONDAY_RESET.0 + 7 * DAY_MS);
+        let week = WeekState {
+            refreshed_at: UnixMillis(next_monday.0 + DAY_MS),
+            ..WeekState::default()
+        };
+        let at = |now| WeekClock { now, ..clock() };
+
+        let due = [
+            clock().now,
+            UnixMillis(next_monday.0 + 2 * DAY_MS),
+            UnixMillis(next_monday.0 + 7 * DAY_MS - 1),
+            UnixMillis(next_monday.0 + 7 * DAY_MS),
+        ]
+        .map(|now| needs_refresh(&week, at(now)));
+
+        assert_eq!(due, [false, false, false, true]);
     }
 
     #[test]

@@ -7,3 +7,8 @@ message ShowcaseCompBin {
   bool show_avatar_details = 2;
   repeated uint32 name_cards = 3;
 }
+
+// The `feature-social/emoji-collection` part; official `ChatEmojiCollectionBin`, client order.
+message ChatEmojiCollectionBin {
+  repeated uint32 emoji_id_list = 1;
+}

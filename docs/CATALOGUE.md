@@ -432,6 +432,10 @@ Crates: player-core (`basic/time.rs`, `basic/daily.rs`), game (seam `facts.rs`).
   - unit-tested: player-core `pausing_alone_stops_the_player_clock_and_tells_the_scene`, `a_pause_in_co_op_is_accepted_and_ignored`, `a_second_player_arriving_resumes_a_paused_clock`
   - see also: MP-23, HOM-17
   - [x] **In-game:** open the paimon menu alone in your own world; the day clock and the world stop, and both run again once the menu closes.
+- [x] **ACC-286** While the player clock runs, the player time is resent every 10 s (`PlayerTimeNotify`, official `PausableTimerMgr::update`); a paused clock resends nothing.
+  - unit-tested: player-core `a_running_clock_resends_the_player_time_every_ten_seconds_and_a_paused_one_never`
+  - see also: ACC-85
+  - [ ] **In-game:** log in and stand still for 30 s, then open the Paimon menu alone for 30 s; the gate trace shows `PlayerTimeNotify` (28073) about every 10 s while standing and none while the menu is open.
 - [x] **ACC-86** The daily reset runs at 4 am in `[game.daily] timezone` (the host's zone when unset, DST-proof): a login counts every crossed boundary as one refresh, a player online at the boundary is refreshed by a timer (`ServerTimeNotify`), weeks start Monday at the reset hour.
   - unit-tested: player-core `next_boundary_is_four_in_the_morning_in_the_configured_zone`, `the_reset_stays_at_four_local_across_both_dst_changes`, `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`, `a_login_on_the_same_day_crosses_nothing`, `the_boundary_timer_refreshes_a_player_who_stays_online`, `local_month_follows_the_zone`; game `the_daily_time_zone_reads_an_iana_name_and_refuses_an_unknown_one`
   - [ ] **In-game:** with no `[game.daily] timezone` on a host whose clock is not UTC, open Mondstadt's general goods shop; its refresh countdown ends at the next 4 am on the host's clock.
@@ -600,19 +604,23 @@ Crates: player-core (`item/relic.rs`, `item/relic_upgrade.rs`, `item/equipment.r
   - [x] **In-game:** feed an artifact with another artifact; the fed one leaves the bag and the level bar rises.
 
 ### 1.19 Destroying, converting and expiring items
-Crates: player-core (`item/destroy.rs`). Plans: 055. Milestones: M4, M8.
+Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), resources (`server/material_delete.rs`). Plans: 055. Milestones: M4, M8.
 
 - [x] **ACC-123** Destroying items (`DestroyMaterialReq`): a weapon returns its ores, an artifact its Mora, a destroyable material returns nothing; a refused entry destroys nothing; a return past its stack is cut.
   - unit-tested: player-core `destroying_a_weapon_removes_it_and_returns_its_ores`, `destroying_an_artifact_removes_it_and_returns_its_mora`, `a_destroyable_material_is_paid_and_returns_nothing`, `a_refused_entry_destroys_nothing`, `a_return_past_its_stack_limit_is_cut_and_an_unknown_one_left_out`
   - [x] **In-game:** `give 11301 1 @100000005` (Cool Steel), then destroy it from the bag's weapon page; it leaves the bag and three Enhancement Ore (104011) are added.
   - [x] **In-game:** `give 100011 5 @100000005`, then destroy two from the bag's material page; three are left and nothing is added.
   - [x] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and `Server/ReliquarySubStatWeight.json`, `give 51110 1 @100000005` (a one-star artifact), then destroy it from the bag's artifact page; it leaves the bag and Mora rises by 420.
-- [ ] **ACC-124** Expiring materials disappear at their time and return what their delete row gives (`TakeMaterialDeleteReturnReq`, `delete_info` in the bag).
-  - partial: none built (055 `expire.rs`) / the 7.2 material delete rows still need recovering from the client
-  - [ ] **In-game:** grant an expiring material with a two-minute overlay row; after two minutes it leaves the bag and the return dialog grants its return items.
-- [ ] **ACC-125** Exchanging Genesis Crystals for Primogems (`McoinExchangeHcoinReq`).
-  - partial: none built / the 7.2 response is mapped (9352), the request is not
-  - blocked: client recovery (7.2 `McoinExchangeHcoinReq`)
+- [x] **ACC-124** Expiring materials disappear at their time and return what their delete row gives (`TakeMaterialDeleteReturnReq` 5678, `MaterialDeleteReturnNotify` 25858, `delete_info` in the bag), as official 3.4: count down and delay week batches, a date time stack at once, the earliest batch spent first, returns owed until taken, seed returns never granted.
+  - unit-tested: player-core `returns_round_by_the_round_type_on_the_whole_count`, `a_count_down_batch_expires_its_seconds_after_it_was_obtained`, `a_delay_week_batch_expires_in_the_later_week`, `a_date_time_material_expires_all_at_once`, `spending_takes_the_earliest_batch_first`, `taking_returns_grants_only_the_requested_type`, `a_relog_after_the_delete_time_expires_on_spawn`, `the_bag_shows_each_batch_and_the_row_s_config`; resources `each_expire_type_reads_its_params`, `rows_official_refuses_fail_the_load`
+  - partial: built on the `Server/MaterialDelete.json` overlay / no rows ship: the general rows are server-side and the 7.2 client holds only the Beyond ones; `MaterialDeleteUpdateNotify` has no 7.2 id and is not sent
+  - blocked: server data (079 "Expiring material delete rows")
+  - [ ] **In-game:** add a `Server/MaterialDelete.json` row `{"id": 101001, "expireType": "CountDown", "expireTimeParam": ["120"], "returnItemMap": {"202": 2}}`, restart, grant ten Crystal Chunks (101001); the bag shows them with a two-minute expiry, after two minutes they leave the bag, and the bag's expired items dialog shows the ten chunks and 20 Mora, which taking it grants.
+  - [ ] **In-game:** with the same row, grant ten chunks, relog after the two minutes; they are gone on login and the expired items dialog still offers the 20 Mora.
+- [x] **ACC-125** Exchanging Genesis Crystals for Primogems (`McoinExchangeHcoinReq` 6708, `McoinExchangeHcoinRsp` 9352), as official 3.4: the ratio is `CONST_VALUE_PRODUCT_PARAM`'s third value (1 in 7.2), an off-ratio or zero count is `FAIL`, short or owed crystals `MCOIN_NOT_ENOUGH`, a Primogem count past u32 `HCOIN_EXCEED_LIMIT`; the Primogems arrive with no add hint.
+  - unit-tested: player-core `exchanging_pays_the_crystals_and_adds_the_primogems_without_a_hint`, `a_zero_count_or_a_count_off_the_ratio_fails_and_still_echoes`, `short_crystals_or_crystal_debt_is_not_enough`, `primogems_that_would_wrap_past_u32_are_refused_before_paying`
+  - [ ] **In-game:** with 100 Genesis Crystals (console), exchange 60 in the shop's Genesis Crystal panel; the panel closes without an error, the crystals read 40 and the Primogems rise by 60.
+  - [ ] **In-game:** with 10 Genesis Crystals, try to exchange 20; the client shows the not enough crystals message and nothing changes.
 - [x] **ACC-263** Dropping an item from the bag (`DropItemReq`) answers success and drops nothing, as official 3.4 (no ground drop exists there).
   - unit-tested: player-core `dropping_an_item_answers_success_and_keeps_it`
   - [ ] **In-game:** with the gate trace on, look for a 7.2 bag action that sends `DropItemReq` (3858); if one does, `DropItemRsp` answers retcode 0 and the item stays in the bag with its count.
@@ -992,9 +1000,10 @@ Crates: player-core (`scene_progress/chains.rs`, `scene_progress/trees.rs`), gam
   - [ ] **In-game:** with chain 100002 at level 1 (a fresh account's Sacred Sakura level), `tp -2187 200 -3485 3` (group 133209010) and interact with the Thunder Sakura seed (config 10053, gadget 70330064, interact 35); the seed turns to `GearStart`, the gate trace shows `ServerBuffChangeNotify` adding team buff 500301, and the party shows the buff for about 15 seconds. In co-op, a guest interacting with one gets the host's level's buff.
   - [ ] **In-game:** use chain item 121615 from the quest bag; chain 100010 rises by one with a `GadgetChainLevelChangeNotify`.
     - blocked: prerequisite (a 7.2 path that uses the chain items: their rows carry no `maxUseCount` and pair the op with `ITEM_USE_UPGRADE_ITEM`)
-- [ ] **ACC-271** A guest entering the world gets the owner's chain levels (`SceneOwnerGadgetChainLevelNotify`).
-  - partial: not built / the notify's 7.2 id is unrecovered (057 task)
-  - blocked: client recovery (7.2 `SceneOwnerGadgetChainLevelNotify`)
+- [x] **ACC-271** A guest entering the world gets the owner's chain levels (`SceneOwnerGadgetChainLevelNotify` 29077, `is_enter_world` set) on its first scene init there.
+  - unit-tested: player-core `a_guest_entering_gets_the_owner_s_levels_flagged_as_the_world_enter`
+  - partial: sent on the guest's world enter / not resent to guests when the owner's levels change (7.2 only, no official 3.4 rule)
+  - [ ] **In-game:** as the host, raise a chain level (a chain worktop or the console), then have a second client join; the guest's gate trace shows `SceneOwnerGadgetChainLevelNotify` (29077) with the host's levels and `is_enter_world` true right after its scene init, and the chain-gated worktops show the host's level to the guest.
   - see also: FEA-142, FEA-200, WLD-188
 - [x] **ACC-201** Hitting a tree remembers it, drops wood by its chance after the cooldown (least recently hit trees forgotten), and saves the wood types obtained (the in-game tree check is the seam's tree item under WLD).
   - unit-tested: player-core `a_new_tree_is_remembered_and_its_first_hit_drops`, `a_hit_inside_the_cooldown_since_the_last_drop_is_ignored`, `the_chance_follows_the_trees_drops_and_holds_at_the_last`, `a_full_memory_forgets_the_least_recently_hit_tree`, `obtained_wood_types_round_trip`
@@ -4365,7 +4374,7 @@ Crates: world-gadget (`persist.rs`). Plans: 048. Milestones: M2.
     gadget is there in the changed state.
 
 ### 4.10 Env animals
-Crates: world-gadget (`env_animal.rs`, `monster/env_animal.rs`, `scene_env_animal.rs`). Plans: 049. Milestones: M2, M8.
+Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, `scene_env_animal.rs`). Plans: 049. Milestones: M2, M8.
 - [x] **WLD-284** Catching a butterfly or firefly (gadget env animal) gives its gather items and it
   leaves with a pickup; it flies off when left alone too long, at the end of its alive time, or when
   an avatar comes inside its escape radius.
@@ -4376,7 +4385,6 @@ Crates: world-gadget (`env_animal.rs`, `monster/env_animal.rs`, `scene_env_anima
     `a_butterfly_left_alone_dies_after_the_far_away_time`,
     `a_butterfly_escapes_once_its_alive_time_is_over`,
     `a_butterfly_escapes_from_an_avatar_inside_its_escape_radius`,
-    `a_fireworm_near_an_avatar_neither_blinks_nor_escapes`,
     `an_animal_far_from_every_avatar_dies_strictly_after_the_far_away_time`,
     `an_avatar_coming_back_after_the_animal_was_left_alone_kills_it_at_once`,
     `an_animal_never_left_alone_stays`, `an_animal_escapes_strictly_after_its_alive_time`,
@@ -4435,20 +4443,45 @@ Crates: world-gadget (`env_animal.rs`, `monster/env_animal.rs`, `scene_env_anima
     wait a minute; crabs appear nearby. Walk more than 40 m from all of them and wait 12 s, then
     come back; they are gone.
   - [ ] **In-game:** `tp -358 202 -695 3 @<uid>` (butterfly zone 165, sunny weather area 2000), then
-    `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN`. Wait over 60 s
-    so butterflies already out end their alive time (the weather change escape is not built), then
-    stand still another minute; no new butterfly appears. `weather clear @<uid>`; butterflies appear
-    within a minute.
+    `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and the
+    butterflies already out fly off (WLD-288). Stand still another minute; no new butterfly
+    appears. `weather clear @<uid>`; butterflies appear within a minute.
 - [x] **WLD-287** Scripts switch the spawner on, off, or off with the animals cleared (checked in-game
   through `SwitchSceneEnvAnimal` under WLD-200).
   - unit-tested: world-gadget `a_disabled_scene_runs_no_pass_until_enabled_again`,
     `switch_type_one_stops_the_pass_zero_clears_and_two_resumes`,
     `clearing_sends_every_tracked_animal_off_with_a_miss_and_keeps_the_zone_counts`
-- [ ] **WLD-288** Env animals escape on a weather change, fireworms blink, and the zone counts are
+- [x] **WLD-288** Env animals escape on a weather change, fireworms blink, and the zone counts are
   saved.
-  - partial: not built (049 task)
+  - partial: the escape (official `onWeatherChange`), run by the console `weather` / the forecast
+    refresh that changes a climate on its own (039, not built), official's only caller
+  - unit-tested: world-gadget
+    `a_weather_change_sends_off_each_tracked_gadget_the_climate_excludes`,
+    `weather_excludes_reads_the_gather_and_the_monster_rows_of_the_id`,
+    `a_blink_spawns_a_met_fireworm_carrying_the_count_and_tracked_without_a_zone`,
+    `a_fireworm_near_an_avatar_blinks_five_metres_away_then_leaves`,
+    `a_fireworm_past_its_blinks_escapes_like_any_env_animal`,
+    `a_fireworm_outside_a_big_world_neither_blinks_nor_escapes`,
+    `a_fireworm_blinks_under_its_count_only_with_both_radii_set`,
+    `a_blinking_pass_blinks_with_an_avatar_near_and_never_starts_the_escape_clock`,
+    `the_far_away_death_and_the_alive_time_come_before_the_blink`,
+    `the_rules_read_the_refresh_radius_and_time_and_the_fireworm_slots`,
+    `a_timed_out_gadget_hands_its_slot_back_to_the_owners_zone_count`,
+    `clearing_sends_every_tracked_animal_off_with_a_miss_and_keeps_the_zone_counts`,
+    `zone_counts_round_trip_through_the_save_part`,
+    `a_login_on_another_day_from_four_in_the_morning_clears_every_count`
+  - plan: 048, 049
+  - crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `scene_env_animal.rs`), game
+    (`console/commands.rs`, `seam/scene.rs`)
   - [ ] **In-game:** `tp -358 202 -695 3`, wait for butterflies, then `weather rain @<uid>`; the
     butterflies already out fly off at once.
+  - [ ] **In-game:** in scene 3, `spawn gadget 70590008` (a firefly, placed on the avatar); within a
+    second it vanishes and a firefly appears 5 m away. Walk within 3 m of it; it blinks away again.
+    Walk within 3 m of the third one; it stays 3 to 4 s without blinking, then flies off.
+  - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260, at most five crabs per 600 s), wait
+    until five crabs have come out, walk more than 40 m from them for 12 s, then log out and back
+    in (on a session begun after 4 am today) within 10 minutes of the first crab and return; no
+    crab comes out until those 10 minutes are over.
 
 ### 4.11 Fish pools
 Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
@@ -4465,9 +4498,12 @@ Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
     `a_refresh_over_the_pool_max_lets_unhooked_fish_go_first`,
     `a_refresh_fills_from_owed_fish_then_selects_up_to_the_max`,
     `the_daily_count_turns_at_four_in_the_morning`,
+    `a_count_reset_at_a_later_clock_holds_through_that_day_after_a_rewind`,
     `a_fish_pool_part_round_trips_its_stocks_daily_count_and_owed_fish`
   - [ ] **In-game:** `tp 1850 196 -1271 3` (scene 3 group 133001055, pool 1002, gadget 70950099);
     fish swim in the pond, walking into it scatters them, and 10 s after leaving it they come back.
+  - [ ] **In-game:** at pool 1002, `time shift +1d` and catch a fish, then `time reset` and catch
+    another; the gate trace's last `FishPoolDataNotify` reads `today_fish_num` 2, not 1.
 - [x] **WLD-290** Casting draws a fish to the bait by weighted distance, shocks fish in flee range,
   and leaving the pool's range ends fishing and restores the team.
   - plan: 069
@@ -4530,10 +4566,32 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     host sees the boat disappear.
 - [ ] **WLD-294** Vehicle create and enter distance and cooldown checks, and the exit on a far
   teleport.
-  - partial: no check / the `CONST_VALUE_VEHICLE_CONFIG` slot order is unrecovered (048 task)
-- [ ] **WLD-295** Vehicle team buffs, stamina use on vehicles, the killed event and the vehicle
+  - blocked: server data (079 "Vehicle const slot order")
+- [x] **WLD-295** Vehicle team buffs, stamina use on vehicles, the killed event and the vehicle
   locations in `ScenePlayerLocationNotify`.
-  - partial: not built (048 task)
+  - unit-tested: world-gadget `a_rider_holds_the_vehicles_team_buff_only_while_seated`,
+    `a_cost_stamps_its_scene_time_and_a_gain_stops_at_the_limit`,
+    `a_dashing_vehicle_pays_per_second_and_recovery_waits_after_the_last_cost`,
+    `only_turning_into_a_dash_starts_one`,
+    `the_drivers_timer_drains_a_dashing_vehicle_and_tells_only_the_driver`,
+    `the_driver_moving_its_vehicle_into_a_dash_pays_the_sprint_cost_once`,
+    `a_player_vehicle_killed_by_a_monster_names_the_attacker_to_its_owner`,
+    `scene_locations_list_each_player_vehicle_with_its_riders`; world-combat
+    `the_timer_ticks_the_driven_vehicle_only_where_the_avatar_would_recover`; world-ability
+    `a_vehicle_pays_the_ratio_of_its_own_limit_plus_the_delta_per_interval`,
+    `revive_fills_a_vehicles_own_stamina`; player-watcher
+    `vehicle_killed_by_monster_counts_only_its_type_killed_by_a_monster`
+  - blocked: bug L3-4
+  - see also: QST-171
+  - [ ] **In-game:** board a Waverider near a monster on the shore and let it attack; the seated
+    avatar takes no damage and is not targeted, and after getting off it is.
+  - [ ] **In-game:** sail a Waverider and hold dash until the boat's stamina bar runs low, then
+    sail without dashing; the bar drains while dashing and refills about 1.5 s after the last dash.
+  - [ ] **In-game:** in co-op, the host sails a Waverider while the guest opens the map; the
+    guest's map shows the host's boat moving.
+  - [ ] **In-game:** on an account without achievement 81077, sail a Waverider into monsters and
+    let them destroy the boat; hidden achievement 81077 (`VEHICLE_KILLED_BY_MONSTER` type 2)
+    completes.
 
 ### 4.13 Viewpoints
 Crates: world-gadget (`view.rs`). Plans: 048, 069. Milestones: M8.
@@ -5530,8 +5588,8 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
 - [x] **CMB-44** A swimming avatar whose stamina reaches zero drowns the whole field team (`all_avatar_die` under `DRAWN`); on land it kills nobody unless the cost forces it.
   - unit-tested: world-combat `stamina_running_out_while_swimming_drowns_every_field_avatar`, `stamina_running_out_on_land_kills_nobody`, `a_forced_zero_die_cost_drowns_the_team_on_land`, `swimming_in_with_no_stamina_drowns_at_once`
   - [x] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation plays and the team loads back in at the shore.
-- [x] **CMB-45** `SceneEntityDrownReq` drowns a monster (die type `DRAWN`, one without HP straight through the death pipeline); bosses, avatars and gadgets are left alone, and an id outside the scene answers `ENTITY_NOT_EXIST`.
-  - unit-tested: world-combat `a_drowned_monster_dies_with_the_drown_die_type`, `a_second_request_for_a_dead_monster_kills_nothing`, `a_monster_without_hp_goes_through_the_death_pipeline`, `a_monster_of_another_scene_is_refused_as_not_existing`, `an_avatar_or_a_gadget_is_left_alone`, `a_boss_is_left_alone`, `a_player_outside_any_scene_fails`
+- [x] **CMB-45** `SceneEntityDrownReq` drowns a monster (die type `DRAWN`, one without HP straight through the death pipeline); bosses, avatars and gadgets are left alone, and an id outside the scene answers `ENTITY_NOT_EXIST`. The answer carries only `retcode`, as official 3.4.
+  - unit-tested: world-combat `a_drowned_monster_dies_with_the_drown_die_type`, `the_response_carries_the_retcode_and_no_entity_id`, `a_second_request_for_a_dead_monster_kills_nothing`, `a_monster_without_hp_goes_through_the_death_pipeline`, `a_monster_of_another_scene_is_refused_as_not_existing`, `an_avatar_or_a_gadget_is_left_alone`, `a_boss_is_left_alone`, `a_player_outside_any_scene_fails`
   - [x] **In-game:** `tp` to Starfell Lake in scene 3 and lure a hilichurl into deep water; it plays its drown animation and disappears, and the gate log stops showing 1724 for it.
 
 ### 7.7 Fall damage
@@ -5718,14 +5776,15 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
   - unit-tested: world-ability `equip_affix_start_notifies_the_owner_with_the_cd`, `a_start_inside_the_cooldown_restarts_it`
   - [ ] **In-game:** equip a weapon whose passive has a cooldown (Favonius Sword) and land a crit that procs it; particles drop, and the passive does not proc again until its 12 s cooldown ends.
 - [x] **CMB-153** Weapon passives and artifact set bonuses grant their abilities and talents to the wielder (`AbilitySource::EquipAffix`): the weapon's affixes, then the active set bonuses, each by affix id, refreshed on wear, take-off, refinement and set count changes.
-  - partial: the grants are built / official's platform-exclusive weapon affix rules (server data, 079 "Platform exclusive weapon affixes": every passive applies on every platform) and `AvatarInfo.equip_affix_list` (each affix's left cooldown)
-  - unit-tested: player-core `equip_affixes_grant_the_weapon_affix_then_the_set_bonuses`, `a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none`, `one_piece_of_a_set_grants_no_bonus`, `a_worn_weapon_grants_its_affix_and_a_swap_moves_it`, `a_set_bonus_applies_at_two_pieces_and_drops_when_one_comes_off`, `refining_a_worn_weapon_grants_the_new_refinement_s_affix_params`
-  - plan: 044, 056
-  - crates: player-core (`avatar/props.rs`)
+  - partial: the grants and `AvatarInfo.equip_affix_list` (each affix's left cooldown, official `EquipComp::toClient`) are built / official's platform-exclusive weapon affix rules (server data, 079 "Platform exclusive weapon affixes": every passive applies on every platform) and the affix cooldowns' save (official `AvatarBin.avatar_equip_affix_list`), so a relog clears them
+  - unit-tested: player-core `equip_affixes_grant_the_weapon_affix_then_the_set_bonuses`, `a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none`, `one_piece_of_a_set_grants_no_bonus`, `a_worn_weapon_grants_its_affix_and_a_swap_moves_it`, `a_set_bonus_applies_at_two_pieces_and_drops_when_one_comes_off`, `refining_a_worn_weapon_grants_the_new_refinement_s_affix_params`; world-ability `the_equip_affix_list_holds_each_cooling_affix_with_its_left_time`, `an_avatar_without_affix_cooldowns_lists_none`
+  - plan: 044, 045, 056
+  - crates: player-core (`avatar/props.rs`), world-ability (`exec/actions/affix.rs`), game (`seam/avatar.rs`)
   - [ ] **In-game:** equip Aquila Favonia on a sword user and let a hilichurl hit them below full HP; the passive heals them and hits nearby enemies, and does not trigger again for 15 s. Swap Aquila to another avatar; the first no longer triggers it.
   - [ ] **In-game:** wear 4-piece Noblesse Oblige and use the burst; the party shows the Noblesse ATK buff icon. Take one piece off and burst again; no buff icon appears.
   - [ ] **In-game:** note the heal of the Aquila Favonia check, refine the worn Aquila to refinement 2 and trigger the passive again at the same HP; the heal number is larger.
   - [ ] **In-game:** with Wavebreaker's Fin on a polearm user, use the burst on a training dummy with a four-member team, then swap two members for avatars with lower max energy (team change) and burst again; the second burst's damage is lower.
+  - [ ] **In-game:** capturing packets in co-op, let a hilichurl trigger the Aquila Favonia passive of the host's field avatar, then within 15 s have the host swap another member of the team out (team change); the guest's `SceneTeamUpdateNotify` carries that avatar's `avatar_info.equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000. A team update more than 15 s after the trigger lists none.
 - [ ] **CMB-154** Decide whether the seam drops its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146); until answered it stays.
   - blocked: human decision (045 open question: `AvatarSkillInfoNotify` on a full entry)
 
@@ -7027,8 +7086,8 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - plan: 061 (task "032 routes into `feed`")
 - [x] **QST-250** The 3.4 artifact kinds move their watchers as official, through player-core's `EquipChanged` (one per official `internalWearEquip` or `internalTakeOffEquip`, a swap's take-offs first): `WEAR_RELIQUARY` (a formal avatar's wear leaving it at exactly p0 artifacts adds one, a take-off leaving it one below takes one back; the refresh counts avatars wearing p0 or more) and `RELIQUARY_SET_NUM` (an avatar starting or stopping to wear the same-set count, empty read as 4, of one set at rank p0 or above adds or takes back one; the refresh counts such avatars).
   - unit-tested: player-core `wear_updates_equipment_equipped_by_and_the_equip_prop_source`, `a_swap_raises_the_take_offs_then_the_wears_in_official_order`, `taking_off_an_artifact_empties_its_slot_and_its_props`; player-watcher `sub_stops_at_zero`, `wear_reliquary_adds_at_the_count_and_takes_back_below_it`, `wear_reliquary_follows_a_swap_between_two_avatars`, `wear_reliquary_refresh_counts_avatars_wearing_enough`, `reliquary_set_num_counts_an_avatar_reaching_four_of_one_set`, `reliquary_set_num_skips_artifacts_below_its_rank`, `reliquary_set_num_reads_its_same_set_count_when_given`, `reliquary_set_num_refresh_counts_avatars_with_the_set`
-  - [ ] **In-game:** with Adventurer Handbook target 60011 (`WEAR_RELIQUARY` 4) open, put a fourth artifact on one character; 60011 completes.
-  - [ ] **In-game:** with target 60070 (`RELIQUARY_SET_NUM` rank 4, 2 characters) open, give one character four 4-star artifacts of one set; 60070 shows 1/2. Take one of them off; it drops back to 0/2.
+  - [x] **In-game:** with Adventurer Handbook target 60011 (`WEAR_RELIQUARY` 4) open, put a fourth artifact on one character; 60011 completes.
+  - [x] **In-game:** with target 60070 (`RELIQUARY_SET_NUM` rank 4, 2 characters) open, give one character four 4-star artifacts of one set; 60070 shows 1/2. Take one of them off; it drops back to 0/2.
   - [ ] **In-game:** on an account where one character already wears four 3-star or better artifacts of one set, open target 60046 (`RELIQUARY_SET_NUM` rank 3); it shows complete at once.
 - [ ] **QST-235** The 3.4 world and map kinds with no entry on main never move their watchers: `TELEPORT_WITH_CERTAIN_PORTAL`, `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 row each).
   - partial: `WORLD_GATHER`, `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA` and `TALK_NUM` are built (QST-246), `TELEPORT_WITH_CERTAIN_PORTAL` too (QST-252) / `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` wait
@@ -7610,7 +7669,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - unit-tested: feature-shop `opening_the_battle_pass_mid_session_starts_the_running_season`, `a_closed_battle_pass_open_state_starts_nothing`
   - [ ] **In-game:** on an account below the battle pass unlock with a season set, the Paimon menu has no Battle Pass; reach the unlock (or `openstate 1300 1`) and it appears without a relog.
 - [x] **FEA-46** Missions are watchers: daily missions come back each day, weekly (cycle) missions and points reset at each cycle boundary from the Monday of the season begin at 04:00 local, and cross missions restart weekly even without a season.
-  - unit-tested: feature-shop `cycles_count_from_the_monday_of_the_season_begin`, `a_cycle_ends_at_four_local_across_both_dst_changes`, `a_mission_at_its_target_is_finished`, `daily_missions_come_back_on_a_new_day`, `a_finished_daily_mission_restarts_after_a_relog_and_a_new_day`, `a_relog_on_a_new_day_drops_the_old_watchers_finished_event`, `a_daily_refresh_at_a_later_clock_holds_through_that_day_after_a_rewind`, `cycle_missions_and_points_reset_at_each_cycle_boundary`, `without_a_season_the_cross_watchers_restart_weekly_and_add_no_missions`, `a_season_opening_mid_week_gets_fresh_cross_missions`, `a_cross_mission_whose_watcher_is_done_this_week_starts_finished`
+  - unit-tested: feature-shop `cycles_count_from_the_monday_of_the_season_begin`, `a_cycle_ends_at_four_local_across_both_dst_changes`, `a_mission_at_its_target_is_finished`, `daily_missions_come_back_on_a_new_day`, `a_finished_daily_mission_restarts_after_a_relog_and_a_new_day`, `a_relog_on_a_new_day_drops_the_old_watchers_finished_event`, `a_daily_refresh_at_a_later_clock_holds_through_that_day_after_a_rewind`, `cycle_missions_and_points_reset_at_each_cycle_boundary`, `without_a_season_the_cross_watchers_restart_weekly_and_add_no_missions`, `a_weekly_refresh_at_a_later_clock_holds_the_cross_watchers_through_that_week`, `a_season_opening_mid_week_gets_fresh_cross_missions`, `a_cross_mission_whose_watcher_is_done_this_week_starts_finished`
   - partial: daily refresh of missions whose row has no `refreshType` is an agent pick / the official refresh
   - blocked: server data (079 "Battle pass seasons")
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
@@ -7619,6 +7678,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     Chunk daily on the next two server days. Claim the level 1 free reward; the items arrive and the
     reward shows as claimed after a relog.
   - [x] **In-game:** with a battle pass season open and daily mission 72001 done, log out, run `time shift` past the next daily reset and log back in (the world unloaded); the login's `BattlePassAllDataNotify` already lists 72001 at 1/1 for the new day, no update right after.
+  - [ ] **In-game:** with a battle pass season open, `time shift` past the next Monday reset and `give 204 500` (weekly mission 73017 shows 500/1000), then `time reset` and relog; 73017 still shows 500/1000, not 0.
 - [x] **FEA-47** Monster-death and weekly boss missions count for every player who fought the monster, host and guest alike in co-op (`MpMonsterKilled`, `BossKilledByHate`).
   - crates: player-watcher, game (`seam/watcher.rs`)
   - [ ] **In-game:** in co-op, defeat the open-world weekly boss of scene 3 group 133002259 (config
@@ -7884,7 +7944,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - see also: MP-55
   - [ ] **In-game:** block a friend; both lists drop each other and the blacklist page shows the
     blocked player, and removing them from it empties the page.
-- [x] **FEA-86** `GetRecentMpPlayerListReq`, `PlayerReportReq` and the chat emoji collection requests are answered empty.
+- [x] **FEA-86** `GetRecentMpPlayerListReq` and `PlayerReportReq` are answered empty.
   - [ ] **In-game:** open the recent co-op players tab and report a player from their profile card; both answer without an error or a stuck screen.
 - [x] **FEA-87** Profile cards (`GetPlayerSocialDetailReq`): the own detail, the server contact's (level 60, world level 8, its head avatar's picture) or another player's from multi's brief, with the viewer's relation, birthday (zeroes when unset), worn picture and costume; `PLAYER_NOT_EXIST` for an unknown uid.
   - unit-tested: feature-social `a_detail_is_filled_from_the_brief_and_the_viewers_relation`, `every_detail_carries_a_birthday_empty_when_unset`, `the_contacts_detail_comes_from_its_profile`, `the_contacts_picture_is_zero_when_its_avatar_has_none`, `friends_and_profile_cards_show_the_worn_picture_and_costume`, `an_unknown_uid_has_no_detail`
@@ -7962,7 +8022,10 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     client allows a longer line, `CHAT_TEXT_MAX_CHARS` is the wrong slot of the const row.
   - [ ] **In-game:** send the server contact a line holding an emoji from the system keyboard; the
     send fails with the client's unsupported-content message and no command runs.
-- **FEA-97** World chat: see MP-34 (emoji requests: FEA-86).
+- [x] **FEA-351** Chat emoji favourites: `SetChatEmojiCollectionReq` stores the list as sent in the `feature-social/emoji-collection` save part, past `CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT` (32 in 7.2) it answers 7037 and keeps the stored list, and `GetChatEmojiCollectionReq` lists it, as official 3.4.
+  - unit-tested: feature-social `a_stored_emoji_collection_is_listed_as_sent`, `an_emoji_collection_past_the_limit_is_refused_and_the_stored_one_kept`, `an_empty_emoji_collection_clears_the_stored_one`, `a_pack_without_the_limit_refuses_any_favourite`, `the_emoji_collection_matches_golden_bytes`, `a_save_without_the_emoji_part_loads_no_favourites`
+  - [ ] **In-game:** in the chat's emoji panel, favourite an emoji and save, then relog; the favourites tab still shows it, not only "+ Edit".
+- **FEA-97** World chat: see MP-34 (emoji favourites: FEA-351).
 ### 10.7 Cooking, processing, forging and crafting
 Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers), 055. Milestone: M4.
 
@@ -8224,8 +8287,18 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     the group load trigger. With `openstate 1406 1` and `give 107010 70`, offer the Frostbearing
     Tree (offering 1) up to level 8, then `tp 1934 198 -1266 3` and back so the group reloads; its
     `GetOfferingLevel` puts gadget 191001 in state 902 (903 at level 12).
-- [ ] **FEA-143** Post-3.4 offering actions (`GRANT_UNIQUE_ITEM`, `SET_QUEST_GLOBAL_VAR`, `IMPROVE_TPS_STAMINA`, the open state rows' `actionVec`) and the post-3.4 offerings' open state ids.
-  - partial: post-3.4 offerings read closed / their actions are undesigned
+- [x] **FEA-143** Post-3.4 offering actions (`GRANT_UNIQUE_ITEM`, `SET_QUEST_GLOBAL_VAR`, `IMPROVE_TPS_STAMINA`, the open state rows' `actionVec`) and the post-3.4 offerings' open state ids.
+  - unit-tested: feature-exploration `a_level_up_sets_its_quest_global_var`, `a_unique_item_is_granted_only_while_none_is_held`, `an_offering_opening_runs_its_open_state_actions`, `another_open_state_runs_no_offering_actions`, `an_unlock_point_takes_the_row_scene_unless_it_names_one`, `post_3_4_offering_names_resolve_to_their_7_2_ids`; resources `an_offering_level_row_without_a_level_reads_level_zero`, `offering_version_and_open_state_rows_read_their_7_2_keys`
+  - partial: the level actions, the open state row actions and the open state ids are built / `IMPROVE_TPS_STAMINA` is not
+  - blocked: client recovery (7.2 `PROP_MAX_TPS_STAMINA` number)
+  - [ ] **In-game:** at adventure rank 28 or more run `openstate 6004 1` (offering 10, the first
+    Nod-Krai shrine); cutscene 188 plays, the client gets `OpenStateChangeNotify` with 6013 at 1,
+    and waypoint 1708 of scene 3 shows unlocked on the map.
+  - [ ] **In-game:** with offering 10 open, `give 308 60` and offer twice at its shrine (scene 3,
+    by waypoint 1708); the gadget 220123 shows once in the bag after level 1 and is not granted a
+    second time at level 2, and level 2 sends `QuestGlobalVarNotify` with 7603901 at 1.
+  - [ ] **In-game:** run `openstate 4004 1` and `give 302 30`, then offer at the Fountain of Lucine
+    (offering 7); it rises to level 1 instead of answering `OFFERING_NOT_OPEN`.
 - [x] **FEA-144** Offering level watchers (`TRIGGER_OFFERING_LEVEL`) count levels reached, also before the watcher existed.
   - unit-tested: feature-exploration `an_offering_watcher_added_after_its_level_counts_it_at_once`, `an_offering_watcher_steps_on_its_level_or_any_above`
   - [ ] **In-game:** with the sacred tree already at a level an achievement asks for, relog and open
@@ -9771,22 +9844,22 @@ Crates: world-home (`spawn.rs`), feature-home (`companion.rs`). Plans: 052, 075.
   - unit-tested: feature-home `a_reward_event_appears_when_its_suite_holds_the_avatar`, `a_reward_event_pays_once`, `only_the_head_event_pays`, `a_pending_event_follows_its_suite_to_a_new_guid`, `removing_the_suite_drops_its_pending_events`
   - partial: events appear and pay / their conditions are unknown, so every event of a placed companion appears at once
   - blocked: server data (079 "Home reward event conditions")
-  - [ ] **In-game:** place a companion in a suite named by one of their events; the reward icon appears and claiming grants it once.
-  - [ ] **In-game:** with a reward icon showing, move its suite and save; the icon shows on the moved suite.
+  - [x] **In-game:** place a companion in a suite named by one of their events; the reward icon appears and claiming grants it once.
+  - [x] **In-game:** with a reward icon showing, move its suite and save; the icon shows on the moved suite.
 - [x] **HOM-92** A placed companion's summon event (`HOME_AVATAR_SUMMON_EVENT`, official `onHomeAvatarSummonEventReq`): the owner picks a companion placed in the realm from a placed suite its summon row names (`HomeAvatarSummonEventReq`, 7.2 25293); the event runs for the row's `lasttime` and every change sends the running events (`HomeAvatarSummonAllEventNotify`, 2245) to everyone in the home; it ends on `HomeAvatarSummonFinishReq` (2982), an applied save or a realm change. As official, a finished event is not recorded: no finished set, no reward, no watcher.
   - unit-tested: world-home `a_companion_placed_with_its_suite_finds_its_summon_row_not_the_reward_row`, `a_summon_of_a_companion_not_placed_in_the_realm_is_refused`, `a_summon_to_a_suite_not_placed_in_the_realm_is_refused`, `a_suite_the_companion_has_no_summon_row_for_is_refused`, `a_companion_and_suite_in_any_scene_of_the_realm_count`, `a_new_summon_ends_the_running_one_of_the_same_companion_or_guid`, `finishing_ends_the_event_once_and_an_unknown_id_changes_nothing`, `an_event_past_its_end_is_dropped_from_the_running_list`, `a_summon_starts_the_rows_event_and_tells_everyone_in_the_home`, `a_visitors_summon_is_refused_and_changes_nothing`, `a_finish_ends_the_event_and_tells_everyone_even_for_an_unknown_id`, `a_visitors_finish_succeeds_and_leaves_the_owners_event_running`, `both_requests_outside_a_home_world_are_refused`, `clearing_ends_every_event_and_sends_the_empty_list_to_everyone`, `the_init_notify_sends_the_running_events_to_the_asker_only_when_any_is_kept`
   - partial: the summon runs and ends / the row's two conditions (friendship and avatar level) are not checked
   - crates: world-home (`summon.rs`), game seam `home_world.rs`
   - blocked: server data (079 "Home reward event conditions")
-  - [ ] **In-game:** in your realm with Jean placed as a companion and the suite "Dialogue Twixt Ancient Tree and Rock" (suite 31) placed, summon Jean from the suite; `HomeAvatarSummonEventRsp` carries event 5, `HomeAvatarSummonAllEventNotify` lists event 5 with Jean and the suite's guid, and Jean comes to the suite and her event talk plays.
-  - [ ] **In-game:** let Jean's summon event from the check above play to its end; the client sends `HomeAvatarSummonFinishReq` for event 5, the next `HomeAvatarSummonAllEventNotify` is empty, and summoning Jean on the same suite again works.
-  - [ ] **In-game:** with Jean's summon event running, change the layout in edit mode and save; an empty `HomeAvatarSummonAllEventNotify` follows the save and Jean is back at her placed spot.
+  - [x] **In-game:** in your realm with Jean placed as a companion and the suite "Amidst Poetic Pondering" (suite 33, blueprint 350033; the 7.2 pack has no blueprint for suite 31) placed, summon Jean from the suite; `HomeAvatarSummonEventRsp` carries event 1011, `HomeAvatarSummonAllEventNotify` lists event 1011 with Jean and the suite's guid, and Jean comes to the suite and her event talk plays.
+  - [x] **In-game:** let Jean's summon event from the check above play to its end; the client sends `HomeAvatarSummonFinishReq` for event 1011, the next `HomeAvatarSummonAllEventNotify` is empty, and summoning Jean on the same suite again works.
+  - [x] **In-game:** with Jean's summon event running, change the layout in edit mode and save; an empty `HomeAvatarSummonAllEventNotify` follows the save and Jean is back at her placed spot.
 - [x] **HOM-106** A placed companion's costume change (official `HomeAvatar::notifyHomeAvatarCostumeChange`): in the owner's own realm every placed copy wears it, and `HomeAvatarCostumeChangeNotify` (7.2 25647) then the realm map go to everyone in the home; in another player's realm the owner's kept realm map is dressed and sent to the owner; outside any realm nothing is sent, as official. The owner's entry (`HomeSceneInitFinishReq`), an applied save and a realm change dress every companion of the current realm in its avatar's worn outfit (official `updateAllHomeAvatarCostumeInfo`), so an outfit changed outside any realm shows on the next entry.
   - unit-tested: world-home `wearing_a_costume_dresses_every_placed_copy_of_that_avatar_only`, `a_companion_costume_change_tells_the_home_then_resends_the_map_to_everyone`, `dressing_the_companions_sets_each_listed_avatars_costume_and_sends_nothing`; feature-home `a_companion_costume_change_dresses_the_kept_map_and_sends_it`; game `a_placed_companions_costume_reaches_the_owners_home_and_a_visitors_kept_map`, `a_costume_change_of_an_avatar_not_placed_in_the_realm_sends_nothing`, `the_worn_costumes_leave_out_an_avatar_the_owner_lacks`
   - see also: HOM-22
   - [ ] **In-game:** in your realm with a companion placed whose character owns a second outfit, change that character's outfit from the character screen and close it; the placed companion wears the new outfit without leaving the realm, and a friend visiting at the time sees it too.
   - [ ] **In-game:** visit a friend's realm, then change the outfit of a character placed as a companion in your own realm; the client gets `HomeMarkPointNotify` with that companion's `costume_id` set to the new outfit, and the friend gets no `HomeAvatarCostumeChangeNotify`.
-  - [ ] **In-game:** in Teyvat, change the outfit of a character placed as a companion in your realm, then enter the realm through the Serenitea Pot; the companion stands in the new outfit and the `HomeMarkPointNotify` after `HomeSceneInitFinishReq` carries its new `costume_id`.
+  - [x] **In-game:** in Teyvat, change the outfit of a character placed as a companion in your realm, then enter the realm through the Serenitea Pot; the companion stands in the new outfit and the `HomeMarkPointNotify` after `HomeSceneInitFinishReq` carries its new `costume_id`.
 
 ### 11.8 Gardening
 Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
@@ -9800,17 +9873,17 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
   - [x] **In-game:** place a new field in edit mode, save and leave edit mode, then press F at it without leaving the realm; the plant screen shows its free slots (not 0/0) and a seed sows.
 - [x] **HOM-47** Crops grow by wall time, also while the home is unloaded: the sprout gadget appears after the sprout time and the crop after the full time, without leaving the realm (one timer at the earliest change, `HomePlantFieldNotify`).
   - unit-tested: world-home `a_seed_sprouts_after_sprout_time`, `a_sprout_is_ready_after_grow_time`, `growth_continues_while_the_home_is_unloaded`, `the_crop_timer_swaps_the_sprout_for_the_crop_and_tells_the_home`, `a_sprouting_sub_field_shows_its_sprout_gadget`
-  - [ ] **In-game:** sow a field in the realm and stay there past the seed's sprout time; the sprout appears without leaving the realm, and after the full time it turns into the crop.
+  - [x] **In-game:** sow a field in the realm and stay there past the seed's sprout time; the sprout appears without leaving the realm, and after the full time it turns into the crop.
   - [ ] **In-game:** sow seeds in a field, log out for the sprout time, log back in and enter the realm; the field shows sprouts, and after the full time the crop can be harvested.
   - [ ] **In-game:** in the own realm type `time shift +1d` on stdin, sow a field, wait a minute and type `time reset` while staying in the realm; the field keeps the growth it had (its end time not a day later) and the sprout appears once the seed's sprout time has passed since sowing.
 - [x] **HOM-48** Harvesting a ripe crop as the owner gives the item and frees the slot; a tree crop shows its fruit as separate gather points and goes with the last; visitors cannot harvest.
   - unit-tested: world-home `a_harvest_takes_one_point_and_reports_the_field_and_gather`, `harvesting_the_last_point_clears_the_sub_field_and_its_gadgets`, `a_ripe_bundle_shows_its_base_and_a_gadget_per_point_left`, `visitors_may_not_harvest`
-  - [ ] **In-game:** harvest a ripe crop as the owner; the item reaches the bag, the crop goes and the field slot shows empty and can be sown again.
+  - [x] **In-game:** harvest a ripe crop as the owner; the item reaches the bag, the crop goes and the field slot shows empty and can be sown again.
   - [ ] **In-game:** sow seed 130001 (a tree crop, bundle 150001) and wait until it is ripe; the tree stands with its fruit, each fruit is picked on its own, and the tree goes with the last.
   - [ ] **In-game:** with a friend visiting, the friend tries to harvest a ripe crop; the client offers no gather, or the server refuses it, and the owner can still harvest it.
 - [x] **HOM-49** Crops stay through a leave and return, and a field moved in edit mode keeps its crops; a removed field drops them.
   - unit-tested: world-home `moving_a_field_keeps_its_crops`, `removing_a_field_drops_its_crops`, `a_respawn_drops_the_crops_of_a_removed_field`, `an_old_save_without_gathers_left_refills_them`
-  - [ ] **In-game:** with a ripe crop, leave the realm and come back; the crop stands where it was and can still be harvested.
+  - [x] **In-game:** with a ripe crop, leave the realm and come back; the crop stands where it was and can still be harvested.
 - [x] **HOM-50** Weeding a sown sub field (`HomePlantWeedReq`) clears it and its crop.
   - unit-tested: world-home `weeding_clears_a_sown_sub_field`, `weeding_takes_the_crop_away`
   - [x] **In-game:** sow a field, then remove the seedling from the field's menu; the slot shows empty at once and can be sown again.
@@ -10212,7 +10285,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - partial: every character without an unlock item joins at login and none is ever busy
   - blocked: server data (079 "GCG tavern character quests")
 - [x] **GCG-42** Weekly guests (official `GCGWeekChallenge`, state 3308): a weekly roll of four guests unlocking day by day at their level (`GCGWeekChallengeInfoNotify`), appended on a level-up, refreshed on the Monday reset; beating every challenge of a guest's level finishes it once.
-  - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
+  - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_refresh_at_a_later_clock_holds_through_its_own_week_after_a_rewind`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
   - see also: PRO-294
   - [ ] **In-game:** at Invokation level 2 or 3, in a week whose guests were rolled and unlocked without a clock shift, relog and open the weekly guest list; it lists four guests, one unlocking per day from Monday (from level 4 all four on Monday, as official), those of later days with their unlock day (7.2: `unlock_time` at 1 of each locked guest in `GCGWeekChallengeInfoNotify`).
   - [ ] **In-game:** open the weekly guest list after beating one guest; the gauntlet progress bar counts the finished guests.
@@ -10220,6 +10293,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - [ ] **In-game:** reach Invokation level 2 from level 1; the weekly guest list fills without a relog.
   - [x] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
   - [ ] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
+  - [ ] **In-game:** `time shift` past the next Monday reset and open the weekly guest list (a new week's guests), then `time reset` and relog; the list still shows those guests, not a third roll.
   - [ ] **In-game:** beat every challenge of an unlocked week guest's level, then stay logged in through `time shift` past the Monday reset; the client gets `GCGLevelChallengeDeleteNotify` (7.2 4888) listing that level at 6, and the level's challenges show unfinished again without a relog (official `refreshNpcInfo`).
   - [ ] **In-game:** beat an unlocked week guest in the tavern until each of its challenges is done; the weekly guest list marks it finished at once and after a relog, and the Adventurer Handbook's weekly guest target (investigation 40001, the only 7.2 `GCG_FINISH_WEEK_CHALLENGE` watcher) completes. No achievement watches a week finish in 7.2; a card game achievement moves only by a counter the duel's challenges count.
 - [ ] **GCG-43** Weekly guests gated by their open condition (`openQuestId`).
@@ -11965,10 +12039,10 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
   - unit-tested: proto-v72 `v72_evt_create_gadget_notify_is_3100_with_the_captured_numbering`
   - partial: `room_id` reads 0 and `is_true_life_time_by_owner` false, so a monster-fired gadget lands in room 0 and is not tied to its owner
   - [ ] **In-game:** stand near a hilichurl archer until it shoots; the gate trace shows `EvtCreateGadgetNotify` on 3100 with the arrow's entity id at 7, the hilichurl at 2 and 3 and the gadget config at 9, never an undecodable 3100.
-- [x] **PRO-39** `SceneEntityDrownReq` (1724) carries the drowning entity at 4, and `SceneEntityDrownRsp` (21549, picked by elimination) answers with it at 10 and `retcode` at 4.
+- [x] **PRO-39** `SceneEntityDrownReq` (1724) carries the drowning entity at 4, and `SceneEntityDrownRsp` (21549, picked by elimination) holds an entity id at 10 and `retcode` at 4; the server fills only `retcode`, as official 3.4.
   - unit-tested: proto-v72 `v72_scene_entity_drown_req_reads_a_captured_request_at_1724`, `v72_scene_entity_drown_rsp_is_21549_with_the_entity_at_10`
   - [x] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownReq` on 1724 with the hilichurl's entity id at 4.
-  - [ ] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownRsp` on 21549 back with the hilichurl's entity id at 10 and `retcode` at 4, and the client logs no unknown command. 21549 is picked by elimination, not read from a client reader: of the six 7.2 commands holding only an entity id and a retcode, 3800 and 20461 are mapped to other messages and 26119, 1003 and 28220 have client readers.
+  - [ ] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownRsp` on 21549 back with only `retcode` at 4 and no entity id, as official 3.4 never sets it (a `SUCC` answer is an empty body), and the client logs no unknown command. 21549 is picked by elimination, not read from a client reader: of the six 7.2 commands holding only an entity id and a retcode, 3800 and 20461 are mapped to other messages and 26119, 1003 and 28220 have client readers.
 - [x] **PRO-40** `EntityForceSyncReq` (25153) carries the client-moved entity at 3 and its motion at 10.
   - unit-tested: proto-v72 `v72_entity_force_sync_req_reads_the_client_numbering`
   - [ ] **In-game:** play a quest step that moves an NPC on the client; the gate trace shows `EntityForceSyncReq` on 25153 with the entity at 3 and its motion at 10.
@@ -12207,7 +12281,7 @@ Crates: proto, feature-social, game (chat), multi. Plans: 009, 066. Milestones: 
   - [ ] **In-game:** with two accounts, A sends B a friend request, B accepts, A sets a remark name on B, then removes B; the gate trace shows `AskAddFriendNotify` (21995), `DealAddFriendReq` (9350), `AddFriendNotify` (537), `SetFriendRemarkNameReq` (28252) and `DeleteFriendNotify` (23556), none undecodable.
 - [x] **PRO-221** The profile card and report replies decode on their 7.2 ids: `GetPlayerSocialDetailReq` (533), `GetPlayerSocialDetailRsp` (9233), `UpdatePlayerShowAvatarListRsp` (29078), `PlayerReportRsp` (6611). Behaviour: FEA-87.
   - [x] **In-game:** open another player's profile card from the friend list; the gate trace shows `GetPlayerSocialDetailReq` (533) answered on 9233, none undecodable, and the card shows their level, signature and namecard.
-- [x] **PRO-222** The emoji collection decodes on their 7.2 ids: `GetChatEmojiCollectionRsp` (9375), `SetChatEmojiCollectionReq` (2125), `SetChatEmojiCollectionRsp` (9390).
+- [x] **PRO-222** The emoji collection decodes on their 7.2 ids: `GetChatEmojiCollectionRsp` (9375), `SetChatEmojiCollectionReq` (2125), `SetChatEmojiCollectionRsp` (9390). Behaviour: FEA-351.
   - [ ] **In-game:** add an emoji to the chat favourites; the gate trace shows `SetChatEmojiCollectionReq` (2125) answered on 9390, and after a relog `GetChatEmojiCollectionRsp` (9375) lists it.
 - [x] **PRO-223** Private chat decodes on their 7.2 ids: `PrivateChatReq` (2018), `PrivateChatRsp` (24603), `PrivateChatNotify` (28274), `PullPrivateChatReq` (9281), `PullRecentChatReq` (1556), `ReadPrivateChatReq` (22944), `ReadPrivateChatRsp` (23267). Behaviour: FEA-93, FEA-94.
   - [x] **In-game:** send the server contact a line and read its answer; the gate trace shows `PrivateChatReq` (2018) answered on 24603, `PrivateChatNotify` (28274) and `ReadPrivateChatReq` (22944), none undecodable.
@@ -12542,6 +12616,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
   - [ ] **In-game:** start a forge, then cancel it from the queue; the gate trace shows `ForgeStartRsp` (1759), `ForgeQueueDataNotify` (24138) and `ForgeQueueManipulateReq` (2494) answered on 3772, none undecodable, and the materials come back.
 - [x] **PRO-264** Alchemy decodes on their 7.2 ids: `CombineReq` (3580), `CombineDataNotify` (24832), `CombineFormulaDataNotify` (263). Behaviour: FEA-118, FEA-98.
   - [ ] **In-game:** convert a material at an Alchemy bench; the gate trace shows `CombineReq` (3580), `CombineDataNotify` (24832) at login, none undecodable, and the product reaches the bag.
+    - FAIL 2026-11-25 L12-1: the Mondstadt bench page lists its recipes but ignores tabs, close and Craft, its tab hints read "En", and only a relog leaves it; no `CombineReq` is sent
 - [x] **PRO-265** Cooking decodes on their 7.2 ids: `PlayerCookReq` (7106), `PlayerCookRsp` (8867), `PlayerCookArgsRsp` (6026), `CookDataNotify` (3732), `CookRecipeDataNotify` (3020). Behaviour: FEA-101, FEA-297, FEA-98.
   - [ ] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` (7106) answered on 8867, `CookDataNotify` (3732) and `CookRecipeDataNotify` (3020), none undecodable, and the dish reaches the bag.
 - [x] **PRO-266** The rest of the processing messages decode on their 7.2 ids: `CompoundDataNotify` (23233), `GetCompoundDataRsp` (23550), `PlayerCompoundMaterialBoostRsp` (23127), `PlayerCompoundMaterialReq` (22579), `PlayerCompoundMaterialRsp` (1895). Behaviour: FEA-107.
@@ -12810,7 +12885,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** talk to a companion in your realm; the 7.2 client sends no `HomeAvatarTalkReq`
     (28860): the talk goes over `NpcTalkReq` (28616) answered on `NpcTalkRsp` (20221), none
     undecodable.
-  - [ ] **In-game:** take a companion's reward event in your realm; the gate trace shows
+  - [x] **In-game:** take a companion's reward event in your realm; the gate trace shows
     `HomeAvatarRewardEventGetReq` (9267) answered on 28386, none undecodable.
 - [x] **PRO-282** Realm resources and unlocked music decode on their 7.2 ids: `HomeResourceNotify` (26107), `HomeNewUnlockedBgmIdListNotify` (2838), `HomeAllUnlockedBgmIdListNotify` (6736). Behaviour: HOM-37.
   - [x] **In-game:** log in with a realm and open Tubby's Trust Rank page; the gate trace shows `HomeResourceNotify` (26107) and `HomeAllUnlockedBgmIdListNotify` (6736), none undecodable, and the stored currency shows.

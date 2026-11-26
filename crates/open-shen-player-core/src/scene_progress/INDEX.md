@@ -12,7 +12,9 @@ map pins, gadget chain levels and tree hits a player owns.
 - `chains.rs`: `GadgetChains` (official `gadget_chain_level_map_`), `chain_level`,
   `set_chain_level` (clamped to `maxLevel`, `ChainNotify` for `GadgetChainLevelChangeNotify`,
   `GadgetChainLevelChanged`), `chain_buff` (the level's `buffList` entry), the `Login` seeding
-  from `GadgetChainExcelConfigData` and `GadgetChainLevelUpdateNotify` in the login burst.
+  from `GadgetChainExcelConfigData` and `GadgetChainLevelUpdateNotify` in the login burst, and
+  `send_owner_levels`, 7.2's `SceneOwnerGadgetChainLevelNotify` with the owner's levels for a guest
+  entering the world.
 - `marks.rs`: `MapMarks`, `MapMark` (positions compared by bits), `MarkOp`, `mark_map` (official
   `onMarkMapReq` without the word filter, `MAX_MAP_MARKS` 350), the `MarkMapReq` handler and
   `notify_all_marks` (`AllMarkPointNotify`, which the seam sends on each scene entry).

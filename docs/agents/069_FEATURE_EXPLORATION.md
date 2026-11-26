@@ -410,9 +410,23 @@ reached and not taken (`OFFERING_LEVEL_NOT_REACH`, `OFFERING_LEVEL_HAS_TAKEN`).
 `OfferingInteractReq`: first talk flag. Login sets a new record to its first level row and flags
 a raised version cap. `SET_GADGET_CHAIN_LEVEL` (param `"<chain>,<level>"`) sets the chain through
 player-core's `set_chain_level` with the notify, as official `execAction`; a param that is not at
-least two numbers is logged and skipped. The routine actions are under `routine`. Not built
-(Tasks): 7.2's newer action types and `OfferingOpenState.actionVec`, and the open state ids of
-post-3.4 offerings, which read closed. Pari search (`OfferingPariSearchReq`) asks the world for a hint
+least two numbers is logged and skipped. The routine actions are under `routine`.
+
+The 7.2 action types have no official 3.4 behaviour; each reading below is an agent pick from its
+7.2 rows, and a param that does not parse is logged and skipped. On a level row:
+`SET_QUEST_GLOBAL_VAR` (`"<key>,<value>"`) sets the var through player-quest's `set_global_var`,
+as the quest exec of that name; `GRANT_UNIQUE_ITEM` (`"<item>"`, a stack-limit-1 widget) grants
+one, cut to the stack limit (official `addItemBatchWithStackLimit`), only while the player holds
+none. `IMPROVE_TPS_STAMINA` is not built (Tasks). An `OfferingOpenState` row's `actionVec` runs
+when the row's open state opens (`OpenStateChanged` to non-zero, the shape of official
+`onOpenStateChange` hooks), so once per opening: `SET_OPEN_STATE` (`"<id>,<value>"`) through
+player-core's `open_state::set`; `ADD_SCENE_TAG` and `DEL_SCENE_TAG` (`"<scene>,<tag>"`) as
+player-quest's `SetSceneTag`; `UNLOCK_POINT` (`"<point>"` in the row's `sceneID`, or
+`"<point>,<scene>"`) through `unlock_point`; `REFRESH_GROUP_SUITE` (`"<group>,<suite>"`) as
+`GroupRequest::Refresh`, which the seam sends on as a `RefreshGroupSuite` in the group's own
+scene; `PLAY_CUTSCENE` (`"<cutscene>"`) a `CutSceneBeginNotify` to the player alone, nothing
+waited on. `open_state.rs` names the post-3.4 offerings' open states with the 7.2 client's
+`OpenStateType` constants. Pari search (`OfferingPariSearchReq`) asks the world for a hint
 (`FindOfferingHint { uid, offering_id }`, answered by `OfferingPariSearchResultNotify` from the
 seam) and is stage 3.
 
@@ -1440,7 +1454,12 @@ Unit tests per module:
   `an_auto_reward_level_grants_without_a_request`,
   `each_level_reached_emits_offering_level_changed`,
   `the_offering_level_cond_reads_the_offering_record`, `a_level_up_sets_its_gadget_chain_level`,
-  `a_chain_action_needs_a_chain_and_a_level`, and the coop and claim tests.
+  `a_chain_action_needs_a_chain_and_a_level`, `a_level_up_sets_its_quest_global_var`,
+  `a_unique_item_is_granted_only_while_none_is_held`,
+  `an_offering_opening_runs_its_open_state_actions`,
+  `another_open_state_runs_no_offering_actions`,
+  `an_unlock_point_takes_the_row_scene_unless_it_names_one`, and the coop and claim tests.
+- `open_state.rs`: `post_3_4_offering_names_resolve_to_their_7_2_ids`.
 - `watchers.rs`: one matcher test per reported trigger, for example
   `a_city_watcher_steps_only_on_the_level_it_names`.
 - world-group `api.rs` (the seam's `can_register`):
@@ -1682,12 +1701,15 @@ In-game checks, recorded in the crate's `INDEX.md`:
   (26611), `PlayerOfferingReq` (148) and `OfferingInteractReq` (8367), mapped by 009.
 - [x] Offering actions `OPEN_ROUTINE` and `CLOSE_ROUTINE`, with `routine.rs`.
 - [x] Offering action `SET_GADGET_CHAIN_LEVEL`, over player-core's `set_chain_level`.
-- [ ] Offering actions not built: 7.2's newer action types and `OfferingOpenState.actionVec`, and
-  the open state ids of the post-3.4 offerings (`OPEN_STATE_OFFERINGPARI` and later), which read
-  closed. The level rows add `GRANT_UNIQUE_ITEM`, `SET_QUEST_GLOBAL_VAR` and
-  `IMPROVE_TPS_STAMINA`; the open state rows' `actionVec` holds `SET_OPEN_STATE`, `ADD_SCENE_TAG`,
-  `DEL_SCENE_TAG`, `UNLOCK_POINT`, `REFRESH_GROUP_SUITE` and `PLAY_CUTSCENE`. Official 3.4 has none
-  of them and this plan has not designed them, nor when an open state row's actions run.
+- [x] Offering actions `GRANT_UNIQUE_ITEM` and `SET_QUEST_GLOBAL_VAR`, the open state rows'
+  `actionVec` (`SET_OPEN_STATE`, `ADD_SCENE_TAG`, `DEL_SCENE_TAG`, `UNLOCK_POINT`,
+  `REFRESH_GROUP_SUITE`, `PLAY_CUTSCENE`) and the open state ids of the post-3.4 offerings
+  (`OPEN_STATE_OFFERINGPARI` and later), as designed under `offering`.
+- [ ] Client recovery: the 7.2 client's `PROP_MAX_TPS_STAMINA` number (and whether
+  `IMPROVE_TPS_STAMINA` also fills `PROP_CUR_PERSIST_TPS_STAMINA`); until then offering 19's
+  `IMPROVE_TPS_STAMINA` is logged as not built. Genshin-Reverse's 7.1 metadata index names both
+  props without their numbers, and neither the maintainer-supplied 7.2 version dump nor
+  player-core's `PlayerProp` has them.
 - [x] Stage 2 rows for explore, reputation and investigation; `explore.rs`, `investigation.rs`
   and `reputation.rs` without requests, tests first each; the seam's `GetInvestigationMonsterReq`
   and explore point routes.
@@ -2287,3 +2309,26 @@ None.
   another `fail_at` and does nothing) and resends `HuntingOngoingNotify`, which official also
   sends mid-session from its scene entry repair (agent: keep the time left). The fail timer moved
   into `arm_fail_timer`. Test seen failing first; in-game check under FEA-311, not run.
+- [11-25-2026] (20:10:47) On `feat/feature-exploration-post34-offering-actions`: the 7.2 offering
+  actions and the post-3.4 offerings' open state ids, as designed under `offering`. Agent picks,
+  none with an official 3.4 reference:
+  - `GRANT_UNIQUE_ITEM` grants one only while none is held (offerings 10 to 12 grant the same
+    stack-limit-1 widget on levels 1 to 3), cut to the stack limit, reason `OFFERING_LEVEL`.
+  - `SET_QUEST_GLOBAL_VAR` reads `"<key>,<value>"` and sets it as the quest exec does.
+  - An open state row's `actionVec` runs when its open state opens, not on the first
+    `OfferingInteractReq`: its `SET_OPEN_STATE` opens the region's offering UI state (6013, 6703,
+    7020, each `allowClientOpen` with a system open popup), which reads as part of the offering
+    becoming available. It runs again only if a GM closes and reopens the state.
+  - `UNLOCK_POINT` reads `"<point>"` in the row's `sceneID` or `"<point>,<scene>"` (rows 17 and
+    18 carry `"14,102"` and `"55,102"` with `sceneID` 102 and `scenePointID` 14 and 55).
+  - `REFRESH_GROUP_SUITE` goes to the group's own scene (rows 22 and 24 name groups of scenes 1159
+    and 1164 while their `sceneID` is 3), through the seam's `GroupRequest::Refresh`.
+  - `PLAY_CUTSCENE` is a `CutSceneBeginNotify` to the player alone with nothing waited on, so a
+    guest in the scene is not shown another player's offering opening.
+  - The open state ids are the 7.2 client's `OpenStateType` constants; the 7.2 open state table
+    agrees (each opens on a quest, and 6013, 6703 and 7020, the values the rows' `SET_OPEN_STATE`
+    sets, are the `_UI` states).
+  Not built: `IMPROVE_TPS_STAMINA` (offering 19, `"40"` on levels 1 to 5): Genshin-Reverse's 7.1
+  metadata index names `PROP_MAX_TPS_STAMINA` and `PROP_CUR_PERSIST_TPS_STAMINA`, but their
+  numbers are not recovered (Tasks). Tests seen failing against `todo!()` stubs first. In-game checks under FEA-143,
+  unticked, not run.

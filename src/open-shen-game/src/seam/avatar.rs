@@ -12,6 +12,7 @@ use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{AvatarInfo, SceneEntityInfo, SceneTeamAvatar};
 use open_shen_types::{EntityId, LifeState};
+use open_shen_world_ability::equip_affix_list;
 use open_shen_world_combat::{DamageHooks, FightProps, Life, saved_view};
 use open_shen_world_scene::enter::{Entering, SameScene};
 use open_shen_world_scene::events::EnteredScene;
@@ -124,6 +125,7 @@ fn avatar_life_state(world: &World, avatar: Entity) -> Option<LifeState> {
 
 /// Official `Avatar::toClient`: saved state until world-combat sums props, then live, unbuffed.
 fn world_avatar_fields(world: &World, avatar: Entity, info: &mut AvatarInfo) {
+    info.equip_affix_list = equip_affix_list(world, avatar);
     if let Some((props, life)) = saved_view(world, avatar) {
         info.fight_prop_map = props.appear_map();
         info.life_state = life.code();

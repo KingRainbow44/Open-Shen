@@ -10,7 +10,7 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType};
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
-    AbilityTables, AnimalEntity, AvatarCurveRow, BlossomChestRow, BlossomRefreshType,
+    AbilityTables, AnimalEntity, AvatarCurveRow, BlossomChestRow, BlossomRefreshType, BuffRow,
     ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops, ConstValueRow, ConstValues,
     CurveInfo, DropTables, DungeonChallengeRow, DungeonTables, EnvAnimalGatherRow,
     ExplorationTables, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow,
@@ -18,14 +18,14 @@ use open_shen_resources::{
     InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MonsterMultiPlayerRow,
     MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PlatformPoint, PointArray,
     PropGrowCurve, ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays,
-    SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable, VehicleConfig,
-    VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
+    SceneRoute, SceneRoutes, SceneRow, SceneTables, ServerBuffType, Table as ResourceTable,
+    VehicleConfig, VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
     ItemId, ItemType, LifeState, MonsterId, NpcId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
-use open_shen_world_combat::{FightProps, HpGuards, Life, refresh};
+use open_shen_world_combat::{BuffId, FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::group::{GroupIndex, GroupKey, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, load_scene_scripts};
@@ -79,6 +79,7 @@ pub(crate) const SAKURA_CHAIN: u32 = 100002;
 pub(crate) const VIEWPOINT: GadgetId = GadgetId(70800028);
 /// Typed `Vehicle`, 7.2's skiff, with its config's level 30 and 240 stamina.
 pub(crate) const SKIFF: GadgetId = GadgetId(45001001);
+pub(crate) const SKIFF_BUFF: BuffId = BuffId(600201);
 /// Scene 3's point array 900: points 1, 2 and 3 along x, point 3 a reach event.
 pub(crate) const POINT_ARRAY: u32 = 900;
 /// Scene routes 7 and 8: one way from (150, 0, 150), 20 m along x and z at 2 m/s.
@@ -108,7 +109,7 @@ pub(crate) const ORE_VEIN_POINT: u32 = 7002;
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
 /// Attaches to `equip03`, like 7.2's Cryo Hilichurl spear.
 pub(crate) const MONSTER_SPEAR: GadgetId = GadgetId(42101019);
-/// Typed `EnvAnimal`: 60 s alive, a 4 m escape radius, 1 s to escape, one `BUTTERFLY_WING`.
+/// Typed `EnvAnimal`: 60 s alive, a 4 m escape radius, 1 s to escape, one `BUTTERFLY_WING`, no rain.
 pub(crate) const BUTTERFLY: GadgetId = GadgetId(70590006);
 pub(crate) const BUTTERFLY_WING: ItemId = ItemId(100072);
 /// Typed `EnvAnimal` without a gather row.
@@ -227,6 +228,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::monster::watcher::WatcherProgressAdded>);
         r.on_event(record::<crate::subfield::SubfieldDropped>);
         r.on_event(record::<crate::vehicle::VehicleEntered>);
+        r.on_event(record::<crate::vehicle::VehicleKilled>);
         r.on_event(record::<open_shen_world_combat::CreatureDied>);
         r.on_event(record::<open_shen_world_ability::AvatarSkillStarted>);
 
@@ -301,10 +303,18 @@ pub(crate) fn table() -> VisionTable {
     .unwrap()
 }
 
+/// The 7.2 `Skiff_Normal_01` block.
 const SKIFF_CONFIG: VehicleConfig = VehicleConfig {
     vehicle_type: VehicleType::Skiff,
     default_level: 30,
-    stamina_upper_limit: 240.0,
+    server_buff_id: Some(SKIFF_BUFF.0),
+    stamina: VehicleStamina {
+        upper_limit: 240.0,
+        dash_cost_per_s: 10.2,
+        sprint_cost: 1.0,
+        recover_per_s: 25.0,
+        recover_wait_s: 1.5,
+    },
 };
 
 fn hp_row(id: GadgetId, gadget_type: &str, json_name: &str) -> GadgetRow {
@@ -678,7 +688,7 @@ fn monster_tables() -> MonsterTables {
         alive_time_s: 60,
         escape_radius_m: 4,
         escape_time_s: 1,
-        ..EnvAnimalGatherRow::default()
+        exclude_weathers: "雨,雷雨".to_owned(),
     };
     let firefly = EnvAnimalGatherRow {
         animal_id: FIREFLY.0,
@@ -772,8 +782,17 @@ pub(crate) fn pack() -> ResourcePack {
         gadget_id: RELIC_DROP,
         ..ReliquaryRow::default()
     };
+    let skiff_buff = BuffRow {
+        server_buff_id: SKIFF_BUFF.0,
+        server_buff_type: ServerBuffType::Team,
+        time_s: -1.0,
+        is_del_when_leave_scene: true,
+        ..BuffRow::default()
+    };
     pack.set_item(ItemTables {
         const_values: const_values(),
+        buffs: ResourceTable::from_rows("ServerBuffExcelConfigData.json", vec![skiff_buff])
+            .unwrap(),
         materials: ResourceTable::from_rows("MaterialExcelConfigData.json", material_rows())
             .unwrap(),
         reliquaries: ResourceTable::from_rows("ReliquaryExcelConfigData.json", vec![relic])

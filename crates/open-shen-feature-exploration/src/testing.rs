@@ -1,6 +1,6 @@
 //! Test-only `Harness`: one restored player over a hand-built city, its handbook and its enemies.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -12,6 +12,7 @@ use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::item;
 use open_shen_player_core::item::ActionReason;
 use open_shen_player_core::scene_progress;
+use open_shen_player_quest::intent::SetSceneTag;
 use open_shen_player_watcher::{WatcherId, WatcherKind};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
@@ -41,13 +42,14 @@ use open_shen_resources::{
     ReputationCityRow, ReputationEntrance, ReputationEntranceRow, ReputationExploreRow,
     ReputationLevelRow, ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow,
     RewardRow, RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType,
-    RoutineTypeRow, SceneTables, SubQuestRow, Table, TribeExploreRow, TribeLevelRow, TribeQuestRow,
-    TribeRow, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
-    WorldAreaAction, WorldAreaRow, WorldAreaType,
+    RoutineTypeRow, ScenePoint, ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table,
+    TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig, TypeName,
+    WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction, WorldAreaRow,
+    WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, MonsterId, QuestId,
-    RewardId, SceneId, Uid, UnixMillis, Vec3,
+    AvatarId, DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, MonsterId, PointId,
+    QuestId, RewardId, SceneId, Uid, UnixMillis, Vec3,
 };
 
 use crate::blossom::BlossomReads;
@@ -144,6 +146,25 @@ pub(crate) const OFFERING_GEMS: u32 = 3;
 const OFFERING_REWARD: RewardId = RewardId(8107);
 /// `OPEN_STATE_SNOW_MOUNTAIN_ELDER_TREE`, `OPEN_STATE_ORAIONOKAMI`, `OPEN_STATE_LUMEN_STONE`.
 const OFFERING_OPEN_STATES: [u32; 3] = [1406, 2000, 2600];
+
+/// Levels 0 to 2, each granting `WIDGET`; level 2 also sets `SHRINE_VAR` to 1.
+pub(crate) const OFFERING_SHRINE: u32 = 4;
+/// `OPEN_STATE_NORDKALAI_OFFERING_01`, the shrine's; opening it runs the row's actions.
+pub(crate) const SHRINE_OPEN_STATE: u32 = 6004;
+/// What the shrine's `SET_OPEN_STATE` opens.
+pub(crate) const SHRINE_UI_STATE: u32 = 6013;
+/// A waypoint of `CITY_SCENE`, the shrine row's scene.
+pub(crate) const SHRINE_POINT: u32 = 1708;
+/// A waypoint of `ROOM_SCENE`, unlocked as `"<point>,<scene>"`.
+pub(crate) const ROOM_POINT: u32 = 2;
+pub(crate) const ROOM_SCENE: u32 = 1159;
+pub(crate) const SHRINE_TAG_OLD: u32 = 1647;
+pub(crate) const SHRINE_TAG_NEW: u32 = 1648;
+pub(crate) const SHRINE_GROUP: u32 = 133602047;
+pub(crate) const SHRINE_CUTSCENE: u32 = 188;
+pub(crate) const SHRINE_VAR: u32 = 7603901;
+/// A stack-limit-1 widget.
+pub(crate) const WIDGET: ItemId = ItemId(220123);
 
 /// `CITY`'s wealth blossom, one camp moving after every claim.
 pub(crate) const BLOSSOM_WEALTH: u32 = 1;
@@ -434,7 +455,67 @@ fn offering_levels() -> Vec<OfferingLevelRow> {
         },
     ];
     rows.extend((0..=3).map(|level| offering_level(OFFERING_CONTINUOUS, level, 1)));
+    rows.extend(shrine_levels());
     rows
+}
+
+fn offering_action(action_type: OfferingActionType, param: String) -> OfferingAction {
+    OfferingAction { action_type, param }
+}
+
+fn shrine_levels() -> [OfferingLevelRow; 3] {
+    let widget = || offering_action(OfferingActionType::GrantUniqueItem, WIDGET.0.to_string());
+    let var = offering_action(
+        OfferingActionType::SetQuestGlobalVar,
+        format!("{SHRINE_VAR},1"),
+    );
+    [
+        offering_level(OFFERING_SHRINE, 0, 0),
+        OfferingLevelRow {
+            action_vec: vec![widget()],
+            ..offering_level(OFFERING_SHRINE, 1, 1)
+        },
+        OfferingLevelRow {
+            action_vec: vec![var, widget()],
+            ..offering_level(OFFERING_SHRINE, 2, 1)
+        },
+    ]
+}
+
+fn shrine_open() -> OfferingOpenStateRow {
+    let action = offering_action;
+    let actions = vec![
+        action(
+            OfferingActionType::SetOpenState,
+            format!("{SHRINE_UI_STATE},1"),
+        ),
+        action(
+            OfferingActionType::DelSceneTag,
+            format!("{CITY_SCENE},{SHRINE_TAG_OLD}"),
+        ),
+        action(
+            OfferingActionType::AddSceneTag,
+            format!("{CITY_SCENE},{SHRINE_TAG_NEW}"),
+        ),
+        action(OfferingActionType::UnlockPoint, SHRINE_POINT.to_string()),
+        action(
+            OfferingActionType::RefreshGroupSuite,
+            format!("{SHRINE_GROUP},2"),
+        ),
+        action(
+            OfferingActionType::PlayCutscene,
+            SHRINE_CUTSCENE.to_string(),
+        ),
+        action(
+            OfferingActionType::UnlockPoint,
+            format!("{ROOM_POINT},{ROOM_SCENE}"),
+        ),
+    ];
+    OfferingOpenStateRow {
+        scene_id: SceneId(CITY_SCENE),
+        action_vec: actions,
+        ..offering_open(OFFERING_SHRINE, "OPEN_STATE_NORDKALAI_OFFERING_01")
+    }
 }
 
 fn offering_tables() -> (Vec<OfferingOpenStateRow>, Vec<OfferingVersionRow>) {
@@ -448,6 +529,7 @@ fn offering_tables() -> (Vec<OfferingOpenStateRow>, Vec<OfferingVersionRow>) {
             is_allow_host_in_mp_mode: true,
             ..offering_open(OFFERING_AUTO, "OPEN_STATE_LUMEN_STONE")
         },
+        shrine_open(),
     ];
     let version = |id, level_limit| OfferingVersionRow {
         id,
@@ -474,10 +556,24 @@ fn scene_tables() -> SceneTables {
         refresh_type: RefreshType::Weekly,
         time: vec![14400],
     };
+    let waypoint = |point| {
+        let config = ScenePoint {
+            kind: ScenePointKind::SceneTransPoint,
+            ..ScenePoint::default()
+        };
+        ScenePoints {
+            points: BTreeMap::from([(PointId(point), config)]),
+        }
+    };
+    let points = HashMap::from([
+        (SceneId(CITY_SCENE), waypoint(SHRINE_POINT)),
+        (SceneId(ROOM_SCENE), waypoint(ROOM_POINT)),
+    ]);
     SceneTables {
         cities: Table::from_rows("cities", vec![city]).unwrap(),
         refresh_policies: Table::from_rows("refresh policies", vec![weekly]).unwrap(),
         world_areas: Table::from_rows("world areas", vec![area(AREA_1), area(AREA_2)]).unwrap(),
+        points,
         ..SceneTables::default()
     }
 }
@@ -1075,6 +1171,7 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
     };
     let mut open_states = vec![closed(CITY_OPEN_STATE), manual, closed(HOME_OPEN_STATE)];
     open_states.extend(OFFERING_OPEN_STATES.map(closed));
+    open_states.extend([SHRINE_OPEN_STATE, SHRINE_UI_STATE].map(closed));
     let fisher = AvatarRow {
         id: FISHER,
         initial_weapon: FISHER_WEAPON,
@@ -1100,7 +1197,11 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         stack_limit: 99_999,
         ..MaterialRow::default()
     };
-    let materials = vec![material(OCULUS), material(FRUIT), material(GEM)];
+    let widget = MaterialRow {
+        stack_limit: 1,
+        ..material(WIDGET)
+    };
+    let materials = vec![material(OCULUS), material(FRUIT), material(GEM), widget];
     let history = ConstValueRow {
         name: "CONST_VALUE_CITY_REPUTATION_PARAM".into(),
         value: ["2", "3", "", "4043", "", ""].map(String::from).to_vec(),
@@ -1207,6 +1308,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(record_intent::<NotifyOfferingGroup>);
         registrar.on_event(record_event::<OfferingLevelChanged>);
         registrar.on_intent(record_intent::<GroupRequest>);
+        registrar.on_intent(record_intent::<SetSceneTag>);
         registrar.on_event(record_event::<BlossomProgressFinished>);
         registrar.on_intent(record_intent::<GrantBlossomBagReward>);
         registrar.on_event(record_event::<ReputationRequestFinished>);
@@ -1393,6 +1495,11 @@ impl Harness {
         self.registry
             .restore_player(&mut self.world, uid, &save, WorldRole::Guest)
             .unwrap()
+    }
+
+    pub fn set_open_state(&mut self, id: u32, value: u32) {
+        open_state::set(&mut self.world, self.player, OpenStateId(id), value);
+        self.settle();
     }
 
     pub fn open_offerings(&mut self) {

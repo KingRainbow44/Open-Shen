@@ -17,7 +17,8 @@ monster weapons and the monster death pipeline.
   the empty drop rows by table, and the script gadgets with no level the server refuses. Prints and
   counts each script that fails to load; stops on a Lua memory failure.
 - `proto/save.proto`: Save parts `GroupGadgetsCompBin` (with the fish pool's `FishPoolPartBin`,
-  105) and `GroupMonstersCompBin`; pinned by `proto/schema.lock`.
+  105), `GroupMonstersCompBin` and the world owner's `EnvAnimalZonesCompBin`; pinned by
+  `proto/schema.lock`.
 - `src/ability.rs`: The gadget ability executors registered in `lib.rs`, official 3.4
   `AbilityComp` handlers: `CreateGadget` (`byServer` only, at the payload's pose and in its room,
   owned by the source or target, `AbilityGadget` filling `SceneGadgetInfo.ability_gadget`),
@@ -97,9 +98,14 @@ monster weapons and the monster death pipeline.
   tests drive the logged 7.2 Anemo Traveler tap invoke to `AvatarSkillStarted` for skill 10067,
   and `DropBall_Base_1` applied to a monster to two Anemo particles.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
-  fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
-  one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`; the
-  alive-time leave hands a scene spawn's zone slot back through `scene_env_animal.rs`).
+  fireflies): `EnvAnimal`, `EnvAnimalRules`, `FirewormEscape`, the catch (dead, then
+  `VISION_PICKUP`) and the one-second pass (far-away death, alive time and escape radius
+  `VISION_GATHER_ESCAPE`; the alive-time leave hands a scene spawn's zone slot back through
+  `scene_env_animal.rs`; fireworm 70590008 blinks 5 m away in a big world, official
+  `firewormSpecialEscape`, until its blink count runs out).
+- `src/env_zones.rs`: `EnvAnimalZones`, the scene env animal zone counts by scene on the world
+  owner (official `SceneEnvAnimalCompBin`), save part `world-gadget/env-animals`
+  (`ENV_ANIMAL_ZONES`), and `reset_env_animal_zones`, official `fromBin`'s login day check.
 - `src/equip_parts.rs`: The monster equip part actions `TriggerDropEquipParts`,
   `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart` (official `Monster`'s weapon gadget
   map, here `Monster.weapons`): a part is a weapon's `EquipPart`, else its gadget config's
@@ -124,7 +130,8 @@ monster weapons and the monster death pipeline.
   `spawn_gadget` (an owned one inherits the owner's
   origin owner; a script gadget whose prop row has
   no curve at its level is refused, `NoGadgetCurve`; props from world-combat's
-  `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities`),
+  `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities`;
+  `spawn_gadget_as` appears with another vision type than `VISION_BORN`),
   046's spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living
   gadget's HP to zero), `report_death`, `record_left` (dead record through world-group's
   `record_deleted`, current suite only), `leave_dead` and `leave_dead_as`
@@ -288,7 +295,7 @@ monster weapons and the monster death pipeline.
   and whole-span wait quirks kept), `temp_delay_ms` and
   `next_check_ms` (official `checkNextReachTriggerPoint`, its current-wait formula and 10 s cap).
 - `src/scene_env_animal.rs`: Official `SceneEnvAnimalComp` on every big world scene: `SpawnRules`
-  from the const table, `SceneEnvAnimals` (tracked animals and zone counts, runtime only) and the
+  from the const table, `SceneEnvAnimals` (tracked animals, runtime only) and the
   pass every `interval_s` on the world root: groups the avatars, counts their animals, and per
   group under its cap draws a point 5 to 40 m from one avatar, keeps it in a `ZONE_ANIMAL` zone
   of that player's level-1 area, and spawns the zone's weighted animal for the scene owner's hour
@@ -296,8 +303,11 @@ monster weapons and the monster death pipeline.
   gadget carries its zone (`EnvAnimalZone`) and frees a slot of it when its alive time ends
   (`release_zone`, official `onEnvAnimalTimeout`, skipped for the first zone).
   `switch_scene_env_animals` backs 053's `SwitchSceneEnvAnimal` (official
-  `setIsEnableRefreshEnvAnimal`, and `clearEnvAnimals` with `VISION_MISS` for type 0). Not built: the weather change escape, the fireworm blink and the zone
-  counts' save.
+  `setIsEnableRefreshEnvAnimal`, and `clearEnvAnimals` with `VISION_MISS` for type 0).
+  `on_weather_change` (official `onWeatherChange`, run by the game's `weather` command) sends off
+  each tracked gadget the climate at its spot excludes; `fireworm_blink` (official
+  `fireWormEscapeBlink`) spawns the blinked fireworm with `VISION_MEET`. Zone counts live in
+  `env_zones.rs`.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
   `state_begin_time`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on a
   change), `revert_to_script`, `GadgetStateChanged` (with the gadget entity), the
@@ -328,8 +338,11 @@ monster weapons and the monster death pipeline.
   `SceneGadgetInfo.vehicle_info` and the rider avatar's `cur_vehicle_info`, and the rider's
   `VehicleEntered` and `VehicleExited` (official `EnterVehicleEvent` and `ExitVehicleEvent`, with
   the seconds seated from each `Rider`'s wall clock entry; `VehicleExited` goes through
-  `VehicleExitHooks`, inline). No distance or cooldown check: the `CONST_VALUE_VEHICLE_CONFIG`
-  slot order is unrecovered.
+  `VehicleExitHooks`, inline), the block's team buff while seated, vehicle stamina
+  (`change_stamina`, `proc_stamina`, `set_motion`; world-combat's `VehicleStaminaHooks` and an
+  `ENTITY_MOVE` route), `VehicleKilled` (official `VehicleKilledEvent`) and the
+  `ScenePlayerLocationNotify` `vehicle_loc_list`. No distance or cooldown check: the
+  `CONST_VALUE_VEHICLE_CONFIG` slot order is unrecovered.
 - `src/view.rs`: Official `GadgetViewComp` on `ViewPoint` gadgets: `View` (its info's
   `interact_id` is the gadget id), `SceneryViewed` for the codex, then the group death
   (`ANY_GADGET_DIE`, one-off record) and dead then `VISION_DIE` on a `Finish`.

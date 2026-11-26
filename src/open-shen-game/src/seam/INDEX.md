@@ -39,7 +39,8 @@ and info hooks, and the moderation callout.
   multiplayer only. The `InfoHooks::entity` hook: an avatar's `PROP_LEVEL` pair; world-combat's
   hook fills the fight props. `WorldAvatarView`: the avatar's entity id and scene from world-scene's
   `InScene`, and its fill: world-combat's saved state (`saved_view`) before the first recalc, then
-  its live fight props and life state, in `AvatarInfo`, and the same life state alone for
+  its live fight props and life state, in `AvatarInfo` with world-ability's
+  `equip_affix_list` (official `EquipComp::toClient`), and the same life state alone for
   player-core's expedition check. Both use `appear_map`, so ability buffs
   stay out but for max HP and max energy, as official. `DamageHooks::avatar_level`: the
   avatar's level from `AvatarCore`, for world-combat's damage recompute. The
@@ -131,7 +132,8 @@ and info hooks, and the moderation callout.
   the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
   world, each gadget of the old id in a loaded group of the city removed and made again from its
   config), world-gadget's `CityLevelRead` over the owner's statue levels, and the
-  `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
+  `NotifyOfferingGroup`, `GroupRequest` (a refresh sent on as `RefreshGroupSuite` in the group's
+  scene) and `BlossomReads`
   (`can_register_groups`, the scene tag read over world-scene's `active_scene_tags`) wiring; the
   blossom feeds (`SceneTagChanged` and `GroupsReplaced` to the owner's camps, world-gadget's
   `BlossomChestOpened` to its claimer's watchers) and the `GrantBlossomBagReward` executor (one
@@ -411,9 +413,13 @@ and info hooks, and the moderation callout.
   `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid` (with feature-exploration, the
   city levels too), `GetMapAreaReq` from
   player-core's `map_areas` of the world owner, and player-core's `notify_all_marks` on each
-  `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included);
-  `map_dest` and `map_reason` from player-core's transfer types to world-scene's. With
-  world-gadget, `CreateVehicleReq` (official `onCreateVehicleReq`: the point unlocked on the world
+  `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included),
+  player-core's `send_owner_levels` (the owner's chain levels) to a guest on co-op's
+  `PlayerJoinedWorld`;
+  `map_dest` and `map_reason` from player-core's transfer types to world-scene's. On
+  player-core's `LoggedIn`, world-gadget's `reset_env_animal_zones` (official
+  `SceneEnvAnimalComp::fromBin`'s day check). With world-gadget, `CreateVehicleReq` (official
+  `onCreateVehicleReq`: the point unlocked on the world
   owner's record, else `VEHICLE_POINT_NOT_UNLOCK`, then the point's config and world-gadget's
   `create_player_vehicle`; no distance or cooldown check, their const slots are unrecovered).
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
@@ -483,6 +489,7 @@ and info hooks, and the moderation callout.
   p1 the challenge index, p2 at most the least seconds left at its finish, 0 when none),
   `VehicleEntered` and (through world-gadget's `VehicleExitHooks`, inline, so a rider leaving the
   world steps before its save) `VehicleExited` to the rider when their vehicle type has a code,
+  world-gadget's `VehicleKilled` to the vehicle's owner,
   and with
   world-play a `GallerySettled` on `TimeUp` as `GalleryTimeUp` for a gallery player still in the
   gallery's scene, and a balloon or fall gallery's settle, to its owner alone and only when it

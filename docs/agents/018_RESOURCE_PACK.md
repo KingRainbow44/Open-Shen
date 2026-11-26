@@ -526,7 +526,7 @@ Initial tables:
 | `ReliquarySubStatWeight` | `affixId` | AstaPS-Resource `ExcelBinOutput/ReliquaryAffixExcelConfigData.json` `weight`, `upgradeWeight` (older client; `id` written as `affixId`) | seeded | 055, M2 |
 | `ReliquaryPowerupWeight` | `multiple` | Grasscutter's 90, 9, 1 per hundred (fan-made) | seeded (pack format 2.3) | 055, M4 |
 | `ReliquaryMainStatWeight` | `mainPropId` | AstaPS-Resource `ExcelBinOutput/ReliquaryMainPropExcelConfigData.json` `weight` (older client; `id` written as `mainPropId`) | seeded | 055, M2 |
-| `MaterialDelete` | `id` | rows recovered from the 7.2 client under the 3.4 columns, marked recovered; the 3.4 table was server-side | blocked: recovered | 055, M4 |
+| `MaterialDelete` | `id` | none: the 3.4 table was server-side and the 7.2 client holds no general rows, so rows come from recorded play (`079#expiring-material-delete-rows`) or an operator | read, ships empty (`server/material_delete.rs`) | 055, M4 |
 | `WorldSpawns` | `sceneId`, `groupId` | Grasscutter `Spawns.json` (fan-made); `GadgetSpawns.json` left out, its spawns carrying `gatherItemId` and `gadgetState`, which 017's `WorldSpawn` lacks, and no `blockId` | seeded (pack format 2.5, 3,194 entries); read only behind 049's switch, off by default; an entry may carry `refreshId` (046's refresh policy), which the seed lacks, so seeded kills never come back | 046, 049 |
 | `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` | `scheduleId`; `poolId` and `itemId`; `id`; `id` | none; Grasscutter's hand-authored banner file is the nearest | blocked, seedable; rows carry no window, banner windows are operator calendar entries (063, 036) | 063 |
 | `ShopStock` | `shopId` | only for shops absent from `ShopGoodsExcelConfigData` | not needed yet | 064 |
@@ -582,9 +582,13 @@ Gacha banner windows and battle pass seasons have no overlay columns or table: t
 only as operator entries in multi's calendar (063, 064, 036), since no data carries them.
 `ActivitySchedule` is the only pack calendar source.
 
-`MaterialDelete` rows carry the 3.4 columns, `id`, `expireType`, `expireTimeParam` (three
-values), `returnItems` and `roundType`, plus `"source": "Recovered"`; 055 reads them into its
-`MaterialDeleteRow`, and its recovery fixes the value forms.
+`MaterialDelete` rows carry the 3.4 columns, `{"id": 101001, "expireType": "CountDown",
+"expireTimeParam": ["604800"], "returnItemMap": {"202": 1.5}, "roundType": "ROUND_TYPE_FLOOR"}`:
+`expireType` is `CountDown` (seconds), `DelayWeekCountDown` (weeks 1 to 54, then seconds) or
+`DateTime` (`YYYY-MM-DD HH:MM:SS`, server local time); `returnItemMap` maps an item id to its
+per unit ratio and `roundType` defaults to floor; an optional `"source"` (`"Extracted"`,
+`"Curated"`) is for curators. 017 reads them into `ItemTables::material_deletes` and fails the
+load on a row official `checkMaterialDeleteExcelConfig` refuses.
 
 `DailyAttendanceConfig` is one object of the encounter point amounts 060 reads, every key
 optional: `dailyMaxPoint` (1600; the 7.2 client splits it evenly into the stages, so it also sets
@@ -761,7 +765,8 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   keyed by `mainPropId` and `affixId` in the build; tests first. Rebuild `packs/7.2.0` and its zip.
 - [ ] Seed `TeamCounterAvatars` (057) and `ReliquaryPowerupWeight` (055).
 - [ ] `MaterialDelete` (055) and `GachaProbRule`'s `radiance` (063): take the recovered rows from
-  their plans, marked `Recovered`.
+  their plans, marked `Recovered`. `MaterialDelete` is read (`server/material_delete.rs`) and has
+  no rows to take: they are server data, `079#expiring-material-delete-rows`.
 - [x] M3: the 7.2 binout rename table for `ConfigGlobalCombat` (`defaultTeamAbilities`,
   `nonHumanoidMoveAbilities`) and the HP debt keys of `Ability` (and its heal tag `$type`) in
   `names/binout/7.2.0/`, from evidence. Merge order: the pack branch

@@ -777,20 +777,26 @@ by `point_type`) and stay on the gather path.
 ```rust
 /// Unix seconds, 0 for unset, as official compares them.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct EnvAnimal { far_away_since_s: u64, escape_since_s: u64, disappear_at_s: u64 }
+pub struct EnvAnimal {
+    far_away_since_s: u64, escape_since_s: u64, disappear_at_s: u64,
+    blinks: u32,   // official `escape_num_`
+}
 
-/// `CONST_VALUE_ENV_ANIMAL_REFRESH` slots 1 (radius) and 2 (time), and whether
-/// `CONST_VALUE_FIREWORM_ESCAPE_PARMA` makes 70590008 blink.
+/// `CONST_VALUE_ENV_ANIMAL_REFRESH` slots 1 (radius) and 2 (time), and the fireworm's blink.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EnvAnimalRules { pub far_away: FarAway, pub fireworm_blinks: bool }
+pub struct EnvAnimalRules { pub far_away: FarAway, pub fireworm: FirewormEscape }
 pub struct FarAway { pub radius_m: u32, pub after_s: u32 }
+/// `CONST_VALUE_FIREWORM_ESCAPE_PARMA` slots 0, 1 and 2; a missing slot reads 0.
+pub struct FirewormEscape { pub radius_m: u32, pub appear_radius_m: u32, pub max_blinks: u32 }
 
 impl EnvAnimalRules {
     pub fn from_const_values(values: &ConstValues) -> Result<Self, NoEnvAnimalRefresh>;
 }
+impl FirewormEscape { fn blinks_after(self, blinks: u32) -> bool; }
 
-enum Leave { Die, Escape, Timeout }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE alone,
-                                      // Timeout also handing back a scene spawn's zone slot
+enum Leave { Die, Escape, Timeout, Blink }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE
+                                             // alone; Timeout also hands back a zone slot;
+                                             // Blink is 049's `fireworm_blink`, then Escape
 ```
 
 - Load: without readable refresh slots 1 and 2, `from_const_values` answers
@@ -816,9 +822,16 @@ enum Leave { Die, Escape, Timeout }   // LIFE_DEAD then VISION_DIE; VISION_GATHE
   2. Alive time: `now > disappear_at_s` leaves with `Leave::Timeout`, `VISION_GATHER_ESCAPE`
      after 049's `release_zone` (official `onEnvAnimalTimeout`) for a gadget the scene spawner
      placed.
-  3. Fireworm: 70590008 (hard-coded by official) with `fireworm_blinks` would blink to a point
-     `appear_radius` away (`SceneEnvAnimalComp::fireWormEscapeBlink`, a new gadget with
-     `VISION_MEET`); not built, so it neither blinks nor escapes here.
+  3. Fireworm (official `firewormSpecialEscape`): 70590008 (hard-coded by official) blinks while
+     `max_blinks` is over its `blinks` and both radii are non-zero (`blinks_after`). The slots
+     follow official `checkEnvAnimalConfig`'s locals: 0 the escape radius, 1 the appear radius,
+     2 the blink count (7.2: 3 m, 5 m, two blinks). Such a pass skips step 4: with a current
+     avatar within `radius_m` (plane distance, strict) in a big world scene, 049's
+     `fireworm_blink` spawns a new 70590008 `appear_radius_m` away on the plane (049's
+     `ring_point`, an angle drawn in `[0, 2pi)` from `WorldRng`, the height kept) carrying
+     `blinks + 1`, then
+     this one leaves with `VISION_GATHER_ESCAPE`. Outside a big world nothing happens (official
+     acts only on a `PlayerWorldScene`). Past its blinks it takes step 4 like any animal.
   4. Escape: without a row nothing happens. The first pass with a current avatar within
      `escapeRadius` (plane distance, strict) starts the clock, which never resets; past
      `escapeTime` (strictly) it leaves with `Leave::Escape`.
@@ -827,10 +840,12 @@ enum Leave { Die, Escape, Timeout }   // LIFE_DEAD then VISION_DIE; VISION_GATHE
   record as 049's `capture`, so it stays gone until its group refreshes.
 - `excludeWeathers` and the zone index are read only by `SceneEnvAnimalComp` for the animals it
   spawned (`onWeatherChange`, `onEnvAnimalTimeout`), so neither applies to a group gadget. Its
-  spawn draw reads `excludeWeathers` (049); `onWeatherChange` is not built. The zone index is
+  spawn draw and 049's `on_weather_change` read `excludeWeathers`. The zone index is
   049's `EnvAnimalZone`, set by `createAnimal` (`setZoneIndex`) and read on the alive-time
   leave, which official skips at index 0.
 - Not built: the player `EnvAnimalEvent`, the drop hint notify and the item limit output record.
+- Tests: the fireworm slots, `blinks_after` and the blink step as plain functions;
+  the blink, the blink count running out and the blink outside a big world on a test world.
 
 ### Viewpoints (`view.rs`)
 
@@ -1424,7 +1439,9 @@ with `VISION_DIE`; else dropped with a log. Not built: no 7.2 command id is mapp
 
 Official 3.4 `GadgetVehicleComp`, `Scene::createPlayerVehicle` and `GadgetHandler`'s two vehicle
 requests. Game data: the `BinOutput/Gadget` config's `vehicle` block (017's `GadgetConfigs::vehicle`:
-`vehicleType` as `VehicleType`, `defaultLevel`, `stamina.staminaUpperLimit`, left out when
+`vehicleType` as `VehicleType`, `defaultLevel`, `serverBuffId` as `server_buff_id` (`None` for 0)
+and the `stamina` block as `VehicleStamina` (`staminaUpperLimit`, `dashStaminaCost`,
+`sprintStaminaCost`, `staminaRecoverSpeed`, `staminaRecoverWaitTime`), left out when
 `vehicleType` is `None`); the 7.2.0 pack has 51 excel rows of type `Vehicle` (Skiff, Sorush,
 Natsaurus and ParamMove blocks).
 
@@ -1435,6 +1452,8 @@ pub struct Vehicle {
     pub owner: Option<Uid>,          // official owner_player_wtr; none for a group's vehicle
     pub seats: BTreeMap<u32, Rider>, // official slot_player_map
     pub cur_stamina: f32,
+    pub last_cost_ms: u64,           // scene ms, official last_cost_stamina_time_ms_
+    pub motion: MotionState,         // official Entity::motion_state_
 }
 /// Official `VehicleMember`.
 pub struct Rider { pub uid: Uid, pub entered_s: u32 }   // wall clock, official getNow
@@ -1442,7 +1461,14 @@ impl Vehicle {
     pub fn check_seat(&self, slot: u32) -> Result<(), Retcode>;   // slot 0 only, then free
     pub fn slot_of(&self, uid: Uid) -> Option<u32>;
     pub fn leave(&mut self, uid: Uid) -> Option<(u32, Rider)>;
+    pub fn change_stamina(&mut self, delta: f32, limit: f32, now_ms: Option<u64>) -> bool;
+    pub fn proc_stamina(&mut self, stamina: &VehicleStamina, interval: Duration,
+                        force_recover: bool, now_ms: Option<u64>) -> bool;
+    pub fn set_motion(&mut self, state: MotionState) -> bool;   // true: a dash starts
 }
+/// Official `VehicleKilledEvent`, an event to the owner's routes.
+pub struct VehicleKilled { pub owner: Uid, pub vehicle_type: VehicleType,
+                           pub attacker: Option<EntityCategory> }
 /// Official `EnterVehicleEvent` (an event) and `ExitVehicleEvent` (run through the hooks).
 pub struct VehicleEntered { pub uid: Uid, pub gadget_id: GadgetId, pub vehicle_type: VehicleType }
 pub struct VehicleExited { pub uid: Uid, pub vehicle_type: VehicleType, pub seated_s: u32 }
@@ -1475,20 +1501,52 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   seat free (`VEHICLE_SLOT_OCCUPIED`), then off any other vehicle, seated, the vehicle's authority
   forced to the driver's peer and `VehicleStaminaNotify { entity_id, cur_stamina }` to the driver,
   then `VehicleInteractRsp { entity_id, interact_type: IN, member { uid, avatar_guid, pos } }` to
-  the vehicle's scene. Not built: official's distance check (`getEnterVehicleMaxDistance`, a
-  `CONST_VALUE_VEHICLE_CONFIG` slot nobody has recovered, Tasks), the team buff of the block's
-  `serverBuffId` (player-core's team buffs, through the seam), stamina recovery over time
-  (`procVehicleStamina`, driven by 045's stamina mixins, which skip vehicles), the
-  `VehicleKilledEvent` (no route reads it yet), official `triggerVehicleFriends` and the last
-  valid position kept on enter. The seat records the wall clock second of the entry, and after
-  the response `VehicleEntered { uid, gadget_id, vehicle_type }` goes to the rider's routes:
+  the vehicle's scene. Official `onPlayerEnterVehicle` runs between the seat and the slot 0
+  steps: the block's `server_buff_id`, when set, goes on the rider's team through 042's
+  `add_team_buff` with its row's time (a refusal is logged). The slot 0 steps also run
+  `procVehicleStamina` with a forced recovery over the scene ms since the last cost, unnotified,
+  before the stamina notify. Not built: official's distance check (`getEnterVehicleMaxDistance`,
+  a `CONST_VALUE_VEHICLE_CONFIG` slot nobody has recovered, `079#vehicle-const-slot-order`),
+  official `triggerVehicleFriends` and the last valid position kept on enter. The seat records
+  the wall clock second of the entry, and after the response `VehicleEntered { uid, gadget_id,
+  vehicle_type }` goes to the rider's routes:
   059's `ENTER_VEHICLE` content (the gadget id) and 061's `ENTER_VEHICLE` watcher (the type).
-- `exit`: frees the rider's seat (`NOT_IN_VEHICLE` when none), then the `OUT` response, with the
-  same member, to the vehicle's scene, then `VehicleExited { uid, vehicle_type, seated_s }` (the
+- `exit`: frees the rider's seat (`NOT_IN_VEHICLE` when none), takes the block's team buff off
+  the rider (`del_team_buff_id`, official `onPlayerExitVehicle`; none for a player gone from the
+  world), then the `OUT` response, with the same member, to the vehicle's scene, then
+  `VehicleExited { uid, vehicle_type, seated_s }` (the
   seconds since the entry, 0 when the clock went back) to each `VehicleExitHooks` hook, where the
   seam feeds 061's `VEHICLE_DURATION`. Every exit raises it, a death's and a scene leave's too,
   as all run official `exitVehicle`. A hook, not a queued event: official notifies inline, and a
   player leaving the world is saved and removed before the signal queue settles.
+- Stamina, official `changeCurStamina`, `procVehicleStamina` and `notifyStamina`. A change of no
+  more than `f32::EPSILON` does nothing; a gain stops at `upper_limit`, a cost at 0 and stamps
+  `last_cost_ms` with the vehicle's scene clock. A notify (`VehicleStaminaNotify { entity_id,
+  cur_stamina }`) goes to the slot 0 rider only, and only when the value moved. A step over an
+  interval: kept motion `SKIFF_DASH` without a forced recovery costs `dash_cost_per_s` per
+  second; otherwise, once `recover_wait_s` has passed since the last cost, it gains
+  `recover_per_s` per second (at most 100000 a step). 042's `StaminaHooks::vehicles`
+  (`VehicleStaminaHooks { tick, max, change }`) reach it from crates below this one:
+  - `tick`: 042's 200 ms timer, in the branch where the avatar would recover and before that
+    recovery (official `procStaminaInTimer`'s default branch), steps the vehicle the player rides
+    in slot 0 and notifies.
+  - `max` and `change`: 045's `AbilityCostStaminaMixin` on a non-avatar costs `(max * ratio +
+    delta) * 0.3` of a vehicle's own stamina, and `ReviveStamina` on a non-avatar target fills a
+    vehicle's; both notify (official `handleMixinInvokeEntry` and `reviveStaminaHandler`).
+  - The motion: an `ENTITY_MOVE` route after 039's (`on_vehicle_move`) keeps a vehicle's motion
+    state as official `Entity::setMotionState` (`NONE`, `NOTIFY`, `LAND_SPEED`, `FORCE_SET_POS`
+    and the same state keep it), and a turn into `SKIFF_DASH` costs `sprint_cost` once, notified
+    (official `GadgetVehicleComp::setMotionState`).
+- Killed: a vehicle with an owner still in the world, dying through its HP (042's
+  `CreatureDied`, subscribed before the gadget death pipeline), raises `VehicleKilled { owner,
+  vehicle_type, attacker }` (official `onDie`): the killer's top owner through the gadget owners,
+  else the killer, as its entity category. The seam feeds 061's `VEHICLE_KILLED_BY_MONSTER`
+  (p0 the vehicle type, counted when the attacker is a monster; 7.2's row 81077 carries a p1 3.4
+  never reads). A replace or a guest's leave kills too, with no attacker.
+- Locations: 039's `InfoHooks::scene_locations` fills `ScenePlayerLocationNotify.vehicle_loc_list`
+  with every owned vehicle of the scene, by owner uid then gadget id (official
+  `player_vehicle_map_`): `owner_uid`, `gadget_id`, `entity_id`, `pos`, `rot`, `cur_hp`, `max_hp`
+  and `uid_list`, the seated uids still in the world (official `getInVehicleUidVec`).
 - `VehicleType` is official 3.4 `data::VehicleType`: `Ship` 1, `Skiff` 2, then the post-3.4
   names as recovered from the 7.2 client: `Sorush` 3, `Natsaurus` 4, `ParamMove` 5 (the 7.2
   achievements 81335 and 81336 name type 3 with a Sorush gadget list in a later param 3.4 never
@@ -1526,12 +1584,14 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   (`VEHICLE_POINT_NOT_UNLOCK`), then `vehicle_id` echoed, the point's config in that scene (-1),
   `create_player_vehicle` (-1 on a refusal) and the new `entity_id`. Not built: official's plane
   distance from the point (`CREATE_VEHICLE_POS_INVALID`) and the per-player cooldown
-  (`CREATE_VEHICLE_IN_CD`), both `CONST_VALUE_VEHICLE_CONFIG` slots (Tasks); the replace rule keeps
-  one vehicle per gadget meanwhile.
+  (`CREATE_VEHICLE_IN_CD`), both `CONST_VALUE_VEHICLE_CONFIG` slots
+  (`079#vehicle-const-slot-order`); the replace rule keeps one vehicle per gadget meanwhile.
 - 053's `CreateVehicle` (`open-shen-script-world-gadget`, `vehicle.rs`) calls
   `create_player_vehicle` for a uid in the frame's scene.
-- Not built either: `ScenePlayerLocationNotify.vehicle_loc_list`, the exit on a far teleport
-  (`onDisappearInCurScene`, `getVehicleTransferMaxDistance`, another unrecovered slot) and
+- Not built either: the exit on a far teleport (`onDisappearInCurScene`,
+  `getVehicleTransferMaxDistance`) and the exit when the rider drifts from the vehicle
+  (`checkVehicleDistance`, `getVehicleMaxDistance`), two more unrecovered slots
+  (`079#vehicle-const-slot-order`); `VehicleDashEvent` and `VehicleFriendsEvent`; and
   `VehicleInteractRsp.vehicle_type` and `gadget_id`, which 3.4 does not set.
 
 ### General rewards (`reward.rs`)
@@ -1891,7 +1951,11 @@ All present in animegamedata2 at 7.2 unless stated:
   10]` in 7.2) holds official's create distance and cooldown, enter distance, vehicle distance and
   transfer distance (`getCreateVehicleMaxDistance`, `getCreateVehicleCD`,
   `getEnterVehicleMaxDistance`, `getVehicleMaxDistance`, `getVehicleTransferMaxDistance`); the 3.4
-  getters are inlined away, so which slot is which is unrecovered and nothing reads the row (Tasks).
+  source dump holds none of the getters' bodies and the 7.2 client never reads the row, so which
+  slot is which is unrecovered and nothing reads the row (`079#vehicle-const-slot-order`).
+- `BinOutput/Gadget` `vehicle` blocks' `serverBuffId` and `stamina` block, and their
+  `ServerBuffExcelConfigData` rows (Skiff 600201, Sorush 600301, Natsaurus 600401, all team buffs
+  of time -1 that leave with the scene).
 - Overlay `Server/GadgetController.json` (018): `{"gadgetId": 70210001, "serverController":
   "Chest_Interact"}`, the controller official reads from `server_script`; optional, fan-made.
 - Overlay (018's tables): `Server/DropTable` and `Server/DropSubTable` (seeded from
@@ -1998,7 +2062,12 @@ Unit tests:
   `a_butterfly_left_alone_dies_after_the_far_away_time`,
   `a_butterfly_escapes_once_its_alive_time_is_over`,
   `a_butterfly_escapes_from_an_avatar_inside_its_escape_radius`,
-  `a_fireworm_near_an_avatar_neither_blinks_nor_escapes`.
+  `a_fireworm_blinks_under_its_count_only_with_both_radii_set`,
+  `a_blinking_pass_blinks_with_an_avatar_near_and_never_starts_the_escape_clock`,
+  `the_far_away_death_and_the_alive_time_come_before_the_blink`,
+  `a_fireworm_near_an_avatar_blinks_five_metres_away_then_leaves`,
+  `a_fireworm_past_its_blinks_escapes_like_any_env_animal`,
+  `a_fireworm_outside_a_big_world_neither_blinks_nor_escapes`.
 - `view.rs`: `a_viewpoint_plans_a_view_with_no_cost_or_reward`,
   `a_start_op_leaves_the_viewpoint_standing`,
   `viewing_reports_the_scene_group_and_config_to_the_viewer`,
@@ -2041,9 +2110,21 @@ Unit tests:
   `a_taken_seat_is_refused_and_a_rider_switching_vehicles_leaves_the_first`,
   `a_guest_leaving_loses_its_seat_and_vehicles_but_the_owner_keeps_theirs`,
   `a_riders_avatar_names_its_vehicle_and_seat`,
-  `the_rider_hears_its_entry_and_its_exit_with_the_seconds_seated`. 017 adds
+  `the_rider_hears_its_entry_and_its_exit_with_the_seconds_seated`,
+  `a_rider_holds_the_vehicles_team_buff_only_while_seated`,
+  `a_cost_stamps_its_scene_time_and_a_gain_stops_at_the_limit`,
+  `a_dashing_vehicle_pays_per_second_and_recovery_waits_after_the_last_cost`,
+  `only_turning_into_a_dash_starts_one`,
+  `the_drivers_timer_drains_a_dashing_vehicle_and_tells_only_the_driver`,
+  `the_driver_moving_its_vehicle_into_a_dash_pays_the_sprint_cost_once`,
+  `a_player_vehicle_killed_by_a_monster_names_the_attacker_to_its_owner`,
+  `scene_locations_list_each_player_vehicle_with_its_riders`. 017 adds
   `a_gadget_config_reads_its_vehicle_block_unless_its_type_is_none` and
-  `vehicle_types_carry_the_3_4_codes_and_later_ones_none`.
+  `vehicle_types_carry_the_3_4_codes_and_later_ones_none`; 042 adds
+  `the_timer_ticks_the_driven_vehicle_only_where_the_avatar_would_recover`; 045 adds
+  `a_vehicle_pays_the_ratio_of_its_own_limit_plus_the_delta_per_interval` and
+  `revive_fills_a_vehicles_own_stamina`; 061 adds
+  `vehicle_killed_by_monster_counts_only_its_type_killed_by_a_monster`.
 - `weapon.rs`: `changing_equipment_replaces_the_weapon_entity`,
   `a_weapon_entity_appears_with_the_id_041_allocated`,
   `leaving_the_field_despawns_the_weapon`, `a_relic_change_keeps_the_weapon_entity`,
@@ -2135,6 +2216,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     and 40 m from it for 61 s; it flies off (gather escape) without a death.
   - [ ] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then step within 4 m
     of it; it flies off and is gone within 3 s.
+  - [ ] **In-game:** in scene 3, `spawn gadget 70590008`; it blinks 5 m away at once, blinks
+    again when approached within 3 m, and the third one flies off 3 to 4 s after the approach
+    (WLD-288).
 - `interact/`:
   - [ ] **In-game:** walk toward a chest and press interact at the first moment the client offers
     it, from several angles; the server never answers `DISTANCE_LONG` and logs no beyond-distance
@@ -2171,6 +2255,15 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     the new one stays.
   - [ ] **In-game:** in co-op, the guest summons and boards a Waverider, then leaves the world; the
     host sees the boat disappear.
+  - [ ] **In-game:** board a Waverider near a monster on the shore and let it attack; the seated
+    avatar takes no damage and is not targeted, and after getting off it is.
+  - [ ] **In-game:** sail a Waverider and hold dash until the boat's stamina bar runs low, then
+    sail without dashing; the bar drains while dashing and refills about 1.5 s after the last dash.
+  - [ ] **In-game:** in co-op, the host sails a Waverider while the guest opens the map; the
+    guest's map shows the host's boat moving.
+  - [ ] **In-game:** on an account without achievement 81077, sail a Waverider into monsters and
+    let them destroy the boat; hidden achievement 81077 (`VEHICLE_KILLED_BY_MONSTER` type 2)
+    completes.
 - `weapon.rs`:
   - [ ] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
     hand changes for the player and for a co-op partner.
@@ -2318,9 +2411,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `cur_vehicle_info`, 017's vehicle block, the seam's `CreateVehicleReq` and 053's
   `CreateVehicle`, as designed under "Player vehicles"; tests first.
 - [ ] Recover which `CONST_VALUE_VEHICLE_CONFIG` slot official reads for each of its five vehicle
-  getters (inlined in the 3.4 binary data; or the 7.2 client, if it reads the row), then add the
-  create distance and cooldown checks to `CreateVehicleReq`, the enter distance check and the
-  exit on a far teleport.
+  getters, then add the create distance and cooldown checks to `CreateVehicleReq`, the enter
+  distance check, the exit on a far teleport and the exit when the rider drifts away. Blocked:
+  neither the 3.4 source dump nor the 7.2 client gives the order (`079#vehicle-const-slot-order`).
 - [x] `VehicleEntered` and `VehicleExited` for 059 and 061, with 017's `VehicleType` and its 3.4
   codes; tests first.
 - [x] Vehicle exits that reach 061 before a leaving player's save: `VehicleExitHooks` in place
@@ -2331,9 +2424,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   under "Player vehicles"; tests first.
 - [x] General reward take (`reward.rs` and 032's `interact.rs`), as designed under "General
   rewards"; tests first.
-- [ ] Vehicle remainder: the `serverBuffId` team buff on enter and exit (player-core, through the
-  seam), stamina use and recovery once 045's stamina mixins run on vehicles, the killed event,
-  and `ScenePlayerLocationNotify.vehicle_loc_list`.
+- [x] Vehicle remainder: the `serverBuffId` team buff on enter and exit (042's team buffs), stamina
+  use and recovery (042's timer, 045's stamina mixin and revive action, the dash's sprint cost),
+  the killed event for 061, and `ScenePlayerLocationNotify.vehicle_loc_list`, as designed under
+  "Player vehicles"; tests first.
 - [x] The post-3.4 vehicle types in 017's `VehicleType` (recovered: `Sorush` 3, `Natsaurus` 4,
   `ParamMove` 5), so their enter and exit events reach the watchers.
 - [x] Fish pools (`fish_pool.rs`), as designed under "Fish pools": the pool and fish components,
@@ -3382,3 +3476,30 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   the blossom chest resends `BlossomChestInfoNotify`, the boss chest's appear carries no
   `dead_time`. Agent: keep the time left, never grant time. An unloaded group keeps its stamps.
   Tests seen failing first; in-game checks under WLD-238, WLD-239 and WLD-246, not run.
+- [11-25-2026] (19:42:23) On `feat/world-vehicle-team-effects`: the vehicle remainder as designed
+  under "Player vehicles": 017's `server_buff_id` and `VehicleStamina`, the rider's team buff on
+  enter and exit, vehicle stamina (`Vehicle::change_stamina`, `proc_stamina`, `set_motion`, 042's
+  `VehicleStaminaHooks` for the timer, 045's mixin and revive action, an `ENTITY_MOVE` route for
+  the sprint cost), `VehicleKilled` for 061's `VEHICLE_KILLED_BY_MONSTER` through the seam, and
+  `vehicle_loc_list` through 039's new `InfoHooks::scene_locations`. The
+  `CONST_VALUE_VEHICLE_CONFIG` slot order stays unrecovered: the 3.4 source dump calls the five
+  getters without their bodies, and in the 7.2 client every call passing the row's type is an
+  event raise or a type init; the distance, cooldown and far-teleport checks stay unbuilt
+  (`079#vehicle-const-slot-order`). Tests seen failing on `todo!()` first; four in-game checks
+  added under WLD-295, not run.
+- [11-25-2026] (20:31:25) Fireworm blink (`feat/world-env-animal-escape`, WLD-288), official 3.4
+  `firewormSpecialEscape` and `onUpdateTimer`'s blink branch: `EnvAnimalRules.fireworm_blinks`
+  became `FirewormEscape`, the three `CONST_VALUE_FIREWORM_ESCAPE_PARMA` slots in the order
+  `checkEnvAnimalConfig`'s locals name them (escape radius 3, appear radius 5, two blinks in
+  7.2); `EnvAnimal.blinks` is official `escape_num_`; `Leave::Blink` runs 049's `fireworm_blink`,
+  then the gadget leaves with `VISION_GATHER_ESCAPE`, in a big world only. `gadget.rs` gained
+  `spawn_gadget_as` for the blink's `VISION_MEET`. Tests seen failing on `todo!()` stubs first;
+  `a_fireworm_near_an_avatar_neither_blinks_nor_escapes` replaced by the blink tests. In-game
+  check under WLD-288, not run.
+- [11-25-2026] (20:40:00) on `fix/clock-rewind-weekly-and-fish-refresh`: the fish pool's daily count (official
+  `refreshDailyOutput`) reset whenever its stamp's day differed from today, so a `time reset` after
+  a `time shift +1d` zeroed it again and the pool's daily limit could be fished twice. A count
+  reset stamped at a later clock now holds through its own day (`refreshed_today` replaces
+  `same_day`), the rule 064 and 070 follow. Test
+  `a_count_reset_at_a_later_clock_holds_through_that_day_after_a_rewind`, seen failing first.
+  In-game check under WLD-289, not run.

@@ -7,8 +7,9 @@ use tracing::{error, warn};
 
 use super::cooldown::ItemCooldowns;
 use super::equipment::{EquipLock, Reliquary, TrialEquip, Weapon};
+use super::expire::{DeleteReturns, MaterialDeletes};
 use super::stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack};
-use crate::proto::{ItemCompBin, ReliquaryBin, StackBin, WeaponBin};
+use crate::proto::{DeleteBatchesBin, ItemCompBin, ReliquaryBin, StackBin, WeaponBin};
 
 pub const ITEMS: PersistEntry = PersistEntry {
     tag: "player-core/items",
@@ -25,6 +26,8 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<ItemHistory>(cx)
         || changed_on_root::<CurrencyDebt>(cx)
         || changed_on_root::<ItemCooldowns>(cx)
+        || changed_on_root::<MaterialDeletes>(cx)
+        || changed_on_root::<DeleteReturns>(cx)
         || changed_on_objects::<Weapon>(cx)
         || changed_on_objects::<Reliquary>(cx)
         || changed_on_objects::<EquipLock>(cx)
@@ -59,6 +62,18 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .get::<ItemCooldowns>()
             .map(|cooldowns| cooldowns.0.clone())
             .unwrap_or_default(),
+        deletes: root
+            .get::<MaterialDeletes>()
+            .map(deletes_to_bin)
+            .unwrap_or_default(),
+        deleted_owed: root
+            .get::<DeleteReturns>()
+            .map(|owed| ids_to_bin(&owed.deleted))
+            .unwrap_or_default(),
+        returns_owed: root
+            .get::<DeleteReturns>()
+            .map(|owed| ids_to_bin(&owed.returns))
+            .unwrap_or_default(),
         ..Default::default()
     }
     .encode(out);
@@ -73,10 +88,15 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let history = ItemHistory(bin.history.into_iter().map(ItemId).collect());
     let debt = debt_from_bin(&bin.currency_debt);
     let cooldowns = ItemCooldowns(bin.item_cd_map.into_iter().collect());
+    let deletes = deletes_from_bin(bin.deletes);
+    let owed = DeleteReturns {
+        deleted: ids_from_bin(bin.deleted_owed),
+        returns: ids_from_bin(bin.returns_owed),
+    };
     let root = cx.root();
     cx.world()
         .entity_mut(root)
-        .insert((stacks, history, debt, cooldowns));
+        .insert((stacks, history, debt, cooldowns, deletes, owed));
     for weapon in bin.weapons {
         let guid = Guid(weapon.guid);
         if !seen.insert(guid) {
@@ -115,6 +135,39 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         ));
     }
     Ok(())
+}
+
+fn deletes_to_bin(deletes: &MaterialDeletes) -> BTreeMap<u32, DeleteBatchesBin> {
+    let bin = |batches: &BTreeMap<u32, u32>| DeleteBatchesBin {
+        count_by_delete_time: batches.clone(),
+        ..Default::default()
+    };
+    deletes
+        .0
+        .iter()
+        .map(|(item, batches)| (item.0, bin(batches)))
+        .collect()
+}
+
+fn deletes_from_bin(bins: BTreeMap<u32, DeleteBatchesBin>) -> MaterialDeletes {
+    let batches = bins
+        .into_iter()
+        .map(|(item, bin)| (ItemId(item), bin.count_by_delete_time));
+    MaterialDeletes(batches.collect())
+}
+
+fn ids_to_bin(counts: &BTreeMap<ItemId, u32>) -> BTreeMap<u32, u32> {
+    counts
+        .iter()
+        .map(|(item, &count)| (item.0, count))
+        .collect()
+}
+
+fn ids_from_bin(counts: BTreeMap<u32, u32>) -> BTreeMap<ItemId, u32> {
+    counts
+        .into_iter()
+        .map(|(item, count)| (ItemId(item), count))
+        .collect()
 }
 
 fn lock_of(locked: bool) -> EquipLock {

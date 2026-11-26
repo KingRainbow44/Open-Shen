@@ -135,6 +135,18 @@ impl StaminaCosts {
 pub struct StaminaHooks {
     /// Official `getMonsterAlertCount` is not 0 for this player.
     pub in_monster_alert: Option<fn(&World, Entity) -> bool>,
+    pub vehicles: Option<VehicleStaminaHooks>,
+}
+
+/// world-gadget's vehicles, official `GadgetVehicleComp`, which this crate can't read.
+#[derive(Clone, Copy, Debug)]
+pub struct VehicleStaminaHooks {
+    /// One timer step of the vehicle the player drives, before the avatar's own recovery.
+    pub tick: fn(&mut World, Entity, Duration),
+    /// The vehicle's stamina limit; `None` for an entity that is no vehicle.
+    pub max: fn(&World, Entity) -> Option<f32>,
+    /// Official `changeCurStamina` in points, notifying the driver.
+    pub change: fn(&mut World, Entity, f32),
 }
 
 /// Logged at `trace!`; the client gets no reason.
@@ -349,6 +361,13 @@ fn tick_avatar(world: &mut World, player: Entity, avatar: Entity) {
         }
         TickKind::Hold => {}
         TickKind::Recover => {
+            if let Some(vehicles) = world
+                .get_resource::<StaminaHooks>()
+                .and_then(|hooks| hooks.vehicles)
+            {
+                (vehicles.tick)(world, player, STAMINA_TICK);
+            }
+
             let now = world.resource::<WallClock>().now();
             let last_cost = world
                 .get::<StaminaRecovery>(player)
@@ -973,6 +992,46 @@ mod tests {
     #[derive(Component)]
     struct Alerted;
 
+    #[derive(Component, Default)]
+    struct VehicleTicks(u32);
+
+    fn count_vehicle_tick(world: &mut World, player: Entity, _: Duration) {
+        world
+            .entity_mut(player)
+            .entry::<VehicleTicks>()
+            .or_default()
+            .into_mut()
+            .0 += 1;
+    }
+
+    #[test]
+    fn the_timer_ticks_the_driven_vehicle_only_where_the_avatar_would_recover() {
+        let mut scene = Scene::new();
+        let avatar = player(&mut scene, stamina(5_000, 0), 10_000);
+        let hooks = VehicleStaminaHooks {
+            tick: count_vehicle_tick,
+            max: |_, _| None,
+            change: |_, _, _| {},
+        };
+        scene.world.insert_resource(StaminaHooks {
+            in_monster_alert: None,
+            vehicles: Some(hooks),
+        });
+
+        tick(&mut scene);
+        scene
+            .world
+            .entity_mut(avatar)
+            .insert(motion(MotionState::CLIMB));
+        tick(&mut scene);
+
+        let ticks = scene
+            .world
+            .get::<VehicleTicks>(scene.player)
+            .map_or(0, |ticks| ticks.0);
+        assert_eq!(ticks, 1);
+    }
+
     /// Unequal alert pairs, unlike 7.2's, and a hook that reads `Alerted` off the player.
     fn alert_costs(scene: &mut Scene) {
         let costs = StaminaCosts {
@@ -983,6 +1042,7 @@ mod tests {
         scene.world.insert_resource(costs);
         scene.world.insert_resource(StaminaHooks {
             in_monster_alert: Some(|world, player| world.get::<Alerted>(player).is_some()),
+            vehicles: None,
         });
         scene.world.entity_mut(scene.player).insert(Alerted);
     }

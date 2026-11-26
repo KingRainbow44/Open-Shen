@@ -10,6 +10,7 @@ use tracing::debug;
 
 use crate::enter::ScenePresence;
 use crate::events::LeftQuestSceneRange;
+use crate::info::InfoHooks;
 use crate::peer::Peer;
 use crate::scene::players_in_scene;
 
@@ -165,7 +166,7 @@ pub(crate) fn scene_locations(world: &mut World, scene: Entity) -> ScenePlayerLo
         .iter()
         .find(|(_, _, _, presence)| presence.scene == scene)
         .map_or(0, |(_, _, _, presence)| presence.scene_id.0);
-    ScenePlayerLocationNotify {
+    let mut notify = ScenePlayerLocationNotify {
         scene_id,
         player_loc_list: placed
             .iter()
@@ -173,7 +174,14 @@ pub(crate) fn scene_locations(world: &mut World, scene: Entity) -> ScenePlayerLo
             .map(|(_, uid, location, _)| location_info(*uid, location))
             .collect(),
         ..ScenePlayerLocationNotify::default()
+    };
+
+    let hooks = world.resource::<InfoHooks>().scene_locations.clone();
+    for hook in hooks {
+        hook(world, scene, &mut notify);
     }
+
+    notify
 }
 
 #[cfg(test)]

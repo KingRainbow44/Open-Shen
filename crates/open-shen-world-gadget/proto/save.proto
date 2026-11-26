@@ -81,3 +81,20 @@ message MonsterPartBin {
   // Hundredths of a percent, as official `Monster::toBin`.
   uint32 dropped_hp_percent = 1;
 }
+
+// Tag `world-gadget/env-animals`, scope WorldOwner, on the owner's root: by scene id.
+message EnvAnimalZonesCompBin {
+  map<uint32, SceneEnvAnimalPartBin> scenes = 1;
+}
+
+// Official `SceneEnvAnimalCompBin`: by the zone's index in the scene's environment file.
+message SceneEnvAnimalPartBin {
+  map<uint32, EnvZonePartBin> zone_info_map = 1;
+}
+
+// Official `EnvZoneInfoBin`.
+message EnvZonePartBin {
+  // Unix seconds, 0 for never refreshed.
+  uint32 last_refresh_time = 1;
+  uint32 animal_num = 2;
+}

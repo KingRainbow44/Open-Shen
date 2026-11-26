@@ -1401,3 +1401,11 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   A `last_refresh` day at or after today now counts as refreshed, as `card_daily_reward` does.
   Test `a_daily_refresh_at_a_later_clock_holds_through_that_day_after_a_rewind`, seen failing
   first; gate green. `refresh::same_day` lost its last caller and is removed.
+- [11-25-2026] (20:40:00) on `fix/clock-rewind-weekly-and-fish-refresh`: the weekly side of the L11-8 rule. A `weekly_refresh`
+  later than now no longer restarts the cross watchers (the 04:45:39 entry's rule, from before the
+  later clock rule): the stamp holds through its own week, as the daily refresh holds through its
+  day, so a `time reset` after a `time shift` into a later week never restarts them or lets their
+  points be taken twice. Test
+  `a_weekly_refresh_at_a_later_clock_holds_the_cross_watchers_through_that_week` replaces
+  `a_weekly_refresh_stamped_in_a_later_week_is_stale_and_restarts_the_cross_watchers`, seen failing
+  first. In-game check under FEA-46, not run.

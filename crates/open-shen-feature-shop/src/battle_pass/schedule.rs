@@ -449,8 +449,8 @@ fn refresh_missions(
     changes: &mut Changes,
 ) {
     let week = refresh::week_start(now, rules);
-    // Later than now only when the admin clock went back since it was stamped.
-    if pass.weekly_refresh < week || pass.weekly_refresh > now {
+    // A stamp from a later clock holds through its own week, as the daily refresh below does.
+    if pass.weekly_refresh < week {
         let cross = mission_set(data, BattlePassMissionRefresh::CycleCrossSchedule, None);
         changes.cross_reset = Some(std::mem::replace(
             &mut pass.cross_watchers,
@@ -894,20 +894,31 @@ mod tests {
     }
 
     #[test]
-    fn a_weekly_refresh_stamped_in_a_later_week_is_stale_and_restarts_the_cross_watchers() {
+    fn a_weekly_refresh_at_a_later_clock_holds_the_cross_watchers_through_that_week() {
         let mut harness = Harness::new();
         apply_battle_pass_windows(&mut harness.world, 1, []);
         harness.settle();
+        harness.set_now(at("2026-12-08 12:00:00"));
+        daily_refresh(&mut harness);
         harness.progress_missions();
         let player = harness.player;
-        let later = at("2026-12-07 04:00:00");
-        harness.pass_mut().weekly_refresh = later;
+        let cross = |harness: &Harness| {
+            let progress = watcher::progress(&harness.world, player, watcher_id(CROSS_MISSION));
+            progress.map(|progress| progress.cur)
+        };
 
+        rewind_wall_clock(&mut harness.world, at("2026-11-19 12:00:00"));
+        harness.settle();
+        daily_refresh(&mut harness);
+        let rewound = cross(&harness);
+        harness.set_now(at("2026-12-14 03:59:59"));
+        daily_refresh(&mut harness);
+        let in_the_refreshed_week = cross(&harness);
+        harness.set_now(at("2026-12-14 04:00:00"));
         daily_refresh(&mut harness);
 
-        let progress = watcher::progress(&harness.world, player, watcher_id(CROSS_MISSION));
-        assert_eq!(progress.map(|progress| progress.cur), Some(0));
-        assert!(harness.pass().weekly_refresh < later);
+        assert_eq!((rewound, in_the_refreshed_week), (Some(1), Some(1)));
+        assert_eq!(cross(&harness), Some(0));
     }
 
     #[test]

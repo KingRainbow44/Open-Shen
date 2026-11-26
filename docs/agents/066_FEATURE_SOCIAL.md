@@ -915,3 +915,18 @@ None.
   orders by login epoch, and uid 100000012 was unlisted because prop `IS_MP_MODE_AVAILABLE` went
   to 0 after a console `quest` (official deletes the mp status of an unenterable player, so 140 is
   official), back to 1 only on the relog's scene entry.
+- [11-25-2026] (20:12:55) L11-11 on `fix/world-drown-rsp-emoji-collection`: chat emoji
+  favourites are stored, superseding "emoji collections (not planned)" under Scope and their
+  entries under "Requests answered empty" (orchestrator decision: store them as official 3.4
+  does). Design, from official `SocialHandler::onSetChatEmojiCollectionReq`,
+  `onGetChatEmojiCollectionReq` and `PlayerSocialComp`: the component `EmojiCollection
+  { emoji_ids: Vec<u32> }` on the player in `chat.rs`; Set refuses a list longer than slot 0 of
+  `CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT` (32 in 7.2) with `EMOJI_COLLECTION_NUM_EXCEED_LIMIT`
+  (7037, added to `Retcode`) and keeps the stored list, otherwise stores the ids as sent (official
+  checks neither ids nor repeats) and answers `SUCC`; a pack without the row refuses any non-empty
+  list. Get always carries `chat_emoji_collection_data`, the stored ids or none. A second save
+  part, `feature-social/emoji-collection`, scope `Player`, schema 1,
+  `changed_on_root::<EmojiCollection>`, holds `ChatEmojiCollectionBin { repeated uint32
+  emoji_id_list = 1; }` (official's name), pinned by the crate's `schema.lock`. Unit tests for the
+  limit, storing and clearing, the missing row and the save bytes; the relog is an in-game check
+  (FEA-351, and PRO-222's). Tests seen failing on `todo!()` first. Not run in-game.

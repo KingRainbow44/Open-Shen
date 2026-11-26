@@ -62,6 +62,27 @@ pub(super) fn equip_affix_start(
     Ok(())
 }
 
+/// Official `EquipComp::toClient`'s `equip_affix_list`: each affix still cooling, by affix id.
+pub fn equip_affix_list(world: &World, avatar: Entity) -> Vec<AvatarEquipAffixInfo> {
+    let Some(cooldowns) = world.get::<AffixCooldowns>(avatar) else {
+        return Vec::new();
+    };
+    let now = owner_of(world, avatar)
+        .and_then(|(player, _)| world.get::<PausableClock>(player))
+        .map_or(0, PausableClock::now_ms);
+
+    cooldowns
+        .0
+        .iter()
+        .filter(|&(_, &end)| now < end)
+        .map(|(&affix, &end)| AvatarEquipAffixInfo {
+            equip_affix_id: affix,
+            left_cd_time: u32::try_from(end - now).unwrap_or(u32::MAX),
+            ..AvatarEquipAffixInfo::default()
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
@@ -137,5 +158,31 @@ mod tests {
 
         assert_eq!(cooldown_end(&stage), Some(9_000));
         assert_eq!(stage.harness.sent::<AvatarEquipAffixStartNotify>().len(), 1);
+    }
+
+    #[test]
+    fn the_equip_affix_list_holds_each_cooling_affix_with_its_left_time() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let avatar = stage.avatar;
+        let cooldowns = AffixCooldowns(BTreeMap::from([(AFFIX, 7_000), (115402, 5_000)]));
+        stage.harness.world.entity_mut(avatar).insert(cooldowns);
+        set_player_time(&mut stage, 5_000);
+
+        let listed = equip_affix_list(&stage.harness.world, avatar);
+
+        let cooling = AvatarEquipAffixInfo {
+            equip_affix_id: AFFIX,
+            left_cd_time: 2_000,
+            ..AvatarEquipAffixInfo::default()
+        };
+        assert_eq!(listed, [cooling]);
+        set_player_time(&mut stage, 7_000);
+        assert!(equip_affix_list(&stage.harness.world, avatar).is_empty());
+    }
+
+    #[test]
+    fn an_avatar_without_affix_cooldowns_lists_none() {
+        let stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        assert!(equip_affix_list(&stage.harness.world, stage.avatar).is_empty());
     }
 }

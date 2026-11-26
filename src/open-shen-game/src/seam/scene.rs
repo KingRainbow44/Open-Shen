@@ -2,10 +2,12 @@
 
 use open_shen_ecs::convert::{from_vector, to_vector};
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::intent;
 use open_shen_player_core::scene_progress::{
     ClientUnlock, MapAreas, check_client_unlock, fill_scene_area_rsp, fill_scene_point_rsp,
-    is_point_unlocked, is_trans_point, map_areas, notify_all_marks, unlock_point,
+    is_point_unlocked, is_trans_point, map_areas, notify_all_marks, send_owner_levels,
+    unlock_point,
 };
 use open_shen_player_quest::QuestTrigger;
 use open_shen_proto::game::{
@@ -17,6 +19,7 @@ use open_shen_proto::game::{
 use open_shen_resources::ScenePointKind;
 use open_shen_types::{EntityId, GadgetId, LifeState, PointId, SceneId, SceneType, Uid, Vec3};
 use open_shen_world_combat::life::Life;
+use open_shen_world_gadget::env_zones::reset_env_animal_zones;
 use open_shen_world_gadget::{VehicleSpawn, create_player_vehicle};
 use open_shen_world_scene::enter::{
     ScenePresence, TransferDest, TransferReason, announce_point_unlock, begin_transfer,
@@ -29,6 +32,8 @@ use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
+use crate::coop::PlayerJoinedWorld;
+
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(unlock_trans_point);
     r.on_request(scene_trans_to_point);
@@ -37,6 +42,8 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(get_scene_area);
     r.on_request(get_map_area);
     r.on_event(send_marks);
+    r.on_event(send_owner_chain_levels);
+    r.on_event(env_zones_after_login);
 }
 
 pub(super) fn register_vehicle(r: &mut Registrar) {
@@ -47,6 +54,19 @@ pub(super) fn register_vehicle(r: &mut Registrar) {
 fn send_marks(world: &mut World, event: &SceneInitFinished) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         notify_all_marks(world, player);
+    }
+}
+
+fn send_owner_chain_levels(world: &mut World, event: &PlayerJoinedWorld) {
+    if let Some(owner) = world.resource::<PlayerIndex>().get(event.host) {
+        send_owner_levels(world, owner, event.uid);
+    }
+}
+
+/// World-gadget's zone counts load with the owner, so official `fromBin`'s day check runs here.
+fn env_zones_after_login(world: &mut World, event: &PlayerEvent) {
+    if let PlayerEventKind::LoggedIn { last, now } = event.kind {
+        reset_env_animal_zones(world, event.player, last, now);
     }
 }
 

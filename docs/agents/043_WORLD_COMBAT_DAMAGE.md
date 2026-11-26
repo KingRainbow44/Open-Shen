@@ -1707,3 +1707,10 @@ None.
 - [11-25-2026] (14:13:04) On `feat/player-avatar-glider-and-buffs`: the game seam executes
   player-core's `DelServerBuff` through the exported `del_avatar_buff` (032); the "no executor
   yet" note under Events is out of date for both buff intents.
+- [11-25-2026] (20:12:55) L11-10 on `fix/world-drown-rsp-emoji-collection`: a 7.2 run saw
+  `SceneEntityDrownRsp` (21549) come back without the entity id PRO-39's check expected. Official
+  3.4 `onSceneEntityDrownReq` never touches the response beyond its retcode (`set_entity_id` has
+  no caller), as the 10:46:40 design above already said, so `drown.rs` keeps the bare retcode and
+  the new test `the_response_carries_the_retcode_and_no_entity_id` pins it; PRO-39's check and
+  feature line are reworded to expect no entity id. The test passed on its first run, since it
+  pins existing behaviour. Not run in-game.

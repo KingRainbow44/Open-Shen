@@ -914,7 +914,13 @@ pub struct ItemCooldowns(BTreeMap<u32, UnixMillis>);   // cd group to ready time
   out. In 7.2 no material row carries return lists, so destroying a
   material returns nothing; weapons and artifacts do. Built in `src/item/destroy.rs` on 017's
   `DestroyRule` and return lists.
-- `McoinExchangeHcoinReq`: Genesis to Primogem one to one, reason `MCOIN_EXCHANGE_HCOIN`.
+- `McoinExchangeHcoinReq` (7.2 6708, the cost at 15 and the Primogems at 11), official
+  `mcoinExchangeHcoin`, built in `src/item/exchange.rs`: a zero count, a cost times
+  `CONST_VALUE_PRODUCT_PARAM`'s third value (1 in 7.2) that overflows or differs from the
+  Primogems is `FAIL`; then the Genesis check (`MCOIN_NOT_ENOUGH` when short or owing), then a
+  Primogem count past u32 is `HCOIN_EXCEED_LIMIT`; then the crystals are paid with
+  `MCOIN_EXCHANGE_HCOIN` and the Primogems added as official `addHcoin` (debt first, props notify,
+  no add hint). The response echoes both counts with the retcode.
 - `DropItemReq` answers `SUCC` and drops nothing, as official 3.4's `onDropItemReq` returns 0
   without reading the request; the bag and the scene are untouched (`destroy.rs`'s
   `on_drop_item`).
@@ -946,47 +952,64 @@ pub enum ExpireRule {
     CountDown { secs: u32 },
     /// Each batch expires `secs` into the week `weeks` after the one it was obtained in.
     DelayWeekCountDown { weeks: u32, secs: u32 },
-    /// Every unit expires at one time.
-    DateTime { at: UnixMillis },
+    /// Every unit expires at one time, server local.
+    DateTime { at: LocalTime },
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RoundType { Floor = 0, Round = 1, Ceil = 2 }   // ratio first rounded to 1/1000
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RoundType { #[default] Floor, Round, Ceil }   // ratio first rounded to 1/1000
 
-/// Per expiring stack: delete time to count, the wire `delete_time_num_map`.
+/// Per expiring stack: delete time in Unix seconds to count, the wire `delete_time_num_map`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub struct MaterialDeletes(BTreeMap<ItemId, BTreeMap<UnixMillis, u32>>);
+pub(crate) struct MaterialDeletes(pub(crate) BTreeMap<ItemId, BTreeMap<u32, u32>>);
 /// Deleted counts and owed returns waiting for `TakeMaterialDeleteReturnReq`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub struct DeleteReturns { pub deleted: BTreeMap<ItemId, u32>, pub returns: BTreeMap<ItemId, u32> }
+pub(crate) struct DeleteReturns {
+    pub(crate) deleted: BTreeMap<ItemId, u32>,
+    pub(crate) returns: BTreeMap<ItemId, u32>,
+}
 
-/// Pure: the delete time of a batch obtained at `at`.
-pub fn delete_time(rule: ExpireRule, at: UnixMillis, week_start: &dyn Fn(UnixMillis) -> UnixMillis)
-    -> UnixMillis;
 /// Pure: return items for `count` expired units.
-pub fn returns_for(row: &MaterialDeleteRow, count: u32) -> Vec<ItemCount>;
-pub fn expire_due(world: &mut World, player: Entity, now: UnixMillis) -> bool;
+fn returns_for(row: &MaterialDeleteRow, count: u32) -> Vec<ItemCount>;
+pub(crate) fn record_batch(world: &mut World, player: Entity, item: ItemId, count: u32);
+pub(crate) fn take_batches(world: &mut World, player: Entity, item: ItemId, taken: u32);
+pub(crate) fn check_material_delete(world: &mut World, player: Entity, items: &[ItemId]);
+pub(crate) fn check_all(world: &mut World, player: Entity);
+fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnType);
+pub fn on_take_material_delete_return(world: &mut World, ctx: &HandlerCtx,
+    req: TakeMaterialDeleteReturnReq) -> TakeMaterialDeleteReturnRsp;
 ```
 
-- `grant` records each batch of an expiring material under its delete time; `pay` and destroy
-  take the earliest batches first.
-- A wall timer (020) sits at the earliest delete time; on fire, on `Spawned` and before
-  `TakeMaterialDeleteReturnReq`, `expire_due` removes every due unit with reason
-  `MATERIAL_DELETE_RETURN`, adds the units and `returns_for` to `DeleteReturns`, sends
-  `MaterialDeleteUpdateNotify`, and reschedules (official `checkAllMaterialDelete`).
-- `TakeMaterialDeleteReturnReq { type }` grants the owed returns of that type with
-  `MATERIAL_DELETE_RETURN` and sends `MaterialDeleteReturnNotify { delete_material_map,
-  return_item_map, type }`; the type is `SEED` for `MATERIAL_HOME_SEED` materials and `BAG` for
-  the rest (official `getMaterialDeleteReturnType`). The grant uses `check_grant`; a refusal keeps
-  the returns owed.
+- `grant` records each batch of an expiring material under its delete time (official
+  `tryAddDeleteCount`: count down `now + secs`; delay week the week start, Monday at the daily
+  reset, plus `weeks` weeks and `secs`; a date time row no batch) and then checks the added ids
+  (official `checkMaterialDelete` after `addItemBatch`); `pay` and destroy take the earliest
+  batches first.
+- A wall timer (020) sits at the earliest delete time and only moves earlier, as official; on
+  fire, on `Spawned` and before `TakeMaterialDeleteReturnReq`, `check_all` removes every due unit
+  (the due batches, or a date time stack whole) with reason `MATERIAL_DELETE_RETURN`, adds the
+  units and `returns_for` (rounded once per material on its deleted count) to `DeleteReturns`,
+  and reschedules (official `checkAllMaterialDelete`). `MaterialDeleteUpdateNotify` is not sent:
+  the 7.2 client holds no such message.
+- `TakeMaterialDeleteReturnReq { type }` (7.2 5678) moves the deleted materials of that type
+  into `MaterialDeleteReturnNotify { delete_material_map, return_item_map, type }` (7.2 25858,
+  the maps at 14 and 15); `BAG` also grants every owed return with `MATERIAL_DELETE_RETURN`,
+  `SEED` never does (official `takeMaterialDeleteReturnItem`); the type is `SEED` for
+  `MATERIAL_HOME_SEED` materials and `BAG` for the rest (official `getMaterialDeleteReturnType`).
+  The grant uses `check_grant` with the exceed notify off; a refusal keeps the returns owed and
+  sends nothing. The notify goes only when a map holds something; the response is always 0.
 - `item_proto` fills `material.delete_info` (`CountDownDelete`, `DelayWeekCountDownDelete` or
   `DateTimeDelete`) for an expiring stack.
 
 The rows: the 7.2 dump has no general material delete table (only the Beyond one, which UGC's
-stub does not read), since the 3.4 table is server-side (`MaterialDeleteData.txt`). The 7.2 rows
-are recovered by client analysis using the 3.4 column names (the client's own material delete
-config, and the `MaterialDeleteInfo` it parses), marked as recovered; a `Server/` overlay
-`MaterialDelete` (018 format, the 3.4 columns) holds them and any operator rows. A material with
-no row never expires.
+stub does not read), since the 3.4 table is server-side (`MaterialDeleteData.txt`), and the 7.2
+client binary holds no general rows either (it reads the expiry from `delete_info`), so they are
+server data: `079#expiring-material-delete-rows`. The optional `Server/MaterialDelete.json`
+overlay (018 format, the 3.4 columns: `{"id", "expireType": "CountDown" | "DateTime" |
+"DelayWeekCountDown", "expireTimeParam": [...], "returnItemMap": {"<item id>": <ratio>},
+"roundType": "ROUND_TYPE_FLOOR" | "ROUND_TYPE_ROUND" | "ROUND_TYPE_CEIL"}`) holds recovered and
+operator rows, checked as official `checkMaterialDeleteExcelConfig`. A material with no row never
+expires. The 7.2 `MaterialDeleteInfo` and `Material.delete_info` numbering is base's (`define.proto`
+is shared; checked against the 7.2 dump).
 
 ## Persistence
 
@@ -1008,7 +1031,7 @@ message ItemCompBin {
   map<uint32, uint32> deleted_owed = 8;           // DeleteReturns.deleted
   map<uint32, uint32> returns_owed = 9;           // DeleteReturns.returns
 }
-message DeleteBatchesBin { map<fixed64, uint32> count_by_delete_ms = 1; }
+message DeleteBatchesBin { map<uint32, uint32> count_by_delete_time = 1; }  // Unix seconds
 message StackBin { uint32 item_id = 1; fixed64 guid = 2; uint32 count = 3; }
 message WeaponBin { fixed64 guid = 1; uint32 item_id = 2; uint32 level = 3; uint32 exp = 4;
   uint32 promote_level = 5; uint32 refinement = 6; bool locked = 7; }
@@ -1105,9 +1128,9 @@ allowed:
   `ReliquaryMainPropRow.weight` and `ReliquaryAffixRow.weight`, `upgrade_weight` (0 without a
   row).
 - Strongbox output pools: none; `ReliquaryDecomposeReq` blocked.
-- Expiring materials: overlay `MaterialDelete` (key `id`; `expireType`, `expireTimeParam[3]`,
-  `returnItems`, `roundType`, the 3.4 columns), filled with rows recovered from the 7.2 client
-  and marked as recovered.
+- Expiring materials: overlay `Server/MaterialDelete.json` (key `id`; `expireType`,
+  `expireTimeParam[3]`, `returnItemMap`, `roundType`, the 3.4 columns), empty until rows are
+  recovered from recorded play (`079#expiring-material-delete-rows`).
 
 ## Tests
 
@@ -1316,13 +1339,16 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   - [x] M2: `grant_with_stack_limit`, and the seam's chest bag lines through it.
   - [ ] `ITEM_USE_UNLOCK_CODEX` in `ON_GAIN_OPS`: a book is used on gain and emits `ItemUsed`
     for 067's codex; test first.
-- [ ] `expire.rs`: tests, then batches, the timer, `TakeMaterialDeleteReturnReq` and
-  `delete_info` in `item_proto`.
+- [x] `expire.rs`: tests, then batches, the timer, `TakeMaterialDeleteReturnReq` and
+  `delete_info` in `item_proto`. Built: `crates/open-shen-player-core/src/item/expire.rs`, on 018's
+  `Server/MaterialDelete.json` overlay (`crates/open-shen-resources/src/server/material_delete.rs`).
 - [x] `notify.rs`: ordering tests, then `StoreBatch`, `flush_store`, `item_proto`, `notify_all`.
   Built: `crates/open-shen-player-core/src/item/notify.rs`.
   - [x] M2: `StoreBatch` and `flush_store` with the store change and the hints after the props.
-- [ ] Weapon and artifact handlers; lock, destroy and exchange handlers. `McoinExchangeHcoinReq`
-  and `ReliquaryDecomposeReq` have no 7.2 command id and stay out.
+- [ ] Weapon and artifact handlers; lock, destroy and exchange handlers. `ReliquaryDecomposeReq`
+  has no 7.2 command id and stays out.
+  - [x] `McoinExchangeHcoinReq` (7.2 6708, recovered from the client), in
+    `crates/open-shen-player-core/src/item/exchange.rs`.
   - [x] `DropItemReq` (7.2 3858), the official no-op answer, in `destroy.rs`.
   - [x] M4: `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
     `ReliquaryUpgradeReq`, with `check_equipment_cost` and `CostToken::and`.
@@ -1804,3 +1830,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   param 1 the levels each use adds, through 057's `set_chain_level`. 3.4's `internalUseItem`
   has no such op. Its only 7.2 rows (121615 to 121620) also carry the unbuilt
   `ITEM_USE_UPGRADE_ITEM` and no `maxUseCount`, so none is usable yet.
+- [11-25-2026] (19:40:09) `McoinExchangeHcoinReq` built on its recovered 7.2 numbering (6708;
+  cost 15, Primogems 11), as official `mcoinExchangeHcoin`; `expire.rs` built as official
+  `checkMaterialDelete` and `takeMaterialDeleteReturnItem` on the `Server/MaterialDelete.json`
+  overlay, which ships empty (the rows are server data, `079#expiring-material-delete-rows`);
+  batches are kept in Unix seconds as the wire and official keep them, not the millis this plan
+  first named; `MaterialDeleteUpdateNotify` has no 7.2 message and is not sent
+  (`feat/proto-v72-item-recoveries`). The exchange and resources overlay tests were seen failing
+  on `todo!()` stubs first; the `expire.rs` tests were written before its code but not run
+  against stubs.
