@@ -106,6 +106,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, lifecycle::on_login);
     r.on_event::<PlayerEvent>(lifecycle::on_player_event);
     r.on_event::<PlayerEvent>(vintage_booth::on_player_event);
+    r.on_event::<PlayerEvent>(treasure_map::on_player_event);
     r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
     r.on_event::<QuestGlobalVarChanged>(lifecycle::on_quest_global_var_changed);
     r.on_event(watcher::on_progressed);
@@ -130,6 +131,9 @@ fn init(world: &mut World, init: &WorldInit) {
     let timer_owner = world.spawn_empty().id();
     world.insert_resource(ActivityCalendar::new(timer_owner));
     world.insert_resource(WeaponSaleRatio(sale::weapon_upgrade_ratio));
+    if !world.contains_resource::<treasure_map::TreasureReads>() {
+        world.insert_resource(treasure_map::TreasureReads::default());
+    }
 
     watcher::install_refreshes(world);
 }

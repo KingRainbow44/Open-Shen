@@ -34,8 +34,8 @@ use open_shen_resources::{
     SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
     SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
     SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
-    TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarRow, TriggerConfig, TypeName,
-    VintageCampRow, VintageDecoRow, VintagePresentRow, WatcherTriggerType, WeaponTables,
+    TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarRow, TriggerConfig,
+    TypeName, VintageCampRow, VintageDecoRow, VintagePresentRow, WatcherTriggerType, WeaponTables,
     WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_types::{
@@ -279,6 +279,14 @@ pub(crate) const TREASURE_SPOT_GROUP: GroupId = GroupId(133_220_219);
 pub(crate) const TREASURE_SPOT_TOKENS: u32 = 20;
 pub(crate) const TREASURE_BONUS_GROUP: GroupId = GroupId(133_220_387);
 pub(crate) const TREASURE_SOLUTION: [u32; 3] = [1, 0, 1];
+/// Region 2's one spot; region 2 unlocks on day 2.
+pub(crate) const TREASURE_NEXT_GROUP: GroupId = GroupId(133_220_220);
+pub(crate) const TREASURE_WORKTOP: GadgetId = GadgetId(70_220_042);
+pub(crate) const TREASURE_BONUS_INDEX: u32 = 233;
+/// Bonus 1's fragments, all region 1's.
+pub(crate) const TREASURE_FRAGMENTS: u32 = 3;
+pub(crate) const TREASURE_REGION_RADIUS: u32 = 80;
+pub(crate) const TREASURE_REVISE_LEVEL: u32 = 1;
 /// A `WINTER_CAMP`: explores 1 and 2 on the drift group from day 1, battle 1 from day 1.
 pub(crate) const WINTER_CAMP: u32 = 2009;
 pub(crate) const WINTER_DRIFT_GROUP: GroupId = GroupId(133_001_061);
@@ -923,27 +931,47 @@ fn salvage_tables() -> SalvageTables {
 }
 
 fn treasure_map_tables() -> TreasureMapTables {
-    let region = TreasureMapRegionRow {
-        id: 1,
-        group_list: vec![TREASURE_SPOT_GROUP],
+    let map = TreasureMapRow {
+        activity_id: TREASURE_MAP,
+        treasure_days: 10,
+        reward_worktop_gadget_id: TREASURE_WORKTOP,
+        bonus_challenge_index: TREASURE_BONUS_INDEX,
+        ..TreasureMapRow::default()
+    };
+    let region = |id, group, unlock_day| TreasureMapRegionRow {
+        id,
+        group_list: vec![group],
         spot_num_list: vec![1],
         token_num_list: vec![TREASURE_SPOT_TOKENS],
         misc_drop_id: 200_020_004,
         misc_drop_prob_list: vec![250],
+        unlock_day,
+        token_num: TREASURE_SPOT_TOKENS,
+        region_center: vec![100.0, 0.0, 100.0],
+        region_radius: TREASURE_REGION_RADIUS,
+        revise_level: TREASURE_REVISE_LEVEL,
+        fragment_bonus_id: if id == 1 { 1 } else { 0 },
     };
     let bonus = TreasureMapBonusRegionRow {
         id: 1,
         group_id: TREASURE_BONUS_GROUP,
+        unlock_region_id: 2,
+        reward_id: 200_020_101,
+        fragment_num: TREASURE_FRAGMENTS,
     };
     let solution = BonusTreasureSolutionRow {
         id: 1,
         solution: TREASURE_SOLUTION.to_vec(),
     };
+    let regions = vec![
+        region(1, TREASURE_SPOT_GROUP, 1),
+        region(2, TREASURE_NEXT_GROUP, 2),
+    ];
     TreasureMapTables {
-        regions: Table::from_rows("regions", vec![region]).unwrap(),
+        maps: Table::from_rows("maps", vec![map]).unwrap(),
+        regions: Table::from_rows("regions", regions).unwrap(),
         bonus_regions: Table::from_rows("bonus regions", vec![bonus]).unwrap(),
         bonus_solutions: Table::from_rows("solutions", vec![solution]).unwrap(),
-        ..TreasureMapTables::default()
     }
 }
 

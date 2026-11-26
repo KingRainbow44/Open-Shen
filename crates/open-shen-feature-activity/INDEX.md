@@ -17,7 +17,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents and camps),
   `LanternRiteDetailBin` (salvage stages),
-  `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin`, the winter camp's
+  `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin` with its `TreasureMapRegionBin`
+  and `TreasureMapBonusBin`, the winter camp's
   `WinterCampDetailBin`, `WinterCampExploreBin` and `WinterCampBattleBin`, `FindHilichurlDetailBin`, and the char
   amusement's `CharAmusementDetailBin` (best finish time by stage); pinned by
   `proto/schema.lock`.
@@ -216,11 +217,14 @@ activity records, open and per-activity conds, activity watchers and score rewar
   its rows, and a `DIG` whose `condGroupId` names a cond group, and three weapon upgrade sales);
   `Caught` stands in for 069's bundles and catches mails, `finish_bundle` stands in for its
   `finish`, and `relog_with` puts back what no plugin here saves.
-- `src/treasure_map.rs`: The `TREASURE_MAP` kind (official `TreasureMapActivity`, reduced): at
-  start each region's spot groups drawn with their tier's tokens and one bonus solution per bonus
-  spot; `bonus_solution`, `spot_reward` (tokens and the tier's misc drop roll) and
-  `opening_treasure_map` for 053. Regions, the detector, fragments, mp groups, the bonus
-  challenge and the detail info are not built.
+- `src/treasure_map.rs`: The `TREASURE_MAP` kind (official `TreasureMapActivity`): at start each
+  region's spot groups drawn with their tier's tokens, one bonus solution per bonus spot and the
+  fragment shares; the active region's groups registered at its revise level, tokens (item 114
+  obtained, `add_tokens`) filling it and the currency, the region finish with its fragments and
+  watcher, bonus unlock, challenge (`on_challenge_finished`) and reward, the fragment cond, the
+  detector (`detect`, `Probe`, `TreasureReads` from the game seam) and the detail;
+  `bonus_solution`, `spot_reward` and `opening_treasure_map` for 053. The mp groups and the token
+  spend are not built.
 - `src/treasure_seelie.rs`: The `TREASURE_SEELIE` kind's region groups (official
   `TreasureSeelieActivity`, reduced): each region of the record's schedule registers its chest
   group through 058's `RegisterDynamicGroup` from its `openDay` (079), again at each login and
