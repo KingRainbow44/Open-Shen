@@ -70,6 +70,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   a relog the same real day, and the days left went 26 back to 27. Fixed for rerun: a claim
   stamped at a later clock blocks through its day and the days left count from the day after it.
   Tests: FEA-63.
+- [ ] **L11-10** `SceneEntityDrownRsp` (21549) came back with no entity id, which PRO-39's check
+  expected at 10. Fixed for rerun: official 3.4 `onSceneEntityDrownReq` sets only the retcode, so
+  the answer stays as built (now pinned by a test) and the check is reworded to expect no entity
+  id. Tests: PRO-39.
+- [ ] **L11-11** Chat emoji favourites were gone after a relog: `SetChatEmojiCollectionReq` was
+  accepted and dropped, and `GetChatEmojiCollectionRsp` came back empty. Fixed for rerun: the list
+  is stored in the player's save and listed back, with official 3.4's count limit (7037).
+  Tests: PRO-222, FEA-351.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
@@ -285,7 +293,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.3** Battle pass (2 tests): FEA-45, FEA-50
 - [ ] **FEA 10.4** Top-up and recharge (2 tests): FEA-294, FEA-295
 - [ ] **FEA 10.5** Mail (10 tests): FEA-69, FEA-70, FEA-71, FEA-72, FEA-74, FEA-76
-- [ ] **FEA 10.6** Friends, profiles and private chat (14 tests): FEA-80, FEA-82, FEA-83, FEA-87, FEA-90, FEA-91, FEA-96
+- [ ] **FEA 10.6** Friends, profiles and private chat (15 tests): FEA-80, FEA-82, FEA-83, FEA-87, FEA-90, FEA-91, FEA-96, FEA-351
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (25 tests): FEA-98, FEA-99, FEA-101, FEA-102, FEA-103, FEA-296, FEA-298, FEA-104, FEA-109, FEA-111, FEA-112, FEA-299, FEA-300, FEA-301, FEA-302, FEA-113, FEA-114, FEA-115, FEA-117, FEA-118, FEA-303, FEA-119
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
 - [ ] **FEA 10.9** Ley line blossoms (2 tests): FEA-134, FEA-139

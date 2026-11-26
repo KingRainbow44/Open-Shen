@@ -5529,8 +5529,8 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
 - [x] **CMB-44** A swimming avatar whose stamina reaches zero drowns the whole field team (`all_avatar_die` under `DRAWN`); on land it kills nobody unless the cost forces it.
   - unit-tested: world-combat `stamina_running_out_while_swimming_drowns_every_field_avatar`, `stamina_running_out_on_land_kills_nobody`, `a_forced_zero_die_cost_drowns_the_team_on_land`, `swimming_in_with_no_stamina_drowns_at_once`
   - [x] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation plays and the team loads back in at the shore.
-- [x] **CMB-45** `SceneEntityDrownReq` drowns a monster (die type `DRAWN`, one without HP straight through the death pipeline); bosses, avatars and gadgets are left alone, and an id outside the scene answers `ENTITY_NOT_EXIST`.
-  - unit-tested: world-combat `a_drowned_monster_dies_with_the_drown_die_type`, `a_second_request_for_a_dead_monster_kills_nothing`, `a_monster_without_hp_goes_through_the_death_pipeline`, `a_monster_of_another_scene_is_refused_as_not_existing`, `an_avatar_or_a_gadget_is_left_alone`, `a_boss_is_left_alone`, `a_player_outside_any_scene_fails`
+- [x] **CMB-45** `SceneEntityDrownReq` drowns a monster (die type `DRAWN`, one without HP straight through the death pipeline); bosses, avatars and gadgets are left alone, and an id outside the scene answers `ENTITY_NOT_EXIST`. The answer carries only `retcode`, as official 3.4.
+  - unit-tested: world-combat `a_drowned_monster_dies_with_the_drown_die_type`, `the_response_carries_the_retcode_and_no_entity_id`, `a_second_request_for_a_dead_monster_kills_nothing`, `a_monster_without_hp_goes_through_the_death_pipeline`, `a_monster_of_another_scene_is_refused_as_not_existing`, `an_avatar_or_a_gadget_is_left_alone`, `a_boss_is_left_alone`, `a_player_outside_any_scene_fails`
   - [x] **In-game:** `tp` to Starfell Lake in scene 3 and lure a hilichurl into deep water; it plays its drown animation and disappears, and the gate log stops showing 1724 for it.
 
 ### 7.7 Fall damage
@@ -7883,7 +7883,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - see also: MP-55
   - [ ] **In-game:** block a friend; both lists drop each other and the blacklist page shows the
     blocked player, and removing them from it empties the page.
-- [x] **FEA-86** `GetRecentMpPlayerListReq`, `PlayerReportReq` and the chat emoji collection requests are answered empty.
+- [x] **FEA-86** `GetRecentMpPlayerListReq` and `PlayerReportReq` are answered empty.
   - [ ] **In-game:** open the recent co-op players tab and report a player from their profile card; both answer without an error or a stuck screen.
 - [x] **FEA-87** Profile cards (`GetPlayerSocialDetailReq`): the own detail, the server contact's (level 60, world level 8, its head avatar's picture) or another player's from multi's brief, with the viewer's relation, birthday (zeroes when unset), worn picture and costume; `PLAYER_NOT_EXIST` for an unknown uid.
   - unit-tested: feature-social `a_detail_is_filled_from_the_brief_and_the_viewers_relation`, `every_detail_carries_a_birthday_empty_when_unset`, `the_contacts_detail_comes_from_its_profile`, `the_contacts_picture_is_zero_when_its_avatar_has_none`, `friends_and_profile_cards_show_the_worn_picture_and_costume`, `an_unknown_uid_has_no_detail`
@@ -7961,7 +7961,10 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     client allows a longer line, `CHAT_TEXT_MAX_CHARS` is the wrong slot of the const row.
   - [ ] **In-game:** send the server contact a line holding an emoji from the system keyboard; the
     send fails with the client's unsupported-content message and no command runs.
-- **FEA-97** World chat: see MP-34 (emoji requests: FEA-86).
+- [x] **FEA-351** Chat emoji favourites: `SetChatEmojiCollectionReq` stores the list as sent in the `feature-social/emoji-collection` save part, past `CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT` (32 in 7.2) it answers 7037 and keeps the stored list, and `GetChatEmojiCollectionReq` lists it, as official 3.4.
+  - unit-tested: feature-social `a_stored_emoji_collection_is_listed_as_sent`, `an_emoji_collection_past_the_limit_is_refused_and_the_stored_one_kept`, `an_empty_emoji_collection_clears_the_stored_one`, `a_pack_without_the_limit_refuses_any_favourite`, `the_emoji_collection_matches_golden_bytes`, `a_save_without_the_emoji_part_loads_no_favourites`
+  - [ ] **In-game:** in the chat's emoji panel, favourite an emoji and save, then relog; the favourites tab still shows it, not only "+ Edit".
+- **FEA-97** World chat: see MP-34 (emoji favourites: FEA-351).
 ### 10.7 Cooking, processing, forging and crafting
 Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers), 055. Milestone: M4.
 
@@ -11964,10 +11967,10 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
   - unit-tested: proto-v72 `v72_evt_create_gadget_notify_is_3100_with_the_captured_numbering`
   - partial: `room_id` reads 0 and `is_true_life_time_by_owner` false, so a monster-fired gadget lands in room 0 and is not tied to its owner
   - [ ] **In-game:** stand near a hilichurl archer until it shoots; the gate trace shows `EvtCreateGadgetNotify` on 3100 with the arrow's entity id at 7, the hilichurl at 2 and 3 and the gadget config at 9, never an undecodable 3100.
-- [x] **PRO-39** `SceneEntityDrownReq` (1724) carries the drowning entity at 4, and `SceneEntityDrownRsp` (21549, picked by elimination) answers with it at 10 and `retcode` at 4.
+- [x] **PRO-39** `SceneEntityDrownReq` (1724) carries the drowning entity at 4, and `SceneEntityDrownRsp` (21549, picked by elimination) holds an entity id at 10 and `retcode` at 4; the server fills only `retcode`, as official 3.4.
   - unit-tested: proto-v72 `v72_scene_entity_drown_req_reads_a_captured_request_at_1724`, `v72_scene_entity_drown_rsp_is_21549_with_the_entity_at_10`
   - [ ] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownReq` on 1724 with the hilichurl's entity id at 4.
-  - [ ] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownRsp` on 21549 back with the hilichurl's entity id at 10 and `retcode` at 4, and the client logs no unknown command. 21549 is picked by elimination, not read from a client reader: of the six 7.2 commands holding only an entity id and a retcode, 3800 and 20461 are mapped to other messages and 26119, 1003 and 28220 have client readers.
+  - [ ] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownRsp` on 21549 back with only `retcode` at 4 and no entity id, as official 3.4 never sets it (a `SUCC` answer is an empty body), and the client logs no unknown command. 21549 is picked by elimination, not read from a client reader: of the six 7.2 commands holding only an entity id and a retcode, 3800 and 20461 are mapped to other messages and 26119, 1003 and 28220 have client readers.
 - [x] **PRO-40** `EntityForceSyncReq` (25153) carries the client-moved entity at 3 and its motion at 10.
   - unit-tested: proto-v72 `v72_entity_force_sync_req_reads_the_client_numbering`
   - [ ] **In-game:** play a quest step that moves an NPC on the client; the gate trace shows `EntityForceSyncReq` on 25153 with the entity at 3 and its motion at 10.
@@ -12206,7 +12209,7 @@ Crates: proto, feature-social, game (chat), multi. Plans: 009, 066. Milestones: 
   - [ ] **In-game:** with two accounts, A sends B a friend request, B accepts, A sets a remark name on B, then removes B; the gate trace shows `AskAddFriendNotify` (21995), `DealAddFriendReq` (9350), `AddFriendNotify` (537), `SetFriendRemarkNameReq` (28252) and `DeleteFriendNotify` (23556), none undecodable.
 - [x] **PRO-221** The profile card and report replies decode on their 7.2 ids: `GetPlayerSocialDetailReq` (533), `GetPlayerSocialDetailRsp` (9233), `UpdatePlayerShowAvatarListRsp` (29078), `PlayerReportRsp` (6611). Behaviour: FEA-87.
   - [x] **In-game:** open another player's profile card from the friend list; the gate trace shows `GetPlayerSocialDetailReq` (533) answered on 9233, none undecodable, and the card shows their level, signature and namecard.
-- [x] **PRO-222** The emoji collection decodes on their 7.2 ids: `GetChatEmojiCollectionRsp` (9375), `SetChatEmojiCollectionReq` (2125), `SetChatEmojiCollectionRsp` (9390).
+- [x] **PRO-222** The emoji collection decodes on their 7.2 ids: `GetChatEmojiCollectionRsp` (9375), `SetChatEmojiCollectionReq` (2125), `SetChatEmojiCollectionRsp` (9390). Behaviour: FEA-351.
   - [ ] **In-game:** add an emoji to the chat favourites; the gate trace shows `SetChatEmojiCollectionReq` (2125) answered on 9390, and after a relog `GetChatEmojiCollectionRsp` (9375) lists it.
 - [x] **PRO-223** Private chat decodes on their 7.2 ids: `PrivateChatReq` (2018), `PrivateChatRsp` (24603), `PrivateChatNotify` (28274), `PullPrivateChatReq` (9281), `PullRecentChatReq` (1556), `ReadPrivateChatReq` (22944), `ReadPrivateChatRsp` (23267). Behaviour: FEA-93, FEA-94.
   - [x] **In-game:** send the server contact a line and read its answer; the gate trace shows `PrivateChatReq` (2018) answered on 24603, `PrivateChatNotify` (28274) and `ReadPrivateChatReq` (22944), none undecodable.
