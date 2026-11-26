@@ -416,9 +416,10 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied;
 back to 900 s. Official 3.4 reads both from that row (`getDefaultCheckDistance`,
 `getCheckDistanceAnticheatLogInterval`), but its loader is not in the decompiled source, so the
 order is read from the magnitudes (agent): 50 is a distance in metres, 900 an interval in
-seconds. The 7.2 client does not settle it: client analysis found no read of
-`CONST_VALUE_DISTANCE_CHECK` (const id 145) in the 7.2 client's native code (only an immediate
-id passed to its const value readers was searched), so the row reads as server-only.
+seconds (`079#distance-check-const-slot-order`). The 7.2 client does not settle it: client
+analysis found no read of `CONST_VALUE_DISTANCE_CHECK` (const id 145) in the 7.2 client's native
+code (only an immediate id passed to its const value readers was searched), so the row reads as
+server-only.
 Neither is the client's own interaction range: the 7.2 client offers
 interaction while the avatar is inside the gadget's intee trigger, radius 3.0 m by default and
 overridden per gadget config (median 2.0 m, largest 50 m; recovered from the 7.2 client), so a
@@ -2369,10 +2370,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   mark, so the manifest records the peer field as an any-bit mask, 0x7E00000 (Open questions).
 - [ ] Confirm which `CONST_VALUE_DISTANCE_CHECK` element official 3.4 reads as its default check
   distance and which as its log interval (`getDefaultCheckDistance`,
-  `getCheckDistanceAnticheatLogInterval`, inlined in the 3.4 binary data); until then the first
-  and the second. No read of the row was found in the 7.2 client's native code, so only the 3.4
-  binary data settles it.
+  `getCheckDistanceAnticheatLogInterval`); until then the first and the second. Blocked: the 3.4
+  source dump holds no body of the loader or either getter, and no read of the row was found in
+  the 7.2 client's native code (`079#distance-check-const-slot-order`).
 - [ ] Find `MAX_SPLIT_COUNT` in the 3.4 binary data and `autoEnterBag` through 018's name map.
+  Blocked: `MAX_SPLIT_COUNT` is a function-local constant whose value the 3.4 source dump never
+  shows (`079#drop-landing-and-spread-constants`), and no 7.2 material column is located as
+  `autoEnterBag` (client recovery).
 - [ ] Recover the 7.2 client's entity type codes for the gadget types 3.4 lacks; 3.4's
   `ConfigEntityType` codes stand in.
 - [ ] Gather respawn by save type: confirm in the 3.4 binary data which
@@ -3514,3 +3518,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `a_restored_rot_round_platform_comes_back_turned_to_its_saved_point` (seen failing first) and
   `a_restored_platform_off_a_rot_round_route_keeps_its_script_rotation`. In-game check under
   WLD-277, not run.
+- [11-26-2026] (00:31:02) On `feat/world-gadget-init-tags-and-distance-consts`: WLD-218 not
+  built. The 3.4 source dump declares `ConstValueExcelConfigMgr::loadConfig` without a body and
+  holds neither getter, and its `checkConfig` (default distance at least the gadget interact
+  check distance) passes either order, so the slot order stays the magnitude rule
+  (`079#distance-check-const-slot-order`, new). WLD-254 not built: `MAX_SPLIT_COUNT` stays
+  `079#drop-landing-and-spread-constants` and `autoEnterBag` client recovery; neither is in the
+  7.2.0 pack.

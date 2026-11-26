@@ -3675,8 +3675,10 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   - [ ] **In-game:** `give 107006 1`, `tp 1586 280 -1507` and open the Shrine of Depths of group 133001328 (config 328001, gadget 70360041) with its key; the key is used and the shrine opens.
 - [ ] **WLD-218** The distance check reads the default distance and the log interval from the
   `CONST_VALUE_DISTANCE_CHECK` slots official 3.4 reads.
-  - partial: first slot taken as the distance, second as the interval / unconfirmed against the 3.4
-    binary data (048 task)
+  - partial: first slot taken as the distance, second as the interval / unconfirmed: the 3.4
+    source dump holds no body of the const loader or the two getters, and the 7.2 client reads
+    nothing of the row (048 task)
+  - blocked: server data (079 "Distance check const slot order")
 - [x] **WLD-219** A quest gadget dies when used and drives its quest's `INTERACT_GADGET`.
   - unit-tested: world-gadget `a_quest_gadget_dies_when_used_and_reports_its_interaction`
   - [ ] **In-game:** reach a quest step that asks to examine an object (a quest gadget); pressing F
@@ -4076,6 +4078,8 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     particle lies on the ground and touching it removes it (no energy until 042).
 - [ ] **WLD-254** `MAX_SPLIT_COUNT` and the `autoEnterBag` flag come from official data.
   - partial: 10 and the pack's `DropMaterial.json` stand in (048 task)
+  - blocked: server data (079 "Drop landing and spread constants")
+  - blocked: client recovery (7.2 material `autoEnterBag` column)
 - [x] **WLD-255** Elemental skills that make particles drop `ceil(baseEnergy * ratio / per_ball)`
   balls per scene player (owner-only), each pickup filling the picker's burst; more than 20 is
   refused and big-world-only balls skip dungeons.

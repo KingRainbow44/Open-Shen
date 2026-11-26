@@ -200,6 +200,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/proto-v72-item-recoveries`).
 - [11-25-2026] (22:32:30) The gallery transfer points and timeout entry (071,
   `feat/feature-match-matched-play-executors`).
+- [11-26-2026] (00:31:02) The distance check const slot order entry (048,
+  `feat/world-gadget-init-tags-and-distance-consts`).
 
 ## Entries
 
@@ -3171,3 +3173,26 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   tribe's bounty count, donations and refresh time across a week give what each one counts.
 - **Recoverable:** partial (a refusal no recorded action provokes stays unknown).
 - **Recorded:** `[11-25-2026]` plan 069, `feat/feature-exploration-tribal-reputation`.
+
+### Distance check const slot order
+
+- **Plans:** `048_WORLD_GADGET.md` (`open-shen-world-gadget` `interact/check.rs`, the seam's
+  `GadgetInteractReq` in `interact.rs`).
+- **Missing:** which of the two `CONST_VALUE_DISTANCE_CHECK` slots (const id 145, `[50, 900]` in
+  7.2) official `getDefaultCheckDistance` reads and which `getCheckDistanceAnticheatLogInterval`
+  reads. Open Shen takes the first as the reject distance
+  in metres and the second as the reject log interval in seconds, by their magnitudes.
+- **Why server-side:** only the server's const loader gives the slots a meaning. The 3.4 source
+  dump declares `ConstValueExcelConfigMgr::loadConfig` without a body and holds neither getter's
+  body; `checkConfig` only requires the distance to be at least
+  `CONST_VALUE_GADGET_INTERACT_CHECK_DISTANCE`, which both orders pass. No read of the row was
+  found in the 7.2 client.
+- **Packets:** `GadgetInteractReq` (up, 1891) and `GadgetInteractRsp` (down, 20297) for a gadget
+  in view whose distance from the current avatar lies between 50 and 900 m, with the avatar's
+  position from `SceneEntityMoveNotify` (down, 1647) or the recorder's own move reports.
+- **Derivation:** a `DISTANCE_LONG` (520) answer means the first slot is the distance and the
+  second the interval; an answer that goes on means the reverse. The interval itself only reaches
+  the official anti-cheat log, so it is the other slot. One request settles both.
+- **Recoverable:** unknown: an unmodified client offers an interaction only inside the gadget's
+  trigger (50 m at most), so the request must be sent deliberately from farther away.
+- **Recorded:** `[11-26-2026]` plan 048, `feat/world-gadget-init-tags-and-distance-consts`.
