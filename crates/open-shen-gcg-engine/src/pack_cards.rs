@@ -2162,3 +2162,200 @@ fn pilgrimage_tallies_each_sides_damage_and_buffs_the_side_ahead_at_the_next_rou
     assert_eq!(hit, 2);
     assert_eq!(in_play(&duel, B, 300007), []);
 }
+
+/// Fills the energy of `who`'s character in `slot`, for a talent that costs some.
+fn charge_full(duel: &mut Duel, who: Controller, slot: usize) {
+    let holder = character(duel, who, slot);
+    let state = duel.character_mut(holder).unwrap();
+    state.energy = state.max_energy;
+}
+
+/// `json`, one `Effect`, run by A's character in `slot`; the HP B's active one loses to it.
+fn loss_by(duel: &mut Duel, catalog: &CardCatalog, slot: usize, json: &str) -> u32 {
+    let target = duel.active(B).unwrap();
+    let before = duel.character(target).unwrap().hp;
+    let this = character(duel, A, slot);
+    run(duel, catalog, this, serde_json::from_str(json).unwrap());
+
+    before - duel.character(target).unwrap().hp
+}
+
+/// The HP B's active character loses to A's active one using its `tag` skill.
+fn skill_loss(duel: &mut Duel, catalog: &CardCatalog, tag: SkillTag) -> u32 {
+    let target = duel.active(B).unwrap();
+    let before = duel.character(target).unwrap().hp;
+    attack(duel, catalog, A, tag);
+    before - duel.character(target).unwrap().hp
+}
+
+/// `skill_loss` of a Normal Attack begun on an even dice count, so a Charged Attack.
+fn charged_loss(duel: &mut Duel, catalog: &CardCatalog) -> u32 {
+    give_omni(duel, A, DICE);
+    skill_loss(duel, catalog, SkillTag::Normal)
+}
+
+#[test]
+fn genesis_of_starsigns_attacks_on_equip_cuts_normal_attacks_and_readies_a_vaporize_bonus() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1203, 1301, 1101], FOES);
+    equip(&mut duel, catalog, 212032, 0);
+    let attacked = FOE_HP - hp(&duel, B, 0);
+    let readied = in_play(&duel, A, 212033).len();
+
+    b_passes(&mut duel, catalog);
+    let cost = skill_cost(&mut duel, catalog, A, SkillTag::Normal);
+    aura(&mut duel, B, Element::Pyro);
+    let vaporized = loss(&mut duel, catalog, A, &damage("Hydro", 1, "OpponentActive"));
+
+    assert_eq!((attacked, readied), (1, 1));
+    assert_eq!(cost, 2);
+    assert_eq!(vaporized, 5);
+    assert_eq!(in_play(&duel, A, 212033), []);
+}
+
+#[test]
+fn the_overflow_bursts_on_equip_and_its_prayer_adds_one_hydro_after_a_normal_attack_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1207, 1301, 1101], FOES);
+    create(
+        &mut duel,
+        catalog,
+        A,
+        112072,
+        Place::CombatStatus { side: Side::Own },
+    );
+    charge_full(&mut duel, A, 0);
+    equip(&mut duel, catalog, 212071, 0);
+    let prayers = (in_play(&duel, A, 112072), in_play(&duel, A, 112073).len());
+
+    b_passes(&mut duel, catalog);
+    let first = skill_loss(&mut duel, catalog, SkillTag::Normal);
+    let second = skill_loss(&mut duel, catalog, SkillTag::Normal);
+
+    assert_eq!(prayers, (Vec::new(), 1));
+    assert_eq!((first, second), (4, 3));
+}
+
+#[test]
+fn heir_to_the_ancient_seas_authority_adds_one_to_two_hits_after_a_hydro_reaction() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1210, 1301, 1101], FOES);
+    equip(&mut duel, catalog, 212101, 0);
+    let attacked = FOE_HP - hp(&duel, B, 0);
+
+    aura(&mut duel, B, Element::Pyro);
+    effect(&mut duel, catalog, A, &damage("Hydro", 1, "OpponentActive"));
+    let glories = in_play(&duel, A, 112103).len();
+    let hits: Vec<u32> = (0..3)
+        .map(|_| {
+            loss(
+                &mut duel,
+                catalog,
+                A,
+                &damage("Physical", 1, "OpponentActive"),
+            )
+        })
+        .collect();
+
+    assert_eq!((attacked, glories), (1, 1));
+    assert_eq!(hits, [2, 2, 1]);
+}
+
+#[test]
+fn sparkborne_magic_gives_explosive_spark_and_two_pyro_after_two_charged_attacks_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1306, 1201, 1101], FOES);
+    equip(&mut duel, catalog, 213062, 0);
+    let spark = in_play(&duel, A, 113061).len();
+
+    let first = charged_loss(&mut duel, catalog);
+    b_passes(&mut duel, catalog);
+    let second = charged_loss(&mut duel, catalog);
+    let third = charged_loss(&mut duel, catalog);
+
+    assert_eq!(spark, 1);
+    assert_eq!([first, second, third], [4, 3, 1]);
+}
+
+#[test]
+fn phantasmal_nocturne_summons_oz_and_adds_one_to_three_electro_reactions_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1401, 1301, 1201], FOES);
+    equip(&mut duel, catalog, 214012, 0);
+    let oz = in_play(&duel, A, 114011).len();
+
+    let mut hits = Vec::new();
+    for _ in 0..4 {
+        aura(&mut duel, B, Element::Cryo);
+        hits.push(loss(
+            &mut duel,
+            catalog,
+            A,
+            &damage("Electro", 1, "OpponentActive"),
+        ));
+    }
+
+    assert_eq!(oz, 1);
+    assert_eq!(hits, [3, 3, 3, 2]);
+}
+
+#[test]
+fn surge_of_lightning_lends_the_wolf_within_for_a_round_and_adds_one_to_its_hits() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1402, 1301, 1201], FOES);
+    equip(&mut duel, catalog, 214022, 0);
+    let wolf = in_play(&duel, A, 114021);
+
+    b_passes(&mut duel, catalog);
+    let hit = skill_loss(&mut duel, catalog, SkillTag::Normal);
+
+    assert_eq!(wolf.len(), 1);
+    assert_eq!(token(&duel, wolf[0], TokenKey::ROUND_COUNT), 1);
+    assert_eq!(hit, 5);
+}
+
+#[test]
+fn sevenfold_transmutation_summons_a_large_wind_spirit_and_adds_one_for_talented_characters() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1501, 1301, 1201], FOES);
+    equip(&mut duel, catalog, 215012, 0);
+    let spirit = in_play(&duel, A, 115011).len();
+
+    let talented = loss_by(
+        &mut duel,
+        catalog,
+        0,
+        &damage("Physical", 1, "OpponentActive"),
+    );
+    let plain = loss_by(
+        &mut duel,
+        catalog,
+        1,
+        &damage("Physical", 1, "OpponentActive"),
+    );
+
+    assert_eq!(spirit, 1);
+    assert_eq!((talented, plain), (2, 1));
+}
+
+#[test]
+fn book_of_blinding_light_summons_solar_isotoma_with_two_silver_isotoma_and_a_die() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1604, 1301, 1201], FOES);
+    let before = dice(&duel, A);
+    equip(&mut duel, catalog, 216042, 0);
+    let silver = in_play(&duel, A, 116042);
+    let gained = dice(&duel, A) + 2 - before;
+    let isotoma = in_play(&duel, A, 116041).len();
+
+    switch_to(&mut duel, catalog, 1);
+    let standby = [hp(&duel, B, 1), hp(&duel, B, 2)];
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+
+    assert_eq!((isotoma, silver.len(), gained), (1, 1, 1));
+    assert_eq!(token(&duel, silver[0], TokenKey::LIFE), 1);
+    assert_eq!(
+        [standby[0] - hp(&duel, B, 1), standby[1] - hp(&duel, B, 2)],
+        [1, 1]
+    );
+}
