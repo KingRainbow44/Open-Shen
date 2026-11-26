@@ -20,7 +20,9 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{MonsterDescribeRow, MonsterRow, MonsterTables, ResourcePack};
 use open_shen_types::{DropId, EntityCategory, GadgetId, LifeState, MonsterId, Uid, Vec3};
-use open_shen_world_ability::{Abilities, MonsterEmbryos, init_monster_abilities};
+use open_shen_world_ability::{
+    Abilities, MonsterEmbryos, ability_sync_state, init_monster_abilities,
+};
 use open_shen_world_combat::{Life, init_monster_props};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -475,7 +477,7 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
             Some(SceneWeaponInfo {
                 entity_id: in_scene.id.raw(),
                 gadget_id: gadget.gadget_id.0,
-                ability_info: Some(Default::default()),
+                ability_info: Some(ability_sync_state(world, *weapon)),
                 ..SceneWeaponInfo::default()
             })
         })
@@ -522,6 +524,7 @@ mod tests {
         MonsterRow, MonsterSpecialNameRow, MultiTable, Table as ResourceTable,
     };
     use open_shen_types::{AbilityHash, ConfigId, EntityId, GroupId};
+    use open_shen_world_ability::InitState;
     use open_shen_world_group::spawn::spawn_member;
 
     use super::*;
@@ -960,6 +963,19 @@ mod tests {
             .map(|instance| instance.config.hash)
             .collect();
         assert_eq!(names, [AbilityHash::of(WEAPON_ABILITY)]);
+    }
+
+    #[test]
+    fn scene_monster_info_carries_each_weapons_ability_state() {
+        let (mut harness, weapon) = ability_weapon_monster();
+        harness.world.get_mut::<Abilities>(weapon).unwrap().init = InitState::Finished;
+        let monster = harness.world.get::<MonsterWeapon>(weapon).unwrap().monster;
+
+        let info = info(&harness.world, monster);
+
+        let expected = ability_sync_state(&harness.world, weapon);
+        assert!(expected.is_inited);
+        assert_eq!(info.weapon_list[0].ability_info, Some(expected));
     }
 
     #[test]
