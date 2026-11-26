@@ -556,8 +556,8 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 - [11-26-2026] (06:05:00) Official 3.4 over the seed on `fix/resources-official-quest-accepts`
   (both repositories; decided 11-26 under the standing rule "official 3.4 wins, 7.2 where they
   disagree"): official 3.4's quest data, every accept table it holds (the 748 cycle rows read only
-  one of them), the first branch holding a step. Of its 2,171 mains, 2,094 have the 7.2.0 step
-  set; in 1,021 of them 5,485 seeded steps differ and take official's row (with its comb: 252
+  one of them), the earliest version that holds a step. Of its 2,171 mains, 2,094 have the 7.2.0
+  step set; in 1,021 of them 5,485 seeded steps differ and take official's row (with its comb: 252
   `LOGIC_OR`, 73 `LOGIC_A_AND_ETCOR`, 20 `LOGIC_A_AND_B_AND_ETCOR`, 14 `LOGIC_A_OR_ETCAND`; 225
   with no cond), as do 398's `Inferred` counters 39805 and 39806; 77 mains 7.2 reworked keep the
   seed. Accept cycles: 62 of the 279 go, one comes, 7308708, whose official row waits on its own
