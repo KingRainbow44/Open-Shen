@@ -625,6 +625,7 @@ mod tests {
             size,
             born_pos: Vec3::ZERO,
             born_rot: Vec3::ZERO,
+            born_points: Vec::new(),
             die_y: 0.0,
             vision_anchor: anchor,
             blocks: Vec::new(),
