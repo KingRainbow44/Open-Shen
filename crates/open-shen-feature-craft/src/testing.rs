@@ -13,11 +13,12 @@ use open_shen_player_watcher::{WatcherConfig, WatcherId, WatcherKind};
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    AvatarRow, AvatarTables, CombineRow, CompoundBoostRow, CompoundRow, CompoundType,
-    ConstValueRow, ConstValues, CookBonusRow, CookBonusType, CookFoodType, CookMethodType,
-    CookRecipeRow, CountRange, CraftTables, DropEntry, DropRow, DropTables, ForgeRow,
-    ForgeUpdateRow, ItemTables, ItemUse, ItemUseOp, MaterialRow, OpenStateRow, ProudSkillRow,
-    RecipeType, ResourcePack, Table, TypeName, WatcherTriggerType, WeaponRow, WeaponTables,
+    AvatarRow, AvatarTables, CombineRow, CombineUnlockMethod, CompoundBoostRow, CompoundRow,
+    CompoundType, ConstValueRow, ConstValues, CookBonusRow, CookBonusType, CookFoodType,
+    CookMethodType, CookRecipeRow, CountRange, CraftTables, DropEntry, DropRow, DropTables,
+    ForgeRow, ForgeUnlockMethod, ForgeUpdateRow, ItemTables, ItemUse, ItemUseOp, MaterialRow,
+    OpenStateRow, ProudSkillRow, RecipeType, ResourcePack, Table, TypeName, WatcherTriggerType,
+    WeaponRow, WeaponTables,
 };
 use open_shen_types::{AvatarId, DropId, ItemCount, ItemId, ItemType, Uid, UnixMillis};
 
@@ -76,7 +77,7 @@ pub(crate) const FORGE: u32 = 901;
 pub(crate) const FORGE_SECS: u32 = 10;
 pub(crate) const FORGE_POINT_COST: u32 = 100;
 pub(crate) const FORGE_DAY_LIMIT: u32 = 1000;
-/// Forged only at world levels 3 and up.
+/// Forged only at world levels 3 and up; its row has no seeded unlock method.
 pub(crate) const HIGH_FORGE: u32 = 902;
 /// Not shown by default, so only `FORGE_FORMULA` unlocks it.
 pub(crate) const LOCKED_FORGE: u32 = 903;
@@ -84,7 +85,7 @@ pub(crate) const OPEN_STATE_FORGE: OpenStateId = OpenStateId(37);
 pub(crate) const OPEN_STATE_COMBINE: OpenStateId = OpenStateId(30);
 
 pub(crate) const COMBINE: u32 = 901;
-/// Paid with `ActionReasonType::CONVERT`.
+/// Paid with `ActionReasonType::CONVERT`; its row has no seeded unlock method.
 pub(crate) const CONVERT: u32 = 902;
 /// A convert with a drop and no result item, as the 7.2 rows 51001 to 51005.
 pub(crate) const DROP_CONVERT: u32 = 903;
@@ -331,15 +332,22 @@ fn craft_tables() -> CraftTables {
         },
     ];
     let forges = vec![
-        forge(FORGE, (0..=8).collect()),
+        ForgeRow {
+            unlock_method: Some(ForgeUnlockMethod::None),
+            ..forge(FORGE, (0..=8).collect())
+        },
         forge(HIGH_FORGE, vec![3, 4]),
         ForgeRow {
             is_default_show: false,
+            unlock_method: Some(ForgeUnlockMethod::Formula),
             ..forge(LOCKED_FORGE, (0..=8).collect())
         },
     ];
     let combines = vec![
-        combine(COMBINE, RecipeType::Combine),
+        CombineRow {
+            unlock_method: Some(CombineUnlockMethod::None),
+            ..combine(COMBINE, RecipeType::Combine)
+        },
         combine(CONVERT, RecipeType::Convert),
         CombineRow {
             result_item_id: ItemId(0),
@@ -348,6 +356,7 @@ fn craft_tables() -> CraftTables {
         },
         CombineRow {
             is_default_show: false,
+            unlock_method: Some(CombineUnlockMethod::Formula),
             ..combine(LOCKED_COMBINE, RecipeType::Combine)
         },
     ];

@@ -35,7 +35,7 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
 - `src/roll.rs`: Binomial draws over `WorldRng` and item map helpers.
 - `src/testing.rs`: Test-only `Harness` over a hand-built craft pack.
 - `src/unlock.rs`: The recipe, forge and combine unlock item ops, claimed at world init and run on
-  `ItemUsed`, with `CookRecipeDataNotify`, `ForgeFormulaDataNotify`, `CombineFormulaDataNotify`
+  `ItemUsed` (a forge or combine row whose seeded unlock method is not `FORMULA` refused), with `CookRecipeDataNotify`, `ForgeFormulaDataNotify`, `CombineFormulaDataNotify`
   and `MarkNewNotify`; a learned recipe is reported to the watchers and emitted as
   `RecipeUnlocked` for the quests, a stored forge to `UNLOCK_SPECIFIC_FORGE_OR`.
 - `src/watchers.rs`: The official 3.4 craft watcher reports (`DO_COOK`, `SKILLED_AT_RECIPE`,
