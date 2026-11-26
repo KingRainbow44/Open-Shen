@@ -15,7 +15,8 @@ use crate::enter::ScenePresence;
 use crate::enter::membership::{reserve_weapon_ids, take_off_field};
 use crate::enter::transfer::Entering;
 use crate::entity::{
-    Motion, SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
+    Motion, SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, hide_avatar,
+    spawn_entities,
 };
 use crate::events::{AvatarSwitched, SceneTeamChanged};
 use crate::ids::{EntityIdAlloc, InScene};
@@ -430,7 +431,7 @@ fn switch_current(
     if let Some(old) = old {
         world.entity_mut(old).remove::<CurrentAvatar>();
         let replace = VisionContext { kind, param: 0 };
-        set_visibility(world, old, Visibility::Hidden, replace);
+        hide_avatar(world, old, replace);
     }
     world.entity_mut(new).insert((CurrentAvatar, at));
     let replace = VisionContext {
@@ -899,6 +900,35 @@ mod tests {
         assert!(harness.world.get::<CurrentAvatar>(second).is_some());
         assert!(harness.world.get::<CurrentAvatar>(first).is_none());
         assert_eq!(harness.events::<AvatarSwitched>().len(), 1);
+    }
+
+    #[test]
+    fn switching_runs_the_avatar_hidden_hooks_on_the_old_avatar() {
+        #[derive(Resource, Default)]
+        struct Hidden(Vec<(Entity, Option<Visibility>)>);
+
+        fn record(world: &mut World, avatar: Entity) {
+            let visibility = world.get::<Visibility>(avatar).copied();
+            world.resource_mut::<Hidden>().0.push((avatar, visibility));
+        }
+
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let [first, second] = on_field(&harness.world, owner)[..] else {
+            unreachable!()
+        };
+        harness.world.init_resource::<Hidden>();
+        harness
+            .world
+            .resource_mut::<crate::info::InfoHooks>()
+            .avatar_hidden
+            .push(record);
+
+        harness.world.get_mut::<ActiveTeam>(owner).unwrap().current = second;
+        harness.settle();
+
+        let hidden = &harness.world.resource::<Hidden>().0;
+        assert_eq!(hidden, &[(first, Some(Visibility::Hidden))]);
     }
 
     #[test]

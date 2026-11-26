@@ -4,11 +4,14 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{MotionState, VisionType};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, Uid, Vec3};
 
-use crate::aoi::{Visibility, place_spawned, remove_despawned};
+use crate::aoi::{Visibility, place_spawned, remove_despawned, set_visibility};
 use crate::authority::{Authority, AuthorityRule, initial_authority};
 use crate::error::SceneError;
 use crate::ids::{EntityIdAlloc, EntityIndex, InScene, unmarked};
-use crate::info::{InfoHooks, run_avatar_entered_hooks, run_avatar_left_hooks, run_leaving_hooks};
+use crate::info::{
+    InfoHooks, run_avatar_entered_hooks, run_avatar_hidden_hooks, run_avatar_left_hooks,
+    run_leaving_hooks,
+};
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Transform {
@@ -230,6 +233,12 @@ fn despawn(world: &mut World, entities: &[Entity], vision: VisionContext, except
             world.despawn(entity);
         }
     }
+}
+
+/// Takes an avatar out of view but not out of the scene, then runs `InfoHooks::avatar_hidden`.
+pub fn hide_avatar(world: &mut World, avatar: Entity, vision: VisionContext) {
+    set_visibility(world, avatar, Visibility::Hidden, vision);
+    run_avatar_hidden_hooks(world, avatar);
 }
 
 /// `InfoHooks::leaving_with` on every listed entity, its finds included, each listed once.

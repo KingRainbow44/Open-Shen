@@ -201,9 +201,17 @@ pub(crate) fn on_owner_died(world: &mut World, died: &CreatureDied) {
     despawn_entities(world, &owned, MISS);
 }
 
-/// 039's `InfoHooks::avatar_left`: an avatar owner leaving notifies, as official `entityDisappear`.
+/// 039's `InfoHooks::avatar_left`: an avatar owner leaving in view notifies, as `entityDisappear`.
 pub(crate) fn on_avatar_left(world: &mut World, avatar: Entity) {
     world.entity_mut(avatar).remove::<LocalGadgetOwner>();
+}
+
+/// 039's `InfoHooks::avatar_hidden`: official never clears the flag, so each switch-out tells.
+pub(crate) fn on_avatar_hidden(world: &mut World, avatar: Entity) {
+    let Some(owner) = world.get::<LocalGadgetOwner>(avatar).copied() else {
+        return;
+    };
+    notify_owner_left(&mut world.resource_mut::<Outbox>(), owner.scene, owner.id);
 }
 
 /// Official `notifyLocalGadgetOwnerLeaveScene`, run from `Scene::entityDisappear`.
@@ -211,6 +219,10 @@ fn owner_left_scene(mut world: DeferredWorld, context: HookContext) {
     let Some(owner) = world.get::<LocalGadgetOwner>(context.entity).copied() else {
         return;
     };
+    // A hidden avatar told the scene when it was hidden; official has it off the scene since.
+    if world.get::<Visibility>(context.entity) == Some(&Visibility::Hidden) {
+        return;
+    }
     notify_owner_left(&mut world.resource_mut::<Outbox>(), owner.scene, owner.id);
 }
 
@@ -379,8 +391,8 @@ mod tests {
     use open_shen_world_combat::{
         AcceptedHit, CombatLimits, FightProps, HitVerdict, HpReason, kill, validate_hit,
     };
-    use open_shen_world_scene::aoi::{reset_view, room_of, viewers_of};
-    use open_shen_world_scene::entity::Transform;
+    use open_shen_world_scene::aoi::{reset_view, room_of, set_visibility, viewers_of};
+    use open_shen_world_scene::entity::{Transform, hide_avatar};
     use open_shen_world_scene::ids::entity_by_id;
     use open_shen_world_scene::invoke::InvokeCtx;
 
@@ -391,6 +403,10 @@ mod tests {
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     /// A 7.2 arrow's id as the client sends it: category 4 under the client's top bit.
     const ARROW: u32 = 0xA030_0444;
+    const REPLACE: VisionContext = VisionContext {
+        kind: VisionType::REPLACE,
+        param: 0,
+    };
 
     struct Field {
         harness: Harness,
@@ -456,6 +472,22 @@ mod tests {
             let sent = self.harness.sent::<EvtLocalGadgetOwnerLeaveSceneNotify>();
             assert!(sent.iter().all(|(to, _)| *to == scene));
             sent.into_iter().map(|(_, left)| left.entity_id).collect()
+        }
+
+        /// The avatar's id once a by-owner arrow names it as owner.
+        fn avatar_owned_arrow(&mut self) -> u32 {
+            let marker = Avatar {
+                avatar_id: open_shen_types::AvatarId(10000007),
+            };
+            self.harness.world.entity_mut(self.avatar).insert(marker);
+            let avatar = self.harness.entity_id(self.avatar).raw();
+            let mut by_owner = self.arrow(ARROW);
+            by_owner.is_true_life_time_by_owner = true;
+            by_owner.owner_entity_id = avatar;
+            by_owner.prop_owner_entity_id = avatar;
+            self.harness.notify(OWNER, by_owner);
+
+            avatar
         }
 
         /// `entity_id`'s arrow from a sender on `version`; the spawned gadget, if any.
@@ -991,6 +1023,40 @@ mod tests {
 
         field.harness.world.despawn(field.avatar);
         field.harness.settle();
+        assert!(field.owner_left().is_empty());
+    }
+
+    #[test]
+    fn a_switched_out_avatar_owner_tells_the_scene_each_time_it_leaves_view() {
+        let mut field = field();
+        let avatar = field.avatar_owned_arrow();
+
+        hide_avatar(&mut field.harness.world, field.avatar, REPLACE);
+        field.harness.settle();
+        assert_eq!(field.owner_left(), [avatar]);
+
+        set_visibility(
+            &mut field.harness.world,
+            field.avatar,
+            Visibility::Always,
+            REPLACE,
+        );
+        hide_avatar(&mut field.harness.world, field.avatar, REPLACE);
+        field.harness.settle();
+        assert_eq!(field.owner_left(), [avatar]);
+    }
+
+    #[test]
+    fn a_switched_out_avatar_owner_leaving_the_scene_stays_silent() {
+        let mut field = field();
+        field.avatar_owned_arrow();
+        hide_avatar(&mut field.harness.world, field.avatar, REPLACE);
+        field.harness.settle();
+        field.owner_left();
+
+        despawn_entities(&mut field.harness.world, &[field.avatar], MISS);
+        field.harness.settle();
+
         assert!(field.owner_left().is_empty());
     }
 

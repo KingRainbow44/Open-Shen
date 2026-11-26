@@ -117,7 +117,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   runs `InfoHooks::avatar_entered` once it gains `InScene`, before any appear, and
   `InfoHooks::avatar_left` before it loses it; any other entity runs `InfoHooks::leaving` before
   its disappear; what `InfoHooks::leaving_with` names joins the same disappear), and their
-  `_except` forms that leave one viewer's notify out.
+  `_except` forms that leave one viewer's notify out; `hide_avatar` (hidden but still in the
+  scene, then `InfoHooks::avatar_hidden`).
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `WeatherChanged`, `LeftQuestSceneRange`,
@@ -135,7 +136,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `CLIENT_ID_BIT` (the top bit the 7.2 client sets on its own ids) and `unmarked`, which
   `spawn_entities` reads the category through (`holds_index` counts an index with the bit too),
   `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
-- `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar entered and left,
+- `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar entered, left and hidden,
   the full entry's per-avatar rows, `player_leaving`, `leaving`, `leaving_with`, scene `despawning`, `may_enter`,
   `joining`, `joined`, `dungeon_id`, `movable` and `scene_locations` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
