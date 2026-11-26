@@ -16,15 +16,16 @@ use open_shen_world_ability::init_gadget_abilities;
 use open_shen_world_combat::{CreatureDied, CreatureLevel, Life, init_gadget_props};
 use open_shen_world_group::origin::inherit_origin_owner;
 use open_shen_world_scene::aoi::{SpawnRoom, Visibility, VisionLevel};
-use open_shen_world_scene::authority::AuthorityRule;
+use open_shen_world_scene::authority::{Authority, AuthorityRule};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, despawn_entities_except,
     spawn_entities_except,
 };
 use open_shen_world_scene::events::LeftScene;
-use open_shen_world_scene::ids::entity_by_id;
+use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::invoke::recipients;
+use open_shen_world_scene::peer::uid_of_peer;
 use open_shen_world_scene::scene::SceneLayouts;
 use tracing::{debug, warn};
 
@@ -40,6 +41,8 @@ pub struct ClientGadget {
     pub life: ClientGadgetLife,
     /// As the client sent it; only echoed back in `ClientGadgetInfo`.
     pub target: Option<EntityId>,
+    /// Official `is_peer_id_from_player_`: the sender holds it whatever its owner.
+    pub peer_from_player: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +129,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         prop_owner: find(world, scene, notify.prop_owner_entity_id),
         life,
         target: (notify.target_entity_id != 0).then(|| EntityId::from_raw(notify.target_entity_id)),
+        peer_from_player: notify.is_peer_id_from_player,
     };
     let begin = StateBeginTime(now_s(world));
     let room = SpawnRoom(notify.room_id);
@@ -139,12 +143,13 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
     init_gadget_abilities(world, entity, gadget_id);
 
     let grouped_with = owner.filter(|_| notify.sight_group_with_owner);
+    let holder = holder_of(world, ctx.uid, owner, notify.is_peer_id_from_player);
     let spec = SpawnSpec {
         scene,
         category: EntityCategory::Gadget,
         transform,
         visibility: sight_visibility(world, grouped_with, level),
-        authority: AuthorityRule::Owner(ctx.uid),
+        authority: AuthorityRule::Owner(holder),
         id: SpawnId::FromClient(EntityId::from_raw(notify.entity_id)),
     };
     let meet = VisionContext {
@@ -292,6 +297,22 @@ pub(crate) fn sight_visibility(
     }
 }
 
+/// Official `createClientGadget`: the sender, or a non-avatar owner's holder (official 0 if none).
+fn holder_of(world: &World, sender: Uid, owner: Option<Entity>, peer_from_player: bool) -> Uid {
+    let Some(owner) = owner.filter(|_| !peer_from_player) else {
+        return sender;
+    };
+    let category = world.get::<InScene>(owner).and_then(|at| at.id.category());
+    if category == Some(EntityCategory::Avatar) {
+        return sender;
+    }
+
+    world
+        .get::<Authority>(owner)
+        .and_then(|held| uid_of_peer(world, held.0))
+        .unwrap_or(sender)
+}
+
 /// Official `Gadget::init` at the level `onEvtCreateGadgetNotify` picks for the sender.
 fn init_props(
     world: &mut World,
@@ -397,9 +418,11 @@ mod tests {
         AcceptedHit, CombatLimits, FightProps, HitVerdict, HpReason, kill, validate_hit,
     };
     use open_shen_world_scene::aoi::{reset_view, room_of, set_visibility, viewers_of};
+    use open_shen_world_scene::authority::force_authority;
     use open_shen_world_scene::entity::{Transform, hide_avatar};
     use open_shen_world_scene::ids::entity_by_id;
     use open_shen_world_scene::invoke::InvokeCtx;
+    use open_shen_world_scene::peer::peer_of;
 
     use super::*;
     use crate::gadget::Gadget;
@@ -555,6 +578,7 @@ mod tests {
                 prop_owner: Some(field.monster),
                 life: ClientGadgetLife::UntilDestroyed,
                 target: Some(field.harness.entity_id(field.avatar)),
+                peer_from_player: false,
             })
         );
         assert!(field.harness.sent::<SceneEntityAppearNotify>().is_empty());
@@ -590,8 +614,10 @@ mod tests {
         field.harness.add_guest();
         field.harness.enter(GUEST, field.scene, AT);
         field.harness.sent_kinds();
+        let mut arrow = field.arrow(ARROW);
+        arrow.is_peer_id_from_player = true;
 
-        field.harness.notify(OWNER, field.arrow(ARROW));
+        field.harness.notify(OWNER, arrow);
 
         let appeared = field.harness.sent::<SceneEntityAppearNotify>();
         assert_eq!(appeared.len(), 1);
@@ -603,6 +629,7 @@ mod tests {
         let client = ClientGadgetInfo {
             owner_entity_id: field.harness.entity_id(field.monster).raw(),
             target_entity_id: field.harness.entity_id(field.avatar).raw(),
+            is_peer_id_from_player: true,
             ..ClientGadgetInfo::default()
         };
         assert_eq!(
@@ -778,6 +805,33 @@ mod tests {
         for version in ["v72", "v70"] {
             assert!(field().sent_by(version, ARROW).is_some(), "{version}");
         }
+    }
+
+    #[test]
+    fn a_client_gadget_is_held_by_its_monster_owners_holder_unless_the_sender_claims_it() {
+        let mut field = field();
+        field.harness.add_guest();
+        let guest_avatar = field.harness.enter(GUEST, field.scene, AT);
+        let world = &mut field.harness.world;
+        let sender_peer = peer_of(world, OWNER).unwrap();
+        let guest_peer = peer_of(world, GUEST).unwrap();
+        force_authority(world, field.monster, guest_peer);
+
+        field.harness.notify(OWNER, field.arrow(ARROW));
+        let mut claimed = field.arrow(ARROW + 1);
+        claimed.is_peer_id_from_player = true;
+        field.harness.notify(OWNER, claimed);
+        let mut avatar_owned = field.arrow(ARROW + 2);
+        avatar_owned.owner_entity_id = field.harness.entity_id(guest_avatar).raw();
+        field.harness.notify(OWNER, avatar_owned);
+
+        let held = |id| {
+            let gadget = field.gadget(id).unwrap();
+            field.harness.world.get::<Authority>(gadget).copied()
+        };
+        assert_eq!(held(ARROW), Some(Authority(guest_peer)));
+        assert_eq!(held(ARROW + 1), Some(Authority(sender_peer)));
+        assert_eq!(held(ARROW + 2), Some(Authority(sender_peer)));
     }
 
     #[test]

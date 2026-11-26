@@ -626,6 +626,7 @@ mod tests {
                 prop_owner: None,
                 life: ClientGadgetLife::UntilDestroyed,
                 target: None,
+                peer_from_player: false,
             };
             world.entity_mut(entity).insert(client);
         }

@@ -592,6 +592,7 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         Some(scene_gadget_info::Content::ClientGadget(ClientGadgetInfo {
             owner_entity_id: entity_id(gadget.owner),
             target_entity_id: client.target.map_or(0, EntityId::raw),
+            is_peer_id_from_player: client.peer_from_player,
             ..ClientGadgetInfo::default()
         }))
     } else if let Some(reward) = world.get::<GeneralReward>(entity) {
