@@ -1761,10 +1761,12 @@ On world-combat's `CreatureDied` for a gadget, in official `Gadget::onDie` order
 
 ### Ability executors (`ability.rs`)
 
-`init_world` registers in 045's `Executors`: the actions `CreateGadget`, `Summon`,
-`KillServerGadget`, `ChangeGadgetState`, `CreateMovingPlatform` and `DropSubfield`; the mixin
-hooks `ServerCreateGadgetOnKillMixin` (`on_owner_killed`), `FieldEntityCountChangeMixin`,
-`ScenePropSyncMixin`, `MoveStateMixin` and `WindSeedSpawnerMixin`. There is no `SpawnTrifles`
+`init_world` registers in 045's `Executors`: the actions `CreateGadget`, `Summon`
+(`monster/summon.rs`), `KillServerGadget`, `ChangeGadgetState`, `CreateMovingPlatform` and
+`DropSubfield`; the mixin hooks `ServerCreateGadgetOnKillMixin` (`on_owner_killed`) and
+`WindSeedSpawnerMixin`. `FieldEntityCountChangeMixin` and `ScenePropSyncMixin` keep only their
+invoke for the recover info, so world-ability registers them beside its `MixinState` (agent);
+`MoveStateMixin` has no official hook. There is no `SpawnTrifles`
 intent: `GenerateElemBall` runs here (`elem_ball.rs`) and spawns its trifles itself. What was
 built and what waits is in the 20:59:25 progress line of 11-20-2026, as corrected at 22:26:41:
 a created gadget is `Viewer`, first held by its owner's authority peer (official
@@ -2324,13 +2326,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [ ] Weapon props and HP at spawn, official `WeaponGadget::init` (`calcProp`, full HP): the field
   weapons of `weapon.rs` and 049's monster and equip part weapons through 042's
   `init_gadget_props`.
-- [ ] `ability.rs` remainder: `Summon` (017 loads no `ConfigMonster` `summonTags`, and 7.2 hides
-  `aliveByOwner`, `hasDrop`, `isElite`, `levelDelta` and `affixList`, client recovery);
-  `FieldEntityCountChangeMixin` and `ScenePropSyncMixin` (recover info, once world-ability has
-  their `MixinState`); `WindSeedSpawnerMixin` with the scene's wind seed play; alive-by-owner sub
-  creatures leaving with their owner (official `onBeforeLeaveScene`, an owner despawn hook in
-  039); the caller of `spawn_at_avatar` (017's `ITEM_USE_MAKE_GADGET` op, 055's item effect).
-  `MoveStateMixin` needs nothing: official has no hook for it.
+- [x] `ability.rs` remainder: `Summon`, `FieldEntityCountChangeMixin` and `ScenePropSyncMixin`,
+  alive-by-owner sub creatures leaving with their owner, and the caller of `spawn_at_avatar`
+  (11-26-2026 progress). `MoveStateMixin` needs nothing: official has no hook for it.
+- [ ] `Summon`'s 7.2 keys: client recovery of the obfuscated `aliveByOwner`, `hasDrop`, `isElite`,
+  `levelDelta` and `affixList`, then apply `isElite` and `affixList` at the spawn.
+- [ ] `WindSeedSpawnerMixin` with the scene's wind seed play (no 7.2 site).
 - [x] `interact/`: check tests on `&World`, then `plan` and `apply` skeleton.
 - [x] `chest.rs`, `gather.rs`, `worktop.rs`: tests, then each kind; record the in-game items.
 - [x] `persist.rs` and `proto/save.proto`.
@@ -3514,3 +3515,34 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `a_restored_rot_round_platform_comes_back_turned_to_its_saved_point` (seen failing first) and
   `a_restored_platform_off_a_rot_round_route_keeps_its_script_rotation`. In-game check under
   WLD-277, not run.
+- [11-26-2026] (01:26:34) Built the `ability.rs` remainder (WLD-265) against official 3.4
+  `AbilityComp::summonHandler`, `Monster::initAbility`, `canAddSummonMonster`, `addSummonMonster`,
+  `onSummonMonsterDie`, `notifySummonInfo`, `Monster::toClient`, `Creature::onBeforeLeaveScene`,
+  the two mixins' `handleMixinInvokeEntry` and `fillRecoverInfo`, and
+  `PlayerItemComp::useItemMakeGadget`.
+  - 017 reads a monster config's `combat.summon.summonTags` (`ConfigSummon`, `SummonTag`: tag and
+    `maxNum`, readable in 7.2); `spawn_monster` gives every monster `SummonSlots` from it.
+  - `monster/summon.rs`: the summoner is the target when it is a monster, else the source monster
+    when the target is a gadget with an owner; the tag must have room; the scene is the target's,
+    the pose the `AbilityActionSummon` payload's (`isPosValid`, `isValidRot`); the level is the
+    summoner's plus `levelDelta`, born `DEFAULT`, room 0, appearing with `VISION_MEET`
+    (`spawn_monster_as`); `Summoned { summoner, alive_by_owner, tag, master, born_slot_index }` is
+    on the entity before the appear, so it carries `owner_entity_id`, `summoned_tag` and
+    `SceneEntityAiInfo.servant_info` (official `setServantInfo`, written only when the master id or
+    slot is nonzero), and the summoner's appear its `summon_tag_map`; authority seeded from the
+    summoner's peer (`force_authority`, as created gadgets); `BanAllDrop` without `hasDrop`, which
+    only stops HP drops since official `onDie` overwrites the flag with the kill's own;
+    `MonsterSummonTagNotify` to the summoner's viewers after each add and each summon's death.
+  - Not built: `isElite` and `affixList` (`spawn_monster` takes neither outside a script, and 7.2
+    hides both); `sightGroupWithOwner` and the owner's group vision type (no sight groups here).
+    The 7.2 keys of `aliveByOwner`, `hasDrop`, `isElite`, `levelDelta` and `affixList` are still
+    obfuscated, so on the 7.2 pack every summon reads them false or empty: it outlives its summoner
+    and drops no HP drops (WLD-304 and WLD-317 blocked on client recovery).
+  - 039's `InfoHooks::leaving_with`: entities named by it join the leaving entity's disappear,
+    down the chain; world-gadget registers `leaving_with_owner` (living alive-by-owner
+    `SubCreature` gadgets; a dying one leaves through its own death, as official kills it first)
+    and `summons_alive_by`.
+  - `ITEM_USE_MAKE_GADGET` (017's `ItemUseOp::MakeGadget`, player-core's
+    `ItemEffect::MakeGadget`, once per use) makes the game seam call `spawn_at_avatar`.
+  - Tests seen failing first on `todo!()` stubs (the resources ones by not compiling, the HP drop
+    ban with its check removed); in-game checks under WLD-265, WLD-304 and WLD-317, not run.

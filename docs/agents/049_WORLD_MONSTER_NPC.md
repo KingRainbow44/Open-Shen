@@ -1608,3 +1608,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
     `a_monster_controllers_on_die_runs_in_the_scene_and_one_without_runs_nothing`,
     `on_die_takes_the_killing_hits_element_or_the_no_hurt_defaults`. In-game: a friendly
     creature's notice engages nobody; a weasel's death drops its Mora with the pack's controller.
+- [11-26-2026] (01:26:34) 048's `monster/summon.rs` now writes `Summoned` (045's `Summon`
+  action, official `summonHandler`), so the step 5 summon kill and the leave are reached through
+  it; `Summoned` moved there and gained the tag, master id and born slot. A dying summon frees its
+  summoner's slot (official `onSummonMonsterDie`) right after its own summons die. The 7.2 key of
+  `aliveByOwner` is still obfuscated, so no 7.2 summon is alive by its owner yet (WLD-304, WLD-317
+  blocked on client recovery). Test `a_summon_alive_by_its_summoner_dies_with_it`.

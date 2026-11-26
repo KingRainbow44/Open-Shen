@@ -4212,11 +4212,41 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     and the log has no "invoke target ... is not in the scene" for either.
 - [ ] **WLD-265** The rest of the ability gadget actions: `Summon`, `FieldEntityCountChangeMixin`,
   `ScenePropSyncMixin`, `WindSeedSpawnerMixin`, alive-by-owner sub creatures leaving with their
-  owner (WLD-304, WLD-317), and an item that makes a gadget (`spawn_at_avatar` has no caller).
-  - partial: `spawn_at_avatar` built / the rest not built (048 task; `Summon` needs client recovery
-    of the 7.2 `ConfigMonster` fields)
+  owner (WLD-304, WLD-317), and an item that makes a gadget (`ITEM_USE_MAKE_GADGET`).
+  - partial: `Summon` (the summoner's `summonTags` slots, `MonsterSummonTagNotify`, the appear's
+    summon fields, the HP drop ban), the two recover-only mixins, alive-by-owner gadgets and
+    summons leaving in their owner's disappear, and `ITEM_USE_MAKE_GADGET` built /
+    `WindSeedSpawnerMixin` (no 7.2 site, no wind seed play) and the summon's `isElite` and
+    `affixList` not built
+  - blocked: client recovery (the 7.2 `Summon` keys for `aliveByOwner`, `hasDrop`, `isElite`,
+    `levelDelta` and `affixList`; until then a 7.2 summon lives on after its summoner and drops no
+    HP drops)
   - unit-tested: world-gadget
-    `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`
+    `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`,
+    `a_summon_appears_at_the_payload_naming_its_summoner_and_tag`,
+    `the_summoners_appear_lists_every_configured_tag_with_its_count`,
+    `a_full_or_unconfigured_tag_summons_nothing`,
+    `summon_needs_a_monster_host_a_payload_and_a_valid_place`,
+    `a_summon_without_drops_is_banned_from_them`,
+    `a_dying_summon_frees_its_slot_and_tells_the_viewers`,
+    `a_created_gadget_alive_by_its_owner_leaves_the_scene_with_it`,
+    `a_monster_banned_from_drops_drops_nothing_as_its_hp_falls`; world-ability
+    `a_field_entity_count_recovers_zero_until_the_client_counts`,
+    `scene_props_keep_the_highest_sync_flag_per_prop_and_recover_by_id`,
+    `scene_props_clear_all_before_deletes_and_updates`; world-scene
+    `what_leaves_with_an_entity_shares_its_disappear_down_the_chain`; resources
+    `a_monster_config_reads_its_summon_tags_and_one_without_has_none`,
+    `a_gadget_item_reads_its_make_gadget_op`; player-core `a_gadget_item_makes_its_gadget`
+  - [ ] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
+    cicins (summon tag 26060301) appear where she casts, on both clients, and fly at the avatar,
+    and the server log has no "ability Summon not implemented" line.
+  - [ ] **In-game:** use item 100225 from the bag; gadget 70300080 appears a metre ahead of the
+    current avatar.
+  - [ ] **In-game:** in co-op, the host casts Dehya's elemental skill, then a guest joins the
+    world; the guest sees the field, and the log has no "ability FieldEntityCountChangeMixin not
+    implemented" line.
+  - [ ] **In-game:** in co-op, set grass alight with Pyro, then a guest joins the world; the guest
+    sees the burning grass, and the log has no "ability ScenePropSyncMixin not implemented" line.
 - [x] **WLD-266** `KillSelf` kills a creature through its HP, at once or after its duration, then
   removes it; HP-less gadgets leave before the next action.
   - unit-tested: world-gadget `kill_self_kills_a_monster_through_its_hp`,
@@ -4787,8 +4817,13 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
     the rescaled maximum.
 - [ ] **WLD-304** Summons alive by their owner leave the scene with it.
   - unit-tested: world-gadget `summons_living_by_their_owner_leave_the_scene_with_it`,
-    `a_silent_removal_takes_the_weapons_and_raises_no_die`
-  - partial: the owner-leave handling built / nothing summons (045's summon action, WLD-265)
+    `a_silent_removal_takes_the_weapons_and_raises_no_die`,
+    `a_summon_alive_by_its_summoner_leaves_the_scene_with_it`
+  - partial: the owner-leave handling and `Summon` (WLD-265) built / no 7.2 summon is alive by its
+    owner
+  - blocked: client recovery (the 7.2 `Summon` key for `aliveByOwner`)
+  - [ ] **In-game:** once the 7.2 key is read, let a Cryo Cicin Mage summon her cicins, then walk
+    out of sight of the camp until it unloads; the cicins leave with the mage.
 - [ ] **WLD-305** Monster spawns carry their config's initial entity tags.
   - partial: not inserted (049 task, needs 045's `EntityTags`)
 - [ ] **WLD-306** Monster and equip part weapons get their props and HP at spawn (avatar weapons:
@@ -4901,10 +4936,13 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - [ ] **In-game:** in co-op, both players engage the Electro Hypostasis (scene 3, group 133001313)
     and the host lands the kill; the Archive's kill count for it rises on both players' accounts.
 - [ ] **WLD-317** Summons alive by their owner die with it.
-  - unit-tested: world-gadget `summons_living_by_their_owner_die_with_it`
-  - partial: the owner-death handling built / nothing summons (045's summon action, WLD-265)
-  - [ ] **In-game:** once monsters summon, kill a summoner whose minions live by it; the minions
-    die with it.
+  - unit-tested: world-gadget `summons_living_by_their_owner_die_with_it`,
+    `a_summon_alive_by_its_summoner_dies_with_it`
+  - partial: the owner-death handling, reached through `Summon` (WLD-265), built / no 7.2 summon is
+    alive by its owner
+  - blocked: client recovery (the 7.2 `Summon` key for `aliveByOwner`)
+  - [ ] **In-game:** once the 7.2 key is read, let a Cryo Cicin Mage summon her cicins, then kill
+    her; the cicins die with her.
 - [x] **WLD-318** The rest of official `Monster::onDie`: a monster whose excel row names a
   `serverScript` runs `Scripts/Monster/<name>.lua`'s `OnDie(context, element_type, strike_type)`
   after its death drops, still in the scene (the killing hit's element and strike 0, else 0 and

@@ -2777,3 +2777,10 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   (rerun) and a new domain entry check, unticked. Not built: a team change or same-scene entry
   creates new avatar entities too, which the same reset would hit; whether a start notify sent at
   the join reaches the new entity is unverified.
+- [11-26-2026] (01:26:34) `FieldEntityCountChangeMixin` and `ScenePropSyncMixin` run in
+  world-ability (`exec/mixins/recover.rs`), not 048, since they only keep their invoke for
+  `fillRecoverInfo` (agent): `MixinState::FieldEntityCount` (0 from the add, as official
+  `isNeedRecover` is always true) and `MixinState::MassiveProps` (by `MassivePropSyncInfo.id`, each
+  prop by type kept only for a higher `sync_flag`; clear-all, then deletes, then the merge; past
+  6000 ids cleared; recovered in `massive_prop_list` while not empty). `MixinState` is no longer
+  `Copy`. 048 registers `Summon` (`monster/summon.rs`).
