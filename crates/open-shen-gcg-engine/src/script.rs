@@ -66,6 +66,17 @@ impl SkillScript {
         cards
     }
 
+    /// Every reaction row a `ConvertReaction` of this script turns reactions into.
+    pub fn converted_reactions(&self) -> Vec<u32> {
+        self.modifiers
+            .iter()
+            .filter_map(|modifier| match modifier {
+                Modifier::ConvertReaction { to } => Some(*to),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn effects(&self) -> impl Iterator<Item = &Effect> {
         let triggered = self.triggers.iter().flat_map(|trigger| &trigger.then);
 
@@ -528,6 +539,14 @@ pub enum Effect {
     HenshinInHand {
         card: CardId,
     },
+    /// One random hand card of the owner holding `mark` loses every stack of it.
+    Unmark {
+        mark: CardMark,
+    },
+    /// Copies of `count` random distinct cards of the opponent's hand join the owner's hand.
+    CopyOpponentHand {
+        count: Value,
+    },
 }
 
 /// Which hand cards a `HandToDeckBottom` takes; ties at random.
@@ -667,7 +686,7 @@ impl Effect {
                     effect.values(out);
                 }
             }
-            Self::CopyDeckTop { count, .. } => out.push(*count),
+            Self::CopyDeckTop { count, .. } | Self::CopyOpponentHand { count } => out.push(*count),
             Self::AttachElement { .. }
             | Self::UseSkill { .. }
             | Self::DestroyCard { .. }
@@ -691,6 +710,7 @@ impl Effect {
             | Self::ActAgain
             | Self::Henshin { .. }
             | Self::HenshinInHand { .. }
+            | Self::Unmark { .. }
             | Self::TriggerEndPhase { .. } => {}
         }
     }
@@ -821,6 +841,10 @@ pub enum Modifier {
         #[serde(default)]
         when: Condition,
     },
+    /// A reaction on the holder's opponent, on the element pair of reaction row `to`, is `to`.
+    ConvertReaction {
+        to: u32,
+    },
 }
 
 impl Modifier {
@@ -850,7 +874,10 @@ impl Modifier {
             | Self::ConvertHealing { when, .. } => {
                 when.values(out);
             }
-            Self::ElementShell { .. } | Self::ExtraReroll { .. } | Self::NegateHealing => {}
+            Self::ElementShell { .. }
+            | Self::ExtraReroll { .. }
+            | Self::NegateHealing
+            | Self::ConvertReaction { .. } => {}
         }
     }
 }
@@ -1199,6 +1226,12 @@ pub enum Condition {
         cmp: Cmp,
         value: Value,
     },
+    /// The owner's hand cards `filter` takes.
+    HandMatching {
+        filter: CardFilter,
+        cmp: Cmp,
+        value: Value,
+    },
 }
 
 impl Condition {
@@ -1232,6 +1265,7 @@ impl Condition {
             | Self::CostDice { value, .. }
             | Self::HandCards { value, .. }
             | Self::AnyCharacterHp { value, .. }
+            | Self::HandMatching { value, .. }
             | Self::PlayedWithTag { value, .. } => {
                 out.push(*value);
             }
@@ -1402,6 +1436,8 @@ pub enum Target {
     OpponentLowestHp,
     /// The opponent's living character before its active one, wrapping; none when it is alone.
     OpponentPrevious,
+    /// The opponent's living character with the most HP, the first of a tie.
+    OpponentHighestHp,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -1466,7 +1502,7 @@ pub struct CardFilter {
     pub card: Option<CardId>,
 }
 
-/// The 7.2 attachment cards 201, 202, 206 and 207 a hand or deck card can hold.
+/// The 7.2 attachment cards 201, 202, 204, 206 and 207 a hand or deck card can hold.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CardMark {
     CostIncrease,
@@ -1474,6 +1510,8 @@ pub enum CardMark {
     /// Its element and matching dice are unaligned; tuned, it gives an Omni die.
     Empowerment,
     Untunable,
+    /// Its owner's character with the most HP takes its stacks as Piercing after the End Phase.
+    ElectricShock,
 }
 
 /// Which cards a `MarkCards` picks.
@@ -1490,6 +1528,10 @@ pub enum MarkPick {
     This,
     /// The firing event's cur card, while it is in its owner's hand.
     EventCard,
+    /// Every hand card the filter takes.
+    All,
+    /// Every deck card the filter takes.
+    DeckAll,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

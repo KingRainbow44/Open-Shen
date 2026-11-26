@@ -1,4 +1,4 @@
-use crate::catalog::CardCatalog;
+use crate::catalog::{CardCatalog, Reaction};
 use crate::damage::{Damage, DamageElement};
 use crate::dice::{Cost, CostItem, CostKind, DieFace, Element};
 use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
@@ -175,6 +175,24 @@ impl Duel {
         }
 
         Vec::new()
+    }
+
+    /// `reaction` on `target`, or the row a `ConvertReaction` of the target's opponent makes it.
+    pub(crate) fn converted_reaction(
+        &self,
+        catalog: &CardCatalog,
+        target: CardGuid,
+        reaction: Reaction,
+    ) -> Reaction {
+        let converted = self
+            .held(catalog, self.owner(target).other())
+            .into_iter()
+            .find_map(|held| match held.modifier {
+                Modifier::ConvertReaction { to } => catalog.reactions().paired(reaction.id, to),
+                _ => None,
+            });
+
+        converted.unwrap_or(reaction)
     }
 
     /// The element `character`'s `ElementShell` keeps applied, if it holds one.
