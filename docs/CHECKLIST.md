@@ -35,7 +35,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **R12-1** The Events Overview page stays blank for the new level list detail (rerun).
   Tests: FEA-246, FEA-257.
 - [ ] **L4-9** One world worker spins after `time shift` and `time reset` under co-op load.
-  Tests: ACC-42.
+  Rerun: no clock loop found, two set-back leaks fixed; the log shows the same slowdown in co-op
+  fights without a clock move, so profile the load next. Tests: ACC-42.
 - [ ] **L4-3** Hide and seek shows none of its stage countdowns. Tests: WLD-347.
 - [ ] **T2-8** A face-the-avatar region spawn refuses with no zone after a console `tp` (fix on
   main, rerun). Tests: WLD-205.

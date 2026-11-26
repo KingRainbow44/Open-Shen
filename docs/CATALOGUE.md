@@ -247,7 +247,8 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
   - unit-tested: game `an_empty_world_stops_after_the_unload_delay`, `an_empty_home_world_runs_until_600_seconds_without_a_player`, `a_player_held_for_reconnect_keeps_the_world_running`
   - see also: HOM-12
 - [ ] **ACC-42** A world stays responsive under co-op load and after admin clock moves: requests are answered within normal latency and no worker spins.
-  - partial: a full inbox kicks its session and slow inputs are counted / after `time shift` and `time reset` under co-op load one worker stays near 100% and ping replies lag by seconds; not profiled yet
+  - partial: a full inbox kicks its session and slow inputs are counted; no timer, boundary or stamp loop spins after a clock move (audited; die records and group unloads no longer pile up after a set back) / under co-op load one worker still nears 100% and ping replies lag by seconds, with or without a clock move in the server log; not profiled yet
+  - unit-tested: game `a_joined_world_keeps_its_pace_after_a_clock_shift_and_reset`; world-combat `a_death_after_a_clock_set_back_drops_the_records_stamped_later`; world-group `a_clock_set_back_still_unloads_a_group_out_of_range_after_the_delay`
   - [ ] **In-game:** with a host and a guest fighting at a hilichurl camp, run `time shift +8h`, wait 20 s, run `time reset` and keep fighting for six minutes; ping replies stay under a second and requests such as opening the map answer at once.
     - FAIL 2026-11-24 L4-9: after the clock moves one tokio worker stayed at 94-99% CPU and requests (`SetWidgetSlotReq`, `QuickUseWidgetReq`, `GetScenePointReq`) answered 10-30 s late until a restart.
 - [x] **ACC-43** A request's response is flushed after every notify it caused, carries the request's client sequence, and unknown, undecodable or misrouted packets are dropped without a response.
@@ -2341,6 +2342,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `an_anchor_move_inside_the_same_load_cells_does_not_reload`,
     `an_anchor_move_across_a_load_cell_inside_one_sight_cell_reloads`,
     `groups_out_of_range_unload_after_the_delay`, `unload_passes_respect_the_per_pass_cap`,
+    `a_clock_set_back_still_unloads_a_group_out_of_range_after_the_delay`,
     `the_mesh_origin_snaps_to_the_vision_anchor_in_1000_m_steps`,
     `a_coordinate_truncates_toward_zero`, `load_range_rounds_down_and_is_never_below_one`,
     `a_monster_fills_its_load_range_plus_one_cells`, `a_region_fills_its_bounding_cells_plus_one`,
@@ -5717,7 +5719,7 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
   - unit-tested: world-combat `an_avatar_killed_without_a_die_type_takes_it_from_the_reason`, `a_fall_drown_abyss_or_gm_death_overrides_a_preset_die_type`, `a_monster_takes_a_die_type_only_from_drowning_or_the_abyss`, `a_lightning_gadget_attacks_as_the_environment`, `a_gadget_attacks_as_its_owners_kind`, `the_murderer_of_a_gadget_kill_is_its_owner_and_counts_as_a_monster_kill`, `any_kill_by_a_monster_or_gadget_takes_its_die_type_from_the_attacker`, `a_fall_drown_abyss_or_gm_death_names_no_murderer`, `an_avatar_killer_is_no_murderer`
   - [ ] **In-game:** let the whole team die to a hilichurl; the revive screen names the hilichurl. Then let a one-avatar team die from a fall; the revive screen names no monster.
 - [x] **CMB-36** Die records keep a dead creature's hit reason and owner for a second (a dead attacker's late hit still deals damage); the player's last avatar death (die type, murderer) is kept for the revive screen.
-  - unit-tested: world-combat `a_dead_creature_is_recorded_with_its_hit_reason_and_owner`, `die_records_are_forgotten_a_second_after_the_death`, `an_avatar_death_records_the_players_last_death`
+  - unit-tested: world-combat `a_dead_creature_is_recorded_with_its_hit_reason_and_owner`, `die_records_are_forgotten_a_second_after_the_death`, `a_death_after_a_clock_set_back_drops_the_records_stamped_later`, `an_avatar_death_records_the_players_last_death`
   - [ ] **In-game:** let a hilichurl archer loose an arrow at the avatar and kill the archer before the arrow lands; the arrow still lowers the avatar's HP.
 - [x] **CMB-37** An avatar's death zeroes its energy, resets its satiation and sets its motion back to `STANDBY`; the empty burst bar survives a revive and a relog.
   - unit-tested: world-combat `an_avatar_death_clears_its_energy`, `a_death_resets_satiation_and_says_so`
