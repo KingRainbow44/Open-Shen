@@ -108,7 +108,7 @@ The game server: world tasks, login and save, offline operations.
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from
   `[game.coop]`, login's `AutoBorn` from `[game.debug]`, `SceneLayouts`, `VisionTable`,
   `GroupScripts` (with every scene's `SceneDummyPoints`, a broken dummy point file refusing the
-  start, and world-group's `OverlayGroups` when built), world-group's `RefreshZone` from
+  start, each scene's first `born_point_list` point as `SceneBornPoints`, and world-group's `OverlayGroups` when built), world-group's `RefreshZone` from
   `[game.daily] timezone`, the process's one `QuestExecFailures` and, with
   `feature-activity`, the builder's one `ActivityKinds` cloned into every world, and with
   `feature-exploration` the `DeathZoneConfigs` matched once from the polygons and the death field

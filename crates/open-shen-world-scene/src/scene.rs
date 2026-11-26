@@ -75,6 +75,10 @@ pub struct DummyPoint {
 #[derive(Resource, Clone, Default)]
 pub struct SceneDummyPoints(pub Arc<HashMap<SceneId, HashMap<Arc<str>, DummyPoint>>>);
 
+/// Each scene's first `born_point_list` pose, filled by the game; only a dungeon enters at it.
+#[derive(Resource, Clone, Default)]
+pub struct SceneBornPoints(pub Arc<HashMap<SceneId, DummyPoint>>);
+
 pub fn dummy_point(world: &World, scene_id: SceneId, name: &str) -> Option<DummyPoint> {
     let points = world.get_resource::<SceneDummyPoints>()?;
     points.0.get(&scene_id)?.get(name).copied()

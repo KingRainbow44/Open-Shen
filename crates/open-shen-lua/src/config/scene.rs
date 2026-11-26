@@ -13,6 +13,8 @@ pub struct SceneScript {
     pub size: Vec2,
     pub born_pos: Vec3,
     pub born_rot: Vec3,
+    /// `scene_config.born_point_list`, in order: pos, rot.
+    pub born_points: Vec<(Vec3, Vec3)>,
     /// Absent is -100, as official `SceneScriptConfig` starts it.
     pub die_y: f32,
     pub vision_anchor: Vec2,
@@ -86,12 +88,19 @@ pub(crate) fn extract_scene(scene: SceneId, root: &TableReader) -> Result<SceneS
         let message = format!("{} rects for {} blocks", block_rects.len(), blocks.len());
         return Err(root.error("block_rects", message));
     }
+
+    let mut born_points = Vec::new();
+    for point in config.list("born_point_list")? {
+        born_points.push((point.vec3("pos")?, point.vec3("rot")?));
+    }
+
     Ok(SceneScript {
         scene,
         begin_pos: config.vec2_or_zero("begin_pos", "z")?,
         size: config.vec2_or_zero("size", "z")?,
         born_pos: config.vec3_or_zero("born_pos")?,
         born_rot: config.vec3_or_zero("born_rot")?,
+        born_points,
         die_y: config.opt("die_y")?.unwrap_or(-100.0),
         vision_anchor: config.vec2_or_zero("vision_anchor", "z")?,
         blocks,
@@ -368,6 +377,34 @@ mutex_table = {
                 "{source}: {error:?}"
             );
         }
+    }
+
+    #[test]
+    fn the_born_point_list_reads_in_order_and_an_absent_one_is_empty() {
+        let list = "born_point_list = {\n\
+            { pos = { x = 518.625, y = 74.161, z = 494.55 }, rot = { x = 0.0, y = 180.0, z = 0.0 } },\n\
+            { pos = { x = 520.969, y = 74.192, z = 496.317 }, rot = { x = 0.0, y = 90.0, z = 0.0 } },\n\
+        },\n    die_y = -1100,";
+        let source = SCENE.replace("die_y = -1100,", list);
+        let scene = test_vm(&[("Scene/3/scene3.lua", source.as_str())])
+            .load_scene(SceneId(3))
+            .unwrap();
+
+        let expected = [
+            (
+                Vec3::new(518.625, 74.161, 494.55),
+                Vec3::new(0.0, 180.0, 0.0),
+            ),
+            (
+                Vec3::new(520.969, 74.192, 496.317),
+                Vec3::new(0.0, 90.0, 0.0),
+            ),
+        ];
+        assert_eq!(scene.born_points, expected);
+        let plain = test_vm(&[("Scene/3/scene3.lua", SCENE)])
+            .load_scene(SceneId(3))
+            .unwrap();
+        assert!(plain.born_points.is_empty());
     }
 
     #[test]

@@ -30,7 +30,9 @@ use open_shen_world_group::pool_tide::{MonsterPools, load_monster_pools};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, SceneScripts, load_scene_scripts};
 use open_shen_world_scene::aoi::{AoiError, VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::config::{SpeedCheckConfig, WorldSceneConfig};
-use open_shen_world_scene::scene::{DummyPoint, SceneDummyPoints, SceneLayout, SceneLayouts};
+use open_shen_world_scene::scene::{
+    DummyPoint, SceneBornPoints, SceneDummyPoints, SceneLayout, SceneLayouts,
+};
 use tracing::warn;
 
 use crate::config::{
@@ -101,6 +103,7 @@ pub struct GroupScripts {
     pub pools: MonsterPools,
     pub patterns: PatternScripts,
     pub dummy_points: SceneDummyPoints,
+    pub born_points: SceneBornPoints,
     /// 049's `WorldSpawns` groups, built only with `[game.world] world_spawns` on.
     pub overlays: Option<OverlayGroups>,
 }
@@ -273,6 +276,7 @@ impl WorldPreset {
             world.insert_resource(scripts.pools.clone());
             world.insert_resource(scripts.patterns.clone());
             world.insert_resource(scripts.dummy_points.clone());
+            world.insert_resource(scripts.born_points.clone());
             if let Some(overlays) = &scripts.overlays {
                 world.insert_resource(overlays.clone());
             }
@@ -413,6 +417,7 @@ pub fn group_scripts(
     let cache = ScriptCache::preload(scripts);
     let mut vm = Vm::new(cache.clone(), &sandbox, limits).map_err(SceneScriptError::Vm)?;
     let dummy_points = dummy_points(&mut vm, scenes)?;
+    let born_points = born_points(&mut vm, scenes);
     let scenes = load_scene_scripts(&mut vm, scenes, levels, vision, config);
     let pools = load_monster_pools(&mut vm);
     let patterns = load_pattern_scripts(&mut vm, paths.iter().map(String::as_str));
@@ -422,6 +427,7 @@ pub fn group_scripts(
         pools,
         patterns,
         dummy_points,
+        born_points,
         overlays: None,
     })
 }
@@ -456,6 +462,21 @@ fn dummy_points(vm: &mut Vm, scenes: &[SceneId]) -> Result<SceneDummyPoints, Sce
         broken.sort_unstable();
         Err(SceneScriptError::BrokenDummyPoints(broken))
     }
+}
+
+/// A broken meta script already refused the start in `scene_layouts`.
+fn born_points(vm: &mut Vm, scenes: &[SceneId]) -> SceneBornPoints {
+    let mut points = HashMap::new();
+    for &scene in scenes {
+        let Ok(script) = vm.load_scene(scene) else {
+            continue;
+        };
+        if let Some(&(pos, rot)) = script.born_points.first() {
+            points.insert(scene, DummyPoint { pos, rot });
+        }
+    }
+
+    SceneBornPoints(Arc::new(points))
 }
 
 fn dummy_point(script: DummyPointScript) -> (Arc<str>, DummyPoint) {
@@ -698,6 +719,7 @@ mod tests {
             pools: MonsterPools::default(),
             patterns: PatternScripts::default(),
             dummy_points: SceneDummyPoints::default(),
+            born_points: SceneBornPoints::default(),
             overlays: None,
         }
     }
@@ -953,6 +975,45 @@ mod tests {
             broken,
             Err(SceneScriptError::BrokenDummyPoints(scenes)) if scenes == [SceneId(3)]
         ));
+    }
+
+    #[test]
+    fn born_points_keep_the_first_of_each_scene_that_lists_some() {
+        let list = "born_point_list = {\n\
+            { pos = { x = 1, y = 2, z = 3 }, rot = { x = 0, y = 90, z = 0 } },\n\
+            { pos = { x = 4, y = 5, z = 6 }, rot = { x = 0, y = 0, z = 0 } },\n\
+        },\n\
+        die_y = -1100,";
+        let listing = SCENE_3.replace("die_y = -1100,", list);
+        let sources = [
+            ("Scene/3/scene3.lua", listing.as_str()),
+            ("Scene/5/scene5.lua", SCENE_3),
+        ]
+        .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec()))
+        .to_vec();
+        let scripts = group_scripts(
+            sources,
+            &[SceneId(3), SceneId(5)],
+            &MemberLevels::default(),
+            &seed_table(),
+            &GroupLoadConfig::default(),
+            VmLimits::default(),
+        )
+        .unwrap();
+
+        let preset = WorldPreset::new(
+            &sections(""),
+            SceneLayouts::default(),
+            seed_table(),
+            scripts,
+        );
+        let loaded = resource::<SceneBornPoints>(&preset);
+        let first = DummyPoint {
+            pos: Vec3::new(1.0, 2.0, 3.0),
+            rot: Vec3::new(0.0, 90.0, 0.0),
+        };
+        assert_eq!(loaded.0.len(), 1);
+        assert_eq!(loaded.0[&SceneId(3)], first);
     }
 
     #[test]

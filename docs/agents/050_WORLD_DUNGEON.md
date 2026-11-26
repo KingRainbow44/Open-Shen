@@ -2054,3 +2054,29 @@ None.
   480 was already behind a level clock of about 6600 ms at load, so the page's first tick reset the
   widget. `end_time` now sends the run's scene ms plus the limit in ms, where official 3.4 sends
   seconds; the relax resend follows. The empty second notify is harmless, as the static read said.
+- [11-26-2026] (10:20:00) L16-5 (ACC-233) on `fix/world-dungeon-2110-abyss-start`: `dungeon 2110`
+  dropped the party into the abyss of scene 50055.
+  - Official 3.4 `PlayerDungeonComp::enterDungeon` without an `EnterDungeonOption` goes through
+    `jumpToSceneBornPosition`, the scene's virtual `getBornPoint`. `DungeonScene::getBornPoint`
+    takes `born_point_list` from the scene script when it has one (index 0, or a turn through
+    the list while `isInMpMode`), else `born_pos`. Scene 50055 lists none, so official lands at
+    the same (103.6, 10.6, 149). No server divergence for 2110.
+  - 2110 is `DUNGEON_STATE_TEST` in 3.4 and 7.2, the only row on scene 50055 (`TestLevel_Dq_Rouge`,
+    a roguelike test grid), with no entrance and no quest. Its groups spawn traps, a box and
+    operators, no floor. The state alone does not stop a dungeon loading (4012 is test-state and
+    draws), so the floor is the 7.2 client's: whether it ships that test level is client
+    recovery. Not server data, no 079 entry. ACC-233 now uses released daily domain 4200.
+  - Same cause elsewhere: 222 dungeon rows are test-state, 197 of them on scenes no released row
+    uses; which of those the 7.2 client draws is unknown without the client.
+  - Found on the way and built: we ignored `born_point_list`. 472 dungeon scenes (702 rows) list
+    some; 108 differ from `born_pos` by over 5 m and 52 by over 20 m (scene 36105 has born pos 0,
+    0, 0 against a first point 15 km off), the same fall into the void. lua's `SceneScript`
+    reads `born_points`, the game loads each scene's first into world-scene's `SceneBornPoints`,
+    and `resolve` lands a dungeon scene's `Born` and arrival-less `Dungeon` there (DUN-112).
+    Rooms and the big world keep `born_pos`, as official. The co-op turn is not built: the
+    `isInMpMode` reading of the vtable slot is inferred, and co-op players share the first point.
+    `reborn_point_list` is not read either.
+  - The `Retcode(170)` 14 s after a `tp`: the client sent `EnterSceneDoneReq` 8 s after the tp
+    and `PostEnterSceneReq` 1.6 s after the refusal. 041 refuses a dungeon entry while an entry
+    past `Notified` is unfinished; official `enterDungeon` and `beginEnterScene` would replace it
+    with a warning. Left as 041 decided; a rerun waits for the loading screen to clear.
