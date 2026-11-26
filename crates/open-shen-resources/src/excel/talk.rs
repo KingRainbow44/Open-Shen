@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
 use open_shen_types::{MainQuestId, TalkId};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
-use crate::excel::quest::{Typed, drop_padding};
-use crate::excel::quest_type::{TypeName, TypeNamed};
+use crate::excel::quest::{LogicType, Typed, drop_padding};
+use crate::excel::quest_type::{QuestCondType, TypeName, TypeNamed};
 use crate::table::{Row, Table};
 
 /// `TalkExcelConfigData`: only what the server reads.
@@ -17,7 +17,45 @@ pub struct TalkRow {
     /// Config id, then group id, of the gadget `TALK_EXEC_SET_GADGET_STATE` expects to talk to.
     pub extra_load_mark_id: Vec<u32>,
     #[serde(deserialize_with = "drop_padding")]
+    pub begin_cond: Vec<TalkCond>,
+    pub begin_cond_comb: LogicType,
+    #[serde(deserialize_with = "drop_padding")]
     pub finish_exec: Vec<TalkExec>,
+}
+
+/// A client-side begin cond: `{"type": "QUEST_COND_STATE_EQUAL", "param": ["101404", "2", ""]}`.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TalkCond {
+    #[serde(rename = "type")]
+    pub kind: TypeName<QuestCondType>,
+    /// Trailing blanks dropped; a blank between two values keeps its slot.
+    #[serde(rename = "param", deserialize_with = "trailing_blanks_dropped")]
+    pub params: Vec<Box<str>>,
+}
+
+impl TalkCond {
+    /// The param at `index` as a number; `None` when blank, missing or a list like `"1,2"`.
+    pub fn number(&self, index: usize) -> Option<i64> {
+        self.params.get(index)?.parse().ok()
+    }
+}
+
+impl Typed for TalkCond {
+    fn is_padding(&self) -> bool {
+        self.kind.is_blank()
+    }
+}
+
+fn trailing_blanks_dropped<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<Box<str>>, D::Error> {
+    let mut params = Vec::<Box<str>>::deserialize(deserializer)?;
+    while params.last().is_some_and(|param| param.is_empty()) {
+        params.pop();
+    }
+
+    Ok(params)
 }
 
 /// `{"type": "TALK_EXEC_SET_QUEST_VAR", "param": ["1", "0", "998"]}`.
@@ -149,6 +187,29 @@ mod tests {
             row.finish_exec[1].kind,
             TypeName::Unknown("TALK_EXEC_FROM_A_LATER_CLIENT".into())
         );
+    }
+
+    #[test]
+    fn talk_begin_conds_drop_blank_padding() {
+        let json = r#"{"id": 101404, "beginCondComb": "LOGIC_OR", "beginCond": [
+                {"type": "QUEST_COND_STATE_EQUAL", "param": ["101404", "2", ""]},
+                {"param": ["", "", ""]},
+                {"type": "QUEST_COND_ITEM_GIVING_ACTIVED", "param": ["7", "", "3", ""]}
+            ]}"#;
+
+        let row: TalkRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.begin_cond_comb, LogicType::Or);
+        let [state, giving] = &row.begin_cond[..] else {
+            panic!("two conds: {:?}", row.begin_cond);
+        };
+        assert_eq!(state.kind, TypeName::Known(QuestCondType::StateEqual));
+        assert_eq!(state.params, [Box::from("101404"), Box::from("2")]);
+        assert_eq!(
+            giving.params,
+            [Box::from("7"), Box::from(""), Box::from("3")]
+        );
+        assert_eq!((state.number(0), state.number(2)), (Some(101404), None));
     }
 
     #[test]

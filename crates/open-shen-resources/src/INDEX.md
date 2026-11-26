@@ -90,7 +90,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/level_entity.rs`: `LevelEntity`, a level entity config's `avatarAbilities`,
   `abilities` and `teamAbilities` (7.2's obfuscated keys by alias).
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
-- `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block) from
+- `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block,
+  `QuestShowType`, `subIdSet`) from
   `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel, and its gain items
   (`gainItems`, zero id or count lines dropped), which the accept overlay fills only while the
   binout carries none.
@@ -383,7 +384,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   types, `battle_pass_products`, `play_product`), and the activity shop rows:
   `ActivityShopOverallRow` (a schedule's shop type code and sheets) and `ActivityShopSheetRow`
   with `open_day` (official `rewriteSheetConfig`) and `is_ahead_preview`.
-- `excel/talk.rs`: `TalkRow` (owning main quest, `extraLoadMarkId`, finish execs without padding),
+- `excel/talk.rs`: `TalkRow` (owning main quest, `extraLoadMarkId`, finish execs without padding,
+  the client's begin conds as `TalkCond` with trailing blank params dropped, and their comb),
   `TalkExec`, `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.
 - `excel/tower.rs`: `LocalTime` (zone-less excel times, `in_zone`), `TowerScheduleRow` with its
   `TowerScheduleDetail`s (padding dropped, a bad time fails the load) and
