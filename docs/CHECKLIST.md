@@ -22,15 +22,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **L11-5** After a server restart and two reconnects, a guest's uid search for the host
-  answered not found until the host relogged, while multi dropped every new brief of the host.
-  Fixed for rerun: briefs are ordered by login epoch and count, so a clock moved ahead no longer
-  pins a stale brief; the not-found came from the host's co-op availability going off after a
-  console `quest` (official 140). That flip is official: `quest clear 407` accepted 39404, an
-  `isMpBlock` step, and the relog failed it on entering the own world. Its rollback kept 39401
-  finished, so every later login accepted 39404 again and flipped the prop 0 then 1; fixed for
-  rerun: the refused target leaves the book and the login rolls back before it accepts. Tests:
-  MP-1, MP-4, FEA-89, QST-11, QST-207.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2.
