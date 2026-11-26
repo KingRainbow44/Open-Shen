@@ -192,7 +192,8 @@ pub(crate) fn sync_scene_team(world: &mut World, changed: &mut QueryState<Entity
     }
 }
 
-pub(crate) fn sync_player_team(world: &mut World, player: Entity) {
+/// The field `ActiveTeam` asks for, now: official `setSceneTeamAndAddToScene` sends it in place.
+pub fn sync_player_team(world: &mut World, player: Entity) {
     let (Some(team), Some(presence), Some(uid)) = (
         world.get::<ActiveTeam>(player).cloned(),
         world.get::<ScenePresence>(player).copied(),
