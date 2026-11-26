@@ -1478,6 +1478,17 @@ fn const_values() -> ConstValues {
         row("CONST_VALUE_FURNITURE_ITEM_LIMIT", &["2600", "3000"]),
         row("CONST_VALUE_PACK_MAX_WEIGHT", &["30000"]),
         row(
+            "CONST_VALUE_PRODUCT_PARAM",
+            &[
+                "2020-04-26 19:00:00",
+                "10",
+                "1",
+                "320000",
+                "1790118000",
+                "1790118000",
+            ],
+        ),
+        row(
             "CONST_VALUE_AVATAR_UPGRADE_COST_RATIO",
             &["0.2", "0.2", "0.2"],
         ),

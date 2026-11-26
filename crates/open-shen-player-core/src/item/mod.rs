@@ -4,6 +4,7 @@ mod awaken;
 mod cooldown;
 mod destroy;
 mod equipment;
+mod exchange;
 mod grant;
 mod limits;
 mod notify;
@@ -28,6 +29,7 @@ pub use cooldown::{ItemCooldowns, notify_all_cooldowns};
 pub use destroy::{DestroyPlan, check_destroy, destroy, on_destroy_material};
 pub use equipment::{EquipInit, EquipLock, ItemError, Reliquary, TrialEquip, Weapon, set_lock};
 pub(crate) use equipment::{TrialGear, spawn_trial_equip, write_summaries};
+pub use exchange::{exchange_mcoin, on_mcoin_exchange_hcoin};
 pub(crate) use grant::add_to_stack;
 pub use grant::{
     GrantOrMail, GrantReport, ObtainedItem, add_mcoin, check_grant, check_loose, grant,
@@ -206,6 +208,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(ITEMS);
     registrar.on_request(on_destroy_material);
     registrar.on_request(destroy::on_drop_item);
+    registrar.on_request(on_mcoin_exchange_hcoin);
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.login_notify(BURST_RANK, notify_all_cooldowns);
     registrar.login_notify(BURST_RANK, crate::basic::resin::send_change);
