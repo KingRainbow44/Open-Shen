@@ -47,7 +47,7 @@ gadget_states! {
 
 macro_rules! gadget_types {
     ($($variant:ident = $code:literal,)*) => {
-        /// The excel `type`, coded as official 3.4 `EntityType`; newer names read as `Unknown`.
+        /// The excel `type`, coded as official 3.4 `EntityType`, then as the 7.2 client's from 73.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum GadgetType {
             $($variant,)*
@@ -62,7 +62,7 @@ macro_rules! gadget_types {
                 }
             }
 
-            /// `SceneGadgetInfo.gadget_type`; 0 for a type 3.4 has no code for.
+            /// `SceneGadgetInfo.gadget_type`; 0 for a name neither enum has.
             pub const fn code(self) -> u32 {
                 match self {
                     $(Self::$variant => $code,)*
@@ -139,6 +139,12 @@ gadget_types! {
     Partner = 70,
     DeshretObeliskGadget = 71,
     CoinCollectLevelGadget = 72,
+    UgcSpecialGadget = 73,
+    UgcTowerLevelUpGadget = 74,
+    JourneyGearOperatorGadget = 75,
+    CurveMoveGadget = 76,
+    MagnetPlant = 77,
+    BrokenIce = 78,
 }
 
 impl GadgetType {
@@ -345,10 +351,23 @@ mod tests {
         for (name, code) in official {
             assert_eq!(GadgetType::from_name(name).code(), code, "{name}");
         }
-        assert_eq!(
-            GadgetType::from_name("CurveMoveGadget"),
-            GadgetType::Unknown
-        );
+        assert_eq!(GadgetType::from_name("NoSuchType"), GadgetType::Unknown);
         assert_eq!(GadgetType::Unknown.code(), 0);
+    }
+
+    #[test]
+    fn the_gadget_types_after_3_4_carry_the_7_2_client_s_entity_type_codes() {
+        let later = [
+            ("UgcSpecialGadget", 73),
+            ("UgcTowerLevelUpGadget", 74),
+            ("JourneyGearOperatorGadget", 75),
+            ("CurveMoveGadget", 76),
+            ("MagnetPlant", 77),
+            ("BrokenIce", 78),
+        ];
+
+        for (name, code) in later {
+            assert_eq!(GadgetType::from_name(name).code(), code, "{name}");
+        }
     }
 }
