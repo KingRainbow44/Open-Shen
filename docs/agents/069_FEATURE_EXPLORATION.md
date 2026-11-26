@@ -2498,3 +2498,6 @@ None.
   failing first. Still not official: the team update is followed in the same pass by the scene
   team resend for the traveler's team resonance list, which official sends in the first one.
   FEA-178's check is reworded for the rerun and stays unticked.
+- [11-26-2026] (18:21:55) Client recovery (`fix/proto-v72-recover-fields-b`): the 7.2 client's prop type enum
+  declares `PROP_MAX_TPS_STAMINA` = 10080 and `PROP_CUR_PERSIST_TPS_STAMINA` = 10081, so the
+  Tasks item's numbers are settled; `IMPROVE_TPS_STAMINA` itself is still not built (FEA-143).
