@@ -687,7 +687,11 @@ runs on the visitor's game (A):
    `R.game.{O}.home.owner_facts` on the owner's game O (none while offline). Then
    `R.node.home.locate(owner)`. Hosted on C: `R.game.{C}.home.enter` (`HomeEnterReq`, with the
    requested spot and those facts). Not hosted: start the home on A (`start_home`), then the
-   same check locally.
+   same check locally. For an offline owner, the game that judges reads the owner's stored brief
+   from multi (`R.multi.{part}.social.brief.peek`, 036's `PlayerHomeBrief`) once the home is
+   started, and sets its `enter_option` on the home's card before judging, as official
+   `onServerGetFriendEnterHomeOptionReq` answers the option from the owner's brief; the saved
+   home's option stands only when multi holds no home brief or does not answer.
 4. On the home's game, `home_judges`, in the official order (`onServerGetFriendEnterHomeOptionRsp`,
    then `tryEnterHome` with `HomeWorld::canTryEnter`):
    - owner offline and no saved home (`LoadHomeRsp.exists` false): `RET_HOME_TARGE_PLAYER_HAS_NO_HOME`;
@@ -2176,3 +2180,62 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   stubs first. The facts still reach a home only at an entry: a change the owner makes on its
   own game while the home runs elsewhere stays in that game's `home_pending`. New unticked
   in-game check on HOM-15 (three game servers), blocked on a three-game setup. Not run in-game.
+- [11-25-2026] (18:24:18) Design for `feat/multi-brief-home-option` (HOM-15 follow-up, an
+  offline owner's option). Official 3.4 keeps `PlayerHomeBriefData` (`friend_enter_home_option`,
+  `is_home_available` from open state 1500, and the audit's `last_save_time`, `prior_check_time`
+  and module list) in the social brief; the owner's game sends it whole in
+  `SyncPlayerBriefNotify` at login (`notifyAllData`), at logout (`onLogout`), on
+  `onSetFriendEnterHomeOptionReq`, on `updateLastSaveTime` and on an audit pass. The visitor's
+  game asks multi (`ServerGetFriendEnterHomeOptionReq`), which answers the option from the brief
+  and `is_online` from the player status, the latter only under `NEED_CONFIRM`.
+  - 036's `PlayerBrief` gains `home` (`PlayerHomeBrief { enter_option }`), filled by the game's
+    brief publish, which already runs at login and logout and now also on
+    `FriendEnterHomeOptionChanged`. Multi's merge (`brief::merge`): an older brief is dropped as
+    before, a publish without `home` keeps the stored one, as `show_avatars` does.
+  - The judging game, after `start_home` and only for an offline owner, peeks the owner's brief
+    and sets its option on the home's card (`judge_started`); a missing brief or an unreachable
+    multi leaves the saved option. An online owner keeps the live `home.owner_facts` path: the
+    live facts also carry the realm, trust rank, unlocks and nickname `start_home` builds or
+    refreshes a home from (official takes those at `Home::onOwnerPlayerEnter`, which never runs
+    for a home on another game than its owner's), and its live option is never older than the
+    brief, so the answer is the same.
+  - Left out: `is_home_available` (an owner without open state 1500 has no saved home, which
+    already answers `HOME_TARGE_PLAYER_HAS_NO_HOME`), and the audit fields (no home audit here).
+  - Tests first: `brief::merge` (older dropped, newer replaces the option, a homeless publish
+    keeps the stored home), the game brief carrying the option and an option change marking it,
+    and an offline owner's home judged on its saved option, then on the published
+    `NEED_CONFIRM` (`HOME_OWNER_OFFLINE`), then on the published `DIRECT` (allowed).
+- [11-25-2026] (19:00:35) Built on `feat/multi-brief-home-option` as designed above: common's
+  `PlayerHomeBrief` on `PlayerBrief.home` (20), multi's `brief::merge`, the game's brief carrying
+  the option and republished on `FriendEnterHomeOptionChanged`, and `judge_started` with
+  `briefed_option` in `coop/home_entry.rs` (seam `home.rs`'s `set_enter_option` shared with the
+  option change). Tests `a_newer_brief_replaces_the_home_option_and_an_older_one_is_dropped`,
+  `a_brief_without_home_facts_keeps_the_stored_ones`,
+  `the_brief_carries_the_friend_option_and_a_change_republishes_it` and
+  `an_offline_owners_home_is_judged_on_the_option_its_brief_published` seen failing on `todo!()`
+  stubs first. New HOM-107 with an unticked in-game check; not run in-game.
+- [11-25-2026] (19:03:35) Prop `IS_MP_MODE_AVAILABLE` after L11-5, on `fix/game-mp-available-prop`.
+  The 0 was official. The console `quest clear 407` reran the accept conds, which accepted 39404
+  (its cond, 39401 finished, held); 39404 has `isMpBlock`, so the prop went to 0 as official
+  `Quest::onStart` and `refreshMpModeAvailability` do. It came back at the relog because 39404's
+  fail cond `QUEST_CONTENT_ENTER_MY_WORLD` (scene 3) failed it at `PostEnterSceneReq` and its fail
+  exec rolled main 394 back: official `postEnterScene` refreshes, then `triggerEnterSceneEvent`
+  raises `EnterMyWorldEvent`, and the fail refreshes again, so official sends 1 at the same
+  moment. The login burst's 0 matches official too: `PlayerQuestComp::onLogin` runs
+  `refreshQuestComp` (accepting by cond) before `PlayerMpComp::notifyAllData` reads
+  `checkMpModeAvailability`, and 39404 was live by then. hk4e-sources' full condition list is
+  `IsMpOpen` (const value), then by component the avatar team lock, the `isMpBlock` quests (GM
+  bypass), the dungeon, the scene (a gallery started or a single-player scene in the own world),
+  the mp block end time and activities; no open state or prologue check. Its refresh triggers are
+  `beginEnterScene`, `postEnterScene`, quest start, finish, fail, remove and `refreshQuestComp`,
+  the team unlock, the GM command, the music game and `onMpUpdateTimer`. The built conditions and
+  triggers already match, so no code changed; the avatar lock, scene, mp block and activity
+  checks stay unbuilt. The 0 on every login of uid 100000012 is quest side: our rollback keeps 39401 finished when its accept conds fail ("only its progress
+  resets"), where official `internalRollbackParentQuest` removes it and accepts it again unforced,
+  and the login rollback (`tryRollbackAllParentQuest`, every live parent with a
+  `min_rewind_quest`, run in `refreshQuestComp` before the cond accepts) is not built, so 39404 is
+  accepted again at each login and fails at each scene entry. Left for 058. New tests
+  `the_login_burst_sends_mp_mode_off_while_a_blocking_quest_runs` and
+  `a_failed_blocking_quest_flips_mp_mode_back` pin both halves; each was seen failing against a
+  broken burst value and a fail that kept blocking. New unticked in-game check on MP-1. Not run
+  in-game.

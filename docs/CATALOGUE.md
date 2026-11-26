@@ -1108,7 +1108,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-229** The `unlockmap` command runs ACC-195's rule on every scene (every unlockable point and level 1 area, quest doors left out) and opens the map, each point and area event in its own deferred call so achievements count them all.
   - unit-tested: game `unlock_map_unlocks_every_point_of_the_tables`
   - [x] **In-game:** on a fresh account, type `unlockmap @<uid>` on stdin; the map shows every waypoint unlocked and no fog, and teleporting to a far waypoint works.
-  - [ ] **In-game:** on a fresh account with the Achievements menu opened once, type `unlockmap @<uid>` on stdin; "Brush of a Thousand Winds" (80031) pops up finished at 23/23 without a relog, and the server log shows no `settle guard tripped` line.
+  - [x] **In-game:** on an account past the prologue with no waypoints unlocked and the Achievements menu opened once, type `unlockmap @<uid>` on stdin; "Brush of a Thousand Winds" (80031) pops up finished at 23/23 without a relog, and the server log shows no `settle guard tripped` line.
 - [x] **ACC-230** `lockpoint <scene> <point...>` relocks points `unlockmap` opened and answers how many it found unlocked.
   - unit-tested: game `lockpoint_relocks_the_listed_points_and_refuses_a_bad_line`
   - [ ] **In-game:** on the account that `unlockmap` gave Eula's door, run `lockpoint 3 262 1862 113 @<uid>` (leave out 113 when quest 37706 is finished and 2010151 is not) and `relog @<uid>`, then `tp 1762 238 -962 3 @<uid>`; the reply said `locked 3 of 3 points of scene 3` (`2 of 2` without 113), and the Fatui hideout door no longer offers Eula's domain, dungeon 1302 or, when 113 was locked, Chasing Shadows.
@@ -7016,7 +7016,8 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
 - [x] **QST-246** The 3.4 world and map kinds move their watchers as official: `WORLD_GATHER` (a gather in a listed group or of a listed point type, to the world owner), `UNLOCK_SCENE_POINT` (a listed domain entry of the scene; the refresh counts scene 3's unlocked ones), `ENTER_CLIMATE_AREA` (the area's climate type turning to a listed one, behind `[game.world] climate_meter`) and `TALK_NUM` (every finished talk).
   - unit-tested: player-watcher `world_gather_counts_a_listed_group_or_a_listed_point_type`, `unlock_scene_point_counts_a_listed_domain_entry_of_its_scene`, `unlock_scene_point_refreshes_from_the_main_world_s_unlocked_entries`, `enter_climate_area_counts_a_listed_climate_type`, `talk_num_counts_every_finished_talk`; world-gadget `gathering_records_the_time_and_despawns_the_point`; world-scene `only_a_move_into_another_nonzero_climate_type_emits_an_area_entry`
   - [x] **In-game:** with achievement 81023 (`TALK_NUM`, 10000) open, note its count, then finish one talk with any NPC; the count rises by one.
-  - [ ] **In-game:** with achievement 81155 (`UNLOCK_SCENE_POINT` scene 3, point 351) open, walk up to domain entry 351 in scene 3 (area 17) until it unlocks; 81155 completes, and on an account that already unlocked 351 it shows complete after a relog.
+  - [x] **In-game:** with achievement 81155 (`UNLOCK_SCENE_POINT` scene 3, point 351) open, walk up to domain entry 351 in scene 3 (area 17) until it unlocks; 81155 completes.
+  - [ ] **In-game:** on an account that unlocked domain entry 351 while 81155 was not yet counted, relog; 81155 shows complete.
   - [ ] **In-game:** with `[game.world] climate_meter` on and push tip 1107 not yet shown (global watcher 1107, `ENTER_CLIMATE_AREA` 8), walk into a Tatarasuna climate area (`TatariRegion`, type 8); tip 1107 enters the tips list.
   - [ ] **In-game:** once an activity lists watchers 1200101 to 1200106 (activity 2001's `WORLD_GATHER` rows; no 7.2 activity does), gather a point in group 302001005; watcher 1200101 moves by one.
     - blocked: prerequisite (an activity listing the 1200101 watchers, with group 302001005 in the pack)
@@ -7723,8 +7724,10 @@ Crates: feature-shop (`recharge.rs`), game (console `recharge`), admin (`GrantPr
 - [x] **FEA-62** Once `CONST_VALUE_PRODUCT_PARAM`'s refresh time passes, crystal pack purchase counts clear and the first-purchase bonus returns.
   - unit-tested: feature-shop `the_const_refresh_time_clears_the_purchase_counts_once`
   - [ ] **In-game:** on a pack whose `CONST_VALUE_PRODUCT_PARAM` slot 4 (unix seconds; 1790118000 on 7.2) is set a few minutes ahead, buy a crystal pack's first purchase, wait past that time, relog and reopen Crystal Top-Up; the first-purchase bonus shows on that pack again.
-- [x] **FEA-63** Blessing of the Welkin Moon: buying or granting it pays 300 crystals and the day's 90 primogems, its page reads the card's terms (`card_product_type` 1), and the card pays 90 primogems once per reset day with `CardProductRewardNotify` until it runs out.
-  - unit-tested: feature-shop `a_free_welkin_runs_the_card_and_pays_its_crystals_and_todays_primogems`, `a_card_grant_runs_the_card_and_gives_its_crystals_and_todays_primogems`, `a_card_renewed_the_day_before_its_expiry_day_pays_that_day_once`, `the_card_daily_reward_is_granted_once_per_reset_day`, `an_expired_card_gives_nothing_and_a_new_grant_starts_over`, `the_welkin_card_is_listed_as_an_hcoin_card`, `the_7_2_welkin_card_has_a_product_id`
+- [x] **FEA-63** Blessing of the Welkin Moon: buying or granting it pays 300 crystals and the day's 90 primogems, its page reads the card's terms (`card_product_type` 1), and the card pays 90 primogems once per reset day with `CardProductRewardNotify` until it runs out; a day claimed at a later clock stays claimed after the clock is set back.
+  - unit-tested: feature-shop `a_free_welkin_runs_the_card_and_pays_its_crystals_and_todays_primogems`, `a_card_grant_runs_the_card_and_gives_its_crystals_and_todays_primogems`, `a_card_renewed_the_day_before_its_expiry_day_pays_that_day_once`, `the_card_daily_reward_is_granted_once_per_reset_day`, `an_expired_card_gives_nothing_and_a_new_grant_starts_over`, `the_welkin_card_is_listed_as_an_hcoin_card`, `the_7_2_welkin_card_has_a_product_id`,
+    `a_claim_at_a_later_clock_blocks_a_relog_after_the_clock_went_back`,
+    `a_claim_at_a_later_clock_blocks_through_that_day_after_a_live_rewind`
   - [x] **In-game:** with `sdk.pack_path` set and `free_recharge` on, buy the Blessing of the Welkin
     Moon; 300 Genesis Crystals and the day's 90 primogems arrive, the purchase page closes, and the
     Welkin page shows its days left.
@@ -7733,6 +7736,9 @@ Crates: feature-shop (`recharge.rs`), game (console `recharge`), admin (`GrantPr
   - [x] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals
     at once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template,
     which needs `card_product_type` 1.
+  - [ ] **In-game:** with a Welkin card that has already paid today, type `time shift +1d` on
+    stdin; the day's 90 primogems and the card notice arrive. Type `time reset` and relog; no
+    second reward arrives and the Welkin page's days left stay at the shifted day's count.
 - [x] **FEA-294** Past the Welkin's `totalLimitDays` a console or admin grant pays replacement crystals (and still the unclaimed days' primogems) instead of more days; a free purchase past it is refused.
   - unit-tested: feature-shop `a_card_grant_past_the_total_limit_gives_its_replacement_crystals`, `a_card_grant_past_the_total_limit_still_pays_the_unclaimed_days_primogems`, `a_free_welkin_past_the_total_limit_is_refused_rather_than_replaced`
   - [ ] **In-game:** run `recharge card 101 @<uid>` until the Welkin's days left reach its total limit, then once more; the replacement crystals arrive and the days left stop growing.
@@ -9502,7 +9508,7 @@ Crates: feature-home (`unlock.rs`, `enter.rs`, `lib.rs`, `persist.rs`), game sea
   - [x] **In-game:** use a furnishing blueprint; the item is consumed and the furnishing shows as craftable at the craft screen.
 - [x] **HOM-6** A newly unlocked realm is marked seen once viewed (`HomeModuleSeenReq`), only when unlocked.
   - unit-tested: feature-home `a_module_is_seen_once_and_only_when_unlocked`
-  - [ ] **In-game:** unlock a second realm, open the realm list in the pot menu; its new marker clears once viewed and stays cleared after a relog.
+  - [x] **In-game:** unlock another realm with its layout item (Silken Print 222001), open Tubby's realm layout list (the 7.2 pot menu has none); its new marker clears once viewed and stays cleared after a relog.
 - [x] **HOM-7** Using the pot (`TryEnterHomeReq`) checks the entry open state, a chosen realm, the pot open state for a friend's home and that the player is not already in that home, answered here; anything else goes to the home entry.
   - unit-tested: feature-home `entering_needs_the_entry_open_state_and_a_chosen_realm`, `a_friends_home_needs_the_pot_open_state_too`, `entering_the_home_already_stood_in_is_refused`
   - [ ] **In-game:** on an account past `quest accept 1100801 --force` but before sub quest 1100811 opens state 1502, use the Serenitea Pot; `TryEnterHomeRsp` answers `HOME_STATE_NOT_OPEN` and no loading screen shows.
@@ -9868,6 +9874,10 @@ Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors
 - [x] **HOM-90** With "friends need my approval" and the owner offline, a visit is refused with `HOME_OWNER_OFFLINE`.
   - unit-tested: game `a_friend_is_turned_away_or_the_owner_asked_by_the_homes_option`, `a_home_enter_judges_on_the_owners_facts_it_carries`
   - [ ] **In-game:** with B's home set to "need confirmation" and B offline, A tries to visit; A's client shows the owner-offline prompt and A stays in A's world.
+- [x] **HOM-107** An offline owner's friend entry option is the one its last social brief published, over the saved home's: the owner's game republishes the brief on each option change (and at login and logout), and the game judging a visit sets the brief's option on the home first, as official answers the option from the owner's brief.
+  - unit-tested: multi `a_newer_brief_replaces_the_home_option_and_an_older_one_is_dropped`, `a_brief_without_home_facts_keeps_the_stored_ones`; game `the_brief_carries_the_friend_option_and_a_change_republishes_it`, `an_offline_owners_home_is_judged_on_the_option_its_brief_published`
+  - see also: HOM-15, HOM-63, HOM-90
+  - [ ] **In-game:** B enters B's realm set to "allow friends directly" and goes back to Teyvat, sets "friends need my approval" and logs off; stop and start the game server, so only the published brief carries the change; A, a friend, visits B's Serenitea Pot from the friend list and gets the owner-offline prompt, staying in A's world. B logs in, sets "allow friends directly" and logs off; A visits again and loads into B's realm at the exterior's born point.
 - [x] **HOM-66** A home hosted on another game server is judged there (`home.enter` carries the requested spot and the owner's facts), and the visitor lands in it across servers.
   - unit-tested: game `a_home_enter_from_another_game_is_judged_on_the_home_hosted_here`, `the_requested_spot_and_the_owners_facts_survive_home_enter`, `a_home_enter_judges_on_the_owners_facts_it_carries`, `a_home_claimed_elsewhere_is_entered_there`
   - see also: ACC-250
@@ -10453,9 +10463,10 @@ Crates: game (`coop/`, `multi/`, seam glue), multi (`mp`, `matching`, `mail`, `s
 Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/mp.rs`), multi (`mp.rs`, `status.rs`). Plans: 033, 037. Milestone: M6.
 
 - [x] **MP-1** The Paimon menu's Co-Op Mode button follows the player prop `IS_MP_MODE_AVAILABLE`: sent in the login burst, then only when it flips (a plot, dreamland or co-op-banned domain, or a started co-op-blocking quest turns it off).
-  - unit-tested: game `the_login_burst_sends_mp_mode_available`, `a_plot_dungeon_flips_mp_mode_off_and_leaving_flips_it_back`, `a_quest_dropped_from_the_book_without_an_event_flips_mp_mode_back`, `an_unchanged_availability_sends_no_notify`, `nothing_is_sent_before_the_login_burst`, `a_plot_dreamland_or_banned_dungeon_makes_mp_mode_unavailable`, `a_started_mp_block_quest_makes_mp_mode_unavailable`
+  - unit-tested: game `the_login_burst_sends_mp_mode_available`, `a_plot_dungeon_flips_mp_mode_off_and_leaving_flips_it_back`, `a_quest_dropped_from_the_book_without_an_event_flips_mp_mode_back`, `an_unchanged_availability_sends_no_notify`, `nothing_is_sent_before_the_login_burst`, `a_plot_dreamland_or_banned_dungeon_makes_mp_mode_unavailable`, `a_started_mp_block_quest_makes_mp_mode_unavailable`, `the_login_burst_sends_mp_mode_off_while_a_blocking_quest_runs`, `a_failed_blocking_quest_flips_mp_mode_back`
   - [x] **In-game:** log in fresh; the Paimon menu's Co-Op Mode button is active, with no red badge.
   - [ ] **In-game:** enter a story (plot) domain; the Co-Op Mode button shows the red badge, and after leaving the domain it is active again.
+  - [ ] **In-game:** on an account with 39401 finished, run `quest accept 39404 --force`; the Co-Op Mode button shows the red badge and a second account's UID search answers not found. Relog: the quest fails on entering the own world, the button is active again after the loading screen, and the search finds the player (L11-5).
 - [x] **MP-2** Pressing Co-Op Mode while it is unavailable (`GetPlayerMpModeAvailabilityReq`) answers the official refusal retcode with its parameters (the blocking quest ids or the domain id).
   - unit-tested: game `the_availability_probe_answers_the_refusal_with_its_params`, `the_availability_probe_ignores_the_applicant_checks`, `the_availability_probe_is_answered_over_the_wire`
   - [ ] **In-game:** inside a story domain, press Co-Op Mode in the Paimon menu; the client shows the co-op-unavailable message instead of opening the co-op screen.
@@ -10934,10 +10945,11 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
   - unit-tested: sdk `rsa_key_xml_matches_the_golden_string`, `patch_config_carries_both_keys_and_use_sdk_rsa`, `check_sign_key_is_the_spki_pem_of_the_server_key`, `check_sign_key_matches_the_committed_server_key`, `patch_config_omits_the_password_key_when_none_is_loaded`, `the_patch_config_route_answers_404_without_a_server_key`
   - see also: PLT-5
   - [ ] **In-game:** start the patched client against a server whose `crypto.keys_dir` holds a key set other than the committed one; the patch log shows the keys fetched from `/starlight/patchConfig` and login succeeds.
-- [x] **PLT-43** The announcement board (`getAnnList`, `getAnnContent`) lists the `[sdk.announcements]` entries live now, grouped by system and activity kind, with banner and content files served from `<static_dir>/announcement/`; with no entries the board and the shop's top-up tab open empty.
-  - unit-tested: sdk `board_time_formats_at_the_configured_offset`, `the_board_lists_only_entries_live_now_grouped_by_kind`, `entries_with_another_lang_are_left_out`, `a_banner_file_name_becomes_an_asset_url`, `the_content_body_carries_the_content_file`, `the_asset_route_refuses_dot_dot_and_unknown_extensions`, `an_empty_board_answers_without_entries`
+- [x] **PLT-43** The announcement board (`getAnnList`, `getAnnContent`) lists the `[sdk.announcements]` entries live now, grouped by system and activity kind, with banner and content files served from `<static_dir>/announcement/`; the client opens it as our own page at `/hk4e/announcement/index.html`, which calls both with its query; with no entries the board and the shop's top-up tab open empty.
+  - unit-tested: sdk `board_time_formats_at_the_configured_offset`, `the_board_lists_only_entries_live_now_grouped_by_kind`, `entries_with_another_lang_are_left_out`, `a_banner_file_name_becomes_an_asset_url`, `the_content_body_carries_the_content_file`, `the_asset_route_refuses_dot_dot_and_unknown_extensions`, `an_empty_board_answers_without_entries`, `the_board_page_is_html_that_calls_the_board_apis`
   - [ ] **In-game:** with no announcement entries, open the paimon menu announcement board and the shop's top-up tab; both open empty without hanging.
   - [ ] **In-game:** configure one system and one activity entry with a banner file and a content file; the board shows both under their tabs with the banner, and opening one shows its content.
+  - [ ] **In-game:** open the Notices board from the paimon menu; it shows our page (tabs, "No notices." with no entries) instead of "Failed to load Notices", and closes again.
 - [x] **PLT-44** `listPriceTier` answers every crystal, card and battle pass product's tier from the `sdk.pack_path` pack in USD (`Tier_N` and `Tier_bp_N`), so the top-up tab and the battle pass purchase page show prices (shop side: FEA-56, FEA-59).
   - unit-tested: sdk `tier_cents_follows_the_usd_ladder`, `a_battle_pass_discount_tier_follows_the_same_ladder`, `a_tier_entry_carries_its_price_in_cents`, `tiers_are_distinct_cheapest_first_and_unpriced_ones_are_skipped`, `every_product_tier_of_the_test_pack_has_a_price`, `the_price_tier_body_carries_the_tiers_it_is_given`
   - [x] **In-game:** with `sdk.pack_path` set to the 7.2 pack, open the mall's crystal top-up tab; each crystal pack shows its USD price (the 60 crystal pack $0.99) instead of being hidden.

@@ -279,6 +279,7 @@ Implemented:
   under `/common/hk4e_cn/` (P): the board built from `[sdk.announcements]` (below).
 - (36) `GET /announcement/assets/{*path}` (P): banner images and other files the board names,
   from `<static_dir>/announcement/`.
+- (36a) `GET /hk4e/announcement/index.html` (P): the board page the 7.2 client opens, below.
 - (37) `GET /gacha/record` (P): the wish history page behind `gacha_record_url` (063), below.
 - (38) `GET /gacha/details` (P): the wish details page behind `gacha_prob_url` (063), below.
 - (39) `GET /dispatch/dispatch/getGateAddress` (L): the configured gate, below; 404 without one.
@@ -849,6 +850,17 @@ pub(crate) fn board_time(unix_s: i64, offset_hours: i8) -> String;
   `webp`, `gif`, `html`, `css`), anything else 404.
 - No entries configured gives the empty board, which is what the client shows today on a fresh
   install. Content HTML is the operator's and is served as written.
+- The 7.2 client opens the board as a web page, `GET /hk4e/announcement/index.html` on the sdk
+  host (`PAGE_PATH`, the official `sdk.hoyoverse.com` path; the patched client keeps the path),
+  even with `announce_url ""`; a 404 shows "Failed to load Notices". The query is not known: the
+  request log drops query strings, and the official one carries `lang`, `game_biz`, `region` and
+  the like. `page` answers our own `static/announcement.html` (no official asset), which calls
+  `/common/hk4e_global/announcement/api/getAnnList` and `getAnnContent` with the page's own query
+  (`location.search`), shows one tab per `type_list` kind with the live entries, and the first
+  entry's (or a clicked one's) title, banner and content. Title, subtitle and tab names go in as
+  text, the banner only as an `http(s)` image, the content as the operator's HTML. With no
+  entries a tab says "No notices."; a failed or refused fetch says the notices are unavailable.
+  The page draws no close button: how the official page closes the board is not recovered.
 
 ### Gate address (`gate.rs`)
 
@@ -943,7 +955,8 @@ listener (`src/open-shen/src/all_in_one/edge.rs`,
   `a_login_body_over_1_mib_is_rejected_before_the_handler`,
   `a_body_that_is_not_json_answers_the_groups_parameter_error`,
   `the_patch_config_route_answers_404_without_a_server_key`,
-  `server_time_and_mi18n_versions_answer`, `an_empty_board_answers_without_entries`.
+  `server_time_and_mi18n_versions_answer`, `an_empty_board_answers_without_entries`,
+  `the_board_page_is_html_that_calls_the_board_apis`.
 - `tests/http.rs`, ma-passport: `passport_login_with_encrypted_credentials_returns_a_session_token`,
   `passport_login_with_a_wrong_password_answers_3208`,
   `passport_login_with_undecryptable_fields_answers_minus_10`,
@@ -1001,6 +1014,8 @@ files:
   shop's top-up tab; both open empty without hanging.
 - [ ] **In-game:** configure one system and one activity entry with a banner file and a content
   file; the board shows both under their tabs with the banner, and opening one shows its content.
+- [ ] **In-game:** open the Notices board from the paimon menu; it shows our page (tabs, "No
+  notices." with no entries) instead of "Failed to load Notices", and closes again.
 - [ ] **In-game:** put an override `shield_load_config.json` with another `name` in `sdk.static_dir`,
   restart sdk; the client's login screen shows the new name.
 - [ ] **In-game:** log in from a public address with `sdk.geoip.enabled = true`; the debug log
@@ -1191,3 +1206,8 @@ files:
   but that's fine." Built as "Gate address" says: `[sdk] gate_address` (`GateEndpoint`, checked
   at load) and `GET /dispatch/dispatch/getGateAddress`, 404 while unset. Tests seen failing on
   `todo!()` first. In-game check on `src/http/gate.rs`, not run.
+- [11-25-2026] (18:55:19) L11-7 on `fix/sdk-announcement-page`: the 7.2 client asked for
+  `GET /hk4e/announcement/index.html` and got 404 ("Failed to load Notices"). Added endpoint 36a,
+  our own board page over `getAnnList` and `getAnnContent`; route test seen failing on `todo!()`
+  first. In-game check added, not run. Not built: a close button (the official page's close
+  signal is not recovered).

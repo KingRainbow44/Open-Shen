@@ -57,7 +57,7 @@ mod tests {
 
     use open_shen_ecs::prelude::{GameData, Outbox, Registry, Schedule, SettleLimits, settle};
     use open_shen_player_quest::state::QuestBook;
-    use open_shen_player_quest::{Gate, force_accept};
+    use open_shen_player_quest::{Gate, force_accept, force_fail};
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::PlayerPropNotify;
     use open_shen_resources::{
@@ -218,6 +218,30 @@ mod tests {
         host.world
             .entity_mut(host.player)
             .insert(QuestBook::default());
+        host.settle();
+        assert_eq!(host.sent(), [1]);
+    }
+
+    #[test]
+    fn the_login_burst_sends_mp_mode_off_while_a_blocking_quest_runs() {
+        let mut host = Host::placed(with_quests(), Some(blocking_pack()));
+        force_accept(&mut host.world, host.player, BLOCKING, Gate::Skip).unwrap();
+        host.login();
+        assert_eq!(host.sent(), [0]);
+    }
+
+    #[test]
+    fn a_failed_blocking_quest_flips_mp_mode_back() {
+        let mut host = Host::placed(with_quests(), Some(blocking_pack()));
+        host.login();
+        host.settle();
+        assert_eq!(host.sent(), [1]);
+
+        force_accept(&mut host.world, host.player, BLOCKING, Gate::Skip).unwrap();
+        host.settle();
+        assert_eq!(host.sent(), [0]);
+
+        force_fail(&mut host.world, host.player, BLOCKING).unwrap();
         host.settle();
         assert_eq!(host.sent(), [1]);
     }

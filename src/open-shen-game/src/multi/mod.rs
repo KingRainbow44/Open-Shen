@@ -185,7 +185,11 @@ pub(crate) fn calls(world: &World) -> ServerCalls {
 }
 
 /// `key`'s partition, from the count the region's multis register with node.
-async fn partition_of(broker: &Broker, key: u32, context: &Context) -> Result<Partition, String> {
+pub(crate) async fn partition_of(
+    broker: &Broker,
+    key: u32,
+    context: &Context,
+) -> Result<Partition, String> {
     let request = ListServersReq {
         kind: u32::from(ServiceKind::Multi as u8),
         ..ListServersReq::default()

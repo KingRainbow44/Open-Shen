@@ -218,7 +218,7 @@ pub mod multi {
     /// The viewer's partition.
     pub const SOCIAL_BRIEF_GET: PartitionRpc<GetPlayerBriefsReq, GetPlayerBriefsRsp> =
         PartitionRpc::new(MULTI, "social.brief.get");
-    /// Multi to multi: the stored briefs of uids the partition owns.
+    /// Multi to multi, and the game judging a visit to an offline owner's home: stored briefs.
     pub const SOCIAL_BRIEF_PEEK: PartitionRpc<PeekBriefsReq, PeekBriefsRsp> =
         PartitionRpc::new(MULTI, "social.brief.peek");
     /// The shown player's partition.

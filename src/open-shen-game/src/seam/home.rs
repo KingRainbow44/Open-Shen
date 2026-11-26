@@ -215,14 +215,17 @@ fn friend_option_changed(world: &mut World, event: &FriendEnterHomeOptionChanged
         event.owner,
         "home friend option",
         Unloaded::Queue(HomeFact::FriendOption),
-        move |world| {
-            if let Some(root) = home_root(world)
-                && let Some(mut card) = world.get_mut::<HomeOwnerCard>(root)
-            {
-                card.enter_option = option;
-            }
-        },
+        move |world| set_enter_option(world, option),
     );
+}
+
+/// On the home: the owner's friend entry option as the card shows and the entry judges it.
+pub(crate) fn set_enter_option(world: &mut World, option: u32) {
+    if let Some(root) = home_root(world)
+        && let Some(mut card) = world.get_mut::<HomeOwnerCard>(root)
+    {
+        card.enter_option = option;
+    }
 }
 
 /// Stamps each scene list in send order; process-wide, so a restarted big world keeps counting.

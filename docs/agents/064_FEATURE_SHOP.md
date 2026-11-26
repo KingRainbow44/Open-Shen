@@ -569,7 +569,10 @@ pub(crate) fn buy(world: &mut World, player: Entity, play_type: ProductPlayType)
   pass `totalLimitDays` adds no days: it grants `replaceMcoinNum` crystals instead (official
   `replaceCardProductWithMcoin`) and the order still finishes. On `Login` and 054's
   `DailyRefresh` an active card grants `hcoinPerDay` primogems once per reset day and sends
-  `CardProductRewardNotify`; `OrderFinishNotify.add_mcoin` is the crystals paid.
+  `CardProductRewardNotify`; `OrderFinishNotify.add_mcoin` is the crystals paid. A claim stamped
+  at a later clock (the wall clock set back since, live or across a restart) counts as claimed
+  through its own day, and the days left count from the day after it, so neither the reward nor
+  the days come back (agent: never grant time; official `isSameDay` has no rewind).
 - Every `grant_product` first checks the product exists (a known mcoin row, a known Welkin-type
   card row, or the pass), else `FAIL` with nothing changed, as `processOrder` looks the product
   up before anything else; it then runs `refreshProductLimit` and
@@ -816,6 +819,8 @@ Unit tests:
   `a_card_grant_past_the_total_limit_still_pays_the_unclaimed_days_primogems`,
   `the_const_refresh_time_clears_the_purchase_counts_once`,
   `the_card_daily_reward_is_granted_once_per_reset_day`,
+  `a_claim_at_a_later_clock_blocks_a_relog_after_the_clock_went_back`,
+  `a_claim_at_a_later_clock_blocks_through_that_day_after_a_live_rewind`,
   `an_mcoin_grant_adds_the_first_purchase_bonus_once_then_the_non_first_bonus`,
   `an_mcoin_order_finish_carries_the_welkin_days_left`,
   `the_mall_lists_the_products_with_the_card_days_left` (with the mcoin amounts and purchases),
@@ -1383,3 +1388,10 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - [11-25-2026] (15:05:41) `BatchBuyGoodsReq` takes shop 103000 as well as 2000
   (`fix/game-template-mail-content`, open question decided), test first; in-game check under
   FEA-38, not run.
+- [11-25-2026] (19:00:47) L11-8 on `fix/feature-shop-card-daily-rewind`: a Welkin daily reward
+  taken at `time shift +1d` paid again after `time reset` and a relog the same real day, and the
+  days left went 26 back to 27, since `isSameDay` and `getRemainRewardDays` compare the stamp's
+  day for equality. `card_daily_reward` now treats a `last_reward` day at or after today as
+  claimed, and `remain_days` counts from the later of today and the day after `last_reward`.
+  Needs no `WallClockRewound` handler, as the stamp is left as saved. Tests seen failing first;
+  in-game check under FEA-63, not run.

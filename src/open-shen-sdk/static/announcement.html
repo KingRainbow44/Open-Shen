@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notices</title>
+<style>
+html { background: #f3ede2; color: #3e3a35; color-scheme: light; }
+body { font-family: sans-serif; margin: 0; height: 100vh; display: flex; flex-direction: column; }
+nav { display: flex; gap: 0.5rem; padding: 1rem 1rem 0; }
+nav button { font: inherit; padding: 0.4rem 1.2rem; border: 1px solid #bba98d; border-radius: 1rem; background: none; color: inherit; }
+nav button.current { background: #3e3a35; color: #f3ede2; }
+main { flex: 1; display: flex; gap: 1rem; padding: 1rem; min-height: 0; }
+ul { list-style: none; margin: 0; padding: 0; width: 18rem; overflow-y: auto; }
+li { padding: 0.6rem; border-bottom: 1px solid #d6c9b3; cursor: pointer; }
+li.current { background: #e4d8c4; }
+li small { display: block; color: #7a6f60; }
+article { flex: 1; overflow-y: auto; }
+article img { max-width: 100%; }
+.message { color: #7a6f60; }
+</style>
+</head>
+<body>
+<nav id="tabs"></nav>
+<main>
+<ul id="entries"></ul>
+<article id="content"><p class="message" id="message">Loading notices...</p></article>
+</main>
+<script>
+  const API = "/common/hk4e_global/announcement/api/";
+  const tabs = document.getElementById("tabs");
+  const entries = document.getElementById("entries");
+  const content = document.getElementById("content");
+
+  function say(text) {
+    const message = document.createElement("p");
+    message.className = "message";
+    message.textContent = text;
+    content.replaceChildren(message);
+  }
+
+  async function fetchData(name) {
+    const response = await fetch(API + name + location.search);
+    const body = await response.json();
+    if (body.retcode !== 0) {
+      throw new Error(name + " answered " + body.retcode);
+    }
+    return body.data;
+  }
+
+  function isWebUrl(url) {
+    return url.startsWith("https://") || url.startsWith("http://");
+  }
+
+  function showEntry(entry, item, bodies) {
+    for (const other of entries.children) {
+      other.classList.toggle("current", other === item);
+    }
+
+    const title = document.createElement("h2");
+    title.textContent = entry.title;
+    content.replaceChildren(title);
+    if (isWebUrl(entry.banner)) {
+      const banner = document.createElement("img");
+      banner.src = entry.banner;
+      banner.alt = "";
+      content.append(banner);
+    }
+
+    // Operator-written HTML from the sdk config, served as written.
+    const body = document.createElement("div");
+    body.innerHTML = bodies.get(entry.ann_id) ?? "";
+    content.append(body);
+  }
+
+  function showTab(kind, list, bodies) {
+    for (const button of tabs.children) {
+      button.classList.toggle("current", button.dataset.kind === String(kind.id));
+    }
+
+    const group = list.find((candidate) => candidate.type_id === kind.id);
+    const shown = group ? group.list : [];
+    entries.replaceChildren();
+    for (const entry of shown) {
+      const item = document.createElement("li");
+      const subtitle = document.createElement("small");
+      item.textContent = entry.title;
+      subtitle.textContent = entry.subtitle;
+      item.append(subtitle);
+      item.addEventListener("click", () => showEntry(entry, item, bodies));
+      entries.append(item);
+    }
+
+    if (shown.length === 0) {
+      say("No notices.");
+      return;
+    }
+    showEntry(shown[0], entries.firstElementChild, bodies);
+  }
+
+  async function load() {
+    const [board, details] = await Promise.all([fetchData("getAnnList"), fetchData("getAnnContent")]);
+    const bodies = new Map(details.list.map((entry) => [entry.ann_id, entry.content]));
+
+    for (const kind of board.type_list) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = kind.name;
+      button.dataset.kind = String(kind.id);
+      button.addEventListener("click", () => showTab(kind, board.list, bodies));
+      tabs.append(button);
+    }
+
+    if (board.type_list.length === 0) {
+      say("No notices.");
+      return;
+    }
+    showTab(board.type_list[0], board.list, bodies);
+  }
+
+  load().catch(() => say("Notices are unavailable right now."));
+</script>
+</body>
+</html>

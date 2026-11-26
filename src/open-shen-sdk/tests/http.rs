@@ -5,7 +5,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::connect_info::MockConnectInfo;
-use axum::http::{Request, StatusCode};
+use axum::http::{Request, StatusCode, header};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use open_shen_bootstrap::ConfigDoc;
@@ -631,4 +631,25 @@ async fn an_empty_board_answers_without_entries() {
     assert_eq!(status, StatusCode::OK);
     let (status, _) = harness.get("/announcement/assets/a.png").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn the_board_page_is_html_that_calls_the_board_apis() {
+    let harness = harness("").await;
+    let request = Request::get("/hk4e/announcement/index.html?lang=en&game_biz=hk4e_global")
+        .body(Body::empty())
+        .unwrap();
+    let response = harness.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE],
+        "text/html; charset=utf-8"
+    );
+
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let page = String::from_utf8(body.to_vec()).unwrap();
+    assert!(page.contains("/common/hk4e_global/announcement/api/"));
+    assert!(page.contains("getAnnList"));
+    assert!(page.contains("getAnnContent"));
+    assert!(page.contains("location.search"));
 }

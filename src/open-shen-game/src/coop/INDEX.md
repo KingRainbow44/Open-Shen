@@ -70,6 +70,8 @@ and the world chat channel.
   through `home.enter` (`enter_elsewhere`, `serve_enter`, `elsewhere_verdict`); `enter_request`
   carries the requested spot, the visitor's apply notify and, while the owner is online, the
   owner's facts, which the hosting game applies before judging and counts as the owner online.
+  For an offline owner the judging game sets the option of the owner's stored brief
+  (`briefed_option`, `brief.peek`) on the started home before `judge_entry` (`judge_started`).
   `online_facts` reads them on this game, else on the game node's `player.locate` names over
   `home.owner_facts` (`facts_game`, `serve_owner_facts`); the hosting game reads them itself when
   none came. Either side starts a home not live there from those facts. `judge_entry`'s `Entry::AskOwner` goes to `home_apply.rs`; an
