@@ -12156,7 +12156,6 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - unit-tested: gate `a_burst_inside_the_window_is_not_judged_until_a_frame_lands_past_its_end`, `the_limit_is_pro_rated_to_how_long_the_window_ran`, `a_flood_keeps_the_session_by_default`, `a_flood_closes_with_packet_freq_too_high_when_asked_to`, `a_union_counts_once_towards_the_rate`, `limits_that_switch_the_rate_or_the_window_off_are_refused`
   - [ ] **In-game:** on a freshly started gate, walk, sprint, glide and fight for five minutes; the session stays up, the compressed and chunked frame counters stay at 0, and the gate logs no `over the rate limit` line.
   - [ ] **In-game:** on a freshly started gate with `[gate.limits] packets_per_window = 50`, run `openstate all` on an account in the opening quests; the gate logs an `over the rate limit, kept` line and the session stays up. With `close_on_packet_flood = true` as well, the line ends in `closing` and the client shows a disconnect (record which prompt).
-  - blocked: human decision (026 open question 2: whether a flood should close the session by default)
 - [ ] **PLT-77** Per-command frequency limits (log, discard and disconnect thresholds per client command).
   - partial: the whole-session rate window is built / no per-command table, so no single command is ever dropped or closed on
   - blocked: server data (079 "Gate per-command frequency limits")
@@ -12350,7 +12349,6 @@ Crates: data, game (`save/envelope.rs`). Plans: 014, 015. Milestones: M1, M6 (My
   - unit-tested: data `sqlite_and_postgres_url_schemes_select_their_backend`, `an_in_memory_sqlite_url_forces_a_single_connection`, `migrate_counts_every_migration_once_then_none`, `every_migration_file_has_a_row_in_the_migration_ledger`, `a_misspelt_database_key_is_rejected_instead_of_keeping_the_default`
   - [ ] **In-game:** with dbgate on SQLite, log in on a new account, walk to a waypoint, log out, restart every server, log in again; the avatar spawns where it logged out.
   - [ ] **In-game:** repeat the SQLite check (log in on a new account, walk to a waypoint, log out, restart every server, log in again) with dbgate on Postgres; the avatar spawns where it logged out.
-  - blocked: human decision (014 open question 1: keep the Postgres trim mark upsert or switch to `FOR UPDATE`)
 - [x] **PLT-125** MySQL (update-then-insert saves, deadlock retries, a named migration lock) and MongoDB (a collection per table, schema version stamp, transactions; a standalone server refused) backends, selected by the URL scheme behind the `mysql` and `mongodb` features.
   - unit-tested: data `mysql_and_mongodb_url_schemes_select_their_backend`, `a_mysql_database_with_a_64_character_name_migrates`, `a_mongodb_url_without_a_database_is_refused`, `a_standalone_mongodb_server_is_refused`
   - [ ] **In-game:** repeat the SQLite check (log in on a new account, walk to a waypoint, log out, restart every server, log in again) with dbgate on MySQL; the avatar spawns where it logged out.
@@ -12444,7 +12442,6 @@ Crates: ecs. Plans: 020, 021, 030. Milestones: M1, M6.
   - unit-tested: ecs `a_guest_leaves_world_owner_tags_undecoded`, `a_guest_keeps_its_world_owner_blobs_byte_for_byte_across_a_move`, `an_object_a_part_not_loaded_may_claim_stays_disabled_and_keeps_its_data`, `a_guest_disabled_object_is_whole_again_once_its_owner_part_loads`, `a_guest_with_an_unresolved_link_still_saves_its_changes`, `a_player_moved_between_two_worlds_keeps_its_links`, `extract_removes_the_whole_tree_and_its_index_entries`, `timers_owned_by_an_extracted_player_never_fire`
   - [ ] **In-game:** as a guest in a co-op world, change the team and obtain an avatar, log out, then log in alone; the team change and the new avatar are both kept.
   - [ ] **In-game:** join a friend's world as a guest while the guest's current avatar has a weapon equipped; the guest avatar appears in the host world holding that weapon, and after returning home the weapon is still equipped.
-  - blocked: human decision (021 open question: make clearing an unresolved slot expressible for a guest)
 - [x] **PLT-154** Leaving hooks run before the extract snapshot; a failed snapshot keeps the player in the world.
   - unit-tested: ecs `leaving_hooks_run_before_the_extract_snapshot`, `a_failed_extract_snapshot_keeps_the_player`, `spawned_hooks_run_after_every_tag_is_loaded`, `changes_made_by_spawned_hooks_are_saved`
 - [x] **PLT-155** Only the allowed `bevy_ecs` subset is used (messages, observers and reflection banned by `clippy.toml`).
@@ -12700,7 +12697,6 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [ ] **In-game:** `open-shen-cli account permissions <id> command.*` while the player is online; a chat command to the Server contact now runs.
   - [ ] **In-game:** with a token that holds only `admin.account.permissions` and `command.give`, `account permissions <id> command.*` answers permission denied naming `command.*`, and a chat command other than give still does not run.
   - [ ] **In-game:** `open-shen-cli account permissions-replace command.give command.*` while an account holding exactly `command.give` is online; a chat command other than give now runs.
-  - blocked: human decision (035 open question: keep the grant guard on `create_account`)
 - [x] **PLT-204** `player give` reaches the game holding an online player (the CLI prints the game's line) and queues an offline grant through multi for a logged-out one ("queued for next login").
   - unit-tested: transport `an_online_grant_goes_to_the_game_holding_the_player`, `an_offline_grant_is_queued_through_multi`, `an_unsettled_offline_add_is_resent_once_under_the_same_request_id`, `not_here_locates_again_once`, `a_grant_after_a_second_not_here_is_queued_through_multi`; cli `give_parses_uid_item_and_default_count`
   - [ ] **In-game:** with the player in the world, `open-shen-cli player give <uid> 202 1000`; the CLI prints the game's line and Mora rises by 1000 in the open bag.

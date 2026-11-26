@@ -1063,6 +1063,7 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
    a burst of about 484 `GetWidgetQuickSlotListReq` after a bulk open state change (Progress), so
    a close punishes a real client, and the `warn!` and the peak metric still expose a flood.
    Alternative: on by default, with a `packets_per_window` raised above the measured burst.
+   Answered (human, 11-21-2026): `close_on_packet_flood` stays off, as official.
 
 ## Progress
 
