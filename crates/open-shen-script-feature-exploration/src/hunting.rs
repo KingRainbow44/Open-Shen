@@ -96,6 +96,7 @@ fn spawn_clue(
                 ai_config_id: None,
                 vision_level: None,
                 tag: 0,
+                kill_score: 0,
             };
             let source = SpawnSource::ScriptMonster {
                 script: &script,

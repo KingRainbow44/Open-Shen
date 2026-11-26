@@ -1043,6 +1043,7 @@ mod tests {
             ai_config_id: None,
             vision_level: None,
             tag: 2,
+            kill_score: 0,
         };
         let pool = MonsterPoolScript {
             pool_id: 5,

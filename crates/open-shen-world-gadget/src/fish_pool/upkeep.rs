@@ -281,6 +281,7 @@ fn spawn_fish(
         ai_config_id: None,
         vision_level: None,
         tag: 0,
+        kill_score: 0,
     };
     let spawn = MonsterSpawn {
         entity: Some(fish),
