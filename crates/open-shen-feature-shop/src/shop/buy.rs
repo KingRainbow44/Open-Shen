@@ -210,12 +210,14 @@ pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan) -> u32 {
     item::pay(world, cost);
     item::grant(world, player, &grant, ActionReason::new(SHOP));
 
-    let record = GoodsRecord {
-        bought: bought_before.saturating_add(bought.count),
-        last_buy: now,
-    };
     let mut entity = world.entity_mut(player);
     let mut records = entity.entry::<ShopRecords>().or_default().into_mut();
+    let last_buy = records.goods.get(&bought.goods_id).map(|old| old.last_buy);
+    let record = GoodsRecord {
+        bought: bought_before.saturating_add(bought.count),
+        // Never back: a later cycle a rewind left the stamp in keeps holding this purchase.
+        last_buy: last_buy.map_or(now, |last| last.max(now)),
+    };
     records.goods.insert(bought.goods_id, record);
 
     report_buy(world, player, &bought);
@@ -253,6 +255,30 @@ mod tests {
         assert_eq!(harness.count(GEM), 10 - 2 * 3);
         assert_eq!(harness.count(LIMITED_ITEM), 2 * 2);
         assert_eq!(harness.record(LIMITED).map(|record| record.bought), Some(2));
+    }
+
+    #[test]
+    fn a_buy_at_a_rewound_clock_counts_for_the_later_cycle_it_holds() {
+        let mut harness = Harness::new();
+        harness.give(MORA, 10_000);
+        harness.give(GEM, 100);
+        let player = harness.player;
+        let later = at("2026-11-19 12:00:00");
+        let buy = |harness: &mut Harness, count| -> Result<(), Retcode> {
+            let goods = client(LIMITED, harness);
+            let plan = check_buy(&mut harness.world, player, PAIMON, &goods, count)?;
+            apply_buy(&mut harness.world, player, plan);
+            Ok(())
+        };
+        harness.set_now(later);
+        buy(&mut harness, 2).unwrap();
+
+        rewind_wall_clock(&mut harness.world, at("2026-11-18 13:00:00"));
+        buy(&mut harness, 1).unwrap();
+        harness.set_now(later);
+
+        assert_eq!(buy(&mut harness, 3), Err(Retcode::GOODS_BUY_NUM_NOT_ENOUGH));
+        assert_eq!(harness.record(LIMITED).unwrap().last_buy, later);
     }
 
     #[test]
