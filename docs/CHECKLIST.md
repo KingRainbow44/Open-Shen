@@ -34,7 +34,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.
 - [ ] **L4-9** One world worker spins after `time shift` and `time reset` under co-op load.
   Rerun: no clock loop found, two set-back leaks fixed; the log shows the same slowdown in co-op
-  fights without a clock move, so profile the load next. Tests: ACC-42.
+  fights without a clock move, so profile the load next. L15-1 caught a 4.3 s stall with the
+  busiest worker in disk wait on the debug log; fixed for rerun: log lines are written by a lossy
+  non-blocking writer on its own thread, so a stalled stdout drops lines instead of a runtime
+  worker. Tests: ACC-42.
 - [ ] **L4-3** Hide and seek shows none of its stage countdowns. Tests: WLD-347.
 - [ ] **T2-8** A face-the-avatar region spawn refuses with no zone after a console `tp` (fix on
   main, rerun). Tests: WLD-205.

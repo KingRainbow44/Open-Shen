@@ -414,13 +414,19 @@ pub enum LoggingError {
     AlreadySet,
 }
 
-pub fn init_logging(config: &LoggingConfig) -> Result<(), LoggingError>;
+/// Hold for the whole process: dropping it flushes the queued lines and reports any dropped.
+pub struct LogGuard { /* tracing-appender's WorkerGuard and ErrorCounter */ }
+
+pub fn init_logging(config: &LoggingConfig) -> Result<LogGuard, LoggingError>;
 ```
 
 `EnvFilter` from `RUST_LOG` when set and non-empty, else `config.level`; a `fmt` layer, one-line
 `text` or multi-line `pretty`, either with ANSI only when stdout is a terminal, or JSON with the
 current span list. The one-line default and its `text` name are the human's. Output goes to
-stdout only; containers collect it (agent). Each server's `run` is entered inside
+stdout only; containers collect it (agent). Lines reach stdout through tracing-appender's
+lossy `non_blocking` writer and its own thread, so a stdout that stalls on disk drops lines
+instead of blocking the runtime worker that logged; both entry points keep the `LogGuard` until
+they return, and a non-zero dropped count goes to stderr then (agent, ACC-42). Each server's `run` is entered inside
 `info_span!("server", kind = %kind, id = %id)` by the caller, so the all-in-one's interleaved
 lines stay attributable.
 
@@ -645,7 +651,7 @@ Order, each step's failure exiting with the code named:
    be `hub` (only the all-in-one has an `InProcessBus`, and it ignores `[broker]`); errors go to
    stderr (no logger yet), exit 2. Both are checked here so a missing region or an `in_process`
    broker is bad config, not a connect failure (agent).
-4. `init_logging`, exit 2 on a bad filter; `info!` the config source and the overridden keys.
+4. `init_logging`, exit 2 on a bad filter, its guard held until `start` returns; `info!` the config source and the overridden keys.
 5. `load(&doc)`; exit 2.
 6. `--health`: `health::probe`, exit 0 or 1. Before the probe existed `--health` printed one
    line on stderr and exited 2 (human); with 011's `server::PING` on main it is built.
@@ -1474,3 +1480,5 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   server under `src/open-shen-*/src/main.rs`) and `src/open-shen-game/src/builder.rs` ticked. Left
   open: the in-game checks are recorded in `src/open-shen/INDEX.md` but only the `/metrics` one is
   ticked; the full gate was not run for this sync. Docs only.
+- [11-26-2026] (04:19:31) `init_logging` returns a `LogGuard` and writes through a lossy
+  non-blocking writer (030's Progress, ACC-42); the Logging section and step 4 above say so.
