@@ -1836,6 +1836,11 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [11-25-2026] (19:31:07) On `feat/combat-equip-affix-abilities` (CMB-153): 056 now writes the
   `EquipAffix` grants and talents, so weapon passive and set bonus abilities reach
   `sync_granted_abilities` like any other source; no change in this crate.
+- [11-25-2026] (23:08:27) On `feat/world-monster-alert-friendly-and-controller-die` (049's
+  WLD-310): `ConfigEntity` reads a monster's `aibeta.friendliness` as `ai: ConfigAiBeta`, 0 when
+  the block or key is absent (official embeds `ConfigAIBeta` in `ConfigMonster`). 049's
+  `alert.rs` reads it for official `Monster::isLogIgnored`. Test
+  `a_monster_config_reads_its_ai_friendliness_and_one_without_reads_zero`.
 - [11-26-2026] (00:31:02) On `feat/world-gadget-init-tags-and-distance-consts`: `ConfigEntity`
   reads `entityTags.initTags` as `entity_tags: ConfigEntityTags { init_tags }`, for gadgets and
   monsters alike; test `a_gadget_config_reads_its_initial_entity_tags_in_file_order`, seen failing

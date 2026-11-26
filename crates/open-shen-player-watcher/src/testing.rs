@@ -30,7 +30,7 @@ use open_shen_resources::{
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, ElementType, EquipType, GadgetId, Guid, ItemCount, ItemId,
     ItemType, MonsterId, PointId, QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId,
-    Uid, UnixMillis,
+    Uid, UnixMillis, WeaponType,
 };
 
 use crate::event::WatcherProgressed;
@@ -72,7 +72,7 @@ pub(crate) const TIP: u32 = 7101;
 pub(crate) const REWARD_TIP: u32 = 7102;
 pub(crate) const OTHER_REWARD_TIP: u32 = 7103;
 const REWARD: RewardId = RewardId(710_001);
-/// Holds feature tag `BOW_TAG`; `SWORDSMAN` holds none and is a main character. Both are `FIRE`.
+/// Bow user with feature tag `BOW_TAG`; `SWORDSMAN` has none and is a main character. Both `FIRE`.
 pub(crate) const BOWMAN: AvatarId = AvatarId(10_000_901);
 pub(crate) const SWORDSMAN: AvatarId = AvatarId(10_000_902);
 const FIRE_DEPOT: SkillDepotId = SkillDepotId(9101);
@@ -347,6 +347,7 @@ fn avatar_tables() -> AvatarTables {
             vec![
                 AvatarRow {
                     avatar_identity_type: AvatarIdentityType::Normal,
+                    weapon_type: WeaponType::Bow,
                     ..avatar(BOWMAN, BOW_TAG_GROUP)
                 },
                 avatar(SWORDSMAN, 0),

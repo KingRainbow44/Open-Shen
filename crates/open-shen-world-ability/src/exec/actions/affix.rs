@@ -86,6 +86,24 @@ pub fn equip_affix_list(world: &World, avatar: Entity) -> Vec<AvatarEquipAffixIn
         .collect()
 }
 
+/// Re-arms each cooling affix: the 7.2 client resets them to ready when it creates the avatar.
+pub fn notify_affix_cooldowns(world: &mut World, avatar: Entity) {
+    let (Some(guid), Some((_, uid))) = (world.get::<ObjectGuid>(avatar), owner_of(world, avatar))
+    else {
+        return;
+    };
+    let guid = guid.0.0;
+
+    for info in equip_affix_list(world, avatar) {
+        let notify = AvatarEquipAffixStartNotify {
+            avatar_guid: guid,
+            equip_affix_info: Some(info),
+            ..AvatarEquipAffixStartNotify::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
@@ -183,6 +201,33 @@ mod tests {
         assert_eq!(listed, [cooling]);
         set_player_time(&mut stage, 7_000);
         assert!(equip_affix_list(&stage.harness.world, avatar).is_empty());
+    }
+
+    #[test]
+    fn the_cooling_affixes_are_notified_again_with_their_left_time() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let avatar = stage.avatar;
+        let cooling = |start_ms, cd_ms| AffixCooldown { start_ms, cd_ms };
+        let cooldowns =
+            AffixCooldowns([(AFFIX, cooling(1_000, 6_000)), (115402, cooling(0, 5_000))].into());
+        stage.harness.world.entity_mut(avatar).insert(cooldowns);
+        set_player_time(&mut stage, 5_000);
+        stage.harness.clear_sent();
+
+        notify_affix_cooldowns(&mut stage.harness.world, avatar);
+
+        let guid = stage.harness.world.get::<ObjectGuid>(avatar).unwrap().0.0;
+        let expected = AvatarEquipAffixStartNotify {
+            avatar_guid: guid,
+            equip_affix_info: Some(AvatarEquipAffixInfo {
+                equip_affix_id: AFFIX,
+                left_cd_time: 2_000,
+                ..AvatarEquipAffixInfo::default()
+            }),
+            ..AvatarEquipAffixStartNotify::default()
+        };
+        let sent = stage.harness.sent::<AvatarEquipAffixStartNotify>();
+        assert_eq!(sent, [(Recipient::Player(OWNER), expected)]);
     }
 
     #[test]

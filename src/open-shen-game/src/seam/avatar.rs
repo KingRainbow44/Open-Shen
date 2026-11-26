@@ -12,7 +12,7 @@ use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{AvatarInfo, SceneEntityInfo, SceneTeamAvatar};
 use open_shen_types::{EntityId, LifeState};
-use open_shen_world_ability::equip_affix_list;
+use open_shen_world_ability::{equip_affix_list, notify_affix_cooldowns};
 use open_shen_world_combat::{DamageHooks, FightProps, Life, saved_view};
 use open_shen_world_scene::enter::{Entering, SameScene};
 use open_shen_world_scene::events::EnteredScene;
@@ -41,6 +41,7 @@ pub(super) fn register(r: &mut Registrar) {
     });
     r.on_event(skill_info_after_costume);
     r.on_event(skill_info_after_entry);
+    r.on_event(affix_cooldowns_after_entry);
     r.on_event(fetters_after_quest);
     r.on_event(fetters_after_parent_quest);
 }
@@ -72,6 +73,16 @@ fn skill_info_after_entry(world: &mut World, event: &EnteredScene) {
     };
     for avatar in on_field(world, player) {
         notify_skill_info(world, avatar);
+    }
+}
+
+/// Not official: the 7.2 client arms an affix cooldown only from a start notify after the appear.
+fn affix_cooldowns_after_entry(world: &mut World, event: &EnteredScene) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    for avatar in on_field(world, player) {
+        notify_affix_cooldowns(world, avatar);
     }
 }
 
@@ -168,6 +179,7 @@ mod tests {
     };
     use std::time::Duration;
 
+    use open_shen_ecs::seam::{AffixCooldown, AffixCooldowns};
     use open_shen_player_core::avatar::{AddNotify, by_id, obtain};
     use open_shen_player_core::basic::open_state::{self, OpenStateId};
     use open_shen_proto::game::{
@@ -204,6 +216,10 @@ mod tests {
 
     /// The fixture hero's elemental skill, the one with a skill row and two charges.
     const ELEMENTAL_ART: u32 = 90102;
+
+    /// Aquila Favonia's passive at refinement 2.
+    const AQUILA_AFFIX: u32 = 111501;
+    const AQUILA_CD_MS: u32 = 15_000;
 
     fn world_with_avatar(mode: WorldMode) -> (World, Entity) {
         let mut world = World::new();
@@ -248,6 +264,18 @@ mod tests {
         world.entity_mut(avatar).insert(cooldowns);
 
         skill
+    }
+
+    fn start_affix_cooldown(world: &mut World, avatar: Entity) {
+        let (player, _) = owner_of(world, avatar).unwrap();
+        let now = world.get::<PausableClock>(player).unwrap().now_ms();
+
+        let cooling = AffixCooldown {
+            start_ms: now,
+            cd_ms: AQUILA_CD_MS,
+        };
+        let cooldowns = AffixCooldowns([(AQUILA_AFFIX, cooling)].into());
+        world.entity_mut(avatar).insert(cooldowns);
     }
 
     fn enter_field(world: &mut World, avatars: &[(Entity, Uid)]) {
@@ -392,6 +420,78 @@ mod tests {
             MessageKind::PostEnterSceneRsp,
         ];
         assert_eq!(order, expected);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_relogin_rearms_the_cooling_affixes_after_the_avatar_appears() {
+        let mut coop = Coop::start().await;
+        coop.born(SESSION, HOST).await;
+        let token = coop
+            .on(HOST, |world| {
+                let player = world.resource::<PlayerIndex>().get(HOST).unwrap();
+                let avatar = by_id(world, player, AvatarId(HERO)).unwrap();
+                start_affix_cooldown(world, avatar);
+                let relogin = LoginEnter {
+                    kind: LoginEnterKind::Relogin,
+                };
+                begin_login_enter(world, player, relogin).unwrap();
+                world.get::<Entering>(player).unwrap().token.0
+            })
+            .await;
+
+        let ready = EnterSceneReadyReq {
+            enter_scene_token: token,
+            ..EnterSceneReadyReq::default()
+        };
+        let init = SceneInitFinishReq {
+            enter_scene_token: token,
+            ..SceneInitFinishReq::default()
+        };
+        let done = EnterSceneDoneReq {
+            enter_scene_token: token,
+            ..EnterSceneDoneReq::default()
+        };
+        let post = PostEnterSceneReq {
+            enter_scene_token: token,
+            ..PostEnterSceneReq::default()
+        };
+        let gate = coop.gate(SESSION);
+        let steps: [Packet; 4] = [ready.into(), init.into(), done.into(), post.into()];
+        for (seq, step) in (20..).zip(steps) {
+            gate.send_packet(SESSION, step, seq);
+        }
+        let packets = gate
+            .packets_until(SESSION, MessageKind::PostEnterSceneRsp)
+            .await;
+
+        let mut order = Vec::new();
+        let mut left_cd_ms = Vec::new();
+        for packet in &packets {
+            match packet {
+                Packet::SceneEntityAppearNotify(appear)
+                    if appear
+                        .entity_list
+                        .iter()
+                        .any(|entity| entity.entity_type == ProtEntityType::AVATAR) => {}
+                Packet::AvatarEquipAffixStartNotify(notify) => {
+                    let info = notify.equip_affix_info.clone().unwrap_or_default();
+                    left_cd_ms.push((info.equip_affix_id, info.left_cd_time));
+                }
+                Packet::PostEnterSceneRsp(_) => {}
+                _ => continue,
+            }
+            order.push(packet.kind());
+        }
+        let expected = [
+            MessageKind::SceneEntityAppearNotify,
+            MessageKind::AvatarEquipAffixStartNotify,
+            MessageKind::PostEnterSceneRsp,
+        ];
+        assert_eq!(order, expected);
+        assert_eq!(left_cd_ms.len(), 1);
+        let (affix, left_cd_time) = left_cd_ms[0];
+        assert_eq!(affix, AQUILA_AFFIX);
+        assert!((1..=AQUILA_CD_MS).contains(&left_cd_time));
     }
 
     #[tokio::test(start_paused = true)]

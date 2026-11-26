@@ -15,7 +15,8 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1201 rows over 1134 distinct messages: 935 mapped, 53 partial, 146 missing for 7.2, counting the rows the seventh and later client batches added or changed.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1201 rows over 1134 distinct messages: 936 mapped, 53 partial, 145 missing for 7.2, counting the rows the seventh and later client batches added or changed.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1203 rows over 1136 distinct messages: 937 mapped, 53 partial, 146 missing for 7.2, counting the rows the seventh and later client batches added or changed.
 
 ## How to use
 
@@ -78,7 +79,7 @@ Recovering the next message mechanically:
 | [open-shen-script-world-gadget](#open-shen-script-world-gadget) | 2 | 2 | 0 | 0 |
 | [open-shen-script-world-play](#open-shen-script-world-play) | 0 | 0 | 0 | 0 |
 | [open-shen-world-scene](#open-shen-world-scene) | 54 | 51 | 2 | 1 |
-| [open-shen-world-group](#open-shen-world-group) | 9 | 9 | 0 | 0 |
+| [open-shen-world-group](#open-shen-world-group) | 11 | 11 | 0 | 0 |
 | [open-shen-world-gadget](#open-shen-world-gadget) | 23 | 22 | 1 | 0 |
 | [open-shen-world-ability](#open-shen-world-ability) | 12 | 11 | 1 | 0 |
 | [open-shen-world-combat](#open-shen-world-combat) | 38 | 37 | 1 | 0 |
@@ -94,12 +95,14 @@ Recovering the next message mechanically:
 | [open-shen-feature-gcg](#open-shen-feature-gcg) | 47 | 34 | 10 | 3 |
 | [open-shen-feature-mail](#open-shen-feature-mail) | 12 | 10 | 1 | 1 |
 | [open-shen-feature-match](#open-shen-feature-match) | 25 | 19 | 5 | 1 |
-| [open-shen-feature-shop](#open-shen-feature-shop) | 34 | 31 | 1 | 2 |
+| [open-shen-feature-shop](#open-shen-feature-shop) | 34 | 32 | 1 | 1 |
 | [open-shen-feature-social](#open-shen-feature-social) | 46 | 46 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 30 | 4 | 0 |
-| **All rows** | 1196 | 983 | 66 | 147 |
-| **Distinct messages** | 1129 | 927 | 56 | 146 |
+| **All rows** | 1196 | 984 | 66 | 146 |
+| **Distinct messages** | 1129 | 928 | 56 | 145 |
+| **All rows** | 1198 | 985 | 66 | 147 |
+| **Distinct messages** | 1131 | 929 | 56 | 146 |
 
 ## open-shen-game
 
@@ -1090,6 +1093,8 @@ Folder `crates/open-shen-world-group`. Groups, suites, triggers and challenges.
 | `ClientScriptEventNotify` | C->S | 2568 | event_type, param_list, source_entity_id, target_entity_id | mapped | id and fields: dump name | `src/packet.rs` `on_client_script_event` |
 | `DungeonChallengeBeginNotify` | S->C | 5314 | challenge_id, challenge_index, group_id, uid_list, param_list, father_index | mapped | id and fields: dump name | `src/challenge/mod.rs` `begin_notify` |
 | `DungeonChallengeFinishNotify` | S->C | 5786 | challenge_record_type, current_value, is_new_record, challenge_index, is_success, finish_type, time_cost | mapped | id: dump name; fields: AstaPS (challenge_record_type, current_value); dump name (is_new_record, challenge_index, is_success, finish_type, time_cost) | `src/challenge/record.rs` `record_finish`; `src/challenge/mod.rs` `finish`, `notify_guest_exit` |
+| `DungeonInterruptChallengeReq` | C->S | 2469 | group_id, challenge_index, challenge_id | mapped | id and fields: dump name | `src/challenge/interrupt.rs` `on_interrupt`, `interrupt` |
+| `DungeonInterruptChallengeRsp` | S->C | 20455 | retcode, challenge_id, group_id, challenge_index | mapped | id and fields: dump name | `src/challenge/interrupt.rs` `on_interrupt` |
 | `ExecuteGroupTriggerReq` | C->S | 28215 | param1, param2, param3, source_entity_id, source_name, target_entity_id | mapped | id: dump name; fields: AstaPS (param1, param2, param3); dump name (source_entity_id, source_name, target_entity_id) | `src/packet.rs` `on_execute_group_trigger`, `execute_group_trigger` |
 | `ExecuteGroupTriggerRsp` | S->C | 1665 | retcode | mapped | id: cmd id getter, dump name; fields: writer tags, dump name (retcode) | `src/packet.rs` `on_execute_group_trigger` |
 | `GroupSuiteNotify` | S->C | 22857 | group_map | mapped | id and fields: dump name | `src/load.rs` `notify_suite`, `on_scene_enter_done` |
@@ -1097,7 +1102,6 @@ Folder `crates/open-shen-world-group`. Groups, suites, triggers and challenges.
 
 Named here, catalogued elsewhere:
 
-- `DungeonInterruptChallengeReq` (2469): named in a comment (`src/challenge/mod.rs`); no handler here.
 - `SceneEntityAppearNotify` (4469): asserted in tests; world-scene sends it.
 - `ServerGlobalValueChangeNotify` (21972): asserted in tests; world-ability sends it.
 
@@ -1733,7 +1737,7 @@ Folder `crates/open-shen-feature-shop`. Shops, the battle pass and recharge.
 | `BuyGoodsReq` | C->S | 26504 | goods, shop_type, buy_count | mapped | id and fields: dump name | `src/shop/handlers.rs` `on_buy_goods` |
 | `BuyGoodsRsp` | S->C | 3954 | goods_list, buy_count, retcode, shop_type | mapped | id and fields: dump name | `src/shop/handlers.rs` `on_buy_goods` |
 | `CardProductRewardNotify` | S->C | 1938 | product_id, hcoin, remain_days | mapped | id: dump name; fields: dump name (product_id); AstaPS (hcoin, remain_days) | `src/recharge.rs` `card_daily_reward` |
-| `GetActivityShopSheetInfoReq` | C->S | none | shop_type* | missing | no 7.2 type paired with this name; the handler is registered but unreachable (plan 064); its Rsp is mapped (29854) | `src/shop/handlers.rs` `on_get_activity_shop_sheet_info` |
+| `GetActivityShopSheetInfoReq` | C->S | 26076 | shop_type | mapped | id and fields: client (009, 11-25; plan 064): cmd id getter, the activity shop page's sender | `src/shop/handlers.rs` `on_get_activity_shop_sheet_info` |
 | `GetActivityShopSheetInfoRsp` | S->C | 29854 | shop_type | mapped | id and fields: dump name | `src/shop/handlers.rs` `on_get_activity_shop_sheet_info` |
 | `GetBattlePassProductReq` | C->S | 21283 | battle_pass_product_play_type | mapped | id: cmd id getter, logged packets; fields: writer tags, field shape (the obfuscated name of the Rsp's play type) | `src/battle_pass/handlers.rs` `on_get_product` |
 | `GetBattlePassProductRsp` | S->C | 20634 | battle_pass_product_play_type, cur_schedule_id, retcode | mapped | id: dump name; fields: AstaPS (battle_pass_product_play_type, cur_schedule_id); dump name (retcode) | `src/battle_pass/handlers.rs` `on_get_product` |
@@ -1961,7 +1965,7 @@ Missing or partial messages across every component, the ones a player hits in no
 55. `DraftInviteResultNotify`, `DraftTwiceConfirmResultNotify` (feature-match): `is_all_agree` is unmapped, so every result reads as a refusal. The guest replies were recovered in the seventh client batch (base commands 1783 and 1784, 7.2 2104 and 23440) and are registered.
 56. `PlayerMatchInfoNotify`, `PlayerStartMatchReq`, `PlayerStartMatchRsp` (feature-match): no begin time or cost estimate; no `mechanicus_difficult_level` (that mode is refused anyway).
 57. `PlayerGetForceQuitBanInfoReq` (feature-match): no 7.2 id, two candidate classes in the dump (079 "Match punish daily recover").
-58. `GetActivityShopSheetInfoReq` (feature-shop): no 7.2 id: no activity shop sheet. `GetBattlePassProductReq` (21283) and `BuyBattlePassLevelReq` (4815) were recovered in the sixth client batch; the product reply maps `product_id` (4) and `price_tier` (9), which the server leaves empty, and the schedule's product info maps only the normal and upgrade ids (064).
+58. `GetActivityShopSheetInfoReq` (feature-shop) was recovered (26076, shop type at 1). `GetBattlePassProductReq` (21283) and `BuyBattlePassLevelReq` (4815) were recovered in the sixth client batch; the product reply maps `product_id` (4) and `price_tier` (9), which the server leaves empty, and the schedule's product info maps only the normal and upgrade ids (064).
 59. `RechargeReq`, `OrderFinishNotify` (feature-shop): every purchase, the battle pass one included, is refused with `FEATURE_CLOSED` by design; `add_mcoin` is unmapped.
 60. `AnchorPointDataNotify`, `AllWidgetDataNotify` (feature-widget, game): the anchor notify maps no field and the login notify lacks `next_anchor_point_usable_time` and `EHHHNEBOJIL`: portable waypoints update only at login.
 61. `QuickUseWidgetReq`, `WidgetReportReq` (feature-widget): `is_force_ignore_cd` and the three report flags are unmapped: collectors, hint clears and sky crystal clears cannot be reported.
@@ -2254,7 +2258,8 @@ Message, then every component that has it (row, or "(named)" only).
 - `DungeonDieOptionRsp`: world-dungeon
 - `DungeonEntryInfoReq`: game
 - `DungeonEntryInfoRsp`: game
-- `DungeonInterruptChallengeReq`: world-group (named)
+- `DungeonInterruptChallengeReq`: world-group
+- `DungeonInterruptChallengeRsp`: world-group
 - `DungeonPlayerDieNotify`: game, world-dungeon
 - `DungeonPlayerDieReq`: world-dungeon
 - `DungeonPlayerDieRsp`: world-dungeon

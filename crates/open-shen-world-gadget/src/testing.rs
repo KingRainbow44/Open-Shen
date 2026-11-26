@@ -11,7 +11,7 @@ use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, V
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AbilityTables, AnimalEntity, AvatarCurveRow, BlossomChestRow, BlossomRefreshType, BuffRow,
-    ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops, ConfigEntity, ConfigEntityTags,
+    ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops, ConfigAiBeta, ConfigEntity, ConfigEntityTags,
     ConstValueRow, ConstValues, CurveInfo, DropTables, DungeonChallengeRow, DungeonTables,
     EnvAnimalGatherRow, ExplorationTables, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo,
     GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop,
@@ -142,10 +142,10 @@ pub(crate) const RELIC_DROP: GadgetId = GadgetId(70600043);
 /// A material whose `gadgetId` the gadget excel lacks.
 pub(crate) const LOST: ItemId = ItemId(104013);
 
-/// Excel affix 9009 and `VISION_LEVEL_REMOTE`.
+/// Excel affix 9009, `VISION_LEVEL_REMOTE` and an AI config; the other monsters have none.
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
-/// No path resolves it unless a test's pack indexes one.
-pub(crate) const HILI_CONFIG: PathHash = PathHash(1);
+/// An AI config with friendliness 1, as 7.2's wild boar.
+pub(crate) const FRIENDLY: MonsterId = MonsterId(28020301);
 pub(crate) const SLIME: MonsterId = MonsterId(20010101);
 /// At 75, 50 and 25 percent HP, listed highest first as the excel has them.
 pub(crate) const SLIME_HP_DROPS: [DropId; 3] = [DropId(9_075), DropId(9_050), DropId(9_025)];
@@ -598,7 +598,7 @@ fn monster_tables() -> MonsterTables {
     let hili = MonsterRow {
         affix: vec![9009],
         kill_drop_id: HILI_KILL_DROP,
-        combat_config_hash: HILI_CONFIG,
+        combat_config_hash: HILI_CONFIG.0,
         ..monster(HILI, "MONSTER_ORDINARY", "VISION_LEVEL_REMOTE")
     };
     let weapon_hili = MonsterRow {
@@ -632,8 +632,13 @@ fn monster_tables() -> MonsterTables {
         mp_prop_id: 1,
         ..monster(MP_HILI, "MONSTER_ORDINARY", "")
     };
+    let friendly = MonsterRow {
+        combat_config_hash: FRIENDLY_CONFIG.0,
+        ..monster(FRIENDLY, "MONSTER_ORDINARY", "")
+    };
     let rows = vec![
         hili,
+        friendly,
         slime,
         weapon_hili,
         mp_hili,
@@ -775,6 +780,36 @@ pub(crate) fn scene_tables() -> SceneTables {
     }
 }
 
+const HILI_CONFIG: (PathHash, &str) = (
+    PathHash(1),
+    "BinOutput/Monster/ConfigMonster_Hili_None_01.json",
+);
+const FRIENDLY_CONFIG: (PathHash, &str) =
+    (PathHash(2), "BinOutput/Monster/ConfigMonster_Boar_01.json");
+
+fn monster_configs() -> AbilityTables {
+    let friendly = ConfigEntity {
+        ai: ConfigAiBeta { friendliness: 1 },
+        ..ConfigEntity::default()
+    };
+    let entities = [
+        (HILI_CONFIG.1.to_owned(), ConfigEntity::default()),
+        (FRIENDLY_CONFIG.1.to_owned(), friendly),
+    ];
+    AbilityTables {
+        entities: entities.into(),
+        ..AbilityTables::default()
+    }
+}
+
+fn path_hashes() -> PathHashIndex {
+    let rows = [HILI_CONFIG, FRIENDLY_CONFIG].map(|(hash, path)| PathHashRow {
+        hash,
+        path: path.to_owned(),
+    });
+    PathHashIndex::from_rows(rows.into()).unwrap()
+}
+
 /// `pack` with `json_name`'s gadget config starting on `tags`.
 pub(crate) fn tagged_pack(json_name: &str, tags: &[&str]) -> ResourcePack {
     let ability = AbilityTables {
@@ -789,19 +824,13 @@ pub(crate) fn tagged_pack(json_name: &str, tags: &[&str]) -> ResourcePack {
 
 /// `pack` with `HILI`'s monster config starting on `tags`.
 pub(crate) fn tagged_monster_pack(tags: &[&str]) -> ResourcePack {
-    let path = "BinOutput/Monster/ConfigMonster_Hili_None_01.json";
-    let ability = AbilityTables {
-        entities: [(path.to_owned(), tagged_config(tags))].into(),
-        ..AbilityTables::default()
-    };
-    let row = PathHashRow {
-        hash: HILI_CONFIG,
-        path: path.to_owned(),
-    };
+    let mut ability = monster_configs();
+    ability
+        .entities
+        .insert(HILI_CONFIG.1.to_owned(), tagged_config(tags));
 
     let mut data = pack();
     data.set_ability(ability);
-    data.set_path_hashes(PathHashIndex::from_rows(vec![row]).expect("one path"));
     data
 }
 
@@ -818,7 +847,7 @@ fn tagged_config(tags: &[&str]) -> ConfigEntity {
 /// The pack every harness world loads; drop tests read it directly too.
 pub(crate) fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    pack.set_ability(AbilityTables::default());
+    pack.set_ability(monster_configs());
     pack.set_avatar(open_shen_resources::AvatarTables::default());
     pack.set_scene(scene_tables());
     let relic = ReliquaryRow {
@@ -854,6 +883,7 @@ pub(crate) fn pack() -> ResourcePack {
     });
     pack.set_gadget(gadget_tables());
     pack.set_monster(monster_tables());
+    pack.set_path_hashes(path_hashes());
     pack.set_exploration(exploration_tables());
     let npcs = vec![NpcRow { id: NPC }];
     pack.set_npc(NpcTables {
@@ -1035,7 +1065,15 @@ fn levels() -> MemberLevels {
             .gadgets
             .insert(gadget, RowLevel::Level(VisionLevel::Normal));
     }
-    for monster in [HILI, SLIME, WEAPON_HILI, MP_HILI, LIZARD, ROWLESS_ANIMAL] {
+    for monster in [
+        HILI,
+        FRIENDLY,
+        SLIME,
+        WEAPON_HILI,
+        MP_HILI,
+        LIZARD,
+        ROWLESS_ANIMAL,
+    ] {
         levels
             .monsters
             .insert(monster, RowLevel::Level(VisionLevel::Normal));

@@ -442,8 +442,8 @@ Crates: player-core (`basic/time.rs`, `basic/daily.rs`), game (seam `facts.rs`).
 - [x] **ACC-86** The daily reset runs at 4 am in `[game.daily] timezone` (the host's zone when unset, DST-proof): a login counts every crossed boundary as one refresh, a player online at the boundary is refreshed by a timer (`ServerTimeNotify`), weeks start Monday at the reset hour; a saved boundary on a later day (the clock set back since) holds, with no refresh until the clock passes it.
   - unit-tested: player-core `next_boundary_is_four_in_the_morning_in_the_configured_zone`, `the_reset_stays_at_four_local_across_both_dst_changes`, `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`, `a_login_on_the_same_day_crosses_nothing`, `the_boundary_timer_refreshes_a_player_who_stays_online`, `a_stamp_on_a_later_day_crosses_no_boundary`, `a_login_before_a_later_saved_boundary_holds_it_and_refreshes_nothing`, `the_boundary_timer_waits_for_the_clock_to_pass_a_later_saved_boundary`, `a_relog_after_a_shift_and_a_reset_refreshes_only_once_the_shifted_day_passed`, `local_month_follows_the_zone`; game `the_daily_time_zone_reads_an_iana_name_and_refuses_an_unknown_one`
   - [ ] **In-game:** with no `[game.daily] timezone` on a host whose clock is not UTC, open Mondstadt's general goods shop; its refresh countdown ends at the next 4 am on the host's clock.
-  - [ ] **In-game:** buy resin once, log out, and log in after the next 4 am boundary has passed while offline; the resin panel's purchase count is back to zero.
-  - [ ] **In-game:** type `time shift +1d` on stdin, buy resin once, then `time reset` and relog; the resin panel's purchase count still shows the one purchase (no second daily refresh of the shifted day).
+  - [x] **In-game:** buy resin once, log out, and log in after the next 4 am boundary has passed while offline; the resin panel's purchase count is back to zero.
+  - [x] **In-game:** type `time shift +1d` on stdin, buy resin once, then `time reset` and relog; the resin panel's purchase count still shows the one purchase (no second daily refresh of the shifted day).
 
 ### 1.12 The bag: granting items
 Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equipment.rs`). Plans: 055, 056, 054. Milestones: M2, M4, M8.
@@ -823,11 +823,11 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
 - [x] **ACC-162** Starting expeditions (`AvatarExpeditionStartReq`, the 7.2 list): several avatars in one request, each checked in official order (open state conds, hours, a free formal avatar, alive (ACC-269), never the traveler, the slot limit of five from rank 36); a refused entry is skipped.
   - unit-tested: player-core `one_request_sends_two_avatars_and_answers_with_both`, `a_start_request_reads_the_7_2_list_before_the_single_fields`, `a_refused_entry_is_skipped_and_an_all_refused_request_answers_its_retcode`, `the_traveler_cannot_go_on_an_expedition`, `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`
   - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point 7), then from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne at the Adventurers' Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between, the avatar shows as done, the reward is collected and the avatar is free again. Call back a second one early; it returns with no reward. Both states hold after a relog.
-  - [ ] **In-game:** send two characters on expeditions at once; both show as dispatched, and after their time both rewards can be collected.
+  - [x] **In-game:** send two characters on expeditions at once; both show as dispatched, and after their time both rewards can be collected.
 - [x] **ACC-163** An expedition finishes on a wall timer after its hours (across a relog, and correctly after the clock is set back, keeping the time it had left and resent at once), the avatar shows as done (`AvatarExpeditionDataNotify`) and the watchers hear it.
   - unit-tested: player-core `a_clock_set_back_keeps_a_running_expedition_its_remaining_time_and_resends_it`, `an_expedition_finishes_after_its_hours_even_across_a_relog`, `an_expedition_the_timer_finishes_tells_the_watchers`, `a_running_expedition_is_rescheduled_on_load`, `an_expedition_started_before_the_clock_went_back_restarts_on_load`, `an_expedition_still_running_when_the_clock_went_back_finishes_at_its_end`
-  - [ ] **In-game:** with the admin clock offset at +1 hour, send an avatar on a four hour expedition, wait a minute and set the offset back to 0; the avatar shows as done when the page's countdown ends, and its reward can be collected without a relog.
-  - [ ] **In-game:** type `time shift +1d` on stdin, send an avatar on a four hour expedition, wait a minute and type `time reset` while staying logged in; the expedition page shows the avatar's countdown at the time it had left (under four hours, not a day more), and the avatar shows as done when it ends.
+  - [x] **In-game:** with the admin clock offset at +1 hour, send an avatar on a four hour expedition, wait a minute and set the offset back to 0; the avatar shows as done when the page's countdown ends, and its reward can be collected without a relog.
+  - [x] **In-game:** type `time shift +1d` on stdin, send an avatar on a four hour expedition, wait a minute and type `time reset` while staying logged in; the expedition page shows the avatar's countdown at the time it had left (under four hours, not a day more), and the avatar shows as done when it ends.
 - [x] **ACC-164** A passive that shortens expeditions in its city (`PROUD_EFFECT_EXPEDITION_SHORTEN_TIME`) brings that avatar back early, fixed at the start.
   - unit-tested: player-core `the_shorten_ratio_is_the_best_one_for_the_expedition_s_city`, `the_duration_takes_the_ratio_off_and_lasts_at_least_a_second`, `a_city_shorten_proud_skill_brings_the_avatar_back_early`
   - [x] **In-game:** send Fischl or Bennett on a four hour Mondstadt expedition; the page shows three hours left, and the avatar is done after three hours, also across a relog. Another avatar sent at the same time still takes four.
@@ -1323,19 +1323,28 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
   - [x] **In-game:** close the client during a waypoint's loading screen and log in again; the
     loading screen clears and the avatar stands where it was (a relogin replaces the entry).
 - [x] **WLD-9** Resume after a dungeon or a home goes back to the big-world spot the player left
-  from; a relogin inside the own home stays in the home.
+  from; a relogin inside the own home stays in the home. A guest's or visitor's moves in another
+  player's world or home are never saved, so a login after the reconnect hold lands in the own
+  world where the player left for the visit (official `setMyCurSceneId` only in the own world).
   - unit-tested: world-scene `resume_from_a_dungeon_returns_to_the_previous_big_world_point`,
     `resume_from_a_home_scene_returns_to_the_previous_big_world_point`,
     `resume_from_a_home_scene_without_a_previous_point_goes_to_the_main_scene`,
     `resume_from_a_home_scene_ignores_a_stale_previous_point`,
     `a_relogin_inside_the_own_home_resumes_there_not_at_the_big_world_return_point`,
     `set_return_location_is_where_resume_from_a_dungeon_goes`,
-    `a_return_location_set_from_a_home_is_where_resume_goes`
+    `a_return_location_set_from_a_home_is_where_resume_goes`,
+    `a_guests_moves_in_another_players_world_never_touch_its_saved_login_location`
   - [x] **In-game:** enter the own home from the teapot, walk a few steps and relog from the console
     within the reconnect hold; the login completes in the home where the avatar stood, with no
     -1-4302 error.
   - [x] **In-game:** enter the own home from the teapot, log out and log in after the reconnect hold
     ends; the avatar stands at the Teyvat spot it entered the home from.
+  - [ ] **In-game:** A visits friend B's realm from the friend list, logs out and logs in after the
+    two minute reconnect hold; A loads into A's own world at the Teyvat spot A left for the realm
+    (`ENTER_SELF`), not into B's realm.
+  - [ ] **In-game:** A joins B's world, follows B through a waypoint to another spot, logs out and
+    logs in after the two minute reconnect hold; A loads into A's own world where A stood before
+    joining, not at B's spot.
 - [x] **WLD-10** Entering a scene that spawns on demand (an activity dungeon) works however long the
   server has run; every entry into one scene instance shares its begin time and transaction.
   - unit-tested: world-scene `entries_into_one_scene_share_its_begin_time_and_transaction`,
@@ -4563,7 +4572,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     (`console/commands.rs`, `seam/scene.rs`)
   - [x] **In-game:** `tp -358 202 -695 3`, wait for butterflies, then `weather rain @<uid>`; the
     butterflies already out fly off at once.
-  - [ ] **In-game:** in scene 3, `spawn gadget 70590008` (a firefly, placed on the avatar); within a
+  - [x] **In-game:** in scene 3, `spawn gadget 70590008` (a firefly, placed on the avatar); within a
     second it vanishes and a firefly appears 5 m away. Walk within 3 m of it; it blinks away again.
     Walk within 3 m of the third one; it stays 3 to 4 s without blinking, then flies off.
   - [x] **In-game:** `tp -2785 199 -4618 3` (crab zone 260, at most five crabs per 600 s), wait
@@ -4591,7 +4600,7 @@ Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
     `the_daily_count_turns_at_four_in_the_morning`,
     `a_count_reset_at_a_later_clock_holds_through_that_day_after_a_rewind`,
     `a_fish_pool_part_round_trips_its_stocks_daily_count_and_owed_fish`
-  - [ ] **In-game:** `tp 1850 196 -1271 3` (scene 3 group 133001055, pool 1002, gadget 70950099);
+  - [x] **In-game:** `tp 1850 196 -1271 3` (scene 3 group 133001055, pool 1002, gadget 70950099);
     fish swim in the pond, walking into it scatters them, and 10 s after leaving it they come back.
   - [ ] **In-game:** at pool 1002, `time shift +1d` and catch a fish, then `time reset` and catch
     another; the gate trace's last `FishPoolDataNotify` reads `today_fish_num` 2, not 1.
@@ -4846,8 +4855,14 @@ Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. M
   - [ ] **In-game:** in co-op, the host never hits a hilichurl, dies to it, and revives at a
     waypoint in the same scene outside its camp's alert range; then the guest kills it. The host
     still gets its drop.
-- [ ] **WLD-310** Alerts are ignored for a monster whose AI config is missing or friendly.
-  - partial: not built (049 task, needs 044's `ConfigEntity` friendliness)
+- [x] **WLD-310** Alerts are ignored for a monster whose AI config is missing or friendly
+  (`aibeta.friendliness` above 0), on both the alert notify and the AI sync path.
+  - unit-tested: world-gadget `both_alert_paths_ignore_a_monster_without_an_ai_config`,
+    `both_alert_paths_ignore_a_friendly_monster`; resources
+    `a_monster_config_reads_its_ai_friendliness_and_one_without_reads_zero`
+  - [ ] **In-game:** in co-op, the guest walks up to a wild boar (monster 28020301,
+    friendliness 1) until it runs off, never hitting it, then the host kills it; only the host
+    gets its Raw Meat (a hilichurl that noticed the guest drops for both, WLD-309).
 
 ### 5.3 Monster death and drops
 Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher.rs`), game seam (`monster_drop.rs`). Plans: 049. Milestones: M2, M3.
@@ -4916,8 +4931,21 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - partial: the owner-death handling built / nothing summons (045's summon action, WLD-265)
   - [ ] **In-game:** once monsters summon, kill a summoner whose minions live by it; the minions
     die with it.
-- [ ] **WLD-318** The rest of official `Monster::onDie`: the controller's `OnDie` for monsters.
-  - partial: every step but the controller `OnDie` built (049 task)
+- [x] **WLD-318** The rest of official `Monster::onDie`: a monster whose excel row names a
+  `serverScript` runs `Scripts/Monster/<name>.lua`'s `OnDie(context, element_type, strike_type)`
+  after its death drops, still in the scene (the killing hit's element and strike 0, else 0 and
+  5), and `ScriptLib.DropSubfield` drops from the context monster.
+  - unit-tested: world-gadget `die_hooks_run_after_the_kill_event_while_the_monster_is_in_the_scene`;
+    script-world-gadget
+    `a_monster_controllers_on_die_runs_in_the_scene_and_one_without_runs_nothing`,
+    `on_die_takes_the_killing_hits_element_or_the_no_hurt_defaults`; world-combat
+    `a_killing_hit_names_its_element_on_creature_died`; resources
+    `a_monster_controller_is_its_trimmed_server_script_and_a_blank_one_is_none`
+  - see also: 079 "Gadget and monster controllers" (the three `Scripts/Monster/` controllers come
+    from a server-only overlay; a pack without them runs no `OnDie`)
+  - [ ] **In-game:** kill the treasure-hoarding weasel 85001 of group 133101085 (monster 28050201,
+    scene 3, near x 1240, z 1196) with a pack carrying `Scripts/Monster/Test_Mole_MoraDrop.lua`;
+    its `MoraDrop_Die` Mora drops where it died, beside its kill drop.
 - [x] **WLD-319** HP thresholds drop their energy particles once per monster as its HP crosses them
   (saved over an unload), and `SPECIFIC_MONSTER_HP_CHANGE` fires on each ten-percent band.
   - unit-tested: world-gadget `each_hp_threshold_drops_once`,
@@ -5876,15 +5904,18 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
   - [ ] **In-game:** equip a weapon whose passive has a cooldown (Favonius Sword) and land a crit that procs it; particles drop, and the passive does not proc again until its 12 s cooldown ends.
 - [x] **CMB-153** Weapon passives and artifact set bonuses grant their abilities and talents to the wielder (`AbilitySource::EquipAffix`): the weapon's affixes, then the active set bonuses, each by affix id, refreshed on wear, take-off, refinement and set count changes.
   - partial: the grants, `AvatarInfo.equip_affix_list` (each affix's left cooldown, official `EquipComp::toClient`) and the affix cooldowns' save (official `AvatarBin.avatar_equip_affix_list`) are built / official's platform-exclusive weapon affix rules (server data, 079 "Platform exclusive weapon affixes": every passive applies on every platform)
-  - unit-tested: player-core `equip_affixes_grant_the_weapon_affix_then_the_set_bonuses`, `a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none`, `one_piece_of_a_set_grants_no_bonus`, `a_worn_weapon_grants_its_affix_and_a_swap_moves_it`, `a_set_bonus_applies_at_two_pieces_and_drops_when_one_comes_off`, `refining_a_worn_weapon_grants_the_new_refinement_s_affix_params`; world-ability `the_equip_affix_list_holds_each_cooling_affix_with_its_left_time`, `an_avatar_without_affix_cooldowns_lists_none`; player-core `cooling_equip_affixes_round_trip_and_finished_ones_drop`
+  - unit-tested: player-core `equip_affixes_grant_the_weapon_affix_then_the_set_bonuses`, `a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none`, `one_piece_of_a_set_grants_no_bonus`, `a_worn_weapon_grants_its_affix_and_a_swap_moves_it`, `a_set_bonus_applies_at_two_pieces_and_drops_when_one_comes_off`, `refining_a_worn_weapon_grants_the_new_refinement_s_affix_params`; world-ability `the_equip_affix_list_holds_each_cooling_affix_with_its_left_time`, `an_avatar_without_affix_cooldowns_lists_none`, `the_cooling_affixes_are_notified_again_with_their_left_time`; player-core `cooling_equip_affixes_round_trip_and_finished_ones_drop`; game `a_relogin_rearms_the_cooling_affixes_after_the_avatar_appears`
   - plan: 044, 045, 056
   - crates: player-core (`avatar/props.rs`, `avatar/persist.rs`), world-ability (`exec/actions/affix.rs`), game (`seam/avatar.rs`)
+  - not official: a full entry repeats each cooling affix's `AvatarEquipAffixStartNotify` at `PostEnterScene`, since the 7.2 client resets every affix to ready when it creates the avatar and ignores `equip_affix_list`'s `left_cd_time`
   - [x] **In-game:** equip Aquila Favonia on a sword user and let a hilichurl hit them below full HP; the passive heals them and hits nearby enemies, and does not trigger again for 15 s. Swap Aquila to another avatar; the first no longer triggers it.
   - [x] **In-game:** wear 4-piece Noblesse Oblige and use the burst; the party shows the Noblesse ATK buff icon. Take one piece off and burst again; no buff icon appears.
   - [x] **In-game:** note the heal of the Aquila Favonia check, refine the worn Aquila to refinement 2 and trigger the passive again at the same HP; the heal number is larger.
   - [ ] **In-game:** with Wavebreaker's Fin on a polearm user, use the burst on a training dummy with a four-member team, then swap two members for avatars with lower max energy (team change) and burst again; the second burst's damage is lower.
   - [x] **In-game:** capturing packets in co-op, let a hilichurl trigger the Aquila Favonia passive of the host's field avatar, then within 15 s have the host swap another member of the team out (team change); the guest's `SceneTeamUpdateNotify` carries that avatar's `avatar_info.equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000. A team update more than 15 s after the trigger lists none.
   - [ ] **In-game:** capturing packets, let a hilichurl trigger the Aquila Favonia passive of the field avatar, then log out at once and log back in; the login's `AvatarDataNotify` carries that avatar's `equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000, and getting hit below full HP again before that time is up does not trigger the passive.
+    - FAIL 2026-11-25 L12-4: the login `AvatarDataNotify` carried `{111501, left_cd_time 11600}`, yet a hit 4 s after login healed again and the server restarted the cooldown (`AvatarEquipAffixStartNotify` 15000). Fixed for rerun: the cooldown is re-sent after the avatar appears.
+  - [ ] **In-game:** let a hilichurl trigger the Aquila Favonia passive of the field avatar, then enter a domain at once; if the load ends inside the 15 s, getting hit below full HP before they are up does not trigger the passive.
 - [ ] **CMB-154** Decide whether the seam drops its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146); until answered it stays.
   - blocked: human decision (045 open question: `AvatarSkillInfoNotify` on a full entry)
 
@@ -6107,16 +6138,19 @@ Crates: world-group (`challenge/mod.rs`, `kind.rs`). Plans: 047. Milestones: M2,
   - [x] **In-game:** in co-op, start a challenge with both players near it, then the guest walks out of range; the guest's banner goes while the host's challenge keeps counting.
   - [ ] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group; the guest's banner appears with the current kill count and time, and goes again on leaving.
   - [x] **In-game:** in co-op, the host starts a challenge with the guest near it, then the guest leaves the world from the co-op menu; the guest's own world shows no challenge banner while the host's challenge keeps counting.
-- [ ] **DUN-5** `DungeonInterruptChallengeReq` interrupts a running challenge from the client (official `finishChallengeByClient`, no success or fail event).
-  - partial: the finish reason exists / no handler
-  - [ ] **In-game:** start a challenge whose row shows an interrupt button (`interruptButtonType` set) and press it; the challenge ends with no success or fail event and its start device offers it again.
-- [ ] **DUN-74** A running challenge grants its row's `teamAbilityGroupList` groups to the team (32 challenge rows) and takes them back when it ends.
-  - partial: the ability group runtime exists (CMB-97) / world-group does not read the list
-  - see also: WLD-189
-- [ ] **DUN-75** `ActiveChallenge` first finishes the player's challenges in the group (official `finishAllPlayersChallengesInGroup`, the player challenge system).
-  - partial: not built
-- [ ] **DUN-76** `SetChallengeEventMark` raises `LuaMarkedChallengeEvent` for the activities that listen to it.
-  - partial: the mark is stored / the event is not raised
+- [x] **DUN-5** `DungeonInterruptChallengeReq` interrupts a running challenge from the client (official `finishChallengeByClient`): the request's row needs an `interruptButtonType`, a host button the sender in its own world; the challenge fails with the group's fail event (official checks the finish reason, not the interrupt stat, before skipping events), and a row with `isTransBackWhenInterrupt` moves the sender to the group's block entry. Every refusal answers -1.
+  - unit-tested: world-group `a_button_lets_through_everyone_but_a_host_button_only_the_world_owner`, `a_host_interrupt_fails_the_challenge_with_its_event`, `a_host_button_refuses_a_guest_and_a_row_without_one_refuses_everyone`, `an_interrupt_needs_a_known_row_a_loaded_group_and_a_running_index`, `a_trans_back_row_moves_the_interrupter_to_the_group_entry`
+  - [ ] **In-game:** at scene 3 x -676, z 1675 (`tp -676 172 1675 3`), option 177 on worktop 541003 of group 133106541 starts challenge 259 (index 666, a `TRIGGER_IN_TIME` with a host interrupt button); press the challenge banner's interrupt button: `DungeonInterruptChallengeRsp` answers 0, the banner closes as failed, and the group's fail trigger resets the device (worktop 541003 offers option 177 again).
+  - [ ] **In-game:** in co-op, the host starts the same challenge with the guest near it; the guest's interrupt is refused (retcode -1, the challenge keeps running), the host's ends it.
+- [x] **DUN-74** A running challenge grants its row's `teamAbilityGroupList` groups to the team (32 challenge rows) and takes them back when it ends: granted at begin to the group's viewers it is shown to and to a player's first sight of the group, taken at every finish, from a child dropped at its father's end and on leaving view (official `operatePlayerAbilityGroup`). The 3.4 `abilityGroupName` has no 7.2 column.
+  - unit-tested: world-group `a_running_challenge_holds_its_team_ability_groups_until_it_ends`, `a_guest_gets_the_team_ability_groups_on_sight_and_loses_them_out_of_view`, `a_child_dropped_at_its_father_end_gives_back_its_team_ability_groups`
+  - see also: WLD-189, CMB-97
+  - [ ] **In-game:** `dungeon 7703 @<uid>` (scene 35848), then option 94 on worktop 1041 of group 235848001 starts challenge 2010037; the gate trace shows `AbilityChangeNotify` for the team entity adding the abilities of `ActivityAbility_SummerTimeV2_KazuhaDungeon` (the Kazuha wind skill shows), and removing them when the challenge succeeds, fails or is interrupted.
+- [x] **DUN-75** `ActiveChallenge` and `StartChallenge` first fail every challenge of the groups the group's viewers see (official `finishAllPlayersChallengesInGroup`), so a running index restarts; `StartFatherChallenge` does it after its conditions, sparing the father and its children.
+  - unit-tested: world-group `finishing_the_players_challenges_fails_every_group_its_viewers_see`, `a_father_start_fails_the_rest_but_keeps_itself_and_its_children`; script `active_challenge_restarts_a_running_index_its_viewers_see`
+- [x] **DUN-76** `SetChallengeEventMark` and the marked challenge raise `ChallengeMarked` (official `LuaMarkedChallengeEvent`) to the world owner's activities: at the mark (gather marks only), on each counted trigger and at every finish; a time mark carries the seconds left, a gather mark the fire count and limit of its `EVENT_ANY_GADGET_DIE` trigger.
+  - unit-tested: world-group `marks_match_the_lua_table_codes`, `a_time_mark_carries_the_seconds_left_and_no_limit`, `a_gather_mark_carries_the_last_gadget_die_trigger_count_and_limit`, `only_a_trigger_of_its_event_reports_a_fire_count_and_limit`, `a_time_mark_waits_for_the_finish_and_carries_the_seconds_left`, `a_gather_mark_is_raised_at_once_on_each_counted_trigger_and_at_the_finish`
+  - partial: the event is raised / no activity listens yet (official flight and sprint boat), so nothing shows in game
 
 ### 8.2 Group challenge conditions
 Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2, M3.
@@ -7190,7 +7224,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - partial: the quest, `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened` and vehicle routes are built / the rest of 061's catalog rows wait
   - plan: 061 (task "032 routes into `feed`")
 - [ ] **QST-234** The 3.4 avatar and equipment kinds with no entry on main never move their watchers: `RELIQUARY_SET_NUM` (3 7.2 rows), `WEAR_RELIQUARY` (1), `FULL_SATIATION_TEAM_AVATAR_NUM` (1), `SHIELD_SOURCE_NUM` (1), `START_AVATAR_EXPEDITION` and `OBTAIN_AVATAR` (0 each).
-  - partial: `RELIQUARY_SET_NUM` and `WEAR_RELIQUARY` are built (QST-250), `FULL_SATIATION_TEAM_AVATAR_NUM`, `SHIELD_SOURCE_NUM` and `START_AVATAR_EXPEDITION` too (QST-253) / `OBTAIN_AVATAR` waits: official's param parser has no decompiled body, so which slot holds the avatar filter type is unknown
+  - partial: `RELIQUARY_SET_NUM` and `WEAR_RELIQUARY` are built (QST-250), `FULL_SATIATION_TEAM_AVATAR_NUM`, `SHIELD_SOURCE_NUM` and `START_AVATAR_EXPEDITION` too (QST-253), `OBTAIN_AVATAR` on an assumed slot order (QST-254) / the human confirms that order
   - blocked: human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot)
   - plan: 061 (task "032 routes into `feed`")
 - [x] **QST-250** The 3.4 artifact kinds move their watchers as official, through player-core's `EquipChanged` (one per official `internalWearEquip` or `internalTakeOffEquip`, a swap's take-offs first): `WEAR_RELIQUARY` (a formal avatar's wear leaving it at exactly p0 artifacts adds one, a take-off leaving it one below takes one back; the refresh counts avatars wearing p0 or more) and `RELIQUARY_SET_NUM` (an avatar starting or stopping to wear the same-set count, empty read as 4, of one set at rank p0 or above adds or takes back one; the refresh counts such avatars).
@@ -7202,6 +7236,11 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - unit-tested: player-core `each_avatar_sent_out_tells_the_watchers`; world-combat `an_add_ending_penalised_or_over_the_bound_says_the_avatar_is_full`; world-ability `an_avatar_counts_its_shield_abilities_on_each_add`; player-watcher `start_avatar_expedition_counts_every_start`, `shield_source_num_counts_an_add_reaching_its_count_above_two`; game `the_full_satiation_count_takes_the_player_s_own_full_field_avatars`
   - [ ] **In-game:** with hidden achievement 82040 (`FULL_SATIATION_TEAM_AVATAR_NUM` 4) open, feed each of the four party characters dishes until it is too full to eat, all within 30 s (the overeating penalty); 82040 completes with the fourth.
   - [ ] **In-game:** with achievement 82062 (`SHIELD_SOURCE_NUM` 3) open, put three different characters' shields on the active character at once (Zhongli, Noelle and Diona, say); 82062 completes.
+- [x] **QST-254** `OBTAIN_AVATAR` moves its watcher as official `ObtainAvatarWatcher`: each new formal avatar adds one when its filter param under the filter type (1 the avatar id, 2 the row's weapon type, 3 its current element; any other type reads 0) equals the value. Assumed, pending the human (061 open question 1): p0 holds the filter type and p1 the value.
+  - unit-tested: player-watcher `obtain_avatar_counts_an_avatar_whose_filter_param_matches`, `obtain_avatar_reads_zero_for_an_unknown_filter_type`
+  - blocked: human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot)
+  - [ ] **In-game:** with a watcher of kind `OBTAIN_AVATAR` open (p0 2, p1 12, say), obtain a bow character; the watcher completes.
+    - blocked: prerequisite (a 7.2 row using `OBTAIN_AVATAR`; none does)
 - [ ] **QST-235** The 3.4 world and map kinds with no entry on main never move their watchers: `TELEPORT_WITH_CERTAIN_PORTAL`, `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 row each).
   - partial: `WORLD_GATHER`, `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA` and `TALK_NUM` are built (QST-246), `TELEPORT_WITH_CERTAIN_PORTAL` too (QST-252) / `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` wait
   - plan: 061 (task "032 routes into `feed`")
@@ -7761,8 +7800,13 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
 - [x] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
   - unit-tested: feature-shop `an_opening_activity_shop_lists_its_sheets_from_their_open_day_to_the_schedule_end`, `an_activity_shop_with_no_opening_schedule_is_not_open`, `a_shop_that_sells_for_no_activity_schedule_has_no_sheets`; resources `an_activity_shop_row_reads_its_shop_type_as_a_code`, `a_sheet_opens_on_its_last_time_cond_s_day_and_on_day_one_without_one`, `the_real_pack_activity_shop_sheets_match_the_7_2_data`
   - plan: 064, 062 (calendar)
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog, then send `GetActivityShopSheetInfoReq` for shop type 1037; the reply lists sheet 1 from the entry's begin and sheet 2 from the reset of its eighth day, both ending at the entry's end. With the entry removed it answers retcode 706 and no sheets.
-    - blocked: client recovery (7.2 `GetActivityShopSheetInfoReq`)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog, then open the activity's shop (shop type 1037) from its event page; the gate trace shows `GetActivityShopSheetInfoReq` on 26076 with shop type 1037, and the reply lists sheet 1 from the entry's begin and sheet 2 from the reset of its eighth day, both ending at the entry's end. With the entry removed it answers retcode 706 and no sheets.
+- [x] **FEA-352** An activity shop is open only while one of its activity schedules is open (`GetShopReq`, `BuyGoodsReq` and the recommend tab answer 706 otherwise), and its goods follow their sheet: shown once the sheet's conds hold, or before when the sheet is an ahead preview, and sold only once they hold (`FAIL` before).
+  - unit-tested: feature-shop `an_activity_shop_with_no_opening_schedule_refuses_get_shop_and_buy`, `an_activity_shop_lists_goods_of_open_and_previewed_sheets`, `goods_of_a_sheet_not_yet_open_are_not_sold_until_its_day`; resources `a_sheet_reads_its_ahead_preview_flag`
+  - plan: 064, 062 (calendar)
+  - see also: FEA-41
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog, then open the activity's shop (1037); the first sheet's goods are listed and one can be bought, and the second sheet's goods (an ahead preview sheet opening on day 8) show but buying one answers `BuyGoodsRsp` retcode -1 and takes nothing.
+  - [ ] **In-game:** remove the entry and relog; opening shop 1037 (or sending `GetShopReq` for it) answers `GetShopRsp` retcode 706 with no goods.
 - [x] **FEA-42** Shop records (bought counts and their cycles) are saved in the `feature-shop/shop` save part (relog check: FEA-36's limited item).
   - unit-tested: feature-shop `each_part_round_trips`, `each_part_matches_its_golden_bytes`, `an_empty_part_loads_empty_states`, `schema_matches_the_lock_file`
 
@@ -7799,7 +7843,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     Chunk daily on the next two server days. Claim the level 1 free reward; the items arrive and the
     reward shows as claimed after a relog.
   - [x] **In-game:** with a battle pass season open and daily mission 72001 done, log out, run `time shift` past the next daily reset and log back in (the world unloaded); the login's `BattlePassAllDataNotify` already lists 72001 at 1/1 for the new day, no update right after.
-  - [ ] **In-game:** with a battle pass season open, `time shift` past the next Monday reset and `give 204 500` (weekly mission 73017 shows 500/1000), then `time reset` and relog; 73017 still shows 500/1000, not 0.
+  - [x] **In-game:** with a battle pass season open, `time shift` past the next Monday reset and `give 204 500` (weekly mission 73017 shows 500/1000), then `time reset` and relog; 73017 still shows 500/1000, not 0.
 - [x] **FEA-47** Monster-death and weekly boss missions count for every player who fought the monster, host and guest alike in co-op (`MpMonsterKilled`, `BossKilledByHate`).
   - crates: player-watcher, game (`seam/watcher.rs`)
   - [ ] **In-game:** in co-op, defeat the open-world weekly boss of scene 3 group 133002259 (config
@@ -8208,11 +8252,14 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - blocked: server data (079 "Escoffier cook drops")
   - blocked: human decision (068 Q3, Q4)
   - see also: CMB-111
-- [x] **FEA-107** Processing at the cooking pot (`PlayerCompoundMaterialReq`): queued items finish one after another up to the queue size; a locked compound is refused, and a random compound while its dish is at the stack limit; `GetCompoundDataReq` reports the queues.
-  - unit-tested: feature-craft `queued_items_finish_one_after_another`, `enqueueing_past_the_queue_size_is_refused`, `a_locked_compound_is_refused`, `a_default_or_unknown_compound_is_not_stored`, `a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit`, `queue_data_reports_zero_output_time_when_everything_is_ready`
+- [x] **FEA-107** Processing at the cooking pot (`PlayerCompoundMaterialReq`): queued items finish one after another up to the queue size; a locked compound is refused, and a random compound while its dish is at the stack limit; `GetCompoundDataReq` reports the queues; setting the clock back keeps each queued item the time it had left and resends the queues.
+  - unit-tested: feature-craft `queued_items_finish_one_after_another`, `enqueueing_past_the_queue_size_is_refused`, `a_locked_compound_is_refused`, `a_default_or_unknown_compound_is_not_stored`, `a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit`, `queue_data_reports_zero_output_time_when_everything_is_ready`, `a_clock_set_back_keeps_each_queue_its_time_left_and_resends_it`
   - [x] **In-game:** start processing two meat at the cooking pot, wait for the timer, collect; the
     processed items arrive and the queue empties. While one item waits and one is ready, the pot
     shows one ready and one waiting, not the reverse.
+  - [ ] **In-game:** type `time shift +1d` on stdin, start processing meat at the cooking pot and
+    type `time reset` while staying logged in; `CompoundDataNotify` arrives after the reset and the
+    pot shows the time the item had left, not a day more, and the item finishes when it ends.
 - [x] **FEA-108** Collecting processed items (`TakeCompoundOutputReq`) by group, and the 7.2 claim all: every finished output in one response, unfinished items kept, a full bag keeping that output in the pot with the bag-full notice; nothing ready answers not finished.
   - unit-tested: feature-craft `taking_a_random_compound_into_a_full_bag_keeps_the_queue`, `taking_with_nothing_ready_fails_with_not_finish`, `taking_by_group_collects_every_ready_compound`, `claiming_all_takes_every_finished_output_and_leaves_unfinished_items`, `claiming_all_with_nothing_finished_fails_with_not_finish`, `claiming_all_rolls_a_ready_random_compound_beside_the_others`, `claiming_all_takes_the_rest_when_one_compound_is_refused`, `a_lone_random_take_skips_the_strict_check_past_the_soft_kind_limit`, `an_unknown_group_is_not_found_config`
   - blocked: human decision (068 Q1, Q2)
@@ -8753,9 +8800,9 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
   - [ ] **In-game:** `tp 1850 196 -1271 3`, lead with an avatar other than the traveler and enter
     fishing at the pond (pool 1002); the traveler leads with the rod out, and walking more than 50 m
     away ends fishing and gives the old lead back.
-  - [ ] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
+  - [x] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
     traveler, then enter a domain; the old lead and team are back in the domain.
-  - [ ] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
+  - [x] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
     traveler, log out from the in-game menu while fishing and log in; the old lead and team are
     back.
   - [ ] **In-game:** enter fishing at pool 1002 with another lead than the traveler, switch the
@@ -9930,7 +9977,7 @@ Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapsh
 - [x] **HOM-36** Trust rank level rewards (`GetHomeLevelUpRewardReq`).
   - unit-tested: feature-home `a_level_reward_is_taken_once`, `an_unreached_level_reward_is_refused`, `a_level_reward_before_the_home_opens_is_refused`
   - see also: PRO-300
-  - [ ] **In-game:** reach a new trust rank and claim its reward from the Tubby menu; the reward arrives once.
+  - [x] **In-game:** reach a new trust rank and claim its reward from the Tubby menu; the reward arrives once.
 - [x] **HOM-37** Realm currency and companionship exp accrue by wall clock at the most comfortable realm's rate up to the store cap, and `HomeResourceNotify` shows the stored amounts; setting the clock back keeps each store the time to its next interval and resends it.
   - unit-tested: feature-home `a_clock_set_back_keeps_the_jar_its_interval_and_resends_it`, `accrual_counts_only_whole_intervals`, `accrual_stops_at_the_store_cap`, `time_spent_full_is_not_banked`, `a_rate_change_applies_the_old_rate_up_to_now`, `opening_the_pot_seeds_the_jar_with_the_base_value`, `the_rates_follow_the_most_comfortable_realm`
   - [ ] **In-game:** with a realm above zero adeptal energy, wait two hours and open the realm currency jar from the Tubby menu; the stored realm currency and companionship exp have risen by the realm's rates.
@@ -9952,9 +9999,11 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - unit-tested: feature-home `max_slots_reads_the_level_rows_slot_count`, `max_slots_falls_back_to_config_without_the_name`, `every_trust_rank_names_its_craft_slot_count`
   - [x] **In-game:** at each trust rank reached, open the furniture craft screen; the slot count matches the level row's `furnitureMakeSlotCount`.
 - [x] **HOM-41** Crafting furniture: start pays the materials into a slot, the finish timer runs by wall clock, and take grants the furniture and frees the slot; setting the clock back keeps a running craft the time it had left.
-  - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`, `a_clock_set_back_keeps_a_running_craft_its_remaining_time`
+  - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`, `a_clock_set_back_keeps_a_running_craft_its_remaining_time`, `a_clock_set_back_pushes_the_rebased_slots_to_the_open_page`, `a_clock_set_back_pushes_nothing_without_a_craft`
   - [x] **In-game:** start a furniture craft, relog after its time, claim; the furniture arrives in the furnishing inventory and trust rank exp rises on the first craft only.
   - [ ] **In-game:** type `time shift +1d` on stdin, start a furniture craft, wait a minute and type `time reset` while staying logged in; reopening the craft page shows the time it had left, not a day more, and the craft finishes when it ends.
+    - FAIL 2026-11-25 B-31: a craft started on a +7d shift still reads 7 days 13 hours on the open session after `time reset`; nothing is resent and the page asks `FurnitureMakeReq` once per session, a relog shows the right 13h53m
+  - [ ] **In-game:** with a craft running after `time shift +1d`, type `time reset` while staying logged in; the gate trace shows an unasked `FurnitureMakeRsp` right after the reset, the client logs no error for it, and the Creation Queue shows the rebased time left without a relog.
 - [x] **HOM-93** A running craft finished early pays the accelerate item.
   - unit-tested: feature-home `fast_finish_pays_the_accelerate_item`, `get_now_through_take_all_pays_the_accelerate_item`
   - see also: PRO-291
@@ -9970,7 +10019,7 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
 - [x] **HOM-103** Claiming every finished craft at once (7.2 `TakeFurnitureMakeAllReq`) runs each take from the last slot down; a refusal stops the rest and keeps the takes before it.
   - unit-tested: feature-home `taking_all_runs_each_take_from_the_highest_index_down`, `a_refused_take_stops_the_batch_and_keeps_the_takes_before_it`
   - see also: PRO-291, PRO-293
-  - [ ] **In-game:** with two furniture crafts finished, press the creation queue's claim-all button; both furnishings arrive and both slots are free.
+  - [x] **In-game:** with two furniture crafts finished, press the creation queue's claim-all button; both furnishings arrive and both slots are free.
 - [x] **HOM-104** The 7.2 craft slot unlock effect plays once per new slot: the count the client reports (`FurnitureMakeSlotUnlockReq`) is saved and returned in `FurnitureMakeRsp`.
   - unit-tested: feature-home `the_unlocked_slot_count_is_kept_and_sent_with_the_slots`, `home_state_round_trips`
   - see also: PRO-291
@@ -10108,6 +10157,7 @@ Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors
   - unit-tested: game `a_visitor_in_a_dungeon_or_on_the_move_is_refused`, `another_players_home_needs_a_friendship`, `a_visitor_in_a_match_is_refused_before_its_dungeon`, `an_allowed_friend_arrives_once_at_the_exteriors_born_pose`, `a_home_without_a_realm_takes_nobody_in`
   - [ ] **In-game:** with B standing in B's realm and its home set to "allow friends directly", A visits B's Serenitea Pot from the friend list; A loads into B's realm and B's client says A entered.
   - [ ] **In-game:** with A's home set to "allow friends directly", A enters A's realm once and leaves, then within ten minutes friend B visits it with A offline; B's client names the realm after A's nickname, not a blank owner.
+  - [ ] **In-game:** A visits offline friend B's realm and walks a few steps, then `relog` on the console; A logs back in inside B's realm where A stood (`ENTER_OTHER_HOME`), as official `reloginInHomeWorld` keeps a visitor held for reconnect in the home it stands in.
 - [x] **HOM-65** "Friends need my approval": an online owner gets the visit request popup (7.2 `PlayerApplyEnterHomeNotify`), accepts, declines or lets it run out after 10 s; the visitor's only reply comes after the owner's answer; an owner in edit mode or in a match refuses without a popup.
   - unit-tested: game `an_owner_who_must_confirm_is_asked`, `the_owners_answer_counts_for_ten_seconds_and_only_once`, `an_answer_past_ten_seconds_finds_no_apply_and_drops_it`, `the_visitor_awaits_only_its_owners_answer_inside_ten_seconds`, `a_visitor_whose_owner_was_asked_gets_no_reply_until_the_owner_answers`, `the_owners_checks_refuse_in_official_order`
   - [ ] **In-game:** with two 7.2 clients, B online in Teyvat with the realm set to "friends need my approval", A visits B's Serenitea Pot from the friend list; B gets the visit request popup, B accepts, and A loads into B's realm at the exterior's born point.
@@ -10176,7 +10226,7 @@ Crates: feature-home (`wood.rs`). Plans: 075. Milestone: M8.
   - partial: every wood has its limit / the 7.2-only woods 101318 to 101334 take the seeded 50
   - see also: PRO-139
   - [x] **In-game:** open Convert Wood in the realm; each wood shows its weekly limit (e.g. 0/50) and converting one raises the count.
-  - [ ] **In-game:** `time shift +7d` (past the next Monday reset) and convert one wood up to 50/50, then `time reset` and relog; Convert Wood still shows that wood at 50/50 and refuses another conversion.
+  - [x] **In-game:** `time shift +7d` (past the next Monday reset) and convert one wood up to 50/50, then `time reset` and relog; Convert Wood still shows that wood at 50/50 and refuses another conversion.
 
 ### 11.15 Home galleries and group records
 Crates: world-home (`handlers.rs`, unbuilt `groups.rs`, `galleries.rs`), script-world-home. Plans: 052, 051, 053. Milestone: M8.
@@ -10684,15 +10734,22 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** with Nilou's party of Hydro and Dendro characters, use her Elemental Skill, then trigger Bloom on the opponent; Bountiful Core appears as your summon instead of Dendro Core.
   - [ ] **In-game:** with Hanachirusato in play, let summons of either side leave play; its Cleansing Ritual Progress counts up to 3, and the next weapon or artifact costs 2 less and discards it.
 - [ ] **GCG-80** The remaining weekly guests: 256, 260, 261, 268, 296 and those after 270.
-  - partial: the other weekly guests from 222, the NPC guests, every random-pool card behind Mamere's pool and the Technique pool are scripted, so 246, 248, 264 and 269 play / these wait on unscripted characters (Wriothesley, Chevreuse, Navia, Clorinde, Illuga)
-  - unit-tested: gcg-engine `pack_cards` (one test per scripted random-pool and Technique card, under `OPEN_SHEN_TEST_PACK`), `tests/pack_decks.rs` (every deck of guests 246, 248, 264 and 269)
-  - [ ] **In-game:** in a week whose roll holds weekly guest 256, challenge it; the start is refused with the card game's error and no table loads.
+  - partial: the other weekly guests from 222, the NPC guests, every random-pool card behind Mamere's pool, the Technique pool, the talents of scripted characters, Wriothesley, Chevreuse, Navia, Clorinde and Zhongli with their talents, and Cicin's Cold Glare (on the assumption under 076 open question 1) are scripted, so 246, 248, 256, 260, 261, 264 and 269 play / 268 waits on Furina, whose Arkhe switch changes her card id mid-duel (076 "Guest character vocabulary"); 296, the later guests, 65 talents and the talent events Bullet Trick and Lunar Cycles Unending wait on unscripted characters (Illuga, Ineffa, Aino and more)
+  - unit-tested: gcg-engine `pack_cards` (one test per scripted random-pool, Technique and talent card and per guest character's skills, under `OPEN_SHEN_TEST_PACK`), `tests/pack_decks.rs` (every deck of guests 246, 248, 256, 260, 261, 264 and 269, the invitation games of Candace, Wriothesley, Chevreuse, Zhongli and Navia), `target_holds_tag_reads_the_rows_of_the_cards_its_character_holds`, `convert_healing_stacks_the_heal_onto_its_card_unless_its_condition_fails`, `a_draw_filtered_by_card_takes_only_copies_of_that_card`, `create_card_with_a_max_stack_adds_its_usage_override_up_to_it`
+  - [ ] **In-game:** in a week whose roll holds weekly guest 268, challenge it; the start is refused with the card game's error and no table loads.
+  - [ ] **In-game:** in a week whose roll holds weekly guest 256, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** in a week whose roll holds weekly guest 260, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [ ] **In-game:** in a week whose roll holds weekly guest 261, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** `give` Revelrous Beats and two weapon cards, build a deck holding them and duel an NPC guest; played with both weapons in hand, it draws two cards and adds two Omni dice.
   - [ ] **In-game:** in a week whose roll holds weekly guest 246, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** in a week whose roll holds weekly guest 248, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** in a week whose roll holds weekly guest 264, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** in a week whose roll holds weekly guest 269, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** `give` Nature and Wisdom, build a deck holding it and duel an NPC guest; played, it draws one card and opens Switch Hand, and after confirming two switched cards your turn goes on.
+  - [ ] **In-game:** `give` Genesis of Starsigns, build a deck with Mona holding it and duel an NPC guest; played with Mona active, she equips it and uses her Normal Attack, Genesis of Starsigns (In Effect) shows in your combat statuses, and her next Normal Attack costs one unaligned die less.
+  - [ ] **In-game:** `give` The Overflow, build a deck with Candace holding it and duel an NPC guest; played with Candace active and 2 energy, she equips it and uses her Burst, and after her next Normal Attack the opposing active character takes 1 more Hydro, once that round.
+  - [ ] **In-game:** `give` Book of Blinding Light, build a deck with Albedo holding it and duel an NPC guest; played as a fast action, Albedo equips it, Solar Isotoma appears as your summon, Silver Isotoma shows 2 usages in your combat statuses and one die is added.
+  - [ ] **In-game:** `give` Surge of Lightning, build a deck with Razor holding it and duel an NPC guest; played with Razor active, he equips it and gains The Wolf Within for 1 round, and its hit after his Normal Attack deals 3 Electro.
 - [ ] **GCG-81** Every other card, authored from its description, so any deck a player builds can duel.
   - partial: a deck with an unwritten card is refused at setup / the text map extraction for the card game tables (076 stage 3 pack task) and the remaining cards are not done
   - blocked: server data (079 "GCG skill configs")
@@ -12793,7 +12850,7 @@ Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
 
 - [x] **PRO-120** The shops decode: `GetShopmallDataReq` (27698) with `Rsp` (23106), `GetShopReq` (8825, shop type 12) with `Rsp` (6040), and `ShopGoods` with the limits the client checks (`buy_limit` 11) and the Primogem, Genesis Crystal and Mora prices (`hcoin` 2, `mcoin` 9, `scoin` 10).
   - unit-tested: proto-v72 `v72_get_shopmall_data_req_is_27698`, `v72_get_shop_req_reads_the_shop_type_at_12`, `v72_shop_goods_reads_the_limits_the_client_checks`, `v72_shop_goods_reads_the_primogem_crystal_and_mora_prices_at_2_9_and_10`
-  - partial: `secondary_sheet_id`, `discount_id` and the 7.2-only uint32 at 1473 are unmapped; `GetActivityShopSheetInfoReq` has no 7.2 type (no activity shop sheet)
+  - partial: `secondary_sheet_id`, `discount_id` and the 7.2-only uint32 at 1473 are unmapped
   - see also: PRO-297
   - [x] **In-game:** open the Paimon menu's shop, then a city souvenir shop; the gate trace shows `GetShopmallDataReq` on 27698 answered by `GetShopmallDataRsp` on 23106, then `GetShopReq` on 8825 with the shop type at 12 answered by `GetShopRsp` on 6040, and the shop lists its goods.
   - [x] **In-game:** open a city souvenir shop and pick goods with a purchase limit; it shows the limit minus what was bought, and once bought up to the limit it shows sold out, which needs `ShopGoods.buy_limit` at 11.
@@ -12802,6 +12859,9 @@ Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
 - [x] **PRO-297** `BatchBuyGoodsReq` decodes on 1447 with the goods list at 11 and the shop type at 13, as the 7.2 shop module's batch buy and the Beyond exchange shop's coin buy send it; the uint32 at 9 neither sender sets stays unmapped. Behaviour: FEA-38.
   - unit-tested: proto-v72 `v72_batch_buy_goods_req_is_1447_with_the_list_at_11_and_the_shop_type_at_13`
   - [ ] **In-game:** in the card game shop, select several card goods and buy them together; the gate trace shows `BatchBuyGoodsReq` on 1447 with the shop type at 13 and one entry per goods at 11, never undecodable, answered by `BatchBuyGoodsRsp` on 1773.
+- [x] **PRO-301** `GetActivityShopSheetInfoReq` decodes on 26076 with the shop type at 1, as the 7.2 activity shop page sends it on opening, and is answered on 29854. Behaviour: FEA-41.
+  - unit-tested: proto-v72 `v72_get_activity_shop_sheet_info_req_is_26076_with_the_shop_type_at_1`
+  - [ ] **In-game:** with an activity shop's schedule open (FEA-41's calendar entry), open that shop from its event page; the gate trace shows `GetActivityShopSheetInfoReq` on 26076 with the shop type at 1, never undecodable, answered by `GetActivityShopSheetInfoRsp` on 29854.
 - [x] **PRO-121** Wishes decode: `GetGachaInfoReq` (1481, empty) with `Rsp` (1508, retcode 12), `GachaInfo.is_new_wish` at 1859, `GachaOpenWishNotify` (6518, schedule 6, type 8), `GachaWishReq` (24302, schedule 9, item 11, type 3) and `DoGachaRsp.make_win_50_50` at 462.
   - unit-tested: proto-v72 `v72_get_gacha_info_req_is_the_empty_class_at_1481`, `v72_gacha_info_reads_is_new_wish_at_1859`, `v72_gacha_open_wish_notify_is_6518_with_the_type_at_8`, `v72_gacha_wish_req_is_24302_with_the_schedule_at_9`, `v72_do_gacha_rsp_reads_make_win_50_50_at_462`
   - [x] **In-game:** with no wish banner open, open the wish menu; the gate trace shows `GetGachaInfoReq` on 1481, not undecodable, answered by `GetGachaInfoRsp` on 1508 with retcode 1401 at 12, and the client shows its wish-unavailable result and stays responsive.
@@ -13044,7 +13104,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** take a finished craft and cancel a running one; the gate trace shows any `FurnitureMakeSlotUnlockReq` on 3084 answered on 25257, none undecodable.
 - [x] **PRO-293** `TakeFurnitureMakeAllRsp` carries the taken make ids at 5 (Starlight-Protocol's 6.5 `make_id_list`; the 7.2 client stores it and never reads it). Behaviour: HOM-103.
   - unit-tested: proto-v72 `v72_take_furniture_make_all_rsp_carries_the_make_ids_at_5`
-  - [ ] **In-game:** with two furniture crafts finished, press the creation queue's claim-all button; the gate trace decodes `TakeFurnitureMakeAllRsp` on 23934 with both make ids at 5 and no unknown field.
+  - [x] **In-game:** with two furniture crafts finished, press the creation queue's claim-all button; the gate trace decodes `TakeFurnitureMakeAllRsp` on 23934 with both make ids at 5 and no unknown field.
 - [x] **PRO-295** `HomeGetBasicInfoReq` decodes on 28172, an empty request. Behaviour: HOM-105.
   - unit-tested: proto-v72 `v72_home_get_basic_info_req_is_28172`
   - [x] **In-game:** enter your realm; the gate trace decodes `HomeGetBasicInfoReq` on 28172 with no fields, none undecodable.

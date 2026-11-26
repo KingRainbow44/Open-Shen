@@ -72,8 +72,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
   monster or gadget config (with `lightWeightRemove`; 7.2's level entity `abilityName` by alias),
   its `combat.property` HP guards
-  (`CombatProperty`), its `move` type (`ConfigMove`) and its `entityTags.initTags`
-  (`ConfigEntityTags`).
+  (`CombatProperty`), its `move` type (`ConfigMove`), its `entityTags.initTags`
+  (`ConfigEntityTags`) and a monster's `aibeta.friendliness` (`ConfigAiBeta`).
 - `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
   attack, defense, lock HP, invincible, creator property, `level` and `LevelOption`) and the
   `equipment.attachTo` point (`attach_point`, a monster weapon's part), the `vehicle` block
@@ -326,7 +326,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (padding dropped).
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
-- `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `mp_prop_id` and
+- `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `controller` (the trimmed
+  `serverScript`), `mp_prop_id` and
   `flat_props` (official base prop map order), `MonsterCurveRow`,
   `MonsterDescribeRow`, `MonsterSpecialNameRow` keyed by lab, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id, `EnvAnimalWeightRow` with
@@ -380,7 +381,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   battle pass play rows (`ProductPlayType` with official's request codes and 7.2's two discount
   types, `battle_pass_products`, `play_product`), and the activity shop rows:
   `ActivityShopOverallRow` (a schedule's shop type code and sheets) and `ActivityShopSheetRow`
-  with `open_day` (official `rewriteSheetConfig`).
+  with `open_day` (official `rewriteSheetConfig`) and `is_ahead_preview`.
 - `excel/talk.rs`: `TalkRow` (owning main quest, finish execs without padding), `TalkExec`,
   `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.
 - `excel/tower.rs`: `LocalTime` (zone-less excel times, `in_zone`), `TowerScheduleRow` with its

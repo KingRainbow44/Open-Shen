@@ -1,4 +1,4 @@
-//! Gadget controller callers: client request, ability action, gear timer, `ExecuteGadgetLua`.
+//! Controller callers: client request, ability action, gear timer, deaths, `ExecuteGadgetLua`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::CallArg;
@@ -6,13 +6,13 @@ use open_shen_lua::mlua::{self, FromLuaMulti, Lua, MultiValue, Table, Value};
 use open_shen_proto::game::{ExecuteGadgetLuaReq, ExecuteGadgetLuaRsp, Retcode};
 use open_shen_resources::{ActionParams, ConfigAction};
 use open_shen_script::{
-    GadgetCall, ScriptCx, ScriptError, bind_function, call_gadget, call_gadget_in_call,
-    current_frame,
+    GadgetCall, MonsterCall, ScriptCx, ScriptError, bind_function, call_gadget,
+    call_gadget_in_call, call_monster, current_frame,
 };
-use open_shen_types::EntityId;
+use open_shen_types::{ElementType, EntityId};
 use open_shen_world_ability::{ExecCtx, ExecError};
 use open_shen_world_combat::CreatureHurt;
-use open_shen_world_gadget::{Gadget, GearTicked};
+use open_shen_world_gadget::{Gadget, GearTicked, Monster};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::{InScene, entity_by_id};
@@ -24,6 +24,8 @@ const ON_BE_HURT: &str = "OnBeHurt";
 const ON_CLIENT_EXECUTE_REQ: &str = "OnClientExecuteReq";
 const ON_DIE: &str = "OnDie";
 const ON_TIMER: &str = "OnTimer";
+/// Official `Monster::onDie`'s strike type when no hit's hurt context is held.
+const NO_HURT_STRIKE_TYPE: i64 = 5;
 
 /// The call from 017's `GadgetController` row; `None` is official's "getScript failed".
 pub(crate) fn gadget_call(world: &World, gadget: Entity) -> Option<GadgetCall> {
@@ -139,6 +141,37 @@ pub(crate) fn on_gadget_die(world: &mut World, gadget: Entity) {
     }
 }
 
+/// Official `Monster::onDie`: `OnDie(context, element_type, strike_type)` once dropped, if defined.
+pub(crate) fn on_monster_die(world: &mut World, monster: Entity, hit_element: Option<ElementType>) {
+    let Some(call) = monster_call(world, monster) else {
+        return;
+    };
+
+    // A hit's strike type is a server attack property never recovered, as for `OnBeHurt`.
+    let (element, strike) = match hit_element {
+        Some(element) => (i64::from(element.code()), 0),
+        None => (0, NO_HURT_STRIKE_TYPE),
+    };
+    let args = [CallArg::Int(element), CallArg::Int(strike)];
+    if let Err(error) = call_monster(world, &call, ON_DIE, &args) {
+        debug!("{ON_DIE} on {monster}: {error}");
+    }
+}
+
+/// The 7.2 excel's `serverScript`, as official `loadAllMonsterScript` reads it.
+fn monster_call(world: &World, monster: Entity) -> Option<MonsterCall> {
+    let monster_id = world.get::<Monster>(monster)?.monster_id;
+    let scene = world.get::<InScene>(monster)?.scene;
+    let data = &world.resource::<GameData>().0;
+    let controller = data.monster().monsters.get(monster_id)?.controller()?;
+
+    Some(MonsterCall {
+        monster,
+        scene,
+        controller: controller.into(),
+    })
+}
+
 /// Official `Gadget::doHurt`: `OnBeHurt(context, element_type, strike_type, is_host)`, strike 0.
 pub(crate) fn on_creature_hurt(world: &mut World, hurt: &CreatureHurt) {
     let Some(call) = gadget_call(world, hurt.target) else {
@@ -230,18 +263,85 @@ mod tests {
     use open_shen_lua::ScriptEvent;
     use open_shen_proto::game::ExecuteGadgetLuaReq;
     use open_shen_resources::{
-        ActionKind, ActionParams, ConfigTypeName, GadgetLuaParams, PackDir, ResourcesConfig,
+        ActionKind, ActionParams, ConfigTypeName, GadgetLuaParams, KillSelfType, PackDir,
+        ResourcesConfig,
     };
     use open_shen_script::CallStack;
     use open_shen_types::{ClientSeq, ElementType, SceneId, Uid};
     use open_shen_world_ability::{InstancedAbilityId, InstancedModifierId, ModifierScope};
-    use open_shen_world_combat::{CreatureHurt, HpReason, kill};
+    use open_shen_world_combat::{CreatureDied, CreatureHurt, HpReason, kill};
+    use open_shen_world_gadget::kill_monster;
     use open_shen_world_group::consts::EventType;
     use open_shen_world_scene::enter::ScenePresence;
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
-    use crate::testing::{Harness, OWNER, PLAIN, controller_harness};
+    use crate::testing::{HILI, Harness, MOLE, OWNER, PLAIN, controller_harness};
+
+    /// Group 7: `MOLE` 1 and 2, `HILI` 3, and a `MONSTER_DIE_BEFORE_LEAVE_SCENE` probe.
+    fn mole_camp() -> (Harness, Entity) {
+        let group = format!(
+            "monsters = {{\n\
+               {{ config_id = 1, monster_id = {MOLE}, pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }},\n\
+               {{ config_id = 2, monster_id = {MOLE}, pos = {{ x = 151, y = 0, z = 150 }}, level = 1 }},\n\
+               {{ config_id = 3, monster_id = {HILI}, pos = {{ x = 152, y = 0, z = 150 }}, level = 1 }},\n\
+             }}\n\
+             triggers = {{ {{ config_id = 100, name = \"before\", \
+               event = EventType.EVENT_MONSTER_DIE_BEFORE_LEAVE_SCENE, source = \"\", \
+               action = \"action_before\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1, 2, 3 }}, triggers = {{ \"before\" }}, \
+               rand_weight = 100 }} }}\n\
+             function action_before(context, evt) Record(context, 'before ' .. evt.param1) end\n"
+        );
+        let mut harness = Harness::new(&[(7, group.as_str())]);
+        let loaded = harness.load(7);
+        (harness, loaded)
+    }
+
+    #[test]
+    fn a_monster_controllers_on_die_runs_in_the_scene_and_one_without_runs_nothing() {
+        let (mut harness, group) = mole_camp();
+        let (mole, hili) = (
+            harness.monster(group, 1).unwrap(),
+            harness.monster(group, 3).unwrap(),
+        );
+
+        kill_monster(&mut harness.world, mole, None);
+        harness.settle();
+        kill_monster(&mut harness.world, hili, None);
+        harness.settle();
+
+        assert_eq!(harness.log(), ["die 0 5 0 0", "before 1", "before 3"]);
+        assert!(harness.world.resource::<CallStack>().top().is_none());
+    }
+
+    #[test]
+    fn on_die_takes_the_killing_hits_element_or_the_no_hurt_defaults() {
+        let (mut harness, group) = mole_camp();
+        let (hit, scripted) = (
+            harness.monster(group, 1).unwrap(),
+            harness.monster(group, 2).unwrap(),
+        );
+        let died = CreatureDied {
+            entity: hit,
+            scene: harness.scene(),
+            killer: Some(OWNER),
+            killer_entity: None,
+            reason: HpReason::SubAvatar,
+            attack_tag: None,
+            kill_self_type: KillSelfType::None,
+            hit_element: Some(ElementType::Ice),
+        };
+
+        emit(&mut harness.world, died);
+        harness.settle();
+        kill_monster(&mut harness.world, scripted, None);
+        harness.settle();
+
+        let log = harness.log();
+        assert_eq!(log, ["die 5 0 0 0", "before 1", "die 0 5 0 0", "before 2"]);
+    }
 
     #[test]
     fn execute_gadget_lua_runs_on_client_execute_req_in_the_gadget_group() {

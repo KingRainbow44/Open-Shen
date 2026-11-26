@@ -234,6 +234,10 @@ pub struct DungeonChallengeRow {
     pub is_success_when_not_settled: bool,
     pub is_settle_when_all_related_player_exit_sight_as_child: bool,
     pub is_hide_unrelated_player_as_father: bool,
+    /// `INTERRUPT_BUTTON_TYPE_HOST` or `_ALL`; empty for none.
+    pub interrupt_button_type: String,
+    pub is_trans_back_when_interrupt: bool,
+    pub team_ability_group_list: Vec<String>,
 }
 
 impl Row for DungeonChallengeRow {
@@ -252,6 +256,9 @@ mod tests {
         let rows: Vec<DungeonChallengeRow> = serde_json::from_str(
             r#"[{"challengeType": "CHALLENGE_KILL_COUNT_IN_TIME", "id": 2010014,
                 "recordType": "CHALLENGE_RECORD_TYPE_IN_TIME", "isSuccessWhenNotSettled": true,
+                "interruptButtonType": "INTERRUPT_BUTTON_TYPE_HOST",
+                "isTransBackWhenInterrupt": true,
+                "teamAbilityGroupList": ["ActivityAbility_ContinuousTrampoline"],
                 "progressTextTemplateTextMapHash": 434127622}]"#,
         )
         .unwrap();
@@ -261,6 +268,12 @@ mod tests {
         assert_eq!(row.record_type, "CHALLENGE_RECORD_TYPE_IN_TIME");
         assert!(row.is_success_when_not_settled);
         assert!(!row.is_settle_when_all_related_player_exit_sight_as_child);
+        assert_eq!(row.interrupt_button_type, "INTERRUPT_BUTTON_TYPE_HOST");
+        assert!(row.is_trans_back_when_interrupt);
+        assert_eq!(
+            row.team_ability_group_list,
+            ["ActivityAbility_ContinuousTrampoline"]
+        );
     }
 
     #[test]

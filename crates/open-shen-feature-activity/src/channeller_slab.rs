@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
 use open_shen_player_quest::WorldReads;
 use open_shen_player_quest::intent::GroupUnload;
 use open_shen_proto::game::activity_info::Detail;
@@ -23,7 +23,7 @@ use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::{ChannellerSlabDetailBin, SlabRoundBin};
 use crate::record::{Activities, read_detail, write_detail};
-use crate::vintage::{begin_secs_by_open_day, day_index, register, unregister};
+use crate::vintage::{day_index, register, unregister};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start: register_open_camps,

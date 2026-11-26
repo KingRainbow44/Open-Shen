@@ -72,10 +72,11 @@ pub enum TransferReason {
     TransClimate,
     TsurumiMistClimate,
     TsurumiRegionalMistClimate,
+    ChallengeInterruptBack,
 }
 
 impl TransferReason {
-    const ALL: [Self; 30] = [
+    const ALL: [Self; 31] = [
         Self::Login,
         Self::DungeonReviveOnWaypoint,
         Self::DungeonEnter,
@@ -106,6 +107,7 @@ impl TransferReason {
         Self::TransClimate,
         Self::TsurumiMistClimate,
         Self::TsurumiRegionalMistClimate,
+        Self::ChallengeInterruptBack,
     ];
 
     pub const fn code(self) -> u32 {
@@ -140,6 +142,7 @@ impl TransferReason {
             Self::TransClimate => EnterReason::TRANS_CLIMATE,
             Self::TsurumiMistClimate => EnterReason::TSURUMI_MIST_CLIMATE,
             Self::TsurumiRegionalMistClimate => EnterReason::TSURUMI_REGIONAL_MIST_CLIMATE,
+            Self::ChallengeInterruptBack => EnterReason::CHALLENGE_INTERRUPT_BACK,
         };
         reason.0 as u32
     }

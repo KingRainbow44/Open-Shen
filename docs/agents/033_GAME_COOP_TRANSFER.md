@@ -2255,3 +2255,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   first: `a_guest_a_reward_point_still_holds_cannot_be_kicked`,
   `only_a_host_in_co_op_waits_for_its_guests_last_reward_point`. In-game checks on WLD-243
   unticked, not run.
+- [11-25-2026] (23:41:54) In-game L12-3 on `fix/game-login-never-resumes-other-home`: a home
+  visitor's console `relog` rebinds in the friend's home world it is held in, as official 3.4
+  `reloginInHomeWorld` (any home world, whoever owns it) and as MP-18 for a co-op guest; not
+  changed. A login after the hold enters the own world at the spot the visit started from (041's
+  progress note). In-game checks on WLD-9 and HOM-64 unticked, not run.

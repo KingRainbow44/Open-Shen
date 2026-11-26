@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::mirror::SnapshotKind;
 use open_shen_player_core::avatar::{self, TrialAvatar, TrialGrant, TrialId, trial};
-use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::mist_trial_select_avatar_and_enter_dungeon_req::{
@@ -28,7 +28,6 @@ use crate::kind::ActivityKind;
 use crate::proto::{MistTrialBestAvatarBin, MistTrialDetailBin};
 use crate::record::{Activities, read_detail, write_detail};
 use crate::send_to;
-use crate::vintage::begin_secs_by_open_day;
 
 /// Official's select avatar vec size limit, a team's four.
 const MAX_PICKS: usize = 4;

@@ -748,6 +748,36 @@ mod tests {
     }
 
     #[test]
+    fn a_guests_moves_in_another_players_world_never_touch_its_saved_login_location() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let guest = harness.add_player(Uid(20));
+        let before_visit = SavedPresence {
+            cur_scene: Some(SceneId(3)),
+            prev_scene: Some(SceneId(3)),
+            prev_pos: Vec3::new(1.0, 2.0, 3.0),
+            prev_rot: Vec3::new(0.0, 45.0, 0.0),
+            resume_at_prev: true,
+        };
+        harness.world.entity_mut(guest).insert(before_visit);
+
+        harness.arrive_until_init(Uid(20));
+        harness.done_and_post(Uid(20));
+        harness.transfer(guest, dungeon(), TransferReason::DungeonEnter);
+        leave_world(&mut harness.world, guest);
+
+        let saved = harness.world.get::<SavedPresence>(guest).copied();
+        let owned = crate::world::owned_world(&harness.world).unwrap();
+        assert_eq!(saved, Some(before_visit));
+        assert!(
+            owned
+                .scenes
+                .values()
+                .all(|scene| scene.owner_location.is_none())
+        );
+    }
+
+    #[test]
     fn the_joined_hooks_see_the_placed_field_avatars() {
         #[derive(Resource, Default)]
         struct Seen(Vec<usize>);

@@ -379,8 +379,8 @@ pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid>;
   type code, source_eid }` to the group (official `onMonsterAlertChange`), again after the set
   emptied. Official 3.4 passes the avatar entity id into a set it otherwise keys by player uid;
   the set here holds avatars and `engaged_players` reads their owners. Official also ignores the
-  notify for a monster `isLogIgnored` holds for (no AI config, or `friendliness > 0`); not built,
-  it waits for `ConfigEntity` to read `aibeta.friendliness` (open task).
+  notify for a monster `isLogIgnored` holds for (no AI config, or `friendliness > 0`): `alert.rs`
+  skips it on both paths, reading 044's `ConfigEntity::ai` through the row's `combatConfigHash`.
 - `AlertMonsters`, official `alert_monster_set_` (`PlayerAvatarComp::onMonsterAlertChange`): the
   same notify inserts each monster for the avatar's owner on `is_alert` and removes it otherwise,
   so any one avatar's end clears it. A `LeftScene` removes it (official `onLeaveScene`), as does
@@ -426,8 +426,10 @@ Triggered by 043's `CreatureDied` for a `Monster` (HP to zero, kill-self, fall),
    `uids` the engaged players and the killer while in the scene, bosses or not (official
    `Monster::onDie` raises `MonsterBeKilledByHateListEvent` with `getEngagedPlayerOnScene` for
    every death whose kill-self type is not `Disappear`).
-4. Monster controller Lua `OnDie` when the monster's script defines it (M3+ with 019's gadget
-   chunk keys; skipped until then).
+4. Monster controller Lua `OnDie` when the monster's script defines it: `MonsterDieHooks`, run
+   right after `MonsterDied` is emitted while the monster is still in the scene; 053 calls
+   `OnDie(context, element_type, strike_type)` on `Scripts/Monster/<serverScript>.lua` (Progress,
+   11-25-2026).
 5. Monsters it summoned that live by their owner die (official `subCurHpToZero` with
    `CHANGE_HP_SUB_SUMMON`): each living monster whose `Summoned { summoner, alive_by_owner }`
    names it with `alive_by_owner` goes through world-combat's `kill`. Nothing writes `Summoned`
@@ -451,7 +453,8 @@ drop fields), 7, 8, 9 and 10. Both events carry `param4`, the monster type code,
 `onDie`; `param3`, the die reason, is 0 until 043, and so is `ANY_MONSTER_DIE`'s `param2` until
 043's kill-self. Steps 1, 2, 4,
 5 and 6 wait for 042, the alert set, 019's controller keys, summons and 047. M3 (built): step 2,
-`BossKilledByHate`, step 5, and `param3` on both events, the `HpReason` code of `CreatureDied`;
+step 4, `BossKilledByHate`, step 5, and `param3` on both events, the `HpReason` code of
+`CreatureDied`;
 `kill_monster` is official `killSuiteEntity`: a monster with HP goes to zero through world-combat's
 `kill` with `SubScript` (official `subCurHpToZero`), so `SPECIFIC_MONSTER_HP_CHANGE` and the HP
 drops see it and the pipeline runs from `CreatureDied`; one without HP runs the pipeline at once.
@@ -971,14 +974,14 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] `alert.rs`: handler tests, then `MonsterAlertChangeNotify`.
 - [x] Official's second alert path, `EntityAiSyncNotify.local_avatar_alerted_monster_list`, in
   043's forwarder (world-combat), and the killed-by-this-monster player in `engaged_players`.
-- [ ] Official ignores alerts on both paths for a monster whose AI config is missing or friendly
+- [x] Official ignores alerts on both paths for a monster whose AI config is missing or friendly
   (`isLogIgnored`): 044's `ConfigEntity` (resources `binout/entity.rs`) reads
   `aibeta.friendliness`, then `alert.rs` skips such a monster; the test harness monsters need
   configs first.
 - [x] `death.rs` M2: order tests, then the pipeline without drops.
-- [ ] `death.rs` M3: drops, engaged player owners, `BossKilledByHate`, summons, challenge input and
-  what a `Disappear` kill-self skips, copied from `Monster::onDie`. Built all but step 4's
-  controller `OnDie`.
+- [x] `death.rs` M3: drops, engaged player owners, `BossKilledByHate`, summons, challenge input and
+  what a `Disappear` kill-self skips, copied from `Monster::onDie`, and step 4's controller
+  `OnDie` (`MonsterDieHooks`, 053's call).
 - [x] Ore subfields (`subfield.rs`, 017's `SubfieldDrops`, the controller `OnDie` and
   `ScriptLib.DropSubfield`).
 - [ ] Subfields: the per-player daily count and the guest ban.
@@ -1574,6 +1577,37 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   on a later day than the last clears them now. Test
   `a_relog_after_a_rewind_to_an_earlier_day_keeps_every_count`, seen failing first. In-game check
   under WLD-288, not run.
+- [11-25-2026] (23:08:27) Design for `feat/world-monster-alert-friendly-and-controller-die`
+  (WLD-310, WLD-318), copied from official 3.4 `Monster::isLogIgnored`, `getJsonAIConfig`,
+  `getScript`, `LuaConfigMgr::loadAllMonsterScript` and `Monster::onDie`:
+  - 044's `ConfigEntity` reads `aibeta.friendliness` as `ai: ConfigAiBeta { friendliness: i32 }`
+    (0 when the block or the key is absent, as official's embedded default). `alert.rs` skips a
+    monster on both alert paths when its row's `combatConfigHash` names no config (official
+    `getJsonConfig` null) or the config's friendliness is above 0: no `MonsterAlert`, no
+    `AlertMonsters`, no `MONSTER_BATTLE`. Tests: `both_alert_paths_ignore_a_monster_without_an_ai_config`,
+    `both_alert_paths_ignore_a_friendly_monster`; the harness's `HILI` gets a config.
+  - Step 4, the controller `OnDie`: official reads the monster excel's `server_script`, trims it
+    and runs `<monster_lua_base_dir><name>.lua`. The 7.2 `MonsterExcelConfigData` still carries
+    `serverScript` (11 rows), so 017's `MonsterRow` reads it (`server_script`, `controller()`
+    trimmed, none when blank); the pack's `Scripts/Monster/<name>.lua` holds the script. The
+    `Server/MonsterController.json` overlay names the same 11 rows and stays unread (agent pick:
+    the excel column is official's source). world-gadget's `MonsterDieHooks` run right after
+    `MonsterDied` is emitted, while the monster is still in the scene, before `BossKilledByHate`,
+    the summons and the leave (official: after `dropDie` and the play hooks, before the
+    `MonsterDieEvent` and the hate list event). Each hook gets the monster and the killing hit's
+    element: world-combat's `HpChange` and `CreatureDied` carry `hit_element`, set only by a hit.
+    053's hook calls `OnDie(context, element_type, strike_type)`: the hit's element and strike 0
+    (the hit's strike type is a server attack property never recovered, as `OnBeHurt`), or
+    official's no-hurt defaults 0 and 5 for any other death. The context is a monster frame
+    (`FrameSource::Monster`, `ChunkKey::Monster`, the scene and owner uid, no group or uid, as
+    official `setSceneAndOwnerUid`), and `ScriptLib.DropSubfield` takes the context gadget, else
+    the context monster, as official. Tests: resources
+    `a_monster_controller_is_its_trimmed_server_script_and_a_blank_one_is_none`; world-combat
+    `a_killing_hit_names_its_element_on_creature_died`; world-gadget
+    `die_hooks_run_after_the_kill_event_while_the_monster_is_in_the_scene`; script-world-gadget
+    `a_monster_controllers_on_die_runs_in_the_scene_and_one_without_runs_nothing`,
+    `on_die_takes_the_killing_hits_element_or_the_no_hurt_defaults`. In-game: a friendly
+    creature's notice engages nobody; a weasel's death drops its Mora with the pack's controller.
 - [11-26-2026] (01:11:44) Initial monster tags (`feat/world-gadget-monster-tags-and-auto-enter-bag`,
   WLD-305), official 3.4 `Monster::initWithParam`, which adds each of `getJsonConfig()`'s
   `entity_tags.init_tags` with `changeTag(.., false)` before `init`'s abilities: design, test

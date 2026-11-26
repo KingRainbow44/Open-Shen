@@ -449,6 +449,7 @@ fn take_damage(world: &mut World, hit: &AcceptedHit) -> HpOutcome {
         source: hit.attacker,
         attack_tag: hit.source.attack_tag().map(str::to_owned),
         ability: hit.source.ability.clone(),
+        hit_element: Some(hit.element),
         ..HpChange::new(-hit.damage, hit.reason)
     };
     change_hp(world, hit.defender, change)
@@ -474,7 +475,7 @@ mod tests {
 
     use super::*;
     use crate::guard::PileSlot;
-    use crate::kill::start_die_invincible;
+    use crate::kill::{CreatureDied, start_die_invincible};
     use crate::props::init::CreatureLevel;
     use crate::props::testing::with_base;
     use crate::recompute::{AttackConfig, AttackFn, DamageHooks};
@@ -923,6 +924,18 @@ mod tests {
             };
             assert_eq!(hit.scene.events::<CreatureHurt>(), [hurt], "{prop_less}");
         }
+    }
+
+    #[test]
+    fn a_killing_hit_names_its_element_on_creature_died() {
+        let mut hit = Hit::new();
+        hit.route(hit.attack(hit.avatar, hit.monster, 600.0));
+
+        apply_pending_hits(&mut hit.scene.world);
+
+        let died = hit.scene.events::<CreatureDied>();
+        assert_eq!(died.len(), 1);
+        assert_eq!(died[0].hit_element, Some(ElementType::Fire));
     }
 
     #[test]

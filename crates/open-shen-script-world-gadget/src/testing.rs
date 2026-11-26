@@ -44,6 +44,8 @@ pub(crate) const PLAIN: GadgetId = GadgetId(70000001);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 /// Its row carries affix 9009.
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
+/// Its row names controller `MonsterProbe`, `MONSTER_PROBE` below; it drops `MoraDrop_Die` once.
+pub(crate) const MOLE: MonsterId = MonsterId(28050201);
 pub(crate) const PLATFORM: GadgetId = GadgetId(70310006);
 pub(crate) const GEAR: GadgetId = GadgetId(70000002);
 pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
@@ -179,8 +181,15 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         affix: vec![9009],
         ..MonsterRow::default()
     };
+    let mole = MonsterRow {
+        id: MOLE,
+        monster_type: "MONSTER_ORDINARY".to_owned(),
+        server_script: "MonsterProbe".to_owned(),
+        ..MonsterRow::default()
+    };
+    let monsters = vec![hili, mole];
     pack.set_monster(MonsterTables {
-        monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", vec![hili]).unwrap(),
+        monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", monsters).unwrap(),
         ..MonsterTables::default()
     });
     pack.set_drops(DropTables {
@@ -204,7 +213,7 @@ fn ambush_zones() -> EnvironmentZones {
     EnvironmentZones { zones: vec![zone] }
 }
 
-/// `PLAIN` drops subfield `Ore_Dig` once.
+/// `PLAIN` drops subfield `Ore_Dig` once, `MOLE` `MoraDrop_Die` once.
 fn subfields() -> SubfieldDrops {
     let drop = DropSubfieldRow {
         id: DropSubfieldId(101),
@@ -220,7 +229,17 @@ fn subfields() -> SubfieldDrops {
             drop_subfield_id: DropSubfieldId(101),
         }],
     };
-    SubfieldDrops::from_rows("Server/EntityDropSubfield.json", vec![drop], vec![plain]).unwrap()
+    let mole = EntitySubfieldRow {
+        entity_type: SubfieldEntityType::Monster,
+        entity_id: MOLE.0,
+        max_count: 1,
+        subfields: vec![SubfieldEntry {
+            name: "MoraDrop_Die".to_owned(),
+            drop_subfield_id: DropSubfieldId(101),
+        }],
+    };
+    let entities = vec![plain, mole];
+    SubfieldDrops::from_rows("Server/EntityDropSubfield.json", vec![drop], entities).unwrap()
 }
 
 /// Scene routes 7 and 8, one way from the group's position.
@@ -294,6 +313,10 @@ fn sources(groups: &[(u32, &str)], controllers: &[Controller]) -> Vec<(String, V
             (*source).to_owned(),
         ));
     }
+    files.push((
+        "Monster/MonsterProbe.lua".to_owned(),
+        MONSTER_PROBE.to_owned(),
+    ));
     for (_, name, source) in controllers {
         let path = format!("Gadget/{name}.lua");
         if !files.iter().any(|(held, _)| *held == path) {
@@ -337,9 +360,11 @@ impl Harness {
                 .gadgets
                 .insert(gadget, RowLevel::Level(VisionLevel::Normal));
         }
-        levels
-            .monsters
-            .insert(HILI, RowLevel::Level(VisionLevel::Normal));
+        for monster in [HILI, MOLE] {
+            levels
+                .monsters
+                .insert(monster, RowLevel::Level(VisionLevel::Normal));
+        }
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[BIG_WORLD], &levels, &table(), &config);
         let inputs = ScriptInputs {
@@ -539,6 +564,14 @@ end
 function OnTimer(context, now)
     Record(context, 'timer ' .. context.group_id .. ' ' .. now .. ' '
         .. ScriptLib.GetContextGadgetConfigId(context))
+end
+";
+
+/// `MOLE`'s controller; its drop needs the monster still in its scene.
+const MONSTER_PROBE: &str = "\
+function OnDie(context, element_type, strike_type)
+    Record(context, 'die ' .. element_type .. ' ' .. strike_type .. ' ' .. context.group_id .. ' '
+        .. ScriptLib.DropSubfield(context, { subfield_name = 'MoraDrop_Die' }))
 end
 ";
 

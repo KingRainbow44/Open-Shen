@@ -366,6 +366,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Scripts/Monster/` controllers it names, `Test_Mole_MoraDrop` and `SubFieldDrop_Mimik_Ice`
   among them. Official 3.4 runs only their `OnDie` (049's progress line); Open Shen does not read
   them yet.
+- `[11-25-2026]` 049 (`feat/world-monster-alert-friendly-and-controller-die`): read now. A
+  monster's controller is its 7.2 `MonsterExcelConfigData` `serverScript` (client data, the same
+  11 rows the overlay lists, as official's own excel), run from `Scripts/Monster/<name>.lua`; the
+  `Server/MonsterController.json` overlay stays unread. Only the scripts are server-side: a pack
+  without `Scripts/Monster/` runs no `OnDie`. To record one, kill a monster whose row names a
+  controller and read its death: `LifeStateChangeNotify` (down, 7450), then the drops'
+  `SceneEntityAppearNotify` (down, 4469, born from the monster's position) and
+  `DropHintNotify` (down, 24196); the drop on top of the excel `killDropId` and the script drop
+  is the subfield `OnDie` drops, one of those the monster's `Server/EntityDropSubfield.json` row
+  lists (`MoraDrop_Die`, `Dulins_Blood`, `LightBall`). One kill per controller; a script whose `OnDie`
+  reads `element_type` needs one kill per element.
 
 ### Vision level grid widths and ranges
 

@@ -52,6 +52,8 @@ pub enum Effect {
     Met,
     /// `setNotMeet`: the challenge fails.
     Broken { timeout: bool },
+    /// A counted trigger: official `tryTriggerMarkedEvent`, before the verdict.
+    Marked,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -556,7 +558,20 @@ impl Cond {
         counter.count += 1;
         let notify = Effect::Notify(counter.count);
         let verdict = (counter.count >= counter.limit).then_some(counter.is_succ);
-        self.count_verdict(notify, verdict)
+
+        let mut effects = self.count_verdict(notify, verdict);
+        effects.insert(1, Effect::Marked);
+        effects
+    }
+
+    /// Official `getTriggerFireCountAndLimit` of a trigger condition counting `event`.
+    pub fn fire_count_and_limit(&self, event: u32) -> Option<(u32, u32)> {
+        match &self.body {
+            Body::Trigger(counter) if counter.event == event => {
+                Some((counter.count, counter.limit))
+            }
+            _ => None,
+        }
     }
 
     pub fn on_add_progress(&mut self, count: u32) -> Vec<Effect> {
@@ -1025,10 +1040,13 @@ mod tests {
         let mut trigger = cond(CondKind::Trigger, &[0, 2, 2, 1, 0]);
         assert!(trigger.on_trigger(&[1], "").is_empty());
         assert!(trigger.on_trigger(&[1], "3").is_empty());
-        assert_eq!(trigger.on_trigger(&[1], "2"), [Effect::Notify(1)]);
         assert_eq!(
             trigger.on_trigger(&[1], "2"),
-            [Effect::Notify(2), Effect::Met]
+            [Effect::Notify(1), Effect::Marked]
+        );
+        assert_eq!(
+            trigger.on_trigger(&[1], "2"),
+            [Effect::Notify(2), Effect::Marked, Effect::Met]
         );
     }
 
@@ -1036,8 +1054,14 @@ mod tests {
     fn an_untagged_trigger_condition_counts_untagged_and_zero_tagged_triggers() {
         let mut trigger = cond(CondKind::Trigger, &[18, 0, 3, 1, 0]);
         assert!(trigger.on_trigger(&[19], "").is_empty());
-        assert_eq!(trigger.on_trigger(&[18], ""), [Effect::Notify(1)]);
-        assert_eq!(trigger.on_trigger(&[18], "0"), [Effect::Notify(2)]);
+        assert_eq!(
+            trigger.on_trigger(&[18], ""),
+            [Effect::Notify(1), Effect::Marked]
+        );
+        assert_eq!(
+            trigger.on_trigger(&[18], "0"),
+            [Effect::Notify(2), Effect::Marked]
+        );
         assert!(trigger.on_trigger(&[18], "5").is_empty());
     }
 
@@ -1046,8 +1070,23 @@ mod tests {
         let mut avoid = cond(CondKind::Trigger, &[0, 4, 1, 0, 0]);
         assert_eq!(
             avoid.on_trigger(&[1], "4"),
-            [Effect::Notify(1), Effect::Broken { timeout: false }]
+            [
+                Effect::Notify(1),
+                Effect::Marked,
+                Effect::Broken { timeout: false }
+            ]
         );
+    }
+
+    #[test]
+    fn only_a_trigger_of_its_event_reports_a_fire_count_and_limit() {
+        let mut gather = cond(CondKind::Trigger, &[2, 0, 5, 1, 0]);
+        gather.on_trigger(&[2], "");
+        let lua = cond(CondKind::Lua, &[5, 1]);
+
+        assert_eq!(gather.fire_count_and_limit(2), Some((1, 5)));
+        assert_eq!(gather.fire_count_and_limit(1), None);
+        assert_eq!(lua.fire_count_and_limit(0), None);
     }
 
     #[test]

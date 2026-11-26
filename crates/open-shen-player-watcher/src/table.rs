@@ -238,6 +238,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         Some(scene::unlock_specific_trans_point_refresh),
     ),
     server(
+        T::ObtainAvatar,
+        On::AvatarObtained,
+        avatar::obtain_avatar,
+        None,
+    ),
+    server(
         T::PlayerLevel,
         On::LevelUp,
         avatar::player_level,

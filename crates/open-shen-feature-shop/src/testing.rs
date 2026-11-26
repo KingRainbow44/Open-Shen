@@ -1,5 +1,6 @@
 //! Test-only shop tables over made-up items, and a `Harness` with one restored level 30 player.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -26,6 +27,7 @@ use open_shen_types::{
 };
 
 use crate::battle_pass::{BattlePass, RawSeasonEntry, apply_battle_pass_windows};
+use crate::shop::sheets::{ScheduleReads, ScheduleWindow};
 use crate::shop::{GoodsRecord, ShopRecords};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -44,6 +46,14 @@ pub(crate) const OLD_ACTIVITY_SCHEDULE: u32 = 2_001_000;
 pub(crate) const FIRST_SHEET: u32 = 1;
 /// Opens on the schedule's third day.
 pub(crate) const THIRD_DAY_SHEET: u32 = 2;
+/// Opens on the schedule's eighth day, hidden before.
+pub(crate) const LATER_SHEET: u32 = 3;
+/// Opens on the schedule's eighth day, shown before.
+pub(crate) const PREVIEW_SHEET: u32 = 4;
+/// One gem each in the activity shop, on the first, later and preview sheets.
+pub(crate) const ACTIVITY_GOODS: u32 = 300_001;
+pub(crate) const LATER_GOODS: u32 = 300_002;
+pub(crate) const PREVIEW_GOODS: u32 = 300_003;
 const MCOIN_SHOP: u32 = 903;
 pub(crate) const CITY_OPEN_STATE: u32 = 1002;
 pub(crate) const BATCH_LIMIT_IN_TESTS: u32 = 3;
@@ -155,6 +165,13 @@ fn goods(goods_id: u32, shop_type: u32, item_id: ItemId) -> ShopGoodsRow {
     }
 }
 
+fn sheet_goods(goods_id: u32, secondary_sheet_id: u32) -> ShopGoodsRow {
+    ShopGoodsRow {
+        secondary_sheet_id,
+        ..goods(goods_id, ACTIVITY_SHOP, LIMITED_ITEM)
+    }
+}
+
 pub(crate) fn shop_tables() -> ShopTables {
     let shop = |shop_type, open_state| ShopRow {
         shop_id: shop_type,
@@ -202,6 +219,9 @@ pub(crate) fn shop_tables() -> ShopTables {
         goods(CITY_GOODS, CITY, LIMITED_ITEM),
         goods(CARD_A, CARD_SHOP, CARD_A_ITEM),
         goods(CARD_B, CARD_SHOP, CARD_B_ITEM),
+        sheet_goods(ACTIVITY_GOODS, FIRST_SHEET),
+        sheet_goods(LATER_GOODS, LATER_SHEET),
+        sheet_goods(PREVIEW_GOODS, PREVIEW_SHEET),
     ];
     let rotates = ROTATE_LIST
         .iter()
@@ -252,19 +272,26 @@ fn activity_shop_tables() -> ShopTables {
         overall(OLD_ACTIVITY_SCHEDULE, &[FIRST_SHEET]),
         overall(ACTIVITY_SCHEDULE, &[FIRST_SHEET, THIRD_DAY_SHEET]),
     ];
-    let third_day = ActivityShopSheetCond {
-        cond_type: ActivityShopSheetCondType::TimeEqualGreater,
-        param: vec![3],
+    let sheet = |id, open_day, is_ahead_preview| {
+        let opens = ActivityShopSheetCond {
+            cond_type: ActivityShopSheetCondType::TimeEqualGreater,
+            param: vec![open_day],
+        };
+        ActivityShopSheetRow {
+            id,
+            cond: vec![opens, ActivityShopSheetCond::default()],
+            is_ahead_preview,
+        }
     };
     let sheets = vec![
         ActivityShopSheetRow {
             id: FIRST_SHEET,
             cond: vec![ActivityShopSheetCond::default()],
+            is_ahead_preview: true,
         },
-        ActivityShopSheetRow {
-            id: THIRD_DAY_SHEET,
-            cond: vec![third_day],
-        },
+        sheet(THIRD_DAY_SHEET, 3, true),
+        sheet(LATER_SHEET, 8, false),
+        sheet(PREVIEW_SHEET, 8, true),
     ];
 
     ShopTables {
@@ -694,4 +721,22 @@ impl Harness {
     pub(crate) fn mails(&self) -> &[SendMail] {
         &self.world.resource::<Mails>().0
     }
+
+    /// Installs `ScheduleReads` over these schedule windows, each `(schedule, begin, end)`.
+    pub(crate) fn open_schedules(&mut self, windows: &[(u32, &str, &str)]) {
+        let windows = windows.iter().map(|&(schedule, begin, end)| {
+            let window = ScheduleWindow {
+                begin: at(begin),
+                end: at(end),
+            };
+            (schedule, window)
+        });
+        self.world.insert_resource(Windows(windows.collect()));
+        self.world.insert_resource(ScheduleReads {
+            window: |world, schedule| world.resource::<Windows>().0.get(&schedule).copied(),
+        });
+    }
 }
+
+#[derive(Resource, Default)]
+struct Windows(BTreeMap<u32, ScheduleWindow>);
