@@ -78,6 +78,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   across a reset); the step lands after the burst and a finished mission sends no update, so it
   showed one relog late. The checks now shift while logged out, and a login while the daily reset
   holds a later day counts nothing (061, 11-26 entry). Tests: QST-162.
+- [ ] **L13-1** In co-op the host seemed never to get `WorldDataNotify`, saw the guest's arrival
+  about 5 s before the guest's loading screen cleared, and stayed in co-op mode after the last
+  guest left. Not a server bug: the host got the flag at the first join (07:06:03, before its
+  in-place reload), and official 3.4 `setIsInMpMode` notifies only on a change, so later joins
+  and every leave send none; the guest's `{1, 2}` rows are its own enter bursts. Official shows
+  the guest's avatar at its `EnterSceneDoneReq`, before its `PostEnterSceneReq` clears its
+  loading screen, and the toast rides that spawn (033). A world goes single only through the
+  host's `internalQuitMpMode` (the last leave ends only a pending quit). Checks reworded to
+  official (033, 11-26 entry). Tests: WLD-27.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
