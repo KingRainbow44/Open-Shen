@@ -1916,12 +1916,11 @@ Crates: world-scene (`aoi/sight.rs`, `aoi/eye.rs`, `aoi/group_vision.rs`). Plans
     `the_final_set_unites_the_own_set_with_each_region_set`,
     `a_held_mutex_source_hides_its_targets_from_region_sets_only`,
     `a_scene_change_resets_the_vision_types`
-- [ ] **WLD-361** Members of a group with a non-zero `vision_type` show only to players holding that
-  type.
-  - partial: the per-member filter built / no member is tagged with its group's vision type before
-    it is placed (046 task), so the filter never hides anything
+- [x] **WLD-361** Monsters and gadgets of a group with a non-zero `vision_type` show only to players
+  holding that type; its NPCs and regions carry no type, as official.
   - unit-tested: world-scene `a_vision_type_member_is_seen_only_by_a_player_holding_its_type`,
-    `a_vision_type_member_appears_once_the_player_gains_its_type`
+    `a_vision_type_member_appears_once_the_player_gains_its_type`; world-group
+    `a_vision_type_groups_monster_and_gadget_show_once_the_player_holds_its_type`
   - [ ] **In-game:** walk into a region with a `vision_type_list`, then a group with that vision
     type appears; walking out hides it again.
   - [ ] **In-game:** in scene 3 near x -3721, z -3162 (group 133213025), stand inside region 25003
@@ -6768,9 +6767,9 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - blocked: human decision (058 open question "Random parent quests": official creates them only from scene encounters)
   - blocked: server data (079 "Random tasks and encounter quests")
   - [ ] **In-game:** accept a random quest through its entrance; the quest log shows it with its rolled target filled in (no `{Name}` text) and the objective can be finished.
-- [ ] **QST-17** The `Spawned` hook re-registers a quest's dynamic groups and restarts its time-var timers when the player spawns.
-  - partial: the time-var check timer starts at login and the owner's login clears unregistered dynamic saves (see QST-71) / the spawn-time re-registration task of 058 is open
-  - [ ] **In-game:** in main 427 at step 42702 (group 133004148 of scene 3 loaded), relog; the group is still there after the login, without replaying the step.
+- [x] **QST-17** A login registers a quest's dynamic groups again and restarts the time-var check timer, as official 3.4: the login rollback re-accepts each main's last live rewind step, whose begin exec registers its groups again, and the owner's login then clears the dynamic saves nothing registered (QST-71); official has no spawn-time re-registration.
+  - unit-tested: player-quest `login_runs_the_begin_exec_of_the_live_rewind_step_again`, `login_rolls_a_parent_back_to_its_last_live_rewind_step`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`; world-group `a_login_clears_the_save_of_a_dynamic_group_left_unregistered`
+  - [ ] **In-game:** in main 427 at step 42702 (group 133004148 of scene 3 loaded), relog; the group is still there after the login and 42702 is still the current step.
 - [ ] **QST-18** Quest share config types (`scripts.rs`): avatar points, NPCs, monsters, gadgets, items, transmit points and quest vars of each `Q<main>ShareConfig.lua`, resolved at load, so a rollback restores its rewind vars and position.
   - partial: the seam reads the share configs for quest entities and transmit points (QST-78 to QST-82) / no typed reader; a rollback keeps no rewind vars or position
   - blocked: human decision (058 open question "Quest scripts")
@@ -11106,7 +11105,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - unit-tested: game `a_logout_takes_the_player_off_the_directory`
   - [ ] **In-game:** A, entering freely, changes the co-op setting and logs out through the Paimon menu at once; B refreshes the co-op list right away and again a minute later, and A is listed neither time.
 - [ ] **MP-7** The listing conditions with no fact on this server yet: the island party gallery transfer awaiter (1233), the transfer guard (1251), mp block (1226) and direct battle (1227).
-  - partial: every other `checkMpSceneEnterable` condition is built / these four have no fact to read
+  - partial: every other `checkMpSceneEnterable` condition is built / none of these four has a fact here (033 Progress 11-26): 1233's only forbidding awaiter belongs to island party draft galleries, not built; 1251's transfer guard starts only in the coin collect activity (a stub) and the brick breaker and lantern rite boat multistage plays, not built; 1226's mp block end time comes only from an operator feature block (`FeatureBlockInfo`, `ServerBlockPlayerMpNotify`), which this server lacks; 1227's scene play battles cannot start on 7.2 (051 Progress 11-22)
 - [x] **MP-8** The directory drops stale updates: every listing and removal carries a per-uid version led by the login epoch, removals leave a tombstone, and node's offline status ends a login's listing, so a logged-out player is never relisted; a disconnected owner is unlisted until it logs in again.
   - unit-tested: game `a_disconnected_owner_is_unlisted_until_it_logs_in_again`; multi `an_update_older_than_the_listing_is_dropped`, `a_late_update_does_not_relist_a_removed_player`, `a_late_update_after_a_versioned_remove_is_not_listed`, `an_offline_ends_its_login_and_keeps_a_newer_logins_listing`, `a_tombstone_expires_with_the_listing_ttl`, `listings_expire_after_the_ttl_without_a_refresh`; game `each_status_counts_up_within_the_login_epoch`, `a_new_epoch_restarts_the_count_and_the_same_epoch_keeps_it`
   - [ ] **In-game:** with B alone and entering freely, force-close B's client; A refreshes the co-op list a few seconds later and again after two minutes, and B is listed neither time.

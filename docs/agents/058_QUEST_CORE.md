@@ -323,9 +323,11 @@ finish removes it.
 
 ### Login and daily refresh
 
-- `PlayerPhase::Spawned`: re-push
-  `RegisterDynamicGroup` for every `dynamic_groups` entry (046 asks for this); schedule the
-  time-var timers.
+- No `PlayerPhase::Spawned` hook: official keeps dynamic group registrations in memory only
+  (`GroupsReplacementMgr::reg_groups_map_`) and re-registers nothing at spawn. The `Login`
+  refresh below re-registers them, since its rollback re-accepts each main's last live rewind
+  step and that step's begin exec runs again; `time_var.rs`'s `Login` hook starts the time-var
+  check timer (official `tryStartCheckQuestTimeVarTimer`).
 - `PlayerPhase::Login` (official `refreshQuestComp`, in this order): refresh every live quest's
   state-driven contents; roll back every main with a step in the book to its highest-order
   live `isRewind` step, a main with none left alone (official `tryRollbackAllParentQuest`, the
@@ -977,8 +979,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [x] `persist.rs` and `proto/save.proto`: round-trip tests, then the entry.
 - [x] `notify.rs` and the rank 700 burst hook; the `Login` hook and the `DailyRefresh` event
   subscriber.
-- [ ] The `Spawned` hook: dynamic group re-registration and the time-var timers (no
-  `QuestIndex`: 059 updates scan the live quests).
+- [x] The `Spawned` hook: dynamic group re-registration and the time-var timers (no
+  `QuestIndex`: 059 updates scan the live quests). Superseded as official 3.4: the `Login`
+  refresh's rollback and `time_var.rs`'s `Login` hook (Progress 11-26).
 - [x] `handlers.rs`: tests, then registration.
 - [ ] `scripts.rs` data types; the game crate's startup reader (task for 032's owner).
 - [x] Integration test `tests/quest_flow.rs`; record the in-game items; run the full gate.
@@ -1545,3 +1548,11 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   and nothing on ours.
   No code change. Test: `every_talk_resends_each_talk_held_quest_even_unchanged_as_official`
   (`cond_meet.rs`), pinning the resend; it passed as written, since it pins existing behaviour.
+- [11-26-2026] (06:14:56) On `feat/world-scene-vision-and-quest-spawn`, the `Spawned` hook task
+  (QST-17) closed as official 3.4 does it: `PlayerQuestComp::onLogin` runs `refreshQuestComp`
+  (rollback, accepts, starts) and `GroupsReplacementMgr::afterPlayerLogin` then clears the saves
+  of dynamic groups nothing registered; no quest code re-registers at spawn or scene entry. The
+  rollback re-accepts the main's last live rewind step, so its begin exec registers its groups
+  again; a group a non-rewind step or a finish exec registered is gone after a login, on official
+  too. Test `login_runs_the_begin_exec_of_the_live_rewind_step_again` pins this; it passed as
+  written, since the behaviour was already built. The QST-17 in-game check is reworded, not run.

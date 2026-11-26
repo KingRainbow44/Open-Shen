@@ -865,10 +865,11 @@ builder emits the kind's create event (`GADGET_CREATE`, `ANY_MONSTER_LIVE`).
 `spawn_member_with_values` (053's global value creates) first puts 044's
 `seed_server_global_values` on that entity, so the appear carries the values, as official's create
 param `server_global_value_map`. `level` is the script
-level; world-level adjustment is the builder's (049). A non-zero `vision_type` is inserted by the
-builder as 040's `GroupVisionType` before the entity is placed, so only players whose vision type
-set holds it ever see the member (official `Group` passes its `vision_type` into every entity's
-create param as `group_vision_type`). `RemoveMode::KillIfAlive` (`kill_extra_suite`, 053's
+level; world-level adjustment is the builder's (049). A non-zero `vision_type` is inserted on a
+monster's or gadget's placeholder as 040's `GroupVisionType` before the builder places it, so only
+players whose vision type set holds it ever see the member (official `Group::createMonster`,
+`createGadget` and `createGatherGadget` pass the group's `vision_type` as the create param's
+`group_vision_type`; `createNpc` and `createRegion` do not). `RemoveMode::KillIfAlive` (`kill_extra_suite`, 053's
 `KillGroupEntity` policy path and monster list, `KillEntityByConfigId`, official's `LIFE_ALIVE`
 checks) is `Kill` for a member the builders' `alive` accepts and does nothing to any other, which
 stays in `GroupMembers`; a region never lives. `Kill` (053's `KillGroupEntity` gadget list) kills
@@ -1178,7 +1179,8 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
   registration loads it fresh. A `dynamic_load` group nobody holds is cleared the same way, as
   official clears every dynamic group it is asked to unregister (a login's daily reset finds no
   registration). No save stores a group marked unregister cleared (official `saveGroupToBin`).
-  Runtime only, as official: quest state re-registers on `PlayerPhase::Spawned` (058).
+  Runtime only, as official: 058's login rollback re-registers a quest's groups through the begin
+  exec of each main's last live rewind step.
 - Daily task groups (060's `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`) are dynamic
   groups owned by the uid: `register_daily_task_groups(world, uid, scene, groups: &[GroupId],
   revise_level)` and `unregister_daily_task_groups(world, uid, scene, groups)` call the two
@@ -1885,9 +1887,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `PlayerEyePoint`).
 - [x] Vision type load gate against 040's `GroupVisionTypes` (waits on 040); until then a
   non-zero `vision_type` with `is_load_by_vision_type` never loads.
-- [ ] Insert 040's `GroupVisionType` on a member of a group with a non-zero `vision_type` before
-  it is placed (in `spawn_member` or the member builders); until then 040's filter sees no
-  tagged entity.
+- [x] Insert 040's `GroupVisionType` on a member of a group with a non-zero `vision_type` before
+  it is placed (in `spawn_member` or the member builders). Built: `spawn.rs`'s `placeholder`,
+  monsters and gadgets only.
 - [x] `weathers` load gate against the climate at the group's `pos`, through 039's `climate_at`,
   with `a_weathers_group_loads_only_where_the_climate_is_listed`.
 - [x] Region sources other than avatars, for regions whose triggers name one.
@@ -2588,3 +2590,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   left behind stayed loaded for the whole shift. The unload pass now caps a deadline at one
   `unload_delay` from now. Test
   `a_clock_set_back_still_unloads_a_group_out_of_range_after_the_delay`, seen failing first.
+- [11-26-2026] (06:12:38) On `feat/world-scene-vision-and-quest-spawn`: `spawn_member` and
+  `spawn_member_with_values` put 040's `GroupVisionType` on the placeholder of a monster or gadget
+  whose group has a non-zero `vision_type`, so 040's per-member filter hides it from players
+  without that type (WLD-361). NPCs and regions stay untagged, as official `createNpc` and
+  `createRegion`. Test `a_vision_type_groups_monster_and_gadget_show_once_the_player_holds_its_type`,
+  seen failing first. The two WLD-361 in-game checks are recorded, not run.

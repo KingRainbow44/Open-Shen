@@ -1446,7 +1446,7 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `crates/open-shen-types/src/retcode.rs`.
 - [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: the gallery
   transfer awaiter 1233 (island party galleries only), transfer guard 1251, mp block 1226, direct
-  battle 1227.
+  battle 1227. Each blocker is in Progress 11-26; none is a small change.
 - [x] `apply.rs`: rework the `GetPlayerMpModeAvailabilityReq` (3902) handler on the availability
   `fix/game-mp-mode-available` builds. Blocked until that branch is on main. Built:
   `src/open-shen-game/src/coop/apply.rs` answers it from `availability.rs` (11-20).
@@ -2273,3 +2273,17 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `onWorldPlayerChangeEvent` while a quit is pending, so a world the last guest left stays
   multiplayer until the host returns to single-player, as here. The WLD-27 checks are reworded to
   that behaviour; in-game, not run.
+- [11-26-2026] (06:15:28) On `feat/world-scene-vision-and-quest-spawn`, the four listing
+  conditions left (MP-7) checked against official 3.4; none has a fact here or a small official
+  way to add one, so none is built:
+  - 1233, `SceneGalleryComp::isForbidPlayerEnterBySceneTransferAwaiter`: the base awaiter's
+    `isForbidPlayerEnterMyWorld` is false; only `IslandPartyDraftGallerySceneTransferAwaiter`
+    forbids, and island party draft galleries are not built.
+  - 1251, `SceneTransferGuardComp::checkMpSceneEnterable`: a guard starts only from the coin
+    collect activity (a stub here) and the brick breaker and lantern rite boat multistage plays
+    (not built; 051 builds hide and seek, char amusement and mechanicus).
+  - 1226, `getMpBlockEndTime`: set only by an operator feature block (`FeatureBlockInfo` type 2
+    at login, `ServerBlockPlayerMpNotify`, which also sends `MpBlockNotify`, removes a match unit
+    and returns the player to its world); this server has no feature block, a feature of its own.
+  - 1227, `PlayerScenePlayComp::checkHasBattleWithDirectType`: scene play battles cannot start on
+    7.2 (051 Progress 11-22, client recovery).

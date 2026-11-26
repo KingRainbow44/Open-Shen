@@ -160,10 +160,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **DUN 8.2** Group challenge conditions (M2, M3): DUN-8, DUN-80
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (M4): FEA-100
-- [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (M1, M2, M5): WLD-361
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
 - [ ] **WLD 6.4** Seal battles (M5): WLD-351
-- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (M5): QST-17
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-88, QST-224, QST-225, QST-91, QST-92, QST-93, QST-94
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
 
@@ -237,7 +235,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.5** Entity ids and the scene entity (1 test): WLD-39
 - [ ] **WLD 2.6** Movement, position and the speed check (4 tests): WLD-47, WLD-51, WLD-54
 - [ ] **WLD 2.7** Sight: appear and disappear (3 tests): WLD-55, WLD-59
-- [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (1 test): WLD-66
+- [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (3 tests): WLD-66, WLD-361
 - [ ] **WLD 2.9** Entity authority and combat invocation forwarding (1 test): WLD-72
 - [ ] **WLD 2.10** Areas, scene unlocks and forces (2 tests): WLD-74, WLD-78
 - [ ] **WLD 2.11** Weather and climate (6 tests): WLD-79, WLD-80, WLD-394, WLD-81, WLD-84
@@ -308,7 +306,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (4 tests): DUN-57, DUN-58, DUN-59, DUN-60
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (4 tests): DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (5 tests): DUN-69, DUN-70, DUN-72
-- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (15 tests): QST-3, QST-201, QST-203, QST-4, QST-5, QST-6, QST-7, QST-8, QST-206, QST-10, QST-13
+- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (16 tests): QST-3, QST-201, QST-203, QST-4, QST-5, QST-6, QST-7, QST-8, QST-206, QST-10, QST-13, QST-17
 - [ ] **QST 9.2** The quest log, variables and quest notifies (3 tests): QST-22, QST-27, QST-29
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32
 - [ ] **QST 9.4** Quest objectives (contents) (11 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
