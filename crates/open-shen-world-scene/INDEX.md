@@ -138,7 +138,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar entered, left and hidden,
   the full entry's per-avatar rows, `player_leaving`, `leaving`, `leaving_with`, scene `despawning`, `may_enter`,
-  `joining`, `joined`, `dungeon_id`, `movable` and `scene_locations` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify,
+  `joining`, `joined`, `dungeon_id`, `movable` and `scene_locations` hooks), `build_entity_info`
+  (with the 7.2 int motion on avatar, monster, NPC, vehicle and item appears), `ShownLook` and the avatar costume notify,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
   `team_resonance_list` changes).
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `InvokeVerdict`

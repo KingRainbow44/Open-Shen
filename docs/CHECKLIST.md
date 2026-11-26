@@ -24,7 +24,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
-  official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2.
+  official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2. The 7.2
+  client's NPC appear branch only forwards to its hotfix patch layer, and the int motion at 25
+  (PRO-304) is not read on any appear, so its fill changes nothing here.
 - [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, WLD-295, QST-171. Blocks
   QST-53. Reworded with evidence, not a field mapping: the 7.2 `VehicleInfo` keeps the shared
   numbers 1 to 3 (its 4 to 6 are post-3.4 fields 3.4 never fills), the appear matches official

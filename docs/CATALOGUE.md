@@ -9880,6 +9880,10 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     with npc 30249 at 1831.9 234.4 -931.9 and `GroupSuiteNotify` with group 133002165 at suite 1.
     Talk 7368201 itself cannot be played: the 7.2 client draws no server-sent NPC of block 3002.
     - FAIL 2026-11-25 L10-5: npc 30249 is sent at its point once cond 2016020 meets, but the 7.2 client never draws it, so talk 7368201 cannot start
+    - the npc's appear now carries the 7.2 int motion `interpolate_move_info` at 25 (PRO-304), rerun it
+  - [ ] **In-game:** with activity 2016 scheduled and quest 4007813 finished, cond 2016020 meets;
+    `tp 1830.5 235 -931 3`; npc 30249's `SceneEntityAppearNotify` carries `interpolate_move_info`
+    at 25 with its position as 1831932 234387 -931851, and the client draws npc 30249 at its point.
   - [x] **In-game:** with activity 2012 open and cond 2012011 met as above, relog; npc 30064 stands
     at group 133209077 and quest 7268501 is accepted.
 - [x] **FEA-275** Hide and seek (5111): the GM `hideandseek start` checks the opening activity, the world owner, a big world scene and two to four players (the lowest uid hunts), then starts 051's play; `GetHideAndSeekPlayIndex` reads the play counter and `GetHideAndSeekPlayerSkillList` the camp's gallery indexes.
@@ -12502,6 +12506,9 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
 - [x] **PRO-41** `AvatarEnterElementViewNotify` (948) carries Elemental Sight's flag at 8 and the avatar at 1.
   - unit-tested: proto-v72 `v72_avatar_enter_element_view_notify_reads_the_flag_at_8_and_the_avatar_at_1`
   - [x] **In-game:** hold Elemental Sight; the gate trace shows `AvatarEnterElementViewNotify` on 948 with the flag at 8 and the avatar's entity id at 1.
+- [x] **PRO-304** `SceneEntityInfo` carries the 7.2 int motion `interpolate_move_info` at 25 (entity id 1, `pos` 2 and `rot` 3 as `Vector3Int` in thousandths, `state` 4), filled on avatar, monster, NPC, vehicle and item appears as AstaPS does; other gadgets go without. Behaviour: WLD-291, FEA-348.
+  - unit-tested: proto-v72 `v72_scene_entity_info_carries_the_int_motion_at_25_with_its_named_fields`; world-scene `a_monster_appear_carries_its_int_motion_under_its_entity_id`, `int_motion_carries_position_and_rotation_in_thousandths`, `avatars_monsters_npcs_vehicles_and_items_carry_the_int_motion`
+  - Read in the 7.2 client (009 Progress, 11-26-2026): the scale and meaning hold (each axis over 1000, `rot` in Euler degrees), but its avatar, monster and gadget appear paths place the entity from `motion_info` 4 and never read 25, so the fill is a hint only and not the fix for L3-4 or L10-5; the NPC appear branch has no native body to check.
 - [x] **PRO-192** Entity movement, authority and life state decode on their 7.2 ids: `SceneEntityMoveNotify` (1647), `SceneEntityDisappearNotify` (1530), `EntityAuthorityChangeNotify` (3518), `EntityForceSyncRsp` (20971), `AvatarFollowRouteNotify` (7558), `EntityPropNotify` (27039), `LifeStateChangeNotify` (7450). Behaviour: WLD-59, WLD-50, QST-79, WLD-69, WLD-102, WLD-215.
   - [ ] **In-game:** in co-op, let the guest walk near the host's monsters and kill one; the gate trace shows `SceneEntityMoveNotify` (1647), `EntityAuthorityChangeNotify` (3518), `LifeStateChangeNotify` (7450) and `SceneEntityDisappearNotify` (1530), none undecodable, and both clients see the monster move and die.
 - [x] **PRO-193** The pathfinding replies decode on their 7.2 ids: `PathfindingEnterSceneRsp` (2340), `QueryPathRsp` (2377), `ToTheMoonEnterSceneRsp` (6179), `ToTheMoonQueryPathRsp` (6156). Behaviour: WLD-104, WLD-105.
