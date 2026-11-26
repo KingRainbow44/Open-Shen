@@ -531,7 +531,8 @@ fn unlocking_albedo_s_story_spends_a_key_and_accepts_its_first_step() {
         item: STORY_KEY,
         count: 1,
     }];
-    grant(&mut world, player, &key, ActionReason::new(ActionReasonType::NONE));
+    let reason = ActionReason::new(ActionReasonType::NONE);
+    grant(&mut world, player, &key, reason);
 
     force_accept(&mut world, player, ALBEDO_PRE_QUEST, Gate::Skip).unwrap();
     settled(&mut world, &registry, &mut react);
