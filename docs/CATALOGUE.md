@@ -442,8 +442,8 @@ Crates: player-core (`basic/time.rs`, `basic/daily.rs`), game (seam `facts.rs`).
 - [x] **ACC-86** The daily reset runs at 4 am in `[game.daily] timezone` (the host's zone when unset, DST-proof): a login counts every crossed boundary as one refresh, a player online at the boundary is refreshed by a timer (`ServerTimeNotify`), weeks start Monday at the reset hour; a saved boundary on a later day (the clock set back since) holds, with no refresh until the clock passes it.
   - unit-tested: player-core `next_boundary_is_four_in_the_morning_in_the_configured_zone`, `the_reset_stays_at_four_local_across_both_dst_changes`, `a_week_offline_crosses_seven_boundaries_and_emits_one_refresh`, `a_login_on_the_same_day_crosses_nothing`, `the_boundary_timer_refreshes_a_player_who_stays_online`, `a_stamp_on_a_later_day_crosses_no_boundary`, `a_login_before_a_later_saved_boundary_holds_it_and_refreshes_nothing`, `the_boundary_timer_waits_for_the_clock_to_pass_a_later_saved_boundary`, `a_relog_after_a_shift_and_a_reset_refreshes_only_once_the_shifted_day_passed`, `local_month_follows_the_zone`; game `the_daily_time_zone_reads_an_iana_name_and_refuses_an_unknown_one`
   - [ ] **In-game:** with no `[game.daily] timezone` on a host whose clock is not UTC, open Mondstadt's general goods shop; its refresh countdown ends at the next 4 am on the host's clock.
-  - [ ] **In-game:** buy resin once, log out, and log in after the next 4 am boundary has passed while offline; the resin panel's purchase count is back to zero.
-  - [ ] **In-game:** type `time shift +1d` on stdin, buy resin once, then `time reset` and relog; the resin panel's purchase count still shows the one purchase (no second daily refresh of the shifted day).
+  - [x] **In-game:** buy resin once, log out, and log in after the next 4 am boundary has passed while offline; the resin panel's purchase count is back to zero.
+  - [x] **In-game:** type `time shift +1d` on stdin, buy resin once, then `time reset` and relog; the resin panel's purchase count still shows the one purchase (no second daily refresh of the shifted day).
 
 ### 1.12 The bag: granting items
 Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equipment.rs`). Plans: 055, 056, 054. Milestones: M2, M4, M8.
@@ -823,11 +823,11 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
 - [x] **ACC-162** Starting expeditions (`AvatarExpeditionStartReq`, the 7.2 list): several avatars in one request, each checked in official order (open state conds, hours, a free formal avatar, alive (ACC-269), never the traveler, the slot limit of five from rank 36); a refused entry is skipped.
   - unit-tested: player-core `one_request_sends_two_avatars_and_answers_with_both`, `a_start_request_reads_the_7_2_list_before_the_single_fields`, `a_refused_entry_is_skipped_and_an_all_refused_request_answers_its_retcode`, `the_traveler_cannot_go_on_an_expedition`, `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`
   - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point 7), then from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne at the Adventurers' Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between, the avatar shows as done, the reward is collected and the avatar is free again. Call back a second one early; it returns with no reward. Both states hold after a relog.
-  - [ ] **In-game:** send two characters on expeditions at once; both show as dispatched, and after their time both rewards can be collected.
+  - [x] **In-game:** send two characters on expeditions at once; both show as dispatched, and after their time both rewards can be collected.
 - [x] **ACC-163** An expedition finishes on a wall timer after its hours (across a relog, and correctly after the clock is set back, keeping the time it had left and resent at once), the avatar shows as done (`AvatarExpeditionDataNotify`) and the watchers hear it.
   - unit-tested: player-core `a_clock_set_back_keeps_a_running_expedition_its_remaining_time_and_resends_it`, `an_expedition_finishes_after_its_hours_even_across_a_relog`, `an_expedition_the_timer_finishes_tells_the_watchers`, `a_running_expedition_is_rescheduled_on_load`, `an_expedition_started_before_the_clock_went_back_restarts_on_load`, `an_expedition_still_running_when_the_clock_went_back_finishes_at_its_end`
-  - [ ] **In-game:** with the admin clock offset at +1 hour, send an avatar on a four hour expedition, wait a minute and set the offset back to 0; the avatar shows as done when the page's countdown ends, and its reward can be collected without a relog.
-  - [ ] **In-game:** type `time shift +1d` on stdin, send an avatar on a four hour expedition, wait a minute and type `time reset` while staying logged in; the expedition page shows the avatar's countdown at the time it had left (under four hours, not a day more), and the avatar shows as done when it ends.
+  - [x] **In-game:** with the admin clock offset at +1 hour, send an avatar on a four hour expedition, wait a minute and set the offset back to 0; the avatar shows as done when the page's countdown ends, and its reward can be collected without a relog.
+  - [x] **In-game:** type `time shift +1d` on stdin, send an avatar on a four hour expedition, wait a minute and type `time reset` while staying logged in; the expedition page shows the avatar's countdown at the time it had left (under four hours, not a day more), and the avatar shows as done when it ends.
 - [x] **ACC-164** A passive that shortens expeditions in its city (`PROUD_EFFECT_EXPEDITION_SHORTEN_TIME`) brings that avatar back early, fixed at the start.
   - unit-tested: player-core `the_shorten_ratio_is_the_best_one_for_the_expedition_s_city`, `the_duration_takes_the_ratio_off_and_lasts_at_least_a_second`, `a_city_shorten_proud_skill_brings_the_avatar_back_early`
   - [x] **In-game:** send Fischl or Bennett on a four hour Mondstadt expedition; the page shows three hours left, and the avatar is done after three hours, also across a relog. Another avatar sent at the same time still takes four.
@@ -4550,7 +4550,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     (`console/commands.rs`, `seam/scene.rs`)
   - [x] **In-game:** `tp -358 202 -695 3`, wait for butterflies, then `weather rain @<uid>`; the
     butterflies already out fly off at once.
-  - [ ] **In-game:** in scene 3, `spawn gadget 70590008` (a firefly, placed on the avatar); within a
+  - [x] **In-game:** in scene 3, `spawn gadget 70590008` (a firefly, placed on the avatar); within a
     second it vanishes and a firefly appears 5 m away. Walk within 3 m of it; it blinks away again.
     Walk within 3 m of the third one; it stays 3 to 4 s without blinking, then flies off.
   - [x] **In-game:** `tp -2785 199 -4618 3` (crab zone 260, at most five crabs per 600 s), wait
@@ -4578,7 +4578,7 @@ Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
     `the_daily_count_turns_at_four_in_the_morning`,
     `a_count_reset_at_a_later_clock_holds_through_that_day_after_a_rewind`,
     `a_fish_pool_part_round_trips_its_stocks_daily_count_and_owed_fish`
-  - [ ] **In-game:** `tp 1850 196 -1271 3` (scene 3 group 133001055, pool 1002, gadget 70950099);
+  - [x] **In-game:** `tp 1850 196 -1271 3` (scene 3 group 133001055, pool 1002, gadget 70950099);
     fish swim in the pond, walking into it scatters them, and 10 s after leaving it they come back.
   - [ ] **In-game:** at pool 1002, `time shift +1d` and catch a fish, then `time reset` and catch
     another; the gate trace's last `FishPoolDataNotify` reads `today_fish_num` 2, not 1.
@@ -7817,7 +7817,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     Chunk daily on the next two server days. Claim the level 1 free reward; the items arrive and the
     reward shows as claimed after a relog.
   - [x] **In-game:** with a battle pass season open and daily mission 72001 done, log out, run `time shift` past the next daily reset and log back in (the world unloaded); the login's `BattlePassAllDataNotify` already lists 72001 at 1/1 for the new day, no update right after.
-  - [ ] **In-game:** with a battle pass season open, `time shift` past the next Monday reset and `give 204 500` (weekly mission 73017 shows 500/1000), then `time reset` and relog; 73017 still shows 500/1000, not 0.
+  - [x] **In-game:** with a battle pass season open, `time shift` past the next Monday reset and `give 204 500` (weekly mission 73017 shows 500/1000), then `time reset` and relog; 73017 still shows 500/1000, not 0.
 - [x] **FEA-47** Monster-death and weekly boss missions count for every player who fought the monster, host and guest alike in co-op (`MpMonsterKilled`, `BossKilledByHate`).
   - crates: player-watcher, game (`seam/watcher.rs`)
   - [ ] **In-game:** in co-op, defeat the open-world weekly boss of scene 3 group 133002259 (config
@@ -8774,9 +8774,9 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
   - [ ] **In-game:** `tp 1850 196 -1271 3`, lead with an avatar other than the traveler and enter
     fishing at the pond (pool 1002); the traveler leads with the rod out, and walking more than 50 m
     away ends fishing and gives the old lead back.
-  - [ ] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
+  - [x] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
     traveler, then enter a domain; the old lead and team are back in the domain.
-  - [ ] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
+  - [x] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
     traveler, log out from the in-game menu while fishing and log in; the old lead and team are
     back.
   - [ ] **In-game:** enter fishing at pool 1002 with another lead than the traveler, switch the
@@ -10200,7 +10200,7 @@ Crates: feature-home (`wood.rs`). Plans: 075. Milestone: M8.
   - partial: every wood has its limit / the 7.2-only woods 101318 to 101334 take the seeded 50
   - see also: PRO-139
   - [x] **In-game:** open Convert Wood in the realm; each wood shows its weekly limit (e.g. 0/50) and converting one raises the count.
-  - [ ] **In-game:** `time shift +7d` (past the next Monday reset) and convert one wood up to 50/50, then `time reset` and relog; Convert Wood still shows that wood at 50/50 and refuses another conversion.
+  - [x] **In-game:** `time shift +7d` (past the next Monday reset) and convert one wood up to 50/50, then `time reset` and relog; Convert Wood still shows that wood at 50/50 and refuses another conversion.
 
 ### 11.15 Home galleries and group records
 Crates: world-home (`handlers.rs`, unbuilt `groups.rs`, `galleries.rs`), script-world-home. Plans: 052, 051, 053. Milestone: M8.
