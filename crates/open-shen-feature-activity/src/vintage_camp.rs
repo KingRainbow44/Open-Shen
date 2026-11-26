@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::{VintageCampChallengeLevelData, VintageCampChallengeStageData};
 use open_shen_resources::{ResourcePack, VintageCampRow, WatcherTriggerType};
@@ -15,7 +15,7 @@ use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::proto::VintageDetailBin;
 use crate::record::{read_detail, write_detail};
-use crate::vintage::{begin_secs_by_open_day, day_index, insert_sorted};
+use crate::vintage::{day_index, insert_sorted};
 
 /// A stage's `openOrder` 1 camp, the one its opening registers.
 const FIRST_LEVEL: u32 = 1;

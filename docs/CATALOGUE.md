@@ -7763,8 +7763,13 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
 - [x] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
   - unit-tested: feature-shop `an_opening_activity_shop_lists_its_sheets_from_their_open_day_to_the_schedule_end`, `an_activity_shop_with_no_opening_schedule_is_not_open`, `a_shop_that_sells_for_no_activity_schedule_has_no_sheets`; resources `an_activity_shop_row_reads_its_shop_type_as_a_code`, `a_sheet_opens_on_its_last_time_cond_s_day_and_on_day_one_without_one`, `the_real_pack_activity_shop_sheets_match_the_7_2_data`
   - plan: 064, 062 (calendar)
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog, then send `GetActivityShopSheetInfoReq` for shop type 1037; the reply lists sheet 1 from the entry's begin and sheet 2 from the reset of its eighth day, both ending at the entry's end. With the entry removed it answers retcode 706 and no sheets.
-    - blocked: client recovery (7.2 `GetActivityShopSheetInfoReq`)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog, then open the activity's shop (shop type 1037) from its event page; the gate trace shows `GetActivityShopSheetInfoReq` on 26076 with shop type 1037, and the reply lists sheet 1 from the entry's begin and sheet 2 from the reset of its eighth day, both ending at the entry's end. With the entry removed it answers retcode 706 and no sheets.
+- [x] **FEA-352** An activity shop is open only while one of its activity schedules is open (`GetShopReq`, `BuyGoodsReq` and the recommend tab answer 706 otherwise), and its goods follow their sheet: shown once the sheet's conds hold, or before when the sheet is an ahead preview, and sold only once they hold (`FAIL` before).
+  - unit-tested: feature-shop `an_activity_shop_with_no_opening_schedule_refuses_get_shop_and_buy`, `an_activity_shop_lists_goods_of_open_and_previewed_sheets`, `goods_of_a_sheet_not_yet_open_are_not_sold_until_its_day`; resources `a_sheet_reads_its_ahead_preview_flag`
+  - plan: 064, 062 (calendar)
+  - see also: FEA-41
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog, then open the activity's shop (1037); the first sheet's goods are listed and one can be bought, and the second sheet's goods (an ahead preview sheet opening on day 8) show but buying one answers `BuyGoodsRsp` retcode -1 and takes nothing.
+  - [ ] **In-game:** remove the entry and relog; opening shop 1037 (or sending `GetShopReq` for it) answers `GetShopRsp` retcode 706 with no goods.
 - [x] **FEA-42** Shop records (bought counts and their cycles) are saved in the `feature-shop/shop` save part (relog check: FEA-36's limited item).
   - unit-tested: feature-shop `each_part_round_trips`, `each_part_matches_its_golden_bytes`, `an_empty_part_loads_empty_states`, `schema_matches_the_lock_file`
 
@@ -12796,7 +12801,7 @@ Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
 
 - [x] **PRO-120** The shops decode: `GetShopmallDataReq` (27698) with `Rsp` (23106), `GetShopReq` (8825, shop type 12) with `Rsp` (6040), and `ShopGoods` with the limits the client checks (`buy_limit` 11) and the Primogem, Genesis Crystal and Mora prices (`hcoin` 2, `mcoin` 9, `scoin` 10).
   - unit-tested: proto-v72 `v72_get_shopmall_data_req_is_27698`, `v72_get_shop_req_reads_the_shop_type_at_12`, `v72_shop_goods_reads_the_limits_the_client_checks`, `v72_shop_goods_reads_the_primogem_crystal_and_mora_prices_at_2_9_and_10`
-  - partial: `secondary_sheet_id`, `discount_id` and the 7.2-only uint32 at 1473 are unmapped; `GetActivityShopSheetInfoReq` has no 7.2 type (no activity shop sheet)
+  - partial: `secondary_sheet_id`, `discount_id` and the 7.2-only uint32 at 1473 are unmapped
   - see also: PRO-297
   - [x] **In-game:** open the Paimon menu's shop, then a city souvenir shop; the gate trace shows `GetShopmallDataReq` on 27698 answered by `GetShopmallDataRsp` on 23106, then `GetShopReq` on 8825 with the shop type at 12 answered by `GetShopRsp` on 6040, and the shop lists its goods.
   - [x] **In-game:** open a city souvenir shop and pick goods with a purchase limit; it shows the limit minus what was bought, and once bought up to the limit it shows sold out, which needs `ShopGoods.buy_limit` at 11.
@@ -12805,6 +12810,9 @@ Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
 - [x] **PRO-297** `BatchBuyGoodsReq` decodes on 1447 with the goods list at 11 and the shop type at 13, as the 7.2 shop module's batch buy and the Beyond exchange shop's coin buy send it; the uint32 at 9 neither sender sets stays unmapped. Behaviour: FEA-38.
   - unit-tested: proto-v72 `v72_batch_buy_goods_req_is_1447_with_the_list_at_11_and_the_shop_type_at_13`
   - [ ] **In-game:** in the card game shop, select several card goods and buy them together; the gate trace shows `BatchBuyGoodsReq` on 1447 with the shop type at 13 and one entry per goods at 11, never undecodable, answered by `BatchBuyGoodsRsp` on 1773.
+- [x] **PRO-301** `GetActivityShopSheetInfoReq` decodes on 26076 with the shop type at 1, as the 7.2 activity shop page sends it on opening, and is answered on 29854. Behaviour: FEA-41.
+  - unit-tested: proto-v72 `v72_get_activity_shop_sheet_info_req_is_26076_with_the_shop_type_at_1`
+  - [ ] **In-game:** with an activity shop's schedule open (FEA-41's calendar entry), open that shop from its event page; the gate trace shows `GetActivityShopSheetInfoReq` on 26076 with the shop type at 1, never undecodable, answered by `GetActivityShopSheetInfoRsp` on 29854.
 - [x] **PRO-121** Wishes decode: `GetGachaInfoReq` (1481, empty) with `Rsp` (1508, retcode 12), `GachaInfo.is_new_wish` at 1859, `GachaOpenWishNotify` (6518, schedule 6, type 8), `GachaWishReq` (24302, schedule 9, item 11, type 3) and `DoGachaRsp.make_win_50_50` at 462.
   - unit-tested: proto-v72 `v72_get_gacha_info_req_is_the_empty_class_at_1481`, `v72_gacha_info_reads_is_new_wish_at_1859`, `v72_gacha_open_wish_notify_is_6518_with_the_type_at_8`, `v72_gacha_wish_req_is_24302_with_the_schedule_at_9`, `v72_do_gacha_rsp_reads_make_win_50_50_at_462`
   - [x] **In-game:** with no wish banner open, open the wish menu; the gate trace shows `GetGachaInfoReq` on 1481, not undecodable, answered by `GetGachaInfoRsp` on 1508 with retcode 1401 at 12, and the client shows its wish-unavailable result and stays responsive.

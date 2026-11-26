@@ -49,6 +49,18 @@ pub fn boundaries_crossed(last: UnixMillis, now: UnixMillis, rules: DailyRules) 
     crossed.clamp(0, i64::from(u32::MAX)) as u32
 }
 
+/// Official `getBeginTimeByOpenDay`: the begin for day 1, else the reset starting that day.
+pub fn begin_secs_by_open_day(open_day: u32, begin: UnixMillis, rules: DailyRules) -> u32 {
+    let at = if open_day <= 1 {
+        begin
+    } else {
+        let first = last_boundary(begin, rules);
+        (1..open_day).fold(first, |at, _| next_boundary(at, rules))
+    };
+
+    u32::try_from(at.as_secs()).unwrap_or(u32::MAX)
+}
+
 /// Calendar month, `year * 12 + month`, of the local date at `at`.
 pub(crate) fn local_month(at: UnixMillis, rules: DailyRules) -> u32 {
     let (year, month) = civil_year_month(rules.timezone.local_day(at, 0));
