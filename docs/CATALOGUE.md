@@ -7880,7 +7880,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     unavailable; after leaving the domain it shows available again.
 - [x] **FEA-89** Profile changes (signature, picture, showcase) republish the player's brief, so friends see them; multi keeps the brief of the newest login and publish, whatever the region clock says.
   - unit-tested: feature-social `the_brief_carries_the_showcase_in_display_order`; multi `an_old_sessions_late_leave_is_older_than_a_new_logins_brief`, `a_restarted_games_reset_count_wins_under_its_newer_epoch`, `within_a_login_the_count_orders_and_a_redelivery_is_not_older`, `a_row_from_before_the_version_loses_even_with_a_later_last_active`, `a_brief_older_than_the_stored_one_is_dropped`; game `a_brief_is_stamped_with_its_sessions_login_epoch_and_count`
-  - [ ] **In-game:** with a friend online, run `time shift +1d`, change the signature, run `time reset`, relog and change the signature again; the friend reopens this profile and sees the second signature, and the server log shows no "older than the stored one dropped" line for this uid.
+  - [x] **In-game:** with a friend online, run `time shift +1d`, change the signature, run `time reset`, relog and change the signature again; the friend reopens this profile and sees the second signature, and the server log shows no "older than the stored one dropped" line for this uid.
   - [ ] **In-game:** change the signature with a friend online; the friend reopens this profile and
     sees the new signature.
   - [ ] **In-game:** change the profile picture with a friend online; the friend's list and this
