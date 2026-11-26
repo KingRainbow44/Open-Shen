@@ -23,7 +23,7 @@ use crate::enter::leave_world;
 use crate::events::WorldFullKick;
 use crate::forecast::on_scene_weather_forcast;
 use crate::ids::EntityIndex;
-use crate::info::{InfoHooks, sync_avatar_look, sync_team_resonance};
+use crate::info::{InfoHooks, ResonanceResend, sync_avatar_look, sync_team_resonance};
 use crate::invoke::{CombatInvokeRoutes, on_combat_invocations};
 use crate::location::{LOCATION_PERIOD, broadcast_locations};
 use crate::movement::{
@@ -63,7 +63,7 @@ fn build(r: &mut Registrar) {
             (
                 sync_scene_team,
                 sync_avatar_look,
-                sync_team_resonance,
+                sync_team_resonance.in_set(ResonanceResend),
                 resend_unlock_facts,
             )
                 .in_set(Phase::World),

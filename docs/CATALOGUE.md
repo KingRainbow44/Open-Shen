@@ -6284,10 +6284,12 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
 - [x] **CMB-151** A pose parameter meta row is stored for late joiners (CMB-96 replays it).
   - unit-tested: world-ability `set_pose_parameter_stores_it_for_late_joiners`
 - [x] **CMB-152** Elemental resonance counts on the server: the `TeamResonance_*` embryo player-core grants (ACC-190) takes the override map the 7.2 client echoes for it, so a recomputed hit includes the resonance's ATK bonus.
-  - unit-tested: world-ability `the_client_echo_of_an_embryo_sets_the_map_its_modifiers_read`; world-combat `the_observed_hits_differ_only_by_the_pyro_resonance`
+  - unit-tested: world-ability `the_client_echo_of_an_embryo_sets_the_map_its_modifiers_read`; world-combat `the_observed_hits_differ_only_by_the_pyro_resonance`; world-ability `a_resonance_resend_carries_the_embryos_granted_in_the_same_pass`
   - [x] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, set up Amber, Bennett, Zhongli and Kaeya (Pyro resonance), then hit a Lv1 hilichurl with Kaeya's E and another with Zhongli's normal attacks; each "server damage" line matches the client's number and the HP bar drops by it.
   - [ ] **In-game:** in co-op with two Pyro characters split across both players, the resonance applies once: ATK on each player's attributes page includes the 25% bonus a single time.
     - FAIL 2026-11-26 L16-6: Amber (host) and Mavuika (guest) get `team_resonance_list` [10101], but neither attributes page shows the 25% (Mavuika base and current ATK both 62.82).
+    - FAIL 2026-11-26 L16-6: `team_resonance_list [10101]` reached both, but neither page showed a bonus and the server's props for the guest's Mavuika held no `6`. Fixed for rerun: the guest's scene team resend went out before its new embryos were granted, so the guest's client never added `TeamResonance_Fire_Lv2` to its own avatars; the grant now runs first. No `6` in the server's notifies is official 3.4 (it notifies no ability-layer prop), so whether the page can show the bonus is unconfirmed.
+  - [ ] **In-game:** capturing packets, in co-op with two Pyro characters split across both players, let the guest join after the host's team is set; the guest's `ClientAbilityChangeNotify` adds `TeamResonance_Fire_Lv2` with `TeamResonance_Fire_Lv2_AttackRatio` 0.25 to each of its own field avatars, as the host's does.
 - [x] **CMB-94** Modifiers (official bounds): id 0 and ids above 2000 refused (`[game.ability] max_instanced_modifier_id` raises the bound), server buff modifiers in their own id space; the code switch `expire_modifiers` (off, no config key, so no in-game check) removes a modifier one second past its duration.
   - unit-tested: world-ability `server_buff_modifiers_use_their_own_id_space`, `a_modifier_id_above_2000_is_refused_by_default_as_official`, `a_raised_bound_accepts_a_larger_modifier_id`, `a_modifier_past_its_duration_and_grace_is_expired`, `modifiers_never_expire_by_default`, `modifier_id_zero_is_rejected_as_official`
 - [x] **CMB-95** Client ability init (`ClientAbilityInitFinishNotify`, the combine notify, `ClientAbilityChangeNotify`) is dispatched with official caps, finishes init and is forwarded once to the other players; an avatar leaving its scene clears its abilities, and entering rebuilds them for the new scene.
@@ -6378,10 +6380,12 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - unit-tested: world-ability `set_global_value_v2_sets_and_notifies_the_scene`, `set_global_value_v2_clamps_a_limited_value_and_leaves_a_random_one_to_the_client`
   - [ ] **In-game:** in co-op, both players use their skills and bursts on a hilichurl camp; the
     effects play on both clients, and the server log has no `AbilityInvocationFailNotify` other than
-    `invoke target ... is not in the scene` for a monster that died a moment before (official 3.4
-    fails those the same way). The 7.2 client sent no `SetGlobalValueV2` invoke for Charlotte's hold
-    E or Chiori's E.
     - FAIL 2026-11-26 L16-7: effects show on both clients, but the team entity's REMOVED for instanced modifier 8 is refused (`has no modifier InstancedModifierId(8)`).
+    `invoke target ... is not in the scene` for a monster or gadget that died a moment before, and
+    a team entity modifier `REMOVED` whose add rode in an init the sender sent for another
+    player's client gadget (official 3.4 fails those the same way). The 7.2 client sent no
+    `SetGlobalValueV2` invoke for Charlotte's hold E or Chiori's E.
+    - FAIL 2026-11-26 L16-7: the host's team entity refused `REMOVED` of instanced modifier 8, and a gadget target (Amber's bunny) was not in the scene. Fixed for rerun (check reworded, no server change): the host's client sent `ClientAbilityInitFinishNotify` for the guest's Mavuika battle weapon gadget, carrying that modifier's add on its own team entity; official 3.4 drops such an init whole (`canHandleAbilityInvoke` on the notify's entity) and answers the later `REMOVED` with `AbilityInvocationFailNotify`, as here. The bunny died 6 ms before the invoke naming it, the same race as the monsters.
 - [x] **CMB-161** `CopyGlobalValue` copies the applier's reaction damage into the server map, only under its switch and its one rule.
   - unit-tested: world-ability `copy_global_value_copies_the_applier_reaction_damage_into_the_server_map`, `copy_global_value_copies_nothing_off_the_switch_or_its_one_rule`
 - [ ] **CMB-109** The stage 1 value actions left: `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap` and `SetOvergrowDamgeToGlobalValue`.

@@ -173,6 +173,17 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   after a `tp` came before the client's `PostEnterSceneReq` (041's rule). Found on the way: a
   dungeon now lands at its script's first born point, as official (DUN-112, 050 11-26 entry).
   Tests: ACC-233, DUN-112.
+- [ ] **L16-6** (fixed for rerun) Co-op Pyro resonance (Amber host, Mavuika guest) reached both
+  lists, but no attributes page showed the 25% bonus. The guest's scene team resend went out
+  before its new resonance embryos were granted, so its client never added the ability to its own
+  avatars; the grant now runs first. The server notifying no ATK percent is official 3.4 (no
+  ability-layer prop is notified), so whether the page can show the bonus is unconfirmed; the new
+  packet check settles the server side (044, 11-26 entry). Tests: CMB-152.
+- [ ] **L16-7** (fixed for rerun, check reworded) A team entity modifier `REMOVED` was refused in
+  a co-op fight: its add rode in the host's init for the guest's Mavuika battle weapon, which
+  official 3.4 drops whole and then fails the `REMOVED` the same way. The gadget target not in
+  the scene was Amber's bunny dying 6 ms before, the same race as the monsters (044, 11-26
+  entry). Tests: CMB-160.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25

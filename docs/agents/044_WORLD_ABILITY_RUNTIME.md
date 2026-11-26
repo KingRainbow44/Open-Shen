@@ -1849,3 +1849,16 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   maps `is_serverbuff_modifier` on `AbilityAppliedModifier` (16), `AbilityAttachedModifier` (6)
   and `AbilityMixinRecoverInfo` (10), so E35c's server buff flag reaches the 7.2 client; the
   applied modifier's flag sat at 14, a durability bool. No change in this crate.
+- [11-26-2026] (16:52:59) On `fix/world-ability-team-entity-resonance` (L16-6, L16-7):
+  `sync_granted_abilities` now runs before world-scene's `ResonanceResend`. Both ran in
+  `Phase::World` unordered, and when a guest joined, the resonance resend went out with the old
+  embryos; the guest's avatars were not yet initialised, so no `AbilityChangeNotify` followed and
+  its client never added `TeamResonance_Fire_Lv2`. Test
+  `a_resonance_resend_carries_the_embryos_granted_in_the_same_pass`. Read against official 3.4:
+  the resonance is a talent whose `AddAbility` mixin the client runs, its `Actor_AttackRatio`
+  lands in the ability layer, and `notifyDiffProp` builds its map without that layer, so no
+  `ATTACK_PERCENT` in the server's notifies is official. L16-7 needs no change: official
+  `onClientAbilityInitFinishNotify` drops a whole init whose entity the sender has no authority
+  over (`canHandleAbilityInvoke`, which passes weather, scene and team entities), entries on the
+  sender's own team entity included, and `metaHandlerModifierChange` answers a `REMOVED` it cannot
+  find with `invokeFailNotify`. In-game checks under CMB-152 and CMB-160, not run.

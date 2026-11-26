@@ -26,7 +26,7 @@ use open_shen_proto::game::{
     ClientAbilityChangeNotify, ClientAbilityInitFinishNotify,
 };
 use open_shen_world_combat::CombatSet;
-use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
+use open_shen_world_scene::info::{EntityInfoFn, InfoHooks, ResonanceResend};
 
 pub use error::AbilityError;
 pub use exec::actions::{
@@ -83,7 +83,8 @@ fn build(r: &mut Registrar) {
         schedule.add_systems(
             grant::sync_granted_abilities
                 .in_set(Phase::World)
-                .before(CombatSet::Recalc),
+                .before(CombatSet::Recalc)
+                .before(ResonanceResend),
         );
     });
     r.on_notify::<AbilityInvocationsNotify>(invoke::on_ability_invocations);

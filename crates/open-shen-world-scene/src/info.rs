@@ -256,6 +256,10 @@ pub(crate) fn sync_avatar_look(world: &mut World, avatars: &mut QueryState<LookQ
 type LookQuery = (Entity, &'static AvatarSceneInfo, Option<&'static ShownLook>);
 type LookFilter = Changed<AvatarSceneInfo>;
 
+/// Holds `sync_team_resonance`; an embryo change must run before it or the resend goes out stale.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, SystemSet)]
+pub struct ResonanceResend;
+
 /// On every avatar whose resonance list was seen: the ids the scene was last told about.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ShownResonances(Vec<u32>);
