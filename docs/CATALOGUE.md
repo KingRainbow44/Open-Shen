@@ -5717,14 +5717,15 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
   - unit-tested: world-ability `equip_affix_start_notifies_the_owner_with_the_cd`, `a_start_inside_the_cooldown_restarts_it`
   - [ ] **In-game:** equip a weapon whose passive has a cooldown (Favonius Sword) and land a crit that procs it; particles drop, and the passive does not proc again until its 12 s cooldown ends.
 - [x] **CMB-153** Weapon passives and artifact set bonuses grant their abilities and talents to the wielder (`AbilitySource::EquipAffix`): the weapon's affixes, then the active set bonuses, each by affix id, refreshed on wear, take-off, refinement and set count changes.
-  - partial: the grants are built / official's platform-exclusive weapon affix rules (server data, 079 "Platform exclusive weapon affixes": every passive applies on every platform) and `AvatarInfo.equip_affix_list` (each affix's left cooldown)
-  - unit-tested: player-core `equip_affixes_grant_the_weapon_affix_then_the_set_bonuses`, `a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none`, `one_piece_of_a_set_grants_no_bonus`, `a_worn_weapon_grants_its_affix_and_a_swap_moves_it`, `a_set_bonus_applies_at_two_pieces_and_drops_when_one_comes_off`, `refining_a_worn_weapon_grants_the_new_refinement_s_affix_params`
-  - plan: 044, 056
-  - crates: player-core (`avatar/props.rs`)
+  - partial: the grants and `AvatarInfo.equip_affix_list` (each affix's left cooldown, official `EquipComp::toClient`) are built / official's platform-exclusive weapon affix rules (server data, 079 "Platform exclusive weapon affixes": every passive applies on every platform) and the affix cooldowns' save (official `AvatarBin.avatar_equip_affix_list`), so a relog clears them
+  - unit-tested: player-core `equip_affixes_grant_the_weapon_affix_then_the_set_bonuses`, `a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none`, `one_piece_of_a_set_grants_no_bonus`, `a_worn_weapon_grants_its_affix_and_a_swap_moves_it`, `a_set_bonus_applies_at_two_pieces_and_drops_when_one_comes_off`, `refining_a_worn_weapon_grants_the_new_refinement_s_affix_params`; world-ability `the_equip_affix_list_holds_each_cooling_affix_with_its_left_time`, `an_avatar_without_affix_cooldowns_lists_none`
+  - plan: 044, 045, 056
+  - crates: player-core (`avatar/props.rs`), world-ability (`exec/actions/affix.rs`), game (`seam/avatar.rs`)
   - [ ] **In-game:** equip Aquila Favonia on a sword user and let a hilichurl hit them below full HP; the passive heals them and hits nearby enemies, and does not trigger again for 15 s. Swap Aquila to another avatar; the first no longer triggers it.
   - [ ] **In-game:** wear 4-piece Noblesse Oblige and use the burst; the party shows the Noblesse ATK buff icon. Take one piece off and burst again; no buff icon appears.
   - [ ] **In-game:** note the heal of the Aquila Favonia check, refine the worn Aquila to refinement 2 and trigger the passive again at the same HP; the heal number is larger.
   - [ ] **In-game:** with Wavebreaker's Fin on a polearm user, use the burst on a training dummy with a four-member team, then swap two members for avatars with lower max energy (team change) and burst again; the second burst's damage is lower.
+  - [ ] **In-game:** capturing packets in co-op, let a hilichurl trigger the Aquila Favonia passive of the host's field avatar, then within 15 s have the host swap another member of the team out (team change); the guest's `SceneTeamUpdateNotify` carries that avatar's `avatar_info.equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000. A team update more than 15 s after the trigger lists none.
 - [ ] **CMB-154** Decide whether the seam drops its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146); until answered it stays.
   - blocked: human decision (045 open question: `AvatarSkillInfoNotify` on a full entry)
 

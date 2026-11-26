@@ -929,7 +929,11 @@ Player-owned `AvatarInfo` fields: `avatar_id`, `guid`, `prop_map`, `equip_guid_l
 `pending_promote_reward_list`, `costume_id`, `trial_avatar_info`, `unlocked_skill_depot_id_list`,
 `team_resonance_list` (057), and the 7.2 fields for the trace effect, the weapon skin, the extra
 level tier and the effective max level. World-owned and filled through `WorldAvatarView`:
-`life_state`, `fight_prop_map`, `equip_affix_list`. The `skill_map` cooldowns come from 045's
+`life_state`, `fight_prop_map`, `equip_affix_list`. `equip_affix_list` is world-ability's
+`equip_affix_list(world, avatar)`: each affix of 045's `AffixCooldowns` still cooling at the
+owner's player clock, by affix id, `left_cd_time` its end minus now (official
+`EquipComp::toClient`'s `cd - pass`, after `notifyAllData`'s `updateAffixCdTime` drops the ended
+ones; official's other callers skip that update and list stale values). The `skill_map` cooldowns come from 045's
 `SkillCooldowns` seam component, read directly (045 "Skill cooldowns"). A function table set by
 the game is used instead of a trait, so player-core builds `AvatarDataNotify` without naming
 world-combat.
@@ -1346,8 +1350,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
     artifact main and sub stats, set bonuses), `active_set_affixes`, `rebuild_equip`.
   - [x] The `SkillDepot` source: `depot_abilities`, `rebuild_depot` on obtain and `Spawned`.
   - [x] The `EquipAffix` source: `equip_affix_grants` in `rebuild_equip` (CMB-153).
-  - [ ] The platform-exclusive weapon affix rules (079#platform-exclusive-weapon-affixes) and
-    `AvatarInfo.equip_affix_list`.
+  - [ ] The platform-exclusive weapon affix rules (079#platform-exclusive-weapon-affixes).
+  - [x] `AvatarInfo.equip_affix_list` from 045's `AffixCooldowns`.
 - [x] `obtain.rs`: tests, then `obtain`, `add_talent_material`; unstub 055's use-on-gain call.
 - [x] `level.rs`: golden tests, then upgrade, promote, rewards and handlers.
   - [x] M4: exp walk, `check_upgrade` and `upgrade`, `check_promote` and `promote`, the
@@ -2142,3 +2146,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   run on. A team change needs nothing more: the grants live on the avatar entity. Not built:
   official `EquipComp::toClient`'s `AvatarInfo.equip_affix_list` (each affix's left cooldown).
   Tests seen failing on a `todo!()` stub first; in-game checks under CMB-153, unticked.
+- [11-25-2026] (20:31:25) On `feat/world-env-animal-escape`: `AvatarInfo.equip_affix_list` (official
+  `EquipComp::toClient`) is world-ability's new `equip_affix_list`, each affix of
+  `AffixCooldowns` still cooling at the owner's player clock with its time left, filled by the
+  seam's `world_avatar_fields` before the saved-state branch, so every `AvatarInfo` carries it.
+  Not built: official saves the cooldowns (`AvatarBin.avatar_equip_affix_list`, id, passed time
+  and cd); `AffixCooldowns` is runtime, so after a relog the list is empty. Tests seen failing on
+  a `todo!()` stub first; in-game check under CMB-153, not run.
