@@ -25,7 +25,7 @@ use crate::scene::{SceneRoot, despawn_scene, get_or_spawn_scene, players_in_scen
 use crate::team::entities::{ensure_mp_level, spawn_team_entity, team_entity};
 use crate::team::notify::scene_team_update;
 use crate::team::{
-    CurrentAvatar, OnField, Unentered, allowed_avatars, field_avatars, field_players, on_field,
+    CurrentAvatar, OnField, Unentered, allowed_avatars_now, field_avatars, field_players, on_field,
     resize_fields, world_host,
 };
 use crate::weather::{enter_weather, leave_weather};
@@ -167,7 +167,7 @@ fn place_field_avatars(
     let desired = field_avatars(
         &team.avatars,
         current,
-        allowed_avatars(players, world_host(world, uid)),
+        allowed_avatars_now(world, players, world_host(world, uid)),
     );
     let held = on_field(world, player);
     let transform = Transform {
