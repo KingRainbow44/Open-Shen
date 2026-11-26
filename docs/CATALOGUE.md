@@ -6811,6 +6811,8 @@ Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 
 - [ ] **QST-39** The post-3.4 conds the 7.2 data uses (97 types, only `PRESENT_AT_SPECIFIC_SCENE` recovered): `QUEST_GLOBAL_VAR_NOT_EQUAL`, `IN_VEHICLE_BY_FEATURETAG`, `QUEST_STATE_NOT_EQUAL`, `STATE_INTERVAL`, `PACK_HAVE_ANY_ITEM`, `PLAYER_CURRENT_AVATAR`, `GROUP_GADGET_STATE_EQUALS` and the rest; each blocks its main quests until recovered.
   - blocked: client recovery (each cond's meaning, by the recovery rule of 059)
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+- [ ] **QST-261** The accept cond `IS_DAYTIME` (3 steps of main 20742): the 3.4 data names it, but the 3.4 server has no handler for it, so it is unbuilt and blocks 20742.
+  - blocked: client recovery (which game hours count as daytime, by the recovery rule of 059)
 - [ ] **QST-40** Finish and fail lists mixing `PRESENT_AT_SPECIFIC_SCENE` or `ITEM_NUM_*` with other contents follow the right comb (the 7.2 data has no `finishCondComb` or `failCondComb` for 103 finish and 17 fail lists, read as AND).
   - partial: read as AND, so none becomes impossible / some read as an OR (16 `ENTER_ROOM` plus `PRESENT_AT_SPECIFIC_SCENE` lists wait for a fresh room entry; 303804 needs all four scenes)
   - blocked: server data (079 "Quest accept data")
@@ -6921,7 +6923,11 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - plan: 059 (the M5 content rows with no driver)
   - partial: nothing built / no 7.2 quest, talk or overlay row names them, so no main waits on them
 - [ ] **QST-58** The three `IRODORI_*` objectives, with the Irodori activity kinds (062).
-- [ ] **QST-59** The post-3.4 objectives the 7.2 data uses beyond the recovered ones (`SCENERY_STATE_EQUAL`, `PARENT_QUEST_STATE_EQUAL`, `QUEST_GLOBAL_VAR_NOT_EQUAL`, `LEAVE_VEHICLE`, the `ABYSS_WAR_*` and `*_FEATURE_TAG_VEHICLE` kinds, `FINISH_ANY_FOOD_COOK` and the rest of the 35); each blocks its main quests until recovered.
+  - partial: nothing built / official 3.4 sets each to 1 on its theme id (`params[0]`), but 062 has no Irodori kind to raise them, so 10 steps of mains 72687 to 72693 stay gated
+- [ ] **QST-260** The roguelike objective `ENTER_ROGUE_DUNGEON` (11 steps of mains 40020 to 40022): official 3.4 adds 1 when a roguelike dungeon's stage matches `params[0]`.
+  - plan: 059, 062 (the `NEW_ACTIVITY_ROGUELIKE_DUNGEON` kind, not built)
+  - blocked: server data (079 "Roguelike dungeon weights")
+- [ ] **QST-59** The post-3.4 objectives the 7.2 data uses beyond the recovered ones (`SCENERY_STATE_EQUAL`, `PARENT_QUEST_STATE_EQUAL`, `QUEST_GLOBAL_VAR_NOT_EQUAL`, `LEAVE_VEHICLE`, the `ABYSS_WAR_*` and `*_FEATURE_TAG_VEHICLE` kinds, `FINISH_ANY_FOOD_COOK` and the rest; 26 types over 205 steps of the 7.2.0 pack); each blocks its main quests until recovered.
   - blocked: client recovery (each content's meaning, by the recovery rule of 059)
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
 
@@ -7158,6 +7164,10 @@ Crates: player-quest (`bargain.rs`). Plans: 060. Milestone: M5.
 - [x] **QST-105** `GetBargainDataReq` and `GetAllActivatedBargainDataReq` answer the running bargains' snapshots; a bargain never started answers 404.
   - unit-tested: player-quest `the_requests_answer_404_for_a_bargain_never_started`
   - [ ] **In-game:** in a running bargain, close its haggle screen and reopen it; the price and mood shown match the last offer.
+- [x] **QST-259** The bargain objective `ITEM_LESS_THAN_BARGAIN` (official `isPlayerItemLessThanBargainLimit`): set to 1 on any lost item, or at the step's start, while its bargain is unfinished and the player holds less of the bargain's item than the top of its asked price; nothing sets it back. Main 1013's three bargain steps fail on it, so the gate no longer holds 1013.
+  - unit-tested: player-quest `the_bargain_limit_holds_only_under_an_unfinished_bargain_s_top_price`, `losing_items_under_a_running_bargain_s_top_price_fails_its_quest`, `a_quest_started_too_poor_for_its_running_bargain_fails_at_once`, `the_bargain_limit_moves_on_a_lost_item_only_while_unaffordable`; real pack `the_bargain_main_is_startable`, `finishing_main_1014_s_last_step_accepts_the_bargain_main_s_entrance`
+  - [ ] **In-game:** with main 1014 running, type `quest finish 101407 @<uid>`; step 101301 of main 1013 is accepted on its own, with no accept command.
+  - [ ] **In-game:** holding fewer than 20000 of item 100496, type `quest accept 101303 --force @<uid>`; the bargain starts and the step fails at once, and 101304 is accepted.
 
 ### 9.10 Item giving
 Crates: player-quest (`giving.rs`), script-player-quest (`giving.rs`). Plans: 060, 053. Milestones: M5, M8.
