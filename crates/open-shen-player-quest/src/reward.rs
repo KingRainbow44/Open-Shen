@@ -108,6 +108,8 @@ mod tests {
             .unwrap();
         assert_eq!(hint.reason, ActionReasonType::QUEST_REWARD.0 as u32);
         assert_eq!(hint.quest_id, MAIN.0);
+        // Official 3.4 hides it only for a gadget's general reward, never for a quest's.
+        assert!(!hint.is_general_reward_hidden);
     }
 
     #[test]

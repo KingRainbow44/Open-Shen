@@ -2663,3 +2663,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     (empty requests 26712 and 23809 from one main screen prompt are the candidates); and
     `JourneyStartPickGameReq` and `JourneyInvitePickGameReq`, whose 7.2 classes the activity
     module still builds but give no command id.
+- [11-26-2026] (08:51:59) From 055's L15-5: `ItemAddHintNotify` gains `is_general_reward_hidden`
+  at 7, read statically from the 7.2 client: the dump puts field 7 at the class's 0x32, and the
+  hint handler (0x153CB56E0) tests that byte once its popup list is filled and, when set, skips
+  the whole per-reason popup dispatch (a reason 2 hint left false fires the centre Obtained
+  popup, as a runtime trace of the handler confirmed). The other three bools (12, 13 and 14 at
+  0x30, 0x31 and 0x33) stay unmapped. Golden test
+  `v72_item_add_hint_notify_hides_the_general_reward_at_7`, seen failing first.
