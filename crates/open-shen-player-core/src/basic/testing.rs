@@ -103,6 +103,9 @@ pub(crate) const LOOT_CHEST_DROP: DropId = DropId(7_000_600);
 pub(crate) const CLAIMABLE: ItemId = ItemId(900_003);
 /// A made-up quest item: `ITEM_USE_ADD_CUR_HP` 300 on the current team, as 7.2's 100145 with 0.
 pub(crate) const HP_ITEM: ItemId = ItemId(900_004);
+/// A made-up chain item: `ITEM_USE_ADD_GADGET_CHAIN_LEVEL` 2 on `ITEM_CHAIN`, as 7.2's 121615 with 1.
+pub(crate) const CHAIN_ITEM: ItemId = ItemId(900_005);
+pub(crate) const ITEM_CHAIN: u32 = 100_010;
 /// A made-up material with `stackLimit` 1.
 pub(crate) const SINGLE: ItemId = ItemId(900_001);
 /// A made-up material with `useOnGain`, which nothing applies yet.
@@ -649,6 +652,12 @@ fn material_rows() -> Vec<MaterialRow> {
             use_target: ItemUseTarget::CurTeam,
             ..usable(HP_ITEM, ItemUseOp::AddCurHp, &["300"], 2)
         },
+        usable(
+            CHAIN_ITEM,
+            ItemUseOp::AddGadgetChainLevel,
+            &[ITEM_CHAIN.to_string().as_str(), "2", ""],
+            1,
+        ),
         weapon_ore(ORE, "400"),
         weapon_ore(FINE_ORE, "2000"),
         weapon_ore(MYSTIC_ORE, "10000"),

@@ -13,6 +13,7 @@ use open_shen_resources::{SubQuestRow, Table};
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_dungeon::def::DungeonKind;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
+use open_shen_world_gadget::reward_point::latest_reserved_time;
 use open_shen_world_scene::enter::{LeavingWorld, in_dungeon, in_own_main_world, is_entering};
 use open_shen_world_scene::world::{WorldMode, WorldState};
 
@@ -224,8 +225,27 @@ pub(crate) fn can_kick(world: &World, kicker: Uid, target: Uid) -> Result<Entity
     if in_dungeon(world, player) {
         return Err(Retcode::DUNGEON_CANNOT_KICK);
     }
+    if latest_reserved_time(world, target) != 0 {
+        return Err(Retcode::MP_GUEST_HAS_REWARD_REMAINED);
+    }
 
     Ok(player)
+}
+
+/// Official `getQuitMpValidTime`: for the host in co-op, when its guests' last reward point ends.
+pub(crate) fn quit_mp_valid_time(world: &World, uid: Uid) -> u32 {
+    let state = world.resource::<WorldState>();
+    if uid != state.owner || state.mode != WorldMode::Multi || players(world) <= 1 {
+        return 0;
+    }
+
+    world
+        .resource::<PlayerIndex>()
+        .iter()
+        .filter(|(guest, _)| *guest != state.owner)
+        .map(|(guest, _)| latest_reserved_time(world, guest))
+        .max()
+        .unwrap_or(0)
 }
 
 pub(crate) fn can_back(world: &World, player: Entity) -> Result<Back, Retcode> {
@@ -290,8 +310,11 @@ fn reserved(world: &World, now: UnixMillis) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use open_shen_ecs::prelude::Registry;
-    use open_shen_types::QuestId;
+    use open_shen_types::{ConfigId, GroupId, QuestId};
+    use open_shen_world_gadget::reward_point::RewardPoints;
     use open_shen_world_scene::enter::{LeavingWorld, ScenePresence};
     use open_shen_world_scene::kind::SceneKind;
 
@@ -299,6 +322,8 @@ mod tests {
 
     use super::*;
     use crate::coop::testing::{self, GUEST, HOST, NOW, into_dungeon, set_mp_setting};
+
+    const NOW_S: u32 = (NOW.0 / 1000) as u32;
 
     fn host_world() -> (std::sync::Arc<Registry>, World, Entity) {
         let registry = testing::registry();
@@ -575,6 +600,47 @@ mod tests {
             can_kick(&world, HOST, GUEST),
             Err(Retcode::DUNGEON_CANNOT_KICK)
         );
+    }
+
+    /// A reward point at `created` (unix seconds) that only `uid` may still take.
+    fn reward_point(world: &mut World, config_id: u32, uid: Uid, created: u32) {
+        let key = (GroupId(133002369), ConfigId(config_id));
+        let mut points = world.get_resource_or_init::<RewardPoints>();
+        points.create(key, &BTreeSet::from([uid]), created);
+    }
+
+    #[test]
+    fn a_guest_a_reward_point_still_holds_cannot_be_kicked() {
+        let (registry, mut world, _) = host_world();
+        set_mode(&mut world, WorldMode::Multi);
+        testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        reward_point(&mut world, 1, GUEST, NOW_S - 30);
+        assert!(can_kick(&world, HOST, GUEST).is_ok());
+
+        reward_point(&mut world, 2, GUEST, NOW_S - 29);
+        let held = Err(Retcode::MP_GUEST_HAS_REWARD_REMAINED);
+        assert_eq!(can_kick(&world, HOST, GUEST).map(|_| ()), held);
+        assert_eq!(quit_mp(&world, NOW).map(|_| ()), held);
+
+        let key = (GroupId(133002369), ConfigId(2));
+        world.resource_mut::<RewardPoints>().interact(key, GUEST);
+        assert!(can_kick(&world, HOST, GUEST).is_ok());
+    }
+
+    #[test]
+    fn only_a_host_in_co_op_waits_for_its_guests_last_reward_point() {
+        let (registry, mut world, _) = host_world();
+        testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        let second = Uid(30002);
+        testing::player(&mut world, &registry, second, SceneKind::BigWorld);
+        reward_point(&mut world, 1, GUEST, NOW_S - 10);
+        reward_point(&mut world, 2, second, NOW_S);
+        reward_point(&mut world, 3, HOST, NOW_S + 60);
+        assert_eq!(quit_mp_valid_time(&world, HOST), 0);
+
+        set_mode(&mut world, WorldMode::Multi);
+        assert_eq!(quit_mp_valid_time(&world, HOST), NOW_S + 30);
+        assert_eq!(quit_mp_valid_time(&world, GUEST), 0);
     }
 
     #[test]

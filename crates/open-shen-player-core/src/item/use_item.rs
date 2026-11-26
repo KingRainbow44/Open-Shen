@@ -10,6 +10,7 @@ use super::cooldown::{in_cooldown, start};
 use super::pay::{Cost, CostToken, check_cost, owned_equipment, pay};
 use super::{ActionReason, ItemStacks, check_grant, check_loose, classify, grant, stack_limit};
 use crate::event::{PlayerEventKind, emit_player};
+use crate::scene_progress::{ChainNotify, chain_level, set_chain_level};
 
 /// World effects the seam applies; amounts are already multiplied as official multiplies them.
 #[derive(Clone, Debug, PartialEq)]
@@ -101,7 +102,7 @@ impl UsePlan {
 const REASON: ActionReasonType = ActionReasonType::PLAYER_USE_ITEM;
 
 /// Not built: the `PLAYER_AVATAR` target, an unknown target, unclaimed ops.
-const BUILT_OPS: [ItemUseOp; 8] = [
+const BUILT_OPS: [ItemUseOp; 9] = [
     ItemUseOp::AddItem,
     ItemUseOp::OpenRandomChest,
     ItemUseOp::AddElemEnergy,
@@ -110,6 +111,7 @@ const BUILT_OPS: [ItemUseOp; 8] = [
     ItemUseOp::AddCurHp,
     ItemUseOp::ReliveAvatar,
     ItemUseOp::AddServerBuff,
+    ItemUseOp::AddGadgetChainLevel,
 ];
 
 /// Official `checkUseItem`; `&mut` for the bag checks' exceed notify.
@@ -325,6 +327,7 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
             ItemUseOp::AddServerBuff => {
                 effects.extend(server_buff(item_use, row.use_target, &targets));
             }
+            ItemUseOp::AddGadgetChainLevel => add_chain_levels(world, player, item_use, count),
             _ => {}
         }
     }
@@ -404,21 +407,39 @@ fn server_buff(item_use: &ItemUse, target: ItemUseTarget, avatars: &[Guid]) -> O
     })
 }
 
+/// `["100010", "1"]`: the chain and the levels each use adds, past `maxLevel` clamped.
+fn add_chain_levels(world: &mut World, player: Entity, item_use: &ItemUse, count: u32) {
+    let param = |slot: usize| item_use.use_param.get(slot)?.parse::<u32>().ok();
+    let (Some(chain_id), Some(levels)) = (param(0), param(1)) else {
+        warn!("chain item params {:?} unreadable", item_use.use_param);
+        return;
+    };
+
+    let level = chain_level(world, player, chain_id).unwrap_or(0);
+    let raised = level.saturating_add(levels.saturating_mul(count));
+    set_chain_level(world, player, chain_id, raised, ChainNotify::Send);
+}
+
 fn param_f32(item_use: &ItemUse, slot: usize) -> Option<f32> {
     item_use.use_param.get(slot)?.parse().ok()
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
     use open_shen_proto::MessageKind;
-    use open_shen_proto::game::ItemCdGroupTimeNotify;
+    use open_shen_proto::game::{GadgetChainLevelChangeNotify, ItemCdGroupTimeNotify};
+    use open_shen_resources::{GadgetChainRow, Table};
 
     use super::*;
     use crate::basic::testing::{
-        BUFF_DISH, CLAIMABLE, DULL_BLADE, ENERGY_DISH, FRAGILE_RESIN, HEAL_DISH, HP_ITEM, Harness,
-        LOOT_CHEST, ORE, REVIVE_DISH, STAMINA_DISH,
+        BUFF_DISH, CHAIN_ITEM, CLAIMABLE, DULL_BLADE, ENERGY_DISH, FRAGILE_RESIN, HEAL_DISH,
+        HP_ITEM, Harness, ITEM_CHAIN, LOOT_CHEST, ORE, REVIVE_DISH, STAMINA_DISH, test_pack,
     };
     use crate::item::{EquipInit, count, grant, grant_equipment};
+    use crate::scene_progress::GadgetChains;
 
     fn holding(items: &[(ItemId, u32)]) -> Harness {
         let mut harness = Harness::spawned();
@@ -579,6 +600,61 @@ mod tests {
         };
         assert_eq!(effects, [heal]);
         assert_eq!(count(&harness.world, harness.player, HP_ITEM), 0);
+    }
+
+    /// `ITEM_CHAIN` at `level` of 5, its row in the pack.
+    fn with_chain(harness: &mut Harness, level: u32) {
+        let row = GadgetChainRow {
+            chain_id: ITEM_CHAIN,
+            max_level: 5,
+            ..GadgetChainRow::default()
+        };
+        let mut gadget = crate::scene_progress::tests::gadget_tables();
+        gadget.chains = Table::from_rows("chains", vec![row]).unwrap();
+        let mut pack = test_pack();
+        pack.set_gadget(gadget);
+        harness.world.insert_resource(GameData(Arc::new(pack)));
+        let chains = GadgetChains(BTreeMap::from([(ITEM_CHAIN, level)]));
+        harness.world.entity_mut(harness.player).insert(chains);
+    }
+
+    #[test]
+    fn a_chain_item_raises_its_chain_by_its_levels_and_tells_the_player() {
+        let mut harness = holding(&[(CHAIN_ITEM, 1)]);
+        with_chain(&mut harness, 1);
+
+        let effects = try_use(&mut harness, CHAIN_ITEM, 1).unwrap();
+        harness.settle();
+
+        assert!(effects.is_empty());
+        assert_eq!(
+            chain_level(&harness.world, harness.player, ITEM_CHAIN),
+            Some(3)
+        );
+        let told: Vec<_> = harness
+            .sent()
+            .into_iter()
+            .filter_map(|packet| GadgetChainLevelChangeNotify::try_from(packet).ok())
+            .collect();
+        assert_eq!(told.len(), 1);
+        assert_eq!(
+            told[0].gadget_chain_level_map,
+            BTreeMap::from([(ITEM_CHAIN, 3)])
+        );
+        assert_eq!(count(&harness.world, harness.player, CHAIN_ITEM), 0);
+    }
+
+    #[test]
+    fn a_chain_item_stops_at_its_chains_max_level() {
+        let mut harness = holding(&[(CHAIN_ITEM, 1)]);
+        with_chain(&mut harness, 4);
+
+        try_use(&mut harness, CHAIN_ITEM, 1).unwrap();
+
+        assert_eq!(
+            chain_level(&harness.world, harness.player, ITEM_CHAIN),
+            Some(5)
+        );
     }
 
     #[test]

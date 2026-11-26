@@ -470,10 +470,10 @@ pub enum ChainNotify { Send, Silent }
   `GadgetChainSetLevelEvent` and `EVENT_GADGET_CHAIN_LEVEL_CHANGE`), on every call, also when
   the level does not move.
 - Saved as `SceneProgressCompBin.gadget_chains` (field 4) in `player-core/scene-progress`.
-- Callers: 053's `GetChainLevel` and `SetChainLevel`. 069's `SET_GADGET_CHAIN_LEVEL` offering
-  action and 055's `ADD_GADGET_CHAIN_LEVEL` item effect can now reach it (their tasks). Official
-  has more readers, none built: 048's `INTERACT_ACTION_SET_GADGET_CHAIN_BUFF`
-  (`gadget_interact_comp`, reads the level), and 072's `WidgetWeatherWizard`
+- Callers: 053's `GetChainLevel` and `SetChainLevel`, 069's `SET_GADGET_CHAIN_LEVEL` offering
+  action and 055's `ADD_GADGET_CHAIN_LEVEL` item effect. 048's
+  `INTERACT_ACTION_SET_GADGET_CHAIN_BUFF` (`gadget_interact_comp`) reads the scene owner's level
+  through `chain_buff`. Official has more readers: 072's `WidgetWeatherWizard`
   (`onGadgetChainSetLevelEvent` sets the team value for chain 100005 that the shelter worktop
   check reads) and `WidgetLightStone` (reads a level); each reads `chain_level` or observes
   `GadgetChainLevelChanged`.
@@ -833,9 +833,9 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
   built.
 - [x] `dungeon_records/mod.rs`: `can_multi_enter` for 071.
 - [x] `scene_progress/chains.rs`: tests, then gadget chain levels for 053's chain bindings.
-- [ ] Gadget chains: 069's `SET_GADGET_CHAIN_LEVEL` offering action and 055's
+- [x] Gadget chains: 069's `SET_GADGET_CHAIN_LEVEL` offering action and 055's
   `ADD_GADGET_CHAIN_LEVEL` item effect call `set_chain_level`.
-- [ ] Gadget chains: 048's `INTERACT_ACTION_SET_GADGET_CHAIN_BUFF` reads `chain_level`.
+- [x] Gadget chains: 048's `INTERACT_ACTION_SET_GADGET_CHAIN_BUFF` reads `chain_level`.
 - [ ] Gadget chains: 072's `WidgetWeatherWizard` (team value for chain 100005) and
   `WidgetLightStone` read or observe `GadgetChainLevelChanged`.
 - [ ] Gadget chains: send `SceneOwnerGadgetChainLevelNotify` to a guest entering the world, once
@@ -1306,3 +1306,24 @@ None.
   `PlayerQuitFromMpNotify` (`HOST_NO_OTHER_PLAYER`) and `ClientReconnectNotify` (`QUIT_MP`), and
   the reconnect brings back the selected team. A kick ends co-op no more than a leave does. The
   build already matches, so no code changed; the team index gains a check for this path.
+- [11-25-2026] (19:17:45) ACC-200 on `feat/world-gadget-chain-items`, designed here first:
+  - `chain_buff(world, owner, chain_id) -> Option<u32>` in `chains.rs`, official
+    `INTERACT_ACTION_SET_GADGET_CHAIN_BUFF`: the owner's level picks `buffList[level - 1]` of the
+    chain row (resources' `GadgetChainRow.buff_list`, new), none at level 0, past the list or
+    without a record. World-gadget's `InteractPlan.chain_buff` carries the gadget row's
+    `chainId` (resources' `GadgetRow.chain_id`, new) on a Finish whose interact row lists the
+    action; the seam adds the buff with `add_team_buff(.., 0)` to the interacting player, read
+    from the world owner as official reads `Scene::getOwnPlayer`, after the cost is paid. Every
+    miss only logs, as official.
+  - `ITEM_USE_ADD_GADGET_CHAIN_LEVEL` (055's item use, `ItemUseOp::AddGadgetChainLevel`):
+    official 3.4 has no such op, so it is 7.2 only. Agent pick: param 0 is the chain, param 1
+    the levels each use adds (times the count), set through `set_chain_level` with the
+    `GadgetChainLevelChangeNotify`, clamped at `maxLevel`. No 7.2 item reaches it through
+    `UseItemReq`: 121615 to 121620 carry no `maxUseCount` and pair it with the unbuilt 7.2-only
+    `ITEM_USE_UPGRADE_ITEM`, so they still answer before the op runs.
+  - Tests seen failing on `todo!()` stubs first:
+    `the_chain_buff_is_the_levels_entry_and_none_at_0_or_past_the_list`,
+    `a_chain_item_raises_its_chain_by_its_levels_and_tells_the_player`,
+    `a_chain_item_stops_at_its_chains_max_level`, world-gadget's
+    `a_chain_buff_row_sets_its_state_and_names_the_gadgets_chain_on_finish`. In-game checks on
+    ACC-200 unticked, not run.
