@@ -22,7 +22,7 @@ pub struct MaterialRow {
     pub material_type: MaterialType,
     /// Star rarity, 1 to 5; 0 on the materials that omit it.
     pub rank_level: u32,
-    /// The pack's 3.4-seeded column; `None` on a pack without it, which `Server/DropMaterial` fills.
+    /// The pack's 3.4-seeded column; `None` on an older pack, which `Server/DropMaterial` fills.
     pub auto_enter_bag: Option<bool>,
     #[serde(deserialize_with = "item_uses")]
     pub item_use: Vec<ItemUse>,
