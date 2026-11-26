@@ -13,7 +13,7 @@ use open_shen_proto::game::{
     GetPlayerMpModeAvailabilityReq, GetPlayerMpModeAvailabilityRsp, JoinPlayerSceneReq,
     JoinPlayerSceneRsp, PlayerApplyEnterMpNotify, PlayerApplyEnterMpReq,
     PlayerApplyEnterMpResultNotify, PlayerApplyEnterMpResultReq, PlayerApplyEnterMpResultRsp,
-    PlayerApplyEnterMpRsp,
+    PlayerApplyEnterMpRsp, Retcode as WireRetcode,
 };
 use open_shen_transport::catalogue::{game, node};
 use open_shen_transport::proto::{
@@ -21,7 +21,9 @@ use open_shen_transport::proto::{
     MpApplyRsp, PlayerPresence,
 };
 use open_shen_transport::{Context, ServerId};
-use open_shen_types::{Retcode, Uid, UnixMillis};
+use open_shen_types::{LifeState, Retcode, Uid, UnixMillis};
+use open_shen_world_combat::Life;
+use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
@@ -130,13 +132,39 @@ fn on_availability(
     }
 }
 
-/// Official starts the transfer here; ours already started it in `apply_result`, so only ack.
+/// Official `onJoinPlayerSceneReq`'s other-server branch, as every join here is a transfer.
 fn on_join_player_scene(
-    _: &mut World,
-    _: &HandlerCtx,
-    _: JoinPlayerSceneReq,
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: JoinPlayerSceneReq,
 ) -> JoinPlayerSceneRsp {
-    JoinPlayerSceneRsp::default()
+    let retcode = match current_avatar_alive(world, ctx.player) {
+        Ok(()) => {
+            let guest = ctx.uid;
+            let join = LeaveReason::Transfer(Target::Player(Uid(req.target_uid)));
+            // Deferred, so this response reaches the guest before its session moves.
+            defer(world, move |cx| leave_world(cx, guest, join));
+            WireRetcode::JOIN_OTHER_WAIT
+        }
+        Err(retcode) => retcode,
+    };
+
+    JoinPlayerSceneRsp {
+        retcode: retcode.0,
+        ..JoinPlayerSceneRsp::default()
+    }
+}
+
+fn current_avatar_alive(world: &World, player: Entity) -> Result<(), WireRetcode> {
+    let avatar = current_avatar(world, player).ok_or(WireRetcode::CAN_NOT_FIND_AVATAR)?;
+    let dead = world
+        .get::<Life>(avatar)
+        .is_some_and(|life| life.state != LifeState::Alive);
+    if dead {
+        return Err(WireRetcode::AVATAR_NOT_ALIVE);
+    }
+
+    Ok(())
 }
 
 /// The owner's answer, as official; an agreed apply that no longer fits keeps its entry.
@@ -338,12 +366,8 @@ fn apply_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
         notify.reason = Reason::SCENE_CANNOT_ENTER;
     }
 
-    let agreed = notify.is_agreed;
+    // The guest's `JoinPlayerSceneReq` starts the move, as official.
     send(cx.world, Recipient::Player(guest), notify);
-    if agreed {
-        let join = LeaveReason::Transfer(Target::Player(host));
-        defer(cx.world, move |cx| leave_world(cx, guest, join));
-    }
 }
 
 async fn apply_to_host(env: &RuntimeEnv, guest: Uid, host: Uid, notify: GamePayload) {
@@ -572,6 +596,15 @@ mod tests {
             .await;
     }
 
+    /// The agreed result reaches the guest, which asks to join as the 7.2 client does.
+    async fn joins(coop: &mut Coop) {
+        assert!(result(coop).await.is_agreed);
+        assert_eq!(
+            coop.join_scene(8, HOST).await,
+            WireRetcode::JOIN_OTHER_WAIT.0
+        );
+    }
+
     async fn asked(coop: &mut Coop) -> PlayerApplyEnterMpNotify {
         let kind = MessageKind::PlayerApplyEnterMpNotify;
         let Packet::PlayerApplyEnterMpNotify(notify) = coop.next(7, kind).await else {
@@ -770,13 +803,20 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn an_agreed_result_starts_the_guests_transfer() {
+    async fn an_agreed_guests_join_request_is_answered_then_moves_it() {
         let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
         applied(&mut coop).await;
         asked(&mut coop).await;
         assert_eq!(answer(&mut coop, true).await, Retcode::SUCC.0);
         let notify = result(&mut coop).await;
         assert!(notify.is_agreed);
+        coop.pass(1).await;
+        let stayed = coop.harness.world(GUEST.0).key();
+        assert_eq!(stayed, crate::coop::admit::big(GUEST));
+
+        let retcode = coop.join_scene(8, HOST).await;
+
+        assert_eq!(retcode, WireRetcode::JOIN_OTHER_WAIT.0);
         let (target, _, _) = coop.transferred(8, GUEST).await;
         assert_eq!(target.target, Some(to_host()));
         coop.shutdown().await;
@@ -787,6 +827,10 @@ mod tests {
         let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
         applied(&mut coop).await;
         assert!(result(&mut coop).await.is_agreed);
+        assert_eq!(
+            coop.join_scene(8, HOST).await,
+            WireRetcode::JOIN_OTHER_WAIT.0
+        );
         let (target, _, _) = coop.transferred(8, GUEST).await;
         assert_eq!(target.target, Some(to_host()));
         assert!(coop.none(7, MessageKind::PlayerApplyEnterMpNotify).await);
@@ -906,6 +950,7 @@ mod tests {
     async fn a_guest_moves_within_one_server_through_the_same_steps() {
         let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
         applied(&mut coop).await;
+        joins(&mut coop).await;
         let (target, blob, version) = coop.transferred(8, GUEST).await;
         let packets = coop.arrive(9, GUEST, target, (blob, version)).await;
         let rsp = login_rsp(&packets);
@@ -942,6 +987,7 @@ mod tests {
     async fn a_guest_whose_session_closes_before_attach_is_held_and_never_turns_the_world_multi() {
         let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
         applied(&mut coop).await;
+        joins(&mut coop).await;
         let (target, blob, version) = coop.transferred(8, GUEST).await;
         let open = TunnelSessionOpen {
             uid: GUEST.0,
@@ -976,6 +1022,7 @@ mod tests {
     async fn a_guest_held_mid_arrival_logs_in_again_into_that_arrival() {
         let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
         applied(&mut coop).await;
+        joins(&mut coop).await;
         let (target, blob, version) = coop.transferred(8, GUEST).await;
         coop.arrive(9, GUEST, target, (blob, version)).await;
         let mut close = OutboundBatch::default();
@@ -997,6 +1044,7 @@ mod tests {
     async fn a_guest_held_before_its_first_entry_logs_in_again_at_the_host() {
         let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
         applied(&mut coop).await;
+        joins(&mut coop).await;
         let (target, blob, version) = coop.transferred(8, GUEST).await;
         let open = TunnelSessionOpen {
             uid: GUEST.0,
@@ -1033,6 +1081,7 @@ mod tests {
     async fn a_transfer_waits_for_the_save_acknowledgement() {
         let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
         applied(&mut coop).await;
+        joins(&mut coop).await;
         let harness = &mut coop.harness;
         let mut held = Vec::new();
         loop {
@@ -1063,6 +1112,7 @@ mod tests {
     async fn a_missing_host_sends_the_guest_home_with_join_player_fail() {
         let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
         applied(&mut coop).await;
+        joins(&mut coop).await;
         let (_, blob, version) = coop.transferred(8, GUEST).await;
         let absent = crate::coop::Target::Player(Uid(99_999)).to_proto();
         let packets = coop.arrive(9, GUEST, absent, (blob, version)).await;
@@ -1083,6 +1133,7 @@ mod tests {
     async fn an_unacknowledged_transfer_closes_with_transfer_failed() {
         let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
         applied(&mut coop).await;
+        joins(&mut coop).await;
         coop.pass(31).await;
         loop {
             match coop.harness.gate.next_sent().await {
@@ -1103,6 +1154,7 @@ mod tests {
         coop.born(8, GUEST).await;
         coop.mp_setting(HOST, MpSettingType::ENTER_FREELY).await;
         assert_eq!(applied(&mut coop).await, Retcode::SUCC.0);
+        joins(&mut coop).await;
         let (target, blob, version) = coop.transferred(8, GUEST).await;
         assert_eq!(target.target, Some(to_host()));
         let packets = coop.arrive(THERE + 8, GUEST, target, (blob, version)).await;

@@ -278,13 +278,16 @@ impl WorldTask {
     }
 
     fn on_call(&mut self, call: WorldCall) {
+        static SLOW: AtomicU32 = AtomicU32::new(0);
         let _span = debug_span!("call").entered();
+        let started = Instant::now();
         self.begin_wake();
         self.guarded("call", |task| {
             call(&mut task.cx());
             task.settle();
         });
         self.flush();
+        self.report_slow(&SLOW, "a world call", started.elapsed());
         self.drain_deferred();
     }
 
@@ -366,14 +369,27 @@ impl WorldTask {
     }
 
     fn drain_deferred(&mut self) {
+        static SLOW: AtomicU32 = AtomicU32::new(0);
         while self.state != TaskState::Stopping
             && let Some(call) = self.next_deferred()
         {
+            let started = Instant::now();
             self.guarded("deferred", |task| {
                 call(&mut task.cx());
                 task.settle();
             });
             self.flush();
+            self.report_slow(&SLOW, "a deferred call", started.elapsed());
+        }
+    }
+
+    /// The input warning counts queueing too; this one is the wake's own time on the worker.
+    fn report_slow(&self, slow: &AtomicU32, wake: &str, elapsed: Duration) {
+        if elapsed <= self.env.config.slow_input() {
+            return;
+        }
+        if let Some(count) = throttle(slow) {
+            warn!("{wake} took {elapsed:?} ({count} slow so far)");
         }
     }
 

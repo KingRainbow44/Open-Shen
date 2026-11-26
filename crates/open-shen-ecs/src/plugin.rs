@@ -1,10 +1,12 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use bevy_ecs::schedule::SingleThreadedExecutor;
 use open_shen_proto::{Command, MessageKind, Packet};
 use open_shen_types::{ClientSeq, Uid, UnixMillis};
+use tracing::{debug, debug_span};
 
 use crate::clock::WallClock;
 use crate::ids::{GuidIndex, PlayerIndex};
@@ -21,6 +23,12 @@ use crate::world::{GameData, RegistryRef, WorldInit, WorldOwner, WorldParts};
 
 /// Bumped on every breaking change to the plugin contract; the facade changelog names each bump.
 pub const PLUGIN_API: u16 = 1;
+
+/// A player hook at least this slow names its plugin in the log.
+const SLOW_HOOK: Duration = Duration::from_millis(10);
+
+/// The owner named for a hook registered outside any plugin's `build`.
+const TOP_LEVEL: &str = "top level";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Plugin {
@@ -73,6 +81,23 @@ type AddSystemsFn = fn(&mut Schedule);
 type PlayerHookFn = fn(&mut World, Entity);
 type RouteFn = Box<dyn FnOnce(&mut Routes) -> Result<(), RegistryError>>;
 
+struct PlayerHook {
+    plugin: &'static str,
+    run: PlayerHookFn,
+}
+
+impl PlayerHook {
+    fn run_timed(&self, world: &mut World, player: Entity) {
+        let _span = debug_span!("hook", plugin = self.plugin).entered();
+        let started = Instant::now();
+        (self.run)(world, player);
+        let elapsed = started.elapsed();
+        if elapsed >= SLOW_HOOK {
+            debug!("hook of {} took {elapsed:?}", self.plugin);
+        }
+    }
+}
+
 pub enum Handler {
     Notify(NotifyFn),
     /// The runtime pushes the returned response after settle, behind every notify it caused.
@@ -86,8 +111,8 @@ struct Pending {
     tick: Vec<AddSystemsFn>,
     react: Vec<AddSystemsFn>,
     routes: Vec<RouteFn>,
-    player_hooks: Vec<(PlayerPhase, PlayerHookFn)>,
-    login: Vec<(LoginRank, PlayerHookFn)>,
+    player_hooks: Vec<(PlayerPhase, PlayerHook)>,
+    login: Vec<(LoginRank, PlayerHook)>,
 }
 
 #[derive(Default)]
@@ -101,8 +126,8 @@ pub struct Registrar {
     handlers: HashMap<MessageKind, Handler>,
     fallbacks: HashMap<MessageKind, Handler>,
     routes: Routes,
-    player_hooks: Vec<(PlayerPhase, PlayerHookFn)>,
-    login: Vec<(LoginRank, PlayerHookFn)>,
+    player_hooks: Vec<(PlayerPhase, PlayerHook)>,
+    login: Vec<(LoginRank, PlayerHook)>,
     persist: Vec<PersistEntry>,
     errors: Vec<RegistryError>,
 }
@@ -213,11 +238,18 @@ impl Registrar {
     }
 
     pub fn on_player(&mut self, phase: PlayerPhase, hook: PlayerHookFn) {
+        let hook = self.owned(hook);
         self.pending.player_hooks.push((phase, hook));
     }
 
     pub fn login_notify(&mut self, rank: LoginRank, hook: PlayerHookFn) {
+        let hook = self.owned(hook);
         self.pending.login.push((rank, hook));
+    }
+
+    fn owned(&self, run: PlayerHookFn) -> PlayerHook {
+        let plugin = self.building.last().copied().unwrap_or(TOP_LEVEL);
+        PlayerHook { plugin, run }
     }
 
     pub fn persist(&mut self, entry: PersistEntry) {
@@ -285,8 +317,8 @@ pub struct Registry {
     react: Vec<AddSystemsFn>,
     handlers: HashMap<MessageKind, Handler>,
     routes: Routes,
-    player_hooks: Vec<(PlayerPhase, PlayerHookFn)>,
-    login: Vec<(LoginRank, PlayerHookFn)>,
+    player_hooks: Vec<(PlayerPhase, PlayerHook)>,
+    login: Vec<(LoginRank, PlayerHook)>,
     persist: PersistRegistry,
 }
 
@@ -346,17 +378,19 @@ impl Registry {
     }
 
     pub fn run_player_hooks(&self, world: &mut World, phase: PlayerPhase, player: Entity) {
+        let _span = debug_span!("hooks", phase = ?phase).entered();
         for (hook_phase, hook) in &self.player_hooks {
             if *hook_phase == phase {
-                hook(world, player);
+                hook.run_timed(world, player);
             }
         }
     }
 
     /// Login notifies by ascending rank, ties in registration order.
     pub fn run_login_burst(&self, world: &mut World, player: Entity) {
+        let _span = debug_span!("burst").entered();
         for (_, hook) in &self.login {
-            hook(world, player);
+            hook.run_timed(world, player);
         }
     }
 

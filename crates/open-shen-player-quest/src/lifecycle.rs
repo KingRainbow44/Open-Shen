@@ -232,6 +232,7 @@ fn insert_unstarted(
         finish_progress: vec![0; row.finish_cond.len()],
         fail_progress: vec![0; row.fail_cond.len()],
         accept_time_secs: now,
+        mp_block: row.is_mp_block,
         ..SubQuest::default()
     };
     book.quests.insert(row.id, quest);

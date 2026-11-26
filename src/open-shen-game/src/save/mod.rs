@@ -31,7 +31,7 @@ use crate::coop::{self, Target};
 use crate::login::node::{publish_status, status, went_offline};
 use crate::login::{OnlineEntry, PendingTransfer};
 use crate::multi::mp;
-use crate::runtime::{Route, RuntimeEnv, SessionRef, WorldCx, WorldKey, defer};
+use crate::runtime::{Laps, Route, RuntimeEnv, SessionRef, WorldCx, WorldKey, defer};
 use cadence::LastSave;
 use queue::{AfterAck, AggregateKey, ProfileSummary, SaveBody, SaveJob};
 use wait::{BlockCoverage, SaveWaitEntry, WaitingBlock};
@@ -97,9 +97,11 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         }
         _ => {}
     }
+    let mut laps = Laps::start();
     if cx.key() == own_big_world(uid) && cx.players() > 1 {
         coop::dissolve(cx, reason);
     }
+    laps.lap("dissolve");
     let mut versions = cx
         .world
         .get::<SaveVersions>(player)
@@ -124,8 +126,10 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         }
         (extracted, _) => extracted,
     };
+    laps.lap("extract");
     // The `Leaving` hooks' notifies to the leaver go before its session does.
     cx.flush();
+    laps.lap("flush");
     login.cancel_hold(uid);
     if let Some(version) = unlisting {
         mp::on_leave(cx.world, uid, version);
@@ -139,8 +143,10 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     if reason == LeaveReason::ForeignWrite {
         return published_offline(cx, uid, online);
     }
+    laps.lap("despawn");
     // The `Leaving` hooks only queue: daily tasks' unregister has to clear its groups first.
     cx.settle();
+    laps.lap("settle");
     submit_dirty_blocks(cx, uid, &mut versions);
     match extracted {
         Ok(envelope) => cx.env().saves.submit(SaveJob {
@@ -163,6 +169,8 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
             );
         }
     }
+    laps.lap("saves");
+    debug!("leave of {} took {:?}: {laps}", uid.0, laps.total());
     info!("player {} left: {reason:?}", uid.0);
     let Some(online) = online else {
         if let Some(session) = transferring {

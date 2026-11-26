@@ -1288,3 +1288,28 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   near 100% worker was not reproduced from the log and still wants a profile of a loaded run; the
   ignored input cost bench was not run. No new test: the diff's behaviour is unchanged and its
   order tests cover it.
+- [11-26-2026] (18:13:33) on `fix/game-coop-join-kick-world-hold` (ACC-42): a co-op join or kick
+  held the host's world for 0.4 to 0.85 s. The join is one world call (`enter_world` for the
+  guest: restore, `Login` hooks, burst) then its settle and deferred calls; the kick's
+  `leave_world` runs deferred behind `SceneKickPlayerReq`, so its time was charged to the inputs
+  queued after it. Neither waits on I/O (saves seal on `spawn_blocking`, loads come over the
+  broker), so the hold is CPU on the world task. Fixed: 061's global login pass redid every
+  avatar's `COMBAT_CONFIG_COMMON` grants for each combat row it enabled (one debug line per
+  avatar per refresh for a group the pack lacks: 6118 in the first join); it now holds the
+  refresh and runs it once at the end. The co-op checks (`blocking_quests`, run by the co-op
+  listing on every react pass for every player and by the availability refresh) looked each live
+  quest up in the sub quest table, 8.5 % of all cycles in a flat profile of a loaded co-op run;
+  058's `SubQuest` now carries the row's `isMpBlock`, copied at accept and load, as official keeps
+  `mp_block_quest_set_` beside the quests. Timings for the next run: 020's player hooks and login
+  burst run each hook in a `hook` span naming its plugin and log one taking 10 ms or more;
+  `enter_world` logs `enter of <uid> took ...` with its laps (restore, session and offline ops,
+  login hooks, attach, burst and entry), `leave` logs `leave of <uid> took ...` (dissolve,
+  extract, flush, despawn, settle, saves); a world call or a deferred call slower than
+  `slow_input_ms` warns with its own time (throttled), where the input warning counts queueing.
+  Left for those timings to decide: player-quest's login round (`refresh_on_login`, every main's
+  startability and about 2000 refused accepts for the guest), which official runs at login too.
+  The profiled binary carried debug assertions, which inflates every phase. Tests
+  `a_held_refresh_grants_the_group_once_the_hold_ends`,
+  `a_hold_without_a_combat_change_leaves_the_avatars_untouched` (061),
+  `a_loaded_quest_carries_its_rows_mp_block_flag` (058), seen failing first; the game's
+  availability tests cover the accept path. In-game check under ACC-42, not run.

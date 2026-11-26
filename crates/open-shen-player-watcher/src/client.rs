@@ -115,8 +115,28 @@ fn client_watchers(
     ids
 }
 
+/// While on the player, a grant refresh only marks the grants stale.
+#[derive(Component, Default)]
+pub(crate) struct GrantsHeld {
+    stale: bool,
+}
+
+/// Runs `body` with the grant refreshes held, then refreshes once if any was asked for.
+pub(crate) fn holding_grants(world: &mut World, player: Entity, body: impl FnOnce(&mut World)) {
+    world.entity_mut(player).insert(GrantsHeld::default());
+    body(world);
+    let held = world.entity_mut(player).take::<GrantsHeld>();
+    if held.is_some_and(|held| held.stale) {
+        refresh_ability_groups(world, player);
+    }
+}
+
 /// Official `processAbilityGroupOnAddWatcher` and `OnDelWatcher`, redone from the live watchers.
 pub(crate) fn refresh_ability_groups(world: &mut World, player: Entity) {
+    if let Some(mut held) = world.get_mut::<GrantsHeld>(player) {
+        held.stale = true;
+        return;
+    }
     let grants = combat_grants(world, player);
     let data = world.resource::<GameData>().0.clone();
     let mut avatars: Vec<Entity> = avatar::ids(world, player)
@@ -271,9 +291,12 @@ mod tests {
     }
 
     fn granted(harness: &Harness, avatar_id: AvatarId) -> BTreeSet<AbilityHash> {
-        let avatar = avatar::by_id(&harness.world, harness.player, avatar_id).unwrap();
-        harness
-            .world
+        granted_in(&harness.world, harness.player, avatar_id)
+    }
+
+    fn granted_in(world: &World, player: Entity, avatar_id: AvatarId) -> BTreeSet<AbilityHash> {
+        let avatar = avatar::by_id(world, player, avatar_id).unwrap();
+        world
             .get::<GrantedAbilities>(avatar)
             .map(|granted| granted.all().collect())
             .unwrap_or_default()
@@ -310,6 +333,36 @@ mod tests {
 
         assert!(granted(&harness, SWORDSMAN).is_empty());
         assert_eq!(granted(&harness, BOWMAN), just(BOW_LISTENER));
+    }
+
+    #[test]
+    fn a_held_refresh_grants_the_group_once_the_hold_ends() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(SWORDSMAN);
+
+        harness.run(|world, player| {
+            holding_grants(world, player, |world| {
+                crate::api::add(world, player, COMBAT, &combat(ABILITY_GROUP, ""));
+                assert!(granted_in(world, player, SWORDSMAN).is_empty());
+            });
+        });
+
+        assert_eq!(granted(&harness, SWORDSMAN), just(LISTENER));
+        assert!(harness.world.get::<GrantsHeld>(harness.player).is_none());
+    }
+
+    #[test]
+    fn a_hold_without_a_combat_change_leaves_the_avatars_untouched() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(SWORDSMAN);
+        let avatar = harness.avatar(SWORDSMAN);
+        let grants =
+            |harness: &Harness| format!("{:?}", harness.world.get::<GrantedAbilities>(avatar));
+        let before = grants(&harness);
+
+        harness.run(|world, player| holding_grants(world, player, |_| {}));
+
+        assert_eq!(grants(&harness), before);
     }
 
     #[test]

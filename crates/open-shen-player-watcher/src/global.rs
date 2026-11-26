@@ -13,7 +13,7 @@ use open_shen_resources::{GlobalWatcherRow, ResourcePack, WatcherPredicate, Watc
 use open_shen_types::{Guid, QuestId};
 
 use crate::api::{insert, take};
-use crate::client::announce;
+use crate::client::{announce, holding_grants};
 use crate::push_tips;
 use crate::state::{WatcherConfig, WatcherId, WatcherKind, Watchers};
 use crate::table::{AVATAR_FILTER_TYPES, avatar_filter_param};
@@ -21,17 +21,20 @@ use crate::table::{AVATAR_FILTER_TYPES, avatar_filter_param};
 /// Official `onLogin` global pass, first in the burst: drop rows that stopped holding.
 pub(crate) fn login_pass(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
-    for row in data.watcher().globals.iter() {
-        let id = WatcherId::new(WatcherKind::Global, row.id);
-        let live = is_live(world, player, id);
-        let keep =
-            !row.is_disuse && !is_finished(world, player, row.id) && holds(world, player, row);
-        if live && !keep {
-            disable(world, player, id);
-        } else if !live && keep {
-            enable(world, player, row);
+    // One grant refresh at the end: each combat row would redo every avatar's grants.
+    holding_grants(world, player, |world| {
+        for row in data.watcher().globals.iter() {
+            let id = WatcherId::new(WatcherKind::Global, row.id);
+            let live = is_live(world, player, id);
+            let keep =
+                !row.is_disuse && !is_finished(world, player, row.id) && holds(world, player, row);
+            if live && !keep {
+                disable(world, player, id);
+            } else if !live && keep {
+                enable(world, player, row);
+            }
         }
-    }
+    });
 }
 
 /// Official `onFinishQuest`: rows naming the quest in a predicate, with no check of the others.

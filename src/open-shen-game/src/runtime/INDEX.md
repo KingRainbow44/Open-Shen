@@ -32,13 +32,16 @@ packets to it, dispatch, settle and the flush back to the gates.
   born on the real pack, joined in the host's world at a hilichurl camp, fed a co-op input mix
   (moves, animator changes, ability invokes, AI sync, path queries, pings); prints the cost per
   input, mixed and per kind, and one authority refresh over the loaded entities.
+- `laps.rs`: `Laps`, the phase lap times of one world call, for the `enter of` and `leave of`
+  debug lines.
 - `sessions.rs`: `SessionTable` (`Route` per `SessionKey`, `kick`, `end_transfer`), `SessionRef`,
   `run_tunnel_reader`: `Opened`, `Frame`, `Closed` and `Lost` handling, the full-inbox kick;
   `Login` sessions go to the login driver, closed `InWorld` ones to `leave_world`.
 - `stats.rs`: `WorldStats`, the `open_shen_game_*` metrics, `aoi_growth` (the `aoi_*` counters from
   `AoiStats`), their descriptions (player-quest's exec failure counter too) and `throttle`.
 - `task.rs`: `WorldTask`: the world seed (with the world's `ServerCalls`), the select loop,
-  running and sleeping, idle unload, tick and timer wakes, the AOI counter growth after each wake,
+  running and sleeping, idle unload, tick and timer wakes, a world call or deferred call slower
+  than `slow_input_ms` warned with its own time, the AOI counter growth after each wake,
   the panic guard and schedule rebuild, deferred calls, `supervise`; a lowered admin offset takes
   the world's clock, wall timers and save and ping stamps back with it, and a raised one moves the
   ping stamps forward, so the ping timeout never reads the jump; an offset moved either way queues
