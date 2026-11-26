@@ -405,6 +405,27 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         Some(scene::leave_scene_range_now),
     ),
     ContentHandler {
+        kind: QuestContentType::IrodoriFinishFlowerCombination,
+        needs: Needs::Plugin(ACTIVITY),
+        provenance: Provenance::Official,
+        update: activity::irodori_finish_flower_combination,
+        refresh: None,
+    },
+    ContentHandler {
+        kind: QuestContentType::IrodoriPoetryReachMinProgress,
+        needs: Needs::Plugin(ACTIVITY),
+        provenance: Provenance::Official,
+        update: activity::irodori_poetry_reach_min_progress,
+        refresh: None,
+    },
+    ContentHandler {
+        kind: QuestContentType::IrodoriPoetryFinishFillPoetry,
+        needs: Needs::Plugin(ACTIVITY),
+        provenance: Provenance::Official,
+        update: activity::irodori_poetry_finish_fill_poetry,
+        refresh: None,
+    },
+    ContentHandler {
         kind: QuestContentType::ActivityTriggerUpdate,
         needs: Needs::Plugin(ACTIVITY),
         provenance: Provenance::Official,

@@ -363,9 +363,12 @@ mod tests {
         QuestCondType::ActivityScheduleOpenAndCond,
     ];
 
-    const ACTIVITY_CONTENTS: [QuestContentType; 2] = [
+    const ACTIVITY_CONTENTS: [QuestContentType; 5] = [
         QuestContentType::ActivityTriggerFailed,
         QuestContentType::ActivityTriggerUpdate,
+        QuestContentType::IrodoriFinishFlowerCombination,
+        QuestContentType::IrodoriPoetryReachMinProgress,
+        QuestContentType::IrodoriPoetryFinishFillPoetry,
     ];
 
     const ACTIVITY_EXECS: [QuestExecType; 2] = [
