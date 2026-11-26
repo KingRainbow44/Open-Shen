@@ -70,6 +70,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   does, on join and on leave), shows the guest's arrival at `EnterSceneDone` about 5 s before the
   guest's loading screen clears, and keeps the co-op icon after the last guest leaves. Check the
   official order, then fix or reword. Tests: WLD-27.
+- [ ] **L14-1** Talk gadget 249005 (fight traces, quest 11019) refuses the interact with 802
+  `GADGET_NOT_INTERACTIVE` because its group config disables interaction; the 7.2 client shows the
+  F prompt and waits for the interact before it starts talk 1101925. Tests: QST-227.
 - [ ] **L13-2** Dungeon 4012 shows no countdown: the `DungeonDataNotify` before `EnterSceneDoneRsp`
   is empty and the later one carries `{1: 488}`. Tests: DUN-89.
 - [ ] **L13-3** Dungeon 3001 (foggy maze) has no floor at its born point: the team falls, re-enters

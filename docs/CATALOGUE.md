@@ -7085,6 +7085,7 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
   - plan: 060 (talk exec table)
   - unit-tested: player-quest `set_gadget_state_sets_the_state_of_the_gadget_the_row_names`, `set_gadget_state_fails_on_a_bad_state_no_gadget_or_one_the_row_does_not_name`, `set_gadget_state_on_a_gadget_off_any_group_sets_the_state_then_fails_the_talk`, `npc_talk_hands_the_talked_to_entity_to_the_finish_execs`, `transfer_changes_nothing_and_lets_the_talk_go_on`; resources `a_talk_row_keeps_its_typed_execs_and_drops_the_padding`
   - [ ] **In-game:** `quest accept 1101925 --force` (main 11019), `tp -789 231 231 3`, then talk to the fight traces (group 133107249, config 249005) and finish talk 1101925; `GadgetTalkChangeNotify` carries talk state 24900501 and the group's `GADGETTALK_DONE_249015` trigger removes the traces.
+    - FAIL 2026-11-26 L14-1: F on the traces sends `GadgetInteractReq` START and gets 802 `GADGET_NOT_INTERACTIVE` (config 249005 has `is_enable_interact = false`), so the talk never starts; the dynamic group also needs `quest accept 1101929 --force` to register it.
 - [x] **QST-257** The post-3.4 talk exec `CHANGE_OPENSTATE` (2 7.2 talks, open state 6328 to 0 or 1) sets the open state to its 0 or 1 like the quest exec `SET_OPEN_STATE`, recovered: talk 6716705 is offered only while 6328 is 0 and leads into 6716708, which sets it to 1.
   - plan: 060 (talk exec table)
   - unit-tested: player-quest `change_openstate_sets_the_open_state_to_its_flag`, `recovered_lists_startable_mains_using_recovered_handlers`
