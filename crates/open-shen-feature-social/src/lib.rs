@@ -14,7 +14,7 @@ mod testing;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    AddBlacklistReq, AskAddFriendReq, DealAddFriendReq, DeleteFriendReq,
+    AddBlacklistReq, AskAddFriendReq, DealAddFriendReq, DeleteFriendReq, GetBeyondPlayerInfoReq,
     GetFriendShowAvatarInfoReq, GetPlayerBlacklistReq, GetPlayerFriendListReq,
     GetPlayerSocialDetailReq, PrivateChatReq, PullPrivateChatReq, PullRecentChatReq,
     RemoveBlacklistReq, SetFriendRemarkNameReq,
@@ -41,7 +41,7 @@ fn build(r: &mut Registrar) {
     r.on_notify::<GetPlayerBlacklistReq>(friends::on_get_blacklist);
     r.on_notify::<SetFriendRemarkNameReq>(friends::on_set_remark);
     r.on_request(friends::on_get_recent_mp_players);
-    r.on_request(friends::on_get_beyond_player_info);
+    r.on_notify::<GetBeyondPlayerInfoReq>(friends::on_get_beyond_player_info);
     r.on_request(friends::on_get_beyond_player_social_info);
     r.on_request(friends::on_player_report);
     r.on_notify::<GetPlayerSocialDetailReq>(profile::on_get_social_detail);
