@@ -342,7 +342,7 @@ pub(super) fn refresh_daily(world: &mut World, pool: Entity, now: u32, notify: N
     let Some(save) = world.get::<FishPoolSave>(pool) else {
         return;
     };
-    if same_day(zone, now, save.today_refreshed_s) {
+    if refreshed_today(zone, save.today_refreshed_s, now) {
         return;
     }
     let reset = save.today != 0;
@@ -356,9 +356,10 @@ pub(super) fn refresh_daily(world: &mut World, pool: Entity, now: u32, notify: N
     }
 }
 
-fn same_day(zone: TimeZone, a_s: u32, b_s: u32) -> bool {
+/// Official `isSameDay`, but a reset stamped at a later clock holds through its own day.
+fn refreshed_today(zone: TimeZone, refreshed_s: u32, now_s: u32) -> bool {
     let day = |at_s: u32| zone.local_day(UnixMillis(u64::from(at_s) * 1000), DAY_START_MS);
-    day(a_s) == day(b_s)
+    day(refreshed_s) >= day(now_s)
 }
 
 /// Official `notifyFishPoolData`.
@@ -387,7 +388,24 @@ mod tests {
         let five_am = day + 5 * 3600;
         let next_three_am = day + 27 * 3600;
 
-        assert!(!same_day(zone, three_am, five_am));
-        assert!(same_day(zone, five_am, next_three_am));
+        assert!(!refreshed_today(zone, three_am, five_am));
+        assert!(refreshed_today(zone, five_am, next_three_am));
+    }
+
+    #[test]
+    fn a_count_reset_at_a_later_clock_holds_through_that_day_after_a_rewind() {
+        let zone = TimeZone::default();
+        let day = 86_400 * 20_000;
+        let refreshed = day + 86_400 + 12 * 3600;
+
+        let held = [
+            day + 13 * 3600,
+            day + 86_400 + 12 * 3600,
+            day + 2 * 86_400 + 3 * 3600,
+            day + 2 * 86_400 + 4 * 3600,
+        ]
+        .map(|now| refreshed_today(zone, refreshed, now));
+
+        assert_eq!(held, [true, true, true, false]);
     }
 }
