@@ -1491,6 +1491,19 @@ mod tests {
     }
 
     #[test]
+    fn the_invite_notify_carries_its_deadline_in_unix_seconds() {
+        let mut harness = co_op();
+        create(&mut harness, OWNER, COOP);
+        let now = harness.world.resource::<WallClock>().now();
+
+        invite(&mut harness, GUEST);
+
+        let notifies = harness.sent::<DungeonCandidateTeamInviteNotify>();
+        let deadline = u64::from(notifies[0].1.valid_deadline_time_sec);
+        assert_eq!(deadline, now.0 / 1000 + 10);
+    }
+
+    #[test]
     fn a_successful_invite_emits_candidate_team_started() {
         let mut harness = co_op();
         create(&mut harness, OWNER, COOP);
