@@ -4364,7 +4364,7 @@ Crates: world-gadget (`persist.rs`). Plans: 048. Milestones: M2.
     gadget is there in the changed state.
 
 ### 4.10 Env animals
-Crates: world-gadget (`env_animal.rs`, `monster/env_animal.rs`, `scene_env_animal.rs`). Plans: 049. Milestones: M2, M8.
+Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, `scene_env_animal.rs`). Plans: 049. Milestones: M2, M8.
 - [x] **WLD-284** Catching a butterfly or firefly (gadget env animal) gives its gather items and it
   leaves with a pickup; it flies off when left alone too long, at the end of its alive time, or when
   an avatar comes inside its escape radius.
@@ -4375,7 +4375,6 @@ Crates: world-gadget (`env_animal.rs`, `monster/env_animal.rs`, `scene_env_anima
     `a_butterfly_left_alone_dies_after_the_far_away_time`,
     `a_butterfly_escapes_once_its_alive_time_is_over`,
     `a_butterfly_escapes_from_an_avatar_inside_its_escape_radius`,
-    `a_fireworm_near_an_avatar_neither_blinks_nor_escapes`,
     `an_animal_far_from_every_avatar_dies_strictly_after_the_far_away_time`,
     `an_avatar_coming_back_after_the_animal_was_left_alone_kills_it_at_once`,
     `an_animal_never_left_alone_stays`, `an_animal_escapes_strictly_after_its_alive_time`,
@@ -4434,20 +4433,45 @@ Crates: world-gadget (`env_animal.rs`, `monster/env_animal.rs`, `scene_env_anima
     wait a minute; crabs appear nearby. Walk more than 40 m from all of them and wait 12 s, then
     come back; they are gone.
   - [ ] **In-game:** `tp -358 202 -695 3 @<uid>` (butterfly zone 165, sunny weather area 2000), then
-    `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN`. Wait over 60 s
-    so butterflies already out end their alive time (the weather change escape is not built), then
-    stand still another minute; no new butterfly appears. `weather clear @<uid>`; butterflies appear
-    within a minute.
+    `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and the
+    butterflies already out fly off (WLD-288). Stand still another minute; no new butterfly
+    appears. `weather clear @<uid>`; butterflies appear within a minute.
 - [x] **WLD-287** Scripts switch the spawner on, off, or off with the animals cleared (checked in-game
   through `SwitchSceneEnvAnimal` under WLD-200).
   - unit-tested: world-gadget `a_disabled_scene_runs_no_pass_until_enabled_again`,
     `switch_type_one_stops_the_pass_zero_clears_and_two_resumes`,
     `clearing_sends_every_tracked_animal_off_with_a_miss_and_keeps_the_zone_counts`
-- [ ] **WLD-288** Env animals escape on a weather change, fireworms blink, and the zone counts are
+- [x] **WLD-288** Env animals escape on a weather change, fireworms blink, and the zone counts are
   saved.
-  - partial: not built (049 task)
+  - partial: the escape (official `onWeatherChange`), run by the console `weather` / the forecast
+    refresh that changes a climate on its own (039, not built), official's only caller
+  - unit-tested: world-gadget
+    `a_weather_change_sends_off_each_tracked_gadget_the_climate_excludes`,
+    `weather_excludes_reads_the_gather_and_the_monster_rows_of_the_id`,
+    `a_blink_spawns_a_met_fireworm_carrying_the_count_and_tracked_without_a_zone`,
+    `a_fireworm_near_an_avatar_blinks_five_metres_away_then_leaves`,
+    `a_fireworm_past_its_blinks_escapes_like_any_env_animal`,
+    `a_fireworm_outside_a_big_world_neither_blinks_nor_escapes`,
+    `a_fireworm_blinks_under_its_count_only_with_both_radii_set`,
+    `a_blinking_pass_blinks_with_an_avatar_near_and_never_starts_the_escape_clock`,
+    `the_far_away_death_and_the_alive_time_come_before_the_blink`,
+    `the_rules_read_the_refresh_radius_and_time_and_the_fireworm_slots`,
+    `a_timed_out_gadget_hands_its_slot_back_to_the_owners_zone_count`,
+    `clearing_sends_every_tracked_animal_off_with_a_miss_and_keeps_the_zone_counts`,
+    `zone_counts_round_trip_through_the_save_part`,
+    `a_login_on_another_day_from_four_in_the_morning_clears_every_count`
+  - plan: 048, 049
+  - crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `scene_env_animal.rs`), game
+    (`console/commands.rs`, `seam/scene.rs`)
   - [ ] **In-game:** `tp -358 202 -695 3`, wait for butterflies, then `weather rain @<uid>`; the
     butterflies already out fly off at once.
+  - [ ] **In-game:** in scene 3, `spawn gadget 70590008` (a firefly, placed on the avatar); within a
+    second it vanishes and a firefly appears 5 m away. Walk within 3 m of it; it blinks away again.
+    Walk within 3 m of the third one; it stays 3 to 4 s without blinking, then flies off.
+  - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260, at most five crabs per 600 s), wait
+    until five crabs have come out, walk more than 40 m from them for 12 s, then log out and back
+    in (on a session begun after 4 am today) within 10 minutes of the first crab and return; no
+    crab comes out until those 10 minutes are over.
 
 ### 4.11 Fish pools
 Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.

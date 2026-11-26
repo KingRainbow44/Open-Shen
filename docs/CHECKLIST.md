@@ -72,7 +72,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
 - [ ] **ACC 1.19** Destroying, converting and expiring items (M4, M8): ACC-124
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (M4, M8): ACC-132
-- [ ] **WLD 4.10** Env animals (M2, M8): WLD-288
 - [ ] **WLD 4.12** Vehicles (M8): WLD-294, WLD-295
 - [ ] **CMB 7.4** Server damage recompute (M3 (behind a switch, off), M8): CMB-30
 - [ ] **CMB 7.8** Elemental energy and special gauges (M3, M8): CMB-53
@@ -218,7 +217,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.7** Platforms, routes and seelies (7 tests): WLD-271, WLD-272, WLD-278
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
-- [ ] **WLD 4.10** Env animals (6 tests): WLD-284, WLD-285
+- [ ] **WLD 4.10** Env animals (9 tests): WLD-284, WLD-285, WLD-288
 - [ ] **WLD 5.1** Monster spawn, names and levels (4 tests): WLD-298, WLD-372, WLD-373, WLD-301
 - [ ] **WLD 5.2** Alert and engaged players (1 test): WLD-307
 - [ ] **WLD 5.3** Monster death and drops (9 tests): WLD-311, WLD-312, WLD-313, WLD-314, WLD-319, WLD-320
