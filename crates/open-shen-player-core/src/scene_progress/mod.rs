@@ -57,6 +57,10 @@ pub struct ScenePoints {
     pub forces: BTreeSet<u32>,
     /// Official `not_explored_set`: refused a plain unlock; rebuilt each login, never saved.
     pub not_explored: BTreeSet<PointId>,
+    /// Official `to_be_explored_set`: explorable, still locked; rebuilt each login, never saved.
+    pub to_be_explored: BTreeSet<PointId>,
+    /// Official `interacted_to_be_explored_dungeon_entry_config_id_set_`: entry config ids.
+    pub interacted: BTreeSet<u32>,
 }
 
 /// Official `map_area_info_map_`: only the areas a quest changed; the rows hold the rest.
@@ -207,7 +211,7 @@ pub fn hold_unexplored(
     });
 }
 
-/// Official `onTriggerDungeonEntryEvent`'s release; false when the point was not held.
+/// Official `onTriggerDungeonEntryEvent`'s move to be explored; false when the point was not held.
 pub fn release_unexplored(
     world: &mut World,
     player: Entity,
@@ -217,8 +221,45 @@ pub fn release_unexplored(
     let mut held = false;
     update_points(world, player, scene, |points| {
         held = points.not_explored.remove(&point);
+        if held {
+            points.to_be_explored.insert(point);
+        }
     });
     held
+}
+
+/// Official login's `to_be_explored_set`, replacing the last one.
+pub fn set_to_be_explored(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    points: BTreeSet<PointId>,
+) {
+    update_points(world, player, scene, |recorded| {
+        recorded.to_be_explored = points
+    });
+}
+
+/// Official `clientInteractsDailyDungeonInfo`: each to-be-explored entrance counts as seen.
+pub fn interact_to_be_explored(world: &mut World, player: Entity, scene: SceneId) {
+    let Some(points) = scene_points(world, player, scene) else {
+        return;
+    };
+    let data = &world.resource::<GameData>().0;
+    let seen = entry_config_ids(data, scene, &points.to_be_explored);
+    update_points(world, player, scene, |points| {
+        points.interacted.extend(seen)
+    });
+}
+
+/// Official `findDungeonEntryConfigId` of each point; one with no entry row drops out.
+fn entry_config_ids(data: &ResourcePack, scene: SceneId, points: &BTreeSet<PointId>) -> Vec<u32> {
+    let entries = data.dungeon();
+    points
+        .iter()
+        .filter_map(|&point| entries.entry_at(scene, point))
+        .map(|row| row.id)
+        .collect()
 }
 
 fn is_held(world: &World, player: Entity, scene: SceneId, point: PointId) -> bool {
@@ -538,6 +579,17 @@ pub fn fill_scene_point_rsp(world: &World, player: Entity, rsp: &mut GetScenePoi
     rsp.hide_point_list = points.hidden.iter().map(|id| id.0).collect();
     rsp.unhide_point_list = points.unhidden.iter().map(|id| id.0).collect();
     rsp.group_unlimit_point_list = points.group_unlimit.iter().map(|id| id.0).collect();
+
+    let data = &world.resource::<GameData>().0;
+    let scene = SceneId(rsp.scene_id);
+    let to_be_explored = entry_config_ids(data, scene, &points.to_be_explored);
+    rsp.not_explored_dungeon_entry_list = entry_config_ids(data, scene, &points.not_explored);
+    rsp.not_interact_dungeon_entry_list = to_be_explored
+        .iter()
+        .copied()
+        .filter(|config_id| !points.interacted.contains(config_id))
+        .collect();
+    rsp.to_be_explore_dungeon_entry_list = to_be_explored;
 }
 
 /// Official `getAllUnlockedArea` without its city list (no city rows yet).
@@ -644,6 +696,7 @@ fn record(world: &mut World, player: Entity, scene: SceneId, point: PointId) -> 
     let mut progress = entity.take::<SceneProgress>().unwrap_or_default();
     let points = progress.0.entry(scene).or_default();
     points.locked_points.remove(&point);
+    points.to_be_explored.remove(&point);
     let fresh = points.points.insert(point);
     entity.insert(progress);
     fresh
@@ -708,7 +761,7 @@ pub(crate) mod tests {
     use std::collections::HashMap;
 
     use open_shen_resources::{
-        DungeonTables, GadgetRow, GadgetTables, HexenzirkelTopicRow, QuestContent,
+        DungeonEntryRow, DungeonTables, GadgetRow, GadgetTables, HexenzirkelTopicRow, QuestContent,
         QuestContentType, QuestExec, QuestExecType, QuestTables, ScenePoints as PointFile,
         SceneRow, SceneTables, SubQuestRow, TeamResonanceCond, TeamResonanceRow, TypeName,
         WorldAreaRow, WorldLevelRow,
@@ -741,6 +794,8 @@ pub(crate) mod tests {
     const WAYPOINT_GADGET: GadgetId = GadgetId(70110002);
     const STATUE_GADGET: GadgetId = GadgetId(70110001);
     const SEAL_GADGET: GadgetId = GadgetId(70210001);
+    const DOMAIN_CONFIG: u32 = 7;
+    const FORBIDDEN_DOMAIN_CONFIG: u32 = 8;
     const PLOT_DUNGEON: DungeonId = DungeonId(1116);
     const FIGHT_DUNGEON: DungeonId = DungeonId(5008);
 
@@ -865,8 +920,19 @@ pub(crate) mod tests {
             row(PLOT_DUNGEON, "DUNGEON_PLOT"),
             row(FIGHT_DUNGEON, "DUNGEON_DAILY_FIGHT"),
         ];
+        let entry = |id, dungeon_entry_id| DungeonEntryRow {
+            id,
+            dungeon_entry_id,
+            scene_id: TEYVAT,
+            ..DungeonEntryRow::default()
+        };
+        let entries = vec![
+            entry(DOMAIN_CONFIG, DOMAIN),
+            entry(FORBIDDEN_DOMAIN_CONFIG, FORBIDDEN_DOMAIN),
+        ];
         DungeonTables {
             dungeons: Table::from_rows("dungeons", rows).unwrap(),
+            entries: Table::from_rows("entries", entries).unwrap(),
             ..DungeonTables::default()
         }
     }
@@ -1172,6 +1238,88 @@ pub(crate) mod tests {
             DOMAIN
         ));
         assert!(unlock_point(&mut harness.world, player, TEYVAT, DOMAIN));
+    }
+
+    fn to_be_explored(harness: &Harness) -> BTreeSet<PointId> {
+        let points = scene_points(&harness.world, harness.player, TEYVAT);
+        points
+            .map(|points| points.to_be_explored.clone())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_released_entrance_is_to_be_explored_until_it_unlocks() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        hold_unexplored(&mut harness.world, player, TEYVAT, BTreeSet::from([DOMAIN]));
+
+        release_unexplored(&mut harness.world, player, TEYVAT, DOMAIN);
+        let released = to_be_explored(&harness);
+        unlock_point(&mut harness.world, player, TEYVAT, DOMAIN);
+
+        assert_eq!(released, BTreeSet::from([DOMAIN]));
+        assert!(to_be_explored(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_login_replaces_the_to_be_explored_entrances() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_to_be_explored(&mut harness.world, player, TEYVAT, BTreeSet::from([DOMAIN]));
+
+        set_to_be_explored(
+            &mut harness.world,
+            player,
+            TEYVAT,
+            BTreeSet::from([WAYPOINT]),
+        );
+
+        assert_eq!(to_be_explored(&harness), BTreeSet::from([WAYPOINT]));
+    }
+
+    fn explore_lists(harness: &Harness) -> [Vec<u32>; 3] {
+        let mut rsp = GetScenePointRsp {
+            scene_id: TEYVAT.0,
+            ..GetScenePointRsp::default()
+        };
+        fill_scene_point_rsp(&harness.world, harness.player, &mut rsp);
+        [
+            rsp.not_explored_dungeon_entry_list,
+            rsp.to_be_explore_dungeon_entry_list,
+            rsp.not_interact_dungeon_entry_list,
+        ]
+    }
+
+    #[test]
+    fn the_point_answer_lists_the_held_and_to_be_explored_entrances_by_config_id() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let held = BTreeSet::from([FORBIDDEN_DOMAIN, WAYPOINT]);
+        hold_unexplored(&mut harness.world, player, TEYVAT, held);
+        set_to_be_explored(&mut harness.world, player, TEYVAT, BTreeSet::from([DOMAIN]));
+
+        let [not_explored, to_be_explored, not_interacted] = explore_lists(&harness);
+
+        assert_eq!(not_explored, [FORBIDDEN_DOMAIN_CONFIG]);
+        assert_eq!(to_be_explored, [DOMAIN_CONFIG]);
+        assert_eq!(not_interacted, [DOMAIN_CONFIG]);
+    }
+
+    #[test]
+    fn an_interaction_marks_every_to_be_explored_entrance_seen() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_to_be_explored(&mut harness.world, player, TEYVAT, BTreeSet::from([DOMAIN]));
+
+        interact_to_be_explored(&mut harness.world, player, TEYVAT);
+
+        let [_, to_be_explored, not_interacted] = explore_lists(&harness);
+        assert_eq!(to_be_explored, [DOMAIN_CONFIG]);
+        assert!(not_interacted.is_empty());
+        let interacted = &scene_points(&harness.world, player, TEYVAT)
+            .unwrap()
+            .interacted;
+        assert_eq!(*interacted, BTreeSet::from([DOMAIN_CONFIG]));
     }
 
     #[test]

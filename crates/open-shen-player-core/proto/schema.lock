@@ -149,6 +149,7 @@ message ScenePointsBin
   field 6 group_unlimit_points uint32 repeated
   field 7 unlocked bool implicit
   field 8 unlocked_forces uint32 repeated
+  field 9 interacted_entries uint32 repeated
 message SceneProgressCompBin
   field 1 scenes map<uint32,ScenePointsBin> repeated
   field 2 map_areas map<uint32,bool> repeated

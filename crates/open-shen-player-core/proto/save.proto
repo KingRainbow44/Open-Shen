@@ -260,6 +260,8 @@ message ScenePointsBin {
   // Official `PlayerWorldScene::is_locked_`, kept negated: a world scene starts locked.
   bool unlocked = 7;
   repeated uint32 unlocked_forces = 8;
+  // Official `interacted_to_be_explored_point_list`, though it holds entry config ids.
+  repeated uint32 interacted_entries = 9;
 }
 
 // One custom map pin, official `MapMarkPoint`.
