@@ -58,6 +58,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(login::RANK, login::notify_all);
     r.on_request(deck::on_deck_save);
     r.on_request(deck::on_change_deck_name);
+    r.on_request(deck::on_deck_code);
     r.on_request(deck::on_delete_deck);
     r.on_request(deck::on_change_current);
     r.on_request(deck::on_change_card_back);

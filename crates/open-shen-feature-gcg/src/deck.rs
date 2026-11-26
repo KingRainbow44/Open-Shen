@@ -8,8 +8,8 @@ use open_shen_player_core::basic::is_open;
 use open_shen_proto::game::{
     GCGDSChangeCardBackReq, GCGDSChangeCardBackRsp, GCGDSChangeCardFaceReq, GCGDSChangeCardFaceRsp,
     GCGDSChangeCurDeckReq, GCGDSChangeCurDeckRsp, GCGDSChangeDeckNameReq, GCGDSChangeDeckNameRsp,
-    GCGDSChangeFieldReq, GCGDSChangeFieldRsp, GCGDSDeckSaveReq, GCGDSDeckSaveRsp,
-    GCGDSDeckUpdateNotify, GCGDSDeleteDeckReq, GCGDSDeleteDeckRsp,
+    GCGDSChangeFieldReq, GCGDSChangeFieldRsp, GCGDSDeckCodeReq, GCGDSDeckCodeRsp, GCGDSDeckSaveReq,
+    GCGDSDeckSaveRsp, GCGDSDeckUpdateNotify, GCGDSDeleteDeckReq, GCGDSDeleteDeckRsp,
 };
 use open_shen_resources::{ConstValues, GcgDeckStorageRow, GcgGameRow, GcgTables, Table};
 use open_shen_types::{Retcode, UnixMillis};
@@ -365,6 +365,15 @@ pub(crate) fn on_deck_save(
         create_time,
         is_valid: valid,
         ..GCGDSDeckSaveRsp::default()
+    }
+}
+
+/// Official 3.4 has no deck code; the 7.2 client shows the code this answer carries.
+pub fn on_deck_code(_: &mut World, _: &HandlerCtx, req: GCGDSDeckCodeReq) -> GCGDSDeckCodeRsp {
+    GCGDSDeckCodeRsp {
+        retcode: Retcode::SUCC.0,
+        deck_code: req.deck_code,
+        ..GCGDSDeckCodeRsp::default()
     }
 }
 
@@ -964,5 +973,20 @@ pub(crate) mod tests {
         assert_eq!(built.card_faces, BTreeMap::from([(GcgCardId(2), 1)]));
         assert_eq!((fixed.card_back, fixed.field), (7, 8));
         assert_eq!(fixed.characters, ids(&[1]));
+    }
+
+    #[test]
+    fn a_deck_code_is_answered_with_success_and_the_same_code() {
+        let mut harness = crate::testing::Harness::new();
+        let ctx = harness.ctx(1);
+        let req = GCGDSDeckCodeReq {
+            deck_code: "AYARwtYP".into(),
+            ..GCGDSDeckCodeReq::default()
+        };
+
+        let rsp = on_deck_code(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.deck_code, "AYARwtYP");
     }
 }

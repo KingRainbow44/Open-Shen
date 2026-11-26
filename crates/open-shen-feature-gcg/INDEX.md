@@ -23,8 +23,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/deck.rs`: `DeckLimits`, `is_valid`, `check_save`, `check_rename` (the rename cooldown),
   the initial deck, `try_unlock_slots`, `duel_deck` (a game's fixed deck or the valid current
   deck, dressed in the current deck's back, field and faces), `GCGDSDeckSaveReq` (refused before
-  3304; a saved deck reports to the valid deck watchers) and the rename, delete, current, back,
-  field and face handlers.
+  3304; a saved deck reports to the valid deck watchers; one millisecond save cooldown per
+  session) and the rename, deck code (echoed), delete, current, back, field and face handlers.
 - `src/duel.rs`: `StartError`, `DuelPlan`, `DuelProfile`, `plan_start` (official
   `startWorldLevel` and `startBossLevel` first: 3307 or 3306 open, the world challenge or the
   boss's unlocked level by `config_id`; a quest start plays its quest's level while the quest
