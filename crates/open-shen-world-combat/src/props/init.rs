@@ -400,7 +400,10 @@ mod tests {
             is_invincible: true,
         };
         let config = ConfigEntity {
-            combat: ConfigCombat { property },
+            combat: ConfigCombat {
+                property,
+                ..ConfigCombat::default()
+            },
             ..ConfigEntity::default()
         };
         pack.set_ability(AbilityTables {
