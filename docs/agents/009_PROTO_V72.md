@@ -2618,3 +2618,12 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   sent for a server entity by a collider component that destroys a client entity locally instead,
   but `EntityAiKillSelfNotify` is the other unmapped one-entity-id notify and nothing tells them
   apart.
+- [11-26-2026] (17:24:07) For 066's L16-8 on `fix/feature-friend-online-state`, protocol branch
+  `fix/proto-v72-beyond-player-info`: base gains `BeyondPlayerInfo` (`uid` 1, `online_state` 2,
+  `world_type` 3, enums `OnlineState` OFFLINE/ONLINE and `WorldType` TEYVAT/BEYOND, as the 7.2
+  client's enum members) and `GetBeyondPlayerInfoRsp.player_info_list` 3; v72 maps the list at
+  12 (parser tag 0x62) and the info at 1 to 3, as the 7.2 version dump numbers them. The Beyond
+  detail oneof at 11 stays out. `names.toml` gains the enums, `world_type` and the list (guessed).
+  The v65, v66 and v70 trees already held the info under obfuscated enum names, which now pair
+  with base only as `OnlineState` and `WorldType`, so those two enum names are renamed there.
+  Test `v72_beyond_player_info_list_is_at_12_with_uid_online_state_and_world_type_at_1_to_3`.

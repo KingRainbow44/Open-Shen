@@ -292,7 +292,7 @@ pub enum SocialRequest {
     ReadChat { peer: Uid },                           // social.chat.read topic, lower uid
 }
 pub enum Deal { Accept, Reject }
-pub enum BriefPurpose { FriendList, Blacklist, Detail, Blocked }
+pub enum BriefPurpose { FriendList, Blacklist, Detail, Blocked, Online { reason: u32 } }
 pub enum ChatBody { Text(String), Icon(u32) }
 
 pub enum SocialReply {
@@ -390,14 +390,21 @@ and answer at once.
   `setFriendRemarkName` does. Not built: official's `REMARK_IS_EMPTY` for clearing a remark that
   was never set (the cache holds no remarks and multi does not check it), the UTF-8 check and the
   word filter.
+- `GetBeyondPlayerInfoReq { player_uid_list, reason }` (7.2 only; the open friends list sends
+  reason 2 every 2 s): `Briefs { Online { reason } }` over the uids as sent;
+  `GetBeyondPlayerInfoRsp { reason, player_info_list }` in request order, the contact `ONLINE`, a
+  player multi knows `ONLINE` or `OFFLINE` from the entry's `online`, a uid multi leaves out left
+  out (the client keeps its own), `world_type` `TEYVAT` and no Miliastra Wonderland detail; without
+  multi, the contact alone. Served for every `reason` (agent).
 
 Pushes: `Asked` adds the asker and sends `AskAddFriendNotify`; `Added` inserts the friend, drops
 the ask and sends `AddFriendNotify`; `Removed` removes the friend and sends `DeleteFriendNotify`.
 A pushed brief shows online, since its player just acted.
 
 Online state is a snapshot taken when a list is fetched (multi's `locate` in `brief.get`). The
-client re-requests the friend list every few seconds to minutes, so the snapshot stays current
-without any presence push or node subscription.
+7.2 client does not re-request an open friend list; it polls `GetBeyondPlayerInfoReq` instead,
+whose reply copies each uid's state onto its friend, so the state stays current without any
+presence push or node subscription (official 3.4 has none either).
 
 ### Profiles of others
 
@@ -496,8 +503,8 @@ time out with 036's 5 s request timeout; the glue answers `SVR_ERROR`.
 
 `GetChatEmojiCollectionReq` (empty), `SetChatEmojiCollectionReq` (`SUCC`, not stored),
 `GetRecentMpPlayerListReq` (empty), `PlayerReportReq` (`SUCC`, logged at `info!` with both uids
-and the reason, agent), `GetBeyondPlayerInfoReq` (the 7.2 friends list's Miliastra Wonderland
-data: `SUCC`, the request's `reason` echoed, no player info; human answer 2026-11-21).
+and the reason, agent). `GetBeyondPlayerInfoReq` answers the players' online states (above), still
+with no Miliastra Wonderland data (human answer 2026-11-21: a dull response).
 
 ## Persistence
 
@@ -930,3 +937,25 @@ None.
   emoji_id_list = 1; }` (official's name), pinned by the crate's `schema.lock`. Unit tests for the
   limit, storing and clearing, the missing row and the save bytes; the relog is an in-game check
   (FEA-351, and PRO-222's). Tests seen failing on `todo!()` first. Not run in-game.
+- [11-26-2026] (17:24:07) L16-8 on `fix/feature-friend-online-state` (FEA-81: with the list open
+  ~6 min after a friend was kicked, the 7.2 client sent no `GetPlayerFriendListReq` and the friend
+  stayed Online). Official 3.4 pushes nothing when a friend goes offline: the friend's state
+  reaches a player only in `GetPlayerFriendListRsp` and `SocialDetail` (multi's
+  `getPlayerOnlineStatus`); its only friend push on login, `FriendInfoChangeNotify`, carries the
+  uid and PSN online id when the platform info changed. The 7.2 client instead polls
+  `GetBeyondPlayerInfoReq { player_uid_list, reason 2 }` every 2 s while the list is open, and
+  static analysis of the 7.2 client shows the reply handler routing on `reason` (2: the friends
+  table) and copying each `BeyondPlayerInfo` (`uid` 1, `online_state` 2, `world_type` 3, the
+  Beyond detail oneof at 11) onto the cached player of its uid, with a has-info flag and the time;
+  the info's online check is `online_state == ONLINE`. Which of the brief's or this state the list
+  row shows was not read. Design: `GetBeyondPlayerInfoReq` moves to `on_notify` and asks multi for
+  `Briefs { uids, purpose: Online { reason } }`; the reply answers `GetBeyondPlayerInfoRsp {
+  reason, player_info_list }` in request order, the contact always `ONLINE`, a player multi knows
+  `ONLINE` or `OFFLINE` from the entry's `online`, a uid multi leaves out left out (the client
+  keeps its own), `world_type` `TEYVAT` and no Beyond detail; without multi, the contact alone.
+  Served for every `reason`, since each entry only describes its player. The proto gains
+  `BeyondPlayerInfo` and the response's list (base 3, 7.2 12). Unit tests: the pure
+  `online_states` (contact, online, offline, unknown, order) and the handler's call and answer;
+  FEA-81's first check reworded to the poll. Supersedes the 11-21-2026 (14:58:18) "answered
+  empty" for this request: the reply still carries no Miliastra Wonderland data (agent, on the
+  orchestrator's evidence).
