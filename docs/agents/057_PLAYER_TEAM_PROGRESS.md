@@ -566,7 +566,8 @@ pub fn roster_dungeons(data: &ResourcePack, roster_id: u32, now: UnixMillis, rul
   lists scene 3, group 133002259). A boss chest takes the discount when its dungeon is under a
   `DUNGEON_ENTRY_TYPE_TRIAL` entry (`isWeeklyBossDungeon`), or, outside dungeons, when its scene and
   group are in that list: `is_weekly_boss_chest`, which 050 and 048 call through the seam for their
-  boss chests. The week starts Monday at the daily reset time (`DailyRules`).
+  boss chests. The week starts Monday at the daily reset time (`DailyRules`). A claim stamps the
+  later of its old stamp and now, so a claim at a rewound clock counts for the later week.
 - `entry_info` fills `DungeonEntryInfoRsp` per dungeon; the world part (which dungeons sit at the
   point) is 050's. 7.2's `DungeonEntryInfo` keeps only `dungeon_id`, `is_passed`,
   `next_refresh_time` and `weekly_boss_resin_discount_info`, so `left_times`, the start and end
@@ -584,7 +585,8 @@ pub fn roster_dungeons(data: &ResourcePack, roster_id: u32, now: UnixMillis, rul
   `boss_chest_takes(world, player, scene, group, config)` is 0 once the scene's last take is in
   an earlier week (official `refreshAndGetBossChestTakeNum`, `isSameWeek` at the daily reset; a
   take stamped in a later week, which only a clock rewind leaves, holds through its own week);
-  `count_boss_chest_take` clears a stale week, adds one, raises the total and emits
+  `count_boss_chest_take` clears a stale week, adds one, stamps the later of the old stamp and
+  now (a take at a rewound clock keeps the later week's stamp), raises the total and emits
   `PlayerEventKind::BossChestTaken` (official `BossChestTakeEvent`, the open world's only). Saved
   in `DungeonRecordsCompBin` fields 5 and 6. Tests: the week reset, the total and event, the
   golden bytes and round trip.
@@ -1345,3 +1347,10 @@ None.
   `claims_at_a_later_clock_hold_through_their_own_week_after_a_rewind` and
   `takes_at_a_later_clock_hold_through_their_own_week_after_a_rewind`, seen failing first.
   In-game checks under ACC-205 and ACC-206, not run.
+- [11-25-2026] (21:33:54) on `fix/clock-rewind-keep-later-stamps`: after a rewind, a weekly boss
+  discount claim or a boss chest take stamped the rewound now over a later week's stamp, so once
+  real time reached that later week the count restarted and its claims counted twice.
+  `count_weekly_discount` and `count_boss_chest_take` now keep the later of the old stamp and now.
+  Tests `a_claim_at_a_rewound_clock_counts_for_the_later_week_it_holds` and
+  `a_take_at_a_rewound_clock_counts_for_the_later_week_it_holds`, seen failing first. In-game
+  checks under ACC-205 and ACC-206, not run.

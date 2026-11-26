@@ -1591,12 +1591,12 @@ None.
     counts when the pair is listed.
   - `LOGIN` and `ACCUMULATE_DAILY_LOGIN` (`LoginWatcher`, `AccumulateDailyLoginWatcher`, official
     `PlayerLoginEvent`): player-core keeps `LoginTimes { last, cur }` (saved in `BasicCompBin`,
-    fields 18 and 19); its `Login` hook moves `cur` to `last` and stamps now (official keeps the
-    old `last` on a first login, 0), then emits `PlayerEventKind::LoggedIn { last, now }`, which
-    reaches the watchers after every owner re-added its own. Each adds 1 when `now` is on a later
-    reset day than `last` (official `isSameDay` with `next_day_clock` hours, player-core's
-    `DailyRules`; a login at a rewound clock counts none), and its refresh takes a watcher at 0
-    to 1.
+    fields 18 and 19); its `Login` hook moves `cur` to `last` and stamps the later of the old
+    `cur` and now (official keeps the old `last` on a first login, 0), then emits
+    `PlayerEventKind::LoggedIn { last, now }`, which reaches the watchers after every owner
+    re-added its own. Each adds 1 when `now` is on a later reset day than `last` (official
+    `isSameDay` with `next_day_clock` hours, player-core's `DailyRules`; a login at a rewound
+    clock counts none), and its refresh takes a watcher at 0 to 1.
   - `WORLD_LEVEL_UP` (`WorldLevelUpWatcher`, official `PlayerWorldLevelLimitUpEvent`): player-core's
     `PropChanged` of `WorldLevelLimit` translates to `WorldLevelLimitChanged { old, new }`; p0 the
     level, crossed adds 1; the refresh at 0 adds 1 when the limit is at least p0 (agent pick: the
@@ -1974,3 +1974,9 @@ None.
   login on a later reset day than the last counts now. Test
   `a_login_after_a_rewind_counts_no_day_until_a_later_one`, seen failing first. In-game check
   under QST-162, not run.
+- [11-25-2026] (21:33:54) on `fix/clock-rewind-keep-later-stamps`: a login at a rewound clock
+  stamped `LoginTimes.cur` with the rewound now, so the next login, once real time reached the
+  later day, saw a new day and counted it again. player-core's `stamp_login` keeps the later of
+  the old `cur` and now. Test
+  `a_login_at_a_rewound_clock_keeps_the_later_login_as_the_current_one`, seen failing first.
+  In-game check under QST-162, not run.
