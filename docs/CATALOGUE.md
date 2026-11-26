@@ -8218,11 +8218,14 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - blocked: server data (079 "Escoffier cook drops")
   - blocked: human decision (068 Q3, Q4)
   - see also: CMB-111
-- [x] **FEA-107** Processing at the cooking pot (`PlayerCompoundMaterialReq`): queued items finish one after another up to the queue size; a locked compound is refused, and a random compound while its dish is at the stack limit; `GetCompoundDataReq` reports the queues.
-  - unit-tested: feature-craft `queued_items_finish_one_after_another`, `enqueueing_past_the_queue_size_is_refused`, `a_locked_compound_is_refused`, `a_default_or_unknown_compound_is_not_stored`, `a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit`, `queue_data_reports_zero_output_time_when_everything_is_ready`
+- [x] **FEA-107** Processing at the cooking pot (`PlayerCompoundMaterialReq`): queued items finish one after another up to the queue size; a locked compound is refused, and a random compound while its dish is at the stack limit; `GetCompoundDataReq` reports the queues; setting the clock back keeps each queued item the time it had left and resends the queues.
+  - unit-tested: feature-craft `queued_items_finish_one_after_another`, `enqueueing_past_the_queue_size_is_refused`, `a_locked_compound_is_refused`, `a_default_or_unknown_compound_is_not_stored`, `a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit`, `queue_data_reports_zero_output_time_when_everything_is_ready`, `a_clock_set_back_keeps_each_queue_its_time_left_and_resends_it`
   - [x] **In-game:** start processing two meat at the cooking pot, wait for the timer, collect; the
     processed items arrive and the queue empties. While one item waits and one is ready, the pot
     shows one ready and one waiting, not the reverse.
+  - [ ] **In-game:** type `time shift +1d` on stdin, start processing meat at the cooking pot and
+    type `time reset` while staying logged in; `CompoundDataNotify` arrives after the reset and the
+    pot shows the time the item had left, not a day more, and the item finishes when it ends.
 - [x] **FEA-108** Collecting processed items (`TakeCompoundOutputReq`) by group, and the 7.2 claim all: every finished output in one response, unfinished items kept, a full bag keeping that output in the pot with the bag-full notice; nothing ready answers not finished.
   - unit-tested: feature-craft `taking_a_random_compound_into_a_full_bag_keeps_the_queue`, `taking_with_nothing_ready_fails_with_not_finish`, `taking_by_group_collects_every_ready_compound`, `claiming_all_takes_every_finished_output_and_leaves_unfinished_items`, `claiming_all_with_nothing_finished_fails_with_not_finish`, `claiming_all_rolls_a_ready_random_compound_beside_the_others`, `claiming_all_takes_the_rest_when_one_compound_is_refused`, `a_lone_random_take_skips_the_strict_check_past_the_soft_kind_limit`, `an_unknown_group_is_not_found_config`
   - blocked: human decision (068 Q1, Q2)
@@ -9962,10 +9965,11 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - unit-tested: feature-home `max_slots_reads_the_level_rows_slot_count`, `max_slots_falls_back_to_config_without_the_name`, `every_trust_rank_names_its_craft_slot_count`
   - [x] **In-game:** at each trust rank reached, open the furniture craft screen; the slot count matches the level row's `furnitureMakeSlotCount`.
 - [x] **HOM-41** Crafting furniture: start pays the materials into a slot, the finish timer runs by wall clock, and take grants the furniture and frees the slot; setting the clock back keeps a running craft the time it had left.
-  - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`, `a_clock_set_back_keeps_a_running_craft_its_remaining_time`
+  - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`, `a_clock_set_back_keeps_a_running_craft_its_remaining_time`, `a_clock_set_back_pushes_the_rebased_slots_to_the_open_page`, `a_clock_set_back_pushes_nothing_without_a_craft`
   - [x] **In-game:** start a furniture craft, relog after its time, claim; the furniture arrives in the furnishing inventory and trust rank exp rises on the first craft only.
   - [ ] **In-game:** type `time shift +1d` on stdin, start a furniture craft, wait a minute and type `time reset` while staying logged in; reopening the craft page shows the time it had left, not a day more, and the craft finishes when it ends.
     - FAIL 2026-11-25 B-31: a craft started on a +7d shift still reads 7 days 13 hours on the open session after `time reset`; nothing is resent and the page asks `FurnitureMakeReq` once per session, a relog shows the right 13h53m
+  - [ ] **In-game:** with a craft running after `time shift +1d`, type `time reset` while staying logged in; the gate trace shows an unasked `FurnitureMakeRsp` right after the reset, the client logs no error for it, and the Creation Queue shows the rebased time left without a relog.
 - [x] **HOM-93** A running craft finished early pays the accelerate item.
   - unit-tested: feature-home `fast_finish_pays_the_accelerate_item`, `get_now_through_take_all_pays_the_accelerate_item`
   - see also: PRO-291
