@@ -347,5 +347,11 @@ mod tests {
             .unwrap();
         assert_eq!(&*avatar.point.name, "Q100015Player");
         assert_eq!(avatar.point.scene_id, SceneId(3));
+        let room = loaded
+            .rewind_avatar(MainQuestId(375), QuestId(37503))
+            .unwrap();
+        let player_pos = Vec3::new(-4.254, -0.4, 46.142);
+        assert_eq!(room.point.scene_id, SceneId(1005));
+        assert_eq!(room.point.placed.map(|placed| placed.pos), Some(player_pos));
     }
 }

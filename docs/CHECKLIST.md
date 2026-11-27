@@ -22,13 +22,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **B12-3** A login with a rewind step pointing into a room (37503, room 1005 `PlayerPos`)
+- [ ] **B12-3** (fixed for rerun) A login in main 375 with 37503 current re-accepted 37503 but
+  entered scene 3, not room 1005 at `PlayerPos`. MAIN44 predates the rewind move. On MAIN46 two
+  logins of three landed on main 351's rewind point instead: 351 was live on a rewind step, and
+  official 3.4 rolls mains back in id order and keeps the first login move. No server change; the
+  check now runs `quest clear 351` first. Tests: QST-18.
 - [ ] **V2-1** A talk never sets the game time lock: each `NpcTalkReq` is followed only by
   `ClientLockGameTimeNotify {}` (4743), never one with the flag at 12 set as the dialogue opens.
   Either 7.2 sets the lock on something other than a talk, or field 12 is not the flag; check
   the 7.2 client before a rerun. Tests: PRO-42.
-  reruns the rollback but usually leaves the player in the big world where they logged out (one
-  login in five reached the room). Tests: QST-18.
 - [ ] **V1-2** (fixed for rerun) `JoinPlayerSceneRsp` (5538) was never sent: the guest's
   transfer started on the agreed apply result, so its `JoinPlayerSceneReq` came after it had
   left. Official 3.4 starts the transfer from that request and answers it first; ours now does

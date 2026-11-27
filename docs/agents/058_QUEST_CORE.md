@@ -1724,3 +1724,17 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   first and revives at it in its scene (`findRebornPositionRotation`); a room rewind point at
   login becomes the saved scene, not the return location (Design, "Quest scripts"). Still not
   built: the enter-dungeon points and the parent finish, fail and cancel actions.
+- [11-26-2026] (21:40:34) In-game fail B12-3 on `fix/game-rewind-login-room-entry`: a login in
+  main 375 on 37503 entered the saved Mondstadt spot, not room 1005. The tested build predates
+  the rewind move; current main already enters a room rewind point as the saved scene, so no
+  server change. Pinned by `the_login_rollback_enters_the_rewind_steps_room_point_not_the_saved_spot`
+  (the login hooks' rollback, then the login entry; it fails as B12-3 did without the room arm)
+  and by the real pack test placing 37503's `PlayerPos` in scene 1005. QST-18's check is up for
+  a rerun.
+- [11-26-2026] (22:07:34) B12-3 rerun on MAIN46: two logins of three entered main 351's rewind point
+  `Q351PlayerRewind1` instead of room 1005. Not a race: 351 was live on a rewind step, and
+  official 3.4 `tryRollbackAllParentQuest` rolls mains back in id order while
+  `movePosAfterRollbackQuest` keeps the first held move, as `rollback_all` and `move_player`
+  already do. No server change; pinned by
+  `a_lower_mains_rewind_point_takes_the_login_before_a_later_mains_room_point`, and QST-18's
+  check now clears lower mains first.
