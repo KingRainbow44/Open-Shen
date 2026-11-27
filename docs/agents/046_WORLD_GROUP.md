@@ -1143,9 +1143,10 @@ types, mutex)`, and the leave, the region's despawn or the player's scene change
 `del_region_group_vision_types` (official `Region::addRegionGroupVisionType` and
 `PlayerViewMgr::addRegionGroupVisionTypeSet`). `mutex` is the scene's vision type mutex table,
 which `SceneGroups.vision_mutex` holds from 019's `load_vision_type_mutex` (a broken file is
-logged and read as none). A same-scene goto clears the player's region sets while its hidden
-avatar stays a region member, where official's avatar leaves and re-enters the scene; so every
-`update_regions` re-grants a vision region's types to an avatar member whose player lacks them. An avatar entering a region whose script sets
+logged and read as none). A same-scene goto hides the avatar, which leaves its regions at once
+(official `entityDisappear`'s `checkRegion` LEAVE) before the view reset clears the player's
+region sets; it enters them again when it shows at `EnterSceneDone`, and that entry grants the
+types back. An avatar entering a region whose script sets
 `is_trigger_reload_group` sets its scene's `GroupReload` `requested` flag (`load.rs`).
 
 053's eye point bindings set the point through `hold_eye_point(world, player, spec, big)`: the
