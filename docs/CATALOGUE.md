@@ -4128,7 +4128,7 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     fades unclaimed.
   - [x] **In-game:** defeat the Electro Hypostasis, log out before claiming and log back in within
     ten minutes; the chest is still there and opens.
-  - [ ] **In-game:** type `time shift +1d` on stdin, defeat the Electro Hypostasis, type `time
+  - [x] **In-game:** type `time shift +1d` on stdin, defeat the Electro Hypostasis, type `time
     reset`, relog and leave the chest unclaimed; it fades ten minutes after the defeat, not a day
     later.
   - [x] **In-game:** with less than 40 Original Resin, touch the Electro Hypostasis's chest (scene
