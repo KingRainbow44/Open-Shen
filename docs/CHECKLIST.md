@@ -200,6 +200,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L18-13** The Windsong Lyre (220025) opens its page with no `QuickUseWidgetReq` on 7.2, so
   FEA-322's check sees no use and no cooldown ring; pick a client-only gadget the 7.2 client
   reports, or reword. Tests: FEA-322.
+- [ ] **L18-14** `suite 133004441 1` answers "group 133004441 is not loaded" even on the group:
+  block 3004 marks it `dynamic_load`, so ACC-232's check needs a distance-loaded group or a
+  command that loads it. Tests: ACC-232.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
