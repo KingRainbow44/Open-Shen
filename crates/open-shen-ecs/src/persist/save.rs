@@ -150,12 +150,21 @@ pub fn changed_on_root<C: Component>(cx: &DirtyCx) -> bool {
 
 /// `C` on any object was added, changed or removed, or an object joined or left.
 pub fn changed_on_objects<C: Component>(cx: &DirtyCx) -> bool {
-    cx.membership_changed
-        || cx
-            .save
-            .objects()
-            .zip(cx.members)
-            .any(|((_, object), (_, was))| cx.changed::<C>(object, *was))
+    if cx.membership_changed {
+        return true;
+    }
+    let Some(component) = cx.save.world.component_id::<C>() else {
+        return false;
+    };
+
+    cx.save
+        .objects()
+        .zip(cx.members)
+        .any(|((_, object), (_, was))| {
+            let archetype = object.archetype();
+            let untouched = archetype.id() == *was && !archetype.contains(component);
+            !untouched && cx.changed::<C>(object, *was)
+        })
 }
 
 /// `C` on `entities` (outside the tree) changed, or the list did; whole list, never skipped.
