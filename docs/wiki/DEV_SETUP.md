@@ -138,8 +138,10 @@ the container back once your process has stopped.
 
 ## Connecting the 7.2 client
 
-Build the patch DLL in `src/open-shen-client` and copy its `config.example.toml` beside the game
-executable as `config.toml`. The defaults (`localhost`, port 8080, plain HTTP) already point at
+Build the patch DLL in `src/open-shen-client`. Move the client's own `Astrolabe.dll`, in the
+`Plugins/` folder of its Unity data folder, beside the game executable as `AstrolabeOrig.dll`,
+copy `openshen.dll` into `Plugins/` as `Astrolabe.dll`, and copy `config.example.toml` beside the
+executable as `config.toml`. Move `AstrolabeOrig.dll` back before an official update. The defaults (`localhost`, port 8080, plain HTTP) already point at
 both the all-in-one and the dev stack.
 
 When a login fails, raise the log level of the server involved. `RUST_LOG` takes the usual

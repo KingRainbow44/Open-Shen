@@ -1,7 +1,7 @@
 //! The exports of the client's own `Astrolabe.dll`, forwarded to its renamed original.
 
-/// The client's `Astrolabe.dll`, renamed; the forwarders load it by this name.
-pub const ORIGINAL_DLL: &str = "Astrolabe.dll.orig";
+/// The original as `AstrolabeOrig.dll` beside the executable; no dot, so no loader splits it.
+pub const ORIGINAL_DLL: &str = "AstrolabeOrig";
 
 /// Every export of the 7.2 client's `Astrolabe.dll`, sorted; the game P/Invokes them by name.
 pub const ASTROLABE_EXPORTS: [&str; 47] = [
@@ -54,7 +54,7 @@ pub const ASTROLABE_EXPORTS: [&str; 47] = [
     "Astrolabe_UploadFileByChunks",
 ];
 
-/// The MSVC linker's forwarder syntax, `/EXPORT:<name>=Astrolabe.dll.orig.<name>`.
+/// The MSVC linker's forwarder syntax, `/EXPORT:<name>=AstrolabeOrig.<name>`.
 pub fn export_arg(name: &str) -> String {
     format!("/EXPORT:{name}={ORIGINAL_DLL}.{name}")
 }
@@ -69,8 +69,17 @@ mod tests {
     fn export_arg_forwards_a_name_to_the_same_name_in_the_original() {
         assert_eq!(
             export_arg("Astrolabe_Init"),
-            "/EXPORT:Astrolabe_Init=Astrolabe.dll.orig.Astrolabe_Init"
+            "/EXPORT:Astrolabe_Init=AstrolabeOrig.Astrolabe_Init"
         );
+    }
+
+    #[test]
+    fn every_forwarder_has_one_dot_between_module_and_name() {
+        for name in ASTROLABE_EXPORTS {
+            let arg = export_arg(name);
+            let (_, forwarder) = arg.split_once('=').unwrap();
+            assert_eq!(forwarder.matches('.').count(), 1, "{forwarder}");
+        }
     }
 
     // Export names of the 7.2 client's `Astrolabe.dll` (llvm-readobj), sorted, joined by `\n`.

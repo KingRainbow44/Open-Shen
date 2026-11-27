@@ -145,25 +145,31 @@ workspace glob `src/*` covers it. The `rlib` crate type lets `cargo test --works
 
 The patch loads early by taking the place of the client's own `Astrolabe.dll` (human), which the
 game P/Invokes by name (agent). `openshen.dll` exports every name the 7.2 client's `Astrolabe.dll`
-exports, each one a PE forwarder to the same name in `Astrolabe.dll.orig`, the original renamed
-beside it (human). The loader resolves a forwarder when the game looks the name up, so the
-original's code runs unchanged and the patch carries none of it.
+exports, each one a PE forwarder to the same name in `AstrolabeOrig`, the original renamed to
+`AstrolabeOrig.dll` and moved out of `Plugins/` to beside the game executable (human answer
+2026-11-26, was `Astrolabe.dll.orig` beside the proxy). The loader resolves a forwarder when
+the game looks the name up, so the original's code runs unchanged and the patch carries none of
+it.
 
 ```rust
-/// The client's `Astrolabe.dll`, renamed; the forwarders load it by this name.
-pub const ORIGINAL_DLL: &str = "Astrolabe.dll.orig";
+/// Module name of the original, `AstrolabeOrig.dll` beside the game executable.
+pub const ORIGINAL_DLL: &str = "AstrolabeOrig";
 /// Every export of the 7.2 client's `Astrolabe.dll`, sorted.
 pub const ASTROLABE_EXPORTS: [&str; 47];
-/// `/EXPORT:<name>=Astrolabe.dll.orig.<name>`, the MSVC linker's forwarder syntax.
+/// `/EXPORT:<name>=AstrolabeOrig.<name>`, the MSVC linker's forwarder syntax.
 pub fn export_arg(name: &str) -> String;
 ```
 
 `build.rs` includes `proxy.rs` with `#[path]` and, for an msvc target only, prints one
 `cargo::rustc-cdylib-link-arg=` per name with `export_arg`. They are `/EXPORT` arguments, not a
 `.def` file, because rustc already passes its own `.def` for `DllMain` (agent). Any other Windows
-target is a build error, since it would give a DLL that forwards nothing. Under Proton the loader
-splits a forwarder at its last dot and appends no `.dll` to a name that has one, so the target
-loads as `Astrolabe.dll.orig` (agent); native Windows is not checked (open questions). The list is
+target is a build error, since it would give a DLL that forwards nothing. The module name has no
+dot, so the forwarder has exactly one and no loader can split it anywhere else (a test pins
+this); the loader appends `.dll` to it, as Windows and Wine both do for a name without an
+extension. A `.dll` in `Plugins/` could be taken for a plugin, so the original lives beside the
+executable instead (agent pick within the human answer 2026-11-26): the application folder is
+the first place the default DLL search order looks, and the client starts with it as its working
+folder. Its own imports are system DLLs only, so it loads from there. The list is
 read from the installed client's `Astrolabe.dll` (47 names on 7.2, all `Astrolabe_*`) and a test
 pins the SHA-256 of its names, sorted and joined by newlines; the game binds them by name, so
 ordinals are not kept. A client build that adds an export adds it here and to that digest, and
@@ -609,13 +615,15 @@ Generic, for any machine (launching the game itself is in the local instructions
 
 1. Build `openshen.dll`.
 2. Find the client's own `Astrolabe.dll` in the `Plugins/` folder of its Unity data folder
-   (another copy under `BeyondAssets/` belongs to an editor tool and is left alone). Rename it to
-   `Astrolabe.dll.orig` in the same folder once; never overwrite the backup.
-3. Copy `openshen.dll` in its place as `Astrolabe.dll`, so the forwarders find
-   `Astrolabe.dll.orig` (seen under Proton only), and `config.example.toml` beside the executable as `config.toml` when the
-   server is not on `localhost:8080`.
+   (another copy under `BeyondAssets/` belongs to an editor tool and is left alone). Move it once
+   to the folder of the game executable as `AstrolabeOrig.dll`; never overwrite that backup.
+   Leave no `Astrolabe.dll.orig` from an older install in `Plugins/`.
+3. Copy `openshen.dll` in its place as `Plugins/Astrolabe.dll`, so the forwarders find
+   `AstrolabeOrig.dll` beside the executable, and `config.example.toml` there as `config.toml`
+   when the server is not on `localhost:8080`.
 4. Start the game the local way and read `open-shen-patch.log` before anything else.
-5. Restore `Astrolabe.dll.orig` before an official update, so the launcher sees an intact install.
+5. Before an official update, move `AstrolabeOrig.dll` back to `Plugins/Astrolabe.dll`, so the
+   launcher sees an intact install.
 
 ## Persistence
 
@@ -687,6 +695,7 @@ Unit tests, all on Linux:
 - `syscall.rs`: `protect_stub_head_decrements_the_neighbours_syscall_number`
   (`4C 8B D1 B8 51 00 00 00` gives `4C 8B D1 B8 50 00 00 00`).
 - `proxy.rs`: `export_arg_forwards_a_name_to_the_same_name_in_the_original`,
+  `every_forwarder_has_one_dot_between_module_and_name`,
   `the_export_list_matches_the_7_2_client_astrolabe_dll`.
 
 Nothing in `win/` gets a unit test (testing.md: wiring and behaviour only visible against the real
@@ -718,9 +727,10 @@ In-game checks, recorded on `src/open-shen-client/src/INDEX.md` under the file n
 - [ ] **In-game:** (`win/winhttp.rs`) with the compose proxy serving HTTPS on a domain and
   `config.toml` set to that address with `https = true` and port 443, log in; the secure flag is
   kept and login succeeds.
-- [ ] **In-game:** (`win/mod.rs`) restore `Astrolabe.dll.orig`; the client starts as before the
-  patch.
-- [x] **In-game:** (`proxy.rs`) deploy as `Astrolabe.dll` beside `Astrolabe.dll.orig` with a
+- [ ] **In-game:** (`win/mod.rs`) move `AstrolabeOrig.dll` back to `Plugins/Astrolabe.dll`; the
+  client starts as before the patch.
+- [ ] **In-game:** (`proxy.rs`) deploy as `Plugins/Astrolabe.dll` with `AstrolabeOrig.dll` beside
+  the executable and a
   listener on the origin; the client reaches its login screen, and the patch log shows
   `patched: 9 hooks` before the listener receives the first `GET /query_region_list`.
 - [x] **In-game:** (`win/fetch.rs`) with `https = true` and a plain HTTP listener on the port, the
@@ -795,9 +805,9 @@ README-level description only.
 
 ## Open questions
 
-- Native Windows is not checked: does its loader split `Astrolabe.dll.orig.<name>` at the last
-  dot, as Wine does, and find `Astrolabe.dll.orig` beside the proxy in `Plugins/` through the
-  default search order? If not, which name or load step should the original get?
+- Answered (human answer 2026-11-26): give the original a different name now rather than test
+  `Astrolabe.dll.orig` on native Windows. Built: `AstrolabeOrig.dll` beside the executable (the
+  agent's pick of the two the answer offered). Native Windows still needs its in-game check.
 
 ## Progress
 
@@ -891,3 +901,9 @@ README-level description only.
   its embedded copy.
 - [11-18-2026] (17:43:05) The scope note no longer calls hotfix revisions per-version client
   constants: they are optional operator config in 025's `[[dispatch.hotfix]]`, none built in.
+- [11-26-2026] (19:04:39) Human answer 2026-11-26 to the native Windows question applied: the
+  original gets a different name now. `ORIGINAL_DLL` is `AstrolabeOrig`, a dotless module name the loader
+  completes to `AstrolabeOrig.dll`, moved out of `Plugins/` to beside the executable; the
+  deploy steps and `DEV_SETUP.md` say so. Both proxy tests were seen failing on the old name
+  first. The Proton deploy check is unticked for a rerun with the new layout; native Windows
+  (PLT-238) stays unchecked.

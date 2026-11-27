@@ -463,7 +463,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **MP 13.5** Co-op world chat (1 test): MP-36
 - [ ] **MP 13.6** Co-op matching (2 tests): MP-37, MP-41
 - [ ] **MP 13.7** Region services in multi (16 tests): MP-43, MP-45, MP-46, MP-47, MP-48, MP-49, MP-50, MP-51, MP-52, MP-54, MP-55, MP-57, MP-68, MP-69
-- [ ] **PLT 14.1** The client patch (11 tests): PLT-1, PLT-3, PLT-4, PLT-5, PLT-6, PLT-8, PLT-9, PLT-10, PLT-11
+- [ ] **PLT 14.1** The client patch (13 tests): PLT-1, PLT-238, PLT-3, PLT-4, PLT-5, PLT-6, PLT-8, PLT-9, PLT-10, PLT-11
 - [ ] **PLT 14.2** Keys and crypto (2 tests): PLT-14, PLT-18
 - [ ] **PLT 14.3** Accounts and the account login (13 tests): PLT-239, PLT-240, PLT-22, PLT-24, PLT-26, PLT-27, PLT-28, PLT-241, PLT-29, PLT-30, PLT-31, PLT-34, PLT-38
 - [ ] **PLT 14.4** SDK web endpoints (11 tests): PLT-40, PLT-41, PLT-247, PLT-248, PLT-249, PLT-43, PLT-45, PLT-46, PLT-47
@@ -732,7 +732,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (076 open question 2: what Iansan's Caloric Balancing Plan counts, prepared skills or Plunging Attacks, and whose Nightsoul points it reads): GCG-80
 - [ ] human decision (076 open question 3: whether Crucible of Death and Life's "Skills no longer consume Nightsoul points" covers Mavuika's Flamestrider Techniques or her Ring, which keyword 58 says are no skills): GCG-80
 - [ ] human decision (076 open question 4: which Normal Attack Mika's Soulwind makes cheaper, and when his talent's +2 lands, since a Normal Attack ends the turn): GCG-80
-- [ ] human decision (077 open question: whether native Windows splits `Astrolabe.dll.orig.<name>` at the last dot and finds the original in `Plugins/` as Wine does): PLT-238
 - [ ] human decision (080 open question "Per-row provenance": a row field or the README sentence): QST-96
 - [ ] human decision (080 open question on the `source` of rows that replace derived ones: `Curated` or a new source value): QST-96
 - [ ] human decision (q077 follow-up): QST-123 (test)

@@ -11886,13 +11886,12 @@ Crates: client, sdk, dispatch, gate, node, dbgate, admin, admin-api, cli, open-s
 ### 14.1 The client patch
 Crates: client (`openshen.dll`). Plans: 077, 004, 024. Milestone: M0.
 
-- [x] **PLT-1** The patch DLL loads in place of the 7.2 client's `Astrolabe.dll` and forwards every export of the original (`Astrolabe.dll.orig`), so the client starts normally with the patch in place.
-  - unit-tested: client `export_arg_forwards_a_name_to_the_same_name_in_the_original`, `the_export_list_matches_the_7_2_client_astrolabe_dll`
-  - [x] **In-game:** deploy as `Astrolabe.dll` beside `Astrolabe.dll.orig` with a listener on the origin; the client reaches its login screen, and the patch log shows `patched: 9 hooks` before the listener receives the first `GET /query_region_list`.
-  - [ ] **In-game:** restore `Astrolabe.dll.orig`; the client starts as before the patch.
-- [ ] **PLT-238** On native Windows the client loads the patch and finds the original `Astrolabe.dll.orig` in `Plugins/` as it does under Wine.
-  - [ ] **In-game:** on native Windows, deploy the patch as `Astrolabe.dll` beside `Astrolabe.dll.orig` and start the client; the patch log shows `patched: 9 hooks` and the client reaches its login screen.
-  - blocked: human decision (077 open question: whether native Windows splits `Astrolabe.dll.orig.<name>` at the last dot and finds the original in `Plugins/` as Wine does)
+- [x] **PLT-1** The patch DLL loads in place of the 7.2 client's `Astrolabe.dll` and forwards every export of the original (`AstrolabeOrig.dll` beside the executable), so the client starts normally with the patch in place.
+  - unit-tested: client `export_arg_forwards_a_name_to_the_same_name_in_the_original`, `every_forwarder_has_one_dot_between_module_and_name`, `the_export_list_matches_the_7_2_client_astrolabe_dll`
+  - [ ] **In-game:** deploy as `Plugins/Astrolabe.dll` with `AstrolabeOrig.dll` beside the executable and a listener on the origin; the client reaches its login screen, and the patch log shows `patched: 9 hooks` before the listener receives the first `GET /query_region_list`.
+  - [ ] **In-game:** move `AstrolabeOrig.dll` back to `Plugins/Astrolabe.dll`; the client starts as before the patch.
+- [ ] **PLT-238** On native Windows the client loads the patch and finds the original `AstrolabeOrig.dll` beside the executable, as under Wine.
+  - [ ] **In-game:** on native Windows, deploy the patch as `Plugins/Astrolabe.dll` with `AstrolabeOrig.dll` beside the executable and start the client; the patch log shows `patched: 9 hooks` and the client reaches its login screen.
 - [x] **PLT-2** Every patch site is located by byte signature in the client executable and must match exactly once; the offline `scan` example reports each site (`ServerKeyLoad`, `SignCheck`, `PtrToStringAnsi`, `SdkRsaEncrypt`, `MakeInitialUrl`, `BrowserLoadUrl`) and fails on a missing required one.
   - unit-tested: client `pattern_parses_hex_bytes_and_both_wildcard_spellings`, `find_all_reports_every_overlapping_match`, `sections_are_read_from_a_minimal_amd64_image`, `a_single_match_resolves_to_section_rva_plus_start_plus_offset`, `two_matches_are_reported_as_ambiguous_never_as_the_first`, `a_missing_required_site_fails_the_report`, `every_signature_parses`, `server_key_load_is_never_hooked_at_the_function_entry`, `required_sites_come_before_the_sites_that_use_them`
 - [x] **PLT-3** A failed patch never lets the client reach an official server: every other thread is suspended, a message box names the failed site, and closing it ends the process; a watchdog ends the process if the box does not show within 5 s.
