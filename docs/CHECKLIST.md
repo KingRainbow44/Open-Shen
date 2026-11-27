@@ -22,6 +22,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
+- [ ] **B12-1** Claiming a mail whose item sits at its stack cap (Sunsettia at 9999) answers
+  `GetMailItemRsp` retcode 617 and keeps the attachment, but the 7.2 client shows no message.
+  Tests: FEA-72.
 - [ ] **V1-2** (fixed for rerun) `JoinPlayerSceneRsp` (5538) was never sent: the guest's
   transfer started on the agreed apply result, so its `JoinPlayerSceneReq` came after it had
   left. Official 3.4 starts the transfer from that request and answers it first; ours now does
@@ -286,7 +289,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (6 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244
 - [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (18 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241
 - [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (24 tests): WLD-185, QST-156, QST-158, QST-167, QST-172, QST-175, QST-190, FEA-123, FEA-124, FEA-125, FEA-131, FEA-142, FEA-143, FEA-144, FEA-148, FEA-152, FEA-154, PRO-95, PRO-98
-- [ ] **Batch 11** Achievements and watchers (open world) (42 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-163, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-251, QST-252, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-170, QST-270
+- [ ] **Batch 11** Achievements and watchers (open world) (40 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-163, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-251, QST-252, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-270
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (10 tests): WLD-170, WLD-173, WLD-181, WLD-184, WLD-327, WLD-339, WLD-382, QST-148, FEA-222, PRO-115
 - [ ] **Batch 13** Gadgets and widgets (21 tests): ACC-200, WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-180, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-187, FEA-194, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244
 - [ ] **Batch 14** Shop, gacha, battle pass (10 tests): FEA-10, FEA-38, FEA-40, FEA-355, PRO-120, PRO-140, QST-255
@@ -300,7 +303,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 18** Server config and restarts (68 tests): ACC-16, ACC-28, ACC-31, ACC-33, ACC-60, ACC-61, ACC-79, ACC-86, ACC-95, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-30, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-226, PRO-88, PRO-275
 - [ ] **Batch 19** Packet checks (read the gate trace) (122 tests): ACC-263, ACC-199, WLD-50, WLD-393, DUN-89, DUN-90, QST-81, QST-147, FEA-91, FEA-94, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-32, PRO-33, PRO-35, PRO-37, PRO-40, PRO-193, PRO-194, PRO-195, PRO-196, PRO-42, PRO-43, PRO-198, PRO-199, PRO-200, PRO-47, PRO-48, PRO-202, PRO-203, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-71, PRO-227, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-229, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-102, PRO-190, PRO-207, PRO-239, PRO-243, PRO-244, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-256, PRO-257, PRO-259, PRO-260, PRO-116, PRO-117, PRO-118, PRO-263, PRO-265, PRO-120, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-280, PRO-285, QST-238, FEA-25, GCG-44, HOM-77, PRO-51, PRO-105, PRO-170, DUN-65
 >>>>>>> feat/feature-widget-build-recovered-fields
-- [ ] **ACC 1.1** Logging in and the login burst (10 tests): ACC-7, ACC-248, ACC-8, ACC-9, ACC-12, ACC-13, ACC-18, ACC-19
+- [ ] **ACC 1.1** Logging in and the login burst (8 tests): ACC-7, ACC-248, ACC-8, ACC-9, ACC-12, ACC-18, ACC-19
 - [ ] **ACC 1.2** The born screen (2 tests): ACC-23, ACC-24
 - [ ] **ACC 1.3** Leaving, saving and offline grants (3 tests): ACC-33, ACC-37, ACC-39, ACC-40
 - [ ] **ACC 1.5** Game server startup and configuration (1 test): ACC-52
@@ -331,7 +334,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-202, ACC-203, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
-- [ ] **ACC 1.40** Item, prop and character commands (2 tests): ACC-217, ACC-220
+- [ ] **ACC 1.40** Item, prop and character commands (1 tests): ACC-217
 - [ ] **ACC 1.41** World and combat commands (6 tests): ACC-224, ACC-230, ACC-231, ACC-232, ACC-233
 - [ ] **ACC 1.42** Quest commands (2 tests): ACC-274, ACC-235
 - [ ] **ACC 1.43** Session, server and clock commands (3 tests): ACC-236, ACC-275, ACC-239
@@ -355,7 +358,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 3.3** Triggers, events, variables and timers (3 tests): WLD-130, WLD-134, WLD-135
 - [ ] **WLD 3.4** Regions (5 tests): WLD-136, WLD-137, WLD-140
 - [ ] **WLD 3.5** Group members, tides and pool tides (6 tests): WLD-141, WLD-142, WLD-143, WLD-145
-- [ ] **WLD 3.6** Group persistence and dead groups (5 tests): WLD-146, WLD-147, WLD-148, WLD-149
+- [ ] **WLD 3.6** Group persistence and dead groups (4 tests): WLD-146, WLD-147, WLD-148, WLD-149
 - [ ] **WLD 3.8** Client-driven group events (3 tests): WLD-151, WLD-152, WLD-153
 - [ ] **WLD 3.9** ScriptLib core (1 test): WLD-158
 - [ ] **WLD 3.10** ScriptLib: groups, variables and suites (1 test): WLD-164
@@ -365,7 +368,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 3.15** ScriptLib: gadgets and gadget controllers (8 tests): WLD-190, WLD-191, WLD-192, WLD-197, WLD-198, WLD-199, WLD-200, WLD-201
 - [ ] **WLD 3.16** ScriptLib: monsters and tides (6 tests): WLD-206, WLD-207, WLD-208
 - [ ] **WLD 4.1** Gadget spawn, state and interaction (9 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-217, WLD-219, WLD-220
-- [ ] **WLD 4.2** Chests and search points (9 tests): WLD-223, WLD-225, WLD-226, WLD-227, WLD-229, WLD-230
+- [ ] **WLD 4.2** Chests and search points (7 tests): WLD-223, WLD-225, WLD-226, WLD-227, WLD-229, WLD-230
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (8 tests): WLD-234, WLD-235, WLD-236, WLD-240
 - [ ] **WLD 4.4** Gathering, trees and ore (8 tests): WLD-244, WLD-248, WLD-249
 - [ ] **WLD 4.5** Ground drops and energy particles (7 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257
@@ -414,7 +417,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (4 tests): DUN-57, DUN-58, DUN-59, DUN-60
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (4 tests): DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (5 tests): DUN-69, DUN-70, DUN-72
-- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (18 tests): QST-3, QST-201, QST-203, QST-4, QST-5, QST-6, QST-7, QST-8, QST-206, QST-10, QST-13, QST-17, QST-18
+- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (13 tests): QST-3, QST-4, QST-5, QST-6, QST-7, QST-8, QST-206, QST-10, QST-13, QST-18
 - [ ] **QST 9.2** The quest log, variables and quest notifies (3 tests): QST-22, QST-27, QST-29
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32
 - [ ] **QST 9.4** Quest objectives (contents) (11 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
@@ -437,7 +440,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.2** Shops (1 test): FEA-33
 - [ ] **FEA 10.3** Battle pass (2 tests): FEA-45, FEA-50
 - [ ] **FEA 10.4** Top-up and recharge (2 tests): FEA-294, FEA-295
-- [ ] **FEA 10.5** Mail (10 tests): FEA-69, FEA-70, FEA-71, FEA-72, FEA-74, FEA-76
+- [ ] **FEA 10.5** Mail (7 tests): FEA-69, FEA-72, FEA-74, FEA-76
 - [ ] **FEA 10.6** Friends, profiles and private chat (14 tests): FEA-80, FEA-82, FEA-83, FEA-87, FEA-90, FEA-91, FEA-96
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (17 tests): FEA-100, FEA-101, FEA-102, FEA-103, FEA-296, FEA-298, FEA-104, FEA-111, FEA-300, FEA-302, FEA-114, FEA-115, FEA-117, FEA-303, FEA-119
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
@@ -482,7 +485,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.16** The resource pack (4 tests): PLT-165, PLT-167, PLT-176
 - [ ] **PLT 14.17** The protocol toolchain and client versions (3 tests): PLT-188, PLT-190, PLT-191
 - [ ] **PLT 14.18** Shared types (1 test): PLT-196
-- [ ] **PLT 14.19** Operator tools: admin API and CLI (30 tests): PLT-201, PLT-204, PLT-205, PLT-289, PLT-290, PLT-291, PLT-293, PLT-295, PLT-297, PLT-206, PLT-207, PLT-298, PLT-299, PLT-300, PLT-208, PLT-209, PLT-210, PLT-211, PLT-301, PLT-302, PLT-303, PLT-212, PLT-214, PLT-216
+- [ ] **PLT 14.19** Operator tools: admin API and CLI (29 tests): PLT-201, PLT-204, PLT-205, PLT-289, PLT-290, PLT-291, PLT-293, PLT-295, PLT-297, PLT-206, PLT-207, PLT-298, PLT-299, PLT-300, PLT-208, PLT-209, PLT-210, PLT-211, PLT-301, PLT-302, PLT-303, PLT-212, PLT-214, PLT-216
 - [ ] **PLT 14.20** Server bootstrap: config, logging, metrics and shutdown (3 tests): PLT-217, PLT-218, PLT-220
 - [ ] **PLT 14.21** The all-in-one binary and the plugin facade (5 tests): PLT-225, PLT-226, PLT-227
 - [ ] **PLT 14.22** Containers, deployment and CI (11 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236

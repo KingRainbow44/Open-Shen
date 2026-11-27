@@ -124,8 +124,8 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - [ ] **In-game:** walk somewhere new, close the client, wait three minutes, log in; the avatar is where it stood and the server log shows a load, not a rebind.
 - [x] **ACC-13** A logout followed by a quick login loads from the save-wait cache once the old world has stopped, so nothing the player did is lost or doubled.
   - unit-tested: game `a_leave_while_entering_from_save_wait_keeps_the_newer_entry`, `a_refused_leave_save_keeps_the_save_wait_entry_for_a_relogin_here`, `an_entry_completes_only_when_its_player_and_blocks_are_acked`
-  - [ ] **In-game:** pick an apple, log out from the menu and log back in within 30 seconds; the avatar spawns, the apple is still gone, the nearby gadgets appear once with no duplicates, and the server log shows the old world stopping before the load.
-  - [ ] **In-game:** log out, then log back in within ten seconds; the avatar appears where it stood, with the same team and HP.
+  - [x] **In-game:** pick an apple, log out from the menu and log back in within 30 seconds; the avatar spawns, the apple is still gone, the nearby gadgets appear once with no duplicates, and the server log shows the old world stopping before the load.
+  - [x] **In-game:** log out, then log back in within ten seconds; the avatar appears where it stood, with the same team and HP.
 - [x] **ACC-14** `PingReq` is answered with its sequence and client time and keeps the session alive; a player silent past the ping timeout is closed with `PingTimeout`.
   - unit-tested: game `ping_rsp_echoes_seq_and_client_time`, `a_player_silent_past_the_ping_timeout_is_timed_out`, `a_player_that_never_pinged_is_not_timed_out`, `a_player_silent_past_the_ping_timeout_is_closed_with_ping_timeout`
   - [x] **In-game:** stay logged in and idle for five minutes; the session stays open and the ping display keeps updating.
@@ -1124,7 +1124,7 @@ Crates: game (`console/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
   - [x] **In-game:** send `recharge mcoin <config_id>` for a Genesis Crystal product; the crystals appear in the wallet, with the first-purchase bonus the first time only.
 - [x] **ACC-220** `mail <title> <text> [item:count...]` sends a mail to the target.
   - unit-tested: game `mail_attachments_parse_as_item_and_count_pairs`, `mail_and_kick_for_another_player_need_their_others_nodes`
-  - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives in the client's mailbox, and claiming it raises the Mora count by 100.
+  - [x] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives in the client's mailbox, and claiming it raises the Mora count by 100.
 - [x] **ACC-221** `openstate <id> [value]` sets one open state (value 0 closes it), `openstate all` sends every stored state in one update without flooding the gate.
   - unit-tested: player-core `set_many_sends_one_update_notify_of_every_stored_state`, `set_many_compares_against_the_value_before_the_call`
   - [x] **In-game:** on a freshly started gate and an account still in the opening quests, run `openstate all`; the session stays open, gate logs no `over the rate limit` line and its inbound log no burst of cmd id 6949, and the Paimon menu, chat and the menu's other buttons show at once and stay after a relog.
@@ -2896,7 +2896,7 @@ Crates: world-group (`persist.rs`, `records.rs`, `oneoff_gather.rs`). Plans: 046
     `a_home_group_without_seeds_resets_after_an_unload`,
     `a_home_group_with_attached_seeds_keeps_its_state`,
     `a_loaded_block_never_replaces_one_the_store_holds`
-  - [ ] **In-game:** open a common chest, walk out of range until its group unloads, return; the
+  - [x] **In-game:** open a common chest, walk out of range until its group unloads, return; the
     chest stays opened. Log out and in; it is still opened.
   - [ ] **In-game:** log in, change a gadget near the spawn (open a chest once 032's interact handler exists, or trigger a puzzle), log out, wait for the save, log in again; login completes and the gadget keeps its saved state (group and gadget save parts round trip).
 - [x] **WLD-147** Only a current-suite monster or gadget stays dead; one-offs keep their record
@@ -3833,10 +3833,10 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   beside it and its sparkle goes at once, a spincrystal goes straight to the bag.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`, gadget
     70210101); its loot falls beside it and can be picked into the bag.
-  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001 (gadget
+  - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001 (gadget
     70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal (141001,
     `autoEnterBag` in the material excel) goes straight to the bag.
-  - [ ] **In-game:** investigate the search point at scene 3 group 133001126 config 1841 (`drop_tag`
+  - [x] **In-game:** investigate the search point at scene 3 group 133001126 config 1841 (`drop_tag`
     `搜刮点解谜通用蒙德`); its sparkle is gone at once.
 - [x] **WLD-224** A chest with neither `chest_drop_id` nor `drop_tag` (or a tag below its lowest
   level) refuses with `FAIL` and stays closed, as official; a `Server/ChestDropFix` row gives it a
@@ -6951,13 +6951,13 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [ ] **In-game:** on an account that does not own Amber, `quest accept 35402 --force`, go to scene 3 x 2283, z -1135 (`tp 2283 212 -1135 3`) and finish talk 35404 with Amber (NPC 1002); her card (item 1021) puts her in the current team as slot 2, so sub quest 35404's "switch to Amber" tutorial can be played with her.
 - [x] **QST-201** A step already accepted is not accepted twice.
   - unit-tested: player-quest `an_accepted_quest_is_not_accepted_twice`
-  - [ ] **In-game:** with 35401 in the quest log, `quest accept 35401` again; the command answers refused and the quest log shows 35401 once.
+  - [x] **In-game:** with 35401 in the quest log, `quest accept 35401` again; the command answers refused and the quest log shows 35401 once.
 - [x] **QST-202** A single-mode step is refused while other players are in the world.
   - unit-tested: player-quest `a_single_mode_quest_is_refused_while_other_players_are_in_the_world`
   - [x] **In-game:** in co-op as host with a guest in the world, with main 354 not started, `quest accept 35401` (354 is single-mode); it is refused and the quest log is unchanged; after the guest leaves the same command accepts it.
 - [x] **QST-203** A finished non-repeatable parent refuses a new accept.
   - unit-tested: player-quest `a_finished_non_repeatable_parent_refuses_a_new_accept`
-  - [ ] **In-game:** after main 10005 is finished (`quest accept 1000501 --force`, `quest finish 1000501`, `quest finish 1000502`), `quest accept 1000501 --force`; it is refused even forced and no 10005 step comes back to the quest log.
+  - [x] **In-game:** after main 10005 is finished (`quest accept 1000501 --force`, `quest finish 1000501`, `quest finish 1000502`), `quest accept 1000501 --force`; it is refused even forced and no 10005 step comes back to the quest log.
 - [x] **QST-204** A new parent is told to the client before its first step, so the quest log never shows a step without its quest.
   - unit-tested: player-quest `accept_creates_the_parent_and_starts_the_quest`
 - [x] **QST-4** A step accepted below its chapter's adventure rank waits unstarted in the quest log and starts as soon as the rank is reached, with no relog (`start_all` at login and on every level-up); each Adventure Rank ascension main waits on its rank (25, 35, 45, 50, 58), the first four also on their main's hidden level step, as official 3.4.
@@ -6967,8 +6967,8 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
 - [x] **QST-5** Finishing a step grants its gain items as `QUEST_ITEM` (clipped at their stack limit) before its finish execs, tells the client the finish, then accepts its post steps on their own; a forced main's next step needs no second force, and finish wins over fail when both hold in one update.
   - unit-tested: player-quest `finish_runs_finish_execs_before_the_list_update`, `finish_grants_the_gain_items_before_the_finish_execs`, `finish_clips_the_gain_items_at_their_stack_limit`, `post_quests_are_accepted_after_the_finished_quest_is_notified`, `starting_a_quest_accepts_a_post_quest_waiting_on_it_unfinished`, `a_forced_main_accepts_its_next_step_on_its_own`, `finish_wins_over_fail_when_both_hold_in_one_update`, `a_forced_main_s_next_step_accepts_on_its_own`
   - [ ] **In-game:** `quest accept 1000501 --force`, then `quest finish 1000501`; 1000502 shows in the quest log at once with no second force, and `quest finish 1000502` answers `finished quest 1000502`.
-  - [ ] **In-game:** `prop player_level 28`, `quest accept 1500501 --force`, `quest finish 1500501`; 1500502 shows in the quest log with no force; `quest finish 1500502` brings 1500503 the same way.
-  - [ ] **In-game:** finish 370 mid-session; Paimon (NPC 1243) appears for 37102 and her talk starts without a relog.
+  - [x] **In-game:** `prop player_level 28`, `quest accept 1500501 --force`, `quest finish 1500501`; 1500502 shows in the quest log with no force; `quest finish 1500502` brings 1500503 the same way.
+  - [x] **In-game:** finish 370 mid-session; Paimon (NPC 1243) appears for 37102 and her talk starts without a relog.
 - [x] **QST-6** Finishing a main's last step ends the parent: its child states are recorded, `FinishedParentQuestUpdateNotify` goes out, its profile pictures unlock (repaired at login for parents finished before), then the main's reward is granted.
   - unit-tested: player-quest `finishing_the_last_quest_ends_the_parent_and_records_its_children`, `a_parent_reports_finished_once_it_recorded_children`, `finishing_a_parent_unlocks_its_profile_picture`, `login_unlocks_the_pictures_of_parents_finished_before`
   - [ ] **In-game:** finish main 72105 (`quest accept 7210501 --force`, then `quest finish` its steps 7210501 to 7210511), whose parent unlocks profile picture 100010; open Profile > Change Profile Picture; the picture is listed, and still is after a relog.
@@ -7017,7 +7017,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [ ] **In-game:** accept a random quest through its entrance; the quest log shows it with its rolled target filled in (no `{Name}` text) and the objective can be finished.
 - [x] **QST-17** A login registers a quest's dynamic groups again and restarts the time-var check timer, as official 3.4: the login rollback re-accepts each main's last live rewind step, whose begin exec registers its groups again, and the owner's login then clears the dynamic saves nothing registered (QST-71); official has no spawn-time re-registration.
   - unit-tested: player-quest `login_runs_the_begin_exec_of_the_live_rewind_step_again`, `login_rolls_a_parent_back_to_its_last_live_rewind_step`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`; world-group `a_login_clears_the_save_of_a_dynamic_group_left_unregistered`
-  - [ ] **In-game:** in main 427 at step 42702 (group 133004148 of scene 3 loaded), relog; the group is still there after the login and 42702 is still the current step.
+  - [x] **In-game:** in main 427 at step 42702 (group 133004148 of scene 3 loaded), relog; the group is still there after the login and 42702 is still the current step.
 - [x] **QST-18** Quest share config types (`scripts.rs`): avatar points, NPCs, monsters, gadgets, items, transmit points and quest vars of each `Q<main>ShareConfig.lua`, read and resolved against the dummy points at startup, so a rollback restores its rewind vars and moves the player to its rewind avatar point (at once from `ROLLBACK_QUEST` with a live avatar, at the next login entry from the login rollback).
   - unit-tested: player-quest `a_point_resolves_by_name_in_its_scene_or_from_its_placed_form`, `an_unresolved_point_stays_unplaced`, `rewind_lookups_read_rewind_data_only`, `rollback_restores_the_rewind_vars_keeping_the_negative_ones`, `rollback_without_rewind_vars_moves_no_sequence`, `an_instant_rollback_moves_the_player_to_the_rewind_avatar_point`, `a_deferred_rollback_keeps_the_first_pending_move`, `a_dungeon_rewind_point_moves_only_inside_its_offline_dungeon`, `a_rollback_to_an_unstarted_target_restores_nothing`, `rollback_quest_defers_the_move_while_the_avatar_is_dead`; game `a_share_config_reads_every_list_under_its_quest`, `the_real_pack_share_configs_all_read`, `a_login_resumes_at_a_pending_big_world_rewind_point`
   - partial: rollback vars and position, the login entry at a big-world rewind point / a room rewind point at login, the revive at a pending rewind point (official `findRebornPositionRotation`), the enter-dungeon points and the parent finish, fail and cancel actions; the seam's quest entities and transmit points (QST-78 to QST-82) still read the share configs through the world VM
@@ -7774,7 +7774,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - unit-tested: resources `a_material_row_reads_its_reading_set_under_its_excel_spelling`; world-group `every_set_tells_the_watchers_and_a_change_does_not`, `an_equal_set_or_a_zero_change_still_raises_variable_change`; player-watcher `collect_set_of_readings_finishes_on_the_last_book_of_its_set`, `collect_set_of_readings_refresh_counts_books_obtained_before_the_add`, `group_variable_set_value_to_counts_a_listed_group_setting_its_variable_to_the_value`, `take_general_reward_counts_a_take_of_a_listed_gadget`
   - plan: 061 (task "032 routes into `feed`")
   - crates: player-watcher (`table/item.rs`, `table/world.rs`), resources, world-group, game (seam `watcher.rs`)
-  - [ ] **In-game:** with achievement 80176 (`COLLECT_SET_OF_READINGS` 1037) open and neither book held before, run `give 120019 1`; 80176 stays open. Run `give 120020 1`; 80176 completes.
+  - [x] **In-game:** with achievement 80176 (`COLLECT_SET_OF_READINGS` 1037) open and neither book held before, run `give 120019 1`; 80176 stays open. Run `give 120020 1`; 80176 completes.
   - [ ] **In-game:** with achievement 81198 (`GROUP_VARIABLE_SET_VALUE_TO`, nine Enkanomiya groups, `isfinished` 1) open, solve the puzzle of group 155002024 in scene 5 until its script sets `isfinished` to 1; 81198 shows 1/9.
   - [ ] **In-game:** once activity 2001 is open with watcher 1200131 (`TAKE_GENERAL_REWARD` 70950021, 14) listed, take the reward of a gadget 70950021; the watcher moves by one, and a reward of another gadget leaves it.
     - blocked: prerequisite (activity 2001 open with its watchers and a gadget 70950021 spawned)
@@ -7940,7 +7940,7 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
 - [x] **QST-170** Chest and group kinds: `OPEN_WORLD_CHEST` (world scenes only, the area's city and listed areas), `OPEN_CHEST_WITH_GADGET_ID` (any scene; the city and areas of the chest group's block entry, as official), `GROUP_NOTIFY` (the action tuples a group marks, filtered by city and areas), `UNLOCK_GATE_TEMPLE` (with no city, its refresh reads the interact counts) and `ELEMENT_BALL` (each energy particle).
   - unit-tested: player-watcher `open_world_chest_counts_listed_chests_in_a_world_scene_only`, `open_world_chest_filters_by_the_area_s_city_and_the_listed_areas`, `open_chest_with_gadget_id_counts_listed_chests_in_any_scene`, `open_chest_with_gadget_id_filters_by_the_chest_group_s_area_not_the_chest_s`, `group_notify_counts_a_listed_action_anywhere_when_unfiltered`, `group_notify_filters_by_the_group_area_s_city_and_the_listed_areas`, `group_notify_with_a_city_skips_an_area_outside_it`, `unlock_gate_temple_counts_a_listed_gadget_in_the_city_and_areas`, `unlock_gate_temple_refreshes_from_past_interacts_only_without_a_city`, `element_ball_counts_each_energy_item_use`
   - [x] **In-game:** note achievement 80061's count (Dragonspine chests, of 40), run `tp 1394 242 -316 3` and open the common chest of group 133002424 (config 424001); 80061 shows one more. Open a chest outside Dragonspine; it does not move.
-  - [ ] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests, city 1, areas 1 to 4) and 80050's (city 2), open a common chest in Mondstadt; 80037 shows one more and 80050 does not.
+  - [x] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests, city 1, areas 1 to 4) and 80050's (city 2), open a common chest in Mondstadt; 80037 shows one more and 80050 does not.
   - [x] **In-game:** note achievement 80058's count (`GROUP_NOTIFY` `2013,3,1`), run `tp 1338 290 -455 3` and ride the moving platform of group 133002434 (config 434002) to its last point, whose action marks `2013, 3, 1`; 80058 shows one more.
   - [x] **In-game:** obtain a Mondstadt Shrine of Depths key and open a Mondstadt shrine; achievement 80033 (`UNLOCK_GATE_TEMPLE` 70360041, city 1) shows one more, and handbook row 60029 shows done, also after a relog.
   - [x] **In-game:** on a fresh account, pick up an elemental particle, then relog; the login burst's `WatcherAllDataNotify` no longer lists global watcher 1019 (`ELEMENT_BALL`).
@@ -8606,10 +8606,10 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - unit-tested: feature-mail `read_marks_drop_ids_the_cache_lacks_and_the_reply_moves_the_badge`
   - [ ] **In-game:** with two unread mails, open one; it shows as read and the mailbox badge count drops by one.
 - [x] **FEA-70** Starring a mail (`ChangeMailStarNotify`) keeps it starred across a relog and moves it to the collection tab.
-  - [ ] **In-game:** star a mail, relog, open the mailbox; the star is still there.
+  - [x] **In-game:** star a mail, relog, open the mailbox; the star is still there.
 - [x] **FEA-71** Deleting mails (`DelMailReq`, batch delete included) answers only the ids multi deleted, so starred mails and mails with unclaimed items stay.
   - unit-tested: feature-mail `a_delete_answers_only_the_ids_multi_deleted`
-  - [ ] **In-game:** delete all read mails with the batch delete button; mails with unclaimed items
+  - [x] **In-game:** delete all read mails with the batch delete button; mails with unclaimed items
     and starred mails stay.
 - [x] **FEA-72** Claiming attachments (`GetMailItemReq`): an expired mail answers `MAIL_EXPIRED`, a mail already in flight is refused, a claim that does not fit the bag claims nothing (`ITEM_EXCEED_LIMIT`), an empty claim answers `MAIL_ITEM_NOT_GET`; a claim sends the mail change, the badge, then the response.
   - unit-tested: feature-mail `claiming_an_expired_mail_fails_with_mail_expired`, `claiming_a_mail_already_in_flight_is_refused`, `a_claim_that_does_not_fit_the_bag_claims_nothing`, `a_claim_reply_sends_change_then_badge_then_response`, `an_empty_claim_reply_answers_mail_item_not_get_and_frees_the_mail`
@@ -8617,8 +8617,9 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - [x] **In-game:** open a mail with items and press claim; the items fly into the bag, the mail
     shows as claimed, and the badge count drops.
   - [ ] **In-game:** fill the bag's material stack of an item to its cap, then claim a mail carrying that item; the client shows the bag-full message and the mail keeps its attachment.
+    - FAIL 2026-11-27 B12-1: Sunsettia at 9999, claim answers `GetMailItemRsp` retcode 617 and the mail keeps its item, but no message shows.
   - [ ] **In-game:** send a mail with items and a short expiry through admin, wait past it, then claim it; the client shows the mail expired and nothing arrives.
-  - [ ] **In-game:** claim a mail with items, then relog; the items are in the bag once and the mail still shows claimed.
+  - [x] **In-game:** claim a mail with items, then relog; the items are in the bag once and the mail still shows claimed.
 - [x] **FEA-73** Mailed weapons and artifacts show the levels the claim creates them at (a weapon Lv. 1), in the mail and on the Obtained screen.
   - unit-tested: game `mailed_equipment_shows_the_levels_the_grant_creates_it_with`
   - plan: 065 (task "Show mailed equipment" box still unticked; built in the game's mailbox glue)
@@ -12759,7 +12760,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [ ] **In-game:** `open-shen-cli account permissions-replace command.give command.*` while an account holding exactly `command.give` is online; a chat command other than give now runs.
 - [x] **PLT-204** `player give` reaches the game holding an online player (the CLI prints the game's line) and queues an offline grant through multi for a logged-out one ("queued for next login").
   - unit-tested: transport `an_online_grant_goes_to_the_game_holding_the_player`, `an_offline_grant_is_queued_through_multi`, `an_unsettled_offline_add_is_resent_once_under_the_same_request_id`, `not_here_locates_again_once`, `a_grant_after_a_second_not_here_is_queued_through_multi`; cli `give_parses_uid_item_and_default_count`
-  - [ ] **In-game:** with the player in the world, `open-shen-cli player give <uid> 202 1000`; the CLI prints the game's line and Mora rises by 1000 in the open bag.
+  - [x] **In-game:** with the player in the world, `open-shen-cli player give <uid> 202 1000`; the CLI prints the game's line and Mora rises by 1000 in the open bag.
   - [ ] **In-game:** with the player logged out, `open-shen-cli player give <uid> 202 1000` prints "queued for next login"; after logging in, Mora is 1000 higher.
   - [ ] **In-game:** with the player logged out, `open-shen-cli player give <uid> 104003 5`; the CLI says queued; log in; five Hero's Wit are in the bag.
 - [x] **PLT-205** `player tp <uid> <x> <y> <z> [--scene <id>]` moves an online player (scene 0 is the current one), printing the console's line.
