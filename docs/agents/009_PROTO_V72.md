@@ -3541,3 +3541,34 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     fields; `CityReputationInfo` holds them only through `quest_info`. Their order is open.
   - `cur_challenge_id` and `expedition_count` (PRO-182) are `ExpeditionActivityDetailInfo`'s 2
     and 6, its only unmapped uint32s. Their order is open.
+- [11-27-2026] (14:51:49) `fix/proto-v72-quest-chapter-fields`, the same six items from the 7.2
+  client by static analysis, once the database was open again. A repeated or map field's dump
+  offset is its codec's static slot, so the class's parser or writer ties each slot to its tags
+  and its instance offset; the scalars' dump offsets are instance offsets.
+  - Mapped: `DailyAttendanceDataNotify.reward_id` 1, a new base field (QST-122). The daily task
+    module's 7297 handler (0x1501B8480, from its dispatcher 0x1501B8620) copies 1 to the module's
+    0x170; the commission page (0x14B9635B0) looks it up in the same table, the same way, as the
+    score reward's `score_reward_id` (0x14B9683E0) and lists that preview's items. The server
+    sends the attendance reward row's preview for the player's level. The notify's 13 (module
+    0x188) has only an uncalled getter, and the 4259 handler reads only the reply's retcode, so
+    13 and the reply's 9 stay unmapped.
+  - Mapped: `CityReputationQuestInfo.finished_parent_quest_list` 6 and
+    `taken_parent_quest_reward_list` 8 (PRO-167). The class's parser (0x152143580) reads tags 48
+    and 50 into 0x18 and 64 and 66 into 0x20; the city module's parent quest state (0x14EBACAB0)
+    gives taken for a quest in 0x20, claimable for one in 0x18 only and not finished otherwise,
+    the states its level reward check (0x14EBA9120) gives `taken_level_reward_list`, and its
+    reward dot (0x14EBAB760) compares the two counts.
+  - Settled, nothing to build (QST-125, 060 open questions 2 and 3): the module has three
+    senders, the claim (0x1501B3630), `TakeDailyTaskScoreRewardReq` (0x1501B30E0) and the
+    commission city choice (0x1501B7050, answered by 27919's retcode and city id). The score claim
+    (0x1501B5EB0) opens a dialog when stages are claimable; the dialog shows those stages and the
+    long-term store's and its confirm sends the score request with `is_claim_daily_attendance`
+    set; with none claimable it sends the request with the flag clear. No request carries the
+    long-term store.
+  - Narrowed, not decided: the coop var maps (QST-239). The `SaveMainCoopReq` writer (0x14A962820)
+    puts 4 from the client coop data's 0x28 dictionary and 5 from its 0x20 one (sender
+    0x14EA53970); which is the temp var map needs the coop action runner, not located.
+    `ChapterStateNotify` (PRO-164): the handler (0x153490C80) passes 8's bool to a debug toast
+    with the chapter state and shows a fixed tip on 11's; it never reads either uint32, so nothing
+    tells the level from the begin time. `ExpeditionActivityDetailInfo` 2 and 6 (PRO-182): no
+    reader located.

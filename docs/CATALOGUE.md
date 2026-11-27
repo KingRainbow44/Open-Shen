@@ -7865,9 +7865,10 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
 Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`). Plans: 060. Milestone: M8.
 
 - [x] **QST-122** The handbook's commission page shows the encounter point bar (`DailyAttendanceDataNotify`, while open state 4104 or 4105 is open): empty, with four stages, sent in the burst, at the reset and after each change.
-  - unit-tested: player-quest `encounter_points_need_the_page_open`
-  - blocked: client recovery (060 open question 2: notify fields 1 and 13, reply field 9)
+  - unit-tested: player-quest `encounter_points_need_the_page_open`, `the_bar_names_the_stage_reward_preview_for_the_player_level`; proto-v72 `v72_daily_attendance_data_notify_carries_the_stage_reward_preview_at_1`
+  - unblocked: the notify's 1 is `reward_id`, the stage reward's preview, which the page lists as `DailyTaskDataNotify.score_reward_id`; no 7.2 reader of the notify's 13 or the reply's 9 was found, nothing left to build
   - [x] **In-game:** with `Server/DailyTaskPool.json` in the pack, open the handbook's commission page past adventure rank 24; the encounter point bar shows, empty, with four stages.
+  - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, open the commission page past adventure rank 24; the gate trace shows `DailyAttendanceDataNotify` (7297) with `reward_id` at 1, and the bar lists that reward preview's items.
 - [x] **QST-123** Points are earned in the player's own world on their own day: opened chests by the `_Lv` digit of their config name (`_Lv1` common, `_Lv2` exquisite, `_Lv3` precious, `_Lv4` and `_Lv5` luxurious, any other common; by default a quarter stage, 100, for common or exquisite and half a stage, 200, for precious or luxurious) and finished non-commission parent quests (200); past the daily max they go to the long-term store.
   - unit-tested: player-quest `points_past_the_daily_max_go_to_the_long_term_store`, `a_chest_earns_by_its_level_and_one_without_a_known_level_counts_as_common`, `a_finished_parent_quest_earns_points_but_a_commission_quest_does_not`
   - [x] **In-game:** with `Server/DailyTaskPool.json` in the pack, open chests and finish a world quest, then reopen the page; the bar fills by the points earned.
@@ -7878,7 +7879,7 @@ Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`)
   - [x] **In-game:** with `Server/DailyTaskPool.json` in the pack and a full stage, claim it on the page; one commission reward lands in the bag and the stage shows as claimed.
 - [x] **QST-125** Spending resin releases the long-term store onto the bar, one stage per 30 resin, no more than the store holds or the bar has room for.
   - unit-tested: player-quest `spent_resin_moves_one_stage_per_resin_price_from_the_store`, `spent_resin_moves_no_more_than_the_store_holds_or_the_bar_has_room_for`, `spent_resin_draws_stored_points_onto_the_bar_and_tells_the_client`
-  - blocked: client recovery (060 open question 3: what the "Use Long-Term Encounter Points" button sends)
+  - unblocked: the 7.2 commission module sends only the claim, the flagged score claim and the city choice; the score claim's dialog shows the stored stages but no request releases them, so the release on resin stands
   - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack and points in the long-term store, spend 30 resin on a ley line; the page's bar gains one stage and the store shrinks by as much.
 - [x] **QST-126** The daily reset empties the bar and its claims and keeps the long-term store.
   - unit-tested: player-quest `a_new_day_clears_points_and_claims_but_keeps_the_long_term_store`, `points_reset_on_the_next_day`, `points_dated_on_a_later_day_hold_until_that_day_has_passed`
@@ -8164,8 +8165,8 @@ Crates: player-watcher (`table/item.rs`, `table/player.rs`, `table/quest.rs`), g
   - [ ] **In-game:** with achievement 84100 (`MAIN_COOP_SAVE_POINT_AND`, hangout 103201, save point 201) open, reach save point 201 in that hangout; the achievement completes.
 - [ ] **QST-239** `MAIN_COOP_VAR_EQUAL` moves on a hangout's coop var.
   - unit-tested: game `a_coop_var_watcher_needs_its_coop_key_and_value`
-  - partial: the matcher is built / it never moves while the 7.2 coop var field is unmapped
-  - blocked: client recovery (7.2 coop var field)
+  - partial: the matcher is built / it never moves while the 7.2 coop var maps are unmapped
+  - blocked: client recovery (which of `SaveMainCoopReq` 4 and 5, `MainCoop` 2 and 7, is the temp var map)
 
 ### 9.23 Watcher triggers: the world, domains and challenges
 Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, `table/challenge.rs`), game (seam `watcher.rs`). Plans: 061. Milestones: M5, M7, M8.
@@ -13717,7 +13718,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - blocked: human decision (058 progress 11-26-2026, "Quest fail counts on 7.2")
   - [ ] **In-game:** fail a timed quest step once (let a quest challenge's timer run out) and look at the quest tracker; it shows the failure count, from `QuestProgressUpdateNotify`'s fail list.
 - [ ] **PRO-164** `ChapterStateNotify` (21105) carries `need_player_level` and `need_begin_time`, so a locked chapter names its requirement.
-  - blocked: client recovery (`ChapterStateNotify` `need_player_level`, `need_begin_time`)
+  - blocked: client recovery (which of `ChapterStateNotify` 8 and 11 is the level and which the begin time; the 7.2 handler reads only their two bools, never the uint32s)
   - [ ] **In-game:** open a story chapter whose Adventure Rank requirement is not met; the quest page shows the rank it needs.
 - [ ] **PRO-165** `QuestUpdateQuestTimeVarNotify` has a 7.2 command, so a quest time var change reaches the client without a quest update.
   - partial: time vars reach the client only in `ParentQuest.time_var_map` / the 7.2 client has no such notify
@@ -13773,10 +13774,11 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - partial: 1 of 7 fields is mapped / no unlocked hunting cities, reward cities or the two new flags
   - blocked: client recovery (`GetCityReputationMapInfoRsp` city lists and new flags)
   - [ ] **In-game:** `openstate 800 1`, take and finish one Mondstadt bounty so a reputation level reward is ready, then open the map; the reputation entry shows the new request and bounty marks and the reward dot.
-- [ ] **PRO-167** `GetCityReputationInfoRsp` (21262) carries `CityReputationInfo`'s taken and finished parent quest lists.
-  - partial: the reply decodes / both parent quest lists are unmapped
-  - blocked: client recovery (`CityReputationInfo` parent quest lists)
+- [x] **PRO-167** `GetCityReputationInfoRsp` (21262) carries `CityReputationInfo`'s taken and finished parent quest lists.
+  - unit-tested: proto-v72 `v72_city_reputation_quest_info_carries_the_finished_list_at_6_and_the_taken_list_at_8`
+  - unblocked: `CityReputationQuestInfo.finished_parent_quest_list` is 6 and `taken_parent_quest_reward_list` 8, nothing left to build
   - [ ] **In-game:** finish a Mondstadt reputation request quest and claim its reward, then open Mondstadt's reputation page; the quest shows finished and its reward taken.
+  - [ ] **In-game:** with a Mondstadt reputation parent quest finished, open Mondstadt's reputation page; the gate trace shows `GetCityReputationInfoRsp` (21262) with the quest info's finished list at 6 and taken list at 8.
 - [x] **PRO-168** `WorldAllRoutineTypeNotify` (8889) carries each `WorldRoutineTypeInfo`'s progress, finish progress and finished flag.
   - unit-tested: proto-v72 `v72_world_all_routine_type_notify_carries_each_routine_progress_and_finish`
   - unblocked: the version dump names `WorldRoutineInfo`'s `progress` (7), `finish_progress` (2) and `is_finished` (13), nothing left to build
@@ -14108,7 +14110,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - [ ] **In-game:** with a character trial event scheduled, finish a trial and claim its reward; the gate trace shows `ReceivedTrialAvatarActivityRewardReq` decoded, never undecodable.
 - [ ] **PRO-182** The expedition challenge activity has 7.2 commands and fields: `ExpeditionStartReq`, `ExpeditionChallengeEnterRegionNotify` and `ExpeditionActivityDetailInfo.cur_challenge_id`.
   - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`)
-  - blocked: client recovery (`cur_challenge_id`)
+  - blocked: client recovery (`cur_challenge_id` and `expedition_count` are `ExpeditionActivityDetailInfo` 2 and 6, order unread)
   - [ ] **In-game:** with the expedition challenge event scheduled, start a challenge and walk into its region; the gate trace shows `ExpeditionStartReq` decoded and the region entry notified, never undecodable.
 - [ ] **PRO-183** The mist trial floor and dig mark notifies have 7.2 commands: `MistTrialFloorLevelNotify` and `DigActivityMarkPointChangeNotify`.
   - partial: `MistTrialFloorLevelNotify` is 29696 (`dungeon_scene_id` 2, `floor_level` 13)

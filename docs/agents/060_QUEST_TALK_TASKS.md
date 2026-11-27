@@ -672,12 +672,13 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 1. Settled from the 7.2 client (009's 11-27-2026 progress entry): `SaveCoopDialogReq` is base
    command 1866, 7.2 9800, answered by `SaveCoopDialogRsp` (1867, 7.2 25449). The handler is
    still to build (QST-135).
-2. Encounter points: what do `DailyAttendanceDataNotify` fields 1 and 13 and
-   `DailyAttendanceTakeRewardRsp` field 9 carry, and does the score request's bool mean "claim
-   the open stages too"?
-3. Encounter points: the page's "Use Long-Term Encounter Points" button sends a request not yet
-   traced. The server releases the store on resin spent by itself (human rule); does the
-   button add anything, such as choosing when the release happens?
+2. Settled from the 7.2 client (009's 11-27-2026 progress entry): `DailyAttendanceDataNotify`
+   1 is the stage reward's preview (`reward_id`), which the server fills; no 7.2 reader of the
+   notify's 13 or the reply's 9 was found. The score request's bool is "claim the open stages
+   too": the client sets it from the dialog it opens when stages are claimable.
+3. Settled from the 7.2 client (same entry): the commission module sends only the claim, the
+   flagged score claim and the city choice, so no request releases the long-term store; the
+   release on resin spent stands.
 4. Answered (human, 11-26-2026): keep the slot order as picked. Official 3.4's
    `ConstValueExcelConfigMgr` getters are not in the sources. In use: `RAND_TASK_REFRESH_PARAM`
    task num, min cd, max cd, weight, destroy dist, reward cap (1, 3600, 7200, 50, 100, 10);
