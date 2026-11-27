@@ -2443,3 +2443,71 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `a_current_avatar_change_accepts_quests_waiting_on_the_new_avatar_s_element` (a wind traveler
   replacing an elementless lead accepts a wind quest and a can-change quest), seen failing first.
   No in-game check, as before.
+- [11-27-2026] (12:34:13) QST-59 on `feat/player-quest-post-34-content-kinds`, client pass and
+  design. The 26 post-3.4 contents with no handler, by 7.2 steps: `SCENERY_STATE_EQUAL` 50,
+  `LEAVE_VEHICLE` 19, `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` 18, `PARENT_QUEST_STATE_EQUAL` 16,
+  `QUEST_GLOBAL_VAR_NOT_EQUAL` 16, `ABYSS_WAR_LEVEL_STATE_EQUAL` 14, `TIME_VAR_PASS_REFRESH_POLICY`
+  10, `FINISH_ANY_FOOD_COOK` 7, `EVENTS_ITEM_STATUS` 6, `LEAVE_FEATURE_TAG_VEHICLE` 5,
+  `QUEST_CHECK_EQUAL` 5, `SHOP_SELL_OUT` 5, `UNLOCK_ANY_TRANS_POINT` 5,
+  `ENTER_FEATURE_TAG_VEHICLE` 4, `EXHIBITION_ACCUMULATE_GT_EQ` 4, `ACTIVITY_END` 3,
+  `AVATAR_CAPTURE_ANIMAL` 3, `PLACE_NOT_OCCUPIED` 3, `PLACE_OCCUPIED` 3,
+  `CALL_PLAYER_TRAIN_IN_RANGE` 2, `GCG_GUIDE_PROGRESS` 2, `ACHIEVEMENT_ISACHIEVED` 1,
+  `ACHIEVEMENT_STATE_EQUAL` 1, `MISC_RENAME_COMPLETE` 1, `QUEST_VAR_NOT_EQUAL` 1,
+  `SPECIFIC_WIDGET_ATTACHED` 1.
+  - Client: the 7.2 content config class keeps the type at offset `0x20`; no compiled code
+    compares it with 171, 172, 182, 186 or 190 (the one inline content type compare found is
+    `GAME_TIME_TICK`'s, in the quest trace UI), and `AddQuestContentProgressReq` stays the plot
+    pair's. So the client neither runs nor reports these; each is the server's, as 3.4's
+    contents are. The client fixes one meaning the data leaves open: `QuestSceneryState` in the
+    maintainer-supplied 7.2 version dump is `NONE` 0, `PAUSING` 1, `RUNNING` 2, `FINISH` 3, the
+    values `SCENERY_STATE_EQUAL` carries in `param_str` after a scenery id in `params[0]`.
+  - Design, each `Recovered`:
+    - `LEAVE_VEHICLE` (`content/scene.rs`): `ENTER_VEHICLE`'s params (`params[0]` the vehicle's
+      gadget id, 0 for any; every listed id is a `Vehicle` gadget), `Add(1)` on
+      `QuestTrigger::LeaveVehicle { gadget_id }`, no refresh. Event only, as the data fixes:
+      7508307 finishes on leaving 45003011 and fails on leaving 45003021, so a state read would
+      settle both at once on foot. World-gadget's `VehicleExited` gains `gadget_id`, and the
+      seam's quest routes add an exit hook (run inline beside the watcher's) that raises the
+      trigger to the rider.
+    - `QUEST_GLOBAL_VAR_NOT_EQUAL` (`content/quest.rs`): `QUEST_GLOBAL_VAR_EQUAL` with `!=`, its
+      sibling's update on `GlobalVar` (set 1 while it holds) and refresh (1 while it holds). The
+      data reads it so: main 14034's branch steps 1403404 to 1403411 each finish on
+      `QUEST_GLOBAL_VAR_EQUAL` 1403201 X and fail on `_NOT_EQUAL` 1403201 X, so at their start
+      only the branch the var names survives.
+    - `ACTIVITY_END` (`content/activity.rs`, `Needs::Plugin(ACTIVITY)`): the official 3.4 cond of
+      the same name as a state content, `params[0]` a schedule (all three uses: 2045001, 2052001,
+      5328001); refresh 1 once `activity_schedule_ended`, and `Set(1)` on the
+      `QuestTrigger::ActivityEnded` the activity settle raises, which now also queues a content
+      update after its accept checks.
+    - `QUEST_VAR_NOT_EQUAL` (`content/quest.rs`): `QUEST_VAR_EQUAL` with `!=`, on the parent's
+      own `QuestVar` event only and with no refresh, as its sibling; joins the `QuestVar`
+      event's `content_kinds`.
+  - Not built, meaning unproven or nothing to raise it: `SCENERY_STATE_EQUAL` (no scenery state
+    exists: the `ACTIVATE_SCENERY` exec and `QuestSceneryInfoUpdateNotify` are unbuilt and which
+    step pauses or finishes a scenery is server data, 079 "Post-3.4 quest, talk and watcher
+    server types" 11-27), `PARENT_QUEST_STATE_EQUAL` (as the 11-20
+    entry: a never accepted parent may or may not read as state 0), the `ABYSS_WAR_*` pair (no
+    Abyss war state), `TIME_VAR_PASS_REFRESH_POLICY` (its `param_str` ids 990210, 200004 and
+    200005 are in no 7.2 refresh table), `FINISH_ANY_FOOD_COOK` (a group and config, then food
+    lists: cooking at a quest pot is not modelled), the `*_FEATURE_TAG_VEHICLE` pair (the tags,
+    30011 to 30015, are saurian ones no vehicle gadget config names), `UNLOCK_ANY_TRANS_POINT`
+    (7509702 and 7509703 share a list, so a count the 7.2 export dropped decides it), and the
+    one to five use types with no system or sibling (`EVENTS_ITEM_STATUS`, `QUEST_CHECK_EQUAL`,
+    `SHOP_SELL_OUT`, `EXHIBITION_ACCUMULATE_GT_EQ`, `AVATAR_CAPTURE_ANIMAL`, the `PLACE_*` pair,
+    `CALL_PLAYER_TRAIN_IN_RANGE`, `GCG_GUIDE_PROGRESS`, the `ACHIEVEMENT_*` pair,
+    `MISC_RENAME_COMPLETE`, `SPECIFIC_WIDGET_ATTACHED`).
+  - Tests: one per kind in its file (the param shape, the event, the refresh), world-gadget's
+    exit event carrying the gadget, and a real-pack test moving a shipped step of each built
+    kind. In-game, by a forced accept since neither main has accept data: `LEAVE_VEHICLE` on
+    7508310 (any vehicle, so a Waverider does) and `QUEST_GLOBAL_VAR_NOT_EQUAL` on 14034's
+    branch steps 1403404 and 1403405.
+- [11-27-2026] (13:02:47) QST-59 built as designed above, each entry `Recovered`; every new test
+  was seen failing on a `todo!()` stub first (world-gadget's exit event on a placeholder gadget
+  id). `LEAVE_VEHICLE`, `QUEST_GLOBAL_VAR_NOT_EQUAL` and `QUEST_VAR_NOT_EQUAL` are `Needs::Core`,
+  `ACTIVITY_END` `Needs::Plugin(ACTIVITY)`. The seam's `register_gadget` (with world-gadget) adds
+  the quest exit hook. Real-pack tests: 7508307 finishes on getting off 45003011, 7551201 on the
+  activity settle once schedule 5328001 has ended, 80062 on a quest var write leaving vars 0 to 2
+  off 1, and 80060 waits while global var 10002 is 1 and finishes when it turns 2. The mains
+  checked with `startability` still wait: 14034, 16019, 75083 and 75512 lack accept data, and
+  75083 also needs the feature tag vehicle contents and the vehicle execs. In-game checks under
+  QST-59, by forced accepts, not run.
