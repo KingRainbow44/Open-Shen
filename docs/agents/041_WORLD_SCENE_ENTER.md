@@ -651,14 +651,18 @@ pub(crate) fn send_team_change(world: &mut World, except: Option<Uid>);
   `sync_team_resonance` sends no second update for the same change. It still resends for a list
   that changes without a team change (a depot or promote change).
 - The game seam registers the one hook: it refreshes `FieldAvatars`, runs 057's resonance
-  `rebuild`, then 044's `sync_uninitialised_grants` over the field, so an avatar the client has
-  not initialised (a joiner, the fishing traveler, a co-op guest's own) gets its resonance embryos
-  in this update, its only source. An initialised avatar's new embryos follow as
-  `AbilityChangeNotify` from the react pass, as before.
+  `rebuild`, then 044's `sync_field_grants` over the field, official's `RefreshAbilityGuard`:
+  every field avatar's embryos and talent effects are rebuilt, and a client-initialised one in
+  the scene whose embryos or talent effects changed gets its `AbilityChangeNotify` there, before
+  the update. The update so carries every avatar's current embryos, the only source other players
+  have, and an avatar the client has not initialised (a joiner, the fishing traveler, a co-op
+  guest's own) gets them in it. The react pass sends nothing more for the same change.
 - Tests: world-scene's single update per path with a stand-in hook (member change, a direct
-  `sync_player_team`, a co-op join's burst, a co-op leave); world-ability's update carrying the
-  embryos and the initialised avatar's one `AbilityChangeNotify`. The seam's hook is wiring, an
-  in-game check (WLD-37).
+  `sync_player_team`, a co-op join's burst, a co-op leave); world-ability's notify before the
+  update, the update carrying every embryo and a later group attach's notifies as the only
+  others; the game's real hook on a resonance-changing fishing swap (notifies to the avatars that
+  stay, one update, the pool group's notifies, nothing after) and on a co-op join (the host's
+  avatars' entries carry the new resonance).
 
 Order to the switching player for a pure switch: disappear (replace), appear (replace), then 032's
 `ChangeAvatarRsp`. For a team change: `SceneTeamUpdateNotify` alone, then `SetUpAvatarTeamRsp`;
@@ -1407,3 +1411,16 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   resonance embryos follow the update as `AbilityChangeNotify` (official's guard sends it first),
   and a co-op leave still sends `leave_world`'s update and then `grow_field`'s. WLD-37's check is
   reworded and unticked, not run.
+- [11-26-2026] (18:18:39) Review fixes on `fix/world-scene-single-team-update-with-resonance`:
+  the hook synced only avatars the client had not initialised, so an initialised avatar's new
+  resonance embryos never reached other players (the update is their only source), and a group
+  attach between the hook and the react pass (the fishing swap), or a co-op leave then
+  `grow_field`, left a second, identical `AbilityChangeNotify`. The hook now runs 044's
+  `sync_field_grants` over the whole field, which notifies a loaded avatar before the update as
+  official's guard, and both syncs send only when the embryos or the talent effects changed. The
+  init burst marks the lists shown only when it built an update. Tests
+  `a_swap_that_changes_the_resonance_tells_the_stayers_then_updates_once_then_attaches` and
+  `a_guests_join_update_carries_the_hosts_new_resonance_embryos` (game, the real hook),
+  `a_team_change_tells_the_loaded_avatar_first_and_its_update_carries_every_new_embryo`
+  (world-ability), seen failing first. ACC-190's and CMB-152's ticked checks are unticked, their
+  delivery changed.

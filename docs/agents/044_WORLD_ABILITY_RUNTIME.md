@@ -1877,3 +1877,12 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `AbilityChangeNotify` as before. Test
   `a_team_change_carries_a_joiners_new_embryos_and_tells_the_initialised_avatar_once`, seen
   failing first.
+- [11-26-2026] (18:18:39) Review fixes (041, the second 11-26 entry on the branch):
+  `sync_uninitialised_grants` is now `sync_field_grants`, official `RefreshAbilityGuard` of a
+  team change: every listed avatar's embryos and talent effects, and `AbilityChangeNotify` at once
+  for a client-initialised one in the scene. `sync_granted_abilities` and it send only when the
+  embryo list or the talent effects (`TalentParams`, a server override) actually changed, so a
+  grant change the hook or a group refresh already told sends nothing again; a talent change on
+  its own still notifies, as official `BaseTalent::enable` asks its guard to. Test
+  `a_team_change_tells_the_loaded_avatar_first_and_its_update_carries_every_new_embryo`, seen
+  failing first.
