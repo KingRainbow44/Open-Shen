@@ -991,7 +991,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (`open-shen-player-quest` `random.rs`, `SpawnRandTask`).
 - **Missing:** the map from a random task id to the groups it spawns, the random quest and
   pattern group Lua official loads for scene encounters (`SceneEncounterRandQuest`), and the rand
-  task reward cap row. `random.rs` is not built and `SpawnRandTask` is blocked.
+  task reward cap row. Random quests are built (QST-16); the 12 templates whose steps spawn a
+  pattern group are held back until its script exists.
 - **Why server-side:** official reads them from its random quest and pattern group script
   folders; the client gets only the result.
 - **Packets:** `AddRandTaskInfoNotify` (down, 6579) with `rand_task_id` and `pos`, and
@@ -1025,6 +1026,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   suites as any group. Random tasks (QST-128) and the pattern execs spawn wherever such a file
   exists; the rand task reward cap now reads `CONST_VALUE_RAND_TASK_REFRESH_PARAM` (060 open
   question 4), so the cap needs no recording unless that slot pick proves wrong.
+- `[11-26-2026]` (`feat/player-quest-random-parent-quests`) What random quests still miss: the
+  pattern scripts of patterns 1, 19, 23, 29 and 30, named by the `{PatternID}` samples of
+  templates 30000 to 30007 and 30029, 30030, 30032 and 30033; without one, the encounter does not
+  create that template. Packets for each: `QuestListUpdateNotify` (down, 24303) with a quest id
+  above 10000000 and its `quest_config_id` names the step; `FinishedParentQuestUpdateNotify`
+  carries `random_info` (template, entrance and the rolled sample rows, so the `{PatternID}` and
+  `{QuestRescuePos}` the step used); the `SceneEntityAppearNotify` (down, 4469) and
+  `GroupSuiteNotify` (down, 22857) right after the step starts, at that dummy point, give the
+  pattern group's members and offsets, as for a random task. `QuestProgressUpdateNotify` on the
+  step shows when its monsters count as cleared. Recoverable: partial, as the task scripts.
 
 ### Daily commission pools
 

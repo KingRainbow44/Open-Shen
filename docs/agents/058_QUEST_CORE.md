@@ -156,7 +156,7 @@ pub struct ParentQuest {
     pub last_finish_time_secs: u32,
     pub accept_time_secs: u32,
     pub team: TeamLock,                          // LOCK_AVATAR_TEAM bookkeeping
-    pub random: Option<RandomInfo>,              // random parent quests only
+    // random parents keep their info in `random::RandomQuests`, not here
     pub inference: BTreeMap<u32, InferencePage>, // page id -> page
 }
 
@@ -620,43 +620,58 @@ unset key and 0 for a key with no row.
 
 ### Random parent quests (`random.rs`)
 
-The 26 random mains of `RandomMainQuestExcelConfigData` (official `ParentQuestRandomInfo`) share
-sub quest rows from `RandomQuestExcelConfigData` whose params hold `{Name}` placeholders.
+Official 3.4 design (human answer 2026-11-26): a random parent is created only by the scene
+encounter (`SceneEncounterRandQuest`, the seam's `rand_task.rs`, 060), rolled at run time, and
+ends when it finishes or fails. The 26 templates of `RandomMainQuestExcelConfigData` own step rows
+in `RandomQuestExcelConfigData` whose params hold `{Name}` placeholders; resources reads them with
+`RandomQuestTemplateExcelConfigData` (an elem pool per placeholder group) and
+`RandomQuestElemPoolExcelConfigData` (weighted sample rows) into `QuestTables.random_*`.
 
 ```rust
-/// Wire: `ParentQuestRandomInfo`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct RandomInfo { pub template_id: u32, pub entrance_id: u32, pub factors: Vec<u32> }
+/// Wire `ParentQuestRandomInfo`, and each step's run-time id by its template row id.
+pub struct RandomInfo { pub entrance_id: u32, pub template_id: MainQuestId,
+    pub factors: Vec<u32>, pub quest_ids: BTreeMap<QuestId, QuestId> }
+/// A rolled parent, its main and step rows built, not yet the player's.
+pub struct Rolled { .. }
+impl Rolled { pub fn id(&self) -> MainQuestId; pub fn info(&self) -> &RandomInfo;
+    pub fn pattern_ids(&self) -> Vec<u32> }
+/// Per player, runtime only: the id counters and each rolled parent.
+#[derive(Component)] pub struct RandomQuests { .. }
 
-/// Pure: a weighted pick over entrances whose filter list is empty.
-pub(crate) fn roll_entrance(entrances: &[RandomEntranceRow], below: &mut dyn FnMut(u32) -> u32)
-    -> Option<u32>;
-/// Pure: one weighted sample per template element; `factors` are the picked sample row ids.
-pub(crate) fn roll_elements(template: &RandomTemplateRow, pools: &RandomElemPools,
-    below: &mut dyn FnMut(u32) -> u32) -> (Vec<u32>, BTreeMap<Box<str>, Box<str>>);
-/// Pure: every `{Name}` in `params` replaced from the rolled map; unknown names stay as written.
-pub(crate) fn substitute(params: &[Box<str>], values: &BTreeMap<Box<str>, Box<str>>)
-    -> Vec<Box<str>>;
+pub fn roll(world: &mut World, player: Entity, entrance_id: u32) -> Option<Rolled>;
+pub fn accept(world: &mut World, player: Entity, rolled: Rolled) -> MainQuestId;
+pub fn fail_and_remove(world: &mut World, player: Entity, main: MainQuestId);
+pub fn is_random_parent(main: MainQuestId) -> bool; // id > 99_999
+pub fn is_random_quest(quest: QuestId) -> bool;     // id > 9_999_999
 ```
 
-- The roll runs once when the parent is created, with `WorldRng` (`below(n)` as 017's
-  `drop::roll`); the values map is rebuilt from `factors` on load, so only `RandomInfo` is saved.
-- `RandomQuestEntranceExcelConfigData.filterList` is not read yet (018's name map names its
-  `filterType`, `filterFactor` and `filterParamList`), so an entrance with a non-empty filter is
-  skipped; a main with no entrance left is `BlockReason::NoRandomEntrance`.
-- `RandomQuestEntranceExcelConfigData` is read (`QuestTables.random_entrances`, official
-  `findEntranceConfigVec`) with `filterLogicType` and its typed `filterList` (`RandomQuestFilter`:
-  `filterType`, `filterFactor`, `filterParamList`, the names 018's map gives); 7.2's typeless
-  padding entries read `RandomQuestFilterType::None`, which official makes no filter of. The
-  filters are evaluated by official `generateRandomSampleMap` (position ring to a dummy point, NPC
-  not occupied, player level in a `low,high` sample), which waits with the rest of `random.rs` on
-  the open question below, so `BlockReason::NoRandomEntrance` stays unbuilt.
-- Cond, content and exec params of the main's sub quests go through `substitute` before 059
-  reads them. Sample rows whose type is no placeholder of the template (`{PlayerLevel}`,
-  `{MonsterLevel}`) are sample conditions; their meaning is checked against the official
-  `generateElemContentMap` before the first random main is enabled (agent).
-- `Quest.quest_config_id` is the shared row id; `quest_id` is the same id, one live instance per
-  random main (agent, verify `getRandomQuestRunTimeId`). `ParentQuest.random_info` is filled.
+- `roll` is official `generateRandomTemplate` then `generateRandomSampleMap`, `generateRandomParentQuest`
+  and `ParentQuestRandomInfo::init`: one weighted entrance row, then per template elem one weighted
+  sample row of its pool among those the entrance's filters pass (`LOGIC_OR` any, else all; a row
+  without the filter's placeholder passes it). Filters: player position ring (plane distance to
+  the scene dummy point the sample names, inclusive, both bounds needed), NPC (the id parses;
+  official also refuses an NPC another quest occupies, and no quest here records one), player
+  level (`"low,high"`). An empty pool, all-zero weights or a placeholder left unparsable refuse
+  the roll. Run-time ids: parents from 100001, steps from 10000001, as official.
+- The built rows: each placeholder replaced in name order (official `replaceElemContent`);
+  `STATE_EQUAL`/`STATE_NOT_EQUAL` conds and `QUEST_STATE_EQUAL`/`_NOT_EQUAL` contents point their
+  first param at the step's run-time id (a quest outside the template keeps its id), and
+  `ROLLBACK_QUEST` params do too (0 for a quest outside it). The main row is the template's,
+  under the run-time id.
+- `accept` registers the rows and queues `QuestOp::AcceptRandomParent`: the parent is made and
+  told (`FinishedParentQuestUpdateNotify` with `is_random` and `random_info`), then every step is
+  accepted on its own conds. A finished random step tries every other step of its parent (official
+  `triggerPostQuest`). The quest machinery reads a random step's row through `random::sub_row`
+  and `main_row`; `quest_config_id` (quests and children) is the template row id.
+- `fail_and_remove` is official `tryFailAndRemoveRandomParentQuest`: unfinished steps fail, every
+  step is removed, then the parent; `RemoveParent` drops its rows.
+- Not saved (agent pick): official saves the encounter's parent ids only to fail and remove them at
+  the next scene start (`clearSavedParentQuestId`), so a relog ends them either way; the save part
+  leaves random quests and parents out and the counters start over.
+- Not built: official GM `forceClearAllRandomQuestByGM`, the feature switches
+  (`isRandomQuestTemplateSystemClosed`), the random share Lua (`findRandomParentQuestScriptStr`:
+  NPCs and avatar points of `Quest/Share/Q<template>ShareConfig.lua` with placeholders replaced,
+  which `QuestCreateEntityReq` would check), and an occupied NPC record for the NPC filter.
 
 ### Inference pages (`inference.rs`)
 
@@ -1002,10 +1017,11 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - Answered (human, 11-20-2026): the `BinOutput/Quest/` fill for the 13 excel quest 0 placeholders
   outside mains 351 and 363 (listed in Data) stays, as built, so those entrance steps auto-accept
   on their `BinOutput` conds.
-- Random parent quests. Official 3.4 creates them only from scene encounters
-  (`SceneEncounterRandQuest`), with run-time parent and quest ids and templates filtered by
-  entrance filter objects; the roll-on-create design above contradicts it. Default until
-  answered: `random.rs` is not built and `NoRandomEntrance` stays out of the gate.
+- Answered (human answer 2026-11-26): random parent quests are built now, as official 3.4:
+  created only from scene encounters (`SceneEncounterRandQuest`), rolled at run time, saved with
+  the scene, dropped on finish (design above). 079 "Random tasks and encounter quests" holds the
+  pattern scripts 12 of the 26 templates spawn; the encounter holds such a template back until
+  its scripts exist. `NoRandomEntrance` stays out of the gate: no random main is gated.
 - Quest scripts. Who designs the `QuestScripts` types (the share configs' avatar points, NPCs,
   monsters, gadgets, items, transmit points and quest vars), and where point names resolve to
   positions (official `rewriteQuestScript` does it at load). Default until answered: `scripts.rs`
@@ -1584,3 +1600,14 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   `SubQuest` carries `mp_block`, the row's `isMpBlock` copied at accept and at load (runtime
   only, not saved), so the game's co-op checks walk the book without a sub quest table lookup.
   Test `a_loaded_quest_carries_its_rows_mp_block_flag`, seen failing first.
+- [11-26-2026] (20:40:00) On `feat/player-quest-random-parent-quests`, QST-16 built per human
+  answer 2026-11-26 (open question "Random parent quests"), design above: resources reads the
+  four random template tables and each zone's `randomQuestEntranceIdList`; `random.rs` rolls,
+  builds, accepts and removes random parents; `lifecycle.rs` and `content.rs` read a random step
+  through `random::sub_row` and `main_row`, `QuestOp::AcceptRandomParent` makes the parent, a
+  finished random step tries its siblings, `RemoveParent` drops the rows; the quest and parent
+  notifies carry the template row id and `random_info`; the save leaves them out. The seam's
+  encounter half is 060's. Tests in `random.rs` (eleven), seen failing against `todo!()` stubs,
+  and resources (four). Held back on 079: the 12 templates that spawn a pattern group.
+  In-game checks recorded on QST-16, not run.
+
