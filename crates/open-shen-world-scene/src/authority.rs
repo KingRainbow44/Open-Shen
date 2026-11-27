@@ -291,6 +291,13 @@ pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool 
     true
 }
 
+/// Lifts `AuthorityLocked` and any forced hold, so the next refresh treats it as any viewer's.
+pub fn unlock_authority(world: &mut World, entity: Entity) {
+    world
+        .entity_mut(entity)
+        .remove::<(AuthorityLocked, ForcedAuthority)>();
+}
+
 fn followers(world: &mut World, leader: Entity) -> Vec<(EntityId, Entity)> {
     let mut ruled = world.query::<(Entity, &AuthorityRule, &InScene)>();
     ruled
@@ -798,6 +805,27 @@ mod tests {
         assert_eq!(
             harness.world.get::<Authority>(monster),
             Some(&Authority(PeerId(1)))
+        );
+    }
+
+    #[test]
+    fn unlocking_drops_a_forced_holder_that_no_longer_sees_the_entity() {
+        let (mut harness, _, _, monster) = guest_held_monster();
+        assert!(force_authority(&mut harness.world, monster, PeerId(1)));
+        harness.world.entity_mut(monster).insert(AuthorityLocked);
+        refresh_authority(&mut harness.world);
+        assert_eq!(
+            harness.world.get::<Authority>(monster),
+            Some(&Authority(PeerId(1)))
+        );
+
+        unlock_authority(&mut harness.world, monster);
+        refresh_authority(&mut harness.world);
+
+        assert!(harness.world.get::<AuthorityLocked>(monster).is_none());
+        assert_eq!(
+            harness.world.get::<Authority>(monster),
+            Some(&Authority(PeerId(2)))
         );
     }
 

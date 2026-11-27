@@ -20,7 +20,9 @@ use open_shen_world_combat::{
     adjust_monster_level, del_team_buff_id, init_gadget_props, kill,
 };
 use open_shen_world_scene::aoi::Visibility;
-use open_shen_world_scene::authority::{AuthorityLocked, AuthorityRule, force_authority};
+use open_shen_world_scene::authority::{
+    AuthorityLocked, AuthorityRule, force_authority, unlock_authority,
+};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{
     BornPos, EntityKind, SpawnId, SpawnSpec, Transform, spawn_entities,
@@ -625,7 +627,7 @@ pub fn exit(world: &mut World, vehicle: Entity, uid: Uid) -> Result<(), Retcode>
         .leave(uid)
         .ok_or(Retcode::NOT_IN_VEHICLE)?;
     if slot == DRIVER_SEAT {
-        world.entity_mut(vehicle).remove::<AuthorityLocked>();
+        unlock_authority(world, vehicle);
     }
     take_team_buff(world, vehicle, uid);
     let in_scene = world
