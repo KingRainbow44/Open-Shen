@@ -1112,7 +1112,7 @@ Crates: game (`console/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
   - unit-tested: game `a_prop_value_out_of_bounds_is_rejected_naming_the_bound`, `a_currency_prop_grants_or_pays_the_difference`, `a_debt_prop_sets_the_debt_that_a_later_raise_repays_first`, `persist_stamina_moves_under_its_limit_and_temporary_is_written_as_given`, `a_gm_stamina_of_zero_drowns_a_swimming_team`, `prop_and_setprop_are_one_command`
   - [x] **In-game:** type `prop player_level 60 @<uid>` on stdin; the Adventure Rank shows 60. With 61 the reply names the bound and the rank is unchanged.
   - [x] **In-game:** type `prop player_scoin 5000 @<uid>` on stdin; the Mora counter in the open bag shows 5000, then `prop player_scoin 100 @<uid>` lowers it to 100.
-  - [ ] **In-game:** type `prop cur_persist_stamina 2000 @<uid>` on stdin; the stamina wheel drops to a fifth of a full 10000 bar and refills from there.
+  - [x] **In-game:** type `prop cur_persist_stamina 2000 @<uid>` on stdin; the stamina wheel drops to a fifth of a full 10000 bar and refills from there.
 - [x] **ACC-218** `avatar add <id|name>` gives a character with its add notify, refusing an owned or unknown one and a player on the born screen.
   - unit-tested: game `avatar_add_obtains_a_new_avatar`, `avatar_add_takes_an_english_avatar_name`, `avatar_add_refuses_a_player_still_on_the_born_screen`, `avatar_add_refuses_an_owned_or_unknown_avatar_and_a_bad_line`
   - [x] **In-game:** type `avatar add 10000025 @<uid>` on stdin, then open Party Setup without a relog; Xingqiu is listed and can be put in the team. `avatar add 10000025 @<uid>` again; the reply says he is already owned and no constellation item arrives.
@@ -1204,7 +1204,7 @@ Crates: game (`console/`), player-quest. Plans: 034, 058. Milestone: M5.
     glider opens.
 - [x] **ACC-235** `quest-report --live [--json] [--main <id>]` prints the live quest gate report as text or JSON (also for uid 0 through the admin path); without `--live` it is refused.
   - unit-tested: game `a_quest_report_op_for_uid_zero_returns_the_rendered_report`, `a_quest_report_for_one_main_keeps_only_that_main`, `quest_report_without_live_is_refused`
-  - [ ] **In-game:** send the server contact `quest-report --live`; the reply lists the main, startable and blocked counts. `quest-report --live --main 357` lists only 357's reasons.
+  - [x] **In-game:** send the server contact `quest-report --live`; the reply lists the main, startable and blocked counts. `quest-report --live --main 357` lists only 357's reasons.
 
 ### 1.43 Session, server and clock commands
 Crates: game (`console/`), admin, sdk. Plans: 034, 035. Milestones: M2, M6.
@@ -12875,12 +12875,10 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [x] **In-game:** `open-shen-cli player charge-back <uid> 201 100` with the player online; Primogems drop by 100 (to 0 and into debt when fewer were held).
 - [x] **PLT-206** `run --uid <uid> -- <line>` runs any console command line on the game that registered it (preferring the one holding the target), with quoted words kept as one word.
   - unit-tested: cli `run_words_survive_the_games_line_grammar`, `run_takes_the_line_after_two_dashes`; transport `run_command_goes_to_the_lowest_game_that_registered_the_command`, `run_command_prefers_the_registered_game_holding_the_target`, `run_command_for_a_command_no_game_registered_is_unknown_command`; node `a_stock_command_routes_a_run_line_but_is_never_listed_or_a_custom_route`; game `every_spec_is_reported_and_only_a_custom_one_is_not_stock`
-  - [ ] **In-game:** `open-shen-cli run --uid <uid> -- give 202 10` with the player online; the CLI prints the game's line and Mora rises by 10.
-    - FAIL 2026-11-27 L18-9: the CLI prints "error: unknown command give" (also `help`, `heal`); only custom commands like `weather` reach a game, since games report only custom specs to node.
     - FAIL 2026-11-27 L18-9: the CLI answered `error: unknown command give` (the same for `help` and `heal`); a custom command (`weather`) reached the game. Fixed for rerun: games reported only their custom commands to node, so a stock name had no game; every game now reports its stock commands too, flagged so node routes `run` lines to them and keeps them out of the custom table.
-  - [ ] **In-game:** `open-shen-cli run --uid <uid> -- give "Mystic Enhancement Ore" 10` with the player online; the quoted name reaches the game as one word and 10 ores arrive.
-    - FAIL 2026-11-27 L18-9: "error: unknown command give", same cause as the check above.
     - FAIL 2026-11-27 L18-9: `error: unknown command give`, as the check above. Fixed for rerun with it.
+  - [x] **In-game:** `open-shen-cli run --uid <uid> -- give 202 10` with the player online; the CLI prints the game's line and Mora rises by 10.
+  - [x] **In-game:** `open-shen-cli run --uid <uid> -- give "Mystic Enhancement Ore" 10` with the player online; the quoted name reaches the game as one word and 10 ores arrive.
 - [x] **PLT-207** `player kick <uid>` goes through node with the server kick reason; an offline player answers player offline.
   - unit-tested: transport `kick_goes_through_node_with_the_server_kick_reason`, `kick_of_an_offline_player_is_player_offline`
   - see also: PLT-96
@@ -12903,6 +12901,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [ ] **In-game:** with uid U online and V logged out, `open-shen-cli player find --nickname <U's name>` prints U's uid, and `player status U V` prints U online on its game and V offline.
     - FAIL 2026-11-27 L18-10: `player find --nickname second2` (uid 100000012, name shown in the Paimon menu) prints nothing, `find --uid` shows an empty name column, and `player status 100000012 100000011` prints only the online uid, no offline line for 100000011.
     - FAIL 2026-11-27 L18-10: `player find --nickname second2` printed nothing and `find --uid` showed an empty name and level 0; `player status U V` printed only U; `player find --limit 5` alone panicked on an `unreachable!`. Fixed for rerun: every player save now writes the nickname and level onto the row (a row saved before keeps them empty until the next save, so log U in and out once first), a uid node lacks but dbgate stores is shown offline, and `--limit` is no longer in the key group, so a key is required and `--limit` goes beside it.
+    - FAIL 2026-11-27 L18-10 (MAIN47 rerun): `player status 100000012 100000011` now prints 100000011 offline, but `player find --nickname second2` still prints nothing and `find --uid 100000012` still shows no name.
 - [x] **PLT-210** `player export` writes a logged-out player's last save to a file and `player import --expected-version` replaces the stored player with it, including deleting blocks the export lacks.
   - unit-tested: admin `an_exported_player_round_trips_through_the_api_export`, `an_export_of_another_format_is_a_bad_argument`; cli `import_needs_the_expected_version`, `an_export_prints_without_its_blobs`
   - [ ] **In-game:** export a logged-out player with `open-shen-cli player export <uid> save.bin`, log in and walk far away, log out, `player import <uid> save.bin --expected-version <v>` with the current version; log in; the avatar stands where it stood at export.
