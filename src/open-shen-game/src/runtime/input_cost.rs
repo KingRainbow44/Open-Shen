@@ -616,6 +616,7 @@ async fn coop_inputs_near_a_camp_cost_the_same_after_a_clock_shift_and_reset() {
 }
 
 const PROBE_EVERY: Duration = Duration::from_millis(2);
+const SETTLE_IN: Duration = Duration::from_secs(3);
 
 /// The slowest answer of the host world to a call queued every `PROBE_EVERY`, as an input waits.
 struct Stall {
@@ -722,6 +723,8 @@ async fn a_guest_leaving_and_rejoining_three_times_stalls_neither_world() {
         saved("OPEN_SHEN_TEST_GUEST_SAVE"),
     ];
     let (mut coop, pair) = coop_at_camp(pack.into(), saves).await;
+    // The camp's groups load over the next ticks; cycle 1 would count them as the leave's.
+    tokio::time::sleep(SETTLE_IN).await;
     let stall = Stall::watch(coop.world(pair.host));
     let mut session = GUEST_SESSION;
     for cycle in 1..=3 {
