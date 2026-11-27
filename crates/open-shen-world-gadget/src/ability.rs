@@ -28,7 +28,9 @@ use tracing::debug;
 use crate::client::sight_visibility;
 use crate::consts::GadgetType;
 use crate::error::SpawnError;
-use crate::gadget::{DIE, Gadget, GadgetStateComp, StateBeginTime, now_s, vision_level};
+use crate::gadget::{
+    DIE, Gadget, GadgetStateComp, StateBeginTime, insert_authority_prefs, now_s, vision_level,
+};
 use crate::platform::{Platform, PlatformOffset};
 
 /// Official `GadgetAbilityComp`; fills `SceneGadgetInfo.ability_gadget`.
@@ -333,6 +335,9 @@ fn create(world: &mut World, created: Created, extra: impl Bundle) -> Result<Ent
     }
     init_gadget_props(world, entity, row, 1, created.owner);
     init_gadget_abilities(world, entity, created.gadget_id);
+    if let Some(config) = data.ability().gadgets.get(&row.json_name) {
+        insert_authority_prefs(world, entity, &config.common);
+    }
 
     let spec = SpawnSpec {
         scene: created.scene,
@@ -466,14 +471,14 @@ mod tests {
     };
     use open_shen_resources::{
         AbilityConfigs, AbilityTables, ActionKind, ActionTarget, CampTargetType, ConfigAbility,
-        ConfigTypeName, CreateGadgetOnKillParams, KillSelfParams, KillServerGadgetParams, LocalId,
-        MixinKind, MixinParams, Site,
+        ConfigCommon, ConfigEntity, ConfigTypeName, CreateGadgetOnKillParams, KillSelfParams,
+        KillServerGadgetParams, LocalId, MixinKind, MixinParams, Site,
     };
     use open_shen_types::{AbilityHash, AvatarId, Vec3};
     use open_shen_world_ability::{DEFAULT_OVERRIDE, InstancedAbilityId, Origin, add_ability};
     use open_shen_world_combat::{FightProps, HpReason, kill};
     use open_shen_world_scene::aoi::{SceneSight, Visibility};
-    use open_shen_world_scene::authority::Authority;
+    use open_shen_world_scene::authority::{Authority, AuthorityPrefs};
     use open_shen_world_scene::enter::leave_world;
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::InScene;
@@ -711,6 +716,40 @@ mod tests {
 
         let created = fixture.created();
         assert_eq!(created[0].1.owner, Some(monster));
+    }
+
+    #[test]
+    fn create_gadget_takes_its_configs_authority_flags() {
+        let mut ability = on_kill_tables(vec![PLAIN], false);
+        let common = ConfigCommon {
+            is_refresh_auth_when_auth_out_sight: true,
+            ..ConfigCommon::default()
+        };
+        let config = ConfigEntity {
+            common,
+            ..ConfigEntity::default()
+        };
+        ability.gadgets.insert("Crate".to_owned(), config);
+        let mut data = pack();
+        data.set_ability(ability);
+        let mut fixture = fixture_with(data);
+        let avatar = fixture.avatar;
+
+        let action = create(CRATE, |_| {});
+        fixture.run(
+            create_gadget,
+            (avatar, avatar),
+            &action,
+            &payload(AHEAD, Vec3::ZERO),
+        );
+
+        let created = fixture.created();
+        let prefs = fixture.harness.world.get::<AuthorityPrefs>(created[0].0);
+        let closest = AuthorityPrefs {
+            to_scene_owner: false,
+            closest: true,
+        };
+        assert_eq!(prefs, Some(&closest));
     }
 
     #[test]

@@ -2005,7 +2005,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     `a_departed_owners_entity_loses_authority_instead_of_passing_to_the_next_peer`,
     `a_viewer_entity_never_falls_back_to_a_host_in_another_scene`,
     `authority_changes_of_one_call_go_out_as_one_notify`
-  - [x] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the host in
+  - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the host in
     and the guest away; the monsters keep fighting without freezing or snapping back.
 - [x] **WLD-70** An unheld entity claims its authority before its first appear, so a monster spawned
   in co-op appears to every viewer already held by the nearest viewer's client.
@@ -2021,6 +2021,51 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   stays in the scene until it first sees it.
   - unit-tested: world-scene `forcing_moves_a_viewer_entity_once_and_never_an_owned_one`,
     `a_forced_holder_keeps_the_entity_unseen_until_it_has_seen_it`
+- [x] **WLD-403** A monster or gadget whose config sets `isForceRefreshAuthotiryToHost` goes to
+  the scene owner when the owner comes into its view, and starts on the owner when the owner sees
+  it at spawn. Only the players already viewing it hear the change; the owner's appear carries it.
+  Ability-made gadgets read the flags too.
+  - crates: world-scene (`authority.rs`, `aoi/system.rs`), world-gadget, resources
+  - unit-tested: world-scene
+    `a_force_to_host_entity_goes_to_the_owner_in_view_and_only_prior_viewers_hear_it`,
+    `a_force_to_host_entity_spawned_in_the_owners_view_starts_on_the_owner`; world-gadget
+    `create_gadget_takes_its_configs_authority_flags`; resources
+    `a_config_reads_its_authority_flags_and_one_without_reads_false`
+  - [ ] **In-game:** in co-op with the gate trace on and the host over 100 m away, the guest runs
+    `spawn gadget 70220133 1 @<guest uid>` and `spawn monster 21010101 1 @<guest uid>`, then the
+    host walks up to both; as the host comes into view an `EntityAuthorityChangeNotify` giving
+    the crystal to peer 1 goes to the guest alone, the host's appear of the crystal already
+    carries peer 1, and the hilichurl stays on the guest's peer.
+- [x] **WLD-404** When the holder leaves an entity's view, the remaining viewer with the lowest
+  ping takes it (one never measured last, ties in peer order), or the closest one when the config
+  sets `isRefreshAuthWhenAuthOutSight`. A disconnected viewer is skipped, and one whose last ping
+  is over 2 s old ranks after every other.
+  - crates: world-scene (`authority.rs`), world-gadget, resources, ecs (`seam.rs`), game
+  - unit-tested: world-scene
+    `a_holder_leaving_passes_to_the_lowest_rtt_viewer_or_the_closest_when_flagged`,
+    `a_viewer_with_no_rtt_yet_ranks_after_a_measured_one_and_ties_keep_peer_order`,
+    `a_re_pick_skips_a_disconnected_viewer_however_close_or_quick`,
+    `a_re_pick_ranks_a_viewer_whose_last_ping_is_over_two_seconds_old_last`
+  - [ ] **In-game:** with three clients in co-op and the gate trace on, the guest nearest a
+    hilichurl holds it while the others stand in view, the farther of them with the lower ping;
+    the holder walks away, and the trace's `EntityAuthorityChangeNotify` names the lower-ping
+    peer, not the nearer one. Both clients left in view need a measured RTT first: the gate
+    stamps it only on `PingReq` and `SceneInitFinishReq` and skips 0, so check the trace shows
+    a nonzero RTT for each before the holder walks away.
+    - blocked: prerequisite (a third 7.2 client)
+- [x] **WLD-405** A vehicle's authority stays with its driver while the driver seat is filled:
+  no view change, script call or force-to-host rule moves it until the driver gets off.
+  - crates: world-scene (`authority.rs`), world-gadget (`vehicle.rs`)
+  Getting off drops the driver's forced hold too, so the boat is re-picked like any viewer's.
+  - unit-tested: world-scene `a_locked_entity_keeps_its_holder_against_every_move_until_unlocked`,
+    `unlocking_drops_a_forced_holder_that_no_longer_sees_the_entity`; world-gadget
+    `the_filled_driver_seat_locks_the_vehicles_authority_on_the_driver`
+  - [ ] **In-game:** in co-op with the gate trace on, the guest summons and boards a Waverider and
+    sails it past the host and away; the host sees the boat move smoothly with the guest seated,
+    and the trace has no `EntityAuthorityChangeNotify` for the boat until the guest gets off.
+  - [ ] **In-game:** in co-op with the gate trace on, the guest boards a Waverider beside the
+    host, gets off and swims out of the boat's view while the host stays by it; the trace's
+    `EntityAuthorityChangeNotify` moves the boat to peer 1, and the host can board it.
 - [x] **WLD-72** Combat invocations (`CombatInvocationsNotify`) are forwarded per official's forward
   table: only from the entity's authority unless the entry is a hit, the sender left out except for
   `cur`, local and server-only entries reaching nobody.
@@ -4477,7 +4522,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `what_leaves_with_an_entity_shares_its_disappear_down_the_chain`; resources
     `a_monster_config_reads_its_summon_tags_and_one_without_has_none`,
     `a_gadget_item_reads_its_make_gadget_op`; player-core `a_gadget_item_makes_its_gadget`
-  - [ ] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
+  - [x] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
     cicins (summon tag 26060301) appear where she casts, on both clients, and fly at the avatar,
     and the server log has no "ability Summon not implemented" line.
   - [ ] **In-game:** in co-op, the guest stands far off while the host fights a monster whose
@@ -4485,10 +4530,10 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     appear on the guest's screen together with their summoner, not before.
   - [ ] **In-game:** use item 100225 from the bag; gadget 70300080 appears a metre ahead of the
     current avatar.
-  - [ ] **In-game:** in co-op, the host casts Dehya's elemental skill, then a guest joins the
+  - [x] **In-game:** in co-op, the host casts Dehya's elemental skill, then a guest joins the
     world; the guest sees the field, and the log has no "ability FieldEntityCountChangeMixin not
     implemented" line.
-  - [ ] **In-game:** in co-op, set grass alight with Pyro, then a guest joins the world; the guest
+  - [x] **In-game:** in co-op, set grass alight with Pyro, then a guest joins the world; the guest
     sees the burning grass, and the log has no "ability ScenePropSyncMixin not implemented" line.
 - [x] **WLD-266** `KillSelf` kills a creature through its HP, at once or after its duration, then
   removes it; HP-less gadgets leave before the next action.
@@ -4785,7 +4830,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
   - [ ] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
   - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
     is still gone.
-  - [ ] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
+  - [x] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
     the second player too and leaves nothing standing where it was.
 - [x] **WLD-286** The scene env animal spawner places weighted animals (butterflies, crabs) 5 to 40
   m from avatar groups inside the zones of their level-1 area, by the owner's hour and climate, up
@@ -4899,30 +4944,35 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   spawns it with its stamina; a second one replaces the first, and a locked point is refused.
   - unit-tested: world-gadget `a_player_vehicle_appears_owned_with_its_config_stamina`,
     `a_player_vehicle_appears_born_where_it_was_summoned_with_its_ai_open`,
-    `a_second_vehicle_of_one_gadget_replaces_the_first_and_a_plain_gadget_is_refused`
+    `a_second_vehicle_of_one_gadget_replaces_the_first_and_a_plain_gadget_is_refused`,
+    `an_occupied_vehicle_lists_its_seats_by_avatar_guid_without_the_uid`
   - see also: WLD-399
   - [ ] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
-    Waverider, board it and sail; the boat appears on the water, the avatar sits in it and steers
-    it, and a co-op guest sees the avatar seated.
+    Waverider, swim to it from more than 4 m away, board it and sail; the boat appears on the
+    water, the avatar sits in it and steers it, and a co-op guest sees the avatar seated.
     - FAIL 2026-11-24 L3-4: the summoned Waverider's appear reached the client (vehicle info,
       stamina, fight props) but no boat was drawn and no board prompt showed, on both clients
     - FAIL 2026-11-26 L16-4: boarded and drawn now, but about 200 m out the server sends the rider
       `SceneEntityDisappearNotify` MISS for his own boat; boat and avatar vanish mid-sail.
-    - FAIL 2026-11-27 L20-4: the kept boat at the 1003 summon spot is drawn, but no Board prompt shows from any side and a new summon answers "No space to summon".
-  - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), summon a
+      Resolved as procedure: no try came within 13 m; from `tp 4876 442 4686 3` swimming north the
+      prompt shows and the boat boards and sails.
+    - FAIL 2026-11-27 L20-5: boarding works when swum in from outside 4 m, but a guest who joins
+      while the host rides loads into a broken scene (team slots "?", the Waverider skill bar).
+      Fixed for rerun: the guest's team update named the seat on the host's off-field avatars
+      too; official 3.4 fills `cur_vehicle_info` only for an avatar on the scene, and ours now
+      does. The boat's member list (avatar guid and seat, no uid) already matched official 3.4.
   - [x] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
-  - [ ] **In-game:** on an account at world level 0 (the boat appears at level 30), stand facing
+    the new one stays.
+  - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), stand facing
     the water at waypoint 1003 (`tp 4887 440 4703 3`) and summon a Waverider, then do the same on
     an account at world level 8 (level 90) with no boat of its own on the summon spot; both boats
     are drawn on the water and offer the board prompt.
-    - FAIL 2026-11-26 L16-1: at world level 8 the boat appeared (`VISION_MEET`, level 90) and the 7.2 client built `Skiff_Normal_01` at the summon spot with its renderer on, but the camera faced away and no screenshot showed it; after a relog (a reconnect, so the same world) the boat was still there and every summon answered "No space to summon". Fixed for rerun: `VISION_MEET` and the boat staying are official 3.4 (`createPlayerVehicle` enters with the meet context, and the owner's vehicles live with the world and its save, WLD-399); the appear now carries the born pos and the open AI as official `Entity::toClient`. The check now faces the water and keeps the summon spot clear.
-    - FAIL 2026-11-26 L16-4: boarded and sailed, but about 200 m from the boarding point the
-      rider got `SceneEntityDisappearNotify` MISS for its own boat, and boat and avatar vanished.
-      Fixed for rerun: a vehicle's applied move now carries its riders' current avatars, player location and sight centre (WLD-400).
-    the new one stays.
   - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
     summon a Waverider; the client shows the not-unlocked refusal. Unlock it and summon again; the
     boat appears.
+  - [ ] **In-game:** the host boards its Waverider at waypoint 1003 (`tp 4887 440 4703 3`, swim in
+    from outside 4 m) and sails; a guest joins the host's world meanwhile. The guest loads
+    normally beside the host with its own team names and skill bar, and sees the boat.
 - [x] **WLD-292** Boarding and leaving a vehicle (`VehicleInteractReq`) seats the driver for the
   whole scene with the vehicle's stamina (`VehicleStaminaNotify`), frees the seat on leaving, and
   reports the seconds seated to watchers.
@@ -4931,7 +4981,8 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     `the_rider_hears_its_entry_and_its_exit_with_the_seconds_seated`,
     `a_refused_interact_answers_only_its_sender`,
     `a_taken_seat_is_refused_and_a_rider_switching_vehicles_leaves_the_first`,
-    `a_riders_avatar_names_its_vehicle_and_seat`
+    `a_riders_avatar_names_its_vehicle_and_seat`,
+    `a_riders_avatar_off_the_scene_names_no_vehicle`
   - see also: QST-171
   - [x] **In-game:** on an account without achievement 81075, sail a Waverider for over three
     minutes, log out while seated and log back in; 81075 has completed.
@@ -6314,7 +6365,7 @@ Crates: world-combat (`forward.rs`, `invoke.rs`), world-ability (`init.rs`, `inv
   - see also: PRO-301
   - [ ] **In-game:** in co-op, let a monster the host controls chase the host through shallow water; the guest sees it move and swim in step with the host's screen, and the gate trace shows the host's 26877 inside `UnionCmdNotify` decoded and forwarded to the guest only.
 - [x] **CMB-145** Renderer changes (a stealth or dive skill hiding the model) reach the other players.
-  - [ ] **In-game:** in co-op, the host uses a skill that hides or shows the avatar's model (a stealth or dive skill); the guest sees the model hide and return with the host's.
+  - [x] **In-game:** in co-op, the host uses a skill that hides or shows the avatar's model (a stealth or dive skill); the guest sees the model hide and return with the host's.
 - [x] **CMB-146** A bullet hit meant for a peer goes to that peer alone.
   - unit-tested: world-combat `a_bullet_hit_for_a_peer_goes_to_that_peer_alone`
 - [x] **CMB-77** `EntityAiSyncNotify` hands its alert list to world-gadget and goes to the rest of the sender's scene.
@@ -7082,6 +7133,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - unit-tested: player-quest `re_accepting_a_repeatable_parent_tells_the_client_its_children_were_cleared`, `a_step_waiting_on_the_finish_step_leaves_with_its_finished_repeatable_parent`
   - see also: QST-115
   - [ ] **In-game:** on a pack with the entrance row of Fontaine commission 43060 (main 24015), on a day whose commissions include it, play it to the end through talk step 2401504; the commission shows completed and no new 24015 step appears in the quest log, also after a relog.
+    - blocked: server data (079 "Server group, block and scene Lua": first step 2401508 waits on dynamic groups 133403169, 133403279 and 133403174, which the pack lacks)
 - [x] **QST-206** Clearing a main (official GM `QUEST CLEAR FATHER`, console `quest clear`, see ACC-234) removes its steps and accepts its entrance again, with no live parent needed.
   - unit-tested: player-quest `clearing_a_parent_removes_its_steps_and_accepts_its_entrance_again`, `clearing_a_main_needs_only_its_row_not_a_live_parent`, `clearing_a_finished_parent_tells_the_client_its_child_states_are_gone`
   - [ ] **In-game:** with main 354 past 35402, `quest clear 354`; its steps leave the quest log and 35401 is accepted again, also after a relog.
@@ -7099,7 +7151,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [x] **In-game:** on the same account, relog with the gate trace on; the login burst's `IS_MP_MODE_AVAILABLE` (prop 10018) is 1, no later notify flips it to 0 and back, and the Co-Op Mode button is active after the loading screen (L11-5).
 - [x] **QST-274** The login refresh skips a step marked `isRefreshSingleModeOnly` of a single-mode main while the player is in co-op mode (official `internalRefreshQuestProgress`); a later login outside co-op refreshes it. The flag is read from `Server/QuestAccept.json`, as no 7.2 quest binout row carries it.
   - unit-tested: player-quest `a_single_mode_only_step_waits_for_a_login_outside_co_op_to_refresh`; resources `an_accept_row_reads_the_single_mode_refresh_flag_and_defaults_it_off`, `an_accept_row_marks_its_sub_quest_refreshed_in_single_mode_only`
-  - [ ] **In-game:** with a single-mode step the pack marks `isRefreshSingleModeOnly` (main 800's steps are) live and its state content already met, join another player's world; the step stays unfinished in the guest's login burst, and a solo relog finishes it.
+  - [x] **In-game:** on the guest (player level 26 or above, `prop player_level 30` if lower; no item 101669 held), solo, run `quest accept 1913615 --force`: main 19136 is single-mode and passes the startability gate, and its step 1913615 is flagged `isRefreshSingleModeOnly`, neither mp-blocking nor a rewind step, finishing on `OBTAIN_ITEM` 101669 x7. Join the host's world, `give 101669 7` to the guest, then `relog` the guest so it rejoins through a co-op login burst; 1913615 stays unfinished. Leave co-op; back in the own world, at the latest after a solo `relog`, the login refresh finishes 1913615.
 - [x] **QST-12** The Statues of the Seven: all 63 statue resonance steps are accepted at login past 35205, or live on 353's finish, none before; a statue talk finishes only its own step, unlocks its waypoint and reveals its map area, then the statue offers its offering talk.
   - unit-tested: player-quest `the_statues_of_the_seven_are_startable`, `a_save_past_the_first_statue_accepts_every_statue_at_login`, `finishing_the_first_statue_accepts_every_statue_and_the_next_act_one_steps`, `a_save_before_the_first_statue_holds_no_statue_step`, `a_statue_talk_finishes_its_own_step_while_the_others_wait`
   - [x] **In-game:** on an account past Act I's first statue (35205 finished), log in, run `tp 1934 196 -1266 3` and walk to the Galesong Hill statue (NPC 1203); it offers its resonate talk with Paimon. Finish it: point 4 unlocks as a waypoint and the map reveals area 2. Talk to the statue again; it now offers the Anemoculus offering talk.
@@ -7746,7 +7798,7 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
   - unit-tested: player-quest `gm_tasks_hold_each_known_id_once_with_its_level_reward`, `gm_tasks_refuse_the_first_id_with_no_row`, `a_gm_set_cancels_the_old_tasks_and_starts_the_new_ones`, `a_gm_set_quest_task_accepts_its_step_and_holds_past_a_same_day_login`, `a_gm_set_is_refused_for_an_unknown_id_or_a_guest_and_keeps_the_tasks`; game `dailytask_takes_set_and_one_or_more_task_ids`
   - plan: 060, 034
   - crates: player-quest (`daily.rs`), game (console `commands.rs`)
-  - [ ] **In-game:** run `dailytask set 43211`, then relog; step 2402101 of main 24021 stays in the quest log and Chalmet offers talk 2402101.
+  - [x] **In-game:** run `dailytask set 43211`, then relog; step 2402101 of main 24021 stays in the quest log and Chalmet offers talk 2402101.
 
 ### 9.14 Encounter points
 Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`). Plans: 060. Milestone: M8.
@@ -13343,8 +13395,9 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - [ ] **In-game:** `avatar add 10000096 @<uid>` (Arlecchino), put her in the team and use her elemental skill so she gains a Bond of Life; the gate trace shows `EntityFightPropChangeReasonNotify` on 2257 with `change_hp_debts` set, and the Bond of Life bar matches the HP debt the same trace's fight prop update carries.
 - [x] **PRO-202** The forwarded combat events decode on their 7.2 ids: `EvtDoSkillSuccNotify` (21893), `EvtBulletMoveNotify` (2475), `EvtBulletDeactiveNotify` (2060), `EvtBeingHitsCombineNotify` (8440), `EvtAvatarExitFocusNotify` (9718), `EvtAvatarUpdateFocusNotify` (25472), `EvtAnimatorParameterNotify` (29059), `AnimatorForceSetAirMoveNotify` (21512), `EvtEntityRenderersChangedNotify` (25907), `EvtEntityStartDieEndNotify` (135), `EvtFaceToDirNotify` (20780), `EvtFaceToEntityNotify` (7118), `EvtSetAttackTargetNotify` (29999), `ServerBuffChangeNotify` (714). Behaviour: CMB-20, WLD-363.
   - [x] **In-game:** fight a hilichurl camp with a bow user and a melee user for a minute; the gate trace shows `CombatInvocationsNotify` entries `EVT_BEING_HIT` and `FACE_TO_DIR` decoded as typed payloads, never `Raw`, and any `EvtDoSkillSuccNotify` (21893) decodes.
-  - [ ] **In-game:** fight a hilichurl camp with a bow user and a melee user for a minute; the gate trace shows `EvtBulletMoveNotify` (2475), `EvtBeingHitsCombineNotify` (8440) and `EvtFaceToDirNotify` (20780), none undecodable.
-    - blocked: prerequisite (the 7.2 client never sends `EvtBulletMoveNotify`, `EvtBeingHitsCombineNotify` or `EvtFaceToDirNotify` standalone, only as `CombatInvocationsNotify` entries)
+  - [ ] **In-game:** in co-op, the host fires charged bow shots near the guest; the gate trace shows the host's standalone `EvtBulletMoveNotify` (2475) decoded and forwarded to the guest, none undecodable.
+  - [ ] **In-game:** fight a hilichurl camp with a bow user and a melee user for a minute; the gate trace shows `EvtBeingHitsCombineNotify` (8440) and `EvtFaceToDirNotify` (20780), none undecodable.
+    - blocked: prerequisite (the 7.2 client never sends `EvtBeingHitsCombineNotify` or `EvtFaceToDirNotify` standalone, only as `CombatInvocationsNotify` entries)
   - [x] **In-game:** eat an ATK dish (Delicious Sauteed Matsutake, 108054); the gate trace shows `ServerBuffChangeNotify` (714) sent to the team, none undecodable (the dish's server buff is ACC-111's).
 - [x] **PRO-301** The 7.2-only client packets decode: `EvtAnimatorParameterListNotify` (26877, pairs at 3, entity at 7), `SetEquipLockStateBatchReq` (26018, guids at 13, lock at 1) with `SetEquipLockStateBatchRsp` (26917, retcode 14, lock 4), and `AvatarPriorityListNotify` (27330, lists at 1 and 8). Behaviour: CMB-163, ACC-288, ACC-287.
   - unit-tested: proto-v72 `v72_animator_parameter_list_takes_26877_with_the_pairs_at_3_and_the_entity_at_7`, `v72_set_equip_lock_state_batch_takes_26018_and_answers_on_26917`, `v72_avatar_priority_list_takes_27330_with_its_lists_at_1_and_8`

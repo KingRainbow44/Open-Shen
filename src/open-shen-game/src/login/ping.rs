@@ -4,7 +4,7 @@ use std::sync::atomic::AtomicU32;
 use std::time::Duration;
 
 use metrics::counter;
-use open_shen_ecs::prelude::{Component, Entity, HandlerCtx, Resource, WallClock, World};
+use open_shen_ecs::prelude::{Component, Entity, HandlerCtx, LastPing, Resource, WallClock, World};
 use open_shen_player_core::basic::time::TickPivot;
 use open_shen_proto::game::{PingReq, PingRsp};
 use open_shen_types::{Retcode, UnixMillis};
@@ -16,10 +16,6 @@ use crate::runtime::throttle;
 const TICK_MAX_DELAY_SECS: f64 = 30.0;
 /// The official `unity_engine_timescale_limit` default.
 pub const TIMESCALE_LIMIT: f32 = 2.0;
-
-/// Runtime only; a player that never pinged has none and is never timed out.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LastPing(pub UnixMillis);
 
 /// `[game.login_save] ping_checks` and `ping_timescale_limit`; absent is off.
 #[derive(Resource, Clone, Copy, Debug)]

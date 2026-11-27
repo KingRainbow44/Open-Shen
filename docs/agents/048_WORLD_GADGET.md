@@ -1550,7 +1550,10 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
 - `enter` in official order: the vehicle in a scene (-1), the player's current avatar alive
   (`AVATAR_NOT_ALIVE`; no `Life` counts as alive), the vehicle block (-1), slot 0 only (-1), the
   seat free (`VEHICLE_SLOT_OCCUPIED`), then off any other vehicle, seated, the vehicle's authority
-  forced to the driver's peer and `VehicleStaminaNotify { entity_id, cur_stamina }` to the driver,
+  forced to the driver's peer and locked there (039's `AuthorityLocked`, official
+  `GadgetVehicleComp::canChangeAuthority`) until `exit` frees the driver seat, which lifts the
+  lock and the forced hold together (039's `unlock_authority`),
+  `VehicleStaminaNotify { entity_id, cur_stamina }` to the driver,
   then `VehicleInteractRsp { entity_id, interact_type: IN, member { uid, avatar_guid, pos } }` to
   the vehicle's scene. Official `onPlayerEnterVehicle` runs between the seat and the slot 0
   steps: the block's `server_buff_id`, when set, goes on the rider's team through 042's
@@ -2175,6 +2178,8 @@ Unit tests:
   `a_taken_seat_is_refused_and_a_rider_switching_vehicles_leaves_the_first`,
   `a_guest_leaving_loses_its_seat_and_vehicles_but_the_owner_keeps_theirs`,
   `a_riders_avatar_names_its_vehicle_and_seat`,
+  `a_riders_avatar_off_the_scene_names_no_vehicle`,
+  `an_occupied_vehicle_lists_its_seats_by_avatar_guid_without_the_uid`,
   `the_rider_hears_its_entry_and_its_exit_with_the_seconds_seated`,
   `a_rider_holds_the_vehicles_team_buff_only_while_seated`,
   `a_cost_stamps_its_scene_time_and_a_gain_stops_at_the_limit`,
@@ -2486,6 +2491,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] Gadget spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
   a notify, as official `Gadget` init's `changeTag(.., false)`; 044's `ConfigEntity` reads the
   field.
+- [x] Gadget spawn (and vehicles and ability-made gadgets): insert 039's `AuthorityPrefs` from
+  the config's `common` `isForceRefreshAuthotiryToHost` and `isRefreshAuthWhenAuthOutSight`
+  (`ConfigCommon`), as official `Gadget::initByConfigWithParam`; none set inserts nothing. Not
+  trifles: official `createTrifle` never inits them by config.
 - [x] Install 045's `LuaCallHooks::gadget_id` at init (`gadget::lua_gadget_id`), so an ability
   Lua call keeps its source's controller key after a later `KillSelf`; tested with world-group's
   `group_member` on a group gadget.
@@ -3888,3 +3897,44 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   overrides from its owner's talents) is not built; no 7.2 talent targets an avatar weapon
   ability. Test `a_fresh_weapon_without_overrides_enters_with_an_empty_weapon_block` pins it; it
   passes on main and fails when every weapon ability is listed. PRO-27's check reworded.
+- [11-27-2026] (07:01:39) In-game failure L20-4 (WLD-291 l1: after a hard restart the kept
+  Waverider at waypoint 1003 showed no board prompt, and a summon said "No space to summon") on
+  `fix/world-gadget-kept-boat-board`. No server change:
+  - The kept boat's appear matches, field for field, the one an earlier run boarded after a
+    restart: `owner_uid`, `cur_stamina` 240, no members, interact on, motion and abilities. The
+    owner part keeps only gadget id, position and rotation, so no seat or ride state survives.
+  - Client recovery (7.2, from the 7.1 client's vehicle interaction component, matched by its
+    fields): the prompt opens only when the local avatar enters the boat's `field` (`CircleR4`) in
+    a move, fall, jump, drop, fly or swim state. The prompt then needs a free seat in the member
+    list the client holds, the player's own boat or a seat option open to others, and the local
+    avatar not already on that entity. Only an `OUT` of the local player hides it, for the
+    component's delay.
+  - Every L20-4 try was a `tp` that placed the avatar 1.8 to 3.5 m from the boat, and it stayed
+    inside 4 m, so it never entered the field. The earlier run also got no prompt after a `tp` to
+    3.9 m and boarded once it swam in from 10 m. "No space to summon" with the own boat on the
+    spot is official (L16-1). The check now says to swim in from outside 4 m; WLD-291 l1 stays
+    unticked, not run.
+- [11-27-2026] (12:59:17) In-game failure L20-5 (WLD-291 l1: a guest joining while the host rides
+  its Waverider loaded into a broken scene, team slots "?" and the Waverider skill bar) on
+  `fix/world-gadget-vehicle-member-uid`, checked against official 3.4:
+  - The boat's `vehicle_info` matched official `GadgetVehicleComp::toClient` already: each seat
+    as `pos` and `avatar_guid`, no `uid` (only `VehicleInteractRsp` carries the uid, in both its
+    success and refusal paths). `an_occupied_vehicle_lists_its_seats_by_avatar_guid_without_the_uid`
+    pins it; it passes on main.
+  - The deviation: official `Avatar::toClient` calls `fillVehicleInfo` only when the avatar
+    `isOnScene`, but our hook named the seat on every avatar of the rider, so the guest's
+    `SceneTeamUpdateNotify` (sent before the boat appears) seated the host's off-field avatar
+    too. The hook now goes by the team update's `isOnScene` reading (not `Hidden`);
+    `a_riders_avatar_off_the_scene_names_no_vehicle` was seen failing first.
+  - Not changed: the member `uid`. Whether the 7.2 client resolves a uid-less member differently
+    from 3.4 is unknown; a client probe settles it if the rerun still fails. WLD-291's new
+    co-op join check is unticked, not run.
+- [11-27-2026] (08:00:28) Authority review fixes on `fix/world-scene-authority-official-rules`:
+  a driver getting off now drops the vehicle's forced hold with its lock (039's
+  `unlock_authority`), so the next refresh re-picks it if the driver no longer sees the boat;
+  ability-made gadgets take their config's `AuthorityPrefs` before they spawn (tested:
+  `create_gadget_takes_its_configs_authority_flags`). The seat releases on a far same-scene
+  teleport (`onDisappearInCurScene`) and on drifting from the boat (`checkVehicleDistance`) stay
+  unbuilt: their `CONST_VALUE_VEHICLE_CONFIG` slots are still unrecovered
+  (`079#vehicle-const-slot-order`). Ability-made gadgets still skip the config's init tags, which
+  official `initByConfigWithParam` also sets.

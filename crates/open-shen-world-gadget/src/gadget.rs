@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, SceneEntityInfo, SceneGadgetInfo,
     StatueGadgetInfo, VisionType, WorktopInfo, scene_entity_info, scene_gadget_info,
 };
-use open_shen_resources::ChestDropFixRow;
+use open_shen_resources::{ChestDropFixRow, ConfigCommon};
 use open_shen_types::{DropId, EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
 use open_shen_world_ability::exec::EntityTags;
 use open_shen_world_ability::init_gadget_abilities;
@@ -25,7 +25,7 @@ use open_shen_world_group::records::{
 use open_shen_world_group::spawn::SpawnSpec as MemberSpec;
 use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel, viewers_of};
-use open_shen_world_scene::authority::{Authority, AuthorityRule};
+use open_shen_world_scene::authority::{Authority, AuthorityPrefs, AuthorityRule};
 use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
 };
@@ -295,7 +295,7 @@ pub(crate) fn spawn_gadget_as(
     }
 }
 
-/// Official `initByConfigWithParam`'s `changeTag(.., false)`: no `EntityTagChangeNotify`.
+/// Official `initByConfigWithParam`'s `changeTag(.., false)` (no notify) and authority flags.
 pub(crate) fn insert_init_tags(world: &mut World, entity: Entity, gadget_id: GadgetId) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.gadget().gadgets.get(gadget_id) else {
@@ -303,6 +303,18 @@ pub(crate) fn insert_init_tags(world: &mut World, entity: Entity, gadget_id: Gad
     };
     if let Some(config) = data.ability().gadgets.get(&row.json_name) {
         insert_config_tags(world, entity, &config.entity_tags.init_tags);
+        insert_authority_prefs(world, entity, &config.common);
+    }
+}
+
+/// None set inserts no component.
+pub(crate) fn insert_authority_prefs(world: &mut World, entity: Entity, common: &ConfigCommon) {
+    let prefs = AuthorityPrefs {
+        to_scene_owner: common.is_force_refresh_authotiry_to_host,
+        closest: common.is_refresh_auth_when_auth_out_sight,
+    };
+    if prefs != AuthorityPrefs::default() {
+        world.entity_mut(entity).insert(prefs);
     }
 }
 

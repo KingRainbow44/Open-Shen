@@ -460,6 +460,10 @@ Each item: component, the entity it sits on, writer, reader, purpose.
 - `ProtocolVersion(pub String)`: player; the game's login, world; the session's manifest version
   name from the gate ("v72", empty when unknown), for 048's per-sender client mark.
 - `WorldLevel(pub u32)`: player; player-core, world; monster and drop level.
+- `LastPing(pub UnixMillis)`: player; the game's `PingReq` handler, world; runtime only, the
+  ping timeout and 039's stale-ping rank in an authority re-pick.
+- `Disconnected`: player; the game's mp listing (session detached for a hold), world; runtime
+  only, official `isConnected` false, skipped by 039's authority re-pick.
 - `PlayerCard(pub OnlinePlayerInfo)`: player; player-core, world; world and scene player lists.
 - `Avatar { pub avatar_id: AvatarId }`: avatar; player-core, both; marks the shared avatar entity.
 - `AvatarSceneInfo(pub SceneAvatarInfo)`: avatar; player-core, world; the player-owned fields of

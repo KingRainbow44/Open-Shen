@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::{
-    Clock, Component, Entity, Fired, GameData, IntoScheduleConfigs, Phase, PlayerCard, PlayerIndex,
-    PlayerPhase, PlayerUid, Registrar, Repeat, Resource, TimerSpec, With, World, WorldKind,
-    WorldOwner, schedule,
+    Clock, Component, Disconnected, Entity, Fired, GameData, IntoScheduleConfigs, Phase,
+    PlayerCard, PlayerIndex, PlayerPhase, PlayerUid, Registrar, Repeat, Resource, TimerSpec, With,
+    World, WorldKind, WorldOwner, schedule,
 };
 use open_shen_feature_match::invite::ActiveInvite;
 use open_shen_player_core::basic::is_open;
@@ -48,10 +48,6 @@ struct LastListing(MpListingBin);
 /// Runtime only: `NO_ENTER` left the last listing up unrefreshed, so the next pass republishes.
 #[derive(Component)]
 struct Held;
-
-/// Runtime only: held for reconnect with no session, official `isConnected` false.
-#[derive(Component)]
-struct Disconnected;
 
 /// Runtime only: the owner of the world a `LeavingWorld` player is bound for.
 #[derive(Component)]

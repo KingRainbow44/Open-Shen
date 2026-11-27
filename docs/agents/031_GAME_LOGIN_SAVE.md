@@ -640,7 +640,8 @@ answers each one, as the official `PlayerMiscHandler::onPingReq` and `Player::on
 
 - `PingReq { seq, client_time, ue_time, total_tick_time, sc_data, .. }`, registered with
   `on_request`: `PingRsp { retcode: 0, seq, client_time }`, sent with the request's `ClientSeq`
-  (030 places it), and `LastPing(UnixMillis)` (runtime only) on the player is set to now.
+  (030 places it), and `LastPing(UnixMillis)` (runtime only, a seam component 039's authority
+  re-pick reads) on the player is set to now.
 - The official anti-cheat checks report only with `[game.login_save] ping_checks = true` (default
   false, 001 principle 3); the total tick time is tracked on every ping either way (below). Each
   only logs at `warn!` and counts

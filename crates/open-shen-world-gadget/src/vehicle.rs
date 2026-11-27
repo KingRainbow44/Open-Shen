@@ -20,7 +20,9 @@ use open_shen_world_combat::{
     adjust_monster_level, del_team_buff_id, init_gadget_props, kill,
 };
 use open_shen_world_scene::aoi::Visibility;
-use open_shen_world_scene::authority::{AuthorityRule, force_authority};
+use open_shen_world_scene::authority::{
+    AuthorityLocked, AuthorityRule, force_authority, unlock_authority,
+};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{
     BornPos, EntityKind, SpawnId, SpawnSpec, Transform, spawn_entities,
@@ -382,10 +384,11 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
     Ok(())
 }
 
-/// Official slot 0: the driver takes the vehicle's authority and hears its stamina.
+/// Official slot 0: the driver takes the authority, locked while seated, and hears the stamina.
 fn drive(world: &mut World, vehicle: Entity, uid: Uid, id: EntityId) {
     if let Some(peer) = peer_of(world, uid) {
         force_authority(world, vehicle, peer);
+        world.entity_mut(vehicle).insert(AuthorityLocked);
     }
 
     let now = scene_now_ms(world, vehicle).unwrap_or(0);
@@ -623,6 +626,9 @@ pub fn exit(world: &mut World, vehicle: Entity, uid: Uid) -> Result<(), Retcode>
         .ok_or(Retcode::GADGET_NOT_VEHICLE)?
         .leave(uid)
         .ok_or(Retcode::NOT_IN_VEHICLE)?;
+    if slot == DRIVER_SEAT {
+        unlock_authority(world, vehicle);
+    }
     take_team_buff(world, vehicle, uid);
     let in_scene = world
         .get::<InScene>(vehicle)
@@ -839,6 +845,13 @@ pub(crate) fn avatar_vehicle_info(world: &World, entity: Entity, info: &mut Scen
     let Some(scene_entity_info::Entity::Avatar(avatar)) = info.entity.as_mut() else {
         return;
     };
+    // Official `isOnScene`: off-field and mid-goto avatars name no vehicle.
+    let on_scene = world
+        .get::<Visibility>(entity)
+        .is_some_and(|visibility| *visibility != Visibility::Hidden);
+    if !on_scene {
+        return;
+    }
     let Some((_, uid)) = owner_of(world, entity) else {
         return;
     };
@@ -868,6 +881,7 @@ mod tests {
     use open_shen_types::{AvatarId, PeerId};
     use open_shen_world_ability::exec::EntityTags;
     use open_shen_world_combat::TeamBuffs;
+    use open_shen_world_scene::authority::Authority;
     use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 
     use super::*;
@@ -1060,6 +1074,29 @@ mod tests {
     }
 
     #[test]
+    fn an_occupied_vehicle_lists_its_seats_by_avatar_guid_without_the_uid() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        board(&mut harness, OWNER, skiff);
+
+        let held = harness.world.get::<Vehicle>(skiff).unwrap();
+        let member = VehicleMember {
+            avatar_guid: guid(&harness, avatar),
+            pos: DRIVER_SEAT,
+            ..VehicleMember::default()
+        };
+        let expected = VehicleInfo {
+            member_list: vec![member],
+            owner_uid: OWNER.0,
+            cur_stamina: SKIFF_STAMINA,
+            ..VehicleInfo::default()
+        };
+        assert_eq!(info(&harness.world, held), expected);
+    }
+
+    #[test]
     fn a_player_vehicle_appears_born_where_it_was_summoned_with_its_ai_open() {
         let mut harness = Harness::new(&[]);
         let scene = harness.big_world();
@@ -1148,6 +1185,25 @@ mod tests {
             except: None,
         };
         assert_eq!(harness.sent::<VehicleInteractRsp>(), [(to, entered)]);
+    }
+
+    #[test]
+    fn the_filled_driver_seat_locks_the_vehicles_authority_on_the_driver() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        let player = harness.player(OWNER);
+
+        enter(&mut harness.world, skiff, player, DRIVER_SEAT).unwrap();
+        assert_eq!(
+            harness.world.get::<Authority>(skiff),
+            Some(&Authority(PeerId(1)))
+        );
+        assert!(harness.world.get::<AuthorityLocked>(skiff).is_some());
+
+        exit(&mut harness.world, skiff, OWNER).unwrap();
+        assert!(harness.world.get::<AuthorityLocked>(skiff).is_none());
     }
 
     #[test]
@@ -1401,6 +1457,25 @@ mod tests {
             ..CurVehicleInfo::default()
         };
         assert_eq!(avatar.cur_vehicle_info, Some(expected));
+    }
+
+    #[test]
+    fn a_riders_avatar_off_the_scene_names_no_vehicle() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        board(&mut harness, OWNER, skiff);
+        harness.world.entity_mut(avatar).insert(Visibility::Hidden);
+        let bare = SceneEntityInfo {
+            entity: Some(scene_entity_info::Entity::Avatar(SceneAvatarInfo::default())),
+            ..SceneEntityInfo::default()
+        };
+
+        let mut seated = bare.clone();
+        avatar_vehicle_info(&harness.world, avatar, &mut seated);
+
+        assert_eq!(seated, bare);
     }
 
     #[test]
