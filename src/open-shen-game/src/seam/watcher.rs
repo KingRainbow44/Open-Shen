@@ -45,8 +45,8 @@ use open_shen_world_gadget::platform::PlatformStarted;
 use open_shen_world_gadget::reward::GeneralRewardTaken;
 use open_shen_world_gadget::state::InteractEnabled;
 use open_shen_world_gadget::vehicle::{
-    Vehicle, VehicleEntered, VehicleExitHooks, VehicleExited, VehicleKilled, rider_vehicle_type,
-    riding,
+    Vehicle, VehicleDashEnded, VehicleEntered, VehicleExitHooks, VehicleExited, VehicleKilled,
+    rider_vehicle_type, riding,
 };
 use open_shen_world_gadget::{
     BossKilledByHate, Gadget, GadgetDied, Monster, MonsterDied, MonsterKind, WatcherProgressAdded,
@@ -113,6 +113,7 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(element_energy_item_used);
     r.on_event(vehicle_entered);
     r.on_event(vehicle_killed);
+    r.on_event(vehicle_dash_ended);
     r.on_event(watcher_progress_added);
     r.on_event(player_action_marked);
     r.on_event(avatar_skill_started);
@@ -779,6 +780,18 @@ fn vehicle_killed(world: &mut World, event: &VehicleKilled) {
         by_monster: event.attacker == Some(EntityCategory::Monster),
     };
     feed_uid(world, event.owner, &input);
+}
+
+/// The 7.2 client's skiff dash, which only the vehicle's own move carries.
+fn vehicle_dash_ended(world: &mut World, event: &VehicleDashEnded) {
+    let Some(vehicle_type) = event.vehicle_type.code() else {
+        return;
+    };
+    let input = WatcherEvent::VehicleDashed {
+        vehicle_type,
+        dash_s: event.dash_s,
+    };
+    feed_uid(world, event.uid, &input);
 }
 
 fn quest_global_var_changed(world: &mut World, event: &QuestGlobalVarChanged) {
