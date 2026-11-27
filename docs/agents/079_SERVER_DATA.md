@@ -936,6 +936,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   official 3.4 rows wait on a cond (code 86) with no known 7.2.0 name. Recoverable from one
   account that reaches mains 70666 to 70669: the `QuestListUpdateNotify` (down, 24303) that first
   carries each step, and the conds that changed just before it.
+- [11-26-2026] plan 080, human answer 2026-11-26: official 3.4's rows win over the seed in the
+  2,084 mains whose 7.2 sub quest ids equal official's; 13 personal line first steps whose
+  `Inferred` row already was official's row are now `Official`. Nothing new is missing.
 
 ### Post-3.4 quest, talk and watcher server types
 
