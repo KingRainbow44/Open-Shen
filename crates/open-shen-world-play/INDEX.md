@@ -99,8 +99,10 @@ mechanicus kinds.
   `HideAndSeekPlay` (hunter, born order, entered players, own stage), `prey_uids`, `camp`,
   `find`, the stage chain prepare, pick, hide, seek, settle on the map's durations, the born
   point transfers at prepare, the gallery from hide to seek's end, the end when too few entered,
-  the info oneof with official `fillInBattleInfo`'s map (each player's current avatar, costume
-  and camp default skills, empty off the scene, never ready), `entered` from `TransferFinished`
+  the 7.2 info (`hide_and_seek_v4_info`, play type 16, v4 stage types 36 to 39) with official
+  `fillInBattleInfo`'s map (each player's current avatar, costume, camp default skills and ready
+  flag, empty off the scene), the pick page's `play_of`, `picking`, `set_avatar` and `set_ready`
+  (the ready notify, the last ready cutting the stage to 5 s), `entered` from `TransferFinished`
   before hide with `HideAndSeekEntered`, world-scene's `SingleAvatarMode` from the start to the
   end or drop (fields grow back), and `HideAndSeekEnded` (also when its group's removal drops it,
   which leaves the group registered).
@@ -113,7 +115,7 @@ mechanicus kinds.
   `MultistageKind` (Lua builds types 1 and 7, type 3 is `hide_and_seek::start`'s),
   `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`
   (official refusals), `find`, `start_stage` (the kind's init first, the stage timer on the
-  scene clock), `end_stage`, `end`, the play and uid values, `MultistagePlayInfoNotify`, the
+  scene clock, `rewrite_stage_time`), `end_stage`, `end`, the play and uid values, `MultistagePlayInfoNotify`, the
   stage end and end notifies, the stage start and end group events (a kind's own stage as
   `param2`, the end's raised after the kind moved on) and the despawning hook; official
   `onGroupRemove` (`PlayGroup` on the group entity: its despawn drops the group's plays at once,

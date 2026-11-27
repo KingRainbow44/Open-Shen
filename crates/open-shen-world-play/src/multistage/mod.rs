@@ -283,6 +283,22 @@ fn schedule_stage_timer(
         .ok()
 }
 
+/// Official `rewriteStageTime`: the stage timer now fires `secs` from now.
+fn rewrite_stage_time(world: &mut World, play: Entity, secs: u32) {
+    let Some(mut held) = world.get_mut::<MultistagePlay>(play) else {
+        return;
+    };
+    let (scene, old_timer) = (held.scene, held.timer.take());
+    if let Some(old) = old_timer {
+        cancel(world, old);
+    }
+
+    let timer = schedule_stage_timer(world, play, scene, secs);
+    if let Some(mut held) = world.get_mut::<MultistagePlay>(play) {
+        held.timer = timer;
+    }
+}
+
 fn on_stage_timer(world: &mut World, fired: Fired) {
     let play = Entity::from_bits(fired.payload);
     if let Some(mut held) = world.get_mut::<MultistagePlay>(play) {

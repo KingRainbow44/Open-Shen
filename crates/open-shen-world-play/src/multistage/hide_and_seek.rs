@@ -6,7 +6,8 @@ use std::iter;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::multistage_play_info::Detail;
 use open_shen_proto::game::{
-    HideAndSeekPlayerBattleInfo, HideAndSeekStageInfo, HideAndSeekStageType, MultistagePlayInfo,
+    HideAndSeekPlayerReadyNotify, HideAndSeekPlayerSetAvatarNotify, HideAndSeekV4PlayerBattleInfo,
+    HideAndSeekV4StageInfo, MultistagePlayInfo,
 };
 use open_shen_resources::{HideAndSeekCamp, HideAndSeekSlot};
 use open_shen_types::{ConfigId, GroupId, SceneId, Uid};
@@ -58,7 +59,23 @@ impl HideAndSeekStage {
             Self::Game => None,
         }
     }
+
+    /// The 7.2 client's v4 stage type; it has no hide stage, so hide shows as the seek.
+    const fn v4_stage_type(self) -> u32 {
+        match self {
+            Self::Game | Self::Prepare => 36,
+            Self::Pick => 37,
+            Self::Hide | Self::Seek => 38,
+            Self::Settle => 39,
+        }
+    }
 }
+
+/// The 7.2 client's `MULTISTAGE_PLAY_TYPE_HIDE_AND_SEEK_V4`: its pick page reads nothing else.
+const V4_PLAY_TYPE: u32 = 16;
+
+/// Official `onSetHideAndSeekReady`: what is left of the stage once every player is ready.
+const READY_CUT_S: u32 = 5;
 
 /// What official `initHideAndSeekPlay` hands `createPlay`; `is_record_score` is always false.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,6 +99,8 @@ pub struct HideAndSeekPlay {
     /// Official `enter_uid_set_`: players whose transfer into the scene finished.
     pub entered: BTreeSet<Uid>,
     pub stage: HideAndSeekStage,
+    /// Official `ready_uid_set_`.
+    pub ready: BTreeSet<Uid>,
     /// Seconds of the prepare, pick, hide, seek and settle stages.
     durations: [u32; 5],
     /// Config ids of the map group's born points, the hunter's first.
@@ -192,6 +211,7 @@ fn spawn_play(
         hiders,
         entered: BTreeSet::new(),
         stage: HideAndSeekStage::Game,
+        ready: BTreeSet::new(),
         durations,
         transport_points: map.transport_point_list.clone(),
         owner: start.owner,
@@ -227,6 +247,100 @@ fn leave_single_avatar(world: &mut World) {
 pub fn find(world: &World, scene: Entity, group: GroupId, play_index: u32) -> Option<Entity> {
     super::find(world, scene, group, play_index)
         .filter(|play| world.get::<HideAndSeekPlay>(*play).is_some())
+}
+
+/// The hide and seek play `uid` takes part in; custom, as only the owner's activity holds it.
+pub fn play_of(world: &mut World, uid: Uid) -> Option<Entity> {
+    let mut plays = world.query_filtered::<(Entity, &MultistagePlay), With<HideAndSeekPlay>>();
+    plays
+        .iter(world)
+        .find(|(_, base)| base.players.contains(&uid))
+        .map(|(play, _)| play)
+}
+
+/// Official `onSelectHideAndSeekAvatar`'s check: an avatar is picked only in the pick stage.
+pub fn picking(world: &World, play: Entity) -> bool {
+    world
+        .get::<HideAndSeekPlay>(play)
+        .is_some_and(|held| held.stage == HideAndSeekStage::Pick)
+}
+
+/// Official `onSelectHideAndSeekAvatar`'s notify, once the team holds the picked avatar.
+pub fn set_avatar(world: &mut World, play: Entity, uid: Uid, avatar_id: u32, costume_id: u32) {
+    let Some(scene) = world.get::<MultistagePlay>(play).map(|base| base.scene) else {
+        return;
+    };
+    let notify = HideAndSeekPlayerSetAvatarNotify {
+        avatar_id,
+        uid: uid.0,
+        costume_id,
+        ..HideAndSeekPlayerSetAvatarNotify::default()
+    };
+    send(
+        world,
+        Recipient::Scene {
+            scene,
+            except: None,
+        },
+        notify,
+    );
+}
+
+/// Official `onSetHideAndSeekReady`: the scene hears each new ready, the last cuts the stage.
+pub fn set_ready(world: &mut World, play: Entity, uid: Uid) -> Result<(), PlayError> {
+    let base = world
+        .get::<MultistagePlay>(play)
+        .ok_or(PlayError::MultistageRefused("no play"))?;
+    if !base.players.contains(&uid) {
+        return Err(PlayError::MultistageRefused(
+            "not in the hide and seek play",
+        ));
+    }
+    let (scene, players) = (base.scene, base.players.len());
+
+    let mut held = world
+        .get_mut::<HideAndSeekPlay>(play)
+        .ok_or(PlayError::MultistageRefused("no hide and seek play"))?;
+    if !held.ready.insert(uid) {
+        return Ok(());
+    }
+    let all_ready = held.ready.len() == players;
+    let notify = HideAndSeekPlayerReadyNotify {
+        uid_list: held.ready.iter().map(|uid| uid.0).collect(),
+        ..HideAndSeekPlayerReadyNotify::default()
+    };
+
+    send(
+        world,
+        Recipient::Scene {
+            scene,
+            except: None,
+        },
+        notify,
+    );
+    if all_ready {
+        cut_stage(world, play, scene);
+    }
+
+    Ok(())
+}
+
+/// The stage ends `READY_CUT_S` from now unless it would end sooner anyway.
+fn cut_stage(world: &mut World, play: Entity, scene: Entity) {
+    let now_s = gallery::scene_s(world, scene);
+    let Some(base) = world.get::<MultistagePlay>(play) else {
+        return;
+    };
+    let cut_s = now_s.saturating_sub(base.begin_s) + READY_CUT_S;
+    if base.duration_s <= cut_s {
+        return;
+    }
+
+    super::rewrite_stage_time(world, play, READY_CUT_S);
+    if let Some(mut base) = world.get_mut::<MultistagePlay>(play) {
+        base.duration_s = cut_s;
+    }
+    super::notify_stage(world, play);
 }
 
 /// Official `initStage`: the next own stage, with its map duration.
@@ -394,21 +508,22 @@ pub(super) fn on_drop(world: &mut World, play: Entity) {
     emit(world, HideAndSeekEnded { owner, play_index });
 }
 
-/// Official `toClient`'s `hide_and_seek_info`.
+/// Official `toClient`, as the 7.2 client reads it: the v4 info, play type and stage type.
 pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
     let Some(held) = world.get::<HideAndSeekPlay>(play) else {
         return;
     };
-    let detail = HideAndSeekStageInfo {
-        stage_type: HideAndSeekStageType(held.stage as i32),
+    let detail = HideAndSeekV4StageInfo {
         hunter_uid: held.hunter.0,
         hider_uid_list: held.hiders.keys().map(|uid| uid.0).collect(),
         map_id: held.map_id,
         is_record_score: false,
         battle_info_map: battle_info_map(world, play, held),
-        ..HideAndSeekStageInfo::default()
+        ..HideAndSeekV4StageInfo::default()
     };
-    info.detail = Some(Detail::HideAndSeekInfo(detail));
+    info.play_type = V4_PLAY_TYPE;
+    info.stage_type = held.stage.v4_stage_type();
+    info.detail = Some(Detail::HideAndSeekV4Info(detail));
 }
 
 /// Official `fillInBattleInfo`: the hunter's, then each hider's; empty for one off the scene.
@@ -416,7 +531,7 @@ fn battle_info_map(
     world: &World,
     play: Entity,
     held: &HideAndSeekPlay,
-) -> BTreeMap<u32, HideAndSeekPlayerBattleInfo> {
+) -> BTreeMap<u32, HideAndSeekV4PlayerBattleInfo> {
     let on_scene = world
         .get::<MultistagePlay>(play)
         .map(|base| players_in_scene(world, base.scene))
@@ -427,9 +542,9 @@ fn battle_info_map(
     let mut infos = BTreeMap::new();
     for (uid, camp) in camps {
         let info = if on_scene.contains(&uid) {
-            battle_info(world, held.activity_id, uid, camp)
+            battle_info(world, held, uid, camp)
         } else {
-            HideAndSeekPlayerBattleInfo::default()
+            HideAndSeekV4PlayerBattleInfo::default()
         };
         infos.insert(uid.0, info);
     }
@@ -440,21 +555,25 @@ fn battle_info_map(
 /// Official `fill{Hunter,Hider}BattleInfo`; no skill is ever selected, so each slot's default.
 fn battle_info(
     world: &World,
-    activity_id: u32,
+    held: &HideAndSeekPlay,
     uid: Uid,
     camp: HideAndSeekCamp,
-) -> HideAndSeekPlayerBattleInfo {
+) -> HideAndSeekV4PlayerBattleInfo {
     let player = world.resource::<PlayerIndex>().get(uid);
     let team = player.and_then(|player| world.get::<ActiveTeam>(player));
     let Some(avatar) = team.map(|team| team.current) else {
-        return HideAndSeekPlayerBattleInfo::default();
+        return HideAndSeekV4PlayerBattleInfo::default();
     };
 
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().hide_and_seek;
-    let skill = |slot| tables.default_skill(activity_id, camp, slot).unwrap_or(0);
+    let skill = |slot| {
+        tables
+            .default_skill(held.activity_id, camp, slot)
+            .unwrap_or(0)
+    };
 
-    HideAndSeekPlayerBattleInfo {
+    HideAndSeekV4PlayerBattleInfo {
         skill_list: HideAndSeekSlot::PERSONAL.map(skill).to_vec(),
         avatar_id: world
             .get::<Avatar>(avatar)
@@ -462,7 +581,8 @@ fn battle_info(
         costume_id: world
             .get::<AvatarSceneInfo>(avatar)
             .map_or(0, |shown| shown.0.costume_id),
-        ..HideAndSeekPlayerBattleInfo::default()
+        is_ready: held.ready.contains(&uid),
+        ..HideAndSeekV4PlayerBattleInfo::default()
     }
 }
 
@@ -510,8 +630,8 @@ mod tests {
 
     use open_shen_proto::game::multistage_play_info::Detail;
     use open_shen_proto::game::{
-        HideAndSeekPlayerBattleInfo, HideAndSeekStageType, MultistagePlayEndNotify,
-        MultistagePlayInfoNotify,
+        HideAndSeekPlayerReadyNotify, HideAndSeekPlayerSetAvatarNotify,
+        HideAndSeekV4PlayerBattleInfo, MultistagePlayEndNotify, MultistagePlayInfoNotify,
     };
     use open_shen_world_group::dynamic::DynamicGroups;
     use open_shen_world_group::find_group;
@@ -609,10 +729,10 @@ mod tests {
         let base = harness.world.get::<MultistagePlay>(play).unwrap();
         assert_eq!((base.kind.code(), base.duration_s), (3, 10));
         let info = last_info(&mut harness);
-        let Some(Detail::HideAndSeekInfo(detail)) = info.detail else {
-            panic!("a hide and seek play fills its own info");
+        assert_eq!((info.play_type, info.stage_type), (16, 36));
+        let Some(Detail::HideAndSeekV4Info(detail)) = info.detail else {
+            panic!("a hide and seek play fills the v4 info");
         };
-        assert_eq!(detail.stage_type, HideAndSeekStageType::PREPARE);
         assert_eq!(detail.hunter_uid, GUEST.0);
         assert_eq!(
             (detail.map_id, detail.hider_uid_list),
@@ -636,24 +756,24 @@ mod tests {
         harness.settle();
 
         let info = last_info(&mut harness);
-        let Some(Detail::HideAndSeekInfo(detail)) = info.detail else {
-            panic!("a hide and seek play fills its own info");
+        let Some(Detail::HideAndSeekV4Info(detail)) = info.detail else {
+            panic!("a hide and seek play fills the v4 info");
         };
-        let hunter = HideAndSeekPlayerBattleInfo {
+        let hunter = HideAndSeekV4PlayerBattleInfo {
             skill_list: HUNTER_SKILLS.to_vec(),
             avatar_id: 10000001,
             costume_id: 201,
-            ..HideAndSeekPlayerBattleInfo::default()
+            ..HideAndSeekV4PlayerBattleInfo::default()
         };
-        let hider = HideAndSeekPlayerBattleInfo {
+        let hider = HideAndSeekV4PlayerBattleInfo {
             skill_list: PREY_SKILLS.to_vec(),
             avatar_id: 10000001,
-            ..HideAndSeekPlayerBattleInfo::default()
+            ..HideAndSeekV4PlayerBattleInfo::default()
         };
         let expected = BTreeMap::from([
             (OWNER.0, hider),
             (GUEST.0, hunter),
-            (THIRD.0, HideAndSeekPlayerBattleInfo::default()),
+            (THIRD.0, HideAndSeekV4PlayerBattleInfo::default()),
         ]);
         assert_eq!(detail.battle_info_map, expected);
     }
@@ -894,5 +1014,188 @@ mod tests {
         multistage::end(&mut harness.world, play, false);
         harness.settle();
         assert!(!single_avatar(&harness));
+    }
+
+    fn v4_detail(info: MultistagePlayInfo) -> HideAndSeekV4StageInfo {
+        let Some(Detail::HideAndSeekV4Info(detail)) = info.detail else {
+            panic!("a hide and seek play fills the v4 info");
+        };
+        detail
+    }
+
+    /// Both players in the world and entered, the play in its pick stage, the outbox drained.
+    fn picking_round(harness: &mut Harness) -> Entity {
+        harness.add_guest();
+        let play = start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+        harness.arrive(GUEST);
+        harness.advance(Duration::from_secs(10));
+        assert_eq!(held(harness, play).stage, HideAndSeekStage::Pick);
+        harness.drain();
+        play
+    }
+
+    #[test]
+    fn each_own_stage_shows_as_a_7_2_v4_stage_type() {
+        use HideAndSeekStage::*;
+
+        let shown = [Game, Prepare, Pick, Hide, Seek, Settle].map(HideAndSeekStage::v4_stage_type);
+
+        assert_eq!(shown, [36, 36, 37, 38, 38, 39]);
+    }
+
+    #[test]
+    fn the_v4_codes_match_the_7_2_client_codes() {
+        let code = |family: &str, name: &str| {
+            let mut codes = open_shen_proto::client_codes("v72").iter();
+            let found = codes.find(|code| code.family == family && code.name == name);
+            found.map(|code| code.code)
+        };
+        let stage = |name| code("multistage_stage_type", name);
+
+        assert_eq!(
+            code(
+                "multistage_play_type",
+                "MULTISTAGE_PLAY_TYPE_HIDE_AND_SEEK_V4"
+            ),
+            Some(V4_PLAY_TYPE)
+        );
+        assert_eq!(
+            stage("MULTISTAGE_STAGE_HIDE_AND_SEEK_V4_PREPARE"),
+            Some(HideAndSeekStage::Prepare.v4_stage_type())
+        );
+        assert_eq!(
+            stage("MULTISTAGE_STAGE_HIDE_AND_SEEK_V4_PICK"),
+            Some(HideAndSeekStage::Pick.v4_stage_type())
+        );
+        assert_eq!(
+            stage("MULTISTAGE_STAGE_HIDE_AND_SEEK_V4_SEEK"),
+            Some(HideAndSeekStage::Seek.v4_stage_type())
+        );
+        assert_eq!(
+            stage("MULTISTAGE_STAGE_HIDE_AND_SEEK_V4_SETTLE"),
+            Some(HideAndSeekStage::Settle.v4_stage_type())
+        );
+    }
+
+    #[test]
+    fn a_ready_player_is_told_to_the_scene_once_and_shown_ready() {
+        let mut harness = Harness::new();
+        let play = picking_round(&mut harness);
+
+        set_ready(&mut harness.world, play, GUEST).unwrap();
+        set_ready(&mut harness.world, play, GUEST).unwrap();
+        harness.settle();
+
+        let ready = harness.sent::<HideAndSeekPlayerReadyNotify>();
+        assert_eq!(ready.len(), 1);
+        let scene = harness.scene();
+        let everyone = Recipient::Scene {
+            scene,
+            except: None,
+        };
+        assert_eq!(ready[0].0, everyone);
+        assert_eq!(ready[0].1.uid_list, [GUEST.0]);
+        harness.drain();
+        set_ready(&mut harness.world, play, OWNER).unwrap();
+        harness.settle();
+        let detail = v4_detail(last_info(&mut harness));
+        assert!(detail.battle_info_map.values().all(|info| info.is_ready));
+    }
+
+    #[test]
+    fn a_ready_from_outside_the_play_is_refused() {
+        let mut harness = Harness::new();
+        let play = picking_round(&mut harness);
+
+        let refused = set_ready(&mut harness.world, play, THIRD);
+
+        assert!(refused.is_err());
+        assert!(held(&harness, play).ready.is_empty());
+        assert!(harness.sent::<HideAndSeekPlayerReadyNotify>().is_empty());
+    }
+
+    #[test]
+    fn the_last_ready_cuts_the_stage_to_five_seconds_from_now() {
+        let mut harness = Harness::new();
+        let play = picking_round(&mut harness);
+        harness.advance(Duration::from_secs(3));
+
+        set_ready(&mut harness.world, play, OWNER).unwrap();
+        set_ready(&mut harness.world, play, GUEST).unwrap();
+        harness.settle();
+
+        let info = last_info(&mut harness);
+        assert_eq!(info.duration, 3 + 5);
+        harness.advance(Duration::from_secs(4));
+        assert_eq!(held(&harness, play).stage, HideAndSeekStage::Pick);
+        harness.advance(Duration::from_secs(1));
+        assert_eq!(held(&harness, play).stage, HideAndSeekStage::Hide);
+    }
+
+    #[test]
+    fn a_ready_cut_never_lengthens_the_stage() {
+        let mut harness = Harness::new();
+        let play = picking_round(&mut harness);
+        harness.advance(Duration::from_secs(67));
+
+        set_ready(&mut harness.world, play, OWNER).unwrap();
+        set_ready(&mut harness.world, play, GUEST).unwrap();
+        harness.settle();
+
+        let base = harness.world.get::<MultistagePlay>(play).unwrap();
+        assert_eq!(base.duration_s, 70);
+        harness.advance(Duration::from_secs(3));
+        assert_eq!(held(&harness, play).stage, HideAndSeekStage::Hide);
+    }
+
+    #[test]
+    fn an_avatar_is_picked_only_in_the_pick_stage() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let play = start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
+        harness.settle();
+        assert!(!picking(&harness.world, play));
+
+        harness.advance(Duration::from_secs(10));
+        assert!(picking(&harness.world, play));
+
+        harness.advance(Duration::from_secs(70));
+        assert!(!picking(&harness.world, play));
+    }
+
+    #[test]
+    fn a_set_avatar_tells_the_scene_the_uid_avatar_and_costume() {
+        let mut harness = Harness::new();
+        let play = picking_round(&mut harness);
+
+        set_avatar(&mut harness.world, play, GUEST, 10000002, 7);
+        harness.settle();
+
+        let sent = harness.sent::<HideAndSeekPlayerSetAvatarNotify>();
+        let scene = harness.scene();
+        let everyone = Recipient::Scene {
+            scene,
+            except: None,
+        };
+        let expected = HideAndSeekPlayerSetAvatarNotify {
+            uid: GUEST.0,
+            avatar_id: 10000002,
+            costume_id: 7,
+            ..HideAndSeekPlayerSetAvatarNotify::default()
+        };
+        assert_eq!(sent, [(everyone, expected)]);
+    }
+
+    #[test]
+    fn a_player_s_play_is_the_hide_and_seek_play_holding_its_uid() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let play = start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
+        harness.settle();
+
+        assert_eq!(play_of(&mut harness.world, GUEST), Some(play));
+        assert_eq!(play_of(&mut harness.world, THIRD), None);
     }
 }
