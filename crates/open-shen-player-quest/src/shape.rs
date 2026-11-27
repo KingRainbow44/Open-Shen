@@ -25,6 +25,8 @@ pub enum ShapeKind {
     LostFail,
     SerializedSubIdSet,
     HiddenWorldStep,
+    FailPastRowless,
+    FailOnCoAccepted,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,7 +49,7 @@ pub struct ShapeFinding {
 }
 
 impl ShapeKind {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 14] = [
         Self::LateCounter,
         Self::TalkGate,
         Self::ParallelTalk,
@@ -60,6 +62,8 @@ impl ShapeKind {
         Self::LostFail,
         Self::SerializedSubIdSet,
         Self::HiddenWorldStep,
+        Self::FailPastRowless,
+        Self::FailOnCoAccepted,
     ];
 
     pub fn strength(self) -> Strength {
@@ -282,6 +286,9 @@ impl<'a> MainShape<'a> {
         found.extend(self.unreachable_finish_parents());
         found.extend(self.serialized_sub_id_sets());
         found.extend(self.hidden_world_steps());
+        found.extend(self.fails_past_rowless());
+        let co_accepted = self.fails_on_co_accepted(&found);
+        found.extend(co_accepted);
 
         found
     }
@@ -314,6 +321,12 @@ impl<'a> MainShape<'a> {
             Met::AllBut(index),
         );
         !finishes && self.on_finish_path(row.id)
+    }
+
+    /// The fail content at `index` alone fails `row`, and the main's end waits on it.
+    fn failed_by(&self, row: &SubQuestRow, index: usize) -> bool {
+        let fails = holds(row.fail_cond_comb, row.fail_cond.len(), Met::Only(index));
+        fails && self.on_finish_path(row.id)
     }
 
     fn finding(&self, quest: QuestId, kind: ShapeKind, anchor: Option<QuestId>) -> ShapeFinding {
@@ -518,10 +531,8 @@ impl<'a> MainShape<'a> {
             }
             for (index, content) in row.fail_cond.iter().enumerate() {
                 if let Some(finding) = self.state_fail(row, content) {
-                    let fails = holds(row.fail_cond_comb, row.fail_cond.len(), Met::Only(index));
-                    let blocking = finding.kind == ShapeKind::FailAtAccept
-                        && fails
-                        && self.on_finish_path(step);
+                    let blocking =
+                        finding.kind == ShapeKind::FailAtAccept && self.failed_by(row, index);
                     found.push(ShapeFinding {
                         blocking,
                         ..finding
@@ -647,6 +658,79 @@ impl<'a> MainShape<'a> {
         }
 
         found
+    }
+
+    /// D9: a fail on the entrance finished, which a chain through a rowless step cannot order.
+    fn fails_past_rowless(&self) -> Vec<ShapeFinding> {
+        let Some((&entrance, rest)) = self.steps.split_first() else {
+            return Vec::new();
+        };
+        let mut found = Vec::new();
+        for &step in rest {
+            let Some(row) = self.row(step) else {
+                continue;
+            };
+            let Some(before) = self.before.get(&step) else {
+                continue;
+            };
+            let passes_rowless = before.iter().any(|&quest| self.is_rowless(quest));
+            if before.contains(&entrance) || !passes_rowless {
+                continue;
+            }
+            for (index, content) in row.fail_cond.iter().enumerate() {
+                if self.watched(content) == Some((entrance, QuestState::Finished)) {
+                    let mut fails = self.finding(step, ShapeKind::FailPastRowless, Some(entrance));
+                    fails.blocking = self.failed_by(row, index);
+                    found.push(fails);
+                }
+            }
+        }
+
+        found
+    }
+
+    /// A step of this main with no accept row.
+    fn is_rowless(&self, quest: QuestId) -> bool {
+        self.row(quest)
+            .is_some_and(|row| row.main == self.main && row.accept.is_none())
+    }
+
+    /// D10: a fail on a step live at this one's accept, co-accepted by the rows or by a rule.
+    fn fails_on_co_accepted(&self, found: &[ShapeFinding]) -> Vec<ShapeFinding> {
+        let mut fails = Vec::new();
+        for &step in self.steps {
+            let Some(row) = self.row(step) else {
+                continue;
+            };
+            for (index, content) in row.fail_cond.iter().enumerate() {
+                let Some((watched, QuestState::Unfinished)) = self.watched(content) else {
+                    continue;
+                };
+                if watched != step && self.co_accepted(step, watched, found) {
+                    let mut fail = self.finding(step, ShapeKind::FailOnCoAccepted, Some(watched));
+                    fail.blocking = self.failed_by(row, index);
+                    fails.push(fail);
+                }
+            }
+        }
+
+        fails
+    }
+
+    /// Equal accept conds and comb, or a derived finding in `found` anchors one on the other.
+    fn co_accepted(&self, step: QuestId, other: QuestId, found: &[ShapeFinding]) -> bool {
+        let accept = |quest| {
+            let accept = self.row(quest)?.accept.as_ref()?;
+            Some((accept.cond_comb, &accept.conds))
+        };
+        let same_rows = accept(step).is_some() && accept(step) == accept(other);
+        let by_rule = found.iter().any(|finding| {
+            let derived = finding.kind.strength() == Strength::Derived;
+            let anchors = |quest, anchor| finding.quest == quest && finding.anchor == Some(anchor);
+            derived && (anchors(step, other) || anchors(other, step))
+        });
+
+        same_rows || by_rule
     }
 }
 
@@ -1012,6 +1096,50 @@ mod tests {
         tables(vec![step(ENTRANCE, &[]), hidden], Vec::new())
     }
 
+    /// 90103 fails once the rowless entrance has finished; its chain stops at the rowless 90102.
+    fn rowless_entrance_main(rows: Rows) -> QuestTables {
+        let rowless = |id| SubQuestRow {
+            accept: None,
+            ..step(id, &[])
+        };
+        let failing = SubQuestRow {
+            fail_cond: vec![state_content(ENTRANCE, QuestState::Finished)],
+            ..step(90103, &[90102])
+        };
+        let failing = match rows {
+            Rows::Chain => failing,
+            Rows::CoAccepted => reshaped(failing, &[]),
+        };
+        let end = SubQuestRow {
+            finish_parent: true,
+            ..step(90104, &[90103])
+        };
+
+        tables(
+            vec![rowless(ENTRANCE), rowless(90102), failing, end],
+            Vec::new(),
+        )
+    }
+
+    /// 90102 fails while 90103 runs; both end the main, so the rules co-accept the two.
+    fn live_fail_main(rows: Rows) -> QuestTables {
+        let failing = SubQuestRow {
+            finish_parent: true,
+            fail_cond: vec![state_content(90103, QuestState::Unfinished)],
+            ..step(90102, &[ENTRANCE])
+        };
+        let other = SubQuestRow {
+            finish_parent: true,
+            ..step(90103, &[90102])
+        };
+        let other = match rows {
+            Rows::Chain => other,
+            Rows::CoAccepted => reshaped(other, &[ENTRANCE]),
+        };
+
+        tables(vec![step(ENTRANCE, &[]), failing, other], Vec::new())
+    }
+
     #[test]
     fn finished_before_closes_over_and_rows() {
         let and_row = SubQuestRow {
@@ -1231,6 +1359,46 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_fail_on_the_entrance_past_a_rowless_step_fails_at_accept() {
+        let found = shape(&rowless_entrance_main(Rows::Chain));
+
+        let fails = finding(90103, ShapeKind::FailPastRowless, Some(ENTRANCE), true);
+        assert_eq!(found, [fails]);
+    }
+
+    #[test]
+    fn a_fail_on_a_step_the_rules_co_accept_fails_at_once() {
+        let found = of_kind(&live_fail_main(Rows::Chain), ShapeKind::FailOnCoAccepted);
+
+        let fails = finding(90102, ShapeKind::FailOnCoAccepted, Some(90103), true);
+        assert_eq!(found, [fails]);
+    }
+
+    #[test]
+    fn a_fail_on_a_step_the_rows_co_accept_fails_at_once() {
+        let found = of_kind(
+            &live_fail_main(Rows::CoAccepted),
+            ShapeKind::FailOnCoAccepted,
+        );
+
+        let fails = finding(90102, ShapeKind::FailOnCoAccepted, Some(90103), true);
+        assert_eq!(found, [fails]);
+    }
+
+    #[test]
+    fn a_fail_on_a_live_step_nothing_co_accepts_is_not_flagged() {
+        let failing = SubQuestRow {
+            fail_cond: vec![state_content(90103, QuestState::Unfinished)],
+            ..step(90102, &[ENTRANCE])
+        };
+        let subs = vec![step(ENTRANCE, &[]), failing, step(90103, &[90102])];
+
+        let found = of_kind(&tables(subs, Vec::new()), ShapeKind::FailOnCoAccepted);
+
+        assert_eq!(found, []);
+    }
+
     struct QuietCase {
         kind: ShapeKind,
         tables: QuestTables,
@@ -1289,6 +1457,10 @@ mod tests {
             QuietCase {
                 kind: ShapeKind::HiddenWorldStep,
                 tables: hidden_world_main(fixed),
+            },
+            QuietCase {
+                kind: ShapeKind::FailPastRowless,
+                tables: rowless_entrance_main(fixed),
             },
         ];
 
