@@ -553,7 +553,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   - [x] **In-game:** let an avatar fall (godmode off @<uid>, spawn monster 21010101 1 60 @<uid>, killall @<uid> once it falls), eat a Teyvat Fried Egg on it from the bag; its HP reads exactly 100.
 - [x] **ACC-110** Stamina dishes restore stamina once and start their cooldown; energy dishes give their element's avatar the full amount and the others less.
   - unit-tested: player-core `a_stamina_dish_gives_its_stamina_once_then_waits_out_its_cooldown`, `an_energy_dish_names_its_element_and_both_amounts`
-  - [ ] **In-game:** sprint until the stamina wheel is half empty, eat a stamina dish (108034); the wheel rises by 40 and the dish shows a five minute cooldown.
+  - [x] **In-game:** sprint until the stamina wheel is half empty, eat a stamina dish (108034); the wheel rises by 40 and the dish shows a five minute cooldown.
   - [x] **In-game:** with a Pyro avatar on the field and an empty burst, eat a Pyro energy dish (102001); the Pyro avatar's burst gauge rises and the off-field avatars get less or none.
 - [x] **ACC-111** Team buff dishes add their server buff to the team with their own duration.
   - unit-tested: player-core `a_team_dish_adds_a_team_buff_with_its_own_time`

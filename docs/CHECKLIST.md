@@ -185,7 +185,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.13** Bag limits and overflow (3 tests): ACC-95, ACC-97, ACC-99
 - [ ] **ACC 1.14** Bag notifies and payments (2 tests): ACC-103, ACC-104
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106
-- [ ] **ACC 1.16** Item use and cooldowns (3 tests): ACC-107, ACC-110, ACC-114
+- [ ] **ACC 1.16** Item use and cooldowns (2 tests): ACC-107, ACC-114
 - [ ] **ACC 1.17** Weapons (2 tests): ACC-260, ACC-119
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (2 tests): ACC-132, ACC-134
 - [ ] **ACC 1.22** Talents and constellations (3 tests): ACC-137, ACC-138
