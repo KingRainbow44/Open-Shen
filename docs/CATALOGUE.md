@@ -1027,7 +1027,7 @@ Crates: player-core (`scene_progress/marks.rs`, `scene_progress/mod.rs`), game (
 - [x] **ACC-198** Map areas (`GetMapAreaReq`): the world owner's states, `MistOpen` rows open from the start, a changed area kept over its row and saved (`MapAreaChangeNotify`); `open_all` opens every row with one notify.
   - unit-tested: player-core `only_mist_open_map_areas_start_open`, `a_changed_map_area_keeps_its_state_over_its_row_and_tells_the_world`, `open_all_opens_every_row_with_one_notify`, `changed_map_areas_round_trip`
   - see also: WLD-22
-  - [ ] **In-game:** open the map on a fresh account; only the `MistOpen` map areas are uncovered.
+  - [x] **In-game:** open the map on a fresh account; only the `MistOpen` map areas are uncovered.
 
 ### 1.37 Gadget chain levels and wood
 Crates: player-core (`scene_progress/chains.rs`, `scene_progress/trees.rs`), game (seam `tree.rs`). Plans: 057, 053, 032. Milestone: M8.
@@ -1521,7 +1521,7 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
   the player's map marks (`AllMarkPointNotify`).
   - unit-tested: game `a_same_scene_entry_sends_every_map_pin`
   - see also: ACC-193, ACC-197, ACC-198, MP-25
-  - [ ] **In-game:** open the map on a fresh account; it opens without hanging and the map areas the
+  - [x] **In-game:** open the map on a fresh account; it opens without hanging and the map areas the
     data marks `MistOpen` show uncovered.
 
 ### 2.3 World and scene membership
