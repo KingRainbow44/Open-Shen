@@ -17,7 +17,7 @@ use open_shen_world_home::root::{HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{DjinnSpot as HomeDjinnSpot, OwnerShopCopy, owner_shop_info};
 use open_shen_world_home::{
     HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeShopRefreshed, add_home_exp,
-    home_root,
+    comfort, home_root, notify_basic_info,
 };
 use open_shen_world_scene::events::WorldSceneListSent;
 use tracing::{debug, warn};
@@ -36,7 +36,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(friend_option_changed);
     r.on_event(scene_list_sent);
     r.on_intent(add_exp);
-    r.login_notify(RANK_HOME, notify_outside_home);
+    r.login_notify(RANK_HOME, notify_all_data);
     super::home_world::register(r);
     crate::multi::blueprint::register(r);
     crate::coop::home_entry::register(r);
@@ -262,12 +262,17 @@ fn newest_scene_list(world: &mut World, seq: u64) -> bool {
     true
 }
 
-/// Official `PlayerHomeComp::notifyAllData` outside a home: 075's snapshot, 052's shop times.
-fn notify_outside_home(world: &mut World, player: Entity) {
+/// Official `PlayerHomeComp::notifyAllData`: in a home its own info, else 075's snapshot.
+fn notify_all_data(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
     if world.resource::<WorldOwner>().kind == WorldKind::Home {
+        if home_root(world).is_some() {
+            notify_basic_info(world, Recipient::Player(uid));
+            let comfort = comfort::info_notify(world);
+            send(world, Recipient::Player(uid), comfort);
+        }
         return;
     }
 
@@ -508,12 +513,15 @@ mod tests {
     }
 
     #[test]
-    fn the_login_burst_in_a_home_leaves_the_basic_and_comfort_info_to_the_entry() {
+    fn a_relog_inside_a_home_sends_that_homes_basic_and_comfort_info() {
         let sent = login_burst_in(WorldKind::Home);
 
         assert!(of::<HomeMarkPointNotify>(&sent).is_empty());
-        assert!(of::<HomeBasicInfoNotify>(&sent).is_empty());
-        assert!(of::<HomeComfortInfoNotify>(&sent).is_empty());
+        let [basic] = of::<HomeBasicInfoNotify>(&sent).try_into().unwrap();
+        let info = basic.basic_info.unwrap();
+        assert_eq!(info.home_owner_uid, OWNER.0);
+        assert!(info.limited_shop_info.is_some());
+        assert_eq!(of::<HomeComfortInfoNotify>(&sent).len(), 1);
     }
 
     #[test]
