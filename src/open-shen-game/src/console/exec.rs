@@ -1124,6 +1124,7 @@ mod tests {
             area_type: WorldAreaType::Level1,
             area_id1: 1,
             area_id2: 0,
+            ..Default::default()
         };
         let map_area = |id, map_area_state| MapAreaRow {
             id,

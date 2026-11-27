@@ -43,6 +43,8 @@ pub struct WorldAreaRow {
     pub area_id1: u32,
     #[serde(rename = "areaID2")]
     pub area_id2: u32,
+    /// The statue's element on a level 1 area; `None` on the rest.
+    pub element_type: ElementType,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -612,6 +614,18 @@ mod tests {
         assert_eq!(row.scene_id, SceneId(3));
         assert_eq!(row.area_type, WorldAreaType::Level2);
         assert_eq!((row.area_id1, row.area_id2), (1, 1));
+    }
+
+    #[test]
+    fn a_level_one_area_reads_its_statue_element() {
+        let rows: Vec<WorldAreaRow> = serde_json::from_str(
+            r#"[{"id": 2900, "sceneID": 3, "areaType": "LEVEL_1", "areaID1": 9, "elementType": "Rock"},
+                {"id": 2901, "sceneID": 3, "areaType": "LEVEL_2", "areaID1": 9, "areaID2": 1}]"#,
+        )
+        .unwrap();
+
+        let elements: Vec<ElementType> = rows.iter().map(|row| row.element_type).collect();
+        assert_eq!(elements, [ElementType::Rock, ElementType::None]);
     }
 
     #[test]
