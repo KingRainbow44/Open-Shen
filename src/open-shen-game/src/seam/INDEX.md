@@ -198,6 +198,9 @@ and info hooks, and the moderation callout.
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official
   `FungusFighterCaptureGallery::updatePlayerScore`).
+- `game_time_lock.rs`: The world owner's `IS_GAME_TIME_LOCKED` prop mirrored onto world-scene's
+  `lock_game_time` on each `PropChanged` and on the owner's spawn (a guest's prop is ignored), and
+  player-core's `ClientTimeLockChanged` to `set_client_lock`.
 - `gacha.rs`: With feature-gacha, the `AppendGachaRecords` executor (dbgate's `gacha.append`,
   fire and forget with `warn!`), the `IssueAuthkey` executor (sdk's `authkey.issue` for the
   player's account and this region, answered on the world through `on_authkey_issued`) and the
