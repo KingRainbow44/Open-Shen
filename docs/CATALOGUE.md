@@ -4060,11 +4060,12 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
   - unit-tested: world-gadget `a_reloaded_group_brings_its_blossom_chest_back_with_its_claims`,
     `a_clock_set_back_keeps_a_claimed_chest_its_remaining_life_and_resends_it`
   - [ ] **In-game:** in co-op, clear a ley line blossom and have only the host open its chest, then
-    the host walks away until the camp's group unloads and returns within the 10 s; the chest is
-    still there, the host's second claim is refused as taken and the guest can still claim it.
+    both players `tp` about 600 m away (a group unloads only when no player is near) and back
+    within the 10 s; the chest is still there, the host's second claim is refused as taken and the
+    guest can still claim it.
   - [ ] **In-game:** in co-op, type `time shift +1d` on stdin, clear a ley line blossom, have only
-    the host open its chest and type `time reset` at once; the host walks away until the camp's
-    group unloads and returns; the chest is gone 10 s after the claim, not a day later.
+    the host open its chest and type `time reset` at once; both players `tp` about 600 m away and
+    back; the chest is gone 10 s after the claim, not a day later.
 - [ ] **WLD-397** Ley line blossom chest claims under a Reunion privilege or an op activity bonus
   (`REUNION_PRIVILEGE`, `OP_ACTIVITY`); Stellar Reunion itself is FUT-13.
   - partial: refused as official refuses with neither open: a Reunion privilege `FAIL` before the cost, an op activity bonus after the cost check, `FAIL` for a refresh id no `SOURCE_TYPE_BLOSSOM` bonus row covers and `OP_ACTIVITY_NOT_OPEN` for one it does / the claims themselves
