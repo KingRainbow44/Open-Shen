@@ -2374,8 +2374,8 @@ Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039
     `the_owners_spawn_drops_a_saved_clock_lock_its_prop_no_longer_holds`,
     `the_owners_client_lock_stops_the_world_clock`
   - see also: PRO-42
-  - [x] **In-game:** past Act I's 357 (game time unlocked), with quest 7014117 in progress, start
-    talk 7014198 (NPC 1005) and leave it open for a minute; the gate trace shows
+  - [x] **In-game:** start a talk whose row sets `lockGameTime` (7014198 of quest 7014117 past
+    Act I's 357, or 4010104 of main 40101) and leave it open for a minute; the gate trace shows
     `PlayerPropNotify` with `IS_GAME_TIME_LOCKED` (10008) at 1 as it opens, the 10 s
     `PlayerGameTimeNotify` syncs repeating one game time while it is open, then the prop at 0 as it
     ends, followed by a `PlayerGameTimeNotify` and the game time moving again.
@@ -13382,8 +13382,7 @@ Crates: proto, world-scene, script, player-quest. Plans: 009, 053, 054. Mileston
   - [ ] **In-game:** once 009 q6 is settled, enter a group whose script shows a reminder and then stops it; the reminder closes when the server sends `StopReminderNotify` on 4838.
 - [x] **PRO-198** The game clock requests, replies and notifies decode on their 7.2 ids: `ClientSetGameTimeReq` (792) answered by `ClientSetGameTimeRsp` (3517), `ChangeGameTimeRsp` (4965), `PlayerGameTimeNotify` (2518), `PlayerGameTimeByLuaNotify` (25690). Behaviour: WLD-89, WLD-94, WLD-177.
   - [ ] **In-game:** change the time from the Paimon menu clock; the gate trace shows `ClientSetGameTimeReq` (792) answered by `ClientSetGameTimeRsp` (3517) and `PlayerGameTimeNotify` (2518), none undecodable, and the sky follows the new hour.
-  - [ ] **In-game:** change the time from the Paimon menu clock; the gate trace shows `ChangeGameTimeReq` (9625) answered by `ChangeGameTimeRsp` (4965).
-    - blocked: prerequisite (the 7.2 Paimon menu clock sends `ClientSetGameTimeReq`, never `ChangeGameTimeReq`)
+  - [x] **In-game:** start a talk that sets the hour (talk 4010104 of main 40101); the gate trace shows `ChangeGameTimeReq` (9625) answered by `ChangeGameTimeRsp` (4965).
 - [x] **PRO-199** Cutscenes and scene locks decode on their 7.2 ids: `CutSceneBeginNotify` (21974), `CutSceneEndNotify` (29046), `CutSceneFinishNotify` (25299), `SceneForceLockNotify` (8403), `SceneForceUnlockNotify` (20389). Behaviour: WLD-100, WLD-78, WLD-5.
   - [ ] **In-game:** start a quest step that plays a cutscene; the gate trace shows `CutSceneBeginNotify` (21974), `CutSceneFinishNotify` (25299) and `CutSceneEndNotify` (29046), none undecodable, and control returns after the cutscene.
 - [x] **PRO-200** Script-driven client tips, guides, sounds and effects decode on their 7.2 ids: `ShowCommonTipsNotify` (9157), `CloseCommonTipsNotify` (5764), `ShowClientGuideNotify` (23660), `ShowClientTutorialNotify` (21174), `ScenePlayerSoundNotify` (22378), `LuaEnvironmentEffectNotify` (25685), `PerformOperationNotify` (7546), `LuaSetOptionNotify` (24883), `NormalUidOpNotify` (8577), `DungeonShowReminderNotify` (20868). Behaviour: WLD-171, WLD-173, WLD-169.
