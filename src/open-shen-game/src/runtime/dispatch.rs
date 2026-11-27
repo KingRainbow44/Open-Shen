@@ -1,6 +1,8 @@
 use std::sync::atomic::AtomicU32;
 
-use open_shen_ecs::prelude::{Handler, HandlerCtx, Outbox, PlayerIndex, PlayerRtt};
+use open_shen_ecs::prelude::{
+    Handler, HandlerCtx, LastPing, Outbox, PlayerIndex, PlayerRtt, WallClock,
+};
 use open_shen_proto::Packet;
 use tracing::{debug, warn};
 
@@ -21,6 +23,11 @@ impl WorldTask {
             );
             return;
         };
+
+        // Before the decode, as official: an unhandled or undecodable packet still counts.
+        let now = self.parts.world.resource::<WallClock>().now();
+        self.parts.world.entity_mut(player).insert(LastPing(now));
+
         // The gate encoded these bytes from a `Packet`; a failure means the builds disagree.
         let packet = match Packet::decode_base(kind, &input.body) {
             Ok(packet) => packet,
@@ -71,7 +78,8 @@ mod tests {
 
     use bytes::Bytes;
     use open_shen_ecs::prelude::{
-        Event, Recipient, Registrar, Registry, Resource, World, emit, send, spawn_player,
+        Event, LastPing, Recipient, Registrar, Registry, Resource, WallClock, World, emit, send,
+        spawn_player,
     };
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{PingReq, PingRsp, PlayerTimeNotify, ServerTimeNotify};
@@ -253,5 +261,33 @@ mod tests {
             .unwrap();
         tokio::time::sleep(Duration::from_millis(1)).await;
         assert_eq!(handled(&world).await, 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn any_client_packet_stamps_the_last_ping_even_one_nothing_handles() {
+        let env = env(registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        world
+            .run(|cx| {
+                spawn_player(cx.world, Uid(1)).unwrap();
+            })
+            .await
+            .unwrap();
+        let mut body = Vec::new();
+        Packet::from(PlayerTimeNotify::default()).encode_base(&mut body);
+
+        world
+            .try_packet(inbound(1, MessageKind::PlayerTimeNotify, body))
+            .unwrap();
+
+        let (last, now) = world
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(1)).unwrap();
+                let last = cx.world.get::<LastPing>(player).copied();
+                (last, cx.world.resource::<WallClock>().now())
+            })
+            .await
+            .unwrap();
+        assert_eq!(last, Some(LastPing(now)));
     }
 }

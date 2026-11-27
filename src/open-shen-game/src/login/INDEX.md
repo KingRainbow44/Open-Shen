@@ -50,7 +50,7 @@ node bookkeeping, kicks, ping and the client language.
   player is offline), re-announce on a node restart (every home claim held here as an
   `AnnouncedHomeBody`, `conflicting_homes` handed to co-op), the save event consumer (a
   `Written` ack carrying `TrimOfflineOps` trims the queue, home events go to co-op).
-- `ping.rs`: `PingReq` handler stamping the seam's `LastPing`, `ping_timed_out`, the `PingChecks` resource, the
+- `ping.rs`: `PingReq` handler, `ping_timed_out` (on the `LastPing` dispatch stamps), the `PingChecks` resource, the
   total tick time tracked on every ping (player-core's saved `TickPivot`, which keeps the highest
   total the login sends back) and checked only with `ping_checks` on, and the timescale check on
   the gate's `sent_ms` (`PingClock`, `TIMESCALE_LIMIT`), both counted in

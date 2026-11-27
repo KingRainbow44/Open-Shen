@@ -641,8 +641,9 @@ answers each one, as the official `PlayerMiscHandler::onPingReq` and `Player::on
 
 - `PingReq { seq, client_time, ue_time, total_tick_time, sc_data, .. }`, registered with
   `on_request`: `PingRsp { retcode: 0, seq, client_time }`, sent with the request's `ClientSeq`
-  (030 places it), and `LastPing(UnixMillis)` (runtime only, a seam component 039's authority
-  re-pick reads) on the player is set to now.
+  (030 places it). `LastPing(UnixMillis)` (runtime only, a seam component 039's authority
+  re-pick reads) is official `last_recv_ping_time_`: 030's dispatch sets it to now on every client
+  packet in a world, this one included, so the handler does not set it again.
 - The official anti-cheat checks report only with `[game.login_save] ping_checks = true` (default
   false, 001 principle 3); the total tick time is tracked on every ping either way (below). Each
   only logs at `warn!` and counts
@@ -670,7 +671,8 @@ answers each one, as the official `PlayerMiscHandler::onPingReq` and `Player::on
     It also keeps the highest `total_tick_time` seen, saved beside the pivot and sent back in
     `PlayerLoginRsp.total_tick_time` so the client counts on from it instead of from 0.
 - The cadence timer (below) closes the session of an attached player whose `LastPing` is set and
-  older than `ping_timeout` (120 s, the literal in the official `Player::onTimer`) with
+  older than `ping_timeout` (120 s since the last client packet, the literal in the official
+  `Player::onTimer`) with
   `CloseReason::PingTimeout` (10, the reason the official `disconnectSession` call passes). The
   close takes the disconnect path above. A player that never pinged is never timed out, as in
   the official check.
@@ -1966,3 +1968,9 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   saved before this keeps its empty columns until the player's next save.
   Same branch, L18-9: `RegisterServerReq.commands` now carries every spec, stock ones flagged
   (028 and 034 entries of the same time).
+- [11-27-2026] (13:31:33) `fix/game-ping-stamp-on-every-packet`: `LastPing` is stamped by 030's
+  dispatch on every client packet in a world, not by the `PingReq` handler, as official refreshes
+  `last_recv_ping_time_`, so the 120 s ping timeout now counts from the last client packet.
+  Official `Player::start` also stamps it at login; ours still leaves it unset until the first
+  packet in the world (a rebind drops it), which is not changed here. ACC-14's ticked check is
+  unticked, since the code behind it changed; not run.

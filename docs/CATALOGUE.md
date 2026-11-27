@@ -126,9 +126,9 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - unit-tested: game `a_leave_while_entering_from_save_wait_keeps_the_newer_entry`, `a_refused_leave_save_keeps_the_save_wait_entry_for_a_relogin_here`, `an_entry_completes_only_when_its_player_and_blocks_are_acked`
   - [x] **In-game:** pick an apple, log out from the menu and log back in within 30 seconds; the avatar spawns, the apple is still gone, the nearby gadgets appear once with no duplicates, and the server log shows the old world stopping before the load.
   - [x] **In-game:** log out, then log back in within ten seconds; the avatar appears where it stood, with the same team and HP.
-- [x] **ACC-14** `PingReq` is answered with its sequence and client time and keeps the session alive; a player silent past the ping timeout is closed with `PingTimeout`.
-  - unit-tested: game `ping_rsp_echoes_seq_and_client_time`, `a_player_silent_past_the_ping_timeout_is_timed_out`, `a_player_that_never_pinged_is_not_timed_out`, `a_player_silent_past_the_ping_timeout_is_closed_with_ping_timeout`
-  - [x] **In-game:** stay logged in and idle for five minutes; the session stays open and the ping display keeps updating.
+- [x] **ACC-14** `PingReq` is answered with its sequence and client time; any client packet in a world keeps the session alive, and a player silent past the ping timeout (120 s) is closed with `PingTimeout`.
+  - unit-tested: game `ping_rsp_echoes_seq_and_client_time`, `any_client_packet_stamps_the_last_ping_even_one_nothing_handles`, `a_player_silent_past_the_ping_timeout_is_timed_out`, `a_player_that_never_pinged_is_not_timed_out`, `a_player_silent_past_the_ping_timeout_is_closed_with_ping_timeout`
+  - [ ] **In-game:** stay logged in and idle for five minutes; the session stays open and the ping display keeps updating.
 - [x] **ACC-15** The highest client total tick time seen on any ping is kept with the saved pivot and sent back in `PlayerLoginRsp.total_tick_time`, whether or not the ping checks are on.
   - unit-tested: game `ping_checks_off_still_track_the_highest_tick_time`, `the_highest_tick_time_seen_is_kept`, `the_login_response_carries_the_highest_total_tick_time_seen`; player-core `a_tick_pivot_moved_alone_reaches_the_next_save`
   - [x] **In-game:** with `ping_checks` left off, play a minute and log out; set `[game.login_save] ping_checks = true`, restart the game server, log in and play a minute; the log shows no `total_tick_time` failure.

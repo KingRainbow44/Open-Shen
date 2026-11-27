@@ -250,6 +250,11 @@ mod tests {
         let mut coop = testing::Coop::joined().await;
         let clock = coop.harness.env.clock.clone();
         let (_, timers_before) = pace(&coop, 60).await;
+        // The 120 s ping timeout would close both sessions over the 140 s this test passes.
+        for session in [7, 9] {
+            let ping = PingReq::default().into();
+            coop.request(session, ping, MessageKind::PingRsp).await;
+        }
 
         clock.set_offset_ms(SHIFT_MS);
         pace(&coop, 20).await;
