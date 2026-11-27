@@ -91,8 +91,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   still off stage and dropped their start trigger, the cast became a normal attack that moved the
   avatar off the fishing spot, and the client exited. The swap now sends the team update first,
   as official 3.4 `playerEnterFishing`, then the groups attach and every field avatar, the
-  traveler included, gets `AbilityChangeNotify`. A resonance resend still follows the team update
-  in the same pass. Tests: FEA-178. Blocks FEA-177, FEA-318 to FEA-320, WLD-290, QST-46.
+  traveler included, gets `AbilityChangeNotify`. The team update now carries the resonance list
+  and the traveler's resonance embryos itself, with no resend after it (041, 11-26 entry).
+  Tests: FEA-178, WLD-37. Blocks FEA-177, FEA-318 to FEA-320, WLD-290, QST-46.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
   and the season intro replays on every open. Fixed for rerun: the notifies' own `is_viewed` is
   sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.
@@ -244,7 +245,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   before its new resonance embryos were granted, so its client never added the ability to its own
   avatars; the grant now runs first. The server notifying no ATK percent is official 3.4 (no
   ability-layer prop is notified), so whether the page can show the bonus is unconfirmed; the new
-  packet check settles the server side (044, 11-26 entry). Tests: CMB-152.
+  packet check settles the server side (044, 11-26 entry). The guest's one scene team update on
+  joining now carries the list and its avatars' resonance embryos, with no resend (041, 11-26
+  entry). Tests: CMB-152, WLD-37.
 - [ ] **L16-7** (fixed for rerun, check reworded) A team entity modifier `REMOVED` was refused in
   a co-op fight: its add rode in the host's init for the guest's Mavuika battle weapon, which
   official 3.4 drops whole and then fails the `REMOVED` the same way. The gadget target not in
@@ -311,7 +314,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (18 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-183, WLD-184, WLD-188
 - [ ] **Batch 16** Other (29 tests): QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-137, PRO-140, ACC-290
 - [ ] **Batch 17** Card game duels (170 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-21, GCG-24, GCG-85, GCG-25, GCG-26, GCG-89, GCG-90, GCG-32, GCG-86, GCG-92, GCG-59, PRO-76, PRO-142, PRO-150, PRO-286, QST-37, QST-57, GCG-2, GCG-16, GCG-28, GCG-29, GCG-30, GCG-33, GCG-34, GCG-35, GCG-36, GCG-37, GCG-42, GCG-50, GCG-51, GCG-52, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-144, PRO-287, PRO-292, GCG-97, GCG-100, GCG-101
-- [ ] **Batch 18** Server config and restarts (68 tests): ACC-16, ACC-28, ACC-31, ACC-33, ACC-60, ACC-61, ACC-79, ACC-86, ACC-95, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-30, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-226, PRO-88, PRO-275
+- [ ] **Batch 18** Server config and restarts (69 tests): ACC-16, ACC-28, ACC-31, ACC-33, ACC-60, ACC-61, ACC-79, ACC-86, ACC-95, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-30, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-226, PRO-88, PRO-275, CMB-152
 - [ ] **Batch 19** Packet checks (read the gate trace) (116 tests): ACC-263, ACC-199, WLD-50, WLD-393, DUN-89, DUN-90, QST-81, QST-147, FEA-91, FEA-94, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-32, PRO-33, PRO-35, PRO-37, PRO-40, PRO-193, PRO-194, PRO-195, PRO-196, PRO-42, PRO-43, PRO-198, PRO-199, PRO-200, PRO-47, PRO-48, PRO-202, PRO-203, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-71, PRO-227, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-229, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-102, PRO-190, PRO-207, PRO-239, PRO-243, PRO-244, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-256, PRO-257, PRO-259, PRO-260, PRO-116, PRO-117, PRO-118, PRO-263, PRO-265, PRO-120, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-280, PRO-285, QST-238, FEA-25, GCG-44, HOM-77
 - [ ] **ACC 1.1** Logging in and the login burst (10 tests): ACC-7, ACC-248, ACC-8, ACC-9, ACC-12, ACC-13, ACC-18, ACC-19
 - [ ] **ACC 1.2** The born screen (2 tests): ACC-23, ACC-24
@@ -339,7 +342,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.30** Renames and recommendations (1 test): ACC-174
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
 - [ ] **ACC 1.33** Quest team locks and scene teams (3 tests): ACC-187, ACC-188
-- [ ] **ACC 1.34** Elemental resonance and team counters (1 test): ACC-190
+- [ ] **ACC 1.34** Elemental resonance and team counters (2 tests): ACC-190
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-202, ACC-203, ACC-205, ACC-207
@@ -352,7 +355,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.1** Scene entry and login placement (7 tests): WLD-3, WLD-4, WLD-5, WLD-12
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-20, WLD-21
 - [ ] **WLD 2.3** World and scene membership (2 tests): WLD-23, WLD-28
-- [ ] **WLD 2.4** Scene team and field avatars (3 tests): WLD-32, WLD-33
+- [ ] **WLD 2.4** Scene team and field avatars (4 tests): WLD-32, WLD-33, WLD-37
 - [ ] **WLD 2.5** Entity ids and the scene entity (1 test): WLD-39
 - [ ] **WLD 2.6** Movement, position and the speed check (4 tests): WLD-47, WLD-51, WLD-54
 - [ ] **WLD 2.7** Sight: appear and disappear (3 tests): WLD-55, WLD-59

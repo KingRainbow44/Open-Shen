@@ -478,7 +478,7 @@ pub(crate) fn pack() -> ResourcePack {
     pack
 }
 
-fn ability_groups() -> AbilityGroupTable {
+pub(crate) fn ability_groups() -> AbilityGroupTable {
     let group = |target_type: &str, ability: &str| AbilityGroup {
         target_type: target_type.to_owned(),
         target_abilities: vec![EntityAbility {

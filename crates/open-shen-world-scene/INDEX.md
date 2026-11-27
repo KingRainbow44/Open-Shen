@@ -140,11 +140,15 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar entered, left and hidden,
   the full entry's per-avatar rows, `player_leaving`, `leaving`, `leaving_with`, scene `despawning`, `may_enter`,
-  `joining`, `joined`, `dungeon_id`, `movable` and `scene_locations` hooks), `build_entity_info`
+  `joining`, `joined`, `dungeon_id`, `movable`, `scene_locations` and `team_changed` hooks), `build_entity_info`
   (with the 7.2 int motion on avatar, monster, NPC, vehicle and item appears), `ShownLook` and the avatar costume notify,
-  `joining`, `joined`, `dungeon_id`, `movable` and `scene_locations` hooks), `build_entity_info`, `ShownLook` and the avatar costume and trace effect notifies,
+  `joining`, `joined`, `dungeon_id`, `movable`, `scene_locations` and `team_changed` hooks), `build_entity_info`, `ShownLook` and the avatar costume and trace effect notifies,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
-  `team_resonance_list` changes, in `ResonanceResend` so embryo grants run first).
+  `team_resonance_list` changes without a team change, a depot or promote change, in
+  `ResonanceResend` so embryo grants run first),
+  `run_team_changed` (the `team_changed` hooks, official `onSceneTeamChange`'s rebuild before a
+  team change's update) and `mark_resonances_shown` (after an update that was built, so a burst
+  without one leaves the lists to `sync_team_resonance`).
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `InvokeVerdict`
   (`Withhold` lets the later handlers run but forwards nothing), `official_forward`
   (the authority table), `controls`, `recipients`, `forward_rule`, `plan_forwards`,
@@ -205,6 +209,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   and `field_players` (the count every field size reads, a guest on its way in left out until its
   `join_scene` succeeds), `field_players_counting` (that count with the asking player itself
   counted, for its own share).
+  `send_team_change` (the one `SceneTeamUpdateNotify` of a change, its resonances rebuilt first),
 - `src/team/notify.rs`: `SceneTeamUpdateNotify` (`is_in_mp` and the avatar infos while a guest
   is in the world or its host is away, official `SceneTeam::isInMpMode`; the scene avatar info
   carries the owner's peer, as official `Avatar::toClient`; `is_on_scene` only for an avatar placed
