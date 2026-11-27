@@ -1600,6 +1600,57 @@ mod tests {
     }
 
     #[test]
+    fn a_client_refresh_moves_followers_with_their_leader() {
+        let (mut harness, _, closest) = third_steps_closer();
+        let scene = harness.world.get::<InScene>(closest).unwrap().scene;
+        let weapon = spawn_follower(&mut harness, scene, closest);
+        harness.sent::<EntityAuthorityChangeNotify>();
+
+        let id = raw_id(&harness, closest);
+        client_refresh(&mut harness, Uid(20), vec![id]);
+
+        assert_eq!(
+            (holder(&harness, closest), holder(&harness, weapon)),
+            (3, 3)
+        );
+        let sent = harness.sent::<EntityAuthorityChangeNotify>();
+        let both = vec![(id, 3), (raw_id(&harness, weapon), 3)];
+        assert!(sent.iter().all(|(_, notify)| changed_peers(notify) == both));
+        assert_eq!(sent.len(), 3);
+    }
+
+    #[test]
+    fn a_client_refresh_keeps_a_forced_hold_on_the_same_holder_and_drops_it_on_a_move() {
+        let (mut harness, _, _, closest) = three_viewers();
+        assert!(force_authority(&mut harness.world, closest, PeerId(2)));
+        let id = raw_id(&harness, closest);
+
+        client_refresh(&mut harness, Uid(20), vec![id]);
+        assert_eq!(holder(&harness, closest), 2);
+        assert!(harness.world.get::<ForcedAuthority>(closest).is_some());
+
+        step_third_closer(&mut harness);
+        client_refresh(&mut harness, Uid(20), vec![id]);
+        assert_eq!(holder(&harness, closest), 3);
+        assert!(harness.world.get::<ForcedAuthority>(closest).is_none());
+    }
+
+    #[test]
+    fn a_client_refresh_prefers_a_fresh_ping_to_a_nearer_stale_one() {
+        let (mut harness, guest, _, closest) = three_viewers();
+        step_third_closer(&mut harness);
+        let third = harness.player(Uid(30));
+        for player in [guest, third] {
+            ping(&mut harness, player, 8_000);
+        }
+
+        let id = raw_id(&harness, closest);
+        client_refresh(&mut harness, Uid(20), vec![id]);
+
+        assert_eq!(holder(&harness, closest), 1);
+    }
+
+    #[test]
     fn a_client_refresh_of_an_entity_nobody_sees_keeps_its_holder_unannounced() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
@@ -1616,6 +1667,18 @@ mod tests {
         client_refresh(&mut harness, owner, vec![id]);
 
         assert_eq!(holder(&harness, monster), 2);
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_client_refresh_from_a_player_outside_a_scene_is_ignored() {
+        let (mut harness, _, closest) = third_steps_closer();
+        harness.add_player(Uid(40));
+
+        let id = raw_id(&harness, closest);
+        client_refresh(&mut harness, Uid(40), vec![id]);
+
+        assert_eq!(holder(&harness, closest), 2);
         assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
     }
 
