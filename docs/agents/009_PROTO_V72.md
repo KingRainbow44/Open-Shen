@@ -3520,3 +3520,24 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     unnamed bools 74, 646 and 1352 (PLT-92). The 0x150809C20 dispatcher's 27808 case calls a
     stub (0x1507E6370) that jumps into virtualized code, so the reply has no readable reader; the
     gate never sets either flag.
+- [11-27-2026] (14:06:50) `fix/proto-v72-quest-chapter-fields`, the section 4 quest and chapter
+  field recoveries (QST-122, QST-125, QST-239, PRO-164, PRO-167, PRO-182). Nothing mapped: the 7.2
+  client database was not open for static analysis, and every item below needs a reader to tell
+  two candidates apart. What the version dump and the 6.5, 6.6 and 7.0 schemas settle:
+  - `DailyAttendanceDataNotify` (QST-122) has seven uint32s; 1 and 13 have no 3.4 counterpart.
+    The 6.5, 6.6 and 7.0 schemas carry the same seven, Starlight-Protocol naming one
+    `daily_attendance_reward_id` with nothing to show the client reads it.
+    `DailyAttendanceTakeRewardRsp`'s 9 is a uint32 with no 3.4 counterpart, unnamed since 6.5.
+  - The "Use Long-Term Encounter Points" button (QST-125): the dump has no attendance class
+    beyond the notify, the claim pair and `TakeDailyTaskScoreRewardReq`, and the logged sessions
+    with the commission page open show no undecodable request tied to it.
+  - The coop var maps (QST-239) are `SaveMainCoopReq` 4 and 5 and `MainCoop` 2 and 7: their only
+    `map<uint32, int32>` fields, 4 sharing an obfuscated name with 2 and 5 with 7. Which pair is
+    `normal_var_map` and which `temp_var_map` is open.
+  - `ChapterStateNotify` (PRO-164): 8 holds a nested bool 14 and uint32 12, 11 a uint32 7 and
+    bool 11; the two bools share one obfuscated name, as base's two `is_limit`. Which nested
+    message is the level and which the begin time is open.
+  - The parent quest lists (PRO-167) are `CityReputationQuestInfo`'s 6 and 8, its only repeated
+    fields; `CityReputationInfo` holds them only through `quest_info`. Their order is open.
+  - `cur_challenge_id` and `expedition_count` (PRO-182) are `ExpeditionActivityDetailInfo`'s 2
+    and 6, its only unmapped uint32s. Their order is open.
