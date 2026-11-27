@@ -53,11 +53,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   and `player find --limit 5` alone panicked. Saves now write both columns, a stored uid node
   lacks shows offline, and `--limit` left the key group. Log U in and out once before the rerun.
   Tests: PLT-209.
-- [ ] **L18-12** (fixed for rerun) `weather snow 3` in area 2000 forced the climate but no
-  forecasts, and the map showed no forecast panel. Not a server bug: the account's weather was
-  still locked (Act I's 360 unfinished), and official 3.4 rolls no forecast while locked. Area 2000
-  rolls one once unlocked; the check now unlocks the weather first and reads the forecast through
-  a clock skip, as the 7.2 client never asked for a forecast (039, 11-26 entry). Tests: ACC-231.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2. The 7.2
@@ -244,8 +239,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   (045, 11-26 entry). Tests: CMB-110.
 - [ ] **L18-10** `player find --nickname` finds nothing for a live nickname and `find --uid`
   shows an empty name (still on MAIN47; `player status U V` now prints V offline). Tests: PLT-209.
-- [ ] **L18-12** `weather snow 3` in weather area 2000 forces the climate but no forecasts: the
-  reply lacks "and its next 3 forecasts" and the map shows none. Tests: ACC-231.
 - [ ] **L18-14** `suite 133004441 1` answers "group 133004441 is not loaded" even on the group:
   block 3004 marks it `dynamic_load`, so ACC-232's check needs a distance-loaded group or a
   command that loads it. Tests: ACC-232.
@@ -341,7 +334,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (3 tests): ACC-203, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
 
-- [ ] **ACC 1.41** World and combat commands (4 tests): ACC-230, ACC-231, ACC-232, ACC-233
+- [ ] **ACC 1.41** World and combat commands (3 tests): ACC-230, ACC-232, ACC-233
 - [ ] **ACC 1.42** Quest commands (1 test): ACC-274
 - [ ] **ACC 1.43** Session, server and clock commands (3 tests): ACC-236, ACC-275, ACC-239
 - [ ] **ACC 1.44** Feature commands (2 tests): ACC-244, ACC-276
