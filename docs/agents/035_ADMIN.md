@@ -1506,3 +1506,13 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   as the resin dialog throttle, until restarted` after the saved-times line whenever the offset
   went down. The reply test changed first and failed. In-game check on the game console's
   `time.rs` reworded, not run.
+- [11-26-2026] (21:34:34) L18-9 and L18-10 on `fix/node-cli-stock-commands-and-player-find`:
+  - `run_command` is unchanged; node now lists stock commands for its lookup (028, 034).
+  - `player_status`: a uid node does not hold is looked up with one dbgate `player.find` by uid;
+    a stored one answers `PLAYER_PRESENCE_OFFLINE`, an unknown one is still left out. Test:
+    `player_status_reports_a_stored_uid_node_lacks_as_offline`.
+  - `player find`: `--limit` sat in the clap group of the three keys, so `--limit` alone passed
+    clap and hit the `unreachable!` and a key with `--limit` was refused; the keys are their own
+    flattened group now. Test: `find_takes_exactly_one_key_and_a_limit_beside_it`.
+  - `player find --nickname` found nothing because the game saved every player row with an empty
+    nickname and level 0 (031's entry of the same time). In-game reruns under PLT-209, not run.

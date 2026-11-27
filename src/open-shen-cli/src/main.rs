@@ -264,7 +264,7 @@ async fn player(
 
     let (uid, op) = match command {
         PlayerCommand::Find(find) => {
-            let by = match (find.uid, find.account, &find.nickname) {
+            let by = match (find.key.uid, find.key.account, &find.key.nickname) {
                 (Some(uid), _, _) => v1::find_players_request::By::Uid(uid),
                 (_, Some(account), _) => v1::find_players_request::By::AccountId(account),
                 (_, _, Some(name)) => v1::find_players_request::By::Nickname(name.clone()),

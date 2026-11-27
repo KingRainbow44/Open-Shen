@@ -1101,3 +1101,10 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
   holds, which is its latest grant.
   `claim_by_the_hosting_game_is_granted_again` is now
   `a_claim_by_the_hosting_game_is_granted_at_a_new_epoch`.
+- [11-26-2026] (21:34:34) L18-9 on `fix/node-cli-stock-commands-and-player-find` (PLT-206): `run` answered
+  `unknown command give` for every stock command, since games reported only their custom specs.
+  Each game now reports every spec in `RegisterServerReq.commands`, a stock one (any kind but
+  `Custom`) carrying `CommandInfo.stock = 6` true. `commands.list` still merges custom rows only,
+  and `command.servers` matches a stock row for `NameOrAlias` but never for `NameOnly` (a `Custom`
+  route). Test: `a_stock_command_routes_a_run_line_but_is_never_listed_or_a_custom_route`. The
+  Command table text above ("stock commands ... are not reported") is superseded by this entry.
