@@ -107,9 +107,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L19-3** Hide and seek's role banners never show: each player gets `NormalUidOpNotify`
   (8577) with `param_index` 16 or 17 at the hide, but both clients draw only a small "Adventure
   Rank 40" line. The 7.2 handler reads the index as sent and maps 16 and 17 to the hunter and
-  rebel lines of `UidOpNotifyExcelConfigData`, queued on the in-level page's notice channel, so
-  no server change; the next step is a live trace of that handler (051, "Hide and seek gallery
-  and the seek's end"). Tests: WLD-347.
+  rebel lines of `UidOpNotifyExcelConfigData`, shown as a Banner notice for `duration` seconds,
+  so no server change. Tests: WLD-347.
+  - Next: a live probe at the hide on both clients: trace the handler and every Banner call, read
+    the tips page, find the drawn line's owner (051, "Hide and seek gallery", "Next for L19-3").
 
 ## 2. Unbuilt work
 
