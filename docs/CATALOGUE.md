@@ -11921,10 +11921,16 @@ Crates: game (`coop/world_chat.rs`, `coop/chat.rs`). Plans: 033. Milestone: M6.
 Crates: multi (`matching/`, `limits.rs`), game (`multi/matching.rs`, `coop/matchjoin.rs`), feature-match. Plans: 037, 033, 071, 050. Milestones: M6, M7.
 
 - [x] **MP-37** Domain co-op matching: a single player is offered to the highest world level host that fits (world level, blacklists either way, a 20-host sample), confirms within 30 s, and loads into the host's world; the host opens the domain team at the entrance.
-  - unit-tested: multi `a_single_player_is_offered_to_the_highest_world_level_host_that_fits`, `a_host_above_the_guests_world_level_is_never_offered`, `a_blacklist_either_way_keeps_a_guest_from_a_host`, `no_fitting_host_makes_the_single_player_a_host`, `an_agreed_guest_takes_a_slot_and_leaves_the_pool`, `a_dungeon_match_pushes_the_host_the_offer_and_the_agreement_to_each_game`
+  - unit-tested: multi `a_single_player_is_offered_to_the_highest_world_level_host_that_fits`, `a_host_above_the_guests_world_level_is_never_offered`, `a_lower_world_level_single_hosts_apart_but_a_higher_one_joins_the_waiting_host`, `a_blacklist_either_way_keeps_a_guest_from_a_host`, `no_fitting_host_makes_the_single_player_a_host`, `an_agreed_guest_takes_a_slot_and_leaves_the_pool`, `a_dungeon_match_pushes_the_host_the_offer_and_the_agreement_to_each_game`
   - see also: FEA-210
   - [ ] **In-game:** Clients A, B, C each start co-op matching for the same domain; one becomes the host and the other two get the confirm prompt; after they accept, they load into the host's world, the host opens the domain team at the entrance, and all three enter together.
   - [ ] **In-game:** In the same setup, C declines; C's matching stops and the host keeps matching.
+  - [ ] **In-game:** with two 7.2 clients of world levels 8 and 5 at Valley of Remembrance
+    (`tp 1710 258 -663 3`), the world level 8 player starts matching Domain 5008 first and the
+    world level 5 one second; each shows its own host banner and neither gets the confirm prompt,
+    as official 3.4 keeps a host above the newcomer's world level. Both cancel, the world level 5
+    player starts first and the world level 8 one second; the second gets the confirm prompt for
+    the first's world within a few seconds.
 - [x] **MP-38** A `DUNGEON_CHESS` domain matches two players; any other domain four.
   - unit-tested: multi `a_chess_dungeon_caps_at_two`, `a_chess_dungeon_matches_two_players_and_any_other_four`, `a_chess_dungeons_pool_takes_two_players`
   - [ ] **In-game:** Clients A, B, C each start co-op matching for the same `DUNGEON_CHESS` domain; only one guest is offered to the host, and the third player waits for another match.

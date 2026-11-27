@@ -277,6 +277,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   refused with "bad argument gallery_id" while gallery 7055 runs, and its
   `AddExhibitionReplaceableData` keys (`hunter_catch_sum`, `is_hunter`, ...) are unknown. Nothing
   shows in game; the gallery never gets the result. Tests: WLD-347.
+- [ ] **L19-7** (official, check added for rerun) Matching Domain 5008, the world level 5 player
+  became a second host after the world level 8 player's unit instead of joining it, and joined at
+  once in the reverse order. Not a server bug: official 3.4 `selectSuitableMatchTeam` skips a host
+  whose world level is above the newcomer's, the newcomer then hosts, and hosts never merge (037,
+  11-27 entry). Tests: MP-37.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25

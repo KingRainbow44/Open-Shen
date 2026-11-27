@@ -1032,3 +1032,6 @@ In-game checks (need 037, 033 and 050):
   `PLAYER_CANCEL`, as official `removeMatchUnit`, where the removal's own reason was sent; the
   removed member hears no dismiss, only its stop. Multi no longer times out or drops a confirming
   team's members for sync loss (037). Tests seen failing first.
+- [11-27-2026] (00:00:22) In-game fail L19-7 (MP-37): the second host for one domain was multi's
+  official world level rule, not the game's start or sync (037, 11-27 entry); the game sends each
+  player's own world level, as official.
