@@ -9670,15 +9670,19 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - [x] **In-game:** a host with one guest in the world invites the guest to the domain team while
     still matching; the matching banner disappears and the team prompt shows.
 - [x] **FEA-212** Card game matching: a one-player unit checked through the game's `CardGameCheck` (a refusal answers with its retcode and `punish_end_time`), the team confirm lists every member (`GCGMatchInfo`), agree and dismiss notifies reach each member.
-  - unit-tested: feature-match `a_card_game_start_is_a_one_player_unit`, `a_card_game_refusal_answers_the_start_with_its_retcode_and_punish_end`, `a_card_game_start_the_check_passes_is_answered_and_sent_to_multi`, `a_card_game_team_confirm_lists_every_member_in_gcg_match_info`, `a_card_game_agree_sends_the_gcg_confirm_notify_once_per_member`, `a_card_game_dismiss_sends_the_gcg_dismiss_notify`, `only_a_refusal_names_who_said_no`, `a_team_refusal_is_dismissed_as_a_player_cancel`
+  - unit-tested: feature-match `a_card_game_start_is_a_one_player_unit`, `a_card_game_refusal_answers_the_start_with_its_retcode_and_punish_end`, `a_card_game_start_the_check_passes_is_answered_and_sent_to_multi`, `a_card_game_team_confirm_lists_every_member_in_gcg_match_info`, `a_card_game_agree_sends_the_gcg_confirm_notify_once_per_member`, `a_card_game_dismiss_sends_the_gcg_dismiss_notify`, `only_a_refusal_names_who_said_no`, `a_team_refusal_is_dismissed_as_a_player_cancel`, `a_member_removed_mid_confirm_dismisses_the_team_as_a_player_cancel`, `a_teammate_logging_out_mid_confirm_dismisses_the_team_as_a_player_cancel`; multi `a_confirming_team_outlives_its_match_timeout_and_sync_loss_until_its_deadline`
   - see also: GCG-45
   - [ ] **In-game:** two accounts with valid decks start card game matching; both see the confirm
     prompt, both accept, and both load into one duel table.
   - [ ] **In-game:** two accounts with valid decks start card game matching; A accepts, B declines;
     the gate trace shows `PlayerGCGMatchConfirmNotify` (37) to both for B with `is_agree` false,
     then `PlayerGCGMatchDismissNotify` (23926) with reason `PLAYER_CANCEL`, and A's prompt closes.
+  - [ ] **In-game:** two accounts with valid decks start card game matching; while the confirm
+    prompt shows, B exits to the login screen; the gate trace shows A getting
+    `PlayerGCGMatchDismissNotify` (23926) with reason `PLAYER_CANCEL` (not `INTERRUPTED`), A's prompt
+    closes and A's matching banner carries on.
 - [x] **FEA-213** General (activity) matching: needs its row and a single player world; an activity's general match answers closed before the ban check; a formed team's play is started by its first member.
-  - unit-tested: feature-match `a_general_match_needs_its_row_and_a_single_player_world`, `a_general_match_of_an_activity_is_closed_before_the_ban_check`, `a_formed_general_team_starts_its_play`, `a_formed_general_team_member_after_the_first_only_gets_the_result`, `a_mechanicus_match_is_not_open`, `a_general_refusal_tells_the_team_who_said_no_before_the_dismiss`
+  - unit-tested: feature-match `a_general_match_needs_its_row_and_a_single_player_world`, `a_general_match_of_an_activity_is_closed_before_the_ban_check`, `a_formed_general_team_starts_its_play`, `a_formed_general_team_member_after_the_first_only_gets_the_result`, `a_mechanicus_match_is_not_open`, `a_general_refusal_tells_the_team_who_said_no_before_the_dismiss`, `a_member_cancelling_mid_confirm_hears_no_dismiss_only_its_stop`
   - partial: the flow is built / no activity match is open
 - [x] **FEA-214** Mp plays: a host starts its play once its world holds the row's `minPlayers`, again for each matched guest who joins; a friend joining without a match or a dungeon guest starts none.
   - unit-tested: feature-match `a_lone_mp_play_host_waits_for_its_minimum_players`, `an_mp_play_host_with_company_starts_the_play`, `a_guest_joining_a_hosted_mp_play_starts_it_with_them`, `a_friend_joining_a_hosted_mp_play_without_a_match_starts_no_play`, `a_guest_joining_a_hosted_dungeon_starts_no_play`
@@ -12991,7 +12995,7 @@ Crates: proto, gate, game (login, save), player-core. Plans: 009, 026, 031, 077.
 - [ ] **PRO-17** `PlayerLoginReq` (23172) and `PlayerLoginRsp` (20835) carry every field the server reads or writes. Behaviour: ACC-4, PLT-92.
   - partial: the request and reply decode and login works / `client_token` is unmapped, so a relogin reads 0 and cannot be told from a new client; the reply's `is_new_player` is not on the wire
   - unit-tested: proto-v72 `v72_login_messages_carry_the_account_transfer_and_data_version_fields`
-  - unblocked: `PlayerLoginRsp`'s `player_data_version` (7), `is_transfer` (389), `target_home_owner_uid` (646) and `is_data_need_relogin` (410) recovered, nothing left to build for them
+  - unblocked: `PlayerLoginRsp`'s `player_data_version` (7), `is_transfer` (389), `target_home_owner_uid` (646) and `is_data_need_relogin` (410) recovered, with `DataResVersionNotify.is_data_need_relogin` (8) that shares its 7.2 name (proto-v72 `v72_data_res_version_notify_carries_the_data_relogin_at_8`); nothing left to build for them
   - blocked: client recovery (`PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player`)
   - [ ] **In-game:** log in, return to the login screen with Exit to Login Interface and log back in at once from the same client; the game log treats the second login as the same client coming back (a non-zero `client_token` in `PlayerLoginReq`), not as a new client.
 - [x] **PRO-18** `QueryCurrRegionHttpRsp` uses the 7.2 `RegionInfo` numbering.

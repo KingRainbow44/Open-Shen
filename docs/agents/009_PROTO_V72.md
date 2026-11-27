@@ -2958,7 +2958,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     type 3 and buy limit 8 (the names of `ShopGoods`' 1, 8 and 11).
   - Login: `PlayerLoginReq` gm uid 1494, account type 12, reg platform 60, home owner 1657,
     transfer 1640 and editor 14; `PlayerLoginRsp` home owner 646, transfer 389, data relogin 410
-    (shared with `DataResVersionNotify`'s 8, itself unmapped) and data version 7;
+    (shared with `DataResVersionNotify`'s 8, mapped since) and data version 7;
     `GetPlayerTokenRsp` account type 2, gm uid 10, reg platform 1205 and proficient 1. Not told
     apart: `client_token` (five large uint32s), `is_new_player` (the bools at 2 and 15) and the
     white list flags (three large bools).
@@ -3067,3 +3067,6 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     uint32); `FleurFairMusicGameStartReq`; `EquipRoguelikeRuneReq` and
     `TriggerRoguelikeRuneReq`; `JourneyInvitePickGameReq`, `GCGPickDetailReq`,
     `GCGPickGiveUpReq` and `GCGPVEStartGameRsp`.
+- [11-26-2026] (20:04:19) `fix/feature-match-cancel-during-confirm`: `DataResVersionNotify`
+  maps `is_data_need_relogin` at 8, the bool whose obfuscated name `PlayerLoginRsp`'s 410
+  already carries (PRO-17); golden test seen failing first.

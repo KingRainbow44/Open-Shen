@@ -153,7 +153,7 @@ returning the packets to send so it is unit-testable:
 | `Hosting` | `GuestAgreed { guest }` | same, `guests` + guest | nothing: `PlayerAllowEnterMpAfterAgreeMatchNotify` has no command id in any version |
 | `Queued` (general, card game) | `TeamConfirm { deadline, members }` | `Confirming` | `PlayerMatchSuccNotify` |
 | `Confirming` (general, card game) | `Agreed { uids }` | same | `PlayerGeneralMatchConfirmNotify` or `PlayerGCGMatchConfirmNotify` per new agree |
-| `Confirming` (general, card game) | `Dismissed { reason }` | `Queued` or `Idle` | for a `Refused`, first the confirm notify with `is_agree: false` per refuser; then `PlayerGeneralMatchDismissNotify` or `PlayerGCGMatchDismissNotify` |
+| `Confirming` (general, card game) | `Dismissed { reason }` | `Queued` or `Idle` | for a `Refused`, first the confirm notify with `is_agree: false` per refuser; then `PlayerGeneralMatchDismissNotify` or `PlayerGCGMatchDismissNotify`, except to the member a removal took out, who only gets the stop |
 | `Confirming` (general, card game) | `TeamFormed { members }` | `Idle` | `PlayerMatchAgreedResultNotify { REASON_SUCC }`; the first member then starts the play (below) |
 | any but `Idle` | `Removed { reason }` | `Idle` | `PlayerMatchStopNotify { reason }` |
 
@@ -161,9 +161,14 @@ returning the packets to send so it is unit-testable:
 `INTERRUPTED`, `Interrupted` to `INTERRUPTED`, `Refused` to `PLAYER_CONFIRM`, `ConfirmTimeout`
 to `CONFIRM_TIMEOUT`, `Finished` to `FINISH`, `Timeout` to `TIMEOUT`, `Failed` to `FAILED`,
 `Transferred` to `MP_UNAVAILABLE` (the reasons the official `notifyMatchUnitRemoved` sends; the
-`Transferred` mapping is agent). A team dismiss notify for a `Refused` reads `PLAYER_CANCEL`
-instead, as official `confirmGuestUnit` calls `onTeamDismiss(MATCH_PLAYER_CANCEL)`; the refuser's
-own stop keeps `PLAYER_CONFIRM`.
+`Transferred` mapping is agent). A team dismiss notify reads `CONFIRM_TIMEOUT` for a
+`ConfirmTimeout` and `PLAYER_CANCEL` for every other reason: official `confirmGuestUnit` calls
+`onTeamDismiss(MATCH_PLAYER_CANCEL)` on a refusal, and the teams' `removeMatchUnit` does the same
+for a member cancelled, interrupted, logged out or transferred mid-confirm. The removed member is
+erased from the team before that dismiss, so it hears none and only gets its own stop
+(`PLAYER_CANCEL`, `INTERRUPTED` or `MP_UNAVAILABLE`); a refuser hears the dismiss and its stop
+keeps `PLAYER_CONFIRM`. Official checks the match timeout and sync loss only on teams still
+gathering (`updateMatchTeam`'s `isInMatch`), so neither ends a team confirm (037).
 
 State is not saved: a loaded player is always `Idle`. `PlayerPhase::Leaving` pushes
 `CancelMatch` when not `Idle`. While not `Idle` the unit's owner pushes `SyncMatchUnit` every
@@ -1022,3 +1027,8 @@ In-game checks (need 037, 033 and 050):
   match run never could; a team refusal now first tells every member who said no
   (`is_agree: false`), and its dismiss notify reads `PLAYER_CANCEL`, as official
   `confirmGuestUnit`. The card game confirm does the same.
+- [11-26-2026] (20:04:19) Fix on `fix/feature-match-cancel-during-confirm` (FEA-212, FEA-213):
+  a member cancelled, interrupted, logged out or transferred mid-confirm dismisses the team with
+  `PLAYER_CANCEL`, as official `removeMatchUnit`, where the removal's own reason was sent; the
+  removed member hears no dismiss, only its stop. Multi no longer times out or drops a confirming
+  team's members for sync loss (037). Tests seen failing first.
