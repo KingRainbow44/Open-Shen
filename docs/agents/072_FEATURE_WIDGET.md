@@ -72,6 +72,7 @@ crates/open-shen-feature-widget/
   src/fireworks.rs   Fireworks: reform data and launch schemes, its own saved component
   src/report.rs      WidgetReportReq and world results (hints, collected, capture)
   src/detect.rs      one-off gather point detector uses: GatherFound, apply_gather_search
+  src/hit_tree.rs    the quick hit tree's armed flag, reach and tree pick
   src/handlers.rs    side-local requests
   src/persist.rs
 ```
@@ -543,6 +544,57 @@ it holds, and the 7.2 client keeps a circle that a list leaves out), before
 the quick-use group's take-off. The 7.2 data has three fields with no base or v72 mapping
 (Open questions); until they are recovered they stay unset.
 
+### Quick hit tree (`hit_tree.rs`, `src/open-shen-game/src/seam/widget/hit_tree.rs`)
+
+The Boon of the Elder Tree (220059, the hit tree `$type`) extends the attach ability trigger in
+official 3.4, so its ability group rides the quick-use slot like the trigger's. Its quick use
+(official `WidgetQuickHitTree::onQuickUse`) starts its group when it has one and arms
+`WidgetState::hit_tree_armed` (official `last_use_toy_hit_tree_flag_`, unsaved). The ability then
+sends `WidgetQuickHitTreeReq` with the trees around the avatar.
+
+```rust
+pub struct HitTreeReach { pub radius: f32, pub tolerance: f32, pub limit: u32 }
+pub fn check_armed(world: &World, player: Entity) -> Result<HitTreeReach, Retcode>;
+pub fn disarm(world: &mut World, player: Entity);
+pub fn pick_trees(reach: &HitTreeReach, avatar: Vec3, trees: &[(Vec3, u32)])
+    -> BTreeMap<u32, Vec<Vec3>>;
+// player-core scene_progress/trees.rs
+pub struct QuickHitLimits { pub capacity: usize, pub drops_per_tree: u32 }
+pub fn quick_hit(trees: &mut HitTrees, limits: &QuickHitLimits, tree_type: u32,
+    spots: &[Vec3], now: UnixMillis) -> u32;
+```
+
+Official `PlayerSceneComp::widgetQuickHitTree`, every refusal `FAIL`: the first hit tree row
+(`findWidgetConfig<ConfigWidgetToyHitTree>`), its material in the quick-use slot, a positive
+`hitRadius` and `hitNumLimit`, the armed flag (`check_armed`); a big world scene, no more trees
+than `hitNumLimit`, a current avatar; then the flag is cleared. `pick_trees` keeps each tree of a
+valid tree type within `hitRadius + hitRadiusTolerance` of the avatar, by tree type in id order,
+farthest first (official `std::greater<HitTreeSortInfo>`); none left is
+`QUICK_HIT_TREE_EMPTY_TREES`.
+
+Official `getWidgetQuickHitTreeOutput`, per tree type: `CONST_VALUE_HIT_TREE_DROP_PARAM` slot 0
+(trees remembered) and slot 2 (drops a tree gives), either missing or 0 `FAIL`. `quick_hit`
+works on a copy of the hit tree memory 032's plain hits share: a remembered spot of another type
+is skipped, a new spot is remembered (the least recently hit one forgotten when full), each tree
+is stamped hit now and owes its remaining drops, then counts as spent. No drop cooldown or chance
+applies. A type with drops owed checks the bag for every item its `TreeDropExcelConfigData` drop
+can reach (official `checkFrontLooseGrantDropItems`); a full bag answers `ITEM_EXCEED_LIMIT` and
+leaves that type's memory as it was. Otherwise the copy is kept, the drop time set, the drop
+rolled once per owed drop straight into the bag (`HIT_TREE_DROP`), the tree type marked obtained
+and 075's obtain wood watcher told. No type granting anything, with no other refusal, is
+`QUICK_HIT_TREE_EMPTY_TREES`. Not built: the talent extra drop (7.2's tree drop rows have no
+`talentExtraDropId`) and official's `ITEM_LIMIT_HIT_TREE_DROP` item limit, which nothing here
+models yet, the same as for plain hits.
+
+Tests: `quick_hit` (full drops for a new tree, the rest for a tree plain hits already dropped,
+nothing for a spent one, another type's spot skipped, a full memory forgetting the least recently
+hit tree), `check_armed` and `disarm` through a quick use, `pick_trees` (types, reach with the
+tolerance, order), the slot carrying the ability group. In-game: FEA-322's checks.
+
+The 7.2 `QuickUseWidgetReq.material_id` (1591) is not read: the 7.2 client fills it only on the
+ability-driven quick use beside a client or new detector param, and official 3.4's request has
+no material to match it to (Open questions).
+
 ### The game seam (`src/open-shen-game/src/seam/widget.rs`)
 
 Registered with feature-widget and world-gadget. Handlers (each answers its Rsp with the retcode):
@@ -774,7 +826,8 @@ saved; only anchor points persist, as officially. Official counterparts: `Player
 
 In this crate (`on_request`): the side-local list above. In the game seam (`on_request`, after
 both checks): `QuickUseWidgetReq`, `WidgetDoBagReq`, `UseWidgetCreateGadgetReq`,
-`UseWidgetRetractGadgetReq`, `WidgetCaptureAnimalReq`, `AnchorPointOpReq`.
+`UseWidgetRetractGadgetReq`, `WidgetCaptureAnimalReq`, `AnchorPointOpReq`,
+`WidgetQuickHitTreeReq`.
 
 Order for a quick use: item notifies (consumed material), `WidgetCoolDownNotify`, the world
 effect's notifies (gadget appear, `WidgetGadgetDataNotify` from 048), then `QuickUseWidgetRsp`
@@ -1072,6 +1125,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
   under the detector data's scene (4) and always passes the map layer (7), so 0 reads as a layer
   too. Which map layer an underground hint needs, and what the uint32 at 1 (copied into the mark
   unread on that path) means, are not recovered; both go out as 0.
+- The 7.2 `QuickUseWidgetReq` carries `material_id` (1591), which official 3.4's request lacks:
+  3.4 always uses the quick-use slot's widget. The 7.2 client fills it only on the
+  ability-driven quick use (0x14A5EA640), from the ability's own material and beside a client or
+  new detector param; the button sends none. Should the server use it to pick the widget, refuse
+  one that is not slotted, or keep ignoring it? Ignored until answered.
 - Official 3.4's `WidgetClientCollector::onClientReport` decompiles to -1 (`FAIL`) after a
   successful collect as well as without `is_client_collect`; Open Shen answers `SUCC` to a
   collect. Follow official and answer `FAIL` to every collector report?
@@ -1434,3 +1492,17 @@ In-game checks, recorded in the crate's `INDEX.md`:
     for the lyre. The 7.2 `QuickUseWidgetReq` also carries a uint32 (instance offset 0x28) that
     the ability-driven quick use (0x14A5EA640) fills with the material; v72 does not map it.
     In-game check under FEA-322, not run.
+- [11-26-2026] (22:37:39) On `feat/feature-widget-quick-hit-tree`: The Boon of the Elder Tree
+  (220059) gives wood (FEA-360), as official `widgetQuickHitTree` and
+  `getWidgetQuickHitTreeOutput` do (design under "Quick hit tree"). The hit tree row now carries
+  its ability group in the quick-use slot, as official's class extends the attach ability
+  trigger; its quick use starts group 30 and arms `WidgetState::hit_tree_armed`; the seam's
+  `WidgetQuickHitTreeReq` handler checks, disarms, picks the trees and grants each type's owed
+  drops through player-core's `quick_hit`, straight to the bag. 017's `WidgetRow` reads
+  `hitRadius`, `hitRadiusTolerance` and `hitNumLimit` (8, 0.5 and 20 in the 7.2 pack). Not built:
+  the talent extra drop (no `talentExtraDropId` in 7.2) and the `ITEM_LIMIT_HIT_TREE_DROP` item
+  limit. 009 maps the 7.2 `QuickUseWidgetReq.material_id` at 1591; the client fills it only on
+  the ability-driven quick use beside a detector param, official 3.4 has no such field, so the
+  server leaves it unread (Open questions). The ToyCrystal (220049) extends the same trigger in
+  official 3.4 and still does not carry its ability group (not in this task). Tests seen failing
+  first; FEA-360's and PRO-306's in-game checks not run.

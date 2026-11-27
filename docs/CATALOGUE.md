@@ -9521,7 +9521,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [x] **In-game:** `give 220018 1` and use the Kamera from the gadget bag if the client offers it; the use is refused and nothing changes.
 - [x] **FEA-321** Activity widgets (coin collect, water sprite, miracle ring, dig scanner) answer `WIDGET_NOT_ACTIVE` to a quick use while no activity runs them.
   - unit-tested: feature-widget `an_activity_widget_answers_not_active`
-- [x] **FEA-322** Quick use of a client-only gadget (crystal and quick hit tree kinds) is accepted with no server effect and starts its group cooldown. The 7.2 client never sends one for the open page, instrument and take photo kinds: it opens their page or the photo mode itself (the Windsong Lyre reports only `WatcherEventTypeNotify` type 24, `TRIGGER_OPEN_INSTRUMENT_WIDGET_PAGE`), so the server's answer for them (official 3.4's) is never reached.
+- [x] **FEA-322** Quick use of a client-only gadget (crystal and quick hit tree kinds) is accepted with no world effect and starts its group cooldown; the quick hit tree's also allows one tree request (FEA-360). The 7.2 client never sends one for the open page, instrument and take photo kinds: it opens their page or the photo mode itself (the Windsong Lyre reports only `WatcherEventTypeNotify` type 24, `TRIGGER_OPEN_INSTRUMENT_WIDGET_PAGE`), so the server's answer for them (official 3.4's) is never reached.
   - [ ] **In-game:** `give 220025 1`, slot it in quick use and use it; the use is accepted and its cooldown ring counts down.
     - FAIL 2026-11-27 L18-13: Windsong Lyre 220025 slotted (Z icon shows it), Z opens the instrument page at once, but the 7.2 client sends no `QuickUseWidgetReq` (only `WatcherEventTypeNotify` type 24 [220025]), so the server never sees a use and no cooldown ring shows (g25f). The check needs a client-only gadget the 7.2 client reports, or rewording.
     - FAIL 2026-11-26 L18-13: the instrument page opened at once, but the gate trace showed only
@@ -9533,6 +9533,15 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     it near a few trees; the gate trace shows `QuickUseWidgetReq` answered by `QuickUseWidgetRsp`
     for 220059 with retcode 0 and `WidgetCoolDownNotify` for group 30, and the cooldown ring counts
     down 5 s.
+- [x] **FEA-360** The quick hit tree (The Boon of the Elder Tree, 220059) gives the wood of the trees around the character (official `widgetQuickHitTree`): its ability group rides the quick-use slot, a quick use allows one `WidgetQuickHitTreeReq`, which in the big world takes up to 20 trees of a known tree type within 8.5 m (`hitRadius` plus `hitRadiusTolerance`) and gives each tree the drops it has left (3 a tree, `CONST_VALUE_HIT_TREE_DROP_PARAM` slot 2) of its tree type's drop straight to the bag. A spent tree gives nothing until the hit tree memory (10 trees, shared with plain hits) forgets it; a tree type whose wood the bag can't take keeps its trees (`ITEM_EXCEED_LIMIT`); no wood at all is `QUICK_HIT_TREE_EMPTY_TREES`.
+  - unit-tested: player-core `a_quick_hit_owes_each_new_tree_its_full_drops_past_the_cooldown`, `a_quick_hit_owes_a_tree_only_the_drops_plain_hits_left`, `a_spent_tree_owes_nothing_but_counts_as_hit`, `a_quick_hit_skips_a_known_spot_of_another_type`, `a_full_memory_forgets_the_least_recently_hit_tree_for_a_quick_hit`; feature-widget `a_quick_use_arms_one_tree_request_and_starts_the_group`, `an_armed_hit_tree_out_of_quick_use_is_refused`, `known_tree_types_in_reach_are_kept_by_type_farthest_first`, `a_quick_hit_tree_carries_its_ability_group_in_quick_use`, `the_7_2_quick_hit_tree_reads_its_reach_and_tree_limit`
+  - partial: the trees, limits and drops / the talent extra drop (7.2's tree drop rows have no `talentExtraDropId`) and official's `ITEM_LIMIT_HIT_TREE_DROP` item limit
+  - see also: FEA-322, PRO-306
+  - [ ] **In-game:** `give 220059 1`, slot it in quick use and use it next to a few trees in the
+    open world; the gate trace shows `WidgetQuickHitTreeReq` answered by `WidgetQuickHitTreeRsp`
+    with retcode 0, and the bag gains the trees' wood (up to 3 a tree).
+  - [ ] **In-game:** after the 5 s cooldown, use it again at the same few trees; the Rsp answers
+    11211 (`QUICK_HIT_TREE_EMPTY_TREES`) and no wood arrives.
 - [x] **FEA-187** The buff toy gives its buff where the buff's type says (official `addServerBuff`): an avatar buff to the current character, a team buff to the team; a buff with no row or another type is refused before its cooldown starts.
   - unit-tested: feature-widget `a_buff_toy_gives_an_avatar_buff_to_the_avatar_and_a_team_buff_to_the_team`, `a_buff_toy_whose_buff_has_no_row_is_refused_before_its_group_starts`, `only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag`; resources `a_name_in_both_7_2_dumps_keeps_the_plain_copy`, `the_waverider_repair_heal_site_matches_the_7_2_client_invoke`
   - [x] **In-game:** `give 220028 1`, ride a Waverider and let it take damage (ram the shore or a
@@ -13665,6 +13674,11 @@ Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M
   - unit-tested: proto-v72 `v72_widget_report_req_carries_the_collect_at_2_and_the_hint_clears_at_8_and_11`, `v72_quick_use_widget_req_carries_the_force_ignore_cd_flag_at_758`
   - unblocked: `QuickUseWidgetReq.is_force_ignore_cd` recovered (758), nothing left to build
   - [ ] **In-game:** place a Crystalfly Trap and let it collect a crystalfly; the gate trace shows `WidgetReportReq` on 5815 with `is_client_collect` set, and the trap's count rises.
+- [x] **PRO-306** The quick hit tree request decodes: `WidgetQuickHitTreeReq` (7605, the trees at 12, each `HitTreeInfo`'s place at 4 and tree type at 14) and `WidgetQuickHitTreeRsp` (24606, retcode 3); `QuickUseWidgetReq` carries the ability-driven quick use's material at 1591, which the server does not read. Behaviour: FEA-360.
+  - unit-tested: proto-v72 `v72_widget_quick_hit_tree_req_lists_each_tree_at_12_with_its_place_at_4_and_type_at_14`, `v72_widget_quick_hit_tree_rsp_answers_its_retcode_at_3`, `v72_quick_use_widget_req_carries_the_ability_driven_material_at_1591`
+  - [ ] **In-game:** `give 220059 1`, slot it and use it next to a few trees; the gate trace shows
+    `WidgetQuickHitTreeReq` on 7605 with the trees at 12, each with its place at 4 and a tree
+    type at 14, answered on 24606, and no undecodable field.
 - [x] **PRO-152** The one-off gather point detector reaches the map: `OneoffGatherPointDetectorDataNotify` (3178, list at 7) and the detector list in `AllWidgetDataNotify` carry each `OneoffGatherPointDetectorData` with the scene at 4, the map layer at 7, the hint centre at 12 and radius at 11; the 7.2 client files the circle's map mark under the scene at 4. Behaviour: FEA-196.
   - unit-tested: proto-v72 `v72_gather_detector_data_reads_the_scene_at_4_and_the_map_layer_at_7`
   - [x] **In-game:** `give 220002 2`, slot the Geoculus Resonance Stone near Liyue Harbor and use it; the map and minimap draw the hint circle, from `OneoffGatherPointDetectorDataNotify` on 3178 with the scene at 4 and the map layer at 7, and after a relog the circle is still drawn.
