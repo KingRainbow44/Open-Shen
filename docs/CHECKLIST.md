@@ -109,12 +109,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   drops end as official: a slip revive costs a tenth of max HP, the die prompt allows 10 revives
   and the 240 s limit fails the run. Both 3001 checks are blocked (050, 11-26 entry). Tests:
   DUN-89, DUN-91.
-- [ ] **L19-12** (also L18-1, L16-8) With A's friend list open, a kicked friend B stays
-  "Online" although every 2 s `GetBeyondPlayerInfoRsp` lists B with `online_state` 0. Not a
-  server bug: the 7.2 reply handler copies field 2 as sent (0 is Offline, a default is not
-  skipped) and fires the list's refresh event, but the open list redraws only its selected row
-  there, and only in one input mode; rows take the new state when the list is rebuilt. The check
-  is reworded to a tab switch (066, 11-27 entry); rerun it to close. Tests: FEA-81.
 - [ ] **GCG-95** (official shape untried) The redraw's drawn cards go out in a `DRAW` pack of
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
