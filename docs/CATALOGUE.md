@@ -10573,7 +10573,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with activity 2016 scheduled and quest 4007813 finished, cond 2016020 meets and
     accepts step 7368201; `tp 1830.5 235 -931 3`; the gate trace shows `SceneEntityAppearNotify`
     with npc 30249 at 1831.9 234.4 -931.9 and `GroupSuiteNotify` with group 133002165 at suite 1.
-    Talk 7368201 itself cannot be played: the 7.2 client draws no server-sent NPC of block 3002.
+    Talk 7368201 itself cannot be played: the 7.2 client does not draw npc 30249 (1250 and 1251 are
+    `invisiable` readable NPCs of group 133002226 that never draw on any client).
     - FAIL 2026-11-25 L10-5: npc 30249 is sent at its point once cond 2016020 meets, but the 7.2 client never draws it, so talk 7368201 cannot start
   - [x] **In-game:** with activity 2012 open and cond 2012011 met as above, relog; npc 30064 stands
     at group 133209077 and quest 7268501 is accepted.
