@@ -25,22 +25,17 @@ pub(super) fn state_not_equal(cx: &CondCx, cond: &QuestCond) -> bool {
     named_state(cx, cond).is_some_and(|(have, want)| have != want)
 }
 
-/// The 7.2 client's own check: `params[0]` started or finished, `params[1]` not yet ended.
+/// 7.2 client's check: `params[0]` started or finished, `params[1]` not ended; missing is quest 0.
 pub(super) fn state_interval(cx: &CondCx, cond: &QuestCond) -> bool {
-    let [first, second, ..] = cond.params[..] else {
-        return false;
-    };
-    let state_of = |quest: i64| {
+    let state_of = |index: usize| {
+        let quest = cond.params.get(index).copied().unwrap_or(0);
         u32::try_from(quest).map_or(QuestState::None, |quest| {
             state(cx.world, cx.player, QuestId(quest))
         })
     };
 
-    let started = matches!(
-        state_of(first),
-        QuestState::Unfinished | QuestState::Finished
-    );
-    let ended = matches!(state_of(second), QuestState::Finished | QuestState::Failed);
+    let started = matches!(state_of(0), QuestState::Unfinished | QuestState::Finished);
+    let ended = matches!(state_of(1), QuestState::Finished | QuestState::Failed);
 
     started && !ended
 }
@@ -126,8 +121,13 @@ mod tests {
             params: vec![i64::from(QUEST.0)],
             ..interval.clone()
         };
+        let empty = QuestCond {
+            params: vec![],
+            ..interval.clone()
+        };
         set_state(&mut harness, QUEST, QuestState::Unfinished);
-        assert!(!state_interval(&cx(&harness), &short));
+        assert!(state_interval(&cx(&harness), &short));
+        assert!(!state_interval(&cx(&harness), &empty));
     }
 
     #[test]
