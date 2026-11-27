@@ -98,12 +98,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
   and the season intro replays on every open. Fixed for rerun: the notifies' own `is_viewed` is
   sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.
-- [ ] **L4-3** (fixed for rerun) Hide and seek shows none of its stage countdowns. Official 3.4
-  sends each stage's `MultistagePlayInfoNotify` with the stage's scene second and map duration, as
-  ours does, and the 7.2 client reads `begin_time + duration` against its scene clock, but it
-  draws no full stage countdown: the prepare shows the pick page waiting, the pick counts down its
-  last 5 s, the hide its last 3 s, and the seek's timer is the group's challenge. No server
-  change; the check is reworded to what 7.2 draws (051, 11-26 16:33 entry). Tests: WLD-347.
+- [ ] **L19-5** Hide and seek's seek shows the group's 210 s challenge timer, which runs out 30 s
+  before the map's 240 s seek stage ends; the other stage countdowns now draw (L4-3 closed).
+  Either the check's 240 s is wrong or the challenge should span the stage. Tests: WLD-347.
 - [ ] **H26-1** (fixed for rerun) Hide and seek: nothing keeps players in the play area or the
   hunter penned during prepare, pick and hide (reported by the human 2026-11-26). Official 3.4
   holds them only through the group (suite 3's walls, cage 118001 at state 0 with the hunter's
@@ -122,13 +119,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   gives back at the end the co-op team an avatar pick replaced (051, "Hide and seek skill pick,
   end team and client info"). Still blocked: the skills' ability groups (079's gallery indexes).
   Tests: WLD-347, WLD-386.
-- [ ] **H26-3** (fixed for rerun) Hide and seek shows no explicit hider and hunter assignment
+- [ ] **H26-3** Hide and seek shows no explicit hider and hunter assignment
   (reported by the human 2026-11-26). Cause: the hunter was always the lowest uid; official 3.4
   picks the player with the most plays as a hider (lowest uid on a tie) and counts each player's
   identity on its first entry, which ours now does. The client is told the roles as official:
   `hunter_uid` and `hider_uid_list` in each stage info and the group's role banners at the hide;
   the 7.2 pick page that lists them before the hide reads them from the v4 info the play now
-  sends (L18-2). Tests: WLD-347.
+  sends (L18-2). Rerun L19-3: the roles swap and the pick page names them, but the 7.2 client
+  shows no banner for `NormalUidOpNotify` 16 and 17 at the hide. Tests: WLD-347.
 - [ ] **B-13** The Anemoculus watcher event was never seen; the test now says to approach from out
   of sight, never by `tp` (the client reports it on sighting). Rerun QST-147.
 - [ ] **L15-5** (reworded for rerun) World quest 21023's reward at rank 60 shows only the
@@ -272,6 +270,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `slow_inputs` rose from 28 to 36, and the guest's own world logged a 491 ms call on its first
   leave. The slow warning is throttled to powers of two, so the log alone cannot show "no
   warning". Tests: ACC-42.
+- [ ] **L19-4** Hide and seek's `UpdatePlayerGalleryScore` calls (hunter win, caught hider) are
+  refused with "bad argument gallery_id" while gallery 7055 runs, and its
+  `AddExhibitionReplaceableData` keys (`hunter_catch_sum`, `is_hunter`, ...) are unknown. Nothing
+  shows in game; the gallery never gets the result. Tests: WLD-347.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25

@@ -5701,7 +5701,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `the_count_reads_0_without_an_opening_activity`; game
     `a_start_takes_the_player_with_the_most_plays_as_a_hider_as_hunter`,
     `a_guest_s_request_goes_through_the_world_owner_s_activity`
-  - blocked: bug L4-3, bug H26-1, bug H26-2, bug H26-3
+  - blocked: bug L19-5, bug H26-1, bug H26-2, bug H26-3
   - see also: FEA-275
   - [ ] **In-game:** run
     `open-shen-cli activity calendar set activity 5111001 5111 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`;
@@ -5711,14 +5711,10 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     prepare; in the 70 s pick it counts down its last 5 seconds; the 40 s hide closes it and
     starts gallery 7055; the seek shows the group's 240 s challenge timer, and the play ends 20 s
     after the seek.
-    - FAIL 2026-11-24 L4-3: the group loaded and both players landed on their born points, but
-      neither client showed the prepare, pick and hide countdowns (the seek showed only the
-      challenge timer), also after the battle info fix
-    - Fixed for rerun (check reworded, no server change): official 3.4 sends each stage's
-      `MultistagePlayInfoNotify` with `begin_time` the stage's scene second and `duration` its
-      map seconds, as here; the 7.2 client draws no full stage countdown, only the pick's last
-      5 s and the hide's last 3 s from `begin_time + duration` against its scene clock (051,
-      11-26 16:33 entry).
+    - FAIL 2026-11-27 L19-5: every stage ran on time and the pages drew their countdowns (prepare
+      page waiting, pick countdown, ready cut to 5 s, hide 40 s with gallery 7055, end 20 s after
+      the seek), but the seek's challenge timer read 210 s (the group's `duration`), running out
+      30 s before the 240 s seek stage ends
   - [x] **In-game:** run
     `open-shen-cli activity calendar set activity 5111001 5111 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`;
     with a second player in the owner's world, both `tp 1970 211 -885 3`, then the owner runs
@@ -5730,31 +5726,33 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     the edge of the play area during the hide stage; the group's walls (suite 3) stand around it,
     the client keeps the player inside gallery 7055's area, and the hunter stays penned at the
     cage (gadget 118001) until the seek starts.
-  - [ ] **In-game:** (H26-2) with the setup above and each player fielding a full team before the
+  - [x] **In-game:** (H26-2) with the setup above and each player fielding a full team before the
     start, after the prepare's move onto the born points each client shows one avatar in its team
     bar (its current one) and the other player's single avatar; after the play ends each team bar
     is full again for a player who picked no avatar in the pick stage.
   - [ ] **In-game:** (H26-3) run the setup above twice in the same world; the first round's hunter
     is the lower uid, and the second round's hunter is the other player (the first round's
     hider); at each hide stage the hunter sees the hunter banner and the hider the hider banner.
-  - [ ] **In-game:** (L18-2) with the setup above, the prepare opens the hide and seek pick page
+    - FAIL 2026-11-27 L19-3: the hunter swapped to the other player in round two, but neither
+      client showed a role banner at either hide start (`NormalUidOpNotify` 16 and 17 sent)
+  - [x] **In-game:** (L18-2) with the setup above, the prepare opens the hide and seek pick page
     on both clients, which names the hunter and the hider (each player's card shows its current
     avatar); the gate trace shows `MultistagePlayInfoNotify` with play type 16, stage type 36 at
     the prepare, 37 at the pick, 38 at the hide and the seek, and 39 at the settle.
   - [ ] **In-game:** (L18-2) during the pick, one player picks another avatar it owns on the page;
     both clients' pages show that avatar on its card (`HideAndSeekPlayerSetAvatarNotify`) and its
     field holds only that avatar; a pick of the same avatar during the hide changes nothing.
-  - [ ] **In-game:** (L18-2) during the pick, both players press ready; each page marks the other
+  - [x] **In-game:** (L18-2) during the pick, both players press ready; each page marks the other
     ready as it is pressed, and once both are, the pick ends 5 s later (the next stage info's
     `duration` is the seconds elapsed plus 5) instead of after its 70 s.
   - [ ] **In-game:** during the pick, the guest picks a hider skill other than its slot's default
     on the page; the gate trace shows `HideAndSeekSelectSkillReq` (20612) answered by
     `HideAndSeekSelectSkillRsp` (2876) with retcode 0 and that skill in its list, and both pages
     show it in the guest's battle info (the next `MultistagePlayInfoNotify`).
-  - [ ] **In-game:** with each player fielding a full team, the guest picks another avatar during
+  - [x] **In-game:** with each player fielding a full team, the guest picks another avatar during
     the pick (its field holds only that avatar); once the play ends after the settle, the guest's
     team bar shows its full co-op team again, as does the owner's.
-  - [ ] **In-game:** a guest's avatar pick and ready during the pick act as the owner's do (the
+  - [x] **In-game:** a guest's avatar pick and ready during the pick act as the owner's do (the
     server log shows no "refused" or "outside a play" line for the guest).
 - [x] **WLD-385** The owner's `hideandseek end` is refused while the play settles.
   - [x] **In-game:** run
