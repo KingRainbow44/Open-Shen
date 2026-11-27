@@ -1828,3 +1828,10 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   `forceAcceptQuestByMUIP` on a finished non-repeatable one. Left open: official GM also refuses a
   finished repeatable parent and skips the single-mode check, and a coop start point forces its
   accept with no parent check at its call site; ours accepts the first and checks the other two.
+- [11-27-2026] (14:53:48) A quest state or quest var content update tries only the steps that can
+  read it, as official `updateQuestContentProgress` reads `event_quest_map_`: the steps whose
+  `QUEST_STATE_EQUAL` or `QUEST_STATE_NOT_EQUAL` content names the quest, or the main's own steps
+  for a quest var (official `onQuestVarUpdate`), plus every rolled random step, whose rows the
+  tables lack. Every other content handler returns nothing on those two events, which a test
+  pins. Other events still try every unfinished quest. Found on the co-op return login (030,
+  same date).

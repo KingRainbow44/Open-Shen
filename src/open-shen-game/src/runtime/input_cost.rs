@@ -289,11 +289,8 @@ fn saved(var: &str) -> Option<(Uid, Vec<u8>)> {
     Some((uid, blob))
 }
 
-/// The host and the guest in the host's world, both standing at `CAMP` with its monsters loaded.
-async fn coop_at_camp(
-    pack: std::path::PathBuf,
-    saves: [Option<(Uid, Vec<u8>)>; 2],
-) -> (Coop, Pair) {
+/// The stock game on the real pack, its clock at today's date, nobody logged in yet.
+async fn coop_on(pack: std::path::PathBuf) -> Coop {
     let game: GameSections = toml::from_str("tunnel = { listen = \"mem\" }").unwrap();
     let resources = ResourcesConfig { path: pack };
     let (data, layouts, vision, scripts) = crate::load_pack(resources, &game).await.unwrap();
@@ -315,7 +312,16 @@ async fn coop_at_camp(
         .env
         .clock
         .set_offset_ms(i64::try_from(today).unwrap_or_default());
-    let mut coop = Coop::launch_on(harness, false).await;
+
+    Coop::launch_on(harness, false).await
+}
+
+/// The host and the guest in the host's world, both standing at `CAMP` with its monsters loaded.
+async fn coop_at_camp(
+    pack: std::path::PathBuf,
+    saves: [Option<(Uid, Vec<u8>)>; 2],
+) -> (Coop, Pair) {
+    let mut coop = coop_on(pack).await;
     let [host, guest] = saves;
     let pair = Pair {
         host: host.as_ref().map_or(HOST, |(uid, _)| *uid),
@@ -749,5 +755,35 @@ async fn a_guest_leaving_and_rejoining_three_times_stalls_neither_world() {
     }
 
     drop(stall);
+    coop.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs OPEN_SHEN_TEST_PACK and minutes; run with --ignored --nocapture"]
+async fn a_saved_player_logging_in_to_its_own_world_logs_its_phase_times() {
+    let (Some(pack), Some((uid, blob))) = (
+        std::env::var_os("OPEN_SHEN_TEST_PACK"),
+        saved("OPEN_SHEN_TEST_GUEST_SAVE"),
+    ) else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK or OPEN_SHEN_TEST_GUEST_SAVE is unset");
+        return;
+    };
+    let level = [
+        "warn",
+        "open_shen_game::login::enter=debug",
+        "open_shen_ecs::plugin=debug",
+    ]
+    .join(",");
+    let logging = LoggingConfig {
+        level,
+        format: LogFormat::Text,
+    };
+    let _log = init_logging(&logging).unwrap();
+    let mut coop = coop_on(pack.into()).await;
+
+    // A running server has worked out 058's startabilities before any guest comes home.
+    log_in(&mut coop, HOST_SESSION, HOST, None).await;
+    log_in(&mut coop, GUEST_HOME_SESSION, uid, Some(blob)).await;
+
     coop.shutdown().await;
 }

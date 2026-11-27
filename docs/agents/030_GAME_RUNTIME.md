@@ -1365,3 +1365,30 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   `a_batch_add_inside_a_hold_leaves_the_refresh_to_the_hold` (player-watcher), seen failing
   first; the quest, achievement and persist changes keep their behaviour and their existing
   tests cover it. In-game check under ACC-42, not run.
+- [11-27-2026] (14:53:48) on `fix/game-coop-leave-rejoin-slow-spots` (ACC-42, L21-2): the two
+  slow spots left on the rerun. The host world's slow `TowerAllDataReq` was not the tower: its
+  handler answers in well under a millisecond on the real pack, and the same request answered at
+  once on the other two joins. Its time counts from the game's receipt, so it waited behind
+  something the log cannot name, as ticks and timer wakes were never timed and the slow call
+  warnings share one throttle. Ticks and timer wakes now warn over `slow_input_ms` with their own
+  time, like calls, so the next rerun names what held the world. The guest's own world: the slow
+  call is the return login, whose `enter of` laps put most of it in player-quest's login round.
+  The ignored bench `a_saved_player_logging_in_to_its_own_world_logs_its_phase_times`
+  (`input_cost.rs`, the guest's `player.blob` in `OPEN_SHEN_TEST_GUEST_SAVE`) replays it on the
+  real pack after a born player warms 058's startability memo; per-op timings showed the round's
+  rollbacks queueing a quest state and a quest var update per main, each walking every unfinished
+  quest (several hundred on that save) and every content of each. Official
+  `internalUpdateQuestContentProgress` reads `event_quest_map_`, the quests holding a content of
+  the updated type; `QuestTables::content_candidates` now indexes the steps by content kind and
+  first param, and `apply_update` tries for a quest state event only the steps whose state
+  content names that quest, and for a quest var event only the main's own steps, plus any rolled
+  random step (058 entry). Other events still try every quest. The trial check after each
+  outermost quest op drain walked every child of the player, its weapons and artifacts included;
+  player-core's `trial_avatars` now returns at once when no trial avatar belongs to the player.
+  Left as they are, each official or out of this slice: the group loads `RefreshGroupSuite`
+  makes (official `findGroup` loads a missing group), the restore's `Spawned` hooks, the daily
+  task login and the cond accept pass. Tests
+  `a_step_is_listed_under_each_finish_and_fail_content_by_its_first_param` (resources) and
+  `no_handler_outside_an_events_content_kinds_moves_on_it` (058), seen failing first, and
+  `a_quest_state_reaches_the_steps_naming_it_and_a_quest_var_its_mains_steps` (058). In-game
+  check under ACC-42, not run.

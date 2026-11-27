@@ -89,6 +89,7 @@ pub struct QuestTables {
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
+    by_content: BTreeMap<(QuestContentType, i64), Vec<QuestId>>,
     entrances: BTreeMap<MainQuestId, Vec<QuestId>>,
     chapter_begun_by: BTreeMap<MainQuestId, ChapterId>,
     chapter_ended_by: BTreeMap<QuestId, ChapterId>,
@@ -159,6 +160,13 @@ impl QuestTables {
         self.post_quests.get(&quest).map_or(&[], Vec::as_slice)
     }
 
+    /// Official `event_quest_map_`: steps with a finish or fail content of `kind` on `param`.
+    pub fn content_candidates(&self, kind: QuestContentType, param: i64) -> &[QuestId] {
+        self.by_content
+            .get(&(kind, param))
+            .map_or(&[], Vec::as_slice)
+    }
+
     /// Official `findParentQuestEntrance`: the steps a main with no parent record may start from.
     pub fn entrances_of(&self, main: MainQuestId) -> &[QuestId] {
         self.entrances.get(&main).map_or(&[], Vec::as_slice)
@@ -191,6 +199,16 @@ impl QuestTables {
                 .entry(sub.main)
                 .or_default()
                 .push((sub.order, sub.id));
+            for content in sub.finish_cond.iter().chain(&sub.fail_cond) {
+                let Some(kind) = content.kind.known() else {
+                    continue;
+                };
+                let first = content.params.first().copied().unwrap_or(0);
+                self.by_content
+                    .entry((kind, first))
+                    .or_default()
+                    .push(sub.id);
+            }
             let Some(accept) = &sub.accept else {
                 continue;
             };
@@ -229,6 +247,7 @@ impl QuestTables {
             .by_accept_cond
             .values_mut()
             .chain(self.post_quests.values_mut())
+            .chain(self.by_content.values_mut())
         {
             list.dedup();
         }
@@ -586,6 +605,36 @@ mod tests {
             [QuestId(35104), QuestId(35100), QuestId(35101)]
         );
         assert!(tables.subs_of(MainQuestId(999)).is_empty());
+    }
+
+    #[test]
+    fn a_step_is_listed_under_each_finish_and_fail_content_by_its_first_param() {
+        let state_of_7 = QuestContent {
+            kind: TypeName::Known(QuestContentType::QuestStateEqual),
+            params: vec![7, 3],
+            ..QuestContent::default()
+        };
+        let no_param = QuestContent {
+            kind: TypeName::Known(QuestContentType::QuestVarLess),
+            ..QuestContent::default()
+        };
+        let mut step = sub(100, 1, 1, vec![]);
+        step.finish_cond = vec![state_of_7.clone()];
+        step.fail_cond = vec![no_param];
+        let mut twice = sub(101, 1, 2, vec![]);
+        twice.finish_cond = vec![state_of_7.clone(), state_of_7];
+        let tables = tables(vec![step, twice, sub(102, 1, 3, vec![])], vec![]);
+
+        let state_equal = QuestContentType::QuestStateEqual;
+        assert_eq!(
+            tables.content_candidates(state_equal, 7),
+            [QuestId(100), QuestId(101)]
+        );
+        assert_eq!(
+            tables.content_candidates(QuestContentType::QuestVarLess, 0),
+            [QuestId(100)]
+        );
+        assert!(tables.content_candidates(state_equal, 8).is_empty());
     }
 
     #[test]

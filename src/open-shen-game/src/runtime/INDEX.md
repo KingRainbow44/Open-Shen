@@ -34,7 +34,9 @@ packets to it, dispatch, settle and the flush back to the gates.
   input, mixed and per kind, and one authority refresh over the loaded entities. A second bench has
   the guest leave and rejoin three times and prints the longest wait of a call queued on the
   host's world for each; `OPEN_SHEN_TEST_HOST_SAVE` and `OPEN_SHEN_TEST_GUEST_SAVE`
-  (`<uid>:<path>` of a `player.blob`) load saved players instead of born ones.
+  (`<uid>:<path>` of a `player.blob`) load saved players instead of born ones. A third logs the
+  phase times of a saved player's own-world login (`OPEN_SHEN_TEST_GUEST_SAVE`), after a born
+  player has warmed the startability memo.
 - `laps.rs`: `Laps`, the phase lap times of one world call, for the `enter of` and `leave of`
   debug lines.
 - `sessions.rs`: `SessionTable` (`Route` per `SessionKey`, `kick`, `end_transfer`), `SessionRef`,
@@ -43,8 +45,8 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `stats.rs`: `WorldStats`, the `open_shen_game_*` metrics, `aoi_growth` (the `aoi_*` counters from
   `AoiStats`), their descriptions (player-quest's exec failure counter too) and `throttle`.
 - `task.rs`: `WorldTask`: the world seed (with the world's `ServerCalls`), the select loop,
-  running and sleeping, idle unload, tick and timer wakes, a world call or deferred call slower
-  than `slow_input_ms` warned with its own time, the AOI counter growth after each wake,
+  running and sleeping, idle unload, tick and timer wakes, a world call, deferred call, tick or
+  timer wake slower than `slow_input_ms` warned with its own time, the AOI counter growth after each wake,
   the panic guard and schedule rebuild, deferred calls, `supervise`; a lowered admin offset takes
   the world's clock, wall timers and save and ping stamps back with it, and a raised one moves the
   ping stamps forward, so the ping timeout never reads the jump; an offset moved either way queues

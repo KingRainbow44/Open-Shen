@@ -23,6 +23,7 @@ use crate::tables;
 const LAST_FIXED_PARENT: u32 = 99_999;
 /// Official `isRandomQuest`: every id above this is a run-time step.
 const LAST_FIXED_QUEST: u32 = 9_999_999;
+pub(crate) const FIRST_RANDOM_QUEST: QuestId = QuestId(LAST_FIXED_QUEST + 1);
 
 pub fn is_random_parent(main: MainQuestId) -> bool {
     main.0 > LAST_FIXED_PARENT
