@@ -96,6 +96,14 @@ enum Body {
         limit: u32,
         count: u32,
     },
+    DownLess {
+        limit: u32,
+        count: u32,
+    },
+    BeatenLess {
+        limit: u32,
+        count: u32,
+    },
     Trigger(Counter),
     Lua(Counter),
     GuardHp {
@@ -219,6 +227,21 @@ impl Cond {
                 };
                 (CondState::Meet, body)
             }
+            CondKind::DownLess => {
+                let body = Body::DownLess {
+                    limit: at(0)?,
+                    count: 0,
+                };
+                (CondState::Meet, body)
+            }
+            CondKind::BeatenLess => {
+                // Official 3.4 sets the count, not the limit, so the first hit fails it.
+                let body = Body::BeatenLess {
+                    limit: 0,
+                    count: at(0)?,
+                };
+                (CondState::Meet, body)
+            }
             CondKind::DieLess => {
                 let body = Body::DieLess {
                     limit: at(0)?,
@@ -333,7 +356,10 @@ impl Cond {
                 last_ms,
                 ..
             } => seconds(last_ms + interval_ms),
-            Body::FrozenLess { count, .. } | Body::DieLess { count, .. } => *count,
+            Body::FrozenLess { count, .. }
+            | Body::DieLess { count, .. }
+            | Body::DownLess { count, .. }
+            | Body::BeatenLess { count, .. } => *count,
             Body::Trigger(counter) | Body::Lua(counter) => counter.count,
             Body::GuardHp { percent, .. } => hp_progress(*percent),
             Body::ChildSucc(points) | Body::ChildFail(points) => points.points,
@@ -500,6 +526,28 @@ impl Cond {
             effects.extend(self.not_meet(false));
         }
         effects
+    }
+
+    pub fn on_avatar_down(&mut self) -> Vec<Effect> {
+        let Body::DownLess { limit, count } = &mut self.body else {
+            return Vec::new();
+        };
+        *count = count.saturating_add(1);
+        let notify = Effect::Notify(*count);
+        let verdict = (*count >= *limit).then_some(false);
+
+        self.count_verdict(notify, verdict)
+    }
+
+    pub fn on_avatar_beaten(&mut self) -> Vec<Effect> {
+        let Body::BeatenLess { limit, count } = &mut self.body else {
+            return Vec::new();
+        };
+        *count = count.saturating_add(1);
+        let notify = Effect::Notify(*count);
+        let verdict = (*count >= *limit).then_some(false);
+
+        self.count_verdict(notify, verdict)
     }
 
     pub fn on_gadget_hp(&mut self, group: u32, config: u32, died: bool, hp: f32) -> Vec<Effect> {
@@ -1019,6 +1067,50 @@ mod tests {
             frozen.on_avatar_frozen(),
             [Effect::Notify(2), Effect::Broken { timeout: false }]
         );
+    }
+
+    #[test]
+    fn down_less_breaks_at_its_limit() {
+        let mut down = cond(CondKind::DownLess, &[2]);
+        assert_eq!(down.state, CondState::Meet);
+        assert_eq!(down.notify_value(), Some(0));
+        assert!(down.on_avatar_beaten().is_empty());
+        assert_eq!(down.on_avatar_down(), [Effect::Notify(1)]);
+        assert_eq!(
+            down.on_avatar_down(),
+            [Effect::Notify(2), Effect::Broken { timeout: false }]
+        );
+        assert_eq!(down.progress(NOW), 2);
+    }
+
+    #[test]
+    fn beaten_less_starts_at_its_param_and_breaks_on_the_first_hit() {
+        let mut beaten = cond(CondKind::BeatenLess, &[3]);
+        assert_eq!(beaten.state, CondState::Meet);
+        assert_eq!(beaten.notify_value(), Some(3));
+        assert!(beaten.on_avatar_down().is_empty());
+        assert_eq!(
+            beaten.on_avatar_beaten(),
+            [Effect::Notify(4), Effect::Broken { timeout: false }]
+        );
+        assert_eq!(beaten.state, CondState::NotMeet);
+    }
+
+    #[test]
+    fn down_and_beaten_less_need_their_param() {
+        let cx = InitCx {
+            now_ms: NOW,
+            is_child: false,
+            guarded_hp: None,
+        };
+        for kind in [CondKind::DownLess, CondKind::BeatenLess] {
+            let spec = CondSpec {
+                kind,
+                param_index: 2,
+                params: Vec::new(),
+            };
+            assert!(Cond::new(&spec, cx).is_none(), "{kind:?}");
+        }
     }
 
     #[test]

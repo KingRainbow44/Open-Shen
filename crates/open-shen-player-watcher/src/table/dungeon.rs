@@ -1,4 +1,7 @@
+use open_shen_ecs::prelude::{Avatar, owner_of};
+use open_shen_player_core::avatar::AvatarCore;
 use open_shen_player_core::dungeon_records::{DungeonRecords, FirstPass, RunMode};
+use open_shen_player_core::team::facts::FieldAvatars;
 use open_shen_types::DungeonId;
 
 use super::{Cx, id_set};
@@ -125,6 +128,38 @@ pub(super) fn done_dungeon_with_same_element_avatars(
     (most_of_one_element >= config.param(0)?).then_some(Step::Add(1))
 }
 
+/// Official `LevelAvatarFinishDungeonCountWatcher`; assumed p0 level, p1 avatars, p2 dungeons.
+pub(super) fn level_avatar_finish_dungeon_count(
+    cx: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::DungeonFinished { dungeon_id, .. } = *event else {
+        return None;
+    };
+    if !id_set(config, 2).contains(&dungeon_id.0) {
+        return None;
+    }
+
+    let level = config.param(0).unwrap_or(0);
+    let avatars = id_set(config, 1);
+    let field = cx.world.get_resource::<FieldAvatars>()?;
+    let satisfied = field.0.iter().any(|&avatar| {
+        let own = owner_of(cx.world, avatar).is_some_and(|(owner, _)| owner == cx.player);
+        let at_level = cx
+            .world
+            .get::<AvatarCore>(avatar)
+            .is_some_and(|core| core.level >= level);
+        let listed = cx
+            .world
+            .get::<Avatar>(avatar)
+            .is_some_and(|row| avatars.contains(&row.avatar_id.0));
+        own && at_level && listed
+    });
+
+    satisfied.then_some(Step::Add(1))
+}
+
 /// Official `DungeonEntryToBeExploredWatcher`: p0 the entrance's scene point.
 pub(super) fn dungeon_entry_to_be_explored(
     _: &Cx,
@@ -139,6 +174,7 @@ pub(super) fn dungeon_entry_to_be_explored(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::avatar::AvatarCore;
     use open_shen_player_core::dungeon_records::{DungeonRecords, FirstPass, RunMode};
     use open_shen_player_core::event::{PlayerEventKind, emit_player};
     use open_shen_player_core::team::facts::FieldAvatars;
@@ -371,6 +407,64 @@ mod tests {
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
         assert_eq!(harness.progress(three).unwrap().cur, 0);
+    }
+
+    fn level_avatar(avatars: &str, dungeons: &str) -> crate::WatcherConfig {
+        config(
+            WatcherTriggerType::LevelAvatarFinishDungeonCount,
+            ["20", avatars, dungeons, "", ""],
+            3,
+        )
+    }
+
+    #[test]
+    fn a_listed_domain_won_with_a_listed_avatar_at_the_level_counts() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(BOWMAN);
+        harness.obtain_avatar(SWORDSMAN);
+        let (bowman, swordsman) = (harness.avatar(BOWMAN), harness.avatar(SWORDSMAN));
+        harness.world.get_mut::<AvatarCore>(bowman).unwrap().level = 19;
+        harness
+            .world
+            .get_mut::<AvatarCore>(swordsman)
+            .unwrap()
+            .level = 20;
+        harness
+            .world
+            .insert_resource(FieldAvatars(vec![bowman, swordsman]));
+        let both = format!("{};{}", BOWMAN.0, SWORDSMAN.0);
+        let bowman_only = WatcherId::new(WatcherKind::Investigation, 2);
+        let no_domain = WatcherId::new(WatcherKind::Investigation, 3);
+        harness.add(ID, &level_avatar(&both, "4022;4300"));
+        harness.add(bowman_only, &level_avatar(&BOWMAN.0.to_string(), "4022"));
+        harness.add(no_domain, &level_avatar(&both, ""));
+
+        domain_run(&mut harness, OTHER_DOMAIN);
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
+        domain_run(&mut harness, DOMAIN);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(bowman_only).unwrap().cur, 0);
+        assert_eq!(harness.progress(no_domain).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn a_listed_avatar_off_the_field_does_not_count() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(BOWMAN);
+        harness.obtain_avatar(SWORDSMAN);
+        let (bowman, swordsman) = (harness.avatar(BOWMAN), harness.avatar(SWORDSMAN));
+        harness
+            .world
+            .get_mut::<AvatarCore>(swordsman)
+            .unwrap()
+            .level = 90;
+        harness.world.insert_resource(FieldAvatars(vec![bowman]));
+        harness.add(ID, &level_avatar(&SWORDSMAN.0.to_string(), "4022"));
+
+        domain_run(&mut harness, DOMAIN);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
     }
 
     #[test]
