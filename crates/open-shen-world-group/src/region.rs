@@ -118,7 +118,11 @@ type MovedQuery = (
     &'static EntityKind,
     Has<CurrentAvatar>,
     Option<&'static PlayerControlled>,
+    Option<&'static Visibility>,
 );
+
+/// A hide or show moves an entity off or on the scene for regions, as a walk does.
+type MovedFilter = Or<(Changed<Transform>, Changed<Visibility>)>;
 
 /// An entity that may have crossed a region border this tick.
 struct Candidate {
@@ -127,12 +131,14 @@ struct Candidate {
     pos: Vec3,
     kind: EntityCategory,
     controller: Option<Uid>,
+    /// Official `isOnScene`: hidden (a goto's old spot, a scene entry) stands in no region.
+    shown: bool,
 }
 
 /// Tick system, `Phase::World`: current avatars and player-controlled entities cross regions.
 pub fn update_regions(
     world: &mut World,
-    moved: &mut QueryState<MovedQuery, Changed<Transform>>,
+    moved: &mut QueryState<MovedQuery, MovedFilter>,
     added: &mut QueryState<Entity, Added<ScriptRegion>>,
 ) {
     let fresh_regions = added.iter(world).next().is_some();
@@ -146,7 +152,6 @@ pub fn update_regions(
     let released = std::mem::take(&mut world.resource_mut::<ReleasedControls>().0);
     drop_departed(world, &released);
     drop_gone_vision_regions(world);
-    regrant_vision_types(world);
     if candidates.is_empty() {
         return;
     }
@@ -243,29 +248,6 @@ fn drop_gone_vision_regions(world: &mut World) {
     }
 }
 
-/// Official re-grants on a goto's re-entry; here the hidden avatar never leaves `RegionMembers`.
-fn regrant_vision_types(world: &mut World) {
-    let mut regions = world.query::<(Entity, &ScriptRegion, &RegionMembers)>();
-    let inside: Vec<(Entity, Entity)> = regions
-        .iter(world)
-        .filter(|(_, shape, _)| !shape.vision_types.is_empty())
-        .flat_map(|(region, _, members)| members.iter().map(move |member| (region, member)))
-        .collect();
-    for (region, member) in inside {
-        // A goto hides the avatar at its old spot until the load ends; wait for it to reappear.
-        let avatar = world
-            .get::<EntityKind>(member)
-            .is_some_and(|kind| kind.0 == EntityCategory::Avatar)
-            && world.get::<Visibility>(member) != Some(&Visibility::Hidden);
-        let held = owner_of(world, member)
-            .and_then(|(player, _)| world.get::<GroupVisionTypes>(player))
-            .is_some_and(|types| types.regions().any(|held| held == region));
-        if avatar && !held {
-            move_vision_types(world, region, member, RegionMove::Enter);
-        }
-    }
-}
-
 /// Official `Region::addRegionGroupVisionType`: avatars only, keyed by the region.
 fn move_vision_types(world: &mut World, region: Entity, avatar: Entity, movement: RegionMove) {
     let types = match world.get::<ScriptRegion>(region) {
@@ -290,13 +272,14 @@ fn move_vision_types(world: &mut World, region: Entity, avatar: Entity, movement
 
 /// Official `canEnterRegion` is true for avatars only; 7.2 players can also drive other entities.
 fn candidate(
-    (entity, in_scene, transform, kind, current, controlled): (
+    (entity, in_scene, transform, kind, current, controlled, visibility): (
         Entity,
         &InScene,
         &Transform,
         &EntityKind,
         bool,
         Option<&PlayerControlled>,
+        Option<&Visibility>,
     ),
 ) -> Option<Candidate> {
     let enters = current || controlled.is_some();
@@ -306,6 +289,7 @@ fn candidate(
         pos: transform.pos,
         kind: kind.0,
         controller: controlled.map(|controlled| controlled.0),
+        shown: visibility != Some(&Visibility::Hidden),
     })
 }
 
@@ -316,7 +300,9 @@ fn crossings(world: &mut World, candidates: &[Candidate]) -> Vec<(Entity, usize,
     for (region, region_scene, shape, members) in regions.iter(world) {
         for (index, candidate) in candidates.iter().enumerate() {
             let was = members.0.contains(&candidate.entity);
-            let inside = candidate.scene == region_scene.scene && shape.contains(candidate.pos);
+            let inside = candidate.shown
+                && candidate.scene == region_scene.scene
+                && shape.contains(candidate.pos);
             match (was, inside) {
                 (false, true) => moves.push((region, index, RegionMove::Enter)),
                 (true, false) => moves.push((region, index, RegionMove::Leave)),
@@ -376,6 +362,7 @@ fn released_in_scene(
         pos: world.get::<Transform>(member)?.pos,
         kind: world.get::<EntityKind>(member)?.0,
         controller: Some(*uid),
+        shown: world.get::<Visibility>(member) != Some(&Visibility::Hidden),
     })
 }
 
@@ -751,7 +738,7 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
         harness
             .world
             .entity_mut(second)
-            .insert((CurrentAvatar, inside));
+            .insert((CurrentAvatar, inside, Visibility::Always));
         harness.tick();
 
         assert!(harness.log().iter().all(|line| !line.starts_with('7')));
@@ -803,7 +790,7 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
         harness
             .world
             .entity_mut(second)
-            .insert((CurrentAvatar, inside));
+            .insert((CurrentAvatar, inside, Visibility::Always));
         despawn_entities(&mut harness.world, &[first], MEET);
         harness.tick();
 
@@ -848,6 +835,74 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
                 (RegionMove::Leave, ConfigId(1), GroupId(7)),
             ]
         );
+    }
+
+    fn group_7_log(harness: &mut Harness) -> Vec<String> {
+        harness
+            .log()
+            .into_iter()
+            .filter(|line| line.starts_with('7'))
+            .collect()
+    }
+
+    /// The owner's shown avatar at `pos`, group 7 not loaded yet, its region 1 at 500, 500.
+    fn group_world(pos: Vec3) -> (Harness, Entity, Entity) {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(500.0, 0.0, 500.0), GROUP)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, pos);
+        let avatar = harness.avatar(OWNER, scene, pos);
+
+        (harness, scene, avatar)
+    }
+
+    #[test]
+    fn a_same_scene_goto_inside_a_region_leaves_it_and_enters_it_again() {
+        use open_shen_world_scene::aoi::Visibility;
+
+        let (mut harness, scene, avatar) = group_world(Vec3::new(100.0, 0.0, 100.0));
+        let group = harness.load(scene, 7);
+        harness.walk(avatar, Vec3::new(505.0, 0.0, 500.0));
+        harness.log();
+
+        harness.world.entity_mut(avatar).insert(Visibility::Hidden);
+        harness.walk(avatar, Vec3::new(503.0, 0.0, 500.0));
+        assert_eq!(group_7_log(&mut harness), ["7 leave 1"]);
+        assert!(inside_of(&harness, group, 1).is_empty());
+
+        harness.world.entity_mut(avatar).insert(Visibility::Always);
+        harness.tick();
+        assert_eq!(group_7_log(&mut harness), ["7 enter 1 1"]);
+        assert_eq!(inside_of(&harness, group, 1), [avatar]);
+    }
+
+    #[test]
+    fn a_region_loaded_around_a_hidden_avatar_waits_for_it_to_show() {
+        use open_shen_world_scene::aoi::Visibility;
+
+        let (mut harness, scene, avatar) = group_world(Vec3::new(505.0, 0.0, 500.0));
+        harness.world.entity_mut(avatar).insert(Visibility::Hidden);
+        let group = harness.load(scene, 7);
+        harness.tick();
+        assert!(group_7_log(&mut harness).is_empty());
+        assert!(inside_of(&harness, group, 1).is_empty());
+
+        harness.world.entity_mut(avatar).insert(Visibility::Always);
+        harness.tick();
+        assert_eq!(group_7_log(&mut harness), ["7 enter 1 1"]);
+    }
+
+    #[test]
+    fn a_region_loaded_around_a_standing_avatar_enters_it_on_the_next_pass() {
+        let (mut harness, scene, avatar) = group_world(Vec3::new(505.0, 0.0, 500.0));
+        let group = harness.load(scene, 7);
+        harness.tick();
+
+        assert_eq!(group_7_log(&mut harness), ["7 enter 1 1"]);
+        assert_eq!(inside_of(&harness, group, 1), [avatar]);
     }
 
     const VISION: &str = r#"
