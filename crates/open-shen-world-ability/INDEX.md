@@ -100,8 +100,11 @@ authorities read.
   groups;
   talent `ModifyAbility` specials into the server override map, those under 7.2's unnamed
   `Hexenzirkel` condition left out, `UnlockTalentParam` into `TalentParams`),
-  `sync_uninitialised_grants` (the same sync for avatars the client has not initialised, run by
-  the seam before a scene team update so it carries their embryos), `init_monster_abilities` and
+  `sync_field_grants` (official `RefreshAbilityGuard` of a team change: the same sync for every
+  listed avatar, a client-initialised one in the scene told by `AbilityChangeNotify` at once, run
+  by the seam before a team change's scene team update so it carries every avatar's embryos;
+  either sync sends only when the embryos or the talent effects actually changed),
+  `init_monster_abilities` and
   `init_gadget_abilities` (excel `FeatureTags` on avatars and monsters, `MonsterConfigId` on
   monsters for their anim events, `GadgetEntityType` on gadgets; official `getAllCommonAbility` order; none for a monster or moving
   gadget while the pack leaves `nonHumanoidMoveAbilities` unnamed, nor for a gadget whose move

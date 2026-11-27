@@ -38,9 +38,7 @@ pub use exec::predicates::{
     FeatureTags, GadgetEntityType, PredicateCtx, PredicateFn, run_predicates,
 };
 pub use exec::{ActionFn, ExecCtx, ExecError, Executors, MixinFn, MixinHooks, UnimplementedStats};
-pub use grant::{
-    MonsterEmbryos, init_gadget_abilities, init_monster_abilities, sync_uninitialised_grants,
-};
+pub use grant::{MonsterEmbryos, init_gadget_abilities, init_monster_abilities, sync_field_grants};
 pub use group::{
     AbilityGroups, GroupTarget, SkillLock, attach_ability_groups, detach_ability_groups,
     set_allow_use_skill,

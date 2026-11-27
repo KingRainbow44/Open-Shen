@@ -18,6 +18,7 @@ use crate::ids::InstancedAbilityId;
 use crate::instance::{Abilities, DEFAULT_OVERRIDE, Embryo, InitState, Origin, remove_ability};
 use crate::state::TalentParams;
 use crate::sync::send_ability_change;
+use crate::values::OverrideMap;
 
 /// One wanted embryo; embryo ids are positional, so the order of a wanted list matters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,37 +178,39 @@ pub(crate) fn sync_granted_abilities(
         })
         .collect();
     for (avatar, existed, talents_changed) in changed {
-        insert_avatar_inputs(world, avatar);
-        let wanted = avatar_wanted(world, avatar);
-        let refreshed = reconcile(world, avatar, &wanted);
-        if talents_changed {
-            refresh_talents(world, avatar);
-        }
-
-        let initialized = world
-            .get::<Abilities>(avatar)
-            .is_some_and(|abilities| abilities.init == InitState::Finished);
-        let in_scene = world.get::<InScene>(avatar).is_some();
-        if existed && (refreshed || talents_changed) && initialized && in_scene {
-            send_ability_change(world, avatar);
+        let refreshed = refresh_grants(world, avatar, talents_changed);
+        if existed && refreshed {
+            tell_if_loaded(world, avatar);
         }
     }
 }
 
-/// Official `RefreshAbilityGuard` before a team update: an uninitialised avatar's embryos, now.
-pub fn sync_uninitialised_grants(world: &mut World, avatars: &[Entity]) {
+/// Official `RefreshAbilityGuard` of a team change: each avatar's grants, a loaded one told now.
+pub fn sync_field_grants(world: &mut World, avatars: &[Entity]) {
     for &avatar in avatars {
-        let initialised = world
-            .get::<Abilities>(avatar)
-            .is_some_and(|abilities| abilities.init == InitState::Finished);
-        if initialised {
-            continue;
+        if refresh_grants(world, avatar, true) {
+            tell_if_loaded(world, avatar);
         }
+    }
+}
 
-        insert_avatar_inputs(world, avatar);
-        let wanted = avatar_wanted(world, avatar);
-        reconcile(world, avatar, &wanted);
-        refresh_talents(world, avatar);
+/// The embryos, and the talent effects on `talents`; whether either actually changed.
+fn refresh_grants(world: &mut World, avatar: Entity, talents: bool) -> bool {
+    insert_avatar_inputs(world, avatar);
+    let wanted = avatar_wanted(world, avatar);
+    let embryos = reconcile(world, avatar, &wanted);
+    let talents = talents && refresh_talents(world, avatar);
+
+    embryos || talents
+}
+
+fn tell_if_loaded(world: &mut World, avatar: Entity) {
+    let initialized = world
+        .get::<Abilities>(avatar)
+        .is_some_and(|abilities| abilities.init == InitState::Finished);
+    let in_scene = world.get::<InScene>(avatar).is_some();
+    if initialized && in_scene {
+        send_ability_change(world, avatar);
     }
 }
 
@@ -444,11 +447,13 @@ fn talent_params(world: &World, avatar: Entity) -> TalentParams {
         .unwrap_or_default()
 }
 
-/// A talent change: new `TalentParams`, and the server overrides of every held instance refreshed.
-fn refresh_talents(world: &mut World, avatar: Entity) {
+/// New `TalentParams` and every held instance's server overrides; whether either moved.
+fn refresh_talents(world: &mut World, avatar: Entity) -> bool {
     let params = talent_params(world, avatar);
+    let params_changed = world.get::<TalentParams>(avatar) != Some(&params);
     world.entity_mut(avatar).insert(params);
 
+    let before = server_overrides(world, avatar);
     let ids: Vec<InstancedAbilityId> = world
         .get::<Abilities>(avatar)
         .map(|abilities| abilities.iter().map(|instance| instance.id).collect())
@@ -463,8 +468,21 @@ fn refresh_talents(world: &mut World, avatar: Entity) {
             }
         }
     }
-
     seed_talent_specials(world, avatar, &ids);
+
+    params_changed || server_overrides(world, avatar) != before
+}
+
+fn server_overrides(world: &World, avatar: Entity) -> Vec<OverrideMap> {
+    world
+        .get::<Abilities>(avatar)
+        .map(|abilities| {
+            abilities
+                .iter()
+                .map(|instance| instance.server_overrides.clone())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 pub(crate) type GrantQuery = (
@@ -498,6 +516,7 @@ mod tests {
     use open_shen_world_scene::team::{OnField, sync_player_team};
 
     use super::*;
+    use crate::group::attach_ability_groups;
     use crate::instance::AbilityInstance;
     use crate::testing::{
         self, AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, DRIVEN_GADGET, GRANTED, GUARDED,
@@ -1192,7 +1211,24 @@ mod tests {
         );
     }
 
-    /// Stands in for the seam's `team_changed` hook: the field gains `GRANTED`, synced at once.
+    /// `Talent_Unlock` and the test ability groups, so a team change can grant both.
+    fn talents_and_groups(harness: &mut Harness) {
+        let unlock = vec![TalentMixin::UnlockTalentParam {
+            ability_name: "Test_Guarded".to_owned(),
+            talent_param: "Unlock_Test".to_owned(),
+        }];
+        let file = [("Talent_Unlock".to_owned(), unlock)];
+
+        let mut pack = testing::pack();
+        pack.set_avatar(AvatarTables {
+            ability_groups: testing::ability_groups(),
+            open_configs: OpenConfigTable::from_files(vec![file.into_iter().collect()]),
+            ..AvatarTables::default()
+        });
+        harness.world.insert_resource(GameData(Arc::new(pack)));
+    }
+
+    /// Stands in for the seam's `team_changed` hook: the field gains `GRANTED` and a talent.
     fn grant_to_field(world: &mut World) {
         let field: Vec<Entity> = world
             .query_filtered::<Entity, With<OnField>>()
@@ -1202,12 +1238,16 @@ mod tests {
             let mut entity = world.entity_mut(*avatar);
             let mut granted = entity.entry::<GrantedAbilities>().or_default().into_mut();
             GrantedAbilities::set(&mut granted, AbilitySource::TeamResonance, vec![GRANTED]);
+            let mut talents = entity.entry::<GrantedTalents>().or_default().into_mut();
+            let unlock = talent("Talent_Unlock", &[]);
+            GrantedTalents::set(&mut talents, AbilitySource::TeamResonance, vec![unlock]);
         }
-        sync_uninitialised_grants(world, &field);
+
+        sync_field_grants(world, &field);
     }
 
-    /// Each team update or ability change: kind, entity id, and whether it holds `GRANTED`.
-    fn granted_sends(harness: &mut Harness, joiner: u32) -> Vec<(&'static str, u32, bool)> {
+    /// Each team update entry and ability change in send order: kind, entity id, holds `GRANTED`.
+    fn granted_sends(harness: &mut Harness) -> Vec<(&'static str, u32, bool)> {
         let holds = |block: Option<AbilityControlBlock>| {
             block.is_some_and(|block| {
                 block
@@ -1219,28 +1259,27 @@ mod tests {
         let sent = harness.world.resource_mut::<Outbox>().take();
 
         sent.into_iter()
-            .filter_map(|outbound| match outbound.packet {
-                Packet::SceneTeamUpdateNotify(update) => {
-                    let entry = update
-                        .scene_team_avatar_list
-                        .into_iter()
-                        .find(|entry| entry.entity_id == joiner)?;
-                    Some(("team", joiner, holds(entry.ability_control_block)))
-                }
+            .flat_map(|outbound| match outbound.packet {
+                Packet::SceneTeamUpdateNotify(update) => update
+                    .scene_team_avatar_list
+                    .into_iter()
+                    .map(|entry| ("team", entry.entity_id, holds(entry.ability_control_block)))
+                    .collect(),
                 Packet::AbilityChangeNotify(change) => {
                     let held = holds(change.ability_control_block);
-                    Some(("change", change.entity_id, held))
+                    vec![("change", change.entity_id, held)]
                 }
-                _ => None,
+                _ => Vec::new(),
             })
             .collect()
     }
 
     #[test]
-    fn a_team_change_carries_a_joiners_new_embryos_and_tells_the_initialised_avatar_once() {
+    fn a_team_change_tells_the_loaded_avatar_first_and_its_update_carries_every_new_embryo() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         let current = harness.enter(OWNER, scene, Vec3::ZERO);
+        talents_and_groups(&mut harness);
         harness.world.get_mut::<Abilities>(current).unwrap().init = InitState::Finished;
         let joiner = harness.avatar(OWNER);
         let player = harness.player(OWNER);
@@ -1254,13 +1293,18 @@ mod tests {
         harness.clear_sent();
 
         sync_player_team(&mut harness.world, player);
+        let group = [testing::AVATAR_GROUP];
+        attach_ability_groups(&mut harness.world, player, GroupTarget::Avatars, group);
         harness.settle();
 
-        let joiner = harness.entity_id(joiner);
+        let (current, joiner) = (harness.entity_id(current), harness.entity_id(joiner));
         let expected = [
+            ("change", current, true),
+            ("team", current, true),
             ("team", joiner, true),
-            ("change", harness.entity_id(current), true),
+            ("change", current, true),
+            ("change", joiner, true),
         ];
-        assert_eq!(granted_sends(&mut harness, joiner), expected);
+        assert_eq!(granted_sends(&mut harness), expected);
     }
 }

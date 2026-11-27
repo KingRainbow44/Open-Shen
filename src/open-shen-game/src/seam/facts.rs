@@ -7,7 +7,7 @@ use open_shen_player_core::scene_progress::{ScenePoints, SceneProgress};
 use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
 use open_shen_player_core::team::resonance;
 use open_shen_types::{SceneId, Uid};
-use open_shen_world_ability::sync_uninitialised_grants;
+use open_shen_world_ability::sync_field_grants;
 use open_shen_world_scene::area::SceneUnlockFacts;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::{EnteredScene, LeftScene, SceneInitFinished, SceneTeamChanged};
@@ -133,12 +133,12 @@ fn refresh_field_avatars(world: &mut World) {
     }
 }
 
-/// Official `onSceneTeamChange`: the resonances and an uninitialised avatar's embryos come first.
+/// Official `onSceneTeamChange`: the resonances, then the field's grants, before the update.
 fn rebuild_resonances(world: &mut World) {
     refresh_field_avatars(world);
     resonance::rebuild(world);
     let field = world.resource::<FieldAvatars>().0.clone();
-    sync_uninitialised_grants(world, &field);
+    sync_field_grants(world, &field);
 }
 
 /// Official `isInMpMode` inputs: the world's owner, kind, mode and players, the scene's kind.
@@ -200,17 +200,37 @@ fn field_avatars(world: &World) -> FieldAvatars {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::Arc;
+pub(crate) mod tests {
+    use std::fs;
+    use std::path::Path;
+    use std::sync::{Arc, OnceLock};
 
+    use open_shen_player_core::avatar::{AddNotify, by_id, obtain};
     use open_shen_player_core::basic::time::set_paused;
-    use open_shen_types::{EntityCategory, EntityId, SceneId};
+    use open_shen_player_core::team::specified::set_scene_team;
+    use open_shen_player_core::team::{TeamId, TeamPreset, Teams};
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::{
+        AbilityControlBlock, ActionReasonType, EnterSceneReadyReq, SceneInitFinishReq,
+    };
+    use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
+    use open_shen_types::{
+        AbilityHash, AvatarId, ClientSeq, EntityCategory, EntityId, Guid, SceneId,
+    };
+    use open_shen_world_ability::{Abilities, InitState};
     use open_shen_world_dungeon::def::DungeonKind;
+    use open_shen_world_scene::enter::{
+        Arrival, ArrivalFrom, TransferDest, TransferReason, begin_arrival,
+    };
+    use open_shen_world_scene::ids::InScene;
     use open_shen_world_scene::team::OnField;
+    use serde_json::{Value, json};
 
     use super::*;
     use crate::coop::testing::{self, GUEST, HOST};
+    use crate::login::born::tests::HERO;
     use crate::runtime::WorldKey;
+    use crate::runtime::testing::{LEVEL, copy_dir};
 
     const DUNGEON: SceneId = SceneId(1001);
 
@@ -588,5 +608,289 @@ mod tests {
 
         assert!(facts(&world, host).world_mp);
         assert!(facts(&world, host).in_mp());
+    }
+
+    pub(crate) const PYRO: AvatarId = AvatarId(10000902);
+    pub(crate) const PYRO_TWO: AvatarId = AvatarId(10000903);
+    pub(crate) const HYDRO: AvatarId = AvatarId(10000904);
+    pub(crate) const ELECTRO: AvatarId = AvatarId(10000905);
+    pub(crate) const ANEMO: AvatarId = AvatarId(10000906);
+    /// The fixture's Fire (two Pyro) and all-different (four elements) rows, each one ability.
+    pub(crate) const FIRE: AbilityHash = AbilityHash::of("TeamResonance_Fire_Lv2");
+    pub(crate) const ALL_DIFFERENT: AbilityHash = AbilityHash::of("TeamResonance_AllDifferent");
+    pub(crate) const FISHING_GROUP: &str = "AbilityGroup_Fishing_Test";
+    pub(crate) const FISHING: AbilityHash = AbilityHash::of("Fishing_Test");
+
+    /// The fixture pack plus five elemental hero copies and the resonance and fishing abilities.
+    pub(crate) fn resonance_pack() -> Arc<ResourcePack> {
+        static PACK: OnceLock<Arc<ResourcePack>> = OnceLock::new();
+        PACK.get_or_init(|| Arc::new(build_resonance_pack()))
+            .clone()
+    }
+
+    fn build_resonance_pack() -> ResourcePack {
+        let fixture = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../crates/open-shen-resources/tests/fixtures/pack-minimal"
+        );
+        let name = format!("open-shen-game-resonance-{}", std::process::id());
+        let root = std::env::temp_dir().join(name);
+        copy_dir(Path::new(fixture), &root);
+
+        let depot = |avatar: AvatarId| u64::from(avatar.0 - 10_000_000);
+        let skill = |avatar: AvatarId| depot(avatar) * 100 + 4;
+        let elements = [
+            (PYRO, "Fire"),
+            (PYRO_TWO, "Fire"),
+            (HYDRO, "Water"),
+            (ELECTRO, "Electric"),
+            (ANEMO, "Wind"),
+        ];
+        let excel = root.join("ExcelBinOutput");
+        let avatars = elements.map(|(avatar, _)| {
+            let fields =
+                json!({ "skillDepotId": depot(avatar), "candSkillDepotIds": [depot(avatar)] });
+            (u64::from(avatar.0), fields)
+        });
+        push_copies(
+            &excel.join("AvatarExcelConfigData.json"),
+            HERO.into(),
+            &avatars,
+        );
+        let depots =
+            elements.map(|(avatar, _)| (depot(avatar), json!({ "energySkill": skill(avatar) })));
+        push_copies(
+            &excel.join("AvatarSkillDepotExcelConfigData.json"),
+            901,
+            &depots,
+        );
+        let skills =
+            elements.map(|(avatar, element)| (skill(avatar), json!({ "costElemType": element })));
+        push_copies(
+            &excel.join("AvatarSkillExcelConfigData.json"),
+            90104,
+            &skills,
+        );
+
+        let write = |path: &str, json: Value| {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, json.to_string()).unwrap();
+        };
+        let add = |name: &str| json!([{ "$type": "AddAbility", "abilityName": name }]);
+        let talents = json!({
+            "TeamResonance_Fire_Lv2": add("TeamResonance_Fire_Lv2"),
+            "TeamResonance_AllDifferent": add("TeamResonance_AllDifferent"),
+        });
+        write("BinOutput/Talent/TeamResonance.json", talents);
+        let config = |name: &str| json!({ "Default": { "abilityName": name } });
+        let abilities = json!([
+            config("TeamResonance_Fire_Lv2"),
+            config("TeamResonance_AllDifferent"),
+            config("Fishing_Test"),
+        ]);
+        write("BinOutput/Ability/TeamResonance.json", abilities);
+        let group = json!({ FISHING_GROUP: {
+            "abilityGroupTargetType": "ABILITY_GROUP_TARGET_AVATAR",
+            "targetAbilities": [{ "abilityName": "Fishing_Test", "abilityOverride": "" }],
+        }});
+        write("BinOutput/AbilityGroup/Fishing.json", group);
+
+        let config = ResourcesConfig { path: root.clone() };
+        let pack = ResourcePack::load_from(&PackDir::open(&config).unwrap(), &Area::ALL).unwrap();
+        fs::remove_dir_all(&root).unwrap();
+        pack
+    }
+
+    /// Appends a copy of row `template` per entry, with its id and the entry's fields.
+    fn push_copies(path: &Path, template: u64, copies: &[(u64, Value)]) {
+        let mut rows: Vec<Value> = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        let template = rows
+            .iter()
+            .find(|row| row["id"] == template)
+            .unwrap()
+            .clone();
+        for (id, fields) in copies {
+            let mut row = template.clone();
+            row["id"] = (*id).into();
+            for (key, value) in fields.as_object().unwrap() {
+                row[key] = value.clone();
+            }
+            rows.push(row);
+        }
+
+        fs::write(path, Value::from(rows).to_string()).unwrap();
+    }
+
+    /// The co-op test registry with world-ability, whose embryos the team updates carry.
+    pub(crate) fn ability_registry() -> Arc<Registry> {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(crate::coop::plugin());
+        registrar.add(open_shen_world_ability::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(LEVEL);
+        Arc::new(registrar.finish().unwrap())
+    }
+
+    pub(crate) fn obtained(world: &mut World, player: Entity, ids: &[AvatarId]) -> Vec<Entity> {
+        let reason = ActionReasonType::ADD_AVATAR;
+        ids.iter()
+            .map(|id| {
+                obtain(world, player, *id, reason, AddNotify::Skip);
+                by_id(world, player, *id).unwrap()
+            })
+            .collect()
+    }
+
+    /// Each of `ids` obtained by `player`, then its scene team in that order, settled.
+    pub(crate) fn field_team(
+        world: &mut World,
+        registry: &Registry,
+        player: Entity,
+        ids: &[AvatarId],
+    ) -> Vec<Entity> {
+        let avatars = obtained(world, player, ids);
+        let guids: Vec<Guid> = avatars
+            .iter()
+            .map(|avatar| world.get::<ObjectGuid>(*avatar).unwrap().0)
+            .collect();
+        set_scene_team(world, player, &guids);
+
+        let (mut react, limits) = (registry.build_react(), SettleLimits::default());
+        settle(world, registry.routes(), &mut react, limits);
+        avatars
+    }
+
+    /// The client's ability init finished for each of `avatars`.
+    pub(crate) fn loaded(world: &mut World, avatars: &[Entity]) {
+        for avatar in avatars {
+            world.get_mut::<Abilities>(*avatar).unwrap().init = InitState::Finished;
+        }
+    }
+
+    pub(crate) fn entity_id(world: &World, avatar: Entity) -> u32 {
+        world.get::<InScene>(avatar).unwrap().id.raw()
+    }
+
+    /// Each team update entry and ability change in send order, with its `watched` embryos.
+    pub(crate) fn embryo_sends(
+        sent: Vec<(Recipient, Packet)>,
+        watched: &[AbilityHash],
+    ) -> Vec<(&'static str, u32, Vec<AbilityHash>)> {
+        let held = |block: Option<AbilityControlBlock>| -> Vec<AbilityHash> {
+            block
+                .map(|block| block.ability_embryo_list)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|embryo| AbilityHash(embryo.ability_name_hash))
+                .filter(|hash| watched.contains(hash))
+                .collect()
+        };
+
+        sent.into_iter()
+            .flat_map(|(_, packet)| match packet {
+                Packet::SceneTeamUpdateNotify(update) => update
+                    .scene_team_avatar_list
+                    .into_iter()
+                    .map(|entry| ("team", entry.entity_id, held(entry.ability_control_block)))
+                    .collect(),
+                Packet::AbilityChangeNotify(change) => {
+                    vec![(
+                        "change",
+                        change.entity_id,
+                        held(change.ability_control_block),
+                    )]
+                }
+                _ => Vec::new(),
+            })
+            .collect()
+    }
+
+    /// Runs `uid`'s request through its registered handler, queues the answer and settles.
+    fn send_request(world: &mut World, registry: &Registry, uid: Uid, req: Packet) {
+        let Some(Handler::Request(handler)) = registry.handler(req.kind()) else {
+            panic!("no request handler for {:?}", req.kind());
+        };
+        let ctx = HandlerCtx {
+            uid,
+            player: world.resource::<PlayerIndex>().get(uid).unwrap(),
+            client_seq: ClientSeq(1),
+            sent_ms: None,
+        };
+        let rsp = handler(world, &ctx, req);
+        world
+            .resource_mut::<Outbox>()
+            .send_packet(Recipient::Player(uid), rsp);
+
+        let (mut react, limits) = (registry.build_react(), SettleLimits::default());
+        settle(world, registry.routes(), &mut react, limits);
+    }
+
+    #[test]
+    fn a_guests_join_update_carries_the_hosts_new_resonance_embryos() {
+        let registry = ability_registry();
+        let mut world = testing::world(&registry, HOST);
+        world.insert_resource(GameData(resonance_pack()));
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let host_team = field_team(&mut world, &registry, host, &[PYRO, HYDRO]);
+        loaded(&mut world, &host_team);
+        open_shen_world_scene::world::set_mode(&mut world, WorldMode::Multi);
+        let role = WorldRole::Guest;
+        let envelope = SaveEnvelope::default();
+        let guest = registry
+            .restore_player(&mut world, GUEST, &envelope, role)
+            .unwrap();
+        let guest_team = obtained(&mut world, guest, &[PYRO_TWO, ELECTRO]);
+        let guids: Vec<Guid> = guest_team
+            .iter()
+            .map(|avatar| world.get::<ObjectGuid>(*avatar).unwrap().0)
+            .collect();
+        let preset = TeamPreset {
+            last_current: Some(guids[0]),
+            avatars: guids,
+            ..TeamPreset::default()
+        };
+        let teams = Teams {
+            presets: [(TeamId::FIRST, preset)].into(),
+            current: TeamId::FIRST,
+            ..Teams::default()
+        };
+        world.entity_mut(guest).insert(teams);
+        let arrival = Arrival {
+            dest: TransferDest::Born {
+                scene_id: SceneId(3),
+            },
+            reason: TransferReason::TeamJoin,
+            from: ArrivalFrom::Elsewhere,
+        };
+        let token = begin_arrival(&mut world, guest, arrival).unwrap().0;
+        testing::sent(&mut world);
+
+        let ready = EnterSceneReadyReq {
+            enter_scene_token: token,
+            ..EnterSceneReadyReq::default()
+        };
+        send_request(&mut world, &registry, GUEST, ready.into());
+        testing::sent(&mut world);
+        let init = SceneInitFinishReq {
+            enter_scene_token: token,
+            ..SceneInitFinishReq::default()
+        };
+        send_request(&mut world, &registry, GUEST, init.into());
+
+        let id = |avatar: Entity| entity_id(&world, avatar);
+        let (pyro, hydro) = (id(host_team[0]), id(host_team[1]));
+        let (pyro_two, electro) = (id(guest_team[0]), id(guest_team[1]));
+        let expected = [
+            ("change", pyro, vec![FIRE]),
+            ("change", hydro, vec![FIRE]),
+            ("team", pyro, vec![FIRE]),
+            ("team", hydro, vec![FIRE]),
+            ("team", pyro_two, vec![FIRE]),
+            ("team", electro, vec![FIRE]),
+        ];
+        let sent = testing::sent(&mut world);
+        assert_eq!(embryo_sends(sent, &[FIRE]), expected);
     }
 }
