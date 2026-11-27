@@ -3616,3 +3616,68 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     page shows for state 2 was not reached. Official 3.4's `HomeBlueprintSlotData::toClient`
     never sets `is_save_from_other`, and neither does the server, so nothing on the wire waits
     on it.
+- [11-27-2026] (15:01:59) `docs/proto-v72-field-audit-6`, PRO-148's sixth batch: the 40 most-sent
+  server-sent messages of a 7.2 client session's server log that no earlier pass had checked by
+  reader (ties at two sends taken in reverse name order), plus the nested types their handlers
+  reach, all from static analysis of the 7.2 client. Each class was found by its cmd id; its
+  parser gives every tag's wire type and the instance offset it fills, and the class's field
+  table gives that offset's type. A group of same-typed fields is settled by a handler, by the
+  copy into a client record, or by the field's obfuscated instance name, which one real name
+  keeps in every class, against a field another class maps under the same name.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the
+    parser and the field table give, and no shared instance name pairs with a different v72
+    field, so no override, proto line or golden test changes.
+  - Checked by their readers (4, plus 1 nested type): `MailChangeNotify` (the 1675 handler,
+    0x15008A940, adds or updates each mail of the list at 14 by its `MailData` id 1; the
+    unmapped list at 1 only updates mails the client already holds; 5 the only uint32 list),
+    `QueryCodexMonsterBeKilledNumRsp` (0x14A923840 pairs each id of 9 with the count at the same
+    index of 3; 10 is not read there, as the pinned evidence has it), `GetAreaExplorePointRsp`
+    (0x153A3FB20 shows the error for a nonzero 8, then keys the module's dictionary by each id
+    of 1 with the value at the same index of 4; 1 shares its name with `GetSceneAreaRsp`'s
+    `area_id_list` 11), `GetShopRsp` (0x148993740 reads only the shop at 15 on success; the
+    uint32 at 10, the version dump's `shop_type`, which base lacks, is read only on
+    `RETCODE_SHOP_NOT_OPEN` for shop type 105000, a post-3.4 shop, so it stays out),
+    `BlossomBriefInfo` (the record copy at 0x14F9B1E50 takes 1, 3, 4, 7, 8, 10, 11, 12 and the
+    position at 14, with 4 copied beside the reward id 8; the other uint32 at 9 and the bool 13
+    are not read there, so `monster_level` stays at 4 and 9 stays unmapped).
+  - Checked by their parsers, single fields or one field per type (36):
+    `AchievementUpdateNotify`, `ActivityInfoNotify`, `ActivityUpdateWatcherNotify`,
+    `AllMarkPointNotify`, `GetSceneAreaRsp`, `GetWidgetSlotRsp`, `GroupLinkAllNotify`,
+    `GroupLinkChangeNotify`, `PlayerInvestigationAllInfoNotify`, `PlayerLevelRewardUpdateNotify`,
+    `PlayerNicknameAuditDataNotify`, `PlayerOfferingDataNotify`, `PlayerRoutineDataNotify`,
+    `PlayerSignatureAuditDataNotify`, `PlayerStoreNotify`, `PlayerWorldSceneInfoListNotify`,
+    `PullRecentChatRsp`, `PushTipsAllDataNotify`, `QuestGlobalVarNotify`, `QuestListNotify`,
+    `ReliquaryPendingDataNotify`, `SceneDataNotify`, `SceneForceUnlockNotify`,
+    `ScenePlayInfoListNotify`, `ServerTimeNotify`, `TaskVarNotify`, `ToTheMoonEnterSceneRsp`,
+    `TribalReputationDataNotify`, `UnlockedFurnitureFormulaDataNotify`,
+    `UnlockedFurnitureSuiteDataNotify`, `WatcherAllDataNotify`, `WidgetGadgetAllDataNotify`,
+    `WorldAllRoutineTypeNotify`, `WorldDataNotify`, `WorldOwnerBlossomBriefInfoNotify`,
+    `WorldPlayerInfoNotify`.
+  - Nested types settled by name and elimination: `GroupLinkBundle` (`is_activated` 1,
+    `bundle_id` 5, `center` 9, `radius` 10 and `scene_id` 15 by name, `is_show_mark` 14 the
+    other bool), `ScenePlayInfo` (`play_type` 1, `is_open` 2 and `play_id` 4 by name, `entry_id`
+    15 the last uint32), `CityInfo` (`level` 7 and `city_id` 14 by name, `crystal_num` 12 the
+    last uint32), `PushTipsData` (both by name), `PlayerOfferingData` (`offering_id` 7, `level`
+    11 and `is_first_interact` 5 by name, `is_new_max_level` 14 the other bool).
+  - Left unmapped, none filled by the server: `MailChangeNotify` 1, `GetShopRsp` 10,
+    `WorldPlayerInfoNotify`'s `BeyondPlayerInfo` list 15, `SceneDataNotify` 3, 6 and 7 (the
+    dump's `scene_id`), `PlayerWorldSceneInfoListNotify` 693, `PlayerWorldSceneInfo` 3 and 9,
+    `GroupLinkBundle` 7 (the `GroupLinkShowAreaState` enum, which base names `show_area_state`)
+    and 12, `PlayerOfferingData`'s uint32 map at 2, and `ReliquaryPendingDataNotify`'s uint32 at
+    1 and its list at 4 (entries of a uint64 at 5 and uint32 lists at 7 and 10); the server sends
+    the last one empty, which is all its arrival needs.
+  - Not reached: `ActivityInfo` (it stays on the 11-26-2026 (16:10:00) list) and the shared
+    types the batch carries (`MailData`, `Item`, `OnlinePlayerInfo`, `MapMarkPoint`,
+    `PropValue`, `ContentAuditInfo`), whose numbers match the client's but whose same-typed groups
+    were not read.
+  - Next pass, the rest of the log by count: `PlayerFishingDataNotify`, `PlayerDataNotify`,
+    `PlatformStartRouteNotify`, `PathfindingEnterSceneRsp`, `OpenStateUpdateNotify`,
+    `MetNpcIdListNotify`, `LevelTagDataNotify`, `ItemCdGroupTimeNotify`, `HostPlayerNotify`,
+    `HomeMarkPointNotify`, the home avatar and bgm notifies, `GivingRecordNotify`, the social,
+    blacklist, emoji, bargain and investigation monster replies, the GCG data notifies,
+    `GadgetChainLevelUpdateNotify`, `GachaSimpleInfoNotify`, `ForgeDataNotify`, the fireworks
+    notifies, the finished talk and parent quest notifies, `DailyTaskUnlockedCitiesNotify`, the
+    coop, cook, compound and combine data notifies, `CodexDataFullNotify`,
+    `CityReputationDataNotify`, the catalogue watcher notify, `BlossomBriefInfoNotify`, the
+    battle pass notifies, `AvatarPriorityListNotify`, `AvatarExpeditionDataNotify`,
+    `AranaraCollectionDataNotify`, `ActivityScheduleInfoNotify` and `AchievementAllDataNotify`.
