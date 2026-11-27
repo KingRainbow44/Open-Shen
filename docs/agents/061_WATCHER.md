@@ -1187,13 +1187,13 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3), `GADGET_INTERACTABLE`,
   `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` (1 each);
   `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` are built (Progress, 11-26 06:30).
-  `OBTAIN_AVATAR` (open question 1) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` have no 7.2 row and
-  stay out.
+  `OBTAIN_AVATAR` and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` have no 7.2 row and are built on
+  assumed slot orders (open questions 1 and 2).
   `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3, waits on an arena challenge activity),
   `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 each); `GADGET_INTERACTABLE`,
   `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` are built (Progress,
   11-26 05:37). `OBTAIN_AVATAR` (open question 1) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (open
-  question 2) have no 7.2 row and stay out.
+  question 2, Progress 11-26 19:33) have no 7.2 row and are built on assumed slot orders.
 
 ## Open questions
 
@@ -1207,7 +1207,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
    dungeon ids? Official `LevelAvatarFinishDungeonCountWatcher` adds 1 on a listed dungeon's
    `FinishDungeonEvent` when an avatar of the player's scene team is at that level or above and
    listed; the param struct holds the level first, but the parser has no body and no 3.4 or 7.2
-   row uses the kind. Recommended: p0 the level, p1 the avatars, p2 the dungeons. Not built.
+   row uses the kind. Recommended: p0 the level, p1 the avatars, p2 the dungeons.
+   Assumed (orchestrator, 2026-11-26), human to confirm: built with the recommended order.
 
 ## Progress
 
@@ -2451,3 +2452,22 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   and refreshes once at its end, instead of once per combat row it enables or disables. Tests
   `a_held_refresh_grants_the_group_once_the_hold_ends`,
   `a_hold_without_a_combat_change_leaves_the_avatars_untouched`, seen failing first.
+- [11-26-2026] (19:33:49) Design, `feat/world-group-challenge-down-beaten-flight-conds` (QST-237),
+  on open question 2's assumed order (p0 the least level, p1 the avatar ids, p2 the dungeon ids):
+  `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` is a `server` entry on `DungeonFinished`, in code order
+  after `DUNGEON_MIST_TRIAL_STAT`. `dungeon::level_avatar_finish_dungeon_count`, as official
+  `LevelAvatarFinishDungeonCountWatcher::tryUpdateProgressImpl`: nothing unless p2 lists the run's
+  dungeon (an empty list matches none), then one step when any of the player's own field avatars
+  (official `foreachMyAvatarInSceneTeam`, the `FieldAvatars` the player owns) is at level p0 or
+  above and listed in p1. No refresh: official is a plain `ServerWatcher`. The tests that used it
+  as the kind no handler drives use `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` now. Unit
+  test in `table/dungeon.rs`: a listed domain won with a listed avatar at the level counts; one
+  below it, an unlisted avatar or an unlisted domain does not. In-game check under QST-237 on a
+  pack edit, since no 7.2 row has the kind.
+- [11-26-2026] (19:41:08) Built the 19:33:49 design: `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` in
+  `table/dungeon.rs` and its `HANDLERS` entry; the unsupported-kind tests (`api.rs`, `report.rs`,
+  `testing.rs`, feature-exploration's `testing.rs`) use
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`. Tests
+  `a_listed_domain_won_with_a_listed_avatar_at_the_level_counts` and
+  `a_listed_avatar_off_the_field_does_not_count`, seen failing first on the `todo!()` stub.
+  In-game check under QST-237 in `docs/CATALOGUE.md`, on a pack edit, not run.
