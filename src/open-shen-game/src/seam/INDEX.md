@@ -517,7 +517,8 @@ and info hooks, and the moderation callout.
   tree type in a big world scene, player-core's `scene_progress::hit` with the hit tree consts,
   then the type's `TreeDropExcelConfigData` drop rolled once by `monster_drop.rs` at `drop_pos`
   under `HIT_TREE_DROP`; landed items add the type to `ObtainedWoodTypes` and, with
-  feature-home, report `watchers::wood_obtained` with the `MATERIAL_WOOD` count.
+  feature-home, report `watchers::wood_obtained` with the `MATERIAL_WOOD` count; `mark_obtained`
+  and `wood_count` serve `widget/hit_tree.rs` too.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: World-scene's `AvatarSwitched` and feature-gcg's `GcgLeveledUp` into
@@ -580,7 +581,7 @@ and info hooks, and the moderation callout.
   `MAIN_COOP_VAR_EQUAL`.
 - `widget.rs`: With feature-widget and world-gadget, `QuickUseWidgetReq`, `WidgetDoBagReq`,
   `UseWidgetCreateGadgetReq` (a bag create; official 3.4 has no handler), `AnchorPointOpReq` and
-  `WidgetCaptureAnimalReq` (`widget/capture.rs`):
+  `WidgetCaptureAnimalReq` (`widget/capture.rs`), `WidgetQuickHitTreeReq` (`widget/hit_tree.rs`):
   a non-finite location or creator location `FLOAT_ERROR`, feature-widget's player-side checks,
   the world checks (a creator: dungeon, the `gadgetConfigMap` row, player cap, avatar,
   `distanceDestroyDistance`, combat nearby, its last four restarting the group as `Fail`; a
@@ -617,6 +618,12 @@ and info hooks, and the moderation callout.
   trifles at the monster, quest's `CaptureSucc`, the Archive entry with feature-achievement when
   the widget's `enters_codex` is set, `EVENT_ANY_MONSTER_CAPTURE`, the monster gone
   with `CAPTURE_DISAPPEAR` and `EVENT_ANY_MONSTER_CAPTURE_AND_DISAPPEAR`.
+- `widget/hit_tree.rs`: `WidgetQuickHitTreeReq` (official `widgetQuickHitTree`): feature-widget's
+  `check_armed`, a big world scene, the tree limit and an avatar (each `FAIL`), `disarm`,
+  `pick_trees` (none `QUICK_HIT_TREE_EMPTY_TREES`), then per tree type player-core's
+  `quick_hit` on a copy of `HitTrees`, the drop's reachable items bag checked
+  (`ITEM_EXCEED_LIMIT` keeps that type's trees), the drop rolled once per owed drop straight to
+  the bag under `HIT_TREE_DROP`, `ObtainedWoodTypes` and the obtain wood watcher.
 - `widget/detect.rs`: The gather point search (official
   `searchNeareastAvailableOneoffGatherPoint`: avatar, every point of the type got against the
   main world scene 3, the Remote cells within `gridSearchRange`, the dead one-offs skipped, any
