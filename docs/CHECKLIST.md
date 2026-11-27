@@ -39,6 +39,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Official 3.4 kills each crop gadget (`LifeStateChangeNotify`, dead) before its disappear, base
   first; ours sent the disappear alone. Every crop clear now does the same, so the sprout swap and
   weeding checks are unticked for a rerun too. Tests: HOM-48, HOM-47, HOM-50.
+- [ ] **L15-3** (fixed for rerun) A card game skill that draws (Xilonen's Burst, High-Speed Leap)
+  froze the 7.2 table at the state before the skill: its draws went out as their own `DRAW` packs
+  carrying the skill's `use_skill_end`. Official 3.4 draws an effect's cards into the pack of the
+  action running it; the engine now does too (GCG-95). The Technique button showed only after a
+  relog because a live new card carried no `skill_id_list`; new and updated cards now list their
+  skills as the snapshot does (076 and 037, 11-26 entries). Tests: GCG-80, GCG-95, GCG-29.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2. The 7.2
