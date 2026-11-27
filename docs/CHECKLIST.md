@@ -76,7 +76,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   monster and equip part weapons hold theirs and the monster appear carries them (WLD-396). No `PlayerEnterSceneInfoNotify` on a same-scene teleport is
   official 3.4 (`Scene::playerEnter` sends it only on a scene change, a relogin or
   `ENTER_GOTO_RECREATE`), so PRO-27's check teleports to another scene and WLD-5 checks the
-  same-scene case. Tests: PRO-27, WLD-268, WLD-5, WLD-395, WLD-396.
+  same-scene case. MAIN62's home entry still showed empty weapon blocks and `is_inited` unset;
+  both are official 3.4 (`toClient` lists a weapon's abilities only with an override, and the
+  client inits the new avatars and weapons after `EnterSceneDoneReq`), so PRO-27's check now
+  expects them. Tests: PRO-27, WLD-268, WLD-5, WLD-395, WLD-396.
 - [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Reworded: the 7.2
   client sends no quit for console-entered char master 10001 (client side; the server follows
   official 3.4), so the 999 s check now runs on `DUNGEON_FIGHT` 2182 and the char master check

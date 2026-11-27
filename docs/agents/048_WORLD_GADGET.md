@@ -3877,3 +3877,14 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `leaveScene(VISION_DIE)`, rather than `kill_or_leave`'s bare despawn, so a group member leaves
   its group as `Group::delEntity` does. Each new test was seen failing first on a `todo!()` stub.
   WLD-263 is built; its new in-game check is unticked, not run.
+- [11-27-2026] (05:35:33) R04-2 rerun (MAIN62, home entry with Kaeya, Zhongli, Amber and Barbara)
+  on `fix/world-ability-weapon-info-at-entry`, checked against official 3.4: empty weapon blocks
+  and `is_inited` unset at entry are official, so no server change. `AbilityComp::toClient` lists
+  every ability only for an avatar or team entity and any other's only with an override, and the
+  four weapons' `Avatar_Weapon_Metal` has no specials. `is_inited` is the client init flag,
+  cleared by `delAvatarAndWeaponEntity` on leaving a scene; the 7.2 client sends
+  `ClientAbilityInitFinishNotify` for the new weapons only after `EnterSceneDoneReq`, and the log
+  shows those land on known entities. Official `initOverrideMapByOwnerAvatar` (a weapon ability's
+  overrides from its owner's talents) is not built; no 7.2 talent targets an avatar weapon
+  ability. Test `a_fresh_weapon_without_overrides_enters_with_an_empty_weapon_block` pins it; it
+  passes on main and fails when every weapon ability is listed. PRO-27's check reworded.
