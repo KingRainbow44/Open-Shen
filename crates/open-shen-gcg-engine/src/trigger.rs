@@ -47,6 +47,8 @@ pub(crate) struct Event {
     pub(crate) holder: Option<CardGuid>,
     /// The mark a `Marked` event's card gained.
     pub(crate) mark: Option<CardMark>,
+    /// The cards whose shields took some of the damage taken.
+    pub(crate) decreased_by: Vec<CardGuid>,
 }
 
 impl Event {
@@ -67,6 +69,7 @@ impl Event {
             by: None,
             holder: None,
             mark: None,
+            decreased_by: Vec::new(),
         }
     }
 }
@@ -690,6 +693,9 @@ impl Duel {
                 .and_then(|character| catalog.character(self.cards[&character].id))
                 .is_some_and(|def| def.tags.contains(tag)),
             Condition::Acting => self.phase == Phase::Main && self.current == owner,
+            Condition::DecreasedByThis => {
+                event.is_some_and(|event| event.decreased_by.contains(&ctx.this))
+            }
             Condition::DamageToOpponent => event
                 .and_then(|event| event.target)
                 .is_some_and(|target| self.owner(target) != owner),

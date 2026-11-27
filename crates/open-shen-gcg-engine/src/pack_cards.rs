@@ -3674,6 +3674,43 @@ fn stonehide_spends_nothing_on_a_hit_already_at_zero() {
     assert_eq!(token(&duel, stonehide, TokenKey::LIFE), 2);
 }
 
+/// HP A's active character loses to `amount` Geo from B's.
+fn geo_hit_on_a(duel: &mut Duel, catalog: &CardCatalog, amount: u32) -> u32 {
+    loss(duel, catalog, B, &damage("Geo", amount, "OpponentActive"))
+}
+
+#[test]
+fn stonehide_spends_one_more_usage_only_on_a_geo_hit_it_decreased() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    create(&mut duel, catalog, A, DAY_OF_RESISTANCE, ON_ACTIVE);
+    let stonehide = create(&mut duel, catalog, A, STONEHIDE, ON_ACTIVE);
+
+    let zero = geo_hit_on_a(&mut duel, catalog, 1);
+    let kept = token(&duel, stonehide, TokenKey::LIFE);
+    let lessened = geo_hit_on_a(&mut duel, catalog, 3);
+
+    assert_eq!((zero, kept), (0, 3));
+    assert_eq!(lessened, 3 - 1 - 1);
+    assert_eq!(token(&duel, stonehide, TokenKey::LIFE), 3 - 2);
+}
+
+#[test]
+fn craggy_greatshield_spends_one_more_usage_only_on_a_geo_hit_it_decreased() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    create(&mut duel, catalog, A, DAY_OF_RESISTANCE, ON_ACTIVE);
+    let craggy = create(&mut duel, catalog, A, CRAGGY_GREATSHIELD, ON_ACTIVE);
+
+    let zero = geo_hit_on_a(&mut duel, catalog, 1);
+    let kept = token(&duel, craggy, TokenKey::LIFE);
+    let lessened = geo_hit_on_a(&mut duel, catalog, 4);
+
+    assert_eq!((zero, kept), (0, 3));
+    assert_eq!(lessened, 4 - 1 - 2);
+    assert_eq!(token(&duel, craggy, TokenKey::LIFE), 3 - 2);
+}
+
 #[test]
 fn craggy_greatshield_takes_two_from_a_doubled_hit_for_one_usage() {
     let catalog = pack!();
