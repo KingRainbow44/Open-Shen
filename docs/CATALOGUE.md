@@ -4529,8 +4529,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `leaving_the_field_despawns_the_weapon`, `a_taken_weapon_id_spawns_no_weapon`
   - [x] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
     hand changes for the player and for a co-op partner.
-  - [ ] **In-game:** hit a hilichurl with a catalyst or bow normal attack whose hit names the weapon
-    entity; the hilichurl takes damage and the server log has no unknown attacker line.
+  - [ ] **In-game:** kill a hilichurl with a catalyst and with a bow normal attack; the 7.2 hits name
+    the avatar or its bullet gadget, never the weapon entity, the hilichurl takes damage and dies,
+    and the server log has no unknown attacker line.
 - [x] **WLD-269** A weapon change spawns a new weapon entity id, and weapons get their props and
   full HP at spawn, as official (monster and equip part weapons: WLD-306).
   - unit-tested: world-scene `renewing_a_weapon_id_reserves_a_new_one_and_frees_the_old`;
