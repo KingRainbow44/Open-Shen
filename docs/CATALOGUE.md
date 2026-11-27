@@ -4909,6 +4909,8 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     - FAIL 2026-11-26 L16-4: boarded and drawn now, but about 200 m out the server sends the rider
       `SceneEntityDisappearNotify` MISS for his own boat; boat and avatar vanish mid-sail.
     - FAIL 2026-11-27 L20-4: the kept boat at the 1003 summon spot is drawn, but no Board prompt shows from any side and a new summon answers "No space to summon".
+    - FAIL 2026-11-27 L20-5: boarding works when swum in from outside 4 m, but a guest who joins
+      while the host rides loads into a broken scene (team slots "?", the Waverider skill bar).
   - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), summon a
   - [x] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
   - [ ] **In-game:** on an account at world level 0 (the boat appears at level 30), stand facing
