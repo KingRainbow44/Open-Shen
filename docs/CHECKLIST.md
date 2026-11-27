@@ -305,7 +305,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.5** Game server startup and configuration (1 test): ACC-52
 - [ ] **ACC 1.6** Profile: nickname, signature, birthday, name cards and pictures (5 tests): ACC-53, ACC-256, ACC-56, ACC-57, ACC-59
 - [ ] **ACC 1.8** Player props, stamina and open states (4 tests): ACC-66, ACC-67, ACC-69
-- [ ] **ACC 1.9** Adventure rank and world level (2 tests): ACC-73
+- [ ] **ACC 1.9** Adventure rank and world level (3 tests): ACC-73, ACC-75
 - [ ] **ACC 1.10** Resin (1 test): ACC-82
 - [ ] **ACC 1.11** Player time, pause and the daily reset (1 test): ACC-86
 - [ ] **ACC 1.12** The bag: granting items (4 tests): ACC-88, ACC-91, ACC-92, ACC-93
@@ -706,7 +706,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (053 open question on `GetConfigIdByEntityId` for a missing entity, 0 or -1): WLD-167
 - [ ] human decision (053 open question on `StopReminderNotify` 4838 and `SetLimitOptimizationNotify`): WLD-160, WLD-365
 - [ ] human decision (053 open question on a fractional `delay_time`, truncated): WLD-204
-- [ ] human decision (054 open question 1): ACC-75
 - [ ] human decision (054 open question 2): ACC-64
 - [ ] human decision (054 open question 3): ACC-78
 - [ ] human decision (056 open question 8): ACC-158

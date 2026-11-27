@@ -551,7 +551,8 @@ pub struct ExpStep {
 pub fn overflow_items(row: &OverflowTransformRow, spilled: u64) -> Vec<ItemCount>;
 
 /// Pure, the official `calcWorldLevelLimit`: the world level of the first row whose cap is at
-/// least `level`; at that cap, one more when the next row's level and quest hold.
+/// least `level`; at that cap, or below it when the next row keeps the same cap (7.2's world
+/// level 9, human answer 2026-11-26), one more when the next row's level and quest hold.
 pub fn level_limits(locks: &Table<LevelLockRow>, level: u32,
     finished: &dyn Fn(MainQuestId) -> bool) -> LevelLimits;
 #[derive(Debug, PartialEq, Eq)]
@@ -1514,11 +1515,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 
 ## Open questions
 
-- The 7.2 world level 9 lock row has the same cap as world level 8 (60) but `unlockPlayerLevel`
-  58. `level_limits` follows official `calcWorldLevelLimit` and checks the next row only at the
-  band's cap, so a player at rank 58 or 59 with quest 25015 stays at world level 8 until rank 60
-  and the row's 58 never matters. 3.4 has no world level 9 row. Does the 7.2 client expect world
-  level 9 from rank 58? Pinned as is by `the_7_2_world_level_nine_row_waits_for_the_level_sixty_cap`.
+- Answered (human answer 2026-11-26): the 7.2 world level 9 lock row has the same cap as world
+  level 8 (60) but `unlockPlayerLevel` 58, and world level 9 opens at rank 58 as that row says,
+  not at 60 as official's next-row-at-the-cap check in `calcWorldLevelLimit` would have it.
+  `level_limits` also checks the next row below the band's cap when that row keeps the band's
+  cap, which only the 7.2 world level 9 row does. Pinned by
+  `the_7_2_world_level_nine_row_opens_at_rank_fifty_eight` (ranks 57, 58 and 60).
 - A verdict is matched to the pending audit by its content only (official). A text submitted,
   replaced, then submitted again takes a verdict meant for its first submission. Matching by a
   submission sequence needs a sequence in `SubmitAudit`, in 015's `AuditResult` op and in 032's
@@ -2035,3 +2037,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   or the popup itself is left. The v72 mapping matches the 7.2 layout for every mapped field;
   four bools (7, 12, 13, 14; 7 hides the popup) and `ItemHint` field 5 stay unmapped. Rerun
   ACC-76; if the Mora still misses, trace the popup's list at runtime (client recovery). Not run.
+- [11-26-2026] (19:08:21) On `feat/world-apply-human-answers-20261126`: world level 9 opens at
+  adventure rank 58 with quest 25015 done (human answer 2026-11-26): `level_limits` checks the
+  next lock row below the band's cap when that row keeps the cap. Test
+  `the_7_2_world_level_nine_row_opens_at_rank_fifty_eight` (rank 57 stays at world level 8, 58
+  and 60 reach 9, 58 without the quest stays at 8), seen failing first.

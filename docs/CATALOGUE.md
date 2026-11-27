@@ -385,10 +385,12 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
 - [x] **ACC-74** The world level rises with adventure rank as official `calcWorldLevelLimit` (world level 1 at rank 20 and so on), also for an old save at login.
   - unit-tested: player-core `crossing_level_twenty_lifts_the_cap_and_raises_the_world_level`, `a_login_at_rank_forty_five_without_quests_raises_an_old_save_to_world_level_five`, `level_limits_need_both_the_level_and_the_quest`, `world_level_reaches_the_7_2_world_level_nine`
   - [x] **In-game:** at adventure rank 19 gain enough exp to pass rank 20; the rank-up banner shows rank 21 and the paimon menu shows world level 1 without a relog.
-- [ ] **ACC-75** The 7.2 world level 9 opens as the 7.2 client expects.
-  - partial: world level 9 follows official's next-row check at the band's cap (rank 60) / whether 7.2 opens it at rank 58 is not known
-  - unit-tested: player-core `the_7_2_world_level_nine_row_waits_for_the_level_sixty_cap`
-  - blocked: human decision (054 open question 1)
+- [x] **ACC-75** The 7.2 world level 9 opens at adventure rank 58 with its ascension quest done,
+  as its lock row says, not at rank 60.
+  - unit-tested: player-core `the_7_2_world_level_nine_row_opens_at_rank_fifty_eight`
+  - [ ] **In-game:** on a rank 57 account whose world level 9 ascension quest (main quest 25015)
+    is done, grant adventure exp (item 102) by command to pass rank 58; the Paimon menu shows
+    world level 9 without a relog.
 - [x] **ACC-76** Adventure exp at rank 60 spills as Mora through the overflow transform (10 Mora per exp), hinted apart; a forge return spill is not converted.
   - unit-tested: player-core `exp_at_level_sixty_is_all_spilled`, `spill_at_the_max_converts_at_ten_mora_per_exp`, `overflow_converts_whole_base_counts_only`, `a_forge_return_spill_is_not_converted`, `a_transform_result_never_transforms_again`, `adventure_exp_at_rank_sixty_is_granted_as_mora_by_overflow_transform`
   - see also: ACC-87
