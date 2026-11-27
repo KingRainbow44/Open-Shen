@@ -13218,11 +13218,10 @@ Crates: proto. Plans: 009, 008. Milestone: M1.
 - [x] **PRO-11** Open-Shen-Protocol's `README.md` credits AstaPS for the numbers taken from it.
 - [x] **PRO-12** The base additions for M1 are made by hand under the "Base gaps" rule with the lock blessed: 63 dump commands base held as plain messages become commands 1661-1723, and `PlayerEnterSceneNotify` gains `create_player_uid`, `template_loading_id`, `dungeon_difficulty_type` and `extra_pos_scene_id` (17-20).
 - [ ] **PRO-13** Every gap an M1 command still has after the generator runs is recovered from the 7.2 client, tried live where the gate allows and committed to `overrides.json`.
-  - partial: 009's "Base gap lists" checks every M1 message and field; every field the server reads or writes is mapped but two / `PlayerEyePointStateNotify`'s region config and group ids (PRO-34), which the server writes, have no 7.2 number
-  - blocked: client recovery (`PlayerEyePointStateNotify` region config and group ids)
+  - partial: the login, scene entry, movement and team commands are recovered and seen working in-game, `PlayerLoginReq` and `PlayerLoginRsp` with every field the server reads or writes (PRO-17) / `GetPlayerTokenReq` and `GetPlayerTokenRsp` keep unmapped fields (PRO-16, PLT-92) and `PlayerEyePointStateNotify` its region config and group ids (PRO-34)
+  - blocked: client recovery (`PlayerEyePointStateNotify` region config and group ids, `GetPlayerTokenRsp` white list flags)
 - [x] **PRO-14** Each 7.2-only message an M1 plan handles enters base by hand ("Base gaps").
 - [x] **PRO-153** At M4 the messages and fields listed under "Base gaps" for 056, 057 and 068 (the forge messages with their `names.toml` entries) enter base.
-  - partial: the login, scene entry, movement and team commands are recovered and seen working in-game, `PlayerLoginReq` and `PlayerLoginRsp` with every field the server reads or writes (PRO-17) / `GetPlayerTokenReq` and `GetPlayerTokenRsp` keep unmapped fields (PRO-16, PLT-92) and `PlayerEyePointStateNotify` its region config and group ids (PRO-34)
 - [ ] **PRO-15** The protocol in-game checks are all run against the patched 7.2 client, with the unknown field report and every blocked gap recorded in the 009 progress notes.
   - partial: the ticked checks below were seen; the unticked ones were not
   - [ ] **In-game:** log in fresh with the patched 7.2 client; login completes and the world loads, the gate log shows no decode error for any M1 command, and the unknown field numbers it lists per command are all accounted for in the gap notes of the v72 plan.
