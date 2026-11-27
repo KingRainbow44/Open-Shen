@@ -9,7 +9,7 @@ use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::item::{ActionReason, grant};
 use open_shen_player_quest::personal_line::unlock;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
-use open_shen_player_quest::shape::{ShapeFinding, Strength, shape};
+use open_shen_player_quest::shape::{ShapeFinding, ShapeKind, Strength, shape};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::talk::on_talk;
 use open_shen_player_quest::{
@@ -886,10 +886,10 @@ fn each_b4_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
 }
 
 /// Plan 080 B5: the post-3.4 IQ and EQ mains whose `Inferred` rows apply rules R1 to R4.
-const B5_MAINS: [u32; 35] = [
-    24011, 24015, 24016, 24017, 24020, 24021, 24023, 25022, 25027, 25028, 25029, 25032, 25033,
-    40100, 40111, 40114, 40129, 40130, 40135, 40139, 40163, 40164, 40167, 40186, 40191, 40195,
-    40196, 40218, 40219, 40223, 40224, 40230, 40241, 40247, 40251,
+const B5_MAINS: [u32; 34] = [
+    24011, 24015, 24016, 24017, 24020, 24021, 24023, 25022, 25027, 25028, 25029, 25033, 40100,
+    40111, 40114, 40129, 40130, 40135, 40139, 40163, 40164, 40167, 40186, 40191, 40195, 40196,
+    40218, 40219, 40223, 40224, 40230, 40241, 40247, 40251,
 ];
 
 #[test]
@@ -920,8 +920,40 @@ fn each_b5_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
     assert!(open.is_empty(), "mains left open: {open:?}");
 }
 
+/// Plan 080 B6: 74014's steps fail on its rowless entrance, 74246's on a step the rules co-accept.
+const B6_FAIL_CONTENT_MAINS: [u32; 2] = [74014, 74246];
+
+#[test]
+fn the_b6_fail_content_mains_report_the_fail_kinds() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let found = shape(data.quest());
+
+    let fail_kinds = [ShapeKind::FailPastRowless, ShapeKind::FailOnCoAccepted];
+    let fails: Vec<&ShapeFinding> = found
+        .iter()
+        .filter(|finding| B6_FAIL_CONTENT_MAINS.contains(&finding.main.0))
+        .filter(|finding| fail_kinds.contains(&finding.kind))
+        .collect();
+    let fail = |main, quest, kind, anchor, blocking| ShapeFinding {
+        main: MainQuestId(main),
+        quest: QuestId(quest),
+        kind,
+        anchor: Some(QuestId(anchor)),
+        blocking,
+    };
+    let expected = [
+        fail(74014, 7401414, ShapeKind::FailPastRowless, 7401401, false),
+        fail(74014, 7401417, ShapeKind::FailPastRowless, 7401401, true),
+        fail(74246, 7424602, ShapeKind::FailOnCoAccepted, 7424603, true),
+    ];
+    assert_eq!(fails, expected.iter().collect::<Vec<_>>());
+}
+
 /// Forced play loops on their rollback execs, as 7011's does.
-const B6_ROLLBACK_LOOP_MAINS: [u32; 6] = [75136, 75261, 75285, 76096, 76098, 79062];
+const B6_ROLLBACK_LOOP_MAINS: [u32; 5] = [75136, 75285, 76096, 76098, 79062];
 
 /// Forcing steps never ends these: another main's var, rowless entrances or no `finishParent`.
 const B6_UNFORCEABLE_MAINS: [u32; 4] = [73524, 76082, 77104, 77242];
@@ -1014,9 +1046,9 @@ fn each_b6_3_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_ste
 }
 
 /// Plan 080 B6.4: WQ mains 75247 to 76653 whose `Inferred` rows apply rules R1 to R4.
-const B6_4_MAINS: [u32; 21] = [
-    75251, 75260, 75261, 75267, 75271, 75285, 75953, 76026, 76027, 76052, 76082, 76090, 76094,
-    76095, 76096, 76098, 76099, 76100, 76125, 76142, 76147,
+const B6_4_MAINS: [u32; 20] = [
+    75251, 75260, 75267, 75271, 75285, 75953, 76026, 76027, 76052, 76082, 76090, 76094, 76095,
+    76096, 76098, 76099, 76100, 76125, 76142, 76147,
 ];
 
 #[test]
