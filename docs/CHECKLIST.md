@@ -203,7 +203,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   DUN-89, DUN-91.
 - [ ] **L18-5** The L15-4 rerun: `dungeon 4012` now sends `DungeonDataNotify {1: 480000}` then `{}`;
   the 7.2 client builds its countdown widget but draws nothing, and the label reads 7999:53 without
-  counting down. Tests: DUN-89.
+  counting down. Recovered cause: the 7.2 countdown draws only from a running challenge (5314 then
+  3386 on its time param), so the rerun starts the domain's challenge (050, 11-26 23:05 entry).
+  Tests: DUN-89.
 - [ ] **L15-4** (fixed for rerun) The L13-2 rerun still showed no countdown in dungeon 4012, with
   `{1: 480}`, the way points and an empty data notify before `EnterSceneDoneRsp`. A client probe
   showed the 7.2 widget reads key 1 as a level-time deadline in ms, so 480 was already past and the
