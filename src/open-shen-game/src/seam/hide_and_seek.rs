@@ -8,7 +8,10 @@ use open_shen_feature_activity::hide_and_seek::{
     choose_hunter, count_identity, end_play, hider_count, next_play_index, opening_hide_and_seek,
     set_in_play, state,
 };
-use open_shen_types::{Retcode, Uid};
+use open_shen_player_core::avatar::by_id;
+use open_shen_player_core::team::set_mp_team;
+use open_shen_proto::game::{HideAndSeekSelectAvatarReq, HideAndSeekSetReadyReq};
+use open_shen_types::{AvatarId, Retcode, Uid};
 use open_shen_world_play::multistage::hide_and_seek::{self, HideAndSeekStart};
 use open_shen_world_play::{HideAndSeekEnded, HideAndSeekEntered};
 use open_shen_world_scene::enter::ScenePresence;
@@ -19,6 +22,8 @@ use tracing::warn;
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_ended);
     r.on_event(on_entered);
+    r.on_notify(select_avatar);
+    r.on_notify(set_ready);
 }
 
 /// Official `startHideAndSeekByGm` and `initHideAndSeekPlay`; answers the new play index.
@@ -48,6 +53,49 @@ pub(crate) fn running_play(world: &World, player: Entity) -> Option<Entity> {
     let map = data.activity().hide_and_seek.maps.get(held.cur_map_id)?;
     let scene = scene_entity(world, map.scene_id)?;
     hide_and_seek::find(world, scene, map.group_id, held.play_index)
+}
+
+/// Official `selectHideAndSeekAvatar`; its reply has no 7.2 command id, so a refusal is logged.
+fn select_avatar(world: &mut World, ctx: &HandlerCtx, req: HideAndSeekSelectAvatarReq) {
+    if let Err(code) = pick_avatar(world, ctx, req.avatar_id) {
+        warn!(
+            "hide and seek avatar {} of {} refused: {code:?}",
+            req.avatar_id, ctx.uid
+        );
+    }
+}
+
+/// Official `onSelectHideAndSeekAvatar`: the picked formal avatar becomes the one on the field.
+fn pick_avatar(world: &mut World, ctx: &HandlerCtx, avatar_id: u32) -> Result<(), Retcode> {
+    let play = hide_and_seek::play_of(world, ctx.uid).ok_or(Retcode::FAIL)?;
+    if !hide_and_seek::picking(world, play) {
+        return Err(Retcode::FAIL);
+    }
+    let avatar = by_id(world, ctx.player, AvatarId(avatar_id)).ok_or(Retcode::FAIL)?;
+    let guid = world.get::<ObjectGuid>(avatar).ok_or(Retcode::FAIL)?.0;
+    let costume_id = world
+        .get::<AvatarSceneInfo>(avatar)
+        .map_or(0, |shown| shown.0.costume_id);
+
+    let dead = super::team::dead_avatars(world);
+    let fielded = set_mp_team(world, ctx.player, &[guid], guid, 1, |avatar| {
+        !dead.contains(&avatar)
+    });
+    fielded.map_err(|code| Retcode(code.0))?;
+    hide_and_seek::set_avatar(world, play, ctx.uid, avatar_id, costume_id);
+
+    Ok(())
+}
+
+/// Official `setHideAndSeekReady`; its reply has no 7.2 command id, so a refusal is logged.
+fn set_ready(world: &mut World, ctx: &HandlerCtx, _req: HideAndSeekSetReadyReq) {
+    let Some(play) = hide_and_seek::play_of(world, ctx.uid) else {
+        warn!("hide and seek ready of {} outside a play", ctx.uid);
+        return;
+    };
+    if let Err(error) = hide_and_seek::set_ready(world, play, ctx.uid) {
+        warn!("hide and seek ready of {} refused: {error}", ctx.uid);
+    }
 }
 
 /// Official's checks, in its order; the hunter is `choose_hunter` of every world player.

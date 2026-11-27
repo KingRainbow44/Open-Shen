@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::Deserialize;
 
@@ -110,6 +110,8 @@ pub struct FishingZone {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ConfigGadget {
+    #[serde(rename = "canRemoveByClient")]
+    can_remove_by_client: bool,
     combat: Combat,
     equipment: Equipment,
     vehicle: Option<ConfigVehicle>,
@@ -172,8 +174,8 @@ struct Combat {
     property: Option<GadgetCombatProperty>,
 }
 
-/// The `combat.property`, `equipment.attachTo`, `vehicle`, custom gadget slots and
-/// `fishingZone`, by name.
+/// The `combat.property`, `equipment.attachTo`, `vehicle`, custom gadget slots, `fishingZone`
+/// and `canRemoveByClient`, by name.
 #[derive(Debug, Default)]
 pub struct GadgetConfigs {
     properties: HashMap<String, GadgetCombatProperty>,
@@ -181,6 +183,7 @@ pub struct GadgetConfigs {
     vehicles: HashMap<String, VehicleConfig>,
     custom_slots: HashMap<String, BTreeMap<String, u32>>,
     fishing_zones: HashMap<String, FishingZone>,
+    removable_by_client: HashSet<String>,
 }
 
 impl GadgetConfigs {
@@ -197,6 +200,9 @@ impl GadgetConfigs {
         let mut configs = Self::default();
         for file in files {
             for (name, config) in file {
+                if config.can_remove_by_client {
+                    configs.removable_by_client.insert(name.clone());
+                }
                 if let Some(node) = config.misc.custom_gadget_node {
                     let slots = node
                         .slot_map
@@ -228,6 +234,17 @@ impl GadgetConfigs {
 
     pub fn property(&self, json_name: &str) -> Option<&GadgetCombatProperty> {
         self.properties.get(json_name)
+    }
+
+    /// `canRemoveByClient`: official honours `EvtDestroyServerGadgetNotify` only for these.
+    pub fn can_remove_by_client(&self, json_name: &str) -> bool {
+        self.removable_by_client.contains(json_name)
+    }
+
+    /// Lets the client remove `json_name`'s gadgets, for packs built in code.
+    pub fn with_removable_by_client(mut self, json_name: &str) -> Self {
+        self.removable_by_client.insert(json_name.to_owned());
+        self
     }
 
     /// A monster weapon's `equipment.attachTo`, official `addWeaponGadget`'s default part.
@@ -295,6 +312,7 @@ impl FromIterator<(String, GadgetCombatProperty)> for GadgetConfigs {
             vehicles: HashMap::new(),
             custom_slots: HashMap::new(),
             fishing_zones: HashMap::new(),
+            removable_by_client: HashSet::new(),
         }
     }
 }
@@ -383,6 +401,20 @@ mod tests {
             configs.property("Odd").unwrap().level_option,
             LevelOption::None
         );
+    }
+
+    #[test]
+    fn a_gadget_config_reads_can_remove_by_client() {
+        let configs = configs(&[r#"{
+            "Itto_ElementalArt_OniBull": { "canRemoveByClient": true, "hasModel": true },
+            "Kept": { "canRemoveByClient": false },
+            "Plain": { "hasModel": true }
+        }"#]);
+
+        assert!(configs.can_remove_by_client("Itto_ElementalArt_OniBull"));
+        assert!(!configs.can_remove_by_client("Kept"));
+        assert!(!configs.can_remove_by_client("Plain"));
+        assert!(!configs.can_remove_by_client("Missing"));
     }
 
     #[test]

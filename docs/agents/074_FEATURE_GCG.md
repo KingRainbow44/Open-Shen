@@ -2164,6 +2164,7 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   built: the arena's schedule info, the PvE start reply and the draft messages lack 7.2 ids, and
   the arena limits, the affix effects and the draft rules are not recovered. The PvE side's
   intentions are built in 076 and 037.
+=======
 - [11-26-2026] (19:06:12) Arena command ids recovered from the 7.2 client (009, same date,
   `fix/proto-v72-recover-activity-cmds-2`), base commands 1856 to 1860 for the five without
   one: `GCGGetArenaScheduleInfoReq` 26854 (empty, sent by the arena page's setup) and its reply

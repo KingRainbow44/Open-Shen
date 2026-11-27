@@ -7,8 +7,9 @@ use std::time::Duration;
 use open_shen_ecs::convert::to_vector;
 use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
+use open_shen_game::preset::group_scripts;
 use open_shen_lua::mlua::Table;
-use open_shen_lua::{SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits};
+use open_shen_lua::{ScriptEvent, VmLimits};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_quest::intent::{
@@ -31,14 +32,14 @@ use open_shen_types::{
 };
 use open_shen_world_combat::Life;
 use open_shen_world_gadget::monster::{MonsterSpawn, spawn_monster};
-use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
+use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
-use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
+use open_shen_world_group::scripts::MemberLevels;
 use open_shen_world_group::suite::SuiteState;
 use open_shen_world_group::vm::ScriptVm;
-use open_shen_world_group::{ScriptInputs, find_group, member};
+use open_shen_world_group::{find_group, member};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel, VisionSpec, VisionTable, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason};
@@ -46,7 +47,7 @@ use open_shen_world_scene::entity::{SpawnId, SpawnSpec, Transform, VisionContext
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{
-    DummyPoint, SceneDummyPoints, SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
+    SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
 };
 use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
@@ -175,7 +176,7 @@ impl Prologue {
         ];
         let data = ResourcePack::load_from(pack, &areas).unwrap();
         let sources = pack.read_scripts().unwrap().into_iter();
-        let cache = ScriptCache::preload(sources.filter(|(name, _)| {
+        let sources = sources.filter(|(name, _)| {
             PROLOGUE_SCRIPTS.contains(&name.as_str())
                 || QUEST_GROUP_SCRIPTS.contains(&name.as_str())
                 || [
@@ -185,32 +186,17 @@ impl Prologue {
                     SCENE_3_DUMMY_POINTS,
                 ]
                 .contains(&name.as_str())
-        }));
-        let sandbox = SandboxSpec {
-            constants: SANDBOX_TABLES.to_vec(),
-        };
-        let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
-        let config = GroupLoadConfig::default();
-        let points = startup.load_dummy_points(BIG_WORLD).unwrap();
-        let points = points.into_iter().map(|point| {
-            let at = DummyPoint {
-                pos: point.pos,
-                rot: point.rot,
-            };
-            (Arc::from(point.name), at)
         });
-        let dummy_points = SceneDummyPoints(Arc::new([(BIG_WORLD, points.collect())].into()));
-        let scripts = load_scene_scripts(
-            &mut startup,
+        let config = GroupLoadConfig::default();
+        let scripts = group_scripts(
+            sources.collect(),
             &[BIG_WORLD],
             &MemberLevels::default(),
             &vision_table(),
             &config,
-        );
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+            VmLimits::default(),
+        )
+        .unwrap();
 
         let mut registrar = Registrar::new();
         registrar.add(open_shen_script_world_gadget::PLUGIN);
@@ -233,9 +219,10 @@ impl Prologue {
         };
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(vision_table());
-            world.insert_resource(inputs.clone());
-            world.insert_resource(scripts.clone());
-            world.insert_resource(dummy_points.clone());
+            world.insert_resource(scripts.inputs.clone());
+            world.insert_resource(scripts.scenes.clone());
+            world.insert_resource(scripts.dummy_points.clone());
+            world.insert_resource(scripts.quest_scripts.clone());
             world.insert_resource(config);
             world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
         });

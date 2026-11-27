@@ -420,7 +420,10 @@ each agree is an `Agreed`, which 071 relays as
 wait passed its AI time is paired with an AI seat instead, which agrees after a random 1 to 3 s
 (`GCGMatchTeam::onMatchAISucc`); plain random PvP units carry none. A refusal or the deadline
 removes who did not agree (`Refused`, `ConfirmTimeout`) and puts the rest back with
-`Dismissed { requeued }`. All agreed: `TeamFormed`; for a card game, multi then creates a
+`Dismissed { requeued }`; so does removing a member mid-confirm (cancel, logout, interrupt,
+transfer: the team's `removeMatchUnit`). The match timeout and the sync check skip a confirming
+team's members, as official `updateMatchTeam` checks them only while `isInMatch`; its deadline
+ends it instead. All agreed: `TeamFormed`; for a card game, multi then creates a
 `Match` duel itself (below), and 074's `duel::on_match_formed` takes it on each player's game.
 
 Units leave a pool when the client cancels (`match.unit.remove`, `Cancelled`), when the player
@@ -1377,3 +1380,6 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `intention_list`; tests watched failing first. Discover refresh and character order designed
   from the 7.2 client (four `GCGMessage` cases 3.4 lacks); still refused until the client recovery
   listed under "Discover refresh and character order (7.2)" lands (GCG-30).
+- [11-26-2026] (20:04:19) Fix on `fix/feature-match-cancel-during-confirm` (071): the match
+  timeout and sync check skip a confirming team's members, as official `updateMatchTeam` checks
+  them only while `isInMatch`; the confirm deadline ends such a team. Test seen failing first.

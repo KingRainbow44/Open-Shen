@@ -16,7 +16,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 # Agent - Message Catalogue
 
 Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1201 rows over 1134 distinct messages: 936 mapped, 53 partial, 145 missing for 7.2, counting the rows the seventh and later client batches added or changed.
-Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1205 rows over 1138 distinct messages: 938 mapped, 54 partial, 146 missing for 7.2, counting the rows the seventh and later client batches added or changed.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1206 rows over 1139 distinct messages: 939 mapped, 54 partial, 146 missing for 7.2, counting the rows the seventh and later client batches added or changed.
 
 ## How to use
 
@@ -80,7 +80,7 @@ Recovering the next message mechanically:
 | [open-shen-script-world-play](#open-shen-script-world-play) | 0 | 0 | 0 | 0 |
 | [open-shen-world-scene](#open-shen-world-scene) | 54 | 51 | 2 | 1 |
 | [open-shen-world-group](#open-shen-world-group) | 11 | 11 | 0 | 0 |
-| [open-shen-world-gadget](#open-shen-world-gadget) | 23 | 22 | 1 | 0 |
+| [open-shen-world-gadget](#open-shen-world-gadget) | 24 | 23 | 1 | 0 |
 | [open-shen-world-ability](#open-shen-world-ability) | 12 | 11 | 1 | 0 |
 | [open-shen-world-combat](#open-shen-world-combat) | 38 | 38 | 0 | 0 |
 | [open-shen-world-dungeon](#open-shen-world-dungeon) | 38 | 34 | 3 | 1 |
@@ -1122,6 +1122,7 @@ Folder `crates/open-shen-world-gadget`. Gadgets, monsters, worktops, platforms a
 | `EntityPropNotify` | S->C | 27039 | entity_id, prop_map | mapped | id and fields: dump name | `src/gear.rs` `notify_value` |
 | `EvtCreateGadgetNotify` | both | 3100 | config_id, entity_id, forward_type, init_euler_angles, init_pos, is_true_life_time_by_owner*, owner_entity_id, prop_owner_entity_id, room_id*, target_entity_id | partial | id and fields: AstaPS, logged packets; not mapped: is_true_life_time_by_owner, room_id; AstaPS puts `room_id` at 1, not adopted for want of a packet proving it | `src/client.rs` `on_create`, `refuse`, `forward` |
 | `EvtDestroyGadgetNotify` | both | 23557 | entity_id, forward_type | mapped | id and fields: dump name | `src/client.rs` `on_destroy`, `forward` |
+| `EvtDestroyServerGadgetNotify` | C->S | 29377 | entity_id | mapped | id: cmd id getter; fields: writer tags | `src/client.rs` `on_destroy_server` |
 | `EvtLocalGadgetOwnerLeaveSceneNotify` | S->C | 9176 | entity_id | mapped | id and fields: dump name | `src/client.rs` `notify_owner_left` |
 | `GadgetGeneralRewardInfoNotify` | S->C | 23495 | entity_id, general_reward_info | mapped | id and fields: dump name | `src/reward.rs` `notify_info` |
 | `GadgetStateNotify` | S->C | 4303 | gadget_entity_id, gadget_state, is_enable_interact | mapped | id: dump name; fields: writer tags (gadget_entity_id); writer tags, field shape (gadget_state); dump name (is_enable_interact) | `src/state.rs` `notify_state` |
@@ -2330,6 +2331,7 @@ Message, then every component that has it (row, or "(named)" only).
 - `EvtBulletMoveNotify`: world-combat
 - `EvtCreateGadgetNotify`: world-gadget
 - `EvtDestroyGadgetNotify`: world-gadget
+- `EvtDestroyServerGadgetNotify`: world-gadget
 - `EvtDoSkillSuccNotify`: world-combat
 - `EvtEntityRenderersChangedNotify`: world-combat
 - `EvtEntityStartDieEndNotify`: world-combat
