@@ -2011,7 +2011,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     `a_viewer_entity_never_falls_back_to_a_host_in_another_scene`,
     `authority_changes_of_one_call_go_out_as_one_notify`,
     `an_authority_change_reaches_only_the_entitys_viewers`
-  - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the host in
+  - [x] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the host in
     and the guest away; the monsters keep fighting without freezing or snapping back.
 - [x] **WLD-70** An unheld entity claims its authority before its first appear, so a monster spawned
   in co-op appears to every viewer already held by the nearest viewer's client.
@@ -2092,7 +2092,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   - [x] **In-game:** in co-op with the gate trace on, the guest summons and boards a Waverider and
     sails it past the host and away; the host sees the boat move smoothly with the guest seated,
     and the trace has no `EntityAuthorityChangeNotify` for the boat until the guest gets off.
-  - [ ] **In-game:** in co-op with the gate trace on, the guest boards a Waverider beside the
+  - [x] **In-game:** in co-op with the gate trace on, the guest boards a Waverider beside the
     host, gets off and swims out of the boat's view while the host stays by it; the trace's
     `EntityAuthorityChangeNotify` moves the boat to peer 1 and goes to the host alone, and the
     host can board it.
