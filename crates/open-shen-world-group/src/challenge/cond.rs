@@ -20,9 +20,6 @@ const SWIRL: [ReactionType; 4] = [
     ReactionType::SWIRL_ICE,
 ];
 
-/// Official 3.4's last `ElementReactionType`; a reaction count past it fails init.
-const LAST_REACTION: ReactionType = ReactionType::OVERGROW_MUSHROOM_ELECTRIC;
-
 /// Official `CHALLENGE_COND_STATE_*`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CondState {
@@ -348,9 +345,6 @@ impl Cond {
             }
             CondKind::ElementReactionCount => {
                 let (reaction, limit) = (ReactionType(at(0)?), at(1)?);
-                if reaction.0 > LAST_REACTION.0 {
-                    return None;
-                }
                 let body = Body::ElementReactionCount {
                     reaction,
                     limit,
@@ -1313,7 +1307,7 @@ mod tests {
     }
 
     #[test]
-    fn element_reaction_count_refuses_a_reaction_3_4_cannot_name() {
+    fn element_reaction_count_accepts_a_reaction_3_4_cannot_name() {
         let spec = |reaction| CondSpec {
             kind: CondKind::ElementReactionCount,
             param_index: 1,
@@ -1326,7 +1320,8 @@ mod tests {
         };
 
         assert!(Cond::new(&spec(37), cx).is_some());
-        assert!(Cond::new(&spec(38), cx).is_none());
+        assert!(Cond::new(&spec(38), cx).is_some());
+        assert!(Cond::new(&spec(u32::MAX), cx).is_some());
     }
 
     #[test]
