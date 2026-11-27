@@ -3590,3 +3590,29 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     pick and journey messages and the PRO-181 activity requests.
   - 3364, mapped as `BartenderGetFormulaRsp` on its retcode alone, holds a card list, a level and
     the bool 22129 carries, like the 2703 request; it looks like an Irodori chess card reply.
+- [11-27-2026] (14:12:45) `fix/proto-v72-chair-die-blueprint-fields`, three fields the 11-27
+  packet log showed unmapped or suspect.
+  - Mapped: `EvtAvatarLockChairReq.direction` 11 and `EvtAvatarSitDownNotify.direction` 7
+    (PRO-203). Official 3.4 has neither field; base carried each as `unknown_01` and now names it
+    `direction` (`names.toml`). The dump's only int32 in each class sits at offset 0x20 under one
+    obfuscated name, AstaPS names both `direction` at the same numbers, and the 6.5, 6.6 and 7.0
+    schemas name the int32 of both messages `direction`, as official 3.4's stand-up notify names
+    its int32. The server never reads it; the sit-down forward now carries it to the scene, so v65,
+    v66 and v70, which already numbered it, map it too. Golden test
+    `v72_chair_lock_and_sit_down_carry_the_direction_at_11_and_7`, seen failing first.
+  - Checked, no change: `AvatarDieAnimationEndReq.die_guid` at 6. The dump's class holds only
+    `reborn_pos` 10, `die_guid` 6 (uint64, offset 0x20) and `skill_id` 14, all under their real
+    names, so 6 is `die_guid`. The 7.2 client fills it with the dead avatar's entity id: the
+    11-27 capture sent 134217736 (0x08000008), the avatar entity id of the ability invokes beside
+    it, while the session's guids are 64-bit. Official 3.4's `onAvatarDieAnimationEndReq` only
+    echoes `die_guid` and `skill_id` into the reply and acts on `reborn_pos`; `revive.rs` echoes
+    the same way and never looks the value up, so the handler is right.
+  - Not decided: `HomeBlueprintSlotInfo` field 4, the dump's second bool (obfuscated, offset
+    0x34, beside `is_allow_copy` 15 at 0x35). The 9551 reply's handler (0x151B6EDD0, from the
+    home dispatcher 0x151B7F310) hands the slot list to 0x14EBE37B0, which gives each slot a
+    share state of 2 when 0x34 is set and of `is_allow_copy` otherwise. Official 3.4, 6.5 and
+    6.6 name the slot's second bool `is_save_from_other`, but the 7.0 schema names it
+    `is_copy_need_approval`, which base lacks; either reads as a third share state, and what the
+    page shows for state 2 was not reached. Official 3.4's `HomeBlueprintSlotData::toClient`
+    never sets `is_save_from_other`, and neither does the server, so nothing on the wire waits
+    on it.
