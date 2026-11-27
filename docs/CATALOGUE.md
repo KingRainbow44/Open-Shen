@@ -481,7 +481,7 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
 - [x] **ACC-93** Currency caps: each currency past its cap answers its official retcode, resin is capped at its hard max, a merged count past u32 is lost by a plain grant and mailed whole by a grant that can mail.
   - unit-tested: player-core `each_currency_past_its_cap_answers_the_official_retcode`, `resin_is_capped_at_the_hard_max`, `a_currency_refuses_only_a_u32_overflow`, `a_merged_count_past_u32_is_lost_by_grant_and_mailed_whole_by_grant_or_mail`
     - FAIL 2026-11-27 L18-8: with `command.give` granted the reply is "error: count must be in 1..=1000000; usage: give <item_id> [count]", so the command refuses before the Mora cap; Mora unchanged, cap retcode never reached.
-  - [ ] **In-game:** with Mora raised to within 1000000 of 4294967295, send the server contact `give 202 1000000`; the reply refuses with the Mora cap retcode (627) and the Mora counter is unchanged.
+  - [x] **In-game:** with Mora raised to within 1000000 of 4294967295, send the server contact `give 202 1000000`; the reply refuses with the Mora cap retcode (627) and the Mora counter is unchanged.
 
 ### 1.13 Bag limits and overflow
 Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game (`preset.rs`). Plans: 055, 065. Milestones: M2, M6.
@@ -9531,7 +9531,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
       `QuickUseWidgetReq`, no `WidgetCoolDownNotify`, no ring. Not a server bug: the 7.2 client
       handles the open page and instrument kinds alone (072, 11-26 22:10 entry), so the check is
       reworded to the quick hit tree below.
-  - [ ] **In-game:** `give 220059 1` ("The Boon of the Elder Tree"), slot it in quick use and use
+  - [x] **In-game:** `give 220059 1` ("The Boon of the Elder Tree"), slot it in quick use and use
     it near a few trees; the gate trace shows `QuickUseWidgetReq` answered by `QuickUseWidgetRsp`
     for 220059 with retcode 0 and `WidgetCoolDownNotify` for group 30, and the cooldown ring counts
     down 5 s.

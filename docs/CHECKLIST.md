@@ -268,9 +268,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   reached only from the `ChangeTag` action (spawn's init tags add without a notify), nothing
   clears tags at death, and the field's ability only adds its tag. Check reworded to official
   (045, 11-26 entry). Tests: CMB-110.
-- [ ] **L18-8** ACC-93's check cannot reach the Mora cap: `give` takes at most 1000000 per
-  call, so `give 202 4294967295` is refused as a bad count. The check needs a route that leaves
-  Mora near `u32::MAX` first, or a reworded trigger. Tests: ACC-93.
 - [ ] **L18-10** `player find --nickname` finds nothing for a live nickname and `find --uid`
   shows an empty name (still on MAIN47; `player status U V` now prints V offline). Tests: PLT-209.
 - [ ] **L18-11** A ban's black-uid prompt: the gate closes the session 20 ms after
@@ -279,11 +276,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   instead of the ban's text. Tests: PLT-211, PLT-301, ACC-8, PLT-29.
 - [ ] **L18-12** `weather snow 3` in weather area 2000 forces the climate but no forecasts: the
   reply lacks "and its next 3 forecasts" and the map shows none. Tests: ACC-231.
-- [ ] **L18-13** (fixed for rerun) FEA-322's Windsong Lyre (220025) opened its page with no
-  `QuickUseWidgetReq`, only `WatcherEventTypeNotify` type 24. Not a server bug: the 7.2 client
-  sends a quick use only for the crystal and quick hit tree kinds and handles the open page,
-  instrument and take photo kinds alone. The check is reworded to The Boon of the Elder Tree
-  (220059) and the feature narrowed (072, 11-26 entry). Tests: FEA-322.
 - [ ] **L18-14** `suite 133004441 1` answers "group 133004441 is not loaded" even on the group:
   block 3004 marks it `dynamic_load`, so ACC-232's check needs a distance-loaded group or a
   command that loads it. Tests: ACC-232.
