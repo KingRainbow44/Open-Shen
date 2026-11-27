@@ -5652,6 +5652,12 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   (`GetHideAndSeekMap`, `GetHideAndSeekHunter`, `GetHideAndSeekPreyUidList`,
   `GetHideAndSeekPlayGalleryId`).
   - plan: 062
+  - partial: the pick page's 7.2 commands are mapped (`HideAndSeekSelectAvatarReq` 29019,
+    `HideAndSeekSelectSkillReq` 20612 and its reply 2876, `HideAndSeekSetReadyReq` 9876,
+    `HideAndSeekPlayerSetAvatarNotify` 8658, `HideAndSeekPlayerReadyNotify` 27576) / no handler
+    serves them, and the 7.2 page reads only `hide_and_seek_v4_info` (field 1726, play type 16)
+  - blocked: client recovery (`HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` 7.2
+    command ids; the v4 stage types beyond 36 to 39)
   - unit-tested: world-play `start_refuses_an_unknown_map_too_few_players_or_a_hunter_outside_them`,
     `a_start_takes_born_order_and_opens_the_prepare_stage_moving_each_player_in_the_world`,
     `the_info_carries_each_players_battle_info_and_an_empty_one_off_the_scene`,
@@ -11014,6 +11020,7 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - [ ] **In-game:** put unscripted Event card 332020 (in the 076 wave 15 hand-off list) into a valid deck and challenge a world NPC with it; the start is refused with 12111 and no table loads.
 - [x] **GCG-23** A duel start naming an activity level type (`JOURNEY` 10, `PVE` 11) answers `FEATURE_CLOSED` and creates nothing. Official 3.4 has no arena or activity duel; their own entry requests are GCG-102 to GCG-104.
 - [ ] **GCG-102** Arena duels (business type `ARENA`): the arena deck (`GCGSetArenaDeckReq`), the start and cancel (`GCGStartArenaChallengeReq`, `GCGCancelArenaChallengeReq`), the schedule and history requests and the arena settle (`GCGArenaSettle`).
+  - partial: the schedule, history and honor commands have 7.2 ids (`GCGGetArenaScheduleInfoReq` 26854 / `Rsp` 27786, `GCGArenaScheduleBriefInfoNotify` 545, `GCGGetArenaHistoryInfoReq` 25428 / `Rsp` 26385, `GCGGetArenaHistoryDeckDetailInfoReq` 7104 / `Rsp` 25844, `GCGGetArenaHonorCharacterInfoReq` 20245 / `Rsp` 422, `GCGDeckHonorCharacterInfoNotify` 4172) / five `GCGArenaScheduleDetailInfo` counts stay unmapped
   - blocked: human decision (074: official 3.4 has no card game arena, PvE activity or pick duel; each needs a design)
   - blocked: client recovery (`GCGArenaSettle`'s win and fail counts, so `GCGSettleNotify.arena_settle`)
   - [ ] **In-game:** with an arena schedule open, set an arena deck and start the arena challenge; the duel table loads, and the settle shows the arena result.
