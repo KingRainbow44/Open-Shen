@@ -186,6 +186,7 @@ impl Routing {
 fn refusal_response(refusal: Refusal) -> GetPlayerTokenRsp {
     GetPlayerTokenRsp {
         retcode: refusal.retcode.0,
+        uid: refusal.uid,
         black_uid_end_time: refusal.black_uid_end_time,
         msg: refusal.msg,
         ..GetPlayerTokenRsp::default()
@@ -370,7 +371,11 @@ mod tests {
             let banned = retcode == Retcode::BLACK_UID;
             GetPlayerUidRsp {
                 retcode: retcode.0,
-                uid: if retcode.is_success() { UID } else { 0 },
+                uid: if retcode.is_success() || banned {
+                    UID
+                } else {
+                    0
+                },
                 banned_until_ms: if banned { BAN_END_MS } else { 0 },
                 ban_reason: if banned { "spam" } else { "" }.into(),
                 ..GetPlayerUidRsp::default()
@@ -511,7 +516,10 @@ mod tests {
         let before = UnixMillis::now().as_secs() + fifty_years;
         let refused = sdk_refused(Retcode::ACCOUNT_FREEZE, 7).await;
         let after = UnixMillis::now().as_secs() + fifty_years;
-        assert_eq!(Retcode(refused.retcode), Retcode::BLACK_UID);
+        assert_eq!(
+            (Retcode(refused.retcode), refused.uid),
+            (Retcode::BLACK_UID, 0)
+        );
         assert_eq!(refused.msg, "cheating");
         let end = u64::from(refused.black_uid_end_time);
         assert!(
@@ -616,14 +624,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn banned_uid_is_refused_with_black_uid_its_end_time_and_reason() {
+    async fn banned_uid_is_refused_with_black_uid_its_uid_end_time_and_reason() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let _dbgate = dbgate(&bus, Retcode::BLACK_UID).await;
         let mut harness = Harness::new(&deps);
         assert_eq!(token_flow(&mut harness, request("combo")).await, None);
         let response = refused_response(&mut harness).await;
-        assert_eq!(Retcode(response.retcode), Retcode::BLACK_UID);
+        assert_eq!(
+            (Retcode(response.retcode), response.uid),
+            (Retcode::BLACK_UID, UID)
+        );
         assert_eq!(
             (response.black_uid_end_time, response.msg.as_str()),
             (1_763_300_000, "spam")
