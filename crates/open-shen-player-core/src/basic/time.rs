@@ -1,14 +1,16 @@
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    PlayerSetPauseReq, PlayerSetPauseRsp, PlayerTimeNotify, ServerTimeNotify,
+    ClientLockGameTimeNotify, PlayerPropNotify, PlayerSetPauseReq, PlayerSetPauseRsp,
+    PlayerTimeNotify, ServerTimeNotify,
 };
 use open_shen_types::UnixMillis;
 use tracing::warn;
 
-use super::props::{PlayerProp, PropNotify, write_prop};
+use super::props::{PlayerProp, PropNotify, prop, prop_value, write_prop};
 use crate::event::{PlayerEventKind, emit_player};
 use crate::team::facts::WorldFacts;
 
@@ -41,6 +43,17 @@ struct PauseRequest(ClockState);
 /// Runtime only: the player's `PlayerTimeNotify` resend timer is running.
 #[derive(Component)]
 struct TimeResend;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GameTimeLock {
+    #[default]
+    Free,
+    Locked,
+}
+
+/// Runtime only: official `is_game_time_locked_by_client_`, set for 7.2 `lockGameTime` talks.
+#[derive(Component, Clone, Copy, Debug, Default)]
+struct ClientTimeLock(GameTimeLock);
 
 /// Official `PausableTimerMgr::update`: a game clock timer, so a paused clock resends nothing.
 const TIME_RESEND_EVERY: Duration = Duration::from_secs(10);
@@ -208,6 +221,94 @@ pub(crate) fn on_set_pause(
     PlayerSetPauseRsp::default()
 }
 
+/// Official `getIsGameTimeLocked`, the `IS_GAME_TIME_LOCKED` shown: quest lock or client lock.
+pub fn is_game_time_locked(world: &World, player: Entity) -> bool {
+    let client = world
+        .get::<ClientTimeLock>(player)
+        .copied()
+        .unwrap_or_default();
+    prop(world, player, PlayerProp::IsGameTimeLocked) != 0 || client.0 == GameTimeLock::Locked
+}
+
+/// Official `setIsGameTimeLocked`: saves the quest lock, sends the prop only on a combined change.
+pub fn set_game_time_locked(world: &mut World, player: Entity, lock: GameTimeLock) {
+    let before = is_game_time_locked(world, player);
+    let value = i64::from(lock == GameTimeLock::Locked);
+
+    write_prop(
+        world,
+        player,
+        PlayerProp::IsGameTimeLocked,
+        value,
+        PropNotify::Silent,
+    );
+    notify_lock_change(world, player, before);
+}
+
+/// Official `onClientLockGameTimeNotify`; an empty body is `is_lock` false.
+pub(crate) fn on_client_lock_game_time(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    notify: ClientLockGameTimeNotify,
+) {
+    let lock = if notify.is_lock {
+        GameTimeLock::Locked
+    } else {
+        GameTimeLock::Free
+    };
+    let held = world
+        .get::<ClientTimeLock>(ctx.player)
+        .copied()
+        .unwrap_or_default();
+    if held.0 == lock {
+        return;
+    }
+
+    let before = is_game_time_locked(world, ctx.player);
+    world.entity_mut(ctx.player).insert(ClientTimeLock(lock));
+    notify_lock_change(world, ctx.player, before);
+
+    let kind = PlayerEventKind::ClientTimeLockChanged { lock };
+    emit_player(world, ctx.player, kind);
+}
+
+/// Official `onLogin` drops the client's lock unsent; the login burst carries the quest lock.
+pub(crate) fn clear_client_lock(world: &mut World, player: Entity) {
+    let held = world
+        .get::<ClientTimeLock>(player)
+        .copied()
+        .unwrap_or_default();
+    if held.0 == GameTimeLock::Free {
+        return;
+    }
+
+    world
+        .entity_mut(player)
+        .insert(ClientTimeLock(GameTimeLock::Free));
+    let kind = PlayerEventKind::ClientTimeLockChanged {
+        lock: GameTimeLock::Free,
+    };
+    emit_player(world, player, kind);
+}
+
+/// Official `setGameTimeRunnable`: one `PlayerPropNotify`, only when the combined lock moved.
+fn notify_lock_change(world: &mut World, player: Entity, before: bool) {
+    let after = is_game_time_locked(world, player);
+    if after == before {
+        return;
+    }
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+
+    let lock = PlayerProp::IsGameTimeLocked;
+    let notify = PlayerPropNotify {
+        prop_map: BTreeMap::from([(lock.id(), prop_value(lock, i64::from(after)))]),
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -217,7 +318,6 @@ mod tests {
     use open_shen_types::Uid;
 
     use super::*;
-    use crate::basic::props::prop;
     use crate::basic::testing::{Harness, NOW, UID};
 
     const GUEST: Uid = Uid(10_002);
@@ -259,6 +359,41 @@ mod tests {
         let rsp = on_set_pause(&mut harness.world, &ctx, req);
         harness.settle();
         rsp
+    }
+
+    fn lock_notify(harness: &mut Harness, is_lock: bool) {
+        let ctx = harness.ctx();
+        let notify = ClientLockGameTimeNotify {
+            is_lock,
+            ..Default::default()
+        };
+        on_client_lock_game_time(&mut harness.world, &ctx, notify);
+        harness.settle();
+    }
+
+    /// Each `IS_GAME_TIME_LOCKED` value sent since the last call.
+    fn time_lock_props(harness: &mut Harness) -> Vec<i64> {
+        let key = PlayerProp::IsGameTimeLocked.id();
+        harness
+            .sent()
+            .into_iter()
+            .filter(|packet| packet.kind() == MessageKind::PlayerPropNotify)
+            .filter_map(|packet| {
+                let notify = PlayerPropNotify::try_from(packet).unwrap();
+                notify.prop_map.get(&key).map(|value| value.val)
+            })
+            .collect()
+    }
+
+    fn client_lock_changes(harness: &Harness) -> Vec<GameTimeLock> {
+        harness
+            .events()
+            .into_iter()
+            .filter_map(|kind| match kind {
+                PlayerEventKind::ClientTimeLockChanged { lock } => Some(lock),
+                _ => None,
+            })
+            .collect()
     }
 
     fn logins(harness: &Harness) -> Vec<(UnixMillis, UnixMillis)> {
@@ -325,6 +460,54 @@ mod tests {
 
         assert_eq!(locked(PlayerProp::IsGameTimeLocked), 1);
         assert_eq!(locked(PlayerProp::IsWeatherLocked), 1);
+    }
+
+    #[test]
+    fn the_client_lock_sends_the_prop_only_when_the_combined_lock_changes() {
+        let mut harness = Harness::spawned();
+        set_game_time_locked(&mut harness.world, harness.player, GameTimeLock::Free);
+        assert_eq!(time_lock_props(&mut harness), [0]);
+
+        lock_notify(&mut harness, true);
+        lock_notify(&mut harness, true);
+        assert_eq!(time_lock_props(&mut harness), [1]);
+        lock_notify(&mut harness, false);
+        assert_eq!(time_lock_props(&mut harness), [0]);
+        let changes = [GameTimeLock::Locked, GameTimeLock::Free];
+        assert_eq!(client_lock_changes(&harness), changes);
+
+        set_game_time_locked(&mut harness.world, harness.player, GameTimeLock::Locked);
+        lock_notify(&mut harness, true);
+        lock_notify(&mut harness, false);
+        assert_eq!(time_lock_props(&mut harness), [1]);
+    }
+
+    #[test]
+    fn the_quest_lock_under_a_client_lock_sends_nothing_and_keeps_the_saved_prop() {
+        let mut harness = Harness::spawned();
+        lock_notify(&mut harness, true);
+        set_game_time_locked(&mut harness.world, harness.player, GameTimeLock::Free);
+        assert!(time_lock_props(&mut harness).is_empty());
+        let saved = prop(&harness.world, harness.player, PlayerProp::IsGameTimeLocked);
+        assert_eq!(saved, 0);
+        assert!(is_game_time_locked(&harness.world, harness.player));
+
+        lock_notify(&mut harness, false);
+        assert_eq!(time_lock_props(&mut harness), [0]);
+    }
+
+    #[test]
+    fn a_login_clears_the_client_lock_without_a_prop_notify() {
+        let mut harness = Harness::spawned();
+        set_game_time_locked(&mut harness.world, harness.player, GameTimeLock::Free);
+        lock_notify(&mut harness, true);
+        harness.sent();
+
+        harness.login();
+        assert!(!is_game_time_locked(&harness.world, harness.player));
+        assert!(time_lock_props(&mut harness).is_empty());
+        let changes = [GameTimeLock::Locked, GameTimeLock::Free];
+        assert_eq!(client_lock_changes(&harness), changes);
     }
 
     #[test]

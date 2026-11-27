@@ -154,7 +154,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `UNLOCK_AREA`, `CHANGE_MAP_AREA_STATE` (player-core's `change_map_area`), `HIDE_SCENE_POINT`
   and `UNHIDE_SCENE_POINT` (player-core's `set_points_hidden`, one notify per list),
   `SET_OPEN_STATE`, `SET_IS_FLYABLE`, `SET_IS_TRANSFERABLE`, `SET_IS_WEATHER_LOCKED` and
-  `SET_IS_GAME_TIME_LOCKED` (the prop and the world lock intent),
+  `SET_IS_GAME_TIME_LOCKED` (player-core's `set_game_time_locked` and the world lock intent),
   `CHANGE_AVATAR_ELEMET` (player-core's check on the current avatar, then `ChangeAvatarElement`),
   `CHANGE_SKILL_DEPOT` (`params[0]` indexes the current avatar's candidate depots; that depot's
   element goes the `CHANGE_AVATAR_ELEMET` way), `LOCK_FORCE` and `UNLOCK_FORCE` (player-core's

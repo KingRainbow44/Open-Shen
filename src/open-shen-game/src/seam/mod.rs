@@ -28,6 +28,7 @@ mod fishing;
 mod fungus_fighter;
 #[cfg(feature = "feature-gacha")]
 mod gacha;
+mod game_time_lock;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 pub(crate) mod hide_and_seek;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
@@ -94,6 +95,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     facts::register(r);
     routes::register(r);
+    game_time_lock::register(r);
     intents::register(r);
     crate::multi::mail::register(r);
     avatar::register(r);

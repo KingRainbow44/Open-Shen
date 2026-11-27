@@ -2311,6 +2311,26 @@ Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039
     `skip_game_time_refuses_zero_a_day_and_more_and_a_guest`
   - [ ] **In-game:** trigger a group whose script calls `SkipTeyvatTime` (a time-skip puzzle); the
     sky jumps to the new hour for everyone in the scene.
+- [x] **WLD-402** A talk that locks game time (`ClientLockGameTimeNotify`, its row's
+  `lockGameTime`) stops the owner's world clock until its end, never a guest's, and holds the
+  talker's climate meter; `IS_GAME_TIME_LOCKED` (10008) shows the quest lock or the talk's and is
+  sent only when that combined value changes. The world's quest lock follows the owner's prop, so
+  a prop write locks or unlocks the clock at once.
+  - unit-tested: player-core `the_client_lock_sends_the_prop_only_when_the_combined_lock_changes`,
+    `the_quest_lock_under_a_client_lock_sends_nothing_and_keeps_the_saved_prop`,
+    `a_login_clears_the_client_lock_without_a_prop_notify`; world-scene
+    `the_owners_client_lock_stops_the_game_clock_until_released`,
+    `a_client_lock_refuses_no_time_change`, `a_guests_client_lock_leaves_the_world_clock_running`,
+    `a_client_lock_holds_the_climate_meter_but_still_tracks_the_area`; game
+    `writing_the_lock_prop_locks_and_unlocks_the_world_clock_at_once`,
+    `the_owners_spawn_drops_a_saved_clock_lock_its_prop_no_longer_holds`,
+    `the_owners_client_lock_stops_the_world_clock`
+  - see also: PRO-42
+  - [ ] **In-game:** past Act I's 357 (game time unlocked), with quest 7014117 in progress, start
+    talk 7014198 (NPC 1005) and leave it open for a minute; the gate trace shows
+    `PlayerPropNotify` with `IS_GAME_TIME_LOCKED` (10008) at 1 as it opens, the 10 s
+    `PlayerGameTimeNotify` syncs repeating one game time while it is open, then the prop at 0 as it
+    ends, followed by a `PlayerGameTimeNotify` and the game time moving again.
 
 ### 2.13 Scene tags, level tags and terrain reloads
 Crates: world-scene (`tags.rs`). Plans: 039, 053, 059. Milestones: M1, M5.
@@ -13222,7 +13242,7 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
 ### 15.5 Game time, camera and reminders
 Crates: proto, world-scene, script, player-quest. Plans: 009, 053, 054. Milestones: M1, M2, M5.
 
-- [x] **PRO-42** The game clock messages decode: `ClientSetGameTimeReq` (792) and `Rsp` (3517) as the 7.2 skip-player-game-time pair, `ChangeGameTimeReq` (9625) with the time at 7, and `ClientLockGameTimeNotify` (4743) with the lock flag at 12.
+- [x] **PRO-42** The game clock messages decode: `ClientSetGameTimeReq` (792) and `Rsp` (3517) as the 7.2 skip-player-game-time pair, `ChangeGameTimeReq` (9625) with the time at 7, and `ClientLockGameTimeNotify` (4743) with the lock flag at 12. Behaviour: WLD-402.
   - unit-tested: proto-v72 `v72_client_set_game_time_req_is_the_7_2_skip_player_game_time_pair`, `v72_game_time_messages_read_the_client_numbering`
   - [x] **In-game:** open the time menu and skip to another hour; the in-game clock moves, and the gate trace shows `ClientSetGameTimeReq` on 792 answered by `ClientSetGameTimeRsp` on 3517.
     - FAIL 2026-11-27 V2-1: talks 7513606 (03:00:38, 03:01:21 on MAIN46) and every talk in the earlier logs draw only `ClientLockGameTimeNotify {}` right after the talk or its last step; no open sets the flag at 12, and no unknown field appears.

@@ -18,6 +18,7 @@ pub mod time;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
+use open_shen_proto::game::ClientLockGameTimeNotify;
 use tracing::warn;
 
 pub use born::{check_born_data, set_born_data};
@@ -68,6 +69,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(props::on_set_player_prop);
     registrar.on_request(open_state::on_set_open_state);
     registrar.on_request(time::on_set_pause);
+    registrar.on_notify::<ClientLockGameTimeNotify>(time::on_client_lock_game_time);
     registrar.on_request(level::on_adjust_world_level);
     registrar.on_request(level::on_take_level_reward);
     registrar.on_request(resin::on_buy_resin);
@@ -146,6 +148,7 @@ fn fill_missing_stamina(world: &mut World, player: Entity, limit: StaminaValue) 
 
 fn on_login(world: &mut World, player: Entity) {
     time::stamp_login(world, player);
+    time::clear_client_lock(world, player);
     time::start_time_resend(world, player);
     level::refresh(world, player);
     open_state::recheck_all(world, player);

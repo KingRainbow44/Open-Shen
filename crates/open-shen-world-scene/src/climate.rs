@@ -13,6 +13,7 @@ use crate::enter::{Entering, ScenePresence, TransferReason};
 use crate::error::SceneError;
 use crate::events::{ClimateAreaChanged, ClimateAreaEntered, ClimateChanged, ClimateMeterFull};
 use crate::location::PlayerLocation;
+use crate::time::ClientTimeLocked;
 use crate::weather::{next_check, players_in, scene_weather_areas, store_weather_areas};
 
 /// Official `climate_meter_timer_`, a `PlayerTimer`, so it waits while the player is paused.
@@ -433,7 +434,8 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
         meter.area_type = area_type;
     }
 
-    if cause == ClimateCause::Tick || meter.area_type != prev_type {
+    let client_locked = world.get::<ClientTimeLocked>(player).is_some();
+    if (cause == ClimateCause::Tick || meter.area_type != prev_type) && !client_locked {
         let ratio = |climate_type, trend| {
             let query = ResistQuery {
                 climate_type,
@@ -498,6 +500,7 @@ mod tests {
     use super::*;
     use crate::kind::SceneKind;
     use crate::testing;
+    use crate::time::{TimeLock, set_client_lock};
     use crate::world::owned_world;
 
     const SCENE_3: SceneId = SceneId(3);
@@ -849,6 +852,25 @@ mod tests {
         assert_eq!(held.meter, rates().speeds[&COLD]);
         let changes = harness.events::<ClimateChanged>();
         assert_eq!(changes, [ClimateChanged { uid: harness.owner }; 2]);
+    }
+
+    #[test]
+    fn a_client_lock_holds_the_climate_meter_but_still_tracks_the_area() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        stand_at(&mut harness, owner, testing::CLIMATE_SPOT);
+        set_client_lock(&mut harness.world, owner, TimeLock::Locked);
+
+        update_climate(&mut harness.world, owner, ClimateCause::Tick);
+        update_climate(&mut harness.world, owner, ClimateCause::Tick);
+        harness.settle();
+
+        let held = harness.world.get::<ClimateMeter>(owner).unwrap();
+        assert_eq!(
+            (held.area_id, held.area_type),
+            (testing::CLIMATE_AREA, COLD)
+        );
+        assert_eq!((held.climate_type, held.meter), (0, 0.0));
     }
 
     #[test]
