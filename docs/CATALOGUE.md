@@ -3845,10 +3845,10 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   beside it and its sparkle goes at once, a spincrystal goes straight to the bag.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`, gadget
     70210101); its loot falls beside it and can be picked into the bag.
-  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001 (gadget
+  - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001 (gadget
     70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal (141001,
     `autoEnterBag` in the material excel) goes straight to the bag.
-  - [ ] **In-game:** investigate the search point at scene 3 group 133001126 config 1841 (`drop_tag`
+  - [x] **In-game:** investigate the search point at scene 3 group 133001126 config 1841 (`drop_tag`
     `搜刮点解谜通用蒙德`); its sparkle is gone at once.
 - [x] **WLD-224** A chest with neither `chest_drop_id` nor `drop_tag` (or a tag below its lowest
   level) refuses with `FAIL` and stays closed, as official; a `Server/ChestDropFix` row gives it a
@@ -6980,7 +6980,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - unit-tested: player-quest `finish_runs_finish_execs_before_the_list_update`, `finish_grants_the_gain_items_before_the_finish_execs`, `finish_clips_the_gain_items_at_their_stack_limit`, `post_quests_are_accepted_after_the_finished_quest_is_notified`, `starting_a_quest_accepts_a_post_quest_waiting_on_it_unfinished`, `a_forced_main_accepts_its_next_step_on_its_own`, `finish_wins_over_fail_when_both_hold_in_one_update`, `a_forced_main_s_next_step_accepts_on_its_own`
   - [ ] **In-game:** `quest accept 1000501 --force`, then `quest finish 1000501`; 1000502 shows in the quest log at once with no second force, and `quest finish 1000502` answers `finished quest 1000502`.
   - [x] **In-game:** `prop player_level 28`, `quest accept 1500501 --force`, `quest finish 1500501`; 1500502 shows in the quest log with no force; `quest finish 1500502` brings 1500503 the same way.
-  - [ ] **In-game:** finish 370 mid-session; Paimon (NPC 1243) appears for 37102 and her talk starts without a relog.
+  - [x] **In-game:** finish 370 mid-session; Paimon (NPC 1243) appears for 37102 and her talk starts without a relog.
 - [x] **QST-6** Finishing a main's last step ends the parent: its child states are recorded, `FinishedParentQuestUpdateNotify` goes out, its profile pictures unlock (repaired at login for parents finished before), then the main's reward is granted.
   - unit-tested: player-quest `finishing_the_last_quest_ends_the_parent_and_records_its_children`, `a_parent_reports_finished_once_it_recorded_children`, `finishing_a_parent_unlocks_its_profile_picture`, `login_unlocks_the_pictures_of_parents_finished_before`
   - [ ] **In-game:** finish main 72105 (`quest accept 7210501 --force`, then `quest finish` its steps 7210501 to 7210511), whose parent unlocks profile picture 100010; open Profile > Change Profile Picture; the picture is listed, and still is after a relog.
