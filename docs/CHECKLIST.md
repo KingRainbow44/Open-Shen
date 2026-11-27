@@ -107,10 +107,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
 
-- [ ] **L19-2** Three co-op guest leave/rejoin cycles still make slow inputs: the host world's
-  `slow_inputs` rose from 28 to 36, and the guest's own world logged a 491 ms call on its first
-  leave. The slow warning is throttled to powers of two, so the log alone cannot show "no
-  warning". Tests: ACC-42.
+- [ ] **L19-2** (fixed for rerun) Three co-op guest leave/rejoin cycles still make slow inputs.
+  On the L21-2 rerun the host world's `slow_inputs` rose from 0 to 1 (`TowerAllDataReq`, which
+  waited behind an untimed wake: ticks and timer wakes now warn with their own time) and the
+  guest's own world logged a 107 ms return login; its quest round now updates only the steps a
+  quest state or quest var change can move (030, 11-27 entry). The slow warning is throttled to
+  powers of two, so the counter is the evidence. Tests: ACC-42.
 - [ ] **L19-3** Hide and seek's role banners never show: each player gets `NormalUidOpNotify`
   (8577) with `param_index` 16 or 17 at the hide, but both clients draw only a small "Adventure
   Rank 40" line. The 7.2 handler reads the index as sent and maps 16 and 17 to the hunter and
