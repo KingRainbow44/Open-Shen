@@ -28,6 +28,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
   runs, and `set_lock`, official `setEquipLockState`, whose store change carries the new lock.
+  `on_set_is_auto_unlock_specific_equip`: `SetIsAutoUnlockSpecificEquipReq` saves prop 10044.
   `TrialEquip` and `spawn_trial_equip`: a trial avatar's gear, its child, so outside the bag.
 - `exchange.rs`: `McoinExchangeHcoinReq`, official `mcoinExchangeHcoin`: `exchange_mcoin` (zero
   or off the `CONST_VALUE_PRODUCT_PARAM` ratio `FAIL`, the Genesis check, a Primogem wrap

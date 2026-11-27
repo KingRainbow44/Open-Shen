@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::Retcode;
+use open_shen_proto::game::{
+    Retcode, SetIsAutoUnlockSpecificEquipReq, SetIsAutoUnlockSpecificEquipRsp,
+};
 use open_shen_resources::WeaponRow;
 use open_shen_types::{Guid, ItemId};
 use tracing::warn;
@@ -10,7 +12,7 @@ use super::notify::queue_change;
 use super::pay::owned_equipment;
 use super::relic;
 use crate::basic::guid::next_guid;
-use crate::basic::props::{PlayerProp, prop};
+use crate::basic::props::{PlayerProp, prop, set_prop_and_notify};
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Weapon {
@@ -323,6 +325,22 @@ pub fn set_locks(
     Ok(())
 }
 
+/// Official `onSetIsAutoUnlockSpecificEquipReq`: prop 10044 goes out even unchanged, then `SUCC`.
+pub fn on_set_is_auto_unlock_specific_equip(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: SetIsAutoUnlockSpecificEquipReq,
+) -> SetIsAutoUnlockSpecificEquipRsp {
+    let value = i64::from(req.is_auto_unlock_specific_equip);
+    set_prop_and_notify(
+        world,
+        ctx.player,
+        PlayerProp::IsAutoUnlockSpecificEquip,
+        value,
+    );
+    SetIsAutoUnlockSpecificEquipRsp::default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -331,7 +349,7 @@ mod tests {
         AQUILA_FAVONIA, DULL_BLADE, FAVONIUS_SWORD, Harness, RELIC, UID, UNWEIGHTED_RELIC,
     };
     use open_shen_proto::MessageKind;
-    use open_shen_proto::game::StoreItemChangeNotify;
+    use open_shen_proto::game::{PlayerPropNotify, StoreItemChangeNotify};
     use open_shen_types::FightProp;
 
     use crate::item::grant_equipment;
@@ -636,5 +654,58 @@ mod tests {
         set_locks(&mut harness.world, player, &guids, EquipLock::Unlocked).unwrap();
         assert_eq!(lock_of(&harness, guids[0]), Some(EquipLock::Unlocked));
         assert_eq!(lock_of(&harness, guids[1]), Some(EquipLock::Unlocked));
+    }
+
+    fn set_auto_unlock(harness: &mut Harness, on: bool) -> SetIsAutoUnlockSpecificEquipRsp {
+        let req = SetIsAutoUnlockSpecificEquipReq {
+            is_auto_unlock_specific_equip: on,
+            ..SetIsAutoUnlockSpecificEquipReq::default()
+        };
+        let ctx = harness.ctx();
+        on_set_is_auto_unlock_specific_equip(&mut harness.world, &ctx, req)
+    }
+
+    fn sent_auto_unlock_values(harness: &mut Harness) -> Vec<i64> {
+        let prop_id = PlayerProp::IsAutoUnlockSpecificEquip.id();
+        harness
+            .sent()
+            .into_iter()
+            .filter(|packet| packet.kind() == MessageKind::PlayerPropNotify)
+            .map(|packet| PlayerPropNotify::try_from(packet).unwrap().prop_map)
+            .filter_map(|props| props.get(&prop_id).map(|value| value.val))
+            .collect()
+    }
+
+    #[test]
+    fn the_auto_unlock_toggle_saves_the_flag_and_sends_it_even_unchanged() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        harness.sent();
+
+        for (on, value) in [(true, 1), (true, 1), (false, 0), (false, 0)] {
+            let rsp = set_auto_unlock(&mut harness, on);
+
+            assert_eq!(rsp, SetIsAutoUnlockSpecificEquipRsp::default());
+            let saved = prop(
+                &harness.world,
+                player,
+                PlayerProp::IsAutoUnlockSpecificEquip,
+            );
+            assert_eq!(saved, value);
+            assert_eq!(sent_auto_unlock_values(&mut harness), [value]);
+        }
+    }
+
+    #[test]
+    fn a_lock_state_two_weapon_obtained_after_the_toggle_arrives_unlocked() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_auto_unlock(&mut harness, true);
+
+        let init = EquipInit::NEW_WEAPON;
+        let entity = spawn_equipment(&mut harness.world, player, FAVONIUS_SWORD, init).unwrap();
+
+        let lock = harness.world.get::<EquipLock>(entity);
+        assert_eq!(lock, Some(&EquipLock::Unlocked));
     }
 }
