@@ -5183,7 +5183,7 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
 - [x] **WLD-306** Monster and equip part weapons get their props and HP at spawn (avatar weapons:
   WLD-269).
   - unit-tested: world-gadget `monster_weapons_spawn_with_their_config_props_at_full_hp`
-  - [ ] **In-game:** in co-op, fight a shield Mitachurl and hit its wooden shield until it breaks;
+  - [x] **In-game:** in co-op, fight a shield Mitachurl and hit its wooden shield until it breaks;
     the shield breaks off on both screens and the server log shows no refused hit on its weapon.
 - [x] **WLD-396** Monster and equip part weapons hold their gadget config's abilities from spawn
   (official `WeaponGadget::init`, as field weapons: WLD-395), and a monster's appear carries each
@@ -9101,10 +9101,10 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - [x] **In-game:** type `time shift +1d` on stdin, start forging enhancement ores at the blacksmith, wait a minute and type `time reset` while staying logged in; the forge page shows the queue's countdown at the time it had left, not a day more, and the first ore finishes when it ends.
 - [x] **FEA-114** `ForgeQueueManipulateReq` collects a queue's finished items or stops it, refunding the rest with forge points capped at the day limit; collecting before anything finishes answers queue empty.
   - unit-tested: feature-craft `taking_before_anything_finishes_is_forge_queue_empty`, `stopping_takes_the_finished_and_refunds_the_rest_with_points`, `stopping_returns_points_capped_at_the_day_limit`
-  - [ ] **In-game:** cancel a forge before it finishes; materials and mora come back.
+  - [x] **In-game:** cancel a forge before it finishes; materials and mora come back.
 - [x] **FEA-115** The 7.2 forge claim all (`TakeAllForgeOutputReq`) collects every finished item across queues in one reward popup and keeps unfinished queues forging.
   - unit-tested: feature-craft `take_all_collects_every_finished_item_and_keeps_unfinished_queues`, `take_all_with_nothing_finished_succeeds_with_empty_lists`, `take_all_reports_a_queue_without_its_row_and_claims_the_rest`
-  - [ ] **In-game:** with `prop player_level 20`, `openstate 37 1`, `prop player_forge_point
+  - [x] **In-game:** with `prop player_level 20`, `openstate 37 1`, `prop player_forge_point
     100000`, `give 101001 6`, `give 101003 12` and `give 202 1000`, at the Mondstadt blacksmith (`tp
     2683 200 -1642 3`, scene 3) forge 3 Enhancement Ore (3 s each) and, in a second queue, 3 Mystic
     Enhancement Ore (180 s each). About 4 minutes in, with one Mystic ore done, press claim all; 3
@@ -13878,7 +13878,7 @@ Crates: proto, world-dungeon, world-group (challenges), feature-tower, feature-m
   - unit-tested: proto-v72 `v72_effigy_challenge_v2_gallery_info_reads_the_start_time_skill_uses_and_anger_stage`
   - [ ] **In-game:** enter an Effigy Challenge V2 dungeon and use the challenge skill; the dungeon panel shows the skill's remaining uses from `SceneGalleryEffigyChallengeV2Info` at 2 dropping by one, and the anger stage from 5 once the boss enrages.
 - [x] **PRO-256** Entering and leaving domains decode on their 7.2 ids: `PlayerEnterDungeonReq` (28317), `PlayerEnterDungeonRsp` (20811), `PlayerQuitDungeonReq` (6698), `PlayerQuitDungeonRsp` (6314), `DungeonSettleNotify` (26907), `DungeonEntryInfoRsp` (25586). Behaviour: DUN-20, DUN-85, DUN-39, DUN-68.
-  - [ ] **In-game:** enter a domain from its entrance and leave it from the pause menu; the gate trace shows `DungeonEntryInfoRsp` (25586), `PlayerEnterDungeonReq` (28317) answered on 20811 and `PlayerQuitDungeonReq` (6698) answered on 6314; clear one and `DungeonSettleNotify` (26907) shows the result screen.
+  - [x] **In-game:** enter a domain from its entrance and leave it from the pause menu; the gate trace shows `DungeonEntryInfoRsp` (25586), `PlayerEnterDungeonReq` (28317) answered on 20811 and `PlayerQuitDungeonReq` (6698) answered on 6314; clear one and `DungeonSettleNotify` (26907) shows the result screen.
 - [x] **PRO-257** Domain checkpoints and death options decode on their 7.2 ids: `DungeonWayPointActivateReq` (27218), `DungeonWayPointActivateRsp` (21633), `DungeonWayPointNotify` (26672), `DungeonSlipRevivePointActivateReq` (21374), `DungeonSlipRevivePointActivateRsp` (22091), `DungeonDieOptionReq` (2504), `DungeonDieOptionRsp` (9224), `DungeonPlayerDieReq` (2409), `DungeonPlayerDieRsp` (5880). Behaviour: DUN-36.
   - [x] **In-game:** in a domain with a checkpoint, activate it, let the party fall and pick revive at the checkpoint; the gate trace shows `DungeonWayPointActivateReq` (27218), `DungeonPlayerDieReq` (2409) and `DungeonDieOptionReq` (2504), each answered, none undecodable.
 - [x] **PRO-258** The rest of the co-op candidate team messages decode on their 7.2 ids: `DungeonCandidateTeamChangeAvatarRsp` (3491), `DungeonCandidateTeamCreateReq` (9387), `DungeonCandidateTeamCreateRsp` (5213), `DungeonCandidateTeamInviteRsp` (9119), `DungeonCandidateTeamReplyInviteRsp` (20477), `DungeonCandidateTeamRefuseNotify` (28856), `DungeonCandidateTeamKickRsp` (28715), `DungeonCandidateTeamLeaveRsp` (6951), `DungeonCandidateTeamPlayerLeaveNotify` (8211), `DungeonCandidateTeamSetReadyReq` (21699), `DungeonCandidateTeamSetReadyRsp` (24480), `DungeonCandidateTeamSetChangingAvatarRsp` (26034), `DungeonCandidateTeamInfoNotify` (6323), `DungeonCandidateTeamDismissNotify` (4876). Behaviour: ACC-30.
@@ -13900,8 +13900,8 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
 
 - [x] **PRO-116** The forge decodes: `ForgeGetQueueDataReq` (1147), `ForgeStartReq` (5943, count 1, row 5, avatar 7), `ForgeQueueData` (id and timers at 7, 11, 14, 15) and the claim pair `TakeAllForgeOutputReq` (20915) with `Rsp` (5436, output 15, return 8).
   - unit-tested: proto-v72 `v72_forge_requests_take_their_client_cmd_ids`, `v72_forge_queue_data_carries_its_id_and_timers`, `v72_forge_outputs_read_output_at_15_and_return_at_8`
-  - [ ] **In-game:** open the Mondstadt blacksmith, start a forge and claim it; the gate trace shows `ForgeGetQueueDataReq` on 1147, `ForgeStartReq` on 5943 with the count at 1, the forge row at 5 and the avatar at 7, and the queue shows its countdown and progress bar, which needs `ForgeQueueData` read at 7, 11, 14 and 15.
-  - [ ] **In-game:** with two finished forge queues, press claim all; the gate trace shows `TakeAllForgeOutputReq` on 20915 answered by `TakeAllForgeOutputRsp` on 5436, and the reward popup lists the forged items.
+  - [x] **In-game:** open the Mondstadt blacksmith, start a forge and claim it; the gate trace shows `ForgeGetQueueDataReq` on 1147, `ForgeStartReq` on 5943 with the count at 1, the forge row at 5 and the avatar at 7, and the queue shows its countdown and progress bar, which needs `ForgeQueueData` read at 7, 11, 14 and 15.
+  - [x] **In-game:** with two finished forge queues, press claim all; the gate trace shows `TakeAllForgeOutputReq` on 20915 answered by `TakeAllForgeOutputRsp` on 5436, and the reward popup lists the forged items.
 - [x] **PRO-117** The cooking pot decodes: `PlayerCookArgsReq` (3024), `GetCompoundDataReq` (29739), `PlayerCompoundMaterialBoostReq` (3054), `TakeCompoundOutputReq` (1715, `is_claim_all` 10), `TakeCompoundOutputRsp` (8528, `retcode_list` 11) and `CompoundQueueData` (6, 9, 10).
   - unit-tested: proto-v72 `v72_compound_messages_read_the_client_numbering`, `v72_take_compound_output_req_reads_the_claim_all_flag_at_10`, `v72_take_compound_output_rsp_reads_the_retcode_list_at_11`
   - [ ] **In-game:** at a cooking pot, open the recipe list, start processing meat, boost it and collect; the gate trace shows `PlayerCookArgsReq` on 3024, `GetCompoundDataReq` on 29739, `PlayerCompoundMaterialBoostReq` on 3054 and `TakeCompoundOutputReq` on 1715, and the pot shows its ready and waiting counts, which needs `CompoundQueueData` read at 6, 9 and 10.
@@ -13918,7 +13918,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
   - [x] **In-game:** land a fish with an Inazuma talent avatar owned; `FishBattleEndRsp` on 2697 shows the catch, the drops from 6 and the talent's extra fish from 2 marked as extra.
   - [x] **In-game:** leave the fishing spot with the exit button; the gate trace shows `ExitFishingReq` on 27833, answered by `ExitFishingRsp` on 24435, and the team comes back.
 - [x] **PRO-263** The rest of the forge messages decode on their 7.2 ids: `ForgeDataNotify` (27588), `ForgeFormulaDataNotify` (25150), `ForgeGetQueueDataRsp` (3970), `ForgeQueueDataNotify` (24138), `ForgeQueueManipulateReq` (2494), `ForgeQueueManipulateRsp` (3772), `ForgeStartRsp` (1759). Behaviour: FEA-113, FEA-98, FEA-114.
-  - [ ] **In-game:** start a forge, then cancel it from the queue; the gate trace shows `ForgeStartRsp` (1759), `ForgeQueueDataNotify` (24138) and `ForgeQueueManipulateReq` (2494) answered on 3772, none undecodable, and the materials come back.
+  - [x] **In-game:** start a forge, then cancel it from the queue; the gate trace shows `ForgeStartRsp` (1759), `ForgeQueueDataNotify` (24138) and `ForgeQueueManipulateReq` (2494) answered on 3772, none undecodable, and the materials come back.
 - [x] **PRO-264** Alchemy decodes on their 7.2 ids: `CombineReq` (3580), `CombineDataNotify` (24832), `CombineFormulaDataNotify` (263). Behaviour: FEA-118, FEA-98.
   - [x] **In-game:** convert a material at an Alchemy bench; the gate trace shows `CombineReq` (3580), `CombineDataNotify` (24832) at login, none undecodable, and the product reaches the bag.
 - [x] **PRO-265** Cooking decodes on their 7.2 ids: `PlayerCookReq` (7106), `PlayerCookRsp` (8867), `PlayerCookArgsRsp` (6026), `CookDataNotify` (3732), `CookRecipeDataNotify` (3020). Behaviour: FEA-101, FEA-297, FEA-98.
