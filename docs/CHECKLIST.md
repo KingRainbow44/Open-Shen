@@ -85,6 +85,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   field is created alive; a client gadget now does too (048, 11-26 entry). The appear still lacks
   official's `ClientGadgetInfo` camp and peer fields, which the 7.2 create carries unmapped at 5,
   14 and 914; if the rerun still fails, map those next. Tests: WLD-261.
+- [ ] **R01-6** (fixed for rerun) The 7.2 client leaves fishing on the first cast. On a swap to
   the traveler the server attached the fishing ability groups before the traveler was fielded, so
   they rode in its first `SceneTeamUpdateNotify`; the client added them while the traveler was
   still off stage and dropped their start trigger, the cast became a normal attack that moved the
@@ -116,8 +117,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   team was not built (now as official 3.4, 051 "Hide and seek roles and single avatar"), and the
   7.2 page reads only the v4 info under play type 16 with the v4 stage types, while the play sent
   the 3.4 info; it now sends the v4 info and serves the page's avatar pick and ready (051, "Hide
-  and seek v4 info and the pick page"). Still blocked: the skill pick (a human decision on the
-  skill table) and the skills' ability groups (079's gallery indexes). Tests: WLD-347, WLD-386.
+  and seek v4 info and the pick page"), the skill pick on the v4 table (assumption q207), and
+  gives back at the end the co-op team an avatar pick replaced (051, "Hide and seek skill pick,
+  end team and client info"). Still blocked: the skills' ability groups (079's gallery indexes).
+  Tests: WLD-347, WLD-386.
 - [ ] **H26-3** (fixed for rerun) Hide and seek shows no explicit hider and hunter assignment
   (reported by the human 2026-11-26). Cause: the hunter was always the lowest uid; official 3.4
   picks the player with the most plays as a hider (lowest uid on a tie) and counts each player's
@@ -207,11 +210,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   7.2 client sends no `GetPlayerFriendListReq` while the list is open, and official 3.4 pushes
   nothing on a logout. The 7.2 list polls `GetBeyondPlayerInfoReq` (reason 2) every 2 s and copies
   each reply entry's online state onto its friend; the reply now carries each uid's state from
+  multi, the contact online (066, 11-26 entry). Tests: FEA-81.
 - [ ] **L18-1** The L16-8 rerun: the open friend list still never changes a friend's online
   state. The poll reply now carries it (offline 2 s after a kick, online after the relog), but
   the 7.2 row keeps what the list opened with; reopening shows the right state. What the poll
   reply feeds is not recovered. Tests: FEA-81.
-  multi, the contact online (066, 11-26 entry). Tests: FEA-81.
 - [ ] **GCG-95** (official shape untried) The redraw's drawn cards go out in a `DRAW` pack of
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
@@ -249,6 +252,19 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   reached only from the `ChangeTag` action (spawn's init tags add without a notify), nothing
   clears tags at death, and the field's ability only adds its tag. Check reworded to official
   (045, 11-26 entry). Tests: CMB-110.
+- [ ] **L18-8** ACC-93's check cannot reach the Mora cap: `give` takes at most 1000000 per
+  call, so `give 202 4294967295` is refused as a bad count. The check needs a route that leaves
+  Mora near `u32::MAX` first, or a reworded trigger. Tests: ACC-93.
+- [ ] **L18-9** `open-shen-cli run --uid <uid> -- give ...` answers "unknown command give": games
+  report only custom specs to node, so stock commands (`give`, `heal`, `help`) never route,
+  while `weather` does. Tests: PLT-206.
+- [ ] **L18-10** `player find --nickname` finds nothing for a live nickname, `find --uid` shows
+  an empty name, and `player status U V` drops the known logged-out V instead of printing it
+  offline. Tests: PLT-209.
+- [ ] **L18-11** A ban's black-uid prompt: the gate closes the session 20 ms after
+  `GetPlayerTokenRsp` retcode 21, so the client shows "Server connection lost" and the prompt
+  only on the next door click, and the prompt's reason reads "Account Banned (Default Reason)"
+  instead of the ban's text. Tests: PLT-211, PLT-301, ACC-8, PLT-29.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
@@ -268,6 +284,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-88, QST-224, QST-225, QST-90, QST-91, QST-92, QST-93, QST-94
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
+- [ ] **ACC 1.28** Expeditions (M4, M8): ACC-168
 
 
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-147, PRO-148
@@ -304,7 +321,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.9** Adventure rank and world level (2 tests): ACC-73
 - [ ] **ACC 1.10** Resin (1 test): ACC-82
 - [ ] **ACC 1.11** Player time, pause and the daily reset (1 test): ACC-86
-- [ ] **ACC 1.12** The bag: granting items (4 tests): ACC-88, ACC-91, ACC-92, ACC-93
+- [ ] **ACC 1.12** The bag: granting items (3 tests): ACC-88, ACC-91, ACC-93
 - [ ] **ACC 1.13** Bag limits and overflow (4 tests): ACC-95, ACC-97, ACC-99, ACC-100
 - [ ] **ACC 1.14** Bag notifies and payments (3 tests): ACC-103, ACC-104, ACC-105
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106
@@ -327,7 +344,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (3 tests): ACC-203, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
 - [ ] **ACC 1.40** Item, prop and character commands (1 tests): ACC-217
-- [ ] **ACC 1.41** World and combat commands (6 tests): ACC-224, ACC-230, ACC-231, ACC-232, ACC-233
+- [ ] **ACC 1.41** World and combat commands (5 tests): ACC-230, ACC-231, ACC-232, ACC-233
 - [ ] **ACC 1.42** Quest commands (2 tests): ACC-274, ACC-235
 - [ ] **ACC 1.43** Session, server and clock commands (3 tests): ACC-236, ACC-275, ACC-239
 - [ ] **ACC 1.44** Feature commands (2 tests): ACC-244, ACC-276
@@ -414,7 +431,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32
 - [ ] **QST 9.4** Quest objectives (contents) (11 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
 - [ ] **QST 9.5** Quest effects (execs) (20 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223
-- [ ] **QST 9.6** Quest entities, quest teleports and world routes (5 tests): QST-79, QST-81, QST-84
+- [ ] **QST 9.6** Quest entities, quest teleports and world routes (8 tests): QST-79, QST-81, QST-82, QST-84
 - [ ] **QST 9.7** The startability gate and quest accept data (1 test): QST-85
 - [ ] **QST 9.8** NPC talks (5 tests): QST-97, QST-99, QST-100, QST-227, QST-257
 - [ ] **QST 9.9** Bargains (5 tests): QST-103, QST-104, QST-105, QST-259
@@ -465,7 +482,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.4** SDK web endpoints (11 tests): PLT-40, PLT-41, PLT-247, PLT-248, PLT-249, PLT-43, PLT-45, PLT-46, PLT-47
 - [ ] **PLT 14.5** Region list and dispatch (4 tests): PLT-56, PLT-57, PLT-60, PLT-61
 - [ ] **PLT 14.6** KCP (6 tests): PLT-62, PLT-64, PLT-65, PLT-66, PLT-251, PLT-254
-- [ ] **PLT 14.7** Gate sessions: frames, keys, version and limits (8 tests): PLT-73, PLT-74, PLT-75, PLT-83, PLT-84
+- [ ] **PLT 14.7** Gate sessions: frames, keys, version and limits (7 tests): PLT-73, PLT-75, PLT-83, PLT-84
 - [ ] **PLT 14.8** Gate login, routing and kicks (9 tests): PLT-87, PLT-255, PLT-256, PLT-257, PLT-258, PLT-90, PLT-95, PLT-97
 - [ ] **PLT 14.9** Node: the region registry and login arbitration (5 tests): PLT-100, PLT-102, PLT-107, PLT-109
 - [ ] **PLT 14.10** Dbgate: the region's database door (5 tests): PLT-111, PLT-116, PLT-117, PLT-118, PLT-119
@@ -477,7 +494,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.16** The resource pack (4 tests): PLT-165, PLT-167, PLT-176
 - [ ] **PLT 14.17** The protocol toolchain and client versions (3 tests): PLT-188, PLT-190, PLT-191
 - [ ] **PLT 14.18** Shared types (1 test): PLT-196
-- [ ] **PLT 14.19** Operator tools: admin API and CLI (29 tests): PLT-201, PLT-204, PLT-205, PLT-289, PLT-290, PLT-291, PLT-293, PLT-295, PLT-297, PLT-206, PLT-207, PLT-298, PLT-299, PLT-300, PLT-208, PLT-209, PLT-210, PLT-211, PLT-301, PLT-302, PLT-303, PLT-212, PLT-214, PLT-216
+- [ ] **PLT 14.19** Operator tools: admin API and CLI (14 tests): PLT-201, PLT-291, PLT-206, PLT-298, PLT-299, PLT-208, PLT-209, PLT-210, PLT-211, PLT-301, PLT-212, PLT-214, PLT-216
 - [ ] **PLT 14.20** Server bootstrap: config, logging, metrics and shutdown (3 tests): PLT-217, PLT-218, PLT-220
 - [ ] **PLT 14.21** The all-in-one binary and the plugin facade (5 tests): PLT-225, PLT-226, PLT-227
 - [ ] **PLT 14.22** Containers, deployment and CI (11 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236
@@ -500,16 +517,15 @@ Setup batches first, then the rest by sub-area.
 Bugs are in section 1. By blocker: client recovery, human decisions, prerequisites, then server data (079 entry titles).
 
 - [ ] client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids): WLD-160, WLD-365
-- [ ] client recovery (037 "Discover refresh and character order (7.2)": what grants a refresh count, the `Discover` detail's refresh fields, when the client sends op 3, the 7.2 fields of `GCGMessage` cases 248, 1137 and 1539): GCG-30
+- [ ] client recovery (037 "Discover refresh and character order (7.2)": what shows the refresh button and grants a refresh count, the `Discover` detail's five extra fields, which phases allow op 3, the readers of `GCGMessage` cases 248, 1137 and 1539): GCG-30
 - [ ] client recovery (045 open question: area level override): CMB-33
 - [ ] client recovery (060 open question 2: notify fields 1 and 13, reply field 9): QST-122
 - [ ] client recovery (060 open question 3: what the "Use Long-Term Encounter Points" button sends): QST-125
 - [ ] client recovery (6.5 to 7.0 scene entity id): WLD-356
 - [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
 - [ ] client recovery (7.2 Sennight Gauntlet progress bar source): GCG-42 (test)
-- [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields): ACC-129
+- [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): ACC-129
 - [ ] client recovery (7.2 `AvatarChangeElementTypeRsp`): ACC-149
-- [ ] client recovery (7.2 `AvatarExpeditionStartRsp` field 12): ACC-168
 - [ ] client recovery (7.2 `PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player` and the `GetPlayerTokenRsp` white list flags): PLT-92
 - [ ] client recovery (7.2 `ReliquaryDecomposeReq`): ACC-264
 - [ ] client recovery (7.2 `SetIsAutoUnlockSpecificEquipReq`): ACC-262
@@ -530,7 +546,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`AbilityInvocationFixedNotify` invoke fields): PRO-50
 - [ ] client recovery (`ActivityBannerClearReq` and `ActivityPlayOpenAnimNotify` have no 7.2 type): FEA-235
 - [ ] client recovery (`ActivityBannerClearReq`, `ActivityPlayOpenAnimNotify` cmd ids): PRO-131
-- [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`): PRO-60
+- [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): PRO-60
 - [ ] client recovery (`AvatarSkillDepotExcelConfigData` special proud skill open keys, `AvatarFlycloakExcelConfigData` id pair): PLT-282
 - [ ] client recovery (`BackRebornGalleryReq` 7.2 command id): WLD-330
 - [ ] client recovery (the draft's round count, pick numbers and candidate rule): GCG-104
@@ -546,7 +562,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`GCGArenaValueExcelConfigData`'s fail and win limits among its unnamed numbers): GCG-102
 - [ ] client recovery (`GCGGetArenaScheduleInfoReq`/`Rsp`, `GCGArenaScheduleBriefInfoNotify` and the arena history requests have no 7.2 command id): GCG-102
 - [ ] client recovery (`GCGPVEStartGameRsp` has no 7.2 command id): GCG-103
-- [ ] client recovery (`GCGTCTavernInfoNotify` fields 3 and 10, the invited character's 7.2 point): GCG-41
+- [ ] client recovery (the invited character's 7.2 point): GCG-41
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
 
 - [ ] client recovery (`GetCityReputationMapInfoRsp` city lists and new flags): PRO-97
@@ -650,7 +666,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (045 open question: `SwitchHealToHPDebtsMixin` payload): CMB-71
 - [ ] human decision (045 open question: special energy gauge source): CMB-52
 - [ ] human decision (046 open question 3, off by default until each group's suite is settled): WLD-118
-- [ ] human decision (051 "Hide and seek v4 info and the pick page": which skill table the 7.2 pick page's skill ids belong to): WLD-347
+- [ ] human decision (051 "Hide and seek skill pick, end team and client info": assumptions q207, the v4 skill table, and q208, the 3.4 info to other clients, to confirm): WLD-347
 - [ ] human decision (053 open question on the reference-only names): WLD-161, WLD-366, WLD-367, WLD-368
 - [ ] human decision (054 open question 1): ACC-75
 - [ ] human decision (058 open question "Random parent quests": official creates them only from scene encounters): QST-16
@@ -788,6 +804,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-203, WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215
 - [ ] server data (079 "Group link bundle server fields"): FEA-171, FEA-172, FEA-284, PLT-175
+- [ ] server data (079 "Hide and seek end transfer positions"): WLD-347
 - [ ] server data (079 "Hide and seek skill gallery indexes"): WLD-386, FEA-275, WLD-347
 - [ ] server data (079 "Home block auto-gen configs"): HOM-21 (test), HOM-22
 - [ ] server data (079 "Home furniture group configs"): HOM-80, HOM-81

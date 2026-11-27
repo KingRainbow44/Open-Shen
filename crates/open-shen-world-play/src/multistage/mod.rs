@@ -19,8 +19,10 @@ use open_shen_types::{GroupId, Uid};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::find_group;
+use open_shen_world_scene::scene::players_in_scene;
 use tracing::warn;
 
+use self::hide_and_seek::InfoShape;
 use crate::error::PlayError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -434,8 +436,8 @@ pub fn add_uid_value(
     Ok(())
 }
 
-/// Official `toClient`.
-fn info(world: &World, play: Entity) -> Option<MultistagePlayInfo> {
+/// Official `toClient`; only hide and seek reads `shape`.
+fn info(world: &World, play: Entity, shape: InfoShape) -> Option<MultistagePlayInfo> {
     let held = world.get::<MultistagePlay>(play)?;
     let mut info = MultistagePlayInfo {
         play_index: held.play_index,
@@ -449,16 +451,25 @@ fn info(world: &World, play: Entity) -> Option<MultistagePlayInfo> {
     match held.kind {
         MultistageKind::Mechanicus => {}
         MultistageKind::CharAmusement => char_amusement::fill(world, play, &mut info),
-        MultistageKind::HideAndSeek => hide_and_seek::fill(world, play, &mut info),
+        MultistageKind::HideAndSeek => hide_and_seek::fill(world, play, &mut info, shape),
     }
     Some(info)
 }
 
+/// The scene's info; hide and seek's goes to each player in the shape its client reads.
 fn notify_stage(world: &mut World, play: Entity) {
-    let Some(scene) = world.get::<MultistagePlay>(play).map(|held| held.scene) else {
+    let Some(held) = world.get::<MultistagePlay>(play) else {
         return;
     };
-    if let Some(info) = info(world, play) {
+    let (scene, kind) = (held.scene, held.kind);
+    if kind == MultistageKind::HideAndSeek {
+        for uid in players_in_scene(world, scene) {
+            notify_player(world, play, uid);
+        }
+        return;
+    }
+
+    if let Some(info) = info(world, play, InfoShape::V4) {
         let notify = MultistagePlayInfoNotify {
             info: Some(info),
             ..MultistagePlayInfoNotify::default()
@@ -475,7 +486,8 @@ fn notify_stage(world: &mut World, play: Entity) {
 }
 
 fn notify_player(world: &mut World, play: Entity, uid: Uid) {
-    if let Some(info) = info(world, play) {
+    let shape = InfoShape::of(world, uid);
+    if let Some(info) = info(world, play, shape) {
         let notify = MultistagePlayInfoNotify {
             info: Some(info),
             ..MultistagePlayInfoNotify::default()

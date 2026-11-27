@@ -9,10 +9,13 @@ use open_shen_feature_activity::hide_and_seek::{
     set_in_play, state,
 };
 use open_shen_player_core::avatar::by_id;
-use open_shen_player_core::team::set_mp_team;
-use open_shen_proto::game::{HideAndSeekSelectAvatarReq, HideAndSeekSetReadyReq};
+use open_shen_player_core::team::{MpTeam, restore_mp_team, set_mp_team};
+use open_shen_proto::game::{
+    HideAndSeekSelectAvatarReq, HideAndSeekSelectSkillReq, HideAndSeekSelectSkillRsp,
+    HideAndSeekSetReadyReq,
+};
 use open_shen_types::{AvatarId, Retcode, Uid};
-use open_shen_world_play::multistage::hide_and_seek::{self, HideAndSeekStart};
+use open_shen_world_play::multistage::hide_and_seek::{self, HideAndSeekPlay, HideAndSeekStart};
 use open_shen_world_play::{HideAndSeekEnded, HideAndSeekEntered};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::kind::SceneKind;
@@ -24,7 +27,12 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_entered);
     r.on_notify(select_avatar);
     r.on_notify(set_ready);
+    r.on_request(select_skill);
 }
+
+/// The co-op team a player's first avatar pick of a play replaced.
+#[derive(Component)]
+struct TeamBeforePick(Option<MpTeam>);
 
 /// Official `startHideAndSeekByGm` and `initHideAndSeekPlay`; answers the new play index.
 pub(crate) fn start_hide_and_seek(
@@ -55,6 +63,55 @@ pub(crate) fn running_play(world: &World, player: Entity) -> Option<Entity> {
     hide_and_seek::find(world, scene, map.group_id, held.play_index)
 }
 
+/// Official handler routing: a guest's request goes through the world owner's activity.
+fn activity_holder(world: &World, player: Entity) -> Option<Entity> {
+    opening_hide_and_seek(world, player)?;
+    let owner = world
+        .resource::<PlayerIndex>()
+        .get(world.resource::<WorldOwner>().uid)?;
+    if owner == player {
+        return Some(owner);
+    }
+
+    let scene = |player| world.get::<ScenePresence>(player).map(|held| held.scene);
+    let shared = scene(player).is_some() && scene(player) == scene(owner);
+    shared.then_some(owner)
+}
+
+/// The running play a request of `player` reaches.
+fn current_play(world: &World, player: Entity) -> Option<Entity> {
+    activity_holder(world, player).and_then(|holder| running_play(world, holder))
+}
+
+/// Official `onHideAndSeekSelectSkillReq`, on the play: the 7.2 ids live in its battle info.
+fn select_skill(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HideAndSeekSelectSkillReq,
+) -> HideAndSeekSelectSkillRsp {
+    let picked = match current_play(world, ctx.player) {
+        Some(play) => hide_and_seek::select_skills(world, play, ctx.uid, &req.skill_list)
+            .map_err(|error| error.to_string()),
+        None => Err("no running play".to_owned()),
+    };
+    match picked {
+        Ok(skill_list) => HideAndSeekSelectSkillRsp {
+            skill_list,
+            ..HideAndSeekSelectSkillRsp::default()
+        },
+        Err(reason) => {
+            warn!(
+                "hide and seek skills {:?} of {} refused: {reason}",
+                req.skill_list, ctx.uid
+            );
+            HideAndSeekSelectSkillRsp {
+                retcode: Retcode::FAIL.0,
+                ..HideAndSeekSelectSkillRsp::default()
+            }
+        }
+    }
+}
+
 /// Official `selectHideAndSeekAvatar`; its reply has no 7.2 command id, so a refusal is logged.
 fn select_avatar(world: &mut World, ctx: &HandlerCtx, req: HideAndSeekSelectAvatarReq) {
     if let Err(code) = pick_avatar(world, ctx, req.avatar_id) {
@@ -67,7 +124,7 @@ fn select_avatar(world: &mut World, ctx: &HandlerCtx, req: HideAndSeekSelectAvat
 
 /// Official `onSelectHideAndSeekAvatar`: the picked formal avatar becomes the one on the field.
 fn pick_avatar(world: &mut World, ctx: &HandlerCtx, avatar_id: u32) -> Result<(), Retcode> {
-    let play = hide_and_seek::play_of(world, ctx.uid).ok_or(Retcode::FAIL)?;
+    let play = current_play(world, ctx.player).ok_or(Retcode::FAIL)?;
     if !hide_and_seek::picking(world, play) {
         return Err(Retcode::FAIL);
     }
@@ -78,10 +135,14 @@ fn pick_avatar(world: &mut World, ctx: &HandlerCtx, avatar_id: u32) -> Result<()
         .map_or(0, |shown| shown.0.costume_id);
 
     let dead = super::team::dead_avatars(world);
+    let before = world.get::<MpTeam>(ctx.player).cloned();
     let fielded = set_mp_team(world, ctx.player, &[guid], guid, 1, |avatar| {
         !dead.contains(&avatar)
     });
     fielded.map_err(|code| Retcode(code.0))?;
+    if world.get::<TeamBeforePick>(ctx.player).is_none() {
+        world.entity_mut(ctx.player).insert(TeamBeforePick(before));
+    }
     hide_and_seek::set_avatar(world, play, ctx.uid, avatar_id, costume_id);
 
     Ok(())
@@ -89,7 +150,7 @@ fn pick_avatar(world: &mut World, ctx: &HandlerCtx, avatar_id: u32) -> Result<()
 
 /// Official `setHideAndSeekReady`; its reply has no 7.2 command id, so a refusal is logged.
 fn set_ready(world: &mut World, ctx: &HandlerCtx, _req: HideAndSeekSetReadyReq) {
-    let Some(play) = hide_and_seek::play_of(world, ctx.uid) else {
+    let Some(play) = current_play(world, ctx.player) else {
         warn!("hide and seek ready of {} outside a play", ctx.uid);
         return;
     };
@@ -159,8 +220,9 @@ fn on_entered(world: &mut World, event: &HideAndSeekEntered) {
     count_identity(world, player, ActivityId(event.activity_id), event.camp);
 }
 
-/// Official `onEnd`'s `HideAndSeekActivity::onHideAndSeekEnd` on the owner, for its own play.
+/// Official `onEnd`'s `onHideAndSeekEnd` on the owner's own play, and each kept team back.
 fn on_ended(world: &mut World, event: &HideAndSeekEnded) {
+    give_teams_back(world);
     let Some(owner) = world.resource::<PlayerIndex>().get(event.owner) else {
         return;
     };
@@ -172,6 +234,24 @@ fn on_ended(world: &mut World, event: &HideAndSeekEnded) {
     let ours = state(world, owner, activity).play_index == event.play_index;
     if ours && running_play(world, owner).is_none() {
         end_play(world, owner);
+    }
+}
+
+/// Official `kickOrTransferPlayerOnEnd`'s re-entry rebuilds each team; here the kept one returns.
+fn give_teams_back(world: &mut World) {
+    let mut plays = world.query_filtered::<(), With<HideAndSeekPlay>>();
+    if plays.iter(world).next().is_some() {
+        return;
+    }
+
+    let mut kept = world.query::<(Entity, &TeamBeforePick)>();
+    let kept: Vec<(Entity, Option<MpTeam>)> = kept
+        .iter(world)
+        .map(|(player, team)| (player, team.0.clone()))
+        .collect();
+    for (player, team) in kept {
+        world.entity_mut(player).remove::<TeamBeforePick>();
+        restore_mp_team(world, player, team);
     }
 }
 
@@ -343,6 +423,22 @@ mod tests {
         let (mut alone, owner, _) = fixture(None);
         open(&mut alone);
         assert_eq!(refusal(&alone, owner, MAP), Some(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_guest_s_request_goes_through_the_world_owner_s_activity() {
+        let (mut world, owner, guest) = fixture(Some(GUEST));
+        let guest = guest.unwrap();
+        assert_eq!(activity_holder(&world, guest), None);
+
+        open(&mut world);
+        assert_eq!(activity_holder(&world, owner), Some(owner));
+        assert_eq!(activity_holder(&world, guest), Some(owner));
+
+        let elsewhere = world.spawn_empty().id();
+        world.get_mut::<ScenePresence>(owner).unwrap().scene = elsewhere;
+        assert_eq!(activity_holder(&world, guest), None);
+        assert_eq!(activity_holder(&world, owner), Some(owner));
     }
 
     #[test]

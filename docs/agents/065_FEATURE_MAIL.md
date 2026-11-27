@@ -517,3 +517,10 @@ In-game checks, on `crates/open-shen-feature-mail/INDEX.md` (the two bag overflo
   and a row with `isStar` stars it. A sender's own `expire_days` (first-login config, overflow)
   still wins, an Open Shen addition. Tests seen failing first; in-game checks FEA-350 and FEA-75
   stay unticked for a rerun.
+- [11-26-2026] (21:09:08) In-game fail B12-1 (`fix/feature-mail-full-stack-claim-notice`): a claim
+  at a full stack answered 617 and kept the attachment, but the 7.2 client showed no message.
+  Official 3.4 `takeMailAttachment` refuses the whole claim (no partial claim) with the retcode of
+  `checkAddItemBatch`, which sends `CheckAddItemExceedLimitNotify` (reason `MAIL_ATTACHMENT`,
+  default message type) before the response; ours already did. The tested build's v72 schema
+  dropped the notify's item list (B12-2), which current main maps at 9 and 5. No code change; the
+  refusal test now pins the notify before the response. FEA-72's check stays unticked for a rerun.

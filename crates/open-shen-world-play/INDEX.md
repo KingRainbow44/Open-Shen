@@ -99,10 +99,12 @@ mechanicus kinds.
   `HideAndSeekPlay` (hunter, born order, entered players, own stage), `prey_uids`, `camp`,
   `find`, the stage chain prepare, pick, hide, seek, settle on the map's durations, the born
   point transfers at prepare, the gallery from hide to seek's end, the end when too few entered,
-  the 7.2 info (`hide_and_seek_v4_info`, play type 16, v4 stage types 36 to 39) with official
-  `fillInBattleInfo`'s map (each player's current avatar, costume, camp default skills and ready
-  flag, empty off the scene), the pick page's `play_of`, `picking`, `set_avatar` and `set_ready`
-  (the ready notify, the last ready cutting the stage to 5 s), `entered` from `TransferFinished`
+  the info per client (`InfoShape`: the 7.2 `hide_and_seek_v4_info` under play type 16 with v4
+  stage types 36 to 39, or the 3.4 `hide_and_seek_info` for another named version) with official
+  `fillInBattleInfo`'s map (each player's current avatar, costume, skills and ready flag, empty
+  off the scene), the pick page's `picking`, `set_avatar`, `set_ready` (the ready notify, the
+  last ready cutting the stage to 5 s) and `select_skills` (v4 ids held in the play as
+  `PickedSkills`, answered held or default), `entered` from `TransferFinished`
   before hide with `HideAndSeekEntered`, world-scene's `SingleAvatarMode` from the start to the
   end or drop (fields grow back), and `HideAndSeekEnded` (also when its group's removal drops it,
   which leaves the group registered).

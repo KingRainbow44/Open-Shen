@@ -14,7 +14,8 @@ The `player-core/teams` part: team presets and the active team written into the 
   co-op team over preset; co-op whenever `WorldFacts::in_mp`), `MpTeam` with its own lead and
   `set_mp_team` (official `onChangeMpTeamAvatarReq` past its scene checks; co-op starts on a
   snapshot of the
-  selected team, dropped on leaving co-op), `write_active` (the mode's list led by its lead; for
+  selected team, dropped on leaving co-op), `restore_mp_team` (a kept co-op team put back
+  unchecked, only in co-op), `write_active` (the mode's list led by its lead; for
   a preset official `getAvatarTeamWithTempAvatar`: the preset less avatars a trial stands in for,
   then the trial avatars; a lock or co-op list with no avatar left falls back to it; a new
   current avatar raises `CurrentAvatarChanged`), `place_active` (the same write without the
