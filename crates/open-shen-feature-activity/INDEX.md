@@ -26,6 +26,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `IrodoriDetailBin` (satisfied flower themes), the delivery's `DeliveryDetailBin` (today's
   finished quests); pinned by
   `proto/schema.lock`.
+- `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
+  `startArenaChallengeLevel`'s row and gallery, open day by arena id and extra level watcher
+  checks) for the game seam's 7.2 arena requests.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
