@@ -108,6 +108,22 @@ pub(super) fn quest_var_less(
     quest_var(cx, content, event, Ordering::Less)
 }
 
+/// Recovered: `QUEST_VAR_EQUAL` with `!=`.
+pub(super) fn quest_var_not_equal(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::QuestVar { main } = *event else {
+        return None;
+    };
+    let [index, value, ..] = content.params[..] else {
+        return None;
+    };
+    let have = parent_var(cx.world, cx.player, main, index)?;
+    (main == cx.main && i64::from(have) != value).then_some(Step::Set(1))
+}
+
 /// Official `isQuestGlobalVarParamMatch`; the event's own params are ignored.
 fn global_holds(cx: &ContentCx, content: &QuestContent, want: Ordering) -> Option<bool> {
     let [key, value, ..] = content.params[..] else {
@@ -165,13 +181,46 @@ pub(super) fn global_var_less_now(cx: &ContentCx, content: &QuestContent) -> Opt
     global_holds(cx, content, Ordering::Less).map(u32::from)
 }
 
+/// Recovered: `QUEST_GLOBAL_VAR_EQUAL` with `!=`.
+pub(super) fn global_var_not_equal(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::GlobalVar = event else {
+        return None;
+    };
+    global_differs(cx, content)?.then_some(Step::Set(1))
+}
+
+pub(super) fn global_var_not_equal_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    global_differs(cx, content).map(u32::from)
+}
+
+fn global_differs(cx: &ContentCx, content: &QuestContent) -> Option<bool> {
+    global_holds(cx, content, Ordering::Equal).map(|equal| !equal)
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::QuestContentType;
 
+    use open_shen_types::MainQuestId;
+
     use super::*;
     use crate::state::QuestState;
     use crate::testing::{Harness, MAIN, NEXT, QUEST, content};
+    use crate::vars::{VarOp, VarWrite, set_global_var, write_quest_vars};
+
+    fn cx(harness: &Harness) -> ContentCx<'_> {
+        ContentCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+            start_game_minutes: 0,
+        }
+    }
 
     #[test]
     fn add_quest_progress_adds_its_count_to_the_matching_id() {
@@ -191,6 +240,56 @@ mod tests {
             Some(Step::Add(2))
         );
         assert_eq!(add_quest_progress(&cx, &progress, &added(100006, 1)), None);
+    }
+
+    #[test]
+    fn global_var_not_equal_sets_and_refreshes_while_the_var_differs() {
+        let mut harness = Harness::with_live_quest();
+        let differs = content(QuestContentType::QuestGlobalVarNotEqual, &[1403201, 1]);
+        let bare = content(QuestContentType::QuestGlobalVarNotEqual, &[1403201]);
+        let global = ContentEvent::GlobalVar;
+        let state = ContentEvent::QuestState {
+            quest: QUEST,
+            state: QuestState::Finished,
+        };
+
+        assert_eq!(global_var_not_equal_now(&cx(&harness), &differs), Some(1));
+        assert_eq!(
+            global_var_not_equal(&cx(&harness), &differs, &global),
+            Some(Step::Set(1))
+        );
+        assert_eq!(global_var_not_equal(&cx(&harness), &differs, &state), None);
+        assert_eq!(global_var_not_equal_now(&cx(&harness), &bare), None);
+
+        set_global_var(&mut harness.world, harness.player, 1403201, 1);
+
+        assert_eq!(global_var_not_equal_now(&cx(&harness), &differs), Some(0));
+        assert_eq!(global_var_not_equal(&cx(&harness), &differs, &global), None);
+    }
+
+    #[test]
+    fn quest_var_not_equal_moves_on_its_own_parents_var_differing() {
+        let mut harness = Harness::with_live_quest();
+        let differs = content(QuestContentType::QuestVarNotEqual, &[0, 1]);
+        let own = ContentEvent::QuestVar { main: MAIN };
+        let other = ContentEvent::QuestVar {
+            main: MainQuestId(MAIN.0 + 1),
+        };
+
+        assert_eq!(
+            quest_var_not_equal(&cx(&harness), &differs, &own),
+            Some(Step::Set(1))
+        );
+        assert_eq!(quest_var_not_equal(&cx(&harness), &differs, &other), None);
+
+        let one = VarWrite {
+            index: 0,
+            value: 1,
+            op: VarOp::Set,
+        };
+        write_quest_vars(&mut harness.world, harness.player, MAIN, &[one]).unwrap();
+
+        assert_eq!(quest_var_not_equal(&cx(&harness), &differs, &own), None);
     }
 
     #[test]

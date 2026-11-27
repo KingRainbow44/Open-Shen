@@ -117,7 +117,7 @@ pub enum QuestTrigger {
         group_id: GroupId,
         region_config_id: ConfigId,
     },
-    /// Official `refreshActivity` after an activity settled; only accept checks hear it.
+    /// Official `refreshActivity` after an activity settled; also the `ACTIVITY_END` content.
     ActivityEnded,
     /// Official `UnlockRecipeEvent`, one per recipe learned from its item.
     RecipeUnlocked {
@@ -141,6 +141,10 @@ pub enum QuestTrigger {
     },
     /// Official `EnterVehicleEvent`, to the rider.
     EnterVehicle {
+        gadget_id: GadgetId,
+    },
+    /// World-gadget's vehicle exit, to the rider, by the vehicle's gadget id.
+    LeaveVehicle {
         gadget_id: GadgetId,
     },
     /// Official `CaptureSuccEvent`, to the player whose widget caught the monster.
@@ -209,7 +213,6 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
         }
         QuestTrigger::ActivityEnded => {
             accept_by_cond(world, player, QuestCondType::ActivityEnd, None);
-            return;
         }
         QuestTrigger::EnterRegion {
             group_id,
