@@ -2063,18 +2063,9 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   - [x] **In-game:** in co-op with the gate trace on, the guest summons and boards a Waverider and
     sails it past the host and away; the host sees the boat move smoothly with the guest seated,
     and the trace has no `EntityAuthorityChangeNotify` for the boat until the guest gets off.
-    - FAIL 2026-11-27 L21-3: the trace half passes, but the host never draws the guest's boat or
-      the seated guest, even from 7 m.
-      Fixed for rerun: the 7.2 client reads `cur_vehicle_info`'s `enter_pos` and `enter_rot`
-      without a null check, so every appear of the seated guest threw on the host; the avatar
-      now carries both, with the boat's gadget id and vehicle type.
   - [x] **In-game:** in co-op with the gate trace on, the guest boards a Waverider beside the
     host, gets off and swims out of the boat's view while the host stays by it; the trace's
     `EntityAuthorityChangeNotify` moves the boat to peer 1, and the host can board it.
-    - FAIL 2026-11-27 L21-3: the trace half passes, but the host's client still draws no boat
-      after the guest got off (no board prompt either), so the board half could not be done.
-      Fixed for rerun: same cause as the first check's L21-3; if the empty boat still does not
-      draw once the seated guest stops throwing, a second cause is left (048, 11-27 09:40).
 - [x] **WLD-72** Combat invocations (`CombatInvocationsNotify`) are forwarded per official's forward
   table: only from the entity's authority unless the entry is a hit, the sender left out except for
   `cur`, local and server-only entries reaching nobody.
@@ -4962,26 +4953,6 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   - [x] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
     Waverider, swim to it from more than 4 m away, board it and sail; the boat appears on the
     water, the avatar sits in it and steers it, and a co-op guest sees the avatar seated.
-    - FAIL 2026-11-24 L3-4: the summoned Waverider's appear reached the client (vehicle info,
-      stamina, fight props) but no boat was drawn and no board prompt showed, on both clients
-    - FAIL 2026-11-26 L16-4: boarded and drawn now, but about 200 m out the server sends the rider
-      `SceneEntityDisappearNotify` MISS for his own boat; boat and avatar vanish mid-sail.
-      Resolved as procedure: no try came within 13 m; from `tp 4876 442 4686 3` swimming north the
-      prompt shows and the boat boards and sails.
-    - FAIL 2026-11-27 L20-5: boarding works when swum in from outside 4 m, but a guest who joins
-      while the host rides loads into a broken scene (team slots "?", the Waverider skill bar).
-      Fixed for rerun: the guest's team update named the seat on the host's off-field avatars
-      too; official 3.4 fills `cur_vehicle_info` only for an avatar on the scene, and ours now
-      does. The boat's member list (avatar guid and seat, no uid) already matched official 3.4.
-    - FAIL 2026-11-27 L20-5 (rerun on main b1a4a558b): same broken guest, also on a guest relog
-      while the host rides (no host re-entry then); a relog after the host got off loads fine.
-      What the guest is sent now matches official 3.4 throughout: the host stays seated through
-      its single-to-co-op re-entry (`onDisappearInCurScene` keeps a rider the goto moves less
-      than the transfer distance), is off the team update while it re-enters, and names the seat
-      only on its on-scene avatar. Needs a client probe of the guest (see 048, 11-27 13:46).
-      Fixed for rerun: the 7.2 client reads `cur_vehicle_info`'s `enter_pos` and `enter_rot`
-      without a null check, so the seated host's avatar threw in the guest's team update and
-      appears; the avatar now carries both, with the boat's gadget id and vehicle type.
   - [x] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
     the new one stays.
   - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), stand facing
