@@ -58,6 +58,8 @@ pub struct InfoHooks {
     pub scene_locations: Vec<fn(&World, Entity, &mut ScenePlayerLocationNotify)>,
     /// Run before a team change's `SceneTeamUpdateNotify` is built (official `onSceneTeamChange`).
     pub team_changed: Vec<fn(&mut World)>,
+    /// Run right after that update is queued, or after the entry burst that may carry it.
+    pub team_updated: Vec<fn(&mut World)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -301,6 +303,13 @@ type ResonanceQuery = (
 /// The `team_changed` hooks: what the next `SceneTeamUpdateNotify` carries is rebuilt first.
 pub(crate) fn run_team_changed(world: &mut World) {
     for hook in world.resource::<InfoHooks>().team_changed.clone() {
+        hook(world);
+    }
+}
+
+/// The `team_updated` hooks: whatever must follow the team change's update.
+pub(crate) fn run_team_updated(world: &mut World) {
+    for hook in world.resource::<InfoHooks>().team_updated.clone() {
         hook(world);
     }
 }

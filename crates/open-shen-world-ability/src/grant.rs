@@ -185,12 +185,28 @@ pub(crate) fn sync_granted_abilities(
     }
 }
 
-/// Official `RefreshAbilityGuard` of a team change: each avatar's grants, a loaded one told now.
+/// Set by `sync_field_grants` on an avatar whose grants changed, until the team update is out.
+#[derive(Component)]
+struct UntoldGrants;
+
+/// Official `RefreshAbilityGuard` of a team change: each avatar's grants, told after the update.
 pub fn sync_field_grants(world: &mut World, avatars: &[Entity]) {
     for &avatar in avatars {
         if refresh_grants(world, avatar, true) {
-            tell_if_loaded(world, avatar);
+            world.entity_mut(avatar).insert(UntoldGrants);
         }
+    }
+}
+
+/// `InfoHooks::team_updated`: told before the update, the 7.2 client adds a resonance at 0.
+pub(crate) fn tell_field_grants(world: &mut World) {
+    let untold: Vec<Entity> = world
+        .query_filtered::<Entity, With<UntoldGrants>>()
+        .iter(world)
+        .collect();
+    for avatar in untold {
+        world.entity_mut(avatar).remove::<UntoldGrants>();
+        tell_if_loaded(world, avatar);
     }
 }
 
@@ -1312,7 +1328,7 @@ mod tests {
     }
 
     #[test]
-    fn a_team_change_tells_the_loaded_avatar_first_and_its_update_carries_every_new_embryo() {
+    fn a_team_change_updates_first_carrying_every_new_embryo_then_tells_the_loaded_avatar() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         let current = harness.enter(OWNER, scene, Vec3::ZERO);
@@ -1336,9 +1352,9 @@ mod tests {
 
         let (current, joiner) = (harness.entity_id(current), harness.entity_id(joiner));
         let expected = [
-            ("change", current, true),
             ("team", current, true),
             ("team", joiner, true),
+            ("change", current, true),
             ("change", current, true),
             ("change", joiner, true),
         ];

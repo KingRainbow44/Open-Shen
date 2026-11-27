@@ -1925,3 +1925,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   adopt the summon alias): 045's `Summon` reads 7.2's `PJEGBFJJDOB` as `aliveByOwner`, following the
   client check of the 23 `Summon` rows paired with official 3.4 (that bool matches `aliveByOwner` on
   all 23; `ODMJLJOHHCN` is true even on the 4 that clear it).
+- [11-26-2026] (22:57:15) On `fix/game-team-resonance-swap-order` (L19-1, 041, 11-26 entry):
+  `sync_field_grants` no longer sends; it marks each avatar whose grants changed `UntoldGrants`,
+  and `tell_field_grants`, registered as world-scene's `team_updated` hook, sends each marked,
+  loaded avatar its `AbilityChangeNotify` after the team update. Told first, the 7.2 client added
+  a stayer's new resonance ability before the update named the resonance, so its `AttackRatio`
+  stayed 0.

@@ -182,7 +182,7 @@ and info hooks, and the moderation callout.
   changed. World-scene's `team_changed` hook (`rebuild_resonances`, official `onSceneTeamChange`):
   `FieldAvatars`, player-core's resonance `rebuild`, then world-ability's `sync_field_grants`
   over the field, before every team change's scene team update is built (step 4, `grow_field`,
-  `leave_world`, the init burst).
+  `leave_world`, the init burst); the loaded avatars hear their `AbilityChangeNotify` after it.
 - `fishing.rs`: With feature-exploration and world-gadget, the fishing requests (official
   `FishingHandler`) over world-gadget's fish pool, each step in official order:
   `EnterFishingReq` (the traveler swapped in to lead, official `changeDefaultAvatar`, the old team

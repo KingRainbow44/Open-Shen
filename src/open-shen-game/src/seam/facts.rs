@@ -217,7 +217,7 @@ pub(crate) mod tests {
     use open_shen_types::{
         AbilityHash, AvatarId, ClientSeq, EntityCategory, EntityId, Guid, SceneId,
     };
-    use open_shen_world_ability::{Abilities, InitState};
+    use open_shen_world_ability::{Abilities, InitState, key_hash};
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_scene::enter::{
         Arrival, ArrivalFrom, TransferDest, TransferReason, begin_arrival,
@@ -618,6 +618,8 @@ pub(crate) mod tests {
     /// The fixture's Fire (two Pyro) and all-different (four elements) rows, each one ability.
     pub(crate) const FIRE: AbilityHash = AbilityHash::of("TeamResonance_Fire_Lv2");
     pub(crate) const ALL_DIFFERENT: AbilityHash = AbilityHash::of("TeamResonance_AllDifferent");
+    /// The Fire row's `paramList` puts 0.25 in the `%1` its `ModifyAbility` adds to this special.
+    const FIRE_ATTACK_RATIO: &str = "TeamResonance_Fire_Lv2_AttackRatio";
     pub(crate) const FISHING_GROUP: &str = "AbilityGroup_Fishing_Test";
     pub(crate) const FISHING: AbilityHash = AbilityHash::of("Fishing_Test");
 
@@ -678,14 +680,23 @@ pub(crate) mod tests {
             fs::write(path, json.to_string()).unwrap();
         };
         let add = |name: &str| json!([{ "$type": "AddAbility", "abilityName": name }]);
+        let fire = json!([
+            { "$type": "AddAbility", "abilityName": "TeamResonance_Fire_Lv2" },
+            { "$type": "ModifyAbility", "abilityName": "TeamResonance_Fire_Lv2",
+              "paramDelta": "%1", "paramSpecial": FIRE_ATTACK_RATIO },
+        ]);
         let talents = json!({
-            "TeamResonance_Fire_Lv2": add("TeamResonance_Fire_Lv2"),
+            "TeamResonance_Fire_Lv2": fire,
             "TeamResonance_AllDifferent": add("TeamResonance_AllDifferent"),
         });
         write("BinOutput/Talent/TeamResonance.json", talents);
         let config = |name: &str| json!({ "Default": { "abilityName": name } });
+        let fire = json!({ "Default": {
+            "abilityName": "TeamResonance_Fire_Lv2",
+            "abilitySpecials": { FIRE_ATTACK_RATIO: 0.0 },
+        }});
         let abilities = json!([
-            config("TeamResonance_Fire_Lv2"),
+            fire,
             config("TeamResonance_AllDifferent"),
             config("Fishing_Test"),
         ]);
@@ -883,14 +894,66 @@ pub(crate) mod tests {
         let (pyro, hydro) = (id(host_team[0]), id(host_team[1]));
         let (pyro_two, electro) = (id(guest_team[0]), id(guest_team[1]));
         let expected = [
-            ("change", pyro, vec![FIRE]),
-            ("change", hydro, vec![FIRE]),
             ("team", pyro, vec![FIRE]),
             ("team", hydro, vec![FIRE]),
             ("team", pyro_two, vec![FIRE]),
             ("team", electro, vec![FIRE]),
+            ("change", pyro, vec![FIRE]),
+            ("change", hydro, vec![FIRE]),
         ];
         let sent = testing::sent(&mut world);
         assert_eq!(embryo_sends(sent, &[FIRE]), expected);
+    }
+
+    fn fire_attack_ratio(world: &World, avatar: Entity) -> Option<f32> {
+        let abilities = world.get::<Abilities>(avatar)?;
+        let fire = abilities
+            .iter()
+            .find(|instance| instance.config.hash == FIRE)?;
+        fire.server_overrides.get(key_hash(FIRE_ATTACK_RATIO))
+    }
+
+    #[test]
+    fn a_second_pyro_swapped_in_updates_first_then_tells_each_stayer_its_quarter_attack() {
+        let registry = ability_registry();
+        let mut world = testing::world(&registry, HOST);
+        world.insert_resource(GameData(resonance_pack()));
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let team = field_team(
+            &mut world,
+            &registry,
+            player,
+            &[PYRO, HYDRO, ELECTRO, ANEMO],
+        );
+        loaded(&mut world, &team);
+        let second = obtained(&mut world, player, &[PYRO_TWO])[0];
+        let stayers = &team[..3];
+        let guids: Vec<Guid> = stayers
+            .iter()
+            .chain([&second])
+            .map(|avatar| world.get::<ObjectGuid>(*avatar).unwrap().0)
+            .collect();
+        testing::sent(&mut world);
+
+        set_scene_team(&mut world, player, &guids);
+        let (mut react, limits) = (registry.build_react(), SettleLimits::default());
+        settle(&mut world, registry.routes(), &mut react, limits);
+
+        let ids: Vec<u32> = stayers
+            .iter()
+            .chain([&second])
+            .map(|avatar| entity_id(&world, *avatar))
+            .collect();
+        let mut expected: Vec<(&str, u32, Vec<AbilityHash>)> = Vec::new();
+        for id in &ids {
+            expected.push(("team", *id, vec![FIRE]));
+        }
+        for id in &ids[..3] {
+            expected.push(("change", *id, vec![FIRE]));
+        }
+        assert_eq!(embryo_sends(testing::sent(&mut world), &[FIRE]), expected);
+        for avatar in stayers.iter().chain([&second]) {
+            assert_eq!(fire_attack_ratio(&world, *avatar), Some(0.25));
+        }
     }
 }

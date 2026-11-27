@@ -27,6 +27,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   transfer started on the agreed apply result, so its `JoinPlayerSceneReq` came after it had
   left. Official 3.4 starts the transfer from that request and answers it first; ours now does
   too, with the other-server retcode 509. Tests: PRO-226.
+- [ ] **L19-1** (fixed for rerun) Swapping a second Pyro avatar into a team showed Fervent
+  Flames, but only the new avatar's ATK rose 25%: the three stayers' client added
+  `TeamResonance_Fire_Lv2` with `AttackRatio` 0. Their `AbilityChangeNotify` went out before the
+  `SceneTeamUpdateNotify` carrying the new resonance list. Official 3.4 sends
+  `TeamResonanceChangeNotify` before the ability refresh; 7.2 trims that notify, so the update now
+  goes first and each loaded stayer's `AbilityChangeNotify` follows it, as R01-6's fishing swap
+  (041, 11-26 entry). Tests: ACC-190, CMB-152, WLD-37.
 - [ ] **L18-4** The L17-6 rerun: the realm's own `HomeBasicInfoNotify` still carries no
   `djinn_pos`/`djinn_rot` (the copy sent in Teyvat does), and no merchant appeared at the Friday
   opening; a relog inside the realm sends no `HomeBasicInfoNotify` at all. Tests: HOM-60.
