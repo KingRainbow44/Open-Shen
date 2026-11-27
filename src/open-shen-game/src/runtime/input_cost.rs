@@ -1,24 +1,26 @@
-//! Ignored by default: what one co-op input costs the host world, on the real pack.
+//! Ignored by default: what co-op inputs and a guest's leave and rejoin cost, on the real pack.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use open_shen_bootstrap::{LogFormat, LoggingConfig, init_logging};
 use open_shen_ecs::convert::to_vector;
 use open_shen_ecs::prelude::{PlayerIndex, World};
 use open_shen_player_core::basic::open_state;
 use open_shen_player_quest::state::QuestBook;
-use open_shen_proto::Packet;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_proto::game::animator_parameter_value_info::ParaVal;
 use open_shen_proto::game::combat_invoke_entry::CombatData;
 use open_shen_proto::game::{
     AbilityInvocationsNotify, AbilityInvokeEntry, AbilityInvokeEntryHead,
     AbilityMetaModifierDurabilityChange, AiSyncInfo, AnimatorParameterValueInfo,
-    CombatInvocationsNotify, CombatInvokeEntry, EntityAiSyncNotify, EntityClientData,
-    EntityMoveInfo, EvtAnimatorParameterInfo, EvtAnimatorStateChangedInfo, ForwardType, MotionInfo,
-    MotionState, MpSettingType, PingReq, QueryPathReq, SetEntityClientDataNotify,
+    ChangeWorldToSingleModeReq, CombatInvocationsNotify, CombatInvokeEntry, EntityAiSyncNotify,
+    EntityClientData, EntityMoveInfo, EvtAnimatorParameterInfo, EvtAnimatorStateChangedInfo,
+    ForwardType, MotionInfo, MotionState, MpSettingType, PingReq, PlayerApplyEnterMpReq,
+    PlayerLoginReq, QueryPathReq, SetEntityClientDataNotify,
 };
+use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::ResourcesConfig;
 use open_shen_transport::tunnel::{ClientSeq, OutFrame};
 use open_shen_types::{EntityCategory, SceneId, Uid, UnixMillis, Vec3};
@@ -29,13 +31,14 @@ use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::peer::uid_of_peer;
 use open_shen_world_scene::team::current_avatar;
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 
 use super::WorldHandle;
 use super::testing::Harness;
 use crate::GameSections;
 use crate::config::LoginSaveConfig;
 use crate::coop::judge::OPEN_STATE_MULTIPLAYER;
-use crate::coop::testing::{Coop, GUEST, HOST};
+use crate::coop::testing::{Coop, GUEST, HOST, host_entry};
 use crate::preset::WorldPreset;
 
 /// A hilichurl camp in Mondstadt, where a slow co-op session was seen.
@@ -269,8 +272,28 @@ fn session_of(uid: Uid) -> u32 {
     }
 }
 
+/// The bench's host and guest, each born fresh or loaded from a saved `player.blob`.
+#[derive(Clone, Copy, Debug)]
+struct Pair {
+    host: Uid,
+    guest: Uid,
+}
+
+/// `<uid>:<path>` in `var`: a `player.blob` row, which only loads under the uid it was saved for.
+fn saved(var: &str) -> Option<(Uid, Vec<u8>)> {
+    let value = std::env::var(var).ok()?;
+    let (uid, path) = value.split_once(':').expect("a save is <uid>:<path>");
+    let uid = Uid(uid.parse().expect("a save's uid is a number"));
+    let blob = std::fs::read(path).expect("the save file reads");
+
+    Some((uid, blob))
+}
+
 /// The host and the guest in the host's world, both standing at `CAMP` with its monsters loaded.
-async fn coop_at_camp(pack: std::path::PathBuf) -> Coop {
+async fn coop_at_camp(
+    pack: std::path::PathBuf,
+    saves: [Option<(Uid, Vec<u8>)>; 2],
+) -> (Coop, Pair) {
     let game: GameSections = toml::from_str("tunnel = { listen = \"mem\" }").unwrap();
     let resources = ResourcesConfig { path: pack };
     let (data, layouts, vision, scripts) = crate::load_pack(resources, &game).await.unwrap();
@@ -293,25 +316,72 @@ async fn coop_at_camp(pack: std::path::PathBuf) -> Coop {
         .clock
         .set_offset_ms(i64::try_from(today).unwrap_or_default());
     let mut coop = Coop::launch_on(harness, false).await;
-    coop.born_as(HOST_SESSION, HOST, HERO).await;
-    coop.born_as(GUEST_HOME_SESSION, GUEST, HERO).await;
-    for uid in [HOST, GUEST] {
-        coop.on(uid, move |world| open_coop(world, uid)).await;
-    }
-    coop.mp_setting(HOST, MpSettingType::ENTER_FREELY).await;
-    coop.join().await;
-    for uid in [HOST, GUEST] {
+    let [host, guest] = saves;
+    let pair = Pair {
+        host: host.as_ref().map_or(HOST, |(uid, _)| *uid),
+        guest: guest.as_ref().map_or(GUEST, |(uid, _)| *uid),
+    };
+    log_in(
+        &mut coop,
+        HOST_SESSION,
+        pair.host,
+        host.map(|(_, blob)| blob),
+    )
+    .await;
+    log_in(
+        &mut coop,
+        GUEST_HOME_SESSION,
+        pair.guest,
+        guest.map(|(_, blob)| blob),
+    )
+    .await;
+    coop.mp_setting(pair.host, MpSettingType::ENTER_FREELY)
+        .await;
+    join(&mut coop, pair, GUEST_HOME_SESSION).await;
+    for (uid, session) in [(pair.host, HOST_SESSION), (pair.guest, GUEST_SESSION)] {
         let token = coop.on(uid, move |world| teleport(world, uid)).await;
-        coop.enter(session_of(uid), token).await;
+        coop.enter(session, token).await;
     }
 
-    coop
+    (coop, pair)
+}
+
+/// Loaded from `blob` when one is given, else born; either way open for co-op.
+async fn log_in(coop: &mut Coop, session: u32, uid: Uid, blob: Option<Vec<u8>>) {
+    let Some(blob) = blob else {
+        coop.born_as(session, uid, HERO).await;
+        coop.on(uid, move |world| open_coop(world, uid, Prologue::Drop))
+            .await;
+        return;
+    };
+
+    coop.gate(session)
+        .open_login(session, uid.0, u64::from(session));
+    let login = PlayerLoginReq {
+        client_token: session,
+        ..PlayerLoginReq::default()
+    };
+    coop.gate(session).send_packet(session, login.into(), 1);
+    coop.harness.node.commit().await;
+    coop.harness.answer_load(Some(blob), 1).await;
+    let packets = coop.logged_in(session).await;
+    coop.placed(session, &packets).await;
+    coop.on(uid, move |world| open_coop(world, uid, Prologue::Keep))
+        .await;
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Prologue {
+    Keep,
+    Drop,
 }
 
 /// A fresh player is not open for co-op yet: its prologue quests block it and its level is low.
-fn open_coop(world: &mut World, uid: Uid) {
+fn open_coop(world: &mut World, uid: Uid, prologue: Prologue) {
     let player = world.resource::<PlayerIndex>().get(uid).unwrap();
-    world.entity_mut(player).insert(QuestBook::default());
+    if prologue == Prologue::Drop {
+        world.entity_mut(player).insert(QuestBook::default());
+    }
     open_state::set(world, player, OPEN_STATE_MULTIPLAYER, 1);
 }
 
@@ -465,7 +535,7 @@ async fn coop_inputs_near_a_monster_camp_cost_the_host_world() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
-    let mut coop = coop_at_camp(pack.into()).await;
+    let (mut coop, _) = coop_at_camp(pack.into(), [None, None]).await;
     let frames = drain(&mut coop);
     let world = coop.world(HOST);
     let mut script = actors_at_camp(&world).await;
@@ -526,7 +596,7 @@ async fn coop_inputs_near_a_camp_cost_the_same_after_a_clock_shift_and_reset() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
-    let mut coop = coop_at_camp(pack.into()).await;
+    let (mut coop, _) = coop_at_camp(pack.into(), [None, None]).await;
     let _frames = drain(&mut coop);
     let world = coop.world(HOST);
     let mut script = actors_at_camp(&world).await;
@@ -542,5 +612,133 @@ async fn coop_inputs_near_a_camp_cost_the_same_after_a_clock_shift_and_reset() {
         pace(&coop, &mut script, label, Duration::from_secs(10)).await;
     }
 
+    coop.shutdown().await;
+}
+
+const PROBE_EVERY: Duration = Duration::from_millis(2);
+
+/// The slowest answer of the host world to a call queued every `PROBE_EVERY`, as an input waits.
+struct Stall {
+    worst: Arc<Mutex<Duration>>,
+    probe: JoinHandle<()>,
+}
+
+impl Stall {
+    fn watch(world: WorldHandle) -> Self {
+        let worst = Arc::new(Mutex::new(Duration::ZERO));
+        let seen = worst.clone();
+        let probe = tokio::spawn(async move {
+            loop {
+                let sent = Instant::now();
+                if world.run(|_| ()).await.is_err() {
+                    return;
+                }
+                record(&seen, sent.elapsed());
+                tokio::time::sleep(PROBE_EVERY).await;
+            }
+        });
+
+        Self { worst, probe }
+    }
+
+    fn take(&self) -> Duration {
+        std::mem::take(&mut *self.worst.lock().unwrap())
+    }
+}
+
+fn record(worst: &Mutex<Duration>, waited: Duration) {
+    let mut worst = worst.lock().unwrap();
+    *worst = (*worst).max(waited);
+}
+
+impl Drop for Stall {
+    fn drop(&mut self) {
+        self.probe.abort();
+    }
+}
+
+/// The guest on `session` in the host's world goes home and is placed there; its new session.
+async fn leave(coop: &mut Coop, guest: Uid, session: u32) -> u32 {
+    let quit = ChangeWorldToSingleModeReq::default();
+    coop.gate(session).send_packet(session, quit.into(), 10);
+    let (target, blob, version) = coop.transferred(session, guest).await;
+    let home = session + 1;
+    let packets = coop.arrive(home, guest, target, (blob, version)).await;
+    coop.placed(home, &packets).await;
+
+    home
+}
+
+/// The guest on `session` in its own world joins the host's; its session there.
+async fn join(coop: &mut Coop, pair: Pair, session: u32) -> u32 {
+    let apply = PlayerApplyEnterMpReq {
+        target_uid: pair.host.0,
+        ..PlayerApplyEnterMpReq::default()
+    };
+    let last = MessageKind::PlayerApplyEnterMpRsp;
+    coop.request(session, apply.into(), last).await;
+    coop.next(session, MessageKind::PlayerApplyEnterMpResultNotify)
+        .await;
+    coop.join_scene(session, pair.host).await;
+    let (target, blob, version) = coop.transferred(session, pair.guest).await;
+    let there = session + 1;
+    let packets = coop
+        .arrive(there, pair.guest, target, (blob, version))
+        .await;
+    coop.placed(there, &packets).await;
+
+    let token = coop.on(pair.host, |world| {
+        host_entry(world).map(|entering| entering.token.0)
+    });
+    if let Some(token) = token.await {
+        coop.enter(HOST_SESSION, token).await;
+    }
+
+    there
+}
+
+/// Until only the host's world is left, as the guest's own unloads while the guest stays away.
+async fn guest_world_unloaded(coop: &Coop) {
+    while coop.harness.env.directory.len() > 1 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs OPEN_SHEN_TEST_PACK and minutes; run with --ignored --nocapture"]
+async fn a_guest_leaving_and_rejoining_three_times_stalls_neither_world() {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let level = "warn,open_shen_game::login::enter=debug,open_shen_game::save=debug".to_owned();
+    let logging = LoggingConfig {
+        level,
+        format: LogFormat::Text,
+    };
+    let _log = init_logging(&logging).unwrap();
+    let saves = [
+        saved("OPEN_SHEN_TEST_HOST_SAVE"),
+        saved("OPEN_SHEN_TEST_GUEST_SAVE"),
+    ];
+    let (mut coop, pair) = coop_at_camp(pack.into(), saves).await;
+    let stall = Stall::watch(coop.world(pair.host));
+    let mut session = GUEST_SESSION;
+    for cycle in 1..=3 {
+        guest_world_unloaded(&coop).await;
+        stall.take();
+        let started = Instant::now();
+        session = leave(&mut coop, pair.guest, session).await;
+        let (home, left) = (started.elapsed(), stall.take());
+
+        let started = Instant::now();
+        session = join(&mut coop, pair, session).await;
+        let (there, joined) = (started.elapsed(), stall.take());
+        eprintln!(
+            "cycle {cycle}: leave {home:?} (host stalled {left:?}), rejoin {there:?} (host stalled {joined:?})"
+        );
+    }
+
+    drop(stall);
     coop.shutdown().await;
 }
