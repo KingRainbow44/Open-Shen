@@ -170,26 +170,33 @@ pub enum MultiReply {
     Synced(Result<(), Retcode>),
 }
 
+/// Official `PlayerMatchComp::checkMatchAvailability`, as far as the facts here reach.
+pub(crate) fn check_availability(world: &World, player: Entity) -> Result<(), Retcode> {
+    let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
+    let facts = world.get::<MatchFacts>(player).ok_or(Retcode::FAIL)?;
+    if !facts.hosts(uid) || facts.in_dungeon {
+        return Err(Retcode::MATCH_INCORRECT_SCENE);
+    }
+    let idle = world
+        .get::<MatchState>(player)
+        .is_none_or(MatchState::is_idle);
+    if !idle {
+        return Err(Retcode::MATCH_ALREADY_IN_MATCH);
+    }
+    if !is_open(world, player, OPEN_STATE_MULTIPLAYER) {
+        return Err(Retcode::MP_OPEN_STATE_FAIL);
+    }
+    Ok(())
+}
+
 /// Official `onPlayerStartMatchReq` and `checkMatchAvailability`, in their order.
 pub fn check_start(
     world: &World,
     player: Entity,
     req: &PlayerStartMatchReq,
 ) -> Result<MatchTarget, MatchRefusal> {
-    let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
+    check_availability(world, player)?;
     let facts = world.get::<MatchFacts>(player).ok_or(Retcode::FAIL)?;
-    if !facts.hosts(uid) || facts.in_dungeon {
-        return Err(Retcode::MATCH_INCORRECT_SCENE.into());
-    }
-    let idle = world
-        .get::<MatchState>(player)
-        .is_none_or(MatchState::is_idle);
-    if !idle {
-        return Err(Retcode::MATCH_ALREADY_IN_MATCH.into());
-    }
-    if !is_open(world, player, OPEN_STATE_MULTIPLAYER) {
-        return Err(Retcode::MP_OPEN_STATE_FAIL.into());
-    }
     if facts.world_members.len() >= MAX_WORLD_PLAYERS {
         return Err(Retcode::MP_WORLD_IS_FULL.into());
     }
