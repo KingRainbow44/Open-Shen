@@ -2747,7 +2747,7 @@ Crates: world-group (`trigger.rs`, `event.rs`, `variable.rs`, `timer.rs`). Plans
     `will_unload_is_handled_before_members_are_removed`,
     `a_refresh_requested_from_lua_runs_will_refresh_against_the_old_members`,
     `a_pending_refresh_is_replaced_by_a_later_one`
-  - [ ] **In-game:** from inside a domain, leave it back to Mondstadt, then `tp -644 135 3750 3`;
+  - [x] **In-game:** from inside a domain, leave it back to Mondstadt, then `tp -644 135 3750 3`;
     the server log shows no `settle guard tripped` line, and with `RUST_LOG=open_shen_script=debug`
     group 133301142 logs its `TD_DeathFieldStandard GroupLoad` lines.
 - [x] **WLD-134** Group variables raise `VARIABLE_CHANGE` with new and old values on every write,
