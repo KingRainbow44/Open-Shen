@@ -2515,3 +2515,50 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   checked with `startability` still wait: 14034, 16019, 75083 and 75512 lack accept data, and
   75083 also needs the feature tag vehicle contents and the vehicle execs. In-game checks under
   QST-59, by forced accepts, not run.
+- [11-27-2026] (14:10:00) QST-59 review fixes, design. The handlers stand; the data under them
+  does not. Steps whose finish or fail list holds one of the four kinds beside other contents,
+  in the 7.2.0 pack, none with a comb in the 7.2 data or the seed:
+  - Fail lists given `LOGIC_OR` as `Inferred` rows (resource pack branch
+    `fix/quest-post34-content-combs`): 14 `LEAVE_VEHICLE` lists that sit beside the other ways
+    of abandoning a ride (`LEAVE_SCENE`, `LEAVE_SCENE_RANGE`, `ANY_MANUAL_TRANSPORT`,
+    `TEAM_DEAD`, `LUA_NOTIFY`): 1504005, 1504009, 1504706, 1504707, 4020606, 7501806, 7507114,
+    7521004 to 7521006, 7521410, 7521411, 7521419 and 7526703. Official 3.4 gives `LOGIC_OR` to
+    68 of its 73 fail lists built only from those five kinds (the other 5 carry no comb), and
+    to 623 of its 640 fail lists of two or more contents. And 14034's 1403406, 1403407, 1403410
+    and 1403411, whose two `QUEST_GLOBAL_VAR_NOT_EQUAL`s negate the two `_EQUAL`s of the finish
+    list: the step is the branch where 1403201 is 2 and 1403203 is 0 (or 1), so it must fail once
+    either var leaves it. Under AND, 1403406 with 1403201 at 2 and 1403203 at 1 neither finishes
+    nor fails.
+  - Left out. Main 4015's 401558, 401560, 401561, 401562, 401564 and 401565 finish on
+    `_NOT_EQUAL` X 2 beside `_EQUAL` X 2 on the same var, so AND never holds, but two combs fit:
+    `LOGIC_A_OR_ETCAND` (X is not 2, or all the rest) and `LOGIC_A_AND_B_OR_ETCAND` (X is not 2
+    and Y is 1, or X is 2 with Y and the others; the list repeats Y's cond at 2 and 4, as that
+    form would). They differ while X is not 2 and Y is not yet 1, no official 3.4 list has the
+    shape, and the steps carry no exec that tells, so they keep AND and wait on accept data
+    (079 "Quest accept data"). 1601906 finishes on its talk and `_NOT_EQUAL` 1601904 0, which
+    reads as AND as well as OR. 4023401 (finish, `ACTIVITY_END` 2045001 beside a quest state)
+    and 703902 (fail, `ACTIVITY_END` 2052001 beside `QUEST_STATE_NOT_EQUAL`) have no accept
+    row, and a comb-only row would accept them at login. Test main 800's 80060 and 80062 keep
+    AND, which they test.
+  - `ACTIVITY_END` with a schedule the calendar lacks: official 3.4 `checkCond` reads a schedule
+    id with no `NewActivityExcelConfig` row as not ended, and one with a row as ended once now
+    passes its end time. Open Shen's operator calendar stands in for that table, and the human
+    answer of 11-22 (062) reads a schedule missing from it as ended once a calendar has loaded,
+    since official's table never lacked a row. That stays: 7551201 finishes on accept when the
+    loaded calendar lacks 5328001, which is the human's choice, not official's literal read. The
+    11-22 design line above ("a schedule the calendar lacks reads not ended") is superseded.
+  - Tests. Unit, on fixture steps with a `LOGIC_OR` and an AND fail comb: a 14034-shaped branch
+    step fails once its second var leaves the branch, the AND one stays; a ride step fails on
+    getting off its vehicle, the AND one stays. Real pack: main 800's 80060 finishes on accept
+    when every var already differs (fails if `QUEST_GLOBAL_VAR_NOT_EQUAL` had no refresh),
+    7508307 fails on getting off 45003021, and on a pack built with the rows the listed steps
+    read `LOGIC_OR`, a forced 1403406 fails with 1403201 at 2 and 1403203 at 1 while 1403407
+    stays, and a forced 7526703 fails on getting off 45003053.
+- [11-27-2026] (15:05:00) QST-59 review fixes built. Resource pack branch
+  `fix/quest-post34-content-combs` at `b5ebce8`: 18 `Inferred` rows, `failCondComb` `LOGIC_OR`,
+  each its seed row otherwise. Tests: the two unit tests hold their AND controls unmoved; the
+  main 800 refresh test fails with `QUEST_GLOBAL_VAR_NOT_EQUAL`'s refresh set to `None`; on the
+  7.2.0-wave43 pack the three tests of the new rows fail (`None` comb, 1403406 and 7526703 left
+  `Unfinished`) and pass on that pack with the 18 rows applied, as does the rest of player-quest.
+  A forced 1403406 needs adventure rank 40, chapter 2050's `needPlayerLevel`, or it stays
+  `Unstarted`. In-game check added under QST-59 (a forced 1403406 failing at once), not run.
