@@ -287,6 +287,7 @@ impl WorldDirectory {
     }
 
     /// Every listed world, sleeping ones too, without counting as a hand-out.
+    #[cfg(feature = "feature-gacha")]
     pub(crate) fn handles(&self) -> Vec<WorldHandle> {
         let worlds = self.worlds();
         worlds
