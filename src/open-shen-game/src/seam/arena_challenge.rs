@@ -21,7 +21,7 @@ use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::{players_in_scene, scene_entity};
 use open_shen_world_scene::world::{WorldMode, WorldState};
-use tracing::debug;
+use tracing::{debug, warn};
 
 /// The 7.2 preview centres sit up to a tenth of a metre off their selector gadget.
 const PREVIEW_CENTER_RADIUS_M: f32 = 1.0;
@@ -111,6 +111,7 @@ fn check_start(world: &World, ctx: &HandlerCtx, level: ArenaLevel) -> Result<Are
     in_own_single_world(*world.resource::<WorldOwner>(), state.mode, ctx.uid)?;
 
     let gallery_id = GalleryId(level_gallery(world, ctx.player, opening, level)?);
+    heard_by_a_group(&world.resource::<GameData>().0, gallery_id)?;
     let scene = state.main_scene.and_then(|id| scene_entity(world, id));
     let scene = scene.ok_or(Retcode::FAIL)?;
     let held = world.get::<ArenaGallery>(ctx.player);
@@ -124,6 +125,17 @@ fn check_start(world: &World, ctx: &HandlerCtx, level: ArenaLevel) -> Result<Are
         scene,
         gallery_id,
     })
+}
+
+/// Not official: 3.4 starts a gallery with no control group, whose level then never begins.
+fn heard_by_a_group(data: &ResourcePack, gallery_id: GalleryId) -> Result<(), Retcode> {
+    let row = data.dungeon().galleries.get(gallery_id.0);
+    if row.is_some_and(|row| row.control_group_id.0 != 0) {
+        return Ok(());
+    }
+
+    warn!("arena gallery {gallery_id:?} has no control group, so its level is refused");
+    Err(Retcode::FAIL)
 }
 
 /// The selector's spot; without one the check refuses as `enter`'s gadget lookup would.
@@ -250,7 +262,10 @@ fn nearest_within<T>(center: Vec3, candidates: impl IntoIterator<Item = (Vec3, T
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{ActivityTables, ArenaChallengePreviewRow, Table};
+    use open_shen_resources::{
+        ActivityTables, ArenaChallengePreviewRow, DungeonTables, GalleryRow, Table,
+    };
+    use open_shen_types::GroupId;
 
     use super::*;
 
@@ -290,6 +305,27 @@ mod tests {
         assert_eq!(center_of(1), Ok(Vec3::new(-2188.0, 200.4, -3479.0)));
         assert_eq!(center_of(2), Err(Retcode::ENTITY_NOT_EXIST));
         assert_eq!(center_of(3), Err(Retcode::ENTITY_NOT_EXIST));
+    }
+
+    #[test]
+    fn a_gallery_without_a_control_group_refuses_the_level() {
+        let gallery = |id, control_group_id| GalleryRow {
+            id,
+            control_group_id,
+            ..GalleryRow::default()
+        };
+        let galleries = vec![
+            gallery(5001, GroupId(0)),
+            gallery(5006, GroupId(133_209_014)),
+        ];
+        let mut data = ResourcePack::for_tests("7.2.0");
+        data.set_dungeon(DungeonTables {
+            galleries: Table::from_rows("galleries", galleries).unwrap(),
+            ..DungeonTables::default()
+        });
+
+        assert_eq!(heard_by_a_group(&data, GalleryId(5006)), Ok(()));
+        assert_eq!(heard_by_a_group(&data, GalleryId(5001)), Err(Retcode::FAIL));
     }
 
     #[test]
