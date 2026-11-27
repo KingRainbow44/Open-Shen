@@ -1020,7 +1020,7 @@ Crates: player-core (`scene_progress/marks.rs`, `scene_progress/mod.rs`), game (
 - [x] **ACC-290** Map pins on a scene whose row sets `isDeleteMapMarkPoint` (7.2 scenes 4, 7, 9 and 74 others), as official 3.4: adding, moving or removing one is refused (`MARK_INVALID_SCENE_ID`, 552), and a login clears every pin saved there.
   - unit-tested: player-core `a_scene_whose_row_deletes_marks_refuses_every_op_on_them`, `login_clears_the_marks_saved_on_a_scene_that_deletes_them`; resources `a_scene_row_reads_whether_it_deletes_map_marks`, `the_real_pack_deletes_map_marks_on_scenes_4_7_and_9`
   - see also: ACC-197
-  - [ ] **In-game:** `tp -220 121 -501 9` (scene 9, the Golden Apple islands) and try to place a custom pin on its map; the pin is refused (`MarkMapRsp` retcode 552 in the trace) and no pin shows.
+  - [x] **In-game:** `tp -220 121 -501 9` (scene 9, the Golden Apple islands) and try to place a custom pin on its map; the pin is refused (`MarkMapRsp` retcode 552 in the trace) and no pin shows.
   - [ ] **In-game:** with a save holding a pin on scene 9 (placed before this change, or written into the save), log out and back in; the pin is gone from the scene's map and from `AllMarkPointNotify`, while pins in scene 3 stay.
 - [x] **ACC-198** Map areas (`GetMapAreaReq`): the world owner's states, `MistOpen` rows open from the start, a changed area kept over its row and saved (`MapAreaChangeNotify`); `open_all` opens every row with one notify.
   - unit-tested: player-core `only_mist_open_map_areas_start_open`, `a_changed_map_area_keeps_its_state_over_its_row_and_tells_the_world`, `open_all_opens_every_row_with_one_notify`, `changed_map_areas_round_trip`
