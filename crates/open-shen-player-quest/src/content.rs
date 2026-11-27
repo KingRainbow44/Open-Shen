@@ -598,14 +598,17 @@ fn stepped(
     event: &ContentEvent,
 ) -> Option<(Vec<u32>, Vec<u32>)> {
     let cx = content_cx(world, player, row.id)?;
+    let finish_steps = matched(&cx, handlers, &row.finish_cond, event);
+    let fail_steps = matched(&cx, handlers, &row.fail_cond, event);
+    if finish_steps.is_empty() && fail_steps.is_empty() {
+        return None;
+    }
+
     let live = world.get::<QuestBook>(player)?.quest(row.id)?;
-    let mut finish = live.finish_progress.clone();
-    let mut fail = live.fail_progress.clone();
+    let finish = stepped_progress(&live.finish_progress, row.finish_cond.len(), finish_steps);
+    let fail = stepped_progress(&live.fail_progress, row.fail_cond.len(), fail_steps);
 
-    let finish_moved = step_all(&cx, handlers, &row.finish_cond, &mut finish, event);
-    let fail_moved = step_all(&cx, handlers, &row.fail_cond, &mut fail, event);
-
-    (finish_moved || fail_moved).then_some((finish, fail))
+    Some((finish, fail))
 }
 
 fn content_cx(world: &World, player: Entity, quest: QuestId) -> Option<ContentCx<'_>> {
@@ -620,26 +623,34 @@ fn content_cx(world: &World, player: Entity, quest: QuestId) -> Option<ContentCx
 }
 
 /// A matched content counts as moved even when its counter keeps its value, as official.
-fn step_all(
+fn matched(
     cx: &ContentCx,
     handlers: &Handlers,
     contents: &[QuestContent],
-    progress: &mut Vec<u32>,
     event: &ContentEvent,
-) -> bool {
-    progress.resize(contents.len(), 0);
-    let mut moved = false;
-    for (content, counter) in contents.iter().zip(progress.iter_mut()) {
+) -> Vec<(usize, Step)> {
+    let mut steps = Vec::new();
+    for (index, content) in contents.iter().enumerate() {
         let Some(handler) = content.kind.known().and_then(|kind| handlers.content(kind)) else {
             continue;
         };
         if let Some(step) = (handler.update)(cx, content, event) {
-            *counter = step.apply(*counter);
-            moved = true;
+            steps.push((index, step));
         }
     }
 
-    moved
+    steps
+}
+
+/// One counter per content, missing ones at 0, each matched step applied.
+fn stepped_progress(progress: &[u32], contents: usize, steps: Vec<(usize, Step)>) -> Vec<u32> {
+    let mut progress = progress.to_vec();
+    progress.resize(contents, 0);
+    for (index, step) in steps {
+        progress[index] = step.apply(progress[index]);
+    }
+
+    progress
 }
 
 fn refresh_all(
