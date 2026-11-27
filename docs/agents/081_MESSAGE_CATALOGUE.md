@@ -15,7 +15,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, refreshed against `main` with the protocol submodule at `effe852`. 1416 rows over 1338 distinct messages: 1172 mapped, 37 partial, 129 missing for 7.2.
+Every client message the server code sends, handles or forwards, component by component, refreshed against `main` with the protocol submodule at `effe852`. 1416 rows over 1338 distinct messages: 1174 mapped, 37 partial, 127 missing for 7.2.
 
 ## How to use
 
@@ -67,7 +67,7 @@ Recovering the next message mechanically:
 | [open-shen-protobuf-compiler](#open-shen-protobuf-compiler) | 0 | 0 | 0 | 0 |
 | [open-shen-protobuf-fixtures](#open-shen-protobuf-fixtures) | 0 | 0 | 0 | 0 |
 | [open-shen-resources](#open-shen-resources) | 0 | 0 | 0 | 0 |
-| [open-shen-feature-activity](#open-shen-feature-activity) | 137 | 31 | 2 | 104 |
+| [open-shen-feature-activity](#open-shen-feature-activity) | 137 | 33 | 2 | 102 |
 | [open-shen-script-feature-activity](#open-shen-script-feature-activity) | 7 | 5 | 1 | 1 |
 | [open-shen-player-quest](#open-shen-player-quest) | 88 | 85 | 2 | 1 |
 | [open-shen-script](#open-shen-script) | 14 | 14 | 0 | 0 |
@@ -98,8 +98,8 @@ Recovering the next message mechanically:
 | [open-shen-feature-social](#open-shen-feature-social) | 48 | 48 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 32 | 2 | 0 |
-| **All rows** | 1416 | 1243 | 43 | 130 |
-| **Distinct messages** | 1338 | 1172 | 37 | 129 |
+| **All rows** | 1416 | 1245 | 43 | 128 |
+| **Distinct messages** | 1338 | 1174 | 37 | 127 |
 
 ## open-shen-game
 
@@ -698,7 +698,7 @@ Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `sr
 | `ActivityBannerClearRsp` | S->C | 28239 | activity_id, schedule_id, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_banner_clear` |
 | `ActivityCondStateChangeNotify` | S->C | 26073 | activity_id, schedule_id, meet_cond_list, expire_cond_list, activated_sale_id_list | mapped | id: dump name; fields: dump name (activity_id, schedule_id, activated_sale_id_list); writer tags, sender match against an older client (meet_cond_list, expire_cond_list: the 6.7 handler passes them to the same cond setter) | `src/cond.rs` `update_record_conds` (from `update_conds`, `src/lifecycle.rs`, `src/vintage.rs`, `src/luminance.rs`, `src/find_hilichurl.rs`); also `src/watcher.rs` `on_progressed`, `take_watcher_reward` and `src/score.rs` `add_score`, `take_score_reward` through `update_conds` |
 | `ActivityInfoNotify` | S->C | 3191 | activity_info (ActivityInfo: meet_cond_list, expire_cond_list, is_play_open_anim*, is_starting*; ExpeditionActivityDetailInfo: cur_challenge_id*) | partial | id and fields: dump name; writer tags (ActivityInfo meet_cond_list, expire_cond_list: the activity apply passes them to the cond setter); nested fields marked `*` are not mapped; 079 "Activity schedules and conditions" | `src/info.rs` `send_info` (kinds: `src/channeller_slab.rs`, `src/char_amusement.rs`, `src/find_hilichurl.rs`, `src/lantern_rite.rs`, `src/luminance.rs`, `src/vintage.rs`, `src/vintage_camp.rs`), `src/handlers.rs` `notify_schedule`, `src/lifecycle.rs` `send_changes`, `src/push_tips.rs`, `src/expedition.rs`, `src/fungus_fighter.rs` |
-| `ActivityPlayOpenAnimNotify` | C->S | none | activity_id* | missing | no 7.2 type paired with this name; `ActivityInfo.is_play_open_anim` is unmapped too | `src/handlers.rs` `on_play_open_anim` |
+| `ActivityPlayOpenAnimNotify` | C->S | 1920 | activity_id | mapped | id: cmd id getter, field shape (the activity module's sender, 009 11-27 second pass); fields: dump name; `ActivityInfo.is_play_open_anim` is unmapped (009 open question 8) | `src/handlers.rs` `on_play_open_anim` |
 | `ActivityScheduleInfoNotify` | S->C | 23766 | activity_schedule_list | mapped | id and fields: dump name | `src/handlers.rs` `notify_schedule`, `src/lifecycle.rs` `send_changes`, `src/info.rs` `schedule_list` |
 | `ActivitySelectAvatarCardReq` | C->S | 4473 | activity_id, reward_id | mapped | id and fields: dump name | `src/handlers.rs` `on_select_avatar_card` |
 | `ActivitySelectAvatarCardRsp` | S->C | 22998 | activity_id, reward_id, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_select_avatar_card` |
@@ -788,7 +788,7 @@ Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `sr
 | `SeaLampContributeItemRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `SeaLampTakeContributionRewardReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `SeaLampTakeContributionRewardRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `SeaLampTakePhaseRewardReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `SeaLampTakePhaseRewardReq` | C->S | none | none | missing | absent from the 7.2 client: its two shape candidates are a post-3.4 command (34102) and a generic activity module request (25678), 009 11-27 second pass | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `SeaLampTakePhaseRewardRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `SelectAsterMidDifficultyReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `SelectAsterMidDifficultyRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
@@ -1903,7 +1903,7 @@ Folder `crates/open-shen-feature-match`. Matching, drafts and force quit bans.
 | `PlayerGCGMatchDismissNotify` | S->C | 23926 | uid_list, match_id, reason | mapped | id and fields: dump name | `src/events.rs` `dismiss` |
 | `PlayerGeneralMatchConfirmNotify` | S->C | 26973 | is_agree, uid, match_id | mapped | id and fields: dump name | `src/events.rs` `relay_agrees` |
 | `PlayerGeneralMatchDismissNotify` | S->C | 26019 | uid_list, match_id, reason | mapped | id and fields: dump name | `src/events.rs` `dismiss` |
-| `PlayerGetForceQuitBanInfoReq` | C->S | none | none | missing | no 7.2 type paired with this name; no candidate sender fits (375, 26756 and 7857 ruled out by their senders, 009 11-27), so no id is pinned (plan 071, plan 009 progress); the handler is registered but unreachable; its Rsp is mapped (26490); 079 "Match punish daily recover" | `src/punish.rs` `on_ban_info` |
+| `PlayerGetForceQuitBanInfoReq` | C->S | none | none | missing | no 7.2 type paired with this name; no candidate sender fits (375, 26756 and 7857 ruled out by their senders, 009 11-27; the 26490 handler sends `BackMyWorldReq` when no ban applies, so the request opens the leave flow, 009 11-27 second pass), so no id is pinned (plan 071, plan 009 progress); the handler is registered but unreachable; its Rsp is mapped (26490); 079 "Match punish daily recover" | `src/punish.rs` `on_ban_info` |
 | `PlayerGetForceQuitBanInfoRsp` | S->C | 26490 | none | mapped | id: dump name | `src/punish.rs` `on_ban_info` |
 | `PlayerMatchAgreedResultNotify` | S->C | 23917 | target_uid, match_type, reason | mapped | id and fields: dump name | `src/events.rs` `formed`, `src/join.rs` `agreed_result` |
 | `PlayerMatchInfoNotify` | S->C | 29576 | match_param_list, match_id, dungeon_id, host_uid, match_type, mp_play_id, match_begin_time*, estimate_match_cost_time* | partial | id and fields: dump name; not mapped: match_begin_time, estimate_match_cost_time | `src/match_state.rs` `info_notify`, `MatchTarget::info` |
@@ -2113,14 +2113,14 @@ Missing or partial messages across every component, the ones a player hits in no
 
 ### Activities
 
-15. `ActivityBannerClearReq`, `ActivityPlayOpenAnimNotify` (feature-activity): no 7.2 type: the banner and opening animation state never update.
+15. `ActivityBannerClearReq`, `ActivityPlayOpenAnimNotify` (feature-activity): recovered as 26842 and 1920; the played state still has no `ActivityInfo` field to come back in (009 open question 8).
 16. `ActivityInfoNotify`, `GetActivityInfoRsp` (feature-activity, script-feature-activity): `ActivityInfo` has no `is_play_open_anim` or `is_starting` in 7.2, and `ExpeditionActivityDetailInfo.cur_challenge_id` is unmapped (079 "Activity schedules and conditions"). The cond lists of `ActivityInfo` (3, 12) and `ActivityCondStateChangeNotify` (11, 6) were recovered in the seventh client batch.
 17. `SignInInfoReq`, `BonusActivityInfoReq`, `GetBonusActivityRewardReq` (feature-activity): sign-in is mapped but the 7.2 client sends `SignInInfoReq` only for a sign-in entry of `OpActivityStateNotify` (20380), which nothing sends yet; the bonus requests have no 7.2 type; schedules are server-only (079).
 18. Activity dungeon entry (game): `StartEffigyChallengeReq`/`Rsp`, `EffigyChallengeV2EnterDungeonReq`/`Rsp`, `ChannellerSlabEnterLoopDungeonReq`/`Rsp` have no 7.2 id, so no client reaches the seam handlers; the console `actdungeon` enters through the shared `enter_activity_dungeon`.
 19. Trial avatar and bartender (feature-activity): `ReceivedTrialAvatarActivityRewardReq`, `BartenderCompleteOrderReq` and `BartenderGetFormulaReq` have no 7.2 id while their replies are mapped; `EnterTrialAvatarActivityDungeonReq` was recovered (20741); `SalesmanTakeRewardReq` is mapped but stubbed to `ACTIVITY_CLOSE`.
 20. `ExpeditionChallengeEnterRegionNotify` (feature-activity, script-feature-activity): no 7.2 type: the expedition region cue never shows. `MistTrialFloorLevelNotify` was recovered (29696), and `MistTrialSelectAvatarAndEnterDungeonReq` (9887) reaches the game seam's handler.
 21. Stubbed activity pairs (feature-activity): Sea Lamp, Vintage Market, Fungus cultivate and rename, Lantern Rite fireworks, loop dungeons, rogue diary, Irodori chess, Fleur Fair and the rest have no 7.2 id (062 records the checked ones); `DigActivityMarkPointChangeNotify` is not sent and has no type.
-21. `ActivityPlayOpenAnimNotify` (feature-activity): no 7.2 type: the opening animation state never updates. `ActivityBannerClearReq` is 26842 since 009's 11-27 pass.
+21. `ActivityPlayOpenAnimNotify` (feature-activity): recovered as 1920 in 009's second 11-27 pass, and `ActivityBannerClearReq` as 26842; the played state still has no `ActivityInfo` field to come back in (009 open question 8).
 22. `ActivityInfoNotify`, `GetActivityInfoRsp` (feature-activity, script-feature-activity): `ActivityInfo` has no `is_play_open_anim` or `is_starting` in 7.2, and `ExpeditionActivityDetailInfo.cur_challenge_id` is unmapped (079 "Activity schedules and conditions"). The cond lists of `ActivityInfo` (3, 12) and `ActivityCondStateChangeNotify` (11, 6) were recovered in the seventh client batch.
 23. `SignInInfoReq`, `BonusActivityInfoReq`, `GetBonusActivityRewardReq` (feature-activity): sign-in is mapped but the 7.2 client sends `SignInInfoReq` only for a sign-in entry of `OpActivityStateNotify` (20380), which nothing sends yet; the bonus requests have no 7.2 type; schedules are server-only (079).
 24. Activity dungeon entry (game): `StartEffigyChallengeReq`/`Rsp`, `EffigyChallengeV2EnterDungeonReq`/`Rsp`, `ChannellerSlabEnterLoopDungeonReq`/`Rsp` have no 7.2 id, so no client reaches the seam handlers; the console `actdungeon` enters through the shared `enter_activity_dungeon`.

@@ -5502,7 +5502,10 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     - blocked: server data (079 "Common Lua module bodies")
 - [ ] **WLD-330** `BackRebornGalleryReq` sends the player back to the gallery's revive point.
   - partial: not built; needs a 7.2 command id and a gallery transfer reason (051 task)
-  - blocked: client recovery (`BackRebornGalleryReq` 7.2 command id)
+  - blocked: client recovery (`BackRebornGalleryReq` 7.2 command id: of the eight gallery-id-only
+    requests the gallery manager sends two, 2858 from three pages' confirm dialogs and 24472
+    after interrupting the running gallery; its replies 21366 and 28189 both only toast, 009
+    11-27 second pass)
   - [ ] **In-game:** in a gallery with a revive point, fall and pick the gallery's return option;
     the player is sent back to the revive point.
 - [x] **WLD-331** A gallery's ability groups go on its players at the start and come off at the stop
@@ -5747,7 +5750,9 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     activity, the co-op team a pick replaced given back at the end / the skills' ability groups
     and the end transfer; the avatar and ready requests are not answered
   - blocked: client recovery (`HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` 7.2
-    command ids)
+    command ids: the multistage dispatcher that takes 8658 and 27576 handles four unmapped
+    avatar replies, 3599, 4006, 23009 and 26801, and four unmapped retcode-only replies, 3978,
+    7735, 20053 and 27487, the toasts among them alike, 009 11-27 second pass)
   - blocked: human decision (orchestrator assumptions q207, the pick page's skill ids are the v4
     table's, and q208, the 3.4 info to clients other than 7.2, banked for review)
   - blocked: server data (079 "Hide and seek skill gallery indexes")
@@ -5906,7 +5911,13 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   `DestroyIrodoriChessTower`, `ForceSetIrodoriFoundationTowers`, `GetIrodoriChessSelectedCards`).
   - partial: the Irodori chess calls answer official's no-play failure (051 task)
   - unit-tested: script-world-play `the_irodori_chess_calls_answer_officials_failure`
-  - blocked: client recovery (`EnterIrodoriChessDungeonReq` 7.2 command id)
+  - partial: `EnterIrodoriChessDungeonReq` is 7.2 22129 (`level_id` 14, `is_hard_map` 15) and its
+    `Rsp` 2275, base commands 1868 and 1869 (009 11-27 second pass) / no handler enters the level
+  - unit-tested: proto-v72 `v72_enter_irodori_chess_dungeon_req_is_22129_with_the_hard_map_at_15`,
+    `v72_enter_irodori_chess_dungeon_rsp_is_2275_with_the_retcode_at_15`
+  - blocked: server data (079 "Tower defense controller scripts")
+  - [ ] **In-game:** with the Irodori event scheduled, start a chess level from its page; the gate
+    trace shows `EnterIrodoriChessDungeonReq` decoded on 22129, never undecodable.
 - [ ] **WLD-349** The fleur fair play kind (type 2) and its dungeon sections
   (`AddFleurFairMultistagePlayBuffEnergy`, `SetFleurFairMultistagePlayBuffEnergy`,
   `GetFleurFairMultistagePlayBuffEnergy`, `GetFleurFairMultistagePlayGalleryIdVec`,
@@ -9926,7 +9937,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - blocked: server data (079 "Match punish daily recover")
   - [ ] **In-game:** waits on a 7.2 matched play that opens (none does): force quit a matched play (close the client mid-play), log back in and try to match it again; the start is refused with the ban's end time.
 - [ ] **FEA-331** `PlayerGetForceQuitBanInfoReq` answers the force quit ban info (today an empty answer).
-  - blocked: client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id: 26756 is sent only by a co-op quick interaction with a cooldown, 375 on opening the co-op player list and 7857 as a cancel-match toggle, so none fits; the class Starlight-Protocol's 7.0 tree gives the name is the `ChangeWorldToSingleModeReq` lineage, 009 11-27)
+  - blocked: client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id: 26756 is sent only by a co-op quick interaction with a cooldown, 375 on opening the co-op player list and 7857 as a cancel-match toggle, so none fits; the class Starlight-Protocol's 7.0 tree gives the name is the `ChangeWorldToSingleModeReq` lineage, 009 11-27; the 26490 reply's handler sends `BackMyWorldReq` when no ban applies, so the request opens the leave flow, 009 11-27 second pass)
 - [x] **FEA-217** Scene plays: the login burst's `ScenePlayInfoListNotify` (rank 4200) lists activated and open plays, even empty; a closed play keeps its record.
   - unit-tested: feature-match `a_closed_play_keeps_its_record_marked_closed`, `the_login_list_holds_the_activated_and_open_scene_plays_open_only_when_open`, `a_player_without_scene_plays_still_gets_an_empty_list`, `the_scene_play_burst_rank_matches_the_game_table`
   - partial: phase codes are the declaration order / official `ScenePlayPhase` values (071 open question 1)
@@ -10109,7 +10120,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
     - blocked: prerequisite (a kind that raises an activity score)
 - [x] **FEA-235** `ActivityBannerClearReq` clears the banner once and `ActivityPlayOpenAnimNotify` marks the opening animation played.
   - unit-tested: feature-activity `a_banner_clears_once`, `the_open_animation_counts_as_played_once_the_client_says_so`
-  - blocked: client recovery (`ActivityPlayOpenAnimNotify` has no 7.2 type; `ActivityBannerClearReq` is 26842, PRO-131)
+  - blocked: human decision (009 q8: whether 7.2 `ActivityInfo` field 10, mapped as `is_banner_cleared`, is the played opening animation; both requests have 7.2 ids, PRO-131)
 - [x] **FEA-339** `ActivitySelectAvatarCardReq` (4473) stores the chosen character card reward on an open activity's record (closed: `ACTIVITY_CLOSE`); granting it is the kind's.
   - [ ] **In-game:** on an open activity whose page offers a character card choice, pick one; the gate trace shows `ActivitySelectAvatarCardRsp` with retcode 0 and the chosen reward id.
 - [x] **FEA-236** Push tips: `TryRecordActivityPushTips` records an opening activity's tip once and lists every recorded tip as `START` in its info.
@@ -14030,10 +14041,9 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - unit-tested: proto-v72 `v72_gallery_blossom_and_offering_messages_take_their_7_2_cmd_ids`
   - partial: `GalleryStopNotify.reason` is unmapped, so a timeout reads like an interrupt
   - [x] **In-game:** quit a single-player gallery from its exit button; the gate trace shows `InterruptGalleryReq` on 29535 with the gallery at 13, and after login `GetAllSceneGalleryInfoReq` on 346 is decoded, not undecodable.
-- [ ] **PRO-131** The activity page requests have 7.2 commands: `ActivityBannerClearReq` (its `ActivityBannerClearRsp` is 28239) and `ActivityPlayOpenAnimNotify`.
-  - partial: `ActivityBannerClearReq` is 26842 (`schedule_id` 3, `activity_id` 10) / `ActivityPlayOpenAnimNotify` is unmapped
-  - unit-tested: proto-v72 `v72_activity_banner_clear_req_is_26842_with_the_activity_at_10`
-  - blocked: client recovery (`ActivityPlayOpenAnimNotify` cmd id: six unmapped commands hold `activity_id` alone, 009 11-27)
+- [x] **PRO-131** The activity page requests have 7.2 commands: `ActivityBannerClearReq` (26842, its `ActivityBannerClearRsp` is 28239) and `ActivityPlayOpenAnimNotify` (1920, 009 11-27 second pass).
+  - unit-tested: proto-v72 `v72_activity_banner_clear_req_is_26842_with_the_activity_at_10`, `v72_activity_play_open_anim_notify_is_1920_with_the_activity_at_13`
+  - [ ] **In-game:** with a new activity scheduled, open its page for the first time so its opening plays; the gate trace shows `ActivityPlayOpenAnimNotify` decoded on 1920, never undecodable.
   - [ ] **In-game:** with a new activity scheduled, open the Events menu and dismiss the activity's banner; the gate trace shows `ActivityBannerClearReq` decoded, never undecodable, and the banner stays dismissed after a relog.
 - [ ] **PRO-159** Entering an activity dungeon has 7.2 commands: `StartEffigyChallengeReq`, `EffigyChallengeV2EnterDungeonReq`, `EnterTrialAvatarActivityDungeonReq` (its `Rsp` is 29493), `CrystalLinkEnterDungeonReq`, `EnterChessDungeonReq`, `StartArenaChallengeLevelReq`, `StartBuoyantCombatGalleryReq`, `ElectroherculesBattleSelectDifficultyReq` and `SelectAsterMidDifficultyReq`.
   - partial: `EnterTrialAvatarActivityDungeonReq` is 20741 (`trial_avatar_index_id` 3, `activity_id` 7, `enter_point_id` 10)
@@ -14051,7 +14061,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - [ ] **In-game:** with the Bartender event scheduled, complete an order at the bar; the gate trace shows `BartenderCompleteOrderReq` decoded, never undecodable.
 - [ ] **PRO-174** The Sea Lamp requests have 7.2 commands: `SeaLampContributeItemReq`, `SeaLampTakeContributionRewardReq` and `SeaLampTakePhaseRewardReq`.
   - blocked: prerequisite (the 7.2 client lacks `SeaLampContributeItemReq` and `SeaLampTakeContributionRewardReq`)
-  - blocked: client recovery (`SeaLampTakePhaseRewardReq` cmd id)
+  - blocked: prerequisite (the 7.2 client lacks `SeaLampTakePhaseRewardReq`: of the two unmapped requests holding `activity_id` and one other uint32, 34102 sits above 30000 with the post-3.4 commands and 25678 is an activity module request eight activity pages send, 009 11-27 second pass)
   - [ ] **In-game:** with the Sea Lamp event scheduled, contribute an item on its page; the gate trace shows `SeaLampContributeItemReq` decoded, never undecodable.
 - [ ] **PRO-175** The Vintage Market requests have 7.2 commands: `VintageMarketDeliverItemReq`, `VintageMarketStartStorePlayReq`, `VintageMarketFinishStorePlayReq`, `VintageMarketStoreChooseStrategyReq`, `VintageMarketStoreUnlockSlotReq` and `VintageMarketStoreViewStrategyReq`.
   - blocked: prerequisite (the 7.2 client lacks the six Vintage Market requests)

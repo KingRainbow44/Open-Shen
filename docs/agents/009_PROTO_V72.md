@@ -757,6 +757,12 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 7. Is `BackMyWorldReq` 6686 or 28289? Settled from the 7.2 client and a gate trace (11-25-2026
    progress entry): 28289 is `BackMyWorldReq`, the realm's own leave, and 6686 is
    `ChangeWorldToSingleModeReq`, the co-op menu's leave; 033 answers both.
+8. Is 7.2 `ActivityInfo` field 10 `is_play_open_anim` rather than `is_banner_cleared`? AstaPS gives
+   10 as `is_banner_cleared`, but the 7.2 client sets that bool on its own copy when it sends
+   `ActivityPlayOpenAnimNotify` (1920), and activity pages read it to decide whether to play the
+   opening (11-27-2026 second pass). Nothing found reads it for the banner, which
+   `ActivityBannerNotify` drives. Remapping 10 makes a cleared banner stop the opening and
+   leaves `is_banner_cleared` unmapped; 062's played state has no 7.2 field until answered.
 
 ## Progress
 
@@ -3482,3 +3488,38 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     other section 4 ids were not reached this pass.
   - GCG-102's line saying the schedule and history commands have no 7.2 id was stale (17:46:49
     mapped them) and is dropped.
+- [11-27-2026] (13:44:54) `feat/proto-v72-recovered-command-ids-2`, second pass over the section 4
+  command id blockers, static analysis of the 7.2 client as in the first pass. Two new filters:
+  every command the dump pairs with a base name is below 30000, and the dump's 62 commands above
+  it are all unnamed, so an id above 30000 is a post-3.4 command; a field's obfuscated name is
+  the same in every message, so a candidate must carry the names mapped fields already give.
+  - `ActivityPlayOpenAnimNotify` 1920 (`activity_id` 13). Its sender (0x14ED40C10), an activity
+    module method that 28 activity pages call, sends the ActivityInfo's activity id, sets the
+    ActivityInfo bool at field 10 and raises client event 720; a page calls it only while that
+    bool is clear (0x1482A2F10). Of the other five candidates, 34534 and 35729 are above 30000 and
+    7388's and 29681's senders take a bare id. Field 10 is open question 8.
+  - `EnterIrodoriChessDungeonReq` 22129 (`level_id` 14, `is_hard_map` 15) and `Rsp` 2275
+    (`retcode` 15, `is_hard_map` 1, `level_id` 3), base commands 1868 and 1869. 2275 is the only
+    unmapped command with a retcode, a level and a bool; of the three requests with a level and a
+    bool only 22129 shares its bool's obfuscated name, which also sits beside the level in 2703
+    and 3364 with a card list. 22129's sender (0x151E0F0C0) is called with a level and false from
+    one page and the page's level and true from another; the activity dispatcher routes 2275 to
+    0x14ED7F980, which toasts a retcode and otherwise branches on the bool.
+  - Narrowed, not mapped: `HideAndSeekSelectAvatarRsp` is one of 3599, 4006, 23009 and 26801 and
+    `HideAndSeekSetReadyRsp` one of 3978, 7735, 20053 and 27487, the unmapped replies of the
+    right shape in the multistage dispatcher (0x153A07420) that takes 8658 and 27576; the
+    requests' senders keep no pending state and most of the replies only toast.
+    `BackRebornGalleryReq` is likely 2858, sent by the gallery manager (0x151F3BF00, next to the
+    `InterruptGalleryReq` sender) from three pages' confirm dialogs, with 24472 the other gallery
+    manager candidate (sent after an interrupt, a restart); the manager's dispatcher toasts both
+    candidate replies, 21366 and 28189. `PlayerGetForceQuitBanInfoReq`: the 26490 handler
+    (0x148DE1730) sends `BackMyWorldReq` when no ban applies, so the request opens the leave flow;
+    375 and 26756 are the match module's only unmapped empty requests.
+  - Absent: `SeaLampTakePhaseRewardReq`. Its shape fits 34102, above 30000 in a module whose
+    every command is, and 25678, an activity module request eight activity pages send.
+  - Still unknown, not reached: `GCGPVEStartGameRsp`, `FurnitureMakeHelpReq`,
+    `EquipRoguelikeRuneReq` and `TriggerRoguelikeRuneReq` (the dispatcher handling 29382 takes no
+    other roguelike reply), `FleurFairMusicGameStartReq`, `HomeUpdateFishFarmingInfoRsp`, the GCG
+    pick and journey messages and the PRO-181 activity requests.
+  - 3364, mapped as `BartenderGetFormulaRsp` on its retcode alone, holds a card list, a level and
+    the bool 22129 carries, like the 2703 request; it looks like an Irodori chess card reply.
