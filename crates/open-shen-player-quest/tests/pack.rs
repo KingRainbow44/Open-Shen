@@ -9,7 +9,7 @@ use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::item::{ActionReason, grant};
 use open_shen_player_quest::personal_line::unlock;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
-use open_shen_player_quest::shape::{ShapeFinding, Strength, shape};
+use open_shen_player_quest::shape::{ShapeFinding, ShapeKind, Strength, shape};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::talk::on_talk;
 use open_shen_player_quest::{
@@ -886,10 +886,10 @@ fn each_b4_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
 }
 
 /// Plan 080 B5: the post-3.4 IQ and EQ mains whose `Inferred` rows apply rules R1 to R4.
-const B5_MAINS: [u32; 35] = [
-    24011, 24015, 24016, 24017, 24020, 24021, 24023, 25022, 25027, 25028, 25029, 25032, 25033,
-    40100, 40111, 40114, 40129, 40130, 40135, 40139, 40163, 40164, 40167, 40186, 40191, 40195,
-    40196, 40218, 40219, 40223, 40224, 40230, 40241, 40247, 40251,
+const B5_MAINS: [u32; 34] = [
+    24011, 24015, 24016, 24017, 24020, 24021, 24023, 25022, 25027, 25028, 25029, 25033, 40100,
+    40111, 40114, 40129, 40130, 40135, 40139, 40163, 40164, 40167, 40186, 40191, 40195, 40196,
+    40218, 40219, 40223, 40224, 40230, 40241, 40247, 40251,
 ];
 
 #[test]
@@ -918,6 +918,205 @@ fn each_b5_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
 
     let open = left_open_after_forced_play(&data, mains);
     assert!(open.is_empty(), "mains left open: {open:?}");
+}
+
+/// Plan 080 B6: 74014's steps fail on its rowless entrance, 74246's on a step the rules co-accept.
+const B6_FAIL_CONTENT_MAINS: [u32; 2] = [74014, 74246];
+
+#[test]
+fn the_b6_fail_content_mains_report_the_fail_kinds() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let found = shape(data.quest());
+
+    let fail_kinds = [ShapeKind::FailPastRowless, ShapeKind::FailOnCoAccepted];
+    let fails: Vec<&ShapeFinding> = found
+        .iter()
+        .filter(|finding| B6_FAIL_CONTENT_MAINS.contains(&finding.main.0))
+        .filter(|finding| fail_kinds.contains(&finding.kind))
+        .collect();
+    let fail = |main, quest, kind, anchor, blocking| ShapeFinding {
+        main: MainQuestId(main),
+        quest: QuestId(quest),
+        kind,
+        anchor: Some(QuestId(anchor)),
+        blocking,
+    };
+    let expected = [
+        fail(74014, 7401414, ShapeKind::FailPastRowless, 7401401, false),
+        fail(74014, 7401417, ShapeKind::FailPastRowless, 7401401, true),
+        fail(74246, 7424602, ShapeKind::FailOnCoAccepted, 7424603, true),
+    ];
+    assert_eq!(fails, expected.iter().collect::<Vec<_>>());
+}
+
+/// Forced play loops on their rollback execs, as 7011's does.
+const B6_ROLLBACK_LOOP_MAINS: [u32; 5] = [75136, 75285, 76096, 76098, 79062];
+
+/// Forcing steps never ends these: another main's var, rowless entrances or no `finishParent`.
+const B6_UNFORCEABLE_MAINS: [u32; 4] = [73524, 76082, 77104, 77242];
+
+/// Plan 080 B6.1: WQ mains 804 to 74014 whose `Inferred` rows apply rules R1 to R4.
+const B6_1_MAINS: [u32; 24] = [
+    804, 70069, 70100, 70120, 70536, 70538, 70672, 70809, 70828, 71100, 71103, 71163, 71525, 71526,
+    71527, 71528, 71529, 73322, 73330, 73335, 73342, 73343, 73524, 74005,
+];
+
+#[test]
+fn the_b6_1_mains_keep_no_derived_finding() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let left = derived_findings_in(&data, &B6_1_MAINS);
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn each_b6_1_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let mains = B6_1_MAINS.map(MainQuestId).into_iter();
+    let played = mains.filter(b6_forceable);
+
+    let open = left_open_after_forced_play(&data, played);
+    assert!(open.is_empty(), "mains left open: {open:?}");
+}
+
+/// Plan 080 B6.2: WQ mains 74025 to 74716 whose `Inferred` rows apply rules R1 to R4.
+const B6_2_MAINS: [u32; 25] = [
+    74025, 74034, 74040, 74042, 74045, 74051, 74053, 74056, 74060, 74078, 74083, 74099, 74105,
+    74112, 74113, 74141, 74148, 74156, 74157, 74184, 74187, 74189, 74222, 74227, 74672,
+];
+
+#[test]
+fn the_b6_2_mains_keep_no_derived_finding() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let left = derived_findings_in(&data, &B6_2_MAINS);
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn each_b6_2_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let mains = B6_2_MAINS.map(MainQuestId).into_iter();
+    let played = mains.filter(b6_forceable);
+
+    let open = left_open_after_forced_play(&data, played);
+    assert!(open.is_empty(), "mains left open: {open:?}");
+}
+
+/// Plan 080 B6.3: WQ mains 74800 to 75246 whose `Inferred` rows apply rules R1 to R4.
+const B6_3_MAINS: [u32; 26] = [
+    74800, 75014, 75016, 75018, 75021, 75025, 75029, 75032, 75033, 75048, 75069, 75095, 75098,
+    75106, 75107, 75130, 75132, 75136, 75177, 75178, 75179, 75180, 75209, 75230, 75240, 75246,
+];
+
+#[test]
+fn the_b6_3_mains_keep_no_derived_finding() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let left = derived_findings_in(&data, &B6_3_MAINS);
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn each_b6_3_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let mains = B6_3_MAINS.map(MainQuestId).into_iter();
+    let played = mains.filter(b6_forceable);
+
+    let open = left_open_after_forced_play(&data, played);
+    assert!(open.is_empty(), "mains left open: {open:?}");
+}
+
+/// Plan 080 B6.4: WQ mains 75247 to 76653 whose `Inferred` rows apply rules R1 to R4.
+const B6_4_MAINS: [u32; 20] = [
+    75251, 75260, 75267, 75271, 75285, 75953, 76026, 76027, 76052, 76082, 76090, 76094, 76095,
+    76096, 76098, 76099, 76100, 76125, 76142, 76147,
+];
+
+#[test]
+fn the_b6_4_mains_keep_no_derived_finding() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let left = derived_findings_in(&data, &B6_4_MAINS);
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn each_b6_4_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let mains = B6_4_MAINS.map(MainQuestId).into_iter();
+    let played = mains.filter(b6_forceable);
+
+    let open = left_open_after_forced_play(&data, played);
+    assert!(open.is_empty(), "mains left open: {open:?}");
+}
+
+/// Plan 080 B6.5: WQ mains 76656 to 79065 whose `Inferred` rows apply rules R1 to R4.
+const B6_5_MAINS: [u32; 29] = [
+    76673, 76675, 76678, 76679, 77102, 77104, 77112, 77116, 77126, 77129, 77142, 77170, 77195,
+    77202, 77210, 77212, 77233, 77240, 77242, 77656, 79041, 79044, 79045, 79050, 79056, 79060,
+    79061, 79062, 79064,
+];
+
+#[test]
+fn the_b6_5_mains_keep_no_derived_finding() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let left = derived_findings_in(&data, &B6_5_MAINS);
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn each_b6_5_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let mains = B6_5_MAINS.map(MainQuestId).into_iter();
+    let played = mains.filter(b6_forceable);
+
+    let open = left_open_after_forced_play(&data, played);
+    assert!(open.is_empty(), "mains left open: {open:?}");
+}
+
+fn b6_forceable(main: &MainQuestId) -> bool {
+    !B6_ROLLBACK_LOOP_MAINS.contains(&main.0) && !B6_UNFORCEABLE_MAINS.contains(&main.0)
+}
+
+/// Derived shape findings left in `mains`.
+fn derived_findings_in(data: &ResourcePack, mains: &[u32]) -> Vec<ShapeFinding> {
+    let found = shape(data.quest());
+
+    found
+        .into_iter()
+        .filter(|finding| mains.contains(&finding.main.0))
+        .filter(|finding| finding.kind.strength() == Strength::Derived)
+        .collect()
 }
 
 /// Mains whose parent never finishes when each live step is forced through in data order.

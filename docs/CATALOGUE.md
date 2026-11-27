@@ -305,7 +305,7 @@ Crates: player-core (`basic/profile.rs`). Plans: 054, 056. Milestones: M1, M4, M
   - [x] **In-game:** start the client fresh and log in with a fresh account; the name card page marks the default name card as current and lists it as unlocked.
 - [x] **ACC-56** A name card item is used on gain: it unlocks the card with `UnlockNameCardNotify` and never stays in the bag.
   - unit-tested: player-core `classify_knows_currencies_applied_exp_equipment_materials_and_furniture_and_nothing_else`
-  - [ ] **In-game:** Name card item: grant a name card item (210002) through a command; the unlock popup shows and the profile page lists the card as unlocked, also after a relog.
+  - [ ] **In-game:** send the server contact `mail Card Test 210004:1` and claim the mail in the mailbox; the claim lists the Klee name card, and the profile's name card page lists it as unlocked, also after a relog. No first-get popup: 297 of the 298 7.2 name card rows set `noFirstGetHint`, as 3.4 does.
 - [x] **ACC-57** Profile pictures unlock by the 7.2 unlock type (default, owned avatars, owned costumes, picture items) and are repaired at each login; the born traveler's picture is unlocked and worn.
   - unit-tested: player-core `obtaining_an_avatar_unlocks_its_picture`, `login_backfills_the_default_pictures_and_each_owned_avatars`, `login_backfills_an_owned_costume_s_picture`, `born_unlocks_and_wears_the_starting_avatars_picture`
   - [x] **In-game:** finish the born screen with a fresh account; the profile page and the paimon menu show the chosen traveler as the head image.
@@ -318,9 +318,9 @@ Crates: player-core (`basic/profile.rs`). Plans: 054, 056. Milestones: M1, M4, M
   - unit-tested: player-core `the_picture_data_lists_only_the_unlocked_special_pictures`
   - [x] **In-game:** grant the profile picture item 320002 through a command, then open the profile
     picture page; picture 200010 is listed and can be worn.
-- [x] **ACC-59** A head image follows its avatar's outfit: changing the avatar's costume changes the head image, and leaves another avatar's alone.
-  - unit-tested: player-core `wearing_a_costume_shows_in_the_info_the_scene_and_the_head_image`, `a_costume_change_leaves_another_avatar_s_head_image_alone`
-  - [ ] **In-game:** wear Barbara's picture as the head image, then change her outfit; the profile page's head image shows the new outfit.
+- [x] **ACC-59** A head image's costume follows its avatar's outfit, and leaves another avatar's alone; the worn picture stays, since 7.2 draws the head image by `picture_id` and picks a costume's picture separately.
+  - unit-tested: player-core `wearing_a_costume_shows_in_the_info_the_scene_and_the_head_image`, `a_costume_change_leaves_another_avatar_s_head_image_alone`, `a_costume_change_leaves_the_worn_picture_alone`
+  - [ ] **In-game:** wear Barbara's picture (400), grant item 340000 by command and change her outfit to Summertime Sparkle (costume 201401); the profile page still shows picture 400. Then open the profile picture page; Barbara: Summertime Sparkle (401) is listed, can be worn, and shows on the profile page, also after a relog.
 
 ### 1.7 Nickname and signature audit
 Crates: player-core (`basic/audit.rs`), game (seam `audit.rs`, `intents.rs`). Plans: 054, 032, 035. Milestone: M8.
@@ -603,8 +603,10 @@ Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), g
   - unit-tested: player-core `a_batch_unlock_unlocks_every_weapon_and_a_missing_one_unlocks_none`
   - see also: PRO-301
   - [x] **In-game:** lock two duplicate weapons, open a third copy's Refine page, press Auto Add and confirm the prompt that locked weapons will be unlocked and used; the gate trace shows `SetEquipLockStateBatchReq` on 26018 answered by `SetEquipLockStateBatchRsp` on 26917 with retcode 0, the weapons show unlocked and the refinement goes ahead.
-- [ ] **ACC-262** The settings toggle for auto-locking new specific equipment (`SetIsAutoUnlockSpecificEquipReq`) sets prop 10044, so newly obtained lock-state-2 weapons arrive unlocked.
-  - partial: the prop is honoured on grant (ACC-120) / no handler sets it; the 7.2 request maps on 9706 with the flag at 5 (009)
+- [x] **ACC-262** The settings toggle for auto-locking new specific equipment (`SetIsAutoUnlockSpecificEquipReq`) sets prop 10044, so newly obtained lock-state-2 weapons arrive unlocked.
+  - unit-tested: player-core `the_auto_unlock_toggle_saves_the_flag_and_sends_it_even_unchanged`, `a_lock_state_two_weapon_obtained_after_the_toggle_arrives_unlocked`
+  - [ ] **In-game:** turn the equipment auto-lock toggle off in Settings, then send the server contact `give 11401 1`; the gate trace shows `PlayerPropNotify` with prop 10044 at 1 before `SetIsAutoUnlockSpecificEquipRsp` on 20116 with retcode 0, and the new Favonius Sword shows no lock icon in the bag.
+  - [ ] **In-game:** turn the toggle back on, send `give 11401 1`, then relog; the new Favonius Sword shows the lock icon, and after the relog Settings still shows the toggle on.
   - [x] **In-game:** flip the equipment auto-lock toggle in Settings; the gate trace shows `SetIsAutoUnlockSpecificEquipReq` decoded on 9706, never undecodable, with `is_auto_unlock_specific_equip` false when the toggle is turned on and true when it is turned off.
 
 ### 1.18 Artifacts
@@ -5724,7 +5726,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `a_hider_entry_counts_up_and_a_hunter_entry_starts_the_count_over`,
     `the_count_reads_0_without_an_opening_activity`; game
     `a_start_takes_the_player_with_the_most_plays_as_a_hider_as_hunter`,
-  - blocked: bug H26-1, bug H26-2, bug H26-3
+  - blocked: bug H26-2, bug H26-3
     `a_guest_s_request_goes_through_the_world_owner_s_activity`; world-play
     `the_result_ends_the_seek_and_the_play_settles`,
     `visible_and_caught_uids_fill_the_gallery_info`,
@@ -5732,7 +5734,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `an_unknown_or_missing_update_type_is_refused`; script-world-play
     `a_score_table_keeps_strings_and_whole_number_lists`; feature-activity
     `the_hide_and_seek_keys_name_series_10102_of_activity_5111`
-  - blocked: bug L4-3, bug H26-1, bug H26-2, bug H26-3, bug L19-3
+  - blocked: bug L4-3, bug H26-2, bug H26-3, bug L19-3
   - see also: FEA-275
   - [x] **In-game:** run
     `open-shen-cli activity calendar set activity 5111001 5111 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`;
@@ -5750,7 +5752,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     both players land on its born points; 80 s later, as the hide stage starts, the server log shows
     `LF_Assign_Character_Card is called` and no "ScriptLib.GetHideAndSeek" line saying "is not
     bound".
-  - [ ] **In-game:** (H26-1) with the setup above and both players on the born points, walk toward
+  - [x] **In-game:** (H26-1) with the setup above and both players on the born points, walk toward
     the edge of the play area during the hide stage; the group's walls (suite 3) stand around it,
     the client keeps the player inside gallery 7055's area, and the hunter stays penned at the
     cage (gadget 118001) until the seek starts.
@@ -7491,9 +7493,9 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - plan: 080 (task B1)
   - unit-tested: player-quest `main_2009_s_parent_finishes_on_its_seeded_rows` (real pack, forced from 200912, past the item giving)
   - [ ] **In-game:** play main 2009 to its end; the hidden 200926 finishes on talk 200935, 200905 is offered next, and the quest completes with its banner and leaves the log.
-- [x] **QST-89** The quest accept shape check: `TalkRow` begin conds, `shape.rs` (080's detectors D1 to D5, D7 and D8 as 12 finding kinds, with anchors and blocking), `quest-report --shape [--main <id>] [--json]`, the `quest_accept_shape` example and its wiki page `docs/wiki/missing-resources/quest-accept-shape.md`.
+- [x] **QST-89** The quest accept shape check: `TalkRow` begin conds, `shape.rs` (080's detectors D1 to D5 and D7 to D10 as 14 finding kinds, with anchors and blocking; D9 `FailPastRowless` and D10 `FailOnCoAccepted` catch the fail contents of B6's 74014 and 74246), `quest-report --shape [--main <id>] [--json]`, the `quest_accept_shape` example and its wiki page `docs/wiki/missing-resources/quest-accept-shape.md`.
   - plan: 080 (task T1)
-  - unit-tested: resources `talk_begin_conds_drop_blank_padding`; player-quest `finished_before_closes_over_and_rows`, `finished_before_intersects_or_rows`, `finished_before_survives_a_cycle`, `finished_before_is_none_without_a_row`, `a_counter_accepted_after_its_producer_is_late`, `a_counter_accepted_with_its_producer_is_not`, `a_co_accepted_row_clears_its_finding`, `a_talk_needing_a_finished_step_live_gates`, `a_never_finishing_side_step_off_the_finish_parent_path_is_not_blocking`, `an_or_talk_group_the_rows_serialize_is_parallel`, `a_watcher_its_anchor_waits_on_deadlocks`, `a_finish_on_a_step_finished_before_accept_never_holds`, `a_fail_on_a_step_finished_before_accept_fails_at_accept`, `a_fail_on_a_sibling_s_finishing_talk_is_a_branch`, `a_chained_second_finish_parent_is_unreachable`, `a_finish_that_holds_at_accept_is_a_late_watcher`, `a_fail_on_a_step_accepted_after_it_is_lost`, `a_sub_id_set_the_rows_serialize_is_flagged`, `a_hidden_world_step_on_a_chain_row_is_flagged`, `each_kind_s_co_accepted_fixture_is_quiet`, `only_the_five_hint_kinds_are_hints`, `the_text_render_counts_the_findings_and_names_each_anchor`, `the_json_render_writes_a_missing_anchor_as_null`; game `shape_findings_are_kept_to_the_main_asked_for`
+  - unit-tested: resources `talk_begin_conds_drop_blank_padding`; player-quest `finished_before_closes_over_and_rows`, `finished_before_intersects_or_rows`, `finished_before_survives_a_cycle`, `finished_before_is_none_without_a_row`, `a_counter_accepted_after_its_producer_is_late`, `a_counter_accepted_with_its_producer_is_not`, `a_co_accepted_row_clears_its_finding`, `a_talk_needing_a_finished_step_live_gates`, `a_never_finishing_side_step_off_the_finish_parent_path_is_not_blocking`, `an_or_talk_group_the_rows_serialize_is_parallel`, `a_watcher_its_anchor_waits_on_deadlocks`, `a_finish_on_a_step_finished_before_accept_never_holds`, `a_fail_on_a_step_finished_before_accept_fails_at_accept`, `a_fail_on_a_sibling_s_finishing_talk_is_a_branch`, `a_chained_second_finish_parent_is_unreachable`, `a_finish_that_holds_at_accept_is_a_late_watcher`, `a_fail_on_a_step_accepted_after_it_is_lost`, `a_sub_id_set_the_rows_serialize_is_flagged`, `a_hidden_world_step_on_a_chain_row_is_flagged`, `each_kind_s_co_accepted_fixture_is_quiet`, `a_fail_on_the_entrance_past_a_rowless_step_fails_at_accept`, `a_fail_on_a_step_the_rules_co_accept_fails_at_once`, `a_fail_on_a_step_the_rows_co_accept_fails_at_once`, `a_fail_on_a_live_step_nothing_co_accepts_is_not_flagged`, `only_the_five_hint_kinds_are_hints`, `the_text_render_counts_the_findings_and_names_each_anchor`, `the_json_render_writes_a_missing_anchor_as_null`; game `shape_findings_are_kept_to_the_main_asked_for`; player-quest `the_b6_fail_content_mains_report_the_fail_kinds` (real pack)
 - [x] **QST-90** Quest accept audit B2 (P0): mains 371, 398, 1029 and 11014 take official 3.4's accept rows where the seed differs, so no rule runs over them; 371's talk gate clears, and the `ParallelTalk` findings of 398, 1029 and 11014 stay, since official 3.4 serializes those talk steps too. 398's counters 39805 and 39806 accept on 99902's finish (QST-66).
   - plan: 080 (task B2)
   - unit-tested: player-quest `the_b2_and_b3_mains_keep_no_derived_finding`, `quest_398_s_counters_accept_on_99902_and_finish_once_its_three_talk_steps_have` (real pack)
@@ -7553,16 +7555,24 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
     - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B4 accept rows)
 - [ ] **QST-93** Quest accept audit B5 (P2): the post-3.4 IQ and EQ mains official 3.4 does not hold, reshaped by rules R1 to R4 (`Inferred` rows) where every strong finding has an anchor the rules can take.
   - plan: 080 (task B5)
-  - partial: 110 `Inferred` rows over 35 mains (24011, 24015 to 24017, 24020, 24021, 24023, 25022, 25027 to 25029, 25032, 25033, 40100, 40111, 40114, 40129, 40130, 40135, 40139, 40163, 40164, 40167, 40186, 40191, 40195, 40196, 40218, 40219, 40223, 40224, 40230, 40241, 40247, 40251) / 24007 to 24010, 24012, 24018, 24022, 25018, 25019, 25021, 25025, 25026, 25030, 40097, 40099, 40109, 40113, 40132, 40140, 40190, 40192 and 40197 go to capture (080 Progress names why), 21034 and 21036 are 7.2 reworks of mains official 3.4 holds, 40089 keeps the rows official 3.4 holds, and `ParallelTalk`, a hint, stays everywhere
+  - partial: 105 `Inferred` rows over 34 mains (24011, 24015 to 24017, 24020, 24021, 24023, 25022, 25027 to 25029, 25033, 40100, 40111, 40114, 40129, 40130, 40135, 40139, 40163, 40164, 40167, 40186, 40191, 40195, 40196, 40218, 40219, 40223, 40224, 40230, 40241, 40247, 40251) / 24007 to 24010, 24012, 24018, 24022, 25018, 25019, 25021, 25025, 25026, 25030, 25032, 40097, 40099, 40109, 40113, 40132, 40140, 40190, 40192 and 40197 go to capture (080 Progress names why), 21034 and 21036 are 7.2 reworks of mains official 3.4 holds, 40089 keeps the rows official 3.4 holds, and `ParallelTalk`, a hint, stays everywhere
   - unit-tested: player-quest `the_b5_mains_keep_no_derived_finding`, `each_b5_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` (real pack built with the B5 rows)
   - [ ] **In-game:** start main 24021 (Traces of Back Pain) at its first step (`quest accept 2402101 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
     - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B5 accept rows)
-  - [ ] **In-game:** start main 25032 (Sharpshooter on Hand) at its first step (`quest accept 2503201 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+  - [ ] **In-game:** start main 25022 (Tending to a Tepetlisaurus: In Search of a Recipe) at its first step (`quest accept 2502201 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
     - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B5 accept rows)
   - [ ] **In-game:** start main 40100 (Opening Festivities) at its first step (`quest accept 4010001 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
     - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B5 accept rows)
-- [ ] **QST-94** Quest accept audit B6 (P3): WQ, 498 mains (286 blocking), in batches of about 50.
+- [ ] **QST-94** Quest accept audit B6 (P3): the post-3.4 WQ mains official 3.4 does not hold, reshaped by rules R1 to R4 (`Inferred` rows) in five batches by id where every strong finding has an anchor the rules can take.
   - plan: 080 (task B6)
+  - partial: 289 `Inferred` rows over 124 mains in batches B6.1 to B6.5 (804, 70069, 70100, 70120, 70536, 70538, 70672, 70809, 70828, 71100, 71103, 71163, 71525 to 71529, 73322, 73330, 73335, 73342, 73343, 73524, 74005, 74025, 74034, 74040, 74042, 74045, 74051, 74053, 74056, 74060, 74078, 74083, 74099, 74105, 74112, 74113, 74141, 74148, 74156, 74157, 74184, 74187, 74189, 74222, 74227, 74672, 74800, 75014, 75016, 75018, 75021, 75025, 75029, 75032, 75033, 75048, 75069, 75095, 75098, 75106, 75107, 75130, 75132, 75136, 75177 to 75180, 75209, 75230, 75240, 75246, 75251, 75260, 75267, 75271, 75285, 75953, 76026, 76027, 76052, 76082, 76090, 76094 to 76096, 76098 to 76100, 76125, 76142, 76147, 76673, 76675, 76678, 76679, 77102, 77104, 77112, 77116, 77126, 77129, 77142, 77170, 77195, 77202, 77210, 77212, 77233, 77240, 77242, 77656, 79041, 79044, 79045, 79050, 79056, 79060 to 79062 and 79064) / 98 mains go to capture (080 Progress lists them and why), 10 are 7.2 reworks of mains official 3.4 holds, 999, 70516, 70660, 72266 and 73007 keep the rows official 3.4 holds and 73285 a later version's, and `ParallelTalk`, a hint, stays everywhere
+  - unit-tested: player-quest `the_b6_1_mains_keep_no_derived_finding` to `the_b6_5_mains_keep_no_derived_finding`, `each_b6_1_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` to `each_b6_5_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` (real pack built with the B6 rows)
+  - [ ] **In-game:** start main 70100 (Swords and Secrets) at its first step (`quest accept 7010001 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B6 accept rows)
+  - [ ] **In-game:** start main 74083 (Wilting Weeping Willow) at its first step (`quest accept 7408301 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B6 accept rows)
+  - [ ] **In-game:** start main 79060 (Towards the Lighthouse, or Far Away) at its first step (`quest accept 7906018 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B6 accept rows)
 - [ ] **QST-95** The open list: every main left open by B1 to B6 and the 881 hint-only mains, written into 079's quest accept entry with what each needs; event mains whose event has closed listed as unavailable.
   - plan: 080 (task C1)
   - blocked: server data (079 "Quest accept data")
@@ -7579,7 +7589,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   rows break 232 seeded cycles, main 11019's among them; 279 stay listed. Its official 3.4 rows
   where the seed differs break 62 more and add 7308708's, whose official row waits on its own
   finish (218 left), plan 080 B3's `Inferred` rows break 24 more (194 left), B4's 22 more
-  (172 left), and B5's 13 more (159 left).
+  (172 left), B5's 13 more (159 left), and B6's 64 more (95 left).
   - plan: 080 (Design, "Accept cycles")
   - unit-tested: resources `a_counter_accepted_after_its_only_producer_finished_is_a_cycle`, `a_counter_accepted_with_its_producer_has_no_cycle`, `two_steps_waiting_on_each_other_s_finish_are_a_cycle`, `a_finish_watching_a_step_that_waits_on_it_is_a_cycle`, `an_or_accept_list_orders_nothing`, `the_real_pack_has_no_accept_cycle_the_fixture_does_not_list`
   - [ ] **In-game:** with main 11019 past 1101922 (`quest accept 1101922 --force`, then
@@ -8778,7 +8788,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
 - [x] **FEA-81** Friends' online state: the friend list request carries each friend's state, with days since logout counted in local midnights of the region's time zone (up to 31); an open 7.2 list polls `GetBeyondPlayerInfoReq` (reason 2) every 2 s and the reply carries each uid's online state, the contact always online; the 7.2 list redraws a row from it only when the list is rebuilt. Official 3.4 pushes nothing on a logout.
   - unit-tested: feature-social `days_offline_count_local_midnights_up_to_31`, `days_offline_turn_at_the_region_midnight_not_utc_midnight`, `only_an_offline_friend_brief_carries_its_days_offline`, `only_an_offline_players_detail_carries_its_days_offline`, `online_states_keep_the_request_order_with_the_contact_online_and_unknown_uids_out`, `a_beyond_info_poll_asks_multi_and_answers_the_states_with_the_reason`, `a_beyond_info_poll_without_multi_answers_the_contact_alone`
   - see also: PRO-72
-  - [ ] **In-game:** with A's friend list open and friend B online, log B out (or `open-shen-cli
+  - [x] **In-game:** with A's friend list open and friend B online, log B out (or `open-shen-cli
     player kick`); within a few seconds the gate trace shows A's `GetBeyondPlayerInfoRsp` (22697)
     with B's `online_state` 0. The open 7.2 list keeps B's row as drawn, tab switches included;
     close the list and open it again, and B's row reads offline.
@@ -14051,7 +14061,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-170** The realm limited shop decodes: `HomeLimitedShopGoodsListReq` (8208, empty) answered on 2917.
   - unit-tested: proto-v72 `v72_home_limited_shop_goods_list_req_is_the_empty_class_at_8208`, `v72_home_limited_shop_goods_carry_the_goods_id_at_13_disable_type_at_3_and_buy_limit_at_8`
   - unblocked: `HomeLimitedShopGoods`' `goods_id` (13), `disable_type` (3) and `buy_limit` (8) recovered, nothing left to build
-  - [ ] **In-game:** open the realm's limited shop (shop 1049); the gate trace shows `HomeLimitedShopGoodsListReq` on 8208, answered on 2917, and the goods list.
+  - [x] **In-game:** open the realm's limited shop (shop 1049); the gate trace shows `HomeLimitedShopGoodsListReq` on 8208, answered on 2917, and the goods list.
 - [x] **PRO-171** Realm blueprints decode: `HomeSearchBlueprintReq` (1311, code 15), `HomePreviewBlueprintReq` (21622, code 7, slot 15) and `HomeSaveBlueprintToSlotReq` (2900, code 1).
   - unit-tested: proto-v72 `v72_home_blueprint_requests_carry_the_share_code_at_7_15_and_1`
   - [ ] **In-game:** in the realm's blueprint page, search a share code, preview it and save it to a slot; the gate trace shows `HomeSearchBlueprintReq` on 1311 (code at 15), `HomePreviewBlueprintReq` on 21622 (code at 7, slot at 15) and `HomeSaveBlueprintToSlotReq` on 2900 (code at 1), each decoded with no unknown field.
@@ -14109,7 +14119,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-283** The rest of the field messages decode on their 7.2 ids: `HomePlantFieldNotify` (6600), `HomePlantWeedReq` (25383), `HomePlantWeedRsp` (26934). Behaviour: HOM-46, HOM-47, HOM-50.
   - [x] **In-game:** pull weeds from a realm field; the gate trace shows `HomePlantWeedReq` (25383) answered on 26934 and `HomePlantFieldNotify` (6600), none undecodable.
 - [x] **PRO-284** Buying from the realm limited shop decodes on their 7.2 ids: `HomeLimitedShopBuyGoodsReq` (9309), `HomeLimitedShopBuyGoodsRsp` (20349), `HomeLimitedShopInfoChangeNotify` (1122).
-  - [ ] **In-game:** buy a good from the realm limited shop (shop 1049); the gate trace shows `HomeLimitedShopBuyGoodsReq` (9309) answered on 20349, never undecodable.
+  - [x] **In-game:** buy a good from the realm limited shop (shop 1049); the gate trace shows `HomeLimitedShopBuyGoodsReq` (9309) answered on 20349, never undecodable.
 
 ### 15.21 Genius Invokation TCG
 Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: M8.

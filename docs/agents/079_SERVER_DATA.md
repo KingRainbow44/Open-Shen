@@ -960,6 +960,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   a later step finished, or a new hint), 21034 and 21036 (7.2 reworked them), and every
   `ParallelTalk` group of the IQ and EQ mains official 3.4 does not hold. Recoverable per main as
   for B3; an EQ main whose event has closed on official can no longer be recorded.
+- [11-27-2026] plan 080 B6: 293 `Inferred` rows over 125 post-3.4 WQ mains from rules R1 to R4,
+  in five batches by id. Left for a recording: the 97 mains 080's Progress (11-27, 03:05:09)
+  lists (an entrance with no row as the anchor, a step with several anchors, a finding step with
+  no row or no anchor, anchors looping back, an accept cycle the rules do not break, a fail on a
+  rowless entrance, or rows that make a step fail at once), the ten WQ mains 7.2 reworked (800,
+  71047, 71654, 72013, 72736, 73212, 73220, 73264, 73281 and 73287), and every `ParallelTalk`
+  group of the WQ mains official 3.4 does not hold. Recoverable per main as for B3.
+- [11-27-2026] plan 080: the rows of mains 25032 (B5) and 75261 (B6) are withdrawn, as they
+  co-accept steps whose fail content waits on each other live; both are left for a recording,
+  recoverable per main as for B3.
 
 ### Post-3.4 quest, talk and watcher server types
 

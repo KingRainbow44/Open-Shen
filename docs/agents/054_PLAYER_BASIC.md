@@ -260,7 +260,10 @@ wears the chosen avatar's. The 7.x client does not take a pushed list: it asks w
 the unlocked `ByItem`, `ByCostume` and `ByParentQuest` pictures, the client working out `ByAvatar`
 and `ByDefault` from the roster (Starlight (kitkat-multiverse), its profile cosmetic service and
 social module). `GetProfilePictureDataReq` is answered from `Profile.pictures` filtered to those three
-kinds by their 7.2 row, in id order. A picture is chosen by `profile_picture_id`, above.
+kinds by their 7.2 row, in id order. A picture is chosen by `profile_picture_id`, above. An
+outfit change moves only the head image's `costume_id` (official `onAvatarCostumeChange`): the
+7.2 profile draws `picture_id`, which stays, and a costume's own picture is worn by choosing it
+(assumed, not confirmed by a human).
 
 A `useOnGain` name card item (`ITEM_USE_GAIN_NAME_CARD`) unlocks its own item id as a name card
 when 055's `grant` adds it (official `internalUseItem`), with `UnlockNameCardNotify`; the
@@ -2051,3 +2054,17 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   next lock row below the band's cap when that row keeps the cap. Test
   `the_7_2_world_level_nine_row_opens_at_rank_fifty_eight` (rank 57 stays at world level 8, 58
   and 60 reach 9, 58 without the quest stays at 8), seen failing first.
+- [11-27-2026] (04:13:25) `fix/player-core-profile-picture-and-namecard`, from in-game report
+  lead20 09:04 (ACC-59, ACC-56). ACC-59: after Barbara's outfit change the head image went out
+  as avatar 10000014, costume 201401, picture 400, and the 7.2 profile kept drawing picture 400.
+  Decided (assumed): the outfit leaves `picture_id`; the costume's picture (401, `ByCostume` of
+  201401) is chosen on the picture page. The server already unlocks it when the costume is owned
+  (`unlock_costume` and the `Login` repair) and lists it in `GetProfilePictureDataRsp`'s special
+  list, the only picture list 7.2 asks for; no code change. Test
+  `a_costume_change_leaves_the_worn_picture_alone` pins it (passes as built). ACC-56: official
+  3.4 sends `UnlockNameCardNotify` from `internalUseItem` and hints an auto-used item only when
+  its row sets `isForceGetHint`, which every name card does; a console `give` and a real grant
+  (mail, friendship reward) take the same `addItemBatch` and `grant` path, differing only in the
+  reason. Every name card row also sets `noFirstGetHint` (297 of 298 in 7.2, all in 3.4), and the
+  7.2 client showed no popup for a GM Mora grant either (ACC-76 above), so the check now claims
+  the card from a mail and expects no first-get popup. Both checks reworded, not run.

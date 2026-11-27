@@ -900,6 +900,12 @@ pub struct ItemCooldowns(BTreeMap<u32, UnixMillis>);   // cd group to ready time
   `setEquipLockState`; an equip not in the bag is `ITEM_NOT_EXIST` and the response carries no
   guid; the same state again changes and sends nothing; otherwise the store change carries the
   new lock. The response echoes `target_equip_guid` and `is_locked`.
+- `SetIsAutoUnlockSpecificEquipReq { is_auto_unlock_specific_equip }` (7.2 9706, answered on
+  20116), official `onSetIsAutoUnlockSpecificEquipReq`, no on-scene check, so a player-core
+  handler: the flag is saved as prop 10044 (`set_prop_and_notify`), its `PlayerPropNotify` goes
+  out even unchanged, as official `notifyPlayerPropList`, then the response with `SUCC`. Read by
+  `spawn_equipment` for the `initialLockState` 2 lock. Built in `equipment.rs`
+  (`on_set_is_auto_unlock_specific_equip`).
 - `DestroyMaterialReq { material_list }`, official `onDestroyMaterialReq` and
   `destroyItemAndReturnMaterial`, no on-scene check, so a player-core handler (7.2 command
   26446). `validDestroyMaterial`, per entry in order: a count of 0 is `ITEM_COUNT_IS_ZERO` (647),
@@ -1062,8 +1068,8 @@ whole reward batch (mechanism 2; executor in the game, 065). Applies the `Charge
 
 Handled here: `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
 `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `ReliquaryDecomposeReq` (blocked reply),
-`SetEquipLockStateReq`, `DestroyMaterialReq`, `McoinExchangeHcoinReq`, `DropItemReq`,
-`TakeMaterialDeleteReturnReq`. The game seam registers the upgrade handlers, `SetEquipLockStateReq`
+`SetEquipLockStateReq`, `SetIsAutoUnlockSpecificEquipReq`, `DestroyMaterialReq`,
+`McoinExchangeHcoinReq`, `DropItemReq`, `TakeMaterialDeleteReturnReq`. The game seam registers the upgrade handlers, `SetEquipLockStateReq`
 and `UseItemReq`, each behind official `isCurAvatarOnScene`.
 
 Sent: `PlayerStoreNotify`, `StoreWeightLimitNotify`, `StoreItemChangeNotify`, `StoreItemDelNotify`,
@@ -1353,6 +1359,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   - [x] M4: `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
     `ReliquaryUpgradeReq`, with `check_equipment_cost` and `CostToken::and`.
   - [x] M4: `SetEquipLockStateReq` (`set_lock`).
+  - [x] `SetIsAutoUnlockSpecificEquipReq` (7.2 9706), in `equipment.rs`.
   - [x] M4: `DestroyMaterialReq`, in `crates/open-shen-player-core/src/item/destroy.rs`.
 - [x] `use_item.rs`: tests, then `check_use`, `consume`, `UseOpClaims`; hand 032 the signatures.
   Built: `crates/open-shen-player-core/src/item/use_item.rs`.
@@ -1865,3 +1872,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   ACC-262 is no longer blocked on client recovery. The handler that saves the flag into prop 10044
   is still not built. The settings toggle sends the inverse of what it shows: on means the prop is
   0, and turning it on sends false.
+- [11-27-2026] (03:07:48) `feat/player-item-auto-unlock-specific-equip`, ACC-262, built
+  test-first and written into the design above: `on_set_is_auto_unlock_specific_equip` saves the
+  flag as prop 10044 and sends its `PlayerPropNotify` even unchanged before the `SUCC` response
+  (7.2 20116), as official `onSetIsAutoUnlockSpecificEquipReq`; `spawn_equipment` already reads
+  the prop. In-game checks recorded unticked under ACC-262.

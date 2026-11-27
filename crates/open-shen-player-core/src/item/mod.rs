@@ -29,7 +29,8 @@ pub use awaken::{AwakenPlan, Awakened, Refined, awaken, check_awaken, on_weapon_
 pub use cooldown::{ItemCooldowns, notify_all_cooldowns};
 pub use destroy::{DestroyPlan, check_destroy, destroy, on_destroy_material};
 pub use equipment::{
-    EquipInit, EquipLock, ItemError, Reliquary, TrialEquip, Weapon, set_lock, set_locks,
+    EquipInit, EquipLock, ItemError, Reliquary, TrialEquip, Weapon,
+    on_set_is_auto_unlock_specific_equip, set_lock, set_locks,
 };
 pub(crate) use equipment::{TrialGear, spawn_trial_equip, write_summaries};
 pub use exchange::on_mcoin_exchange_hcoin;
@@ -222,6 +223,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(on_destroy_material);
     registrar.on_request(destroy::on_drop_item);
     registrar.on_request(on_mcoin_exchange_hcoin);
+    registrar.on_request(on_set_is_auto_unlock_specific_equip);
     registrar.on_request(on_take_material_delete_return);
     registrar.on_player(PlayerPhase::Spawned, expire::check_all);
     registrar.login_notify(BURST_RANK, notify_all);

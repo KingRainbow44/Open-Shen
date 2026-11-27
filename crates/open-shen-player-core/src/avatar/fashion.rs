@@ -343,7 +343,7 @@ mod tests {
     use crate::basic::profile::Profile;
     use crate::basic::testing::{
         AETHER, AETHER_COSTUME, COSTUME_PICTURE, Harness, OTHER_AVATAR, OTHER_COSTUME,
-        OTHER_DEFAULT_COSTUME, STARLIT,
+        OTHER_DEFAULT_COSTUME, OTHER_PICTURE, STARLIT,
     };
 
     fn with_avatar() -> (Harness, Entity, Guid) {
@@ -476,6 +476,26 @@ mod tests {
 
         let head = harness.world.get::<Profile>(player).unwrap().head_image;
         assert_eq!(head.costume_id, 0);
+    }
+
+    #[test]
+    fn a_costume_change_leaves_the_worn_picture_alone() {
+        let (mut harness, _, guid) = with_avatar();
+        let player = harness.player;
+        unlock_costume(&mut harness.world, player, OTHER_COSTUME);
+        let mut profile = harness.world.get_mut::<Profile>(player).unwrap();
+        profile.head_image.avatar_id = OTHER_AVATAR;
+        profile.head_image.picture = OTHER_PICTURE;
+
+        let plan = check_change_costume(&harness.world, player, guid, Some(OTHER_COSTUME));
+        change_costume(&mut harness.world, plan.unwrap());
+
+        let head = harness.world.get::<Profile>(player).unwrap().head_image;
+        assert_eq!(head.costume_id, OTHER_COSTUME.0);
+        assert_eq!(head.picture, OTHER_PICTURE);
+        let card = &harness.world.get::<PlayerCard>(player).unwrap().0;
+        let shown = card.profile_picture.as_ref().unwrap().picture_id;
+        assert_eq!(shown, OTHER_PICTURE.0);
     }
 
     #[test]
