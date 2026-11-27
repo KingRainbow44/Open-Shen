@@ -40,9 +40,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
   move now carries its riders' current avatars (official `processVehicleExtraMove`). Tests:
   WLD-400, WLD-291, WLD-295, QST-171 (81075, then 81078's dash, which was not judged).
-- [ ] **L20-4** After a hard restart the kept Waverider at waypoint 1003 offers no board prompt,
-  even swimming into its 4 m field from 13 m; its appear matches a run that boarded it after a
-  restart. Needs a client probe of the prompt's checks. Tests: WLD-291.
+- [ ] **L20-5** A guest who joins while the host rides a Waverider loads into a broken scene: the
+  team slots show "?" and the skill bar is the Waverider's, until a relog. The boat's appear lists
+  its rider by avatar guid with no uid. Tests: WLD-291.
 - [ ] **H26-2 / L18-2** (fixed for rerun, partly blocked) Hide and seek players keep their own
   team and abilities, and neither client opens the skill pick page or draws its countdowns
   (reported by the human 2026-11-26; L18-2 from the in-game lead). Cause: the single avatar scene
