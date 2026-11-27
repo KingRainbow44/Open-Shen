@@ -731,6 +731,120 @@ mod tests {
         );
     }
 
+    /// Main 375 left on 37503 in Mondstadt: the login's rollback enters room 1005 at `PlayerPos`.
+    #[test]
+    fn the_login_rollback_enters_the_rewind_steps_room_point_not_the_saved_spot() {
+        use open_shen_ecs::prelude::{Registrar, Registry, SaveEnvelope, WorldRole};
+        use open_shen_player_quest::scripts::{
+            AvatarScript, ParentQuestScript, Placement, QuestScript, ScriptPoint,
+        };
+        use open_shen_player_quest::{Gate, QuestScripts, force_accept};
+        use open_shen_resources::{MainQuestRow, QuestTables, SceneRow, SubQuestRow};
+        use open_shen_types::QuestId;
+        use open_shen_world_scene::enter::{
+            Entering, LoginEnter, LoginEnterKind, begin_login_enter,
+        };
+
+        use crate::coop::testing::{self, HOST};
+        use crate::runtime::testing::{LEVEL, fixture_pack};
+
+        let (main, step) = (MainQuestId(375), QuestId(37503));
+        let player_pos = Placement {
+            pos: Vec3::new(-4.254, -0.4, 46.142),
+            rot: Vec3::ZERO,
+        };
+        let mondstadt = Vec3::new(2010.0, 203.7, -880.0);
+
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(open_shen_player_quest::PLUGIN);
+        registrar.add(crate::coop::plugin());
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(LEVEL);
+        let registry: Arc<Registry> = Arc::new(registrar.finish().unwrap());
+
+        let row = |id, scene_type| SceneRow {
+            id: SceneId(id),
+            scene_type,
+            ..SceneRow::default()
+        };
+        let scenes = vec![row(3, SceneType::World), row(1005, SceneType::Room)];
+        let sub = SubQuestRow {
+            id: step,
+            main,
+            order: 3,
+            is_rewind: true,
+            ..SubQuestRow::default()
+        };
+        let main_row = MainQuestRow {
+            id: main,
+            ..MainQuestRow::default()
+        };
+        let mut pack = fixture_pack();
+        pack.set_scene(SceneTables {
+            scenes: Table::from_rows("scenes", scenes).unwrap(),
+            ..SceneTables::default()
+        });
+        pack.set_quest(QuestTables::new(
+            Table::from_rows("mains", vec![main_row]).unwrap(),
+            Table::from_rows("subs", vec![sub]).unwrap(),
+            Table::default(),
+            Table::default(),
+        ));
+
+        let point = ScriptPoint {
+            scene_id: SceneId(1005),
+            name: "PlayerPos".into(),
+            placed: None,
+        };
+        let avatar = AvatarScript {
+            point,
+            offline_dungeon_id: DungeonId(0),
+        };
+        let rewind = QuestScript {
+            avatar: Some(avatar),
+            ..QuestScript::default()
+        };
+        let parent = ParentQuestScript {
+            rewind: [(step, rewind)].into(),
+            ..ParentQuestScript::default()
+        };
+        let (scripts, _) = QuestScripts::resolve([(main, parent)].into(), |_, _| Some(player_pos));
+
+        let mut world = testing::world(&registry, HOST);
+        world.resource_mut::<GameData>().0 = Arc::new(pack);
+        world.insert_resource(scripts);
+
+        let envelope = SaveEnvelope::default();
+        let host = registry
+            .restore_player(&mut world, HOST, &envelope, WorldRole::Owner)
+            .unwrap();
+        force_accept(&mut world, host, step, Gate::Skip).unwrap();
+
+        let logged_out = SavedPresence {
+            cur_scene: Some(SceneId(3)),
+            ..SavedPresence::default()
+        };
+        world.entity_mut(host).insert(logged_out);
+        let location = SceneLocation {
+            pos: mondstadt,
+            rot: Vec3::ZERO,
+            last_valid_pos: mondstadt,
+            last_valid_rot: Vec3::ZERO,
+        };
+        let mut owned = owned_world_mut(&mut world).unwrap();
+        owned.scenes.entry(SceneId(3)).or_default().owner_location = Some(location);
+
+        registry.run_player_hooks(&mut world, PlayerPhase::Login, host);
+        let login = LoginEnter {
+            kind: LoginEnterKind::Fresh,
+        };
+        begin_login_enter(&mut world, host, login).unwrap();
+
+        let dest = world.get::<Entering>(host).unwrap().dest;
+        assert_eq!((dest.scene_id, dest.pos), (SceneId(1005), player_pos.pos));
+    }
+
     #[test]
     fn the_dummy_point_read_finds_the_scenes_named_point() {
         let mut world = World::new();
