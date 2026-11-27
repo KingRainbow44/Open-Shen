@@ -1395,3 +1395,17 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `the_cooldown_list_keys_the_next_use_by_the_waypoint_material_and_each_anchor`, seen failing
   first. The key check is recorded under PRO-104, not run; FEA-191's cooldown ring check is
   unticked for a rerun, since the ring may now read the list.
+- [11-26-2026] (20:33:27) L18-7 on `fix/feature-widget-waverider-toolbox-heal`, L17-3's rerun: the
+  toolbox's buff 600202 reached the team and its cooldown started, but the Waverider's HP never
+  rose. Official 3.4 heals nothing in the widget: buff 600202 is `Vehicle_Skiff_Normal_ServerBuff_Handler`'s
+  `SERVER_Skiff_Normal_HealFromItem_Handler` (`BuffData`), a modifier the client adds to the
+  rider, whose `Predicated` (the boat's `_ABILITY_Skiff_AvatarIn_Mark`, set by the seated team
+  buff 600201) attaches `UNIQUE_Skiff_Normal_HealFromItem` to the boat. Its `HealHP` (half the
+  boat's max HP) arrives as an action invoke at local id 32827 on the boat, run by the server
+  (`healHPHandler` on any creature), which sends the HP update. The capture shows the client
+  sending all of it; our server ran the invoke on the copy of the ability 7.2 dumps under
+  `Temp/GadgetAbilities`, whose types and keys are obfuscated, so the heal was an unknown action
+  relayed only. 044's loader now keeps the plain copy of a name in both dumps (044, 11-26 entry).
+  The `ADD` notify without `is_modifier_added` is official: `Buff::toClient` sends whether the
+  client has reported the modifier, false until it does. Tests seen failing first; the FEA-187
+  in-game check is unticked for a rerun, not run.
