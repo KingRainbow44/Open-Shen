@@ -11932,7 +11932,7 @@ Crates: multi (`matching/`, `limits.rs`), game (`multi/matching.rs`, `coop/match
   - see also: FEA-210
   - [ ] **In-game:** Clients A, B, C each start co-op matching for the same domain; one becomes the host and the other two get the confirm prompt; after they accept, they load into the host's world, the host opens the domain team at the entrance, and all three enter together.
   - [ ] **In-game:** In the same setup, C declines; C's matching stops and the host keeps matching.
-  - [ ] **In-game:** with two 7.2 clients of world levels 8 and 5 at Valley of Remembrance
+  - [x] **In-game:** with two 7.2 clients of world levels 8 and 5 at Valley of Remembrance
     (`tp 1710 258 -663 3`), the world level 8 player starts matching Domain 5008 first and the
     world level 5 one second; each shows its own host banner and neither gets the confirm prompt,
     as official 3.4 keeps a host above the newcomer's world level. Both cancel, the world level 5

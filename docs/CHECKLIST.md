@@ -116,12 +116,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   no server change; the next step is a live trace of that handler (051, "Hide and seek gallery
   and the seek's end"). Tests: WLD-347.
 
-- [ ] **L19-7** (official, check added for rerun) Matching Domain 5008, the world level 5 player
-  became a second host after the world level 8 player's unit instead of joining it, and joined at
-  once in the reverse order. Not a server bug: official 3.4 `selectSuitableMatchTeam` skips a host
-  whose world level is above the newcomer's, the newcomer then hosts, and hosts never merge (037,
-  11-27 entry). Tests: MP-37.
-
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
@@ -326,7 +320,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **MP 13.2** Applying, accepting and joining a world (4 tests): MP-14, MP-18, MP-59
 - [ ] **MP 13.4** Leaving, kicking and the dissolve (2 tests): MP-32, MP-33
 - [ ] **MP 13.5** Co-op world chat (1 test): MP-36
-- [ ] **MP 13.6** Co-op matching (2 tests): MP-37, MP-41
+- [ ] **MP 13.6** Co-op matching (1 test): MP-41
 - [ ] **MP 13.7** Region services in multi (16 tests): MP-43, MP-45, MP-46, MP-47, MP-48, MP-49, MP-50, MP-51, MP-52, MP-54, MP-55, MP-57, MP-68, MP-69
 - [ ] **PLT 14.1** The client patch (13 tests): PLT-1, PLT-238, PLT-3, PLT-4, PLT-5, PLT-6, PLT-8, PLT-9, PLT-10, PLT-11
 - [ ] **PLT 14.2** Keys and crypto (2 tests): PLT-14, PLT-18
