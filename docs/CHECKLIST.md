@@ -25,6 +25,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **B12-3** A login with a rewind step pointing into a room (37503, room 1005 `PlayerPos`)
   reruns the rollback but leaves the player in the big world where they logged out.
   Tests: QST-18.
+- [ ] **V2-1** A talk never sets the game time lock: each `NpcTalkReq` is followed only by
+  `ClientLockGameTimeNotify {}` (4743), never one with the flag at 12 set as the dialogue opens.
+  Either 7.2 sets the lock on something other than a talk, or field 12 is not the flag; check
+  the 7.2 client before a rerun. Tests: PRO-42.
 - [ ] **V1-2** (fixed for rerun) `JoinPlayerSceneRsp` (5538) was never sent: the guest's
   transfer started on the agreed apply result, so its `JoinPlayerSceneReq` came after it had
   left. Official 3.4 starts the transfer from that request and answers it first; ours now does
@@ -408,7 +412,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
 - [ ] **WLD 6.1** Galleries (timed minigames) (1 test): WLD-328
 - [ ] **WLD 6.4** Seal battles (1 test): WLD-392
-- [ ] **CMB 7.1** Fight properties and the attributes page (5 tests): CMB-1, CMB-3, CMB-120, CMB-7, CMB-9
+- [ ] **CMB 7.1** Fight properties and the attributes page (4 tests): CMB-1, CMB-3, CMB-7, CMB-9
 - [ ] **CMB 7.2** HP changes, healing, guards and godmode (3 tests): CMB-13, CMB-14
 - [ ] **CMB 7.4** Server damage recompute (4 tests): CMB-26, CMB-30
 - [ ] **CMB 7.5** Kills, deaths and life state (4 tests): CMB-35, CMB-36, CMB-39, CMB-40
