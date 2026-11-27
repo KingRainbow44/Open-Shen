@@ -26,6 +26,9 @@ settle and its countdown.
   accept, `InviteAcceptMove` to the entry point (`TransferReason::DungeonInviteAccept`) from
   another scene or beyond `CONST_VALUE_DUNGEON_INVITE_NEED_TRANS_DISTANCE`; `CandidateChecks`, the
   gallery and activity hooks the create and invite ask (a refused Hachi invitee listed invalid).
+- `src/combat_end.rs`: Official `PlayerAvatarComp`'s unfinished combat end list: `CombatEnd`,
+  `trigger` (`ServerCombatEndNotify`), the resend at `TransferFinished` and
+  `ClientRemoveCombatEndModifierNotify`.
 - `src/config.rs`: `DungeonConfig` (`[game.dungeon]`, both switches stricter than official and
   off by default).
 - `src/data.rs`: Official `notifyDungeonData`, `notifyReviseLevel` and
