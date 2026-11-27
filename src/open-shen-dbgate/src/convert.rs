@@ -313,7 +313,7 @@ pub(crate) fn save_result(result: SaveResult) -> (proto::SaveResult, u32) {
     }
 }
 
-/// The uid lookup reply; a ban carries its end and reason for the gate's `BLACK_UID`.
+/// The uid lookup reply; a ban keeps its uid, end and reason for the gate's `BLACK_UID`.
 pub(crate) fn uid_rsp(outcome: UidOutcome) -> GetPlayerUidRsp {
     let retcode = outcome.retcode().0;
     match outcome {
@@ -323,8 +323,9 @@ pub(crate) fn uid_rsp(outcome: UidOutcome) -> GetPlayerUidRsp {
             created,
             ..GetPlayerUidRsp::default()
         },
-        UidOutcome::Banned { until, reason } => GetPlayerUidRsp {
+        UidOutcome::Banned { uid, until, reason } => GetPlayerUidRsp {
             retcode,
+            uid: uid.0,
             banned_until_ms: banned_until_ms(until),
             ban_reason: reason,
             ..GetPlayerUidRsp::default()
@@ -755,13 +756,14 @@ mod tests {
     }
 
     #[test]
-    fn a_uid_ban_answers_black_uid_with_its_end_and_reason() {
+    fn a_uid_ban_answers_black_uid_with_its_uid_end_and_reason() {
         let banned = |until| UidOutcome::Banned {
+            uid: Uid(7),
             until,
             reason: "spam".into(),
         };
         let timed = uid_rsp(banned(UnixMillis(5000)));
-        assert_eq!((timed.retcode, timed.uid), (Retcode::BLACK_UID.0, 0));
+        assert_eq!((timed.retcode, timed.uid), (Retcode::BLACK_UID.0, 7));
         assert_eq!(
             (timed.banned_until_ms, timed.ban_reason.as_str()),
             (5000, "spam")
