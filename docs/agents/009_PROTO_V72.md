@@ -3193,3 +3193,51 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - The realm co-op page's other empty request (7.1 27872, AstaPS's 7.1 `GetOnlinePlayerListReq`)
     is the 7.2 class whose getter returns 3966, already mapped as `GetWorldMpInfoReq`; its sender
     zeroes the field the reply fills, as noted above, so AstaPS's 7.1 label is wrong there too.
+- [11-27-2026] (02:55:37) `fix/proto-v72-undecided-cmd-ids`, sender and listener analysis of the
+  five undecided cmd ids in the 7.2 client, static only. A class is found from its cmd id getter
+  (`mov ax, imm16; ret`) through its clone method to its type info, and from that to the code that
+  builds and sends it.
+  - Mapped, golden test seen failing first: `SetIsAutoUnlockSpecificEquipReq` 9706 with
+    `is_auto_unlock_specific_equip` at 5 (the class's one bool at offset 0x18; its writer emits tag
+    0x28). The settings toggle builder (0x149CD31D0) reads prop 10044
+    (`PROP_IS_AUTO_UNLOCK_SPECIFIC_EQUIP`) and shows the toggle on while it is 0 or less; its bool
+    callback (0x152EBCFA0) sends the inverted value through 9706's sender (0x153CC9200), and an int
+    callback (0x151F1A180) sends the same with telemetry type 3. 20949's sender (0x153CCC380) is fed
+    by the neighbouring toggle (0x151F1A2A0, telemetry type 5; 0x14B149B20), which sends its
+    value as is. The 7.0 client has the same two callers, inverted bool and int with telemetry
+    type 3, on the class Starlight-Protocol's 7.0 tree names `SetIsAutoUnlockSpecificEquipReq`
+    (26304).
+  - `StartArenaChallengeLevelReq`, not decided: the 7.2 client starts an arena level in two steps,
+    and neither is 3.4's three-field request (the old class with the gadget entity is
+    unreferenced in the 6.7, 7.0 and 7.1 clients and gone in 7.2). The activity page coroutines
+    (0x14A9D2240, 0x14B24A080) show a loading screen and send 21238 (sender 0x14ED4D6B0: id 14,
+    level 4). Its reply 8517 (handler 0x14ED6CD90) raises client event 1918; the page listeners
+    (0x149D6FF90, 0x148DB9BC0) then start a coroutine (0x14E5ACA70) that sends 1151 (sender
+    0x14ED247E0: id 13, level 3) with the same pair, waits for scene type 98 and hides the
+    loading screen. 28646 (handler 0x14ED61E70) raises event 1154, on which the listeners close
+    the page. Both replies carry retcode, id and level. Whether either takes the base name, or
+    the pair is added to base as 7.2-only messages, is left to a human.
+  - `PlayerGetForceQuitBanInfoReq`, not decided: no candidate sender fits the reply. The 7.2
+    `PlayerGetForceQuitBanInfoRsp` handler (0x148DE1730) shows a ban dialog, or on no ban leaves
+    the world (0x148DD0AB0, 0x148DD11C0). 26756's one sender (0x148DBFDC0) is called only from a
+    co-op quick interaction with a cooldown and telemetry 1201 (0x148739FB0); 375's
+    (0x148DF2D90) only from a page open override (0x14F3B5E00) of the co-op player list, whose
+    confirm acts on a player in the world; 7857's (0x148DF1B70, six callers) acts as a cancel
+    match toggle. The class Starlight-Protocol's 7.0 tree names `PlayerGetForceQuitBanInfoReq`
+    (23440) is the `ChangeWorldToSingleModeReq` lineage: its sender has the same guard as 7.2
+    6686's (0x148DD0D00: returns while the mp module's quit time at 0x394 is in the future), and
+    the 20525 handler (0x148DE2A10) stores `quit_mp_valid_time` there. That older label is wrong.
+  - `FurnitureMakeHelpReq`, not decided between 5161 and 7994 (the other being
+    `HomePlantInfoReq`, per the 11-26 entry). 5161's sender (0x151B88E20) needs the home
+    manager's pending field (manager at 54064, field 0xF0) set and is a button send, telemetry
+    type 5, from a craft page (0x1523281E0) and from a page that reads item 204 (0x1533A4BC0).
+    7994's sender (0x151B91520) is sent once per craft page open (0x15232C1E0) while the craft
+    list is empty. `FurnitureMakeHelpRsp` 2044's handler (0x151B82110) toasts retcodes 9756 to
+    9760 and success, which fits a button; neither sender is placed in a friend's realm.
+  - `HomeUpdateFishFarmingInfoRsp`, not decided. 314's handler (0x151B863A0) clears the home
+    manager pending field 5161 needs and raises 1778; 23189's (0x151B85940) raises 1777. The page
+    hosting 5161's second caller listens for both (0x1533A1400: 1777 to a refresh, 1778 to a
+    refresh and toast), so neither is fish farming. 28284's handler (0x151B86530) raises 1779
+    with a success flag; its listener is not found (the 1779 compares sit in a large dispatcher,
+    0x14C15E3E0, not decoded). The fish page (`HomeUpdateFishFarmingInfoReq` 7256, sender
+    0x148F97440) listens for none of the three, so 28284 is left by elimination only.

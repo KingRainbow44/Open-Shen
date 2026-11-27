@@ -1860,3 +1860,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   plain `QUEST_REWARD` reason, so a quest hint goes out with it false, as `queue_hint` sends it.
   Nothing changed here: the quest reward test now pins the flag false, and 009 maps it at 7.
   Whether quest rewards should set it against 3.4 is left to a human (L15-5).
+- [11-27-2026] (02:54:16) `fix/proto-v72-undecided-cmd-ids` (009): the 7.2
+  `SetIsAutoUnlockSpecificEquipReq` maps on 9706 with `is_auto_unlock_specific_equip` at 5, so
+  ACC-262 is no longer blocked on client recovery. The handler that saves the flag into prop 10044
+  is still not built. The settings toggle sends the inverse of what it shows: on means the prop is
+  0, and turning it on sends false.

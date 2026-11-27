@@ -1124,3 +1124,7 @@ In-game checks (need 037, 033 and 050):
 - [11-27-2026] (00:00:22) In-game fail L19-7 (MP-37): the second host for one domain was multi's
   official world level rule, not the game's start or sync (037, 11-27 entry); the game sends each
   player's own world level, as official.
+- [11-27-2026] (02:55:37) Client recovery on `fix/proto-v72-undecided-cmd-ids` (009):
+  `PlayerGetForceQuitBanInfoReq` is still unmapped. The senders of 375, 26756 and 7857 do not fit
+  its reply's handler, and the class Starlight-Protocol's 7.0 tree gives the name is the
+  `ChangeWorldToSingleModeReq` lineage. FEA-331 stays blocked.

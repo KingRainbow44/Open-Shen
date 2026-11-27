@@ -1366,3 +1366,7 @@ marked blocked in the crate's `INDEX.md`.
   (`PlayerApplyCreateBlueprintNotify` has no 7.2 command id). Not built: a friend's create in a
   home allowing copies (the layout check reads the requester's snapshot). Tests seen failing on
   `todo!()` first. In-game checks on HOM-77, not run.
+- [11-27-2026] (02:55:37) Client recovery on `fix/proto-v72-undecided-cmd-ids` (009):
+  `FurnitureMakeHelpReq` is still 5161 or 7994. 5161 is a button send from two pages, 7994 an
+  automatic send on opening the craft page with an empty list; neither sender is placed in a
+  friend's realm. HOM-42 and PRO-158 stay blocked.
