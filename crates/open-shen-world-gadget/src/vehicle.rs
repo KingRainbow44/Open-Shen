@@ -858,13 +858,24 @@ pub(crate) fn avatar_vehicle_info(world: &World, entity: Entity, info: &mut Scen
     let Some((vehicle, slot)) = riding(world, uid) else {
         return;
     };
-    let Some(in_scene) = world.get::<InScene>(vehicle) else {
+    let (Some(in_scene), Some(at)) = (
+        world.get::<InScene>(vehicle),
+        world.get::<Transform>(vehicle),
+    ) else {
         return;
     };
+    let config = vehicle_config(world, vehicle);
 
+    // The 7.2 client dereferences both enter vectors unchecked; official 3.4 sent neither.
     avatar.cur_vehicle_info = Some(CurVehicleInfo {
         entity_id: in_scene.id.raw(),
         pos: slot,
+        gadget_id: config.map_or(0, |(gadget_id, _)| gadget_id.0),
+        enter_pos: Some(to_vector(at.pos)),
+        vehicle_type: config
+            .and_then(|(_, config)| config.vehicle_type.code())
+            .unwrap_or(0),
+        enter_rot: Some(to_vector(at.rot)),
         ..CurVehicleInfo::default()
     });
 }
@@ -878,6 +889,7 @@ mod tests {
         EntityMoveInfo, MotionInfo, SceneAvatarInfo, SceneEntityAiInfo, SceneEntityAppearNotify,
         VisionType, scene_gadget_info,
     };
+    use open_shen_protobuf::{Message, Reader};
     use open_shen_types::{AvatarId, PeerId};
     use open_shen_world_ability::exec::EntityTags;
     use open_shen_world_combat::TeamBuffs;
@@ -1454,9 +1466,41 @@ mod tests {
         let expected = CurVehicleInfo {
             entity_id: harness.entity_id(skiff).raw(),
             pos: 0,
+            gadget_id: SKIFF.0,
+            enter_pos: Some(to_vector(AT)),
+            vehicle_type: 2,
+            enter_rot: Some(to_vector(Vec3::ZERO)),
             ..CurVehicleInfo::default()
         };
         assert_eq!(avatar.cur_vehicle_info, Some(expected));
+    }
+
+    #[test]
+    fn a_riders_vehicle_info_carries_the_enter_pose_on_the_wire_even_at_zero() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        board(&mut harness, OWNER, skiff);
+        let mut riding = SceneEntityInfo {
+            entity: Some(scene_entity_info::Entity::Avatar(SceneAvatarInfo::default())),
+            ..SceneEntityInfo::default()
+        };
+
+        avatar_vehicle_info(&harness.world, avatar, &mut riding);
+
+        let Some(scene_entity_info::Entity::Avatar(avatar)) = riding.entity else {
+            panic!("the hook dropped the avatar member");
+        };
+        let bytes = avatar.cur_vehicle_info.unwrap_or_default().encode_to_vec();
+        let mut reader = Reader::new(&bytes);
+        let mut fields = BTreeSet::new();
+        while !reader.is_empty() {
+            let tag = reader.read_tag().unwrap();
+            reader.skip(tag).unwrap();
+            fields.insert(tag >> 3);
+        }
+        assert_eq!(fields, BTreeSet::from([1, 3, 4, 5, 6]));
     }
 
     #[test]
