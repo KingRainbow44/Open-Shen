@@ -605,7 +605,7 @@ Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), g
   - [x] **In-game:** lock two duplicate weapons, open a third copy's Refine page, press Auto Add and confirm the prompt that locked weapons will be unlocked and used; the gate trace shows `SetEquipLockStateBatchReq` on 26018 answered by `SetEquipLockStateBatchRsp` on 26917 with retcode 0, the weapons show unlocked and the refinement goes ahead.
 - [ ] **ACC-262** The settings toggle for auto-locking new specific equipment (`SetIsAutoUnlockSpecificEquipReq`) sets prop 10044, so newly obtained lock-state-2 weapons arrive unlocked.
   - partial: the prop is honoured on grant (ACC-120) / no handler sets it; the 7.2 request maps on 9706 with the flag at 5 (009)
-  - [ ] **In-game:** flip the equipment auto-lock toggle in Settings; the gate trace shows `SetIsAutoUnlockSpecificEquipReq` decoded on 9706, never undecodable, with `is_auto_unlock_specific_equip` false when the toggle is turned on and true when it is turned off.
+  - [x] **In-game:** flip the equipment auto-lock toggle in Settings; the gate trace shows `SetIsAutoUnlockSpecificEquipReq` decoded on 9706, never undecodable, with `is_auto_unlock_specific_equip` false when the toggle is turned on and true when it is turned off.
 
 ### 1.18 Artifacts
 Crates: player-core (`item/relic.rs`, `item/relic_upgrade.rs`, `item/equipment.rs`). Plans: 055, 018. Milestones: M2, M4.
