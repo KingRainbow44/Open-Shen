@@ -5339,7 +5339,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - unit-tested: world-gadget
     `every_non_disappear_death_emits_boss_killed_by_hate_with_the_engaged_players`,
     `a_disappear_kill_emits_no_boss_killed_by_hate_but_still_drops`
-  - [ ] **In-game:** in co-op, both players engage the Electro Hypostasis (scene 3, group 133001313)
+  - [x] **In-game:** in co-op, both players engage the Electro Hypostasis (scene 3, group 133001313)
     and the host lands the kill; the Archive's kill count for it rises on both players' accounts.
 - [x] **WLD-317** Summons alive by their owner die with it.
   - unit-tested: world-gadget `summons_living_by_their_owner_die_with_it`,
