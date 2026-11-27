@@ -1330,7 +1330,7 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
     `level_tag_data_carries_the_current_level_tags`,
     `each_scene_player_gets_the_team_entities_of_the_others`,
     `a_dungeon_entry_burst_carries_the_instance_forces`
-  - [ ] **In-game:** at scene 3 point 1476 (`tp -141 1331 10077 3`), run
+  - [x] **In-game:** at scene 3 point 1476 (`tp -141 1331 10077 3`), run
     `quest accept 7513607 --force` and `quest finish 7513607` (its exec changes to level tag 137),
     then relog; the scene loads with tag 137's look, not the default (`LevelTagDataNotify` in the
     burst).
@@ -2005,7 +2005,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     `a_departed_owners_entity_loses_authority_instead_of_passing_to_the_next_peer`,
     `a_viewer_entity_never_falls_back_to_a_host_in_another_scene`,
     `authority_changes_of_one_call_go_out_as_one_notify`
-  - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the host in
+  - [x] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the host in
     and the guest away; the monsters keep fighting without freezing or snapping back.
 - [x] **WLD-70** An unheld entity claims its authority before its first appear, so a monster spawned
   in co-op appears to every viewer already held by the nearest viewer's client.
@@ -2031,7 +2031,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     `a_force_to_host_entity_spawned_in_the_owners_view_starts_on_the_owner`; world-gadget
     `create_gadget_takes_its_configs_authority_flags`; resources
     `a_config_reads_its_authority_flags_and_one_without_reads_false`
-  - [ ] **In-game:** in co-op with the gate trace on and the host over 100 m away, the guest runs
+  - [x] **In-game:** in co-op with the gate trace on and the host over 100 m away, the guest runs
     `spawn gadget 70220133 1 @<guest uid>` and `spawn monster 21010101 1 @<guest uid>`, then the
     host walks up to both; as the host comes into view an `EntityAuthorityChangeNotify` giving
     the crystal to peer 1 goes to the guest alone, the host's appear of the crystal already
@@ -2419,7 +2419,7 @@ Crates: world-scene (`tags.rs`). Plans: 039, 053, 059. Milestones: M1, M5.
 - [x] **WLD-99** A level tag in no series is applied and kept, removing no other level tag.
   - unit-tested: world-scene `a_level_tag_in_no_series_applies_and_leaves_the_others_alone`
   - blocked: server data (079 "Level tag series beyond the client table")
-  - [ ] **In-game:** at scene 3 point 1476 (`tp -141 1331 10077 3`), run
+  - [x] **In-game:** at scene 3 point 1476 (`tp -141 1331 10077 3`), run
     `quest accept 7513607 --force` and `quest finish 7513607`, whose exec changes to level tag 137
     `5_2_TKC_02` (in no series); scene tag 1499 comes on (1517 is on by default), 1498 and 1500 go
     off with no terrain reload, point 1476 unlocks, and no other level tag is dropped from
