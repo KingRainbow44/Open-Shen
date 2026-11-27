@@ -27,7 +27,7 @@ mod fishing;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod fungus_fighter;
 #[cfg(feature = "feature-gacha")]
-mod gacha;
+pub(crate) mod gacha;
 mod game_time_lock;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 pub(crate) mod hide_and_seek;

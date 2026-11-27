@@ -1793,3 +1793,6 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   `Server/QuestAccept.json` row's `isRefreshSingleModeOnly` (default off) and no pack row carries
   it yet (079#quest-single-mode-refresh-flag). Tests seen failing first; the in-game check under
   QST-274 waits on that data, not run.
+- [11-27-2026] (01:44:06) From 080 (B1): main 1013's `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN`, the
+  only use in the 7.2.0 pack, has its handler (QST-259), so the startability gate admits 1013 and
+  101301 accepts once 1014's 101407 finishes; QST-88 is built, its in-game checks not run.

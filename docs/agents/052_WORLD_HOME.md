@@ -494,7 +494,8 @@ For a live scene, from its arrangement:
 - The teapot spirit: gadget `djinnGadgetId` of the owner's home level row at `djinn_pos`.
 - Server gadgets: rows of `HomeWorldServerGadgetExcelConfigData` whose furniture is deployed.
 - No limited shop merchant: official 3.4 spawns no entity for it, and the 7.2 client builds the
-  merchant itself from `HomeLimitedShopInfo`'s pose and times (`shop.rs`, L18-4).
+  merchant itself from `HomeLimitedShopInfo`'s pose while its server time is from
+  `next_guest_open_time` to `next_close_time` (`shop.rs`, L18-4, L19-11).
 
 Spawned entities carry `HomeSpawned { scene_id, source: SpawnSource }`; a respawn despawns every
 `HomeSpawned` of the scene first, then spawns again (agent: arrangements change rarely and
@@ -1050,7 +1051,9 @@ pub fn apply_buy(world: &mut World, uid: Uid, plan: &BuyPlan);
   times, the owner's uid and the current realm's spot pose from the scene's default save
   (`findWeekendDjinnPosConfig`, `spot_pose`), open or not, the same for owner and visitors. The
   7.2 client builds the merchant itself from that pose and the times, so a realm entered before
-  the opening needs the pose already (L17-6).
+  the opening needs the pose already (L17-6). Client recovery (L19-11): it draws the merchant and
+  its realm map icon, for the owner too, only from `next_guest_open_time` to `next_close_time`,
+  never from the owner's `next_open_time`, and nothing is sent at either edge.
 - Requests, each a 032 crossing run in the home world for the sender, owner or visitor, after
   `check_refresh`: `HomeLimitedShopInfoReq` (`check_open`'s times and the module's spot),
   `HomeLimitedShopGoodsListReq` (`check_open`, then `goods_list`), `HomeLimitedShopBuyGoodsReq {
@@ -2332,3 +2335,20 @@ None.
   the realm. Tests `the_owners_online_status_lists_each_visitor_but_not_the_owner` and
   `online_status_outside_the_askers_own_home_lists_nobody`, seen failing first. In-game: HOM-70's
   guest list check and HOM-67's kick check, not run.
+- [11-27-2026] (01:56:07) On `fix/feature-home-merchant-open`: L19-11, the L18-4 rerun. Pose and
+  times now arrive, yet no merchant came at the Friday `next_open_time`. Official 3.4 sends
+  nothing at the open or close (`notifyShopInfo` is empty; `fillShopInfo` only fills
+  `HomeBasicInfo`), so the window is the client's. Client recovery, read statically from the 7.2
+  client: its home module re-checks every 5 seconds and builds the merchant as a local gadget
+  (config 2000 of group 999999900 at `djinn_pos`/`djinn_rot`) only while its server time in
+  seconds is at least the shop info's field at 0x34 and below the one at 0x30, and destroys it
+  otherwise; the realm map's merchant mark reads the same pair, and a per-week seen flag compares
+  the field at 0x34. The maintainer-supplied 7.2 version dump puts wire field 1
+  (`next_guest_open_time` in the v72 schema) at 0x34 and field 3 (`next_close_time`) at 0x30, so
+  the merchant shows from the Saturday 04:00 guest open for everyone, the owner included. Server
+  unchanged:
+  `shop_time` already sends official's three times
+  (`the_shop_info_names_this_weeks_times_and_lists_the_goods`). The HOM-60 checks now wait for
+  the guest open. Not recovered: the module state the 5-second check also requires (a value
+  of 3 or 4 on a client singleton), which a Saturday rerun will show. In-game: HOM-60 rerun, not
+  run.

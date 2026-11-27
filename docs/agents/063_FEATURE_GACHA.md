@@ -261,14 +261,13 @@ lists go through the same draw checks, so a loaded banner never answers a wish
 `GACHA_INAVAILABLE` at random. A prob rule whose rows do not sum to 10000 loads with `warn!`, as
 official logs "total_prob is not 10000" and rolls on.
 
-### Banner rows at runtime (design, not built)
+### Banner rows at runtime
 
-Only a banner's window is runtime state today: the calendar entry lives in multi's store and
-reaches every world on `ActivityChangedNotify`, so opening, closing or moving a banner is instant.
-The row itself (prefab, title, type, costs, up lists, pool, rule) is pack data, read once per
-process (016, "Hot reload: none"), so a new or changed row needs a pack rebuild and a game server
-restart; only up lists and sort id can already change per entry through `BannerOverridesBin`. Ways
-to make rows changeable without a restart, for a later task:
+A banner's window is runtime state: the calendar entry lives in multi's store and reaches every
+world on `ActivityChangedNotify`, so opening, closing or moving a banner is instant. The row itself
+(prefab, title, type, costs, up lists, pool, rule) is pack data, read once per process (016, "Hot
+reload: none"), so without the reload below a new or changed row needs a game server restart; only
+up lists and sort id change per entry through `BannerOverridesBin`. The ways considered:
 
 1. **Wider overrides** (smallest). Add `prefab_path`, `preview_prefab_path`, `title_textmap`,
    `gacha_type` and `extra_pool: repeated (item_id, item_type)` to `BannerOverridesBin`. An
@@ -290,8 +289,42 @@ to make rows changeable without a restart, for a later task:
    the pack file must be redeployed to every game server first, a server that misses the command
    serves old rows, and it breaks the "a pack is read once" rule 016 and 017 rely on.
 
-Recommended: 1 when the need is new art or items on existing rules, 2 when operators must author
-whole banners; 3 only if neither is built. Open until a human picks one.
+Picked: 3 (human, 11-24-2026: "reload the gacha area, with every known banner as a pack row").
+Every banner is a pack row, so the reload changes rows the rest of the region already knows.
+
+Built as follows (agent picks unless quoted):
+
+- `GachaTables::load` is public in the resources crate, so the game reads the gacha area alone
+  from a `PackDir` without loading the rest of the pack.
+- `BannerSet` holds the reloaded tables as `Option<Arc<GachaTables>>` next to the pack;
+  `tables()` returns them, or the pack's own when none were reloaded. Every gacha read (rows,
+  pools, prob rules, guarantee rules, wishes, token drops, restrictions) goes through it, so a
+  reload swaps them together.
+- `BannerWindows` keeps the raw entries it last applied.
+- `reload_banners(world, Arc<GachaTables>) -> bool` does nothing and answers false in a world
+  without a `BannerSet` or one that already holds those tables (`Arc::ptr_eq`). Otherwise it
+  rebuilds the `BannerSet` over the world's pack and the new tables (rows validated again, a
+  failing row dropped with `warn!` as at load), applies the kept raw entries again at the kept
+  revision, so every window, condition and override stays (an entry the new rows fail closes
+  with `error!`, one they now pass opens), and sends every player in the world
+  `GachaSimpleInfoNotify` as the login burst does.
+- The game's console command `gacha reload` (034; local, node `command.gacha`, no target) opens
+  `resources.path` again, loads the gacha area off the async threads, stores it in the game's
+  `GachaReload` (on `RuntimeEnv`), then runs `reload_banners` in every world this game lists,
+  sleeping ones included. A world started later swaps the stored tables in at `init_world`
+  through the game seam. A load error, an empty banner schedule (a missing file loads empty) or
+  any banner row failing the load check against the running pack (`check_reload`) refuses the
+  whole reload, naming each failing row, and changes nothing. One lock, held across the load, the
+  store and the world loop, runs reloads one at a time. The answer is `reloaded <n> gacha banner
+  rows into <m> worlds`, `<n>` the checked rows.
+- A wish already running finishes on the old rows: each world runs one call at a time.
+- Per game server: the command reaches the game that reads the line, so with several game
+  servers it runs once on each (admin's `run` on each server). Multi's banner id list and sdk's
+  details page keep the rows read at their start; a new row id or a changed pool shows there
+  after their restart.
+
+No unit test fakes the console run (wiring); the swap's checks are unit tests in `banner.rs` and
+`handlers.rs`, the wish page an in-game check (FEA-13).
 
 ### The roll
 
@@ -864,7 +897,15 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `a_guarantee_rule_needs_the_param_its_kind_reads`,
   `a_guarantee_rule_must_land_on_an_item_type_its_prob_rule_draws`,
   `a_banner_rolls_with_the_rules_the_record_counts_by_priority`,
-  `condition_codes_match_the_3_4_new_activity_cond_type`.
+  `condition_codes_match_the_3_4_new_activity_cond_type`,
+  `a_reload_keeps_the_open_windows_and_overrides_and_picks_up_a_changed_row`,
+  `a_reload_closes_an_entry_whose_row_the_new_tables_drop`,
+  `a_reload_opens_an_entry_the_old_rows_refused`,
+  `a_reload_of_the_tables_already_held_changes_nothing`,
+  `a_world_without_gacha_ignores_a_reload`,
+  `a_reload_check_counts_the_rows_of_tables_that_all_pass`,
+  `a_reload_check_refuses_naming_each_failing_row`,
+  `a_reload_check_refuses_an_empty_banner_schedule`.
 - `handlers.rs`: `gacha_info_lists_the_open_banner_with_its_urls_filled_in`,
   `each_gacha_info_moves_the_random_on`, `gacha_info_is_unavailable_without_an_open_entry`,
   `permanent_banners_are_listed_with_an_empty_calendar`,
@@ -877,7 +918,10 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `opening_a_path_while_the_wish_state_is_locked_leaves_it_new`,
   `the_simple_info_is_new_until_the_open_path_is_opened`,
   `the_simple_info_is_not_new_without_a_path`,
-  `no_simple_info_is_sent_with_no_schedule_open`, `a_chronicled_banner_is_listed_under_type_500`.
+  `no_simple_info_is_sent_with_no_schedule_open`, `a_chronicled_banner_is_listed_under_type_500`,
+  `a_reload_resends_the_simple_info_to_every_player_here`; the game's console `frontend.rs`:
+  `gacha_reload_runs_here_and_refuses_any_other_action`; the game's `seam/gacha.rs`:
+  `a_reload_of_a_pack_without_banner_rows_refuses_and_stores_nothing`.
 - `types.rs`: `special_activity_avatar_shares_pity_with_activity_avatar`,
   `the_chronicled_wish_code_is_the_7_2_client_s`; resources
   `excel/gacha.rs`: `a_banner_row_reads_the_schedule_config_shape`,
@@ -1047,8 +1091,10 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   load, note whose art each carries, the four-stars and, on a weapon panel, the two five-stars;
   then add their rows. Client data, no capture.
 - [ ] Four-star up lists of `304` and `305`: name the three four-stars their art shows.
-- [ ] Banner rows changeable without a restart: pick one of "Banner rows at runtime", then build
-  it.
+- [x] Banner rows changeable without a restart: option 3 of "Banner rows at runtime" (human,
+  11-24-2026), `gacha reload`. Built: `crates/open-shen-feature-gacha/src/banner.rs`
+  (`reload_banners`), `src/open-shen-game/src/seam/gacha.rs`, the console spec in
+  `src/open-shen-game/src/console/commands.rs`.
 - [x] Wish history as official 3.4: a record under the banner's own type (wish-2 as 400), the
   history tabs and columns with names and rarity (024), `gacha.list` over several types (029,
   014). Built: `crates/open-shen-feature-gacha/src/wish.rs`, `src/open-shen-sdk/src/http/gacha.rs`.
@@ -1313,3 +1359,11 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   the chronicled wish's pity or Chronicled Path rules and the pack has no row of the type, so
   nothing opens until a pack carries one (079 "Gacha banners and pools"); the 3.4 history page
   lists no type 500 tab. Tests seen failing on a `todo!()` code first; in-game check unticked.
+- [11-27-2026] (01:55:34) Banner rows at runtime on `feat/feature-gacha-area-reload`: the
+  console's `gacha reload` reads the gacha area again and swaps it into every world of the game,
+  keeping each calendar entry and its overrides, then resends `GachaSimpleInfoNotify` (option 3,
+  human 11-24-2026). Agent picks: a local command per game server rather than an admin method
+  fanned out to every game; the raw entries kept in `BannerWindows` so a reload reads them again
+  against the new rows; token drops and restrictions read through the reloaded tables too.
+  Multi's banner id list and sdk's details page still read their own pack at start. Tests seen
+  failing on `todo!()` stubs first; in-game check FEA-13 unticked.

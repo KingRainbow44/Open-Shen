@@ -152,8 +152,8 @@ pub(crate) fn check_restrict(
         return Ok(());
     }
 
-    let data = &world.resource::<GameData>().0;
-    let Some(row) = data.gacha().restricts.get(banner.gacha_type().code()) else {
+    let tables = world.resource::<BannerSet>().tables();
+    let Some(row) = tables.restricts.get(banner.gacha_type().code()) else {
         return Ok(());
     };
     if counted.schedule_daily.saturating_add(times) > row.general_limit_count {
@@ -460,11 +460,13 @@ fn set_wish(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_proto::game::{DoGachaReq, DoGachaRsp};
     use open_shen_protobuf::Message;
 
     use super::*;
-    use crate::banner::{RawBannerEntry, apply_banner_windows};
+    use crate::banner::{RawBannerEntry, apply_banner_windows, reload_banners};
     use crate::proto::BannerOverridesBin;
     use crate::testing::*;
     use crate::wish::on_do_gacha;
@@ -776,6 +778,19 @@ mod tests {
         let sent = simple_info(&mut harness);
 
         assert_eq!(sent, [GachaSimpleInfoNotify::default()]);
+    }
+
+    #[test]
+    fn a_reload_resends_the_simple_info_to_every_player_here() {
+        let mut harness = Harness::new(WEAPON);
+
+        reload_banners(&mut harness.world, Arc::new(tables_with(|_| {})));
+
+        let notify = GachaSimpleInfoNotify {
+            is_new: true,
+            ..GachaSimpleInfoNotify::default()
+        };
+        assert_eq!(harness.sent_of::<GachaSimpleInfoNotify>(), [notify]);
     }
 
     #[test]

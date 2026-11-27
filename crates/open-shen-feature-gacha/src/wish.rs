@@ -10,7 +10,7 @@ use open_shen_player_watcher::{Step, WatcherConfig, report_with};
 use open_shen_proto::game::{
     ActionReasonType, DoGachaReq, DoGachaRsp, GachaItem, GachaTransferItem, ItemParam,
 };
-use open_shen_resources::{ResourcePack, TokenOutcome, WatcherTriggerType};
+use open_shen_resources::{GachaTables, ResourcePack, TokenOutcome, WatcherTriggerType};
 use open_shen_types::{AvatarId, ItemCount, ItemId, Retcode};
 use tracing::error;
 
@@ -274,6 +274,7 @@ fn plan_grants(
     data: &ResourcePack,
     pulls: &[Pulled],
 ) -> Vec<PullGrant> {
+    let tables = world.resource::<BannerSet>().tables();
     let mut constellations = BTreeMap::new();
     let mut grants = Vec::with_capacity(pulls.len());
     for pulled in pulls {
@@ -289,7 +290,7 @@ fn plan_grants(
                 ..PullGrant::new(TokenOutcome::New)
             }
         };
-        grant.tokens = token_items(data, pulled.item_type, grant.outcome);
+        grant.tokens = token_items(tables, pulled.item_type, grant.outcome);
         grants.push(grant);
     }
 
@@ -405,11 +406,11 @@ fn apply_grant(
 
 /// The first token drop row of this item type whose outcome matches or is unset.
 fn token_items(
-    data: &ResourcePack,
+    tables: &GachaTables,
     item_type: GachaItemType,
     outcome: TokenOutcome,
 ) -> Vec<ItemCount> {
-    data.gacha()
+    tables
         .token_drops
         .iter()
         .find(|row| row.item_type == item_type && row.outcome.is_none_or(|want| want == outcome))

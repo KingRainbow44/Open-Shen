@@ -1,7 +1,13 @@
-//! The gacha glue: the `AppendGachaRecords` and `IssueAuthkey` executors, the calendar fetch.
+//! The gacha glue: the `AppendGachaRecords` and `IssueAuthkey` executors, the calendar fetch, reload.
 
-use open_shen_ecs::prelude::{PlayerPhase, Registrar, World};
-use open_shen_feature_gacha::{AppendGachaRecords, IssueAuthkey, on_authkey_issued};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use open_shen_ecs::prelude::{PlayerPhase, Registrar, Resource, World};
+use open_shen_feature_gacha::{
+    AppendGachaRecords, IssueAuthkey, check_reload, on_authkey_issued, reload_banners,
+};
+use open_shen_resources::{GachaTables, LoadError, PackDir, ResourcesConfig};
 use open_shen_transport::catalogue::{dbgate, sdk};
 use open_shen_transport::proto::{AppendGachaRecordsReq, IssueAuthkeyReq};
 use open_shen_transport::{Broker, Context};
@@ -9,14 +15,86 @@ use open_shen_types::{Retcode, Uid};
 use tracing::{debug, warn};
 
 use crate::multi::{calendar, calls};
-use crate::runtime::defer;
+use crate::runtime::{RuntimeEnv, defer};
+
+/// The gacha tables `gacha reload` last read; a world started later swaps them in at init.
+#[derive(Resource, Clone, Default)]
+pub struct GachaReload {
+    /// `resources.path`, read again on each reload.
+    pack: PathBuf,
+    latest: Arc<Mutex<Option<Arc<GachaTables>>>>,
+    /// Held across a whole reload; apart from `latest`, which a world starting mid-reload reads.
+    running: Arc<Mutex<()>>,
+}
+
+impl GachaReload {
+    pub(crate) fn new(pack: PathBuf) -> Self {
+        Self {
+            pack,
+            latest: Arc::default(),
+            running: Arc::default(),
+        }
+    }
+
+    fn latest(&self) -> Option<Arc<GachaTables>> {
+        let latest = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
+        latest.clone()
+    }
+}
+
+/// Blocking, one at a time: checks the gacha area read again, then swaps it in; rows and worlds.
+pub(crate) fn reload(env: &RuntimeEnv) -> Result<(usize, usize), String> {
+    let _running = env
+        .gacha
+        .running
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+
+    let config = ResourcesConfig {
+        path: env.gacha.pack.clone(),
+    };
+    let pack = PackDir::open(&config).map_err(|error| error.to_string())?;
+    let tables = GachaTables::load(&pack).map_err(|errors| LoadError(errors).to_string())?;
+    let rows = check_reload(&env.data, &tables).map_err(|error| error.to_string())?;
+    let tables = Arc::new(tables);
+
+    // Stored first, so a world starting during the loop below swaps them in at init.
+    *env.gacha
+        .latest
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = Some(tables.clone());
+
+    let runtime = tokio::runtime::Handle::current();
+    let mut swapped = 0;
+    for world in env.directory.handles() {
+        let tables = tables.clone();
+        let ran = runtime.block_on(world.run(move |cx| reload_banners(cx.world, tables)));
+        match ran {
+            Ok(reloaded) => swapped += usize::from(reloaded),
+            Err(error) => debug!("gacha reload skipped a world: {error}"),
+        }
+    }
+
+    Ok((rows, swapped))
+}
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(append_records);
     r.on_intent(issue_authkey);
+    r.init_world(|world, _| swap_in_reloaded(world));
     r.init_world(|world, _| calendar::refresh(world));
     // A sleeping world reused for a returning player missed every push since it slept.
     r.on_player(PlayerPhase::Spawned, |world, _| calendar::refresh(world));
+}
+
+/// A world started after a `gacha reload` serves the reloaded rows, not the pack's.
+fn swap_in_reloaded(world: &mut World) {
+    let reloaded = world
+        .get_resource::<GachaReload>()
+        .and_then(GachaReload::latest);
+    if let Some(tables) = reloaded {
+        reload_banners(world, tables);
+    }
 }
 
 /// Fire and forget: the pulls are already in the save, the records only feed the history page.
@@ -76,5 +154,28 @@ async fn issue(broker: Broker, request: IssueAuthkeyReq, uid: Uid) -> Result<Str
             warn!("authkey for {uid} not issued: {error}");
             Err(Retcode::SVR_ERROR)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::testing::{empty_registry, env};
+
+    const PACK_MINIMAL: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../crates/open-shen-resources/tests/fixtures/pack-minimal"
+    );
+
+    #[tokio::test]
+    async fn a_reload_of_a_pack_without_banner_rows_refuses_and_stores_nothing() {
+        let mut env = env(empty_registry());
+        env.gacha = GachaReload::new(PACK_MINIMAL.into());
+
+        let reloaded = reload(&env);
+
+        let refused = Err("the banner schedule has no rows".to_owned());
+        assert_eq!(reloaded, refused);
+        assert!(env.gacha.latest().is_none());
     }
 }

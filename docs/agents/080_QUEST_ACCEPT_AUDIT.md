@@ -473,7 +473,10 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   The 7.2 reworks of mains official 3.4 holds (3022, 3031, 8009, 8011) keep the seed and go to
   C1 as well. Tests drive each main from a `force` accepted first step, as
   `a_forced_main_s_next_step_accepts_on_its_own` does.
-- [ ] **B4 (P1).** LQ, 137 mains with a strong finding (82 blocking).
+- [x] **B4 (P1).** LQ, 137 mains with a strong finding (82 blocking); official 3.4's rows left 51
+  (41 blocking). The post-3.4 ones, by R0 to R4: 98 `Inferred` rows over 34 mains; the 14 a rule
+  could not settle go to C1 (Progress, 11-27). 13021, a 7.2 rework of a main official 3.4 holds,
+  keeps the seed and goes to C1 as well; 487 and 11103 keep official 3.4's rows.
 - [ ] **B5 (P2).** IQ (129, 63 blocking) and EQ (70, 50 blocking).
 - [ ] **B6 (P3).** WQ (498, 286 blocking), in batches of about 50 by id.
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
@@ -620,3 +623,37 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   run read too, and 11 `Official` cycle rows sit in mains that do not match (3029, 3031, 73264,
   73294, 73305, 73307); both are left as built. The accept rows' conds did not change, so the
   shape and cycle counts of 11-26 (07:11:06) stand.
+- [11-27-2026] (01:44:06) B1 closed on `feat/player-quest-item-less-than-bargain`: main 1013 is
+  the only main in the 7.2.0 pack using `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN` (fail conds of its
+  bargain steps 101303, 101307 and 101311), and 060 built that content as official 3.4 does
+  (QST-259, 11-26), so the gate admits 1013 and 101301 accepts on 101407's finish. No code
+  change; the real pack tests `the_bargain_main_is_startable` and
+  `finishing_main_1014_s_last_step_accepts_the_bargain_main_s_entrance` pin it. QST-88 is built,
+  with a new unticked in-game check that plays 101301 to its finish (talk 101301), not run.
+- [11-27-2026] (01:55:16) B4 on `feat/player-quest-accept-audit-b4` and the resource pack's
+  `fix/quest-accept-audit-b4`. Recount with `quest-report --shape --json` on the 7.2.0 pack of
+  11-27, which carries every overlay row so far, B3's included: of B4's 137 LQ mains (82
+  blocking), 51 keep a derived finding (41 blocking; 155 findings: BranchTalk 42, TalkGate 41,
+  StateDeadlock 31, FailAtAccept 27, LateCounter 9, UnreachableFinishParent 5), so official 3.4's
+  rows cleared the other 86. Of the 51, official 3.4 holds 487 and 11103 with rows equal to the
+  seed's, so their `TalkGate` findings stay as 1014's do, and 13021 is a 7.2 rework of a main it
+  holds (to C1). R0 to R4 over the other 48: 98 `Inferred` rows in 34 mains (10 more steps the
+  rules move keep their seed row, whose cond already is the one they take), each main checked
+  after its rows: no derived finding left, no new finding, and no new accept cycle (22 go). To
+  C1: 11035, 13032, 15032, 15046 and 15050 (the anchor is the main's entrance, 1103501, 1303201,
+  1503201, 1504601 and 1505001, which has no row), 13031 (1303110 has three anchors, 1303109,
+  1303124 and 1303127), 14045 (1404513 has two, 1404516 and 1404517), 15000 (1500002 has three,
+  1500003 to 1500005), 15006 (1500601 has two, 1500602 and 1500605), 15019 (the talks of 1501911
+  and 1501912 need a step finished that the rows accept later), 15024 (1502415 has three, 1502411
+  to 1502413), 16003 (1600308 has three, 1600307, 1600312 and 1600315), 16004 (1600406 has five)
+  and 16010 (1601016 has two, 1601034 and 1601035). Shape check on that pack with only
+  `Server/QuestAccept.json` replaced, before and after: 5,675 findings in 1,328 mains to 5,568 in
+  1,319; mains with a derived finding 368 to 334 (LQ 51 to 17), blocking 229 to 202 (LQ 41 to 14;
+  findings 565 to 515); LQ derived findings 155 to 86; accept cycles 194 to 172. Tests:
+  `the_b4_mains_keep_no_derived_finding` and
+  `each_b4_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`, seen failing on
+  the 11-27 pack (derived findings in the B4 mains; 13027, 14033, 14039, 15028, 15039, 19076 and
+  19173 left open) and passing with the B4 rows; 14036 is left out of the second, since its
+  1403603 and 1403606 roll 1403601 and 1403604 back as they finish. In-game checks: 14007, 14044
+  and 15010 under QST-92, none run; they and the tests wait on a pack built with the rows. The
+  wiki page is regenerated from the pack with them.

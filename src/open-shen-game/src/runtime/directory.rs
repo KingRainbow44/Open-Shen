@@ -147,6 +147,8 @@ pub struct RuntimeEnv {
         feature = "feature-shop"
     ))]
     pub calendar: crate::multi::calendar::LatestCalendar,
+    #[cfg(feature = "feature-gacha")]
+    pub gacha: crate::seam::gacha::GachaReload,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -282,6 +284,16 @@ impl WorldDirectory {
 
     pub fn get(&self, key: WorldKey) -> Option<WorldHandle> {
         hand_out(&mut self.worlds(), key)
+    }
+
+    /// Every listed world, sleeping ones too, without counting as a hand-out.
+    #[cfg(feature = "feature-gacha")]
+    pub(crate) fn handles(&self) -> Vec<WorldHandle> {
+        let worlds = self.worlds();
+        worlds
+            .values()
+            .map(|listed| listed.handle.clone())
+            .collect()
     }
 
     pub fn len(&self) -> usize {

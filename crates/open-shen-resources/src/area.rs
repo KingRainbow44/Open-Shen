@@ -1376,7 +1376,8 @@ impl AchievementTables {
 }
 
 impl GachaTables {
-    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+    /// The gacha area alone, so a running game can read it again (`gacha reload`).
+    pub fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
         let banners = load.optional_rows(GACHA_BANNER_OVERLAY);
         let prob_rules = load.optional_rows(GACHA_PROB_RULE_OVERLAY);

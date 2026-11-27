@@ -206,7 +206,10 @@ and info hooks, and the moderation callout.
 - `gacha.rs`: With feature-gacha, the `AppendGachaRecords` executor (dbgate's `gacha.append`,
   fire and forget with `warn!`), the `IssueAuthkey` executor (sdk's `authkey.issue` for the
   player's account and this region, answered on the world through `on_authkey_issued`) and the
-  world init and spawn hook that fetch multi's calendar into the world (`multi/calendar.rs`).
+  world init and spawn hook that fetch multi's calendar into the world (`multi/calendar.rs`);
+  `GachaReload` and `reload`, the console's `gacha reload` (the gacha area read again from
+  `resources.path` and checked by `check_reload`, then `reload_banners` in every listed world,
+  one reload at a time), and the world init that swaps in the tables last reloaded.
 - `hide_and_seek.rs`: With world-play and feature-activity, official `startHideAndSeekByGm`
   (`start_hide_and_seek`: the opening `HIDEANDSEEK` or `ACTIVITY_CLOSE`, the world owner or
   `DRAFT_NOT_IN_MY_WORLD`, a big world scene, the map row, 2 to 4 world players with 062's

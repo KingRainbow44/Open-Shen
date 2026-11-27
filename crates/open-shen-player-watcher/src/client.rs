@@ -123,6 +123,12 @@ pub(crate) struct GrantsHeld {
 
 /// Runs `body` with the grant refreshes held, then refreshes once if any was asked for.
 pub(crate) fn holding_grants(world: &mut World, player: Entity, body: impl FnOnce(&mut World)) {
+    // An outer hold refreshes when it ends; a fresh `GrantsHeld` would drop its stale mark.
+    if world.get::<GrantsHeld>(player).is_some() {
+        body(world);
+        return;
+    }
+
     world.entity_mut(player).insert(GrantsHeld::default());
     body(world);
     let held = world.entity_mut(player).take::<GrantsHeld>();
@@ -349,6 +355,39 @@ mod tests {
 
         assert_eq!(granted(&harness, SWORDSMAN), just(LISTENER));
         assert!(harness.world.get::<GrantsHeld>(harness.player).is_none());
+    }
+
+    #[test]
+    fn a_batch_add_grants_every_combat_group_it_adds() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(BOWMAN);
+        let bow = WatcherId::new(WatcherKind::Achievement, 82004);
+        let watchers = [
+            (COMBAT, combat(ABILITY_GROUP, "")),
+            (bow, combat(BOW_ABILITY_GROUP, &BOW_TAG.to_string())),
+        ];
+
+        harness.run(|world, player| crate::api::add_all(world, player, watchers));
+
+        let both = BTreeSet::from([AbilityHash::of(LISTENER), AbilityHash::of(BOW_LISTENER)]);
+        assert_eq!(granted(&harness, BOWMAN), both);
+        assert!(harness.world.get::<GrantsHeld>(harness.player).is_none());
+    }
+
+    #[test]
+    fn a_batch_add_inside_a_hold_leaves_the_refresh_to_the_hold() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(SWORDSMAN);
+
+        harness.run(|world, player| {
+            holding_grants(world, player, |world| {
+                let watchers = [(COMBAT, combat(ABILITY_GROUP, ""))];
+                crate::api::add_all(world, player, watchers);
+                assert!(granted_in(world, player, SWORDSMAN).is_empty());
+            });
+        });
+
+        assert_eq!(granted(&harness, SWORDSMAN), just(LISTENER));
     }
 
     #[test]
