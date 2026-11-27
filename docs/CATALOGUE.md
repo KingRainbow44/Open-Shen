@@ -2807,7 +2807,7 @@ Crates: world-group (`trigger.rs`, `event.rs`, `variable.rs`, `timer.rs`). Plans
     the gate opens once and stepping on it again does nothing more.
 - [x] **WLD-131** A `forbid_guest` trigger ignores a co-op guest, and fires for the host.
   - unit-tested: world-group `a_forbid_guest_trigger_ignores_a_guest_uid`
-  - [ ] **In-game:** with a co-op guest, let the guest walk into a `forbid_guest` region; nothing
+  - [x] **In-game:** with a co-op guest, let the guest walk into a `forbid_guest` region; nothing
     fires. The host walking in fires it.
 - [x] **WLD-132** Default triggers join the table once, only from the script, and leave with the
   suite that lists them.
@@ -4567,6 +4567,8 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `create_gadget_to_equip_part_on_a_held_part_adds_nothing`
   - [ ] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest join
     and walk up; the guest sees the Mitachurl without its shield.
+    - FAIL 2026-11-27 L21-4: after the join both clients got the Mitachurl's appear with no
+      `weapon_list` and both drew the shield again.
   - [ ] **In-game:** with a co-op partner, `tp 1708 302 -920 3` (scene 3 group 133002426) and fight
     a Cryo Hilichurl Grenadier (monster 21011301) until it lifts a slime bomb to throw (gadget
     42101019 on `equip03`, its `Monster_Hili_Ice_CreateBomb` ability); the bomb shows in its hand
@@ -13907,7 +13909,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
   - [x] **In-game:** with two finished forge queues, press claim all; the gate trace shows `TakeAllForgeOutputReq` on 20915 answered by `TakeAllForgeOutputRsp` on 5436, and the reward popup lists the forged items.
 - [x] **PRO-117** The cooking pot decodes: `PlayerCookArgsReq` (3024), `GetCompoundDataReq` (29739), `PlayerCompoundMaterialBoostReq` (3054), `TakeCompoundOutputReq` (1715, `is_claim_all` 10), `TakeCompoundOutputRsp` (8528, `retcode_list` 11) and `CompoundQueueData` (6, 9, 10).
   - unit-tested: proto-v72 `v72_compound_messages_read_the_client_numbering`, `v72_take_compound_output_req_reads_the_claim_all_flag_at_10`, `v72_take_compound_output_rsp_reads_the_retcode_list_at_11`
-  - [ ] **In-game:** at a cooking pot, open the recipe list, start processing meat, boost it and collect; the gate trace shows `PlayerCookArgsReq` on 3024, `GetCompoundDataReq` on 29739, `PlayerCompoundMaterialBoostReq` on 3054 and `TakeCompoundOutputReq` on 1715, and the pot shows its ready and waiting counts, which needs `CompoundQueueData` read at 6, 9 and 10.
+  - [x] **In-game:** at a cooking pot, open the recipe list, start processing meat, boost it and collect; the gate trace shows `PlayerCookArgsReq` on 3024, `GetCompoundDataReq` on 29739, `PlayerCompoundMaterialBoostReq` on 3054 and `TakeCompoundOutputReq` on 1715, and the pot shows its ready and waiting counts, which needs `CompoundQueueData` read at 6, 9 and 10.
   - [x] **In-game:** process two kinds of meat at the cooking pot, wait for both and press claim all; the gate trace shows `TakeCompoundOutputReq` on 1715 with `is_claim_all` at 10 and no group or compound, and both outputs reach the bag.
   - [ ] **In-game:** finish a batch of raw meat and one of flour at the cooking pot, give yourself raw meat up to its stack limit, then press claim all; the gate trace shows `TakeCompoundOutputRsp` on 8528 with the raw meat's retcode in `retcode_list` at 11, and the flour reaches the bag.
 - [x] **PRO-118** Cooking and combining carry their recovered fields, and Escoffier's skill cook decodes as `AvatarEscoffierSkillCookReq` (2787, empty), `Rsp` (2713) and `DataNotify` (9613).
