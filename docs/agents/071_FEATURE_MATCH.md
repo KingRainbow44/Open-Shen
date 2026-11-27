@@ -153,7 +153,7 @@ returning the packets to send so it is unit-testable:
 | `Hosting` | `GuestAgreed { guest }` | same, `guests` + guest | nothing: `PlayerAllowEnterMpAfterAgreeMatchNotify` has no command id in any version |
 | `Queued` (general, card game) | `TeamConfirm { deadline, members }` | `Confirming` | `PlayerMatchSuccNotify` |
 | `Confirming` (general, card game) | `Agreed { uids }` | same | `PlayerGeneralMatchConfirmNotify` or `PlayerGCGMatchConfirmNotify` per new agree |
-| `Confirming` (general, card game) | `Dismissed { reason }` | `Queued` or `Idle` | `PlayerGeneralMatchDismissNotify` or `PlayerGCGMatchDismissNotify` |
+| `Confirming` (general, card game) | `Dismissed { reason }` | `Queued` or `Idle` | for a `Refused`, first the confirm notify with `is_agree: false` per refuser; then `PlayerGeneralMatchDismissNotify` or `PlayerGCGMatchDismissNotify` |
 | `Confirming` (general, card game) | `TeamFormed { members }` | `Idle` | `PlayerMatchAgreedResultNotify { REASON_SUCC }`; the first member then starts the play (below) |
 | any but `Idle` | `Removed { reason }` | `Idle` | `PlayerMatchStopNotify { reason }` |
 
@@ -161,7 +161,9 @@ returning the packets to send so it is unit-testable:
 `INTERRUPTED`, `Interrupted` to `INTERRUPTED`, `Refused` to `PLAYER_CONFIRM`, `ConfirmTimeout`
 to `CONFIRM_TIMEOUT`, `Finished` to `FINISH`, `Timeout` to `TIMEOUT`, `Failed` to `FAILED`,
 `Transferred` to `MP_UNAVAILABLE` (the reasons the official `notifyMatchUnitRemoved` sends; the
-`Transferred` mapping is agent).
+`Transferred` mapping is agent). A team dismiss notify for a `Refused` reads `PLAYER_CANCEL`
+instead, as official `confirmGuestUnit` calls `onTeamDismiss(MATCH_PLAYER_CANCEL)`; the refuser's
+own stop keeps `PLAYER_CONFIRM`.
 
 State is not saved: a loaded player is always `Idle`. `PlayerPhase::Leaving` pushes
 `CancelMatch` when not `Idle`. While not `Idle` the unit's owner pushes `SyncMatchUnit` every
@@ -309,7 +311,12 @@ match_type: MATCH_TYPE_GCG, host_uid, confirm_end_time, gcg_match_info }` whose 
 holds one `MatchPlayerInfo { player_info, is_agreed: false }` per member, `player_info` rebuilt
 from the `MatchPlayer` fields; each `Agreed` relays `PlayerGCGMatchConfirmNotify { is_agree: true,
 uid, match_id }` for the new agree; `Dismissed` sends `PlayerGCGMatchDismissNotify { uid_list,
-match_id, reason }`. On a `Removed` or `Dismissed` with `Refused` or `ConfirmTimeout` for this
+match_id, reason }`, after a `PlayerGCGMatchConfirmNotify { is_agree: false }` per refuser when
+the reason is `Refused`. General teams send the same through `PlayerGeneralMatchConfirmNotify`
+and `PlayerGeneralMatchDismissNotify`. Official 3.4 sends these confirm notifies only from the
+general and card game pools' `confirmGuestUnit`, to every team member: a domain match has no
+team confirm and never sends one (its guest gets `PlayerMatchSuccNotify`, then
+`PlayerMatchAgreedResultNotify`). On a `Removed` or `Dismissed` with `Refused` or `ConfirmTimeout` for this
 player in a `Gcg` match, the game glue calls 074's `on_match_refused`.
 
 ### Roles after a match (`join.rs`)
@@ -719,6 +726,8 @@ Unit tests:
   `a_card_game_team_confirm_lists_every_member_in_gcg_match_info`,
   `a_card_game_agree_sends_the_gcg_confirm_notify_once_per_member`,
   `a_card_game_dismiss_sends_the_gcg_dismiss_notify`, `a_general_refuser_is_stopped_without_a_ban`,
+  `a_general_refusal_tells_the_team_who_said_no_before_the_dismiss`,
+  `only_a_refusal_names_who_said_no`, `a_team_refusal_is_dismissed_as_a_player_cancel`,
   `a_formed_general_team_starts_its_play`,
   `a_formed_general_team_member_after_the_first_only_gets_the_result`,
   `a_sync_answered_no_such_unit_stops_the_match`.
@@ -1008,3 +1017,8 @@ In-game checks (need 037, 033 and 050):
   `boundaries_crossed`, so a force quit `last_refresh` on a later day forgives nothing until a
   reset passes it. Test `a_refresh_at_a_later_clock_holds_until_a_reset_passes_it` replaces the
   stale one, seen failing first.
+- [11-26-2026] (18:55:13) Fix on `fix/game-general-match-confirm-notify` (PRO-261): official 3.4
+  sends `PlayerGeneralMatchConfirmNotify` only in a general match's team confirm, so the domain
+  match run never could; a team refusal now first tells every member who said no
+  (`is_agree: false`), and its dismiss notify reads `PLAYER_CANCEL`, as official
+  `confirmGuestUnit`. The card game confirm does the same.

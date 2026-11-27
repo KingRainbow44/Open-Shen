@@ -33,6 +33,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   list once; the ice hilichurl's config repeats four sleep and sit abilities, so its id 20 is
   `Monster_Hili_Ice_EliteSet` where ours was the second `Hili_None_TurnToSit`. Monster embryos now
   skip repeats too. Tests: CMB-89.
+- [ ] **CAT-4** (fixed for rerun) lead17's domain match run never sent
+  `PlayerGeneralMatchConfirmNotify` (26973). Official 3.4 sends it only in a general match's
+  team confirm, never in a domain match, so the check no longer expects it; a general or card
+  game refusal now sends its confirm notify with `is_agree` false before the dismiss, which reads
+  `PLAYER_CANCEL`. Tests: PRO-261, FEA-212.
 - [ ] **L17-6** (fixed for rerun) The realm merchant never showed in the realm: its
   `HomeBasicInfoNotify` carried no `djinn_pos`/`djinn_rot`, as the in-realm shop info sent the
   spot only while the shop was open. The 7.2 client builds the merchant itself from that pose and
@@ -718,6 +723,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 gadget config that lists `entityTags.initTags`; none does): WLD-221 (test)
 - [ ] prerequisite (a 7.2 group script turning interact on for gadget 70510009; none does): QST-236 (test)
 - [ ] prerequisite (a 7.2 group that sets `is_trigger_reload_group`; none does): WLD-113 (test)
+- [ ] prerequisite (a 7.2 general match activity that opens; none does): PRO-261 (test)
 - [ ] prerequisite (a 7.2 matched play that opens; none does): FEA-328 (test)
 - [ ] prerequisite (a 7.2 monster config that lists `entityTags.initTags`; none does): WLD-305 (test)
 - [ ] prerequisite (a 7.2 monster drop holding an `autoEnterBag` material; none does): WLD-254 (test)
