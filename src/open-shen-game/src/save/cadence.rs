@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use open_shen_ecs::persist::needs_save;
 use open_shen_ecs::prelude::{
-    Clock, Component, Entity, Fired, PlayerIndex, PlayerUid, Repeat, SaveNeed, TimerSpec,
+    Clock, Component, Entity, Fired, LastPing, PlayerIndex, PlayerUid, Repeat, SaveNeed, TimerSpec,
     WallClock, World, schedule,
 };
 use open_shen_player_core::intent::RequestSave;
@@ -12,7 +12,7 @@ use open_shen_types::{CloseReason, Uid, UnixMillis};
 use tracing::warn;
 
 use super::{LeaveReason, before_save, leave_world, save_blocks, save_now};
-use crate::login::ping::{LastPing, ping_timed_out};
+use crate::login::ping::ping_timed_out;
 use crate::runtime::{WorldCx, defer};
 
 /// Runtime only: when the player was last saved, or entered.

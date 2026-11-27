@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use open_shen_proto::game::{OnlinePlayerInfo, SceneAvatarInfo};
-use open_shen_types::{AbilityHash, AvatarId, FightProp, ItemId, SkillId};
+use open_shen_types::{AbilityHash, AvatarId, FightProp, ItemId, SkillId, UnixMillis};
 
 use crate::prelude::*;
 
@@ -16,6 +16,14 @@ pub struct WorldLevel(pub u32);
 /// Runtime only: official `Player::setRtt`, the gate's KCP round trip from the last stamped ping.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerRtt(pub u32);
+
+/// Runtime only; a player that never pinged has none and is never timed out.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LastPing(pub UnixMillis);
+
+/// Runtime only: held for reconnect with no session, official `isConnected` false.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Disconnected;
 
 /// The session's manifest version name from the gate ("v72"); empty when the gate named none.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]

@@ -9,8 +9,9 @@ use std::task::Poll;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::{
-    Mut, PlayerIndex, SettleReport, SignalQueue, WallClock, WallClockShifted, World, WorldInit,
-    WorldParts, advance_clocks, emit, fire_due, next_deadline, rewind_wall_clock, settle,
+    LastPing, Mut, PlayerIndex, SettleReport, SignalQueue, WallClock, WallClockShifted, World,
+    WorldInit, WorldParts, advance_clocks, emit, fire_due, next_deadline, rewind_wall_clock,
+    settle,
 };
 use open_shen_transport::tunnel::CloseReason;
 use open_shen_types::Uid;
@@ -27,7 +28,6 @@ use super::{
     WorldTaskId,
 };
 use crate::console::Commands;
-use crate::login::ping::LastPing;
 use crate::multi::ServerCalls;
 use crate::save::cadence::LastSave;
 use crate::save::{self, LeaveReason};
