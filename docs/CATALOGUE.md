@@ -5882,7 +5882,7 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
   - [x] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
     `tp 1564 254 -1641 3`) and walk out of the 18 m ring; the battle is lost within a second, the
     ring and timer go and the seal stays closed.
-  - [ ] **In-game:** type `time shift +1d` on stdin, start the "Into the Fray" seal (worktop 1817
+  - [x] **In-game:** type `time shift +1d` on stdin, start the "Into the Fray" seal (worktop 1817
     of group 133001106, `tp 1564 254 -1641 3`), stay in the ring without killing and type
     `time reset` after ten seconds; the timer keeps counting down from where it was, not from a
     day more, and the battle is lost when it reaches zero.
@@ -13650,7 +13650,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - [ ] **In-game:** trigger a gadget whose client sends `ExecuteGroupTriggerReq` (28215), such as a client-side puzzle switch; the gate trace shows `ExecuteGroupTriggerRsp` on 1665 back with `retcode` at 12, and the client logs no unknown command.
 - [x] **PRO-102** Seal battles decode: `SealBattleBeginNotify` (7320, max 2, radius 6) and `SealBattleProgressNotify` (7291, max 3, radius 13).
   - unit-tested: proto-v72 `v72_seal_battle_begin_notify_carries_the_max_at_2_and_the_radius_at_6`, `v72_seal_battle_progress_notify_carries_the_max_at_3_and_the_radius_at_13`
-  - [ ] **In-game:** start the seal battle of scene 3 group 133001106; the gate trace shows `SealBattleBeginNotify` on 7320 with the maximum at 2 and the radius at 6, then `SealBattleProgressNotify` on 7291 with them at 3 and 13, and the client shows the radius, the 0 of 10 count and a timer counting down from 100 seconds.
+  - [x] **In-game:** start the seal battle of scene 3 group 133001106; the gate trace shows `SealBattleBeginNotify` on 7320 with the maximum at 2 and the radius at 6, then `SealBattleProgressNotify` on 7291 with them at 3 and 13, and the client shows the radius, the 0 of 10 count and a timer counting down from 100 seconds.
 - [x] **PRO-189** Waypoints and map teleports decode on their 7.2 ids: `UnlockTransPointReq` (20494), `UnlockTransPointRsp` (6339), `SceneTransToPointReq` (26942), `SceneTransToPointRsp` (2443), `PersonalSceneJumpReq` (21536), `PersonalSceneJumpRsp` (2882), `GetScenePointReq` (2720). Behaviour: ACC-192, WLD-15, ACC-69, WLD-13, WLD-16, ACC-42.
   - [x] **In-game:** walk up to a locked Teleport Waypoint to unlock it, teleport to it from the map, then use a domain's personal scene jump; the gate trace shows `UnlockTransPointReq` (20494), `SceneTransToPointReq` (26942) and `PersonalSceneJumpReq` (21536) decoded and answered, none undecodable, and each lands.
 - [x] **PRO-190** Map marks and area unlocks decode on their 7.2 ids: `GetSceneAreaReq` (8758), `GetSceneAreaRsp` (4256), `AllMarkPointNotify` (9998), `MarkMapReq` (6510), `MarkMapRsp` (4145), `MapAreaChangeNotify` (5170), `SceneAreaUnlockNotify` (5612), `UnfreezeGroupLimitNotify` (23381). Behaviour: ACC-193, WLD-22, ACC-197, ACC-198, ACC-270, WLD-182.
