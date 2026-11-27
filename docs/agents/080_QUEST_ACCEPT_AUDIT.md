@@ -493,13 +493,13 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   could not settle go to C1 (Progress, 11-27). 13021, a 7.2 rework of a main official 3.4 holds,
   keeps the seed and goes to C1 as well; 487 and 11103 keep official 3.4's rows.
 - [x] **B5 (P2).** IQ (129, 63 blocking) and EQ (70, 50 blocking); official 3.4's rows left 28
-  IQ (19 blocking) and 32 EQ (22 blocking). The post-3.4 ones, by R0 to R4: 110 `Inferred` rows
-  over 35 mains; the 22 a rule could not settle go to C1 (Progress, 11-27). 21034 and 21036, 7.2
+  IQ (19 blocking) and 32 EQ (22 blocking). The post-3.4 ones, by R0 to R4: 105 `Inferred` rows
+  over 34 mains; the 23 a rule could not settle go to C1 (Progress, 11-27). 21034 and 21036, 7.2
   reworks of mains official 3.4 holds, keep the seed and go to C1 as well; 40089 keeps official
   3.4's rows.
 - [x] **B6 (P3).** WQ (498, 286 blocking), in batches of about 50 by id; official 3.4's rows left
   238 (132 blocking). The 222 post-3.4 ones, by R0 to R4 in five batches
-  (B6.1 to B6.5): 293 `Inferred` rows over 125 mains; the 97 a rule could not settle go to C1
+  (B6.1 to B6.5): 289 `Inferred` rows over 124 mains; the 98 a rule could not settle go to C1
   (Progress, 11-27). Ten 7.2 reworks of mains official 3.4 holds keep the seed and go to C1 as
   well; 999, 70516, 70660, 72266 and 73007 keep official 3.4's rows, 73285 a later version's.
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
@@ -770,3 +770,18 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   `Server/QuestAccept.json` replaced), D10 also fires on B6 main 75261 (7526104 and 7526105,
   7526106 and 7526107, each pair failing on the other live), so B6's derived-finding test trips
   there once both land. The wiki page is regenerated from the wave39 pack.
+- [11-27-2026] (03:47:01) 25032 and 75261 back to C1 on `feat/player-quest-shape-fail-content`
+  and the resource pack's `fix/quest-accept-withdraw-25032-75261`, by the batch rule: their
+  `Inferred` rows break the main. B5's 5 rows of 25032 co-accept its `finishParent` steps on
+  2503216, so 2503210 and 2503217 fail on 2503212 and 2503213 live (`FailOnCoAccepted`); B6.4's
+  4 rows of 75261 co-accept 7526104 with 7526105 and 7526106 with 7526107, each failing on the
+  other live. Both mains keep their seed rows again: 25032's carry `UnreachableFinishParent` on
+  2503210 to 2503213 and 2503217 and `FailOnCoAccepted` on 2503206, 75261's `StateDeadlock` on
+  7526104 to 7526107. B5 is now 105 rows in 34 mains, B6.4 45 in 20, B6 289 in 124. Shape
+  check, the 7.2.0 pack with B3 to B6's rows against the same pack with only those two mains'
+  rows of `Server/QuestAccept.json` restored: 5,175 findings in 1,254 mains to 5,190 in 1,254;
+  mains with a derived finding 176 and blocking mains 121 both stay (blocking findings 356 to
+  354); accept cycles 95 to 97 (75261's 7526102, 7526106 and 7526107, and 7526103 to 7526105,
+  back to the fixture's unbroken list). No derived finding is left in any main of the B3 to B6
+  tests, which drop 25032 and 75261 and the 25032 exception. The QST-93 check on 25032 moves to
+  25022, not run. The wiki page is regenerated from that pack.
