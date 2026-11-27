@@ -1520,10 +1520,13 @@ mod tests {
 
         assert_eq!((holder(&harness, closest), holder(&harness, plain)), (3, 2));
         let sent = harness.sent::<EntityAuthorityChangeNotify>();
-        assert_eq!(sent.len(), 1);
-        let change = &sent[0].1.authority_change_list[0];
-        let changed = (change.entity_id, change.authority_peer_id);
-        assert_eq!(changed, (id, 3));
+        let told: Vec<(Recipient, Vec<(u32, u32)>)> = sent
+            .iter()
+            .map(|(to, notify)| (to.clone(), changed_peers(notify)))
+            .collect();
+        let viewers = [harness.owner, Uid(20), Uid(30)];
+        let each_viewer = viewers.map(|uid| (Recipient::Player(uid), vec![(id, 3)]));
+        assert_eq!(told, each_viewer);
     }
 
     #[test]
