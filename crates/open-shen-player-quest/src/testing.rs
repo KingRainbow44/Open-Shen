@@ -174,6 +174,15 @@ pub(crate) const GCG_LOCK_LEVEL: u32 = 2;
 /// Accepted while standing in climate area 7, whose climate type is 1.
 pub(crate) const CLIMATE_QUEST: QuestId = QuestId(95201);
 const CLIMATE_MAIN: MainQuestId = MainQuestId(952);
+/// Accepted while exactly one `MATERIAL` is held; only the built conds accept it.
+pub(crate) const ITEM_COUNT_QUEST: QuestId = QuestId(97101);
+const ITEM_COUNT_MAIN: MainQuestId = MainQuestId(971);
+/// Accepted once global var 9001 leaves its default 0; only the built conds accept it.
+pub(crate) const GLOBAL_NOT_QUEST: QuestId = QuestId(97201);
+const GLOBAL_NOT_MAIN: MainQuestId = MainQuestId(972);
+/// Accepted between `QUEST`'s start and `NEXT`'s end; only the built conds accept it.
+pub(crate) const INTERVAL_QUEST: QuestId = QuestId(97301);
+const INTERVAL_MAIN: MainQuestId = MainQuestId(973);
 /// Blocked: `FORCED_ENTRANCE` has no accept row, so only a forced accept starts the main.
 const FORCED_MAIN: MainQuestId = MainQuestId(944);
 pub(crate) const FORCED_ENTRANCE: QuestId = QuestId(94401);
@@ -589,6 +598,18 @@ pub(crate) fn test_tables() -> QuestTables {
     let mut gcg = sub(GCG_QUEST, GCG_MAIN, 1, overflowed);
     gcg.finish_cond = vec![content(QuestContentType::GcgLevelWin, &[20001, 1])];
     subs.push(gcg);
+    let one_held = vec![cond(
+        QuestCondType::ItemNumEqual,
+        &[i64::from(MATERIAL.0), 1],
+    )];
+    subs.push(sub(ITEM_COUNT_QUEST, ITEM_COUNT_MAIN, 1, one_held));
+    let var_moved = vec![cond(QuestCondType::QuestGlobalVarNotEqual, &[9001, 0])];
+    subs.push(sub(GLOBAL_NOT_QUEST, GLOBAL_NOT_MAIN, 1, var_moved));
+    let between = vec![cond(
+        QuestCondType::StateInterval,
+        &[i64::from(QUEST.0), i64::from(NEXT.0)],
+    )];
+    subs.push(sub(INTERVAL_QUEST, INTERVAL_MAIN, 1, between));
     let in_climate = vec![cond(QuestCondType::CurClimate, &[1, 7])];
     subs.push(sub(CLIMATE_QUEST, CLIMATE_MAIN, 1, in_climate));
     let in_region = vec![cond(
@@ -700,6 +721,9 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(ACTIVITY_END_MAIN, PlayMode::All),
         main_row(GCG_MAIN, PlayMode::All),
         main_row(CLIMATE_MAIN, PlayMode::All),
+        main_row(ITEM_COUNT_MAIN, PlayMode::All),
+        main_row(GLOBAL_NOT_MAIN, PlayMode::All),
+        main_row(INTERVAL_MAIN, PlayMode::All),
         main_row(REGION_MAIN, PlayMode::All),
         main_row(ELEMENT_MAIN, PlayMode::All),
         main_row(CAN_CHANGE_MAIN, PlayMode::All),

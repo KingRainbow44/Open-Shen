@@ -325,6 +325,17 @@ pub(crate) fn accept_by_cond(
     accept_all(world, player, quests);
 }
 
+/// The recovered count conds can turn true on a gain or a loss, as their contents move on both.
+fn accept_by_item_num(world: &mut World, player: Entity, item: ItemId) {
+    for kind in [
+        QuestCondType::ItemNumEqual,
+        QuestCondType::ItemNumGreater,
+        QuestCondType::ItemNumLess,
+    ] {
+        accept_by_cond(world, player, kind, Some(item));
+    }
+}
+
 /// Official `onQuestVarUpdate`: the parent's children may now be accepted, then its contents move.
 pub(crate) fn quest_var_changed(world: &mut World, player: Entity, main: MainQuestId) {
     let children = tables(world).quest().subs_of(main).to_vec();
@@ -372,11 +383,13 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
                 let item = Some(obtained.item_id);
                 accept_by_cond(world, player, QuestCondType::PackHaveItem, item);
                 accept_by_cond(world, player, QuestCondType::HistoryGotAnyItem, None);
+                accept_by_item_num(world, player, obtained.item_id);
             }
         }
         PlayerEventKind::ItemsLost { items, .. } => {
             for lost in items {
                 item_changed(world, player, lost.item, ItemChange::Lost(lost.count));
+                accept_by_item_num(world, player, lost.item);
             }
         }
         PlayerEventKind::ItemUsed { item, count } => {
@@ -431,7 +444,7 @@ mod tests {
     use open_shen_player_core::avatar::AvatarDepots;
     use open_shen_player_core::basic::props::PlayerProp;
     use open_shen_player_core::basic::set_prop;
-    use open_shen_player_core::item::grant;
+    use open_shen_player_core::item::{Cost, check_cost, grant, pay};
     use open_shen_player_core::team::facts::WorldFacts;
     use open_shen_proto::game::ActionReasonType;
     use open_shen_types::{AvatarId, ElementType, Guid, ItemCount, SkillDepotId, Vec3};
@@ -447,10 +460,12 @@ mod tests {
     use crate::testing::{
         ACTIVITY_END_QUEST, ARANARA_QUEST, CAN_CHANGE_QUEST, CITY_QUEST, CLIMATE_QUEST,
         COMMON_DEPOT, CRICKET, CRICKET_OR_QUEST, CRICKET_QUEST, ELEMENT_QUEST, ENDED_SCHEDULE,
-        FAN_FOLLOW, FAN_GATE, FAN_STEPS, GCG_LOCK_LEVEL, GCG_QUEST, HISTORY_QUEST, Harness,
-        LUA_QUEST, MATERIAL, PRESENT_QUEST, QUEST, REGION, REGION_GROUP, REGION_QUEST, ROOM_QUEST,
-        TAG_QUEST, TRAVELER, UID, WIND_DEPOT, fan_step, plot,
+        FAN_FOLLOW, FAN_GATE, FAN_STEPS, GCG_LOCK_LEVEL, GCG_QUEST, GLOBAL_NOT_QUEST,
+        HISTORY_QUEST, Harness, INTERVAL_QUEST, ITEM_COUNT_QUEST, LUA_QUEST, MATERIAL,
+        PRESENT_QUEST, QUEST, REGION, REGION_GROUP, REGION_QUEST, ROOM_QUEST, TAG_QUEST, TRAVELER,
+        UID, WIND_DEPOT, fan_step, plot,
     };
+    use crate::vars::set_global_var;
 
     fn with_built_conds() -> Harness {
         let mut harness = Harness::new();
@@ -884,6 +899,68 @@ mod tests {
 
         assert_eq!(
             state(&harness.world, harness.player, HISTORY_QUEST),
+            QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn an_item_count_change_either_way_accepts_quests_waiting_on_that_count() {
+        let mut harness = with_built_conds();
+        let line = |count| ItemCount {
+            item: MATERIAL,
+            count,
+        };
+
+        grant(
+            &mut harness.world,
+            harness.player,
+            &[line(2)],
+            ActionReasonType::GM.into(),
+        );
+        harness.settle();
+        assert!(harness.book().quest(ITEM_COUNT_QUEST).is_none());
+
+        let cost = Cost(vec![line(1)]);
+        let reason = ActionReasonType::QUEST_ITEM;
+        let token = check_cost(&harness.world, harness.player, &cost, reason).unwrap();
+        pay(&mut harness.world, token);
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, ITEM_COUNT_QUEST),
+            QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn a_global_var_write_accepts_quests_waiting_on_it_leaving_a_value() {
+        let mut harness = with_built_conds();
+
+        set_global_var(&mut harness.world, harness.player, 9001, 0);
+        harness.settle();
+        assert!(harness.book().quest(GLOBAL_NOT_QUEST).is_none());
+        set_global_var(&mut harness.world, harness.player, 9001, 2);
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, GLOBAL_NOT_QUEST),
+            QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn starting_a_quest_accepts_quests_waiting_on_its_state_interval() {
+        let mut harness = with_built_conds();
+
+        harness.push(QuestOp::Accept {
+            quest: QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, INTERVAL_QUEST),
             QuestState::Unfinished
         );
     }

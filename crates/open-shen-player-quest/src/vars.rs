@@ -129,10 +129,11 @@ pub fn set_global_var(world: &mut World, player: Entity, key: u32, value: i32) {
     }
 }
 
-const GLOBAL_VAR_CONDS: [QuestCondType; 3] = [
+const GLOBAL_VAR_CONDS: [QuestCondType; 4] = [
     QuestCondType::QuestGlobalVarEqual,
     QuestCondType::QuestGlobalVarGreater,
     QuestCondType::QuestGlobalVarLess,
+    QuestCondType::QuestGlobalVarNotEqual,
 ];
 
 /// Official `notifyAllQuestGlobalVar`: every key with a row, default or stored.

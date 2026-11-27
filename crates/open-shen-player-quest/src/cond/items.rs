@@ -23,6 +23,18 @@ pub(super) fn item_num_less_than(cx: &CondCx, cond: &QuestCond) -> bool {
     held(cx, cond).is_some_and(|(have, count)| have < count)
 }
 
+pub(super) fn item_num_equal(cx: &CondCx, cond: &QuestCond) -> bool {
+    held(cx, cond).is_some_and(|(have, count)| have == count)
+}
+
+pub(super) fn item_num_greater(cx: &CondCx, cond: &QuestCond) -> bool {
+    held(cx, cond).is_some_and(|(have, count)| have > count)
+}
+
+pub(super) fn item_num_less(cx: &CondCx, cond: &QuestCond) -> bool {
+    held(cx, cond).is_some_and(|(have, count)| have < count)
+}
+
 pub(super) fn history_got_any_item(cx: &CondCx, cond: &QuestCond) -> bool {
     let Some(history) = cx.world.get::<ItemHistory>(cx.player) else {
         return false;
@@ -96,6 +108,42 @@ mod tests {
             &cx,
             &cond(QuestCondType::PackHaveItem, &[item])
         ));
+    }
+
+    #[test]
+    fn item_num_conds_compare_the_held_count_strictly() {
+        let mut harness = Harness::new();
+        grant(
+            &mut harness.world,
+            harness.player,
+            &[line(2)],
+            ActionReasonType::GM.into(),
+        );
+        let (world, player) = (&harness.world, harness.player);
+        let cx = CondCx {
+            world,
+            player,
+            quest: QUEST,
+            main: MAIN,
+        };
+        let item = i64::from(MATERIAL.0);
+        let equal = |count| item_num_equal(&cx, &cond(QuestCondType::ItemNumEqual, &[item, count]));
+        let greater =
+            |count| item_num_greater(&cx, &cond(QuestCondType::ItemNumGreater, &[item, count]));
+        let less = |count| item_num_less(&cx, &cond(QuestCondType::ItemNumLess, &[item, count]));
+
+        assert!(equal(2) && !equal(1) && !equal(3));
+        assert!(greater(1) && !greater(2));
+        assert!(less(3) && !less(2));
+        let unheld = cond(QuestCondType::ItemNumEqual, &[220026, 0]);
+        assert!(item_num_equal(&cx, &unheld));
+        for short in [
+            item_num_equal(&cx, &cond(QuestCondType::ItemNumEqual, &[item])),
+            item_num_greater(&cx, &cond(QuestCondType::ItemNumGreater, &[item])),
+            item_num_less(&cx, &cond(QuestCondType::ItemNumLess, &[item])),
+        ] {
+            assert!(!short);
+        }
     }
 
     #[test]

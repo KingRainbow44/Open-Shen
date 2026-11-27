@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -7,18 +8,21 @@ use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::{PlayerProp, level, prop};
 use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::item::{ActionReason, grant};
+use open_shen_player_quest::cond::{CondCx, cond_handler};
 use open_shen_player_quest::personal_line::unlock;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
 use open_shen_player_quest::shape::{ShapeFinding, ShapeKind, Strength, shape};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::talk::on_talk;
 use open_shen_player_quest::{
-    Gate, PLUGIN, QUEST_BOOK, Startability, force_accept, force_finish, startability,
+    Gate, PLUGIN, QUEST_BOOK, Startability, force_accept, force_finish, quest_global_var,
+    startability,
 };
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
 use open_shen_resources::{
-    Area, LogicType, OverlaySource, QuestCondType, ResourcePack, ResourcesConfig, TypeName,
+    Area, LogicType, OverlaySource, QuestCond, QuestCondType, ResourcePack, ResourcesConfig,
+    TypeName,
 };
 use open_shen_types::{
     AvatarId, EntityId, ItemCount, ItemId, MainQuestId, QuestId, TalkId, Uid, UnixMillis,
@@ -627,6 +631,56 @@ fn main_2009_s_parent_finishes_on_its_seeded_rows() {
 
 /// Finishes each live step in data order, a shared talk right after its plot step:
 /// the rows accept the hidden partner only once the plot step has finished.
+/// The three most used recovered conds; the 7.2 data uses them only in talk begin conds.
+#[test]
+fn the_recovered_state_conds_read_every_pack_talk_cond_as_a_fresh_player_s_client_would() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, _react) = server(data.clone());
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+
+    let mut checked: BTreeMap<QuestCondType, usize> = BTreeMap::new();
+    for talk in data.quest().talk.talks.iter() {
+        for talk_cond in &talk.begin_cond {
+            let Some(kind) = talk_cond.kind.known() else {
+                continue;
+            };
+            let expected = match kind {
+                QuestCondType::QuestStateNotEqual => talk_cond.number(1) != Some(0),
+                QuestCondType::QuestGlobalVarNotEqual => {
+                    let key = u32::try_from(talk_cond.number(0).unwrap()).unwrap();
+                    let value = quest_global_var(&world, player, key);
+                    talk_cond.number(1) != Some(i64::from(value))
+                }
+                QuestCondType::StateInterval => false,
+                _ => continue,
+            };
+            let cond = QuestCond {
+                kind: TypeName::Known(kind),
+                params: (0..2)
+                    .map(|index| talk_cond.number(index).unwrap())
+                    .collect(),
+                ..QuestCond::default()
+            };
+            let cx = CondCx {
+                world: &world,
+                player,
+                quest: QuestId(0),
+                main: talk.quest_id,
+            };
+
+            let holds = (cond_handler(kind).unwrap().eval)(&cx, &cond);
+            assert_eq!(holds, expected, "talk {:?}: {talk_cond:?}", talk.id);
+            *checked.entry(kind).or_default() += 1;
+        }
+    }
+
+    assert_eq!(checked.len(), 3, "{checked:?}");
+}
+
 fn play(
     world: &mut World,
     registry: &Registry,

@@ -45,6 +45,10 @@ pub(super) fn quest_var_less(cx: &CondCx, cond: &QuestCond) -> bool {
     compares(quest_var(cx, cond), Ordering::Less)
 }
 
+pub(super) fn quest_var_not_equal(cx: &CondCx, cond: &QuestCond) -> bool {
+    quest_var(cx, cond).is_some_and(|(have, want)| have != want)
+}
+
 pub(super) fn global_var_equal(cx: &CondCx, cond: &QuestCond) -> bool {
     compares(global_var(cx, cond), Ordering::Equal)
 }
@@ -55,6 +59,10 @@ pub(super) fn global_var_greater(cx: &CondCx, cond: &QuestCond) -> bool {
 
 pub(super) fn global_var_less(cx: &CondCx, cond: &QuestCond) -> bool {
     compares(global_var(cx, cond), Ordering::Less)
+}
+
+pub(super) fn global_var_not_equal(cx: &CondCx, cond: &QuestCond) -> bool {
+    global_var(cx, cond).is_some_and(|(have, want)| have != want)
 }
 
 #[cfg(test)]
@@ -102,6 +110,10 @@ mod tests {
         assert!(!quest_var_equal(&ours, &cond(&[2])));
         assert!(!quest_var_equal(&other, &cond(&[2, 0])));
         assert!(!quest_var_less(&other, &cond(&[2, 9])));
+        assert!(quest_var_not_equal(&ours, &cond(&[2, 0, 901])));
+        assert!(!quest_var_not_equal(&ours, &cond(&[2, -3, 901])));
+        assert!(!quest_var_not_equal(&ours, &cond(&[2])));
+        assert!(!quest_var_not_equal(&other, &cond(&[2, 0])));
     }
 
     #[test]
@@ -121,5 +133,9 @@ mod tests {
         assert!(global_var_equal(&cx, &cond(&[9002, 1])));
         assert!(global_var_greater(&cx, &cond(&[4242, -1])));
         assert!(!global_var_equal(&cx, &cond(&[9001])));
+        assert!(global_var_not_equal(&cx, &cond(&[9001, 0])));
+        assert!(!global_var_not_equal(&cx, &cond(&[9001, -2])));
+        assert!(!global_var_not_equal(&cx, &cond(&[9002, 1])));
+        assert!(!global_var_not_equal(&cx, &cond(&[9001])));
     }
 }

@@ -33,15 +33,20 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   state; an invalid pair fails).
 - `cond/gcg.rs`: `GCG_EXP_OVERFLOW` through `WorldReads` (official `isExpOverflow` of the
   level in `params[0]`), needing feature-gcg.
-- `cond/items.rs`: `PACK_HAVE_ITEM`, `ITEM_NUM_LESS_THAN`, `HISTORY_GOT_ANY_ITEM`.
+- `cond/items.rs`: `PACK_HAVE_ITEM`, `ITEM_NUM_LESS_THAN`, `HISTORY_GOT_ANY_ITEM`, and the
+  recovered `ITEM_NUM_EQUAL`, `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the held count `==`, `>` or
+  `<` `params[1]`).
 - `cond/player.rs`: `PLAYER_LEVEL_EQUAL_GREATER`, `OPEN_STATE_EQUAL`, `PLAYER_CHOOSE_MALE` (the
   born avatar), `AVATAR_ELEMENT_EQUAL` and `_NOT_EQUAL` (the current depot's energy skill
   element), `AVATAR_CAN_CHANGE_ELEMENT` (the current avatar's candidate depots), `CUR_CLIMATE` (the climate area props: type, then the area id unless 0),
   `SCENE_LEVEL_TAG_EQ` through `WorldReads`, `PLAYER_ENTER_REGION` (group and region through
   `WorldReads::in_group_region`), and the recovered `PRESENT_AT_SPECIFIC_SCENE` (the player's
   scene is `params[0]`, or is not when `params[1]` is 1).
-- `cond/state.rs`: `STATE_EQUAL`, `STATE_NOT_EQUAL` (a quest never accepted reads `None`).
-- `cond/vars.rs`: `QUEST_VAR_*` on the accepting quest's parent, `QUEST_GLOBAL_VAR_*`.
+- `cond/state.rs`: `STATE_EQUAL`, `STATE_NOT_EQUAL` (a quest never accepted reads `None`; the
+  recovered `QUEST_STATE_NOT_EQUAL` runs it too) and the recovered `STATE_INTERVAL` (`params[0]`
+  started or finished, `params[1]` not finished or failed).
+- `cond/vars.rs`: `QUEST_VAR_*` on the accepting quest's parent, `QUEST_GLOBAL_VAR_*`, the
+  recovered `_NOT_EQUAL` of each included.
 - `cond_meet.rs`: Official `updateServerCondMeetStatus`: `CondMeet`, the quests only a talk holds
   back, checked by the last queued `QuestOp::CondMeet` after the cond, quest var and post quest
   accepts and at login (the gate skipped for a live parent), `ServerCondMeetQuestListUpdateNotify`
