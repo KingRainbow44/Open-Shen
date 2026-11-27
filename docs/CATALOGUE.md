@@ -4899,7 +4899,8 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   spawns it with its stamina; a second one replaces the first, and a locked point is refused.
   - unit-tested: world-gadget `a_player_vehicle_appears_owned_with_its_config_stamina`,
     `a_player_vehicle_appears_born_where_it_was_summoned_with_its_ai_open`,
-    `a_second_vehicle_of_one_gadget_replaces_the_first_and_a_plain_gadget_is_refused`
+    `a_second_vehicle_of_one_gadget_replaces_the_first_and_a_plain_gadget_is_refused`,
+    `an_occupied_vehicle_lists_its_seats_by_avatar_guid_without_the_uid`
   - see also: WLD-399
   - [ ] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
     Waverider, swim to it from more than 4 m away, board it and sail; the boat appears on the
@@ -4915,6 +4916,9 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
       Open: needs a client probe of the board prompt's checks.
     - FAIL 2026-11-27 L20-5: boarding works when swum in from outside 4 m, but a guest who joins
       while the host rides loads into a broken scene (team slots "?", the Waverider skill bar).
+      Fixed for rerun: the guest's team update named the seat on the host's off-field avatars
+      too; official 3.4 fills `cur_vehicle_info` only for an avatar on the scene, and ours now
+      does. The boat's member list (avatar guid and seat, no uid) already matched official 3.4.
   - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), summon a
   - [x] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
   - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), stand facing
@@ -4925,6 +4929,9 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
     summon a Waverider; the client shows the not-unlocked refusal. Unlock it and summon again; the
     boat appears.
+  - [ ] **In-game:** the host boards its Waverider at waypoint 1003 (`tp 4887 440 4703 3`, swim in
+    from outside 4 m) and sails; a guest joins the host's world meanwhile. The guest loads
+    normally beside the host with its own team names and skill bar, and sees the boat.
 - [x] **WLD-292** Boarding and leaving a vehicle (`VehicleInteractReq`) seats the driver for the
   whole scene with the vehicle's stamina (`VehicleStaminaNotify`), frees the seat on leaving, and
   reports the seconds seated to watchers.
@@ -4933,7 +4940,8 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     `the_rider_hears_its_entry_and_its_exit_with_the_seconds_seated`,
     `a_refused_interact_answers_only_its_sender`,
     `a_taken_seat_is_refused_and_a_rider_switching_vehicles_leaves_the_first`,
-    `a_riders_avatar_names_its_vehicle_and_seat`
+    `a_riders_avatar_names_its_vehicle_and_seat`,
+    `a_riders_avatar_off_the_scene_names_no_vehicle`
   - see also: QST-171
   - [x] **In-game:** on an account without achievement 81075, sail a Waverider for over three
     minutes, log out while seated and log back in; 81075 has completed.

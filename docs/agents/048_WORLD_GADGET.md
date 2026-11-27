@@ -2175,6 +2175,8 @@ Unit tests:
   `a_taken_seat_is_refused_and_a_rider_switching_vehicles_leaves_the_first`,
   `a_guest_leaving_loses_its_seat_and_vehicles_but_the_owner_keeps_theirs`,
   `a_riders_avatar_names_its_vehicle_and_seat`,
+  `a_riders_avatar_off_the_scene_names_no_vehicle`,
+  `an_occupied_vehicle_lists_its_seats_by_avatar_guid_without_the_uid`,
   `the_rider_hears_its_entry_and_its_exit_with_the_seconds_seated`,
   `a_rider_holds_the_vehicles_team_buff_only_while_seated`,
   `a_cost_stamps_its_scene_time_and_a_gain_stops_at_the_limit`,
@@ -3905,3 +3907,18 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     3.9 m and boarded once it swam in from 10 m. "No space to summon" with the own boat on the
     spot is official (L16-1). The check now says to swim in from outside 4 m; WLD-291 l1 stays
     unticked, not run.
+- [11-27-2026] (12:59:17) In-game failure L20-5 (WLD-291 l1: a guest joining while the host rides
+  its Waverider loaded into a broken scene, team slots "?" and the Waverider skill bar) on
+  `fix/world-gadget-vehicle-member-uid`, checked against official 3.4:
+  - The boat's `vehicle_info` matched official `GadgetVehicleComp::toClient` already: each seat
+    as `pos` and `avatar_guid`, no `uid` (only `VehicleInteractRsp` carries the uid, in both its
+    success and refusal paths). `an_occupied_vehicle_lists_its_seats_by_avatar_guid_without_the_uid`
+    pins it; it passes on main.
+  - The deviation: official `Avatar::toClient` calls `fillVehicleInfo` only when the avatar
+    `isOnScene`, but our hook named the seat on every avatar of the rider, so the guest's
+    `SceneTeamUpdateNotify` (sent before the boat appears) seated the host's off-field avatar
+    too. The hook now goes by the team update's `isOnScene` reading (not `Hidden`);
+    `a_riders_avatar_off_the_scene_names_no_vehicle` was seen failing first.
+  - Not changed: the member `uid`. Whether the 7.2 client resolves a uid-less member differently
+    from 3.4 is unknown; a client probe settles it if the rerun still fails. WLD-291's new
+    co-op join check is unticked, not run.
