@@ -241,15 +241,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L18-14** `suite 133004441 1` answers "group 133004441 is not loaded" even on the group:
   block 3004 marks it `dynamic_load`, so ACC-232's check needs a distance-loaded group or a
   command that loads it. Tests: ACC-232.
-- [ ] **L19-1** Swapping a second Pyro avatar into a team shows Fervent Flames at once, but only
-  the new avatar's ATK rises: the stayers' client `TeamResonance_Fire_Lv2` add carries AttackRatio
-  0, the new avatar's 0.25. The stayers' `AbilityChangeNotify` now goes out before the
-  `SceneTeamUpdateNotify` holding the new resonance list. Tests: ACC-190.
-- [ ] **L19-2** (fixed for rerun) A guest leaving and rejoining three times added 9 slow inputs to
-  the host world and one 491 ms call to its own. The join's settle rechecked the activity conds for
-  every `QuestStateChanged` and the quest login redid each main's startability per accept; both now
-  run once. The check reads the `world stats` counter, as the throttled warning cannot show it
-  (030, 11-27 entry). Tests: ACC-42.
+- [ ] **L19-2** Three co-op guest leave/rejoin cycles still make slow inputs: the host world's
+  `slow_inputs` rose from 28 to 36, and the guest's own world logged a 491 ms call on its first
+  leave. The slow warning is throttled to powers of two, so the log alone cannot show "no
+  warning". Tests: ACC-42.
+- [ ] **L19-9** Entering Stormterror's domain (2004) from its point 67 leaves 35721
+  (`QUEST_CONTENT_ENTER_DUNGEON` 2004, 67) running, so 35722 never starts and the won fight ends hanging in
+  the sky. Tests: QST-82.
+  (100158) in the bag and quest 355's picked tear (100135) too, but 38003 and 35504 finish only at the next
+  login. Tests: QST-79.
 - [ ] **L19-4** Hide and seek's `UpdatePlayerGalleryScore` calls (hunter win, caught hider) are
   refused with "bad argument gallery_id" while gallery 7055 runs, and its
   `AddExhibitionReplaceableData` keys (`hunter_catch_sum`, `is_hunter`, ...) are unknown. Nothing
@@ -342,7 +342,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.30** Renames and recommendations (1 test): ACC-174
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
 - [ ] **ACC 1.33** Quest team locks and scene teams (2 tests): ACC-187
-- [ ] **ACC 1.34** Elemental resonance and team counters (2 tests): ACC-190
+- [ ] **ACC 1.34** Elemental resonance and team counters (1 test): ACC-190
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (3 tests): ACC-203, ACC-205, ACC-207
