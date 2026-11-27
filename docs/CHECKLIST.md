@@ -157,13 +157,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   and nothing else called `unlock_trace_effect`. A trace effect item now unlocks its own trace
   effect on grant and sends `AvatarGainTraceEffectNotify` (056, 11-26 entry). Grant 215006 before
   the co-op check. Tests: ACC-157, WLD-38.
-- [ ] **L16-3** (fixed for rerun) With the speed check enforcing, 11 `ForceDragAvatarNotify` over
-  2.5 s of walking left the avatar 10 m on, never snapped back. The 7.2 client moves nothing on
-  the notify: it sums `delta_time_ms` (unmapped for 7.2 until now, so always 0) over drags more
-  than 20 m from its avatar and after 10 s (`CONST_VALUE_FORCE_DRAG_BACK_PARAM` `10, 20`) sends
-  `ForceDragBackTransferNotify` (29057), which official 3.4 answers with an in-place transfer.
-  The timing fields and 29057 are mapped and the transfer is built; the checks now walk 20 s
-  (039 and 009, 11-26 entries). Tests: WLD-53, WLD-357, PRO-162, PRO-305.
 - [ ] **L16-8** (fixed for rerun) An open friend list never showed a kicked friend offline: the
   7.2 client sends no `GetPlayerFriendListReq` while the list is open, and official 3.4 pushes
   nothing on a logout. The 7.2 list polls `GetBeyondPlayerInfoReq` (reason 2) every 2 s and copies
