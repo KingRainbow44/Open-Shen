@@ -109,6 +109,9 @@ struct Loadout {
 
 /// This player's trial avatars in guid order, so in grant order; those being removed left out.
 pub fn trial_avatars(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
+    if !holds_trial(world, player) {
+        return Vec::new();
+    }
     let Some(children) = world.get::<Children>(player) else {
         return Vec::new();
     };
@@ -121,6 +124,14 @@ pub fn trial_avatars(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
         .collect();
     found.sort_unstable_by_key(|(guid, _)| *guid);
     found
+}
+
+/// Scans the few trial avatars; the player's children hold its weapons and artifacts too.
+fn holds_trial(world: &World, player: Entity) -> bool {
+    let Some(mut trials) = world.try_query_filtered::<&ChildOf, With<TrialAvatar>>() else {
+        return false;
+    };
+    trials.iter(world).any(|parent| parent.parent() == player)
 }
 
 /// The `temp_avatar_guid_list` every team notify carries.
