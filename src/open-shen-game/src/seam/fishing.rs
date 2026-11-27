@@ -614,7 +614,7 @@ mod tests {
 
     /// Four elements lose the all-different resonance once a second Anemo, the traveler, joins.
     #[test]
-    fn a_swap_that_changes_the_resonance_tells_the_stayers_then_updates_once_then_attaches() {
+    fn a_swap_that_changes_the_resonance_updates_once_then_tells_the_stayers_then_attaches() {
         let registry = ability_registry();
         let mut world = testing::world(&registry, HOST);
         world.insert_resource(GameData(resonance_pack()));
@@ -643,11 +643,11 @@ mod tests {
             .map(|avatar| entity_id(&world, *avatar))
             .collect();
         let mut expected: Vec<(&str, u32, Vec<AbilityHash>)> = Vec::new();
-        for avatar in &team {
-            expected.push(("change", *avatar, Vec::new()));
-        }
         for avatar in team.iter().chain([&traveler]) {
             expected.push(("team", *avatar, Vec::new()));
+        }
+        for avatar in &team {
+            expected.push(("change", *avatar, Vec::new()));
         }
         for avatar in [&traveler].into_iter().chain(&team) {
             expected.push(("change", *avatar, vec![FISHING]));

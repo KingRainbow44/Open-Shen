@@ -18,7 +18,7 @@ use crate::enter::state::{Advanced, EnterError, EnterState, EnterStep, advance};
 use crate::enter::transfer::{Entering, LastEnterToken, SameScene};
 use crate::entity::{Transform, VisionContext, hide_avatar};
 use crate::events::{EnteredScene, SceneEnterDone, SceneInitFinished, TransferFinished};
-use crate::info::{mark_resonances_shown, run_team_changed};
+use crate::info::{mark_resonances_shown, run_team_changed, run_team_updated};
 use crate::location::{scene_locations, world_locations};
 use crate::movement::place_player;
 use crate::peer::{host_peer, peer_of};
@@ -132,6 +132,7 @@ pub(crate) fn on_scene_init_finish(
     for (to, packet) in burst {
         world.resource_mut::<Outbox>().send_packet(to, packet);
     }
+    run_team_updated(world);
     cutscene::player_entered(world, scene, ctx.uid);
     let scene_id = entering.dest.scene_id;
     emit(

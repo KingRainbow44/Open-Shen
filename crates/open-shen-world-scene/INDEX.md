@@ -140,14 +140,15 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar entered, left and hidden,
   the full entry's per-avatar rows, `player_leaving`, `leaving`, `leaving_with`, scene `despawning`, `may_enter`,
-  `joining`, `joined`, `dungeon_id`, `movable`, `scene_locations` and `team_changed` hooks), `build_entity_info`
+  `joining`, `joined`, `dungeon_id`, `movable`, `scene_locations`, `team_changed` and `team_updated` hooks), `build_entity_info`
   (with the 7.2 int motion on avatar, monster, NPC, vehicle and item appears), `ShownLook` and the avatar costume notify,
-  `joining`, `joined`, `dungeon_id`, `movable`, `scene_locations` and `team_changed` hooks), `build_entity_info`, `ShownLook` and the avatar costume and trace effect notifies,
+  `joining`, `joined`, `dungeon_id`, `movable`, `scene_locations`, `team_changed` and `team_updated` hooks), `build_entity_info`, `ShownLook` and the avatar costume and trace effect notifies,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
   `team_resonance_list` changes without a team change, a depot or promote change, in
   `ResonanceResend` so embryo grants run first),
   `run_team_changed` (the `team_changed` hooks, official `onSceneTeamChange`'s rebuild before a
-  team change's update) and `mark_resonances_shown` (after an update that was built, so a burst
+  team change's update), `run_team_updated` (the `team_updated` hooks, right after that update or
+  the init burst) and `mark_resonances_shown` (after an update that was built, so a burst
   without one leaves the lists to `sync_team_resonance`).
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `InvokeVerdict`
   (`Withhold` lets the later handlers run but forwards nothing), `official_forward`
