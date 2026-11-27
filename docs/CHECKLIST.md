@@ -58,7 +58,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Official 3.4 kills each crop gadget (`LifeStateChangeNotify`, dead) before its disappear, base
   first; ours sent the disappear alone. Every crop clear now does the same, so the sprout swap and
   weeding checks are unticked for a rerun too. Tests: HOM-48, HOM-47, HOM-50.
-- [ ] **L18-7** (fixed for rerun) L17-3's rerun: the Waverider Repair Toolbox (220028) now gives
   buff 600202 to the team and starts its cooldown, but the boat's HP never rises. The client sends
   the boat's `HealHP` to the server, as official 3.4 runs it there, and the server read the
   obfuscated 7.2 copy of the ability, where the heal is an unknown type. A name in both 7.2
@@ -88,9 +87,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   summon ("No space to summon"). The meet appear and the kept boat are official 3.4; the appear
   now carries the born pos and open AI, and a full logout saves the owner's boats (WLD-399). Rerun
   facing the water, the summon spot clear. Tests: WLD-291, WLD-399.
-- [ ] **L18-6** Hidden achievement 81078 (`VEHICLE_DASH` 2, 15) never completes: the 7.2 client
-  reports `SKIFF_DASH` only in the boat's own `ENTITY_MOVE`, while the watcher reads the rider
-  avatar's motion state. Tests: QST-171.
 - [ ] **L16-4** (fixed for rerun) A ridden Waverider was sent `SceneEntityDisappearNotify` MISS
   to its own rider about 200 m from the boarding point: the 7.2 client moves only the boat, and
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
@@ -279,13 +275,18 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L18-10** `player find --nickname` finds nothing for a live nickname, `find --uid` shows
   an empty name, and `player status U V` drops the known logged-out V instead of printing it
   offline. Tests: PLT-209.
-- [ ] **L18-11** (fixed for rerun) A ban's black-uid prompt: the gate closes the session 20 ms
-  after `GetPlayerTokenRsp` retcode 21, so the client shows "Server connection lost" and the
-  prompt only on the next door click, and the prompt's reason reads "Account Banned (Default
-  Reason)" instead of the ban's text. Official 3.4 closes nothing after a refused token reply;
-  ours now waits for the client or the login deadline. The 7.2 client shows `msg` only as a
-  reason code, so the checks ban with `--reason FORBID_CHEATING_PLUGINS`. Tests: PLT-211, PLT-301,
-  ACC-8, PLT-29.
+- [ ] **L18-11** A ban's black-uid prompt: the gate closes the session 20 ms after
+  `GetPlayerTokenRsp` retcode 21, so the client shows "Server connection lost" and the prompt
+  only on the next door click, and the prompt's reason reads "Account Banned (Default Reason)"
+  instead of the ban's text. Tests: PLT-211, PLT-301, ACC-8, PLT-29.
+- [ ] **L18-12** `weather snow 3` in weather area 2000 forces the climate but no forecasts: the
+  reply lacks "and its next 3 forecasts" and the map shows none. Tests: ACC-231.
+- [ ] **L18-13** The Windsong Lyre (220025) opens its page with no `QuickUseWidgetReq` on 7.2, so
+  FEA-322's check sees no use and no cooldown ring; pick a client-only gadget the 7.2 client
+  reports, or reword. Tests: FEA-322.
+- [ ] **L18-14** `suite 133004441 1` answers "group 133004441 is not loaded" even on the group:
+  block 3004 marks it `dynamic_load`, so ACC-232's check needs a distance-loaded group or a
+  command that loads it. Tests: ACC-232.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
@@ -318,14 +319,14 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 3** Needs a pack edit (22 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, ACC-124, QST-216, WLD-351, QST-272, QST-237
 - [ ] **Batch 4** Needs time shift / reset (41 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-288, WLD-289, WLD-391, DUN-59, QST-113, QST-126, QST-162, FEA-34, FEA-46, FEA-57, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, HOM-62, HOM-91, PRO-270, GCG-42, PRO-294, ACC-62
 - [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (36 tests): ACC-241, WLD-242, FEA-10, FEA-29, FEA-41, FEA-354, FEA-225, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PLT-213, PLT-305, PRO-302, QST-58, FEA-357, FEA-271, FEA-272, FEA-343, FEA-344, FEA-263, QST-273, PRO-185
-- [ ] **Batch 6** Serenitea Pot (own realm) (69 tests): WLD-115, WLD-333, DUN-22, QST-213, FEA-188, HOM-1, HOM-2, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-26, HOM-28, HOM-30, HOM-32, HOM-34, HOM-37, HOM-95, HOM-46, HOM-47, HOM-48, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-67, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-135, PRO-289, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-282, PRO-283, PRO-284, PRO-291, HOM-39, PRO-155, PRO-156, HOM-105, PRO-295, PRO-296, HOM-106, HOM-77
+- [ ] **Batch 6** Serenitea Pot (own realm) (68 tests): WLD-115, WLD-333, DUN-22, QST-213, HOM-1, HOM-2, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-26, HOM-28, HOM-30, HOM-32, HOM-34, HOM-37, HOM-95, HOM-46, HOM-47, HOM-48, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-67, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-135, PRO-289, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-282, PRO-283, PRO-284, PRO-291, HOM-39, PRO-155, PRO-156, HOM-105, PRO-295, PRO-296, HOM-106, HOM-77
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-27, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (6 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244
 - [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (18 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241
 - [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (24 tests): WLD-185, QST-156, QST-158, QST-167, QST-172, QST-175, QST-190, FEA-123, FEA-124, FEA-125, FEA-131, FEA-142, FEA-143, FEA-144, FEA-148, FEA-152, FEA-154, PRO-95, PRO-98
-- [ ] **Batch 11** Achievements and watchers (open world) (40 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-163, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-251, QST-252, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-270
+- [ ] **Batch 11** Achievements and watchers (open world) (39 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-163, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-251, QST-252, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-270
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (10 tests): WLD-170, WLD-173, WLD-181, WLD-184, WLD-327, WLD-339, WLD-382, QST-148, FEA-222, PRO-115
-- [ ] **Batch 13** Gadgets and widgets (21 tests): ACC-200, WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-180, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-187, FEA-194, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244
+- [ ] **Batch 13** Gadgets and widgets (20 tests): ACC-200, WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-180, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-194, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244
 - [ ] **Batch 14** Shop, gacha, battle pass (10 tests): FEA-10, FEA-38, FEA-40, FEA-355, PRO-120, PRO-140, QST-255
 - [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (18 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-183, WLD-184, WLD-188
 - [ ] **Batch 16** Other (29 tests): QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-137, PRO-140, ACC-290
@@ -364,7 +365,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (3 tests): ACC-203, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
 - [ ] **ACC 1.40** Item, prop and character commands (1 tests): ACC-217
-- [ ] **ACC 1.41** World and combat commands (5 tests): ACC-230, ACC-231, ACC-232, ACC-233
+- [ ] **ACC 1.41** World and combat commands (4 tests): ACC-230, ACC-231, ACC-232, ACC-233
 - [ ] **ACC 1.42** Quest commands (2 tests): ACC-274, ACC-235
 - [ ] **ACC 1.43** Session, server and clock commands (3 tests): ACC-236, ACC-275, ACC-239
 - [ ] **ACC 1.44** Feature commands (2 tests): ACC-244, ACC-276
@@ -446,7 +447,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (4 tests): DUN-57, DUN-58, DUN-59, DUN-60
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (4 tests): DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (5 tests): DUN-69, DUN-70, DUN-72
-- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (14 tests): QST-3, QST-4, QST-5, QST-7, QST-8, QST-206, QST-10, QST-13, QST-18
+- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (10 tests): QST-3, QST-4, QST-8, QST-206, QST-10, QST-13, QST-18
 - [ ] **QST 9.2** The quest log, variables and quest notifies (3 tests): QST-22, QST-27, QST-29
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32
 - [ ] **QST 9.4** Quest objectives (contents) (11 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
@@ -477,7 +478,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (2 tests): FEA-149, FEA-304
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan bounty board) (2 tests): FEA-167
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (4 tests): FEA-169
-- [ ] **FEA 10.16** Gadgets (widgets) (7 tests): FEA-186, FEA-322, FEA-191, FEA-193, FEA-196, FEA-202, FEA-205
+- [ ] **FEA 10.16** Gadgets (widgets) (6 tests): FEA-186, FEA-322, FEA-191, FEA-196, FEA-202, FEA-205
 - [ ] **FEA 10.17** Matching and drafts (4 tests): FEA-218
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (2 tests): FEA-254

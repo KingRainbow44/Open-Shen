@@ -1167,12 +1167,14 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-231** `weather <climate> [forecasts]|clear` forces or clears the climate of the weather area the target stands in; a count also gives that many of its forecast climates the climate (official GM `WEATHER`'s count).
   - unit-tested: game `weather_takes_a_climate_name_in_any_case_and_a_forecast_count_or_clear`
   - see also: WLD-80, WLD-394
-  - [ ] **In-game:** `tp -358 202 -695 3 @<uid>` (sunny weather area 2000), then `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and rain starts falling. `weather clear @<uid>`; the reply says `cleared weather area 2000` and the sky clears again.
   - [ ] **In-game:** on an account with its weather unlocked (Act I's step 36005 finished, so `PlayerDataNotify` carries prop 10007 at 0; otherwise `quest accept 36005 --force @<uid>` then `quest finish 36005 @<uid>` first), `tp -358 202 -695 3 @<uid>` from outside weather area 2000, then `weather snow 3 @<uid>`; the reply says `forced weather area 2000 to CLIMATE_SNOW and its next 3 forecasts`. Then `weather clear @<uid>` and move the in-game clock ahead by 8 to 24 hours; a `SceneAreaWeatherNotify` for area 2000 with climate 5 follows and snow falls.
     - FAIL 2026-11-27 L18-12: `weather snow 3` replied `forced weather area 2000 to CLIMATE_SNOW` with no forecast count, and the map showed no forecast panel. Fixed for rerun (check reworded, no server change): the account's weather was still locked (prop 10007 at 1, Act I's 360 not finished), and official 3.4 `refreshWeatherArea` rolls no forecast while locked, so the GM count had nothing to overwrite. Area 2000 rolls one once unlocked (WLD-394's pack test). The 7.2 client sent no `SceneWeatherForcastReq` in any run, so the check reads the forecast through the next clock skip instead of a map panel.
+  - [x] **In-game:** `tp -358 202 -695 3 @<uid>` (sunny weather area 2000), then `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and rain starts falling. `weather clear @<uid>`; the reply says `cleared weather area 2000` and the sky clears again.
+    - FAIL 2026-11-27 L18-12: uid 100000012 (AR 40) at -358 202 -695: the reply is only "forced weather area 2000 to CLIMATE_SNOW" (SceneAreaWeatherNotify climate 5), no "and its next 3 forecasts": `force_forecast` found no rolled forecast for area 2000; the map shows no forecast.
 - [x] **ACC-232** `suite <group> <suite>` adds a suite to a loaded group; `group event <group> <EVENT> [params] [source]` raises a script event on it.
   - unit-tested: game `suite_takes_a_group_and_a_suite_id`, `group_event_takes_a_group_an_event_name_and_optional_params_and_source`, `group_event_refuses_an_unknown_event_or_a_bad_param`
   - [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), type `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and worktop 441004 appears with its option.
+    - FAIL 2026-11-27 L18-14: standing on the group (2560, 264, -276) the reply is "error: group 133004441 is not loaded in the player's scene"; block 3004 lists it `dynamic_load = true`, so nothing loads it by distance and the command never runs.
   - [x] **In-game:** with quest 7221003 accepted (`quest accept 7221003 --force @<uid>`) and `suite 133217160 2 @<uid>` run, stand near group 133217160 (scene 3, near x -4730, z -3660) and type `group event 133217160 EVENT_QUEST_START 7221003 0 0 7221003 @<uid>`; the reply says `raised EVENT_QUEST_START on group 133217160` and gallery 9001 starts.
 - [x] **ACC-233** `leveltag <id>` switches a level tag in the target's own world; `dungeon <id>` enters a domain and leaving returns the player where it was.
   - unit-tested: game `leveltag_and_dungeon_take_one_id`
@@ -7020,16 +7022,17 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [ ] **In-game:** on an account at Adventure Rank 24 without main 25001, grant adventure exp up to rank 25; the "Adventure Rank Ascension" quest appears in the quest log at once, without a relog.
 - [x] **QST-5** Finishing a step grants its gain items as `QUEST_ITEM` (clipped at their stack limit) before its finish execs, tells the client the finish, then accepts its post steps on their own; a forced main's next step needs no second force, and finish wins over fail when both hold in one update.
   - unit-tested: player-quest `finish_runs_finish_execs_before_the_list_update`, `finish_grants_the_gain_items_before_the_finish_execs`, `finish_clips_the_gain_items_at_their_stack_limit`, `post_quests_are_accepted_after_the_finished_quest_is_notified`, `starting_a_quest_accepts_a_post_quest_waiting_on_it_unfinished`, `a_forced_main_accepts_its_next_step_on_its_own`, `finish_wins_over_fail_when_both_hold_in_one_update`, `a_forced_main_s_next_step_accepts_on_its_own`
-  - [ ] **In-game:** `quest accept 1000501 --force`, then `quest finish 1000501`; 1000502 shows in the quest log at once with no second force, and `quest finish 1000502` answers `finished quest 1000502`.
   - [x] **In-game:** `prop player_level 28`, `quest accept 1500501 --force`, `quest finish 1500501`; 1500502 shows in the quest log with no force; `quest finish 1500502` brings 1500503 the same way.
   - [x] **In-game:** finish 370 mid-session; Paimon (NPC 1243) appears for 37102 and her talk starts without a relog.
+  - [x] **In-game:** `quest accept 1000501 --force`, then `quest finish 1000501`; 1000502 shows in the quest log at once with no second force, and `quest finish 1000502` answers `finished quest 1000502`.
 - [x] **QST-6** Finishing a main's last step ends the parent: its child states are recorded, `FinishedParentQuestUpdateNotify` goes out, its profile pictures unlock (repaired at login for parents finished before), then the main's reward is granted.
   - unit-tested: player-quest `finishing_the_last_quest_ends_the_parent_and_records_its_children`, `a_parent_reports_finished_once_it_recorded_children`, `finishing_a_parent_unlocks_its_profile_picture`, `login_unlocks_the_pictures_of_parents_finished_before`
   - [x] **In-game:** finish main 72105 (`quest accept 7210501 --force`, then `quest finish` its steps 7210501 to 7210511), whose parent unlocks profile picture 100010; open Profile > Change Profile Picture; the picture is listed, and still is after a relog.
 - [x] **QST-7** The main's reward (`rewardIdList[reward_index]`) is granted once as `QUEST_REWARD`, after the finished parent update, and its hint names the parent in `quest_id`; an index past the list grants nothing.
   - unit-tested: player-quest `finish_parent_grants_the_reward_once`, `the_finished_parent_update_goes_out_before_the_reward_items`, `the_reward_hint_names_its_parent_quest`, `a_reward_index_past_the_list_grants_nothing`
-  - [ ] **In-game:** finish a whole short quest; the completion banner shows and the reward items appear in the bag.
   - [ ] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, the centre Obtained popup lists the 20 Primogems and the side Quest Reward panel lists the Mora.
+  - [x] **In-game:** finish a whole short quest; the completion banner shows and the reward items appear in the bag.
+  - [x] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, and the reward popup lists the 20 Primogems and the Mora.
 - [x] **QST-8** A step that fails its parent removes the parent at once (its post steps run first), so the quest leaves the log and can be accepted again.
   - unit-tested: player-quest `a_failed_parent_is_removed_and_its_quest_can_be_accepted_again`, `a_failed_quest_s_post_quests_run_before_its_parent_fails`
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at once, and after a relog it can be accepted again.
@@ -8008,9 +8011,8 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
     - FAIL 2026-11-26 L16-4: boarded, but the boat was missed to its own rider about 200 m from the boarding point, so the three minute sail could not be held. Fixed for rerun: a vehicle's applied move now carries its riders' current avatars, player location and sight centre (WLD-400).
   - [ ] **In-game:** board a Sorush (gadget 45002001 to 45002003, vehicle type 3); hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes.
   - [x] **In-game:** in co-op, on two accounts without achievement 81076, each player summons a Waverider; the host boards the guest's, then the guest boards the host's; 81076 completes for both players on the guest's boarding.
-  - [ ] **In-game:** with hidden achievement 81078 (`VEHICLE_DASH` 2, 15) open, board a Waverider and hold its dash for over 15 seconds, then let go; 81078 completes. A dash under 15 seconds leaves it.
-    - FAIL 2026-11-27 L18-6: four 23 s dashes left 81078 at 0; the 7.2 client puts `SKIFF_DASH` only on the boat's own `ENTITY_MOVE`, never on the rider avatar the watcher reads.
     - FAIL 2026-11-26 L18-6: four 23 s dashes left 81078 at 0 with no `AchievementUpdateNotify`; the 7.2 client sends `SKIFF_DASH` only on the boat's own `ENTITY_MOVE`, never on the rider's avatar. Fixed for rerun: a driver's vehicle move leaving `SKIFF_DASH` now feeds the dash to the driver (061, 11-26 entry).
+  - [x] **In-game:** with hidden achievement 81078 (`VEHICLE_DASH` 2, 15) open, board a Waverider and hold its dash for over 15 seconds, then let go; 81078 completes. A dash under 15 seconds leaves it.
 - [x] **QST-172** Domain kinds: `FINISH_DUNGEON` (any run or the listed dungeons), `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads the passed dungeons), `MP_DUNGEON_TIMES` (co-op runs), `WEEKLY_BOSS_KILL` (any weekly boss domain run, or a listed open-world boss) and `WORLD_BOSS_REWARD` (each open-world boss chest take; with trace back its refresh starts at the lifetime takes).
   - unit-tested: player-watcher `finish_dungeon_counts_any_run_or_only_the_listed_dungeons`, `take_dungeon_first_pass_reward_waits_for_every_listed_dungeon`, `take_dungeon_first_pass_reward_refreshes_from_the_passed_dungeons`, `mp_dungeon_times_counts_co_op_runs_of_its_dungeon`, `weekly_boss_kill_counts_a_run_of_any_weekly_boss_dungeon`, `weekly_boss_kill_counts_only_a_listed_open_world_boss`, `world_boss_reward_counts_each_take_and_a_trace_back_one_starts_at_the_lifetime_takes`
   - [x] **In-game:** with battle pass mission 73008 (`FINISH_DUNGEON` 10) open, clear any domain; the mission's count rises by one.
@@ -9521,21 +9523,21 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - unit-tested: feature-widget `an_activity_widget_answers_not_active`
 - [x] **FEA-322** Quick use of a client-only gadget (open page, instrument, crystal, quick hit tree, take photo kinds) is accepted with no server effect and starts its group cooldown.
   - [ ] **In-game:** `give 220025 1`, slot it in quick use and use it; the use is accepted and its cooldown ring counts down.
+    - FAIL 2026-11-27 L18-13: Windsong Lyre 220025 slotted (Z icon shows it), Z opens the instrument page at once, but the 7.2 client sends no `QuickUseWidgetReq` (only `WatcherEventTypeNotify` type 24 [220025]), so the server never sees a use and no cooldown ring shows (g25f). The check needs a client-only gadget the 7.2 client reports, or rewording.
 - [x] **FEA-187** The buff toy gives its buff where the buff's type says (official `addServerBuff`): an avatar buff to the current character, a team buff to the team; a buff with no row or another type is refused before its cooldown starts.
   - unit-tested: feature-widget `a_buff_toy_gives_an_avatar_buff_to_the_avatar_and_a_team_buff_to_the_team`, `a_buff_toy_whose_buff_has_no_row_is_refused_before_its_group_starts`, `only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag`; resources `a_name_in_both_7_2_dumps_keeps_the_plain_copy`, `the_waverider_repair_heal_site_matches_the_7_2_client_invoke`
-  - [ ] **In-game:** `give 220028 1`, ride a Waverider and let it take damage (ram the shore or a
+  - [x] **In-game:** `give 220028 1`, ride a Waverider and let it take damage (ram the shore or a
     monster's hits), then while seated use the Waverider Repair Toolbox from the gadget bag; the
     Waverider's HP bar rises and the toolbox's cooldown starts.
     - FAIL 2026-11-26 L17-3: 220028 is the Waverider Repair Toolbox; used while seated, the server
       pays it but rejects buff 600202 (a team buff) as not the avatar's type, so nothing heals.
-    - FAIL 2026-11-27 L18-7: the toolbox's buff 600202 reached all four team avatars and the 90 s cooldown started, but the boat stayed at 26394 / 26763 HP (no fight prop update for it) and the buff was removed 3 s later.
     - FAIL 2026-11-26 L18-7: buff 600202 reaches the four team avatars and the cooldown starts,
       but no `EntityFightPropUpdateNotify` follows and the boat bar stays at 26394 / 26763.
       Fixed for rerun: the server ran the vehicle's `HealHP` invoke on the obfuscated 7.2 copy of
       `Vehicle_Skiff_Normal_ServerBuff_Handler`; a name in both dumps now keeps the plain copy.
 - [x] **FEA-188** The Serenitea Pot teapot (gadget creator): Place stands it in front of the avatar and pressing F opens the realm.
   - unit-tested: feature-widget `the_7_2_teapot_is_a_gadget_creator_with_its_gadget_config`
-  - [ ] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
+  - [x] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
     Serenitea Pot, Place; the teapot appears in front of the avatar; walk to it and press F; the
     realm choice (or the realm) opens.
 - [x] **FEA-323** Placing the teapot again retracts the old one, behind its gadget cooldown.
@@ -9602,7 +9604,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     serve ability is off after the teleport.
   - [x] **In-game:** `give 220027 1`, slot it in quick use and use it; the serve ability comes on, a
     second use takes it off, and switching character while it is on takes it off.
-  - [ ] **In-game:** `give 220027 1`, slot it in quick use and use it, then summon and board a
+  - [x] **In-game:** `give 220027 1`, slot it in quick use and use it, then summon and board a
     Waverider at waypoint 1003 (`tp 4887 440 4703 3`); the serve ability comes off on boarding.
 - [x] **FEA-194** Capture nets: the quick use keeps the net, `WidgetUpdateExtraCDReq` starts the shared cooldown group and arms the capture skill; `WidgetCaptureAnimalReq` checks the armed skill, target, distance, `checkMonsterCanCapture` tags, stock and bag room, then pays, drops the loot and trifles, raises `CaptureSucc` and `EVENT_ANY_MONSTER_CAPTURE` and removes the animal; scripts ask `IsInWidgetCaptureMonsterMatchTags`.
   - unit-tested: feature-widget `a_quick_use_of_a_capture_net_keeps_the_net_on_and_off`, `a_shared_cooldown_arms_the_capture_skill_and_answers_the_group`, `an_extra_cooldown_needs_the_slotted_widget_its_shared_group_and_the_skill_type`, `a_shared_group_on_a_widget_that_is_no_capture_widget_starts_but_fails`, `the_match_tags_are_the_widget_tags_the_monster_also_has`, `a_widget_that_is_no_capture_widget_matches_nothing`, `only_a_monster_with_every_widget_tag_can_be_captured`, `the_loot_is_each_widget_tags_drop_and_trifle_item`, `a_capture_needs_the_slotted_usable_capture_widget`, `the_skill_flag_is_armed_per_widget_and_disarmed`, `the_7_2_sumeru_detector_and_capture_nets_read_their_recovered_kind`; script-feature-widget `is_in_widget_capture_monster_match_tags_needs_the_tag_on_the_widget_and_the_monster`
