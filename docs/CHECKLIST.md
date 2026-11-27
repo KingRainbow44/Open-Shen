@@ -83,9 +83,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
   and the season intro replays on every open. Fixed for rerun: the notifies' own `is_viewed` is
   sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.
-- [ ] **L19-5** Hide and seek's seek shows the group's 210 s challenge timer, which runs out 30 s
-  before the map's 240 s seek stage ends; the other stage countdowns now draw (L4-3 closed).
-  Either the check's 240 s is wrong or the challenge should span the stage. Tests: WLD-347.
 - [ ] **H26-1** (fixed for rerun) Hide and seek: nothing keeps players in the play area or the
   hunter penned during prepare, pick and hide (reported by the human 2026-11-26). Official 3.4
   holds them only through the group (suite 3's walls, cage 118001 at state 0 with the hunter's
@@ -235,20 +232,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `slow_inputs` rose from 28 to 36, and the guest's own world logged a 491 ms call on its first
   leave. The slow warning is throttled to powers of two, so the log alone cannot show "no
   warning". Tests: ACC-42.
-- [ ] **L19-4** Hide and seek's `UpdatePlayerGalleryScore` calls (hunter win, caught hider) are
-  refused with "bad argument gallery_id" while gallery 7055 runs, and its
-  `AddExhibitionReplaceableData` keys (`hunter_catch_sum`, `is_hunter`, ...) are unknown. Nothing
-  shows in game; the gallery never gets the result. Tests: WLD-347.
 - [ ] **L19-3** Hide and seek's role banners never show: each player gets `NormalUidOpNotify`
   (8577) with `param_index` 16 or 17 at the hide, but both clients draw only a small "Adventure
   Rank 40" line. The 7.2 handler reads the index as sent and maps 16 and 17 to the hunter and
   rebel lines of `UidOpNotifyExcelConfigData`, queued on the in-level page's notice channel, so
   no server change; the next step is a live trace of that handler (051, "Hide and seek gallery
   and the seek's end"). Tests: WLD-347.
-- [ ] **L19-5** (fixed for rerun) The seek's stage info says 240 s but the group's challenge runs
-  210 s. Official 3.4 keeps the map's 240 s as the ceiling and ends the seek from the group's
-  result update at the challenge's end, which L19-4 refused; it now ends the stage, and the check
-  reads the group's 210 s. Tests: WLD-347.
 - [ ] **L19-8** Quest 380's chest puts Dvalin's tear (100158) in the bag, but 38003
   (`QUEST_CONTENT_OBTAIN_ITEM` 100158) finishes only at the next login. Tests: QST-79.
 - [ ] **L19-7** (official, check added for rerun) Matching Domain 5008, the world level 5 player
