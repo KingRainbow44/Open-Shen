@@ -233,6 +233,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Custom(scene::suite),
         },
         CommandSpec {
+            name: "dynamicgroup",
+            aliases: &[],
+            usage: scene::DYNAMIC_GROUP_USAGE,
+            summary: "register a dynamic_load group of the player's scene so it loads by distance",
+            node: Some("command.dynamicgroup"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(scene::dynamic_group),
+        },
+        CommandSpec {
             name: "group",
             aliases: &[],
             usage: scene::GROUP_USAGE,

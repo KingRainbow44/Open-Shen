@@ -445,7 +445,9 @@ Tests: `scripts.rs` `a_point_resolves_by_name_in_its_scene_or_from_its_placed_fo
   step and that step's begin exec runs again; `time_var.rs`'s `Login` hook starts the time-var
   check timer (official `tryStartCheckQuestTimeVarTimer`).
 - `PlayerPhase::Login` (official `refreshQuestComp`, in this order): refresh every live quest's
-  state-driven contents; roll back every main with a step in the book to its highest-order
+  state-driven contents, skipping in co-op mode a single-mode main's step marked
+  `isRefreshSingleModeOnly` (official `internalRefreshQuestProgress`; the flag is server data read
+  from `Server/QuestAccept.json`, 079#quest-single-mode-refresh-flag); roll back every main with a step in the book to its highest-order
   live `isRewind` step, a main with none left alone (official `tryRollbackAllParentQuest`, the
   checkpoint return players see after logging out mid-quest); accept with no event
   (`tryAcceptQuestByCond(QUEST_COND_NONE)`) the entrances of every main with no parent
@@ -1784,3 +1786,10 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   (`internalRefreshQuestProgress`) skips only `is_refresh_single_mode_only` rows, hence the finish
   at login. Pinned by `a_host_left_alone_in_co_op_mode_still_holds_back_single_mode_quests`; the
   checks are up for a rerun in single-player mode.
+- [11-27-2026] (00:58:54) QST-274 on `fix/player-core-depot-change-skill-reset`: the login
+  refresh skips, in co-op mode, a single-mode main's step marked `isRefreshSingleModeOnly`, as
+  official 3.4 `internalRefreshQuestProgress`. No 7.2 quest binout key matches the official rows,
+  so the flag is server data: `SubQuestRow.is_refresh_single_mode_only` is set from a
+  `Server/QuestAccept.json` row's `isRefreshSingleModeOnly` (default off) and no pack row carries
+  it yet (079#quest-single-mode-refresh-flag). Tests seen failing first; the in-game check under
+  QST-274 waits on that data, not run.

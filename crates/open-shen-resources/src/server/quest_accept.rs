@@ -45,6 +45,8 @@ pub(crate) struct QuestAcceptRow {
     /// Official `quest_item_id_list`; written only while the binout sub quest carries none.
     #[serde(default)]
     pub gain_items: Vec<GainItem>,
+    #[serde(default)]
+    pub is_refresh_single_mode_only: bool,
     pub source: OverlaySource,
     /// `{"acceptCond": "BinOutput/Quest"}`: the seed file of each field, for curators only.
     #[serde(default, rename = "seededFrom")]
@@ -133,6 +135,21 @@ mod tests {
                 count: 1
             }]
         );
+    }
+
+    #[test]
+    fn an_accept_row_reads_the_single_mode_refresh_flag_and_defaults_it_off() {
+        let rows: Vec<QuestAcceptRow> = serde_json::from_str(
+            r#"[{"subId": 80004, "isRefreshSingleModeOnly": true, "source": "FanSeed"},
+                {"subId": 80003, "source": "FanSeed"}]"#,
+        )
+        .unwrap();
+
+        let flags: Vec<bool> = rows
+            .iter()
+            .map(|row| row.is_refresh_single_mode_only)
+            .collect();
+        assert_eq!(flags, [true, false]);
     }
 
     #[test]

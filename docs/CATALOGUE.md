@@ -251,7 +251,6 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
   - partial: a full inbox kicks its session and slow inputs are counted; no timer, boundary or stamp loop spins after a clock move (audited; die records and group unloads no longer pile up after a set back); log lines no longer block a worker; the per-input and per-tick world paths were audited for scans that grow with the entity count (one quadratic view diff fixed) / the near 100% worker was never profiled: the last co-op server log answers pings within 15 ms at 450 inputs a second, so a profile of a loaded run is what remains; a co-op join or kick held the host's world for 0.4 to 0.85 s: the watcher login pass now refreshes the combat ability grants once, the co-op checks read each quest's mp block flag instead of the quest table, and the join and leave log their phase times, slow hooks their plugin and slow world or deferred calls their own time / the guest's quest login round now reads each main's startability from a per-pack memo instead of working it out about 6500 times, a content event copies a quest's progress only when it moves it, and the activity conds recheck once per react pass instead of once per `QuestStateChanged` (about 150 per login); the ignored game bench `a_guest_leaving_and_rejoining_three_times_stalls_neither_world` measures the host world's wait per leave and rejoin, on saved players too
   - unit-tested: game `a_joined_world_keeps_its_pace_after_a_clock_shift_and_reset`, `a_started_mp_block_quest_makes_mp_mode_unavailable`; world-combat `a_death_after_a_clock_set_back_drops_the_records_stamped_later`; world-group `a_clock_set_back_still_unloads_a_group_out_of_range_after_the_delay`; player-watcher `a_held_refresh_grants_the_group_once_the_hold_ends`, `a_hold_without_a_combat_change_leaves_the_avatars_untouched`; player-quest `a_loaded_quest_carries_its_rows_mp_block_flag`, `a_world_reads_what_the_gate_works_out_on_every_read`, `other_handlers_or_another_pack_get_their_own_startability`; feature-activity `a_burst_of_quest_changes_in_one_settle_rechecks_the_conds_once`, `a_quest_change_still_meets_the_cond_its_settle_made_true`
   - [x] **In-game:** with a host and a guest fighting at a hilichurl camp, run `time shift +8h`, wait 20 s, run `time reset` and keep fighting for six minutes; ping replies stay under a second and requests such as opening the map answer at once.
-    - FAIL 2026-11-27 L19-2: three leave/rejoin cycles raised the host world's `slow_inputs` from 28 to 36 (no WARN printed: the warning is throttled to powers of two), and the guest's first leave logged "a world call took 491ms".
   - [ ] **In-game:** host and guest in co-op, guest leaves and rejoins 3 times; the host world's `world stats` debug line (once a minute, `world{kind=Big owner=<host uid>}`) shows `slow_inputs` (inputs over `slow_input_ms`, 50 ms by default) unchanged from the line before the first leave to the line after the last rejoin, and neither world logs `a world call took`. The slow-input warning is throttled to the first and each power of two, so the counter is the evidence, not the warning.
     - FAIL 2026-11-27 L19-2: on the optimised build the host world's `slow_inputs` went from 27 to 36 over the three cycles (no warning printed, as the throttle skipped those counts), and the guest's own world logged `a world call took 491.304971ms` on the first leave, right after its `Spawned` hooks and daily reset. Fixed for rerun: the join's settle rechecked every activity cond once per `QuestStateChanged` and the quest login worked out every main's startability again for each accept; both now run once (see the partial line). Rerun reading the counter as the check now says.
 - [x] **ACC-43** A request's response is flushed after every notify it caused, carries the request's client sequence, and unknown, undecodable or misrouted packets are dropped without a response.
@@ -483,7 +482,6 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
   - [x] **In-game:** send the server contact `give 203 1`; the reply refuses the grant and the Genesis Crystal counter is unchanged.
 - [x] **ACC-93** Currency caps: each currency past its cap answers its official retcode, resin is capped at its hard max, a merged count past u32 is lost by a plain grant and mailed whole by a grant that can mail.
   - unit-tested: player-core `each_currency_past_its_cap_answers_the_official_retcode`, `resin_is_capped_at_the_hard_max`, `a_currency_refuses_only_a_u32_overflow`, `a_merged_count_past_u32_is_lost_by_grant_and_mailed_whole_by_grant_or_mail`
-    - FAIL 2026-11-27 L18-8: with `command.give` granted the reply is "error: count must be in 1..=1000000; usage: give <item_id> [count]", so the command refuses before the Mora cap; Mora unchanged, cap retcode never reached.
   - [x] **In-game:** with Mora raised to within 1000000 of 4294967295, send the server contact `give 202 1000000`; the reply refuses with the Mora cap retcode (627) and the Mora counter is unchanged.
 
 ### 1.13 Bag limits and overflow
@@ -771,8 +769,8 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), ga
 ### 1.25 Traveler elements
 Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056, 059. Milestone: M5.
 
-- [x] **ACC-148** A quest that changes the traveler's element moves the current avatar to the depot whose energy skill costs that element, opens its state, rebuilds its stats and abilities, tells the scene (`AvatarSkillDepotChangeNotify`) and the watchers; every depot used stays listed with its levels.
-  - unit-tested: player-core `the_wind_depot_is_the_candidate_whose_energy_skill_costs_wind`, `changing_to_wind_moves_the_current_avatar_and_tells_the_client`, `changing_element_tells_the_watchers_the_old_and_new_element`, `the_unlocked_depot_list_names_every_depot_the_avatar_has_used`, `a_depot_change_swaps_the_skill_depot_source`, `a_round_trip_keeps_every_depot_of_a_traveler`
+- [x] **ACC-148** A quest that changes the traveler's element moves the current avatar to the depot whose energy skill costs that element, opens its state, rebuilds its stats and abilities, tells the scene (`AvatarSkillDepotChangeNotify`) and the watchers; every depot used stays listed with its levels. As official `changeSkillDepotId`'s `clearSkill`, every skill cooldown and spent charge is dropped, and `AvatarSkillInfoNotify` goes to the owner when the new depot lists a skill (official `notifySkillInfo`).
+  - unit-tested: player-core `the_wind_depot_is_the_candidate_whose_energy_skill_costs_wind`, `changing_to_wind_moves_the_current_avatar_and_tells_the_client`, `changing_element_tells_the_watchers_the_old_and_new_element`, `the_unlocked_depot_list_names_every_depot_the_avatar_has_used`, `a_depot_change_swaps_the_skill_depot_source`, `a_round_trip_keeps_every_depot_of_a_traveler`, `a_depot_change_clears_every_skill_cooldown_and_sends_no_empty_skill_info`, `a_depot_change_resends_the_skill_info_of_the_new_depot`
   - [ ] **In-game:** on a fresh account reach the quest step that makes the traveler Anemo; the talents page shows the Anemo skills and the elemental skill on the field is Anemo.
 - [x] **ACC-149** Resonating with another element at a Statue of The Seven (`AvatarChangeElementTypeReq`, official `onAvatarChangeElementTypeReq`): in the world scene the player stands in, an area the world owner unlocked (`AREA_LOCKED` otherwise) whose level 1 row names an element, for the traveler only; the energy is zeroed and the depot changes as ACC-148.
   - crates: player-core (`avatar/depot.rs`), resources (`excel/scene.rs`), game seam `avatar.rs`
@@ -780,6 +778,7 @@ Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056
   - partial: the request is handled / no `AvatarChangeElementTypeRsp` is sent: its 7.2 id is not told apart from the scene module's other retcode-only replies, and the 7.2 statue sends 9279 without waiting for one, so a refusal is only logged
   - [ ] **In-game:** resonate the traveler with a second element at a statue, then open the talents page; both elements' talents can be viewed and the second keeps its levels after a relog.
   - [x] **In-game:** with Liyue's statue activated, choose 'Resonate with Geo' at it; the gate trace shows `AvatarChangeElementTypeReq` 9279 with area 9 and scene 3, then `AvatarSkillDepotChangeNotify` with the Geo depot, the traveler's elemental skill on the field is Geo, and the server log has no refusal.
+  - [ ] **In-game:** use the traveler's Anemo elemental skill, resonate with Geo at Liyue's statue while it still cools down, then relog at once; the traveler's `AvatarInfo` in `AvatarDataNotify` lists no `skill_map` cooldown for the Anemo skill.
 - [ ] **ACC-150** The traveler's Pyro, Hydro and Cryo depots grant their element's abilities.
   - blocked: server data (079 "Traveler Pyro, Hydro and Cryo ability groups")
 
@@ -1173,21 +1172,21 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-231** `weather <climate> [forecasts]|clear` forces or clears the climate of the weather area the target stands in; a count also gives that many of its forecast climates the climate (official GM `WEATHER`'s count).
   - unit-tested: game `weather_takes_a_climate_name_in_any_case_and_a_forecast_count_or_clear`
   - see also: WLD-80, WLD-394
-  - [ ] **In-game:** on an account with its weather unlocked (Act I's step 36005 finished, or quest 35722 finished for the clock and `prop IS_WEATHER_LOCKED 0 @<uid>` first), `tp -358 202 -695 3 @<uid>` from outside weather area 2000, then `weather snow 3 @<uid>`; the reply says `forced weather area 2000 to CLIMATE_SNOW and its next 3 forecasts`. Then `weather clear @<uid>` and move the in-game clock ahead by 8 to 24 hours; a `SceneAreaWeatherNotify` for area 2000 with climate 5 follows and snow falls.
   - [x] **In-game:** on an account with its weather unlocked (Act I's step 36005 finished, so `PlayerDataNotify` carries prop 10007 at 0; otherwise `quest accept 36005 --force @<uid>` then `quest finish 36005 @<uid>` first), `tp -358 202 -695 3 @<uid>` from outside weather area 2000, then `weather snow 3 @<uid>`; the reply says `forced weather area 2000 to CLIMATE_SNOW and its next 3 forecasts`. Then `weather clear @<uid>` and move the in-game clock ahead by 8 to 24 hours; a `SceneAreaWeatherNotify` for area 2000 with climate 5 follows and the sky turns as it does under a direct `weather snow` (the 7.2 client draws area 2000's snow as overcast, no flakes).
-  - [x] **In-game:** on an account with its weather unlocked (Act I's step 36005 finished, so `PlayerDataNotify` carries prop 10007 at 0; otherwise `quest accept 36005 --force @<uid>` then `quest finish 36005 @<uid>` first), `tp -358 202 -695 3 @<uid>` from outside weather area 2000, then `weather snow 3 @<uid>`; the reply says `forced weather area 2000 to CLIMATE_SNOW and its next 3 forecasts`. Then `weather clear @<uid>` and move the in-game clock ahead by 8 to 24 hours; a `SceneAreaWeatherNotify` for area 2000 with climate 5 follows and snow falls.
   - [x] **In-game:** `tp -358 202 -695 3 @<uid>` (sunny weather area 2000), then `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and rain starts falling. `weather clear @<uid>`; the reply says `cleared weather area 2000` and the sky clears again.
 - [x] **ACC-232** `suite <group> <suite>` adds a suite to a loaded group; `group event <group> <EVENT> [params] [source]` raises a script event on it.
   - unit-tested: game `suite_takes_a_group_and_a_suite_id`, `group_event_takes_a_group_an_event_name_and_optional_params_and_source`, `group_event_refuses_an_unknown_event_or_a_bad_param`
   - [ ] **In-game:** `tp -4489 369 -4250 3 @<uid>` (group 133222301, distance-loaded, its first load leaves the empty suite 4), then type `suite 133222301 1 @<uid>`; the reply says `added suite 1 to group 133222301` and the challenge pedestal 301002 appears with worktop 301003 on it, offering its start option.
-    - FAIL 2026-11-27 L18-14: standing on the group (2560, 264, -276) the reply is "error: group 133004441 is not loaded in the player's scene"; block 3004 lists it `dynamic_load = true`, so nothing loads it by distance and the command never runs. Fixed for rerun (check reworded, no server change): official 3.4 `GROUP_SUITE` answers `findGroup failed.` for a group the scene has not loaded and leaves dynamic groups to its separate `DYNAMICGROUP` command, so the check moves to distance-loaded group 133222301.
+    - FAIL 2026-11-27 L18-14: standing on the group (2560, 264, -276) the reply is "error: group 133004441 is not loaded in the player's scene"; block 3004 lists it `dynamic_load = true`, so nothing loads it by distance and the command never runs. Fixed for rerun (check reworded, no server change): official 3.4 `GROUP_SUITE` answers `findGroup failed.` for a group the scene has not loaded and leaves dynamic groups to its separate `DYNAMICGROUP` command, so the check moves to distance-loaded group 133222301. `dynamicgroup reg` (ACC-291, official GM `DYNAMICGROUP REG`) now loads 133004441 for the original check.
   - [x] **In-game:** with quest 7221003 accepted (`quest accept 7221003 --force @<uid>`) and `suite 133217160 2 @<uid>` run, stand near group 133217160 (scene 3, near x -4730, z -3660) and type `group event 133217160 EVENT_QUEST_START 7221003 0 0 7221003 @<uid>`; the reply says `raised EVENT_QUEST_START on group 133217160` and gallery 9001 starts.
+- [x] **ACC-291** `dynamicgroup reg <group>` registers a `dynamic_load` group of the target's scene (official GM `DYNAMICGROUP REG`), so it loads by distance and `suite` and `group event` reach it; any other group is refused.
+  - unit-tested: game `dynamicgroup_takes_reg_and_a_group_id`
+  - see also: ACC-232
+  - [ ] **In-game:** `tp 2560 266 -276 3 @<uid>` (group 133004441, `dynamic_load` in block 3004), then `dynamicgroup reg 133004441 @<uid>`; the reply says `registered dynamic group 133004441 in scene 3`. Then `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and challenge worktop 441004 appears with its start option.
 - [x] **ACC-233** `leveltag <id>` switches a level tag in the target's own world; `dungeon <id>` enters a domain and leaving returns the player where it was.
   - unit-tested: game `leveltag_and_dungeon_take_one_id`
   - see also: WLD-98
   - [ ] **In-game:** in your own world, type `leveltag 2 @<uid>`; the scene 5 level tag switches from day to night. As a guest in another world it answers `<uid> is not in their own world`.
-    - FAIL 2026-11-26 L16-5: the player lands at scene 50055's born point and falls into the abyss
-      in a loop (`ABYSS` death); abandoning returns him where he typed it.
   - [x] **In-game:** type `dungeon 4200 @<uid>`; the loading screen runs and the player stands in dungeon 4200; leaving it returns the player where they typed it.
 
 ### 1.42 Quest commands
@@ -1687,9 +1686,6 @@ Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
     `a_costume_and_trace_effect_change_together_sends_each_notify_once`
   - [x] **In-game:** in co-op, the host changes the on-field avatar's trace effect; the guest sees
     the new effect on the next attack without a relog.
-    - FAIL 2026-11-26 L16-2: no trace effect can be owned: `give 215006` (Zhongli's Echo)
-      answers -1 and nothing calls the trace unlock, so the Dressing Room's Echo stays locked.
-    - FAIL 2026-11-26 L16-2: `give 215006` (Zhongli's Echo) was refused with retcode -1 and Dressing Room > Echo stayed locked, so no trace effect could be owned and the check never started. Fixed for rerun: a trace effect item now unlocks its trace effect on grant (ACC-157); `give 215006` first, then rerun it.
 
 ### 2.5 Entity ids and the scene entity
 Crates: world-scene (`ids.rs`, `entity.rs`, `scene.rs`, `kind.rs`). Plans: 039. Milestones: M1.
@@ -4355,10 +4351,6 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     with the guest standing beside the host and once with the guest joining while the field is up;
     each time the guest's screen draws the moon field on the ground as the host's does, and the
     field entity (gadget 41125001) in the guest's `SceneEntityAppearNotify` carries `life_state` 1.
-    - FAIL 2026-11-26 L17-2: the host drew the field, the guest (joined while it was up) did not;
-      its appear carried no `life_state`. Fixed for rerun: the field's config takes
-      `useCreatorProperty`, and a client gadget now copies its prop owner's props as official 3.4
-      does, so it is created alive.
   - [ ] **In-game:** in co-op, the guest fights the Zharptitsa while the host stands next to it, so
     the host's client raises the ice pillars; on the guest's screen the guest's hits wear a pillar
     down and the pillars' blasts hurt the guest, which needs the pillar's camp in its appear.
@@ -5778,6 +5770,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     - Not fixed, client recovery: the 7.2 handler reads `param_index` from field 14 as sent and
       maps 16 and 17 through `UidOpNotifyExcelConfigData` to the hunter and rebel lines of the
       7.2 text map, queued on the in-level page's notice channel; what the run drew instead
+  - [x] **In-game:** (L18-2) with the setup above, the prepare opens the hide and seek pick page
       needs a live trace of that handler (051, "Hide and seek gallery and the seek's end").
   - [x] **In-game:** (L18-2) with the setup above, the prepare opens the hide and seek pick page
     on both clients, which names the hunter and the hider (each player's card shows its current
@@ -6367,7 +6360,6 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
   - [ ] **In-game:** with Wavebreaker's Fin on a polearm user, use the burst on a training dummy with a four-member team, then swap two members for avatars with lower max energy (team change) and burst again; the second burst's damage is lower.
   - [x] **In-game:** capturing packets in co-op, let a hilichurl trigger the Aquila Favonia passive of the host's field avatar, then within 15 s have the host swap another member of the team out (team change); the guest's `SceneTeamUpdateNotify` carries that avatar's `avatar_info.equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000. A team update more than 15 s after the trigger lists none.
   - [x] **In-game:** capturing packets, let a hilichurl trigger the Aquila Favonia passive of the field avatar, then log out at once and log back in; the login's `AvatarDataNotify` carries that avatar's `equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000, and getting hit below full HP again before that time is up does not trigger the passive.
-    - FAIL 2026-11-25 L12-4: the login `AvatarDataNotify` carried `{111501, left_cd_time 11600}`, yet a hit 4 s after login healed again and the server restarted the cooldown (`AvatarEquipAffixStartNotify` 15000). Fixed for rerun: the cooldown is re-sent after the avatar appears.
   - [ ] **In-game:** let a hilichurl trigger the Aquila Favonia passive of the field avatar, then enter a domain at once; if the load ends inside the 15 s, getting hit below full HP before they are up does not trigger the passive.
 - [x] **CMB-154** The seam keeps its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146; human, 11-24-2026).
 
@@ -6517,21 +6509,17 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - unit-tested: world-ability `set_global_value_v2_sets_and_notifies_the_scene`, `set_global_value_v2_clamps_a_limited_value_and_leaves_a_random_one_to_the_client`
   - [x] **In-game:** in co-op, both players use their skills and bursts on a hilichurl camp; the
     effects play on both clients, and the server log has no `AbilityInvocationFailNotify` other than
-    - FAIL 2026-11-26 L16-7: effects show on both clients, but the team entity's REMOVED for instanced modifier 8 is refused (`has no modifier InstancedModifierId(8)`).
     `invoke target ... is not in the scene` for a monster or gadget that died a moment before, and
     a team entity modifier `REMOVED` whose add rode in an init the sender sent for another
     player's client gadget (official 3.4 fails those the same way). The 7.2 client sent no
     `SetGlobalValueV2` invoke for Charlotte's hold E or Chiori's E.
-    - FAIL 2026-11-26 L16-7: the host's team entity refused `REMOVED` of instanced modifier 8, and a gadget target (Amber's bunny) was not in the scene. Fixed for rerun (check reworded, no server change): the host's client sent `ClientAbilityInitFinishNotify` for the guest's Mavuika battle weapon gadget, carrying that modifier's add on its own team entity; official 3.4 drops such an init whole (`canHandleAbilityInvoke` on the notify's entity) and answers the later `REMOVED` with `AbilityInvocationFailNotify`, as here. The bunny died 6 ms before the invoke naming it, the same race as the monsters.
 - [x] **CMB-161** `CopyGlobalValue` copies the applier's reaction damage into the server map, only under its switch and its one rule.
   - unit-tested: world-ability `copy_global_value_copies_the_applier_reaction_damage_into_the_server_map`, `copy_global_value_copies_nothing_off_the_switch_or_its_one_rule`
 - [ ] **CMB-109** The stage 1 value actions left: `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap` and `SetOvergrowDamgeToGlobalValue`.
   - blocked: client recovery (their 7.2 inputs, see 045's progress)
 - [x] **CMB-110** `ChangeTag` adds and removes entity tags with an `EntityTagChangeNotify` to the whole scene (none off any scene); the tags ride in `SceneEntityInfo.tag_list`.
   - unit-tested: world-ability `change_tag_adds_and_removes_entity_tags`, `change_tag_notifies_every_player_in_the_scene`, `change_tag_off_any_scene_keeps_the_tag_and_sends_nothing`, `entity_info_carries_the_entity_tags`
-    - FAIL 2026-11-26 L17-2: add notify and the guest's `tag_list` arrive, but when the field ends (disappear to both, `EvtDestroyGadgetNotify`) no `EntityTagChangeNotify` with `is_add` false reaches either client.
   - [x] **In-game:** capturing packets, use Columbina's elemental burst, then have a co-op guest join while its field is up; the host receives an `EntityTagChangeNotify` when the tag is added, the field entity in the guest's `SceneEntityAppearNotify` carries `tag_list` `["Columbina_ElementalBurst_MoonField"]`, and when the field ends it leaves both clients through `SceneEntityDisappearNotify` with no `EntityTagChangeNotify` `is_add` false (official 3.4 erases a tag only through `ChangeTag`, which the field's ability never runs with `isAdd` false).
-    - FAIL 2026-11-26 L17-2: the add notify and the guest's `tag_list` were right, but no `EntityTagChangeNotify` `is_add` false reached either client when the field ended. Fixed for rerun: official 3.4 sends none (a tag leaves only through a `ChangeTag` action, never at death), so the check is reworded to official.
 - [x] **CMB-111** `UseItem` requests the item from an avatar using it on itself (`UseItemFromAbility`, taken from the bag by ACC-114); `RequestEscoffierFood` emits `AbilityCookRequested` for the target avatar or its top owner avatar (the cook is FEA-105, its dish FEA-106).
   - unit-tested: world-ability `use_item_requests_the_item_from_the_avatars_player`, `use_item_aimed_at_another_entity_requests_nothing`, `use_item_on_a_non_avatar_requests_nothing`, `request_escoffier_food_emits_ability_cook_requested_for_the_avatar`, `request_escoffier_food_on_a_gadget_names_its_owner_avatar`, `request_escoffier_food_without_an_avatar_emits_nothing`
   - partial: the intents and the seam routes are built / the cooked dish's drop waits on FEA-106 (079 "Escoffier cook drops")
@@ -7096,6 +7084,9 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - unit-tested: player-quest `login_accepts_what_holds_and_leaves_blocked_mains_alone`, `login_tries_only_the_entrances_of_a_main_with_no_parent`, `login_accepts_the_steps_of_a_forced_main`, `the_login_refresh_sends_no_quest_packets`, `login_rolls_a_parent_back_to_its_last_live_rewind_step`, `login_drops_a_rewind_step_whose_conds_no_longer_hold_before_accepting_its_next`, `the_login_rollback_runs_before_the_login_accepts`, `login_leaves_a_parent_with_no_live_rewind_step_alone`
   - [x] **In-game:** on an account with 39401 finished, 39303 not and 39404 not live (uid 100000012's save), relog; 39404 is not accepted at login (absent from `QuestListNotify` and from the quest log) and 39401 is gone too (L11-5).
   - [x] **In-game:** on the same account, relog with the gate trace on; the login burst's `IS_MP_MODE_AVAILABLE` (prop 10018) is 1, no later notify flips it to 0 and back, and the Co-Op Mode button is active after the loading screen (L11-5).
+- [x] **QST-274** The login refresh skips a step marked `isRefreshSingleModeOnly` of a single-mode main while the player is in co-op mode (official `internalRefreshQuestProgress`); a later login outside co-op refreshes it. The flag is read from `Server/QuestAccept.json`, as no 7.2 quest binout row carries it.
+  - unit-tested: player-quest `a_single_mode_only_step_waits_for_a_login_outside_co_op_to_refresh`; resources `an_accept_row_reads_the_single_mode_refresh_flag_and_defaults_it_off`, `an_accept_row_marks_its_sub_quest_refreshed_in_single_mode_only`
+  - [ ] **In-game:** with a single-mode step the pack marks `isRefreshSingleModeOnly` (main 800's steps are) live and its state content already met, join another player's world; the step stays unfinished in the guest's login burst, and a solo relog finishes it.
 - [x] **QST-12** The Statues of the Seven: all 63 statue resonance steps are accepted at login past 35205, or live on 353's finish, none before; a statue talk finishes only its own step, unlocks its waypoint and reveals its map area, then the statue offers its offering talk.
   - unit-tested: player-quest `the_statues_of_the_seven_are_startable`, `a_save_past_the_first_statue_accepts_every_statue_at_login`, `finishing_the_first_statue_accepts_every_statue_and_the_next_act_one_steps`, `a_save_before_the_first_statue_holds_no_statue_step`, `a_statue_talk_finishes_its_own_step_while_the_others_wait`
   - [x] **In-game:** on an account past Act I's first statue (35205 finished), log in, run `tp 1934 196 -1266 3` and walk to the Galesong Hill statue (NPC 1203); it offers its resonate talk with Paimon. Finish it: point 4 unlocks as a waypoint and the map reveals area 2. Talk to the statue again; it now offers the Anemoculus offering talk.
@@ -7406,8 +7397,8 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** finish quest 73014's step that refreshes group 133303011; the group's gadgets change to its suite 4.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's gadgets or monsters appear around the step's marker.
   - [ ] **In-game:** finish a quest step whose script waits on `EVENT_QUEST_FINISH`; the group's next stage plays.
-  - [ ] **In-game:** `quest clear 354`, play to 35404 at `tp 2291 213 -1124 3`; the airborne slime target spawns and killing it advances 35404.
-  - [ ] **In-game:** `quest clear 360` far from Q360qq1, then `tp 2193 216 -1129 3`; the hilichurl at 2187,-1149 is there and killing it finishes 36001.
+  - [x] **In-game:** `quest clear 354` (35401 waits on 35505 finished), play to 35404 at `tp 2291 213 -1124 3`; the airborne slime target spawns and killing it advances 35404.
+  - [x] **In-game:** `quest clear 360` far from Q360qq1 (36001 waits on 35403 finished), then `tp 2193 216 -1129 3`; the hilichurl at 2187,-1149 is there and killing it finishes 36001.
   - [x] **In-game:** in Act III's 388, finish step 38801 (its plot after the 1062 trigger); the three monsters of group 133004015 (scene 3, near x 2318, z -71) appear, which its empty suite never spawned.
 - [x] **QST-71** Dynamic group execs (loading is WLD-114, the revise level WLD-375): `REGISTER_DYNAMIC_GROUP` (scene and group lists paired, a dungeon or non-player scene ending them; the group then refreshed to its init suite), `REGISTER_DYNAMIC_GROUP_ONLY` and `UNREGISTER_DYNAMIC_GROUP` (now, or once out of range when `params[1]` is 1), each with the quest's revise level; the owner's login clears dynamic saves its rollbacks unregistered.
   - unit-tested: player-quest `register_dynamic_group_pairs_scenes_with_groups_and_stops_at_a_dungeon`, `register_dynamic_group_only_finds_the_scene_of_its_first_group`, `unregister_dynamic_group_waits_for_range_only_on_a_non_zero_params_1`
@@ -7462,9 +7453,7 @@ Crates: game (seam `quest.rs`, `quest_entity.rs`, `quest_transmit.rs`), script-p
     - FAIL 2026-11-27 L19-8: the tear appeared beside Paimon and went into the bag, but 35504 finished only after a relog.
     - FAIL 2026-11-27 L19-8: the tear was still there after 10 minutes and went into the bag, but 35504 finished only after a relog.
   - [ ] **In-game:** in quest 379, reach step 37902 in scene 1009; the Holy Lyre (70300200) the client creates stays next to the avatar with no `SceneEntityDisappearNotify` for it, and the lyre repair page of step 37903 advances.
-  - [ ] **In-game:** in quest 380, reach step 38003 by the statue (scene 3 near x 2353, z -1732); the chest (70211021) spawns there, opening it puts Dvalin's tear (100158) in the bag, and 38003 finishes.
-    - FAIL 2026-11-27 L19-8: the chest spawned and opening it put Dvalin's tear in the bag, but 38003 stayed running until a relog finished it.
-    - FAIL 2026-11-27 L19-8: the chest opened and the tear reached the bag (`ItemAddHintNotify` reason 39), but 38003 finished only at the next relog. Not a quest bug, fixed for rerun as a setup change: the host's world had stayed in co-op mode since a guest joined at 04:53 (`WorldDataNotify` prop 2 = 1 on every reconnect), and official 3.4 `internalUpdateQuestContentProgress` skips single-mode quests (main 380) in co-op; the login refresh has no such gate. Rerun in single-player mode: leave co-op first, or log out past the reconnect grace.
+  - [x] **In-game:** in quest 380, reach step 38003 by the statue (scene 3 near x 2353, z -1732); the chest (70211021) spawns there, opening it puts Dvalin's tear (100158) in the bag, and 38003 finishes.
 - [x] **QST-80** Every quest entity a player created leaves when its creator disconnects or leaves the world, so a reconnect never doubles it.
   - [x] **In-game:** on 35504 with the tear lying, drop the connection and log in again within two minutes; exactly one tear stands where Paimon points.
 - [x] **QST-81** `QuestDestroyNpcReq` removes only a quest NPC of that id and parent, else answers `FAIL`; `QuestDestroyEntityReq` removes a created entity.
@@ -8058,11 +8047,8 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
 - [x] **QST-171** Vehicle kinds (boarding is WLD-292 and WLD-293): `ENTER_VEHICLE` (the vehicle type, on boarding), `VEHICLE_DURATION` (the type, then the fewest seconds seated before getting off), stepped before a rider leaving the world is saved, `VEHICLE_FRIENDS` (the type; boarding the vehicle of a player who rides one you own counts for both of you) and `VEHICLE_DASH` (the type, then the fewest seconds; the rider's avatar, or the vehicle it drives, leaving a skiff dash it held that long by the client's scene clock).
   - unit-tested: player-watcher `enter_vehicle_counts_each_boarding_of_its_type`, `vehicle_duration_needs_its_type_seated_at_least_its_seconds`, `vehicle_friends_counts_each_swap_of_its_type`, `vehicle_dash_needs_its_type_dashing_at_least_its_seconds`; world-combat `a_change_tells_how_long_the_state_it_left_was_kept_by_the_scene_clock`; world-gadget `a_rider_s_vehicle_type_is_its_vehicle_s_and_none_on_foot`, `a_kept_move_off_a_skiff_dash_credits_its_driver_with_its_whole_seconds`, `a_driver_s_move_off_a_dash_raises_the_dash_for_the_driver`; game `only_boarding_the_vehicle_of_an_owner_riding_yours_is_a_swap`, `only_leaving_a_skiff_dash_tells_its_whole_seconds`
   - [x] **In-game:** on an account without achievements 81074 and 81075, summon a Waverider at waypoint 1003 (`tp 4887 440 4703 3`), board it, sail for over three minutes, then get off; 81074 completes on boarding and 81075 on getting off.
-    - FAIL 2026-11-24 L3-4: the Waverider is created (`CreateVehicleRsp`, appear sent) but never drawn, so it cannot be boarded
-    - FAIL 2026-11-26 L16-4: boarded, but the boat was missed to its own rider about 200 m from the boarding point, so the three minute sail could not be held. Fixed for rerun: a vehicle's applied move now carries its riders' current avatars, player location and sight centre (WLD-400).
   - [ ] **In-game:** board a Sorush (gadget 45002001 to 45002003, vehicle type 3); hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes.
   - [x] **In-game:** in co-op, on two accounts without achievement 81076, each player summons a Waverider; the host boards the guest's, then the guest boards the host's; 81076 completes for both players on the guest's boarding.
-    - FAIL 2026-11-26 L18-6: four 23 s dashes left 81078 at 0 with no `AchievementUpdateNotify`; the 7.2 client sends `SKIFF_DASH` only on the boat's own `ENTITY_MOVE`, never on the rider's avatar. Fixed for rerun: a driver's vehicle move leaving `SKIFF_DASH` now feeds the dash to the driver (061, 11-26 entry).
   - [x] **In-game:** with hidden achievement 81078 (`VEHICLE_DASH` 2, 15) open, board a Waverider and hold its dash for over 15 seconds, then let go; 81078 completes. A dash under 15 seconds leaves it.
 - [x] **QST-172** Domain kinds: `FINISH_DUNGEON` (any run or the listed dungeons), `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads the passed dungeons), `MP_DUNGEON_TIMES` (co-op runs), `WEEKLY_BOSS_KILL` (any weekly boss domain run, or a listed open-world boss) and `WORLD_BOSS_REWARD` (each open-world boss chest take; with trace back its refresh starts at the lifetime takes).
   - unit-tested: player-watcher `finish_dungeon_counts_any_run_or_only_the_listed_dungeons`, `take_dungeon_first_pass_reward_waits_for_every_listed_dungeon`, `take_dungeon_first_pass_reward_refreshes_from_the_passed_dungeons`, `mp_dungeon_times_counts_co_op_runs_of_its_dungeon`, `weekly_boss_kill_counts_a_run_of_any_weekly_boss_dungeon`, `weekly_boss_kill_counts_only_a_listed_open_world_boss`, `world_boss_reward_counts_each_take_and_a_trace_back_one_starts_at_the_lifetime_takes`
@@ -9573,13 +9559,6 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
 - [x] **FEA-321** Activity widgets (coin collect, water sprite, miracle ring, dig scanner) answer `WIDGET_NOT_ACTIVE` to a quick use while no activity runs them.
   - unit-tested: feature-widget `an_activity_widget_answers_not_active`
 - [x] **FEA-322** Quick use of a client-only gadget (crystal and quick hit tree kinds) is accepted with no world effect and starts its group cooldown; the quick hit tree's also allows one tree request (FEA-360). The 7.2 client never sends one for the open page, instrument and take photo kinds: it opens their page or the photo mode itself (the Windsong Lyre reports only `WatcherEventTypeNotify` type 24, `TRIGGER_OPEN_INSTRUMENT_WIDGET_PAGE`), so the server's answer for them (official 3.4's) is never reached.
-  - [ ] **In-game:** `give 220025 1`, slot it in quick use and use it; the use is accepted and its cooldown ring counts down.
-    - FAIL 2026-11-27 L18-13: Windsong Lyre 220025 slotted (Z icon shows it), Z opens the instrument page at once, but the 7.2 client sends no `QuickUseWidgetReq` (only `WatcherEventTypeNotify` type 24 [220025]), so the server never sees a use and no cooldown ring shows (g25f). The check needs a client-only gadget the 7.2 client reports, or rewording.
-    - FAIL 2026-11-26 L18-13: the instrument page opened at once, but the gate trace showed only
-      `WatcherEventTypeNotify {param_list [220025], watcher_trigger_type 24, add_progress 1}`: no
-      `QuickUseWidgetReq`, no `WidgetCoolDownNotify`, no ring. Not a server bug: the 7.2 client
-      handles the open page and instrument kinds alone (072, 11-26 22:10 entry), so the check is
-      reworded to the quick hit tree below.
   - [x] **In-game:** `give 220059 1` ("The Boon of the Elder Tree"), slot it in quick use and use
     it near a few trees; the gate trace shows `QuickUseWidgetReq` answered by `QuickUseWidgetRsp`
     for 220059 with retcode 0 and `WidgetCoolDownNotify` for group 30, and the cooldown ring counts
@@ -9598,12 +9577,6 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [x] **In-game:** `give 220028 1`, ride a Waverider and let it take damage (ram the shore or a
     monster's hits), then while seated use the Waverider Repair Toolbox from the gadget bag; the
     Waverider's HP bar rises and the toolbox's cooldown starts.
-    - FAIL 2026-11-26 L17-3: 220028 is the Waverider Repair Toolbox; used while seated, the server
-      pays it but rejects buff 600202 (a team buff) as not the avatar's type, so nothing heals.
-    - FAIL 2026-11-26 L18-7: buff 600202 reaches the four team avatars and the cooldown starts,
-      but no `EntityFightPropUpdateNotify` follows and the boat bar stays at 26394 / 26763.
-      Fixed for rerun: the server ran the vehicle's `HealHP` invoke on the obfuscated 7.2 copy of
-      `Vehicle_Skiff_Normal_ServerBuff_Handler`; a name in both dumps now keeps the plain copy.
 - [x] **FEA-188** The Serenitea Pot teapot (gadget creator): Place stands it in front of the avatar and pressing F opens the realm.
   - unit-tested: feature-widget `the_7_2_teapot_is_a_gadget_creator_with_its_gadget_config`
   - [x] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
@@ -10819,7 +10792,6 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`, `a_clock_set_back_keeps_a_running_craft_its_remaining_time`, `a_clock_set_back_pushes_the_rebased_slots_to_the_open_page`, `a_clock_set_back_pushes_nothing_without_a_craft`
   - [x] **In-game:** start a furniture craft, relog after its time, claim; the furniture arrives in the furnishing inventory and trust rank exp rises on the first craft only.
   - [x] **In-game:** type `time shift +1d` on stdin, start a furniture craft, wait a minute and type `time reset` while staying logged in; reopening the craft page shows the time it had left, not a day more, and the craft finishes when it ends.
-    - FAIL 2026-11-25 B-31: a craft started on a +7d shift still reads 7 days 13 hours on the open session after `time reset`; nothing is resent and the page asks `FurnitureMakeReq` once per session, a relog shows the right 13h53m
   - [x] **In-game:** with a craft running after `time shift +1d`, type `time reset` while staying logged in; the gate trace shows an unasked `FurnitureMakeRsp` right after the reset, the client logs no error for it, and the Creation Queue shows the rebased time left without a relog.
 - [x] **HOM-93** A running craft finished early pays the accelerate item.
   - unit-tested: feature-home `fast_finish_pays_the_accelerate_item`, `get_now_through_take_all_pays_the_accelerate_item`
@@ -10897,9 +10869,9 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
   - [ ] **In-game:** sow seed 130001 (a tree crop, bundle 150001) and wait until it is ripe; the tree stands with its fruit, each fruit is picked on its own, and the tree goes with the last.
     - FAIL 2026-11-26 L17-5: the tree and both fruit show and pick one by one, but the tree stays
       drawn after the last pick (its base got a `DIE` disappear) until the realm is entered again.
-  - [x] **In-game:** with a friend visiting, the friend tries to harvest a ripe crop; the client offers no gather, or the server refuses it, and the owner can still harvest it.
     - FAIL 2026-11-26 L17-5: after the last fruit of tree crop 130001 is picked, the base 77305001 gets a DIE disappear but the 7.2 client keeps drawing the tree until the realm is re-entered.
       - Fixed for rerun: every crop gadget a sub field clears now gets `LifeStateChangeNotify` (dead) before its disappear, the tree base first, as official `HomeSubFieldData::clearGadget`.
+  - [x] **In-game:** with a friend visiting, the friend tries to harvest a ripe crop; the client offers no gather, or the server refuses it, and the owner can still harvest it.
 - [x] **HOM-49** Crops stay through a leave and return, and a field moved in edit mode keeps its crops; a removed field drops them.
   - unit-tested: world-home `moving_a_field_keeps_its_crops`, `removing_a_field_drops_its_crops`, `a_respawn_drops_the_crops_of_a_removed_field`, `an_old_save_without_gathers_left_refills_them`
   - [x] **In-game:** with a ripe crop, leave the realm and come back; the crop stands where it was and can still be harvested.
@@ -11682,7 +11654,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** type `gcg week 294 @<uid>` (alone, it unlocks at once), challenge weekly guest 294 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** with the invitation board open (GCG-41's first check) and three Match Invitation Letters (107020), start Kachina's, Xilonen's and Citlali's character invitation duels and play each to the end; the table loads, the opponent's Nightsoul characters enter Nightsoul's Blessing and use their Techniques, and the duel settles without stalling.
   - [ ] **In-game:** `give` Xilonen, build a deck holding her with a Hydro and a Pyro character and duel an NPC guest; she starts with Source Sample: Geo at 1 stack and the Hydro and Pyro Samples, her Elemental Skill attaches Combat Blading Gear and Nightsoul's Blessing with 1 point and is then greyed out, her Normal Attack deals Geo and fills the points to 2, at the next Round Start the opponent gains Take Extra Geo, Hydro and Pyro DMG and the Gear and Blessing leave, and High-Speed Leap draws three cards.
-    - FAIL 2026-11-26 L15-3: after Ocelotlicue Point! or High-Speed Leap draws, the 7.2 client froze the table at the state before the skill until a relog and back to duel; the Technique button showed only after that relog.
+    - FAIL 2026-11-26 L15-3: after Ocelotlicue Point! or High-Speed Leap draws, the 7.2 client froze the table at the state before the skill until a relog and back to duel; the Technique button showed only after that relog. Fixed for rerun.
   - [ ] **In-game:** `give` Tour of Tepeilhuitl (216111), build a deck with Xilonen holding it and duel an NPC guest; played with Xilonen active, she equips it and uses Yohual's Scratch, and switching away and back to her raises her Nightsoul points from 1 to 2.
   - [ ] **In-game:** `give` Citlali, build a deck holding her and duel an NPC guest; her Elemental Skill deals 1 Cryo and creates Opal Shield and Itzpapa, a hit on your active character trades her point for another Opal Shield, and her Burst pierces the opposing standby characters and, on reaching 2 points, Itzpapa deals 1 more Cryo.
   - [ ] **In-game:** `give` Mamaloaco's Frigid Rain (211141), build a deck with Citlali holding it and duel an NPC guest; after an opposing character takes Melt or Frozen DMG, Mamaloaco's Frigid Rain (In Effect) shows 2 usages and your next two Hydro or Pyro hits deal 1 more.
@@ -13328,8 +13300,6 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - partial: forwarded whole, so peers lose `EvtAvatarEnterFocusNotify`'s `fast_focus`, `can_move`, `show_cross_hair` and `MassiveEntityElementOpBatchNotify`'s `source_element_type`, `user_id`, `op_idx`, `reaction_source_type`
   - [ ] **In-game:** in co-op, the host fires a charged shot at a monster and uses a dash skill; the gate trace shows `EvtBulletHitNotify` with `single_bullet_id` at 15 and the monster at 1, `EvtRushMoveNotify` with `rush_to_pos` at 15, and `EvtAnimatorStateChangedNotify` with `to_state_hash` at 5 and `layer` at 9, and the guest sees the hit and the dash.
   - [x] **In-game:** in co-op, the host aims a bow; the gate trace shows `EvtAvatarEnterFocusNotify` with its set flags among 2, 4, 5, 7, 11, 12 and 13, `unknown_01` at 1 (-1 so far) and nothing unknown, the guest's copy carries the same `unknown_01`, and the guest sees the host aim.
-    - FAIL 2026-11-25 L6-19: the 7.2 notify carries an unmapped varint field 1 (-1); the guest saw the aim
-    - field 1 is now mapped as `unknown_01` and forwarded with the rest, rerun it
   - [ ] **In-game:** in co-op, lead a monster the host controls behind a wall; the gate trace shows `EntityAiSyncNotify` entries with `has_path_to_target` at 10 going false and no unknown fields.
 - [ ] **PRO-50** `AbilityInvocationFixedNotify` (6391) carries its six invoke fields.
   - partial: the cmd id is mapped / none of the six invoke fields, so fixed invocations decode empty
@@ -13844,7 +13814,6 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
   - [ ] **In-game:** start a forge, then cancel it from the queue; the gate trace shows `ForgeStartRsp` (1759), `ForgeQueueDataNotify` (24138) and `ForgeQueueManipulateReq` (2494) answered on 3772, none undecodable, and the materials come back.
 - [x] **PRO-264** Alchemy decodes on their 7.2 ids: `CombineReq` (3580), `CombineDataNotify` (24832), `CombineFormulaDataNotify` (263). Behaviour: FEA-118, FEA-98.
   - [x] **In-game:** convert a material at an Alchemy bench; the gate trace shows `CombineReq` (3580), `CombineDataNotify` (24832) at login, none undecodable, and the product reaches the bag.
-    - FAIL 2026-11-25 L12-1: the Mondstadt bench page lists its recipes but ignores tabs, close and Craft, its tab hints read "En", and only a relog leaves it; no `CombineReq` is sent
 - [x] **PRO-265** Cooking decodes on their 7.2 ids: `PlayerCookReq` (7106), `PlayerCookRsp` (8867), `PlayerCookArgsRsp` (6026), `CookDataNotify` (3732), `CookRecipeDataNotify` (3020). Behaviour: FEA-101, FEA-297, FEA-98.
   - [x] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` (7106) answered on 8867, `CookDataNotify` (3732) and `CookRecipeDataNotify` (3020), none undecodable, and the dish reaches the bag.
 - [x] **PRO-266** The rest of the processing messages decode on their 7.2 ids: `CompoundDataNotify` (23233), `GetCompoundDataRsp` (23550), `PlayerCompoundMaterialBoostRsp` (23127), `PlayerCompoundMaterialReq` (22579), `PlayerCompoundMaterialRsp` (1895). Behaviour: FEA-107.

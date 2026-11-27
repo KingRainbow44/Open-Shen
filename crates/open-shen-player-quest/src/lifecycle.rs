@@ -799,8 +799,26 @@ fn refresh_all(world: &mut World, player: Entity) {
         .map(|book| book.quests().map(|quest| quest.id).collect())
         .unwrap_or_default();
     for quest in live {
-        content::refresh_quest(world, player, quest);
+        if !held_in_co_op(world, player, quest) {
+            content::refresh_quest(world, player, quest);
+        }
     }
+}
+
+/// Official `internalRefreshQuestProgress`: a single-mode main's single-mode-only step waits.
+fn held_in_co_op(world: &World, player: Entity, quest: QuestId) -> bool {
+    if !WorldFacts::of(world, player).in_mp() {
+        return false;
+    }
+
+    let data = tables(world);
+    let Some(row) = random::sub_row(world, player, data.quest(), quest) else {
+        return false;
+    };
+    let single = random::main_row(world, player, data.quest(), row.main)
+        .is_some_and(|main| main.active_mode == PlayMode::Single);
+
+    single && row.is_refresh_single_mode_only
 }
 
 /// Official `tryStartAllQuest`, at login and on every level-up: each `Unstarted` quest tries again.
@@ -912,10 +930,11 @@ mod tests {
     use crate::scripts::{AvatarScript, QuestScript, ScriptPoint};
     use crate::testing::{
         AFTER_FAIL, BLOCKED_QUEST, CHAPTER, ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE,
-        GAIN_QUEST, HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST, Harness, MAIN, MAIN_PICTURE, MATERIAL,
-        MIDDLE, NEXT, PARALLEL, PLACED, QUEST, RANGE_QUEST, REPEAT_MAIN, REWIND, REWIND_MAIN,
-        REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR, ROOM_QUEST,
-        SINGLE, SINGLE_QUEST, STEP, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, kinds, of,
+        FREE_REFRESH_QUEST, GAIN_QUEST, HELD_REFRESH_QUEST, HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST,
+        Harness, MAIN, MAIN_PICTURE, MATERIAL, MIDDLE, NEXT, PARALLEL, PLACED, QUEST, RANGE_QUEST,
+        REFRESH_VAR, REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT, ROLLBACK_ENTRANCE,
+        ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR, ROOM_QUEST, SINGLE, SINGLE_QUEST, STEP,
+        TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, kinds, of,
     };
 
     fn accept_op(quest: QuestId, source: AcceptSource) -> QuestOp {
@@ -1932,6 +1951,28 @@ mod tests {
         assert!(book.quest(NEXT).is_none());
         assert!(book.quest(BLOCKED_QUEST).is_none());
         assert!(book.quest(FORCED_SIDE).is_none());
+    }
+
+    #[test]
+    fn a_single_mode_only_step_waits_for_a_login_outside_co_op_to_refresh() {
+        let mut harness = Harness::new();
+        harness.push(accept_op(HELD_REFRESH_QUEST, AcceptSource::Gm));
+        harness.push(accept_op(FREE_REFRESH_QUEST, AcceptSource::Gm));
+        harness.set_players(2);
+        crate::vars::set_global_var(&mut harness.world, harness.player, REFRESH_VAR, 3);
+        let state =
+            |harness: &Harness, quest| crate::api::state(&harness.world, harness.player, quest);
+
+        harness.login();
+        let in_co_op = (
+            state(&harness, HELD_REFRESH_QUEST),
+            state(&harness, FREE_REFRESH_QUEST),
+        );
+        harness.set_players(1);
+        harness.login();
+
+        assert_eq!(in_co_op, (QuestState::Unfinished, QuestState::Finished));
+        assert_eq!(state(&harness, HELD_REFRESH_QUEST), QuestState::Finished);
     }
 
     #[test]

@@ -496,7 +496,9 @@ energy skill `costElemType` matches (`FAIL` if none) and not the current one
 told apart and the statue does not wait for it, so a refusal is logged. The new depot gets a fresh
 `DepotState` on first use (skills level 1), so each element keeps its own levels and
 constellations, as `AvatarBin.depot_map` does. Sends `AvatarSkillDepotChangeNotify`, rebuilds
-`SkillDepot` and `Talent` sources, emits `SkillDepotChanged`. Depots needing an obfuscated quest
+`SkillDepot` and `Talent` sources, emits `SkillDepotChanged`. As official `clearSkill`, it drops
+every `SkillCooldowns` entry, then sends `AvatarSkillInfoNotify` after the depot notify when the
+new depot lists a skill (`notify_skill_info`). Depots needing an obfuscated quest
 condition (`LHFOOPMJHBN` special proud skills) are offered without it until 018 names the field.
 
 ### Costumes and wings (`fashion.rs`)
@@ -2227,3 +2229,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `changeSkillDepotId` also clears the skill comp and resends `AvatarSkillInfoNotify`; ours keeps
   the old depot's cooldowns and sends no skill info on either path. Tests seen failing on a
   `todo!()` stub first; in-game checks under ACC-149 and QST-156, not run.
+- [11-27-2026] (00:58:54) ACC-148 on `fix/player-core-depot-change-skill-reset`: a depot change
+  now drops the avatar's `SkillCooldowns` (official `clearSkill`, every skill including the ones
+  both depots share) and calls `notify_skill_info` after the depot notify (official
+  `notifySkillInfo`, sent only when the new depot lists a cooldown or a charge delta), so the
+  statue and quest paths both match official 3.4 `changeSkillDepotId`. Tests seen failing first;
+  the in-game check under ACC-149, not run.

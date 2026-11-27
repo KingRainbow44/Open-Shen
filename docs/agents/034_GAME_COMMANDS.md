@@ -258,6 +258,7 @@ pub enum CommandError {
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `time` | | `time set <RFC 3339> \| time shift <+-duration> \| time reset` | `command.time` | None | `Clock` | router, sdk (035) |
 | `suite` | | `suite <group_id> <suite_id>` | `command.suite` | Online | custom | 046 |
+| `dynamicgroup` | | `dynamicgroup reg <group_id>` | `command.dynamicgroup` | Online | custom | 046 |
 | `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]` | `command.group` | Online | custom | 046 |
 | `leveltag` | | `leveltag <level_tag_id>` | `command.leveltag` | Online | custom | 039 |
 | `dungeon` | | `dungeon <dungeon_id>` | `command.dungeon` | Online | custom | 050, 032 |
@@ -378,6 +379,15 @@ must be loaded in the target's scene (`find_group`, official `Scene::findGroup`)
 is not loaded in the player's scene`, and gains the suite through 046's `add_extra_suite`, official
 `Group::addExtraGroupSuite`; a suite the script lacks is refused with 046's error. It answers
 `added suite <s> to group <g>`. Official's `REMOVE_EXTRA`, `KILL_EXTRA` and `GOTO` are not built.
+
+`dynamicgroup reg <group_id>` is official GM `DYNAMICGROUP REG` (`procDynamicGroup`,
+`registerGroups` with revise level 0): it registers a `dynamic_load` group of the target's scene
+through 046's `register_dynamic_group` with the target as owner, so the group loads by distance
+like one a quest registered and `suite` or `group event` can then find it. A group the scene does
+not hold as `dynamic_load` (any group of another scene included) registers nothing and is refused
+with `group <g> is not a dynamic_load group of scene <s>`; otherwise it answers `registered dynamic
+group <g> in scene <s>`. Registrations are runtime only (046), so a relog drops it and the login
+clears its save. Official's `UNREG`, `DELAY`, `RELOAD` and the batch forms are not built.
 
 `widget clearcd` (with `feature-widget`) has no official GM twin: 072's `cooldown::clear` drops
 every widget cooldown group and the anchor and bonfire uses of the target, sends each group as
@@ -947,6 +957,7 @@ Unit tests:
 - `commands.rs` (with `feature-widget`): `widget_takes_only_clearcd`.
 - `commands.rs` (with `feature-gcg`): `gcg_takes_week_and_one_or_more_guest_ids`.
 - `scene.rs`: `suite_takes_a_group_and_a_suite_id`, `leveltag_and_dungeon_take_one_id`,
+  `dynamicgroup_takes_reg_and_a_group_id`,
   `group_event_takes_a_group_an_event_name_and_optional_params_and_source`,
   `group_event_refuses_an_unknown_event_or_a_bad_param`.
 - `tests/groups.rs` (the real group, gadget and script plugins):
@@ -1022,6 +1033,10 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   load leaves the empty suite 4), then type `suite 133222301 1 @<uid>`; the reply says `added
   suite 1 to group 133222301` and the challenge pedestal 301002 appears with worktop 301003 on it,
   offering its start option.
+- [ ] **In-game:** `tp 2560 266 -276 3 @<uid>` (group 133004441, `dynamic_load` in block 3004),
+  then `dynamicgroup reg 133004441 @<uid>`; the reply says `registered dynamic group 133004441 in
+  scene 3`. Then `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and
+  challenge worktop 441004 appears with its start option.
 - [ ] **In-game:** with quest 7221003 accepted (`quest accept 7221003 --force @<uid>`) and
   `suite 133217160 2 @<uid>` run, stand near group 133217160 (scene 3, near x -4730, z -3660)
   and type `group event 133217160 EVENT_QUEST_START 7221003 0 0 7221003 @<uid>`; the reply says
@@ -1562,3 +1577,11 @@ None.
   unloaded group too and leaves dynamic groups to its separate `DYNAMICGROUP` command, which is not
   built here. The check moves to distance-loaded group 133222301 (init suite 4 empty, suite 1 the
   pedestal and worktop 301003 with option 177). In-game rerun under ACC-232, not run.
+- [11-27-2026] (01:16:43) L18-14 on `fix/game-suite-command-dynamic-group` (ACC-232, ACC-291): the
+  `suite` lookup is right, since a `dynamic_load` group loads only once something registers it
+  (046) and official 3.4 `procGroupSuite` refuses an unloaded group too. Built official GM
+  `DYNAMICGROUP REG` as the custom `dynamicgroup reg <group_id>` over 046's
+  `register_dynamic_group`, refused for a group the target's scene does not hold as
+  `dynamic_load`, so group 133004441 can be registered, then given its suite. Parser test
+  `dynamicgroup_takes_reg_and_a_group_id` seen failing on a `todo!()` stub first. In-game check
+  under ACC-291, not run.

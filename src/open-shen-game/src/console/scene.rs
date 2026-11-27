@@ -1,10 +1,11 @@
-//! The custom `suite`, `group`, `leveltag` and `dungeon` commands on the target's scene.
+//! The custom scene and group commands: `suite`, `dynamicgroup`, `group`, `leveltag`, `dungeon`.
 
 use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World, WorldOwner};
 use open_shen_lua::ScriptEvent;
 use open_shen_types::{DungeonId, GroupId};
 use open_shen_world_group::api::find_group;
 use open_shen_world_group::consts::EventType;
+use open_shen_world_group::dynamic::{DynamicGroups, register_dynamic_group};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::suite::add_extra_suite;
 use open_shen_world_scene::enter::ScenePresence;
@@ -12,11 +13,14 @@ use open_shen_world_scene::ids::LevelTagId;
 use open_shen_world_scene::tags::change_level_tag;
 
 pub(super) const SUITE_USAGE: &str = "suite <group_id> <suite_id>";
+pub(super) const DYNAMIC_GROUP_USAGE: &str = "dynamicgroup reg <group_id>";
 pub(super) const GROUP_USAGE: &str =
     "group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]";
 pub(super) const LEVEL_TAG_USAGE: &str = "leveltag <level_tag_id>";
 pub(super) const DUNGEON_USAGE: &str = "dungeon <dungeon_id>";
 pub(super) const RAND_TASK_USAGE: &str = "randtask <rand_task_id>";
+
+const GM_REVISE_LEVEL: u32 = 0;
 
 /// Official GM `GROUP_SUITE ADD_EXTRA`: only a group loaded in the player's scene.
 pub(super) fn suite(
@@ -35,6 +39,34 @@ pub(super) fn suite(
     add_extra_suite(world, group, suite).map_err(|error| error.to_string())?;
 
     Ok(vec![format!("added suite {suite} to group {}", group_id.0)])
+}
+
+/// Official GM `DYNAMICGROUP REG`: a `dynamic_load` group of the player's scene, held by them.
+pub(super) fn dynamic_group(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    let group = dynamic_group_args(args)?;
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let scene = world
+        .get::<ScenePresence>(player)
+        .ok_or("the player is in no scene")?
+        .scene_id;
+
+    register_dynamic_group(world, uid, scene, group, GM_REVISE_LEVEL)
+        .map_err(|error| error.to_string())?;
+    if !world.resource::<DynamicGroups>().holds(scene, group) {
+        return Err(format!(
+            "group {} is not a dynamic_load group of scene {}",
+            group.0, scene.0
+        ));
+    }
+
+    Ok(vec![format!(
+        "registered dynamic group {} in scene {}",
+        group.0, scene.0
+    )])
 }
 
 /// What `group event` raises: the event, its first three params and its `source_name`.
@@ -146,6 +178,18 @@ fn suite_args(args: &[String]) -> Result<(GroupId, u32), String> {
     Ok((group, suite))
 }
 
+fn dynamic_group_args(args: &[String]) -> Result<GroupId, String> {
+    let usage = || format!("usage: {DYNAMIC_GROUP_USAGE}");
+    let [action, group] = args else {
+        return Err(usage());
+    };
+    if !action.eq_ignore_ascii_case("reg") {
+        return Err(usage());
+    }
+
+    group.parse().map(GroupId).map_err(|_| usage())
+}
+
 fn group_event_args(args: &[String]) -> Result<GroupEventArgs, String> {
     let usage = || format!("usage: {GROUP_USAGE}");
     let [action, group, event, rest @ ..] = args else {
@@ -194,6 +238,25 @@ mod tests {
 
         assert_eq!(parse("133004441 1"), Ok((GroupId(133_004_441), 1)));
         for refused in ["", "133004441", "133004441 1 2", "x 1", "133004441 -1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[test]
+    fn dynamicgroup_takes_reg_and_a_group_id() {
+        let parse = |line: &str| dynamic_group_args(&tokenize(line).unwrap());
+        let usage = Err(format!("usage: {DYNAMIC_GROUP_USAGE}"));
+
+        assert_eq!(parse("reg 133004441"), Ok(GroupId(133_004_441)));
+        assert_eq!(parse("REG 133004441"), Ok(GroupId(133_004_441)));
+        for refused in [
+            "",
+            "reg",
+            "133004441",
+            "unreg 133004441",
+            "reg x",
+            "reg 1 2",
+        ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }

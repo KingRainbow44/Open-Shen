@@ -111,7 +111,10 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
     let old = depot_element(data.avatar(), depots.current);
     depots.current = plan.depot;
     depots.open_current(data.avatar(), core.promote_level);
-    world.entity_mut(avatar).insert(depots);
+    world
+        .entity_mut(avatar)
+        .insert(depots)
+        .remove::<SkillCooldowns>();
 
     props::rebuild_base(world, avatar);
     props::rebuild_talent(world, avatar);
@@ -143,6 +146,7 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
         None => Recipient::Player(owner),
     };
     send(world, to, notify);
+    info::notify_skill_info(world, avatar);
 
     let changed = PlayerEventKind::ElementChanged {
         guid: Guid(avatar_info.guid),
@@ -183,14 +187,17 @@ fn element_depot(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::ActionReasonType;
-    use open_shen_types::Uid;
+    use open_shen_proto::game::{ActionReasonType, AvatarSkillInfoNotify};
+    use open_shen_types::{SkillId, Uid};
 
     use super::*;
     use crate::avatar::props::depot_abilities;
+    use crate::avatar::skill::TalentId;
     use crate::avatar::{AddNotify, WorldAvatarView, by_id, obtain};
     use crate::basic::born::set_born_data;
-    use crate::basic::testing::{AETHER, AETHER_WIND_DEPOT, CAND_DEPOT_AVATAR, Harness, UID};
+    use crate::basic::testing::{
+        AETHER, AETHER_WIND_DEPOT, CAND_DEPOT_AVATAR, Harness, TALENTS, UID,
+    };
     use crate::scene_progress::tests::{DUNGEON, OTHER_WORLD, TEYVAT};
     use crate::scene_progress::unlock_area;
 
@@ -204,6 +211,31 @@ mod tests {
             .into_iter()
             .filter_map(|out| Some((out.to, out.packet.try_into().ok()?)))
             .collect()
+    }
+
+    fn skill_infos(harness: &mut Harness) -> Vec<(Recipient, AvatarSkillInfoNotify)> {
+        harness
+            .world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .filter_map(|out| Some((out.to, out.packet.try_into().ok()?)))
+            .collect()
+    }
+
+    /// The shared normal attack, mid cooldown on the player clock.
+    fn cooling_attack(harness: &mut Harness, avatar: Entity) {
+        let now = harness
+            .world
+            .get::<PausableClock>(harness.player)
+            .unwrap()
+            .now_ms();
+        let cooling = SkillCooldown {
+            start_ms: now,
+            full_cd_ms: [6_000].into(),
+        };
+        let cooldowns = SkillCooldowns([(SkillId(90011), cooling)].into());
+        harness.world.entity_mut(avatar).insert(cooldowns);
     }
 
     fn born() -> (Harness, Entity) {
@@ -355,6 +387,38 @@ mod tests {
         assert_eq!(notifies[0].0, Recipient::Player(UID));
         assert_eq!(notifies[0].1.skill_depot_id, AETHER_WIND_DEPOT.0);
         assert_eq!(again, Err(Retcode::SKILL_DEPOT_IS_THE_SAME));
+    }
+
+    #[test]
+    fn a_depot_change_clears_every_skill_cooldown_and_sends_no_empty_skill_info() {
+        let (mut harness, avatar) = born();
+        cooling_attack(&mut harness, avatar);
+
+        let plan = check_change_element_to(&harness.world, harness.player, ElementType::Wind);
+        change_element(&mut harness.world, plan.unwrap());
+
+        let cooldowns = harness.world.get::<SkillCooldowns>(avatar);
+        assert!(cooldowns.is_none_or(|cooldowns| cooldowns.0.is_empty()));
+        assert!(skill_infos(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn a_depot_change_resends_the_skill_info_of_the_new_depot() {
+        let (mut harness, avatar) = born();
+        cooling_attack(&mut harness, avatar);
+        let mut depots = harness.world.get::<AvatarDepots>(avatar).unwrap().clone();
+        let wind = depots.depots.entry(AETHER_WIND_DEPOT).or_default();
+        wind.talents.insert(TalentId(TALENTS[2]));
+        harness.world.entity_mut(avatar).insert(depots);
+
+        let plan = check_change_element_to(&harness.world, harness.player, ElementType::Wind);
+        change_element(&mut harness.world, plan.unwrap());
+
+        let infos = skill_infos(&mut harness);
+        assert_eq!(infos.len(), 1);
+        assert_eq!(infos[0].0, Recipient::Player(UID));
+        let listed: Vec<u32> = infos[0].1.skill_map.keys().copied().collect();
+        assert_eq!(listed, [90032]);
     }
 
     #[test]

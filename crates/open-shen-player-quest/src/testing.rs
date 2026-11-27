@@ -247,6 +247,14 @@ const ELEMENT_MAIN: MainQuestId = MainQuestId(959);
 /// Accepted while the current avatar can change element.
 pub(crate) const CAN_CHANGE_QUEST: QuestId = QuestId(96001);
 const CAN_CHANGE_MAIN: MainQuestId = MainQuestId(960);
+/// Single-mode, accepted only by a GM, finished on `REFRESH_VAR` reaching 3; only the held one
+/// is marked refreshed in single mode only.
+pub(crate) const HELD_REFRESH_QUEST: QuestId = QuestId(96101);
+const HELD_REFRESH_MAIN: MainQuestId = MainQuestId(961);
+pub(crate) const FREE_REFRESH_QUEST: QuestId = QuestId(96201);
+const FREE_REFRESH_MAIN: MainQuestId = MainQuestId(962);
+/// A global var no login accept writes, unlike 9001.
+pub(crate) const REFRESH_VAR: u32 = 9005;
 
 /// A closed map area of scene 3.
 pub(crate) const MAP_AREA: u32 = 7;
@@ -637,6 +645,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.push(rename);
     subs.extend(glider_subs(&state));
     subs.extend(cricket_subs(&state));
+    subs.extend(refresh_subs(&state));
 
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
     repeat.repeatable = true;
@@ -694,6 +703,8 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(GLIDER_MAIN, PlayMode::All),
         main_row(CRICKET_MAIN, PlayMode::Single),
         main_row(CRICKET_OR_MAIN, PlayMode::Single),
+        main_row(HELD_REFRESH_MAIN, PlayMode::Single),
+        main_row(FREE_REFRESH_MAIN, PlayMode::Single),
         MainQuestRow {
             series: 94,
             ..main_row(COOP_MAIN, PlayMode::All)
@@ -1635,6 +1646,28 @@ fn cricket_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<Su
     vec![
         crickets(CRICKET_QUEST, CRICKET_MAIN, LogicType::None),
         crickets(CRICKET_OR_QUEST, CRICKET_OR_MAIN, LogicType::Or),
+    ]
+}
+
+fn refresh_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let var_step = |id, main, is_refresh_single_mode_only| {
+        let gm_only = state(QuestId(4242), QuestState::Finished);
+        let mut step = sub(id, main, 1, gm_only);
+        let reached = content(
+            QuestContentType::QuestGlobalVarEqual,
+            &[i64::from(REFRESH_VAR), 3],
+        );
+        step.finish_cond = vec![reached];
+
+        SubQuestRow {
+            is_refresh_single_mode_only,
+            ..step
+        }
+    };
+
+    vec![
+        var_step(HELD_REFRESH_QUEST, HELD_REFRESH_MAIN, true),
+        var_step(FREE_REFRESH_QUEST, FREE_REFRESH_MAIN, false),
     ]
 }
 
