@@ -1182,7 +1182,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-291** `dynamicgroup reg <group>` registers a `dynamic_load` group of the target's scene (official GM `DYNAMICGROUP REG`), so it loads by distance and `suite` and `group event` reach it; any other group is refused.
   - unit-tested: game `dynamicgroup_takes_reg_and_a_group_id`
   - see also: ACC-232
-  - [ ] **In-game:** `tp 2560 266 -276 3 @<uid>` (group 133004441, `dynamic_load` in block 3004), then `dynamicgroup reg 133004441 @<uid>`; the reply says `registered dynamic group 133004441 in scene 3`. Then `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and challenge worktop 441004 appears with its start option.
+  - [x] **In-game:** `tp 2560 266 -276 3 @<uid>` (group 133004441, `dynamic_load` in block 3004), then `dynamicgroup reg 133004441 @<uid>`; the reply says `registered dynamic group 133004441 in scene 3`. Then `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and challenge worktop 441004 appears with its start option.
 - [x] **ACC-233** `leveltag <id>` switches a level tag in the target's own world; `dungeon <id>` enters a domain and leaving returns the player where it was.
   - unit-tested: game `leveltag_and_dungeon_take_one_id`
   - see also: WLD-98
@@ -1905,7 +1905,7 @@ Crates: world-scene (`aoi/`). Plans: 040. Milestones: M1, M2.
     `a_sight_group_member_is_seen_exactly_with_its_owner`,
     `a_despawned_owner_takes_its_sight_group_out_of_view`,
     `sight_group_members_follow_their_owner_into_the_candidates`
-  - [ ] **In-game:** in co-op, the guest walks far from the host and back; the host's weapon appears
+  - [x] **In-game:** in co-op, the guest walks far from the host and back; the host's weapon appears
     in the host's hand each time the host comes into view, never floating alone.
 - [x] **WLD-61** A view reset misses the whole view in one disappear and runs the exit hooks;
   inactive views receive nothing.
@@ -8786,6 +8786,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     - FAIL 2026-11-26 L16-8: with the list open ~6 min after the kick, the 7.2 client sent no `GetPlayerFriendListReq` and B stayed Online; its 2 s `GetBeyondPlayerInfoReq` poll was answered with no player info (fixed for rerun: the reply now carries each uid's state).
     - FAIL 2026-11-27 L19-12: after the kick every 2 s `GetBeyondPlayerInfoRsp` listed B without `online_state` (0), but B's row still read Online 6 and 12 s later. Not a server bug: the 7.2 reply handler copies field 2 as sent (0 is Offline, nothing skipped), but the open list does not redraw its rows on the reply; check reworded (066, 11-27 entry).
     - FAIL 2026-11-26 L18-1: the poll reply now carries B offline from 2 s after the kick, but the open list kept B "Online" (35 s); reopening it showed "Today"/Offline. With the list open the other way round, B logging back in left the row Offline: the 7.2 list does not take a row's online state from the poll.
+    - FAIL 2026-11-27 L19-12: rerun of the reworded check: B's row still read "Online" after switching to Recent Co-Op Players and back (every 22697 had B's `online_state` 0); only closing and reopening the page, which sends `GetPlayerFriendListReq`, showed B offline ("Today").
   - [ ] **In-game:** log a friend out, then open the list the next day; the friend shows offline for
     one day (`param`).
   - [ ] **In-game:** with `[game.daily] timezone = "Etc/GMT+5"`, log friend B out in the afternoon
@@ -9581,10 +9582,10 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - unit-tested: player-core `a_quick_hit_owes_each_new_tree_its_full_drops_past_the_cooldown`, `a_quick_hit_owes_a_tree_only_the_drops_plain_hits_left`, `a_spent_tree_owes_nothing_but_counts_as_hit`, `a_quick_hit_skips_a_known_spot_of_another_type`, `a_full_memory_forgets_the_least_recently_hit_tree_for_a_quick_hit`; feature-widget `a_quick_use_arms_one_tree_request_and_starts_the_group`, `an_armed_hit_tree_out_of_quick_use_is_refused`, `known_tree_types_in_reach_are_kept_by_type_farthest_first`, `a_quick_hit_tree_carries_its_ability_group_in_quick_use`, `the_7_2_quick_hit_tree_reads_its_reach_and_tree_limit`
   - partial: the trees, limits and drops / the talent extra drop (7.2's tree drop rows have no `talentExtraDropId`) and official's `ITEM_LIMIT_HIT_TREE_DROP` item limit
   - see also: FEA-322, PRO-306
-  - [ ] **In-game:** `give 220059 1`, slot it in quick use and use it next to a few trees in the
+  - [x] **In-game:** `give 220059 1`, slot it in quick use and use it next to a few trees in the
     open world; the gate trace shows `WidgetQuickHitTreeReq` answered by `WidgetQuickHitTreeRsp`
     with retcode 0, and the bag gains the trees' wood (up to 3 a tree).
-  - [ ] **In-game:** after the 5 s cooldown, use it again at the same few trees; the Rsp answers
+  - [x] **In-game:** after the 5 s cooldown, use it again at the same few trees; the Rsp answers
     11211 (`QUICK_HIT_TREE_EMPTY_TREES`) and no wood arrives.
 - [x] **FEA-187** The buff toy gives its buff where the buff's type says (official `addServerBuff`): an avatar buff to the current character, a team buff to the team; a buff with no row or another type is refused before its cooldown starts.
   - unit-tested: feature-widget `a_buff_toy_gives_an_avatar_buff_to_the_avatar_and_a_team_buff_to_the_team`, `a_buff_toy_whose_buff_has_no_row_is_refused_before_its_group_starts`, `only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag`; resources `a_name_in_both_7_2_dumps_keeps_the_plain_copy`, `the_waverider_repair_heal_site_matches_the_7_2_client_invoke`
@@ -10936,17 +10937,8 @@ Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `
   - partial: the window and timer work / `HomeLimitedShopInfoReq` has no 7.2 id, and needs none: the 7.2 client handles no `HomeLimitedShopInfoRsp` (22429 is in none of its dispatchers; its shop module handles the goods list, buy and change replies only)
   - [ ] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor; the goods count matches the trust rank's shop slots, a buy lowers the remaining count for both, and a visitor cannot open it before Saturday 04:00.
   - [ ] **In-game:** enter the realm before the shop's Saturday 04:00 guest opening and stay, as the owner; every `HomeBasicInfoNotify` in the realm carries `djinn_pos` and `djinn_rot`, at Saturday 04:00 (`next_guest_open_time`, not the owner's Friday open) exactly one merchant and its realm map icon appear there without leaving the realm, and both are gone after the Monday 04:00 close.
-    - FAIL 2026-11-26 L17-6: the merchant never showed in the realm; the realm's `HomeBasicInfoNotify` went out without `djinn_pos`/`djinn_rot`, while the copies sent in Teyvat carried them.
-      - Fixed for rerun: the in-realm shop info gated the pose on the shop being open; it now always sends the current realm's spot from the scene's default save, as official `HomeLimitedShopComp::fillShopInfo`.
-    - FAIL 2026-11-26 L18-4: rerun on the fix: the in-realm `HomeBasicInfoNotify` still has no `djinn_pos`/`djinn_rot` (the Teyvat copy has them) and no merchant appeared at the opening.
-      - Not enough on its own: the L18-4 rerun below still saw no pose, as the spot itself was never rolled.
-    - FAIL 2026-11-26 L18-4: the L17-6 rerun on uid 100000012 (realm 1, scene 2001): every in-realm `HomeBasicInfoNotify` still lacked `djinn_pos`/`djinn_rot` (the Teyvat copies had them), no merchant appeared at the Friday open, and a relog inside the realm sent no `HomeBasicInfoNotify` at all and never reached `PostEnterSceneReq`.
-      - Fixed for rerun: the spot was rolled among the saved layout's `weekend_djinn` spots, which this save lacks; it now rolls among the scene default saves' spots over the unlocked blocks, as official `randomDjinnPos`. A relog inside a home now sends that home's basic and comfort info in the login burst, as official `notifyAllData`. The server's own merchant gadget (77015005) is gone, as official spawns none.
-    - FAIL 2026-11-27 L19-11: every in-realm `HomeBasicInfoNotify` now carries `djinn_pos`, `djinn_rot` and the open times, but past the open no merchant appeared at the pose and the realm map showed none.
-    - FAIL 2026-11-27 L19-11: the relog inside the realm (clock set to Friday 08:58Z, the open at 09:00Z) carried `HomeBasicInfoNotify` with the pose and the open times and reached `PostEnterSceneReq`, but no merchant stood at the pose after the open, 3 to 4 m away, and the realm map showed none.
-    - FAIL 2026-11-27 L19-11: rerun on uid 100000012 (scene 2001): the pose and times now arrive in every in-realm `HomeBasicInfoNotify` and the relog reaches `PostEnterSceneReq`, but with the clock set to 08:58Z no merchant and no map icon showed at the 09:00Z `next_open_time` (Friday), and no `Home*` packet came then.
-      - Fixed for rerun (check reworded, server unchanged): the 7.2 client shows the merchant, for the owner too, only while its server time is from `next_guest_open_time` to `next_close_time`, so the Friday open never draws it; official 3.4 sends nothing at the open or close either. Rerun across the Saturday 04:00 guest open.
-  - [ ] **In-game:** enter the realm before the shop's Friday 04:00 opening, then relog inside it; the login burst carries a `HomeBasicInfoNotify` with `djinn_pos` and `djinn_rot`, the client finishes entering the realm (`PostEnterSceneReq`), and at the Saturday 04:00 guest open exactly one merchant stands at that pose.
+    - FAIL 2026-11-27 L19-13: the merchant now stands at the pose from the Saturday open to the Monday close without leaving the realm, but the realm map never shows its icon.
+  - [x] **In-game:** enter the realm before the shop's Friday 04:00 opening, then relog inside it; the login burst carries a `HomeBasicInfoNotify` with `djinn_pos` and `djinn_rot`, the client finishes entering the realm (`PostEnterSceneReq`), and at the Saturday 04:00 guest open exactly one merchant stands at that pose.
 - [x] **HOM-98** The merchant rolls as many goods as the trust rank's pool count, without repeating recorded goods.
   - unit-tested: world-home `a_roll_picks_the_pool_count_without_repeating_recorded_goods`
   - [ ] **In-game:** on a weekend, open the realm merchant's shop at two different trust ranks; the goods count matches each rank's shop slots.
@@ -13725,7 +13717,7 @@ Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M
   - [ ] **In-game:** place a Crystalfly Trap and let it collect a crystalfly; the gate trace shows `WidgetReportReq` on 5815 with `is_client_collect` set, and the trap's count rises.
 - [x] **PRO-306** The quick hit tree request decodes: `WidgetQuickHitTreeReq` (7605, the trees at 12, each `HitTreeInfo`'s place at 4 and tree type at 14) and `WidgetQuickHitTreeRsp` (24606, retcode 3); `QuickUseWidgetReq` carries the ability-driven quick use's material at 1591, which the server does not read. Behaviour: FEA-360.
   - unit-tested: proto-v72 `v72_widget_quick_hit_tree_req_lists_each_tree_at_12_with_its_place_at_4_and_type_at_14`, `v72_widget_quick_hit_tree_rsp_answers_its_retcode_at_3`, `v72_quick_use_widget_req_carries_the_ability_driven_material_at_1591`
-  - [ ] **In-game:** `give 220059 1`, slot it and use it next to a few trees; the gate trace shows
+  - [x] **In-game:** `give 220059 1`, slot it and use it next to a few trees; the gate trace shows
     `WidgetQuickHitTreeReq` on 7605 with the trees at 12, each with its place at 4 and a tree
     type at 14, answered on 24606, and no undecodable field.
 - [x] **PRO-152** The one-off gather point detector reaches the map: `OneoffGatherPointDetectorDataNotify` (3178, list at 7) and the detector list in `AllWidgetDataNotify` carry each `OneoffGatherPointDetectorData` with the scene at 4, the map layer at 7, the hint centre at 12 and radius at 11; the 7.2 client files the circle's map mark under the scene at 4. Behaviour: FEA-196.
