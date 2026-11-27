@@ -9574,13 +9574,6 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
 - [x] **FEA-321** Activity widgets (coin collect, water sprite, miracle ring, dig scanner) answer `WIDGET_NOT_ACTIVE` to a quick use while no activity runs them.
   - unit-tested: feature-widget `an_activity_widget_answers_not_active`
 - [x] **FEA-322** Quick use of a client-only gadget (crystal and quick hit tree kinds) is accepted with no world effect and starts its group cooldown; the quick hit tree's also allows one tree request (FEA-360). The 7.2 client never sends one for the open page, instrument and take photo kinds: it opens their page or the photo mode itself (the Windsong Lyre reports only `WatcherEventTypeNotify` type 24, `TRIGGER_OPEN_INSTRUMENT_WIDGET_PAGE`), so the server's answer for them (official 3.4's) is never reached.
-  - [ ] **In-game:** `give 220025 1`, slot it in quick use and use it; the use is accepted and its cooldown ring counts down.
-    - FAIL 2026-11-27 L18-13: Windsong Lyre 220025 slotted (Z icon shows it), Z opens the instrument page at once, but the 7.2 client sends no `QuickUseWidgetReq` (only `WatcherEventTypeNotify` type 24 [220025]), so the server never sees a use and no cooldown ring shows (g25f). The check needs a client-only gadget the 7.2 client reports, or rewording.
-    - FAIL 2026-11-26 L18-13: the instrument page opened at once, but the gate trace showed only
-      `WatcherEventTypeNotify {param_list [220025], watcher_trigger_type 24, add_progress 1}`: no
-      `QuickUseWidgetReq`, no `WidgetCoolDownNotify`, no ring. Not a server bug: the 7.2 client
-      handles the open page and instrument kinds alone (072, 11-26 22:10 entry), so the check is
-      reworded to the quick hit tree below.
   - [x] **In-game:** `give 220059 1` ("The Boon of the Elder Tree"), slot it in quick use and use
     it near a few trees; the gate trace shows `QuickUseWidgetReq` answered by `QuickUseWidgetRsp`
     for 220059 with retcode 0 and `WidgetCoolDownNotify` for group 30, and the cooldown ring counts
