@@ -2060,7 +2060,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   - unit-tested: world-scene `a_locked_entity_keeps_its_holder_against_every_move_until_unlocked`,
     `unlocking_drops_a_forced_holder_that_no_longer_sees_the_entity`; world-gadget
     `the_filled_driver_seat_locks_the_vehicles_authority_on_the_driver`
-  - [ ] **In-game:** in co-op with the gate trace on, the guest summons and boards a Waverider and
+  - [x] **In-game:** in co-op with the gate trace on, the guest summons and boards a Waverider and
     sails it past the host and away; the host sees the boat move smoothly with the guest seated,
     and the trace has no `EntityAuthorityChangeNotify` for the boat until the guest gets off.
     - FAIL 2026-11-27 L21-3: the trace half passes, but the host never draws the guest's boat or
@@ -2068,7 +2068,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
       Fixed for rerun: the 7.2 client reads `cur_vehicle_info`'s `enter_pos` and `enter_rot`
       without a null check, so every appear of the seated guest threw on the host; the avatar
       now carries both, with the boat's gadget id and vehicle type.
-  - [ ] **In-game:** in co-op with the gate trace on, the guest boards a Waverider beside the
+  - [x] **In-game:** in co-op with the gate trace on, the guest boards a Waverider beside the
     host, gets off and swims out of the boat's view while the host stays by it; the trace's
     `EntityAuthorityChangeNotify` moves the boat to peer 1, and the host can board it.
     - FAIL 2026-11-27 L21-3: the trace half passes, but the host's client still draws no boat
@@ -4959,7 +4959,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     `a_second_vehicle_of_one_gadget_replaces_the_first_and_a_plain_gadget_is_refused`,
     `an_occupied_vehicle_lists_its_seats_by_avatar_guid_without_the_uid`
   - see also: WLD-399
-  - [ ] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
+  - [x] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
     Waverider, swim to it from more than 4 m away, board it and sail; the boat appears on the
     water, the avatar sits in it and steers it, and a co-op guest sees the avatar seated.
     - FAIL 2026-11-24 L3-4: the summoned Waverider's appear reached the client (vehicle info,
