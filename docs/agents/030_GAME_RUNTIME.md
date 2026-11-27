@@ -1341,3 +1341,27 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   extract, and the owner's own login round, whose rollback re-runs each content event over every
   running quest. ACC-42's check now reads the host world's `slow_inputs` in the `world stats` line,
   since the slow-input warning is throttled to powers of two. In-game check under ACC-42, not run.
+- [11-27-2026] (06:37:11) on `fix/game-coop-arrival-stalls` (ACC-42, L19-2): the four stall
+  sources left by the entry above, timed on the leave and rejoin bench with saved players and
+  every plugin compiled in (the bench now also logs each player hook of 10 ms or more). The
+  achievement `Spawned` hook's cost was not the inserts but 061's grant refresh: every
+  `COMBAT_CONFIG_COMMON` watcher added redid every avatar's grants from all live watchers.
+  Player-watcher's new `add_all` adds a batch under one grant hold, so the refresh runs once at
+  the end, and a hold nested in another now leaves the refresh to the outer one instead of
+  dropping its stale mark; feature-achievement adds its spawn watchers through it. The owner's
+  rollback round is official (`tryRollbackAllParentQuest` removes and re-accepts each main's
+  last live rewind step at every login, so it is not skipped); its cost was 058's content
+  update reading the quest book and the main row again for each live quest of each event. An
+  update now takes each quest's main and start minutes from the one pass that lists the
+  `Unfinished` quests (an update only writes progress) and reads the main row only in co-op,
+  the one place it decides anything. The save's dirty check (`changed_on_objects`) skips an
+  object whose archetype is unchanged and lacks the component, instead of looking the
+  component up twice for each of the player's objects; restore decode, the snapshot's encodes
+  and the despawn of the player's objects are linear and were left. Group loading was not on
+  the arrival call: the guest's own world loads the groups around it from the tick's
+  `load_around_anchors`, as official `doReload` does at once; chunking it across ticks would
+  part from official and was not built. Tests
+  `a_batch_add_grants_every_combat_group_it_adds`,
+  `a_batch_add_inside_a_hold_leaves_the_refresh_to_the_hold` (player-watcher), seen failing
+  first; the quest, achievement and persist changes keep their behaviour and their existing
+  tests cover it. In-game check under ACC-42, not run.

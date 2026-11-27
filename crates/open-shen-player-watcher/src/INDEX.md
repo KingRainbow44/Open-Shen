@@ -10,7 +10,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 ---
 
 - `api.rs`: `add` (official `addWatcher` with its change notify; a watcher already at its target
-  fires `WatcherProgressed` at once, others refresh), `remove`, `progress`, `report`,
+  fires `WatcherProgressed` at once, others refresh), `add_all` (`add` for each, the combat
+  grants redone once at the end), `remove`, `progress`, `report`,
   `report_with` and `report_with_cx` (`Leaf` kinds only; the last hands the matcher a `Cx` with
   the watcher's vars), `set_leaf_refresh` (a leaf's refresh for its kind, run on add
   like a server watcher's), `finish`, `add_raw` (official
@@ -24,7 +25,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `processAbilityGroupOnAddWatcher`): each live watcher's `params[1]` ability group, limited to
   avatars holding the `params[2]` feature tag when set, written to every formal and trial
   avatar's `GrantedAbilities` under `Watcher` when such a watcher is added or removed and on
-  `AvatarObtained`.
+  `AvatarObtained`; a hold defers those refreshes to one at its end, and a nested hold leaves
+  it to the outer one.
 - `counters.rs`: `UpgradeCounters` (official `PlayerItemComp`'s level-up counts): each weapon
   level, weapon promote level and artifact rank's level a change passed, capped as official,
   and each gadget's finished interacts (official `PlayerSceneComp`'s); only refreshes read them.
