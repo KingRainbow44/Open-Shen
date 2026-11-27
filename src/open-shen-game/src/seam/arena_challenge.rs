@@ -38,7 +38,7 @@ pub(super) fn register(r: &mut Registrar) {
 #[derive(Component, Clone, Copy, Debug)]
 struct ArenaGallery(Entity);
 
-/// What every check before the gadget found: the owner's main world scene and the level's gallery.
+/// What the checks found: the main world scene, the level's gallery and the selector's centre.
 #[derive(Clone, Copy, Debug)]
 struct ArenaStart {
     center: Vec3,
