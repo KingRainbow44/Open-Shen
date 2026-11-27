@@ -5882,7 +5882,7 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
   - [x] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
     `tp 1564 254 -1641 3`) and walk out of the 18 m ring; the battle is lost within a second, the
     ring and timer go and the seal stays closed.
-  - [ ] **In-game:** type `time shift +1d` on stdin, start the "Into the Fray" seal (worktop 1817
+  - [x] **In-game:** type `time shift +1d` on stdin, start the "Into the Fray" seal (worktop 1817
     of group 133001106, `tp 1564 254 -1641 3`), stay in the ring without killing and type
     `time reset` after ten seconds; the timer keeps counting down from where it was, not from a
     day more, and the battle is lost when it reaches zero.
@@ -10732,7 +10732,7 @@ Crates: world-home (`edit.rs`, `arrangement.rs`, `validate.rs`, `defaults.rs`, `
   - [x] **In-game:** in one realm block, place furnishings until the load shows yellow (above 10000, below 16000) and save; the save is accepted (no 9779) and the pieces stay.
 - [x] **HOM-26** A 7.2 save lists only its edited blocks; the others are kept as they are and only the sent ones are checked.
   - unit-tested: world-home `a_save_of_only_the_edited_block_keeps_the_others_and_passes`, `a_sent_block_is_still_checked_when_the_others_are_kept`, `a_save_naming_an_unknown_block_is_refused_when_the_others_are_kept`
-  - [ ] **In-game:** in a realm whose exterior has more than one block, place a furnishing in edit mode and save; the save is accepted (no 9733), the furnishing stays after leaving edit mode and a relog, and the other blocks' furnishings are unchanged.
+  - [x] **In-game:** in a realm whose exterior has more than one block, place a furnishing in edit mode and save; the save is accepted (no 9733), the furnishing stays after leaving edit mode and a relog, and the other blocks' furnishings are unchanged.
 - [x] **HOM-27** The owner is granted one furniture item per default piece of each unlocked block on the scene's first entry, and its doors and stairs (official `addHomeBlockDefaultFurniture`), so the default layout saves as owned.
   - unit-tested: world-home `a_first_entry_grants_the_unlocked_blocks_pieces_doors_and_stairs`, `a_scene_entered_before_grants_no_doors_stairs_or_granted_blocks`, `a_block_unlocked_after_the_entry_grants_its_pieces_once`
   - [x] **In-game:** on a fresh realm, enter it, open edit mode and place one owned courtyard wall (371201), save; the save is accepted (no 9721) and the furnishing inventory lists the main house piece as owned and placed.
@@ -10947,7 +10947,7 @@ Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `
   - [ ] **In-game:** on such an account, note the merchant's spot in the Serenitea Pot menu, then enter the realm; the merchant stands at that same spot.
 - [x] **HOM-62** A realm chosen or changed while the shop is open has its merchant at once.
   - unit-tested: world-home `a_module_chosen_or_changed_while_open_has_its_merchant_at_once`, `the_merchant_spot_is_rerolled_when_its_position_is_gone`
-  - [ ] **In-game:** on a Saturday, enter the realm for the first time that week, then change the realm layout; the merchant stands in the realm both times.
+  - [x] **In-game:** on a Saturday, enter the realm for the first time that week, then change the realm layout; the merchant stands in the realm both times.
 
 ### 11.12 Visitors
 Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors.rs`), feature-home (`unlock.rs`). Plans: 033, 052, 075, 066. Milestone: M8.
@@ -13653,7 +13653,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - [ ] **In-game:** trigger a gadget whose client sends `ExecuteGroupTriggerReq` (28215), such as a client-side puzzle switch; the gate trace shows `ExecuteGroupTriggerRsp` on 1665 back with `retcode` at 12, and the client logs no unknown command.
 - [x] **PRO-102** Seal battles decode: `SealBattleBeginNotify` (7320, max 2, radius 6) and `SealBattleProgressNotify` (7291, max 3, radius 13).
   - unit-tested: proto-v72 `v72_seal_battle_begin_notify_carries_the_max_at_2_and_the_radius_at_6`, `v72_seal_battle_progress_notify_carries_the_max_at_3_and_the_radius_at_13`
-  - [ ] **In-game:** start the seal battle of scene 3 group 133001106; the gate trace shows `SealBattleBeginNotify` on 7320 with the maximum at 2 and the radius at 6, then `SealBattleProgressNotify` on 7291 with them at 3 and 13, and the client shows the radius, the 0 of 10 count and a timer counting down from 100 seconds.
+  - [x] **In-game:** start the seal battle of scene 3 group 133001106; the gate trace shows `SealBattleBeginNotify` on 7320 with the maximum at 2 and the radius at 6, then `SealBattleProgressNotify` on 7291 with them at 3 and 13, and the client shows the radius, the 0 of 10 count and a timer counting down from 100 seconds.
 - [x] **PRO-189** Waypoints and map teleports decode on their 7.2 ids: `UnlockTransPointReq` (20494), `UnlockTransPointRsp` (6339), `SceneTransToPointReq` (26942), `SceneTransToPointRsp` (2443), `PersonalSceneJumpReq` (21536), `PersonalSceneJumpRsp` (2882), `GetScenePointReq` (2720). Behaviour: ACC-192, WLD-15, ACC-69, WLD-13, WLD-16, ACC-42.
   - [x] **In-game:** walk up to a locked Teleport Waypoint to unlock it, teleport to it from the map, then use a domain's personal scene jump; the gate trace shows `UnlockTransPointReq` (20494), `SceneTransToPointReq` (26942) and `PersonalSceneJumpReq` (21536) decoded and answered, none undecodable, and each lands.
 - [x] **PRO-190** Map marks and area unlocks decode on their 7.2 ids: `GetSceneAreaReq` (8758), `GetSceneAreaRsp` (4256), `AllMarkPointNotify` (9998), `MarkMapReq` (6510), `MarkMapRsp` (4145), `MapAreaChangeNotify` (5170), `SceneAreaUnlockNotify` (5612), `UnfreezeGroupLimitNotify` (23381). Behaviour: ACC-193, WLD-22, ACC-197, ACC-198, ACC-270, WLD-182.
