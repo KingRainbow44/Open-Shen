@@ -3193,3 +3193,13 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - The realm co-op page's other empty request (7.1 27872, AstaPS's 7.1 `GetOnlinePlayerListReq`)
     is the 7.2 class whose getter returns 3966, already mapped as `GetWorldMpInfoReq`; its sender
     zeroes the field the reply fills, as noted above, so AstaPS's 7.1 label is wrong there too.
+- [11-27-2026] (02:31:07) `docs/proto-clock-and-combat-event-checks`, from the gate trace of a client run:
+  - Unmapped 7.2 field: every `ToTheMoonQueryPathReq` (6111) carries a packed field 13 (bytes 05
+    or 05 06) and reads as `NORMAL`; no option 2 query was seen. `QueryPathReq` (2302) showed
+    option 2 and `NORMAL`, never option 3. PRO-32's checks say so.
+  - The 7.2 Paimon menu clock sends `ClientSetGameTimeReq` (792), answered by
+    `ClientSetGameTimeRsp` (3517) and `PlayerGameTimeNotify` (2518), and never `ChangeGameTimeReq`;
+    PRO-198 checks the first pair and blocks the second.
+  - The 7.2 client sends `EVT_BEING_HIT` and `FACE_TO_DIR` inside `CombatInvocationsNotify` and
+    never `EvtBulletMoveNotify`, `EvtBeingHitsCombineNotify` or `EvtFaceToDirNotify` standalone;
+    PRO-202 checks the invocation entries and blocks the standalone ones.
