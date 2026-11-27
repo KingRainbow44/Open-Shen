@@ -1584,3 +1584,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   `SubQuest` carries `mp_block`, the row's `isMpBlock` copied at accept and at load (runtime
   only, not saved), so the game's co-op checks walk the book without a sub quest table lookup.
   Test `a_loaded_quest_carries_its_rows_mp_block_flag`, seen failing first.
+- [11-26-2026] (18:21:55) From 009 (`fix/proto-v72-recover-fields-b`): the 7.2 `QuestProgressUpdateNotify` has no
+  fail list. Its 6 and 10 carry the obfuscated names of `Quest`'s 10 (`lacked_npc_list`) and
+  11 (`finish_progress_list`), whose numbers are official 3.4's, so the finish mapping at 10
+  holds and `Quest.fail_progress_list` (12) is the only 7.2 carrier of fail counts. Open for
+  the human ("Quest fail counts on 7.2"): whether a fail change also sends the quest in
+  `QuestListUpdateNotify` on 7.2, which official 3.4 does not do. PRO-92 and QST-209 wait on it.
