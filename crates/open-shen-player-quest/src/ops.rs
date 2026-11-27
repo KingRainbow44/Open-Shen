@@ -77,6 +77,10 @@ pub(crate) enum QuestOp {
     },
     /// Official `updateServerCondMeetStatus` over the quests checked since the last one.
     CondMeet,
+    /// Official `internalAcceptRandomParentQuest` of a parent `random::accept` registered.
+    AcceptRandomParent {
+        main: MainQuestId,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

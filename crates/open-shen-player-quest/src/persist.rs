@@ -14,7 +14,7 @@ use crate::state::{
     Chapter, ChapterState, DungeonSettle, Notified, ParentQuest, ParentQuestState, QUEST_VAR_COUNT,
     QuestBook, QuestState, SubQuest, WordState,
 };
-use crate::tables;
+use crate::{random, tables};
 
 pub const QUEST_BOOK: PersistEntry = PersistEntry {
     tag: "player-quest/quests",
@@ -44,8 +44,18 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 
 pub(crate) fn to_bin(book: &QuestBook) -> QuestCompBin {
     QuestCompBin {
-        quests: book.quests.values().map(quest_to_bin).collect(),
-        parents: book.parents.values().map(parent_to_bin).collect(),
+        quests: book
+            .quests
+            .values()
+            .filter(|quest| !random::is_random_quest(quest.id))
+            .map(quest_to_bin)
+            .collect(),
+        parents: book
+            .parents
+            .values()
+            .filter(|parent| !random::is_random_parent(parent.id))
+            .map(parent_to_bin)
+            .collect(),
         chapters: book
             .chapters
             .values()

@@ -25,7 +25,7 @@ use crate::notify::audience;
 use crate::state::{QuestBook, QuestState};
 use crate::tables;
 use crate::trigger::QuestTrigger;
-use crate::{bargain, coop, giving, rename, talk, time_var};
+use crate::{bargain, coop, giving, random, rename, talk, time_var};
 
 /// What a content's update and refresh read besides the world: the quest it belongs to.
 pub struct ContentCx<'w> {
@@ -532,19 +532,16 @@ pub(crate) fn apply_update(world: &mut World, player: Entity, event: &ContentEve
     let handlers = Handlers::of(world);
     let live = unfinished(world, player);
     for quest in live {
-        let Some(row) = data.quest().subs.get(quest) else {
+        let Some(row) = random::sub_row(world, player, data.quest(), quest) else {
             continue;
         };
-        let single = data
-            .quest()
-            .mains
-            .get(row.main)
+        let single = random::main_row(world, player, data.quest(), row.main)
             .is_some_and(|main| main.active_mode == PlayMode::Single);
         if facts.in_mp() && (single || !facts.in_own_world) {
             continue;
         }
 
-        let Some(progress) = stepped(world, player, &handlers, row, event) else {
+        let Some(progress) = stepped(world, player, &handlers, &row, event) else {
             continue;
         };
         write_progress(world, player, quest, progress);
@@ -557,7 +554,7 @@ pub(crate) fn apply_update(world: &mut World, player: Entity, event: &ContentEve
 pub(crate) fn refresh_quest(world: &mut World, player: Entity, quest: QuestId) {
     let data = tables(world);
     let handlers = Handlers::of(world);
-    let Some(row) = data.quest().subs.get(quest) else {
+    let Some(row) = random::sub_row(world, player, data.quest(), quest) else {
         return;
     };
     let Some(cx) = content_cx(world, player, quest) else {
