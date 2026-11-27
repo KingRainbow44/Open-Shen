@@ -22,10 +22,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **L19-11** The realm merchant still never appears: every in-realm `HomeBasicInfoNotify`
-  now carries `djinn_pos`, `djinn_rot` and the open times, and a relog inside the realm no longer
-  stalls, but past the Friday open no merchant stands at the pose and the realm map shows none.
-  Tests: HOM-60.
+- [ ] **L19-11** (fixed for rerun) The L18-4 rerun: pose and times arrive and the relog finishes,
+  but no merchant came at the Friday 09:00Z `next_open_time`. The 7.2 client draws the merchant,
+  owner included, only from `next_guest_open_time` (Saturday 04:00) to `next_close_time`, and
+  official 3.4 sends nothing at the open, so the server is unchanged and the HOM-60 check now
+  waits for the Saturday guest open (052, 11-27 entry). Tests: HOM-60.
 - [ ] **L17-5** (fixed for rerun) After the last fruit of tree crop 130001 is picked, the tree
   base gets a DIE disappear but the 7.2 client keeps drawing it until the realm is re-entered.
   Official 3.4 kills each crop gadget (`LifeStateChangeNotify`, dead) before its disappear, base
