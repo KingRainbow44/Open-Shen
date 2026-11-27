@@ -230,7 +230,7 @@ pub enum CommandError {
 | `target` | `t` | `target <uid> \| target off` | `None` | None | builtin | frontend |
 | `give` | `g` | `give <item_id> [count]` | `command.give` | Player | `GrantItems` | 055, or offline op |
 | `tp` | `teleport` | `tp <x> <y> <z> [scene_id]` | `command.tp` | Online | `Teleport` | 041 |
-| `spawn` | | `spawn monster <id> [count] [level] [affix_id...] \| spawn gadget <id> [count]` | `command.spawn` | Online | `Spawn` | 049, 048 |
+| `spawn` | | `spawn monster <id> [count [level [affix_id...]]] \| spawn gadget <id> [count]` | `command.spawn` | Online | `Spawn` | 049, 048 |
 | `prop` | `setprop` | `prop <prop_name> <value>` | `command.setprop` | Online | `SetProp` | 054 |
 | `unlockmap` | | `unlockmap` | `command.unlockmap` | Online | `UnlockMap` | 057 |
 | `lockpoint` | | `lockpoint <scene_id> <point_id...>` | `command.lockpoint` | Online | custom | 057 |
@@ -1612,3 +1612,9 @@ None.
   `spawn_monster_takes_every_word_after_the_level_as_an_affix` and
   `a_spawned_monster_carries_the_ops_affixes_beside_its_excel_ones`, seen failing first. In-game
   checks under WLD-264 and CMB-113, not run.
+- [11-27-2026] (10:12:00) Review fixes on `feat/game-spawn-monster-affix`: the usage reads
+  `spawn monster <id> [count [level [affix_id...]]]`, since affix ids come only after a count and a
+  level. The exec test is now `a_spawned_monster_gets_the_ops_affixes_and_their_abilities_once`:
+  a GM affix's ability reaches the monster's abilities, and a GM affix equal to an excel one is
+  kept once; seen failing with the GM affixes left out of the embryo list. ACC-223's in-game check
+  is unticked, as its parser changed.
