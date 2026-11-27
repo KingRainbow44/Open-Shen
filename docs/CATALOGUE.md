@@ -7551,8 +7551,16 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
     - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B4 accept rows)
   - [ ] **In-game:** start main 15010 (The Mysterious Island's Truth) at its first step (`quest accept 1501001 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
     - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B4 accept rows)
-- [ ] **QST-93** Quest accept audit B5 (P2): IQ (129 mains, 63 blocking) and EQ (70 mains, 50 blocking).
+- [ ] **QST-93** Quest accept audit B5 (P2): the post-3.4 IQ and EQ mains official 3.4 does not hold, reshaped by rules R1 to R4 (`Inferred` rows) where every strong finding has an anchor the rules can take.
   - plan: 080 (task B5)
+  - partial: 110 `Inferred` rows over 35 mains (24011, 24015 to 24017, 24020, 24021, 24023, 25022, 25027 to 25029, 25032, 25033, 40100, 40111, 40114, 40129, 40130, 40135, 40139, 40163, 40164, 40167, 40186, 40191, 40195, 40196, 40218, 40219, 40223, 40224, 40230, 40241, 40247, 40251) / 24007 to 24010, 24012, 24018, 24022, 25018, 25019, 25021, 25025, 25026, 25030, 40097, 40099, 40109, 40113, 40132, 40140, 40190, 40192 and 40197 go to capture (080 Progress names why), 21034 and 21036 are 7.2 reworks of mains official 3.4 holds, 40089 keeps the rows official 3.4 holds, and `ParallelTalk`, a hint, stays everywhere
+  - unit-tested: player-quest `the_b5_mains_keep_no_derived_finding`, `each_b5_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` (real pack built with the B5 rows)
+  - [ ] **In-game:** start main 24021 (Traces of Back Pain) at its first step (`quest accept 2402101 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B5 accept rows)
+  - [ ] **In-game:** start main 25032 (Sharpshooter on Hand) at its first step (`quest accept 2503201 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B5 accept rows)
+  - [ ] **In-game:** start main 40100 (Opening Festivities) at its first step (`quest accept 4010001 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B5 accept rows)
 - [ ] **QST-94** Quest accept audit B6 (P3): WQ, 498 mains (286 blocking), in batches of about 50.
   - plan: 080 (task B6)
 - [ ] **QST-95** The open list: every main left open by B1 to B6 and the 881 hint-only mains, written into 079's quest accept entry with what each needs; event mains whose event has closed listed as unavailable.
@@ -7570,8 +7578,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   accepts and finishes the accept data orders in a loop, and the resource pack's 748 `Official`
   rows break 232 seeded cycles, main 11019's among them; 279 stay listed. Its official 3.4 rows
   where the seed differs break 62 more and add 7308708's, whose official row waits on its own
-  finish (218 left), plan 080 B3's `Inferred` rows break 24 more (194 left), and B4's 22 more
-  (172 left).
+  finish (218 left), plan 080 B3's `Inferred` rows break 24 more (194 left), B4's 22 more
+  (172 left), and B5's 13 more (159 left).
   - plan: 080 (Design, "Accept cycles")
   - unit-tested: resources `a_counter_accepted_after_its_only_producer_finished_is_a_cycle`, `a_counter_accepted_with_its_producer_has_no_cycle`, `two_steps_waiting_on_each_other_s_finish_are_a_cycle`, `a_finish_watching_a_step_that_waits_on_it_is_a_cycle`, `an_or_accept_list_orders_nothing`, `the_real_pack_has_no_accept_cycle_the_fixture_does_not_list`
   - [ ] **In-game:** with main 11019 past 1101922 (`quest accept 1101922 --force`, then

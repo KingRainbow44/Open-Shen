@@ -477,7 +477,11 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   (41 blocking). The post-3.4 ones, by R0 to R4: 98 `Inferred` rows over 34 mains; the 14 a rule
   could not settle go to C1 (Progress, 11-27). 13021, a 7.2 rework of a main official 3.4 holds,
   keeps the seed and goes to C1 as well; 487 and 11103 keep official 3.4's rows.
-- [ ] **B5 (P2).** IQ (129, 63 blocking) and EQ (70, 50 blocking).
+- [x] **B5 (P2).** IQ (129, 63 blocking) and EQ (70, 50 blocking); official 3.4's rows left 28
+  IQ (19 blocking) and 32 EQ (22 blocking). The post-3.4 ones, by R0 to R4: 110 `Inferred` rows
+  over 35 mains; the 22 a rule could not settle go to C1 (Progress, 11-27). 21034 and 21036, 7.2
+  reworks of mains official 3.4 holds, keep the seed and go to C1 as well; 40089 keeps official
+  3.4's rows.
 - [ ] **B6 (P3).** WQ (498, 286 blocking), in batches of about 50 by id.
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
@@ -657,3 +661,34 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   1403603 and 1403606 roll 1403601 and 1403604 back as they finish. In-game checks: 14007, 14044
   and 15010 under QST-92, none run; they and the tests wait on a pack built with the rows. The
   wiki page is regenerated from the pack with them.
+- [11-27-2026] (02:29:39) B5 on `feat/player-quest-accept-audit-b5` and the resource pack's
+  `fix/quest-accept-audit-b5`. Recount with `quest-report --shape --json` on the 7.2.0 pack of
+  11-27 that carries B4's rows: of B5's 129 IQ mains (63 blocking) and 70 EQ mains (50
+  blocking), 28 IQ (19 blocking; 161 findings: UnreachableFinishParent 68, TalkGate 54,
+  StateDeadlock 17, FailAtAccept 17, BranchTalk 5) and 32 EQ (22 blocking; 94 findings: TalkGate
+  33, StateDeadlock 26, FailAtAccept 22, BranchTalk 9, LateCounter 3, UnreachableFinishParent 1)
+  keep a derived finding, so official 3.4's rows cleared the others. Of the 60, official 3.4
+  holds 40089 with its 7.2 step set, so its `TalkGate` on 4008933 stays on official's rows, and
+  21034 and 21036 are 7.2 reworks of mains it holds (to C1); no later official version holds any
+  of the other 57. R0 to R4 over those: 110 `Inferred` rows in 35 mains (7 more steps the rules
+  move keep their seed row, whose cond already is the one they take), each main checked after its
+  rows: no derived finding left, no new finding, and no new accept cycle (13 go). To C1: 24018,
+  24022, 25025, 25026 and 25030 (the anchor is the main's entrance, 2401801, 2402201, 2502501,
+  2502601 and 2503001, which has no row), 40113 (anchor 4011304 has no row), 24007 (its rows raise
+  a new `SerializedSubIdSet` hint on 2400702), 24008 (2400812 has two anchors, 2400802 and
+  2400807), 24009 (2400914 has two, 2400908 and 2400909), 24010 (2401005 has two, 2401006 and
+  2401007), 24012 (2401213 has four, 2401205 to 2401208), 25018 (2501804 has two, 2501802 and
+  2501803), 25019 (2501904 has two, 2501902 and 2501903), 25021 (2502102 and 2502103 anchor each
+  other), 40097 and 40099 (the talks of 4009705 and 4009906 need a step finished that the rows
+  accept later), 40109 (4010906 has two, 4010914 and 4010915), 40132 (4013206 has three, 4013214
+  to 4013216), 40140 (4014013 has three, 4014014 to 4014016), 40190 (4019022 has three, 4019010
+  to 4019012), 40192 (4019206 has three, 4019211 to 4019213) and 40197 (4019702 has three,
+  4019703, 4019705 and 4019706). Shape check on that pack with only `Server/QuestAccept.json`
+  replaced, before and after: 5,568 findings in 1,319 mains to 5,441 in 1,310; mains with a
+  derived finding 334 to 299 (IQ 28 to 15, EQ 32 to 10), blocking 202 to 184 (IQ 19 to 15, EQ 22
+  to 8; findings 515 to 464); IQ derived findings 161 to 95, EQ 94 to 56; accept cycles 172 to
+  159. Tests: `the_b5_mains_keep_no_derived_finding` and
+  `each_b5_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`, seen failing on
+  the 11-27 pack (derived findings in the B5 mains; 40139 left open) and passing with the B5 rows.
+  In-game checks: 24021, 25032 and 40100 under QST-93, none run; they and the tests wait on a
+  pack built with the rows. The wiki page is regenerated from the pack with them.
