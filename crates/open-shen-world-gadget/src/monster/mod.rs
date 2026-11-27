@@ -133,9 +133,9 @@ pub struct MonsterSpawn<'a> {
     pub affixes: &'a [u32],
 }
 
-/// Official `affix_set_`, a sorted set of the excel and script affixes; 0 is padding.
-pub fn affix_list(excel: &[u32], script: &[u32]) -> Vec<u32> {
-    let set: BTreeSet<u32> = excel.iter().chain(script).copied().collect();
+/// Official `affix_set_`, a sorted set of the excel, script and GM affixes; 0 is padding.
+pub fn affix_list(excel: &[u32], extra: &[u32]) -> Vec<u32> {
+    let set: BTreeSet<u32> = excel.iter().chain(extra).copied().collect();
     set.into_iter().filter(|affix| *affix != 0).collect()
 }
 
