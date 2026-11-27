@@ -38,7 +38,9 @@ and info hooks, and the moderation callout.
 - `arena_challenge.rs`: With world-play and feature-activity, the 7.2 arena level start:
   `CheckArenaChallengeLevelReq` (official `startArenaChallengeLevel`'s checks before the gadget)
   and `EnterArenaChallengeLevelReq` (the same, then the group gadget at the schedule's preview
-  centre, world-play's `start_for` and `EVENT_SELECT_DIFFICULTY` on the gallery's control group).
+  centre, world-play's `start_for` and `EVENT_SELECT_DIFFICULTY` on the gallery's control group);
+  the player's arena gallery stopped on its level's `ChallengeFinished`, the arena's settle and an
+  opening arena's login.
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language), `http_client` (no
   redirects), the JSON audit body, `submit`, `born_action`, `PostFailure`, the
   `open_shen_game_audit_submit_failures_total` counter; `on_audit_result`, the `AuditResult`

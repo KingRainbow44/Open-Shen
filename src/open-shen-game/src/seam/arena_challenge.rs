@@ -1,18 +1,21 @@
 //! With world-play and feature-activity, the 7.2 arena level check and enter requests.
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_activity::ActivityScheduleId;
-use open_shen_feature_activity::arena_challenge::{ArenaLevel, level_gallery, opening_arena};
+use open_shen_feature_activity::arena_challenge::{
+    ArenaChallengeKey, ArenaLevel, ends_opening_level, is_arena, level_gallery, opening_arena,
+};
+use open_shen_feature_activity::{ActivityScheduleId, ActivitySettled};
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
     CheckArenaChallengeLevelReq, CheckArenaChallengeLevelRsp, EnterArenaChallengeLevelReq,
     EnterArenaChallengeLevelRsp,
 };
 use open_shen_types::{ConfigId, EntityId, Retcode, Vec3};
+use open_shen_world_group::challenge::ChallengeFinished;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::group::{FromGroup, MemberKind};
-use open_shen_world_play::gallery::{raise_on_control_group, start_for};
-use open_shen_world_play::{Gallery, GalleryId};
+use open_shen_world_play::gallery::{raise_on_control_group, start_for, stop};
+use open_shen_world_play::{Gallery, GalleryId, StopReason};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::{players_in_scene, scene_entity};
@@ -25,6 +28,9 @@ const PREVIEW_CENTER_RADIUS_M: f32 = 1.0;
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(check_arena_challenge_level);
     r.on_request(enter_arena_challenge_level);
+    r.on_event(challenge_finished);
+    r.on_event(activity_settled);
+    r.on_player(PlayerPhase::Login, login);
 }
 
 /// Official `current_gallery_wtr_`: the arena gallery the player last started.
@@ -153,6 +159,47 @@ fn enter(
     Ok(())
 }
 
+/// Official `onChallengeFinishEvent`, success or fail, for a level of the opening arena.
+fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
+    let key = ArenaChallengeKey {
+        scene_id: event.scene_id,
+        group_id: event.group_id,
+        index: event.index.0,
+    };
+    for uid in &event.uids {
+        let Some(player) = world.resource::<PlayerIndex>().get(*uid) else {
+            continue;
+        };
+        if ends_opening_level(world, player, key) {
+            drop_arena_gallery(world, player);
+        }
+    }
+}
+
+/// Official `ArenaChallengeActivity::onSettle`.
+fn activity_settled(world: &mut World, event: &ActivitySettled) {
+    if !is_arena(world, event.activity_id) {
+        return;
+    }
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        drop_arena_gallery(world, player);
+    }
+}
+
+/// Official `ArenaChallengeActivity::onLogin` of an opening arena.
+fn login(world: &mut World, player: Entity) {
+    if opening_arena(world, player).is_ok() {
+        drop_arena_gallery(world, player);
+    }
+}
+
+/// Official `tryDestroyGalleryOnChallengeFinishOrLogin`; the arena Lua never stops its gallery.
+fn drop_arena_gallery(world: &mut World, player: Entity) {
+    if let Some(ArenaGallery(gallery)) = world.entity_mut(player).take::<ArenaGallery>() {
+        stop(world, gallery, StopReason::None, false);
+    }
+}
+
 /// The group gadget at the schedule's preview centre, the 3.4 client's arena selector.
 fn arena_gadget(
     world: &mut World,
@@ -195,6 +242,18 @@ fn nearest_within<T>(center: Vec3, candidates: impl IntoIterator<Item = (Vec3, T
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dropping_the_arena_gallery_lets_go_of_one_already_gone() {
+        let mut world = World::new();
+        let gone = world.spawn_empty().id();
+        let player = world.spawn(ArenaGallery(gone)).id();
+
+        drop_arena_gallery(&mut world, player);
+        drop_arena_gallery(&mut world, player);
+
+        assert!(world.get::<ArenaGallery>(player).is_none());
+    }
 
     #[test]
     fn the_arena_gadget_is_the_closest_one_within_a_metre_of_the_preview_center() {
