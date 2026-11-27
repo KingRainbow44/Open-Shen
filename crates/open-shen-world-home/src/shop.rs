@@ -36,7 +36,7 @@ pub struct HomeLimitedShop {
     pub djinn: BTreeMap<u32, DjinnSpot>,
 }
 
-/// A `weekend_djinn` entry of an arrangement: scene, block and index in its list.
+/// A spot of a scene's default save: scene, block and index in its `weekendDjinnInfoList`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DjinnSpot {
     pub scene_id: SceneId,
@@ -222,7 +222,7 @@ pub(crate) fn roll_outside_spot(
     week: UnixMillis,
 ) -> Option<DjinnSpot> {
     let module = ModuleState::new(tables, module_id, home_level).ok()?;
-    check_spot(&module, None, owner, week)
+    check_spot(tables, &module, None, owner, week)
 }
 
 /// Official `randomModuleIndex`'s seed, so the home and the menu outside it pick the same spot.
@@ -405,7 +405,7 @@ pub fn check_refresh(world: &mut World, now: UnixMillis) {
     let owner = world.resource::<WorldOwner>().uid;
     for module in modules.modules.values() {
         let spot = shop.djinn.get(&module.module_id).copied();
-        match check_spot(module, spot, owner, period) {
+        match check_spot(data.home(), module, spot, owner, period) {
             Some(spot) => shop.djinn.insert(module.module_id, spot),
             None => shop.djinn.remove(&module.module_id),
         };
@@ -517,21 +517,25 @@ pub(crate) fn roll(
     goods
 }
 
-/// Official `checkDjinnInfo`: a spot that no longer exists, or none yet, is rolled again.
+/// Official `checkDjinnInfo` and `randomDjinnPos`: the scene config's spots, not the save's.
 pub(crate) fn check_spot(
+    tables: &HomeTables,
     module: &ModuleState,
     spot: Option<DjinnSpot>,
     owner: Uid,
     week: UnixMillis,
 ) -> Option<DjinnSpot> {
     let spots: Vec<DjinnSpot> = module
-        .live_scenes()
-        .iter()
-        .filter_map(|scene| module.scenes.get(scene))
-        .flat_map(|scene| {
-            let unlocked = scene.blocks.values().filter(|block| block.unlocked);
+        .scenes
+        .values()
+        .filter_map(|scene| Some((scene, tables.default_saves.get(&scene.scene_id)?)))
+        .flat_map(|(scene, save)| {
+            let unlocked = save.block_arrangement_info_list.iter().filter(|block| {
+                let stored = scene.blocks.get(&block.block_id);
+                stored.is_some_and(|stored| stored.unlocked)
+            });
             unlocked.flat_map(move |block| {
-                (0..block.weekend_djinn.len()).map(move |index| DjinnSpot {
+                (0..block.weekend_djinn_info_list.len()).map(move |index| DjinnSpot {
                     scene_id: scene.scene_id,
                     block: block.block_id,
                     index: index as u32,
@@ -1145,12 +1149,45 @@ mod tests {
             index: 0,
         };
 
-        let spot = check_spot(&module, Some(gone), OWNER, MONDAY).unwrap();
+        let past_the_config = DjinnSpot { index: 1, ..gone };
+
+        let spot = check_spot(&tables, &module, Some(gone), OWNER, MONDAY).unwrap();
         assert_eq!((spot.scene_id, spot.block, spot.index), (EXTERIOR, 1, 0));
-        assert_eq!(check_spot(&module, Some(spot), OWNER, MONDAY), Some(spot));
+        assert_eq!(
+            check_spot(&tables, &module, Some(past_the_config), OWNER, MONDAY),
+            Some(spot)
+        );
+        assert_eq!(
+            check_spot(&tables, &module, Some(spot), OWNER, MONDAY),
+            Some(spot)
+        );
 
         let exterior = module.scenes.get_mut(&EXTERIOR).unwrap();
-        exterior.blocks.get_mut(&1).unwrap().weekend_djinn.clear();
-        assert_eq!(check_spot(&module, Some(spot), OWNER, MONDAY), None);
+        exterior.blocks.get_mut(&1).unwrap().unlocked = false;
+        assert_eq!(
+            check_spot(&tables, &module, Some(spot), OWNER, MONDAY),
+            None
+        );
+    }
+
+    #[test]
+    fn a_save_without_weekend_djinn_spots_still_rolls_the_configs_spot() {
+        let mut world = shop_world();
+        let thursday = at(3 * DAY_MS);
+        world.resource_mut::<WallClock>().set(thursday);
+        let root = home_root(&world).unwrap();
+        world.entity_mut(root).remove::<HomeLimitedShop>();
+        let mut modules = world.get_mut::<HomeModules>(root).unwrap();
+        let module = modules.modules.get_mut(&1).unwrap();
+        let blocks = module
+            .scenes
+            .values_mut()
+            .flat_map(|scene| scene.blocks.values_mut());
+        blocks.for_each(|block| block.weekend_djinn.clear());
+
+        check_refresh(&mut world, thursday);
+
+        assert_eq!(shop(&world).unwrap().djinn.get(&1), Some(&spot(1)));
+        assert_eq!(shop_info(&world).djinn_pos.map(|pos| pos.x), Some(1.0));
     }
 }
