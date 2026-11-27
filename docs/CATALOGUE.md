@@ -10856,11 +10856,7 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
 - [x] **HOM-48** Harvesting a ripe crop as the owner gives the item and frees the slot; a tree crop shows its fruit as separate gather points and goes with the last; visitors cannot harvest.
   - unit-tested: world-home `a_harvest_takes_one_point_and_reports_the_field_and_gather`, `harvesting_the_last_point_clears_the_sub_field_and_its_gadgets`, `the_last_harvest_kills_the_tree_base_then_its_fruit_each_before_it_leaves`, `a_ripe_bundle_shows_its_base_and_a_gadget_per_point_left`, `visitors_may_not_harvest`
   - [x] **In-game:** harvest a ripe crop as the owner; the item reaches the bag, the crop goes and the field slot shows empty and can be sown again.
-  - [ ] **In-game:** sow seed 130001 (a tree crop, bundle 150001) and wait until it is ripe; the tree stands with its fruit, each fruit is picked on its own, and the tree goes with the last.
-    - FAIL 2026-11-26 L17-5: the tree and both fruit show and pick one by one, but the tree stays
-      drawn after the last pick (its base got a `DIE` disappear) until the realm is entered again.
-    - FAIL 2026-11-26 L17-5: after the last fruit of tree crop 130001 is picked, the base 77305001 gets a DIE disappear but the 7.2 client keeps drawing the tree until the realm is re-entered.
-      - Fixed for rerun: every crop gadget a sub field clears now gets `LifeStateChangeNotify` (dead) before its disappear, the tree base first, as official `HomeSubFieldData::clearGadget`.
+  - [x] **In-game:** sow seed 130001 (a tree crop, bundle 150001) and wait until it is ripe; the tree stands with its fruit, each fruit is picked on its own, and the tree goes with the last.
   - [x] **In-game:** with a friend visiting, the friend tries to harvest a ripe crop; the client offers no gather, or the server refuses it, and the owner can still harvest it.
 - [x] **HOM-49** Crops stay through a leave and return, and a field moved in edit mode keeps its crops; a removed field drops them.
   - unit-tested: world-home `moving_a_field_keeps_its_crops`, `removing_a_field_drops_its_crops`, `a_respawn_drops_the_crops_of_a_removed_field`, `an_old_save_without_gathers_left_refills_them`
