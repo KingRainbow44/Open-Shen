@@ -683,11 +683,12 @@ impl Pool {
         });
     }
 
-    /// Official `isMatchTimeout` and the sync check on every card game or general unit.
+    /// Official `isMatchTimeout` and sync check; `updateMatchTeam` skips a confirming team.
     fn expire_waiting(&mut self, now: Instant, effects: &mut Vec<MatchEffect>) {
         let expired: Vec<(MatchUnitId, RemoveReason)> = self
             .units
             .values()
+            .filter(|unit| self.team_of(unit.id).is_none())
             .filter_map(|unit| {
                 if now > unit.synced + self.rules.sync_timeout {
                     Some((unit.id, RemoveReason::Failed))
@@ -699,13 +700,7 @@ impl Pool {
             })
             .collect();
         for (id, reason) in expired {
-            if !self.units.contains_key(&id) {
-                continue;
-            }
-            match self.team_of(id) {
-                Some(team) => self.dismiss(team, &[id], reason, effects),
-                None => self.drop_unit(id, reason, effects),
-            }
+            self.drop_unit(id, reason, effects);
         }
     }
 
@@ -1521,6 +1516,29 @@ mod tests {
         assert_eq!(identity(&pool, 1), Identity::None);
         pool.add(solo(GCG, player(3, 5), now), now).unwrap();
         assert!(team_of(&pool.tick(now, &mut rng())).is_some());
+    }
+
+    #[test]
+    fn a_confirming_team_outlives_its_match_timeout_and_sync_loss_until_its_deadline() {
+        let now = Instant::now();
+        let rules = PoolRules {
+            host_timeout: Duration::from_secs(10),
+            ..gcg_rules()
+        };
+        let mut pool = Pool::new(GCG, rules);
+        pool.add(solo(GCG, player(1, 5), now), now).unwrap();
+        pool.add(solo(GCG, player(2, 5), now), now).unwrap();
+        let (team, _, deadline) = team_of(&pool.tick(now, &mut rng())).unwrap();
+
+        assert!(pool.tick(deadline, &mut rng()).is_empty());
+        let late = deadline + Duration::from_secs(1);
+        let dismissed = MatchEffect::Dismissed {
+            team,
+            uids: vec![Uid(1), Uid(2)],
+            reason: RemoveReason::ConfirmTimeout,
+            requeued: Vec::new(),
+        };
+        assert_eq!(pool.tick(late, &mut rng()), [dismissed]);
     }
 
     #[test]
