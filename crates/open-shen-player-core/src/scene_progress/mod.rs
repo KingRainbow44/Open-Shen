@@ -27,7 +27,9 @@ pub use chains::{
 };
 pub use marks::{MAX_MAP_MARKS, MapMark, MapMarks, MarkOp, mark_map, notify_all_marks};
 pub use persist::SCENE_PROGRESS;
-pub use trees::{HitOutcome, HitTree, HitTreeRules, HitTrees, ObtainedWoodTypes, hit};
+pub use trees::{
+    HitOutcome, HitTree, HitTreeRules, HitTrees, ObtainedWoodTypes, QuickHitLimits, hit, quick_hit,
+};
 
 /// Official `TxtConfigMgr::getDefaultWorldMainSceneId`: Teyvat, which no quest may lock.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
