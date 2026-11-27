@@ -30,9 +30,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `CheckAddItemExceedLimitNotify` with only `reason` on the wire (2 bytes), so no bag-full notice
   showed. The tested build predates the v72 mapping of the item lists at 9 and 5. Tests: PRO-66.
 - [ ] **B12-3** (fixed for rerun) A login in main 375 with 37503 current re-accepted 37503 but
-  entered the saved Mondstadt spot in scene 3, not room 1005 at `PlayerPos`. The tested build
-  predates the rewind move; current main enters a room rewind point as the saved scene, as
-  official 3.4 does. Tests: QST-18.
+  entered scene 3, not room 1005 at `PlayerPos`. MAIN44 predates the rewind move. On MAIN46 two
+  logins of three landed on main 351's rewind point instead: 351 was live on a rewind step, and
+  official 3.4 rolls mains back in id order and keeps the first login move. No server change; the
+  check now runs `quest clear 351` first. Tests: QST-18.
 - [ ] **V1-2** (fixed for rerun) `JoinPlayerSceneRsp` (5538) was never sent: the guest's
   transfer started on the agreed apply result, so its `JoinPlayerSceneReq` came after it had
   left. Official 3.4 starts the transfer from that request and answers it first; ours now does

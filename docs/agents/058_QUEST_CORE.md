@@ -1731,3 +1731,10 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   (the login hooks' rollback, then the login entry; it fails as B12-3 did without the room arm)
   and by the real pack test placing 37503's `PlayerPos` in scene 1005. QST-18's check is up for
   a rerun.
+- [11-26-2026] (22:07:34) B12-3 rerun on MAIN46: two logins of three entered main 351's rewind point
+  `Q351PlayerRewind1` instead of room 1005. Not a race: 351 was live on a rewind step, and
+  official 3.4 `tryRollbackAllParentQuest` rolls mains back in id order while
+  `movePosAfterRollbackQuest` keeps the first held move, as `rollback_all` and `move_player`
+  already do. No server change; pinned by
+  `a_lower_mains_rewind_point_takes_the_login_before_a_later_mains_room_point`, and QST-18's
+  check now clears lower mains first.
