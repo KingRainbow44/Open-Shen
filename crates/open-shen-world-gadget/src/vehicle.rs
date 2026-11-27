@@ -63,6 +63,8 @@ pub struct Vehicle {
     pub last_cost_ms: u64,
     /// Official `Entity::motion_state_`, kept from the driver's moves of the vehicle.
     pub motion: MotionState,
+    /// Client scene ms `motion` was kept from, official `last_motion_state_change_time_ms_`.
+    pub motion_changed_ms: u32,
 }
 
 /// Official `VehicleMember`.
@@ -99,6 +101,16 @@ pub struct VehicleKilled {
 }
 
 impl Event for VehicleKilled {}
+
+/// Official `VehicleDashEvent` from the vehicle's move: the 7.2 rider's avatar never sends a dash.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VehicleDashEnded {
+    pub uid: Uid,
+    pub vehicle_type: VehicleType,
+    pub dash_s: u32,
+}
+
+impl Event for VehicleDashEnded {}
 
 /// Run inside `exit`, not queued: a player leaving the world is saved before the queue settles.
 #[derive(Resource, Default)]
@@ -175,8 +187,29 @@ impl Vehicle {
         self.change_stamina(gain, stamina.upper_limit, now_ms)
     }
 
+    /// The driver and whole seconds of the skiff dash a kept `state` ends, as official credits it.
+    pub(crate) fn dash_ended(&self, state: MotionState, scene_time_ms: u32) -> Option<(Uid, u32)> {
+        if !self.keeps(state) || self.motion != MotionState::SKIFF_DASH {
+            return None;
+        }
+
+        let held_ms = scene_time_ms.checked_sub(self.motion_changed_ms)?;
+        let driver = self.seats.get(&DRIVER_SEAT)?;
+        Some((driver.uid, held_ms / 1000))
+    }
+
     /// Official `Entity::setMotionState` on a vehicle; true when the move starts a dash.
-    pub fn set_motion(&mut self, state: MotionState) -> bool {
+    pub fn set_motion(&mut self, state: MotionState, scene_time_ms: u32) -> bool {
+        if !self.keeps(state) {
+            return false;
+        }
+
+        self.motion = state;
+        self.motion_changed_ms = scene_time_ms;
+        state == MotionState::SKIFF_DASH
+    }
+
+    fn keeps(&self, state: MotionState) -> bool {
         let unkept = matches!(
             state,
             MotionState::NONE
@@ -184,12 +217,7 @@ impl Vehicle {
                 | MotionState::LAND_SPEED
                 | MotionState::FORCE_SET_POS
         );
-        if unkept || state == self.motion {
-            return false;
-        }
-
-        self.motion = state;
-        state == MotionState::SKIFF_DASH
+        !unkept && state != self.motion
     }
 }
 
@@ -484,10 +512,22 @@ pub(crate) fn on_vehicle_move(
         return keep;
     };
 
-    if held.set_motion(state)
+    let dashed = held.dash_ended(state, info.scene_time);
+    if held.set_motion(state, info.scene_time)
         && let Some((_, config)) = vehicle_config(world, vehicle)
     {
         change_stamina(world, vehicle, -config.stamina.sprint_cost, true);
+    }
+
+    if let Some((uid, dash_s)) = dashed
+        && let Some((_, config)) = vehicle_config(world, vehicle)
+    {
+        let ended = VehicleDashEnded {
+            uid,
+            vehicle_type: config.vehicle_type,
+            dash_s,
+        };
+        emit(world, ended);
     }
 
     keep
@@ -1425,14 +1465,37 @@ mod tests {
     fn only_turning_into_a_dash_starts_one() {
         let mut vehicle = Vehicle::default();
 
-        assert!(!vehicle.set_motion(MotionState::SKIFF_NORMAL));
-        assert!(vehicle.set_motion(MotionState::SKIFF_DASH));
-        assert!(!vehicle.set_motion(MotionState::SKIFF_DASH));
-        assert!(!vehicle.set_motion(MotionState::NOTIFY));
-        assert!(!vehicle.set_motion(MotionState::FORCE_SET_POS));
+        assert!(!vehicle.set_motion(MotionState::SKIFF_NORMAL, 0));
+        assert!(vehicle.set_motion(MotionState::SKIFF_DASH, 0));
+        assert!(!vehicle.set_motion(MotionState::SKIFF_DASH, 0));
+        assert!(!vehicle.set_motion(MotionState::NOTIFY, 0));
+        assert!(!vehicle.set_motion(MotionState::FORCE_SET_POS, 0));
         assert_eq!(vehicle.motion, MotionState::SKIFF_DASH);
-        assert!(!vehicle.set_motion(MotionState::SKIFF_NORMAL));
-        assert!(vehicle.set_motion(MotionState::SKIFF_DASH));
+        assert!(!vehicle.set_motion(MotionState::SKIFF_NORMAL, 0));
+        assert!(vehicle.set_motion(MotionState::SKIFF_DASH, 0));
+    }
+
+    #[test]
+    fn a_kept_move_off_a_skiff_dash_credits_its_driver_with_its_whole_seconds() {
+        let dash = MotionState::SKIFF_DASH;
+        let normal = MotionState::SKIFF_NORMAL;
+        let mut vehicle = Vehicle::default();
+        vehicle.set_motion(dash, 1_000);
+        vehicle.seats.insert(DRIVER_SEAT, rider(OWNER));
+
+        assert_eq!(vehicle.dash_ended(normal, 16_999), Some((OWNER, 15)));
+        assert_eq!(vehicle.dash_ended(normal, 1_000), Some((OWNER, 0)));
+        assert_eq!(vehicle.dash_ended(normal, 999), None);
+        assert_eq!(vehicle.dash_ended(MotionState::NOTIFY, 30_000), None);
+        assert_eq!(vehicle.dash_ended(dash, 30_000), None);
+
+        vehicle.seats.clear();
+        assert_eq!(vehicle.dash_ended(normal, 30_000), None);
+
+        vehicle.seats.insert(DRIVER_SEAT, rider(OWNER));
+        vehicle.set_motion(normal, 20_000);
+        let powered = MotionState::SKIFF_POWERED_DASH;
+        assert_eq!(vehicle.dash_ended(powered, 30_000), None);
     }
 
     #[test]
@@ -1481,6 +1544,43 @@ mod tests {
 
         let to = Recipient::Player(OWNER);
         assert_eq!(stamina_told(&mut harness), [(to, SKIFF_STAMINA - 1.0)]);
+    }
+
+    #[test]
+    fn a_driver_s_move_off_a_dash_raises_the_dash_for_the_driver() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        board(&mut harness, OWNER, skiff);
+        let ctx = InvokeCtx {
+            uid: OWNER,
+            player: harness.player(OWNER),
+            scene,
+            peer: PeerId(1),
+        };
+
+        let moves = [
+            (MotionState::SKIFF_DASH, 2_000),
+            (MotionState::SKIFF_DASH, 10_000),
+            (MotionState::SKIFF_NORMAL, 25_500),
+            (MotionState::SKIFF_NORMAL, 40_000),
+        ];
+        for (state, scene_time) in moves {
+            let mut entry = vehicle_move(&harness, skiff, state);
+            if let CombatData::EntityMove(info) = &mut entry.combat_data {
+                info.scene_time = scene_time;
+            }
+            on_vehicle_move(&mut harness.world, &ctx, &mut entry);
+        }
+        harness.settle();
+
+        let dashed = VehicleDashEnded {
+            uid: OWNER,
+            vehicle_type: VehicleType::Skiff,
+            dash_s: 23,
+        };
+        assert_eq!(harness.events::<VehicleDashEnded>(), [dashed]);
     }
 
     #[test]
