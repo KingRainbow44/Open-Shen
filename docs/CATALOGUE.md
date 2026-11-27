@@ -13487,7 +13487,7 @@ Crates: proto, game (co-op), multi, feature-match. Plans: 009, 033, 037. Milesto
 
 - [x] **PRO-77** The co-op screen's requests decode: `GetWorldMpInfoReq` (3966), `GetOnlinePlayerListReq` (22361) and `GetPlayerMpModeAvailabilityReq` (3902).
   - unit-tested: proto-v72 `v72_coop_screen_requests_take_their_7_2_cmd_ids`
-  - [ ] **In-game:** open the Paimon menu's co-op screen, then its refresh; the gate trace shows `GetWorldMpInfoReq` (3966) and `GetOnlinePlayerListReq` (22361) decoded, and pressing a co-op button where the client checks availability shows `GetPlayerMpModeAvailabilityReq` (3902), none undecodable.
+  - [x] **In-game:** open the Paimon menu's co-op screen, then its refresh; the gate trace shows `GetWorldMpInfoReq` (3966) and `GetOnlinePlayerListReq` (22361) decoded, and pressing a co-op button where the client checks availability shows `GetPlayerMpModeAvailabilityReq` (3902), none undecodable.
 - [x] **PRO-78** Joining a world decodes: `PlayerApplyEnterMpReq` (9526, target uid 12), `PlayerApplyEnterMpResultReq` (4544, applicant 10, `is_agreed` 14, answered 9447) and `JoinPlayerSceneReq` (5840, uid 1).
   - unit-tested: proto-v72 `v72_player_apply_enter_mp_req_decodes_the_join_request_the_client_sent`, `v72_player_apply_enter_mp_result_req_is_4544_with_the_uid_at_10_and_the_answer_at_14`, `v72_join_player_scene_req_is_5840_with_the_target_at_1`
   - [x] **In-game:** with two 7.2 clients, A presses Request to Join on B's card; the gate trace shows `PlayerApplyEnterMpReq` on 9526 with B's uid at 12, and B sees the join request popup.
