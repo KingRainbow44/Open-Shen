@@ -2176,3 +2176,9 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   reads two values of config row 3602 before it sends 26854, falling back to 3 and 5; which
   table and which limits they are is not settled. Five `GCGArenaScheduleDetailInfo` counts
   (7.2 fields 1, 4, 5, 6 and 12) and `GCGArenaSettle` stay unmapped. No handler built (GCG-102).
+- [11-26-2026] (21:02:26) `GCGTCTavernInfoNotify`'s duel flags recovered from the 7.2 client
+  (`fix/proto-v72-ida-queue-gcg-and-fields`, GCG-41): the tavern module keeps the notify, spawns
+  the owner's avatar (its `avatar_id` and `element_type`) at the duel seat while the bool at 10 is
+  set, so 10 is `is_owner_in_duel`; the invited character's set-up picks its talk from the bool at
+  3 and whether `level_id` is its own duel level, so 3 is `is_last_duel_win`. Both mapped in v72;
+  the server sets neither yet. The invited character's 7.2 point stays open.

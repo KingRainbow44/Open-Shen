@@ -268,6 +268,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-88, QST-224, QST-225, QST-90, QST-91, QST-92, QST-93, QST-94
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
+- [ ] **ACC 1.28** Expeditions (M4, M8): ACC-168
 
 
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-147, PRO-148
@@ -501,16 +502,15 @@ Setup batches first, then the rest by sub-area.
 Bugs are in section 1. By blocker: client recovery, human decisions, prerequisites, then server data (079 entry titles).
 
 - [ ] client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids): WLD-160, WLD-365
-- [ ] client recovery (037 "Discover refresh and character order (7.2)": what grants a refresh count, the `Discover` detail's refresh fields, when the client sends op 3, the 7.2 fields of `GCGMessage` cases 248, 1137 and 1539): GCG-30
+- [ ] client recovery (037 "Discover refresh and character order (7.2)": what shows the refresh button and grants a refresh count, the `Discover` detail's five extra fields, which phases allow op 3, the readers of `GCGMessage` cases 248, 1137 and 1539): GCG-30
 - [ ] client recovery (045 open question: area level override): CMB-33
 - [ ] client recovery (060 open question 2: notify fields 1 and 13, reply field 9): QST-122
 - [ ] client recovery (060 open question 3: what the "Use Long-Term Encounter Points" button sends): QST-125
 - [ ] client recovery (6.5 to 7.0 scene entity id): WLD-356
 - [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
 - [ ] client recovery (7.2 Sennight Gauntlet progress bar source): GCG-42 (test)
-- [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields): ACC-129
+- [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): ACC-129
 - [ ] client recovery (7.2 `AvatarChangeElementTypeRsp`): ACC-149
-- [ ] client recovery (7.2 `AvatarExpeditionStartRsp` field 12): ACC-168
 - [ ] client recovery (7.2 `PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player` and the `GetPlayerTokenRsp` white list flags): PLT-92
 - [ ] client recovery (7.2 `ReliquaryDecomposeReq`): ACC-264
 - [ ] client recovery (7.2 `SetIsAutoUnlockSpecificEquipReq`): ACC-262
@@ -531,7 +531,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`AbilityInvocationFixedNotify` invoke fields): PRO-50
 - [ ] client recovery (`ActivityBannerClearReq` and `ActivityPlayOpenAnimNotify` have no 7.2 type): FEA-235
 - [ ] client recovery (`ActivityBannerClearReq`, `ActivityPlayOpenAnimNotify` cmd ids): PRO-131
-- [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`): PRO-60
+- [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): PRO-60
 - [ ] client recovery (`AvatarSkillDepotExcelConfigData` special proud skill open keys, `AvatarFlycloakExcelConfigData` id pair): PLT-282
 - [ ] client recovery (`BackRebornGalleryReq` 7.2 command id): WLD-330
 - [ ] client recovery (the draft's round count, pick numbers and candidate rule): GCG-104
@@ -547,7 +547,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`GCGArenaValueExcelConfigData`'s fail and win limits among its unnamed numbers): GCG-102
 - [ ] client recovery (`GCGGetArenaScheduleInfoReq`/`Rsp`, `GCGArenaScheduleBriefInfoNotify` and the arena history requests have no 7.2 command id): GCG-102
 - [ ] client recovery (`GCGPVEStartGameRsp` has no 7.2 command id): GCG-103
-- [ ] client recovery (`GCGTCTavernInfoNotify` fields 3 and 10, the invited character's 7.2 point): GCG-41
+- [ ] client recovery (the invited character's 7.2 point): GCG-41
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
 
 - [ ] client recovery (`GetCityReputationMapInfoRsp` city lists and new flags): PRO-97

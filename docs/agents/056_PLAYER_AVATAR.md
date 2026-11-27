@@ -1461,9 +1461,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   use op in 055 and the 7.2 notify the client expects, none recovered or decided; until then the
   cond is false and those poses stay locked. Answered (human, 11-21-2026): recover the 7.2 notify
   first, then build (a `Wardrobe` pose set saved in `AvatarCompBin`, filled by the use op).
-- The 7.2 `AvatarExpeditionStartRsp` holds a repeated int32 at 12 that base does not name (base's
-  `unknown_01`; maybe per-entry retcodes, like the reward answer's 5). Not recovered, so a refused
-  entry is only logged.
+- The 7.2 `AvatarExpeditionStartRsp` holds a repeated int32 at 12, base's `retcode_list`
+  (recovered from the 7.2 client, 009): the client toasts the first retcode in it that has a text,
+  on success too. The handler does not fill it yet, so a refused entry is only logged (ACC-168).
 - The 7.2 expedition reward answer carries one `AvatarExpeditionItemData` per avatar taken,
   shaped from the 7.2 field names; whether the client needs more in each (the 3.4 `start_time`,
   which v72 does not map) is the in-game check's job.
@@ -2203,3 +2203,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `AvatarUpgradeRsp`, and ours already do (the runtime settles 042's recalc before queueing the
   response), so no code changed; covered by the existing player-core, world-combat and game
   dispatch tests. In-game check under ACC-132, not run.
+- [11-26-2026] (21:02:26) `AvatarExpeditionStartRsp.retcode_list` (base 5000, was `unknown_01`;
+  7.2 field 12) recovered from the 7.2 client on `fix/proto-v72-ida-queue-gcg-and-fields` (009).
+  ACC-168 is unblocked; filling the list from the refused entries is not built.
