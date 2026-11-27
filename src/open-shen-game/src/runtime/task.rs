@@ -294,17 +294,22 @@ impl WorldTask {
     }
 
     fn on_timers(&mut self) {
+        static SLOW: AtomicU32 = AtomicU32::new(0);
         let span = debug_span!("timers", count = field::Empty).entered();
+        let started = Instant::now();
         self.begin_wake();
         if let Some(fired) = self.guarded("timers", Self::fire_timers) {
             span.record("count", fired);
         }
         self.flush();
+        self.report_slow(&SLOW, "a timer wake", started.elapsed());
         self.drain_deferred();
     }
 
     fn on_tick(&mut self) {
+        static SLOW: AtomicU32 = AtomicU32::new(0);
         let _span = debug_span!("tick").entered();
+        let started = Instant::now();
         self.begin_wake();
         self.stats.tick();
         self.guarded("tick", |task| {
@@ -313,6 +318,7 @@ impl WorldTask {
             task.settle();
         });
         self.flush();
+        self.report_slow(&SLOW, "a tick", started.elapsed());
         self.drain_deferred();
         if self.last_summary.elapsed() >= SUMMARY_EVERY {
             self.last_summary = Instant::now();
