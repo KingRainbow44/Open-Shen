@@ -214,6 +214,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `fix/world-play-hide-and-seek-banner-and-gallery-score`).
 - [11-27-2026] (00:58:54) The quest single-mode refresh flag entry (058,
   `fix/player-core-depot-change-skill-reset`).
+- [11-27-2026] (13:17:55) The GCG PvE affix skills entry (074,
+  `feat/feature-gcg-client-recovery`).
 
 ## Entries
 
@@ -3524,3 +3526,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (steps with no state-driven content, or never live at a co-op login,
   stay a guess).
 - **Recorded:** `[11-27-2026]` plan 058, `fix/player-core-depot-change-skill-reset`.
+
+### GCG PvE affix skills
+
+- **Plans:** `074_FEATURE_GCG.md` ("Activity duels from the 7.2 client", PvE activity affixes).
+- **Missing:** the skills a `GCG_AFFIX_SKILL` affix of `ActivityGCGPVEAffixExcelConfigData` names
+  in `param` (102001 to 102006 and 102008 to 102012). Their text reads "+1 HP" to "+30 HP"; which
+  side's characters gain it, and whether every character or only some, is in no 7.2 table. No PvE
+  activity duel is built, so nothing applies them today.
+- **Why server-side:** no 7.2 excel row, `BinOutput/GCG` file or declared value set holds those
+  skill ids; the client only shows the affix text and the resulting card HP.
+- **Packets:** `GCGPVEStartGameReq` (up, 330) with its `affix_list`, then `GCGAskDuelRsp` (down,
+  27205) for the started duel: each character card of both sides with its HP and maximum HP
+  tokens. Record one start of a level with a skill affix and one without it, same level.
+- **Derivation:** the HP and maximum HP difference per character card between the two starts is
+  the skill's effect: the side, the characters touched and the amount. One pair of recordings per
+  skill id (eleven ids).
+- **Recoverable:** full, while a card game PvE activity is open on the official server.
+- **Recorded:** `[11-27-2026]` plan 074, `feat/feature-gcg-client-recovery`.

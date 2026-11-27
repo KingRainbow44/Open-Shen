@@ -604,8 +604,8 @@ Room life:
    `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` and both units' decks, then pushes `MatchTeamFormed` with
    the duel's brief to each player's game, where 074's `duel::on_match_formed` takes it.
    Every create fills 076's `DuelSetup.timers` from `[multi.gcg.operation_timers]` (default
-   none, so no operation timer runs; 076 locates the rule row's timer keys by value but
-   `turnTime` stays ambiguous, so they are not read).
+   none); the engine takes the rule row's own timers first (076, `RuleConfig::timers`), so this
+   config only times a rule without them.
 2. **Init** (`gcg.duel.init`, topic): each player's client finishes loading; when every player
    seat is `Ready`, `Duel::start` runs and the first packs go out. Not ready within the rule's
    `initTimeOut` (076's `RuleConfig::init_timeout_ms`; official `GCGPhaseStart` arms it for the
