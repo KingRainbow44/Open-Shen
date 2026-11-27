@@ -165,6 +165,7 @@ fn dungeon_tables() -> DungeonTables {
         id: MP_PLAY,
         min_players: 2,
         max_players: 4,
+        is_match_necessary: false,
     };
     DungeonTables {
         dungeons: Table::from_rows("dungeons", dungeons).unwrap(),

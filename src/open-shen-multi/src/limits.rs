@@ -381,6 +381,7 @@ mod tests {
             id: 1,
             min_players: 2,
             max_players: 3,
+            ..MpPlayMatchRow::default()
         };
         let sizes = MatchSizes::read(&match_tables(vec![general], vec![mp_play]));
 
