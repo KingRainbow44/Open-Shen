@@ -76,20 +76,25 @@ fn drop_wood(world: &mut World, ctx: &HandlerCtx, scene: Entity, tree_type: u32,
         return;
     }
 
-    let mut woods = world
-        .get::<ObtainedWoodTypes>(ctx.player)
-        .cloned()
-        .unwrap_or_default();
-    if woods.0.insert(tree_type) {
-        world.entity_mut(ctx.player).insert(woods);
-    }
+    mark_obtained(world, ctx.player, tree_type);
     #[cfg(feature = "feature-home")]
     open_shen_feature_home::watchers::wood_obtained(world, ctx.player, wood_count(&data, &items));
 }
 
+/// Official `obtained_wood_type_set_`: the tree types that ever gave wood.
+pub(super) fn mark_obtained(world: &mut World, player: Entity, tree_type: u32) {
+    let mut woods = world
+        .get::<ObtainedWoodTypes>(player)
+        .cloned()
+        .unwrap_or_default();
+    if woods.0.insert(tree_type) {
+        world.entity_mut(player).insert(woods);
+    }
+}
+
 /// Official `triggerObtainWood`: the `MATERIAL_WOOD` items' counts.
 #[cfg(feature = "feature-home")]
-fn wood_count(
+pub(super) fn wood_count(
     data: &open_shen_resources::ResourcePack,
     items: &[open_shen_types::ItemCount],
 ) -> u32 {
