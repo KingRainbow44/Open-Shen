@@ -188,20 +188,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   drops end as official: a slip revive costs a tenth of max HP, the die prompt allows 10 revives
   and the 240 s limit fails the run. Both 3001 checks are blocked (050, 11-26 entry). Tests:
   DUN-89, DUN-91.
-- [ ] **L18-5** (fixed for rerun, unit only) The L15-4 rerun: `dungeon 4012` now sends
-  `DungeonDataNotify {1: 480000}` then `{}`; the 7.2 client builds its countdown widget but draws
-  nothing, and the label reads 7999:53 without counting down. A static read of the 7.2 widget shows
-  it divides the level clock by 1000, so key 1 is back to official 3.4's scene second. The hiding is
-  the main page's frame tick, which resets this countdown unless another client countdown source
-  is active; what that source needs is client recovery, so both 4012 checks are blocked (050,
-  11-26 23:30 entry). Recovered cause: the 7.2 countdown draws only from a running challenge (5314
-  then 3386 on its time param), so the rerun starts the domain's challenge (050, 11-26 23:05
-  entry). Tests: DUN-89.
-- [ ] **L15-4** (fixed for rerun) The L13-2 rerun still showed no countdown in dungeon 4012, with
-  `{1: 480}`, the way points and an empty data notify before `EnterSceneDoneRsp`. A client probe
-  showed the 7.2 widget reads key 1 as a level-time deadline in ms, so 480 was already past and the
-  page's first tick reset it; the end time is now the run's scene ms plus the limit in ms (050,
-  11-26 14:00 entry). Tests: DUN-89.
 - [ ] **L15-7** (fixed for rerun) A Serenitea Pot visit request the owner answered 10.1 s after
   the notify (the 7.2 owner client's own decline as its popup ran out) got
   `PlayerApplyEnterHomeResultRsp` -1, and the visitor's card stayed "Pending Approval". The
@@ -537,7 +523,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `Summon` keys for `hasDrop`, `isElite`, `levelDelta` and `affixList`): WLD-265
 - [ ] client recovery (7.2 `TreasureMapRegionInfo` and `TreasureMapActivityDetailInfo` progress fields): FEA-273
 - [ ] client recovery (7.2 coop var field): QST-239
-- [ ] client recovery (7.2 dungeon countdown source the main page's tick checks, L18-5): DUN-89 (test)
 - [ ] client recovery (7.2 fishing exits on the first cast, R01-6): WLD-290, FEA-177, FEA-318, FEA-319, FEA-320
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (7.2 names only `GearActivityFinishPlayPictureRsp`): FEA-286

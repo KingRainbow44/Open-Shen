@@ -1563,7 +1563,10 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 
 ## Open questions
 
-None.
+- Should a challengeless timed dungeon (7.2's test dungeons 1005, 3001 and 4012) start a
+  server-made challenge so the 7.2 client draws its countdown? Official 3.4 sends only
+  `DungeonDataNotify` key 1, which the 7.2 client no longer draws, and which challenge id (its
+  type, time param and banner text) would stand in for it is not recovered (11-26 23:58 entry).
 
 ## Progress
 
@@ -2229,3 +2232,14 @@ None.
     `ActiveChallenge`, sent by world-group's `challenge` module), not when the scene loads.
     Both notifies were already mapped; 3386 is now pinned by a golden test. The rerun has to start
     the domain's challenge and read the gate trace for 5314 then 3386 (DUN-89).
+- [11-26-2026] (23:58:00) DUN-89 on `feat/player-core-avatar-element-change`, after the 23:05
+  recovery: no server change. Official 3.4 starts no challenge for dungeon 4012's
+  `DUNGEON_COND_IN_TIME`: `DungeonCondInTime` only keeps its start second, sends the end time in
+  `notifyDungeonData` and settles at the deadline, and neither 4012 group (240013001, 240013002)
+  calls `ActiveChallenge`. In the 7.2 pack only test dungeons carry the pass condition (1005, 3001
+  and 4012, all `DUNGEON_STATE_TEST`), and no group of theirs starts a challenge; 7.2's own
+  domains time their runs with group challenges, which world-group already sends as
+  `DungeonChallengeBeginNotify` then `ChallengeDataNotify` on the time param. So the 7.2 client
+  draws no countdown for these three however key 1 is sent, and the 4012 and 3001 checks now read
+  the gate trace instead of a drawn countdown; L15-4 and L18-5 are closed. Whether to stand a
+  server-made challenge in for it is under Open questions.
