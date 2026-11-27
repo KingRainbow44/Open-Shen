@@ -4276,3 +4276,8 @@ entry, set through admin):
   `arena_challenge.rs` holds official `startArenaChallengeLevel`'s activity checks (`opening_arena`,
   `level_gallery`) for the game seam's 7.2 arena requests. `ARENA_CHALLENGE` still runs on the base
   kind: its detail, finish and watcher finish are not built (FEA-285).
+- [11-27-2026] (04:14:48) `feat/world-group-arena-two-step-start` (047 11-27 04:14, DUN-113):
+  `arena_challenge.rs` gains `ArenaChallengeKey`, `level_of_challenge` (official
+  `findLevelByChallengeIndex` over the level watchers' `TRIGGER_FINISH_CHALLENGE` place),
+  `ends_opening_level` and `is_arena`, which the game seam uses to stop the arena gallery on a
+  level's finish, the arena's settle and login. `is_finish_any_level` stays unbuilt (FEA-285).

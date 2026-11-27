@@ -1047,3 +1047,34 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   feature-activity, game seam and resources tests named in DUN-113, each seen failing first on
   its `todo!()` stub (the rows' parse tests excepted), and feature-activity's stub coverage test
   counts the two arena requests as the seam's. DUN-113's in-game check is recorded, not run.
+- [11-27-2026] (04:14:48) Review fixes on `feat/world-group-arena-two-step-start`, from
+  hk4e-sources `arena_challenge_activity.cpp` (`onChallengeFinishEvent`, `onLogin`, `onSettle`,
+  `tryDestroyGalleryOnChallengeFinishOrLogin`), `ActivityArenaChallengeExcelConfig.cpp`
+  (`findLevelByChallengeIndex`) and `scene_gallery_comp.cpp` (`forceStopAndClearGallery`):
+  - The gallery drop is built. Feature-activity's `level_of_challenge` maps a challenge's scene,
+    group and index to its schedule and level through each level watcher's
+    `TRIGGER_FINISH_CHALLENGE` place (no dungeon, no challenge id, as official's config check), and
+    `ends_opening_level` keeps a level of the opening arena's schedule. The game seam stops the
+    player's arena gallery (world-play's `stop`, reason none, no interrupt) on such a level's
+    `ChallengeFinished`, success or fail, on the arena's `ActivitySettled` and at login with the
+    arena opening. 7.2's arena galleries have no duration and its arena Lua never stops them, so
+    before this a second level answered `ARENA_ACTIVITY_ALREADY_STARTED` until a scene change.
+  - A home world answers `NOT_IN_SELF_SCENE` (official `isInMyPlayerWorld` is false there).
+  - The check answers `ENTITY_NOT_EXIST` for a schedule without a preview centre (5085001, 5151001,
+    and 5214001's empty one), as the enter's gadget lookup always would, so the client never opens
+    a loading screen the enter cannot finish.
+  - Not official: a level whose gallery has no control group (schedule 5019001's 5001) answers
+    `FAIL` on both requests, logged, and starts nothing; 3.4 starts the gallery and raises
+    `EVENT_SELECT_DIFFICULTY` on no group, so the level never begins.
+  - Kept: the main world scene. The reviewers read official as `getCurScene<PlayerWorldScene>`
+    from a log string; both `startArenaChallengeLevel` and the drop call
+    `PlayerSceneComp::getMainWorldScene`, the owner's scene 3, as built.
+  - Not built: `is_finish_any_level` (no record field, no detail and no cond 53 reads it yet) and
+    `ArenaChallengeFinishNotify` (unmapped), both FEA-285.
+  - Unit tests: feature-activity `a_challenge_maps_to_the_level_whose_watcher_finishes_it` and
+    `only_a_level_of_the_opening_arenas_schedule_ends_it`; the seam's
+    `only_the_requesters_own_big_world_out_of_co_op_starts_a_level`,
+    `a_schedule_without_a_preview_center_refuses_as_a_missing_gadget`,
+    `a_gallery_without_a_control_group_refuses_the_level` and
+    `dropping_the_arena_gallery_lets_go_of_one_already_gone`, each seen failing first on its
+    `todo!()` stub. The stop itself is DUN-113's new in-game check, recorded, not run.
