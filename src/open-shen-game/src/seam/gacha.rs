@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use open_shen_ecs::prelude::{PlayerPhase, Registrar, Resource, World};
 use open_shen_feature_gacha::{
-    AppendGachaRecords, IssueAuthkey, on_authkey_issued, reload_banners,
+    AppendGachaRecords, IssueAuthkey, check_reload, on_authkey_issued, reload_banners,
 };
 use open_shen_resources::{GachaTables, LoadError, PackDir, ResourcesConfig};
 use open_shen_transport::catalogue::{dbgate, sdk};
@@ -39,15 +39,15 @@ impl GachaReload {
     }
 }
 
-/// Blocking: reads the gacha area again, then swaps it into every world here; rows and worlds.
+/// Blocking: checks the gacha area read again, then swaps it into every world; rows and worlds.
 pub(crate) fn reload(env: &RuntimeEnv) -> Result<(usize, usize), String> {
     let config = ResourcesConfig {
         path: env.gacha.pack.clone(),
     };
     let pack = PackDir::open(&config).map_err(|error| error.to_string())?;
     let tables = GachaTables::load(&pack).map_err(|errors| LoadError(errors).to_string())?;
+    let rows = check_reload(&env.data, &tables).map_err(|error| error.to_string())?;
     let tables = Arc::new(tables);
-    let rows = tables.banners.len();
 
     // Stored first, so a world starting during the loop below swaps them in at init.
     *env.gacha
@@ -145,5 +145,28 @@ async fn issue(broker: Broker, request: IssueAuthkeyReq, uid: Uid) -> Result<Str
             warn!("authkey for {uid} not issued: {error}");
             Err(Retcode::SVR_ERROR)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::testing::{empty_registry, env};
+
+    const PACK_MINIMAL: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../crates/open-shen-resources/tests/fixtures/pack-minimal"
+    );
+
+    #[tokio::test]
+    async fn a_reload_of_a_pack_without_banner_rows_refuses_and_stores_nothing() {
+        let mut env = env(empty_registry());
+        env.gacha = GachaReload::new(PACK_MINIMAL.into());
+
+        let reloaded = reload(&env);
+
+        let refused = Err("the banner schedule has no rows".to_owned());
+        assert_eq!(reloaded, refused);
+        assert!(env.gacha.latest().is_none());
     }
 }

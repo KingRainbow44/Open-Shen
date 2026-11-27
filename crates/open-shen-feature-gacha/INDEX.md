@@ -22,7 +22,8 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   replaces its always-open default, removing it restores the default; an ended entry closes its
   schedule without the row checks, an unreadable one closes it with `error!`), `reload_banners`
   (reloaded `GachaTables` swapped in, the kept raw entries applied again, `GachaSimpleInfoNotify`
-  to every player here; every gacha read goes through `BannerSet::tables`).
+  to every player here; every gacha read goes through `BannerSet::tables`), `check_reload` and
+  `ReloadError` (reloaded tables refused whole on an empty schedule or any failing row).
 - `src/card.rs`: `AvatarCard`, `avatar_card` and `client_item`: an avatar pool item, as its
   `MATERIAL_AVATAR` card id or a bare avatar id, resolved to the card the client is sent and the
   avatar granted.

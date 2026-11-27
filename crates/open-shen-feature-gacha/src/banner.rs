@@ -412,6 +412,43 @@ pub fn reload_banners(world: &mut World, tables: Arc<GachaTables>) -> bool {
     true
 }
 
+/// Why `gacha reload` refused its tables.
+#[derive(Debug, thiserror::Error)]
+pub enum ReloadError {
+    /// A missing schedule file loads as an empty table.
+    #[error("the banner schedule has no rows")]
+    NoBanners,
+    #[error("banner rows refused: {}", refused_rows(.0))]
+    BadRows(Vec<(u32, BannerError)>),
+}
+
+/// The startup row check against the running pack, all rows or nothing; the row count.
+pub fn check_reload(data: &ResourcePack, tables: &GachaTables) -> Result<usize, ReloadError> {
+    if tables.banners.is_empty() {
+        return Err(ReloadError::NoBanners);
+    }
+
+    let mut refused = Vec::new();
+    for row in tables.banners.iter() {
+        if let Err(error) = check_row(data, tables, row) {
+            refused.push((row.id, error));
+        }
+    }
+    if !refused.is_empty() {
+        return Err(ReloadError::BadRows(refused));
+    }
+
+    Ok(tables.banners.len())
+}
+
+fn refused_rows(rows: &[(u32, BannerError)]) -> String {
+    let rows: Vec<String> = rows
+        .iter()
+        .map(|(id, error)| format!("{id} ({error})"))
+        .collect();
+    rows.join(", ")
+}
+
 fn read_entry(set: &BannerSet, raw: RawBannerEntry) -> Result<BannerEntry, BannerError> {
     let tables = set.tables();
     let row = tables.banners.get(raw.ref_id);
@@ -645,7 +682,7 @@ fn item_exists(data: &ResourcePack, row: &GachaPoolRow) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GachaProbRow, GachaRuleWeight, GuaranteeReset, ItemTables};
+    use open_shen_resources::{GachaProbRow, GachaRuleWeight, GuaranteeReset, ItemTables, Table};
 
     use super::*;
     use crate::testing::*;
@@ -1039,6 +1076,40 @@ mod tests {
 
         assert!(reload_banners(&mut world, tables.clone()));
         assert!(!reload_banners(&mut world, tables));
+    }
+
+    #[test]
+    fn a_reload_check_counts_the_rows_of_tables_that_all_pass() {
+        let mut tables = tables_with(|_| {});
+        let refused = [BROKEN, UNKNOWN_TYPE];
+        let sound = tables
+            .banners
+            .iter()
+            .filter(|row| !refused.contains(&row.id));
+        tables.banners = Table::from_rows("banners", sound.cloned().collect()).unwrap();
+
+        let checked = check_reload(&test_pack(), &tables);
+
+        assert_eq!(checked.unwrap(), tables.banners.len());
+    }
+
+    #[test]
+    fn a_reload_check_refuses_naming_each_failing_row() {
+        let checked = check_reload(&test_pack(), &tables_with(|_| {}));
+
+        let error = checked.unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "banner rows refused: 9001 (up item 11501 is not a pool item of the up rarity), \
+             9002 (its gacha type has no 3.4 code)"
+        );
+    }
+
+    #[test]
+    fn a_reload_check_refuses_an_empty_banner_schedule() {
+        let checked = check_reload(&test_pack(), &GachaTables::default());
+
+        assert!(matches!(checked, Err(ReloadError::NoBanners)));
     }
 
     #[test]
