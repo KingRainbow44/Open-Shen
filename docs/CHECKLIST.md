@@ -105,6 +105,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
 
+- [ ] **L22-1** (fixed for rerun) An accepted co-op card game duel invite seated only the host:
+  each seat's duel table entry went through the world's request check, so the guest's was
+  refused with `MP_IN_MP_MODE` and it stayed in the tavern. Official 3.4 seats each player
+  through `createAndEnterGCGDungeon`, past the MP checks; a `DUNGEON_GCG` entry now does too, the
+  guest joining the host's copy (050, 11-27 entry). Tests: GCG-44.
 - [ ] **L19-2** (fixed for rerun) Three co-op guest leave/rejoin cycles still make slow inputs.
   On the L21-2 rerun the host world's `slow_inputs` rose from 0 to 1 (`TowerAllDataReq`, which
   waited behind an untimed wake: ticks and timer wakes now warn with their own time) and the

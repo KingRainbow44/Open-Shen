@@ -84,8 +84,25 @@ pub enum RestartReason {
     Reenter,
 }
 
+/// Who may head a plan; only a card game seat skips the own-world check.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntryLead {
+    /// Official `enterDungeon`'s `isInMyPlayerWorld`, else `MP_IN_MP_MODE`.
+    Owner,
+    /// Official `createAndEnterGCGDungeon`: any player here, a co-op guest's seat too.
+    AnyPlayer,
+}
+
 /// Official `enterDungeon`'s world checks; the first player must be in their own world.
 pub fn check_enter(world: &World, plan: &EnterPlan) -> Result<(), DungeonError> {
+    check_enter_led(world, plan, EntryLead::Owner)
+}
+
+pub fn check_enter_led(
+    world: &World,
+    plan: &EnterPlan,
+    lead: EntryLead,
+) -> Result<(), DungeonError> {
     let id = plan.dungeon_id;
     let refuse = |retcode| Err(DungeonError::Refused(id, retcode));
     let def = DungeonDef::resolve(world.resource::<GameData>(), id)?;
@@ -100,7 +117,8 @@ pub fn check_enter(world: &World, plan: &EnterPlan) -> Result<(), DungeonError> 
         return refuse(Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP);
     }
     let owner = world.resource::<WorldOwner>().uid;
-    if world.get::<PlayerUid>(*creator).map(|uid| uid.0) != Some(owner) {
+    let own_world = world.get::<PlayerUid>(*creator).map(|uid| uid.0) == Some(owner);
+    if lead == EntryLead::Owner && !own_world {
         return refuse(Retcode::MP_IN_MP_MODE);
     }
     if let Err(retcode) = check_involve(world, &def, plan.players.len(), co_op) {
@@ -175,7 +193,15 @@ fn is_dungeon_scene(world: &World, scene_id: SceneId) -> bool {
 
 /// An instance already running joins the players; returns the dungeon's scene entity.
 pub fn enter(world: &mut World, plan: EnterPlan) -> Result<Entity, DungeonError> {
-    check_enter(world, &plan)?;
+    enter_led(world, plan, EntryLead::Owner)
+}
+
+pub fn enter_led(
+    world: &mut World,
+    plan: EnterPlan,
+    lead: EntryLead,
+) -> Result<Entity, DungeonError> {
+    check_enter_led(world, &plan, lead)?;
     let id = plan.dungeon_id;
     let def = DungeonDef::resolve(world.resource::<GameData>(), id)?;
     let scene_id = def.scene_id;
@@ -915,6 +941,40 @@ mod tests {
         let checked = check_enter(&harness.world, &plan);
 
         assert_eq!(code(checked), Err(Retcode::MP_IN_MP_MODE));
+    }
+
+    #[test]
+    fn a_guest_seat_passes_the_own_world_check_only_with_any_player_leading() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest();
+        let plan = EnterPlan {
+            players: vec![guest],
+            ..plan(&harness, DAILY)
+        };
+
+        let as_owner = check_enter_led(&harness.world, &plan, EntryLead::Owner);
+        let as_seat = check_enter_led(&harness.world, &plan, EntryLead::AnyPlayer);
+
+        assert_eq!(code(as_owner), Err(Retcode::MP_IN_MP_MODE));
+        assert_eq!(code(as_seat), Ok(()));
+    }
+
+    #[test]
+    fn a_guest_seat_joins_the_copy_the_host_seat_created() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest();
+        let host_scene = harness.enter(OWNER, DAILY);
+        let plan = EnterPlan {
+            players: vec![guest],
+            ..plan(&harness, DAILY)
+        };
+
+        let guest_scene = enter_led(&mut harness.world, plan, EntryLead::AnyPlayer).unwrap();
+
+        let dest = harness.entering(GUEST).unwrap().dest;
+        assert_eq!(guest_scene, host_scene);
+        assert_eq!(harness.instance().players, [OWNER, GUEST]);
+        assert_eq!(dest.scene_id, DUNGEON_SCENE);
     }
 
     #[test]

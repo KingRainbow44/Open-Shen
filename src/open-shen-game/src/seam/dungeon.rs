@@ -21,11 +21,12 @@ use open_shen_resources::{ItemUse, ItemUseOp};
 use open_shen_types::{DungeonId, Guid, PointId, Retcode, Uid};
 use open_shen_world_dungeon::candidate::{self, MATCH_TYPE_REQUEST, MemberState};
 use open_shen_world_dungeon::combat_end::{self, CombatEnd};
+use open_shen_world_dungeon::def::DungeonKind;
 use open_shen_world_dungeon::entry::dungeon_exists;
 use open_shen_world_dungeon::{
     CandidateTeam, CandidateTeamChanged, DungeonLeft, DungeonOutcome, DungeonScene, DungeonSettled,
-    EnterPlan, PassInput, RestartReason, check_enter, dungeon_of, enter, pass_input, relax_time,
-    restart,
+    EnterPlan, EntryLead, PassInput, RestartReason, check_enter_led, dungeon_of, enter_led,
+    pass_input, relax_time, restart,
 };
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use tracing::{debug, warn};
@@ -69,7 +70,7 @@ fn player_enter_dungeon(
     let point_id = PointId(req.point_id);
     let plan = plan_from(world, ctx.player, dungeon_id, point_id);
     let entered = check_exists(world, ctx.player, dungeon_id, point_id)
-        .and_then(|()| enter_checked(world, ctx.player, plan));
+        .and_then(|()| enter_checked(world, ctx.player, plan, EntryLead::Owner));
     let retcode = match entered {
         Ok(_) => Retcode::SUCC,
         Err(retcode) => {
@@ -127,10 +128,11 @@ fn enter_checked(
     world: &mut World,
     player: Entity,
     mut plan: EnterPlan,
+    lead: EntryLead,
 ) -> Result<Entity, Retcode> {
     dungeon_records::check_enter(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
     // The lone requester first, so a guest gets official's plot-in-MP before `MP_IN_MP_MODE`.
-    check_enter(world, &plan).map_err(|error| error.retcode())?;
+    check_enter_led(world, &plan, lead).map_err(|error| error.retcode())?;
 
     let team =
         candidate::team_players(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
@@ -139,7 +141,7 @@ fn enter_checked(
     }
 
     let dungeon_id = plan.dungeon_id;
-    let scene = enter(world, plan).map_err(|error| error.retcode())?;
+    let scene = enter_led(world, plan, lead).map_err(|error| error.retcode())?;
     if team.is_some() {
         let chosen = candidate::chosen_avatars(world);
         candidate::disband_entered(world);
@@ -198,7 +200,7 @@ pub(crate) fn enter_activity_dungeon(
     point_id: PointId,
 ) -> Result<(), Retcode> {
     let plan = plan_from(world, player, start.dungeon_id, point_id);
-    let scene = enter_checked(world, player, plan)?;
+    let scene = enter_checked(world, player, plan, EntryLead::Owner)?;
     #[cfg(feature = "world-play")]
     if let open_shen_feature_activity::ActivityDungeon::CharAmusement { stage_id } = start.context {
         use open_shen_world_play::multistage::char_amusement::insert_context;
@@ -221,7 +223,7 @@ pub(crate) fn enter_by_gm(
     dungeon_id: DungeonId,
 ) -> Result<(), Retcode> {
     let plan = plan_from(world, player, dungeon_id, PointId(0));
-    enter_checked(world, player, plan).map(|_| ())
+    enter_checked(world, player, plan, EntryLead::Owner).map(|_| ())
 }
 
 fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
@@ -243,11 +245,28 @@ fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
         return;
     }
     let plan = plan_from(world, player, intent.dungeon_id, intent.point_id);
-    if let Err(retcode) = enter_checked(world, player, plan) {
+    let kind = dungeon_kind(world, intent.dungeon_id);
+    let lead = kind.as_ref().map_or(EntryLead::Owner, intent_lead);
+    if let Err(retcode) = enter_checked(world, player, plan, lead) {
         debug!(
             "{} cannot enter dungeon {}: {retcode:?}",
             intent.uid, intent.dungeon_id
         );
+    }
+}
+
+fn dungeon_kind(world: &World, dungeon_id: DungeonId) -> Option<DungeonKind> {
+    let data = &world.resource::<GameData>().0;
+    let row = data.dungeon().dungeons.get(dungeon_id)?;
+    Some(DungeonKind::from_name(&row.dungeon_type))
+}
+
+/// Official `createAndEnterGCGDungeon` seats a co-op guest at the duel table; nothing else may.
+fn intent_lead(kind: &DungeonKind) -> EntryLead {
+    if kind.is_card_game() {
+        EntryLead::AnyPlayer
+    } else {
+        EntryLead::Owner
     }
 }
 
@@ -619,9 +638,19 @@ mod tests {
         let guest = player(&world, GUEST);
 
         let plan = plan_from(&world, guest, DUNGEON, PointId(0));
-        let refused = enter_checked(&mut world, guest, plan);
+        let refused = enter_checked(&mut world, guest, plan, EntryLead::Owner);
 
         assert_eq!(refused, Err(Retcode::MP_IN_MP_MODE));
+    }
+
+    #[test]
+    fn only_a_duel_table_entry_seats_a_guest_past_the_owner_check() {
+        let kinds = ["DUNGEON_GCG", "DUNGEON_FIGHT", "DUNGEON_PLOT"];
+
+        let leads = kinds.map(|name| intent_lead(&DungeonKind::from_name(name)));
+
+        let expected = [EntryLead::AnyPlayer, EntryLead::Owner, EntryLead::Owner];
+        assert_eq!(leads, expected);
     }
 
     #[test]
@@ -631,7 +660,7 @@ mod tests {
         let guest = player(&world, GUEST);
 
         let plan = plan_from(&world, guest, PLOT, PointId(0));
-        let refused = enter_checked(&mut world, guest, plan);
+        let refused = enter_checked(&mut world, guest, plan, EntryLead::Owner);
 
         assert_eq!(refused, Err(Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP));
     }

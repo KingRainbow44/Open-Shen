@@ -335,6 +335,16 @@ instance takes a new entry only while `Created` or `Running`. A `SingleMultiple`
 is entered through the world's candidate team (below): the leader's `PlayerEnterDungeonReq` takes
 every member in.
 
+A card game seat is the one entry past the owner check: official `createAndEnterGCGDungeon`
+enters each seat of a duel through the scene-pointer `enterDungeon`, which runs none of the
+request's MP checks, so a co-op guest accepting a duel invite sits at the table too.
+`check_enter_led` and `enter_led` take `EntryLead::Owner` (what `check_enter` and `enter` pass)
+or `EntryLead::AnyPlayer`, which skips only the `MP_IN_MP_MODE` check. Official gives each seat
+its own copy, owned by the scene owner; this world holds one copy per scene, so the second seat
+joins the copy the first created. The game seam's `EnterDungeon` intent picks `AnyPlayer` only
+for a `DUNGEON_GCG` row (`DungeonKind::is_card_game`); `PlayerEnterDungeonReq`, the GM entry and
+activity starts keep `Owner`, so a guest asking on its own still gets `MP_IN_MP_MODE`.
+
 `quit`: `clear_team_override`, transfer to `ReturnPoint` with `TransferDest::Pos` (or
 `TransferDest::Born { scene_id: 3 }` when absent, with a `warn!`) and `DungeonQuit`, remove
 `ReturnPoint`, emit `DungeonLeft`. A quit from a dungeon scene with no run on it (a GM teleport
@@ -2256,3 +2266,15 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   the game seam fills from the murderer's `Monster` or `Gadget` (the lookup the world die notify
   already used, now shared). Test `the_die_notify_names_the_murderer_and_its_monster`, seen
   failing on a `todo!()` stub first. DUN-38's in-game check stays unticked.
+- [11-27-2026] (14:17:21) L22-1 on `fix/game-gcg-coop-invite-duel-entry`: an accepted co-op
+  card game duel invite seated only the host, as each seat's `EnterDungeon` ran the request's
+  `MP_IN_MP_MODE` check and refused the guest. Official 3.4 seats each player through
+  `createAndEnterGCGDungeon`, a fresh copy per seat entered by the scene-pointer `enterDungeon`
+  with no MP check. `EntryLead` (`Owner`, `AnyPlayer`), `check_enter_led` and `enter_led` added
+  (design under Entering); the game seam leads a `DUNGEON_GCG` intent entry with `AnyPlayer`, so
+  the guest joins the host's copy (one copy per scene here). Tests
+  `a_guest_seat_passes_the_own_world_check_only_with_any_player_leading`,
+  `a_guest_seat_joins_the_copy_the_host_seat_created`,
+  `only_the_duel_table_type_is_a_card_game_dungeon` and the game's
+  `only_a_duel_table_entry_seats_a_guest_past_the_owner_check`, each seen failing on a `todo!()`
+  stub first. In-game rerun under GCG-44, not run.
