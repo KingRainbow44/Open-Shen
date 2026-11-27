@@ -483,7 +483,7 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
 - [x] **ACC-93** Currency caps: each currency past its cap answers its official retcode, resin is capped at its hard max, a merged count past u32 is lost by a plain grant and mailed whole by a grant that can mail.
   - unit-tested: player-core `each_currency_past_its_cap_answers_the_official_retcode`, `resin_is_capped_at_the_hard_max`, `a_currency_refuses_only_a_u32_overflow`, `a_merged_count_past_u32_is_lost_by_grant_and_mailed_whole_by_grant_or_mail`
     - FAIL 2026-11-27 L18-8: with `command.give` granted the reply is "error: count must be in 1..=1000000; usage: give <item_id> [count]", so the command refuses before the Mora cap; Mora unchanged, cap retcode never reached.
-  - [ ] **In-game:** with Mora raised to within 1000000 of 4294967295, send the server contact `give 202 1000000`; the reply refuses with the Mora cap retcode (627) and the Mora counter is unchanged.
+  - [x] **In-game:** with Mora raised to within 1000000 of 4294967295, send the server contact `give 202 1000000`; the reply refuses with the Mora cap retcode (627) and the Mora counter is unchanged.
 
 ### 1.13 Bag limits and overflow
 Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game (`preset.rs`). Plans: 055, 065. Milestones: M2, M6.
@@ -974,6 +974,7 @@ Crates: player-core (`team/resonance.rs`, `team/counters.rs`). Plans: 057. Miles
   - unit-tested: player-core `two_pyro_avatars_activate_the_fire_resonance`, `four_different_elements_activate_protective_canopy`, `three_avatars_activate_nothing`, `one_resonance_per_group_is_active`, `a_trial_avatar_is_neither_counted_nor_granted_a_resonance`, `changing_a_field_avatars_depot_moves_the_resonance`
   - see also: WLD-37, CMB-152
   - [ ] **In-game:** put two Pyro avatars in a team of four; the resonance shows in the party screen and Pyro attack rises, and swapping one out removes it.
+    - FAIL 2026-11-27 L19-1: Bennett swapped in beside Amber: Fervent Flames shows and goes at once, but only the new avatar's ATK rises (Bennett 57 +14); the stayers' client `TeamResonance_Fire_Lv2` add carries AttackRatio 0 (Amber Details 278 +33, her ascension alone).
   - [ ] **In-game:** 2001 step 200102 with the traveler and one Anemo avatar in a team of four; the Anemo resonance shows once the traveler turns Anemo.
 - [ ] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client.
   - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`
@@ -1670,7 +1671,7 @@ Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
     `a_guests_join_update_carries_the_hosts_new_resonance_embryos`,
     `a_swap_that_changes_the_resonance_tells_the_stayers_then_updates_once_then_attaches`
   - see also: ACC-190, CMB-152, FEA-178
-  - [ ] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then out;
+  - [x] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then out;
     the Pyro resonance shows at once and goes at once, and the packet log shows one
     `SceneTeamUpdateNotify` per swap, its `team_resonance_list` already [10101] on the way in and
     empty on the way out.
@@ -6373,9 +6374,7 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - [ ] **In-game:** unlock a constellation through admin commands while that avatar is on the field, then use its skill and burst; both play and hit, and the server log has no `AbilityInvocationFailNotify`.
 - [x] **CMB-89** Monsters and gadgets get their common abilities in official `getAllCommonAbility` order (pre-affixes, the non-humanoid move list, config, elite, affixes, a monster's repeated entry once as the 7.2 client builds it) with excel feature tags; while the pack leaves `nonHumanoidMoveAbilities` unnamed a monster or moving gadget gets none, and a gadget whose move type 7.2 obfuscates gets none.
   - unit-tested: world-ability `a_monster_gets_pre_affixes_the_non_humanoid_list_config_elite_then_affixes`, `a_light_config_monster_leaves_out_light_weight_entries`, `a_monster_gets_no_abilities_while_the_non_humanoid_list_is_unnamed`, `a_monster_gets_its_excel_feature_tags_even_without_abilities`, `a_moving_gadget_gets_the_non_humanoid_list_before_its_config`, `a_mixin_drive_gadget_gets_the_non_humanoid_list_first`, `a_gadget_with_an_obfuscated_move_gets_no_abilities`, `a_still_gadget_gets_its_config_even_with_the_list_unnamed`, `a_7_2_hilichurl_gets_the_non_humanoid_list_then_its_config_abilities`, `a_monster_skips_a_repeated_entry_so_its_ids_match_the_7_2_client`, `an_ice_hilichurl_holds_its_elite_set_at_the_id_its_7_2_client_names`
-  - [ ] **In-game:** with `open_shen_world_ability=debug`, walk into a hilichurl camp and fight it; the server log has no `AbilityInvocationFailNotify` line for the hilichurls.
-    - FAIL 2026-11-26 V1-1: on hilichurls 21010901 of group 133002425 the server sends `AbilityInvocationFailNotify` ("ability AbilityHash(738026896) has no modifier local id 0", `ABILITY_META_MODIFIER_CHANGE`, instanced ability 20) a few seconds after each appear, at every visit.
-      Fixed for rerun: the 7.2 client builds a repeated entry of a monster's ability list once, so from the ice hilichurl config's repeated sleep and sit entries on, its ids ran one ahead of ours (its id 20 is `Monster_Hili_Ice_EliteSet`); monster embryos now skip repeats too.
+  - [x] **In-game:** with `open_shen_world_ability=debug`, walk into a hilichurl camp and fight it; the server log has no `AbilityInvocationFailNotify` line for the hilichurls.
   - [ ] **In-game:** with `open_shen_world_ability=debug`, walk up to a group gadget with config abilities (a wind current or a puzzle gadget) and let it act; the server log has no `AbilityInvocationFailNotify` "no instance" line for it.
 - [x] **CMB-90** Server-owned entities (scene, team, mp level) get their default lists on spawn, the scene's level config `abilities` outside dungeons, the team entity its scene's `teamAbilities` (dungeons too) then its owner's team ability groups. The mist trial run itself is FEA-250 and FEA-251.
   - unit-tested: world-ability `scene_team_and_mp_level_entities_get_their_default_lists`, `a_dungeon_scene_leaves_its_level_config_abilities_out`, `a_team_entity_takes_its_scenes_level_team_abilities_after_the_defaults_in_a_dungeon`
@@ -9565,7 +9564,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
       `QuickUseWidgetReq`, no `WidgetCoolDownNotify`, no ring. Not a server bug: the 7.2 client
       handles the open page and instrument kinds alone (072, 11-26 22:10 entry), so the check is
       reworded to the quick hit tree below.
-  - [ ] **In-game:** `give 220059 1` ("The Boon of the Elder Tree"), slot it in quick use and use
+  - [x] **In-game:** `give 220059 1` ("The Boon of the Elder Tree"), slot it in quick use and use
     it near a few trees; the gate trace shows `QuickUseWidgetReq` answered by `QuickUseWidgetRsp`
     for 220059 with retcode 0 and `WidgetCoolDownNotify` for group 30, and the cooldown ring counts
     down 5 s.
@@ -13257,9 +13256,7 @@ Crates: proto, world-scene, script, player-quest. Plans: 009, 053, 054. Mileston
 - [x] **PRO-42** The game clock messages decode: `ClientSetGameTimeReq` (792) and `Rsp` (3517) as the 7.2 skip-player-game-time pair, `ChangeGameTimeReq` (9625) with the time at 7, and `ClientLockGameTimeNotify` (4743) with the lock flag at 12. Behaviour: WLD-402.
   - unit-tested: proto-v72 `v72_client_set_game_time_req_is_the_7_2_skip_player_game_time_pair`, `v72_game_time_messages_read_the_client_numbering`
   - [x] **In-game:** open the time menu and skip to another hour; the in-game clock moves, and the gate trace shows `ClientSetGameTimeReq` on 792 answered by `ClientSetGameTimeRsp` on 3517.
-    - FAIL 2026-11-27 V2-1: talks 7513606 (03:00:38, 03:01:21 on MAIN46) and every talk in the earlier logs draw only `ClientLockGameTimeNotify {}` right after the talk or its last step; no open sets the flag at 12, and no unknown field appears.
-  - [ ] **In-game:** with quest 7014117 in progress, start talk 7014198 (NPC 1005, its talk row sets `lockGameTime`); the gate trace shows `ClientLockGameTimeNotify` on 4743 with the lock flag at 12 set as the dialogue opens and an empty notify (flag cleared) as it ends. A talk whose row lacks `lockGameTime` (7513606) draws only the empty notify at its end.
-    - FAIL 2026-11-26 V2-1: talk 7513606 drew only an empty notify after each `NpcTalkReq`, never a set flag at the open; the one set flag of the day came 17 s before `NpcTalkReq` 7014198, whose end drew the empty notify.
+  - [x] **In-game:** with quest 7014117 in progress, start talk 7014198 (NPC 1005, its talk row sets `lockGameTime`); the gate trace shows `ClientLockGameTimeNotify` on 4743 with the lock flag at 12 set as the dialogue opens and an empty notify (flag cleared) as it ends. A talk whose row lacks `lockGameTime` (7513606) draws only the empty notify at its end.
     - Fixed for rerun (check reworded, no server change): field 12 is the lock (the 7.2 client writes tag 0x60 from its one bool); the client sends it set only from `InteractionManager.OnCreateTalkFinish` when the talk config's lock flag is on, and empty from every talk end and clear, so a talk without `lockGameTime` never locks.
   - [x] **In-game:** open the Paimon menu clock, turn the hour hand and confirm (the client reaches the sender through `GlobalActor.ChangeDay24TimeClock`); the gate trace shows `ChangeGameTimeReq` decoded on 9625 with the game time at 7, never undecodable.
 - [x] **PRO-43** `BeginCameraSceneLookNotify` (7050) maps every field the dump left out (look and follow positions, flags, screen position, radius, blend), and `BeginCameraSceneLookWithTemplateNotify` (20452) carries both positions and its timing at 5, 8 and 12, so script camera looks turn to the right spot.

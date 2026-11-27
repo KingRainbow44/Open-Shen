@@ -22,21 +22,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **V2-1** A talk never sets the game time lock: each `NpcTalkReq` is followed only by
-  `ClientLockGameTimeNotify {}` (4743), never one with the flag at 12 set as the dialogue opens.
-  Either 7.2 sets the lock on something other than a talk, or field 12 is not the flag; check
-  the 7.2 client before a rerun. Tests: PRO-42.
+
 - [ ] **V1-2** (fixed for rerun) `JoinPlayerSceneRsp` (5538) was never sent: the guest's
   transfer started on the agreed apply result, so its `JoinPlayerSceneReq` came after it had
   left. Official 3.4 starts the transfer from that request and answers it first; ours now does
   too, with the other-server retcode 509. Tests: PRO-226.
-- [ ] **V1-1** (fixed for rerun) Hilichurls 21010901 of group 133002425 draw an
-  `AbilityInvocationFailNotify` from the server a few seconds after each appear: ability hash
-  738026896 (instanced ability 20) "has no modifier local id 0" on an
-  `ABILITY_META_MODIFIER_CHANGE`. The 7.2 client builds a repeated entry of a monster's ability
-  list once; the ice hilichurl's config repeats four sleep and sit abilities, so its id 20 is
-  `Monster_Hili_Ice_EliteSet` where ours was the second `Hili_None_TurnToSit`. Monster embryos now
-  skip repeats too. Tests: CMB-89.
 - [ ] **L18-4** The L17-6 rerun: the realm's own `HomeBasicInfoNotify` still carries no
   `djinn_pos`/`djinn_rot` (the copy sent in Teyvat does), and no merchant appeared at the Friday
   opening; a relog inside the realm sends no `HomeBasicInfoNotify` at all. Tests: HOM-60.
@@ -269,22 +259,18 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   reached only from the `ChangeTag` action (spawn's init tags add without a notify), nothing
   clears tags at death, and the field's ability only adds its tag. Check reworded to official
   (045, 11-26 entry). Tests: CMB-110.
-- [ ] **L18-8** ACC-93's check cannot reach the Mora cap: `give` takes at most 1000000 per
-  call, so `give 202 4294967295` is refused as a bad count. The check needs a route that leaves
-  Mora near `u32::MAX` first, or a reworded trigger. Tests: ACC-93.
+
 - [ ] **L18-11** A ban's black-uid prompt: the gate closes the session 20 ms after
   `GetPlayerTokenRsp` retcode 21, so the client shows "Server connection lost" and the prompt
   only on the next door click, and the prompt's reason reads "Account Banned (Default Reason)"
   instead of the ban's text. Tests: PLT-211, PLT-301, ACC-8, PLT-29.
-- [ ] **L18-13** (fixed for rerun) FEA-322's Windsong Lyre (220025) opened its page with no
-  `QuickUseWidgetReq`, only `WatcherEventTypeNotify` type 24. Not a server bug: the 7.2 client
-  sends a quick use only for the crystal and quick hit tree kinds and handles the open page,
-  instrument and take photo kinds alone. The check is reworded to The Boon of the Elder Tree
-  (220059) and the feature narrowed (072, 11-26 entry). Tests: FEA-322.
-- [ ] **L18-14** (fixed for rerun) `suite 133004441 1` answers "group 133004441 is not loaded"
-  even on the group: block 3004 marks it `dynamic_load`. Not a server bug: official 3.4
-  `GROUP_SUITE` refuses a group the scene has not loaded too, so ACC-232's check is reworded to
-  distance-loaded group 133222301 (034, 11-26 23:30 entry). Tests: ACC-232.
+- [ ] **L18-14** `suite 133004441 1` answers "group 133004441 is not loaded" even on the group:
+  block 3004 marks it `dynamic_load`, so ACC-232's check needs a distance-loaded group or a
+  command that loads it. Tests: ACC-232.
+- [ ] **L19-1** Swapping a second Pyro avatar into a team shows Fervent Flames at once, but only
+  the new avatar's ATK rises: the stayers' client `TeamResonance_Fire_Lv2` add carries AttackRatio
+  0, the new avatar's 0.25. The stayers' `AbilityChangeNotify` now goes out before the
+  `SceneTeamUpdateNotify` holding the new resonance list. Tests: ACC-190.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
@@ -330,7 +316,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 16** Other (29 tests): QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-137, PRO-140, ACC-290
 - [ ] **Batch 17** Card game duels (178 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-21, GCG-24, GCG-85, GCG-25, GCG-26, GCG-89, GCG-90, GCG-32, GCG-86, GCG-92, GCG-59, PRO-76, PRO-142, PRO-150, PRO-286, QST-37, QST-57, GCG-2, GCG-16, GCG-28, GCG-29, GCG-30, GCG-33, GCG-34, GCG-35, GCG-36, GCG-37, GCG-42, GCG-50, GCG-51, GCG-52, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-144, PRO-287, PRO-292, GCG-97, GCG-100, GCG-101
 - [ ] **Batch 18** Server config and restarts (69 tests): ACC-16, ACC-28, ACC-31, ACC-33, ACC-60, ACC-61, ACC-79, ACC-86, ACC-95, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-30, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-226, PRO-88, PRO-275, CMB-152
-- [ ] **Batch 19** Packet checks (read the gate trace) (126 tests): ACC-263, ACC-199, WLD-50, WLD-393, DUN-89, DUN-90, QST-81, QST-147, FEA-91, FEA-94, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-32, PRO-33, PRO-35, PRO-37, PRO-40, PRO-193, PRO-194, PRO-195, PRO-196, PRO-42, PRO-43, PRO-198, PRO-199, PRO-200, PRO-47, PRO-48, PRO-202, PRO-203, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-71, PRO-227, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-229, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-102, PRO-190, PRO-207, PRO-239, PRO-243, PRO-244, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-256, PRO-257, PRO-259, PRO-260, PRO-116, PRO-117, PRO-118, PRO-263, PRO-265, PRO-120, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-280, PRO-285, QST-238, FEA-25, GCG-44, HOM-77, PRO-51, PRO-105, PRO-170, DUN-65, WLD-65, PRO-163, QST-233, PRO-166
+- [ ] **Batch 19** Packet checks (read the gate trace) (125 tests): ACC-263, ACC-199, WLD-50, WLD-393, DUN-89, DUN-90, QST-81, QST-147, FEA-91, FEA-94, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-32, PRO-33, PRO-35, PRO-37, PRO-40, PRO-193, PRO-194, PRO-195, PRO-196, PRO-43, PRO-198, PRO-199, PRO-200, PRO-47, PRO-48, PRO-202, PRO-203, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-71, PRO-227, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-229, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-102, PRO-190, PRO-207, PRO-239, PRO-243, PRO-244, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-256, PRO-257, PRO-259, PRO-260, PRO-116, PRO-117, PRO-118, PRO-263, PRO-265, PRO-120, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-280, PRO-285, QST-238, FEA-25, GCG-44, HOM-77, PRO-51, PRO-105, PRO-170, DUN-65, WLD-65, PRO-163, QST-233, PRO-166
 - [ ] **ACC 1.1** Logging in and the login burst (10 tests): ACC-7, ACC-248, ACC-8, ACC-9, ACC-12, ACC-13, ACC-18, ACC-19
 - [ ] **ACC 1.2** The born screen (2 tests): ACC-23, ACC-24
 - [ ] **ACC 1.3** Leaving, saving and offline grants (3 tests): ACC-33, ACC-37, ACC-39, ACC-40
@@ -340,7 +326,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.9** Adventure rank and world level (3 tests): ACC-73, ACC-75
 - [ ] **ACC 1.10** Resin (1 test): ACC-82
 - [ ] **ACC 1.11** Player time, pause and the daily reset (1 test): ACC-86
-- [ ] **ACC 1.12** The bag: granting items (3 tests): ACC-88, ACC-91, ACC-93
+- [ ] **ACC 1.12** The bag: granting items (2 tests): ACC-88, ACC-91
 - [ ] **ACC 1.13** Bag limits and overflow (4 tests): ACC-95, ACC-97, ACC-99, ACC-100
 - [ ] **ACC 1.14** Bag notifies and payments (3 tests): ACC-103, ACC-104, ACC-105
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106
@@ -370,7 +356,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.1** Scene entry and login placement (7 tests): WLD-3, WLD-4, WLD-5, WLD-12
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-20, WLD-21
 - [ ] **WLD 2.3** World and scene membership (2 tests): WLD-23, WLD-28
-- [ ] **WLD 2.4** Scene team and field avatars (4 tests): WLD-32, WLD-33, WLD-37
+- [ ] **WLD 2.4** Scene team and field avatars (3 tests): WLD-32, WLD-33
 - [ ] **WLD 2.5** Entity ids and the scene entity (1 test): WLD-39
 - [ ] **WLD 2.6** Movement, position and the speed check (4 tests): WLD-47, WLD-51, WLD-54
 - [ ] **WLD 2.7** Sight: appear and disappear (3 tests): WLD-55, WLD-59
