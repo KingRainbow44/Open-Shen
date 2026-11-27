@@ -1728,7 +1728,7 @@ Crates: world-scene (`ids.rs`, `entity.rs`, `scene.rs`, `kind.rs`). Plans: 039. 
     `monsters_npcs_and_gadgets_are_born_where_they_spawn_and_client_gadgets_are_not`; world-combat
     `a_stored_skill_anchor_appears_in_the_authority_info`
   - see also: WLD-291 (L3-4)
-  - [ ] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
+  - [x] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
     Waverider; the boat is drawn on the water and offers the board prompt.
   - [ ] **In-game:** with the gate trace on, walk up to a monster camp, an NPC and a chest; each
     `SceneEntityAppearNotify` entity carries `entity_authority_info.ai_info` with `is_ai_open`
@@ -8055,11 +8055,11 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
 - [x] **QST-191** A new animal entry reports `UNLOCK_SPECIFIC_ANIMAL_CODEX` with its count type, so fish and animal achievements count.
   - unit-tested: feature-achievement `a_new_animal_entry_moves_only_its_count_type_watcher`, `the_animal_watcher_matches_the_count_type_code`
   - see also: QST-244
-  - [ ] **In-game:** catch a fish kind the Archive lacks; achievement 81140 (20 fish kinds) counts one more.
+  - [x] **In-game:** catch a fish kind the Archive lacks; achievement 81140 (20 fish kinds) counts one more.
 - [x] **QST-244** A caught fish unlocks its Living Beings entry through the fish row's `monsterId` (official `onFishingSucc`), and a capture widget catch unlocks the captured animal's when the widget's `isEnterCodex` is set (official `onCaptureSuccEvent`); a new entry notifies and moves `UNLOCK_SPECIFIC_ANIMAL_CODEX` as a kill's does. The fish and capture counts are QST-241.
   - unit-tested: resources `a_capture_widget_reads_its_capture_tags`
   - see also: QST-191, QST-241, FEA-194, FEA-320
-  - [ ] **In-game:** at fish pool 1002 (`tp 1850 196 -1271 3`), catch a fish whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the fish.
+  - [x] **In-game:** at fish pool 1002 (`tp 1850 196 -1271 3`), catch a fish whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the fish.
   - [ ] **In-game:** `give 220043 1` (its row has `isEnterCodex`), slot it and catch a crab whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the crab.
 - [x] **QST-268** Catching a monster env animal by hand (a lizard, a crab) unlocks its Living Beings entry (official `PlayerCodexComp::onCatchEnvAnimal`); a new entry notifies and moves `UNLOCK_SPECIFIC_ANIMAL_CODEX` as a kill's does. A gadget env animal (a butterfly) names no monster and unlocks nothing, as official.
   - see also: WLD-285, QST-235, QST-244
