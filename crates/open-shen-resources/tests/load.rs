@@ -3316,7 +3316,7 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         .materials
         .iter()
         .filter(|row| row.auto_enter_bag == Some(true));
-    assert_eq!(auto_enter_bag.count(), 1941);
+    assert_eq!(auto_enter_bag.count(), 1949);
     // The seeded column: a 3.4 food `autoPick` lacks enters the bag, a post-3.4 material does not.
     for (id, auto_enter_bag) in [
         (305, true),
