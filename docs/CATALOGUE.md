@@ -9443,6 +9443,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     monster's hits), then while seated use the Waverider Repair Toolbox from the gadget bag; the
     Waverider's HP bar rises and the toolbox's cooldown starts.
       Fixed for rerun: the buff's type picks the target, so 600202 goes to the team.
+    - FAIL 2026-11-27 L18-7: the toolbox's buff 600202 reached all four team avatars and the 90 s cooldown started, but the boat stayed at 26394 / 26763 HP (no fight prop update for it) and the buff was removed 3 s later.
 - [x] **FEA-188** The Serenitea Pot teapot (gadget creator): Place stands it in front of the avatar and pressing F opens the realm.
   - unit-tested: feature-widget `the_7_2_teapot_is_a_gadget_creator_with_its_gadget_config`
   - [ ] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,

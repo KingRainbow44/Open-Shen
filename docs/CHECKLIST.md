@@ -35,6 +35,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Official 3.4 kills each crop gadget (`LifeStateChangeNotify`, dead) before its disappear, base
   first; ours sent the disappear alone. Every crop clear now does the same, so the sprout swap and
   weeding checks are unticked for a rerun too. Tests: HOM-48, HOM-47, HOM-50.
+- [ ] **L18-7** The Waverider Repair Toolbox still repairs nothing: its buff 600202 now reaches
+  the team and the cooldown starts, but the seated boat's HP does not rise and the buff is gone
+  3 s later. Tests: FEA-187.
 - [ ] **L17-3** (fixed for rerun) A buff toy whose buff is a team buff (220028, buff 600202) is paid
   but adds nothing: the widget effect only adds avatar buffs. The buff's type now picks the avatar
   or the team. Tests: FEA-187.
