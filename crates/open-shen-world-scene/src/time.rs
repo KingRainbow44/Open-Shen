@@ -120,12 +120,15 @@ fn move_game_time(world: &mut World, minutes: u64) {
     emit(world, GameTimeChanged { owner, minutes });
 }
 
-/// Quest exec `LockGameTime`; does nothing while the owner is out of this world.
+/// The owner's `IS_GAME_TIME_LOCKED` mirror; unchanged or with the owner away it does nothing.
 pub fn lock_game_time(world: &mut World, lock: TimeLock) {
     let Some(mut owned) = owned_world_mut(world) else {
         debug!("game time lock {lock:?} with the owner away, ignored");
         return;
     };
+    if owned.game_lock == lock {
+        return;
+    }
     owned.game_lock = lock;
     sync_clocks(world);
     notify_game_time(world);
