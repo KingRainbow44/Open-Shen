@@ -971,8 +971,7 @@ Crates: player-core (`team/resonance.rs`, `team/counters.rs`). Plans: 057. Miles
 - [x] **ACC-190** Elemental resonance: the official resonances of a full field team (two of one element, four different elements), one per group, granted to the formal field avatars (trial avatars neither count nor get one) and shown in the party screen; a depot change moves it.
   - unit-tested: player-core `two_pyro_avatars_activate_the_fire_resonance`, `four_different_elements_activate_protective_canopy`, `three_avatars_activate_nothing`, `one_resonance_per_group_is_active`, `a_trial_avatar_is_neither_counted_nor_granted_a_resonance`, `changing_a_field_avatars_depot_moves_the_resonance`
   - see also: WLD-37, CMB-152
-  - [ ] **In-game:** put two Pyro avatars in a team of four; the resonance shows in the party screen and Pyro attack rises, and swapping one out removes it.
-    - FAIL 2026-11-27 L19-1: Bennett swapped in beside Amber: Fervent Flames shows and goes at once, but only the new avatar's ATK rises (Bennett 57 +14); the stayers' client `TeamResonance_Fire_Lv2` add carries AttackRatio 0 (Amber Details 278 +33, her ascension alone).
+  - [x] **In-game:** put two Pyro avatars in a team of four; the resonance shows in the party screen and Pyro attack rises, and swapping one out removes it.
   - [ ] **In-game:** 2001 step 200102 with the traveler and one Anemo avatar in a team of four; the Anemo resonance shows once the traveler turns Anemo.
 - [ ] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client.
   - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`

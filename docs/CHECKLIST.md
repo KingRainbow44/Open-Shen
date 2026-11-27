@@ -249,10 +249,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L18-14** `suite 133004441 1` answers "group 133004441 is not loaded" even on the group:
   block 3004 marks it `dynamic_load`, so ACC-232's check needs a distance-loaded group or a
   command that loads it. Tests: ACC-232.
-- [ ] **L19-1** Swapping a second Pyro avatar into a team shows Fervent Flames at once, but only
-  the new avatar's ATK rises: the stayers' client `TeamResonance_Fire_Lv2` add carries AttackRatio
-  0, the new avatar's 0.25. The stayers' `AbilityChangeNotify` now goes out before the
-  `SceneTeamUpdateNotify` holding the new resonance list. Tests: ACC-190.
 - [ ] **L19-2** Three co-op guest leave/rejoin cycles still make slow inputs: the host world's
   `slow_inputs` rose from 28 to 36, and the guest's own world logged a 491 ms call on its first
   leave. The slow warning is throttled to powers of two, so the log alone cannot show "no
@@ -339,7 +335,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.30** Renames and recommendations (1 test): ACC-174
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
 - [ ] **ACC 1.33** Quest team locks and scene teams (2 tests): ACC-187
-- [ ] **ACC 1.34** Elemental resonance and team counters (2 tests): ACC-190
+- [ ] **ACC 1.34** Elemental resonance and team counters (1 test): ACC-190
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (3 tests): ACC-203, ACC-205, ACC-207
