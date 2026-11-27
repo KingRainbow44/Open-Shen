@@ -124,8 +124,8 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - [ ] **In-game:** walk somewhere new, close the client, wait three minutes, log in; the avatar is where it stood and the server log shows a load, not a rebind.
 - [x] **ACC-13** A logout followed by a quick login loads from the save-wait cache once the old world has stopped, so nothing the player did is lost or doubled.
   - unit-tested: game `a_leave_while_entering_from_save_wait_keeps_the_newer_entry`, `a_refused_leave_save_keeps_the_save_wait_entry_for_a_relogin_here`, `an_entry_completes_only_when_its_player_and_blocks_are_acked`
-  - [ ] **In-game:** pick an apple, log out from the menu and log back in within 30 seconds; the avatar spawns, the apple is still gone, the nearby gadgets appear once with no duplicates, and the server log shows the old world stopping before the load.
-  - [ ] **In-game:** log out, then log back in within ten seconds; the avatar appears where it stood, with the same team and HP.
+  - [x] **In-game:** pick an apple, log out from the menu and log back in within 30 seconds; the avatar spawns, the apple is still gone, the nearby gadgets appear once with no duplicates, and the server log shows the old world stopping before the load.
+  - [x] **In-game:** log out, then log back in within ten seconds; the avatar appears where it stood, with the same team and HP.
 - [x] **ACC-14** `PingReq` is answered with its sequence and client time and keeps the session alive; a player silent past the ping timeout is closed with `PingTimeout`.
   - unit-tested: game `ping_rsp_echoes_seq_and_client_time`, `a_player_silent_past_the_ping_timeout_is_timed_out`, `a_player_that_never_pinged_is_not_timed_out`, `a_player_silent_past_the_ping_timeout_is_closed_with_ping_timeout`
   - [x] **In-game:** stay logged in and idle for five minutes; the session stays open and the ping display keeps updating.
@@ -2906,7 +2906,7 @@ Crates: world-group (`persist.rs`, `records.rs`, `oneoff_gather.rs`). Plans: 046
     `a_home_group_without_seeds_resets_after_an_unload`,
     `a_home_group_with_attached_seeds_keeps_its_state`,
     `a_loaded_block_never_replaces_one_the_store_holds`
-  - [ ] **In-game:** open a common chest, walk out of range until its group unloads, return; the
+  - [x] **In-game:** open a common chest, walk out of range until its group unloads, return; the
     chest stays opened. Log out and in; it is still opened.
   - [ ] **In-game:** log in, change a gadget near the spawn (open a chest once 032's interact handler exists, or trigger a puzzle), log out, wait for the save, log in again; login completes and the gadget keeps its saved state (group and gadget save parts round trip).
 - [x] **WLD-147** Only a current-suite monster or gadget stays dead; one-offs keep their record
@@ -7952,7 +7952,7 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
 - [x] **QST-170** Chest and group kinds: `OPEN_WORLD_CHEST` (world scenes only, the area's city and listed areas), `OPEN_CHEST_WITH_GADGET_ID` (any scene; the city and areas of the chest group's block entry, as official), `GROUP_NOTIFY` (the action tuples a group marks, filtered by city and areas), `UNLOCK_GATE_TEMPLE` (with no city, its refresh reads the interact counts) and `ELEMENT_BALL` (each energy particle).
   - unit-tested: player-watcher `open_world_chest_counts_listed_chests_in_a_world_scene_only`, `open_world_chest_filters_by_the_area_s_city_and_the_listed_areas`, `open_chest_with_gadget_id_counts_listed_chests_in_any_scene`, `open_chest_with_gadget_id_filters_by_the_chest_group_s_area_not_the_chest_s`, `group_notify_counts_a_listed_action_anywhere_when_unfiltered`, `group_notify_filters_by_the_group_area_s_city_and_the_listed_areas`, `group_notify_with_a_city_skips_an_area_outside_it`, `unlock_gate_temple_counts_a_listed_gadget_in_the_city_and_areas`, `unlock_gate_temple_refreshes_from_past_interacts_only_without_a_city`, `element_ball_counts_each_energy_item_use`
   - [x] **In-game:** note achievement 80061's count (Dragonspine chests, of 40), run `tp 1394 242 -316 3` and open the common chest of group 133002424 (config 424001); 80061 shows one more. Open a chest outside Dragonspine; it does not move.
-  - [ ] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests, city 1, areas 1 to 4) and 80050's (city 2), open a common chest in Mondstadt; 80037 shows one more and 80050 does not.
+  - [x] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests, city 1, areas 1 to 4) and 80050's (city 2), open a common chest in Mondstadt; 80037 shows one more and 80050 does not.
   - [x] **In-game:** note achievement 80058's count (`GROUP_NOTIFY` `2013,3,1`), run `tp 1338 290 -455 3` and ride the moving platform of group 133002434 (config 434002) to its last point, whose action marks `2013, 3, 1`; 80058 shows one more.
   - [x] **In-game:** obtain a Mondstadt Shrine of Depths key and open a Mondstadt shrine; achievement 80033 (`UNLOCK_GATE_TEMPLE` 70360041, city 1) shows one more, and handbook row 60029 shows done, also after a relog.
   - [x] **In-game:** on a fresh account, pick up an elemental particle, then relog; the login burst's `WatcherAllDataNotify` no longer lists global watcher 1019 (`ELEMENT_BALL`).
