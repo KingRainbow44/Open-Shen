@@ -4477,7 +4477,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `what_leaves_with_an_entity_shares_its_disappear_down_the_chain`; resources
     `a_monster_config_reads_its_summon_tags_and_one_without_has_none`,
     `a_gadget_item_reads_its_make_gadget_op`; player-core `a_gadget_item_makes_its_gadget`
-  - [ ] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
+  - [x] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
     cicins (summon tag 26060301) appear where she casts, on both clients, and fly at the avatar,
     and the server log has no "ability Summon not implemented" line.
   - [ ] **In-game:** in co-op, the guest stands far off while the host fights a monster whose
