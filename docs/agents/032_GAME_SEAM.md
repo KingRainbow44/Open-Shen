@@ -2158,3 +2158,15 @@ None.
   quest's, that takes player-quest's `PendingRewindMove` and, in the owner's big world, sets it as
   world-scene's return location (official `notifyPlayerData`). Test
   `a_login_resumes_at_a_pending_big_world_rewind_point`; in-game checks on QST-18.
+- [11-26-2026] (19:58:03) From 058's quest scripts follow-up
+  (`refactor/game-seam-quest-handlers-on-quest-scripts`): `quest_entity.rs` and
+  `quest_transmit.rs` read the startup-loaded `QuestScripts` (the share config VM reader
+  `share_config` is gone; the pack test's world gets them through `preset::group_scripts`);
+  `revive.rs`'s `rebornTeam` takes a held `PendingRewindMove` first and revives at it in its scene
+  (official `findRebornPositionRotation`); `quest.rs`'s `Login` hook takes a room point too, as
+  the saved scene (`SavedPresence.cur_scene`, `resume_at_prev` cleared, the room's owner
+  location), never as the return location (058 Design, "Quest scripts"). Tests
+  `a_revive_takes_a_held_rewind_move_in_its_scene`,
+  `a_revive_in_another_scene_drops_the_held_rewind_move`,
+  `a_login_enters_a_pending_room_rewind_point_keeping_the_return_location`, each seen failing
+  first; in-game checks on QST-18.

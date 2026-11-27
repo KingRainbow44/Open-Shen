@@ -398,11 +398,29 @@ Consumers, each official 3.4:
   `is_move_pos_on_login_`; an earlier pending move wins). `ROLLBACK_QUEST` is `Deferred` while the
   current avatar is not alive (`WorldReads::cur_avatar_dead`), else `Instant`; the login rollback is
   `Deferred`; the GM rollback (`api::rollback_parent`, no official caller) is `Instant`.
-- The seam takes the pending move in a `Login` hook after quest's (official `notifyPlayerData`
-  enters at it) and sets it as world-scene's return location, so the login entry resumes there.
-  Only a big-world point is taken: a room entered through the return location would keep
-  resuming at it. Not built: a room point at login, and official `findRebornPositionRotation`
-  (a revive in the move's scene revives at it).
+- Login: the seam takes the pending move in a `Login` hook after quest's (official
+  `initAndBeginEnterScene` makes the move's scene the login scene, at the move's pose), in the
+  owner's own world only; any other scene drops it.
+  - A big-world point becomes world-scene's return location, so the login entry resumes there.
+  - A room point is not a return location: only a big-world entry clears `resume_at_prev`, and
+    `prev_*` would keep naming the room after the player left it, so later logins (and a login
+    from inside a dungeon) would keep resuming in the room. Instead the seam leaves the save as a
+    logout inside the room at the point would: `SavedPresence.cur_scene` is the room,
+    `resume_at_prev` is cleared, and the owner's `OwnedScene.owner_location` of the room is the
+    point (position and last valid position alike, as official's `setPlayerLocation`). `Resume`
+    then enters the room at the point, `prev_*` keeps the big-world spot the player last left,
+    and the room's location is written over again by the next save or leave, as any room stay's.
+- Revive (`findRebornPositionRotation`, from `rebornTeam`): a revive takes the pending move
+  first and clears it whatever comes of it; when the move's scene is the player's current scene
+  the team revives at the move's position and rotation, else the revive picks its point as before.
+  Official compares the scene instance; here the scene id. Only `rebornTeam` asks: the revive
+  button, the co-op revive and a team revivable after all dead, not a dungeon's own revive.
+- Quest entities and quest teleports (game seam, QST-79 and QST-82): `QuestCreateEntityReq`
+  checks the monster, gadget or item against the quest's `rewind_data` and `quest_data` entries,
+  and `QuestTransmitReq` finds its point in the quest's `quest_data` (official
+  `findTransmitPointConfig`), both in `QuestScripts`, never through a world VM. The teleport
+  still goes to the point's dummy point by name (`TransferDest::DummyPoint`); no pack transmit
+  point uses the placed form.
 
 Tests: `scripts.rs` `a_point_resolves_by_name_in_its_scene_or_from_its_placed_form`,
 `an_unresolved_point_stays_unplaced`, `rewind_lookups_read_rewind_data_only`; `lifecycle.rs`
@@ -414,8 +432,10 @@ Tests: `scripts.rs` `a_point_resolves_by_name_in_its_scene_or_from_its_placed_fo
 `a_rollback_to_an_unstarted_target_restores_nothing`; `exec/quest.rs`
 `rollback_quest_defers_the_move_while_the_avatar_is_dead`; game `quest_scripts.rs`
 `a_share_config_reads_every_list_under_its_quest`, `the_real_pack_share_configs_all_read`
-(`OPEN_SHEN_TEST_PACK`); seam `a_login_resumes_at_a_pending_big_world_rewind_point`. In-game:
-QST-18.
+(`OPEN_SHEN_TEST_PACK`); seam `a_login_resumes_at_a_pending_big_world_rewind_point`,
+`a_login_enters_a_pending_room_rewind_point_keeping_the_return_location`,
+`a_revive_takes_a_held_rewind_move_in_its_scene`,
+`a_revive_in_another_scene_drops_the_held_rewind_move`. In-game: QST-18.
 
 ### Login and daily refresh
 
@@ -1696,3 +1716,11 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   Not built: a room rewind point at login, the revive at a pending move, enter-dungeon points,
   the parent actions; the seam's quest entities and transmit points (QST-78 to QST-82) still read
   the share configs through the world VM instead of `QuestScripts`.
+- [11-26-2026] (19:58:03) Quest scripts follow-up on
+  `refactor/game-seam-quest-handlers-on-quest-scripts`, test-first, each official 3.4: the seam's
+  quest entities and quest teleports (QST-79, QST-82) read `QuestScripts` instead of loading the
+  share config through the world VM (behaviour kept; every pack transmit point names its scene,
+  so the startup reader's scene 3 default changes nothing); a revive takes a held rewind move
+  first and revives at it in its scene (`findRebornPositionRotation`); a room rewind point at
+  login becomes the saved scene, not the return location (Design, "Quest scripts"). Still not
+  built: the enter-dungeon points and the parent finish, fail and cancel actions.
