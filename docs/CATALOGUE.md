@@ -3876,9 +3876,8 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
     `setting_the_current_gear_value_is_unchanged_and_sends_nothing`,
     `a_gear_ticks_every_second_from_its_spawn_with_unix_seconds`,
     `a_gadget_without_a_gear_refuses_a_gear_value`
-  - partial: maxima clamp to 0 until set by script / the config maxima are unrecovered
+  - partial: maxima clamp to 0 until set by script, as official (no 7.2 or official 3.4 gadget config sets one; 70900006's obfuscated gear field is `stopLastTime`) / the script maxima are unrecovered
   - blocked: server data (079 "Gear start and stop values")
-  - blocked: client recovery (70900006's obfuscated gear field, which may allow 8)
   - [ ] **In-game:** at a gear puzzle that counts hits (a rotating gear struck by an element),
     strike it several times; each hit advances it and it stops at its last step.
 - [x] **WLD-216** A bramble-wrapped chest offers no interact prompt; other gadgets with an empty
