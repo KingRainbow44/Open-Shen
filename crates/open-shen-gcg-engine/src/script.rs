@@ -125,12 +125,6 @@ impl SkillScript {
             || self.on_use.iter().any(branched)
             || (!reaction_skill && self.on_use.iter().any(revise))
     }
-
-    pub(crate) fn adds_shield(&self) -> bool {
-        self.modifiers
-            .iter()
-            .any(|modifier| matches!(modifier, Modifier::AddShield { .. }))
-    }
 }
 
 /// The card's `GCG_TOKEN_LIFE` as it enters play; the card leaves when it reaches 0.
@@ -560,6 +554,14 @@ const fn one() -> u8 {
     1
 }
 
+const fn shield_token() -> TokenKey {
+    TokenKey::SHIELD
+}
+
+const fn one_damage() -> u32 {
+    1
+}
+
 const fn three() -> Value {
     Value::Const(3)
 }
@@ -720,8 +722,24 @@ impl Effect {
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", deny_unknown_fields)]
 pub enum Modifier {
+    /// Official `GCGEffectAddShield`, acting on what the multiplies and halving left.
     AddShield {
-        points: Value,
+        /// Starting points in `token`; the card leaves once they are spent.
+        #[serde(default)]
+        points: Option<Value>,
+        #[serde(default = "shield_token")]
+        token: TokenKey,
+        #[serde(default = "one_damage")]
+        deduction_per_shield: u32,
+        /// Points one hit may spend, 0 for no limit.
+        #[serde(default)]
+        limit_one_times: u32,
+        /// A hit left below this passes untouched.
+        #[serde(default)]
+        min_damage_limit: u32,
+        /// Takes its share and spends no point.
+        #[serde(default)]
+        ignore_shield_cost: bool,
     },
     BeingHitDamageRevise {
         delta: Value,
@@ -768,9 +786,7 @@ pub enum Modifier {
         when: Condition,
     },
     /// The character holding it keeps `element` applied and takes no damage of it.
-    ElementShell {
-        element: Element,
-    },
+    ElementShell { element: Element },
     SkillUseCostRevise {
         delta: CostDelta,
         #[serde(default)]
@@ -811,9 +827,7 @@ pub enum Modifier {
         when: Condition,
     },
     /// Rerolls each Dice phase grants on top of the rule's one.
-    ExtraReroll {
-        count: u8,
-    },
+    ExtraReroll { count: u8 },
     ChangeCharacterSetQuick {
         #[serde(default)]
         when: Condition,
@@ -842,15 +856,13 @@ pub enum Modifier {
         when: Condition,
     },
     /// A reaction on the holder's opponent, on the element pair of reaction row `to`, is `to`.
-    ConvertReaction {
-        to: u32,
-    },
+    ConvertReaction { to: u32 },
 }
 
 impl Modifier {
     fn values(&self, out: &mut Vec<Value>) {
         match self {
-            Self::AddShield { points } => out.push(*points),
+            Self::AddShield { points, .. } => out.extend(*points),
             Self::BeingHitDamageRevise { delta, when, .. }
             | Self::DamageRevise { delta, when, .. }
             | Self::DamageMultiply {
@@ -1746,7 +1758,6 @@ mod tests {
             panic!("{:?}", script.modifiers[0]);
         };
         assert!(matches!(when, Condition::All { of } if of.len() == 2));
-        assert!(!script.adds_shield());
     }
 
     #[test]
