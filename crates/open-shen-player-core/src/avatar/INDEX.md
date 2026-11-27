@@ -28,7 +28,8 @@ the avatar save part and the avatar login notifies.
   `PROUD_EFFECT_EXPEDITION_SHORTEN_TIME` for the expedition's city, fixed at the start and
   saved), `requested_starts` (the 7.2 `basic_info_list`, else the single fields) and `start_all`
   (each entry checked and started in turn, a refused one skipped; the answer lists the started
-  ones), `call_back` (a running one ends with no reward), `take_reward` (one roll of the hours'
+  ones, and the refused ones' retcodes in `retcode_list` when any started),
+  `call_back` (a running one ends with no reward), `take_reward` (one roll of the hours'
   drop, reason `EXPEDITION`, plus the extra output passives' share: official `takeReward`'s best
   hit ratio for the city and hours, then `randomExtraItemsForLifeEffectTalent`), `reward_targets` (the asked avatar, or with the 7.2 `is_claim_all`
   every one waiting for its reward, in guid order), the four expedition handlers (the reward

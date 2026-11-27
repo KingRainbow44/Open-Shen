@@ -622,9 +622,12 @@ pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward =
   `requested_starts` reads the list first. Each entry gets the official `onAvatarExpeditionStartReq`
   checks in turn, against what the earlier entries started, so the slot limit and a repeated
   expedition count across one request. `start_all` starts each entry that passes and skips a refused
-  one; the answer is `SUCC` with the busy map and, in the 7.2 `basic_info_list` (field 10), the
-  entries started, else the first refusal's retcode alone (agent picks: official 3.4 takes one
-  entry, and AstaPS's 7.x echo of the list says the dispatch page refreshes from it). The checks, in
+  one; the answer is `SUCC` with the busy map, in the 7.2 `basic_info_list` (field 10) the
+  entries started and in `retcode_list` (7.2 field 12, which the client toasts from) each refused
+  entry's retcode in request order, else the first refusal's retcode alone with an empty list
+  (agent picks: official 3.4 takes one entry, and AstaPS's 7.x echo of the list says the dispatch
+  page refreshes from it; the list stays empty when nothing starts, as the claim-all reward answer
+  does, so one refusal is not reported twice). The checks, in
   official order: open state 39 (`OPEN_STATE_NOT_OPEN`); count below the slot limit
   (`AVATAR_EXPEDITION_COUNT_LIMIT`); the expedition not already running (`FAIL`); a formal avatar (a
   trial or unknown one is `FAIL`, as official, not `TRIAL_FORBID`); alive
@@ -1382,6 +1385,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] The depot list, costumes, friendship exp, levels, entries and rewards, expeditions
     (start, timer, call back, reward).
   - [x] The 7.2 start list: `requested_starts` and `start_all`, several expeditions per request.
+  - [x] The refused entries' retcodes in the start answer's `retcode_list` (ACC-168).
   - [x] The expedition shorten ratio (`shorten_ratio`, `expedition_duration`, saved) and the
     avatar guid in the 7.2 reward entries.
   - [x] The expedition extra output proud skills (`extra_ratio`, `extra_share`, `Taken`).
@@ -1461,9 +1465,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   use op in 055 and the 7.2 notify the client expects, none recovered or decided; until then the
   cond is false and those poses stay locked. Answered (human, 11-21-2026): recover the 7.2 notify
   first, then build (a `Wardrobe` pose set saved in `AvatarCompBin`, filled by the use op).
-- The 7.2 `AvatarExpeditionStartRsp` holds a repeated int32 at 12, base's `retcode_list`
-  (recovered from the 7.2 client, 009): the client toasts the first retcode in it that has a text,
-  on success too. The handler does not fill it yet, so a refused entry is only logged (ACC-168).
 - The 7.2 expedition reward answer carries one `AvatarExpeditionItemData` per avatar taken,
   shaped from the 7.2 field names; whether the client needs more in each (the 3.4 `start_time`,
   which v72 does not map) is the in-game check's job.
@@ -2206,3 +2207,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [11-26-2026] (21:02:26) `AvatarExpeditionStartRsp.retcode_list` (base 5000, was `unknown_01`;
   7.2 field 12) recovered from the 7.2 client on `fix/proto-v72-ida-queue-gcg-and-fields` (009).
   ACC-168 is unblocked; filling the list from the refused entries is not built.
+- [11-26-2026] (21:24:05) ACC-168 on `feat/feature-gcg-tavern-duel-flags`: `start_all` returns the
+  refusals with the started entries and `on_start` puts their retcodes in
+  `AvatarExpeditionStartRsp.retcode_list` when any entry started (design under Expeditions).
+  Test `a_partly_refused_start_lists_each_refused_entrys_retcode_in_order` seen failing first. In-game
+  check under ACC-168, not run.

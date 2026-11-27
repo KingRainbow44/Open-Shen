@@ -593,9 +593,10 @@ the enter checks (no duel, a valid deck unless the game has its own), and only w
 Tavern characters (`tavern.rs`), official `GCGTavernChallenge`:
 
 ```rust
-/// Runtime only: official `GCGTavernInfo` without its duel flags, which 7.2 maps to no field.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GcgTavernInvite { pub character_id: u32, pub level_id: GameId, pub point_id: u32 }
+/// Runtime only: official `GCGTavernInfo`; its duel flags go when the character is dismissed.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GcgTavernInvite { pub character_id: u32, pub level_id: GameId, pub point_id: u32,
+    pub owner_in_duel: bool, pub last_duel_won: bool }
 /// Official `getCharacterNpcSitPoint`: the current seating's `inviteScenePoint`, 0 before one.
 pub fn sit_point(tavern: &GcgTavern, tables: &GcgTables) -> u32;
 /// Official `findGCGCharacterNpcStandPoint`: `CONST_VALUE_GCG_TAVERN_POINT_ID`'s first value,
@@ -603,6 +604,9 @@ pub fn sit_point(tavern: &GcgTavern, tables: &GcgTables) -> u32;
 pub fn stand_point(values: &ConstValues, sit: u32) -> u32;
 /// Official `onEnterTavern`, called by the seam before the scene builder's entry.
 pub fn on_enter_tavern(world: &mut World, uid: Uid, owner: Entity);
+/// Official `enterStateOwnerInDuel` and `enterStateOwnerLeaveDuel`, called by the seam.
+pub fn on_owner_enter_duel(world: &mut World, player: Entity, uid: Uid);
+pub fn on_owner_leave_duel(world: &mut World, player: Entity, uid: Uid);
 /// Official `tryUnlockLevel`: normal levels at their `gcgLevel`, then the hard level, each only
 /// once `isLevelCanStart` holds; true when the set grew.
 pub fn unlock_levels(levels: &mut BTreeSet<GameId>, row: &GcgCharacterLevelRow, gcg_level: u32,
@@ -646,9 +650,17 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
   tavern duel's settle while invited: the stand point of the current seating's sit point,
   official `enterStateCharacterStand`) and leaves (any other duel created, official
   `clearTavernInfo`; only when one was invited).
-- Not built: `is_owner_in_duel` and `is_last_duel_win` (7.2 fields 3 and 10, which is which not
-  recovered: client recovery), so `enterStateOwnerInDuel` and `enterStateOwnerLeaveDuel` change
-  nothing a 7.2 client reads; the owner leaving the tavern (official `onLeaveScene` clears the
+- The notify's duel flags (7.2 `is_owner_in_duel` 10, `is_last_duel_win` 3), kept on the
+  invite as official keeps them on `GCGTavernInfo`. `is_owner_in_duel` is set when the invited
+  character's owner enters a scene of their own world while in the duel dungeon (official
+  `onEnterScene` with `isInGCGDungeon`) and cleared when they leave the duel dungeon (official
+  `onLeaveGCGDungeon`, which checks the tavern business type: only a tavern duel keeps the
+  invite), each broadcasting the tavern info alone, no `GCGTavernNpcInfoNotify`; a sit clears it.
+  `is_last_duel_win` is the tavern settle's result (official `enterStateCharacterStand`), kept
+  when the character is invited again (official `enterStateCharacterSit` leaves it) and gone
+  with the invite. Both only change while invited. Tests: the in-duel span and the last result
+  through settles, a new invite and the dismissal; the seam's calls are an in-game check.
+- Not built: the owner leaving the tavern (official `onLeaveScene` clears the
   invite unless the destination is the duel dungeon; `LeftScene` carries no destination);
   `onGiveUp`'s clear.
 - Client recovery: 7.2's `CONST_VALUE_GCG_TAVERN_POINT_ID` is `["8:9", "8:10"]` (points 8 and
@@ -1509,9 +1521,10 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   regulars' quest broadcast; `character_npc` came with the tavern info (Progress 11-26-2026).
 - [x] The invited character's seat: `GCGTCTavernInfoNotify` on tavern entry and its sit, stand
   and clear broadcasts with `character_npc`; tests first.
-- [ ] Recover from the 7.2 client which of `GCGTCTavernInfoNotify` fields 3 and 10 is
-  `is_owner_in_duel` and which `is_last_duel_win`, and which scene point the invited character
-  takes (seating `inviteScenePoint` 1 or 4, or `CONST_VALUE_GCG_TAVERN_POINT_ID`'s 8).
+- [x] Recover from the 7.2 client which of `GCGTCTavernInfoNotify` fields 3 and 10 is
+  `is_owner_in_duel` and which `is_last_duel_win` (Progress 11-26-2026), then set both.
+- [ ] Recover from the 7.2 client which scene point the invited character takes (seating
+  `inviteScenePoint` 1 or 4, or `CONST_VALUE_GCG_TAVERN_POINT_ID`'s 8).
 - [x] Recover from the 7.2 client what `GCGWeekLevelExcelConfigData.openQuestId` holds (101 to
   201, no quest), which of `CIEAGKLCHJK` and `PPECGHPKAPM` is `gcgLevel`, and which seating list
   is the basic one; record how each was obtained. The client reads none of them; the order is
@@ -2182,3 +2195,11 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   set, so 10 is `is_owner_in_duel`; the invited character's set-up picks its talk from the bool at
   3 and whether `level_id` is its own duel level, so 3 is `is_last_duel_win`. Both mapped in v72;
   the server sets neither yet. The invited character's 7.2 point stays open.
+- [11-26-2026] (21:24:05) GCG-41's duel flags on `feat/feature-gcg-tavern-duel-flags`: the invite
+  carries `owner_in_duel` and `last_duel_won`, `fillTavernInfo` sends them, and the seam calls
+  `on_owner_enter_duel` and `on_owner_leave_duel` on the owner's entry into and exit from the duel
+  dungeon (design under Tavern characters). Tests
+  `the_owner_is_in_duel_from_entering_the_duel_dungeon_until_leaving_it` and
+  `the_last_duel_result_holds_through_a_new_invite_until_the_character_is_dismissed` seen failing
+  against `todo!()` first. `GcgTavern.last_duel_won` (saved) is still written on every tavern
+  settle and read by nothing. In-game check under GCG-41, not run.

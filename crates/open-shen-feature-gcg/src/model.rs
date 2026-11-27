@@ -123,13 +123,16 @@ pub struct TavernScene {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgTavernRefreshed(pub UnixMillis);
 
-/// Runtime only: official `GCGTavernInfo` without its duel flags, which 7.2 maps to no field.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+/// Runtime only: official `GCGTavernInfo`; its duel flags go when the character is dismissed.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GcgTavernInvite {
     pub character_id: u32,
     pub level_id: GameId,
     /// The seating's sit point, then its stand point once a duel settles; 0 without one.
     pub point_id: u32,
+    /// From the owner's entry into the duel dungeon until they leave it.
+    pub owner_in_duel: bool,
+    pub last_duel_won: bool,
 }
 
 /// This week's guests, official `GCGWeekChallengeBin` without the GM fields.

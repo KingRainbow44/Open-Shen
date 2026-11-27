@@ -695,6 +695,7 @@ mod tests {
             character_id: 4,
             level_id: GameId(41),
             point_id: 104,
+            ..GcgTavernInvite::default()
         };
 
         let notify = npc_notify(&GcgTavern::default(), Some(&invite), &tables(), &no_quests);
@@ -827,6 +828,7 @@ mod tests {
             character_id: 1,
             level_id: GameId(1),
             point_id: 0,
+            ..GcgTavernInvite::default()
         };
         harness.world.entity_mut(harness.player).insert(invite);
         enter(&mut harness, ALONE);

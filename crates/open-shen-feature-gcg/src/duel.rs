@@ -911,7 +911,7 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         let mut entity = world.entity_mut(player);
         let mut tavern = entity.entry::<GcgTavern>().or_default().into_mut();
         tavern.last_duel_won = settle.is_win;
-        tavern::on_settle(world, player, uid);
+        tavern::on_settle(world, player, uid, settle.is_win);
     }
 
     let mut rewarded = Vec::new();
@@ -1548,6 +1548,7 @@ mod tests {
             character_id: BOSS,
             level_id: GameId(1),
             point_id: 0,
+            ..GcgTavernInvite::default()
         };
         let view = StartView {
             sys: &sys,
@@ -1637,6 +1638,7 @@ mod tests {
                 character_id,
                 level_id: GameId(level),
                 point_id: 0,
+                ..GcgTavernInvite::default()
             });
             let view = StartView {
                 sys: &sys,
@@ -1693,6 +1695,7 @@ mod tests {
             character_id: 4,
             level_id: GameId(1),
             point_id: 104,
+            ..GcgTavernInvite::default()
         };
         let invited = |harness: &Harness| harness.world.get::<GcgTavernInvite>(player).copied();
 
