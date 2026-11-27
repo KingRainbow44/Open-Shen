@@ -1773,3 +1773,14 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   and resources (four). Held back on 079: the 12 templates that spawn a pattern group.
   In-game checks recorded on QST-16, not run.
 
+- [11-27-2026] (00:20:42) In-game fails L19-8 and L19-9 on `fix/game-quest-chest-obtain-item`: on
+  MAIN49, quest 380's chest tear (`OBTAIN_ITEM`), 35504's tear pickup and 35721's dungeon entry
+  (`ENTER_DUNGEON` [2004, 67]) all moved only at a relog. No regression and no quest change: the
+  item event reached the quest engine (the same grant ran the `HISTORY_GOT_ANY_ITEM` accepts), and
+  the real pack test that opens 38003's chest finishes it on current main. The host's world had
+  stayed in co-op mode since a guest joined and left before the runs (`WorldDataNotify` prop 2 = 1
+  on every reconnect), and official 3.4 `internalUpdateQuestContentProgress` skips single-mode
+  quests in co-op; mains 355, 357 and 380 are single-mode. The login refresh
+  (`internalRefreshQuestProgress`) skips only `is_refresh_single_mode_only` rows, hence the finish
+  at login. Pinned by `a_host_left_alone_in_co_op_mode_still_holds_back_single_mode_quests`; the
+  checks are up for a rerun in single-player mode.
