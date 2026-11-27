@@ -78,25 +78,39 @@ fn starting_authority(
     }
 }
 
-/// Official `beforeEnterPlayerView` for a held entity: a force-to-host one goes to the scene owner.
+/// Official `beforeEnterPlayerView` for a held force-to-host entity; prior viewers hear the move.
 pub(crate) fn owner_comes_into_view(world: &mut World, uid: Uid, entering: &[Entity]) {
     let Some(peer) = peer_of(world, uid) else {
         return;
     };
 
-    let mut changes: BTreeMap<Entity, Vec<(EntityId, Entity, PeerId)>> = BTreeMap::new();
-    for entity in entering {
-        if !goes_to_owner(world, *entity, uid, peer) {
-            continue;
-        }
-        let Some(in_scene) = world.get::<InScene>(*entity).copied() else {
+    let taken: Vec<Entity> = entering
+        .iter()
+        .copied()
+        .filter(|entity| goes_to_owner(world, *entity, uid, peer))
+        .collect();
+    if taken.is_empty() {
+        return;
+    }
+
+    let players = Players::read(world);
+    let mut told: BTreeMap<Uid, Vec<(EntityId, Entity, PeerId)>> = BTreeMap::new();
+    for entity in taken {
+        let Some(in_scene) = world.get::<InScene>(entity).copied() else {
             continue;
         };
-        let changed = changes.entry(in_scene.scene).or_default();
-        hand_over(world, *entity, in_scene.id, peer, changed);
+        let mut changed = Vec::new();
+        hand_over(world, entity, in_scene.id, peer, &mut changed);
+        // The owner's view lists it already; its own appear carries the new holder.
+        for viewer in players.viewers_of(world, entity) {
+            if viewer != uid {
+                told.entry(viewer).or_default().extend(&changed);
+            }
+        }
     }
-    for (scene, changed) in changes {
-        announce(world, scene, changed);
+    for (viewer, changed) in told {
+        let notify = change_notify(world, changed);
+        send(world, Recipient::Player(viewer), notify);
     }
 }
 
@@ -245,13 +259,22 @@ impl Players {
     }
 }
 
-/// One `EntityAuthorityChangeNotify` to every player in `scene`, changes sorted by entity id.
-fn announce(world: &mut World, scene: Entity, mut changed: Vec<(EntityId, Entity, PeerId)>) {
+/// One `EntityAuthorityChangeNotify` to every player in `scene`.
+fn announce(world: &mut World, scene: Entity, changed: Vec<(EntityId, Entity, PeerId)>) {
     let players = players_in_scene(world, scene);
     if players.is_empty() {
         return;
     }
 
+    let notify = change_notify(world, changed);
+    send(world, Recipient::Players(players), notify);
+}
+
+/// The changes sorted by entity id.
+fn change_notify(
+    world: &World,
+    mut changed: Vec<(EntityId, Entity, PeerId)>,
+) -> EntityAuthorityChangeNotify {
     changed.sort_by_key(|(id, _, _)| *id);
     let authority_change_list = changed
         .into_iter()
@@ -262,11 +285,10 @@ fn announce(world: &mut World, scene: Entity, mut changed: Vec<(EntityId, Entity
             ..AuthorityChange::default()
         })
         .collect();
-    let notify = EntityAuthorityChangeNotify {
+    EntityAuthorityChangeNotify {
         authority_change_list,
         ..EntityAuthorityChangeNotify::default()
-    };
-    send(world, Recipient::Players(players), notify);
+    }
 }
 
 /// Official `batchRefreshAuthority` to a player with followers; true only for an unlocked `Viewer`.
@@ -690,8 +712,13 @@ mod tests {
     }
 
     #[test]
-    fn a_force_to_host_entity_goes_to_the_scene_owner_coming_into_view() {
+    fn a_force_to_host_entity_goes_to_the_owner_in_view_and_only_prior_viewers_hear_it() {
         let mut harness = testing::harness();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .entity
+            .push(monster_authority);
         let scene = harness.big_world();
         harness.field_avatar(harness.owner, scene, Vec3::new(160.0, 0.0, 0.0));
         harness.add_player(Uid(20));
@@ -703,6 +730,7 @@ mod tests {
             assert_eq!(held, Some(&Authority(PeerId(2))));
         }
         harness.sent::<EntityAuthorityChangeNotify>();
+        harness.sent::<SceneEntityAppearNotify>();
 
         for monster in [forced, plain] {
             harness.world.get_mut::<Transform>(monster).unwrap().pos = Vec3::new(85.0, 0.0, 0.0);
@@ -714,13 +742,17 @@ mod tests {
         assert_eq!(held(forced), Some(Authority(PeerId(1))));
         assert_eq!(held(plain), Some(Authority(PeerId(2))));
         let sent = harness.sent::<EntityAuthorityChangeNotify>();
-        let changed: Vec<(u32, u32)> = sent
+        let told: Vec<(Recipient, u32, u32)> = sent
             .iter()
-            .flat_map(|(_, notify)| &notify.authority_change_list)
-            .map(|change| (change.entity_id, change.authority_peer_id))
+            .flat_map(|(to, notify)| {
+                let changes = notify.authority_change_list.iter();
+                changes.map(|change| (to.clone(), change.entity_id, change.authority_peer_id))
+            })
             .collect();
         let id = harness.world.get::<InScene>(forced).unwrap().id.raw();
-        assert_eq!(changed, [(id, 1)]);
+        assert_eq!(told, [(Recipient::Player(Uid(20)), id, 1)]);
+        let shown = appeared_authority(&mut harness, forced);
+        assert_eq!(shown, [(Recipient::Player(harness.owner), 1)]);
     }
 
     #[test]
