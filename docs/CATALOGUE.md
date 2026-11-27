@@ -111,7 +111,7 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - [x] **In-game:** ban the account through the admin CLI while its client shows the loading screen after pressing enter; the client is disconnected and never enters the world.
 - [x] **ACC-9** A login reads the account's permission set from sdk, and a permissions change reaches every online uid of the account (and logins still loading) without a relog or a kick.
   - unit-tested: game `a_login_holds_the_permissions_sdk_answered`, `a_permissions_notify_while_a_login_loads_reaches_its_entry`, `a_permissions_notify_replaces_the_set_of_every_online_uid_of_the_account`, `an_unreadable_permission_set_grants_nothing`, `a_permissions_change_kicks_no_one`
-  - [ ] **In-game:** grant an account `command.give` with `open-shen-cli account permissions <account_id> command.give`, log in on it and send the server contact `give 202 1`; Mora rises by one.
+  - [x] **In-game:** grant an account `command.give` with `open-shen-cli account permissions <account_id> command.give`, log in on it and send the server contact `give 202 1`; Mora rises by one.
 - [x] **ACC-10** The login reply carries the client version and resource fields of the session's `[[dispatch.hotfix]]` entry, chosen by the ticket's client version, on a successful login only.
   - unit-tested: game `a_hotfix_entry_fills_every_version_field_of_a_successful_login`, `a_refused_login_or_a_version_without_an_entry_gets_no_version_fields`, `next_resource_url_is_sent_only_beside_a_next_res_version_with_a_branch`, `the_game_reads_the_dispatch_hotfix_entries_of_the_shared_file`, `the_game_refuses_an_empty_or_duplicate_hotfix_version`
   - [x] **In-game:** with a `[[dispatch.hotfix]]` entry for the 7.2 client's version (its `client_data_version` and `res_version_config` taken from what dispatch serves) and debug logging, log in; the gate logs `version V72 detected by Ticket`, the game logs the client version with `has a hotfix entry: true`, and the login enters the world and the avatar spawns.
@@ -146,7 +146,7 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - [ ] **In-game:** switch the client to another text language, then send the server contact `help`; the reply comes in that language.
 - [x] **ACC-19** An admin kick (`player.kick`) closes the session with the kick prompt after saving, so progress from just before the kick is kept.
   - unit-tested: game `a_kick_closes_with_its_reason_and_saves`, `a_kick_whose_leave_aborts_still_closes_with_its_reason`, `a_kick_after_the_commit_makes_the_player_leave_as_it_enters`
-  - [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log in again; progress from just before the kick is there.
+  - [x] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log in again; progress from just before the kick is there.
 - [x] **ACC-20** Presence with node: player status publishes, and a node restart is answered with a re-announce of every online, loading and save-wait uid and every home claimed here; a uid node reports as conflicting is kicked with `ServerRelogin`.
   - unit-tested: game `a_node_restart_reannounces_online_and_save_wait_players`, `a_node_restart_reannounces_each_home_claimed_here`, `a_reannounce_lists_each_uid_once_with_committed_logins_still_loading`, `a_conflicting_uid_in_the_reannounce_reply_is_kicked_with_server_relogin`
   - see also: HOM-14
@@ -305,7 +305,7 @@ Crates: player-core (`basic/profile.rs`). Plans: 054, 056. Milestones: M1, M4, M
   - [x] **In-game:** start the client fresh and log in with a fresh account; the name card page marks the default name card as current and lists it as unlocked.
 - [x] **ACC-56** A name card item is used on gain: it unlocks the card with `UnlockNameCardNotify` and never stays in the bag.
   - unit-tested: player-core `classify_knows_currencies_applied_exp_equipment_materials_and_furniture_and_nothing_else`
-  - [ ] **In-game:** send the server contact `mail Card Test 210004:1` and claim the mail in the mailbox; the claim lists the Klee name card, and the profile's name card page lists it as unlocked, also after a relog. No first-get popup: 297 of the 298 7.2 name card rows set `noFirstGetHint`, as 3.4 does.
+  - [x] **In-game:** send the server contact `mail Card Test 210004:1` and claim the mail in the mailbox; the claim lists the Klee name card, and the profile's name card page lists it as unlocked, also after a relog. No first-get popup: 297 of the 298 7.2 name card rows set `noFirstGetHint`, as 3.4 does.
 - [x] **ACC-57** Profile pictures unlock by the 7.2 unlock type (default, owned avatars, owned costumes, picture items) and are repaired at each login; the born traveler's picture is unlocked and worn.
   - unit-tested: player-core `obtaining_an_avatar_unlocks_its_picture`, `login_backfills_the_default_pictures_and_each_owned_avatars`, `login_backfills_an_owned_costume_s_picture`, `born_unlocks_and_wears_the_starting_avatars_picture`
   - [x] **In-game:** finish the born screen with a fresh account; the profile page and the paimon menu show the chosen traveler as the head image.
@@ -320,7 +320,7 @@ Crates: player-core (`basic/profile.rs`). Plans: 054, 056. Milestones: M1, M4, M
     picture page; picture 200010 is listed and can be worn.
 - [x] **ACC-59** A head image's costume follows its avatar's outfit, and leaves another avatar's alone; the worn picture stays, since 7.2 draws the head image by `picture_id` and picks a costume's picture separately.
   - unit-tested: player-core `wearing_a_costume_shows_in_the_info_the_scene_and_the_head_image`, `a_costume_change_leaves_another_avatar_s_head_image_alone`, `a_costume_change_leaves_the_worn_picture_alone`
-  - [ ] **In-game:** wear Barbara's picture (400), grant item 340000 by command and change her outfit to Summertime Sparkle (costume 201401); the profile page still shows picture 400. Then open the profile picture page; Barbara: Summertime Sparkle (401) is listed, can be worn, and shows on the profile page, also after a relog.
+  - [x] **In-game:** wear Barbara's picture (400), grant item 340000 by command and change her outfit to Summertime Sparkle (costume 201401); the profile page still shows picture 400. Then open the profile picture page; Barbara: Summertime Sparkle (401) is listed, can be worn, and shows on the profile page, also after a relog.
 
 ### 1.7 Nickname and signature audit
 Crates: player-core (`basic/audit.rs`), game (seam `audit.rs`, `intents.rs`). Plans: 054, 032, 035. Milestone: M8.
@@ -511,7 +511,7 @@ Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game 
   - [ ] **In-game:** top Enhancement Ore up to its 9999 stack with `give 104011 <9999 minus held>`, then open a common Mondstadt chest whose drop includes Enhancement Ore; the Mora arrives and the ore count stays 9999.
 - [x] **ACC-100** The Legendary Key count is capped by the bag checks at `[game.player.bag] legendary_key_limit` (default 3): a checked grant past it is refused with `LEGENDARY_KEY_EXCEED_LIMIT`, a plain grant still adds.
   - unit-tested: player-core `check_grant_refuses_legendary_keys_past_the_configured_limit`, `grant_adds_legendary_keys_past_the_limit`; game `a_preset_world_carries_the_region_id_and_the_legendary_key_limit`
-  - [ ] **In-game:** holding no Legendary Key, send the server contact `give 107 3`, then `give 107 1`; the second reply refuses with `LEGENDARY_KEY_EXCEED_LIMIT` and the count stays 3.
+  - [x] **In-game:** holding no Legendary Key, send the server contact `give 107 3`, then `give 107 1`; the second reply refuses with `LEGENDARY_KEY_EXCEED_LIMIT` and the count stays 3.
 - [ ] **ACC-101** Daily and total item output caps (`ItemLimit`) reduce what chests, gathering, monsters and activities hand out.
   - blocked: server data (079 "Item output limits")
 
@@ -530,7 +530,7 @@ Crates: player-core (`item/notify.rs`, `item/pay.rs`). Plans: 055. Milestones: M
   - [ ] **In-game:** open a chest that drops Mora and a material; Mora rises, the material appears, and the pickup popup lists both in that order.
 - [x] **ACC-105** Paying costs: equal ids summed before comparing, a short currency answers its own retcode and a short material `ITEM_COUNT_NOT_ENOUGH`; weapons and artifacts paid must be owned, unlocked, not worn and named once.
   - unit-tested: player-core `check_cost_sums_equal_ids_before_comparing`, `a_short_currency_reports_its_own_retcode`, `a_short_material_is_item_count_not_enough_and_furniture_is_not_payable`, `a_locked_food_weapon_is_rejected`, `a_worn_food_weapon_is_rejected`, `equipment_not_owned_or_named_twice_is_rejected`, `paying_removes_stacks_and_despawns_equipment`
-  - [ ] **In-game:** in a weapon's upgrade screen, try to pick a weapon another avatar wears as enhancement material; it cannot be selected, or the upgrade is refused and both weapons stay.
+  - [x] **In-game:** in a weapon's upgrade screen, try to pick a weapon another avatar wears as enhancement material; it cannot be selected, or the upgrade is refused and both weapons stay.
 
 ### 1.15 Currency debt
 Crates: player-core (`item/stacks.rs`), game (`save/offline.rs`, console `prop`). Plans: 055, 034, 035. Milestone: M6.
@@ -555,12 +555,12 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   - [x] **In-game:** let an avatar fall (godmode off @<uid>, spawn monster 21010101 1 60 @<uid>, killall @<uid> once it falls), eat a Teyvat Fried Egg on it from the bag; its HP reads exactly 100.
 - [x] **ACC-110** Stamina dishes restore stamina once and start their cooldown; energy dishes give their element's avatar the full amount and the others less.
   - unit-tested: player-core `a_stamina_dish_gives_its_stamina_once_then_waits_out_its_cooldown`, `an_energy_dish_names_its_element_and_both_amounts`
-  - [ ] **In-game:** sprint until the stamina wheel is half empty, eat a stamina dish (108034); the wheel rises by 40 and the dish shows a five minute cooldown.
-  - [ ] **In-game:** with a Pyro avatar on the field and an empty burst, eat a Pyro energy dish (102001); the Pyro avatar's burst gauge rises and the off-field avatars get less or none.
+  - [x] **In-game:** sprint until the stamina wheel is half empty, eat a stamina dish (108034); the wheel rises by 40 and the dish shows a five minute cooldown.
+  - [x] **In-game:** with a Pyro avatar on the field and an empty burst, eat a Pyro energy dish (102001); the Pyro avatar's burst gauge rises and the off-field avatars get less or none.
 - [x] **ACC-111** Team buff dishes add their server buff to the team with their own duration.
   - unit-tested: player-core `a_team_dish_adds_a_team_buff_with_its_own_time`
-  - [ ] **In-game:** eat an ATK dish (Delicious Sauteed Matsutake, 108054); every team member's attributes page shows the ATK bonus once, and it ends after the dish's time.
-  - [ ] **In-game:** eat an attack dish with no target picked; the buff icon shows and the dish count drops by one.
+  - [x] **In-game:** eat an ATK dish (Delicious Sauteed Matsutake, 108054); every team member's attributes page shows the ATK bonus once, and it ends after the dish's time.
+  - [x] **In-game:** eat an attack dish with no target picked; the buff icon shows and the dish count drops by one.
 - [x] **ACC-112** Fragile Resin adds its resin per use unless resin is full; chest materials roll their drop once per use.
   - unit-tested: player-core `fragile_resin_adds_its_resin_times_the_count_unless_resin_is_full`, `a_chest_material_rolls_its_drop_once_per_use`
   - [x] **In-game:** use two Fragile Resin; resin rises by 120 and two leave the bag.
@@ -607,8 +607,8 @@ Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), g
   - [x] **In-game:** lock two duplicate weapons, open a third copy's Refine page, press Auto Add and confirm the prompt that locked weapons will be unlocked and used; the gate trace shows `SetEquipLockStateBatchReq` on 26018 answered by `SetEquipLockStateBatchRsp` on 26917 with retcode 0, the weapons show unlocked and the refinement goes ahead.
 - [x] **ACC-262** The settings toggle for auto-locking new specific equipment (`SetIsAutoUnlockSpecificEquipReq`) sets prop 10044, so newly obtained lock-state-2 weapons arrive unlocked.
   - unit-tested: player-core `the_auto_unlock_toggle_saves_the_flag_and_sends_it_even_unchanged`, `a_lock_state_two_weapon_obtained_after_the_toggle_arrives_unlocked`
-  - [ ] **In-game:** turn the equipment auto-lock toggle off in Settings, then send the server contact `give 11401 1`; the gate trace shows `PlayerPropNotify` with prop 10044 at 1 before `SetIsAutoUnlockSpecificEquipRsp` on 20116 with retcode 0, and the new Favonius Sword shows no lock icon in the bag.
-  - [ ] **In-game:** turn the toggle back on, send `give 11401 1`, then relog; the new Favonius Sword shows the lock icon, and after the relog Settings still shows the toggle on.
+  - [x] **In-game:** turn the equipment auto-lock toggle off in Settings, then send the server contact `give 11401 1`; the gate trace shows `PlayerPropNotify` with prop 10044 at 1 before `SetIsAutoUnlockSpecificEquipRsp` on 20116 with retcode 0, and the new Favonius Sword shows no lock icon in the bag.
+  - [x] **In-game:** turn the toggle back on, send `give 11401 1`, then relog; the new Favonius Sword shows the lock icon, and after the relog Settings still shows the toggle on.
   - [x] **In-game:** flip the equipment auto-lock toggle in Settings; the gate trace shows `SetIsAutoUnlockSpecificEquipReq` decoded on 9706, never undecodable, with `is_auto_unlock_specific_equip` false when the toggle is turned on and true when it is turned off.
 
 ### 1.18 Artifacts
@@ -691,7 +691,7 @@ Crates: player-core (`avatar/level.rs`), game (seam `equip.rs`). Plans: 056. Mil
     `a_level_up_sends_the_changed_props_rebuilds_the_base_and_emits_the_event`; world-combat
     `a_changed_source_recalculates_on_the_next_run`, `a_field_avatar_gets_the_avatar_notify_then_the_entity_notify`
   - see also: PRO-204
-  - [ ] **In-game:** level an avatar with exp books in the character screen; the level-up screen shows the old and new HP, ATK and DEF, and the gate trace shows `AvatarFightPropUpdateNotify` (6762) before `AvatarUpgradeRsp` (29443).
+  - [x] **In-game:** level an avatar with exp books in the character screen; the level-up screen shows the old and new HP, ATK and DEF, and the gate trace shows `AvatarFightPropUpdateNotify` (6762) before `AvatarUpgradeRsp` (29443).
 - [x] **ACC-133** Ascending a character (`AvatarPromoteReq`) at its level cap with the player level and materials; the cap rises, base stats change and the inherent passive of that ascension opens (`ProudSkillChangeNotify`).
   - unit-tested: player-core `promotion_needs_the_cap_level_and_the_player_level`, `a_promotion_short_of_any_cost_is_item_count_not_enough`, `promotion_pays_raises_the_cap_and_unlocks_the_inherent_proud_skill_of_that_level`, `the_proud_skill_change_carries_the_entity_id_the_world_view_reads`, `the_promote_handler_answers_the_check_retcode`
   - [x] **In-game:** ascend an avatar at its level cap; the cap shown rises to the next one, the gem, the materials and the Mora leave the bag, and the attributes page shows the new base HP, ATK and DEF.
@@ -733,7 +733,7 @@ Crates: player-core (`equip/mod.rs`), game (seam `equip.rs`). Plans: 056, 032. M
   - [x] **In-game:** equip an artifact, then take it off; its main and sub stats show on the attributes page while worn and leave with it.
 - [x] **ACC-141** Worn weapons and artifacts stay linked to their avatar in their slots across a relog.
   - unit-tested: player-core `worn_artifacts_round_trip_in_their_slots_with_their_props`, `equipment_links_survive_a_load_in_either_tag_order`
-  - [ ] **In-game:** equip a weapon and two artifacts on an avatar, log out, wait for the save, log in; the character screen shows the same weapon and artifacts worn.
+  - [x] **In-game:** equip a weapon and two artifacts on an avatar, log out, wait for the save, log in; the character screen shows the same weapon and artifacts worn.
 
 ### 1.24 Character stats and the character screen
 Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), game (seam `avatar.rs`), world-combat. Plans: 056, 042. Milestones: M1, M4.
@@ -800,7 +800,7 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
   - [x] **In-game:** use Barbara's elemental skill, then change her outfit while it cools; the skill button still shows the cooldown running after the change.
 - [x] **ACC-153** An outfit change on an avatar off the field reaches the client (`AvatarChangeCostumeNotify` to the world, whatever the avatar's place).
   - unit-tested: world-scene `an_off_field_costume_change_sends_one_notify_too`
-  - [ ] **In-game:** open the outfit page of an avatar not in the field team and wear an owned outfit; the dressing room does not hang, the preview model changes, and after putting the avatar in the team the field model wears it.
+  - [x] **In-game:** open the outfit page of an avatar not in the field team and wear an owned outfit; the dressing room does not hang, the preview model changes, and after putting the avatar in the team the field model wears it.
 - [x] **ACC-154** Wind gliders: a glider item gains its glider (`AvatarGainFlycloakNotify`), the default 140001 is owned from the start, the owned list rides in the login data and the save, and `AvatarWearFlycloakReq` puts an owned glider on each avatar of the 7.2 guid list (all or none), telling the world once per avatar whose glider changed (`AvatarFlycloakChangeNotify`).
   - unit-tested: player-core `unlocking_a_flycloak_owns_it_and_notifies_once`, `a_flycloak_goes_only_on_found_avatars_from_the_owned_ones`, `wearing_a_flycloak_shows_in_the_info_and_the_scene_and_tells_the_world_once`, `a_flycloak_request_without_a_list_reads_the_single_guid`, `owned_and_worn_flycloaks_round_trip`, `a_flycloak_item_unlocks_its_glider_on_gain_and_is_not_stored`; proto-v72 `v72_flycloak_messages_carry_the_avatar_guid_list`
   - [x] **In-game:** grant the Starlit glider item 140002 by command; the glider unlock popup shows and the glider page lists it as owned, also after a relog.
@@ -809,10 +809,10 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
   - blocked: server data (079 "Platform exclusive gliders")
 - [x] **ACC-155** Weapon skins are owned: a skin item unlocks its skins, with `AvatarWeaponSkinDataNotify` on unlock and in the burst.
   - unit-tested: player-core `unlocking_weapon_skins_keeps_known_ones_and_notifies_once`, `owned_and_worn_weapon_skins_round_trip`
-  - [ ] **In-game:** grant the weapon skin item 341001 by command; a sword user's skin picker lists the skin as owned, also after a relog.
+  - [x] **In-game:** grant the weapon skin item 341001 by command; a sword user's skin picker lists the skin as owned, also after a relog.
 - [x] **ACC-266** Wearing a weapon skin (`AvatarChangeWeaponSkinReq`): an owned skin on avatars of its weapon type (several at once, 0 takes it off), and the field weapon shows it after a scene entry.
   - unit-tested: player-core `a_weapon_skin_goes_only_on_its_weapon_type`, `one_skin_is_worn_by_several_avatars`, `the_worn_skin_rides_on_the_scene_weapon_until_taken_off`, `the_skin_handler_sends_the_skin_data_before_the_response`
-  - [ ] **In-game:** obtain a weapon skin item (341001) by command, open a sword user's weapon page and equip the sword skin on two sword users; the skin picker shows the skin owned, both show it worn, a catalyst user cannot pick it, and after the next scene entry the skin shows on the field. Relog; both still wear it.
+  - [x] **In-game:** obtain a weapon skin item (341001) by command, open a sword user's weapon page and equip the sword skin on two sword users; the skin picker shows the skin owned, both show it worn, a catalyst user cannot pick it, and after the next scene entry the skin shows on the field. Relog; both still wear it.
   - [x] **In-game:** with the sword skin worn by the field avatar, teleport to another waypoint; after the scene entry the field model's sword shows the skin (it now rides in the scene weapon info too). Record whether wearing it in place refreshes the field model or needs a scene entry.
 - [ ] **ACC-156** Wearing a weapon skin refreshes the field model at once, and skin expiry, timestamp and use time types follow the 7.2 client.
   - partial: the skin shows after the next scene entry / what refreshes the field weapon, the notify timestamp, `expire_time` and the use time type are unrecovered
@@ -1180,8 +1180,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - [x] **In-game:** `tp -358 202 -695 3 @<uid>` (sunny weather area 2000), then `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and rain starts falling. `weather clear @<uid>`; the reply says `cleared weather area 2000` and the sky clears again.
 - [x] **ACC-232** `suite <group> <suite>` adds a suite to a loaded group; `group event <group> <EVENT> [params] [source]` raises a script event on it.
   - unit-tested: game `suite_takes_a_group_and_a_suite_id`, `group_event_takes_a_group_an_event_name_and_optional_params_and_source`, `group_event_refuses_an_unknown_event_or_a_bad_param`
-  - [ ] **In-game:** `tp 2560 266 -276 3 @<uid>` (group 133004441, `dynamic_load`), `dynamicgroup reg 133004441 @<uid>`, then `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and challenge worktop 441004 appears with its start option. (Group 133222301's spot has no ground on the 7.2 client: a tp there drops into the sea, L20, 11-27.)
-    - FAIL 2026-11-27 L18-14: standing on the group (2560, 264, -276) the reply is "error: group 133004441 is not loaded in the player's scene"; block 3004 lists it `dynamic_load = true`, so nothing loads it by distance and the command never runs. Fixed for rerun (check reworded, no server change): official 3.4 `GROUP_SUITE` answers `findGroup failed.` for a group the scene has not loaded and leaves dynamic groups to its separate `DYNAMICGROUP` command, so the check moves to distance-loaded group 133222301. `dynamicgroup reg` (ACC-291, official GM `DYNAMICGROUP REG`) now loads 133004441 for the original check.
+  - [x] **In-game:** `tp 2560 266 -276 3 @<uid>` (group 133004441, `dynamic_load`), `dynamicgroup reg 133004441 @<uid>`, then `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and challenge worktop 441004 appears with its start option. (Group 133222301's spot has no ground on the 7.2 client: a tp there drops into the sea, L20, 11-27.)
   - [x] **In-game:** with quest 7221003 accepted (`quest accept 7221003 --force @<uid>`) and `suite 133217160 2 @<uid>` run, stand near group 133217160 (scene 3, near x -4730, z -3660) and type `group event 133217160 EVENT_QUEST_START 7221003 0 0 7221003 @<uid>`; the reply says `raised EVENT_QUEST_START on group 133217160` and gallery 9001 starts.
 - [x] **ACC-291** `dynamicgroup reg <group>` registers a `dynamic_load` group of the target's scene (official GM `DYNAMICGROUP REG`), so it loads by distance and `suite` and `group event` reach it; any other group is refused.
   - unit-tested: game `dynamicgroup_takes_reg_and_a_group_id`
@@ -13336,7 +13335,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - [x] **In-game:** fight a hilichurl camp with a bow user and a melee user for a minute; the gate trace shows `CombatInvocationsNotify` entries `EVT_BEING_HIT` and `FACE_TO_DIR` decoded as typed payloads, never `Raw`, and any `EvtDoSkillSuccNotify` (21893) decodes.
   - [ ] **In-game:** fight a hilichurl camp with a bow user and a melee user for a minute; the gate trace shows `EvtBulletMoveNotify` (2475), `EvtBeingHitsCombineNotify` (8440) and `EvtFaceToDirNotify` (20780), none undecodable.
     - blocked: prerequisite (the 7.2 client never sends `EvtBulletMoveNotify`, `EvtBeingHitsCombineNotify` or `EvtFaceToDirNotify` standalone, only as `CombatInvocationsNotify` entries)
-  - [ ] **In-game:** eat an ATK dish (Delicious Sauteed Matsutake, 108054); the gate trace shows `ServerBuffChangeNotify` (714) sent to the team, none undecodable (the dish's server buff is ACC-111's).
+  - [x] **In-game:** eat an ATK dish (Delicious Sauteed Matsutake, 108054); the gate trace shows `ServerBuffChangeNotify` (714) sent to the team, none undecodable (the dish's server buff is ACC-111's).
 - [x] **PRO-301** The 7.2-only client packets decode: `EvtAnimatorParameterListNotify` (26877, pairs at 3, entity at 7), `SetEquipLockStateBatchReq` (26018, guids at 13, lock at 1) with `SetEquipLockStateBatchRsp` (26917, retcode 14, lock 4), and `AvatarPriorityListNotify` (27330, lists at 1 and 8). Behaviour: CMB-163, ACC-288, ACC-287.
   - unit-tested: proto-v72 `v72_animator_parameter_list_takes_26877_with_the_pairs_at_3_and_the_entity_at_7`, `v72_set_equip_lock_state_batch_takes_26018_and_answers_on_26917`, `v72_avatar_priority_list_takes_27330_with_its_lists_at_1_and_8`
   - [x] **In-game:** fight a hilichurl in water for a minute, then refine a weapon with a locked duplicate through Auto Add; the gate trace shows no undecodable 26877 or 26018.
