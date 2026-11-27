@@ -195,7 +195,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.30** Renames and recommendations (1 test): ACC-174
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
 - [ ] **ACC 1.33** Quest team locks and scene teams (2 tests): ACC-187
-- [ ] **ACC 1.34** Elemental resonance and team counters (1 test): ACC-190
+- [ ] **ACC 1.34** Elemental resonance and team counters (2 tests): ACC-190, ACC-191
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
 - [ ] **ACC 1.36** Map pins and map areas (1 test): ACC-290
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (3 tests): ACC-203, ACC-205, ACC-207
@@ -238,7 +238,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (8 tests): WLD-234, WLD-235, WLD-236, WLD-240
 - [ ] **WLD 4.4** Gathering, trees and ore (7 tests): WLD-244, WLD-248, WLD-249
 - [ ] **WLD 4.5** Ground drops and energy particles (7 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257
-- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (6 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-270, WLD-371, WLD-371
+- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (7 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-270, WLD-371, WLD-371
 - [ ] **WLD 4.7** Platforms, routes and seelies (8 tests): WLD-271, WLD-272, WLD-277, WLD-278
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
@@ -317,7 +317,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.17** Matching and drafts (4 tests): FEA-218
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (2 tests): FEA-254
-- [ ] **FEA 10.22** Open-world activities (16 tests): FEA-257, FEA-265, FEA-273, FEA-348, FEA-356, FEA-359
+- [ ] **FEA 10.22** Open-world activities (17 tests): FEA-257, FEA-265, FEA-273, FEA-348, FEA-356, FEA-359
 - [ ] **HOM 11.3** Realm layouts, rooms and scenes (1 test): HOM-20
 - [ ] **HOM 11.8** Gardening (2 tests): HOM-46, HOM-50
 - [ ] **HOM 11.12** Visitors (3 tests): HOM-65, HOM-90
@@ -381,13 +381,11 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 Sennight Gauntlet progress bar source): GCG-42 (test)
 - [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): ACC-129
 - [ ] client recovery (7.2 `GetPlayerTokenRsp` white list flags): PLT-92
-- [ ] client recovery (7.2 `Summon` keys for `hasDrop`, `isElite`, `levelDelta` and `affixList`): WLD-265
-- [ ] client recovery (7.2 `TreasureMapRegionInfo` and `TreasureMapActivityDetailInfo` progress fields): FEA-273
+- [ ] client recovery (7.2 `Summon` keys for `hasDrop` and `isElite`): WLD-265
 - [ ] client recovery (7.2 coop var field): QST-239
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (7.2 names only `GearActivityFinishPlayPictureRsp`): FEA-286
-- [ ] client recovery (7.2 reaction to `AvatarWeaponSkinDataNotify`, its timestamp and the use time type key): ACC-156
-- [ ] client recovery (7.2 Hexenzirkel notify: 25838's two counts against 057's single level): ACC-191
+- [ ] client recovery (7.2 reaction to a worn weapon skin: what refreshes the field weapon model): ACC-156
 - [ ] client recovery (7.x chunking rule and whether the client compresses its own frames): PLT-78
 - [ ] client recovery (70900006's obfuscated gear field, which may allow 8): WLD-215
 - [ ] client recovery (Imaginarium Theater extra targets: who counts `TRIGGER_ELEMENT_REACTION` and what its params mean): QST-240

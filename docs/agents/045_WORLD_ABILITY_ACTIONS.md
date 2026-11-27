@@ -2371,7 +2371,8 @@ the design above, official is built:
     `sightGroupWithOwner`, `enableRotationOffset`; the born position is the payload's),
     `Summon` (`monsterID`, `summonTag`, `bornSlotIndex`, `sightGroupWithOwner`, and 3.4's
     `aliveByOwner`, `hasDrop`, `isElite`, `levelDelta`, `affixList`, which 7.2 hides; 7.2's
-    `PJEGBFJJDOB` is read as `aliveByOwner`, client-checked 2026-11-26),
+    `PJEGBFJJDOB` is read as `aliveByOwner`, client-checked 2026-11-26, and `DBHGLFOFDIE` and
+    `PGPKECLLGBH` as `affixList` and `levelDelta`, client-checked 2026-11-27),
     `KillServerGadget` (`gadgetInfo.configID`), `TriggerDropEquipParts` (`dropAll`,
     `equipParts`), `TriggerThrowEquipPart` (`equipPart`) and `TriggerCreateGadgetToEquipPart`
     (`equipPart`, `gadgetID`). `MixinKind` gains `ServerCreateGadgetOnKillMixin` (`campID`,

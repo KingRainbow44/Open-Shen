@@ -814,8 +814,8 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
   - [x] **In-game:** obtain a weapon skin item (341001) by command, open a sword user's weapon page and equip the sword skin on two sword users; the skin picker shows the skin owned, both show it worn, a catalyst user cannot pick it, and after the next scene entry the skin shows on the field. Relog; both still wear it.
   - [x] **In-game:** with the sword skin worn by the field avatar, teleport to another waypoint; after the scene entry the field model's sword shows the skin (it now rides in the scene weapon info too). Record whether wearing it in place refreshes the field model or needs a scene entry.
 - [ ] **ACC-156** Wearing a weapon skin refreshes the field model at once, and skin expiry, timestamp and use time types follow the 7.2 client.
-  - partial: the skin shows after the next scene entry / what refreshes the field weapon, the notify timestamp, `expire_time` and the use time type are unrecovered
-  - blocked: client recovery (7.2 reaction to `AvatarWeaponSkinDataNotify`, its timestamp and the use time type key)
+  - partial: the skin shows after the next scene entry / what refreshes the field weapon and `expire_time` are unrecovered; the notify's timestamp (7.2 field 7, the end of a `USE_TIME_TYPE_LEY_LINE` skin ban the client prints when it refuses one with `RET_BAN_WEAPON_SKIN`) is recovered but not sent, as nothing here bans a skin
+  - blocked: client recovery (what refreshes a field avatar's weapon model: the 7.2 notify handler only replaces the skin list, the reply handler only writes the avatar's and weapon's skin data, and neither touches the scene entity)
 - [x] **ACC-157** Trace effects: unlocking one adds it to the wardrobe (`AvatarGainTraceEffectNotify`), `AvatarChangeTraceEffectReq` puts it on its own avatar only (0 takes it off), shown on the field after a scene entry.
   - unit-tested: player-core `unlocking_a_trace_effect_adds_it_to_the_wardrobe`, `a_trace_effect_goes_only_on_its_avatar`, `a_trace_effect_the_player_lacks_is_refused`, `trace_effect_zero_takes_it_off`, `owned_and_worn_trace_effects_round_trip`, `a_trace_effect_item_unlocks_its_trace_effect_on_gain_and_is_not_stored`, `every_7_2_trace_effect_item_classifies_and_unlocks_its_own_trace_effect` (real pack); resources `a_trace_effect_item_reads_its_unlock_op`
   - [x] **In-game:** `give 215006` (Zhongli's Echo, a `useOnGain` `ITEM_USE_UNLOCK_AVATAR_TRACE` item); the grant is not refused, Character > Dressing Room > Echo lists "Echo: Vago Mundo" as owned at once and after a relog, and the item is not in the bag.
@@ -979,12 +979,11 @@ Crates: player-core (`team/resonance.rs`, `team/counters.rs`). Plans: 057. Miles
   - see also: WLD-37, CMB-152
   - [x] **In-game:** put two Pyro avatars in a team of four; the resonance shows in the party screen and Pyro attack rises, and swapping one out removes it.
   - [ ] **In-game:** 2001 step 200102 with the traveler and one Anemo avatar in a team of four; the Anemo resonance shows once the traveler turns Anemo.
-- [ ] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client.
+- [x] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client.
   - crates: player-core (`team/counters.rs`), resources (`load.rs`), game seam `team.rs`
-  - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`
-  - partial: the world builds both lists from the pack, and `notify_counters` sends `TeamMoonPhaseChangeNotify` (29960: type 10000, the active team's moon phase avatars) at each `SceneInitFinished` and scene team change / the Hexenzirkel notify is unmapped and not sent
-  - blocked: client recovery (the 7.2 Hexenzirkel notify: 25838, handled by the same team counter module, carries one message of two uint32s at 1 and 4 that the client adds and compares against a config threshold, which 057's single level does not fit)
+  - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars`, `the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`
   - [x] **In-game:** with two moon phase avatars in the team, enter a scene; the gate trace shows `TeamMoonPhaseChangeNotify` on 29960 with type 10000 and a non-zero level, never not-in-version, and the party's moonsign shows.
+  - [ ] **In-game:** with Venti and Klee (two Hexenzirkel topic avatars) in the team, enter a scene; the gate trace shows `TeamHexenzirkelChangeNotify` on 25838 with `hexenzirkel_level` 2 in its info, never not-in-version, and the party's Hexenzirkel indicator shows. Swap Klee out; the next notify carries 1.
 
 ### 1.35 Waypoints, areas, world scenes and forces
 Crates: player-core (`scene_progress/mod.rs`), game (seam `scene.rs`, `facts.rs`, console `unlockmap`). Plans: 057, 032, 034. Milestones: M4, M5.
@@ -4565,13 +4564,15 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - partial: `Summon` (the summoner's `summonTags` slots, `MonsterSummonTagNotify`, the appear's
     summon fields, the HP drop ban, the summoner's sight group under `sightGroupWithOwner` and its
     group vision type), the two recover-only mixins, alive-by-owner gadgets and
-    summons leaving in their owner's disappear, and `ITEM_USE_MAKE_GADGET` built /
-    `WindSeedSpawnerMixin` (no 7.2 site, no wind seed play) and the summon's `isElite` and
-    `affixList` not built
-  - blocked: client recovery (the 7.2 `Summon` keys for `hasDrop`, `isElite`, `levelDelta` and
-    `affixList`; until then a 7.2 summon drops no HP drops)
+    summons leaving in their owner's disappear, `ITEM_USE_MAKE_GADGET`, and the summon's
+    `affixList` joining the summoned monster's affixes built / `WindSeedSpawnerMixin` (no 7.2
+    site, no wind seed play) and the summon's `isElite` not built
+  - blocked: client recovery (the 7.2 `Summon` keys for `hasDrop` and `isElite`: two of the
+    class's twelve bools, which the class's own 7.2 methods never read; until then a 7.2 summon
+    drops no HP drops)
   - unit-tested: world-gadget
     `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`,
+    `a_summon_takes_its_actions_affixes`,
     `a_summon_appears_at_the_payload_naming_its_summoner_and_tag`,
     `a_summon_with_its_owners_sight_group_is_seen_exactly_with_the_summoner`,
     `a_summon_takes_its_summoners_group_vision_type`,
@@ -4587,7 +4588,12 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `scene_props_clear_all_before_deletes_and_updates`; world-scene
     `what_leaves_with_an_entity_shares_its_disappear_down_the_chain`; resources
     `a_monster_config_reads_its_summon_tags_and_one_without_has_none`,
-    `a_gadget_item_reads_its_make_gadget_op`; player-core `a_gadget_item_makes_its_gadget`
+    `a_gadget_item_reads_its_make_gadget_op`,
+    `a_7_2_summon_reads_its_affix_list_and_level_delta_keys`; player-core
+    `a_gadget_item_makes_its_gadget`
+  - [ ] **In-game:** `spawn monster 20012301` (`Slime_Moon_01`) and fight it until it summons its
+    small slimes; the gate trace's `SceneEntityAppearNotify` for each summoned 20010102 or
+    20010306 lists affixes 1030 and 5656 in its monster info.
   - [x] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
     cicins (summon tag 26060301) appear where she casts, on both clients, and fly at the avatar,
     and the server log has no "ability Summon not implemented" line.
@@ -10579,12 +10585,12 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     no events page for 5024, R12-1).
 - [x] **FEA-273** The treasure map kind past its reduced state: regions and their unlock, the detector, fragments, the mp groups, the bonus challenge, tokens as currency, quests and the detail.
   - plan: 062 (task "The treasure map, winter camp and find hilichurl kinds past their reduced state")
-  - unit-tested: feature-activity `regions_and_bonuses_get_their_bins_and_fragment_shares_at_start`, `fragments_split_evenly_with_the_remainder_drawn`, `the_active_region_is_the_indexed_one_inside_its_days`, `the_start_registers_the_active_regions_undone_groups_at_its_revise_level`, `tokens_fill_the_active_region_and_the_currency`, `a_full_region_keeps_its_tokens_as_currency_only`, `obtained_token_items_are_added`, `taking_a_spot_records_it_done_and_unregisters_it`, `the_last_spot_finishes_the_region_grants_its_fragments_and_registers_the_next`, `a_bonus_unlocks_once_its_region_is_reached`, `the_bonus_gate_needs_the_guide_quest_or_its_region`, `taking_a_bonus_reward_opens_its_challenge`, `a_won_bonus_challenge_pays_once_and_unregisters_its_group`, `the_detector_finds_a_spot_in_range_and_marks_the_region`, `the_detector_answers_far_away_not_found_and_finished_today`, `the_detail_lists_regions_bonuses_and_the_close_time`, `the_fragment_cond_reads_the_bonus_fragments`; resources `a_bonus_region_reads_the_scrambled_unlock_region`; player-core `classify` knows item 114
-  - partial: regions, tokens as currency, region finish with fragments and its watcher, bonus unlock, challenge and reward, the fragment cond, the detector and the detail / the mp groups (no `mpGroupId` in 7.2 rows), the mid-region fragment draw, the detector's play team entity and removal at the end, the token spend, the currency, region, pre and guide task notifies (no 7.2 command)
-  - blocked: client recovery (the detail's progress, goal, currency and active index: `TreasureMapRegionInfo` 6, 7, 9, 10 and `TreasureMapActivityDetailInfo` 2, 6, 9 are unnamed in 7.2)
+  - unit-tested: feature-activity `regions_and_bonuses_get_their_bins_and_fragment_shares_at_start`, `fragments_split_evenly_with_the_remainder_drawn`, `the_active_region_is_the_indexed_one_inside_its_days`, `the_start_registers_the_active_regions_undone_groups_at_its_revise_level`, `tokens_fill_the_active_region_and_the_currency`, `a_full_region_keeps_its_tokens_as_currency_only`, `obtained_token_items_are_added`, `taking_a_spot_records_it_done_and_unregisters_it`, `the_last_spot_finishes_the_region_grants_its_fragments_and_registers_the_next`, `a_bonus_unlocks_once_its_region_is_reached`, `the_bonus_gate_needs_the_guide_quest_or_its_region`, `taking_a_bonus_reward_opens_its_challenge`, `a_won_bonus_challenge_pays_once_and_unregisters_its_group`, `the_detector_finds_a_spot_in_range_and_marks_the_region`, `the_detector_answers_far_away_not_found_and_finished_today`, `the_detail_lists_regions_bonuses_and_the_close_time`, `the_detail_reports_region_progress_the_currency_and_the_active_region`, `the_fragment_cond_reads_the_bonus_fragments`; resources `a_bonus_region_reads_the_scrambled_unlock_region`; player-core `classify` knows item 114
+  - partial: regions, tokens as currency, region finish with fragments and its watcher, bonus unlock, challenge and reward, the fragment cond, the detector and the detail with each region's progress and goal, the currency and the active region index / the mp groups (no `mpGroupId` in 7.2 rows, so the mp spot flags and count stay unset), the mid-region fragment draw, the detector's play team entity and removal at the end, the token spend, the currency, region, pre and guide task notifies (no 7.2 command)
   - [ ] **In-game:** with 5011 open (as in FEA-270's check), open the event page; the regions list with their unlock days and the bonus spots with their state.
   - [ ] **In-game:** use the treasure map detector inside the first region; the region circle and the spot marks show on the map, and outside it the detector answers too far away.
   - [ ] **In-game:** dig a spot of the first region; its tokens show in the event page currency and the spot group leaves.
+  - [ ] **In-game:** with some tokens in the first region, relog and open the event page; the region shows its progress against its goal and the currency holds the tokens. Finish the region and relog; the page marks the second region active.
   - [ ] **In-game:** dig every spot of the first region; the region finishes, a bonus spot's fragments show, and the next region's spots appear on its unlock day.
   - [ ] **In-game:** at an unlocked bonus spot, take its reward and win its challenge; the bonus reward is granted once and the bonus shows done.
 - [x] **FEA-343** Winter camp (2009) past its reduced state: official's open and close cond execs start the explores, battles and races and close the content; a successful challenge of the battle bundle's group at its index finishes the battle stage; a finished stage unregisters its bundle; races open by day with their bundles and keep their best triathlon score; the detail lists the stages, their progress and the races. `WinterCampStageInfoChangeNotify` and `WinterCampRaceScoreNotify` have no 7.2 command and are not sent.

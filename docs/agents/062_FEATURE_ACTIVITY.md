@@ -2510,10 +2510,9 @@ pub fn on_challenge_finished(world: &mut World, player: Entity, group: GroupId, 
   never runs on 7.2 data), the fragment drawn mid-region (its probability is lost in the
   hk4e-sources decompile), the detector's play team entity and its timer, the detector's removal
   once the treasure ends (official `checkAndRemoveDetector`, which clears the widget slot), the
-  token spend (shop costs, 064), the currency, region active, pre and guide task notifies (no
-  7.2 command), and the detail's progress, goal, currency and active index (client recovery:
-  `TreasureMapRegionInfo` 6, 7, 9 and 10 and `TreasureMapActivityDetailInfo` 2, 6 and 9 are
-  unnamed in the maintainer-supplied 7.2 version dump).
+  token spend (shop costs, 064), and the currency, region active, pre and guide task notifies
+  (no 7.2 command). The detail's progress, goal, currency and active index are built since
+  11-27 (progress); the mp spot flags and `total_mp_spot_num` stay unset with the mp groups.
 - Tests (`treasure_map.rs`): `regions_and_bonuses_get_their_bins_and_fragment_shares_at_start`,
   `fragments_split_evenly_with_the_remainder_drawn`,
   `the_active_region_is_the_indexed_one_inside_its_days`,
@@ -4281,3 +4280,11 @@ entry, set through admin):
   `findLevelByChallengeIndex` over the level watchers' `TRIGGER_FINISH_CHALLENGE` place),
   `ends_opening_level` and `is_arena`, which the game seam uses to stop the arena gallery on a
   level's finish, the arena's settle and login. `is_finish_any_level` stays unbuilt (FEA-285).
+- [11-27-2026] (14:40:00) FEA-273 on `fix/proto-v72-combat-avatar-activity-fields`: 009 maps the
+  treasure map detail's seven 7.2 fields from the client's readers. The detail now fills, as
+  official 3.4 `toClient` does, each region's `current_progress` (its bin) and `goal_points` (its
+  row's `tokenNum`), and the detail's `active_region_index` and `currency_num` (the schedule bin).
+  `is_find_mp_spot`, `is_done_mp_spot` and `total_mp_spot_num` (official: the mp challenge bin
+  flags and the mp group count) stay unset, as no mp group exists on 7.2 data. Test
+  `the_detail_reports_region_progress_the_currency_and_the_active_region`, seen failing first;
+  in-game check under FEA-273, not run.
