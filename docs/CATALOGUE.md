@@ -13199,11 +13199,10 @@ Crates: proto. Plans: 009, 008. Milestone: M1.
 - [x] **PRO-11** Open-Shen-Protocol's `README.md` credits AstaPS for the numbers taken from it.
 - [x] **PRO-12** The base additions for M1 are made by hand under the "Base gaps" rule with the lock blessed: 63 dump commands base held as plain messages become commands 1661-1723, and `PlayerEnterSceneNotify` gains `create_player_uid`, `template_loading_id`, `dungeon_difficulty_type` and `extra_pos_scene_id` (17-20).
 - [ ] **PRO-13** Every gap an M1 command still has after the generator runs is recovered from the 7.2 client, tried live where the gate allows and committed to `overrides.json`.
-  - partial: the login, scene entry, movement and team commands are recovered and seen working in-game / `GetPlayerTokenRsp` and `PlayerLoginReq`/`Rsp` keep unmapped fields (PRO-16, PRO-17)
-- [ ] **PRO-14** Each 7.2-only message an M1 plan handles enters base by hand ("Base gaps").
-  - partial: the M1 login, scene entry and team commands entered base with commands 1661-1723 / the 009 plan box stays open and no list says which M1 messages remain
-- [ ] **PRO-153** At M4 the messages and fields listed under "Base gaps" for 056, 057 and 068 (the forge messages with their `names.toml` entries) enter base.
-  - partial: batches added base commands 1736-1799 as plans needed them (extra level, daily task city filter, card game deck and duel, expedition start list, Escoffier cook, reward plan, mist trial, draft replies) / the 009 plan box stays open and no list says which listed messages remain
+  - partial: 009's "Base gap lists" checks every M1 message and field; every field the server reads or writes is mapped but four / `PlayerLoginRsp.is_new_player` (PRO-17) and `PlayerEyePointStateNotify`'s three region fields (PRO-34), which the server writes, have no 7.2 number
+  - blocked: client recovery (`PlayerLoginRsp.is_new_player`, `PlayerEyePointStateNotify` region ids)
+- [x] **PRO-14** Each 7.2-only message an M1 plan handles enters base by hand ("Base gaps").
+- [x] **PRO-153** At M4 the messages and fields listed under "Base gaps" for 056, 057 and 068 (the forge messages with their `names.toml` entries) enter base.
 - [ ] **PRO-15** The protocol in-game checks are all run against the patched 7.2 client, with the unknown field report and every blocked gap recorded in the 009 progress notes.
   - partial: the ticked checks below were seen; the unticked ones were not
   - [ ] **In-game:** log in fresh with the patched 7.2 client; login completes and the world loads, the gate log shows no decode error for any M1 command, and the unknown field numbers it lists per command are all accounted for in the gap notes of the v72 plan.
