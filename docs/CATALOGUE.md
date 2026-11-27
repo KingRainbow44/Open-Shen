@@ -7068,8 +7068,10 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at once, and after a relog it can be accepted again.
 - [x] **QST-9** Cancelling a parent tells the client and removes it (a finished one with `CancelFinishParentQuestNotify`); a removed child's post steps are accepted.
   - unit-tested: player-quest `cancelling_a_parent_tells_the_client_and_removes_it`, `cancelling_a_finished_parent_sends_the_cancel_notify_and_removes_it`, `removing_a_cancelled_parent_s_child_accepts_its_post_quests`
-- [x] **QST-205** Re-accepting a repeatable parent tells the client its children were cleared.
-  - unit-tested: player-quest `re_accepting_a_repeatable_parent_tells_the_client_its_children_were_cleared`
+- [x] **QST-205** Accepting a step of a finished repeatable parent keeps the parent finished, as official 3.4 (a rerun cancels or resets the parent first), and tells the client its children were cleared; a commission step waiting on the finish step opens no second run.
+  - unit-tested: player-quest `re_accepting_a_repeatable_parent_tells_the_client_its_children_were_cleared`, `a_step_waiting_on_the_finish_step_does_not_reopen_its_finished_repeatable_parent`
+  - see also: QST-115
+  - [ ] **In-game:** on a pack with the entrance row of Fontaine commission 43060 (main 24015), on a day whose commissions include it, play it to the end through talk step 2401504; the commission shows completed and no new 24015 step appears in the quest log, also after a relog.
 - [x] **QST-206** Clearing a main (official GM `QUEST CLEAR FATHER`, console `quest clear`, see ACC-234) removes its steps and accepts its entrance again, with no live parent needed.
   - unit-tested: player-quest `clearing_a_parent_removes_its_steps_and_accepts_its_entrance_again`, `clearing_a_main_needs_only_its_row_not_a_live_parent`, `clearing_a_finished_parent_tells_the_client_its_child_states_are_gone`
   - [ ] **In-game:** with main 354 past 35402, `quest clear 354`; its steps leave the quest log and 35401 is accepted again, also after a relog.

@@ -173,8 +173,10 @@ Rules (from `PlayerQuestComp`, `Quest`, `ParentQuest`):
   leaves `quests` (official `recordChildQuestState` then `internalRemoveQuest`; agent, verify the
   exact point against `internalFinishParentQuest`). `state(quest)` reads `quests` first, then
   the parent's `children`, else `None`.
-- A finished parent stays in `parents` for ever with its finish counts; a repeatable main quest
-  (`MainQuestRow.repeatable`) is accepted again from scratch and keeps its counters.
+- A finished parent stays in `parents` for ever with its finish counts. A repeatable main quest
+  (`MainQuestRow.repeatable`) may accept steps again, but official 3.4 never reopens a finished
+  parent on accept: a rerun cancels (daily task refresh, reputation, activities) or resets
+  (`ROLLBACK_PARENT_QUEST`) the parent first, so the next accept makes a new one.
 - Global vars start at `QuestGlobalVarConfigData.defaultValue`; only changed keys are stored.
 
 ### The operation queue (`ops.rs`)
@@ -231,9 +233,9 @@ Accept (`internalAcceptQuest`):
    `FinishedParentQuestUpdateNotify` for it (`emplaceParentQuest(is_notify)`, `is_finished` false,
    state 0) before the quest's own `QuestListUpdateNotify`; when the new parent's main
    begins its chapter (`isChapterBeginMainQuest`) and `canStartParentQuest` refuses, set the
-   chapter `UnableToBegin` and notify `ChapterStateNotify`. A repeatable parent that begins again
-   drops its child states and, when there were any, notifies `FinishedParentQuestUpdateNotify`
-   (`clearChildQuestState`).
+   chapter `UnableToBegin` and notify `ChapterStateNotify`. An existing parent, a finished one
+   too, keeps its state, vars and counters, and only drops its child states, notifying
+   `FinishedParentQuestUpdateNotify` when there were any (`clearChildQuestState`).
 4. Clear any stale child state of this quest in the parent; insert and notify
    `QuestListUpdateNotify` with the `Unstarted` quest (`emplaceQuest`); start it at once (official
    `internalAcceptQuest` calls `internalStartQuest` directly, no op is queued).
@@ -1796,3 +1798,10 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [11-27-2026] (01:44:06) From 080 (B1): main 1013's `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN`, the
   only use in the 7.2.0 pack, has its handler (QST-259), so the startability gate admits 1013 and
   101301 accepts once 1014's 101407 finishes; QST-88 is built, its in-game checks not run.
+- [11-27-2026] (04:27:51) Accepting a step under a finished repeatable parent no longer reopens
+  it: official `internalAcceptQuest` creates a parent only when absent and otherwise just clears
+  its child states, and a rerun cancels or resets the parent first. With the commission entrance
+  rows, a Fontaine commission's step waiting on its finish step (2401507, 2402107) had restarted
+  mains 24015, 24016, 24017, 24020 and 24021 (QST-205; test
+  `a_step_waiting_on_the_finish_step_does_not_reopen_its_finished_repeatable_parent`, seen
+  failing first). Its in-game check is not run.
