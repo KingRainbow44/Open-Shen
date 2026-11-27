@@ -497,7 +497,11 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   over 35 mains; the 22 a rule could not settle go to C1 (Progress, 11-27). 21034 and 21036, 7.2
   reworks of mains official 3.4 holds, keep the seed and go to C1 as well; 40089 keeps official
   3.4's rows.
-- [ ] **B6 (P3).** WQ (498, 286 blocking), in batches of about 50 by id.
+- [x] **B6 (P3).** WQ (498, 286 blocking), in batches of about 50 by id; official 3.4's rows left
+  238 (132 blocking). The 222 post-3.4 ones, by R0 to R4 in five batches
+  (B6.1 to B6.5): 293 `Inferred` rows over 125 mains; the 97 a rule could not settle go to C1
+  (Progress, 11-27). Ten 7.2 reworks of mains official 3.4 holds keep the seed and go to C1 as
+  well; 999, 70516, 70660, 72266 and 73007 keep official 3.4's rows, 73285 a later version's.
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
@@ -707,6 +711,46 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   the 11-27 pack (derived findings in the B5 mains; 40139 left open) and passing with the B5 rows.
   In-game checks: 24021, 25032 and 40100 under QST-93, none run; they and the tests wait on a
   pack built with the rows. The wiki page is regenerated from the pack with them.
+- [11-27-2026] (03:05:09) B6 on `feat/player-quest-accept-audit-b6` and the resource pack's
+  `fix/quest-accept-audit-b6`, one resource commit per batch. Recount with `quest-report --shape
+  --json` on the 7.2.0 pack of 11-27 that carries B5's rows: 238 WQ mains keep a derived finding
+  (132 blocking; 572 findings: StateDeadlock 156, TalkGate 140, UnreachableFinishParent 109,
+  FailAtAccept 109, BranchTalk 32, LateCounter 25, StateNeverHolds 1), so official 3.4's rows
+  cleared the other 260 of the audit's 498. Of the 238, official 3.4 holds
+  999, 70516, 70660, 72266 and 73007 with their 7.2 step sets, so their findings stay on
+  official's rows; 800, 71047, 71654, 72013, 72736, 73212, 73220, 73264, 73281 and 73287 are 7.2
+  reworks of mains it holds (to C1); 73285 carries a later official version's rows and keeps
+  them. R0 to R4 over the other 222, by id in five batches of 44 or 45 mains: B6.1 (804 to
+  74014) 56 rows in 24 mains, B6.2 (74025 to 74716) 65 in 25, B6.3 (74800 to 75246) 49 in 26,
+  B6.4 (75247 to 76653) 49 in 21, B6.5 (76656 to 79065) 74 in 29; 293 `Inferred` rows in 125
+  mains, each main checked after its rows: no derived finding left, no new finding, and no
+  accept cycle left in it (64 go). To C1, 97: 41 whose anchor is the main's entrance, which has
+  no row (16801, 70075, 70115, 70818, 71107, 71111, 71115, 71134, 73337, 73351, 74091, 74092,
+  74098, 74131, 74152, 74164, 75009, 75039, 75086, 75090, 75103, 75262, 75268, 75270, 75511,
+  75935, 75952, 76029, 76031, 76113, 76131, 76193, 76653, 76656, 77014, 77100, 77159, 77164,
+  77165, 77208 and 77669); 37 with a step of several anchors (70065, 70067, 73235, 74008,
+  74010, 74044, 74072, 74077, 74081, 74082, 74195, 74223, 75001, 75010, 75017, 75064, 75097,
+  75104, 75111, 75212, 75213, 75233, 75247, 76003, 76038, 76059, 76070, 76085, 76093, 76158,
+  76197, 76667, 77012, 77128, 77209, 77243 and 79065); 6 with a finding step that has no row
+  (70678, 74001, 74716, 75000, 75006 and 77131); 2 with a finding no rule anchors (71121,
+  75030); 2 whose anchors loop back to the step (74228, 76004); 7 left in an accept cycle the
+  rules do not break (73238, 74000, 74026, 74121, 74149, 74153 and 76101); 74014 (7401414 and
+  7401417 fail on its entrance 7401401 finished, which has no row, so the shape check does not
+  see them fail at accept and forced play stops there); and 74246 (its rows accept 7424603 with
+  7424602, whose fail content waits on 7424603 live, so 7424602 fails at once and rolls 7424601
+  back). Shape check on that pack with only `Server/QuestAccept.json` replaced, before and after:
+  5,441 findings in 1,310 mains to 5,161 in 1,253; mains with a derived finding 299 to 174 (WQ
+  238 to 113), blocking 184 to 117 (WQ 132 to 65; findings 464 to 349); WQ derived findings 572
+  to 356; accept cycles 159 to 95. Tests: `the_b6_<n>_mains_keep_no_derived_finding` and
+  `each_b6_<n>_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` for each
+  batch, seen failing on the 11-27 pack (derived findings in every batch; 70809, 71103, 74034,
+  74156, 75016, 75021, 75048, 75180, 76094 and 79060 left open) and passing with the B6 rows.
+  Ten mains are left out of the second: 75136, 75261, 75285, 76096, 76098 and 79062 roll a step
+  back as a later one finishes, and 73524, 76082, 77104 and 77242 end on what forcing steps
+  cannot reach (another main's global var, two rowless entrances failing on each other, no
+  `finishParent` step). In-game checks: 70100, 74083 and 79060 under QST-94, none run; they and
+  the tests wait on a pack built with the rows. The wiki page is regenerated from the pack with
+  them.
 - [11-27-2026] (03:30:12) D9 and D10 on `feat/player-quest-shape-fail-content`, the two
   fail-content shapes B6 found the shape check blind to: `ShapeKind::FailPastRowless` (D9) and
   `FailOnCoAccepted` (D10), both `Derived`, anchored and blocking as `FailAtAccept` is (Design,

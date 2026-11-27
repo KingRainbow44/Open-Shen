@@ -603,9 +603,11 @@ Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), g
   - unit-tested: player-core `a_batch_unlock_unlocks_every_weapon_and_a_missing_one_unlocks_none`
   - see also: PRO-301
   - [x] **In-game:** lock two duplicate weapons, open a third copy's Refine page, press Auto Add and confirm the prompt that locked weapons will be unlocked and used; the gate trace shows `SetEquipLockStateBatchReq` on 26018 answered by `SetEquipLockStateBatchRsp` on 26917 with retcode 0, the weapons show unlocked and the refinement goes ahead.
-- [ ] **ACC-262** The settings toggle for auto-locking new specific equipment (`SetIsAutoUnlockSpecificEquipReq`) sets prop 10044, so newly obtained lock-state-2 weapons arrive unlocked.
-  - partial: the prop is honoured on grant (ACC-120) / no handler sets it; the 7.2 request maps on 9706 with the flag at 5 (009)
+- [x] **ACC-262** The settings toggle for auto-locking new specific equipment (`SetIsAutoUnlockSpecificEquipReq`) sets prop 10044, so newly obtained lock-state-2 weapons arrive unlocked.
+  - unit-tested: player-core `the_auto_unlock_toggle_saves_the_flag_and_sends_it_even_unchanged`, `a_lock_state_two_weapon_obtained_after_the_toggle_arrives_unlocked`
   - [ ] **In-game:** flip the equipment auto-lock toggle in Settings; the gate trace shows `SetIsAutoUnlockSpecificEquipReq` decoded on 9706, never undecodable, with `is_auto_unlock_specific_equip` false when the toggle is turned on and true when it is turned off.
+  - [ ] **In-game:** turn the equipment auto-lock toggle off in Settings, then send the server contact `give 11401 1`; the gate trace shows `PlayerPropNotify` with prop 10044 at 1 before `SetIsAutoUnlockSpecificEquipRsp` on 20116 with retcode 0, and the new Favonius Sword shows no lock icon in the bag.
+  - [ ] **In-game:** turn the toggle back on, send `give 11401 1`, then relog; the new Favonius Sword shows the lock icon, and after the relog Settings still shows the toggle on.
 
 ### 1.18 Artifacts
 Crates: player-core (`item/relic.rs`, `item/relic_upgrade.rs`, `item/equipment.rs`). Plans: 055, 018. Milestones: M2, M4.
@@ -5724,7 +5726,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `a_hider_entry_counts_up_and_a_hunter_entry_starts_the_count_over`,
     `the_count_reads_0_without_an_opening_activity`; game
     `a_start_takes_the_player_with_the_most_plays_as_a_hider_as_hunter`,
-  - blocked: bug H26-1, bug H26-2, bug H26-3
+  - blocked: bug H26-2, bug H26-3
     `a_guest_s_request_goes_through_the_world_owner_s_activity`; world-play
     `the_result_ends_the_seek_and_the_play_settles`,
     `visible_and_caught_uids_fill_the_gallery_info`,
@@ -5732,7 +5734,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `an_unknown_or_missing_update_type_is_refused`; script-world-play
     `a_score_table_keeps_strings_and_whole_number_lists`; feature-activity
     `the_hide_and_seek_keys_name_series_10102_of_activity_5111`
-  - blocked: bug L4-3, bug H26-1, bug H26-2, bug H26-3, bug L19-3
+  - blocked: bug L4-3, bug H26-2, bug H26-3, bug L19-3
   - see also: FEA-275
   - [x] **In-game:** run
     `open-shen-cli activity calendar set activity 5111001 5111 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`;
@@ -5750,7 +5752,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     both players land on its born points; 80 s later, as the hide stage starts, the server log shows
     `LF_Assign_Character_Card is called` and no "ScriptLib.GetHideAndSeek" line saying "is not
     bound".
-  - [ ] **In-game:** (H26-1) with the setup above and both players on the born points, walk toward
+  - [x] **In-game:** (H26-1) with the setup above and both players on the born points, walk toward
     the edge of the play area during the hide stage; the group's walls (suite 3) stand around it,
     the client keeps the player inside gallery 7055's area, and the hunter stays penned at the
     cage (gadget 118001) until the seek starts.
@@ -7561,8 +7563,16 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
     - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B5 accept rows)
   - [ ] **In-game:** start main 40100 (Opening Festivities) at its first step (`quest accept 4010001 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
     - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B5 accept rows)
-- [ ] **QST-94** Quest accept audit B6 (P3): WQ, 498 mains (286 blocking), in batches of about 50.
+- [ ] **QST-94** Quest accept audit B6 (P3): the post-3.4 WQ mains official 3.4 does not hold, reshaped by rules R1 to R4 (`Inferred` rows) in five batches by id where every strong finding has an anchor the rules can take.
   - plan: 080 (task B6)
+  - partial: 293 `Inferred` rows over 125 mains in batches B6.1 to B6.5 (804, 70069, 70100, 70120, 70536, 70538, 70672, 70809, 70828, 71100, 71103, 71163, 71525 to 71529, 73322, 73330, 73335, 73342, 73343, 73524, 74005, 74025, 74034, 74040, 74042, 74045, 74051, 74053, 74056, 74060, 74078, 74083, 74099, 74105, 74112, 74113, 74141, 74148, 74156, 74157, 74184, 74187, 74189, 74222, 74227, 74672, 74800, 75014, 75016, 75018, 75021, 75025, 75029, 75032, 75033, 75048, 75069, 75095, 75098, 75106, 75107, 75130, 75132, 75136, 75177 to 75180, 75209, 75230, 75240, 75246, 75251, 75260, 75261, 75267, 75271, 75285, 75953, 76026, 76027, 76052, 76082, 76090, 76094 to 76096, 76098 to 76100, 76125, 76142, 76147, 76673, 76675, 76678, 76679, 77102, 77104, 77112, 77116, 77126, 77129, 77142, 77170, 77195, 77202, 77210, 77212, 77233, 77240, 77242, 77656, 79041, 79044, 79045, 79050, 79056, 79060 to 79062 and 79064) / 97 mains go to capture (080 Progress lists them and why), 10 are 7.2 reworks of mains official 3.4 holds, 999, 70516, 70660, 72266 and 73007 keep the rows official 3.4 holds and 73285 a later version's, and `ParallelTalk`, a hint, stays everywhere
+  - unit-tested: player-quest `the_b6_1_mains_keep_no_derived_finding` to `the_b6_5_mains_keep_no_derived_finding`, `each_b6_1_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` to `each_b6_5_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` (real pack built with the B6 rows)
+  - [ ] **In-game:** start main 70100 (Swords and Secrets) at its first step (`quest accept 7010001 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B6 accept rows)
+  - [ ] **In-game:** start main 74083 (Wilting Weeping Willow) at its first step (`quest accept 7408301 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B6 accept rows)
+  - [ ] **In-game:** start main 79060 (Towards the Lighthouse, or Far Away) at its first step (`quest accept 7906018 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B6 accept rows)
 - [ ] **QST-95** The open list: every main left open by B1 to B6 and the 881 hint-only mains, written into 079's quest accept entry with what each needs; event mains whose event has closed listed as unavailable.
   - plan: 080 (task C1)
   - blocked: server data (079 "Quest accept data")
@@ -7579,7 +7589,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   rows break 232 seeded cycles, main 11019's among them; 279 stay listed. Its official 3.4 rows
   where the seed differs break 62 more and add 7308708's, whose official row waits on its own
   finish (218 left), plan 080 B3's `Inferred` rows break 24 more (194 left), B4's 22 more
-  (172 left), and B5's 13 more (159 left).
+  (172 left), B5's 13 more (159 left), and B6's 64 more (95 left).
   - plan: 080 (Design, "Accept cycles")
   - unit-tested: resources `a_counter_accepted_after_its_only_producer_finished_is_a_cycle`, `a_counter_accepted_with_its_producer_has_no_cycle`, `two_steps_waiting_on_each_other_s_finish_are_a_cycle`, `a_finish_watching_a_step_that_waits_on_it_is_a_cycle`, `an_or_accept_list_orders_nothing`, `the_real_pack_has_no_accept_cycle_the_fixture_does_not_list`
   - [ ] **In-game:** with main 11019 past 1101922 (`quest accept 1101922 --force`, then
@@ -8778,7 +8788,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
 - [x] **FEA-81** Friends' online state: the friend list request carries each friend's state, with days since logout counted in local midnights of the region's time zone (up to 31); an open 7.2 list polls `GetBeyondPlayerInfoReq` (reason 2) every 2 s and the reply carries each uid's online state, the contact always online; the 7.2 list redraws a row from it only when the list is rebuilt. Official 3.4 pushes nothing on a logout.
   - unit-tested: feature-social `days_offline_count_local_midnights_up_to_31`, `days_offline_turn_at_the_region_midnight_not_utc_midnight`, `only_an_offline_friend_brief_carries_its_days_offline`, `only_an_offline_players_detail_carries_its_days_offline`, `online_states_keep_the_request_order_with_the_contact_online_and_unknown_uids_out`, `a_beyond_info_poll_asks_multi_and_answers_the_states_with_the_reason`, `a_beyond_info_poll_without_multi_answers_the_contact_alone`
   - see also: PRO-72
-  - [ ] **In-game:** with A's friend list open and friend B online, log B out (or `open-shen-cli
+  - [x] **In-game:** with A's friend list open and friend B online, log B out (or `open-shen-cli
     player kick`); within a few seconds the gate trace shows A's `GetBeyondPlayerInfoRsp` (22697)
     with B's `online_state` 0. The open 7.2 list keeps B's row as drawn, tab switches included;
     close the list and open it again, and B's row reads offline.
