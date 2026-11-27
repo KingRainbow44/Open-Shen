@@ -578,6 +578,8 @@ and info hooks, and the moderation callout.
   `EnvAnimalCaught`. Player-quest's `MainCoopSaved` feeds `MAIN_COOP_SAVE_POINT_AND` (each
   save point marked) and `MAIN_COOP_SAVE_POINT_OR`, and `MainCoopVarSet` feeds
   `MAIN_COOP_VAR_EQUAL`.
+- `weather_lock.rs`: The world owner's `IS_WEATHER_LOCKED` prop mirrored onto world-scene's
+  `lock_weather` on each `PropChanged` and on the owner's spawn; a guest's prop is ignored.
 - `widget.rs`: With feature-widget and world-gadget, `QuickUseWidgetReq`, `WidgetDoBagReq`,
   `UseWidgetCreateGadgetReq` (a bag create; official 3.4 has no handler), `AnchorPointOpReq` and
   `WidgetCaptureAnimalReq` (`widget/capture.rs`):
