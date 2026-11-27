@@ -333,7 +333,7 @@ fn crossings(world: &mut World, candidates: &[Candidate]) -> Vec<(Entity, usize,
     moves
 }
 
-/// A despawned entity or one that left the scene leaves silently; a released one raises LEAVE.
+/// A despawned member goes silently, a switched avatar hands over, a released one raises LEAVE.
 fn drop_departed(world: &mut World, released: &[(Entity, Uid)]) {
     let mut regions = world.query::<(Entity, &InScene, &RegionMembers)>();
     let stale: Vec<(Entity, Entity)> = regions
