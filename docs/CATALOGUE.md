@@ -863,9 +863,8 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
 - [x] **ACC-269** A fallen avatar cannot be sent on an expedition (retcode 152), checked before the traveler refusal.
   - unit-tested: player-core `a_fallen_avatar_cannot_go_on_an_expedition_before_the_traveler_check`
   - [x] **In-game:** with `prop player_level 14` and expeditions open, let a party member fall (fall damage or a monster) and leave it dead, then open Expeditions at Katheryne and send that character; the dispatch is refused and the character stays free, and after a revive at a Statue of The Seven the same dispatch goes through.
-- [ ] **ACC-168** A refused entry of a 7.2 start request is reported to the client per entry.
-  - partial: refused entries are skipped and logged / their retcodes are not put in the reply's `retcode_list`
-  - unblocked: `AvatarExpeditionStartRsp.retcode_list` recovered (7.2 field 12; the client toasts the first retcode in it that has a text, on success too), handler not built
+- [x] **ACC-168** A refused entry of a 7.2 start request is reported to the client per entry: when another entry starts, each refusal's retcode goes into `AvatarExpeditionStartRsp.retcode_list` (7.2 field 12) in request order; when none starts, the reply's `retcode` is the first refusal and the list stays empty.
+  - unit-tested: player-core `a_partly_refused_start_lists_each_refused_entrys_retcode_in_order`
   - [ ] **In-game:** send two characters on expeditions in one start where one is refused (the second already busy, or past the slot limit); the other starts and the refusal's message shows as a toast.
 
 ### 1.29 Trial and mirror characters
