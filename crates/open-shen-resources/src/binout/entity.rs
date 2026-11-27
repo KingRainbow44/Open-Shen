@@ -20,6 +20,15 @@ pub struct ConfigEntity {
     /// A monster's `aibeta`; official embeds it, so a config without one reads 0.
     #[serde(rename = "aibeta")]
     pub ai: ConfigAiBeta,
+    pub common: ConfigCommon,
+}
+
+/// The `common` flags official `Monster` and `Gadget` init hand to their authority.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ConfigCommon {
+    /// Spelled as the config spells it.
+    pub is_force_refresh_authotiry_to_host: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -279,6 +288,17 @@ mod tests {
         assert_eq!(tags(&collided), [Some("Hit".to_owned())]);
         assert!(other.damage_actions.is_empty());
         assert!(avatar.damage_actions.is_empty());
+    }
+
+    #[test]
+    fn a_config_reads_its_force_to_host_flag_and_one_without_reads_false() {
+        let forced: ConfigEntity = serde_json::from_str(
+            r#"{ "common": { "affectedByWorld": true, "isForceRefreshAuthotiryToHost": true } }"#,
+        )
+        .unwrap();
+        let bare: ConfigEntity = serde_json::from_str(r#"{ "common": {} }"#).unwrap();
+        assert!(forced.common.is_force_refresh_authotiry_to_host);
+        assert!(!bare.common.is_force_refresh_authotiry_to_host);
     }
 
     #[test]

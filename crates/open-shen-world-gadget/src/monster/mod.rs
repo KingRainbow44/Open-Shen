@@ -39,7 +39,7 @@ use tracing::warn;
 
 use crate::client::sight_visibility;
 use crate::error::SpawnError;
-use crate::gadget::{BORN, MISS, insert_config_tags, vision_level};
+use crate::gadget::{BORN, MISS, insert_authority_prefs, insert_config_tags, vision_level};
 use crate::monster::hp_drop::DroppedHpPercent;
 use crate::persist::SavedMonsters;
 use crate::weapon::init_weapon;
@@ -334,7 +334,7 @@ fn summon_slots(data: &ResourcePack, row: &MonsterRow) -> SummonSlots {
     })
 }
 
-/// Official `initWithParam`'s `changeTag(.., false)` over the config's tags: no notify.
+/// Official `initWithParam`'s `changeTag(.., false)` (no notify) and authority flags.
 fn insert_init_tags(world: &mut World, monster: Entity, row: &MonsterRow) {
     let data = world.resource::<GameData>().0.clone();
     let config = data
@@ -343,6 +343,7 @@ fn insert_init_tags(world: &mut World, monster: Entity, row: &MonsterRow) {
         .and_then(|path| data.ability().entities.get(path));
     if let Some(config) = config {
         insert_config_tags(world, monster, &config.entity_tags.init_tags);
+        insert_authority_prefs(world, monster, &config.common);
     }
 }
 
