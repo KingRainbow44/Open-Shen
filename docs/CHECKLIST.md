@@ -138,7 +138,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 Setup batches first, then the rest by sub-area.
 
 - [ ] **Batch 1** Co-op / second client (116 tests): ACC-20, ACC-250, ACC-30, ACC-44, ACC-69, ACC-73, ACC-186, ACC-233, WLD-78, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-270, WLD-306, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-316, WLD-320, CMB-22, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-113, DUN-4, DUN-24, DUN-84, DUN-29, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-85, FEA-88, FEA-94, FEA-135, FEA-161, FEA-165, FEA-327, FEA-208, FEA-219, HOM-23, HOM-34, HOM-43, HOM-55, HOM-61, HOM-64, HOM-66, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-192, PRO-49, PRO-208, PRO-73, PRO-220, PRO-109, PRO-111, PRO-258, PRO-262, PRO-145, PRO-288, ACC-271, WLD-310, CMB-163, FEA-328, FEA-219, FEA-220, GCG-42, DUN-111, CMB-136, MP-72, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16, WLD-69, WLD-403, WLD-405
-- [ ] **Batch 2** Fresh account (38 tests): ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, DUN-109, DUN-110, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-116, FEA-141, HOM-27, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161
+- [ ] **Batch 2** Fresh account (39 tests): ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, DUN-109, DUN-110, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-116, FEA-141, HOM-27, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161, PRO-17
 - [ ] **Batch 3** Needs a pack edit (23 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, ACC-124, QST-216, WLD-351, QST-272, QST-237
 - [ ] **Batch 4** Needs time shift / reset (38 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-34, FEA-46, FEA-57, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, HOM-91, PRO-270, GCG-42, PRO-294, ACC-62
 - [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (38 tests): ACC-241, WLD-242, FEA-10, FEA-29, FEA-41, FEA-354, FEA-225, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PLT-213, PLT-305, PRO-302, QST-58, FEA-357, FEA-271, FEA-272, FEA-343, FEA-344, FEA-263, QST-273, PRO-185, DUN-113
@@ -338,7 +338,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.21** The all-in-one binary and the plugin facade (5 tests): PLT-225, PLT-226, PLT-227
 - [ ] **PLT 14.22** Containers, deployment and CI (11 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236
 - [ ] **PRO 15.1** Codec crate and generator (2 tests): PRO-8
-- [ ] **PRO 15.2** Session and login (2 tests): PRO-18, PRO-19
+- [ ] **PRO 15.2** Session and login (3 tests): PRO-17, PRO-18, PRO-19
 - [ ] **PRO 15.3** Scene entry and transfer (1 test): PRO-32
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36
 - [ ] **PRO 15.5** Game time, camera and reminders (2 tests): PRO-43, PRO-44
@@ -364,7 +364,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
 - [ ] client recovery (7.2 Sennight Gauntlet progress bar source): GCG-42 (test)
 - [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): ACC-129
-- [ ] client recovery (7.2 `PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player` and the `GetPlayerTokenRsp` white list flags): PLT-92
+- [ ] client recovery (7.2 `GetPlayerTokenRsp` white list flags): PLT-92
 - [ ] client recovery (7.2 `Summon` keys for `hasDrop`, `isElite`, `levelDelta` and `affixList`): WLD-265
 - [ ] client recovery (7.2 `TreasureMapRegionInfo` and `TreasureMapActivityDetailInfo` progress fields): FEA-273
 - [ ] client recovery (7.2 coop var field): QST-239
@@ -406,10 +406,9 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id): GCG-104
 - [ ] client recovery (`LevelEntity` and `dungeonAbilities` binout keys): PLT-172
 - [ ] client recovery (`META_TRIGGER_ELEMENT_REACTION`'s reaction, source and reactor type fields): DUN-77, DUN-78
-- [ ] client recovery (`PlayerEyePointStateNotify` region ids): PRO-34
-- [ ] client recovery (`PlayerEyePointStateNotify` region ids): WLD-360
+- [ ] client recovery (`PlayerEyePointStateNotify` region config and group ids): PRO-34
+- [ ] client recovery (`PlayerEyePointStateNotify` region config and group ids): WLD-360
 - [ ] client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id): FEA-331
-- [ ] client recovery (`PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player`): PRO-17
 - [ ] client recovery (`SaveCoopDialogReq` 7.2 command id; 9800 is the only candidate): PRO-89
 - [ ] client recovery (`SceneGalleryLuminanceStoneChallengeInfo` counts and `LuminanceStoneChallengeGallerySettleInfo`): WLD-341
 - [ ] client recovery (`SeaLampTakePhaseRewardReq` cmd id): PRO-174

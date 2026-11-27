@@ -3269,3 +3269,33 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `v72_enter_arena_challenge_level_rsp_is_28646_with_the_retcode_at_4`, seen failing first.
     The game seam answers both requests (047). `ArenaChallengeFinishNotify` (22916) stays
     unmapped: nothing sends it.
+- [11-27-2026] (13:04:49) `fix/proto-v72-login-eye-point-fields`, the last M1 field gaps, from
+  the 7.2 client by static analysis. Field offsets come from the dump's per-field offsets, which
+  match the classes' size calculators (`PlayerLoginRsp` 0x14B8A7F70).
+  - Mapped: `PlayerLoginRsp.is_use_ability_hash` 2 and `is_new_player` 15 (PRO-17). The login
+    handler (0x150803AE0, reached from the 0x150809C20 dispatcher on 20835) copies the bool at 2
+    (offset 0xD6) into a global that its readers (0x1500E9FD0, 0x1500E9180) test to turn ability
+    name strings into their 131-multiplier hashes (0x1500DF620), so 2 is the ability hash switch,
+    not the 11-26 entry's text parameter. The reply's only other small bools are 14
+    (`is_relogin`, offset 0xD4, copied into a manager) and 15 (0xFC, not read by the handler);
+    official 3.4 and the 6.5, 6.6 and 7.0 schemas each have exactly three small bools,
+    `is_relogin`, `is_use_ability_hash` and `is_new_player`, so 15 is `is_new_player`. The server
+    never sets the hash switch.
+  - Mapped: `PlayerEyePointStateNotify.region_entity_id` 15 (PRO-34, WLD-360). The handler
+    (0x14AA50480, from the 0x14AA4C2A0 dispatcher) applies through 0x149150E80, which looks up
+    15 (offset 0x40) in its region dictionary and adds the built region under it, and on a clear
+    hands 15 to the remove-by-id path. 13 and 14 have no reader. Of the three ids only the region
+    entity id is unique alone (config ids repeat across groups, a group id is shared by its
+    regions), and official 3.4 tells a player's eye points apart by it
+    (`PlayerEyePoint::getRegionEntityId`). Config id and group id stay unmapped: nothing orders
+    13 and 14.
+  - Golden tests `v72_player_login_rsp_carries_the_new_player_at_15_and_the_ability_hash_switch_at_2`
+    and `v72_eye_point_state_notify_keys_the_region_by_its_entity_at_15`, seen failing first.
+  - Checked, no change: `PlayerLoginReq.client_token`. The request's writer (0x15123B1A0) sets
+    none of the five uint32 candidates before it jumps into virtualized code, matching the 11-26
+    capture with none on the wire. Since b11de853e the gate fills `client_token` from the
+    session's KCP token before the game reads it, so the 7.2 field is not needed.
+  - Not decided: `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid` among the
+    unnamed bools 74, 646 and 1352 (PLT-92). The 0x150809C20 dispatcher's 27808 case calls a
+    stub (0x1507E6370) that jumps into virtualized code, so the reply has no readable reader; the
+    gate never sets either flag.
