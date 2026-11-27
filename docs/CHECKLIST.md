@@ -281,9 +281,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   instead of the ban's text. Tests: PLT-211, PLT-301, ACC-8, PLT-29.
 - [ ] **L18-12** `weather snow 3` in weather area 2000 forces the climate but no forecasts: the
   reply lacks "and its next 3 forecasts" and the map shows none. Tests: ACC-231.
-- [ ] **L18-13** The Windsong Lyre (220025) opens its page with no `QuickUseWidgetReq` on 7.2, so
-  FEA-322's check sees no use and no cooldown ring; pick a client-only gadget the 7.2 client
-  reports, or reword. Tests: FEA-322.
+- [ ] **L18-13** (fixed for rerun) FEA-322's Windsong Lyre (220025) opened its page with no
+  `QuickUseWidgetReq`, only `WatcherEventTypeNotify` type 24. Not a server bug: the 7.2 client
+  sends a quick use only for the crystal and quick hit tree kinds and handles the open page,
+  instrument and take photo kinds alone. The check is reworded to The Boon of the Elder Tree
+  (220059) and the feature narrowed (072, 11-26 entry). Tests: FEA-322.
 - [ ] **L18-14** `suite 133004441 1` answers "group 133004441 is not loaded" even on the group:
   block 3004 marks it `dynamic_load`, so ACC-232's check needs a distance-loaded group or a
   command that loads it. Tests: ACC-232.
