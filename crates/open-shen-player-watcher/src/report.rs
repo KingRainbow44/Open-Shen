@@ -105,7 +105,8 @@ mod tests {
         let unsupported = lines
             .iter()
             .find(|line| {
-                line.trigger == TypeName::Known(WatcherTriggerType::LevelAvatarFinishDungeonCount)
+                line.trigger
+                    == TypeName::Known(WatcherTriggerType::FinishAllArenaChallengeWatcherInSchedule)
             })
             .unwrap();
         assert_eq!(unsupported.provenance, None);
@@ -127,7 +128,9 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains("TRIGGER_LEVEL_AVATAR_FINISH_DUNGEON_COUNT: 1 rows, unsupported"),
+            text.contains(
+                "TRIGGER_FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE: 1 rows, unsupported"
+            ),
             "{text}"
         );
     }
@@ -143,7 +146,9 @@ mod tests {
         assert_eq!(types.len(), 3);
         let unsupported = types
             .iter()
-            .find(|line| line["trigger"] == "TRIGGER_LEVEL_AVATAR_FINISH_DUNGEON_COUNT")
+            .find(|line| {
+                line["trigger"] == "TRIGGER_FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE"
+            })
             .unwrap();
         assert_eq!(unsupported["rows"], 1);
         assert!(unsupported["provenance"].is_null());

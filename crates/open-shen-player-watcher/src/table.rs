@@ -610,6 +610,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::FinishDungeonWithMistTrialStat),
     leaf(T::DungeonMistTrialStat),
     server(
+        T::LevelAvatarFinishDungeonCount,
+        On::DungeonFinished,
+        dungeon::level_avatar_finish_dungeon_count,
+        None,
+    ),
+    server(
         T::FinishQuestAnd,
         On::QuestFinished,
         quest::finish_quest_and,
@@ -877,7 +883,7 @@ mod tests {
 
     #[test]
     fn an_unsupported_kind_has_no_handler() {
-        assert!(handler(T::LevelAvatarFinishDungeonCount).is_none());
+        assert!(handler(T::FinishAllArenaChallengeWatcherInSchedule).is_none());
         assert!(handler(T::FinishQuestAnd).is_some());
     }
 
