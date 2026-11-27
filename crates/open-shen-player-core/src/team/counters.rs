@@ -1,14 +1,20 @@
-//! The avatars the team's moon phase and Hexenzirkel counters count; their notifies lack 7.2 ids.
+//! The team's moon phase and Hexenzirkel counters; the Hexenzirkel notify has no 7.2 id.
 
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
+use open_shen_proto::game::TeamMoonPhaseChangeNotify;
 use open_shen_resources::{FeatureTagGroups, HexenzirkelTopicRow, Table};
 use open_shen_types::AvatarId;
 
+use super::active_avatars;
+
 /// `MOON_PHASE_CONST_VALUE_FEATURE_TAG_ID`: an avatar's feature tag group holds it.
 const MOON_PHASE_FEATURE_TAG: u32 = 2001;
+
+/// `MOON_PHASE_CONST_VALUE_MOON_PHASE_TEAM_ID` (AstaPS): the party's own moonsign.
+const MOON_PHASE_TEAM_TYPE: u32 = 10000;
 
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TeamCounterAvatars {
@@ -70,11 +76,34 @@ pub(super) fn insert_lists(world: &mut World, _: &WorldInit) {
     world.insert_resource(lists);
 }
 
+/// The active team's moon phase count; the Hexenzirkel notify waits on its 7.2 shape.
+pub fn notify_counters(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let team: Vec<AvatarId> = active_avatars(world, player)
+        .into_iter()
+        .filter_map(|avatar| world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id))
+        .collect();
+    let lists = world
+        .get_resource::<TeamCounterAvatars>()
+        .cloned()
+        .unwrap_or_default();
+
+    let notify = TeamMoonPhaseChangeNotify {
+        moon_phase_type: MOON_PHASE_TEAM_TYPE,
+        moon_phase_level: counter_levels(&lists, &team).moon_phase,
+        ..TeamMoonPhaseChangeNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{AbilityTables, FeatureTagGroupRow};
 
     use super::*;
+    use crate::basic::born::set_born_data;
     use crate::basic::testing::{AETHER, Harness, NOW, test_pack};
     use crate::scene_progress::tests::HEXENZIRKEL_AVATAR;
 
@@ -87,6 +116,39 @@ mod tests {
             moon_phase: BTreeSet::from([MOON]),
             hexenzirkel: BTreeSet::from([WITCH]),
         }
+    }
+
+    fn moon_phase_notifies(harness: &mut Harness) -> Vec<TeamMoonPhaseChangeNotify> {
+        harness
+            .sent()
+            .into_iter()
+            .filter_map(|packet| packet.try_into().ok())
+            .collect()
+    }
+
+    #[test]
+    fn the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars() {
+        let mut harness = Harness::spawned();
+        set_born_data(&mut harness.world, harness.player, AETHER, "Aether").unwrap();
+        harness.settle();
+        harness.sent();
+
+        notify_counters(&mut harness.world, harness.player);
+        let without = moon_phase_notifies(&mut harness);
+        harness.world.insert_resource(TeamCounterAvatars {
+            moon_phase: BTreeSet::from([AETHER]),
+            hexenzirkel: BTreeSet::new(),
+        });
+        notify_counters(&mut harness.world, harness.player);
+        let with = moon_phase_notifies(&mut harness);
+
+        let notify = |moon_phase_level| TeamMoonPhaseChangeNotify {
+            moon_phase_type: MOON_PHASE_TEAM_TYPE,
+            moon_phase_level,
+            ..TeamMoonPhaseChangeNotify::default()
+        };
+        assert_eq!(without, [notify(0)]);
+        assert_eq!(with, [notify(1)]);
     }
 
     #[test]
