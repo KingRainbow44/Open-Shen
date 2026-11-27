@@ -137,7 +137,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
 
 
-- [ ] **PRO 15.22** The message catalogue (Final): PRO-147, PRO-148
+- [ ] **PRO 15.22** The message catalogue (Final): PRO-148
 
 ## 3. Test batches
 
