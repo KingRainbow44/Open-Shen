@@ -6048,7 +6048,7 @@ Crates: world-combat (`fall.rs`). Plans: 043. Milestones: M3.
 - [x] **CMB-46** Every `LAND_SPEED` move hurts by the official `CONST_VALUE_FALL_HURT` rate of max HP (more per unit of speed past the minimum), with no repeat check; a hard enough fall kills with the fall die type, and an invincible or HP-locked avatar takes nothing.
   - unit-tested: world-combat `the_default_is_the_7_2_const`, `the_fall_hurt_const_reads_its_four_slots`, `a_landing_faster_than_the_min_speed_hurts_more_per_unit_of_speed`, `landing_hard_takes_the_rate_of_max_hp`, `only_a_landing_that_hurts_marks_the_owner_hurt`, `every_land_speed_entry_hurts_with_no_repeat_check`, `fall_on_ground_or_another_state_takes_nothing`, `an_invincible_or_hp_locked_avatar_takes_no_fall_damage`, `a_fall_hard_enough_kills_as_a_fall`
   - [x] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the client's `LAND_SPEED` move), and from high enough it dies (fall death type), the party bar greys it out.
-  - [ ] **In-game:** with `godmode` on, land from the same height; no HP is lost.
+  - [x] **In-game:** with `godmode` on, land from the same height; no HP is lost.
   - [ ] **In-game:** with a shield up (Zhongli's Jade Shield), land from the same height; HP drops by as much as without it, as official, whose fall hurt never consults a shield.
 - [x] **CMB-47** `Actor_FallingDamageRatio` lands on its entity and scales fall damage; a ratio of -1 or less takes none.
   - unit-tested: world-combat `a_falling_damage_ratio_scales_the_hurt`, `a_falling_damage_ratio_of_minus_one_or_less_takes_no_hp`; world-ability `a_falling_damage_ratio_property_lands_on_its_entity`
