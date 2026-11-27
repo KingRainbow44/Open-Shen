@@ -5824,11 +5824,12 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     - FAIL 2026-11-27 L19-3: `NormalUidOpNotify` (8577) went to each player with `param_index` 16
       or 17 and `duration` 5, but neither client drew a role banner, only a small "Adventure Rank
       40" line at the top centre for those seconds
-    - Not fixed, client recovery: the 7.2 handler reads `param_index` from field 14 as sent and
+    - Not fixed, client recovery: the 7.2 handler reads `param_index` from field 14 as sent,
       maps 16 and 17 through `UidOpNotifyExcelConfigData` to the hunter and rebel lines of the
-      7.2 text map, queued on the in-level page's notice channel; what the run drew instead
-  - [x] **In-game:** (L18-2) with the setup above, the prepare opens the hide and seek pick page
-      needs a live trace of that handler (051, "Hide and seek gallery and the seek's end").
+      7.2 text map and shows the line in the in-level tips page's Banner slot (type 1) for
+      `duration` seconds (3 when 0); a banner already showing keeps the slot and drops ours.
+      What the run drew instead needs a live trace of that handler (051, "Hide and seek gallery
+      and the seek's end").
   - [x] **In-game:** (L18-2) with the setup above, the prepare opens the hide and seek pick page
     on both clients, which names the hunter and the hider (each player's card shows its current
     avatar); the gate trace shows `MultistagePlayInfoNotify` with play type 16, stage type 36 at
