@@ -57,12 +57,16 @@ and fireworks.
   `SetWidgetQuickSlotListReq`, `SetUpLunchBoxWidgetReq` (`check_lunch_box`), `WidgetReportReq`,
   `ChangeWidgetBackgroundActiveStateReq` (`change_background`), the login burst's
   `AllWidgetDataNotify`.
+- `src/hit_tree.rs`: The quick hit tree (official `widgetQuickHitTree` before the drops):
+  `check_armed` (the hit tree row in quick use, its reach and tree limit, the quick use's flag),
+  `disarm`, `pick_trees` (known tree types within reach, by type, farthest first),
+  `HitTreeReach`.
 - `src/kind.rs`: `WidgetKind`, `kind_of_type` (the 25 recovered 7.2 `$type`s in
   `RECOVERED_TYPES`, 3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*` class names; legacy
   `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` and 7.2's teapot `$type`
   `DIKGGOAFEFN` are `GadgetCreator`), `kind_of` (recovered `$type` first, then the legacy name;
   a disagreement has no kind), `bonfire` (the bonfire row, official
-  `findWidgetConfig<ConfigWidgetToyBonfire>`), `unresolved`.
+  `findWidgetConfig<ConfigWidgetToyBonfire>`), `hit_tree` (the quick hit tree row), `unresolved`.
 - `src/lib.rs`: `PLUGIN` (`feature-widget`), the burst ranks `RANK_WIDGET` and `RANK_FIREWORKS`,
   the `WidgetSlotsChanged` and `AnchorPointsExpired` events, the `ApplyWidgetEffect` intent.
 - `src/persist.rs`: The `feature-widget/widget` and `feature-widget/fireworks` save parts.
@@ -81,12 +85,13 @@ and fireworks.
   ability trigger's the quick-use slot, through `ApplyWidgetEffect`; a toggled attach group comes
   off with its widget), `on_spawned` (official `onLogin`: each slot's group again in each world),
   `slot_list`.
-- `src/state.rs`: `WidgetState`, `AnchorPoint`, `DetectorHint`.
+- `src/state.rs`: `WidgetState` (with the quick hit tree's unsaved armed flag), `AnchorPoint`,
+  `DetectorHint`.
 - `src/testing.rs`: Test-only widget rows, two capture rows and `Harness` over a hand-built pack,
   with spawn hooks, a clock that fires timers, and the recorded effects and expired anchors.
 - `src/use_plan.rs`: `check_quick_use`, `check_bag_use` (anchor point, bonfire, buff toy and
   gadget creator only), `effect_of`, `apply_use` (toggles an attach group; a feather or trigger
-  only starts its group), `on_detect_failed`, `WidgetUsePlan`, `WidgetEffect`, `Retract`, `CreatorOp`, `UseParam`, `UseContext` (scene, current avatar position
+  only starts its group, a quick hit tree also arms its tree request), `on_detect_failed`, `WidgetUsePlan`, `WidgetEffect`, `Retract`, `CreatorOp`, `UseParam`, `UseContext` (scene, current avatar position
   and rotation, own world, permissions); an anchor point needs the own world, goes at the
   avatar without the group cooldown, and its id rides on the `SpawnGadget` effect; a gadget
   creator (official `doAction`) creates, retracts and creates, or retracts, the last without the
@@ -100,4 +105,4 @@ and fireworks.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 widget and
   cooldown group counts, the 26 kinds the legacy names and the teapot resolve, the 18 fireworks
   and four launch rows, 220029's second group, the gadget builder's config, the Sumeru detector and capture nets left without a kind, the teapot 220026's
-  kind, row and gadget config.
+  kind, row and gadget config, the quick hit tree's reach and tree limit.

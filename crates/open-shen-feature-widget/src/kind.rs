@@ -135,6 +135,12 @@ pub fn bonfire(tables: &WidgetTables) -> Option<&WidgetRow> {
     rows.find(|row| kind_of(row) == Some(WidgetKind::Bonfire))
 }
 
+/// Official `findWidgetConfig<ConfigWidgetToyHitTree>`: the quick hit tree row.
+pub fn hit_tree(tables: &WidgetTables) -> Option<&WidgetRow> {
+    let mut rows = tables.widgets.values();
+    rows.find(|row| kind_of(row) == Some(WidgetKind::QuickHitTree))
+}
+
 /// Every material with no kind, for the pack validation report.
 pub fn unresolved(tables: &WidgetTables) -> Vec<ItemId> {
     let rows = tables.widgets.values();

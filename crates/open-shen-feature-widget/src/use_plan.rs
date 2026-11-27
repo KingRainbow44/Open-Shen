@@ -302,7 +302,9 @@ fn check_use(
     let effect = effect_of(data, kind, &config, param, attached)?;
     let cost = check_consume(world, player, &config, kind)?;
     let starts_group = match kind {
-        WidgetKind::ThunderBirdFeather | WidgetKind::UseAttachAbilityTrigger => config.group.0 != 0,
+        WidgetKind::ThunderBirdFeather
+        | WidgetKind::UseAttachAbilityTrigger
+        | WidgetKind::QuickHitTree => config.group.0 != 0,
         _ if kind.toggles_ability_group() => !config.cd_after_trigger,
         // Started by `apply_use` from a 7.2 detection, else by `SetClientDetectorCoolDownResult`.
         WidgetKind::ClientDetector => false,
@@ -567,6 +569,9 @@ pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> Widg
     }
     if kind == WidgetKind::ClientCollector {
         report::spend(&mut state, material);
+    }
+    if kind == WidgetKind::QuickHitTree {
+        state.hit_tree_armed = true;
     }
     if let Some(at) = anchor {
         anchor::expire(&mut state, now);

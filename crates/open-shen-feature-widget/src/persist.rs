@@ -337,6 +337,7 @@ mod tests {
             next_widget_id: 4,
             attached_groups: BTreeSet::new(),
             capture_skill: BTreeSet::from([ItemId(220043)]),
+            hit_tree_armed: false,
         };
 
         let mut bytes = Vec::new();
