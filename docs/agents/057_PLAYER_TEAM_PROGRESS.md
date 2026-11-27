@@ -1403,3 +1403,7 @@ None.
   `team_changed` hook, after refreshing `FieldAvatars`, so a team change's one
   `SceneTeamUpdateNotify` carries the new `team_resonance_list` (official `onSceneTeamChange`).
   The react system still covers depot and promote changes.
+- [11-26-2026] (22:55:00) From 009 (`fix/proto-v72-ida-queue-blocked-commands`):
+  `TeamMoonPhaseChangeNotify` is in base and mapped on 7.2 (29960: type 7, level 5, the free moon
+  phase flag 6), so `notify_counters` can send it. The Hexenzirkel notify stays unmapped: the 7.2
+  candidate (25838) carries two counts the client adds against a config threshold, not one level.
