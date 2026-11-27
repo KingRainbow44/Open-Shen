@@ -32,9 +32,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   skills as the snapshot does (076 and 037, 11-26 entries). Tests: GCG-80, GCG-95, GCG-29.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
-  official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2. The 7.2
+  official 3.4, and npc 30249 is not drawn on 7.2 (1250 and 1251 are invisible readable NPCs that never draw). The 7.2
   client's NPC appear branch only forwards to its hotfix patch layer, and the int motion at 25
   (PRO-304) is not read on any appear, so its fill changes nothing here.
+  The 7.2 client draws group NPCs from its own born data, gated by `GroupSuiteNotify` and
+  `GroupUnloadNotify` and its daily-disable and ban lists; it reads no `SceneNpcInfo` field. Next:
+  a client probe of its NPC manager at 30249 against 30064 (11-27 static read).
 - [ ] **L16-4** (fixed for rerun) A ridden Waverider was sent `SceneEntityDisappearNotify` MISS
   to its own rider about 200 m from the boarding point: the 7.2 client moves only the boat, and
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
