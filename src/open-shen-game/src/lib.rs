@@ -9,6 +9,7 @@ pub(crate) mod multi;
 pub mod preset;
 pub mod proto;
 pub mod quest_report;
+mod quest_scripts;
 pub mod runtime;
 pub mod save;
 pub mod seam;
