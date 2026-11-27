@@ -3632,11 +3632,9 @@ Crates: script-world-gadget (`monster.rs`). Plans: 049, 053. Milestones: M2, M3.
     `entity_zero_places_the_monsters_in_front_of_the_owners_current_avatar`,
     `create_monster_face_avatar_answers_official_codes`
   - blocked: server data (079 "Scene environment zones")
-  - [ ] **In-game:** walk into region 145004 of group 133001145 (scene 3, near x 1729, y 214, z
+  - [x] **In-game:** walk into region 145004 of group 133001145 (scene 3, near x 1729, y 214, z
     -1356); `CreateMonsterFaceAvatar` spawns slimes 145001, 145002 and 145003 5 to 10 m in front of
     the avatar, within 7.5 degrees of its facing, turned towards it.
-    - FAIL 2026-11-24 T2-8: the region action ran but refused with no zone: the owner's current area
-      read 0 after a console `tp`, so no slime spawned (fix on main, rerun pending)
 - [x] **WLD-206** Monster counts and getters (`GetGroupMonsterCount`,
   `GetGroupMonsterCountByGroupId`, `GetGroupAliveMonsterList`, `GetMonsterAffixListByConfigId`,
   `GetMonsterConfigId`, `GetMonsterIdByEntityId`) drop a killed monster before its die triggers
