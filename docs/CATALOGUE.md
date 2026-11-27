@@ -6885,10 +6885,10 @@ Crates: world-dungeon (`candidate.rs`), game seam (`dungeon.rs`). Plans: 050, 03
   - unit-tested: world-dungeon `two_players_get_two_slots_each`, `three_players_give_the_leader_two_slots`, `a_chess_dungeon_limits_the_team_to_two`
 - [x] **DUN-98** The leader can kick a member; the team info goes out before the leave notify.
   - unit-tested: world-dungeon `a_kick_sends_the_team_info_before_the_leave_notify`
-  - [ ] **In-game:** in co-op, the host forms a domain team with the guest, then kicks the guest; the guest leaves the team panel and the host's panel shows the freed slots.
+  - [x] **In-game:** in co-op, the host forms a domain team with the guest, then kicks the guest; the guest leaves the team panel and the host's panel shows the freed slots.
 - [x] **DUN-99** Entering the lobby's dungeon needs every member ready, no avatar chosen twice and every member above the level limit.
   - unit-tested: world-dungeon `entering_needs_every_member_ready`, `an_avatar_chosen_twice_blocks_entry`, `a_member_below_the_level_limit_blocks_entry`
-  - [ ] **In-game:** in co-op, form a domain team and press start before the guest readies; nothing loads until the guest readies.
+  - [x] **In-game:** in co-op, form a domain team and press start before the guest readies; nothing loads until the guest readies.
 - [x] **DUN-46** An accept away from the entrance (another scene, or beyond the invite distance) moves the guest there first; an invite reply after ten seconds is refused as timed out.
   - unit-tested: world-dungeon `accepting_away_from_the_entrance_moves_the_guest_there_after_the_team_info`, `accepting_within_the_distance_of_the_entrance_moves_nobody`, `an_expired_invite_reply_is_a_timeout`
   - [x] **In-game:** in co-op at Valley of Remembrance (`tp 1710 258 -663 3`, scene 3 point 42), the guest stands well away from the door (over 10 m) and accepts the host's team invite; a loading screen puts the guest at the domain entrance and the team panel shows both players. Accepted again within a few metres of the door, the guest is not moved.
