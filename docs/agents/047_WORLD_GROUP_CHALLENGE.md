@@ -1097,8 +1097,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
     seconds, the count) and shows nothing; `CRYSTAL_` and `SWIRL_ELEMENT_REACTION_COUNT` read 0 to
     4 (fire, water, electric, ice, each included when 1, then the count) and show 4. The
     `CondKind` codes are official's: 19, 20, 21 and 23.
-  - Conditions, all starting `NONE`: `ElementReactionCount` refuses a reaction past official's last
-    `ElementReactionType` (37, `OvergrowMushroomElectric`) at init; it counts a reaction of exactly
+  - Conditions, all starting `NONE`: `ElementReactionCount` takes any reaction type at init
+    (official's `enumValToStr` check never fails: an unknown type gets a default name, not null), so
+    a type 3.4 cannot name starts and only counts that exact type; it counts a reaction of exactly
     its type, sends the count and meets at the limit. `CrystalElementReactionCount` counts an
     included `Crystallize*` (27 to 30) and `SwirlElementReactionCount` an included `Swirl*` (17
     to 20), each sending the count; any reaction of the four, included or not, then meets once
@@ -1122,7 +1123,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   avatar check reads the top owner's `EntityKind`, as the damage count does. Tests
   `the_reaction_types_read_their_params_and_show_their_count`,
   `element_reaction_count_counts_only_its_reaction_by_an_avatar`,
-  `element_reaction_count_refuses_a_reaction_3_4_cannot_name`,
+  `element_reaction_count_accepts_a_reaction_3_4_cannot_name` (first built as a refusal, fixed),
   `crystal_counts_its_included_crystallize_reactions_by_an_avatar_only`,
   `swirl_counts_its_included_swirls_from_any_trigger`,
   `an_excluded_reaction_of_the_set_meets_a_zero_limit_as_official`,
