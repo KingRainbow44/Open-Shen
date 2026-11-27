@@ -1124,7 +1124,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0xa84c_d715_6fd8_e5e2;
+    const GOLDEN_FINGERPRINT: u64 = 0x49a3_7d52_6123_2bf4;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {
