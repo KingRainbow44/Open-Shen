@@ -4477,7 +4477,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `what_leaves_with_an_entity_shares_its_disappear_down_the_chain`; resources
     `a_monster_config_reads_its_summon_tags_and_one_without_has_none`,
     `a_gadget_item_reads_its_make_gadget_op`; player-core `a_gadget_item_makes_its_gadget`
-  - [ ] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
+  - [x] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
     cicins (summon tag 26060301) appear where she casts, on both clients, and fly at the avatar,
     and the server log has no "ability Summon not implemented" line.
   - [ ] **In-game:** in co-op, the guest stands far off while the host fights a monster whose
@@ -4785,7 +4785,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
   - [ ] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
   - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
     is still gone.
-  - [ ] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
+  - [x] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
     the second player too and leaves nothing standing where it was.
 - [x] **WLD-286** The scene env animal spawner places weighted animals (butterflies, crabs) 5 to 40
   m from avatar groups inside the zones of their level-1 area, by the owner's hour and climate, up
@@ -4913,16 +4913,14 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
       entering the boat's 4 m field) still showed no prompt and sent no `VehicleInteractReq`; the
       appear matches one boarded after an earlier restart. A full summon spot is official (L16-1).
       Open: needs a client probe of the board prompt's checks.
+    - FAIL 2026-11-27 L20-5: boarding works when swum in from outside 4 m, but a guest who joins
+      while the host rides loads into a broken scene (team slots "?", the Waverider skill bar).
   - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), summon a
   - [x] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
-  - [ ] **In-game:** on an account at world level 0 (the boat appears at level 30), stand facing
+  - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), stand facing
     the water at waypoint 1003 (`tp 4887 440 4703 3`) and summon a Waverider, then do the same on
     an account at world level 8 (level 90) with no boat of its own on the summon spot; both boats
     are drawn on the water and offer the board prompt.
-    - FAIL 2026-11-26 L16-1: at world level 8 the boat appeared (`VISION_MEET`, level 90) and the 7.2 client built `Skiff_Normal_01` at the summon spot with its renderer on, but the camera faced away and no screenshot showed it; after a relog (a reconnect, so the same world) the boat was still there and every summon answered "No space to summon". Fixed for rerun: `VISION_MEET` and the boat staying are official 3.4 (`createPlayerVehicle` enters with the meet context, and the owner's vehicles live with the world and its save, WLD-399); the appear now carries the born pos and the open AI as official `Entity::toClient`. The check now faces the water and keeps the summon spot clear.
-    - FAIL 2026-11-26 L16-4: boarded and sailed, but about 200 m from the boarding point the
-      rider got `SceneEntityDisappearNotify` MISS for its own boat, and boat and avatar vanished.
-      Fixed for rerun: a vehicle's applied move now carries its riders' current avatars, player location and sight centre (WLD-400).
     the new one stays.
   - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
     summon a Waverider; the client shows the not-unlocked refusal. Unlock it and summon again; the
