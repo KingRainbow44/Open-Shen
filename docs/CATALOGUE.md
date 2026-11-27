@@ -978,8 +978,9 @@ Crates: player-core (`team/resonance.rs`, `team/counters.rs`). Plans: 057. Miles
     - FAIL 2026-11-27 L19-1: Bennett swapped in beside Amber: Fervent Flames shows and goes at once, but only the new avatar's ATK rises (Bennett 57 +14); the stayers' client `TeamResonance_Fire_Lv2` add carries AttackRatio 0 (Amber Details 278 +33, her ascension alone).
   - [ ] **In-game:** 2001 step 200102 with the traveler and one Anemo avatar in a team of four; the Anemo resonance shows once the traveler turns Anemo.
 - [ ] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client.
-  - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`
-  - partial: `counter_levels` counts them and `TeamMoonPhaseChangeNotify` is mapped (29960: `moon_phase_type` 7, `moon_phase_level` 5, `is_activate_damselette_free_moon_phase` 6) / nothing sends it, the Hexenzirkel notify is unmapped, and `TeamCounterAvatars::from_tables` is not inserted in `init_world`
+  - crates: player-core (`team/counters.rs`), resources (`load.rs`), game seam `team.rs`
+  - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`
+  - partial: the world builds both lists from the pack, and `notify_counters` sends `TeamMoonPhaseChangeNotify` (29960: type 10000, the active team's moon phase avatars) at each `SceneInitFinished` and scene team change / the Hexenzirkel notify is unmapped and not sent
   - blocked: client recovery (the 7.2 Hexenzirkel notify: 25838, handled by the same team counter module, carries one message of two uint32s at 1 and 4 that the client adds and compares against a config threshold, which 057's single level does not fit)
   - [ ] **In-game:** with two moon phase avatars in the team, enter a scene; the gate trace shows `TeamMoonPhaseChangeNotify` on 29960 with type 10000 and a non-zero level, never not-in-version, and the party's moonsign shows.
 
