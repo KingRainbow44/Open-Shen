@@ -37,6 +37,10 @@ pub struct AuthorityPrefs {
     pub closest: bool,
 }
 
+/// Official `canChangeAuthority` false: no rule, script or view moves the holder.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct AuthorityLocked;
+
 /// A script-forced `Viewer` holder, kept while in the scene until it first sees the entity.
 #[derive(Component, Clone, Copy, Debug)]
 struct ForcedAuthority;
@@ -102,6 +106,7 @@ fn goes_to_owner(world: &World, entity: Entity, uid: Uid, peer: PeerId) -> bool 
 
     to_scene_owner(world, entity)
         && viewer_ruled
+        && world.get::<AuthorityLocked>(entity).is_none()
         && held.is_some_and(|held| held != peer)
         && scene_owner(world, entity) == Some(uid)
 }
@@ -135,13 +140,13 @@ fn hand_over(
 
 /// Re-picks where the rule asks and sends one `EntityAuthorityChangeNotify` per scene.
 pub fn refresh_authority(world: &mut World) {
-    let mut ruled = world.query::<(
+    let mut ruled = world.query_filtered::<(
         Entity,
         &AuthorityRule,
         Option<&Authority>,
         Has<ForcedAuthority>,
         &InScene,
-    )>();
+    ), Without<AuthorityLocked>>();
     let mut ruled: Vec<(Entity, AuthorityRule, Option<PeerId>, bool, InScene)> = ruled
         .iter(world)
         .map(|(entity, rule, held, forced, in_scene)| {
@@ -264,9 +269,10 @@ fn announce(world: &mut World, scene: Entity, mut changed: Vec<(EntityId, Entity
     send(world, Recipient::Players(players), notify);
 }
 
-/// Official `batchRefreshAuthority` to one player with its followers; false unless a `Viewer`.
+/// Official `batchRefreshAuthority` to a player with followers; true only for an unlocked `Viewer`.
 pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool {
-    if world.get::<AuthorityRule>(entity) != Some(&AuthorityRule::Viewer) {
+    let viewer_ruled = world.get::<AuthorityRule>(entity) == Some(&AuthorityRule::Viewer);
+    if !viewer_ruled || world.get::<AuthorityLocked>(entity).is_some() {
         return false;
     }
     let Some(in_scene) = world.get::<InScene>(entity).copied() else {
@@ -760,6 +766,39 @@ mod tests {
 
         assert_eq!(successor(None), Some(Authority(PeerId(1))));
         assert_eq!(successor(Some(120)), Some(Authority(PeerId(3))));
+    }
+
+    #[test]
+    fn a_locked_entity_keeps_its_holder_against_every_move_until_unlocked() {
+        let (mut harness, _, guest, monster) = guest_held_monster();
+        harness
+            .world
+            .entity_mut(monster)
+            .insert((AuthorityLocked, TO_OWNER));
+        harness.sent::<EntityAuthorityChangeNotify>();
+
+        assert!(!force_authority(&mut harness.world, monster, PeerId(1)));
+        harness.world.get_mut::<Transform>(monster).unwrap().pos = Vec3::new(100.0, 0.0, 0.0);
+        harness.tick();
+        assert_eq!(viewers_of(&harness.world, monster), [harness.owner]);
+        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        harness.join(guest, dungeon);
+        refresh_authority(&mut harness.world);
+        assert_eq!(
+            harness.world.get::<Authority>(monster),
+            Some(&Authority(PeerId(2)))
+        );
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
+
+        harness
+            .world
+            .entity_mut(monster)
+            .remove::<AuthorityLocked>();
+        refresh_authority(&mut harness.world);
+        assert_eq!(
+            harness.world.get::<Authority>(monster),
+            Some(&Authority(PeerId(1)))
+        );
     }
 
     #[test]
