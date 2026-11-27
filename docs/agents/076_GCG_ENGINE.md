@@ -1151,7 +1151,8 @@ Meditation offers (313001 to 313010), need (agent, unless an official source is 
   after a granted reroll (Nature and Wisdom).
 - `Condition::Shielded { target }`: the character holds a card with shield points, or while
   active its side has a combat status with them. `Target::ShieldCombatStatus`: the owner's first
-  combat status with shield points (Vortex Vanquisher).
+  combat status with shield points (Vortex Vanquisher). What counts as shield points is under
+  "Shield follow-ups (stage 3)".
 - `EventValue::Card`: the id of the event's cur card, which `ChangeCardVar` keeps in a token.
   `Effect::CreateFromToken { token, marks }`: the card whose id this card's token holds joins the
   owner's hand with one of each mark, nothing for 0 (Moon and Homeland; Return of the Three
@@ -1759,13 +1760,80 @@ Agent picks:
 
 - `deduction_per_shield` defaults to 1, not official's 0 (which refuses), so a plain shield
   needs no field.
-- The built-in `_Global_LifeAsShield` and the pack's `_Attached_LifeAsShield` keep their points in
-  `SHIELD` with `points`, as before.
+- The built-in `_Global_LifeAsShield` and the pack's `_Attached_LifeAsShield` kept their points
+  in `SHIELD`; they count in `LIFE` since "Shield follow-ups (stage 3)".
 - Official `effect_element_type` is not added: no script needs it.
-- Thunderbeast's Targe's shield counts its `ROUND_COUNT`, since the pack keeps its duration
-  there; it spends none.
+- Thunderbeast's Targe's shield counted its `ROUND_COUNT`; it counts its own `LIFE` point since
+  "Shield follow-ups (stage 3)", and spends none.
 - Crystal Ward (136042) and Geo Elemental Equipment (136041) share the moved scripts but no
   scripted card creates them, so they have no pack test.
+
+### Shield follow-ups (stage 3)
+
+The follow-ups of "Official shields (stage 3)", each as official 3.4 or the 7.2 client's data does
+it (agent where neither says):
+
+- `Condition::DecreasedByThis`: this card's shield took some of the damage taken. `TakeDamage`
+  carries the cards whose `AddShield` took some of the hit at step 6 (`Event.decreased_by`).
+  Stonehide (126011) and Craggy Greatshield (136011) read it beside `CurDamageElement` Geo, so
+  "When Geo DMG is decreased, consume 1 additional Usage" spends nothing on a Geo hit their shield
+  left whole (already at 0, or Craggy's own minimum unmet).
+- Shield points, for `Condition::Shielded` and `Target::ShieldCombatStatus`: an `AddShield` with no
+  per-hit limit (`limit_one_times` 0) whose own `token` holds points, `LIFE` or `SHIELD` alike.
+  One with a per-hit limit (Ice Lotus, Rain Sword, Stonehide, Thunderbeast's Targe) is a damage
+  reduction, not a Shield: the 7.2 client draws the two with their own token icons
+  (`GCG_TOKEN_ICON_NORMAL_SHIELD`, `GCG_TOKEN_ICON_BARRIER_SHIELD`) and Vortex Vanquisher's text
+  names Shield (keyword 6) statuses only. `Duel::targets` and `Duel::living` take the catalog to
+  read the scripts.
+- The basic shield counts in `LIFE`: the built-in `_Global_LifeAsShield` and the pack's
+  `_Attached_LifeAsShield` set `token: 8`. It changes what the client is sent (token 8, not 7),
+  so it is built. To keep play as it was:
+  - `CreateCard.shield` fills the created card's first `AddShield` token, `SHIELD` for a card
+    with none.
+  - A card preparing a skill stays in play when its `LIFE` reaches 0 (Heron Shield, Tidecaller:
+    Surf Embrace), as one counting in `SHIELD` did, and leaves once the skill is used.
+  - `BeingHitDamageReduceToHalf.keep_usage`: the halving takes no usage. Full Plate's sets it, so
+    the halving lasts while the shield does.
+  - Vortex Vanquisher adds its point to token 8 of the `ShieldCombatStatus`, since every shield
+    combat status now counts in `LIFE`.
+- Thunderbeast's Targe (114053): `_Global_InfinityShield_Once_Least3` counts token 8 and starts
+  it at 1 (`points: 1`); its duration stays in `ROUND_COUNT`, and the shield spends nothing.
+- Crystal Ward (136042) and Geo Elemental Equipment (136041): only Fatui Skirmisher - Geochanter
+  Bracer's (3604) Elemental Burst, `Char_Skill_36043`, could create them, and the pack has no
+  script for it, so nothing creates them and they have no pack test.
+
+Client recovery: each 7.2 client `GCGCardExcelConfigData` row lists the tokens its card shows
+with their starting values (the pack's `persistEffectConstraintSkillIdList` key). It gives
+`GCG_TOKEN_LIFE` for every card holding `_Global_LifeAsShield` or `_Attached_LifeAsShield`
+(Crystallize 1, Full Plate 2, Tidecaller: Surf Embrace 2, among them), and `ROUND_COUNT` 2 with
+`LIFE` 1 for Thunderbeast's Targe. The engine does not load the list; the scripts carry the same
+values.
+
+`RULES_REVISION` is 22: a stored room replays differently once Stonehide and Craggy Greatshield
+spend less, the basic shield counts in `LIFE` and Full Plate's halving keeps its usage.
+
+Tests (written first, each seen failing): in `damage.rs`,
+`a_take_damage_trigger_hears_whether_this_cards_shield_took_some_of_the_hit` and
+`a_halving_keeping_its_usage_spends_none`; in `trigger.rs`,
+`shielded_reads_shield_points_in_any_token_but_not_a_reduction_of_one_a_hit`; in `effect.rs`,
+`shield_combat_status_names_the_first_combat_status_holding_shield_points_in_any_token` and
+`create_card_shield_fills_the_token_its_shield_counts_in`; in `phase.rs`,
+`a_preparing_card_outlasts_its_emptied_shield_counted_in_usages`; `builtin.rs`'s Crystallize test
+reads `LIFE`; in `src/pack_cards.rs`,
+`stonehide_spends_one_more_usage_only_on_a_geo_hit_it_decreased`,
+`craggy_greatshield_spends_one_more_usage_only_on_a_geo_hit_it_decreased`,
+`tidecaller_keeps_preparing_once_its_shield_counted_in_usages_is_spent`, Thunderbeast's Targe's
+test reads its `LIFE` point, and the tests of cards holding a basic shield read `LIFE`. In-game:
+under GCG-80.
+
+Agent picks:
+
+- "Decreased" counts shields only, not a `BeingHitDamageRevise` cut: every card reading it
+  decreases a hit through its own `AddShield`.
+- A Shield is told from a reduction by its per-hit limit, not by `GCG_TAG_SHEILD`: Stormwind
+  Barrier (135021) grants Shield points and lacks the tag.
+- Vortex Vanquisher names token 8 in its script instead of a new effect adding to a shield's own
+  token: no shield combat status counts in `SHIELD`.
 
 ### Catalog
 
@@ -3179,3 +3247,10 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   the pack's shield scripts move to it (design under "Official shields (stage 3)"), Xingqiu's
   talent makes Rain Sword 112023, and Full Plate starts with 2 points. `RULES_REVISION` is 21.
   Agent picks as listed there. In-game checks under GCG-80 unticked.
+- [11-26-2026] (20:45:53) Shield follow-ups on `fix/gcg-engine-shield-follow-ups` (GCG-80):
+  Stonehide and Craggy Greatshield spend their extra usage only on a Geo hit their shield
+  decreased (`Condition::DecreasedByThis`), `Shielded` and `ShieldCombatStatus` read every
+  shield's own token, the basic shield counts in `LIFE` as the 7.2 client lists it, and
+  Thunderbeast's Targe shields from its own `LIFE` point (design under "Shield follow-ups (stage
+  3)"). Crystal Ward and Geo Elemental Equipment have no pack test: nothing creates them.
+  `RULES_REVISION` is 22. Agent picks as listed there. In-game checks under GCG-80 unticked.
