@@ -3393,3 +3393,58 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   under Design from Open-Shen-Protocol `effe852`, closing the two base gap tasks; the M1 gap task
   stays open on `PlayerLoginRsp.is_new_player` and the eye point region fields. The 057 bullet of
   the "Base gaps" step now says 7.2 has no custom team messages. Docs only.
+- [11-27-2026] (12:53:37) `fix/proto-v72-field-audit-batch-5`, PRO-148's fifth batch: the 40
+  most-sent server-sent messages of a day's server log of 7.2 clients that no earlier pass had
+  checked by reader (most had only the 11-21-2026 pin by name), plus five nested types their
+  handlers read, all from static analysis of the 7.2 client. Each class was found by its cmd id
+  getter; its parser gives every tag's offset and read call (uint32, int32, enum, bool, uint64 and
+  each list or map codec apart), and a handler, where the dispatcher at 0x150809C20 or the entity
+  dispatcher at 0x14BDBA490 names one, gives the meaning of fields of one type. Where the parser
+  is virtualized, the static constructor's list tag, the size calc or the writer stands in.
+  - No wrong number or type: every mapped field sits at the tag and read type the parser has, so
+    no override, proto line or golden test changes.
+  - Checked by their readers (8, plus 5 nested types): `PlayerGameTimeNotify` (the handler takes
+    9 as the game time it reduces to an hour of day; `uid` 4 by elimination, `is_home` 3 a bool);
+    `WorldPlayerRTTNotify` and `PlayerRTTInfo` (each entry goes into a dictionary keyed by 10 with
+    5 as the value); `QueryPathRsp` (8 finds the pending query, 15 is compared with
+    `RETCODE_PATHFINDING_ERROR_SCENE`, 13 switches on success and partial, the list at 4 is read
+    as x, y, z corners; the int32 at 3, stored on the query, and the list at 10 stay unmapped);
+    `EntityAiSyncNotify` and `AiSyncInfo` (5 looks up the entity; the bool at 10 sets the AI's
+    path state to 2 or 1, so it is `has_path_to_target`, and 12 sets another state, by
+    elimination `is_self_killing`); `DropHintNotify` (the Vector at 7 is the drop position the
+    hint takes beside each item id of 5; unmapped, 12 is the rotation, 14 an entity whose own
+    position and rotation replace both, and the bool at 15 suppresses the hint);
+    `EntityAuthorityChangeNotify` and `AuthorityChange` (the writer puts 12 at the offset the
+    handler hands to the entity manager as the entity id; `authority_peer_id` 2 by elimination);
+    `SyncTeamEntityNotify` and `TeamEntityInfo` (the handler looks up or creates the team entity
+    with 8 as its id and 13 as its peer, skipping the entry whose 8 equals the entity manager's
+    own team entity; the message at 7 stays unmapped); `SyncScenePlayTeamEntityNotify` and
+    `PlayTeamEntityInfo` (1 is compared with the current scene; each entry's 1 is the entity
+    looked up, 5 keys the gadget config table, 3 is compared with the local peer, 2 is not read).
+  - Checked by their parsers, no field of a shared type left open (24): `CombatInvocationsNotify`,
+    `AbilityInvocationsNotify`, `ClientAbilityInitFinishNotify` and `ClientAbilityChangeNotify`
+    (the last three invoke lists share one codec type), `WorldPlayerLocationNotify` and
+    `ScenePlayerLocationNotify` (their location lists share one codec type),
+    `SceneEntityDisappearNotify`, `EntityFightPropUpdateNotify`, `AvatarFightPropNotify`,
+    `AvatarFightPropUpdateNotify`, `AvatarPropNotify`, `PlayerPropNotify`,
+    `ScenePlayerInfoNotify`, `GroupSuiteNotify`, `DeathZoneInfoNotify`, `SceneTimeNotify`,
+    `PlayerSetPauseRsp`, `PlayerHomeCompInfoNotify`, `FurnitureCurModuleArrangeCountNotify`,
+    `OneoffGatherPointDetectorDataNotify`, `GetMapAreaRsp`, `GetHomeExchangeWoodInfoRsp`,
+    `GetAllSceneGalleryInfoRsp`, `FurnitureMakeRsp` (its four lists have four codec types; the
+    list at 11 stays unmapped).
+  - Partly checked (8): `SceneEntityAppearNotify` (virtualized parser; the static constructor
+    builds the entity list with tag 18 and the size calc pairs the enum and the uint32 apart);
+    `SceneTeamUpdateNotify` (virtualized; the list's tag 42 checked, the bool at 13 not);
+    `SceneEntityMoveNotify` (the parser confirms 1, 2, 11 and 15, but the dispatcher at 0x14AA4C2A0
+    hands 1647 to a stub that only runs a hotfix hook, so no reader tells the three uint32s
+    apart; the message at 8 stays unmapped); `MassiveEntityElementOpBatchNotify` (virtualized;
+    the server forwards the client's own notify, whose live bodies carry an entity id at 13, the
+    sender's uid at 6, which base names `user_id` and v72 leaves unmapped, small values at 1 and
+    8, and no 2); `SceneInitFinishRsp`, `PostEnterSceneRsp`, `EnterSceneReadyRsp` and
+    `EnterSceneDoneRsp` (virtualized; token and retcode differ in type, so only their masks could
+    be wrong, and scene entry works).
+  - Next pass: the next most-sent server-sent messages, from `GetScenePointRsp` and
+    `AllMarkPointNotify` down, and the nested types this batch only reached by type
+    (`DeathZoneInfo`, `Uint32Pair`, `HomeExchangeWoodInfo`'s three uint32s,
+    `OneoffGatherPointDetectorData`, `VehicleLocationInfo`); the 40 of the 11-26-2026 (16:10:00)
+    list stay as they were.
