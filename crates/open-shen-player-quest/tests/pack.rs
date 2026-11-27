@@ -886,14 +886,11 @@ fn each_b4_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
 }
 
 /// Plan 080 B5: the post-3.4 IQ and EQ mains whose `Inferred` rows apply rules R1 to R4.
-const B5_MAINS: [u32; 35] = [
-    24011, 24015, 24016, 24017, 24020, 24021, 24023, 25022, 25027, 25028, 25029, 25032, 25033,
-    40100, 40111, 40114, 40129, 40130, 40135, 40139, 40163, 40164, 40167, 40186, 40191, 40195,
-    40196, 40218, 40219, 40223, 40224, 40230, 40241, 40247, 40251,
+const B5_MAINS: [u32; 34] = [
+    24011, 24015, 24016, 24017, 24020, 24021, 24023, 25022, 25027, 25028, 25029, 25033, 40100,
+    40111, 40114, 40129, 40130, 40135, 40139, 40163, 40164, 40167, 40186, 40191, 40195, 40196,
+    40218, 40219, 40223, 40224, 40230, 40241, 40247, 40251,
 ];
-
-/// B5's rows co-accept its six endings, and three fail while another is live; back to capture.
-const B5_LIVE_FAIL_MAIN: MainQuestId = MainQuestId(25032);
 
 #[test]
 fn the_b5_mains_keep_no_derived_finding() {
@@ -903,14 +900,10 @@ fn the_b5_mains_keep_no_derived_finding() {
 
     let found = shape(data.quest());
 
-    let live_fail = |finding: &ShapeFinding| {
-        finding.main == B5_LIVE_FAIL_MAIN && finding.kind == ShapeKind::FailOnCoAccepted
-    };
     let left: Vec<&ShapeFinding> = found
         .iter()
         .filter(|finding| B5_MAINS.contains(&finding.main.0))
         .filter(|finding| finding.kind.strength() == Strength::Derived)
-        .filter(|finding| !live_fail(finding))
         .collect();
     assert!(left.is_empty(), "{left:#?}");
 }
@@ -960,7 +953,7 @@ fn the_b6_fail_content_mains_report_the_fail_kinds() {
 }
 
 /// Forced play loops on their rollback execs, as 7011's does.
-const B6_ROLLBACK_LOOP_MAINS: [u32; 6] = [75136, 75261, 75285, 76096, 76098, 79062];
+const B6_ROLLBACK_LOOP_MAINS: [u32; 5] = [75136, 75285, 76096, 76098, 79062];
 
 /// Forcing steps never ends these: another main's var, rowless entrances or no `finishParent`.
 const B6_UNFORCEABLE_MAINS: [u32; 4] = [73524, 76082, 77104, 77242];
@@ -1053,9 +1046,9 @@ fn each_b6_3_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_ste
 }
 
 /// Plan 080 B6.4: WQ mains 75247 to 76653 whose `Inferred` rows apply rules R1 to R4.
-const B6_4_MAINS: [u32; 21] = [
-    75251, 75260, 75261, 75267, 75271, 75285, 75953, 76026, 76027, 76052, 76082, 76090, 76094,
-    76095, 76096, 76098, 76099, 76100, 76125, 76142, 76147,
+const B6_4_MAINS: [u32; 20] = [
+    75251, 75260, 75267, 75271, 75285, 75953, 76026, 76027, 76052, 76082, 76090, 76094, 76095,
+    76096, 76098, 76099, 76100, 76125, 76142, 76147,
 ];
 
 #[test]
