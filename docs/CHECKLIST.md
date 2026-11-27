@@ -31,13 +31,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   transfer started on the agreed apply result, so its `JoinPlayerSceneReq` came after it had
   left. Official 3.4 starts the transfer from that request and answers it first; ours now does
   too, with the other-server retcode 509. Tests: PRO-226.
-- [ ] **V1-1** (fixed for rerun) Hilichurls 21010901 of group 133002425 draw an
-  `AbilityInvocationFailNotify` from the server a few seconds after each appear: ability hash
-  738026896 (instanced ability 20) "has no modifier local id 0" on an
-  `ABILITY_META_MODIFIER_CHANGE`. The 7.2 client builds a repeated entry of a monster's ability
-  list once; the ice hilichurl's config repeats four sleep and sit abilities, so its id 20 is
-  `Monster_Hili_Ice_EliteSet` where ours was the second `Hili_None_TurnToSit`. Monster embryos now
-  skip repeats too. Tests: CMB-89.
 - [ ] **L18-4** The L17-6 rerun: the realm's own `HomeBasicInfoNotify` still carries no
   `djinn_pos`/`djinn_rot` (the copy sent in Teyvat does), and no merchant appeared at the Friday
   opening; a relog inside the realm sends no `HomeBasicInfoNotify` at all. Tests: HOM-60.
