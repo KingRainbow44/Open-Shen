@@ -2,13 +2,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{AuthorityChange, EntityAuthorityChangeNotify};
+use open_shen_proto::game::{
+    AuthorityChange, EntityAuthorityChangeNotify, RefreshEntityAuthNotify,
+};
 use open_shen_types::{EntityId, PeerId, Uid, UnixMillis};
+use tracing::debug;
 
 use crate::aoi::{PlayerView, ViewState, Visibility};
 use crate::enter::ScenePresence;
 use crate::entity::Transform;
-use crate::ids::InScene;
+use crate::ids::{InScene, entity_by_id};
 use crate::info::build_entity_info;
 use crate::location::PlayerLocation;
 use crate::peer::{Peer, host_peer, peer_of, uid_of_peer};
@@ -499,6 +502,79 @@ pub fn unlock_authority(world: &mut World, entity: Entity) {
     world
         .entity_mut(entity)
         .remove::<(AuthorityLocked, ForcedAuthority)>();
+}
+
+/// Official `onRefreshEntityAuthNotify` drops a longer list whole; the 7.2 client warns past it.
+const MAX_CLIENT_REFRESH: usize = 20;
+
+/// Official `onRefreshEntityAuthNotify`: re-picks each listed closest-preferring entity in order.
+pub(crate) fn on_refresh_entity_auth(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    notify: RefreshEntityAuthNotify,
+) {
+    let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
+        debug!("{} asked for an authority refresh outside a scene", ctx.uid);
+        return;
+    };
+
+    let listed = notify.entity_id_list.len();
+    if listed > MAX_CLIENT_REFRESH {
+        debug!(
+            "{} asked to refresh the authority of {listed} entities",
+            ctx.uid
+        );
+        return;
+    }
+
+    let root_of = sight_group_roots(world, presence.scene);
+    let players = Players::read(world);
+    let mut changed = Vec::new();
+    for raw in notify.entity_id_list {
+        let id = EntityId::from_raw(raw);
+        let Some(entity) = entity_by_id(world, presence.scene, id) else {
+            debug!("{} asked to refresh unknown entity {raw:#x}", ctx.uid);
+            break;
+        };
+        let closest = world
+            .get::<AuthorityPrefs>(entity)
+            .is_some_and(|prefs| prefs.closest);
+        if !closest {
+            debug!("{} may not refresh the authority of {entity}", ctx.uid);
+            break;
+        }
+        // Official `refreshAuthority` leaves a sight group member to its group.
+        if movable(world, entity) && !root_of.contains_key(&entity) {
+            re_pick(world, &players, entity, id, &mut changed);
+        }
+    }
+
+    announce(world, &players, changed);
+}
+
+/// Official `canChangeAuthority`: an unlocked `Viewer` entity.
+fn movable(world: &World, entity: Entity) -> bool {
+    world.get::<AuthorityRule>(entity) == Some(&AuthorityRule::Viewer)
+        && world.get::<AuthorityLocked>(entity).is_none()
+}
+
+/// Official `refreshAuthority` with no player given; no pick keeps the holder.
+fn re_pick(
+    world: &mut World,
+    players: &Players,
+    entity: Entity,
+    id: EntityId,
+    changed: &mut Vec<(EntityId, Entity, PeerId)>,
+) {
+    let viewers = players.viewers_of(world, entity);
+    let Some(next) = successor(world, players, entity, &viewers) else {
+        return;
+    };
+    if world.get::<Authority>(entity) == Some(&Authority(next)) {
+        return;
+    }
+
+    re_hold(world, entity, id, next, changed);
 }
 
 fn followers(world: &mut World, leader: Entity) -> Vec<(EntityId, Entity)> {
@@ -1398,6 +1474,112 @@ mod tests {
             harness.world.get::<Authority>(monster),
             Some(&Authority(PeerId(2)))
         );
+    }
+
+    fn raw_id(harness: &testing::Harness, entity: Entity) -> u32 {
+        harness.world.get::<InScene>(entity).unwrap().id.raw()
+    }
+
+    fn client_refresh(harness: &mut testing::Harness, from: Uid, entity_id_list: Vec<u32>) {
+        let ctx = harness.ctx(from);
+        let notify = RefreshEntityAuthNotify {
+            entity_id_list,
+            ..RefreshEntityAuthNotify::default()
+        };
+        on_refresh_entity_auth(&mut harness.world, &ctx, notify);
+    }
+
+    /// No entity holds it: id indexes start at 1.
+    const UNKNOWN_ID: u32 = 0;
+
+    /// Guest 30 steps nearer the origin than `three_viewers`' holder 20.
+    fn step_third_closer(harness: &mut testing::Harness) {
+        let third = harness.player(Uid(30));
+        let mut location = harness.world.get_mut::<PlayerLocation>(third).unwrap();
+        location.pos = Vec3::new(1.0, 0.0, 0.0);
+        harness.sent::<EntityAuthorityChangeNotify>();
+    }
+
+    fn third_steps_closer() -> (testing::Harness, Entity, Entity) {
+        let (mut harness, _, plain, closest) = three_viewers();
+        step_third_closer(&mut harness);
+
+        (harness, plain, closest)
+    }
+
+    fn holder(harness: &testing::Harness, entity: Entity) -> u32 {
+        harness.world.get::<Authority>(entity).unwrap().0.0
+    }
+
+    #[test]
+    fn a_client_refresh_hands_a_closest_flagged_entity_to_the_nearest_viewer() {
+        let (mut harness, plain, closest) = third_steps_closer();
+
+        let id = raw_id(&harness, closest);
+        client_refresh(&mut harness, Uid(20), vec![id]);
+
+        assert_eq!((holder(&harness, closest), holder(&harness, plain)), (3, 2));
+        let sent = harness.sent::<EntityAuthorityChangeNotify>();
+        assert_eq!(sent.len(), 1);
+        let change = &sent[0].1.authority_change_list[0];
+        let changed = (change.entity_id, change.authority_peer_id);
+        assert_eq!(changed, (id, 3));
+    }
+
+    #[test]
+    fn a_client_refresh_ends_at_the_first_unknown_or_unflagged_id() {
+        let (mut harness, _, plain, closest) = three_viewers();
+        let scene = harness.world.get::<InScene>(plain).unwrap().scene;
+        let later = spawn_preferring(&mut harness, scene, Vec3::ZERO, CLOSEST);
+        let [plain_id, closest_id, later_id] =
+            [plain, closest, later].map(|entity| raw_id(&harness, entity));
+        step_third_closer(&mut harness);
+
+        client_refresh(&mut harness, Uid(20), vec![plain_id, closest_id]);
+        client_refresh(&mut harness, Uid(20), vec![UNKNOWN_ID, closest_id]);
+        assert_eq!(holder(&harness, closest), 2);
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
+
+        client_refresh(&mut harness, Uid(20), vec![closest_id, plain_id, later_id]);
+        assert_eq!((holder(&harness, closest), holder(&harness, later)), (3, 2));
+    }
+
+    #[test]
+    fn a_client_refresh_of_over_twenty_ids_is_dropped_whole() {
+        let (mut harness, _, closest) = third_steps_closer();
+        let id = raw_id(&harness, closest);
+
+        client_refresh(&mut harness, Uid(20), vec![id; 21]);
+        assert_eq!(holder(&harness, closest), 2);
+
+        client_refresh(&mut harness, Uid(20), vec![id; 20]);
+        assert_eq!(holder(&harness, closest), 3);
+    }
+
+    #[test]
+    fn a_client_refresh_skips_a_locked_or_sight_grouped_entity_and_goes_on() {
+        let (mut harness, _, plain, closest) = three_viewers();
+        let scene = harness.world.get::<InScene>(plain).unwrap().scene;
+        let locked = spawn_preferring(&mut harness, scene, Vec3::ZERO, CLOSEST);
+        harness.world.entity_mut(locked).insert(AuthorityLocked);
+        let root = spawn_preferring(&mut harness, scene, Vec3::ZERO, CLOSEST);
+        let member = spawn_preferring(&mut harness, scene, Vec3::ZERO, CLOSEST);
+        harness
+            .world
+            .entity_mut(member)
+            .insert(Visibility::WithOwner(root));
+        step_third_closer(&mut harness);
+
+        let skipped = [locked, root, member];
+        let mut ids: Vec<u32> = skipped
+            .iter()
+            .map(|entity| raw_id(&harness, *entity))
+            .collect();
+        ids.push(raw_id(&harness, closest));
+        client_refresh(&mut harness, Uid(20), ids);
+
+        assert_eq!(skipped.map(|entity| holder(&harness, entity)), [2, 2, 2]);
+        assert_eq!(holder(&harness, closest), 3);
     }
 
     #[test]
