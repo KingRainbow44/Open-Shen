@@ -5051,7 +5051,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     `revive_fills_a_vehicles_own_stamina`; player-watcher
     `vehicle_killed_by_monster_counts_only_its_type_killed_by_a_monster`
   - see also: QST-171
-  - [ ] **In-game:** board a Waverider near a monster on the shore and let it attack; the seated
+  - [x] **In-game:** board a Waverider near a monster on the shore and let it attack; the seated
     avatar takes no damage and is not targeted, and after getting off it is.
   - [x] **In-game:** sail a Waverider and hold dash until the boat's stamina bar runs low, then
     sail without dashing; the bar drains while dashing and refills about 1.5 s after the last dash.
@@ -8933,7 +8933,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
 - [x] **FEA-85** The blacklist: `AddBlacklistReq` drops the friendship on both sides and lists the player on the blacklist page, `RemoveBlacklistReq` takes them off; `GetPlayerBlacklistReq` waits for a filled cache.
   - unit-tested: feature-social `a_block_reply_removes_the_friend_from_the_cache`, `the_blacklist_waits_for_a_filled_cache_and_a_failed_one_is_fetched_again`, `a_record_fetched_before_a_block_is_fetched_again`, `the_contact_is_a_friend_and_a_failed_cache_blocks_nobody`
   - see also: MP-55
-  - [ ] **In-game:** block a friend; both lists drop each other and the blacklist page shows the
+  - [x] **In-game:** block a friend; both lists drop each other and the blacklist page shows the
     blocked player, and removing them from it empties the page.
 - [x] **FEA-86** `GetRecentMpPlayerListReq` and `PlayerReportReq` are answered empty.
   - [x] **In-game:** open the recent co-op players tab and report a player from their profile card; both answer without an error or a stuck screen.
@@ -13587,7 +13587,7 @@ Crates: proto, feature-social, game (chat), multi. Plans: 009, 066. Milestones: 
 - [x] **PRO-73** Friend and blacklist actions carry the target uid: `AskAddFriendReq` (29876, uid 4, source 13), `DeleteFriendReq` (29990), `AddBlacklistReq` (27219, uid 7), `RemoveBlacklistReq` (20093, uid 1).
   - unit-tested: proto-v72 `v72_friend_and_blacklist_requests_carry_the_target_uid`
   - partial: `AskAddFriendReq`'s request source at 13 has no base field
-  - [ ] **In-game:** open the friend page, then send a friend request from a co-op team row, delete a friend, block a player and unblock them; the gate trace shows `GetPlayerAskFriendListReq` on 21795, `GetPlayerBlacklistReq` on 20276, `GetRecentMpPlayerListReq` on 3402, `AskAddFriendReq` on 29876 with the uid at 4, `DeleteFriendReq` on 29990 and `AddBlacklistReq` on 27219 with the uid at 7, and `RemoveBlacklistReq` on 20093 with the uid at 1, each with no unknown fields but `AskAddFriendReq`'s request source at 13, which base lacks.
+  - [x] **In-game:** open the friend page, then send a friend request from a co-op team row, delete a friend, block a player and unblock them; the gate trace shows `GetPlayerAskFriendListReq` on 21795, `GetPlayerBlacklistReq` on 20276, `GetRecentMpPlayerListReq` on 3402, `AskAddFriendReq` on 29876 with the uid at 4, `DeleteFriendReq` on 29990 and `AddBlacklistReq` on 27219 with the uid at 7, and `RemoveBlacklistReq` on 20093 with the uid at 1, each with no unknown fields but `AskAddFriendReq`'s request source at 13, which base lacks.
 - [x] **PRO-74** Chat history decodes: `PullPrivateChatRsp` (29757) with its lines at 15 and `PullRecentChatRsp` with its lines at 5.
   - unit-tested: proto-v72 `v72_pull_private_chat_rsp_carries_its_lines_at_15`, `v72_pull_recent_chat_rsp_carries_its_lines_at_5`
   - [x] **In-game:** send the server contact a line, close its chat and open it again; the gate trace shows `PullPrivateChatRsp` on 29757 carrying the lines at 15, and the window lists them.
@@ -13600,7 +13600,7 @@ Crates: proto, feature-social, game (chat), multi. Plans: 009, 066. Milestones: 
   - unit-tested: proto-v72 `v72_beyond_social_info_decodes_the_captured_6368`
   - [x] **In-game:** enter any scene, the duel table included; after `EnterSceneReadyRsp` the gate trace shows `GetBeyondPlayerSocialInfoReq` on 6368 decoded with the uid list at 7 (other players' uids, then 99) and the param at 9, answered by `GetBeyondPlayerSocialInfoRsp` on 24893 with the same param at 13.
 - [x] **PRO-220** Friend requests, blocks and remarks decode on their 7.2 ids: `AddBlacklistRsp` (22850), `AddFriendNotify` (537), `AskAddFriendNotify` (21995), `AskAddFriendRsp` (4237), `DealAddFriendReq` (9350), `DealAddFriendRsp` (7832), `DeleteFriendNotify` (23556), `DeleteFriendRsp` (22275), `GetPlayerBlacklistRsp` (23647), `GetRecentMpPlayerListRsp` (20871), `RemoveBlacklistRsp` (5960), `SetFriendRemarkNameReq` (28252), `SetFriendRemarkNameRsp` (29846). Behaviour: FEA-80, FEA-84.
-  - [ ] **In-game:** with two accounts, A sends B a friend request, B accepts, A sets a remark name on B, then removes B; the gate trace shows `AskAddFriendNotify` (21995), `DealAddFriendReq` (9350), `AddFriendNotify` (537), `SetFriendRemarkNameReq` (28252) and `DeleteFriendNotify` (23556), none undecodable.
+  - [x] **In-game:** with two accounts, A sends B a friend request, B accepts, A sets a remark name on B, then removes B; the gate trace shows `AskAddFriendNotify` (21995), `DealAddFriendReq` (9350), `AddFriendNotify` (537), `SetFriendRemarkNameReq` (28252) and `DeleteFriendNotify` (23556), none undecodable.
 - [x] **PRO-221** The profile card and report replies decode on their 7.2 ids: `GetPlayerSocialDetailReq` (533), `GetPlayerSocialDetailRsp` (9233), `UpdatePlayerShowAvatarListRsp` (29078), `PlayerReportRsp` (6611). Behaviour: FEA-87.
   - [x] **In-game:** open another player's profile card from the friend list; the gate trace shows `GetPlayerSocialDetailReq` (533) answered on 9233, none undecodable, and the card shows their level, signature and namecard.
 - [x] **PRO-222** The emoji collection decodes on their 7.2 ids: `GetChatEmojiCollectionRsp` (9375), `SetChatEmojiCollectionReq` (2125), `SetChatEmojiCollectionRsp` (9390). Behaviour: FEA-351.
