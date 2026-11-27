@@ -39,10 +39,11 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `on_use`, fails the load.
 - `src/damage.rs`: `DamageElement` and `Duel::deal` in official `doDamage` order: element
   change, reaction, the flat sum (revisions, being-hit revisions, the reaction skill's
-  `DamageRevise` bonus), summed multiply factors, halving, shields (combat statuses for the active
-  character only, given up as `EFFECT`), HP and its `TokenChange` (official `subToken`), then
-  `SkillResult` with the skills that changed the hit, the reaction (`ReactionBegin`, its skill,
-  `ReactionEnd`) and the damage events; the golden tests of that order.
+  `DamageRevise` bonus), summed multiply factors, halving, shields (each `AddShield` of the
+  target's side on what is left, with official `GCGEffectAddShield`'s fields, given up as
+  `EFFECT`), HP and its `TokenChange` (official `subToken`), then `SkillResult` with the skills
+  that changed the hit, the reaction (`ReactionBegin`, its skill, `ReactionEnd`) and the damage
+  events; the golden tests of that order.
 - `src/dice.rs`: `Element`, `DieFace` (`GCGDiceSideType` values), `Dice` with `roll`, the display
   `sort`, `remove`, `set`, `push` and each die's client slot (kept through costs, as official);
   `Cost`, `CostKind` (`GCGCostType` values), `pay` (exact cover only) and `Payment`.

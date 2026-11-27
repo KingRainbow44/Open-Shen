@@ -3498,6 +3498,208 @@ fn melt_joins_the_flat_sum_before_illusory_bubble_doubles_it() {
     assert_eq!(lost, (1 + 2 - 1) * 2);
 }
 
+const ICE_LOTUS: u32 = 111012;
+const RAIN_SWORD: u32 = 112021;
+/// The Rain Sword Xingqiu makes with his talent: at least 2, three usages.
+const TALENTED_RAIN_SWORD: u32 = 112023;
+const THE_SCENT_REMAINED: u32 = 212021;
+const JADE_SCREEN: u32 = 116011;
+const REFLECTION: u32 = 112031;
+const BARON_BUNNY: u32 = 113041;
+const USHI: u32 = 116051;
+const OCEANIC_MIMIC_FROG: u32 = 122013;
+const THUNDERBEASTS_TARGE: u32 = 114053;
+const STONEHIDE: u32 = 126011;
+const CRAGGY_GREATSHIELD: u32 = 136011;
+const OWN_SUMMON: Place = Place::Summon { side: Side::Own };
+
+/// HP A's active character loses to `amount` Physical from B's.
+fn hit_on_a(duel: &mut Duel, catalog: &CardCatalog, amount: u32) -> u32 {
+    loss(
+        duel,
+        catalog,
+        B,
+        &damage("Physical", amount, "OpponentActive"),
+    )
+}
+
+/// `hit_on_a` doubled by an Illusory Bubble of B's.
+fn doubled_hit_on_a(duel: &mut Duel, catalog: &CardCatalog, amount: u32) -> u32 {
+    create(duel, catalog, B, ILLUSORY_BUBBLE, OWN_COMBAT);
+
+    hit_on_a(duel, catalog, amount)
+}
+
+/// `key` of A's first card of id `id` in play, 0 once none is.
+fn a_token(duel: &Duel, id: u32, key: TokenKey) -> i32 {
+    in_play(duel, A, id)
+        .first()
+        .map_or(0, |card| token(duel, *card, key))
+}
+
+#[test]
+fn ice_lotus_takes_one_from_a_hit_illusory_bubble_doubled() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1101, 1201, 1301], FOES);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+
+    let lost = doubled_hit_on_a(&mut duel, catalog, 2);
+
+    assert_eq!(lost, 2 * 2 - 1);
+    assert_eq!(a_token(&duel, ICE_LOTUS, TokenKey::LIFE), 1);
+}
+
+#[test]
+fn rain_sword_takes_one_only_from_a_hit_left_at_three_or_more() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1202, 1201, 1301], FOES);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+
+    let small = hit_on_a(&mut duel, catalog, 2);
+    let doubled = doubled_hit_on_a(&mut duel, catalog, 2);
+
+    assert_eq!((small, doubled), (2, 2 * 2 - 1));
+    assert_eq!(a_token(&duel, RAIN_SWORD, TokenKey::LIFE), 1);
+}
+
+#[test]
+fn xingqiu_with_his_talent_trades_rain_sword_for_the_one_taking_one_from_hits_of_two() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1202, 1201, 1301], FOES);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    b_passes(&mut duel, catalog);
+    equip(&mut duel, catalog, THE_SCENT_REMAINED, 0);
+
+    let lost = hit_on_a(&mut duel, catalog, 2);
+
+    assert!(in_play(&duel, A, RAIN_SWORD).is_empty());
+    assert_eq!(lost, 1);
+    assert_eq!(a_token(&duel, TALENTED_RAIN_SWORD, TokenKey::LIFE), 2);
+}
+
+#[test]
+fn jade_screen_takes_one_only_from_a_hit_left_at_two_or_more() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1601, 1201, 1301], FOES);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+
+    let small = hit_on_a(&mut duel, catalog, 1);
+    let doubled = doubled_hit_on_a(&mut duel, catalog, 1);
+
+    assert_eq!((small, doubled), (1, 1));
+    assert_eq!(a_token(&duel, JADE_SCREEN, TokenKey::LIFE), 1);
+}
+
+#[test]
+fn reflection_takes_one_from_a_doubled_hit_and_stays_once_spent() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    let reflection = create(&mut duel, catalog, A, REFLECTION, OWN_SUMMON);
+
+    let doubled = doubled_hit_on_a(&mut duel, catalog, 2);
+    let after = hit_on_a(&mut duel, catalog, 2);
+
+    assert_eq!((doubled, after), (2 * 2 - 1, 2));
+    assert_eq!(token(&duel, reflection, TokenKey::SHIELD), 0);
+    assert_eq!(duel.cards[&reflection].zone, Zone::Summon);
+}
+
+#[test]
+fn baron_bunny_takes_two_from_a_doubled_hit_and_stays_once_spent() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    let bunny = create(&mut duel, catalog, A, BARON_BUNNY, OWN_SUMMON);
+
+    let lost = doubled_hit_on_a(&mut duel, catalog, 2);
+
+    assert_eq!(lost, 2 * 2 - 2);
+    assert_eq!(token(&duel, bunny, TokenKey::SHIELD), 0);
+    assert_eq!(duel.cards[&bunny].zone, Zone::Summon);
+}
+
+#[test]
+fn ushi_takes_one_from_a_hit_once() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    let ushi = create(&mut duel, catalog, A, USHI, OWN_SUMMON);
+
+    let lost = hit_on_a(&mut duel, catalog, 3);
+
+    assert_eq!(lost, 2);
+    assert_eq!(token(&duel, ushi, TokenKey::SHIELD), 0);
+}
+
+#[test]
+fn oceanic_mimic_frog_spends_nothing_on_a_hit_already_at_zero() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    create(&mut duel, catalog, A, DAY_OF_RESISTANCE, ON_ACTIVE);
+    let frog = create(&mut duel, catalog, A, OCEANIC_MIMIC_FROG, OWN_SUMMON);
+
+    let zero = hit_on_a(&mut duel, catalog, 1);
+    let kept = token(&duel, frog, TokenKey::SHIELD);
+    let lessened = hit_on_a(&mut duel, catalog, 2);
+
+    assert_eq!((zero, kept), (0, 1));
+    assert_eq!(lessened, 0);
+    assert_eq!(token(&duel, frog, TokenKey::SHIELD), 0);
+}
+
+#[test]
+fn thunderbeasts_targe_takes_one_from_a_hit_left_at_three_or_more_and_keeps_its_rounds() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    let targe = create(&mut duel, catalog, A, THUNDERBEASTS_TARGE, OWN_COMBAT);
+
+    let small = hit_on_a(&mut duel, catalog, 2);
+    let doubled = doubled_hit_on_a(&mut duel, catalog, 2);
+
+    assert_eq!((small, doubled), (2, 2 * 2 - 1));
+    assert_eq!(token(&duel, targe, TokenKey::ROUND_COUNT), 2);
+}
+
+#[test]
+fn stonehide_spends_nothing_on_a_hit_already_at_zero() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    create(&mut duel, catalog, A, DAY_OF_RESISTANCE, ON_ACTIVE);
+    let stonehide = create(&mut duel, catalog, A, STONEHIDE, ON_ACTIVE);
+
+    let zero = hit_on_a(&mut duel, catalog, 1);
+    let kept = token(&duel, stonehide, TokenKey::LIFE);
+    let lessened = hit_on_a(&mut duel, catalog, 3);
+
+    assert_eq!((zero, kept), (0, 3));
+    assert_eq!(lessened, 3 - 1 - 1);
+    assert_eq!(token(&duel, stonehide, TokenKey::LIFE), 2);
+}
+
+#[test]
+fn craggy_greatshield_takes_two_from_a_doubled_hit_for_one_usage() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    let craggy = create(&mut duel, catalog, A, CRAGGY_GREATSHIELD, ON_ACTIVE);
+
+    let lost = doubled_hit_on_a(&mut duel, catalog, 2);
+
+    assert_eq!(lost, 2 * 2 - 2);
+    assert_eq!(token(&duel, craggy, TokenKey::LIFE), 2);
+}
+
+#[test]
+fn full_plate_from_noelle_starts_with_two_points_and_shields_after_the_halving() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1602, 1201, 1301], FOES);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let points = a_token(&duel, FULL_PLATE, TokenKey::SHIELD);
+
+    let lost = hit_on_a(&mut duel, catalog, 5);
+
+    assert_eq!(points, 2);
+    assert_eq!(lost, 5_u32.div_ceil(2) - 2);
+    assert!(in_play(&duel, A, FULL_PLATE).is_empty());
+}
+
 /// Illuga with Hydro Barbara and Pyro Diluc.
 const ILLUGA: [u32; 3] = [1612, 1201, 1301];
 const AEDON: u32 = 116121;

@@ -181,7 +181,10 @@ fn watcher_tables() -> WatcherTables {
         global(
             UNSUPPORTED_GLOBAL,
             vec![padding],
-            trigger(WatcherTriggerType::LevelAvatarFinishDungeonCount, ""),
+            trigger(
+                WatcherTriggerType::FinishAllArenaChallengeWatcherInSchedule,
+                "",
+            ),
             1,
         ),
     ];

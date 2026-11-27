@@ -20,6 +20,7 @@ use open_shen_proto::game::{
 use open_shen_resources::{ItemUse, ItemUseOp};
 use open_shen_types::{DungeonId, Guid, PointId, Retcode, Uid};
 use open_shen_world_dungeon::candidate::{self, MATCH_TYPE_REQUEST, MemberState};
+use open_shen_world_dungeon::combat_end::{self, CombatEnd};
 use open_shen_world_dungeon::entry::dungeon_exists;
 use open_shen_world_dungeon::{
     CandidateTeam, CandidateTeamChanged, DungeonLeft, DungeonOutcome, DungeonScene, DungeonSettled,
@@ -314,7 +315,7 @@ const fn result_code(outcome: DungeonOutcome) -> u32 {
     }
 }
 
-/// Official `playerSettle`: each player's records and first pass, then the notify.
+/// Official `playerSettle`: each player's records and first pass, the notify, then the combat end.
 fn dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     let mode = match world.get::<DungeonScene>(settled.scene) {
         Some(instance) if instance.multi_player => RunMode::Multi,
@@ -340,7 +341,13 @@ fn dungeon_settled(world: &mut World, settled: &DungeonSettled) {
         {
             notify.detail = super::tower::settle_detail(world, settled);
         }
-        send(world, Recipient::Players(uids), notify);
+        send(world, Recipient::Players(uids.clone()), notify);
+    }
+
+    for uid in uids {
+        if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
+            combat_end::trigger(world, player, CombatEnd::DungeonSettle);
+        }
     }
 }
 
@@ -402,6 +409,8 @@ mod tests {
 
     use open_shen_player_core::dungeon_records::DungeonRecords;
     use open_shen_player_core::item::{BagLimits, count};
+    use open_shen_proto::Command;
+    use open_shen_proto::game::ServerCombatEndNotify;
     use open_shen_resources::{
         DropTables, DungeonRow, DungeonTables, ItemTables, MaterialRow, ResourcePack, RewardRow,
         SceneRow, SceneTables, Table, WeaponTables,
@@ -541,6 +550,34 @@ mod tests {
     fn daily(world: &World, uid: Uid) -> Option<u32> {
         let records = world.get::<DungeonRecords>(player(world, uid))?;
         records.daily.get(&DUNGEON).copied()
+    }
+
+    #[test]
+    fn every_settled_player_gets_the_dungeon_settle_combat_end_after_the_notify() {
+        let mut world = world();
+        let settled = settled(&mut world, true);
+
+        dungeon_settled(&mut world, &settled);
+
+        let sent = world.resource_mut::<Outbox>().take();
+        let kinds: Vec<_> = sent.iter().map(|out| out.packet.kind()).collect();
+        let settle_kind = DungeonSettleNotify::KIND;
+        let combat_end_kind = ServerCombatEndNotify::KIND;
+        assert_eq!(kinds, [settle_kind, combat_end_kind, combat_end_kind]);
+        let ends: Vec<_> = sent
+            .into_iter()
+            .skip(1)
+            .map(|out| {
+                let notify = ServerCombatEndNotify::try_from(out.packet).unwrap();
+                (out.to, notify.combat_end_type_list)
+            })
+            .collect();
+        let settle_end = vec![CombatEnd::DungeonSettle.code()];
+        let expected = [
+            (Recipient::Player(OWNER), settle_end.clone()),
+            (Recipient::Player(GUEST), settle_end),
+        ];
+        assert_eq!(ends, expected);
     }
 
     #[test]

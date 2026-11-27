@@ -1959,8 +1959,13 @@ impl Duel {
                 ));
             }
             for modifier in &script.modifiers {
-                if let Modifier::AddShield { points } = modifier {
-                    tokens.push((TokenKey::SHIELD, self.value(catalog, &ctx, *points)));
+                if let Modifier::AddShield {
+                    points: Some(points),
+                    token,
+                    ..
+                } = modifier
+                {
+                    tokens.push((*token, self.value(catalog, &ctx, *points)));
                 }
             }
         }

@@ -257,9 +257,15 @@ Rules per condition (agent unless marked official; each is one `apply` arm):
 - `TimeInc` (display role, applied by the challenge): each kill adds `per_kill` to the `InTime`.
 - `Survive`: `Broken` when the dying avatar's own player has no living avatar left (official
   `isAllAvatarDead`), so in co-op one player's wipe breaks it.
-- `CountLess` kinds: each matching input counts; `Broken` when `count > max`. `DownLess` and
-  `DieLess` both count `AvatarDied`, `BeatenLess` counts `AvatarBeaten`, `FrozenLess` counts
-  `AvatarFrozen`.
+- `CountLess` kinds: each matching input counts; `Broken` when `count > max`. `DieLess` counts
+  `AvatarDied`, `FrozenLess` counts `AvatarFrozen`.
+- `DownLess` (official `ChallengeCondDownLess`): param 0 the limit; starts `Meet`, each
+  `onAvatarDown` adds one, sends the count and breaks at the limit. `BeatenLess` (official
+  `ChallengeCondBeatenLess`): official init stores param 0 as the starting count and leaves the
+  limit 0, so it starts `Meet` showing the param and the first `onAvatarBeaten` breaks it. Neither
+  is fed: no 3.4 code calls `ChallengeComp::onAvatarDown`, and `onAvatarBeaten` runs only from
+  `Avatar::doHurt` on the hurt avatar's own group, which an avatar never has. No 3.4 or 7.2 type
+  composes either; both are built so one that does works.
 - Reaction counters: `ElementReactionCount` counts every class, `CrystalElementReactionCount`
   only `Crystallize`, `SwirlElementReactionCount` only `Swirl`.
 - `Trigger`: `TriggerFired` with an equal tag counts; `Met` at `goal` (official
@@ -277,7 +283,8 @@ Rules per condition (agent unless marked official; each is one `apply` arm):
   init, official `foreachUnfinishedChallengeCondition` never hands it a death, and neither does
   `for_conds`, so in a challenge it only ever counts as met. No 3.4 or 7.2 type composes it; it
   is built so one that does works.
-- `FlightGetBadge` is not built (activity content); a type composing it is refused at begin.
+- `FlightGetBadge` (17) has no official 3.4 class: `createChallengeCond` logs it as not
+  implemented and builds nothing, so it is not built here either.
 
 ### Challenges (`mod.rs`)
 
@@ -966,3 +973,22 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   the arena path official 3.4 raises `EVENT_SELECT_DIFFICULTY` from does not exist on 7.2 either.
   `ArenaChallengeMonsterLevel` maps `arena_challenge_id` 1 and `arena_challenge_level` 2.
   DUN-8 stays blocked as before.
+- [11-26-2026] (19:33:49) Design, `feat/world-group-challenge-down-beaten-flight-conds` (DUN-80),
+  from hk4e-sources `challenge_condition.cpp`, `challenge_comp.cpp`, `avatar.cpp` and
+  `group.cpp`: `CondKind::DownLess` (7) and `CondKind::BeatenLess` (8) as official
+  `ChallengeCondDownLess` and `ChallengeCondBeatenLess`, per Conditions, with
+  `Cond::on_avatar_down` and `Cond::on_avatar_beaten`. `BeatenLess` keeps official's init (param
+  0 is the starting count, the limit stays 0, so the first hit fails it). Nothing feeds them, as
+  in official: `ChallengeComp::onAvatarDown` has no caller, and `Avatar::doHurt` hands
+  `onAvatarBeaten` only to the avatar's own group (`Entity::getGroup`, set only by
+  `Group::addEntity`, which never takes an avatar). The 043 note that `DownLess` counts
+  `AvatarDied` is a plan guess official does not follow. `compose` is unchanged: no 3.4 type
+  composes conditions 7, 8 or 17, and the 7.2 `DungeonChallengeConfigData` uses only the same 25
+  types. `FlightGetBadge` (17) stays unbuilt: official 3.4 has no class for it. Unit tests in
+  `cond.rs`, one per condition; no in-game check, since no 7.2 challenge can reach them.
+- [11-26-2026] (19:41:08) Built as designed: `CondKind::DownLess` and `CondKind::BeatenLess` in
+  `kind.rs`, their states and `Cond::on_avatar_down` and `Cond::on_avatar_beaten` in `cond.rs`.
+  Tests `down_less_breaks_at_its_limit`,
+  `beaten_less_starts_at_its_param_and_breaks_on_the_first_hit` and
+  `down_and_beaten_less_need_their_param`, seen failing first on the `todo!()` stubs. DUN-80 is
+  done; no in-game check, as no 7.2 challenge composes the conditions.

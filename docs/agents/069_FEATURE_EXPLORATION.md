@@ -423,8 +423,14 @@ The 7.2 action types have no official 3.4 behaviour; each reading below is an ag
 `SET_QUEST_GLOBAL_VAR` (`"<key>,<value>"`) sets the var through player-quest's `set_global_var`,
 as the quest exec of that name; `GRANT_UNIQUE_ITEM` (`"<item>"`, a stack-limit-1 widget) grants
 one, cut to the stack limit (official `addItemBatchWithStackLimit`), only while the player holds
-none. `IMPROVE_TPS_STAMINA` is not built (Tasks). An `OfferingOpenState` row's `actionVec` runs
-when the row's open state opens (`OpenStateChanged` to non-zero, the shape of official
+none. `IMPROVE_TPS_STAMINA` (`"<points>"`, `"40"` on offering 19's levels 1 to 5) raises
+player-core's `MAX_TPS_STAMINA` (10080, hundredths) by the points, bounded by the 7.2
+`CONST_VALUE_TPS_STAMINA_LIMIT` plus `CONST_VALUE_TPS_EXTRA_STAMINA_LIMIT[0]`, and leaves
+`CUR_PERSIST_TPS_STAMINA` (10081) as it is, as official `addPersistStaminaLimit` leaves the
+current stamina (agent pick by that analogy; no reason notify, 7.2's `PropChangeReason` has no
+offering value). Both props start at `CONST_VALUE_TPS_STAMINA_LIMIT`, also in older saves.
+
+An `OfferingOpenState` row's `actionVec` runs when the row's open state opens (`OpenStateChanged` to non-zero, the shape of official
 `onOpenStateChange` hooks), so once per opening: `SET_OPEN_STATE` (`"<id>,<value>"`) through
 player-core's `open_state::set`; `ADD_SCENE_TAG` and `DEL_SCENE_TAG` (`"<scene>,<tag>"`) as
 player-quest's `SetSceneTag`; `UNLOCK_POINT` (`"<point>"` in the row's `sceneID`, or
@@ -1791,11 +1797,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `actionVec` (`SET_OPEN_STATE`, `ADD_SCENE_TAG`, `DEL_SCENE_TAG`, `UNLOCK_POINT`,
   `REFRESH_GROUP_SUITE`, `PLAY_CUTSCENE`) and the open state ids of the post-3.4 offerings
   (`OPEN_STATE_OFFERINGPARI` and later), as designed under `offering`.
-- [ ] Client recovery: the 7.2 client's `PROP_MAX_TPS_STAMINA` number (and whether
-  `IMPROVE_TPS_STAMINA` also fills `PROP_CUR_PERSIST_TPS_STAMINA`); until then offering 19's
-  `IMPROVE_TPS_STAMINA` is logged as not built. Genshin-Reverse's 7.1 metadata index names both
-  props without their numbers, and neither the maintainer-supplied 7.2 version dump nor
-  player-core's `PlayerProp` has them.
+- [x] Client recovery: the 7.2 client's `PROP_MAX_TPS_STAMINA` number (10080, with
+  `PROP_CUR_PERSIST_TPS_STAMINA` 10081), then offering 19's `IMPROVE_TPS_STAMINA` as designed
+  under `offering`.
 - [x] Stage 2 rows for explore, reputation and investigation; `explore.rs`, `investigation.rs`
   and `reputation.rs` without requests, tests first each; the seam's `GetInvestigationMonsterReq`
   and explore point routes.
@@ -2501,3 +2505,10 @@ None.
 - [11-26-2026] (18:21:55) Client recovery (`fix/proto-v72-recover-fields-b`): the 7.2 client's prop type enum
   declares `PROP_MAX_TPS_STAMINA` = 10080 and `PROP_CUR_PERSIST_TPS_STAMINA` = 10081, so the
   Tasks item's numbers are settled; `IMPROVE_TPS_STAMINA` itself is still not built (FEA-143).
+- [11-26-2026] (19:23:13) On `feat/feature-widget-build-recovered-fields`: `IMPROVE_TPS_STAMINA`
+  built as designed under `offering`. Player-core gains `MAX_TPS_STAMINA` (10080) and
+  `CUR_PERSIST_TPS_STAMINA` (10081) as a max and current pair like the dive stamina,
+  `StaminaRules::tps` from `CONST_VALUE_TPS_STAMINA_LIMIT`, and fills both at that limit on any
+  load that lacks them. Agent pick: the current is not filled, as official
+  `addPersistStaminaLimit`. Tests seen failing against `todo!()` stubs first; the in-game check
+  under FEA-143 is not run.

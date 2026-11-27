@@ -182,7 +182,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `WEEKLY_BOSS_KILL` (any weekly boss domain run, or an open-world kill whose `group:config` p0
   lists), `WORLD_BOSS_REWARD` (each open-world boss chest take; with p0 set its refresh raises
   it to player-core's lifetime takes), `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` (p0 or more
-  field avatars of one element at the win) and `DUNGEON_ENTRY_TO_BE_EXPLORED` (entrance p0).
+  field avatars of one element at the win), `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (a p2 dungeon
+  won with an own field avatar of p1 at level p0, an assumed order) and
+  `DUNGEON_ENTRY_TO_BE_EXPLORED` (entrance p0).
 - `table/equip.rs`: `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`,
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
   only with trace back `1`), `SPECIFIED_WEAPON_UPGRADE` and `SPECIFIED_WEAPON_AWAKEN`

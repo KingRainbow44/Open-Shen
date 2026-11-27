@@ -148,7 +148,8 @@ const OFFERING_REWARD: RewardId = RewardId(8107);
 /// `OPEN_STATE_SNOW_MOUNTAIN_ELDER_TREE`, `OPEN_STATE_ORAIONOKAMI`, `OPEN_STATE_LUMEN_STONE`.
 const OFFERING_OPEN_STATES: [u32; 3] = [1406, 2000, 2600];
 
-/// Levels 0 to 2, each granting `WIDGET`; level 2 also sets `SHRINE_VAR` to 1.
+/// Levels 0 to 2, each granting `WIDGET`; level 1 raises TPS stamina by 40, level 2 sets
+/// `SHRINE_VAR` to 1.
 pub(crate) const OFFERING_SHRINE: u32 = 4;
 /// `OPEN_STATE_NORDKALAI_OFFERING_01`, the shrine's; opening it runs the row's actions.
 pub(crate) const SHRINE_OPEN_STATE: u32 = 6004;
@@ -354,7 +355,7 @@ fn target(id: u32, investigation_id: u32) -> InvestigationTargetRow {
         progress: 3,
         reward_id: TARGET_REWARD,
         trigger_config: TriggerConfig {
-            trigger: TypeName::Known(WatcherTriggerType::LevelAvatarFinishDungeonCount),
+            trigger: TypeName::Known(WatcherTriggerType::FinishAllArenaChallengeWatcherInSchedule),
             params: ["", "", "", "", ""].map(Box::from),
         },
         ..InvestigationTargetRow::default()
@@ -475,10 +476,11 @@ fn shrine_levels() -> [OfferingLevelRow; 3] {
         OfferingActionType::SetQuestGlobalVar,
         format!("{SHRINE_VAR},1"),
     );
+    let tps = offering_action(OfferingActionType::ImproveTpsStamina, "40".into());
     [
         offering_level(OFFERING_SHRINE, 0, 0),
         OfferingLevelRow {
-            action_vec: vec![widget()],
+            action_vec: vec![widget(), tps],
             ..offering_level(OFFERING_SHRINE, 1, 1)
         },
         OfferingLevelRow {

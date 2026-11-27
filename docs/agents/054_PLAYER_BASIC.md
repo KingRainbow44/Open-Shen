@@ -2036,3 +2036,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   or the popup itself is left. The v72 mapping matches the 7.2 layout for every mapped field;
   four bools (7, 12, 13, 14; 7 hides the popup) and `ItemHint` field 5 stay unmapped. Rerun
   ACC-76; if the Mora still misses, trace the popup's list at runtime (client recovery). Not run.
+- [11-26-2026] (19:23:13) On `feat/feature-widget-build-recovered-fields` (069's
+  `IMPROVE_TPS_STAMINA`, FEA-143): `PlayerProp` gains `MaxTpsStamina` (10080) and
+  `CurPersistTpsStamina` (10081), recovered from the 7.2 client, both `Basic` and paired like the
+  dive stamina (current capped at its max), bounded 0 to 40000 (the 7.2
+  `CONST_VALUE_TPS_STAMINA_LIMIT` 200 plus `CONST_VALUE_TPS_EXTRA_STAMINA_LIMIT[0]` 200).
+  `StaminaRules::tps` reads the first; every load that lacks the props sets both to it. Tests
+  `a_first_login_starts_tps_stamina_full_at_its_base_limit` and
+  `the_tps_stamina_bound_is_the_7_2_tps_limit_plus_its_extra`, seen failing first.

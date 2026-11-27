@@ -1,6 +1,7 @@
 //! The world side of dungeons: instances, pass rules, entering and quitting, revives, settle.
 
 pub mod candidate;
+pub mod combat_end;
 pub mod config;
 pub mod data;
 pub mod def;
@@ -82,7 +83,9 @@ fn build(r: &mut Registrar) {
     r.on_event(candidate::on_invite_accept_move);
     r.on_event(candidate::on_left_scene);
     r.on_event(candidate::on_member_left);
+    r.on_event(combat_end::on_transfer_finished);
     r.on_player(PlayerPhase::Leaving, candidate::on_leaving_world);
+    r.on_notify(combat_end::on_client_removed);
     r.on_request(candidate::on_change_avatar);
     r.on_request(candidate::on_create);
     r.on_request(candidate::on_invite);

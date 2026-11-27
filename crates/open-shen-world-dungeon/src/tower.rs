@@ -33,6 +33,7 @@ use open_shen_world_scene::scene::{SceneLayouts, scene_entity};
 use open_shen_world_scene::team::current_avatar;
 use tracing::warn;
 
+use crate::combat_end::{self, CombatEnd};
 use crate::data::data_key;
 use crate::def::DungeonDef;
 use crate::enter::{EnterPlan, ReturnPoint, check_enter, enter};
@@ -563,6 +564,7 @@ pub fn set_up_team(
     current_avatar(world, player)
         .ok_or(DungeonError::Rejected("the owner has no current avatar"))?;
 
+    combat_end::trigger(world, player, CombatEnd::TowerHalfLevelEnd);
     send(
         world,
         Recipient::Player(owner),
@@ -868,7 +870,7 @@ fn is_settled(world: &World, scene: Entity) -> bool {
         .is_some_and(|instance| matches!(instance.phase, DungeonPhase::Settled(_)))
 }
 
-/// Official `onDungeonSettle` starts with `delAllBuffs`.
+/// Official `onDungeonSettle` starts with `delAllBuffs`, then the level's combat end.
 pub(crate) fn on_settled(world: &mut World, settled: &DungeonSettled) {
     if !is_settled(world, settled.scene) {
         return;
@@ -882,6 +884,7 @@ pub(crate) fn on_settled(world: &mut World, settled: &DungeonSettled) {
     }
     if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
         del_all_buffs(world, player);
+        combat_end::trigger(world, player, CombatEnd::TowerLevelEnd);
     }
 }
 
@@ -889,7 +892,7 @@ pub(crate) fn on_settled(world: &mut World, settled: &DungeonSettled) {
 mod tests {
     use std::collections::BTreeMap;
 
-    use open_shen_proto::game::{DungeonDataNotify, GadgetBornType};
+    use open_shen_proto::game::{DungeonDataNotify, GadgetBornType, ServerCombatEndNotify};
     use open_shen_types::{ElementType, EntityCategory, EntityId, Vec3};
     use open_shen_world_combat::add_team_buff;
     use open_shen_world_gadget::GadgetType;
@@ -1108,6 +1111,25 @@ mod tests {
     }
 
     #[test]
+    fn set_up_team_ends_the_first_halfs_combat() {
+        let mut harness = Harness::new();
+        let level = TowerLevelPlan {
+            teams: teams(),
+            ..plan(TOWER, Vec::new())
+        };
+        let scene = enter_tower(&mut harness, level);
+        harness.sent::<ServerCombatEndNotify>();
+
+        set_up(&mut harness, scene, 2).unwrap();
+
+        let sent = harness.sent::<ServerCombatEndNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Player(OWNER));
+        let half_end = CombatEnd::TowerHalfLevelEnd.code();
+        assert_eq!(sent[0].1.combat_end_type_list, [half_end]);
+    }
+
+    #[test]
     fn set_up_team_refuses_team_0_one_past_the_chosen_and_an_empty_one() {
         let mut harness = Harness::new();
         let level = TowerLevelPlan {
@@ -1253,6 +1275,25 @@ mod tests {
         harness.settle();
 
         assert!(team_buffs(&harness).is_empty());
+    }
+
+    #[test]
+    fn the_settle_ends_the_levels_combat() {
+        let mut harness = Harness::new();
+        enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME]));
+        let player = harness.player(OWNER);
+        harness.sent::<ServerCombatEndNotify>();
+
+        surrender(&mut harness.world, player).unwrap();
+        harness.settle();
+
+        let sent = harness.sent::<ServerCombatEndNotify>();
+        let level_end = CombatEnd::TowerLevelEnd.code();
+        let lists: Vec<_> = sent
+            .into_iter()
+            .map(|(_, notify)| notify.combat_end_type_list)
+            .collect();
+        assert_eq!(lists, [vec![level_end]]);
     }
 
     #[test]

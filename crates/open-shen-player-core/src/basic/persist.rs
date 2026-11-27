@@ -73,6 +73,12 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     }
     // Official starts it at 1; older saves lack it and the client then refuses every teleport.
     props.entry(PlayerProp::IsTransferable).or_insert(1);
+
+    // Saves from before the TPS props were numbered lack both.
+    let tps = i64::from(world.resource::<StaminaRules>().tps.0);
+    props.entry(PlayerProp::MaxTpsStamina).or_insert(tps);
+    props.entry(PlayerProp::CurPersistTpsStamina).or_insert(tps);
+
     world.entity_mut(root).insert((
         profile_from_bin(bin.profile.unwrap_or_default()),
         ContentAudits {

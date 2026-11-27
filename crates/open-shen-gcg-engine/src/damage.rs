@@ -8,7 +8,7 @@ use crate::output::{DamageDetail, Msg, Reason};
 use crate::preview::Attach;
 use crate::reaction::attach_token;
 use crate::resolve::{Action, SkillUse};
-use crate::script::{Effect, TriggerPoint};
+use crate::script::{Effect, Modifier, TriggerPoint};
 use crate::state::{Duel, Life};
 use crate::trigger::{Event, ScriptCtx};
 
@@ -30,10 +30,10 @@ pub(crate) struct Damage {
     pub(crate) from_seq: u32,
 }
 
-/// What shields left of a hit, the ones it emptied, and each that took some of it.
+/// What shields left of a hit, what spending them set off, and each that took some of it.
 struct Absorbed {
     left: u32,
-    emptied: Vec<CardGuid>,
+    actions: Vec<Action>,
     shields: Vec<DamageDetail>,
 }
 
@@ -85,11 +85,7 @@ impl Duel {
             self.stats[target_side].shield_absorbed += revision.halved;
             let absorbed = self.absorb(catalog, damage.target, revision.amount);
             details.extend(absorbed.shields);
-            for shield in absorbed.emptied {
-                if self.leaves_when_emptied(catalog, shield) {
-                    actions.extend(self.leave_play(catalog, shield, Reason::EffectDamage));
-                }
-            }
+            actions.extend(absorbed.actions);
 
             absorbed.left
         };
@@ -209,22 +205,6 @@ impl Duel {
             .sum()
     }
 
-    /// A shield card leaves once emptied, unless it still prepares a skill.
-    fn leaves_when_emptied(&self, catalog: &CardCatalog, card: CardGuid) -> bool {
-        self.shield_skill(catalog, card).is_some() && self.prepared_skill(catalog, card).is_none()
-    }
-
-    /// The skill of `card` whose script adds its shield.
-    fn shield_skill(&self, catalog: &CardCatalog, card: CardGuid) -> Option<SkillId> {
-        self.scripted_skills(catalog, card)
-            .into_iter()
-            .find(|skill| {
-                catalog
-                    .script(*skill)
-                    .is_some_and(|script| script.adds_shield())
-            })
-    }
-
     /// Applies `element` to the target's aura; the caller queues the reaction it returns.
     pub(crate) fn react(
         &mut self,
@@ -271,62 +251,63 @@ impl Duel {
         reaction
     }
 
-    /// Statuses, then combat statuses if the target is active (official `GCGEffectAddShield`).
+    /// Each `AddShield` covering `target` on what is left, as official `GCGEffectAddShield`.
     fn absorb(&mut self, catalog: &CardCatalog, target: CardGuid, amount: u32) -> Absorbed {
         let owner = self.owner(target);
-        let mut shields = self
-            .character(target)
-            .expect("checked alive")
-            .attachments
-            .clone();
-        if self.active(owner) == Some(target) {
-            shields.extend(&self.fields[owner.index()].combat_statuses);
-        }
-
         let mut left = amount;
-        let mut emptied = Vec::new();
+        let mut actions = Vec::new();
         let mut details = Vec::new();
-        for shield in shields {
-            let points = self.cards[&shield]
-                .tokens
-                .get(&TokenKey::SHIELD)
-                .copied()
-                .unwrap_or(0);
-            let points = u32::try_from(points).unwrap_or(0);
-            if left == 0 || points == 0 {
+        for shield in self.shields(catalog, target) {
+            let Modifier::AddShield {
+                points,
+                token,
+                deduction_per_shield,
+                limit_one_times,
+                min_damage_limit,
+                ignore_shield_cost,
+            } = shield.modifier
+            else {
+                continue;
+            };
+            let card = shield.card;
+            let below = left == 0 || left < min_damage_limit;
+            if below || deduction_per_shield == 0 || !self.in_play(card) {
                 continue;
             }
-            let absorbed = points.min(left);
-            left -= absorbed;
-            let remaining = i32::try_from(points - absorbed).expect("came from an i32");
-            self.cards
-                .get_mut(&shield)
-                .expect("listed shield")
-                .tokens
-                .insert(TokenKey::SHIELD, remaining);
-            self.emit_token(
-                shield,
-                TokenKey::SHIELD,
-                points,
-                points - absorbed,
-                Reason::Effect,
-            );
-            self.stats[owner.index()].shield_absorbed += absorbed;
-            details.extend(
-                self.shield_skill(catalog, shield)
-                    .map(|skill| DamageDetail {
-                        card: Some(shield),
-                        skill,
-                    }),
-            );
-            if absorbed == points {
-                emptied.push(shield);
+
+            let held = self.cards[&card].tokens.get(&token).copied().unwrap_or(0);
+            let held = u32::try_from(held).unwrap_or(0);
+            let usable = match limit_one_times {
+                0 => held,
+                limit => held.min(limit),
+            };
+            if usable == 0 {
+                continue;
+            }
+
+            let taken = left.min(usable.saturating_mul(deduction_per_shield));
+            left -= taken;
+            self.stats[owner.index()].shield_absorbed += taken;
+            details.push(DamageDetail {
+                card: Some(card),
+                skill: shield.skill,
+            });
+            if ignore_shield_cost {
+                continue;
+            }
+
+            let after = held - taken.div_ceil(deduction_per_shield);
+            let after_token = i32::try_from(after).expect("came from an i32");
+            actions.extend(self.set_token(catalog, card, token, after_token, Reason::Effect));
+            let spent = after == 0 && points.is_some() && self.in_play(card);
+            if spent && self.prepared_skill(catalog, card).is_none() {
+                actions.extend(self.leave_play(catalog, card, Reason::EffectDamage));
             }
         }
 
         Absorbed {
             left,
-            emptied,
+            actions,
             shields: details,
         }
     }
@@ -353,6 +334,16 @@ mod tests {
     const HALVE: u32 = 900_006;
     const GUARD: u32 = 900_007;
     const INFUSE: u32 = 900_008;
+    /// Its usages as shield, one a hit.
+    const ONCE: u32 = 900_009;
+    /// `ONCE` on a hit of at least 3.
+    const LEAST_THREE: u32 = 900_010;
+    /// `ONCE` that spends nothing.
+    const FREE: u32 = 900_011;
+    /// A combat status with 2 shield points.
+    const WALL: u32 = 900_012;
+    /// A summon with 1 `SHIELD` usage, 2 damage a point, one point a hit.
+    const BUNNY: u32 = 900_013;
     const ON_ACTIVE: Place = Place::Status { on: Target::Active };
 
     /// One status per id above, each holding its one modifier and two usages.
@@ -372,6 +363,20 @@ mod tests {
                 INFUSE,
                 r#"{"type": "AttachPhysicDamageToElement", "element": "Pyro"}"#,
             ),
+            (
+                ONCE,
+                r#"{"type": "AddShield", "token": 8, "limit_one_times": 1}"#,
+            ),
+            (
+                LEAST_THREE,
+                r#"{"type": "AddShield", "token": 8, "limit_one_times": 1,
+                    "min_damage_limit": 3}"#,
+            ),
+            (
+                FREE,
+                r#"{"type": "AddShield", "token": 8, "limit_one_times": 1,
+                    "ignore_shield_cost": true}"#,
+            ),
         ];
         let mut catalog = catalog;
         for (id, modifier) in cards {
@@ -380,6 +385,16 @@ mod tests {
         }
 
         catalog.build()
+    }
+
+    /// `WALL` and `BUNNY` on top of `catalog`.
+    fn shield_cards(catalog: TestCatalog) -> TestCatalog {
+        let wall = r#""modifiers": [{"type": "AddShield", "points": 2}]"#;
+        let bunny = r#""usage": {"count": 1, "token": 7}, "modifiers": [{"type": "AddShield",
+            "deduction_per_shield": 2, "limit_one_times": 1}]"#;
+        let catalog = with_card(catalog, WALL, GcgCardType::OnStage, wall);
+
+        with_card(catalog, BUNNY, GcgCardType::Summon, bunny)
     }
 
     /// Puts each status of `ids` on `owner`'s active character.
@@ -450,17 +465,6 @@ mod tests {
             skill: SkillId(1),
             from_seq: 0,
         }
-    }
-
-    fn shield(duel: &mut Duel, owner: Controller, points: i32) -> CardGuid {
-        let guid = duel.add_card(crate::ids::CardId(1), owner, Zone::Modify);
-        duel.cards
-            .get_mut(&guid)
-            .unwrap()
-            .tokens
-            .insert(TokenKey::SHIELD, points);
-
-        guid
     }
 
     fn reaction_bonus(catalog: TestCatalog) -> TestCatalog {
@@ -535,12 +539,11 @@ mod tests {
 
     #[test]
     fn piercing_damage_skips_shields_and_reactions() {
-        let catalog = CardCatalog::for_tests().build();
+        let catalog = modifiers(CardCatalog::for_tests());
         let mut duel = in_main(&catalog, [0, 0]);
         let target = duel.active(Controller::B).unwrap();
         cryo_aura(&mut duel, &catalog, target);
-        let guard = shield(&mut duel, Controller::B, 2);
-        duel.character_mut(target).unwrap().attachments.push(guard);
+        let guard = statuses(&mut duel, &catalog, Controller::B, &[GUARD])[0];
 
         let triggered = duel.deal(&catalog, hit(&duel, DamageElement::Piercing, 3));
 
@@ -555,29 +558,30 @@ mod tests {
     }
 
     #[test]
-    fn shields_absorb_before_hp_in_board_order() {
-        let catalog = CardCatalog::for_tests().build();
+    fn stacked_shields_act_in_board_order_each_on_what_the_one_before_left() {
+        let catalog = modifiers(shield_cards(CardCatalog::for_tests()));
         let mut duel = in_main(&catalog, [0, 0]);
-        let target = duel.active(Controller::B).unwrap();
-        let combat = shield(&mut duel, Controller::B, 2);
-        duel.fields[1].combat_statuses.push(combat);
-        let status = shield(&mut duel, Controller::B, 1);
-        duel.character_mut(target).unwrap().attachments.push(status);
+        let summon = Place::Summon { side: Side::Own };
+        let bunny = create(&mut duel, &catalog, Controller::B, BUNNY, summon);
+        let combat = Place::CombatStatus { side: Side::Own };
+        let wall = create(&mut duel, &catalog, Controller::B, WALL, combat);
+        let once = statuses(&mut duel, &catalog, Controller::B, &[ONCE])[0];
+        duel.take_log();
 
-        duel.deal(&catalog, hit(&duel, DamageElement::Physical, 4));
+        let lost = physical_hit(&mut duel, &catalog, 6);
 
-        assert_eq!(duel.cards[&status].tokens[&TokenKey::SHIELD], 0);
-        assert_eq!(duel.cards[&combat].tokens[&TokenKey::SHIELD], 0);
-        assert_eq!(duel.character(target).unwrap().hp, 9);
-        assert_eq!(duel.stats[1].shield_absorbed, 3);
-        let changed: Vec<CardGuid> = msgs(&duel.take_log())
+        assert_eq!(lost, 6 - 1 - 2 - 2);
+        assert_eq!(duel.stats[1].shield_absorbed, 1 + 2 + 2);
+        let spent: Vec<(CardGuid, i32)> = msgs(&duel.take_log())
             .into_iter()
             .filter_map(|msg| match msg {
-                Msg::TokenChange { card, token, .. } if *token == TokenKey::SHIELD => Some(*card),
+                Msg::TokenChange {
+                    card, token, after, ..
+                } if *token != TokenKey::HP => Some((*card, *after)),
                 _ => None,
             })
             .collect();
-        assert_eq!(changed, [status, combat]);
+        assert_eq!(spent, [(once, 1), (wall, 0), (bunny, 0)]);
     }
 
     #[test]
@@ -899,5 +903,87 @@ mod tests {
             on(defender[0], GUARD),
         ];
         assert_eq!(details, expected);
+    }
+
+    #[test]
+    fn a_shield_takes_what_the_multiply_and_halving_left() {
+        let catalog = modifiers(CardCatalog::for_tests());
+        let mut duel = in_main(&catalog, [0, 0]);
+        statuses(&mut duel, &catalog, Controller::A, &[DOUBLE]);
+        statuses(&mut duel, &catalog, Controller::B, &[HALVE, ONCE]);
+
+        let lost = physical_hit(&mut duel, &catalog, 3);
+
+        assert_eq!(lost, 3 * 2 / 2 - 1);
+        assert_eq!(usages(&duel, Controller::B, ONCE), 1);
+    }
+
+    #[test]
+    fn a_hit_already_at_zero_spends_no_shield() {
+        let catalog = modifiers(CardCatalog::for_tests());
+        let mut duel = in_main(&catalog, [0, 0]);
+        statuses(&mut duel, &catalog, Controller::B, &[LESSEN, ONCE]);
+
+        let first = physical_hit(&mut duel, &catalog, 1);
+        let kept = usages(&duel, Controller::B, ONCE);
+        let second = physical_hit(&mut duel, &catalog, 2);
+
+        assert_eq!((first, kept), (0, 2));
+        assert_eq!(second, 0);
+        assert_eq!(usages(&duel, Controller::B, ONCE), 1);
+    }
+
+    #[test]
+    fn a_hit_left_below_the_minimum_passes_the_shield_untouched() {
+        let catalog = modifiers(CardCatalog::for_tests());
+        let mut duel = in_main(&catalog, [0, 0]);
+        statuses(&mut duel, &catalog, Controller::B, &[LEAST_THREE]);
+
+        let small = physical_hit(&mut duel, &catalog, 2);
+        let kept = usages(&duel, Controller::B, LEAST_THREE);
+        let big = physical_hit(&mut duel, &catalog, 3);
+
+        assert_eq!((small, kept), (2, 2));
+        assert_eq!(big, 2);
+        assert_eq!(usages(&duel, Controller::B, LEAST_THREE), 1);
+    }
+
+    #[test]
+    fn a_shield_of_two_per_point_spends_a_whole_point_on_one_damage_and_stays_on_its_summon() {
+        let catalog = modifiers(shield_cards(CardCatalog::for_tests()));
+        let mut duel = in_main(&catalog, [0, 0]);
+        let summon = Place::Summon { side: Side::Own };
+        let bunny = create(&mut duel, &catalog, Controller::B, BUNNY, summon);
+
+        let lost = physical_hit(&mut duel, &catalog, 1);
+
+        assert_eq!(lost, 0);
+        assert_eq!(duel.cards[&bunny].tokens[&TokenKey::SHIELD], 0);
+        assert_eq!(duel.cards[&bunny].zone, Zone::Summon);
+    }
+
+    #[test]
+    fn a_shield_ignoring_its_cost_takes_its_share_and_spends_nothing() {
+        let catalog = modifiers(CardCatalog::for_tests());
+        let mut duel = in_main(&catalog, [0, 0]);
+        statuses(&mut duel, &catalog, Controller::B, &[FREE]);
+
+        let first = physical_hit(&mut duel, &catalog, 2);
+        let second = physical_hit(&mut duel, &catalog, 2);
+
+        assert_eq!((first, second), (1, 1));
+        assert_eq!(usages(&duel, Controller::B, FREE), 2);
+    }
+
+    #[test]
+    fn a_shield_counting_usages_leaves_with_its_last_one() {
+        let catalog = modifiers(CardCatalog::for_tests());
+        let mut duel = in_main(&catalog, [0, 0]);
+        let once = statuses(&mut duel, &catalog, Controller::B, &[ONCE])[0];
+
+        let lost = [1, 1].map(|amount| physical_hit(&mut duel, &catalog, amount));
+
+        assert_eq!(lost, [0, 0]);
+        assert_eq!(duel.cards[&once].zone, Zone::Removed);
     }
 }

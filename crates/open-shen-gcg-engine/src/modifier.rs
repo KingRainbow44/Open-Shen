@@ -14,10 +14,10 @@ const SWITCH_DICE: u8 = 1;
 
 /// A modifier in play: the card holding it and the skill whose script declares it.
 #[derive(Clone, Debug)]
-struct Held {
-    card: CardGuid,
-    skill: SkillId,
-    modifier: Modifier,
+pub(crate) struct Held {
+    pub(crate) card: CardGuid,
+    pub(crate) skill: SkillId,
+    pub(crate) modifier: Modifier,
 }
 
 /// A modifier that acted, to give up what `spend` names and a per-round use.
@@ -119,6 +119,21 @@ impl Duel {
         }
 
         held
+    }
+
+    /// `target`'s side's `AddShield`s covering it, in board order.
+    pub(crate) fn shields(&self, catalog: &CardCatalog, target: CardGuid) -> Vec<Held> {
+        let side = self.owner(target);
+        let covers = |card: CardGuid| match self.own_character(card) {
+            Some(character) => character == target,
+            None => self.active(side) == Some(target),
+        };
+
+        self.held(catalog, side)
+            .into_iter()
+            .filter(|held| matches!(held.modifier, Modifier::AddShield { .. }))
+            .filter(|held| covers(held.card))
+            .collect()
     }
 
     /// Whether `card`'s modifiers act for `subject` (a character, or a summon's own damage).

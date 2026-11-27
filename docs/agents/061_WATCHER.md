@@ -657,7 +657,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `PublishCustomDungeonEvent` | 1 | `PUBLISH_CUSTOM_DUNGEON` 1 | 073 `report` | M8+ |
 | `RoutineFinishEvent` | 1 | `FINISH_ROUTINE` 1 | 069 `report` | M8+ |
 | `UnlockCodexEvent` | 1 | `UNLOCK_SPECIFIC_ANIMAL_CODEX` 1 | 067 `report` | M8+ |
-| `VehicleDashEvent` | 1 | `VEHICLE_DASH` 1 | 042 `AvatarMotionChanged` leaving a skiff dash, 048 `rider_vehicle_type` (route); built | M8+ |
+| `VehicleDashEvent` | 1 | `VEHICLE_DASH` 1 | 042 `AvatarMotionChanged` leaving a skiff dash, 048 `rider_vehicle_type`, and 048 `VehicleDashEnded` from the vehicle's own move (route); built | M8+ |
 | `VehicleFriendsEvent` | 1 | `VEHICLE_FRIENDS` 1 | 048 `VehicleEntered` of a swap (route); built | M8+ |
 | `VehicleKilledEvent` | 1 | `VEHICLE_KILLED_BY_MONSTER` 1 | 051 vehicle (route; assumed) | M8+ |
 | `FishingEmptyPoolEvent` | 0 | `EMPTY_FISH_POOL` 0 | 069 `report` | M8+ |
@@ -1190,6 +1190,17 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3 rows) waits on an arena challenge activity
   (FEA-285) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (no row) on open question 2 (Progress,
   11-26 19:27).
+- [ ] The 3.4 kinds the 7.2 rows use that still have no entry, most used first:
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3), `GADGET_INTERACTABLE`,
+  `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` (1 each);
+  `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` are built (Progress, 11-26 06:30).
+  `OBTAIN_AVATAR` and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` have no 7.2 row and are built on
+  assumed slot orders (open questions 1 and 2).
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3, waits on an arena challenge activity),
+  `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 each); `GADGET_INTERACTABLE`,
+  `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` are built (Progress,
+  11-26 05:37). `OBTAIN_AVATAR` (open question 1) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (open
+  question 2, Progress 11-26 19:33) have no 7.2 row and are built on assumed slot orders.
 
 ## Open questions
 
@@ -1203,7 +1214,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
    dungeon ids? Official `LevelAvatarFinishDungeonCountWatcher` adds 1 on a listed dungeon's
    `FinishDungeonEvent` when an avatar of the player's scene team is at that level or above and
    listed; the param struct holds the level first, but the parser has no body and no 3.4 or 7.2
-   row uses the kind. Recommended: p0 the level, p1 the avatars, p2 the dungeons. Not built.
+   row uses the kind. Recommended: p0 the level, p1 the avatars, p2 the dungeons.
+   Assumed (orchestrator, 2026-11-26), human to confirm: built with the recommended order.
 
 ## Progress
 
@@ -2456,3 +2468,36 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
     question 1's recommended slots until the human confirms them.
   - The tasks entry for these kinds is reworded to one list, and `START_AVATAR_EXPEDITION` gets
     the in-game check QST-253 lacked, blocked like `OBTAIN_AVATAR`'s as no 7.2 row uses it.
+- [11-26-2026] (19:24:51) on `fix/player-watcher-skiff-dash-from-vehicle-move` (QST-171, L18-6):
+  the 7.2 client sends `SKIFF_DASH` only on the skiff's own `ENTITY_MOVE`, never on the rider's
+  avatar, so official 3.4's `Avatar::setMotionState` route never fed `VEHICLE_DASH`. Design: 048's
+  `Vehicle` keeps official `Entity::last_motion_state_change_time_ms_` beside its kept motion;
+  `Vehicle::dash_ended(state, scene_time_ms)` (plain, unit-tested) names the driver seat's rider
+  and the whole seconds when a kept change leaves `SKIFF_DASH` with the clock not run back, as
+  official credits the dash to its rider and reads the type from the rider's vehicle;
+  `on_vehicle_move` raises `VehicleDashEnded { uid, vehicle_type, dash_s }` from it, and the seam
+  feeds it to the rider as `WatcherEvent::VehicleDashed`. The avatar route stays, so a client
+  sending both counts a dash twice (only 81078, progress 1, reads the kind). Official
+  `AccelerateEvent` (also on entering `SKIFF_DASH`) has no consumer on main. Tests
+  `a_kept_move_off_a_skiff_dash_credits_its_driver_with_its_whole_seconds` and
+  `a_driver_s_move_off_a_dash_raises_the_dash_for_the_driver` in world-gadget, seen failing first;
+  in-game check under QST-171, not run.
+- [11-26-2026] (19:33:49) Design, `feat/world-group-challenge-down-beaten-flight-conds` (QST-237),
+  on open question 2's assumed order (p0 the least level, p1 the avatar ids, p2 the dungeon ids):
+  `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` is a `server` entry on `DungeonFinished`, in code order
+  after `DUNGEON_MIST_TRIAL_STAT`. `dungeon::level_avatar_finish_dungeon_count`, as official
+  `LevelAvatarFinishDungeonCountWatcher::tryUpdateProgressImpl`: nothing unless p2 lists the run's
+  dungeon (an empty list matches none), then one step when any of the player's own field avatars
+  (official `foreachMyAvatarInSceneTeam`, the `FieldAvatars` the player owns) is at level p0 or
+  above and listed in p1. No refresh: official is a plain `ServerWatcher`. The tests that used it
+  as the kind no handler drives use `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` now. Unit
+  test in `table/dungeon.rs`: a listed domain won with a listed avatar at the level counts; one
+  below it, an unlisted avatar or an unlisted domain does not. In-game check under QST-237 on a
+  pack edit, since no 7.2 row has the kind.
+- [11-26-2026] (19:41:08) Built the 19:33:49 design: `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` in
+  `table/dungeon.rs` and its `HANDLERS` entry; the unsupported-kind tests (`api.rs`, `report.rs`,
+  `testing.rs`, feature-exploration's `testing.rs`) use
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`. Tests
+  `a_listed_domain_won_with_a_listed_avatar_at_the_level_counts` and
+  `a_listed_avatar_off_the_field_does_not_count`, seen failing first on the `todo!()` stub.
+  In-game check under QST-237 in `docs/CATALOGUE.md`, on a pack edit, not run.

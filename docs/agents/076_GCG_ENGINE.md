@@ -463,11 +463,11 @@ Pipeline, in order, as official `GCGSkillLogic::doDamage` (`skill/gcg_skill_logi
    reaction bonus, then each flat revision in board order, attacker's first (agent; no official
    condition reads it). An `ElementShell` of the hit's element takes it to 0 and leaves the
    target's being-hit modifiers and halving unused (agent).
-6. Shields (`tryDuductionByShield`): character statuses with shield points, then combat status
-   shields, in board order; combat statuses shield the active character only (official
+6. Shields (`tryDuductionByShield`): every `AddShield` of the target's side, in board order, on
+   what is left; one not on a character's card shields the active character only (official
    `GCGEffectAddShield`, which takes a shield not attached to a character only when the target
    `isOnStage`). A shield gives its points up with reason `EFFECT`, as `GCGEffectAddShield`'s
-   `subToken`. The target side's shield absorption stat counts the shields' points and what
+   `subToken`; its fields are under "Official shields (stage 3)". The target side's shield absorption stat counts the shields' points and what
    halving took off, as official reports both to `SHIELD_REDUCE_SUM`.
 7. HP. Piercing damage skips steps 1 to 6. HP at 0 marks `Defeated` (revive effects are
    triggers).
@@ -475,8 +475,8 @@ Pipeline, in order, as official `GCGSkillLogic::doDamage` (`skill/gcg_skill_logi
 `SkillResult.details` lists the skills that changed the hit in that order (official
 `damage_detail_vec` to `skill_detail_vec`): the element change, the flat revisions, the reaction
 skill on no card, the multiplies, the halvings, the shields that absorbed, each on the card
-holding it; multi sends them as `detail_list`. A shield with points but no `AddShield` skill (a
-`CreateCard.shield`) is left out.
+holding it; multi sends them as `detail_list`. A card with shield points but no `AddShield`
+skill absorbs nothing, so it is never listed.
 
 `reaction.rs` holds only aura bookkeeping and the table lookup; what each reaction does (melt's
 bonus, frozen, crystallize's shield, the summons of burning) is the reaction skills' scripts, so
@@ -667,8 +667,9 @@ pub struct DeclaredValues(BTreeMap<i32, i32>);           // one Gcg_DeclaredValu
 - `usage` sets `GCG_TOKEN_LIFE` as the card enters play; a card leaves play when that token
   reaches 0, as official `GCGCard::onTokenChange` (`card/gcg_card.cpp`). A trigger's `consume`
   and every modifier that changes something take from it; a card with no `LIFE` is never used up.
-  `AddShield` sets `GCG_TOKEN_SHIELD` as the card enters play, and such a card leaves when the
-  shield reaches 0 (official `GCGEffectAddShield` keeps its points in a token of the card).
+  `AddShield` with `points` sets its token (`GCG_TOKEN_SHIELD` by default) as the card enters
+  play, and such a card leaves when they are spent (official `GCGEffectAddShield` keeps its points
+  in a token of the card; "Official shields (stage 3)" has the other fields).
   A created card whose usage starts at 0 or below leaves play at once, as a played one does.
   Creating a card whose id is already in that place refreshes its tokens instead of adding one.
   Summons and supports stop at 4 (official `GCGRule` `summon_zone_max_size`,
@@ -1696,6 +1697,76 @@ Agent picks:
   character or summon while Varka is active, once a round, in scratch tokens 120 and 121 on the
   talent; each is spent by the next own hit of its element.
 
+### Official shields (stage 3)
+
+Open question 4 on shields, answered (human, 11-26-2026): "Yes, official order". A shield acts
+at damage step 6, on what the flat sum, the multiplies and halving left, as official
+`GCGEffectAddShield::doEffect`. `Modifier::AddShield` carries that effect's fields:
+
+```rust
+AddShield {
+    points: Option<Value>,     // starting points in `token`; the card leaves once they are spent
+    token: TokenKey,           // official `token_type`, default `SHIELD`
+    deduction_per_shield: u32, // damage one point takes, default 1
+    limit_one_times: u32,      // points one hit may spend, 0 for no limit
+    min_damage_limit: u32,     // a hit left below this passes untouched
+    ignore_shield_cost: bool,  // official `is_ignore_shield_cost`: takes its share, spends nothing
+}
+```
+
+- Step 6 runs every `AddShield` of the target's side in board order (trigger order), as official
+  `tryDuductionByShield` runs that side's shield effects. One on a character's own card shields
+  that character; one on a combat status, summon or support shields the side's active character
+  only (official `isOnStage`).
+- Each skips a hit already at 0, a hit left below `min_damage_limit` and a shield whose `token` is
+  at 0. Else, with `n` its points capped at `limit_one_times`, it takes
+  `min(left, n * deduction_per_shield)` and spends `ceil(taken / deduction_per_shield)` points
+  with reason `EFFECT`; `ignore_shield_cost` spends none. A shield counting in `LIFE` leaves at 0
+  as every usage does (official `onTokenChange`); one with `points` leaves once they are spent,
+  unless it prepares a skill; one counting in `SHIELD` without `points` (a summon whose usages
+  are its shield) stays.
+- Only an `AddShield` absorbs: a card holding `SHIELD` points with no `AddShield` takes nothing
+  from a hit. The target side's absorption stat and the hit's `details` count what each shield
+  took, as before.
+
+Pack scripts moved off `BeingHitDamageRevise`, each setting the fields its name spells (`Once`
+one point a hit, `LeastN` a minimum of `N`, `Per2` 2 per point, `LifeAsShield` the `LIFE` token,
+`ShieldAsShield` `SHIELD`, `InfinityShield` no cost): `_Global_LifeAsShield_Once` (Ice Lotus),
+`_Global_LifeAsShield_Once_Least2` (Jade Screen, the talented Rain Sword 112023),
+`_Global_LifeAsShield_Once_Least3` (Rain Sword 112021), `_Global_ShieldAsShield_Once`
+(Reflection, Ushi, Oceanic Mimic: Frog), `_Global_ShieldAsShield_Once_Per2` (Baron Bunny),
+`_Global_InfinityShield_Once_Least3` (Thunderbeast's Targe), `_Attached_LifeAsShield_Once`
+(Stonehide) and `_Attached_LifeAsShield_Once_Per2` (Craggy Greatshield, whose modifier sat on
+`Char_Skill_36014_Ex_1`). Ushi's own script loses its second copy of the same modifier. Xingqiu
+with his talent replaces Rain Sword 112021 with 112023, the 7.2 client's Rain Sword reading "at
+least 2" with 3 usages, instead of a counter on 112021. Noelle's skill creates Full Plate with
+`shield: 2` and `Char_Skill_16022_Ex_1` holds nothing, so Full Plate starts with 2 points and one
+`AddShield`.
+
+`RULES_REVISION` is 21: a stored room replays differently once shields act after the multiply,
+on summons and supports, and only through `AddShield`.
+
+Tests (written first, each seen failing against the old step 6): in `damage.rs`,
+`a_shield_takes_what_the_multiply_and_halving_left`, `a_hit_already_at_zero_spends_no_shield`,
+`a_hit_left_below_the_minimum_passes_the_shield_untouched`,
+`stacked_shields_act_in_board_order_each_on_what_the_one_before_left`,
+`a_shield_of_two_per_point_spends_a_whole_point_on_one_damage_and_stays_on_its_summon`,
+`a_shield_ignoring_its_cost_takes_its_share_and_spends_nothing` and
+`a_shield_counting_usages_leaves_with_its_last_one`; in `src/pack_cards.rs` one per moved card.
+In-game: under GCG-80.
+
+Agent picks:
+
+- `deduction_per_shield` defaults to 1, not official's 0 (which refuses), so a plain shield
+  needs no field.
+- The built-in `_Global_LifeAsShield` and the pack's `_Attached_LifeAsShield` keep their points in
+  `SHIELD` with `points`, as before.
+- Official `effect_element_type` is not added: no script needs it.
+- Thunderbeast's Targe's shield counts its `ROUND_COUNT`, since the pack keeps its duration
+  there; it spends none.
+- Crystal Ward (136042) and Geo Elemental Equipment (136041) share the moved scripts but no
+  scripted card creates them, so they have no pack test.
+
 ### Catalog
 
 ```rust
@@ -2332,7 +2403,7 @@ Unit tests:
 - `cryo_and_dendro_coexist_and_anemo_never_stays`
 - `a_reaction_runs_the_reaction_skill_named_by_the_matrix`
 - `piercing_damage_skips_shields_and_reactions`
-- `shields_absorb_before_hp_in_board_order`
+- `stacked_shields_act_in_board_order_each_on_what_the_one_before_left`
 - `the_target_sides_being_hit_revise_joins_the_flat_sum_before_the_multiply`
 - `halving_follows_the_multiply_and_counts_with_the_shields_points_as_absorbed`
 - `a_hits_result_lists_the_skills_that_changed_it_in_official_order`
@@ -2529,6 +2600,14 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
    `AddShield` fields and the scripts move to them? Full Plate (116021) also starts with 1 shield
    point, not its script's 2, as the built-in `_Global_LifeAsShield` on the same card sets
    `SHIELD` after it.
+4. Answered (human, 11-26-2026): "Yes, official order", built under "Official shields (stage
+   3)". The pack scripts that read as official shields (`_Global_LifeAsShield_Once`,
+   `_Global_LifeAsShield_Once_Least2`, `_Global_LifeAsShield_Once_Least3`,
+   `_Global_ShieldAsShield_Once`, `_Global_ShieldAsShield_Once_Per2`,
+   `_Global_InfinityShield_Once_Least3`, `_Attached_LifeAsShield_Once`) were written as
+   `BeingHitDamageRevise`, acting before a multiply or halving and taking a usage on a hit already
+   at 0. `AddShield` now carries official `GCGEffectAddShield`'s fields and acts after both, only
+   on damage left, and the scripts moved to it; Full Plate (116021) starts with 2 shield points.
 4. Mika's Soulwind (111171) reads "After an allied character uses Normal Attack: the next time
    this character uses Normal Attack this turn costs 2 fewer Unaligned Element", and his talent
    "triggering Soulwind will cause the next Normal Attack by that character this turn to deal
@@ -3094,3 +3173,9 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   `RULES_REVISION` still 20), so weekly guests 280, 282, 285, 288 and 297 play, as do the five
   characters' invitation games, and every weekly guest from 201 to 297 plays. Agent picks as
   listed under the vocabulary.
+- [11-26-2026] (19:30:03) Official shields on `feat/gcg-engine-official-add-shield` (GCG-80, open
+  question 4 on shields, answered): `AddShield` gains official `GCGEffectAddShield`'s fields and
+  acts on what the multiplies and halving left, every one of the target's side in board order;
+  the pack's shield scripts move to it (design under "Official shields (stage 3)"), Xingqiu's
+  talent makes Rain Sword 112023, and Full Plate starts with 2 points. `RULES_REVISION` is 21.
+  Agent picks as listed there. In-game checks under GCG-80 unticked.

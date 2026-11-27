@@ -17,8 +17,8 @@ use tracing::warn;
 use crate::events::{CityActionRequested, CityLevelChanged};
 use crate::{CityId, reward};
 
-/// `IMPROVE_STAMINA` counts whole points; the stamina props hold hundredths.
-const STAMINA_SCALE: u32 = 100;
+/// `IMPROVE_STAMINA` and `IMPROVE_TPS_STAMINA` count whole points; the props hold hundredths.
+pub(crate) const STAMINA_SCALE: u32 = 100;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cities(pub BTreeMap<CityId, CityRecord>);

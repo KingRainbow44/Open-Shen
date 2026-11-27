@@ -94,6 +94,7 @@ crates/open-shen-world-dungeon/src/
   enter.rs      EnterPlan, DungeonTeam, check_enter(), enter(), quit(), restart(),
                 check_restart(), ReturnPoint
   candidate.rs  CandidateTeam, CandidateMember, slot_count(), the candidate team handlers
+  combat_end.rs CombatEnd, trigger(): the unfinished combat end list
   data.rs       DungeonDataNotify, DungeonReviseLevelNotify, relax_time()
   entry.rs      dungeons_at(), recommend(), daily_entrances(): what entrances list, for 032
   restart.rs    RestartInvite, request(), reply(): the co-op restart invite
@@ -914,10 +915,18 @@ pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome>;
   a gadget of the level's scene, damage or not, adds its gadget id (official `onGadgetHurt`).
   `TowerOutcome` gains `hurt: bool`, `hurt_gadgets: BTreeSet<GadgetId>` and
   `fight: DungeonFightStatistic` (below); 032 copies them into 070's `TowerSettle`.
-- Not built: the combat end of `forceSetUpTowerTeam` (official `triggerCombatEnd` with
-  `COMBAT_END_TOWER_HALF_LEVEL_END`: no combat end list exists here, the dungeon settle's
-  `COMBAT_END_DUNGEON_SETTLE` is missing too, and the 7.2 `CombatEndType` values are not
-  recovered); 070's `is_upper_part` still reads true after a team change; the immediate check on
+- Combat ends (`combat_end.rs`, official `PlayerAvatarComp`'s unfinished combat end list):
+  `UnfinishedCombatEnds` is runtime state on the player, as official's set on the team entity.
+  `trigger(world, player, CombatEnd)` (official `triggerCombatEnd`) adds the end and sends the
+  whole list in `ServerCombatEndNotify`; `TransferFinished` resends a non-empty list (official
+  `postEnterScene`'s `tryNotifyUnfinishedCombatEndList`), and the client's
+  `ClientRemoveCombatEndModifierNotify` drops the ends it lists (official
+  `onClientFinishedCombatEndList`). `CombatEnd` holds the 7.2 client's values the server sends:
+  `TowerHalfLevelEnd` 1 from `set_up_team` before `TowerMiddleLevelChangeTeamNotify` (official
+  `forceSetUpTowerTeam`), `TowerLevelEnd` 2 from the tower settle after the buffs go (official
+  `onDungeonSettle`), and `DungeonSettle` 3 from 032's settle seam to each player after their
+  `DungeonSettleNotify` (official `settle`'s player pass after `playerSettle`).
+- Not built: 070's `is_upper_part` still reads true after a team change; the immediate check on
   the guarded gadget's damage (the 1 s tick covers it); the cap at the highest monster curve
   level; the revise level on client gadgets whose config `levelOption` is 1 (official
   `AbilityComp::getDungeonReviseLevel`).
@@ -1018,7 +1027,9 @@ the candidate team requests: `DungeonCandidateTeamCreateReq`, `DungeonCandidateT
 `DungeonPlayerDieReq` (official `onDungeonPlayerDieReq`, the 7.2 client's void-out report: during
 a transfer `RETCODE_PLAYER_IS_ENTER_SCENE`, a die type other than `PLAYER_DIE_ABYSS` `FAIL`,
 else 043's `all_avatar_die` under `SubAbyss` and its retcode; `dungeon_id` is not read, and the
-player need not be in a dungeon, as official).
+player need not be in a dungeon, as official). The notify `ClientRemoveCombatEndModifierNotify`
+(21875, its list at 14) clears ends from the combat end list, and `ServerCombatEndNotify` (25135,
+its list at 9) sends it (see Tower runtime).
 
 Handled by 032 with this crate's checks: `DungeonEntryInfoReq` (world part, below),
 `PlayerEnterDungeonReq`, `GadgetInteractReq` on statues. `TowerEnterLevelReq` is 070's.
@@ -1495,8 +1506,8 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 - [x] `tower.rs`: mirror avatars (official `MirrorAvatar`, built as 070 state), the rest of
   `forceSetUpTowerTeam` (skill ban and move speed reset; no climate meter to reset), the hurt
   marks, and tower fight statistics (world-combat's `statistic.rs`).
-- [ ] `tower.rs`: the combat end of `forceSetUpTowerTeam` (`COMBAT_END_TOWER_HALF_LEVEL_END`),
-  once a combat end list exists and the 7.2 `CombatEndType` values are recovered.
+- [x] `combat_end.rs`: the combat end list, then its ends from `forceSetUpTowerTeam`
+  (`COMBAT_END_TOWER_HALF_LEVEL_END`), the tower settle and the dungeon settle.
 - [x] Tell 070 about `surrender`, `TowerEnterFailed` and `tower::outcome`, and 032 about the
   statue check on `GadgetType::RewardStatue` and the `EnterTowerLevel` mapping.
 - [x] `candidate.rs`: `slot_count` and flow tests, then `CandidateTeam` and its eight handlers;
@@ -2182,3 +2193,9 @@ None.
   `COMBAT_END_DUNGEON_SETTLE` 3 (up to `COMBAT_END_LOLI_BATTLE_STAGE_END` 23);
   `ServerCombatEndNotify`'s list is mapped at 9. The combat end list and `forceSetUpTowerTeam`'s
   combat end are still not built (DUN-65).
+- [11-26-2026] (19:32:41) On `feat/feature-widget-build-recovered-fields` (DUN-65): the combat end
+  list built as designed under Tower runtime (`combat_end.rs`), with official 3.4's three ends:
+  `set_up_team` (half level end, 1), the tower settle (level end, 2) and 032's settle seam (dungeon
+  settle, 3, after each player's `DungeonSettleNotify`). The list is runtime only, resent after
+  every entry and cleared by the client's removal notify. Tests seen failing against `todo!()`
+  stubs first; in-game checks under DUN-65, not run.
