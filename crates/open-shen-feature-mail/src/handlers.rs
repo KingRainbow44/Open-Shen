@@ -446,11 +446,18 @@ mod tests {
         harness.ready(vec![too_many.clone(), with_items(mail(2), &[(ORE.0, 6)])]);
 
         let sent = claim(&mut harness, &[1, 2]);
-        let refused = sent.iter().find_map(|sent| match &sent.packet {
-            Packet::GetMailItemRsp(rsp) => Some(rsp.retcode),
-            _ => None,
-        });
-        assert_eq!(refused, Some(Retcode::ITEM_EXCEED_LIMIT.0));
+        let [
+            Packet::CheckAddItemExceedLimitNotify(notify),
+            Packet::GetMailItemRsp(rsp),
+        ] = packets(&sent)[..]
+        else {
+            panic!("the exceed notice, then the response, expected, got {sent:?}");
+        };
+        assert_eq!(notify.exceeded_item_list, [ORE.0]);
+        assert_eq!(notify.reason, ActionReasonType::MAIL_ATTACHMENT.0 as u32);
+        assert!(!notify.is_drop);
+        assert_eq!(rsp.retcode, Retcode::ITEM_EXCEED_LIMIT.0);
+        assert!(rsp.mail_id_list.is_empty() && rsp.item_list.is_empty());
         assert!(harness.pushed().claims.is_empty());
 
         assert!(claim(&mut harness, &[1]).is_empty());

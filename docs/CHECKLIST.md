@@ -22,9 +22,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **B12-1** Claiming a mail whose item sits at its stack cap (Sunsettia at 9999) answers
-  `GetMailItemRsp` retcode 617 and keeps the attachment, but the 7.2 client shows no message.
-  Tests: FEA-72.
+- [ ] **B12-1** (fixed for rerun) Claiming a mail whose item sits at its stack cap (Sunsettia at
+  9999) answered `GetMailItemRsp` retcode 617 and kept the attachment, but the 7.2 client showed
+  no message. The claim already sends `CheckAddItemExceedLimitNotify` as official 3.4 does; the
+  tested build's v72 schema dropped its item list (B12-2). Tests: FEA-72.
+- [ ] **B12-2** (fixed for rerun) `give 100031 1` on a full stack sent
+  `CheckAddItemExceedLimitNotify` with only `reason` on the wire (2 bytes), so no bag-full notice
+  showed. The tested build predates the v72 mapping of the item lists at 9 and 5. Tests: PRO-66.
 - [ ] **V1-2** (fixed for rerun) `JoinPlayerSceneRsp` (5538) was never sent: the guest's
   transfer started on the agreed apply result, so its `JoinPlayerSceneReq` came after it had
   left. Official 3.4 starts the transfer from that request and answers it first; ours now does

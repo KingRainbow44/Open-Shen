@@ -8663,13 +8663,13 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - unit-tested: feature-mail `a_delete_answers_only_the_ids_multi_deleted`
   - [x] **In-game:** delete all read mails with the batch delete button; mails with unclaimed items
     and starred mails stay.
-- [x] **FEA-72** Claiming attachments (`GetMailItemReq`): an expired mail answers `MAIL_EXPIRED`, a mail already in flight is refused, a claim that does not fit the bag claims nothing (`ITEM_EXCEED_LIMIT`), an empty claim answers `MAIL_ITEM_NOT_GET`; a claim sends the mail change, the badge, then the response.
+- [x] **FEA-72** Claiming attachments (`GetMailItemReq`): an expired mail answers `MAIL_EXPIRED`, a mail already in flight is refused, a claim that does not fit the bag claims nothing (`CheckAddItemExceedLimitNotify`, then `ITEM_EXCEED_LIMIT`), an empty claim answers `MAIL_ITEM_NOT_GET`; a claim sends the mail change, the badge, then the response.
   - unit-tested: feature-mail `claiming_an_expired_mail_fails_with_mail_expired`, `claiming_a_mail_already_in_flight_is_refused`, `a_claim_that_does_not_fit_the_bag_claims_nothing`, `a_claim_reply_sends_change_then_badge_then_response`, `an_empty_claim_reply_answers_mail_item_not_get_and_frees_the_mail`
   - see also: MP-46
   - [x] **In-game:** open a mail with items and press claim; the items fly into the bag, the mail
     shows as claimed, and the badge count drops.
   - [ ] **In-game:** fill the bag's material stack of an item to its cap, then claim a mail carrying that item; the client shows the bag-full message and the mail keeps its attachment.
-    - FAIL 2026-11-27 B12-1: Sunsettia at 9999, claim answers `GetMailItemRsp` retcode 617 and the mail keeps its item, but no message shows.
+    - FAIL 2026-11-27 B12-1: Sunsettia at 9999, claim answers `GetMailItemRsp` retcode 617 and the mail keeps its item, but no message shows. Fixed for rerun: the claim already sends `CheckAddItemExceedLimitNotify` (reason `MAIL_ATTACHMENT`, the item listed) before the 617 response, as official 3.4 `ItemStore::checkAddItemBatch` does, with no partial claim; the tested build's v72 schema dropped the notify's item list (B12-2, PRO-66), which current main maps. Rerun on a build with that mapping.
   - [ ] **In-game:** send a mail with items and a short expiry through admin, wait past it, then claim it; the client shows the mail expired and nothing arrives.
   - [x] **In-game:** claim a mail with items, then relog; the items are in the bag once and the mail still shows claimed.
 - [x] **FEA-73** Mailed weapons and artifacts show the levels the claim creates them at (a weapon Lv. 1), in the mail and on the Obtained screen.
@@ -13344,6 +13344,7 @@ Crates: proto, player-core, game (item seam). Plans: 009, 055. Milestones: M2, M
   - unit-tested: proto-v72 `v72_check_add_item_exceed_limit_notify_lists_the_items_at_9_and_their_types_at_5`
   - unblocked: `exceeded_item_list` (9) and `exceeded_item_type_list` (5) recovered, nothing left to build
   - [ ] **In-game:** `give 100031 9999` (its stack limit), then `give 100031 1`; the bag-full notice names item 100031 as the material that did not fit.
+    - FAIL 2026-11-27 B12-2: the notify reached the client with only `reason` (38) on the wire, 2 bytes, and no notice showed. Fixed for rerun: the tested build predates the v72 mapping of `exceeded_item_list` (9) and `exceeded_item_type_list` (5); current main carries it, pinned by the proto-v72 golden test above. Rerun on a build with that mapping.
 - [x] **PRO-214** Equipping and locking decode on their 7.2 ids: `WearEquipReq` (126), `WearEquipRsp` (2481), `TakeoffEquipReq` (28818), `TakeoffEquipRsp` (5674), `AvatarEquipChangeNotify` (5724), `SetEquipLockStateReq` (27421), `SetEquipLockStateRsp` (28792). Behaviour: ACC-139, ACC-140, ACC-120.
   - [x] **In-game:** equip a weapon and an artifact on an avatar, take the artifact off and lock the weapon; the gate trace shows `WearEquipReq` (126), `TakeoffEquipReq` (28818), `AvatarEquipChangeNotify` (5724) and `SetEquipLockStateReq` (27421), each answered, none undecodable.
 - [x] **PRO-215** The rest of the weapon messages decode on their 7.2 ids: `WeaponUpgradeRsp` (26830), `WeaponPromoteReq` (2437), `WeaponAwakenRsp` (6841). Behaviour: ACC-118.
