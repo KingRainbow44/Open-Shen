@@ -102,8 +102,10 @@ pub(crate) const ROUND_ROUTE: u32 = 12;
 /// Group 8's config 1 opens with tag `low chest` from `Server/ChestDropFix`.
 pub(crate) const FIXED_GROUP: u32 = 8;
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
-/// A `Gadget` whose config gives it 100 HP.
+/// A `Gadget` whose config gives it 100 HP and lets the client remove it.
 pub(crate) const CRATE: GadgetId = GadgetId(70220013);
+/// A `Gadget` without HP whose config lets the client remove it.
+pub(crate) const REMOVABLE: GadgetId = GadgetId(70000011);
 /// A `Chest` whose config gives it 100 HP.
 pub(crate) const HP_CHEST: GadgetId = GadgetId(70210103);
 /// A `GatherObject` whose config gives it 99999 HP, like 7.2's ore vein; gather point 7002.
@@ -376,6 +378,7 @@ fn gadget_tables() -> GadgetTables {
         hp_row(SWORD_DROP, "Equip", "Weapon_Sword_Metal"),
         gadget_row(RELIC_DROP, "Gadget", ""),
         hp_row(CRATE, "Gadget", "Crate"),
+        hp_row(REMOVABLE, "Gadget", "Removable"),
         hp_row(HP_CHEST, "Chest", "HpChest"),
         hp_row(ORE_VEIN, "GatherObject", "Ore"),
         gadget_row(LEVELED, "Gadget", ""),
@@ -499,7 +502,9 @@ fn gadget_tables() -> GadgetTables {
         .collect::<GadgetConfigs>()
         .with_attach_point("MonEquip_Club", "equip01")
         .with_attach_point("MonEquip_Spear", "equip03")
-        .with_vehicle("Skiff_Normal_01", SKIFF_CONFIG),
+        .with_vehicle("Skiff_Normal_01", SKIFF_CONFIG)
+        .with_removable_by_client("Crate")
+        .with_removable_by_client("Removable"),
         props: ResourceTable::from_rows("GadgetPropExcelConfigData.json", vec![leveled_prop()])
             .unwrap(),
         curves: ResourceTable::from_rows("GadgetCurveExcelConfigData.json", vec![level_1_curve()])
