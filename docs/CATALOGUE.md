@@ -12322,8 +12322,8 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
 - [x] **PLT-86** The token check and the login run on one trace id across gate, dbgate and node log lines.
   - unit-tested: gate `the_token_check_and_the_login_go_out_on_one_trace`, `the_session_open_carries_the_sessions_trace`
   - [x] **In-game:** log in fresh on a new account; the gate's lines for that session, dbgate's `created uid <uid> for account <id>` and node's `login of <uid> granted` all show one `trace` (gate's in its `session` span, the others in their `rpc` span), and node's span carries the uid.
-- [x] **PLT-87** A bad or expired combo token is refused with `ACCOUNT_VEIRFY_ERROR`; only a ban refusal carries an end time and reason, and a refused session closes after flush.
-  - unit-tested: gate `a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does`, `a_refusal_closes_after_flush_not_at_once`
+- [x] **PLT-87** A bad or expired combo token is refused with `ACCOUNT_VEIRFY_ERROR`; only a ban refusal carries an end time and reason, and a refused session stays open until the client closes it or the login deadline.
+  - unit-tested: gate `a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does`, `a_refused_session_stays_open_until_the_login_deadline`
   - [ ] **In-game:** log in with a wrong or expired combo token (edit the stored token in sdk's database); the gate answers `ACCOUNT_VEIRFY_ERROR`, the client shows its prompt for it and returns to the title screen.
 - [x] **PLT-255** An account ban is refused with `BLACK_UID`, its end and its reason.
   - unit-tested: gate `banned_account_is_refused_with_black_uid_its_end_time_and_reason`
