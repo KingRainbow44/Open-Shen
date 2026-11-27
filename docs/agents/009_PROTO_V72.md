@@ -2968,6 +2968,32 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     are in the world), and the 8549 sender clears the controller's reply table, as the
     `ScenePlayOwnerStartInviteReq` sender does. 071 handles both, so open question 5's condition
     holds for these two.
+  - Hide and seek pick page, base commands 1850 to 1855 (WLD-347):
+    `HideAndSeekSelectSkillReq` 20612 (`skill_list` 5) and its reply 2876 (`skill_list` 11,
+    `retcode` 8), the only commands holding the battle info's obfuscated `skill_list`;
+    `HideAndSeekSelectAvatarReq` 29019 (`avatar_id` 14) and `HideAndSeekSetReadyReq` 9876
+    (empty), both sent by the page that also sends 20612; `HideAndSeekPlayerSetAvatarNotify` 8658
+    (`avatar_id` 4, `uid` 13, `costume_id` 8), whose handler writes the avatar and costume into
+    the uid's battle info entry, and `HideAndSeekPlayerReadyNotify` 27576 (`uid_list` 13), whose
+    handler sets `is_ready` on the listed uids' entries. Every one of these handlers, and the page's
+    setup, acts only while the play info's oneof holds `hide_and_seek_v4_info` (field 1726, a
+    `battle_info_map`, `hider_uid_list`, `is_record_score`, `hunter_uid` and `map_id` without
+    `stage_type`) and the play type is 16; the 3.4 `hide_and_seek_info` (1117) this server sends
+    is read by no dispatched handler. The avatar and ready replies stay unmapped: four
+    `avatar_id` plus `retcode` and four `retcode`-only replies share the multistage dispatcher
+    with nothing telling them apart.
+  - Card game arena, base commands 1856 to 1860 (GCG-102, 074): the arena module's dispatcher
+    handles 27786, 27846, 22671, 25844, 26385, 422, 545 and 4172. 27786 holds the schedule
+    detail info the start and cancel replies carry, a two-uint32-and-bool message (the finish
+    info) and a `schedule_id`-and-uint32 message (the look back info), so it is
+    `GCGGetArenaScheduleInfoRsp`; its empty request 26854 is sent by the arena page's setup.
+    26385's handler opens the history page, whose deck request is 7104 (`schedule_id`, deck
+    index) answered on 25844; the empty 25428 sent from the arena page's history button is its
+    request. 20245 is the one `schedule_id`-only request sent from the arena module (honor
+    request, reply 422); 545 holds `cur_schedule_id`, `is_in_challenge` and the end schedule id;
+    4172 holds `character_card_list` alone. Nested names follow from shared obfuscated names: the
+    deck detail's and deck brief's one uint32 is the win count, so the finish info's other uint32
+    is the fail count, and the look back info's uint32 is the best win count.
   - The 7.2 client lacks these, now prerequisites in the catalogue: every class holding their
     obfuscated fields has no cmd id, or no 7.2 command holds them at all.
     - Classes without a cmd id: `CoinCollectChooseSkillReq` and its reply,

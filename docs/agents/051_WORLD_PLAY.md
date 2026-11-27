@@ -1677,3 +1677,11 @@ None.
   reach; `StartSealBattle` reads its table; 019 parses `kill_score` and world-gadget hands it to
   `MonsterDied`. Tests seen failing on `todo!()` stubs, then passing. In-game checks under WLD-351
   (a pack edit, no 7.2 group starts one), not run.
+- [11-26-2026] (18:42:36) Client recovery for hide and seek (009, same date): the 7.2 client's
+  pick page and its notify handlers act only while the play info carries `hide_and_seek_v4_info`
+  (7.2 `MultistagePlayInfo` field 1726, a stage info without `stage_type`) under play type 16,
+  and its leave prompt keys the v4 play on stage types 36 to 39. This play sends the 3.4
+  `hide_and_seek_info` (1117) under play type 3, which the 7.2 page never reads. The pick page's
+  commands now have 7.2 ids (`HideAndSeekSelectAvatarReq` 29019, `HideAndSeekSelectSkillReq`
+  20612, `HideAndSeekSetReadyReq` 9876, `HideAndSeekPlayerSetAvatarNotify` 8658,
+  `HideAndSeekPlayerReadyNotify` 27576); their handlers and the v4 info are not built.
