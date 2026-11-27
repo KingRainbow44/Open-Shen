@@ -327,11 +327,11 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.29** Trial and mirror characters (2 tests): ACC-169, ACC-171
 - [ ] **ACC 1.30** Renames and recommendations (1 test): ACC-174
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
-- [ ] **ACC 1.33** Quest team locks and scene teams (3 tests): ACC-187, ACC-188
+- [ ] **ACC 1.33** Quest team locks and scene teams (2 tests): ACC-187
 - [ ] **ACC 1.34** Elemental resonance and team counters (2 tests): ACC-190
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290
-- [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-202, ACC-203, ACC-205, ACC-207
+- [ ] **ACC 1.38** Domain records and the weekly boss discount (3 tests): ACC-203, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
 - [ ] **ACC 1.40** Item, prop and character commands (1 tests): ACC-217
 - [ ] **ACC 1.41** World and combat commands (6 tests): ACC-224, ACC-230, ACC-231, ACC-232, ACC-233
@@ -369,7 +369,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.1** Gadget spawn, state and interaction (9 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-217, WLD-219, WLD-220
 - [ ] **WLD 4.2** Chests and search points (7 tests): WLD-223, WLD-225, WLD-226, WLD-227, WLD-229, WLD-230
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (8 tests): WLD-234, WLD-235, WLD-236, WLD-240
-- [ ] **WLD 4.4** Gathering, trees and ore (8 tests): WLD-244, WLD-248, WLD-249
+- [ ] **WLD 4.4** Gathering, trees and ore (7 tests): WLD-244, WLD-248, WLD-249
 - [ ] **WLD 4.5** Ground drops and energy particles (7 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257
 - [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (10 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-268, WLD-270, WLD-371, WLD-371
 - [ ] **WLD 4.7** Platforms, routes and seelies (8 tests): WLD-271, WLD-272, WLD-277, WLD-278
@@ -387,7 +387,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.4** Server damage recompute (4 tests): CMB-26, CMB-30
 - [ ] **CMB 7.5** Kills, deaths and life state (4 tests): CMB-35, CMB-36, CMB-39, CMB-40
 - [ ] **CMB 7.6** Team death, revive and drowning (5 tests): CMB-41, CMB-42, CMB-136
-- [ ] **CMB 7.7** Fall damage (3 tests): CMB-46, CMB-47
+- [ ] **CMB 7.7** Fall damage (2 tests): CMB-46, CMB-47
 - [ ] **CMB 7.8** Elemental energy and special gauges (1 test): CMB-51
 - [ ] **CMB 7.9** Stamina (4 tests): CMB-57, CMB-59, CMB-60, CMB-61
 - [ ] **CMB 7.10** Server buffs and satiation (2 tests): CMB-141, CMB-142
@@ -405,7 +405,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.2** Group challenge conditions (6 tests): DUN-6, DUN-7, DUN-9, DUN-10, DUN-11
 - [ ] **DUN 8.3** Father and child challenges (5 tests): DUN-13, DUN-14, DUN-111
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
-- [ ] **DUN 8.5** Domain entrances and the entry panel (10 tests): DUN-17, DUN-18, DUN-19, DUN-20, DUN-109, DUN-110
+- [ ] **DUN 8.5** Domain entrances and the entry panel (8 tests): DUN-17, DUN-19, DUN-20, DUN-109, DUN-110
 - [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (3 tests): DUN-85, DUN-112
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (6 tests): DUN-30, DUN-31, DUN-32, DUN-89
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (2 tests): DUN-36, DUN-37
@@ -420,7 +420,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.2** The quest log, variables and quest notifies (3 tests): QST-22, QST-27, QST-29
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32
 - [ ] **QST 9.4** Quest objectives (contents) (11 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
-- [ ] **QST 9.5** Quest effects (execs) (23 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223
+- [ ] **QST 9.5** Quest effects (execs) (20 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223
 - [ ] **QST 9.6** Quest entities, quest teleports and world routes (5 tests): QST-79, QST-81, QST-84
 - [ ] **QST 9.7** The startability gate and quest accept data (1 test): QST-85
 - [ ] **QST 9.8** NPC talks (5 tests): QST-97, QST-99, QST-100, QST-227, QST-257

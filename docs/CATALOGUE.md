@@ -960,7 +960,7 @@ Crates: player-core (`team/lock.rs`, `team/specified.rs`), game (seam `team.rs`)
   - [ ] **In-game:** 12026 step 1202605, then 1202606 (the trial removed before the unlock); the field goes back to your selected team and switching avatars still works.
 - [x] **ACC-188** A scene whose row lists specified avatars fields the owned ones alone (the traveler in a story domain) and needs one owned to enter; the selected team comes back on leaving; a quest lock or unlock after entry replaces the specified team.
   - unit-tested: player-core `the_pick_keeps_list_order_skips_unowned_ids_and_stops_at_max`, `a_specified_scene_fields_the_owned_traveler_alone`, `a_scene_without_a_list_brings_the_selected_team_back`, `a_listed_scene_admits_only_an_owner_of_a_listed_avatar`, `the_specified_list_wins_over_a_quest_lock`, `a_quest_lock_after_entry_replaces_the_specified_team`
-  - [ ] **In-game:** with quest 35721 running and a full team, `tp 2252 216 -888 3` into dungeon 2004 of quest 357 (scene 20020); the party shows only the traveler, and after leaving the domain the full team is back.
+  - [x] **In-game:** with quest 35721 running and a full team, `tp 2252 216 -888 3` into dungeon 2004 of quest 357 (scene 20020); the party shows only the traveler, and after leaving the domain the full team is back.
 - [x] **ACC-189** A scene team set by a script or play fields exactly its avatars (trials included), with a named lead when given, until an empty one drops it (checked in-game through the plays that set one, such as fishing and mist trials, FEA).
   - unit-tested: player-core `a_scene_team_fields_exactly_its_guids_until_an_empty_one_drops_it`, `a_led_scene_team_keeps_its_order_and_fields_the_named_lead`
 
@@ -1047,7 +1047,7 @@ Crates: player-core (`dungeon_records/`), game (seam `dungeon.rs`, `dungeon_entr
 
 - [x] **ACC-202** A domain can be entered only at its `limitLevel`; co-op entry follows the row's `involveType` (a dynamic one once passed).
   - unit-tested: player-core `a_dungeon_above_the_player_level_cannot_be_entered`, `a_co_op_dungeon_can_be_entered_together`, `a_solo_or_unknown_dungeon_cannot_be_entered_together`, `a_dynamic_dungeon_can_be_entered_together_once_passed`
-  - [ ] **In-game:** read domain 5008's `limitLevel` from its dungeon row, `prop player_level` one below it, then press Enter at its door (`tp 1699 257 -666 3`); the client shows the level refusal and nothing loads.
+  - [x] **In-game:** read domain 5008's `limitLevel` from its dungeon row, `prop player_level` one below it, then press Enter at its door (`tp 1699 257 -666 3`); the client shows the level refusal and nothing loads.
 - [x] **ACC-203** A domain success counts for the day (cleared at the daily reset) and the domain list shows which domains the player passed.
   - unit-tested: player-core `a_failed_run_records_nothing`, `a_co_op_success_counts_but_gives_no_first_pass`, `the_daily_count_resets_on_daily_refresh`, `each_entry_names_its_dungeon_and_whether_the_player_passed_it`, `dungeon_records_round_trip`
   - [ ] **In-game:** clear a domain, leave and reopen its entrance; the domain list marks it passed, also after a relog.
@@ -4092,7 +4092,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `every_big_world_gather_point_spawns_as_a_modelled_gadget`; game
     `a_gathers_item_notifies_go_out_before_the_points_drop_hint`,
     `drop_hints_follow_chests_and_pickups_not_gathering`
-  - [ ] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants show
+  - [x] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants show
     (berries on the bush, apples on their tree) and one can be picked.
   - [ ] **In-game:** pick a Sweet Flower; it vanishes at once.
   - [ ] **In-game:** pick an apple; it vanishes at once.
@@ -6113,7 +6113,7 @@ Crates: world-combat (`fall.rs`). Plans: 043. Milestones: M3.
 - [x] **CMB-46** Every `LAND_SPEED` move hurts by the official `CONST_VALUE_FALL_HURT` rate of max HP (more per unit of speed past the minimum), with no repeat check; a hard enough fall kills with the fall die type, and an invincible or HP-locked avatar takes nothing.
   - unit-tested: world-combat `the_default_is_the_7_2_const`, `the_fall_hurt_const_reads_its_four_slots`, `a_landing_faster_than_the_min_speed_hurts_more_per_unit_of_speed`, `landing_hard_takes_the_rate_of_max_hp`, `only_a_landing_that_hurts_marks_the_owner_hurt`, `every_land_speed_entry_hurts_with_no_repeat_check`, `fall_on_ground_or_another_state_takes_nothing`, `an_invincible_or_hp_locked_avatar_takes_no_fall_damage`, `a_fall_hard_enough_kills_as_a_fall`
   - [x] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the client's `LAND_SPEED` move), and from high enough it dies (fall death type), the party bar greys it out.
-  - [ ] **In-game:** with `godmode` on, land from the same height; no HP is lost.
+  - [x] **In-game:** with `godmode` on, land from the same height; no HP is lost.
   - [ ] **In-game:** with a shield up (Zhongli's Jade Shield), land from the same height; HP drops by as much as without it, as official, whose fall hurt never consults a shield.
 - [x] **CMB-47** `Actor_FallingDamageRatio` lands on its entity and scales fall damage; a ratio of -1 or less takes none.
   - unit-tested: world-combat `a_falling_damage_ratio_scales_the_hurt`, `a_falling_damage_ratio_of_minus_one_or_less_takes_no_hp`; world-ability `a_falling_damage_ratio_property_lands_on_its_entity`
@@ -6640,7 +6640,7 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`, `dungeon.rs`)
   - unit-tested: game `a_third_request_within_a_second_is_too_frequent`, `a_second_after_the_window_opened_the_count_starts_over`
 - [x] **DUN-18** A live quest's dungeon is listed first and selected at its entrance point (by start time, without a row too), and entering it moves the quest on.
   - unit-tested: world-dungeon `a_live_quest_dungeon_comes_first_and_is_recommended`, `quest_dungeons_go_by_start_time_then_id_even_without_a_row`, `a_dungeon_takes_the_start_time_of_its_first_live_quest`, `without_a_live_quest_the_point_lists_its_own_and_recommends_by_level`, `a_point_dungeon_a_live_quest_names_is_listed_once`, `a_live_quest_lists_nothing_off_an_entrance`, `a_quest_names_the_point_in_its_scene_or_in_any_scene`, `ambers_door_takes_the_temple_domain_of_quest_30602`; game `only_an_unfinished_quest_lists_its_dungeon_by_start_time`
-  - [ ] **In-game:** with quest 30602 unfinished (`quest accept 30602 --force` if it is not), `tp 2134 208 -1167 3` and press F at Amber's domain door (scene 3 point 20); the panel lists the quest's domain 1001 first and selected, then Explore: Windy Cliff (4010), and entering 1001 loads the domain and ticks the quest step.
+  - [x] **In-game:** with quest 30602 unfinished (`quest accept 30602 --force` if it is not), `tp 2134 208 -1167 3` and press F at Amber's domain door (scene 3 point 20); the panel lists the quest's domain 1001 first and selected, then Explore: Windy Cliff (4010), and entering 1001 loads the domain and ticks the quest step.
 - [x] **DUN-19** Weekly trial entrances list and admit only the dungeons of the roster's open pool for the week (nothing during an empty pool); the entrance gadget's `GetOpeningDungeonListByRosterId` reads the same pool.
   - unit-tested: world-dungeon `a_trial_lists_its_rosters_open_dungeons_ascending_after_the_daily_part`, `the_roster_part_follows_a_failed_daily_part_and_a_closed_roster_lists_nothing`, `a_trial_recommends_from_its_open_pool_by_level_after_a_live_quests_dungeon`, `a_roster_dungeon_is_admitted_only_while_its_pool_is_open`, `the_weekly_trial_lists_and_admits_roster_ones_open_pool`; script-world-dungeon `get_opening_dungeon_list_by_roster_id_reads_the_week_pool`
   - [ ] **In-game:** from the 2026-11-30 reset (roster 1's first pool), `tp 609 228 1755 3` and press F at the weekly trial entrance (scene 3 point 271); the panel lists 110 to 113. During the empty pools (the weeks of 2026-11-16 and 2026-11-23) it lists nothing.
@@ -6650,7 +6650,7 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`, `dungeon.rs`)
   - unit-tested: world-dungeon `an_entrance_admits_only_the_dungeons_it_lists_with_a_row`, `a_daily_domain_admits_the_days_dungeons_only_on_that_day`, `a_live_quests_dungeon_is_admitted_at_its_point_even_unlisted`, `nothing_is_admitted_off_an_entrance_at_point_zero_or_in_another_scene`, `an_entrance_admits_its_own_difficulties_and_a_live_quests_domain`; game `an_entry_from_no_scene_is_not_in_self_scene`, `an_entry_to_a_dungeon_without_a_row_fails_before_the_existence_check`
   - [x] **In-game:** with an account below a domain's level, open its entrance and press enter; the client shows the level limit and nothing loads.
   - [ ] **In-game:** at adventure rank 25 or above, `tp 1710 258 -663 3`, press F at Valley of Remembrance (scene 3 point 42) and enter 5008; it loads. Then `tp 663 154 1168 3`, press F at the daily domain (point 131) and enter the day's first difficulty; it loads too.
-  - [ ] **In-game:** dungeon 10953 has no known entrance (scene 51334 lists only avatars 10000134 and 10000135): without either avatar, type `dungeon 10953 @<uid>`; the entry is refused and the player stays where they were.
+  - [x] **In-game:** dungeon 10953 has no known entrance (scene 51334 lists only avatars 10000134 and 10000135): without either avatar, type `dungeon 10953 @<uid>`; the entry is refused and the player stays where they were.
 - [ ] **DUN-21** An entrance hides a difficulty until its previous dungeon is passed (official `prevDungeonId`).
   - blocked: server data (079 "Dungeon previous difficulty gates")
   - [ ] **In-game:** on an account that has not passed a domain's first difficulty, press F at its entrance; only the difficulties whose previous dungeon is passed list, and after passing the first the next one shows.
@@ -7340,12 +7340,12 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** on an account that owns only the traveler, `quest accept 30602 --force` and enter domain 1001 at scene 3 x 2137, z -1172 (`tp 2137 214 -1172 3`); trial Amber (trial avatar 1) is in the party. `quest accept 30610 --force`, then `quest finish 30610`; she leaves and the party is the traveler alone.
   - [ ] **In-game:** in 11102, finish step 1110204; the party is Xiao alone, and the party setup screen refuses changes until the quest unlocks the team.
   - [ ] **In-game:** in 12026, finish step 1202605; trial avatar 32 alone is the party.
-  - [ ] **In-game:** reach a quest step that adds a trial character; the party shows the trial character, and after the step the original party returns.
+  - [x] **In-game:** reach a quest step that adds a trial character; the party shows the trial character, and after the step the original party returns.
 - [x] **QST-69** Trial avatars leave when no quest keeps them (official `checkAndClearInvalidTrialAvatar`): after each quest op drain with notifies, and silently at login before the quest refresh; a begin-exec grant stays while its step runs, an activity's trial avatar is left alone.
   - unit-tested: player-quest `a_login_silently_takes_back_the_trial_avatars_no_quest_keeps`, `the_quest_cleanup_leaves_an_activity_trial_avatar_alone`, `a_main_that_ends_takes_its_trial_avatar_back_when_the_drain_ends`, `a_begin_exec_grant_stays_while_its_step_runs_until_a_remove_exec`, `a_rollback_to_the_granting_step_takes_the_trial_avatar_back`
   - see also: ACC-169, ACC-170, ACC-186
   - [ ] **In-game:** in Act II's 20101, once the step that brings Diluc into the party starts, log out and back in; Diluc is still in the party, with the same weapon, until the quest removes him.
-  - [ ] **In-game:** in 306's domain with Amber in the party, log out and back in; you return outside with Amber gone from the party, and entering the domain grants her again.
+  - [x] **In-game:** in 306's domain with Amber in the party, log out and back in; you return outside with Amber gone from the party, and entering the domain grants her again.
   - [ ] **In-game:** in 306's domain, let the party fall so the domain fails; once outside, Amber has left the party, and entering the domain again grants her again.
 - [x] **QST-70** Group suite execs reach the player's own world (or the dungeon the player is in), loading the group if missing: `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an even draw), `REFRESH_GROUP_MONSTER` (the player's current scene, whoever owns it), `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE` (the forced flow suite) and `NOTIFY_GROUP_LUA` (`EVENT_QUEST_START` or `EVENT_QUEST_FINISH`, a failed quest told as finished with param 2 zero).
   - unit-tested: player-quest `refresh_group_suite_pushes_one_intent_per_pair`, `refresh_group_suite_random_draws_only_from_the_listed_suites`, `refresh_group_monster_asks_for_the_group_in_params_0`, `refresh_world_quest_flow_group_suite_stops_at_a_group_outside_a_player_scene`, `notify_group_lua_carries_the_quest_state_to_each_group`, `notify_group_lua_names_the_started_quest`; game `a_group_exec_reaches_its_own_world_or_the_dungeon_the_player_is_in`, `a_failed_quest_notifies_its_groups_as_finished_with_param2_zero`
@@ -7354,7 +7354,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** finish a quest step whose script waits on `EVENT_QUEST_FINISH`; the group's next stage plays.
   - [ ] **In-game:** `quest clear 354`, play to 35404 at `tp 2291 213 -1124 3`; the airborne slime target spawns and killing it advances 35404.
   - [ ] **In-game:** `quest clear 360` far from Q360qq1, then `tp 2193 216 -1129 3`; the hilichurl at 2187,-1149 is there and killing it finishes 36001.
-  - [ ] **In-game:** in Act III's 388, finish step 38801 (its plot after the 1062 trigger); the three monsters of group 133004015 (scene 3, near x 2318, z -71) appear, which its empty suite never spawned.
+  - [x] **In-game:** in Act III's 388, finish step 38801 (its plot after the 1062 trigger); the three monsters of group 133004015 (scene 3, near x 2318, z -71) appear, which its empty suite never spawned.
 - [x] **QST-71** Dynamic group execs (loading is WLD-114, the revise level WLD-375): `REGISTER_DYNAMIC_GROUP` (scene and group lists paired, a dungeon or non-player scene ending them; the group then refreshed to its init suite), `REGISTER_DYNAMIC_GROUP_ONLY` and `UNREGISTER_DYNAMIC_GROUP` (now, or once out of range when `params[1]` is 1), each with the quest's revise level; the owner's login clears dynamic saves its rollbacks unregistered.
   - unit-tested: player-quest `register_dynamic_group_pairs_scenes_with_groups_and_stops_at_a_dungeon`, `register_dynamic_group_only_finds_the_scene_of_its_first_group`, `unregister_dynamic_group_waits_for_range_only_on_a_non_zero_params_1`
   - partial: the third param of 27 7.2 `UNREGISTER_DYNAMIC_GROUP` uses is ignored / what it names is open (059 open question)
@@ -13345,6 +13345,7 @@ Crates: proto, player-core, game (item seam). Plans: 009, 055. Milestones: M2, M
   - unblocked: `exceeded_item_list` (9) and `exceeded_item_type_list` (5) recovered, nothing left to build
   - [ ] **In-game:** `give 100031 9999` (its stack limit), then `give 100031 1`; the bag-full notice names item 100031 as the material that did not fit.
     - FAIL 2026-11-27 B12-2: the notify reached the client with only `reason` (38) on the wire, 2 bytes, and no notice showed. Fixed for rerun: the tested build predates the v72 mapping of `exceeded_item_list` (9) and `exceeded_item_type_list` (5); current main carries it, pinned by the proto-v72 golden test above. Rerun on a build with that mapping.
+    - FAIL 2026-11-27 B12-2: the notify goes out with len 2 (reason 38 only, no `exceeded_item_list`) and no notice shows.
 - [x] **PRO-214** Equipping and locking decode on their 7.2 ids: `WearEquipReq` (126), `WearEquipRsp` (2481), `TakeoffEquipReq` (28818), `TakeoffEquipRsp` (5674), `AvatarEquipChangeNotify` (5724), `SetEquipLockStateReq` (27421), `SetEquipLockStateRsp` (28792). Behaviour: ACC-139, ACC-140, ACC-120.
   - [x] **In-game:** equip a weapon and an artifact on an avatar, take the artifact off and lock the weapon; the gate trace shows `WearEquipReq` (126), `TakeoffEquipReq` (28818), `AvatarEquipChangeNotify` (5724) and `SetEquipLockStateReq` (27421), each answered, none undecodable.
 - [x] **PRO-215** The rest of the weapon messages decode on their 7.2 ids: `WeaponUpgradeRsp` (26830), `WeaponPromoteReq` (2437), `WeaponAwakenRsp` (6841). Behaviour: ACC-118.
