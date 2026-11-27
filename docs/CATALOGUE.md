@@ -1168,7 +1168,8 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `weather_takes_a_climate_name_in_any_case_and_a_forecast_count_or_clear`
   - see also: WLD-80, WLD-394
   - [ ] **In-game:** `tp -358 202 -695 3 @<uid>` (sunny weather area 2000), then `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and rain starts falling. `weather clear @<uid>`; the reply says `cleared weather area 2000` and the sky clears again.
-  - [ ] **In-game:** on an account past the prologue, `tp -358 202 -695 3 @<uid>` (weather area 2000), then `weather snow 3 @<uid>`; the reply says `forced weather area 2000 to CLIMATE_SNOW and its next 3 forecasts`, and the map's weather forecast for that area shows snow now and for the next three changes.
+  - [ ] **In-game:** on an account with its weather unlocked (Act I's step 36005 finished, so `PlayerDataNotify` carries prop 10007 at 0; otherwise `quest accept 36005 --force @<uid>` then `quest finish 36005 @<uid>` first), `tp -358 202 -695 3 @<uid>` from outside weather area 2000, then `weather snow 3 @<uid>`; the reply says `forced weather area 2000 to CLIMATE_SNOW and its next 3 forecasts`. Then `weather clear @<uid>` and move the in-game clock ahead by 8 to 24 hours; a `SceneAreaWeatherNotify` for area 2000 with climate 5 follows and snow falls.
+    - FAIL 2026-11-27 L18-12: `weather snow 3` replied `forced weather area 2000 to CLIMATE_SNOW` with no forecast count, and the map showed no forecast panel. Fixed for rerun (check reworded, no server change): the account's weather was still locked (prop 10007 at 1, Act I's 360 not finished), and official 3.4 `refreshWeatherArea` rolls no forecast while locked, so the GM count had nothing to overwrite. Area 2000 rolls one once unlocked (WLD-394's pack test). The 7.2 client sent no `SceneWeatherForcastReq` in any run, so the check reads the forecast through the next clock skip instead of a map panel.
 - [x] **ACC-232** `suite <group> <suite>` adds a suite to a loaded group; `group event <group> <EVENT> [params] [source]` raises a script event on it.
   - unit-tested: game `suite_takes_a_group_and_a_suite_id`, `group_event_takes_a_group_an_event_name_and_optional_params_and_source`, `group_event_refuses_an_unknown_event_or_a_bad_param`
   - [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), type `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and worktop 441004 appears with its option.
@@ -2140,7 +2141,9 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `a_forecast_query_for_an_area_not_open_fails`, `a_locked_weather_answers_the_default_alone`,
     `the_gm_forecast_count_overwrites_the_first_forecasts_after_the_forced_climate`,
     `a_gm_forecast_count_stops_at_the_end_of_the_forecast`,
-    `an_area_never_rolled_has_no_forecast_to_overwrite`
+    `an_area_never_rolled_has_no_forecast_to_overwrite`,
+    `weather_area_2000_of_the_7_2_pack_rolls_a_forecast_from_its_template` (with
+    `OPEN_SHEN_TEST_PACK`)
   - partial: the refresh, its save and the forecast query (`SceneWeatherForcastReq`, official
     `onSceneWeatherForcastReq`) are built / the forecast length (12) is not recovered (079
     "Weather forecast count")

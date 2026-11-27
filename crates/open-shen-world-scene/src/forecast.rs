@@ -325,7 +325,7 @@ pub fn force_forecast(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{MotionState, SceneAreaWeatherNotify};
-    use open_shen_resources::{Table, WeatherTemplateRow};
+    use open_shen_resources::{Area, ResourcePack, ResourcesConfig, Table, WeatherTemplateRow};
     use open_shen_types::{UnixMillis, Vec3};
 
     use super::*;
@@ -510,6 +510,32 @@ mod tests {
             .collect();
 
         assert_eq!(rolled, BTreeSet::from([1, 6]));
+    }
+
+    #[test]
+    fn weather_area_2000_of_the_7_2_pack_rolls_a_forecast_from_its_template() {
+        let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return;
+        };
+        let config = ResourcesConfig { path: pack.into() };
+        let data = ResourcePack::load(&config, &[Area::Item, Area::Scene]).unwrap();
+        let tables = data.scene();
+        let row = tables.weathers.get(2000).unwrap();
+        let interval = interval_minutes(&data.item().const_values).unwrap();
+        let template = tables.weather_template(&row.template_name, &row.default_climate);
+
+        assert!(!row.is_use_default && row.is_default_valid);
+        assert!(template.is_some());
+        assert_eq!(interval, INTERVAL);
+
+        let mut state = AreaForecast::default();
+        let mut rng = WorldRng::from_seed(1);
+        roll(&mut state, row, tables, 100, interval, &mut rng);
+
+        assert_eq!(state.climate, ClimateType(1));
+        assert_eq!(state.next_climate_time, INTERVAL);
+        assert_eq!(state.forecast.len(), FORECAST_COUNT);
     }
 
     #[test]

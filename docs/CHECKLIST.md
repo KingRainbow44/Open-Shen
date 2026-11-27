@@ -68,6 +68,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   and `player find --limit 5` alone panicked. Saves now write both columns, a stored uid node
   lacks shows offline, and `--limit` left the key group. Log U in and out once before the rerun.
   Tests: PLT-209.
+- [ ] **L18-12** (fixed for rerun) `weather snow 3` in area 2000 forced the climate but no
+  forecasts, and the map showed no forecast panel. Not a server bug: the account's weather was
+  still locked (Act I's 360 unfinished), and official 3.4 rolls no forecast while locked. Area 2000
+  rolls one once unlocked; the check now unlocks the weather first and reads the forecast through
+  a clock skip, as the 7.2 client never asked for a forecast (039, 11-26 entry). Tests: ACC-231.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2. The 7.2

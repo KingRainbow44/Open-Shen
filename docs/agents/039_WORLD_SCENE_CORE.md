@@ -2513,3 +2513,13 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   player location and so its sight centre with the vehicle; `on_entity_move`'s motion insert
   moved into `apply_move`, shared by both. Tests seen failing first; in-game check under
   WLD-400, not run.
+- [11-26-2026] (21:57:17) L18-12 on `fix/world-scene-weather-force-forecast` (ACC-231): `weather
+  snow 3` in area 2000 forced the climate with no forecast count because the account's weather
+  was still locked (prop 10007 at 1, Act I's 360 not finished past 36005); official 3.4
+  `refreshWeatherArea` rolls nothing while `getIsWeatherLocked`, and `setCurrentWeatherTypeByGm`
+  only overwrites forecast entries that exist, so ours matches. Area 2000's 7.2 row has no
+  `isUseDefault` and `Weather_Standard` has odds after its default, so it rolls once unlocked;
+  `weather_area_2000_of_the_7_2_pack_rolls_a_forecast_from_its_template` pins that against the
+  pack (passed on first run, as no code changed). No 7.2 client run has sent
+  `SceneWeatherForcastReq`, so ACC-231's check now unlocks the weather first and reads the
+  forecast through a clock skip; unticked, not run.
