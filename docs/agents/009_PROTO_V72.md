@@ -3147,3 +3147,29 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   tree into `v72/proto`. `WidgetQuickHitTreeReq` (7605, trees 12), `HitTreeInfo` (place 4, type
   14) and `WidgetQuickHitTreeRsp` (24606, retcode 3) were already complete; golden tests now pin
   them (PRO-306). The material test was seen failing first.
+- [11-26-2026] (22:55:00) Client recovery pass on `fix/proto-v72-ida-queue-blocked-commands`, from
+  the 7.2 client by static analysis. Every command id the single-file export holds has a cmd id
+  getter in the client (`mov ax, imm16; ret`), and 999 of the 1049 mapped replies and notifies
+  are compared in some dispatcher, so a reply no dispatcher compares is one the client ignores.
+  - Mapped, golden tests seen failing first: `ReliquaryDecomposeReq` 24368 (`guid_list` 2,
+    `config_id` 14, `target_count` 11; the writer emits tags 88 and 112 from the item module
+    sender's two uint32s); `GetAllMailReq` 3607 (`is_collected` 6), sent from beside the
+    `GetAllMailNotify` sender but with no caller, so the 7.2 client never sends it;
+    `TeamMoonPhaseChangeNotify` 29960, a base addition (command 1861): `moon_phase_type` 7 (AstaPS),
+    `moon_phase_level` 5 (the handler raises its level change events with the old and new value),
+    `is_activate_damselette_free_moon_phase` 6. Its uint32 at 11, which the handler keeps apart and
+    tests against the bool for a tip, stays out.
+  - Replies the 7.2 client handles nowhere: `HomePlantInfoRsp` 26057, `HomeLimitedShopInfoRsp`
+    22429 and `HomeGetFishFarmingInfoRsp` 9614. Their requests have no use on 7.2 (052 HOM-51,
+    HOM-57, HOM-60); the plant data arrives in `HomePlantInfoNotify` alone.
+  - `AvatarChangeElementTypeRsp` (ACC-149): not told apart. The statue code sends 9279 and does
+    not wait; the scene module's unmapped retcode-only replies are 7958, 24165 and 34656, which
+    only toast a non-zero retcode, and 21521, which also sets a flag on another module on success.
+    The request's handler needs no reply to work, so 056's handler is buildable now.
+  - Undecided, left as they were: the Hexenzirkel notify (25838, the team counter module's other
+    notify: one message of two uint32s at 1 and 4, added and compared with a config row's value,
+    which 057's single level does not fit); `StartArenaChallengeLevelReq` (1151 or 21238, replies
+    8517 and 28646 each raise only a client event, finish notify 22916); `SetIsAutoUnlockSpecificEquipReq`
+    (9706 or 20949, two adjacent settings toggles with telemetry types 3 and 5);
+    `HomeUpdateFishFarmingInfoRsp` (314, 23189 or 28284 in the home dispatcher);
+    `FurnitureMakeHelpReq` (5161 or 7994, unchanged).

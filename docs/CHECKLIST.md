@@ -194,7 +194,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   it divides the level clock by 1000, so key 1 is back to official 3.4's scene second. The hiding is
   the main page's frame tick, which resets this countdown unless another client countdown source
   is active; what that source needs is client recovery, so both 4012 checks are blocked (050,
-  11-26 23:30 entry). Tests: DUN-89.
+  11-26 23:30 entry). Recovered cause: the 7.2 countdown draws only from a running challenge (5314
+  then 3386 on its time param), so the rerun starts the domain's challenge (050, 11-26 23:05
+  entry). Tests: DUN-89.
 - [ ] **L15-4** (fixed for rerun) The L13-2 rerun still showed no countdown in dungeon 4012, with
   `{1: 480}`, the way points and an empty data notify before `EnterSceneDoneRsp`. A client probe
   showed the 7.2 widget reads key 1 as a level-time deadline in ms, so 480 was already past and the
@@ -290,6 +292,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-88, QST-224, QST-225, QST-90, QST-91, QST-92, QST-93, QST-94
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
+- [ ] **ACC 1.25** Traveler elements (M5): ACC-149
 
 
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-147, PRO-148
@@ -530,9 +533,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
 - [ ] client recovery (7.2 Sennight Gauntlet progress bar source): GCG-42 (test)
 - [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): ACC-129
-- [ ] client recovery (7.2 `AvatarChangeElementTypeRsp`): ACC-149
 - [ ] client recovery (7.2 `PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player` and the `GetPlayerTokenRsp` white list flags): PLT-92
-- [ ] client recovery (7.2 `ReliquaryDecomposeReq`): ACC-264
 - [ ] client recovery (7.2 `SetIsAutoUnlockSpecificEquipReq`): ACC-262
 - [ ] client recovery (7.2 `Summon` keys for `hasDrop`, `isElite`, `levelDelta` and `affixList`): WLD-265
 - [ ] client recovery (7.2 `TreasureMapRegionInfo` and `TreasureMapActivityDetailInfo` progress fields): FEA-273
@@ -542,7 +543,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (7.2 names only `GearActivityFinishPlayPictureRsp`): FEA-286
 - [ ] client recovery (7.2 reaction to `AvatarWeaponSkinDataNotify`, its timestamp and the use time type key): ACC-156
-- [ ] client recovery (7.2 team counter notifies): ACC-191
+- [ ] client recovery (7.2 Hexenzirkel notify: 25838's two counts against 057's single level): ACC-191
 - [ ] client recovery (7.x chunking rule and whether the client compresses its own frames): PLT-78
 - [ ] client recovery (70900006's obfuscated gear field, which may allow 8): WLD-215
 - [ ] client recovery (Imaginarium Theater extra targets: who counts `TRIGGER_ELEMENT_REACTION` and what its params mean): QST-240
@@ -573,7 +574,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (`GetCityReputationMapInfoRsp` city lists and new flags): PRO-97
 - [ ] client recovery (`HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` 7.2 command ids): WLD-347
-- [ ] client recovery (`HomePlantInfoReq` command id): HOM-51
+- [ ] client recovery (`HomeUpdateFishFarmingInfoRsp` command id: 314, 23189 or 28284): HOM-57
 - [ ] client recovery (`JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id): GCG-104
 - [ ] client recovery (`LevelEntity` and `dungeonAbilities` binout keys): PLT-172
 - [ ] client recovery (`META_TRIGGER_ELEMENT_REACTION`'s reaction, source and reactor type fields): DUN-77, DUN-78
@@ -584,8 +585,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`SaveCoopDialogReq` 7.2 command id; 9800 is the only candidate): PRO-89
 - [ ] client recovery (`SceneGalleryLuminanceStoneChallengeInfo` counts and `LuminanceStoneChallengeGallerySettleInfo`): WLD-341
 - [ ] client recovery (`SeaLampTakePhaseRewardReq` cmd id): PRO-174
-- [ ] client recovery (`StartArenaChallengeLevelReq` cmd id): PRO-159
-- [ ] client recovery (`StartArenaChallengeLevelReq` has no 7.2 command id): DUN-8
+- [ ] client recovery (`StartArenaChallengeLevelReq` cmd id: 1151 or 21238): PRO-159
+- [ ] client recovery (`StartArenaChallengeLevelReq`: which of 1151 and 21238 starts a level): DUN-8
 - [ ] client recovery (the vintage camp notifies have no 7.2 command id): FEA-263
 - [ ] client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message): FEA-340
 - [ ] client recovery (`WinterCampEditSnowmanCombinationReq` and the winter camp gift, wish, reward and triathlon restart requests have no 7.2 command): FEA-343
@@ -625,7 +626,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the trigger collection order): GCG-58
 - [ ] client recovery (the unused `TribalReputation` fields, the rows' `LLJPGFLHBBJ` and the request that claims them): FEA-315
 - [ ] client recovery (their 7.2 inputs, see 045's progress): CMB-109
-- [ ] client recovery (their command ids): HOM-57
 - [ ] client recovery (v72 field for `murderer_entity_id`): DUN-38
 - [ ] client recovery (v72 numbers of `invoke1st` to `invoke6th`): CMB-92
 - [ ] client recovery (what a `GCG_AFFIX_SKILL` and a `GCG_AFFIX_CHALLENGE` affix do in the duel): GCG-103
@@ -729,6 +729,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (drowning that kills the whole team): CMB-134 (test)
 - [ ] prerequisite (region 14 of activity 5011 reachable while a battle pass season on schedule 1200 runs): QST-271 (test)
 - [ ] prerequisite (something that pushes the `AddServerBuff` intent; nothing does yet): CMB-164 (test)
+- [ ] prerequisite (the 7.2 client handles no `HomeGetFishFarmingInfoRsp`): HOM-57
+- [ ] prerequisite (the 7.2 client handles no `HomePlantInfoRsp`): HOM-51
 - [ ] prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq` and the loop dungeon requests): FEA-247, FEA-248, PRO-161
 - [ ] prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq`): WLD-381, PRO-180
 - [ ] prerequisite (the 7.2 client lacks `CrystalLinkEnterDungeonReq`): FEA-255

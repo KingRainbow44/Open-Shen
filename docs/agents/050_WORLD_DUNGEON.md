@@ -2213,3 +2213,19 @@ None.
     frozen label is the same reset, so no key 1 value draws on its own.
   - What activates that source in a 7.2 timed dungeon is open client recovery; both 4012 checks
     are blocked on it. The empty second notify stays: official sends it and the handler keeps key 1.
+- [11-26-2026] (23:05:39) Client recovery (`fix/proto-v72-ida-queue-blocked-commands`), L18-5: the
+  7.2 dungeon page draws its countdown only from the client's challenge module, never from
+  `DungeonDataNotify`. Each frame it resets the widget unless the module holds a running
+  challenge's time, so key 1's deadline is undone on the next tick, as the probe saw.
+  - `DungeonChallengeBeginNotify` (5314: `challenge_index` 3, `father_index` 14, `challenge_id`
+    12, `param_list` 15) makes the challenge current and stamps its begin time. A root
+    (`father_index` 0 or its own index) first clears the module's countdown.
+  - `ChallengeDataNotify` (3386: `challenge_index` 5, `param_index` 7, `value` 10) whose
+    `param_index` is the challenge type's time param arms it, and `value` becomes the deadline.
+    Time params by type: 2, 4, 5, 9 and 11 use param 2; 3, 7, 8 and 22 use param 1; 13 uses 3;
+    6, 10 and 12 have none. The client counts `value` down against its server clock in seconds.
+    A challenge whose config hides the time arms the module but draws nothing.
+  - The countdown therefore shows once the domain's group starts its challenge (official
+    `ActiveChallenge`, sent by world-group's `challenge` module), not when the scene loads.
+    Both notifies were already mapped; 3386 is now pinned by a golden test. The rerun has to start
+    the domain's challenge and read the gate trace for 5314 then 3386 (DUN-89).
