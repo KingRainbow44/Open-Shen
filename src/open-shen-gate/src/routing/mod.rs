@@ -185,7 +185,7 @@ enum Phase {
         request: Box<GetPlayerTokenReq>,
         client_seq: ClientSeq,
     },
-    /// A refusal is out; KCP closes the session once it is acked.
+    /// A refusal is out; closing now would hide the 7.2 client's prompt behind a disconnect.
     Rejected,
     AwaitLogin,
     /// Node is being asked for a fresh login.
@@ -307,9 +307,10 @@ impl Routing {
     pub fn on_deadline(&mut self) -> Option<CloseReason> {
         self.deadline = None;
         match &self.phase {
-            Phase::AwaitLogin | Phase::LoggingIn | Phase::Opening { transfer: None, .. } => {
-                Some(CloseReason::LoginUnfinished)
-            }
+            Phase::Rejected
+            | Phase::AwaitLogin
+            | Phase::LoggingIn
+            | Phase::Opening { transfer: None, .. } => Some(CloseReason::LoginUnfinished),
             Phase::Transferring { .. }
             | Phase::Opening {
                 transfer: Some(_), ..
