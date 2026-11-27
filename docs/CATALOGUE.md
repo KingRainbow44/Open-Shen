@@ -9704,7 +9704,6 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     `QuickUseWidgetReq` with `client_detector_info` at 18636 listing configs, answered by
     `QuickUseWidgetRsp` with `client_detector_result` at 9577 and its success set, and
     `WidgetCoolDownNotify` for the detector group; the cooldown ring counts down 30 s.
-    - FAIL 2026-11-24 CAT-3: `QuickUseWidgetReq` (with an undecoded field 18636) is answered `{material_id 220003}`, but no cooldown ring shows, as no 7.2 ability calls `SetToysCD_*`
   - [ ] **In-game:** use the detector 220003 far from any detectable point; the ring counts down
     5 s and the miss text shows (if the 7.2 client sends no `client_detector_info` on a miss, no
     ring shows: record it as a FAIL here).

@@ -127,10 +127,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   client sends no quit for console-entered char master 10001 (client side; the server follows
   official 3.4), so the 999 s check now runs on `DUNGEON_FIGHT` 2182 and the char master check
   is blocked on client recovery. Tests: DUN-85.
-- [ ] **CAT-3** (fixed for rerun) The ore detector shows no cooldown ring. The 7.2 client sends
-  its own find in `QuickUseWidgetReq.client_detector_info` (18636, config ids at 2) and reads the
-  Rsp's `client_detector_result` (9577, success at 6); the quick use now starts the detector group
-  with that outcome and answers it. Tests: FEA-197.
 - [ ] **B-21** With the Gnostic Hymn bought and its paid reward claimed, the purchase page stays
   open and the level page still offers "Unlock Gnostic Hymn" after a relog (T2-1 on a later
   build). The button is 7.2 client behaviour; the page close is a new check to rerun. Tests: FEA-56.
