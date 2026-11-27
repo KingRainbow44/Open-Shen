@@ -1006,7 +1006,7 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, version: MpStatusVersion);
   world), a player that does not own
   the world (-1, every guest), `OPEN_STATE_MULTIPLAYER` not open (1223), `mp_mode_available` failing
   (1204), `NO_ENTER` (1205), a full world (1208, `MAX_WORLD_PLAYERS` present), a player held for
-  reconnect with no session (1210, `MP_PLAYER_DISCONNECTED`: the runtime `Disconnected` marker,
+  reconnect with no session (1210, `MP_PLAYER_DISCONNECTED`: the seam's runtime `Disconnected` marker,
   set by `mp::on_detach` where `save` detaches the session for the hold and cleared by the rebind's
   `Login` hook, so the owner leaves the directory at the disconnect, not when the grace ends, and
   is listed again at the rebind), an owner leaving for
