@@ -6960,13 +6960,13 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [ ] **In-game:** on an account that does not own Amber, `quest accept 35402 --force`, go to scene 3 x 2283, z -1135 (`tp 2283 212 -1135 3`) and finish talk 35404 with Amber (NPC 1002); her card (item 1021) puts her in the current team as slot 2, so sub quest 35404's "switch to Amber" tutorial can be played with her.
 - [x] **QST-201** A step already accepted is not accepted twice.
   - unit-tested: player-quest `an_accepted_quest_is_not_accepted_twice`
-  - [ ] **In-game:** with 35401 in the quest log, `quest accept 35401` again; the command answers refused and the quest log shows 35401 once.
+  - [x] **In-game:** with 35401 in the quest log, `quest accept 35401` again; the command answers refused and the quest log shows 35401 once.
 - [x] **QST-202** A single-mode step is refused while other players are in the world.
   - unit-tested: player-quest `a_single_mode_quest_is_refused_while_other_players_are_in_the_world`
   - [x] **In-game:** in co-op as host with a guest in the world, with main 354 not started, `quest accept 35401` (354 is single-mode); it is refused and the quest log is unchanged; after the guest leaves the same command accepts it.
 - [x] **QST-203** A finished non-repeatable parent refuses a new accept.
   - unit-tested: player-quest `a_finished_non_repeatable_parent_refuses_a_new_accept`
-  - [ ] **In-game:** after main 10005 is finished (`quest accept 1000501 --force`, `quest finish 1000501`, `quest finish 1000502`), `quest accept 1000501 --force`; it is refused even forced and no 10005 step comes back to the quest log.
+  - [x] **In-game:** after main 10005 is finished (`quest accept 1000501 --force`, `quest finish 1000501`, `quest finish 1000502`), `quest accept 1000501 --force`; it is refused even forced and no 10005 step comes back to the quest log.
 - [x] **QST-204** A new parent is told to the client before its first step, so the quest log never shows a step without its quest.
   - unit-tested: player-quest `accept_creates_the_parent_and_starts_the_quest`
 - [x] **QST-4** A step accepted below its chapter's adventure rank waits unstarted in the quest log and starts as soon as the rank is reached, with no relog (`start_all` at login and on every level-up); each Adventure Rank ascension main waits on its rank (25, 35, 45, 50, 58), the first four also on their main's hidden level step, as official 3.4.
@@ -12762,7 +12762,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [ ] **In-game:** `open-shen-cli account permissions-replace command.give command.*` while an account holding exactly `command.give` is online; a chat command other than give now runs.
 - [x] **PLT-204** `player give` reaches the game holding an online player (the CLI prints the game's line) and queues an offline grant through multi for a logged-out one ("queued for next login").
   - unit-tested: transport `an_online_grant_goes_to_the_game_holding_the_player`, `an_offline_grant_is_queued_through_multi`, `an_unsettled_offline_add_is_resent_once_under_the_same_request_id`, `not_here_locates_again_once`, `a_grant_after_a_second_not_here_is_queued_through_multi`; cli `give_parses_uid_item_and_default_count`
-  - [ ] **In-game:** with the player in the world, `open-shen-cli player give <uid> 202 1000`; the CLI prints the game's line and Mora rises by 1000 in the open bag.
+  - [x] **In-game:** with the player in the world, `open-shen-cli player give <uid> 202 1000`; the CLI prints the game's line and Mora rises by 1000 in the open bag.
   - [ ] **In-game:** with the player logged out, `open-shen-cli player give <uid> 202 1000` prints "queued for next login"; after logging in, Mora is 1000 higher.
   - [ ] **In-game:** with the player logged out, `open-shen-cli player give <uid> 104003 5`; the CLI says queued; log in; five Hero's Wit are in the bag.
 - [x] **PLT-205** `player tp <uid> <x> <y> <z> [--scene <id>]` moves an online player (scene 0 is the current one), printing the console's line.
