@@ -22,18 +22,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **L17-6** (fixed for rerun) The realm merchant never showed in the realm: its
-  `HomeBasicInfoNotify` carried no `djinn_pos`/`djinn_rot`, as the in-realm shop info sent the
-  spot only while the shop was open. The 7.2 client builds the merchant itself from that pose and
-  the shop times, so a realm entered before the opening never got one. Official 3.4 always sends
-  the realm's spot; ours now does too. Tests: HOM-60.
-- [ ] **L18-4** (fixed for rerun) The L17-6 rerun: the realm's `HomeBasicInfoNotify` still had no
-  `djinn_pos`/`djinn_rot`, no merchant came at the Friday open, and a relog inside the realm sent
-  no `HomeBasicInfoNotify` and stalled before `PostEnterSceneReq`. Cause: the spot was rolled
-  among the saved layout's `weekend_djinn` spots, which that account's save lacks, so no spot and
-  no pose; official 3.4 `randomDjinnPos` reads the scene config, as ours now does. The login burst
-  in a home now sends that home's basic and comfort info, as official `notifyAllData`, and the
-  server's own merchant gadget is gone, as official spawns none (052, 11-26 entry). Tests: HOM-60.
+- [ ] **L19-11** The realm merchant still never appears: every in-realm `HomeBasicInfoNotify`
+  now carries `djinn_pos`, `djinn_rot` and the open times, and a relog inside the realm no longer
+  stalls, but past the Friday open no merchant stands at the pose and the realm map shows none.
+  Tests: HOM-60.
 - [ ] **L17-5** (fixed for rerun) After the last fruit of tree crop 130001 is picked, the tree
   base gets a DIE disappear but the 7.2 client keeps drawing it until the realm is re-entered.
   Official 3.4 kills each crop gadget (`LifeStateChangeNotify`, dead) before its disappear, base
@@ -60,16 +52,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
   move now carries its riders' current avatars (official `processVehicleExtraMove`). Tests:
   WLD-400, WLD-291, WLD-295, QST-171 (81075, then 81078's dash, which was not judged).
-- [ ] **R01-6** (fixed for rerun) The 7.2 client leaves fishing on the first cast. On a swap to
-  the traveler the server attached the fishing ability groups before the traveler was fielded, so
-  they rode in its first `SceneTeamUpdateNotify`; the client added them while the traveler was
-  still off stage and dropped their start trigger, the cast became a normal attack that moved the
-  avatar off the fishing spot, and the client exited. The swap now sends the team update first,
-  as official 3.4 `playerEnterFishing`, then the groups attach and every field avatar, the
-  traveler included, gets `AbilityChangeNotify`. The team update now carries the resonance list
-  and the traveler's resonance embryos itself, with no resend after it (041, 11-26 entry).
-  Tests: FEA-178, WLD-37. Blocks FEA-177, FEA-318 to FEA-320, WLD-290, QST-46.
-
 - [ ] **H26-1** (fixed for rerun) Hide and seek: nothing keeps players in the play area or the
   hunter penned during prepare, pick and hide (reported by the human 2026-11-26). Official 3.4
   holds them only through the group (suite 3's walls, cage 118001 at state 0 with the hunter's
@@ -134,11 +116,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   drops end as official: a slip revive costs a tenth of max HP, the die prompt allows 10 revives
   and the 240 s limit fails the run. Both 3001 checks are blocked (050, 11-26 entry). Tests:
   DUN-89, DUN-91.
-- [ ] **L16-8** (fixed for rerun) An open friend list never showed a kicked friend offline: the
-  7.2 client sends no `GetPlayerFriendListReq` while the list is open, and official 3.4 pushes
-  nothing on a logout. The 7.2 list polls `GetBeyondPlayerInfoReq` (reason 2) every 2 s and copies
-  each reply entry's online state onto its friend; the reply now carries each uid's state from
-  multi, the contact online (066, 11-26 entry). Tests: FEA-81.
+- [ ] **L19-12** With A's friend list open, a kicked friend B stays "Online": every 2 s
+  `GetBeyondPlayerInfoRsp` now lists B with `online_state` 0, but the row never changes. The field
+  or value the 7.2 handler reads is unknown. Tests: FEA-81.
 - [ ] **L18-1** The L16-8 rerun: the open friend list still never changes a friend's online
   state. The poll reply now carries it (offline 2 s after a kick, online after the relog), but
   the 7.2 row keeps what the list opened with; reopening shows the right state. What the poll
@@ -153,11 +133,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   in a home; that request's 7.2 cmd id, 3385, read from the client, was missing from the 7.2
   codec, so it never reached the server. It is mapped now (009) and the home world answers it as
   official `onServerHomeGetOnlineStatusReq` (052, 11-27 entry). Tests: HOM-70 (HOM-67 passed from the Co-Op Mode page).
-- [ ] **L19-8** (fixed for rerun) Quest 380's chest put Dvalin's tear (100158) in the bag, but
-  38003 (`QUEST_CONTENT_OBTAIN_ITEM`) finished only at the next relog; L19's 35504 tear pickup did
-  the same. Not a quest bug: the host's world had stayed in co-op mode since a guest joined at
-  04:53, and official 3.4 moves no single-mode quest in co-op (the login refresh has no such gate).
-  Rerun in single-player mode (058, 11-27 entry). Tests: QST-79.
 - [ ] **L18-14** (fixed for rerun) `suite 133004441 1` answers "group 133004441 is not loaded"
   even on the group: block 3004 marks it `dynamic_load`, and nothing had registered it. The
   lookup is right: official 3.4 `GROUP_SUITE` refuses an unloaded group too and loads dynamic
@@ -441,7 +416,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `Summon` keys for `hasDrop`, `isElite`, `levelDelta` and `affixList`): WLD-265
 - [ ] client recovery (7.2 `TreasureMapRegionInfo` and `TreasureMapActivityDetailInfo` progress fields): FEA-273
 - [ ] client recovery (7.2 coop var field): QST-239
-- [ ] client recovery (7.2 fishing exits on the first cast, R01-6): WLD-290, FEA-177, FEA-318, FEA-319, FEA-320
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (7.2 names only `GearActivityFinishPlayPictureRsp`): FEA-286
 - [ ] client recovery (7.2 reaction to `AvatarWeaponSkinDataNotify`, its timestamp and the use time type key): ACC-156

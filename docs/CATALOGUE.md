@@ -4878,7 +4878,6 @@ Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
     `a_cast_shocks_fish_in_flee_range_and_chooses_the_least_weighted_distance`,
     `a_zero_weight_attracts_without_choosing_and_a_shocked_fish_is_ignored`,
     `exit_takes_only_the_anglers_own_client_gadgets_as_its_rods`
-  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
   - see also: FEA-177, FEA-178
   - [x] **In-game:** enter fishing at the pond
     of pool 1002 (`tp 1850 196 -1271 3`) and cast near the fish; one swims to the bait and bites,
@@ -7251,8 +7250,6 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
 - [x] **QST-46** Capture and fishing objectives: `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST`, `CAPTURE_USE_CAPTURETAG_LIST` (any listed param, none for any) and `FISHING_SUCC` (param 0 refuses furniture or other fish; no params never counts).
   - unit-tested: player-quest `a_capture_counts_for_a_listed_monster_or_widget_and_an_empty_list_takes_any`, `a_tag_list_needs_a_listed_tag_the_widget_and_monster_share`, `fishing_succ_filters_furniture_by_param_0_and_an_empty_list_never_counts`
   - [ ] **In-game:** run world quest 70661 to step 7066104 (`FISHING_SUCC` refusing furniture fish) and catch a plain fish at any pond; the step finishes.
-    - blocked: bug R01-6
-    - blocked: bug R01-6
 - [x] **QST-47** Player objectives: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL` (each cast of its skill, not the normal attack), `TEAM_DEAD`, `UNLOCK_TRANS_POINT` and `UNLOCK_AREA`.
   - unit-tested: player-quest `player_level_up_counts_the_level_itself`, `skill_counts_each_cast_of_its_skill`; game `the_normal_attack_is_the_current_depot_s_first_skill`
   - [ ] **In-game:** in Act I's 353, use the elemental skill, sprint, then the burst as each objective asks; each objective ticks and the next one shows.
@@ -7450,8 +7447,6 @@ Crates: game (seam `quest.rs`, `quest_entity.rs`, `quest_transmit.rs`), script-p
   - unit-tested: game `either_share_entry_may_list_the_entity_and_a_gadget_matches_its_chest_drop_too`, `scene_zero_names_the_current_dungeon_and_nothing_elsewhere`, `a_dungeon_is_reachable_only_from_inside_and_a_world_only_when_it_is_ones_own`
   - [x] **In-game:** on main quest 355, reach step 35504 "Investigate what Paimon has found"; Dvalin's tear appears where Paimon points, and picking it up puts it in the bag and advances the quest to the next step.
   - [x] **In-game:** on 35504, leave Dvalin's tear lying for over 10 minutes, then walk back to it; it is still there and picking it up advances the quest.
-    - FAIL 2026-11-27 L19-8: the tear appeared beside Paimon and went into the bag, but 35504 finished only after a relog.
-    - FAIL 2026-11-27 L19-8: the tear was still there after 10 minutes and went into the bag, but 35504 finished only after a relog.
   - [ ] **In-game:** in quest 379, reach step 37902 in scene 1009; the Holy Lyre (70300200) the client creates stays next to the avatar with no `SceneEntityDisappearNotify` for it, and the lyre repair page of step 37903 advances.
   - [x] **In-game:** in quest 380, reach step 38003 by the statue (scene 3 near x 2353, z -1732); the chest (70211021) spawns there, opening it puts Dvalin's tear (100158) in the bag, and 38003 finishes.
 - [x] **QST-80** Every quest entity a player created leaves when its creator disconnects or leaves the world, so a reconnect never doubles it.
@@ -8765,6 +8760,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     with B's `online_state` 0, and B's row shows offline without reopening the list.
     - FAIL 2026-11-26 L16-8: list held open about 6 min after the friend was kicked; the 7.2 client sent no `GetPlayerFriendListReq` (only `GetBeyondPlayerInfoReq`) and the friend stayed Online.
     - FAIL 2026-11-26 L16-8: with the list open ~6 min after the kick, the 7.2 client sent no `GetPlayerFriendListReq` and B stayed Online; its 2 s `GetBeyondPlayerInfoReq` poll was answered with no player info (fixed for rerun: the reply now carries each uid's state).
+    - FAIL 2026-11-27 L19-12: after the kick every 2 s `GetBeyondPlayerInfoRsp` listed B without `online_state` (0), but B's row still read Online 6 and 12 s later.
     - FAIL 2026-11-26 L18-1: the poll reply now carries B offline from 2 s after the kick, but the open list kept B "Online" (35 s); reopening it showed "Today"/Offline. With the list open the other way round, B logging back in left the row Offline: the 7.2 list does not take a row's online state from the poll.
   - [ ] **In-game:** log a friend out, then open the list the next day; the friend shows offline for
     one day (`param`).
@@ -9481,7 +9477,6 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
 
 - [x] **FEA-177** Entering fishing (`EnterFishingReq`) swaps the traveler in to lead with the rod out (official `changeDefaultAvatar`); the old team is kept per pool and restored on exit, walking more than 50 m away, entering a domain or logging out.
   - unit-tested: feature-exploration `the_traveler_already_current_keeps_the_team`, `the_traveler_joins_the_end_and_leads_the_swapped_team`, `a_full_team_drops_its_first_avatar_for_the_traveler`, `a_held_traveler_keeps_a_team_over_the_allowed_size`
-  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
   - see also: WLD-290
   - [ ] **In-game:** `tp 1850 196 -1271 3`, lead with an avatar other than the traveler and enter
     fishing at the pond (pool 1002); the traveler leads with the rod out, and walking more than 50 m
@@ -9496,24 +9491,19 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
     preset team again, not a fishing team.
 - [x] **FEA-178** Casting, the bite and the battle (`StartFishingReq`, `FishCastRodReq` with the bag's bait, `FishBiteReq` paying the bait, `FishBattleBeginReq`, `FishBattleEndReq`); `ExitFishingReq` and the script's `StopFishing` end it.
   - unit-tested: script-feature-exploration `stop_fishing_needs_the_player_in_the_frames_scene`, game `a_swap_fields_the_traveler_before_the_handler_attaches_the_fishing_groups`, `a_swap_that_changes_the_resonance_updates_once_then_tells_the_stayers_then_attaches`, world-ability `a_group_attached_after_a_swap_reaches_the_avatar_that_joined`
-  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6). Fixed for rerun: the swap's team update now goes out before the fishing ability groups attach.
   - see also: WLD-290
-  - [ ] **In-game:** at the pond of pool 1002 (`tp 1850 196 -1271 3`), from a team without the
+  - [x] **In-game:** at the pond of pool 1002 (`tp 1850 196 -1271 3`), from a team without the
     traveler on the field, enter fishing and cast near a fish with a bait it takes; the rod is cast
     and `FishCastRodReq` follows with no `ExitFishingReq`. Wait for the bite and win the QTE; one
     bait is spent, the fish's reward arrives in the bag and the result screen lists it.
-    - FAIL 2026-11-23 R01-6: the 7.2 client leaves fishing on the first cast although every enter and start reply matches official. Fixed for rerun: the fishing groups rode in the swapped-in traveler's first `SceneTeamUpdateNotify`, added while it was off stage; the team update now goes first, then `AbilityChangeNotify` to every field avatar, as official 3.4.
   - [x] **In-game:** at the pond of pool 1002 (`tp 1850 196 -1271 3`) cast near a fish with a bait
 - [x] **FEA-318** A won fish battle pays the fish's reward row, then the pool's drop, with the bag checks.
   - partial: the reward row and the pool drop pay / the fish's own `dropIdList` (no 7.2 fish row has it)
   - blocked: server data (079 "Fish catch drops")
-  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
 - [x] **FEA-319** A catch unlocks the fish's compound at the cooking pot (FEA-110).
-  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
   - [x] **In-game:** catch a fish whose compound is still locked, then open a cooking pot; the compound is listed and `CompoundUnlockNotify` arrived once.
 - [x] **FEA-320** A catch moves the `FishingSucc` quest trigger and the fishing watchers, read with their furniture, other world and tag params.
   - unit-tested: feature-exploration `a_catch_counts_for_furniture_other_world_and_tag_params`
-  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
 - [x] **FEA-179** The last rod cast is saved and preselected (`PlayerFishingDataNotify`, rank 5900).
   - unit-tested: feature-exploration `a_new_rod_is_kept_and_sent`, `the_same_rod_again_sends_nothing`, `the_data_notify_carries_rod_0_before_any_cast`, `the_last_fishing_rod_round_trips_and_starts_at_0`
   - [x] **In-game:** cast with a second rod, relog and enter fishing again; that rod is preselected.
@@ -10932,7 +10922,9 @@ Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `
       - Not enough on its own: the L18-4 rerun below still saw no pose, as the spot itself was never rolled.
     - FAIL 2026-11-26 L18-4: the L17-6 rerun on uid 100000012 (realm 1, scene 2001): every in-realm `HomeBasicInfoNotify` still lacked `djinn_pos`/`djinn_rot` (the Teyvat copies had them), no merchant appeared at the Friday open, and a relog inside the realm sent no `HomeBasicInfoNotify` at all and never reached `PostEnterSceneReq`.
       - Fixed for rerun: the spot was rolled among the saved layout's `weekend_djinn` spots, which this save lacks; it now rolls among the scene default saves' spots over the unlocked blocks, as official `randomDjinnPos`. A relog inside a home now sends that home's basic and comfort info in the login burst, as official `notifyAllData`. The server's own merchant gadget (77015005) is gone, as official spawns none.
+    - FAIL 2026-11-27 L19-11: every in-realm `HomeBasicInfoNotify` now carries `djinn_pos`, `djinn_rot` and the open times, but past the open no merchant appeared at the pose and the realm map showed none.
   - [ ] **In-game:** enter the realm before the shop's Friday 04:00 opening, then relog inside it; the login burst carries a `HomeBasicInfoNotify` with `djinn_pos` and `djinn_rot`, the client finishes entering the realm (`PostEnterSceneReq`), and at 04:00 exactly one merchant stands at that pose.
+    - FAIL 2026-11-27 L19-11: the relog inside the realm (clock set to Friday 08:58Z, the open at 09:00Z) carried `HomeBasicInfoNotify` with the pose and the open times and reached `PostEnterSceneReq`, but no merchant stood at the pose after the open, 3 to 4 m away, and the realm map showed none.
 - [x] **HOM-98** The merchant rolls as many goods as the trust rank's pool count, without repeating recorded goods.
   - unit-tested: world-home `a_roll_picks_the_pool_count_without_repeating_recorded_goods`
   - [ ] **In-game:** on a weekend, open the realm merchant's shop at two different trust ranks; the goods count matches each rank's shop slots.
