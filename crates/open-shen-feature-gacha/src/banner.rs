@@ -6,12 +6,13 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::{DecodeError, Message};
 use open_shen_resources::{
-    GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GuaranteeKind, ResourcePack,
+    GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaTables, GuaranteeKind, ResourcePack,
 };
 use open_shen_types::{ItemId, QuestId, UnixMillis};
 use tracing::{debug, error, warn};
 
 use crate::card::avatar_card;
+use crate::handlers::notify_simple_info;
 use crate::proto::BannerOverridesBin;
 use crate::roll::{
     GachaConsts, GuaranteeRule, PROB_TOTAL, ParentRow, RollTables, UpConfig, WishConfig,
@@ -79,6 +80,8 @@ impl Banner<'_> {
 #[derive(Resource, Clone)]
 pub struct BannerSet {
     data: Arc<ResourcePack>,
+    /// From `gacha reload`; `None` reads the pack's own.
+    reloaded: Option<Arc<GachaTables>>,
     valid: BTreeSet<u32>,
     /// By schedule id; an operator entry on the same id replaces the default, window and all.
     permanent: BTreeMap<u32, BannerEntry>,
@@ -90,11 +93,15 @@ pub struct BannerSet {
 impl BannerSet {
     /// Each row that fails validation is dropped with `warn!`.
     pub fn build(data: Arc<ResourcePack>) -> Self {
-        let valid: BTreeSet<u32> = data
-            .gacha()
+        Self::over(data, None)
+    }
+
+    fn over(data: Arc<ResourcePack>, reloaded: Option<Arc<GachaTables>>) -> Self {
+        let tables = reloaded.as_deref().unwrap_or_else(|| data.gacha());
+        let valid: BTreeSet<u32> = tables
             .banners
             .iter()
-            .filter(|row| match check_row(&data, row) {
+            .filter(|row| match check_row(&data, tables, row) {
                 Ok(()) => true,
                 Err(error) => {
                     warn!("gacha banner {} dropped: {error}", row.id);
@@ -103,12 +110,13 @@ impl BannerSet {
             })
             .map(|row| row.id)
             .collect();
-        let permanent = permanent_entries(&data, &valid);
+        let permanent = permanent_entries(tables, &valid);
         let consts = GachaConsts::from_consts(&data.item().const_values);
-        let parents = consts.map_or_else(BTreeMap::new, |consts| parents_by_rule(&data, &consts));
+        let parents = consts.map_or_else(BTreeMap::new, |consts| parents_by_rule(tables, &consts));
 
         Self {
             data,
+            reloaded,
             valid,
             permanent,
             parents,
@@ -116,9 +124,15 @@ impl BannerSet {
         }
     }
 
+    pub(crate) fn tables(&self) -> &GachaTables {
+        self.reloaded
+            .as_deref()
+            .unwrap_or_else(|| self.data.gacha())
+    }
+
     /// The rules of `ids` that still exist, by priority; official drops the others with a log.
     pub fn rules_of(&self, ids: impl IntoIterator<Item = u32>) -> Vec<GuaranteeRule> {
-        let table = &self.data.gacha().rules;
+        let table = &self.tables().rules;
         let mut rules: Vec<GuaranteeRule> = ids
             .into_iter()
             .filter_map(|id| table.get(id).cloned())
@@ -128,7 +142,7 @@ impl BannerSet {
     }
 
     pub fn wish_config(&self, gacha_type: u32) -> Option<&WishConfig> {
-        self.data.gacha().wishes.get(gacha_type)
+        self.tables().wishes.get(gacha_type)
     }
 
     /// Unreplaced permanent banners and entries open at `now` whose conditions hold, by sort id.
@@ -169,7 +183,7 @@ impl BannerSet {
         if !self.valid.contains(&entry.banner) {
             return None;
         }
-        let tables = self.data.gacha();
+        let tables = self.tables();
         let row = tables.banners.get(entry.banner)?;
         let rule = tables.prob_rules.get(row.prob_rule_id)?;
         let parents = self.parents.get(&rule.id)?;
@@ -271,6 +285,8 @@ pub struct BannerWindows {
     by_schedule: BTreeMap<u32, BannerEntry>,
     /// Ended or unreadable entries: closed, so a permanent default never reopens under them.
     closed: BTreeSet<u32>,
+    /// As applied, so a reload reads them again against its rows.
+    raw: Vec<RawBannerEntry>,
 }
 
 impl BannerWindows {
@@ -350,6 +366,7 @@ pub fn apply_banner_windows(
         ..BannerWindows::default()
     };
     for raw in entries {
+        windows.raw.push(raw.clone());
         let id = raw.id;
         if raw.end <= now {
             windows.closed.insert(id);
@@ -369,8 +386,34 @@ pub fn apply_banner_windows(
     *world.resource_mut::<BannerWindows>() = windows;
 }
 
+/// Swaps in reloaded tables, keeping the calendar's entries; false when already held or no gacha.
+pub fn reload_banners(world: &mut World, tables: Arc<GachaTables>) -> bool {
+    let Some(set) = world.get_resource::<BannerSet>() else {
+        return false;
+    };
+    let held = set.reloaded.as_ref();
+    if held.is_some_and(|held| Arc::ptr_eq(held, &tables)) {
+        return false;
+    }
+
+    let set = BannerSet::over(set.data.clone(), Some(tables));
+    world.insert_resource(set);
+
+    let windows = world.resource::<BannerWindows>();
+    let (revision, raw) = (windows.revision, windows.raw.clone());
+    apply_banner_windows(world, revision, raw);
+
+    let index = world.resource::<PlayerIndex>();
+    let players: Vec<Entity> = index.iter().map(|(_, player)| player).collect();
+    for player in players {
+        notify_simple_info(world, player);
+    }
+
+    true
+}
+
 fn read_entry(set: &BannerSet, raw: RawBannerEntry) -> Result<BannerEntry, BannerError> {
-    let tables = set.data.gacha();
+    let tables = set.tables();
     let row = tables.banners.get(raw.ref_id);
     let row = row
         .filter(|row| set.valid.contains(&row.id))
@@ -400,9 +443,9 @@ fn read_entry(set: &BannerSet, raw: RawBannerEntry) -> Result<BannerEntry, Banne
 }
 
 /// One entry per permanent schedule id; a later row on a taken id is left out with `warn!`.
-fn permanent_entries(data: &ResourcePack, valid: &BTreeSet<u32>) -> BTreeMap<u32, BannerEntry> {
+fn permanent_entries(tables: &GachaTables, valid: &BTreeSet<u32>) -> BTreeMap<u32, BannerEntry> {
     let mut permanent: BTreeMap<u32, BannerEntry> = BTreeMap::new();
-    for row in data.gacha().banners.iter() {
+    for row in tables.banners.iter() {
         let schedule_id = row.permanent_schedule_id;
         let Some(schedule_id) = schedule_id.filter(|_| valid.contains(&row.id)) else {
             continue;
@@ -492,7 +535,11 @@ fn check_up(pool: &[GachaPoolRow], up: &[UpConfig]) -> Result<(), BannerError> {
     Ok(())
 }
 
-fn check_row(data: &ResourcePack, row: &GachaBannerRow) -> Result<(), BannerError> {
+fn check_row(
+    data: &ResourcePack,
+    tables: &GachaTables,
+    row: &GachaBannerRow,
+) -> Result<(), BannerError> {
     if row.gacha_type == GachaType::Unknown {
         return Err(BannerError::UnknownType);
     }
@@ -503,7 +550,6 @@ fn check_row(data: &ResourcePack, row: &GachaBannerRow) -> Result<(), BannerErro
         return Err(BannerError::NoConsts);
     }
 
-    let tables = data.gacha();
     let rule = tables.prob_rules.get(row.prob_rule_id);
     let rule = rule.ok_or(BannerError::MissingRule(row.prob_rule_id))?;
     if rule.item_types.is_empty() {
@@ -569,9 +615,9 @@ fn rule_drawable(
 }
 
 /// Official `rewriteGachaProbRuleConfig` at load; a rule off 10000 is logged, as official does.
-fn parents_by_rule(data: &ResourcePack, consts: &GachaConsts) -> BTreeMap<u32, Vec<ParentRow>> {
+fn parents_by_rule(tables: &GachaTables, consts: &GachaConsts) -> BTreeMap<u32, Vec<ParentRow>> {
     let mut by_rule = BTreeMap::new();
-    for rule in data.gacha().prob_rules.iter() {
+    for rule in tables.prob_rules.iter() {
         let parents = parent_rows(&rule.item_types, consts);
         let sum: u32 = parents.iter().map(|parent| parent.base).sum();
         if sum != PROB_TOTAL {
@@ -613,6 +659,7 @@ mod tests {
         world.insert_resource(BannerSet::build(Arc::new(data)));
         world.insert_resource(BannerWindows::default());
         world.insert_resource(WallClock::new(NOW));
+        world.init_resource::<PlayerIndex>();
         world
     }
 
@@ -919,6 +966,88 @@ mod tests {
         assert_eq!(banner.display_up4, [FOUR]);
     }
 
+    fn retitled(row: &mut GachaBannerRow) {
+        if row.id == CHARACTER {
+            row.title_textmap = "UI_GACHA_RETITLED".to_owned();
+        }
+    }
+
+    fn untyped(row: &mut GachaBannerRow) {
+        if row.id == CHARACTER {
+            row.gacha_type = GachaType::Unknown;
+        }
+    }
+
+    #[test]
+    fn a_reload_keeps_the_open_windows_and_overrides_and_picks_up_a_changed_row() {
+        let mut world = world();
+        let rerun = RawBannerEntry {
+            payload: overrides(BannerOverridesBin {
+                up4_items: vec![FOUR.0],
+                sort_id: 5,
+                ..BannerOverridesBin::default()
+            }),
+            ..entry(SCHEDULE, CHARACTER)
+        };
+        apply_banner_windows(&mut world, 3, [rerun, entry(12, STANDARD)]);
+
+        let reloaded = reload_banners(&mut world, Arc::new(tables_with(retitled)));
+
+        assert!(reloaded);
+        assert_eq!(
+            open(&world, NOW, 60),
+            [(SCHEDULE, CHARACTER), (12, STANDARD)]
+        );
+        let set = world.resource::<BannerSet>();
+        let windows = world.resource::<BannerWindows>();
+        let banner = set.get(windows, SCHEDULE).unwrap();
+        assert_eq!(banner.row.title_textmap, "UI_GACHA_RETITLED");
+        assert_eq!(banner.up_items(Rarity::S4), [FOUR]);
+        assert_eq!(banner.sort_id, 5);
+        assert_eq!(windows.revision, 3);
+    }
+
+    #[test]
+    fn a_reload_closes_an_entry_whose_row_the_new_tables_drop() {
+        let mut world = world();
+        apply_banner_windows(
+            &mut world,
+            1,
+            [entry(SCHEDULE, CHARACTER), entry(12, STANDARD)],
+        );
+
+        reload_banners(&mut world, Arc::new(tables_with(untyped)));
+
+        assert_eq!(open(&world, NOW, 60), [(12, STANDARD)]);
+    }
+
+    #[test]
+    fn a_reload_opens_an_entry_the_old_rows_refused() {
+        let mut world = world_over(pack_with(untyped));
+        apply_banner_windows(&mut world, 1, [entry(SCHEDULE, CHARACTER)]);
+        assert!(open(&world, NOW, 60).is_empty());
+
+        reload_banners(&mut world, Arc::new(tables_with(|_| {})));
+
+        assert_eq!(open(&world, NOW, 60), [(SCHEDULE, CHARACTER)]);
+    }
+
+    #[test]
+    fn a_reload_of_the_tables_already_held_changes_nothing() {
+        let mut world = world();
+        let tables = Arc::new(tables_with(retitled));
+
+        assert!(reload_banners(&mut world, tables.clone()));
+        assert!(!reload_banners(&mut world, tables));
+    }
+
+    #[test]
+    fn a_world_without_gacha_ignores_a_reload() {
+        let mut world = World::new();
+
+        assert!(!reload_banners(&mut world, Arc::new(tables_with(|_| {}))));
+    }
+
     /// Every pull a five-star avatar.
     fn five_star_rule() -> GachaProbRuleRow {
         GachaProbRuleRow {
@@ -1017,7 +1146,7 @@ mod tests {
         let mut row = data.gacha().banners.get(CHARACTER).unwrap().clone();
         row.rules = vec![FIVE_STAR_RULE, FIVE_STAR_RULE];
 
-        let checked = check_row(&data, &row);
+        let checked = check_row(&data, data.gacha(), &row);
 
         assert!(matches!(
             checked,
@@ -1031,7 +1160,7 @@ mod tests {
         let mut row = data.gacha().banners.get(CHARACTER).unwrap().clone();
         row.rules = vec![99];
 
-        let checked = check_row(&data, &row);
+        let checked = check_row(&data, data.gacha(), &row);
 
         assert!(matches!(checked, Err(BannerError::MissingGuarantee(99))));
     }
@@ -1044,8 +1173,8 @@ mod tests {
         character.newbie = newbie.newbie;
         newbie.newbie = None;
 
-        let without = check_row(&data, &newbie);
-        let with = check_row(&data, &character);
+        let without = check_row(&data, data.gacha(), &newbie);
+        let with = check_row(&data, data.gacha(), &character);
 
         assert!(matches!(without, Err(BannerError::NewbieCost)));
         assert!(matches!(with, Err(BannerError::NewbieCost)));

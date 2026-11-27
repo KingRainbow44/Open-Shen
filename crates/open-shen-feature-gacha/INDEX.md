@@ -20,7 +20,9 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   `BannerOverrides` (an `up4` override also shows as `display_up4` unless that is overridden too),
   `BannerWindows`, `RawBannerEntry` and `apply_banner_windows` (an entry on a permanent schedule id
   replaces its always-open default, removing it restores the default; an ended entry closes its
-  schedule without the row checks, an unreadable one closes it with `error!`).
+  schedule without the row checks, an unreadable one closes it with `error!`), `reload_banners`
+  (reloaded `GachaTables` swapped in, the kept raw entries applied again, `GachaSimpleInfoNotify`
+  to every player here; every gacha read goes through `BannerSet::tables`).
 - `src/card.rs`: `AvatarCard`, `avatar_card` and `client_item`: an avatar pool item, as its
   `MATERIAL_AVATAR` card id or a bare avatar id, resolved to the card the client is sent and the
   avatar granted.
@@ -45,7 +47,8 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
 - `src/save.rs`: The `feature-gacha/gacha` save part.
 - `src/state.rs`: `GachaState`, `GachaRecord` with official `refreshGachaRecord` as
   `switch_schedule` (a new schedule of a type with a path marks it new), `DailyCount`.
-- `src/testing.rs`: Test-only gacha tables over made-up items and a `Harness` that captures the
+- `src/testing.rs`: Test-only gacha tables over made-up items (`tables_with` edits their banner
+  rows) and a `Harness` that captures the
   append, authkey and save intents, with `OPEN_STATE_GACHA` open (`lock_wishes` closes it).
 - `src/types.rs`: `GachaType` (the 7.2 chronicled wish as `ActivityCity`, 500, pinned to the
   protocol's client codes), `Rarity`, `GachaItemType` from the resources crate, `PityKey`.

@@ -17,7 +17,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 
-pub use banner::{BannerWindows, RawBannerEntry, apply_banner_windows};
+pub use banner::{BannerWindows, RawBannerEntry, apply_banner_windows, reload_banners};
 pub use history::{AppendGachaRecords, IssueAuthkey, on_authkey_issued};
 pub use save::GACHA;
 
