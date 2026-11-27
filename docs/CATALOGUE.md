@@ -1188,7 +1188,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-233** `leveltag <id>` switches a level tag in the target's own world; `dungeon <id>` enters a domain and leaving returns the player where it was.
   - unit-tested: game `leveltag_and_dungeon_take_one_id`
   - see also: WLD-98
-  - [ ] **In-game:** in your own world, type `leveltag 2 @<uid>`; the scene 5 level tag switches from day to night. As a guest in another world it answers `<uid> is not in their own world`.
+  - [x] **In-game:** in your own world, type `leveltag 2 @<uid>`; the scene 5 level tag switches from day to night. As a guest in another world it answers `<uid> is not in their own world`.
   - [x] **In-game:** type `dungeon 4200 @<uid>`; the loading screen runs and the player stands in dungeon 4200; leaving it returns the player where they typed it.
 
 ### 1.42 Quest commands
@@ -4095,12 +4095,12 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `a_reloaded_group_brings_its_boss_chest_back_with_its_claims_and_timer`,
     `a_clock_set_back_keeps_a_boss_chest_its_remaining_life_across_a_reload`
   - blocked: server data (079 "Boss and blossom chests")
-  - [ ] **In-game:** with at least 40 Original Resin, defeat the Electro Hypostasis (scene 3, group
+  - [x] **In-game:** with at least 40 Original Resin, defeat the Electro Hypostasis (scene 3, group
     133001313); its chest (config 3279) appears, opens for 40 resin, the rewards reach the bag once
     and the chest fades.
   - [ ] **In-game:** defeat the Electro Hypostasis and leave its chest for ten minutes; the chest
     fades unclaimed.
-  - [ ] **In-game:** defeat the Electro Hypostasis, log out before claiming and log back in within
+  - [x] **In-game:** defeat the Electro Hypostasis, log out before claiming and log back in within
     ten minutes; the chest is still there and opens.
   - [ ] **In-game:** type `time shift +1d` on stdin, defeat the Electro Hypostasis, type `time
     reset`, relog and leave the chest unclaimed; it fades ten minutes after the defeat, not a day
@@ -6767,7 +6767,7 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`, `dungeon.rs`)
   - [ ] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, `tp 2257 273 -251 3` beside the domain at scene 3 point 50; it stays locked. Then `give 102` adventure experience until Adventure Rank 10; the entrance shows its to-be-explored mark, and walking up to it again unlocks it.
 - [x] **DUN-110** The rest of official 3.4's explore state reaches the client: `GetScenePointRsp`'s not-explored, to-be-explored and not-interacted entrance lists by config id (to-be-explored: explorable at login or since, still locked; not-interacted: those the owner's Domains tab has not marked through `InteractDailyDungeonInfoNotify`, a set saved per scene), and `GetDungeonEntryExploreConditionReq`'s hint for a held, locked entrance (`LOGIC_OR` its first level condition, `LOGIC_AND` several, no comb its first condition), `FAIL` for any other point.
   - unit-tested: world-dungeon `only_the_scenes_explorable_explore_entrances_still_locked_are_to_be_explored`, `an_or_entrance_hints_its_first_level_condition_or_nothing`, `an_and_entrance_hints_several_conditions`, `without_a_comb_the_first_condition_is_hinted_and_padding_alone_fails`, `a_comb_past_or_hints_nothing`; player-core `a_released_entrance_is_to_be_explored_until_it_unlocks`, `a_login_replaces_the_to_be_explored_entrances`, `the_point_answer_lists_the_held_and_to_be_explored_entrances_by_config_id`, `an_interaction_marks_every_to_be_explored_entrance_seen`, `scene_progress_round_trips_every_set`, `the_to_be_explored_entrances_are_not_saved`
-  - [ ] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, `tp 2257 273 -251 3` beside the domain at scene 3 point 50 and open its popup; it names Adventure Rank 10 as what opens it.
+  - [x] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, `tp 2257 273 -251 3` beside the domain at scene 3 point 50 and open its popup; it names Adventure Rank 10 as what opens it.
   - [ ] **In-game:** on that account, `give 102` adventure experience until Adventure Rank 10, then open the Adventurer's Handbook, Domains tab; the domain at point 50 carries the new mark, which clears once the tab is open and stays cleared after logging in again.
 
 ### 8.6 The handbook's Domains tab
