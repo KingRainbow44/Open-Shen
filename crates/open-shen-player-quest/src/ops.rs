@@ -124,6 +124,19 @@ pub(crate) fn push_all(world: &mut World, player: Entity, ops: impl IntoIterator
     }
 }
 
+/// Queues `ops` ahead of every op still waiting, so an accept queued earlier runs after them.
+pub(crate) fn push_next(world: &mut World, player: Entity, ops: impl IntoIterator<Item = QuestOp>) {
+    let Some(mut queue) = world.get_mut::<QuestOps>(player) else {
+        push_all(world, player, ops);
+        return;
+    };
+    let waiting = std::mem::take(&mut queue.queue);
+    queue.queue.extend(ops);
+    queue.queue.extend(waiting);
+
+    push_all(world, player, []);
+}
+
 /// Official `QuestOperatorGuard` held over `body`: the ops it pushes run once it returns.
 pub(crate) fn guarded(world: &mut World, player: Entity, body: impl FnOnce(&mut World)) {
     let Some(mut queue) = world.get_mut::<QuestOps>(player) else {

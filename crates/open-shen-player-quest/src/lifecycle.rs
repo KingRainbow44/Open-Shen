@@ -25,7 +25,7 @@ use crate::exec::run_execs;
 use crate::gate::{Gate, Startabilities, Startability};
 use crate::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use crate::notify::{self, Refreshing};
-use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push, push_all};
+use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push, push_all, push_next};
 use crate::reads::WorldReads;
 use crate::state::{ChapterState, ParentQuest, ParentQuestState, QuestBook, QuestState, SubQuest};
 use crate::tables;
@@ -603,8 +603,12 @@ fn drop_parent(
         tell: Tell::Client,
         kind: RemoveKind::ParentEnded,
     });
-    push_all(world, player, removes);
-    push(world, player, QuestOp::RemoveParent { main });
+    // Ahead of the queue: an accept already waiting would land under this parent, then lose it.
+    push_next(
+        world,
+        player,
+        removes.chain([QuestOp::RemoveParent { main }]),
+    );
     Ok(())
 }
 
@@ -1323,6 +1327,31 @@ mod tests {
         let parents: Vec<wire::FinishedParentQuestUpdateNotify> = of(&sent);
         assert_eq!(parents[0].parent_quest_list[0].parent_quest_state, 3);
         assert_eq!(deleted(&sent), [QUEST.0]);
+    }
+
+    #[test]
+    fn steps_accepted_behind_a_cancel_land_under_a_new_parent() {
+        let mut harness = Harness::with_live_quest();
+        harness.handlers(TestHandlers::Refuse);
+        let gm = |quest| QuestOp::Accept {
+            quest,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        };
+        let cancel = QuestOp::CancelParent { main: MAIN };
+
+        push_all(
+            &mut harness.world,
+            harness.player,
+            [cancel, gm(QUEST), gm(NEXT)],
+        );
+        harness.settle();
+
+        let book = harness.book();
+        let parent = book.parent(MAIN).map(|parent| parent.state);
+        assert_eq!(parent, Some(ParentQuestState::None));
+        assert_eq!(book.state(QUEST, MAIN), QuestState::Unfinished);
+        assert_eq!(book.state(NEXT, MAIN), QuestState::Unfinished);
     }
 
     #[test]
