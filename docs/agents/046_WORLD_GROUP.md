@@ -2630,3 +2630,26 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   example config sets it. Tests `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_by_default`
   and `scene_enter_done_leaves_unlisted_npc_born_groups_out_when_switched_off` replace the
   off-by-default pair, seen failing first.
+- [11-27-2026] (13:00:07) On `fix/world-group-region-enter-on-load`, designed: a hidden entity
+  stands in no region (official `Entity::isOnScene`). Official 3.4's same-scene goto runs
+  `Player::disappearInCurScene`, so the avatar leaves with `VISION_MISS` (`checkRegion` LEAVE,
+  `LEAVE_REGION` raised, as only `VISION_REPLACE` stays silent) and enters again when it appears
+  at `EnterSceneDone` (`CHECK_REGION_BORN`, `ENTER_REGION` raised, trigger counts permitting).
+  Ours kept the hidden avatar a member through the goto, so a goto inside a region raised
+  neither. `update_regions` now also tests an entity whose `Visibility` changed; a `Hidden` one
+  is inside nothing, so a member that hides leaves with `LEAVE_REGION` and one that shows enters
+  every region it stands in. This replaces the Regions section's re-grant of vision types after
+  a goto: the re-entry grants them, and `regrant_vision_types` goes. A region loaded around a
+  hidden avatar (the scene entry before `EnterSceneDone`) waits for it to show, as official
+  `Region::onAfterEnterScene` skips an avatar not on the scene; one loaded around a shown avatar
+  still enters it on the next pass. Unchanged and matching official: a region raises its ENTER
+  for avatars already inside when it spawns, a trigger's count is saved with the group and
+  cleared only by `cleanBin` (a refresh, a suite change). Group 133212610's
+  `ENTER_REGION_610002` (no `trigger_count`, so 1; block entry `refresh_id` 1, a 86400 s
+  interval) fired for uid 100000012 at 11-26 18:01:32 and so stays spent until a load past
+  11-27 18:01:32, which is why the 11-27 loads raised nothing. Left as built and reported: an
+  avatar leaving the scene still leaves its regions silently, where official raises
+  `LEAVE_REGION`. Tests (region.rs): `a_same_scene_goto_inside_a_region_leaves_it_and_enters_it_again`,
+  `a_region_loaded_around_a_hidden_avatar_waits_for_it_to_show`, and the pin
+  `a_region_loaded_around_a_standing_avatar_enters_it_on_the_next_pass`; the two avatar switch
+  tests now show the new current avatar, as `switch_current` does. In-game: WLD-173's rerun note.

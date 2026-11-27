@@ -2855,17 +2855,24 @@ Crates: world-group (`trigger.rs`, `event.rs`, `variable.rs`, `timer.rs`). Plans
 Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
 - [x] **WLD-136** Sphere, cubic, cylinder and polygon regions raise one `ENTER_REGION` and one
   `LEAVE_REGION` per crossing for the current avatar; switching avatars or a team change inside
-  moves membership without an event.
+  moves membership without an event. A same-scene goto leaves the avatar's regions and enters
+  those it lands in, and a region loaded around the avatar enters it once the avatar shows.
   - unit-tested: world-group `sphere_cubic_cylinder_and_polygon_contain_their_points`,
     `entering_and_leaving_a_region_raise_one_event_each`,
     `switching_avatars_inside_a_region_moves_membership_without_an_event`,
     `a_team_change_dropping_the_current_avatar_moves_membership_without_an_event`,
-    `an_empty_region_source_matches_only_avatars`
+    `an_empty_region_source_matches_only_avatars`,
+    `a_same_scene_goto_inside_a_region_leaves_it_and_enters_it_again`,
+    `a_region_loaded_around_a_hidden_avatar_waits_for_it_to_show`,
+    `a_region_loaded_around_a_standing_avatar_enters_it_on_the_next_pass`
   - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
   - [ ] **In-game:** stand in a region whose group logs its ENTER trigger and switch avatars; the
     server log shows the ENTER trigger once, from the first avatar, and none for the switch.
   - [ ] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
     without the current avatar; the server log shows no LEAVE or second ENTER for the change.
+  - [ ] **In-game:** stand in a region whose group logs its ENTER and LEAVE triggers and teleport
+    to another spot inside it in the same scene; once the loading screen clears, the server log
+    shows one LEAVE, then one ENTER.
 - [x] **WLD-137** A region's trigger source picks which entities count (avatars by default, any with
   0, one entity type by number); a monster entering an avatar-only region raises nothing.
   - unit-tested: world-group `a_zero_region_source_matches_any_entity_type`,
@@ -3302,7 +3309,18 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `a_perform_operation_needs_the_effect_type_and_full_vectors`,
     `a_uid_op_notify_goes_to_each_target_in_the_scene_and_needs_all_five_keys`
   - [ ] **In-game:** go to group 133212022 (scene 3, near x -3696, z -1759) before its monster has
-    died; when the group loads, the heavy rain effect shows around x -3698, z -1756.
+    died; when the group loads, the heavy rain effect shows around x -3698, z -1756. Needs the
+    spot in rain weather area 3017 (quest 72132 accepted, 7213204 not finished yet) and weather
+    area 3151 closed: the server should send `SceneAreaWeatherNotify` 3017 there, not 3151.
+    - FAIL 2026-11-27 MAIN71: the host got the three `LuaEnvironmentEffectNotify` as official
+      sends them, but no rain showed. The host stood in weather area 3151 (cloudy, priority 5000),
+      which the hide and seek gallery groups open at their load and close only when the hunter or
+      the hiders win, so the console-ended plays of 11-27 left it open; the cleanup group
+      133212610's one enter fire was spent at 11-26 18:01:32 and its interval refresh (24 h) was
+      not due. Both match official 3.4. Fixed for rerun: nothing to fix on this path; a same-scene
+      goto inside a region now leaves it and enters it again, as official. Rerun once 3151 is
+      closed (133212610 loaded more than 24 h after that fire closes it, or no gallery ended
+      early since) with 3017 as above.
   - [ ] **In-game:** with group 133212022 loaded, walk more than 30 m from x -3696, z -1759 (its
     region 22012); the heavy rain effect changes as its leave region trigger resets it.
   - [ ] **In-game:** in scene 1032 (group 201032010), let its `unlock_input` timer fire; the player
