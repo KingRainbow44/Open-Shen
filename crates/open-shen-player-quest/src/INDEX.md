@@ -39,7 +39,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   element), `AVATAR_CAN_CHANGE_ELEMENT` (the current avatar's candidate depots), `CUR_CLIMATE` (the climate area props: type, then the area id unless 0),
   `SCENE_LEVEL_TAG_EQ` through `WorldReads`, `PLAYER_ENTER_REGION` (group and region through
   `WorldReads::in_group_region`), and the recovered `PRESENT_AT_SPECIFIC_SCENE` (the player's
-  scene is `params[0]`).
+  scene is `params[0]`, or is not when `params[1]` is 1).
 - `cond/state.rs`: `STATE_EQUAL`, `STATE_NOT_EQUAL` (a quest never accepted reads `None`).
 - `cond/vars.rs`: `QUEST_VAR_*` on the accepting quest's parent, `QUEST_GLOBAL_VAR_*`.
 - `cond_meet.rs`: Official `updateServerCondMeetStatus`: `CondMeet`, the quests only a talk holds
