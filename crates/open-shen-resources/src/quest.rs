@@ -491,6 +491,7 @@ fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<
     let mut orphans = 0;
     for (row, accept) in rows.into_iter().enumerate() {
         let (finish_comb, fail_comb) = (accept.finish_cond_comb, accept.fail_cond_comb);
+        let refresh_single_mode_only = accept.is_refresh_single_mode_only;
         let gain_items = accept.gain_items.iter().map(GainItem::to_count).collect();
         let (id, data) = accept.into_data();
         if !seen.insert(id) {
@@ -507,6 +508,7 @@ fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<
         };
         let sub = &mut subs[index];
         sub.accept = Some(data);
+        sub.is_refresh_single_mode_only = refresh_single_mode_only;
         if sub.gain_items.is_empty() {
             sub.gain_items = gain_items;
         }
@@ -749,6 +751,7 @@ mod tests {
                 item_id: ItemId(1021),
                 count: 1,
             }],
+            is_refresh_single_mode_only: false,
             source: OverlaySource::FanSeed,
             _seeded_from: IgnoredAny,
         };
@@ -791,6 +794,7 @@ mod tests {
                 item_id: ItemId(1021),
                 count: 1,
             }],
+            is_refresh_single_mode_only: false,
             source: OverlaySource::FanSeed,
             _seeded_from: IgnoredAny,
         };
@@ -815,6 +819,7 @@ mod tests {
             finish_cond_comb: LogicType::Or,
             fail_cond_comb: LogicType::Or,
             gain_items: Vec::new(),
+            is_refresh_single_mode_only: false,
             source: OverlaySource::FanSeed,
             _seeded_from: IgnoredAny,
         };
@@ -828,5 +833,31 @@ mod tests {
 
         assert_eq!(subs[0].finish_cond_comb, LogicType::Or);
         assert_eq!(subs[0].fail_cond_comb, LogicType::And);
+    }
+
+    #[test]
+    fn an_accept_row_marks_its_sub_quest_refreshed_in_single_mode_only() {
+        let row = |sub_id, is_refresh_single_mode_only| QuestAcceptRow {
+            sub_id: QuestId(sub_id),
+            accept_cond_comb: Default::default(),
+            accept_cond: Vec::new(),
+            begin_exec: Vec::new(),
+            finish_cond_comb: Default::default(),
+            fail_cond_comb: Default::default(),
+            gain_items: Vec::new(),
+            is_refresh_single_mode_only,
+            source: OverlaySource::FanSeed,
+            _seeded_from: IgnoredAny,
+        };
+        let sub = |id| SubQuestRow {
+            id: QuestId(id),
+            ..SubQuestRow::default()
+        };
+        let mut subs = vec![sub(2), sub(3)];
+
+        attach_accept(&mut subs, vec![row(2, true), row(3, false)]).unwrap();
+
+        assert!(subs[0].is_refresh_single_mode_only);
+        assert!(!subs[1].is_refresh_single_mode_only);
     }
 }

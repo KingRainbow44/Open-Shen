@@ -43,6 +43,9 @@ pub struct SubQuestRow {
     pub fail_parent: bool,
     pub is_rewind: bool,
     pub is_mp_block: bool,
+    /// Official `is_refresh_single_mode_only`; no 7.2 binout row has it, the accept overlay does.
+    #[serde(skip)]
+    pub is_refresh_single_mode_only: bool,
     /// Granted on finish; 7.2 binout rows carry none, so `Server/QuestAccept.json` seeds them.
     #[serde(deserialize_with = "gain_lines")]
     pub gain_items: Vec<ItemCount>,
