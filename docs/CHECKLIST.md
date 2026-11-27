@@ -114,9 +114,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L19-3** Hide and seek's role banners never show: each player gets `NormalUidOpNotify`
   (8577) with `param_index` 16 or 17 at the hide, but both clients draw only a small "Adventure
   Rank 40" line. The 7.2 handler reads the index as sent and maps 16 and 17 to the hunter and
-- [ ] **L21-4** A shield Mitachurl whose shield the host broke is sent again with no
-  `weapon_list` once a guest joins (both the host's re-entry and the guest's appears), and both
-  7.2 clients draw the shield again. Tests: WLD-267.
   rebel lines of `UidOpNotifyExcelConfigData`, shown as a Banner notice for `duration` seconds,
   so no server change. Tests: WLD-347.
   - Next: a live probe at the hide on both clients: trace the handler and every Banner call, read
