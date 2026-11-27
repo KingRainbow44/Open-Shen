@@ -292,8 +292,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isDefaultActivate` false unless `server/group_link_default.rs` sets it) and
   `GroupLinksBundleRewardRow` (`dropID`).
 - `excel/hide_and_seek.rs`: 062's and 051's `HideAndSeekTables` (map, skill and basic rows,
-  `HideAndSeekCamp`, `HideAndSeekSlot`, the server-only gallery index), `basic_of_activity` and
-  `default_skill` (official `getDefaultSkillConfigId`).
+  the 7.2 v4 skill rows, `HideAndSeekCamp`, `HideAndSeekSlot`, the server-only gallery index),
+  `basic_of_activity`, `default_skill` (official `getDefaultSkillConfigId`) and
+  `v4_default_skill`.
 - `excel/home.rs`: `HomeTables` for `Area::Home`: module, level, area comfort, furniture (surface
   and special furniture type, room scene, arrange limit), companion, animal, plant (padding dropped, each gather's `bundle_id`), farm field, limited
   shop and least shop rows, and the `BinOutput/HomeworldDefaultSave` arrangements by scene; the
