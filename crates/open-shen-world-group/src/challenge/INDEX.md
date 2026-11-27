@@ -10,8 +10,8 @@ finish and record notifies, the success, fail and pause events, father and child
 ---
 
 - `cond.rs`: `Cond`, one official `ChallengeCondition` class per `CondKind` as pure state
-  (`UnnaturalCount` built though no type composes it), `Effect`, `CondState`, `RelaxKind`,
-  `FatherProperty`, `Window`.
+  (`UnnaturalCount`, `DownLess` and `BeatenLess` built though no type composes them), `Effect`,
+  `CondState`, `RelaxKind`, `FatherProperty`, `Window`.
 - `father.rs`: `create_father`, `attach_child`, `start_father`, `modify_father`, `ChildPoints`
   and the child settle into the father's points.
 - `interrupt.rs`: The `DungeonInterruptChallengeReq` handler (official
