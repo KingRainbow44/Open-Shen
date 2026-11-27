@@ -353,6 +353,9 @@ mid-run produces entities that match neither version; and values an operator cha
 (banners, schedules, shop rotations) belong in the database per 001, not in the pack. A new pack
 means a rolling restart of the game servers.
 
+One exception (human, 11-24-2026, 063 "Banner rows at runtime"): the game's `gacha reload` reads
+the gacha area again. No spawned entity derives from those tables.
+
 ## Persistence
 
 None.

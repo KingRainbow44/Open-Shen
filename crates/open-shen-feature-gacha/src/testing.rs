@@ -483,6 +483,13 @@ pub(crate) fn test_pack() -> ResourcePack {
 
 /// `test_pack` with `edit` run on every banner row.
 pub(crate) fn pack_with(edit: impl Fn(&mut GachaBannerRow)) -> ResourcePack {
+    let mut pack = test_pack();
+    pack.set_gacha(tables_with(edit));
+    pack
+}
+
+/// The test gacha tables with `edit` run on every banner row.
+pub(crate) fn tables_with(edit: impl Fn(&mut GachaBannerRow)) -> GachaTables {
     let mut tables = gacha_tables();
     let rows = tables.banners.iter().cloned().map(|mut row| {
         edit(&mut row);
@@ -490,9 +497,7 @@ pub(crate) fn pack_with(edit: impl Fn(&mut GachaBannerRow)) -> ResourcePack {
     });
     tables.banners = Table::from_rows("banners", rows.collect()).unwrap();
 
-    let mut pack = test_pack();
-    pack.set_gacha(tables);
-    pack
+    tables
 }
 
 /// `test_pack` with every avatar in pools, up, display lists and rules written as its card.

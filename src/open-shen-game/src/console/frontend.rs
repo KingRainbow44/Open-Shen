@@ -669,6 +669,38 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "feature-gacha")]
+    #[test]
+    fn gacha_reload_runs_here_and_refuses_any_other_action() {
+        let usage = Some("gacha reload");
+
+        let local = as_console("gacha RELOAD");
+
+        assert!(matches!(
+            local,
+            LineResult::Local {
+                command: "gacha",
+                ..
+            }
+        ));
+        for (line, error) in [
+            ("gacha", "missing action"),
+            ("gacha reset", "unknown choice reset"),
+            ("gacha reload now", "unexpected now"),
+        ] {
+            let error = error.to_owned();
+            assert_eq!(
+                as_console(line),
+                LineResult::Invalid { error, usage },
+                "{line}"
+            );
+        }
+        assert!(is_denied(
+            &as_me("command.give", "gacha reload"),
+            "command.gacha"
+        ));
+    }
+
     #[test]
     fn an_account_command_needs_the_admin_node_and_parses_its_call() {
         let admin = "admin.account.permissions";
