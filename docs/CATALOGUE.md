@@ -4485,10 +4485,10 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     appear on the guest's screen together with their summoner, not before.
   - [ ] **In-game:** use item 100225 from the bag; gadget 70300080 appears a metre ahead of the
     current avatar.
-  - [ ] **In-game:** in co-op, the host casts Dehya's elemental skill, then a guest joins the
+  - [x] **In-game:** in co-op, the host casts Dehya's elemental skill, then a guest joins the
     world; the guest sees the field, and the log has no "ability FieldEntityCountChangeMixin not
     implemented" line.
-  - [ ] **In-game:** in co-op, set grass alight with Pyro, then a guest joins the world; the guest
+  - [x] **In-game:** in co-op, set grass alight with Pyro, then a guest joins the world; the guest
     sees the burning grass, and the log has no "ability ScenePropSyncMixin not implemented" line.
 - [x] **WLD-266** `KillSelf` kills a creature through its HP, at once or after its duration, then
   removes it; HP-less gadgets leave before the next action.
@@ -6319,7 +6319,7 @@ Crates: world-combat (`forward.rs`, `invoke.rs`), world-ability (`init.rs`, `inv
   - see also: PRO-301
   - [ ] **In-game:** in co-op, let a monster the host controls chase the host through shallow water; the guest sees it move and swim in step with the host's screen, and the gate trace shows the host's 26877 inside `UnionCmdNotify` decoded and forwarded to the guest only.
 - [x] **CMB-145** Renderer changes (a stealth or dive skill hiding the model) reach the other players.
-  - [ ] **In-game:** in co-op, the host uses a skill that hides or shows the avatar's model (a stealth or dive skill); the guest sees the model hide and return with the host's.
+  - [x] **In-game:** in co-op, the host uses a skill that hides or shows the avatar's model (a stealth or dive skill); the guest sees the model hide and return with the host's.
 - [x] **CMB-146** A bullet hit meant for a peer goes to that peer alone.
   - unit-tested: world-combat `a_bullet_hit_for_a_peer_goes_to_that_peer_alone`
 - [x] **CMB-77** `EntityAiSyncNotify` hands its alert list to world-gadget and goes to the rest of the sender's scene.
