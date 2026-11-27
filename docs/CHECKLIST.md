@@ -125,7 +125,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
-- [ ] **PRO 15.1** Codec crate and generator (M1): PRO-13, PRO-14, PRO-153, PRO-15
+- [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180
 
 
@@ -359,6 +359,7 @@ Setup batches first, then the rest by sub-area.
 Bugs are in section 1. By blocker: client recovery, human decisions, prerequisites, then server data (079 entry titles).
 
 - [ ] client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids): WLD-160, WLD-365
+- [ ] client recovery (009's M1 gap list: `PlayerLoginRsp.is_new_player`, `PlayerEyePointStateNotify` region ids): PRO-13
 - [ ] client recovery (037 "Discover refresh and character order (7.2)": what shows the refresh button and grants a refresh count, the `Discover` detail's five extra fields, which phases allow op 3, the readers of `GCGMessage` cases 248, 1137 and 1539): GCG-30
 - [ ] client recovery (045 open question: area level override): CMB-33
 - [ ] client recovery (060 open question 2: notify fields 1 and 13, reply field 9): QST-122
