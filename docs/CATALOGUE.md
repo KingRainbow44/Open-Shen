@@ -8919,6 +8919,11 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     in the request list (read from the friend list's `ask_friend_list`), accepts, and both lists
     show each other online.
   - [ ] **In-game:** B rejects a request from A; it leaves B's request list and A is not added.
+- [x] **FEA-361** The request tab's ask list (`GetPlayerAskFriendListReq`, 7.2 21795) is answered with `GetPlayerAskFriendListRsp` (6971): the cached askers' briefs through multi, multi's retcode forwarded, `SVR_ERROR` until the cache is filled.
+  - unit-tested: feature-social `the_ask_list_holds_the_cached_askers_briefs_without_one_dealt_meanwhile`, `an_empty_ask_list_answers_without_calling_multi`, `the_ask_list_forwards_multis_retcode`, `the_ask_list_waits_for_a_filled_cache_and_a_failed_one_is_fetched_again`
+  - see also: FEA-80, PRO-72
+  - [ ] **In-game:** with two accounts on one server, B asks A, then A opens the friend page; the
+    server log shows A's 21795 answered by 6971 carrying B's uid, and B shows on A's request tab.
 - [x] **FEA-81** Friends' online state: the friend list request carries each friend's state, with days since logout counted in local midnights of the region's time zone (up to 31); an open 7.2 list polls `GetBeyondPlayerInfoReq` (reason 2) every 2 s and the reply carries each uid's online state, the contact always online; the 7.2 list redraws a row from it only when the list is rebuilt. Official 3.4 pushes nothing on a logout.
   - unit-tested: feature-social `days_offline_count_local_midnights_up_to_31`, `days_offline_turn_at_the_region_midnight_not_utc_midnight`, `only_an_offline_friend_brief_carries_its_days_offline`, `only_an_offline_players_detail_carries_its_days_offline`, `online_states_keep_the_request_order_with_the_contact_online_and_unknown_uids_out`, `a_beyond_info_poll_asks_multi_and_answers_the_states_with_the_reason`, `a_beyond_info_poll_without_multi_answers_the_contact_alone`
   - see also: PRO-72

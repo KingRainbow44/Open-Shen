@@ -29,7 +29,8 @@ game's chat commands talk through.
 - `src/contact.rs`: `SERVER_CONTACT_UID` (99), `ContactProfile`, `ContactChat` (the last 100
   lines, runtime only), the `ContactMessage` intent, `reply` and the shared `record`.
 - `src/friends.rs`: `GetPlayerFriendListReq` (record refetch, then briefs: the contact first,
-  friends, askers; the contact alone without multi), `AskAddFriendReq`, `DealAddFriendReq`
+  friends, askers; the contact alone without multi), `GetPlayerAskFriendListReq` (the cached
+  askers' briefs, `SVR_ERROR` until the cache is filled), `AskAddFriendReq`, `DealAddFriendReq`
   (`DealAddFriendRsp` alone), `DeleteFriendReq`, `AddBlacklistReq`, `RemoveBlacklistReq`,
   `GetPlayerBlacklistReq` (`SVR_ERROR` until the cache is filled), `SetFriendRemarkNameReq`
   (`MAX_REMARK_CHARS`), the friend pushes, the 7.2 `GetBeyondPlayerInfoReq` poll (`reason`
