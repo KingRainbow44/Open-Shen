@@ -970,6 +970,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-27-2026] plan 080: the rows of mains 25032 (B5) and 75261 (B6) are withdrawn, as they
   co-accept steps whose fail content waits on each other live; both are left for a recording,
   recoverable per main as for B3.
+- [11-27-2026] plan 080 B7: `finishCondComb` and `failCondComb` are server-only in 7.2 (no 7.2
+  binout or excel row carries one), so a list of branch talks read AND and never held (24021's
+  2402101, test run L20-1). 171 `Inferred` rows give `LOGIC_OR` to the lists of talks that each
+  begin only on their own value of one var (080, "Branch talk combs"; official 3.4 has `LOGIC_OR`
+  on all 108 it holds). Still missing: the 28 such steps with no accept row, and the 38 lists 080's
+  Progress (11-27, 08:31:46) leaves open (partial clashes, a content that is not a talk, chains).
+  Recoverable per step: the `QuestProgressUpdateNotify` (down, 4955) for one talk of the list and
+  a `QuestListUpdateNotify` (down, 24303) finishing or failing the step in the same burst means
+  `LOGIC_OR`; a step that stays live until every content is met means `LOGIC_AND`.
 
 ### Post-3.4 quest, talk and watcher server types
 

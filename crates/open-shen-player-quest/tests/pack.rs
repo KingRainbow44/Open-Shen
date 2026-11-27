@@ -18,7 +18,7 @@ use open_shen_player_quest::{
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
 use open_shen_resources::{
-    Area, OverlaySource, QuestCondType, ResourcePack, ResourcesConfig, TypeName,
+    Area, LogicType, OverlaySource, QuestCondType, ResourcePack, ResourcesConfig, TypeName,
 };
 use open_shen_types::{
     AvatarId, EntityId, ItemCount, ItemId, MainQuestId, QuestId, TalkId, Uid, UnixMillis,
@@ -1102,6 +1102,56 @@ fn each_b6_5_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_ste
 
     let open = left_open_after_forced_play(&data, played);
     assert!(open.is_empty(), "mains left open: {open:?}");
+}
+
+/// Main 24021's first step: talk 2402102 or 2402103 finishes it, by its quest var 0.
+const BACK_PAIN_STEP: QuestId = QuestId(2402101);
+const BACK_PAIN_FIRST_BRANCH: TalkId = TalkId(2402102);
+
+/// Plan 080 B7 finish lists: quest var, global var past a first meeting, gender, an old `Official` row.
+const B7_FINISH_STEPS: [QuestId; 4] = [
+    BACK_PAIN_STEP,
+    QuestId(2103604),
+    QuestId(602012),
+    QuestId(2002901),
+];
+/// A B7 fail list: each of three answer talks fails the steps it does not finish.
+const B7_FAIL_STEP: QuestId = QuestId(7605205);
+
+#[test]
+fn the_b7_branch_talk_lists_read_logic_or() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let subs = &data.quest().subs;
+    for step in B7_FINISH_STEPS {
+        let comb = subs.get(step).map(|sub| sub.finish_cond_comb);
+        assert_eq!(comb, Some(LogicType::Or), "{step}");
+    }
+
+    let comb = subs.get(B7_FAIL_STEP).map(|sub| sub.fail_cond_comb);
+    assert_eq!(comb, Some(LogicType::Or));
+}
+
+#[test]
+fn talk_2402102_alone_finishes_a_forced_2402101() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+
+    force_accept(&mut world, player, BACK_PAIN_STEP, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    on_talk(&mut world, player, NPC, BACK_PAIN_FIRST_BRANCH).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let state = book.quest(BACK_PAIN_STEP).map(|quest| quest.state);
+    assert_eq!(state, Some(QuestState::Finished));
 }
 
 fn b6_forceable(main: &MainQuestId) -> bool {

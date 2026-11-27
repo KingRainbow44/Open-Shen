@@ -393,6 +393,32 @@ pack test in `crates/open-shen-resources/tests/load.rs` fails on a cycle that
 `tests/fixtures/accept-cycles.txt` does not list (a found cycle inside a listed one is listed).
 No in-game check for the check itself; the rows it leads to carry theirs.
 
+### Branch talk combs
+
+The 7.2 binout carries no `finishCondComb` or `failCondComb`, and the overlay fills them only
+where the seed or official 3.4 held one, so every other list reads AND (official
+`CommonMiscs::evaluateLogicComb`'s default). A list of talks that branch, one talk per value of
+a var, then never holds: main 24021's 2402101 finishes on talks 2402102 and 2402103, which begin
+only on its quest var 0 at 0 and at 1 (test run L20-1). Batch B7 gives such lists `LOGIC_OR`:
+
+- **Rule.** A finish or fail list of two or more `QUEST_CONTENT_COMPLETE_TALK`s, every pair of
+  whose talks clash: each talk's begin conds (one cond, or `LOGIC_AND`) carry conds on the same
+  quest var (`QUEST_COND_QUEST_VAR_EQUAL`, `_NOT_EQUAL`, `_GREATER`, `_LESS`, by main and index),
+  quest global var (the `QUEST_GLOBAL_VAR` four, by id) or `QUEST_COND_PLAYER_CHOOSE_MALE` that
+  no single value meets for both. The list has no comb from the 7.2 data or any overlay row, and
+  official 3.4 holds no comb over the same contents. The row is `Inferred`.
+- **Evidence.** Official 3.4 holds 108 lists of that shape whose contents equal 7.2's (107 finish,
+  1 fail): every one is `LOGIC_OR`. In 3 of them a talk's finish exec sets the var to the value
+  another talk needs (a first meeting and its repeat), and they are `LOGIC_OR` too.
+- **Left out.** A chain, where two or more talks of the list each set the var to a value another
+  needs, may be a list played in order. A list where only some pairs clash, or with a content that
+  is not a talk, fits no comb or several. A step with no accept row: a row holding only a comb has
+  no accept cond, which accepts the step at login, so it waits on its accept data (079).
+
+Tests: real pack, in `crates/open-shen-player-quest/tests/pack.rs`, that a sample of B7 steps
+(quest var, global var with a first-meeting talk, gender, a fail list, a former `Official` row)
+reads `LOGIC_OR`, and that talk 2402102 alone finishes a forced 2402101. In-game: QST-276.
+
 ## Persistence
 
 None.
@@ -445,9 +471,11 @@ statue and ascension tests: each fixed main is startable, its co-accepted steps 
 after the anchor's event, a counter reaches its count, and the parent finishes when its steps are
 finished in data order. `shape` over the real pack reports no strong finding for the batch's
 mains.
+B7's: `the_b7_branch_talk_lists_read_logic_or` and
+`talk_2402102_alone_finishes_a_forced_2402101` (Design, "Branch talk combs").
 
 In-game checks, per batch, unticked under the batch's feature in `docs/CATALOGUE.md` (QST-88 to
-QST-94, QST-224 and QST-225): play each fixed main from its entrance on a fresh or
+QST-94, QST-224, QST-225 and QST-276): play each fixed main from its entrance on a fresh or
 prepared account, and see its parent finish and the next main start. A batch of more than ten
 mains records one check per main for its AQ and LQ mains and a sample of three for the rest.
 
@@ -502,6 +530,9 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   (B6.1 to B6.5): 289 `Inferred` rows over 124 mains; the 98 a rule could not settle go to C1
   (Progress, 11-27). Ten 7.2 reworks of mains official 3.4 holds keep the seed and go to C1 as
   well; 999, 70516, 70660, 72266 and 73007 keep official 3.4's rows, 73285 a later version's.
+- [x] **B7.** Branch talk combs (Design, "Branch talk combs"), every main type at once: 171
+  `Inferred` rows over 125 mains; 28 steps with no accept row and 38 lists the rule leaves open
+  go to C1 (Progress, 11-27).
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
@@ -785,3 +816,35 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   back to the fixture's unbroken list). No derived finding is left in any main of the B3 to B6
   tests, which drop 25032 and 75261 and the 25032 exception. The QST-93 check on 25032 moves to
   25022, not run. The wiki page is regenerated from that pack.
+- [11-27-2026] (08:31:46) B7, branch talk combs (Design, "Branch talk combs"), on the 7.2.0-wave42
+  pack: 237 finish or fail lists (228 finish, 9 fail) read AND though two of their talks clash
+  on a var. 171 take `LOGIC_OR` as `Inferred` rows (resource pack branch
+  `fix/quest-finish-comb-branches` at `d092c7f`): 162 finish and 9 fail lists over 125 mains, 140
+  on a quest global var, 28 on a quest var and 3 on the traveler's gender. 158 of them restate a
+  seed row with its `seededFrom`, 3 restate the build's commission first step row (2402101,
+  2503201, 2503301), and 10 rows already in `7.2.0/QuestAccept.json` take the comb, among them
+  the `Official` rows of 2002901 and 4008914, now `Inferred`: official 3.4 finishes each on one
+  talk, 7.2 on two. 10 of the 171 rework steps that official 3.4 (6) or 3.6 (4) finishes on one
+  talk, so no official comb covers them. Left open, 66:
+  - No accept row, 28 (27 mains): 500001, 1500101, 1501901, 7110601, 7332207, 7335001, 7413103,
+    7493501, 7515701, 7519701, 7550201, 7550301, 7590901, 7602901, 7605601, 7613901, 7615301,
+    7666501, 7666901, 7701201, 7710501, 7711301, 7711503, 7712801, 7713601, 7713605, 7724806 and
+    7906501. A comb-only row would accept them at login; each takes `LOGIC_OR` with its accept
+    data.
+  - Chains, 6: 2502603, 7504104, 7506204, 7506604, 7506704 and 7506804. Each talk sets the var
+    the next one needs (7504101 through 1 to 6 in 7504104's five talks), so the list may be played
+    in order and AND may be right.
+  - A content that is not a talk, 8: 1503219 and 7551001 (a `FINISH_PLOT`), 7400101, 7500801,
+    7514605 and 7608503 (a `QUEST_STATE_EQUAL`), 7905015 (a `GADGET_STATE_CHANGE`) and 7906518 (a
+    `QUEST_GLOBAL_VAR_EQUAL`).
+    Only the talks branch, so the comb could be `LOGIC_OR` or an `ETCOR` form.
+  - Talks that clash only in part, 24: 401506, 401508, 401511, 401512, 401515, 401516, 1302114,
+    1501204, 1501801, 1501905, 2401201, 2402201, 2502901, 7318703, 7323841, 7403101, 7407232,
+    7413404, 7421602, 7500134, 7514604, 7550101, 7604801 and 7609107. A talk with no var cond, an
+    `OR` begin comb, two talks on the same branch, or a clash on another cond (an item count, a
+    daily task var, a quest state) leaves pairs the rule cannot settle.
+  All 66 go to C1. Main 24021 is the first seen stuck on one (L20-1, QST-93); QST-276 holds the
+  B7 checks, not run. Shape check on a pack built with the rows: 5,190 findings, 176 mains with a
+  derived finding and 121 blocking mains all stay; blocking findings 354 to 351, as the
+  `TalkGate` findings on 2103606, 7712813 and 7906517 no longer block. The wiki page is
+  regenerated from that pack.
