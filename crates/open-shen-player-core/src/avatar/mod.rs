@@ -24,7 +24,7 @@ use open_shen_resources::AvatarTables;
 use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
 use tracing::warn;
 
-pub use depot::{DepotPlan, change_element, check_change_element_to};
+pub use depot::{DepotPlan, change_element, check_change_element, check_change_element_to};
 pub use fashion::{
     CostumeId, CostumePlan, FlycloakId, FlycloakPlan, change_costume, check_change_costume,
     check_wear_flycloak, unlock_costume, unlock_flycloak, wear_flycloak,

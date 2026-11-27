@@ -147,6 +147,7 @@ pub fn init_first_team(world: &mut World, player: Entity, main: Guid) {
 
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.init_world(init_world);
+    registrar.init_world(counters::insert_lists);
     registrar.persist(TEAMS);
     registrar.on_player(PlayerPhase::Spawned, active::on_spawned);
     registrar.react(|schedule| {

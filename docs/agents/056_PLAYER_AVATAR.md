@@ -470,7 +470,7 @@ belong to 057. Since step 4 follows skill levels, `upgrade_skill` runs `rebuild_
 ### Traveler elements (`depot.rs`)
 
 ```rust
-pub fn check_change_element(world: &World, player: Entity, area_id: u32)
+pub fn check_change_element(world: &World, player: Entity, scene: SceneId, area_id: u32)
     -> Result<DepotPlan, Retcode>;
 /// Quest exec `CHANGE_AVATAR_ELEMET`: the same checks with the element given, no area needed.
 pub fn check_change_element_to(world: &World, player: Entity, element: ElementType)
@@ -485,11 +485,15 @@ pub fn element(world: &World, avatar: Entity) -> ElementType;
 pub fn unlocked_elements(world: &World, player: Entity) -> BTreeSet<ElementType>;
 ```
 
-`AvatarChangeElementTypeReq { area_id, scene_id }`, handled here (agent: the official handler is
-on the avatar comp): the area's `WorldAreaConfigData.elementType` picks the depot among the
-traveler's `candSkillDepotIds` whose energy skill `costElemType` matches
-(`AVATAR_CAN_NOT_CHANGE_ELEMENT` if none); the area must be unlocked in 057's records (the statue
-was activated); the same depot is `SKILL_DEPOT_IS_THE_SAME`. The new depot gets a fresh
+`AvatarChangeElementTypeReq { area_id, scene_id }`, checked by `check_change_element` and handled
+by the game seam (`avatar.rs`, which zeroes the energy as world-combat's), in official
+`avatarChangeElementType` order: `scene_id` must be the world scene the player is in (`FAIL`), the
+area unlocked in the world owner's 057 records, as official `Scene::isAreaUnlocked` (`AREA_LOCKED`),
+its level 1 `WorldAreaConfigData` row must name an `elementType` (`FAIL`), the current avatar must
+be `AVATAR_IDENTITY_MASTER` (`FAIL`), then `check_change_element_to`: the candidate depot whose
+energy skill `costElemType` matches (`FAIL` if none) and not the current one
+(`SKILL_DEPOT_IS_THE_SAME`). No reply is sent: the 7.2 id of `AvatarChangeElementTypeRsp` is not
+told apart and the statue does not wait for it, so a refusal is logged. The new depot gets a fresh
 `DepotState` on first use (skills level 1), so each element keeps its own levels and
 constellations, as `AvatarBin.depot_map` does. Sends `AvatarSkillDepotChangeNotify`, rebuilds
 `SkillDepot` and `Talent` sources, emits `SkillDepotChanged`. Depots needing an obfuscated quest
@@ -1431,6 +1435,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 
 ## Open questions
 
+- Should the statue let 7.2's normal avatars with candidate depots (10000117, 10000118) change
+  element? Official 3.4 `avatarChangeElementType` refuses any avatar but
+  `AVATAR_IDENTITY_MASTER`, and `check_change_element` does too.
 - Answered (human, "recover now statically"): the 7.2 client sends `AvatarExpeditionAllDataReq`
   on 8434, `AvatarExpeditionCallBackReq` on 6802 and the reward request on 20594 (the dump's
   25701 label is wrong), all mapped in 009. Still open: `AvatarChangeElementTypeRsp`, since its
@@ -2212,3 +2219,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `AvatarExpeditionStartRsp.retcode_list` when any entry started (design under Expeditions).
   Test `a_partly_refused_start_lists_each_refused_entrys_retcode_in_order` seen failing first. In-game
   check under ACC-168, not run.
+- [11-26-2026] (23:50:00) ACC-149 on `feat/player-core-avatar-element-change`:
+  `AvatarChangeElementTypeReq` is handled as official 3.4 `onAvatarChangeElementTypeReq` (design
+  under Traveler elements). `WorldAreaRow` reads `elementType` (Liyue's area 9 is `Rock`). The
+  statue's change runs the quest path's `zero_energy` and `change_element`, so the depot notify,
+  the ability refresh, the resonance and the watcher event follow as ACC-148. Not built: official
+  `changeSkillDepotId` also clears the skill comp and resends `AvatarSkillInfoNotify`; ours keeps
+  the old depot's cooldowns and sends no skill info on either path. Tests seen failing on a
+  `todo!()` stub first; in-game checks under ACC-149 and QST-156, not run.

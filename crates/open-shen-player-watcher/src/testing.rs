@@ -308,6 +308,7 @@ fn scene_tables() -> SceneTables {
         area_type: WorldAreaType::Level1,
         area_id1: id,
         area_id2: 0,
+        ..Default::default()
     };
     let city = CityRow {
         city_id: CITY,

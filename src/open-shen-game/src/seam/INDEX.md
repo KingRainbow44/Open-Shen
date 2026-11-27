@@ -57,7 +57,9 @@ and info hooks, and the moderation callout.
   player-core's `CostumeChanged` it defers `notify_skill_info` past the flush carrying the
   costume notify and `AvatarChangeCostumeRsp` (official `onAvatarChangeCostumeReq` order). A
   finished quest or parent quest rechecks player-core's friendship entries naming it
-  (`refresh_related`, official `onFinishQuestEvent`).
+  (`refresh_related`, official `onFinishQuestEvent`). `AvatarChangeElementTypeReq`: player-core's
+  `check_change_element`, then world-combat's `zero_energy` and `change_element`; no reply, a
+  refusal is logged.
 - `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
   `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
   trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of
@@ -499,7 +501,8 @@ and info hooks, and the moderation callout.
   `ChangeMpTeamAvatarReq` goes to player-core's `set_mp_team` with world-scene's
   `allowed_avatars` share of `field_players_counting` (a loading guest counts itself). `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
-  included). `ChangeTeamNameReq` goes straight to player-core's `rename`.
+  included). `ChangeTeamNameReq` goes straight to player-core's `rename`. World-scene's
+  `SceneInitFinished` and `SceneTeamChanged` run player-core's `notify_counters` for that player.
 - `tower.rs`: With feature-tower and world-dungeon, `TowerEnterLevelReq` (official
   `enterTowerLevelDungeon`: 070's checks, then 050's entry from 070's `EnterTowerLevel`, whose
   refusal retcode the Rsp carries; 050's `TowerLevelPlan` takes star conditions from the level

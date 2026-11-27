@@ -2,17 +2,68 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AvatarSkillDepotChangeNotify, Retcode};
-use open_shen_resources::AvatarTables;
-use open_shen_types::{ElementType, Guid, SkillDepotId};
+use open_shen_resources::{AvatarIdentityType, AvatarTables, WorldAreaType};
+use open_shen_types::{ElementType, Guid, SceneId, SceneType, SkillDepotId};
 
 use super::{AvatarCore, AvatarDepots, info, props};
 use crate::event::{PlayerEventKind, emit_player};
+use crate::scene_progress::is_area_unlocked;
+use crate::team::facts::WorldFacts;
 
 /// Built only by `check_change_element_to`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DepotPlan {
     avatar: Entity,
     depot: SkillDepotId,
+}
+
+/// Official `avatarChangeElementType`: a statue's level 1 area, unlocked by the world owner.
+pub fn check_change_element(
+    world: &World,
+    player: Entity,
+    scene: SceneId,
+    area_id: u32,
+) -> Result<DepotPlan, Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let in_world_scene = data
+        .scene()
+        .scenes
+        .get(scene)
+        .is_some_and(|row| row.scene_type == SceneType::World);
+    if WorldFacts::of(world, player).scene_id != scene || !in_world_scene {
+        return Err(Retcode::FAIL);
+    }
+
+    let owner = world.resource::<WorldOwner>().uid;
+    let owner = world
+        .resource::<PlayerIndex>()
+        .get(owner)
+        .ok_or(Retcode::FAIL)?;
+    if !is_area_unlocked(world, owner, scene, area_id) {
+        return Err(Retcode::AREA_LOCKED);
+    }
+
+    let element = data
+        .scene()
+        .world_areas
+        .iter()
+        .find(|row| row.area_type == WorldAreaType::Level1 && row.area_id1 == area_id)
+        .map_or(ElementType::None, |row| row.element_type);
+    if element == ElementType::None || !current_is_master(world, player, data.avatar()) {
+        return Err(Retcode::FAIL);
+    }
+
+    check_change_element_to(world, player, element)
+}
+
+/// Official refuses any but `AVATAR_IDENTITY_MASTER`, though 7.2's 10000117 has candidates too.
+fn current_is_master(world: &World, player: Entity, tables: &AvatarTables) -> bool {
+    let avatar_id = world
+        .get::<ActiveTeam>(player)
+        .and_then(|team| world.get::<Avatar>(team.current))
+        .map(|avatar| avatar.avatar_id);
+    let row = avatar_id.and_then(|avatar_id| tables.avatars.get(avatar_id));
+    row.is_some_and(|row| row.avatar_identity_type == AvatarIdentityType::Master)
 }
 
 /// Official `Avatar::changeElemType` and `changeSkillDepotId`'s checks, on the current avatar.
@@ -132,11 +183,18 @@ fn element_depot(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::ActionReasonType;
+    use open_shen_types::Uid;
+
     use super::*;
-    use crate::avatar::WorldAvatarView;
     use crate::avatar::props::depot_abilities;
+    use crate::avatar::{AddNotify, WorldAvatarView, by_id, obtain};
     use crate::basic::born::set_born_data;
-    use crate::basic::testing::{AETHER, AETHER_WIND_DEPOT, Harness, UID};
+    use crate::basic::testing::{AETHER, AETHER_WIND_DEPOT, CAND_DEPOT_AVATAR, Harness, UID};
+    use crate::scene_progress::tests::{DUNGEON, OTHER_WORLD, TEYVAT};
+    use crate::scene_progress::unlock_area;
+
+    const GUEST: Uid = Uid(10_002);
 
     fn depot_notifies(harness: &mut Harness) -> Vec<(Recipient, AvatarSkillDepotChangeNotify)> {
         harness
@@ -174,6 +232,103 @@ mod tests {
         assert_eq!(wind, Ok(AETHER_WIND_DEPOT));
         assert_eq!(fire, Err(Retcode::FAIL));
         assert_eq!(missing, Err(Retcode::FAIL));
+    }
+
+    /// Aether stands in Teyvat, whose area 1 holds the Wind statue.
+    fn at_the_wind_statue() -> (Harness, Entity) {
+        let (mut harness, avatar) = born();
+        let facts = WorldFacts {
+            scene_id: TEYVAT,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(harness.player).insert(facts);
+        (harness, avatar)
+    }
+
+    fn unlock_statue_area(harness: &mut Harness) {
+        assert!(unlock_area(&mut harness.world, harness.player, TEYVAT, 1));
+        harness.sent();
+    }
+
+    #[test]
+    fn a_statue_area_moves_the_traveler_to_its_element() {
+        let (mut harness, avatar) = at_the_wind_statue();
+        unlock_statue_area(&mut harness);
+
+        let plan = check_change_element(&harness.world, harness.player, TEYVAT, 1).unwrap();
+
+        assert_eq!(plan.avatar(), avatar);
+        assert_eq!(plan.depot, AETHER_WIND_DEPOT);
+    }
+
+    #[test]
+    fn the_area_must_be_an_unlocked_level_one_area_of_the_world_scene_the_player_is_in() {
+        let (mut harness, _) = at_the_wind_statue();
+        let check = |harness: &Harness, scene, area| {
+            check_change_element(&harness.world, harness.player, scene, area)
+        };
+
+        assert_eq!(check(&harness, TEYVAT, 1), Err(Retcode::AREA_LOCKED));
+        unlock_statue_area(&mut harness);
+        assert_eq!(check(&harness, OTHER_WORLD, 1), Err(Retcode::FAIL));
+        assert_eq!(check(&harness, TEYVAT, 42), Err(Retcode::AREA_LOCKED));
+
+        let in_dungeon = WorldFacts {
+            scene_id: DUNGEON,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(harness.player).insert(in_dungeon);
+        assert_eq!(check(&harness, DUNGEON, 1), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_guest_resonates_with_the_areas_the_world_owner_unlocked() {
+        let (mut harness, _) = at_the_wind_statue();
+        let guest = harness
+            .registry
+            .restore_player(
+                &mut harness.world,
+                GUEST,
+                &SaveEnvelope::default(),
+                WorldRole::Guest,
+            )
+            .unwrap();
+        let facts = WorldFacts {
+            scene_id: TEYVAT,
+            in_own_world: false,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(guest).insert(facts);
+        assert!(unlock_area(&mut harness.world, guest, TEYVAT, 1));
+        harness.settle();
+        harness.sent();
+
+        let refused = check_change_element(&harness.world, guest, TEYVAT, 1);
+
+        assert_eq!(refused, Err(Retcode::AREA_LOCKED));
+    }
+
+    #[test]
+    fn only_the_traveler_resonates_at_a_statue() {
+        let (mut harness, _) = at_the_wind_statue();
+        unlock_statue_area(&mut harness);
+        obtain(
+            &mut harness.world,
+            harness.player,
+            CAND_DEPOT_AVATAR,
+            ActionReasonType::ADD_AVATAR,
+            AddNotify::Skip,
+        );
+        let avatar = by_id(&harness.world, harness.player, CAND_DEPOT_AVATAR).unwrap();
+        let team = ActiveTeam {
+            avatars: vec![avatar],
+            current: avatar,
+        };
+        harness.world.entity_mut(harness.player).insert(team);
+
+        let refused = check_change_element(&harness.world, harness.player, TEYVAT, 1);
+
+        assert_eq!(refused, Err(Retcode::FAIL));
     }
 
     #[test]

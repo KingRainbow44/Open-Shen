@@ -9,7 +9,9 @@ the avatar save part and the avatar login notifies.
 
 ---
 
-- `depot.rs`: `check_change_element_to` and `change_element` (official `changeElemType` and
+- `depot.rs`: `check_change_element` (official `avatarChangeElementType`: the world scene the
+  player is in, an area the world owner unlocked, its level 1 row's element, the traveler only),
+  `check_change_element_to` and `change_element` (official `changeElemType` and
   `changeSkillDepotId` on the current avatar: the candidate depot whose energy skill costs the
   element, its state opened, the base, talent and depot sources rebuilt,
   `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner, then `ElementChanged` with

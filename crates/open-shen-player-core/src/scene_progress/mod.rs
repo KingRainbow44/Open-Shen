@@ -768,7 +768,7 @@ pub(crate) mod tests {
         SceneRow, SceneTables, SubQuestRow, TeamResonanceCond, TeamResonanceRow, TypeName,
         WorldAreaRow, WorldLevelRow,
     };
-    use open_shen_types::{AvatarId, DungeonId, GadgetId, QuestId, Vec3};
+    use open_shen_types::{AvatarId, DungeonId, ElementType, GadgetId, QuestId, Vec3};
 
     use super::*;
     use crate::basic::testing::{Harness, UID};
@@ -859,9 +859,14 @@ pub(crate) mod tests {
             area_type,
             area_id1,
             area_id2,
+            ..Default::default()
+        };
+        let statue_area = WorldAreaRow {
+            element_type: ElementType::Wind,
+            ..area(1, WorldAreaType::Level1, 1, 0)
         };
         let areas = vec![
-            area(1, WorldAreaType::Level1, 1, 0),
+            statue_area,
             area(101, WorldAreaType::Level2, 1, 1),
             area(102, WorldAreaType::Level2, 1, 2),
         ];

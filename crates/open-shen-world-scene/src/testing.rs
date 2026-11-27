@@ -285,6 +285,7 @@ fn pack() -> ResourcePack {
         area_type,
         area_id1,
         area_id2,
+        ..Default::default()
     };
     let areas = vec![
         area(1, SceneId(3), WorldAreaType::Level1, AREA, 0),
