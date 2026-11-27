@@ -1206,7 +1206,7 @@ Crates: game (`console/`), player-quest. Plans: 034, 058. Milestone: M5.
     glider opens.
 - [x] **ACC-235** `quest-report --live [--json] [--main <id>]` prints the live quest gate report as text or JSON (also for uid 0 through the admin path); without `--live` it is refused.
   - unit-tested: game `a_quest_report_op_for_uid_zero_returns_the_rendered_report`, `a_quest_report_for_one_main_keeps_only_that_main`, `quest_report_without_live_is_refused`
-  - [ ] **In-game:** send the server contact `quest-report --live`; the reply lists the main, startable and blocked counts. `quest-report --live --main 357` lists only 357's reasons.
+  - [x] **In-game:** send the server contact `quest-report --live`; the reply lists the main, startable and blocked counts. `quest-report --live --main 357` lists only 357's reasons.
 
 ### 1.43 Session, server and clock commands
 Crates: game (`console/`), admin, sdk. Plans: 034, 035. Milestones: M2, M6.
