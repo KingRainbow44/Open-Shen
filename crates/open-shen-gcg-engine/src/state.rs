@@ -283,7 +283,7 @@ impl Duel {
         }
 
         let mut duel = Self {
-            timers: setup.timers,
+            timers: rule.timers.or(setup.timers),
             rule,
             seats: setup.seats.clone().map(|seat| Seat {
                 card_faces: seat.card_faces,

@@ -157,7 +157,7 @@ pub struct GcgConfig {
     pub heartbeat_ms: u64,
     /// How long a finished room still answers `ask` and `back`.
     pub linger_ms: u64,
-    /// Copied into every duel; none runs no operation timer.
+    /// Only for a rule row without its own timers; none runs no timer there.
     pub operation_timers: Option<OperationTimers>,
 }
 
