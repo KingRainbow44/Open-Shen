@@ -2352,3 +2352,7 @@ None.
   the guest open. Not recovered: the module state the 5-second check also requires (a value
   of 3 or 4 on a client singleton), which a Saturday rerun will show. In-game: HOM-60 rerun, not
   run.
+- [11-27-2026] (02:55:37) Client recovery on `fix/proto-v72-undecided-cmd-ids` (009):
+  `HomeUpdateFishFarmingInfoRsp` is still unmapped. Of its three candidates, 314 and 23189 raise
+  events another home page listens for, so only 28284 is left, by elimination; its listener was
+  not found. HOM-57 stays blocked.

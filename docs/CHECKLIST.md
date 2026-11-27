@@ -153,6 +153,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-90, QST-91, QST-92, QST-93, QST-94
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
+- [ ] **ACC 1.17** Weapons (M4): ACC-262
 
 
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-147, PRO-148
@@ -392,7 +393,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 Sennight Gauntlet progress bar source): GCG-42 (test)
 - [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): ACC-129
 - [ ] client recovery (7.2 `PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player` and the `GetPlayerTokenRsp` white list flags): PLT-92
-- [ ] client recovery (7.2 `SetIsAutoUnlockSpecificEquipReq`): ACC-262
 - [ ] client recovery (7.2 `Summon` keys for `hasDrop`, `isElite`, `levelDelta` and `affixList`): WLD-265
 - [ ] client recovery (7.2 `TreasureMapRegionInfo` and `TreasureMapActivityDetailInfo` progress fields): FEA-273
 - [ ] client recovery (7.2 coop var field): QST-239
@@ -430,7 +430,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (`GetCityReputationMapInfoRsp` city lists and new flags): PRO-97
 - [ ] client recovery (`HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` 7.2 command ids): WLD-347
-- [ ] client recovery (`HomeUpdateFishFarmingInfoRsp` command id: 314, 23189 or 28284): HOM-57
+- [ ] client recovery (`HomeUpdateFishFarmingInfoRsp` command id: 28284 left, 314 and 23189 belong to another page): HOM-57
 - [ ] client recovery (`JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id): GCG-104
 - [ ] client recovery (`LevelEntity` and `dungeonAbilities` binout keys): PLT-172
 - [ ] client recovery (`META_TRIGGER_ELEMENT_REACTION`'s reaction, source and reactor type fields): DUN-77, DUN-78
@@ -441,8 +441,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`SaveCoopDialogReq` 7.2 command id; 9800 is the only candidate): PRO-89
 - [ ] client recovery (`SceneGalleryLuminanceStoneChallengeInfo` counts and `LuminanceStoneChallengeGallerySettleInfo`): WLD-341
 - [ ] client recovery (`SeaLampTakePhaseRewardReq` cmd id): PRO-174
-- [ ] client recovery (`StartArenaChallengeLevelReq` cmd id: 1151 or 21238): PRO-159
-- [ ] client recovery (`StartArenaChallengeLevelReq`: which of 1151 and 21238 starts a level): DUN-8
+- [ ] client recovery (`StartArenaChallengeLevelReq`: the 7.2 arena start is two steps, 21238 then 1151, neither the 3.4 request): PRO-159
+- [ ] client recovery (`StartArenaChallengeLevelReq`: 21238 then 1151 start a level, which takes the base name): DUN-8
 - [ ] client recovery (the vintage camp notifies have no 7.2 command id): FEA-263
 - [ ] client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message): FEA-340
 - [ ] client recovery (`WinterCampEditSnowmanCombinationReq` and the winter camp gift, wish, reward and triathlon restart requests have no 7.2 command): FEA-343

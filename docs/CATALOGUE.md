@@ -604,8 +604,8 @@ Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), g
   - see also: PRO-301
   - [x] **In-game:** lock two duplicate weapons, open a third copy's Refine page, press Auto Add and confirm the prompt that locked weapons will be unlocked and used; the gate trace shows `SetEquipLockStateBatchReq` on 26018 answered by `SetEquipLockStateBatchRsp` on 26917 with retcode 0, the weapons show unlocked and the refinement goes ahead.
 - [ ] **ACC-262** The settings toggle for auto-locking new specific equipment (`SetIsAutoUnlockSpecificEquipReq`) sets prop 10044, so newly obtained lock-state-2 weapons arrive unlocked.
-  - partial: the prop is honoured on grant (ACC-120) / no handler sets it
-  - blocked: client recovery (7.2 `SetIsAutoUnlockSpecificEquipReq`)
+  - partial: the prop is honoured on grant (ACC-120) / no handler sets it; the 7.2 request maps on 9706 with the flag at 5 (009)
+  - [ ] **In-game:** flip the equipment auto-lock toggle in Settings; the gate trace shows `SetIsAutoUnlockSpecificEquipReq` decoded on 9706, never undecodable, with `is_auto_unlock_specific_equip` false when the toggle is turned on and true when it is turned off.
 
 ### 1.18 Artifacts
 Crates: player-core (`item/relic.rs`, `item/relic_upgrade.rs`, `item/equipment.rs`). Plans: 055, 018. Milestones: M2, M4.
@@ -6613,7 +6613,7 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), add suite 1 by hand with `suite 133004441 1 @<uid>` (its chest 441011 is in no suite, so normal play never adds it), then pick the option on gadget 441004 to start its `CHALLENGE_KILL_COUNT_FROZEN_LESS`; each freeze of the active avatar raises the frozen counter and the third one fails the challenge.
 - [ ] **DUN-8** `CHALLENGE_DIE_LESS_IN_TIME` at a difficulty selector: picking a difficulty adds its suite and father challenge.
   - partial: the condition is built / the server does not raise `EVENT_SELECT_DIFFICULTY`, which official 3.4 raises for this selector only from `StartArenaChallengeLevelReq` (arena challenge activity 5019, gallery 5001); the selector's `dynamic_load` groups load while activity 5019 runs (cond 5019001's `LOAD_DYNAMIC_GROUP`)
-  - blocked: client recovery (which 7.2 arena level request starts a level: 1151 and 21238 each send only the arena challenge id and level, no gadget entity, and the two replies, 8517 and 28646, each only raise a client event; 22916 is the finish notify)
+  - blocked: client recovery (the 7.2 client starts an arena level in two steps, neither of them 3.4's request with its gadget entity: the activity page sends 21238 (id 14, level 4) behind a loading screen, its reply 8517 raises client event 1918, and the page's listener then runs a coroutine that sends 1151 (id 13, level 3) with the same pair and waits for scene type 98; 28646 answers 1151 and closes the page; 22916 is the finish notify. Which one, if either, takes the base name is a question for a human, 009 11-27)
   - partial: the condition is built / the server does not raise `EVENT_SELECT_DIFFICULTY`, and the selector's `dynamic_load` groups are registered by nothing in 7.2; the 7.2 client has no `StartArenaChallengeLevelReq` or `Rsp` (7.1's 26836 and 21838 are gone), so the arena challenge path official 3.4 raises it from does not exist on 7.2 either
   - plan: 047, 046 (the event)
   - [ ] **In-game:** at group 133001575's difficulty selector (gadget 575010, scene 3, near x 1564, z -1642) pick difficulty 2, which adds group 133001576 suite 3 and father index 506 (challenge 110151); its `CHALLENGE_DIE_LESS_IN_TIME` child 110154 (index 110254) allows one death, so the first avatar death raises its counter to 1 and the second fails it. Needs schedule 5019001 (activity 5019) on the operator calendar, which loads groups 133001575 and 133001576. Blocked: the server does not raise `EVENT_SELECT_DIFFICULTY` until `StartArenaChallengeLevelReq` has a 7.2 command id.
@@ -9811,7 +9811,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - blocked: server data (079 "Match punish daily recover")
   - [ ] **In-game:** waits on a 7.2 matched play that opens (none does): force quit a matched play (close the client mid-play), log back in and try to match it again; the start is refused with the ban's end time.
 - [ ] **FEA-331** `PlayerGetForceQuitBanInfoReq` answers the force quit ban info (today an empty answer).
-  - blocked: client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id)
+  - blocked: client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id: 26756 is sent only by a co-op quick interaction with a cooldown, 375 on opening the co-op player list and 7857 as a cancel-match toggle, so none fits; the class Starlight-Protocol's 7.0 tree gives the name is the `ChangeWorldToSingleModeReq` lineage, 009 11-27)
 - [x] **FEA-217** Scene plays: the login burst's `ScenePlayInfoListNotify` (rank 4200) lists activated and open plays, even empty; a closed play keeps its record.
   - unit-tested: feature-match `a_closed_play_keeps_its_record_marked_closed`, `the_login_list_holds_the_activated_and_open_scene_plays_open_only_when_open`, `a_player_without_scene_plays_still_gets_an_empty_list`, `the_scene_play_burst_rank_matches_the_game_table`
   - partial: phase codes are the declaration order / official `ScenePlayPhase` values (071 open question 1)
@@ -10825,7 +10825,7 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - [x] **In-game:** open the creation queue, take a finished craft and cancel a running one, then relog and open it again; the slot unlock effect plays at most once, and the gate trace shows no `FurnitureMakeSlotUnlockReq` (3084) after the first.
 - [ ] **HOM-42** A friend helps a running craft (`FurnitureMakeHelpReq`), applied for an offline owner at the next login.
   - partial: the `FurnitureMakeHelp` offline op and its handler are built / nothing sends the help yet
-  - blocked: client recovery (`FurnitureMakeHelpReq` command id)
+  - blocked: client recovery (`FurnitureMakeHelpReq` command id: 5161 is a button send from two pages, 7994 an automatic send once per craft page open with an empty list; neither is placed in a friend's realm, 009 11-27)
   - unit-tested: feature-home `a_new_day_keeps_the_friends_who_helped`, `help_acceleration_is_capped_per_slot`
   - [ ] **In-game:** needs stage 2's `FurnitureMakeHelpReq` sender: a friend helps a running craft while the owner is offline; after the owner logs in the craft is sped up once, and the craft screen lists the friend's help at the time it was given.
 
@@ -10911,7 +10911,7 @@ Crates: world-home (`fish.rs`), game seam `home_world.rs`. Plans: 052. Milestone
   - blocked: client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump)
 - [ ] **HOM-57** The fish farming reply and request (`HomeUpdateFishFarmingInfoRsp`, `HomeGetFishFarmingInfoReq`).
   - blocked: prerequisite (the 7.2 client handles no `HomeGetFishFarmingInfoRsp`: 9614 is in none of its dispatchers, so `HomeGetFishFarmingInfoReq` has no use)
-  - blocked: client recovery (`HomeUpdateFishFarmingInfoRsp`: the home module's unmapped retcode-only replies 314, 23189 and 28284 are not told apart)
+  - blocked: client recovery (`HomeUpdateFishFarmingInfoRsp`: of the home module's unmapped retcode-only replies, 314 and 23189 raise events 1778 and 1777, which the page hosting the 5161 sender listens for, so they are not fish farming; 28284 raises 1779 with a success flag whose listener is not found, and the fish page listens for none of the three, 009 11-27)
 
 ### 11.10 Picture frames and custom furniture
 Crates: world-home (`frames.rs`, `custom_tree.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
@@ -13917,7 +13917,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [ ] **PRO-159** Entering an activity dungeon has 7.2 commands: `StartEffigyChallengeReq`, `EffigyChallengeV2EnterDungeonReq`, `EnterTrialAvatarActivityDungeonReq` (its `Rsp` is 29493), `CrystalLinkEnterDungeonReq`, `EnterChessDungeonReq`, `StartArenaChallengeLevelReq`, `StartBuoyantCombatGalleryReq`, `ElectroherculesBattleSelectDifficultyReq` and `SelectAsterMidDifficultyReq`.
   - partial: `EnterTrialAvatarActivityDungeonReq` is 20741 (`trial_avatar_index_id` 3, `activity_id` 7, `enter_point_id` 10)
   - blocked: prerequisite (the 7.2 client lacks `StartEffigyChallengeReq`, `EffigyChallengeV2EnterDungeonReq`, `CrystalLinkEnterDungeonReq`, `EnterChessDungeonReq`, `StartBuoyantCombatGalleryReq`, `ElectroherculesBattleSelectDifficultyReq` and `SelectAsterMidDifficultyReq`)
-  - blocked: client recovery (`StartArenaChallengeLevelReq`: 1151 or 21238, see DUN-8)
+  - blocked: client recovery (`StartArenaChallengeLevelReq`: the 7.2 arena start is two steps, 21238 then 1151, see DUN-8)
   - [ ] **In-game:** with a character trial event scheduled, enter a trial from its page; the gate trace shows `EnterTrialAvatarActivityDungeonReq` (20741) decoded, never undecodable, and answered on 29493.
 - [ ] **PRO-160** The Effigy Challenge requests have 7.2 commands: `EffigyChallengeV2ChooseSkillReq`, `SelectEffigyChallengeConditionReq` and `TakeEffigyFirstPassRewardReq`.
   - blocked: prerequisite (the 7.2 client lacks the three requests)
@@ -14075,7 +14075,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
     and the realm plays the new track.
 - [ ] **PRO-158** Helping a friend's furniture craft has a 7.2 command: `FurnitureMakeHelpReq` and `Rsp`.
   - partial: the help is applied through the offline `FurnitureMakeHelp` op / the request has no 7.2 or base cmd id
-  - blocked: client recovery (`FurnitureMakeHelpReq` cmd id)
+  - blocked: client recovery (`FurnitureMakeHelpReq` cmd id: 5161 or 7994, see HOM-42)
   - [ ] **In-game:** with a friend's furniture craft running, visit their realm and press Help on Tubby's craft page; the gate trace shows `FurnitureMakeHelpReq` decoded, never undecodable, and the friend's craft time drops.
   - [ ] **In-game:** ask a friend for furnishing help from the creation page; the gate trace shows
     the request with no unknown command (its 7.2 id is not recovered yet, so this fails until it

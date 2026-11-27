@@ -992,3 +992,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   `beaten_less_starts_at_its_param_and_breaks_on_the_first_hit` and
   `down_and_beaten_less_need_their_param`, seen failing first on the `todo!()` stubs. DUN-80 is
   done; no in-game check, as no 7.2 challenge composes the conditions.
+- [11-27-2026] (02:55:37) Client recovery on `fix/proto-v72-undecided-cmd-ids` (009): the 7.2
+  arena level start is two requests, 21238 (answered on 8517) and then 1151 (answered on 28646)
+  with the same arena id and level, and neither is 3.4's `StartArenaChallengeLevelReq` with its
+  gadget entity. Which one, if either, takes the base name is a question for a human; DUN-8 stays
+  blocked.
