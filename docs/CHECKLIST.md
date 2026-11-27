@@ -200,6 +200,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   instead of the ban's text. Tests: PLT-211, PLT-301, ACC-8, PLT-29.
 - [ ] **L18-12** `weather snow 3` in weather area 2000 forces the climate but no forecasts: the
   reply lacks "and its next 3 forecasts" and the map shows none. Tests: ACC-231.
+- [ ] **L18-13** The Windsong Lyre (220025) opens its page with no `QuickUseWidgetReq` on 7.2, so
+  FEA-322's check sees no use and no cooldown ring; pick a client-only gadget the 7.2 client
+  reports, or reword. Tests: FEA-322.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25

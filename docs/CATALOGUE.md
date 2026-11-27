@@ -9426,6 +9426,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - unit-tested: feature-widget `an_activity_widget_answers_not_active`
 - [x] **FEA-322** Quick use of a client-only gadget (open page, instrument, crystal, quick hit tree, take photo kinds) is accepted with no server effect and starts its group cooldown.
   - [ ] **In-game:** `give 220025 1`, slot it in quick use and use it; the use is accepted and its cooldown ring counts down.
+    - FAIL 2026-11-27 L18-13: Windsong Lyre 220025 slotted (Z icon shows it), Z opens the instrument page at once, but the 7.2 client sends no `QuickUseWidgetReq` (only `WatcherEventTypeNotify` type 24 [220025]), so the server never sees a use and no cooldown ring shows (g25f). The check needs a client-only gadget the 7.2 client reports, or rewording.
 - [x] **FEA-187** The buff toy gives its buff where the buff's type says (official `addServerBuff`): an avatar buff to the current character, a team buff to the team; a buff with no row or another type is refused before its cooldown starts.
   - unit-tested: feature-widget `a_buff_toy_gives_an_avatar_buff_to_the_avatar_and_a_team_buff_to_the_team`, `a_buff_toy_whose_buff_has_no_row_is_refused_before_its_group_starts`, `only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag`
   - [x] **In-game:** `give 220028 1`, ride a Waverider and let it take damage (ram the shore or a
