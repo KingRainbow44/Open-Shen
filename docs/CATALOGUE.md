@@ -5724,7 +5724,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `a_hider_entry_counts_up_and_a_hunter_entry_starts_the_count_over`,
     `the_count_reads_0_without_an_opening_activity`; game
     `a_start_takes_the_player_with_the_most_plays_as_a_hider_as_hunter`,
-  - blocked: bug H26-1, bug H26-2, bug H26-3
+  - blocked: bug H26-2, bug H26-3
     `a_guest_s_request_goes_through_the_world_owner_s_activity`; world-play
     `the_result_ends_the_seek_and_the_play_settles`,
     `visible_and_caught_uids_fill_the_gallery_info`,
@@ -5732,7 +5732,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `an_unknown_or_missing_update_type_is_refused`; script-world-play
     `a_score_table_keeps_strings_and_whole_number_lists`; feature-activity
     `the_hide_and_seek_keys_name_series_10102_of_activity_5111`
-  - blocked: bug L4-3, bug H26-1, bug H26-2, bug H26-3, bug L19-3
+  - blocked: bug L4-3, bug H26-2, bug H26-3, bug L19-3
   - see also: FEA-275
   - [x] **In-game:** run
     `open-shen-cli activity calendar set activity 5111001 5111 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`;
@@ -5750,7 +5750,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     both players land on its born points; 80 s later, as the hide stage starts, the server log shows
     `LF_Assign_Character_Card is called` and no "ScriptLib.GetHideAndSeek" line saying "is not
     bound".
-  - [ ] **In-game:** (H26-1) with the setup above and both players on the born points, walk toward
+  - [x] **In-game:** (H26-1) with the setup above and both players on the born points, walk toward
     the edge of the play area during the hide stage; the group's walls (suite 3) stand around it,
     the client keeps the player inside gallery 7055's area, and the hunter stays penned at the
     cage (gadget 118001) until the seek starts.
@@ -8778,7 +8778,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
 - [x] **FEA-81** Friends' online state: the friend list request carries each friend's state, with days since logout counted in local midnights of the region's time zone (up to 31); an open 7.2 list polls `GetBeyondPlayerInfoReq` (reason 2) every 2 s and the reply carries each uid's online state, the contact always online; the 7.2 list redraws a row from it only when the list is rebuilt. Official 3.4 pushes nothing on a logout.
   - unit-tested: feature-social `days_offline_count_local_midnights_up_to_31`, `days_offline_turn_at_the_region_midnight_not_utc_midnight`, `only_an_offline_friend_brief_carries_its_days_offline`, `only_an_offline_players_detail_carries_its_days_offline`, `online_states_keep_the_request_order_with_the_contact_online_and_unknown_uids_out`, `a_beyond_info_poll_asks_multi_and_answers_the_states_with_the_reason`, `a_beyond_info_poll_without_multi_answers_the_contact_alone`
   - see also: PRO-72
-  - [ ] **In-game:** with A's friend list open and friend B online, log B out (or `open-shen-cli
+  - [x] **In-game:** with A's friend list open and friend B online, log B out (or `open-shen-cli
     player kick`); within a few seconds the gate trace shows A's `GetBeyondPlayerInfoRsp` (22697)
     with B's `online_state` 0. The open 7.2 list keeps B's row as drawn, tab switches included;
     close the list and open it again, and B's row reads offline.
