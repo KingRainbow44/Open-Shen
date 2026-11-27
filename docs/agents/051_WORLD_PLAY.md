@@ -1262,11 +1262,11 @@ and 6, so no play of either exists and the bindings answer official's failure.
 - Irodori chess (type 6): official `initByParamTable` adds `IrodoriTowerDefensePlay`, whose
   `init` needs a dungeon scene, the `IrodoriChessMapExcelConfigData` row of its dungeon, a
   one-player team and the scene's `IrodoriChessDungeonContext` (the selected cards).
-  `IrodoriActivity` sets that context only on `EnterIrodoriChessDungeonReq` (7.2 22129, 009 11-27
-  second pass, not handled yet), and its controller modules are empty
-  (079#tower-defense-controller-scripts). The building points, selected cards, tower kills,
-  forced foundation towers and tower server global values need that play and 048's unbuilt
-  `FoundationComp`.
+  `IrodoriActivity` sets that context only on `EnterIrodoriChessDungeonReq` (no 7.2 command: the
+  22129 once taken for it is a puzzle fighter request, 009 11-27 third pass), and its controller
+  modules are empty (079#tower-defense-controller-scripts). The building points, selected cards,
+  tower kills, forced foundation towers and tower server global values need that play and 048's
+  unbuilt `FoundationComp`.
 - The client excels both kinds read (`IrodoriChessMapExcelConfigData`, `IrodoriChessGearExcelConfigData` for official
   `isIrodoriTowerGadget`, the card tables) stay unloaded until a kind reads them (017).
 ### M8 sweep fixes (agent)
@@ -1808,7 +1808,7 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
   `CHESS` activity, once a script inits type 1 or 5 (079#tower-defense-controller-scripts).
 - [ ] The fleur fair kind (type 2), once its controller is recovered (its dungeon params load
   from 017's `fleur_fair_dungeons`; 079#fleur-fair-dungeon-params-and-section-execs), and the Irodori chess kind (type 6) with
-  062's `IRODORI` chess state, which `EnterIrodoriChessDungeonReq` (7.2 22129) sets.
+  062's `IRODORI` chess state, which `EnterIrodoriChessDungeonReq` sets (no 7.2 command yet).
 - [x] Char amusement's lent trial avatars (`switch_team`), its activity end call
   (`CharAmusementEnded`) and official `onGroupRemove`, as designed under "M8 sweep fixes"; 062
   receives the end.

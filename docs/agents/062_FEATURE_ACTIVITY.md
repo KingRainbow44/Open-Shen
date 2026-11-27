@@ -2725,10 +2725,10 @@ entry (agent, pending review) and runs on the base; `IRODORI` (2012) has one sin
   and the `fleur_fair_info` detail wait on a `FLEUR_FAIR` kind. Its `initDungeonParam` for 051's
   fleur fair play needs the same entry's columns, which 017 now loads.
 - Irodori's chess state (equipped cards, map scores, `IrodoriChessDungeonContext`) is set
-  through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`; only the second has a 7.2
-  command id (22129, 009 11-27 second pass) and nothing handles it, so 051's Irodori chess play
-  is never inited. Its flowers, poetry and master galleries are out of this batch; the flowers
-  are designed under "Irodori flower themes".
+  through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`; neither has a 7.2 command
+  id (22129, once taken for the second, is a puzzle fighter request, 009 11-27 third pass), so
+  051's Irodori chess play is never inited. Its flowers, poetry and master galleries are out of
+  this batch; the flowers are designed under "Irodori flower themes".
 
 ### Irodori flower themes (`irodori.rs`, agent, QST-58)
 
@@ -2824,11 +2824,12 @@ send them, and their rows in `stubs.rs` stay. Client recovery, not server data.
   confused with feature-widget's fireworks (`ReformFireworksReq`, FEA-203), a different system.
 - Bartender orders and formula (`NEW_ACTIVITY_BARTENDER`, 2502): official `BartenderActivity`'s
   `completeOrder`, `getFormulaAndAffix`, `startLevel`, `finishLevel` and `cancelLevel`. 7.2 maps
-  `BartenderCompleteOrderRsp` (22650) and `BartenderGetFormulaRsp` (3364), keeps
-  `BartenderGetFormulaReq`, `BartenderCancelOrderRsp` and `BartenderLevelProgressNotify` as types
-  with no command id, and pairs nothing with `BartenderCompleteOrderReq`,
-  `BartenderCancelOrderReq` or the level requests (PRO-173). Its `bartender_info` detail (7.2
-  field 162) is left to the kind that builds the orders, since its unlocks only matter to them.
+  `BartenderCompleteOrderRsp` (22650), keeps `BartenderGetFormulaReq`, `BartenderCancelOrderRsp`
+  and `BartenderLevelProgressNotify` as types with no command id, and pairs nothing with
+  `BartenderGetFormulaRsp` (3364, once taken for it, is the tower defense enter reply, 009 11-27
+  third pass), `BartenderCompleteOrderReq`, `BartenderCancelOrderReq` or the level requests
+  (PRO-173). Its `bartender_info` detail (7.2 field 162) is left to the kind that builds the
+  orders, since its unlocks only matter to them.
 
 When those ids are recovered (009), each becomes a `KINDS` entry built from the official class
 above, and its rows leave `stubs.rs` in the same change.
@@ -3002,8 +3003,10 @@ All `on_request`, so notifies precede the response (020).
   `ActivityTakeAllScoreRewardReq` waits on its 7.2 command id.
 - `ActivityPlayOpenAnimNotify` comes from the client once it has played the opening animation;
   an `Open` record goes from `OpenAnim::Pending` to `Played` (official `playOpenAnim`). 7.2 sends
-  it on 1920; whether 7.2's `ActivityInfo` reports `Played` back at field 10 is 009 open
-  question 8.
+  it on 1920 and reads `Played` back from `ActivityInfo` field 10 (009 open question 8). 7.2's
+  `ActivityInfo` has no `is_banner_cleared`; official keeps the cleared banner on the server
+  (`tryNotifyBanner` skips a cleared one). Not built: official delivery and salesman clear the
+  played opening on their day refresh, so their opening plays again each day.
 - `ActivityBannerClearReq { activity_id }`: `Open` record, banner `Shown` to `Cleared`; already
   cleared is `ACTIVITY_BANNER_ALREADY_CLEARED`.
 - `ActivitySelectAvatarCardReq { activity_id, reward_id }`: stores the choice on an `Open`

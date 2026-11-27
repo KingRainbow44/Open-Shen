@@ -5965,13 +5965,8 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   `DestroyIrodoriChessTower`, `ForceSetIrodoriFoundationTowers`, `GetIrodoriChessSelectedCards`).
   - partial: the Irodori chess calls answer official's no-play failure (051 task)
   - unit-tested: script-world-play `the_irodori_chess_calls_answer_officials_failure`
-  - partial: `EnterIrodoriChessDungeonReq` is 7.2 22129 (`level_id` 14, `is_hard_map` 15) and its
-    `Rsp` 2275, base commands 1868 and 1869 (009 11-27 second pass) / no handler enters the level
-  - unit-tested: proto-v72 `v72_enter_irodori_chess_dungeon_req_is_22129_with_the_hard_map_at_15`,
-    `v72_enter_irodori_chess_dungeon_rsp_is_2275_with_the_retcode_at_15`
   - blocked: server data (079 "Tower defense controller scripts")
-  - [ ] **In-game:** with the Irodori event scheduled, start a chess level from its page; the gate
-    trace shows `EnterIrodoriChessDungeonReq` decoded on 22129, never undecodable.
+  - blocked: client recovery (`EnterIrodoriChessDungeonReq` has no 7.2 command: 22129 and 2275 are a puzzle fighter enter pair, 009 11-27 third pass)
 - [ ] **WLD-349** The fleur fair play kind (type 2) and its dungeon sections
   (`AddFleurFairMultistagePlayBuffEnergy`, `SetFleurFairMultistagePlayBuffEnergy`,
   `GetFleurFairMultistagePlayBuffEnergy`, `GetFleurFairMultistagePlayGalleryIdVec`,
@@ -10104,7 +10099,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
     relogging.
 - [x] **FEA-227** The events menu: the login `ActivityScheduleInfoNotify` (rank 2300) after each settled record's finished `ActivityInfoNotify`, and `GetActivityInfoReq` listing each record's info (settled records and unknown ids left out), its dates from the reset before the begin, opening without hanging.
   - unit-tested: feature-activity `activity_info_lists_the_record_and_skips_unknown_ids`, `activity_info_leaves_out_a_settled_record`, `activity_info_leaves_out_a_record_past_its_end_before_the_first_calendar`, `the_first_day_starts_at_the_reset_before_the_begin`, `the_burst_rank_matches_the_game_table`
-  - partial: `ActivityInfoNotify` lacks `is_play_open_anim` and `is_starting` on 7.2
+  - partial: `ActivityInfoNotify` lacks `is_starting` and `is_banner_cleared` on 7.2
   - [x] **In-game:** schedule one `GENERAL_BANNER` activity open now and log in; the events menu
     lists it with its begin and end dates and opens without hanging.
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5357001 5357
@@ -10182,8 +10177,9 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - [ ] **In-game:** waits on a kind that raises an activity score (no caller of the activity `add_score` on main): schedule an activity with score rows (5023, the first row at 300), reach that score and claim the row on the event page; its reward arrives once and the row turns claimed.
     - blocked: prerequisite (a kind that raises an activity score)
 - [x] **FEA-235** `ActivityBannerClearReq` clears the banner once and `ActivityPlayOpenAnimNotify` marks the opening animation played.
-  - unit-tested: feature-activity `a_banner_clears_once`, `the_open_animation_counts_as_played_once_the_client_says_so`
-  - blocked: human decision (009 q8: whether 7.2 `ActivityInfo` field 10, mapped as `is_banner_cleared`, is the played opening animation; both requests have 7.2 ids, PRO-131)
+  - unit-tested: feature-activity `a_banner_clears_once`, `the_open_animation_counts_as_played_once_the_client_says_so`, `the_played_opening_and_the_cleared_banner_ride_the_activity_info`
+  - partial: 7.2 `ActivityInfo` reports the played opening at 10 (009 q8) / it has no `is_banner_cleared`, so the cleared banner stays on the server
+  - [ ] **In-game:** with a new activity scheduled, open its page so its opening plays, then relog and open the page again; the opening does not play a second time, and the gate trace shows `GetActivityInfoRsp` with the activity's `is_play_open_anim` at 10.
 - [x] **FEA-339** `ActivitySelectAvatarCardReq` (4473) stores the chosen character card reward on an open activity's record (closed: `ACTIVITY_CLOSE`); granting it is the kind's.
   - [ ] **In-game:** on an open activity whose page offers a character card choice, pick one; the gate trace shows `ActivitySelectAvatarCardRsp` with retcode 0 and the chosen reward id.
 - [x] **FEA-236** Push tips: `TryRecordActivityPushTips` records an opening activity's tip once and lists every recorded tip as `START` in its info.
@@ -14093,7 +14089,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 
 - [x] **PRO-127** The Events menu decodes: `GetActivityInfoReq` (22947, ids 5) and `Rsp` (26746, info 2), with `ActivityInfo` carrying the met conds at 3, the expired at 12 and the Channeller Slab detail at 89, and `ActivityCondStateChangeNotify` (26073, met 11, expired 6).
   - unit-tested: proto-v72 `v72_get_activity_info_req_takes_22947_with_the_ids_at_5`, `v72_get_activity_info_rsp_takes_26746`, `v72_activity_info_reads_the_met_conds_at_3_and_the_expired_at_12`, `v72_activity_info_reads_the_channeler_slab_detail_at_89`, `v72_activity_cond_state_change_notify_reads_the_expired_at_6_and_the_met_at_11`
-  - partial: `ActivityInfo` has no `is_play_open_anim` or `is_starting` in 7.2 (so `ActivityInfoNotify`, 3191, lacks them too), and `ExpeditionActivityDetailInfo.cur_challenge_id` is unmapped
+  - partial: `ActivityInfo` has no `is_starting` or `is_banner_cleared` in 7.2 (so `ActivityInfoNotify`, 3191, lacks them too), and `ExpeditionActivityDetailInfo.cur_challenge_id` is unmapped
   - blocked: server data (079 "Activity schedules and conditions")
   - [x] **In-game:** with the Channeller Slab activity 2004 scheduled, open Events Overview; the gate trace shows `GetActivityInfoRsp`'s 2004 entry with the Channeller Slab detail at 89 decoded, its stage list at 1 and loop dungeon stage info at 4, never undecodable. The 7.2 client draws no slab page (062).
   - [x] **In-game:** schedule an activity, log in and open the Events menu; the gate trace shows `GetActivityInfoReq` on 22947 with the activity's id at 5, not undecodable, answered by `GetActivityInfoRsp` on 26746 with its info at 2.
@@ -14110,8 +14106,8 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - unit-tested: proto-v72 `v72_gallery_blossom_and_offering_messages_take_their_7_2_cmd_ids`
   - partial: `GalleryStopNotify.reason` is unmapped, so a timeout reads like an interrupt
   - [x] **In-game:** quit a single-player gallery from its exit button; the gate trace shows `InterruptGalleryReq` on 29535 with the gallery at 13, and after login `GetAllSceneGalleryInfoReq` on 346 is decoded, not undecodable.
-- [x] **PRO-131** The activity page requests have 7.2 commands: `ActivityBannerClearReq` (26842, its `ActivityBannerClearRsp` is 28239) and `ActivityPlayOpenAnimNotify` (1920, 009 11-27 second pass).
-  - unit-tested: proto-v72 `v72_activity_banner_clear_req_is_26842_with_the_activity_at_10`, `v72_activity_play_open_anim_notify_is_1920_with_the_activity_at_13`
+- [x] **PRO-131** The activity page requests have 7.2 commands: `ActivityBannerClearReq` (26842, its `ActivityBannerClearRsp` is 28239) and `ActivityPlayOpenAnimNotify` (1920, 009 11-27 second pass), and `ActivityInfo` carries the played opening at 10 (009 q8).
+  - unit-tested: proto-v72 `v72_activity_banner_clear_req_is_26842_with_the_activity_at_10`, `v72_activity_play_open_anim_notify_is_1920_with_the_activity_at_13`, `v72_activity_info_carries_the_played_opening_at_10_and_no_banner_cleared_flag`
   - [ ] **In-game:** with a new activity scheduled, open its page for the first time so its opening plays; the gate trace shows `ActivityPlayOpenAnimNotify` decoded on 1920, never undecodable.
   - [ ] **In-game:** with a new activity scheduled, open the Events menu and dismiss the activity's banner; the gate trace shows `ActivityBannerClearReq` decoded, never undecodable, and the banner stays dismissed after a relog.
 - [ ] **PRO-159** Entering an activity dungeon has 7.2 commands: `StartEffigyChallengeReq`, `EffigyChallengeV2EnterDungeonReq`, `EnterTrialAvatarActivityDungeonReq` (its `Rsp` is 29493), `CrystalLinkEnterDungeonReq`, `EnterChessDungeonReq`, `StartArenaChallengeLevelReq`, `StartBuoyantCombatGalleryReq`, `ElectroherculesBattleSelectDifficultyReq` and `SelectAsterMidDifficultyReq`.
@@ -14125,7 +14121,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [ ] **PRO-161** The Channeller Slab loop dungeon requests have 7.2 commands: `ChannellerSlabEnterLoopDungeonReq`, `ChannellerSlabLoopDungeonSelectConditionReq`, `ChannellerSlabLoopDungeonTakeFirstPassRewardReq` and `ChannellerSlabSaveAssistInfoReq` (and their `ChannelerSlab` spellings).
   - blocked: prerequisite (the 7.2 client lacks the four requests)
   - [ ] **In-game:** with a Channeller Slab event scheduled, pick a loop dungeon condition and an assist avatar on its page; the gate trace shows both requests decoded, never undecodable.
-- [ ] **PRO-173** The Bartender requests have 7.2 commands: `BartenderCancelOrderReq`, `BartenderCompleteOrderReq` (its `Rsp` is 22650) and `BartenderGetFormulaReq` (a 7.2 type with no cmd id; its `BartenderGetFormulaRsp` is 3364).
+- [ ] **PRO-173** The Bartender requests have 7.2 commands: `BartenderCancelOrderReq`, `BartenderCompleteOrderReq` (its `Rsp` is 22650) and `BartenderGetFormulaReq` (a 7.2 type with no cmd id; its `BartenderGetFormulaRsp` has no 7.2 type, as 3364 is the tower defense enter reply, 009 11-27 third pass).
   - blocked: prerequisite (the 7.2 client lacks the three requests)
   - [ ] **In-game:** with the Bartender event scheduled, complete an order at the bar; the gate trace shows `BartenderCompleteOrderReq` decoded, never undecodable.
 - [ ] **PRO-174** The Sea Lamp requests have 7.2 commands: `SeaLampContributeItemReq`, `SeaLampTakeContributionRewardReq` and `SeaLampTakePhaseRewardReq`.

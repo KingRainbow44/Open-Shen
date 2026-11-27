@@ -763,6 +763,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    opening (11-27-2026 second pass). Nothing found reads it for the banner, which
    `ActivityBannerNotify` drives. Remapping 10 makes a cleared banner stop the opening and
    leaves `is_banner_cleared` unmapped; 062's played state has no 7.2 field until answered.
+   Settled from the 7.2 client (11-27-2026 third pass entry): 10 is `is_play_open_anim`. No
+   banner path reads an `ActivityInfo` field, so `is_banner_cleared` stays unmapped and the
+   banner state lives on the server alone, as official `tryNotifyBanner` keeps it.
 
 ## Progress
 
@@ -3590,3 +3593,38 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     pick and journey messages and the PRO-181 activity requests.
   - 3364, mapped as `BartenderGetFormulaRsp` on its retcode alone, holds a card list, a level and
     the bool 22129 carries, like the 2703 request; it looks like an Irodori chess card reply.
+- [11-27-2026] (14:40:06) `fix/proto-v72-activity-open-anim-field`, the two re-checks the second
+  pass raised, from static analysis of the 7.2 client. Golden tests seen failing first.
+  - Remapped: `ActivityInfo` field 10 is `is_play_open_anim`, not `is_banner_cleared` (open
+    question 8). The 1920 sender sets the bool at 10 (offset 0x88) and the pages' opening check
+    (0x1482A2F10) plays only while it is clear, the state official `playOpenAnim` stores. No
+    banner path reads an `ActivityInfo` field: the banner close (0x1504D8630) sends 26842
+    through 0x14ED5E490 and raises event 722, the 28239 handler (0x14ED17CC0) only toasts its
+    retcode, and the `ActivityBannerNotify` handler (0x14ED57370) queues the page from the
+    notify's own pair. AstaPS's 10 for `is_banner_cleared` is dropped, so the 7.2 wire no
+    longer carries a cleared banner as a played opening; the generator now lets an override
+    take a number from the AstaPS field holding it. The unmapped bools 11, 1750 and 2035 stay
+    unnamed (the info notify handler 0x14ED5ED30 raises event 718 when 2035 turns true and
+    0x14ED18AC0 reads it for type 5004; nothing ties any of them to the banner). Golden test
+    `v72_activity_info_carries_the_played_opening_at_10_and_no_banner_cleared_flag`.
+  - Unmapped: 3364 is no `BartenderGetFormulaRsp`. Its uint32 carries the 7.2 name of
+    `level_id` (`BartenderLevelProgressNotify`'s and hundreds of others), which no version of
+    that reply has, and its list and bool carry the names 2703 holds. 2703's two senders
+    (0x14BC25FE0, 0x14BC27BA0) are methods of the tower defense helper class (its other methods
+    take the tower defense camera data): one sends a level and a skill list, the other a level
+    with the bool set and no list. Starlight-Protocol V70 holds the same pair as
+    `TowerDefenseEnterDungeonReq` 20734 and `Rsp` 28278 (`skill_id_list`, `level_id`,
+    `is_restart`) beside a separate `BartenderGetFormulaRsp` (9341, affix list, `is_new`,
+    formula id). No 7.2 dispatcher compares against 3364. The pair stays out of base, as no plan
+    handles it. The comparer's `name_translation.toml` pairing is dropped with it.
+  - Unmapped, relied on 3364: `EnterIrodoriChessDungeonReq` 22129 and `Rsp` 2275. The
+    `is_hard_map` reading came from the bool name 22129 shares with 2703 and 3364, which is the
+    tower defense restart flag. 22129's sender (0x151E0F0C0) is called from the puzzle fighter
+    pages (the PVE dialog with false, the end dialog's restart with true), and Starlight-Protocol
+    V70 holds a 20439 and 5369 pair of the same shapes with the restart bool. Base keeps
+    commands 1868 and 1869; the Irodori chess entry has no 7.2 command again. Golden test
+    `v72_tower_defense_and_puzzle_fighter_enter_commands_stay_unmapped`.
+  - Server: no change. `ActivityInfo` already reports the played opening and the cleared banner
+    as official `toClient` does, and `ActivityPlayOpenAnimNotify` stores the played state; a
+    test now pins both (062). Official delivery and salesman kinds clear the played opening on
+    their day refresh; neither reset is built (062).
