@@ -4927,7 +4927,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     `a_vehicle_landing_without_a_position_leaves_its_rider_in_place`; world-gadget
     `a_rider_sailing_far_from_where_it_boarded_keeps_its_boat_in_sight`
   - see also: WLD-291, WLD-295
-  - [ ] **In-game:** at waypoint 1003 (`tp 4887 440 4703 3`), summon and board a Waverider, then
+  - [x] **In-game:** at waypoint 1003 (`tp 4887 440 4703 3`), summon and board a Waverider, then
     sail (and dash) more than 400 m away from the boarding point; boat and seated avatar stay
     drawn the whole way, with no `SceneEntityDisappearNotify` for the boat in the log, and on
     getting off the avatar stands where the boat is.
@@ -4965,7 +4965,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     `a_saved_vehicle_stays_in_the_save_until_its_scene_spawns`,
     `a_guests_vehicle_stays_out_of_the_owners_save`
   - see also: WLD-291
-  - [ ] **In-game:** summon a Waverider at waypoint 1003 (`tp 4887 440 4703 3`), sail it about
+  - [x] **In-game:** summon a Waverider at waypoint 1003 (`tp 4887 440 4703 3`), sail it about
     30 m off the summon spot, get off and log out from the menu; log in again; the boat is drawn
     where it was left, and a new summon at the waypoint makes a new boat and the old one goes.
 
