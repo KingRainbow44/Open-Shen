@@ -320,20 +320,16 @@ mod tests {
         frame
     }
 
-    /// The empty token request is refused: a close after flush, never the deadline's `Close`.
-    fn assert_only_the_refusal_closes(commands: &mut mpsc::Receiver<DriverCmd>) {
-        let mut refusals = 0;
+    /// The empty token request is refused and nothing closes the session yet.
+    fn assert_refused_and_open(commands: &mut mpsc::Receiver<DriverCmd>) {
+        let mut sends = 0;
         while let Ok(command) = commands.try_recv() {
             match command {
-                DriverCmd::Close { .. } => panic!("{command:?}"),
-                DriverCmd::CloseAfterFlush { reason, .. } => {
-                    assert_eq!(reason, CloseReason::ServerKick);
-                    refusals += 1;
-                }
-                DriverCmd::Send { .. } => {}
+                DriverCmd::Send { .. } => sends += 1,
+                close => panic!("{close:?}"),
             }
         }
-        assert_eq!(refusals, 1);
+        assert!(sends > 0);
     }
 
     #[tokio::test(start_paused = true)]
@@ -370,14 +366,21 @@ mod tests {
         let task = tokio::spawn(
             SessionTask::new(core, receiver, idle_routing()).run(CancellationToken::new()),
         );
+        sleep(Duration::from_millis(10_000)).await;
         inbox
             .send(SessionInput::Client(token_request_frame()))
             .await
             .unwrap();
-        sleep(Duration::from_millis(60_000)).await;
+        sleep(Duration::from_millis(25_000)).await;
         assert!(!task.is_finished());
-        assert_only_the_refusal_closes(&mut commands);
+        assert_refused_and_open(&mut commands);
         assert_eq!(table.get(id).unwrap().version.get(), Some(&Version::V72));
+
+        task.await.unwrap();
+        let Ok(DriverCmd::Close { reason, .. }) = commands.try_recv() else {
+            panic!("no close at the login deadline");
+        };
+        assert_eq!(reason, CloseReason::LoginUnfinished);
     }
 
     #[tokio::test(start_paused = true)]
@@ -409,7 +412,7 @@ mod tests {
             tokio::task::yield_now().await;
         }
         assert!(!task.is_finished());
-        assert_only_the_refusal_closes(&mut commands);
+        assert_refused_and_open(&mut commands);
         assert_eq!(table.get(id).unwrap().version.get(), Some(&Version::V72));
     }
 

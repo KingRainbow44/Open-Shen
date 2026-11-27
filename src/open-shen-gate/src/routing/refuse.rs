@@ -7,19 +7,21 @@ use open_shen_transport::BrokerError;
 use open_shen_transport::proto::{GetPlayerUidRsp, LoginOutcome, VerifyTokenRsp};
 use open_shen_types::{CloseReason, Retcode, UnixMillis};
 
-/// A refused `GetPlayerTokenRsp`; only a ban fills the end time and message.
+/// A refused `GetPlayerTokenRsp`; only a ban fills the end time and message, a uid ban the uid.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Refusal {
     pub(crate) retcode: Retcode,
+    pub(crate) uid: u32,
     pub(crate) black_uid_end_time: u32,
     pub(crate) msg: String,
 }
 
 impl Refusal {
-    /// `BLACK_UID` with the ban's end and reason, as official dbgate's `checkBlackUidList`.
-    fn ban(banned_until_ms: u64, reason: &str, now: UnixMillis) -> Self {
+    /// `BLACK_UID` with the uid, end and reason, as official dbgate's `checkBlackUidList`.
+    fn ban(uid: u32, banned_until_ms: u64, reason: &str, now: UnixMillis) -> Self {
         Self {
             retcode: Retcode::BLACK_UID,
+            uid,
             black_uid_end_time: ban_end_time(banned_until_ms, now),
             msg: reason.into(),
         }
@@ -30,6 +32,7 @@ impl From<Retcode> for Refusal {
     fn from(retcode: Retcode) -> Self {
         Self {
             retcode,
+            uid: 0,
             black_uid_end_time: 0,
             msg: String::new(),
         }
@@ -48,10 +51,10 @@ fn ban_end_time(banned_until_ms: u64, now: UnixMillis) -> u32 {
     u32::try_from(end.as_secs()).unwrap_or(u32::MAX)
 }
 
-/// A ban is `BLACK_UID`, anything else 12; the client has a prompt for both.
+/// A ban is `BLACK_UID` with uid 0 as official, anything else 12; the client prompts both.
 pub(crate) fn sdk_refusal(sdk: &VerifyTokenRsp, now: UnixMillis) -> Refusal {
     match Retcode(sdk.retcode) {
-        Retcode::ACCOUNT_FREEZE => Refusal::ban(sdk.banned_until_ms, &sdk.ban_reason, now),
+        Retcode::ACCOUNT_FREEZE => Refusal::ban(0, sdk.banned_until_ms, &sdk.ban_reason, now),
         _ => Retcode::ACCOUNT_VEIRFY_ERROR.into(),
     }
 }
@@ -60,7 +63,9 @@ pub(crate) fn sdk_refusal(sdk: &VerifyTokenRsp, now: UnixMillis) -> Refusal {
 pub(crate) fn uid_refusal(dbgate: &GetPlayerUidRsp, now: UnixMillis) -> Refusal {
     match Retcode(dbgate.retcode) {
         Retcode::ACCOUNT_NOT_EXIST => Retcode::ACCOUNT_VEIRFY_ERROR.into(),
-        Retcode::BLACK_UID => Refusal::ban(dbgate.banned_until_ms, &dbgate.ban_reason, now),
+        Retcode::BLACK_UID => {
+            Refusal::ban(dbgate.uid, dbgate.banned_until_ms, &dbgate.ban_reason, now)
+        }
         refused => refused.into(),
     }
 }
@@ -160,6 +165,7 @@ mod tests {
     fn dbgate_answer(retcode: Retcode) -> GetPlayerUidRsp {
         GetPlayerUidRsp {
             retcode: retcode.0,
+            uid: 7,
             banned_until_ms: BAN_END_MS,
             ban_reason: "spam".into(),
             ..GetPlayerUidRsp::default()
@@ -206,14 +212,20 @@ mod tests {
     fn a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does() {
         let account = sdk_refusal_now(&sdk_answer(Retcode::ACCOUNT_FREEZE));
         assert_eq!(
-            (account.black_uid_end_time, account.msg.as_str()),
-            (1_763_300_000, "cheating")
+            (
+                account.uid,
+                account.black_uid_end_time,
+                account.msg.as_str()
+            ),
+            (0, 1_763_300_000, "cheating")
         );
+
         let uid = uid_refusal_now(&dbgate_answer(Retcode::BLACK_UID));
         assert_eq!(
-            (uid.black_uid_end_time, uid.msg.as_str()),
-            (1_763_300_000, "spam")
+            (uid.uid, uid.black_uid_end_time, uid.msg.as_str()),
+            (7, 1_763_300_000, "spam")
         );
+
         let others = [
             sdk_refusal_now(&sdk_answer(Retcode::TOKEN_ERROR)),
             sdk_refusal_now(&sdk_answer(Retcode::ACCOUNT_NOT_EXIST)),

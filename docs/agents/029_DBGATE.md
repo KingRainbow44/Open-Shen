@@ -1051,3 +1051,10 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   (`gacha_types`, field 6; field 2 reserved), checked as 1 to 8 by `convert::gacha_types`, so
   063's history lists both character event banners while each record keeps its own type. Written
   without a compile; the gate has not run.
+- [11-26-2026] (21:58:30) On `fix/dbgate-black-uid-reply-uid`: a uid ban's `GetPlayerUidRsp` now
+  carries the banned row's uid with `BLACK_UID` (`UidOutcome::Banned.uid`), as official
+  `checkBlackUidList` stamps 21 over a reply whose uid is already set; the 7.2 prompt showed
+  `UID: 0`. This replaces "with the uid left 0" in the Uid design above. Tests
+  `a_uid_ban_answers_black_uid_with_its_uid_end_and_reason` (renamed from
+  `a_uid_ban_answers_black_uid_with_its_end_and_reason`) and `a_banned_uid_is_answered_black_uid`
+  expect the uid; both failed on a `todo!()` first. In-game under PLT-117, not run.
