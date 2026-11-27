@@ -2,10 +2,10 @@
 
 use open_shen_ecs::convert::from_vector;
 use open_shen_ecs::prelude::*;
-use open_shen_lua::{ChunkKey, LuaError, TableReader, Vm};
 use open_shen_player_core::item::classify;
-use open_shen_player_quest::parent_state;
+use open_shen_player_quest::scripts::QuestScript;
 use open_shen_player_quest::state::ParentQuestState;
+use open_shen_player_quest::{QuestScripts, parent_state};
 use open_shen_proto::game::{
     ActionReasonType, CreateEntityInfo, GadgetBornType, MonsterBornType, QuestCreateEntityReq,
     QuestCreateEntityRsp, QuestDestroyEntityReq, QuestDestroyEntityRsp, QuestDestroyNpcReq,
@@ -20,7 +20,6 @@ use open_shen_world_gadget::gadget::{GadgetSpawn, Interactable, spawn_gadget};
 use open_shen_world_gadget::monster::{MonsterSpawn, spawn_monster};
 use open_shen_world_gadget::npc::{NpcSpawn, spawn_npc};
 use open_shen_world_gadget::trifle::{DropOrigin, spawn_trifle};
-use open_shen_world_group::vm::run_lua_call;
 use open_shen_world_scene::aoi::move_room;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
@@ -28,7 +27,7 @@ use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
-use tracing::{debug, warn};
+use tracing::debug;
 
 const MISS: VisionContext = VisionContext {
     kind: VisionType::MISS,
@@ -49,30 +48,11 @@ struct QuestNpc {
     parent: MainQuestId,
 }
 
-/// One `rewind_data` or `quest_data` entry of a share config: what the quest may spawn.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct ShareEntry {
-    monsters: Vec<MonsterId>,
-    /// Gadget and chest drop id, 0 when the entry names none.
-    gadgets: Vec<(GadgetId, u32)>,
-    items: Vec<ItemId>,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Wanted {
     Monster(MonsterId),
     Gadget(GadgetId, u32),
     Item(ItemId),
-}
-
-impl ShareEntry {
-    fn lists(&self, wanted: Wanted) -> bool {
-        match wanted {
-            Wanted::Monster(id) => self.monsters.contains(&id),
-            Wanted::Gadget(id, chest_drop) => self.gadgets.contains(&(id, chest_drop)),
-            Wanted::Item(id) => self.items.contains(&id),
-        }
-    }
 }
 
 pub(super) fn register(r: &mut Registrar) {
@@ -141,8 +121,27 @@ fn reachable(target: SceneId, target_type: SceneType, at: SceneId, own_world: bo
     }
 }
 
-fn listed(entries: &[ShareEntry], wanted: Wanted) -> bool {
-    entries.iter().any(|entry| entry.lists(wanted))
+/// `rewind_data` then `quest_data` under the quest; a gadget matches its chest drop too.
+fn listed(scripts: &QuestScripts, main: MainQuestId, quest: QuestId, wanted: Wanted) -> bool {
+    let Some(parent) = scripts.parents().get(&main) else {
+        return false;
+    };
+    let entries = [&parent.rewind, &parent.quest].map(|data| data.get(&quest));
+    entries
+        .into_iter()
+        .flatten()
+        .any(|script| lists(script, wanted))
+}
+
+fn lists(script: &QuestScript, wanted: Wanted) -> bool {
+    match wanted {
+        Wanted::Monster(id) => script.monsters.contains(&id),
+        Wanted::Gadget(id, chest_drop) => script
+            .gadgets
+            .iter()
+            .any(|gadget| gadget.id == id && gadget.chest_drop_id == chest_drop),
+        Wanted::Item(id) => script.items.contains(&id),
+    }
 }
 
 fn create(
@@ -169,11 +168,8 @@ fn create(
         create_entity_info::Entity::ItemId(id) => Wanted::Item(ItemId(id)),
     };
 
-    let entries = share_entries(world, parent, quest).map_err(|error| {
-        warn!("quest {quest}: share config of {parent} unreadable: {error}");
-        "no share config"
-    })?;
-    if !listed(&entries, wanted) {
+    let scripts = world.get_resource::<QuestScripts>();
+    if !scripts.is_some_and(|scripts| listed(scripts, parent, quest, wanted)) {
         return Err("not in the share config");
     }
     if parent_state(world, ctx.player, parent) != Some(ParentQuestState::None) {
@@ -329,67 +325,6 @@ fn born_type(info: &CreateEntityInfo) -> GadgetBornType {
     }
 }
 
-/// `rewind_data` then `quest_data` under the quest, from `Quest/Share/Q<main>ShareConfig.lua`.
-fn share_entries(
-    world: &mut World,
-    main: MainQuestId,
-    quest: QuestId,
-) -> Result<Vec<ShareEntry>, LuaError> {
-    let read = run_lua_call(world, |vm, _| read_share(vm, main, quest));
-    read.unwrap_or_else(|error| {
-        warn!("quest {quest}: no script VM: {error}");
-        Ok(Vec::new())
-    })
-}
-
-fn read_share(vm: &mut Vm, main: MainQuestId, quest: QuestId) -> Result<Vec<ShareEntry>, LuaError> {
-    share_config(vm, main, |root| {
-        let mut entries = Vec::new();
-        for table in ["rewind_data", "quest_data"] {
-            let entry = root
-                .child(table)?
-                .map(|data| data.child(&quest.to_string()));
-            if let Some(entry) = entry.transpose()?.flatten() {
-                entries.push(share_entry(&entry)?);
-            }
-        }
-        Ok(entries)
-    })
-}
-
-/// Reads `Quest/Share/Q<main>ShareConfig.lua`, unloaded again once `read` is done.
-pub(super) fn share_config<T>(
-    vm: &mut Vm,
-    main: MainQuestId,
-    read: impl FnOnce(&TableReader) -> Result<T, LuaError>,
-) -> Result<T, LuaError> {
-    let key = ChunkKey::QuestShare(main);
-    let path = format!("Quest/Share/Q{main}ShareConfig.lua");
-    let read = vm
-        .load_chunk(key.clone(), &path)
-        .and_then(|root| read(&root));
-    vm.unload(&key);
-
-    read
-}
-
-fn share_entry(entry: &TableReader) -> Result<ShareEntry, LuaError> {
-    let ids = |key| -> Result<Vec<u32>, LuaError> {
-        entry.list(key)?.iter().map(|row| row.req("id")).collect()
-    };
-    let mut gadgets = Vec::new();
-    for row in entry.list("gadgets")? {
-        let chest_drop = row.opt("chest_drop_id")?.unwrap_or(0);
-        gadgets.push((GadgetId(row.req("id")?), chest_drop));
-    }
-
-    Ok(ShareEntry {
-        monsters: ids("monsters")?.into_iter().map(MonsterId).collect(),
-        gadgets,
-        items: ids("items")?.into_iter().map(ItemId).collect(),
-    })
-}
-
 fn destroy_entity(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -480,9 +415,20 @@ pub(crate) fn destroy_created(world: &mut World, player: Entity) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, HashMap};
+
+    use open_shen_player_quest::scripts::{GadgetScript, ParentQuestScript};
+
     use super::*;
 
     const TEAR: ItemId = ItemId(100135);
+
+    fn gadget(id: u32, chest_drop_id: u32) -> GadgetScript {
+        GadgetScript {
+            id: GadgetId(id),
+            chest_drop_id,
+        }
+    }
 
     #[test]
     fn a_nonzero_quest_names_its_rows_main_and_an_unknown_one_names_none() {
@@ -528,23 +474,33 @@ mod tests {
 
     #[test]
     fn either_share_entry_may_list_the_entity_and_a_gadget_matches_its_chest_drop_too() {
-        let rewind = ShareEntry {
+        let (main, quest) = (MainQuestId(355), QuestId(35503));
+        let rewind = QuestScript {
             items: vec![TEAR],
-            ..ShareEntry::default()
+            ..QuestScript::default()
         };
-        let quest = ShareEntry {
+        let listing = QuestScript {
             monsters: vec![MonsterId(21010101)],
-            gadgets: vec![(GadgetId(70710056), 0), (GadgetId(70211111), 1000100)],
-            ..ShareEntry::default()
+            gadgets: vec![gadget(70710056, 0), gadget(70211111, 1000100)],
+            ..QuestScript::default()
         };
-        let both = [rewind, quest];
-        assert!(listed(&both, Wanted::Item(TEAR)));
-        assert!(listed(&both, Wanted::Monster(MonsterId(21010101))));
-        assert!(listed(&both, Wanted::Gadget(GadgetId(70710056), 0)));
-        assert!(listed(&both, Wanted::Gadget(GadgetId(70211111), 1000100)));
-        assert!(!listed(&both, Wanted::Gadget(GadgetId(70211111), 0)));
-        assert!(!listed(&both, Wanted::Item(ItemId(201))));
-        assert!(!listed(&[], Wanted::Item(TEAR)));
+        let parent = ParentQuestScript {
+            rewind: BTreeMap::from([(quest, rewind)]),
+            quest: BTreeMap::from([(quest, listing)]),
+        };
+        let (scripts, _) = QuestScripts::resolve(HashMap::from([(main, parent)]), |_, _| None);
+        let listed_here = |wanted| listed(&scripts, main, quest, wanted);
+
+        assert!(listed_here(Wanted::Item(TEAR)));
+        assert!(listed_here(Wanted::Monster(MonsterId(21010101))));
+        assert!(listed_here(Wanted::Gadget(GadgetId(70710056), 0)));
+        assert!(listed_here(Wanted::Gadget(GadgetId(70211111), 1000100)));
+        assert!(!listed_here(Wanted::Gadget(GadgetId(70211111), 0)));
+        assert!(!listed_here(Wanted::Item(ItemId(201))));
+
+        let elsewhere = Wanted::Item(TEAR);
+        assert!(!listed(&scripts, main, QuestId(35504), elsewhere));
+        assert!(!listed(&scripts, MainQuestId(356), quest, elsewhere));
     }
 
     #[test]

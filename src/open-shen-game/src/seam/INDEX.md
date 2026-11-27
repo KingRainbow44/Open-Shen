@@ -384,7 +384,8 @@ and info hooks, and the moderation callout.
 - `quest_entity.rs`: The `QuestCreateEntityReq`, `QuestDestroyEntityReq` and `QuestDestroyNpcReq`
   handlers, official `createEntityFromClient` and `destroyEntityFromClient`: an NPC becomes the
   player's quest NPC for its parent (`QuestNpc`); a monster, gadget or item must be listed under
-  the quest in the parent's `Q<main>ShareConfig.lua` and the parent running, a chest gadget
+  the quest in the parent's share config (player-quest's startup-loaded `QuestScripts`) and the
+  parent running, a chest gadget
   opening into the request's `chest_drop_id`, an item landing as one owner-only `QUEST_ITEM`
   trifle that never expires; a room scene places the entity in the request's room; every created entity (`QuestEntity`) leaves when its creator
   disconnects (`save::hold` calls `destroy_created`) or leaves the world. A destroy NPC request removes only a quest NPC of that id and
@@ -413,7 +414,7 @@ and info hooks, and the moderation callout.
   `clear_unregistered_dynamic_saves` behind the registrations its quest rollbacks pushed.
 - `quest_transmit.rs`: The `QuestTransmitReq` handler (official `onQuestTransmitReq`): the quest
   row's parent must be running, the point is `quest_data[quest].transmit_points` of the parent's
-  `Q<main>ShareConfig.lua` by `point_id`, and its `pos` dummy point of `scene_id` is the
+  share config in `QuestScripts` by `point_id`, and its dummy point of `scene_id` is the
   destination of a `ClientTransmit` transfer, out of a dungeon too; a point in the other world
   kind, in a dungeon scene the player is not in, or any refusal answers `FAIL`, a refused
   transfer its own retcode.
