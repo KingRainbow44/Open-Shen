@@ -146,7 +146,7 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - [ ] **In-game:** switch the client to another text language, then send the server contact `help`; the reply comes in that language.
 - [x] **ACC-19** An admin kick (`player.kick`) closes the session with the kick prompt after saving, so progress from just before the kick is kept.
   - unit-tested: game `a_kick_closes_with_its_reason_and_saves`, `a_kick_whose_leave_aborts_still_closes_with_its_reason`, `a_kick_after_the_commit_makes_the_player_leave_as_it_enters`
-  - [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log in again; progress from just before the kick is there.
+  - [x] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log in again; progress from just before the kick is there.
 - [x] **ACC-20** Presence with node: player status publishes, and a node restart is answered with a re-announce of every online, loading and save-wait uid and every home claimed here; a uid node reports as conflicting is kicked with `ServerRelogin`.
   - unit-tested: game `a_node_restart_reannounces_online_and_save_wait_players`, `a_node_restart_reannounces_each_home_claimed_here`, `a_reannounce_lists_each_uid_once_with_committed_logins_still_loading`, `a_conflicting_uid_in_the_reannounce_reply_is_kicked_with_server_relogin`
   - see also: HOM-14
