@@ -10,7 +10,7 @@ use open_shen_proto::game::{
     CheckArenaChallengeLevelReq, CheckArenaChallengeLevelRsp, EnterArenaChallengeLevelReq,
     EnterArenaChallengeLevelRsp,
 };
-use open_shen_types::{ConfigId, EntityId, Retcode, Vec3};
+use open_shen_types::{ConfigId, EntityId, Retcode, Uid, Vec3};
 use open_shen_world_group::challenge::ChallengeFinished;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::group::{FromGroup, MemberKind};
@@ -107,12 +107,7 @@ fn check_start(world: &World, ctx: &HandlerCtx, level: ArenaLevel) -> Result<Are
     let opening = opening_arena(world, ctx.player)?;
     let (_, schedule) = opening;
     let state = world.resource::<WorldState>();
-    if state.owner != ctx.uid {
-        return Err(Retcode::NOT_IN_SELF_SCENE);
-    }
-    if state.mode == WorldMode::Multi {
-        return Err(Retcode::MP_IN_MP_MODE);
-    }
+    in_own_single_world(*world.resource::<WorldOwner>(), state.mode, ctx.uid)?;
 
     let gallery_id = GalleryId(level_gallery(world, ctx.player, opening, level)?);
     let scene = state.main_scene.and_then(|id| scene_entity(world, id));
@@ -127,6 +122,18 @@ fn check_start(world: &World, ctx: &HandlerCtx, level: ArenaLevel) -> Result<Are
         scene,
         gallery_id,
     })
+}
+
+/// Official `isInMyPlayerWorld`, false in a home world, then `isInMpMode`.
+fn in_own_single_world(owner: WorldOwner, mode: WorldMode, uid: Uid) -> Result<(), Retcode> {
+    if owner.uid != uid || owner.kind == WorldKind::Home {
+        return Err(Retcode::NOT_IN_SELF_SCENE);
+    }
+    if mode == WorldMode::Multi {
+        return Err(Retcode::MP_IN_MP_MODE);
+    }
+
+    Ok(())
 }
 
 /// The rest of official `startArenaChallengeLevel`: the gadget, the gallery, then the event.
@@ -242,6 +249,22 @@ fn nearest_within<T>(center: Vec3, candidates: impl IntoIterator<Item = (Vec3, T
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_requesters_own_big_world_out_of_co_op_starts_a_level() {
+        let owner = |uid, kind| WorldOwner {
+            uid: Uid(uid),
+            kind,
+        };
+        let start = |owned, mode| in_own_single_world(owned, mode, Uid(1));
+
+        assert_eq!(start(owner(1, WorldKind::Big), WorldMode::Single), Ok(()));
+        let not_own = Err(Retcode::NOT_IN_SELF_SCENE);
+        assert_eq!(start(owner(1, WorldKind::Home), WorldMode::Single), not_own);
+        assert_eq!(start(owner(2, WorldKind::Big), WorldMode::Single), not_own);
+        let co_op = start(owner(1, WorldKind::Big), WorldMode::Multi);
+        assert_eq!(co_op, Err(Retcode::MP_IN_MP_MODE));
+    }
 
     #[test]
     fn dropping_the_arena_gallery_lets_go_of_one_already_gone() {
