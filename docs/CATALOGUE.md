@@ -3642,7 +3642,7 @@ Crates: script-world-gadget (`monster.rs`). Plans: 049, 053. Milestones: M2, M3.
   - unit-tested: script-world-gadget
     `monster_counts_drop_a_killed_monster_before_its_die_triggers_run`,
     `monster_getters_read_the_monster_behind_an_id`
-  - [ ] **In-game:** kill the five hilichurls of group 133001021 (scene 3, near x 1749, y 252, z
+  - [x] **In-game:** kill the five hilichurls of group 133001021 (scene 3, near x 1749, y 252, z
     -1157); after the last one its `ANY_MONSTER_DIE` condition sees `GetGroupMonsterCount` at 0 and
     the locked chest 21001 unlocks.
 - [x] **WLD-207** `SetMonsterBattleByGroup` turns a group's listed monsters to fight at once
