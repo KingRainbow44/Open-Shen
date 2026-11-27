@@ -846,6 +846,45 @@ fn each_b3_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
     assert!(open.is_empty(), "mains left open: {open:?}");
 }
 
+/// Plan 080 B4: the post-3.4 LQ mains whose `Inferred` rows apply rules R1 to R4.
+const B4_MAINS: [u32; 34] = [
+    5032, 13019, 13026, 13027, 14005, 14006, 14007, 14009, 14015, 14017, 14032, 14033, 14036,
+    14037, 14038, 14039, 14044, 14046, 15003, 15004, 15010, 15011, 15028, 15038, 15039, 15044,
+    15048, 16002, 16019, 19076, 19172, 19173, 19182, 19185,
+];
+
+/// Its 1403603 and 1403606 roll 1403601 and 1403604 back as they finish, so forced play loops.
+const B4_ROLLBACK_LOOP_MAIN: MainQuestId = MainQuestId(14036);
+
+#[test]
+fn the_b4_mains_keep_no_derived_finding() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let found = shape(data.quest());
+
+    let left: Vec<&ShapeFinding> = found
+        .iter()
+        .filter(|finding| B4_MAINS.contains(&finding.main.0))
+        .filter(|finding| finding.kind.strength() == Strength::Derived)
+        .collect();
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn each_b4_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let mains = B4_MAINS.map(MainQuestId).into_iter();
+    let played = mains.filter(|&main| main != B4_ROLLBACK_LOOP_MAIN);
+
+    let open = left_open_after_forced_play(&data, played);
+    assert!(open.is_empty(), "mains left open: {open:?}");
+}
+
 /// Mains whose parent never finishes when each live step is forced through in data order.
 fn left_open_after_forced_play(
     data: &Arc<ResourcePack>,
