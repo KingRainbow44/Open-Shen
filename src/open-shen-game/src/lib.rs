@@ -133,6 +133,8 @@ impl GameServer {
         broker: &Broker,
         stop: CancellationToken,
     ) -> Result<(), GameError> {
+        #[cfg(feature = "feature-gacha")]
+        let gacha = seam::gacha::GachaReload::new(config.resources.path.clone());
         let (data, layouts, vision, scripts) = load_pack(config.resources, &config.game).await?;
         let quests = open_shen_player_quest::report::report(&data, self.registry.plugins());
         info!(
@@ -185,6 +187,8 @@ impl GameServer {
                 feature = "feature-shop"
             ))]
             calendar: Default::default(),
+            #[cfg(feature = "feature-gacha")]
+            gacha,
         };
         let save_events = tokio::spawn(login::run_save_events(env.clone(), save_events));
         let setting_changes = broker.topic(&sdk::SETTING_CHANGED);

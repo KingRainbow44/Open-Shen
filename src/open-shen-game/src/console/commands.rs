@@ -393,6 +393,19 @@ pub fn stock() -> Vec<CommandSpec> {
         target: TargetRule::Online,
         kind: SpecKind::Custom(irodori),
     });
+    #[cfg(feature = "feature-gacha")]
+    specs.push(CommandSpec {
+        name: "gacha",
+        aliases: &[],
+        usage: GACHA_USAGE,
+        summary: "read the pack's gacha tables again and swap them into every world on this game",
+        node: Some("command.gacha"),
+        target: TargetRule::None,
+        kind: SpecKind::Local {
+            check: check_gacha_args,
+            exec: gacha_line,
+        },
+    });
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     specs.push(CommandSpec {
         name: "hideandseek",
@@ -539,6 +552,26 @@ fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
     } else {
         Err(format!("bundle {bundle} refused"))
     }
+}
+
+#[cfg(feature = "feature-gacha")]
+const GACHA_USAGE: &str = "gacha reload";
+
+#[cfg(feature = "feature-gacha")]
+fn check_gacha_args(reader: &mut ArgReader<'_>) -> Result<(), ArgError> {
+    match reader.word("action")? {
+        action if action.eq_ignore_ascii_case("reload") => Ok(()),
+        action => Err(ArgError::UnknownChoice(action.to_owned())),
+    }
+}
+
+/// `run_line` already ran `check_gacha_args` on these words.
+#[cfg(feature = "feature-gacha")]
+fn gacha_line(env: &RuntimeEnv, _: &[String]) -> Result<Vec<String>, String> {
+    let (rows, worlds) = crate::seam::gacha::reload(env)?;
+    Ok(vec![format!(
+        "reloaded {rows} gacha banner rows into {worlds} worlds"
+    )])
 }
 
 #[cfg(feature = "feature-widget")]

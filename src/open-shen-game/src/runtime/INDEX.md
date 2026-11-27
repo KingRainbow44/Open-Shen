@@ -15,7 +15,7 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `config.rs`: `RuntimeConfig` (`[game.runtime]`) and its defaults; the `panic = "abort"` guard
   test on the root `Cargo.toml`.
 - `directory.rs`: `WorldKey`, `WorldTaskId`, `WorldHandle` (`try_packet`, `run`, `shutdown`,
-  `finished`), `WorldDirectory` (`get_or_start`), `RuntimeEnv`, `WorldError`, `InboundError`,
+  `finished`), `WorldDirectory` (`get_or_start`, `handles` with sleeping worlds), `RuntimeEnv`, `WorldError`, `InboundError`,
   `PendingHomeCalls` (the latest call per `HomeFact` for an unloaded home, in memory),
   `HomeHosts` (the per-owner home start lock holding the last home world started, and the
   epochs node granted here until each is released, `held` for an owner's).

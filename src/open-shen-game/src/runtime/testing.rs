@@ -120,6 +120,8 @@ pub(crate) fn env_on(
             feature = "feature-shop"
         ))]
         calendar: Default::default(),
+        #[cfg(feature = "feature-gacha")]
+        gacha: Default::default(),
     };
     (env, events)
 }

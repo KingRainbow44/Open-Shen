@@ -81,6 +81,8 @@ impl WorldTask {
                 feature = "feature-shop"
             ))]
             world.insert_resource(env.calendar.clone());
+            #[cfg(feature = "feature-gacha")]
+            world.insert_resource(env.gacha.clone());
         });
         let config = &env.config;
         let panics = PanicWindow::new(config.panic_limit, config.panic_window());
