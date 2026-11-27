@@ -1332,3 +1332,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `GCGMsgSkillResult.detail_list` names the skills that changed the hit (the reaction skill on
   card 0), as official `doDamage` fills `skill_detail_vec`. The engine's damage order now follows
   official, so `RULES_REVISION` is 20 and rooms of an older revision settle on start.
+- [11-26-2026] (18:55:13) Fix on `fix/game-general-match-confirm-notify` (PRO-261, 071): a domain
+  match sends no `PlayerGeneralMatchConfirmNotify` in official 3.4 (only the general and card game
+  pools' `confirmGuestUnit` do); a team `Dismissed` with `Refused` now reaches each member as a
+  confirm notify with `is_agree: false` before the dismiss, which reads `PLAYER_CANCEL`.
