@@ -501,7 +501,8 @@ and info hooks, and the moderation callout.
   `ChangeMpTeamAvatarReq` goes to player-core's `set_mp_team` with world-scene's
   `allowed_avatars` share of `field_players_counting` (a loading guest counts itself). `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
-  included). `ChangeTeamNameReq` goes straight to player-core's `rename`.
+  included). `ChangeTeamNameReq` goes straight to player-core's `rename`. World-scene's
+  `SceneInitFinished` and `SceneTeamChanged` run player-core's `notify_counters` for that player.
 - `tower.rs`: With feature-tower and world-dungeon, `TowerEnterLevelReq` (official
   `enterTowerLevelDungeon`: 070's checks, then 050's entry from 070's `EnterTowerLevel`, whose
   refusal retcode the Rsp carries; 050's `TowerLevelPlan` takes star conditions from the level
