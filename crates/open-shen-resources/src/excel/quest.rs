@@ -94,7 +94,7 @@ pub enum PlayMode {
 }
 
 /// `MainQuestExcelConfigData`: the 7.2 binout writes no `activeMode` for single-mode mains.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MainQuestRow {
     pub id: MainQuestId,

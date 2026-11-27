@@ -1,0 +1,5 @@
+[
+  {"id": 300010201, "poolId": 3000102, "sampleList": [{"content": "RQ30001Pos1", "type": "{QuestRescuePos}"}, {}], "weight": 100},
+  {"id": 300010202, "poolId": 3000102, "sampleList": [{"content": "RQ30001Pos2", "type": "{QuestRescuePos}"}, {}], "weight": 50},
+  {"id": 300010501, "poolId": 3000105, "sampleList": [{"content": "1", "type": "{PatternID}"}, {}], "weight": 100}
+]

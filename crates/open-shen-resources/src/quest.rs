@@ -18,7 +18,9 @@ use crate::excel::quest::{
 };
 use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType};
 use crate::excel::rand_task::{RandTaskLevelRow, RandTaskTables};
-use crate::excel::random_quest::RandomEntranceRow;
+use crate::excel::random_quest::{
+    RandomElemRow, RandomEntranceRow, RandomQuestRow, RandomTemplateRow,
+};
 use crate::excel::talk::TalkTables;
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
@@ -53,6 +55,10 @@ const COOP_POINT_EXCEL: &str = "ExcelBinOutput/CoopPointExcelConfigData.json";
 const COOP_REWARD_EXCEL: &str = "ExcelBinOutput/CoopRewardExcelConfigData.json";
 const PERSONAL_LINE_EXCEL: &str = "ExcelBinOutput/PersonalLineExcelConfigData.json";
 const RANDOM_ENTRANCE_EXCEL: &str = "ExcelBinOutput/RandomQuestEntranceExcelConfigData.json";
+const RANDOM_MAIN_EXCEL: &str = "ExcelBinOutput/RandomMainQuestExcelConfigData.json";
+const RANDOM_QUEST_EXCEL: &str = "ExcelBinOutput/RandomQuestExcelConfigData.json";
+const RANDOM_TEMPLATE_EXCEL: &str = "ExcelBinOutput/RandomQuestTemplateExcelConfigData.json";
+const RANDOM_ELEM_EXCEL: &str = "ExcelBinOutput/RandomQuestElemPoolExcelConfigData.json";
 const QUEST_DIR: &str = "BinOutput/Quest";
 const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
 const VIDEO_KEY_OVERLAY: &str = "Server/QuestVideoKey.json";
@@ -75,6 +81,11 @@ pub struct QuestTables {
     pub personal_lines: Table<PersonalLineRow>,
     /// Official `findEntranceConfigVec`: an entrance's templates, in file order.
     pub random_entrances: MultiTable<RandomEntranceRow>,
+    /// Official `findRandomMainQuestExcelConfig`: the random templates, keyed by template id.
+    pub random_mains: Table<MainQuestRow>,
+    pub random_subs: Table<RandomQuestRow>,
+    pub random_templates: Table<RandomTemplateRow>,
+    pub random_elems: Table<RandomElemRow>,
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
@@ -105,6 +116,18 @@ impl QuestTables {
         tables.index_chapters();
         tables.index_doors();
         tables
+    }
+
+    /// Official `child_quest_list` of a random template: its step rows, lowest id first.
+    pub fn random_subs_of(&self, template: MainQuestId) -> Vec<&RandomQuestRow> {
+        let of_template = |row: &&RandomQuestRow| row.main == template;
+        self.random_subs.iter().filter(of_template).collect()
+    }
+
+    /// Official `findElemPoolVec`: a pool's sample rows, lowest id first.
+    pub fn elem_pool(&self, pool_id: u32) -> Vec<&RandomElemRow> {
+        let in_pool = |row: &&RandomElemRow| row.pool_id == pool_id;
+        self.random_elems.iter().filter(in_pool).collect()
     }
 
     /// The main's sub quests, lowest `order` first; empty for an unknown main.
@@ -339,6 +362,10 @@ impl QuestTables {
             RANDOM_ENTRANCE_EXCEL,
             read_list(pack, RANDOM_ENTRANCE_EXCEL, &mut errors),
         );
+        let random_mains = read_table(pack, RANDOM_MAIN_EXCEL, &mut errors);
+        let random_subs = read_table(pack, RANDOM_QUEST_EXCEL, &mut errors);
+        let random_templates = read_table(pack, RANDOM_TEMPLATE_EXCEL, &mut errors);
+        let random_elems = read_table(pack, RANDOM_ELEM_EXCEL, &mut errors);
 
         let mut subs = Vec::new();
         match read_dir::<QuestFile>(pack, QUEST_DIR) {
@@ -369,6 +396,10 @@ impl QuestTables {
                 coop,
                 personal_lines,
                 random_entrances,
+                random_mains,
+                random_subs,
+                random_templates,
+                random_elems,
                 tribal_chapters,
                 ..Self::new(mains, subs, chapters, global_vars)
             })
@@ -404,6 +435,10 @@ impl QuestTables {
             self.coop.rewards.len(),
             self.personal_lines.len(),
             self.random_entrances.len(),
+            self.random_mains.len(),
+            self.random_subs.len(),
+            self.random_templates.len(),
+            self.random_elems.len(),
         ]
     }
 }

@@ -1,0 +1,10 @@
+[
+  {"subId": 3000001, "mainId": 30000, "order": 1, "acceptCond": [{"param": ["", "", ""]}],
+   "beginExec": [{"param": ["{PatternID}", "{QuestRescuePos}", ""], "type": "QUEST_EXEC_CREATE_PATTERN_GROUP"}],
+   "finishCond": [{"param": ["{PatternID}"], "type": "QUEST_CONTENT_PATTERN_GROUP_CLEAR_MONSTER"}],
+   "failParent": true},
+  {"subId": 3000002, "mainId": 30000, "order": 2,
+   "acceptCond": [{"param": ["3000001", "3", ""], "type": "QUEST_COND_STATE_EQUAL"}],
+   "finishCond": [{"param": ["3000004"], "type": "QUEST_CONTENT_COMPLETE_TALK"}],
+   "finishParent": true, "isRewind": true}
+]
