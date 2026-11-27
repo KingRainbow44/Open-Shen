@@ -261,6 +261,13 @@ fn due_for_refresh(world: &mut World, scene: Entity) -> Vec<Uid> {
     due
 }
 
+/// Forgets `uid`'s re-pick stamp in `scene`: a rejoin starts with none.
+pub(crate) fn player_left(world: &mut World, scene: Entity, uid: Uid) {
+    if let Some(mut stamps) = world.get_mut::<ForcedRefreshes>(scene) {
+        stamps.0.remove(&uid);
+    }
+}
+
 /// Official `refreshAuthorityByPeerId`: every unlocked `Viewer` entity `uid` holds in `scene`.
 fn refresh_held_by(world: &mut World, scene: Entity, uid: Uid) {
     let Some(peer) = peer_of(world, uid) else {
@@ -1205,6 +1212,27 @@ mod tests {
         advance(&mut harness.world, 1_000);
 
         assert_eq!(holders(&harness, [summoner, summon]), [1, 1]);
+    }
+
+    #[test]
+    fn leaving_a_scene_drops_the_players_re_pick_stamp_there() {
+        let (mut harness, [monster, _]) = stale_guest(50, 120);
+        let scene = harness.world.get::<InScene>(monster).unwrap().scene;
+        advance(&mut harness.world, 1_000);
+        let stamped = |harness: &testing::Harness| {
+            let stamps = harness.world.get::<ForcedRefreshes>(scene);
+            stamps.is_some_and(|stamps| stamps.0.contains_key(&Uid(20)))
+        };
+        assert!(stamped(&harness));
+
+        let guest = harness.player(Uid(20));
+        let vision = VisionContext {
+            kind: open_shen_proto::game::VisionType::REMOVE,
+            param: 0,
+        };
+        crate::enter::membership::leave_scene(&mut harness.world, guest, vision);
+
+        assert!(!stamped(&harness));
     }
 
     #[test]
