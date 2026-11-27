@@ -12243,7 +12243,7 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - [ ] **In-game:** open the character, inventory and map screens repeatedly for a minute; no frame is dropped as undecodable and no rate-limit close happens.
 - [x] **PLT-74** Every `PingReq` after the login is forwarded to the game, which answers `PingRsp`; the gate never answers pings itself.
   - unit-tested: gate `every_ping_is_forwarded`
-  - [ ] **In-game:** log in and stay idle for two minutes with `log_packets` on; every `PingReq` after the login is forwarded, each `PingRsp` comes from the game, none from the gate, and the session stays up.
+  - [x] **In-game:** log in and stay idle for two minutes with `log_packets` on; every `PingReq` after the login is forwarded, each `PingRsp` comes from the game, none from the gate, and the session stays up.
 - [x] **PLT-75** With `log_packets` on, every decoded message is logged both ways with its direction (union entries marked), a fan-out body is decoded back for its log line with its kind and body, and every undecodable frame or entry is logged as hex with its cmd id.
   - unit-tested: gate `log_packets_is_off_by_default`
   - see also: MP-22
