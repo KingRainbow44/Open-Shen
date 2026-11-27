@@ -36,8 +36,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   client's NPC appear branch only forwards to its hotfix patch layer, and the int motion at 25
   (PRO-304) is not read on any appear, so its fill changes nothing here.
   The 7.2 client draws group NPCs from its own born data, gated by `GroupSuiteNotify` and
-  `GroupUnloadNotify` and its daily-disable and ban lists; it reads no `SceneNpcInfo` field. Next:
-  a client probe of its NPC manager at 30249 against 30064 (11-27 static read).
+  `GroupUnloadNotify` and its daily-disable and ban lists; it reads no `SceneNpcInfo` field.
+  The 11-27 client probe found 30249's suite applied, its born position enabled, it on neither
+  list, and the client's born spawn run for it; the server appear never reaches the client's NPC
+  module. Not caused by sending group NPCs: 30064 is sent the same way (official 3.4 creates suite
+  NPCs as server entities) and is drawn, and 30249 stays undrawn after a relog's MEET appear too,
+  so no server change. Next: probe whether the born spawn returns an entity and actor for 30249.
 - [ ] **L16-4** (fixed for rerun) A ridden Waverider was sent `SceneEntityDisappearNotify` MISS
   to its own rider about 200 m from the boarding point: the 7.2 client moves only the boat, and
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
