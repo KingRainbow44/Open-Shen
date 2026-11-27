@@ -2374,7 +2374,7 @@ Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039
     `the_owners_spawn_drops_a_saved_clock_lock_its_prop_no_longer_holds`,
     `the_owners_client_lock_stops_the_world_clock`
   - see also: PRO-42
-  - [ ] **In-game:** past Act I's 357 (game time unlocked), with quest 7014117 in progress, start
+  - [x] **In-game:** past Act I's 357 (game time unlocked), with quest 7014117 in progress, start
     talk 7014198 (NPC 1005) and leave it open for a minute; the gate trace shows
     `PlayerPropNotify` with `IS_GAME_TIME_LOCKED` (10008) at 1 as it opens, the 10 s
     `PlayerGameTimeNotify` syncs repeating one game time while it is open, then the prop at 0 as it
