@@ -116,7 +116,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `GCGTCInviteReq` (3309 and 3301 open, the row, the paid unlock, the level, then no duel and a
   deck) setting `GcgTavernInvite` on the seating's sit point; `GCGTCTavernInfoNotify` on tavern
   entry and broadcast when the character sits, stands after a tavern settle (`stand_point`) or
-  leaves for another duel (`dismiss`).
+  leaves for another duel (`dismiss`), and with its duel flags (`is_owner_in_duel` from the
+  owner's entry into the duel dungeon until they leave it, `is_last_duel_win` from the last
+  tavern settle, kept by a new invite, cleared by `dismiss`).
 - `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
   `CreateDuel`, `LeaveDungeon`, `BackToDuel`, `GiveUpDuel`, `RefreshTavernCats` and the two
   tavern broadcasts captured, the tavern unlock item 107020, and a tavern of three regulars on

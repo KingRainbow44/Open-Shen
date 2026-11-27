@@ -134,7 +134,7 @@ impl AdminRouter {
             .await
     }
 
-    /// Unknown uids are left out of the answer.
+    /// A uid node lacks but dbgate stores is offline; one neither knows is left out.
     pub async fn player_status(
         &self,
         caller: &Caller,
@@ -149,7 +149,7 @@ impl AdminRouter {
 
         let located = match uids.is_empty() {
             true => Err(AdminError::BadArgument("no uid to look up".to_owned())),
-            false => self.locate_all(&scope, &uids).await,
+            false => self.statuses(&scope, &uids).await,
         };
 
         self.finish(caller, "player_status", &scope, target, located)
@@ -884,6 +884,34 @@ impl AdminRouter {
             }
         }
         Err(AdminError::PlayerOffline(uid))
+    }
+
+    async fn statuses(
+        &self,
+        scope: &Scope,
+        uids: &[Uid],
+    ) -> Result<Vec<PlayerLocation>, AdminError> {
+        let mut located = self.locate_all(scope, uids).await?;
+        for &uid in uids {
+            if located.iter().any(|player| player.uid == uid.0) {
+                continue;
+            }
+            let stored = FindPlayerReq {
+                by: Some(find_player_req::By::Uid(uid.0)),
+                ..FindPlayerReq::default()
+            };
+            if self.find(scope, &stored).await?.is_empty() {
+                continue;
+            }
+
+            located.push(PlayerLocation {
+                uid: uid.0,
+                presence: PlayerPresence::OFFLINE,
+                ..PlayerLocation::default()
+            });
+        }
+
+        Ok(located)
     }
 
     async fn locate_all(
@@ -2757,6 +2785,44 @@ mod tests {
             status.unwrap(),
             located(PlayerPresence::SAVE_WAIT, 2).players
         );
+    }
+
+    #[tokio::test]
+    async fn player_status_reports_a_stored_uid_node_lacks_as_offline() {
+        const STORED: Uid = Uid(100_000_002);
+        const UNKNOWN: Uid = Uid(100_000_003);
+
+        let bus = InProcessBus::new();
+        let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 1)]).await;
+        let answer = |find: &FindPlayerReq| {
+            let players = match find.by {
+                Some(find_player_req::By::Uid(uid)) if uid == STORED.0 => vec![PlayerRowSummary {
+                    uid,
+                    ..PlayerRowSummary::default()
+                }],
+                _ => Vec::new(),
+            };
+            FindPlayerRsp {
+                players,
+                ..FindPlayerRsp::default()
+            }
+        };
+        let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
+        let _finds = fake(dbgate, |dbgate| dbgate.route(&dbgate::PLAYER_FIND), answer).await;
+        let _audits = answered_audits(&bus).await;
+
+        let status = router(&bus)
+            .player_status(&token(), None, vec![UID, STORED, UNKNOWN])
+            .await;
+
+        let offline = PlayerLocation {
+            uid: STORED.0,
+            presence: PlayerPresence::OFFLINE,
+            ..PlayerLocation::default()
+        };
+        let mut expected = located(PlayerPresence::ONLINE, 1).players;
+        expected.push(offline);
+        assert_eq!(status.unwrap(), expected);
     }
 
     #[tokio::test]

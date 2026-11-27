@@ -396,14 +396,14 @@ fn requested_starts(req: &AvatarExpeditionStartReq) -> Vec<StartEntry> {
         .collect()
 }
 
-/// Starts each entry in turn, skipping a refused one; the first refusal if none start.
+/// Starts each entry in turn and lists the refusals in order; the first refusal if none start.
 fn start_all(
     world: &mut World,
     player: Entity,
     entries: &[StartEntry],
-) -> Result<Vec<StartEntry>, Retcode> {
+) -> Result<(Vec<StartEntry>, Vec<Retcode>), Retcode> {
     let mut started = Vec::new();
-    let mut first_refusal = None;
+    let mut refusals = Vec::new();
     for entry in entries {
         match check_start(world, player, entry.guid, entry.id, entry.hours) {
             Ok(plan) => {
@@ -415,16 +415,16 @@ fn start_all(
                     "expedition {} of avatar {} refused with {}",
                     entry.id, entry.guid, retcode.0
                 );
-                first_refusal.get_or_insert(retcode);
+                refusals.push(retcode);
             }
         }
     }
 
     if started.is_empty() {
-        return Err(first_refusal.unwrap_or(Retcode::FAIL));
+        return Err(refusals.first().copied().unwrap_or(Retcode::FAIL));
     }
 
-    Ok(started)
+    Ok((started, refusals))
 }
 
 fn schedule_finish(world: &mut World, avatar: Entity, ends: UnixMillis) {
@@ -732,8 +732,8 @@ pub(crate) fn on_start(
     req: AvatarExpeditionStartReq,
 ) -> AvatarExpeditionStartRsp {
     let entries = requested_starts(&req);
-    let started = match start_all(world, ctx.player, &entries) {
-        Ok(started) => started,
+    let (started, refusals) = match start_all(world, ctx.player, &entries) {
+        Ok(outcome) => outcome,
         Err(retcode) => {
             return AvatarExpeditionStartRsp {
                 retcode: retcode.0,
@@ -744,6 +744,7 @@ pub(crate) fn on_start(
     AvatarExpeditionStartRsp {
         expedition_info_map: busy_map(world, ctx.player),
         basic_info_list: started.iter().map(StartEntry::basic_info).collect(),
+        retcode_list: refusals.iter().map(|retcode| retcode.0).collect(),
         ..Default::default()
     }
 }
@@ -1574,6 +1575,34 @@ mod tests {
         assert_eq!(rsp.retcode, Retcode::AVATAR_EXPEDITION_MAIN_FORBID.0);
         assert!(rsp.expedition_info_map.is_empty());
         assert!(rsp.basic_info_list.is_empty());
+    }
+
+    #[test]
+    fn a_partly_refused_start_lists_each_refused_entrys_retcode_in_order() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let traveler = born(&mut harness);
+        let (_, guid) = obtained(&mut harness, OTHER_AVATAR);
+        let (_, other) = obtained(&mut harness, LUMINE);
+        let listed = [
+            entry(traveler, EXPEDITION),
+            entry(guid, EXPEDITION),
+            entry(other, EXPEDITION),
+        ];
+        let ctx = harness.ctx();
+
+        let partly = on_start(&mut harness.world, &ctx, start_req(&listed));
+        let refused = start_req(&[entry(traveler, WAYPOINT_EXPEDITION)]);
+        let all_refused = on_start(&mut harness.world, &ctx, refused);
+
+        assert_eq!(partly.retcode, Retcode::SUCC.0);
+        let refusals = [Retcode::AVATAR_EXPEDITION_MAIN_FORBID.0, Retcode::FAIL.0];
+        assert_eq!(partly.retcode_list, refusals);
+        assert_eq!(
+            all_refused.retcode,
+            Retcode::AVATAR_EXPEDITION_MAIN_FORBID.0
+        );
+        assert!(all_refused.retcode_list.is_empty());
     }
 
     #[test]

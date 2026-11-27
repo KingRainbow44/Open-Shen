@@ -20,6 +20,8 @@ use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, warn};
 
+pub use open_shen_player_core::basic::ProfileSummary;
+
 use super::envelope::{BlockGroups, EnvelopeError, seal_block, seal_home, seal_player};
 use super::state::{AggregateState, Backoff, Reply, Settled};
 use crate::runtime::throttle;
@@ -52,13 +54,6 @@ impl AggregateKey {
             Self::Home(_) => "home",
         }
     }
-}
-
-/// The row's promoted columns; left empty until a profile component exists.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ProfileSummary {
-    pub nickname: String,
-    pub level: u32,
 }
 
 #[derive(Clone, Debug)]

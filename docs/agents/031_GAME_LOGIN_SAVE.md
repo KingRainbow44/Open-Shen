@@ -1956,3 +1956,11 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   unbuilt. `DecryptClientReport` runs `SCSimpleWBDecrypt`, whose white-box table hk4e-sources only
   references, and `InitChannelInfo` would have to seal `PlayerLoginRsp.sc_info` with the same
   tables; recorded as 079's "Security channel decrypt tables". No code change.
+- [11-26-2026] (21:34:34) L18-10 on `fix/node-cli-stock-commands-and-player-find` (PLT-209): both player save
+  paths (`leave` and `save_now`) sent `ProfileSummary::default()`, so every row had an empty
+  nickname and level 0 and admin `player find --nickname` found nothing. They now send 054's
+  `basic::summary`, read before the leaver is despawned; the game's own `ProfileSummary` is a
+  re-export of 054's. Test: `every_player_save_carries_the_nickname_and_level_for_the_row`. A row
+  saved before this keeps its empty columns until the player's next save.
+  Same branch, L18-9: `RegisterServerReq.commands` now carries every spec, stock ones flagged
+  (028 and 034 entries of the same time).

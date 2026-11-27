@@ -35,7 +35,7 @@ impl TryFrom<CommandTargetRule> for TargetRule {
     }
 }
 
-/// What a game reports to node for one of its custom specs.
+/// What a game reports to node for one of its specs.
 pub fn command_info(spec: &CommandSpec) -> CommandInfo {
     CommandInfo {
         name: spec.name.to_owned(),
@@ -43,17 +43,14 @@ pub fn command_info(spec: &CommandSpec) -> CommandInfo {
         usage: spec.usage.to_owned(),
         node: spec.node.unwrap_or_default().to_owned(),
         target: spec.target.into(),
+        stock: !matches!(spec.kind, SpecKind::Custom(_)),
         ..Default::default()
     }
 }
 
-/// Every custom spec of `registry`; stock commands are on every game and never reported.
+/// Every spec of `registry`, so node can route a `run` line to it; node lists only custom ones.
 pub fn reported(registry: &CommandRegistry) -> Vec<CommandInfo> {
-    let custom = registry
-        .specs()
-        .iter()
-        .filter(|spec| matches!(spec.kind, SpecKind::Custom(_)));
-    custom.map(command_info).collect()
+    registry.specs().iter().map(command_info).collect()
 }
 
 /// The region's custom commands, from node's merged `commands.list` table.
@@ -295,5 +292,43 @@ mod tests {
             ..spec
         };
         assert_eq!(command_info(&help).target, CommandTargetRule::SERVER);
+    }
+
+    #[test]
+    fn every_spec_is_reported_and_only_a_custom_one_is_not_stock() {
+        fn rain(
+            _: &mut open_shen_ecs::prelude::World,
+            _: open_shen_ecs::prelude::Entity,
+            _: &[String],
+        ) -> Result<Vec<String>, String> {
+            Ok(Vec::new())
+        }
+        let custom = CommandSpec {
+            name: "rain",
+            aliases: &[],
+            usage: "rain",
+            summary: "start rain",
+            node: Some("command.rain"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(rain),
+        };
+        let help = CommandSpec {
+            name: "help",
+            node: None,
+            target: TargetRule::None,
+            kind: SpecKind::Builtin(Builtin::Help),
+            ..custom
+        };
+        let registry = CommandRegistry::new(vec![help, custom]).unwrap();
+
+        let reported: Vec<(String, bool)> = reported(&registry)
+            .into_iter()
+            .map(|info| (info.name, info.stock))
+            .collect();
+
+        assert_eq!(
+            reported,
+            [("help".to_owned(), true), ("rain".to_owned(), false)]
+        );
     }
 }

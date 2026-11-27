@@ -16,6 +16,7 @@ use open_shen_data::DataVersion;
 use open_shen_ecs::prelude::{
     Component, Entity, HandlerCtx, PersistError, PlayerIndex, WallClock, World, WorldKind,
 };
+use open_shen_player_core::basic;
 use open_shen_proto::game::{PlayerForceExitReq, PlayerForceExitRsp, PlayerLogoutReq};
 use open_shen_transport::proto::{PlayerPresence, PlayerStatus};
 use open_shen_transport::tunnel::CloseReason;
@@ -33,7 +34,7 @@ use crate::login::{OnlineEntry, PendingTransfer};
 use crate::multi::mp;
 use crate::runtime::{Laps, Route, RuntimeEnv, SessionRef, WorldCx, WorldKey, defer};
 use cadence::LastSave;
-use queue::{AfterAck, AggregateKey, ProfileSummary, SaveBody, SaveJob};
+use queue::{AfterAck, AggregateKey, SaveBody, SaveJob};
 use wait::{BlockCoverage, SaveWaitEntry, WaitingBlock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +112,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         reason == LeaveReason::GraceExpired && cx.world.get::<HeldAgain>(player).is_some();
     let after_ack = offline::after_ack(cx.world, player);
     let unlisting = mp::unlisting(cx.world, player);
+    let summary = basic::summary(cx.world, player);
     let extracted = match (cx.registry.extract_player(cx.world, uid), on_abort) {
         // A foreign write saves nothing, so a failed snapshot changes nothing for it.
         (extracted, _) if reason == LeaveReason::ForeignWrite => extracted,
@@ -154,7 +156,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
             version: DataVersion(versions.player.0 + 1),
             body: SaveBody::Player {
                 envelope: Arc::new(envelope),
-                summary: ProfileSummary::default(),
+                summary,
             },
             after_ack,
         }),
@@ -407,7 +409,7 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
         version: versions.player,
         body: SaveBody::Player {
             envelope: Arc::new(outcome.envelope),
-            summary: ProfileSummary::default(),
+            summary: basic::summary(cx.world, player),
         },
         after_ack,
     };
@@ -530,6 +532,8 @@ mod tests {
         PartError, PersistEntry, PersistScope, PlayerPhase, Registrar, Registry, SchemaVersion,
         changed_on_root,
     };
+    use open_shen_player_core::basic::profile::Profile;
+    use open_shen_player_core::basic::props::{PlayerProp, PlayerProps, set_prop};
     use open_shen_proto::game::DungeonCandidateTeamDismissReason;
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_transport::proto::{
@@ -542,6 +546,7 @@ mod tests {
     use open_shen_world_dungeon::candidate::{CandidateMember, MemberState};
     use tokio::time::Instant;
 
+    use super::queue::ProfileSummary;
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::login::LoginEpoch;
@@ -636,6 +641,45 @@ mod tests {
         assert_eq!(written(harness.dbgate.next_save().await).await, 1);
         let offline = harness.node.next_status().await;
         assert_eq!(offline.presence, PlayerPresence::OFFLINE);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn every_player_save_carries_the_nickname_and_level_for_the_row() {
+        let mut harness = harness(120_000).await;
+        harness.log_in_new(7, UID).await;
+        let world = harness.world(UID);
+        world
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+                let profile = Profile {
+                    nickname: "second2".to_owned(),
+                    ..Profile::default()
+                };
+
+                cx.world
+                    .entity_mut(player)
+                    .insert((profile, PlayerProps::default()));
+                set_prop(cx.world, player, PlayerProp::PlayerLevel, 7);
+                save_now(cx, Uid(UID));
+            })
+            .await
+            .unwrap();
+
+        let periodic = harness.dbgate.next_save().await;
+        assert_eq!(
+            (periodic.message.nickname.as_str(), periodic.message.level),
+            ("second2", 7)
+        );
+        written(periodic).await;
+
+        harness
+            .gate
+            .send_packet(7, PlayerLogoutReq::default().into(), 2);
+        let leaving = harness.dbgate.next_save().await;
+        assert_eq!(
+            (leaving.message.nickname.as_str(), leaving.message.level),
+            ("second2", 7)
+        );
     }
 
     #[tokio::test(start_paused = true)]
