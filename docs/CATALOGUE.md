@@ -10936,9 +10936,7 @@ Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors
   - [ ] **In-game:** with two game servers freshly started, B on one with a saved realm set to "allow friends directly", A on the other: A visits B's Serenitea Pot and goes back to A's world. Within ten minutes B sets the realm to "don't allow friends", A joins B's world in co-op, then visits B's Serenitea Pot from the friend list; A is refused with the "doesn't allow visits" message instead of loading into B's realm.
 - [x] **HOM-67** The owner kicks a visitor from the realm's player list (`HomeKickPlayerReq`); the visitor gets the kicked message and goes back to where it stood.
   - unit-tested: world-home `a_kicked_visitor_gets_the_quit_notify`, `a_kick_outside_a_home_world_is_refused`
-  - [ ] **In-game:** with A visiting B's realm, B kicks A from the realm's player list; A gets the kicked message and loads back into A's own world where A stood before.
-    - FAIL 2026-11-26 L17-1: the owner's map says "No guests currently" with the visitor inside; the visitor's join sent `WorldPlayerInfoNotify` [owner, visitor] to the visitor only.
-    - FAIL 2026-11-26 L17-1: with the visitor standing in the realm, B's map guest button said "No guests currently"; the visitor's `WorldPlayerInfoNotify` `[B, A]` went only to the visitor, B's stayed `[B]`. Fixed for rerun: a home world enter sends it to everyone in the home, as official `HomeWorld::playerEnter` (HOM-70).
+  - [x] **In-game:** with A visiting B's realm, B kicks A from the realm's player list; A gets the kicked message and loads back into A's own world where A stood before.
 - [x] **HOM-68** Visitors stay when the owner logs out or leaves (edit mode ends, the owner card refreshes, the home saves).
   - unit-tested: world-home `visitors_stay_when_the_owner_logs_out`, `the_owner_leaving_ends_edit_mode_and_refreshes_the_card`, `the_owner_leaving_asks_for_a_save_and_a_visitor_leaving_does_not`
   - [x] **In-game:** with a friend visiting, the owner logs out; the friend stays in the realm and can keep walking around it.
@@ -10950,6 +10948,7 @@ Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors
   - unit-tested: world-home `a_visitors_first_home_scene_is_announced_to_the_owner_once`, `a_visitor_leaving_the_home_is_announced_to_the_owner`, `a_world_enter_tells_everyone_in_the_home_who_is_here_and_a_room_move_does_not`; world-scene `a_home_world_entry_is_multiplayer_and_carries_no_world_level`
   - [ ] **In-game:** with the owner in the realm, a friend enters; the owner's map guest button lists the friend (with kick), and after the friend leaves it says "No guests currently" again.
     - FAIL 2026-11-26 L18-3: the owner now gets `WorldPlayerInfoNotify` [owner, visitor] (and `ScenePlayerInfoNotify`, the avatar appear, `OtherPlayerEnterHomeNotify`), but its map still says "No guests currently" and Guest of the Realm "No guests in your realm" with the visitor inside. Fixed for rerun: the home world's `WorldDataNotify` said not multiplayer (prop 2 = 0, plus a world level); official 3.4 `HomeWorld::notifyAllWorldPropData` sends prop 2 = 1 alone, and now so do we.
+    - FAIL 2026-11-27 L19-6: rerun on the fix: the owner got `WorldDataNotify` with prop 2 = 1 alone and `WorldPlayerInfoNotify` [owner, visitor], but the map still says "No guests currently" and Guest of the Realm "No guests in your realm"; the owner's Co-Op Mode page lists the visitor with its kick button.
 
 ### 11.13 Blueprints
 Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_world.rs`), multi (`blueprint/`). Plans: 075, 036. Milestone: M8.

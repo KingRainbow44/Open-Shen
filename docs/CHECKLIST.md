@@ -230,17 +230,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   official 3.4 drops whole and then fails the `REMOVED` the same way. The gadget target not in
   the scene was Amber's bunny dying 6 ms before, the same race as the monsters (044, 11-26
   entry). Tests: CMB-160.
-- [ ] **L17-1** (fixed for rerun) A realm visitor's `WorldPlayerInfoNotify` went only to the
-  visitor, so the owner's map guest button said "No guests currently" with the visitor inside and
-  the kick-from-list check could not run. Official 3.4 `HomeWorld::playerEnter` sends it to
-  everyone in the home; a home world enter now does too (052, 11-26 entry). Tests: HOM-70,
-  HOM-67.
-- [ ] **L18-3** (fixed for rerun) The L17-1 rerun: the realm owner now gets
+- [ ] **L18-3** The L17-1 rerun: the realm owner now gets
   `WorldPlayerInfoNotify` [owner, visitor] when a friend visits, but the owner's map still says
   "No guests currently". Every realm entry sent `WorldDataNotify` with the multiplayer flag 0 and
   the world level; official 3.4 `HomeWorld::isInMpMode` is always true and its
   `notifyAllWorldPropData` sends the flag 1 alone, which the burst now does in a home world (041,
-  11-26 entry). Tests: HOM-70, HOM-67.
+  11-26 entry). Rerun L19-6 on the fix: the map still says "No guests currently" while the owner's
+  Co-Op Mode page lists the visitor with its kick (HOM-67 passed from there). Tests: HOM-70.
 - [ ] **L18-6** (fixed for rerun) Hidden achievement 81078 (`VEHICLE_DASH` 2, 15) stayed at 0
   after four 23 s Waverider dashes. The 7.2 client sends `SKIFF_DASH` only on the boat's own
   `ENTITY_MOVE`, while the watcher read the rider avatar's motion (official 3.4's route). A
@@ -302,7 +298,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 3** Needs a pack edit (22 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, ACC-124, QST-216, WLD-351, QST-272, QST-237
 - [ ] **Batch 4** Needs time shift / reset (41 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-288, WLD-289, WLD-391, DUN-59, QST-113, QST-126, QST-162, FEA-34, FEA-46, FEA-57, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, HOM-62, HOM-91, PRO-270, GCG-42, PRO-294, ACC-62
 - [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (36 tests): ACC-241, WLD-242, FEA-10, FEA-29, FEA-41, FEA-354, FEA-225, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PLT-213, PLT-305, PRO-302, QST-58, FEA-357, FEA-271, FEA-272, FEA-343, FEA-344, FEA-263, QST-273, PRO-185
-- [ ] **Batch 6** Serenitea Pot (own realm) (68 tests): WLD-115, WLD-333, DUN-22, QST-213, HOM-1, HOM-2, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-26, HOM-28, HOM-30, HOM-32, HOM-34, HOM-37, HOM-95, HOM-46, HOM-47, HOM-48, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-67, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-135, PRO-289, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-282, PRO-283, PRO-284, PRO-291, HOM-39, PRO-155, PRO-156, HOM-105, PRO-295, PRO-296, HOM-106, HOM-77
+- [ ] **Batch 6** Serenitea Pot (own realm) (67 tests): WLD-115, WLD-333, DUN-22, QST-213, HOM-1, HOM-2, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-26, HOM-28, HOM-30, HOM-32, HOM-34, HOM-37, HOM-95, HOM-46, HOM-47, HOM-48, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-135, PRO-289, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-282, PRO-283, PRO-284, PRO-291, HOM-39, PRO-155, PRO-156, HOM-105, PRO-295, PRO-296, HOM-106, HOM-77
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-27, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (6 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244
 - [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (18 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241
