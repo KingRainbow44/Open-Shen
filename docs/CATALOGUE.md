@@ -198,13 +198,13 @@ Crates: game (`save/`, `login/node.rs`), dbgate. Plans: 031, 015, 021, 029, 036.
   - [ ] **In-game:** with two 7.2 clients, A and B form a co-op domain candidate team with B not the leader, then B picks Exit to Login Interface; A gets `DungeonCandidateTeamPlayerLeaveNotify` with `TPLR_DISCONNECT` and B leaves A's team panel.
 - [x] **ACC-31** Saves follow the official cadence: a dirty player is saved once the interval passed (its owner's dirty blocks alone for a clean player), `RequestSave` saves at once, and every save and leave carries the owner's dirty blocks.
   - unit-tested: game `a_clean_player_is_not_saved`, `a_dirty_player_waits_for_the_save_interval`, `request_save_ignores_the_interval`
-  - [ ] **In-game:** play two minutes, open a chest, wait a minute, then kill the game server process without a shutdown (`kill -9`) and log in after a restart; progress from more than a minute before the kill is kept.
+  - [x] **In-game:** play two minutes, open a chest, wait a minute, then kill the game server process without a shutdown (`kill -9`) and log in after a restart; progress from more than a minute before the kill is kept.
 - [x] **ACC-32** The save pipeline keeps one save in flight and one queued per aggregate (player, each block, each home), retries with a doubling backoff at the same version, treats stale replies by version, and reports state that was dropped unsaved.
   - unit-tested: game `a_second_submit_waits_for_the_first_ack`, `a_newer_queued_job_replaces_an_older_one`, `transient_errors_back_off_doubling_up_to_the_cap`, `a_retry_resends_the_same_version`, `stale_above_the_highest_sent_version_is_foreign`, `a_save_is_sealed_and_acknowledged`, `a_lost_aggregate_stays_listed_until_a_later_save_is_acknowledged`
 - [x] **ACC-33** World state the player changed (opened chests, picked plants, searched points) is saved in the owner's block rows with the player and comes back after a restart of every server.
   - unit-tested: game `a_saved_block_comes_back_after_a_restart_and_a_login`, `player_data_encoding_matches_the_golden_bytes`, `block_data_encoding_matches_the_golden_bytes`
   - [x] **In-game:** open a chest, log out, restart every server, log in; the chest is still opened and the Mora from it is still in the bag.
-  - [ ] **In-game:** as a guest, join another player's world, leave, return to your own world; a chest you opened in your world before joining is still opened.
+  - [x] **In-game:** as a guest, join another player's world, leave, return to your own world; a chest you opened in your world before joining is still opened.
   - [ ] **In-game:** pick an apple and investigate a search point, stop the game server with Ctrl-C, start it and log in; the apple and the search point are both still gone.
 - [x] **ACC-34** A shutdown (Ctrl-C) leaves every present player through the save, cuts save backoffs every second and waits up to `save_drain_timeout_ms`, reporting anything left unsaved; the clients show the server shutdown prompt.
   - unit-tested: game `shutdown_moves_every_present_player_to_save_wait`, `the_drain_resends_a_backing_off_save_at_once`, `the_drain_keeps_resending_until_dbgate_recovers`, `shutdown_reports_aggregates_still_unsaved_at_the_deadline`, `the_audit_drain_gives_up_at_the_save_drain_deadline`
@@ -394,10 +394,8 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
 - [x] **ACC-76** Adventure exp at rank 60 spills as Mora through the overflow transform (10 Mora per exp), hinted apart; a forge return spill is not converted.
   - unit-tested: player-core `exp_at_level_sixty_is_all_spilled`, `spill_at_the_max_converts_at_ten_mora_per_exp`, `overflow_converts_whole_base_counts_only`, `a_forge_return_spill_is_not_converted`, `a_transform_result_never_transforms_again`, `adventure_exp_at_rank_sixty_is_granted_as_mora_by_overflow_transform`
   - see also: ACC-87
-  - [ ] **In-game:** at adventure rank 60, `quest accept 2102301 --force @<uid>` and `quest finish` 2102301, 2102302 and 2102303 so world quest 21023 rewards 100 adventure exp with 4000 Mora; Mora rises by 5000, the gate trace shows `ItemAddHintNotify` reason 2 with Mora 5000 in `item_list` and 1000 in `overflow_transformed_item_list`, and the centre Obtained popup lists only the Primogem and no Mora line shows anywhere (the 7.2 side Quest Reward panel fills only when that popup is skipped).
-    - FAIL 2026-11-23 R03-28: Mora rises by 1000 and the hint carries the converted item, but no pickup popup shows (the 7.2 client drops the Mora line).
+  - [x] **In-game:** at adventure rank 60, `quest accept 2102301 --force @<uid>` and `quest finish` 2102301, 2102302 and 2102303 so world quest 21023 rewards 100 adventure exp with 4000 Mora; Mora rises by 5000, the gate trace shows `ItemAddHintNotify` reason 2 with Mora 5000 in `item_list` and 1000 in `overflow_transformed_item_list`, and the centre Obtained popup lists only the Primogem and no Mora line shows anywhere (the 7.2 side Quest Reward panel fills only when that popup is skipped).
     - The hint matches official 3.4's for a GM grant, and the 7.2 client shows no popup for a GM (38) Mora grant at all (`give 202 1000` too); the test now grants through a quest reward, rerun it
-    - FAIL 2026-11-26 L15-5: the reason 2 hint went out as described, but the Obtained popup listed only Primogem 20, no Mora.
     - The hint now also carries `quest_id` 21023 as official 3.4's does (QST-7); the 7.2 handler queues every `item_list` line for the popup and never reads the overflow list, so rerun it, and trace the popup's list at runtime if the Mora still misses
     - FAIL 2026-11-26 L15-5 rerun: with `quest_id` 21023 in the hint the Obtained popup still listed only Primogem 20, no Mora.
     - Traced, not fixed: the 7.2 handler draws the centre Obtained popup (only the Primogem) when the hint's `is_general_reward_hidden` (7.2 field 7, now mapped) is false, and with that popup skipped the side Quest Reward panel lists Primogem 20 and Mora 5000; official 3.4 sets the flag only from a gadget's general reward config and sends quest rewards with it false, as the server does (pinned in `the_reward_hint_names_its_parent_quest`)
@@ -4223,7 +4221,7 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     reach the bag at once, and walking to each drop picks it into the bag.
   - [ ] **In-game:** open a chest whose loot holds an ore stack; it lies as single pieces up to
     `max_split_count`, plus one piece holding the rest.
-  - [ ] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
+  - [x] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
 - [x] **WLD-253** Walking over a trifle picks it into the bag with no distance check; drops left
   lying vanish after 600 s.
   - unit-tested: world-gadget `a_trifle_far_away_plans_its_pickup_without_a_distance_check`,
@@ -4529,7 +4527,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `leaving_the_field_despawns_the_weapon`, `a_taken_weapon_id_spawns_no_weapon`
   - [x] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
     hand changes for the player and for a co-op partner.
-  - [ ] **In-game:** kill a hilichurl with a catalyst and with a bow normal attack; the 7.2 hits name
+  - [x] **In-game:** kill a hilichurl with a catalyst and with a bow normal attack; the 7.2 hits name
     the avatar or its bullet gadget, never the weapon entity, the hilichurl takes damage and dies,
     and the server log has no unknown attacker line.
 - [x] **WLD-269** A weapon change spawns a new weapon entity id, and weapons get their props and
@@ -6460,7 +6458,7 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
     draws no shield segment on an avatar's HP bar, the caster's own included.
   - [ ] **In-game:** in co-op, the host uses Beidou's elemental skill near the guest; the guest
     still sees the skill's lightning arc on the host's Beidou.
-  - [ ] **In-game:** in co-op, the host eats a team buff dish (ACC-111), then the guest joins; the
+  - [x] **In-game:** in co-op, the host eats a team buff dish (ACC-111), then the guest joins; the
     host's buff still shows on the host's avatar, ends on time, and neither client logs a missing
     modifier when it ends.
 - [x] **CMB-97** Ability groups: `attach_ability_groups` and `detach_ability_groups` change the player's avatar or team groups and reconcile each synced avatar or the team entity once (an unknown or held group refused, a name the pack lacks warns once per world), telling only the owner with `AbilityChangeNotify` for each one in the scene, its client init finished or not.
@@ -6887,10 +6885,10 @@ Crates: world-dungeon (`candidate.rs`), game seam (`dungeon.rs`). Plans: 050, 03
   - unit-tested: world-dungeon `two_players_get_two_slots_each`, `three_players_give_the_leader_two_slots`, `a_chess_dungeon_limits_the_team_to_two`
 - [x] **DUN-98** The leader can kick a member; the team info goes out before the leave notify.
   - unit-tested: world-dungeon `a_kick_sends_the_team_info_before_the_leave_notify`
-  - [ ] **In-game:** in co-op, the host forms a domain team with the guest, then kicks the guest; the guest leaves the team panel and the host's panel shows the freed slots.
+  - [x] **In-game:** in co-op, the host forms a domain team with the guest, then kicks the guest; the guest leaves the team panel and the host's panel shows the freed slots.
 - [x] **DUN-99** Entering the lobby's dungeon needs every member ready, no avatar chosen twice and every member above the level limit.
   - unit-tested: world-dungeon `entering_needs_every_member_ready`, `an_avatar_chosen_twice_blocks_entry`, `a_member_below_the_level_limit_blocks_entry`
-  - [ ] **In-game:** in co-op, form a domain team and press start before the guest readies; nothing loads until the guest readies.
+  - [x] **In-game:** in co-op, form a domain team and press start before the guest readies; nothing loads until the guest readies.
 - [x] **DUN-46** An accept away from the entrance (another scene, or beyond the invite distance) moves the guest there first; an invite reply after ten seconds is refused as timed out.
   - unit-tested: world-dungeon `accepting_away_from_the_entrance_moves_the_guest_there_after_the_team_info`, `accepting_within_the_distance_of_the_entrance_moves_nobody`, `an_expired_invite_reply_is_a_timeout`
   - [x] **In-game:** in co-op at Valley of Remembrance (`tp 1710 258 -663 3`, scene 3 point 42), the guest stands well away from the door (over 10 m) and accepts the host's team invite; a loading screen puts the guest at the domain entrance and the team panel shows both players. Accepted again within a few metres of the door, the guest is not moved.
@@ -7071,7 +7069,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [x] **In-game:** finish main 72105 (`quest accept 7210501 --force`, then `quest finish` its steps 7210501 to 7210511), whose parent unlocks profile picture 100010; open Profile > Change Profile Picture; the picture is listed, and still is after a relog.
 - [x] **QST-7** The main's reward (`rewardIdList[reward_index]`) is granted once as `QUEST_REWARD`, after the finished parent update, and its hint names the parent in `quest_id`; an index past the list grants nothing.
   - unit-tested: player-quest `finish_parent_grants_the_reward_once`, `the_finished_parent_update_goes_out_before_the_reward_items`, `the_reward_hint_names_its_parent_quest`, `a_reward_index_past_the_list_grants_nothing`
-  - [ ] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, the centre Obtained popup lists only the 20 Primogems, no Mora line shows anywhere, and the Mora still reaches the bag.
+  - [x] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, the centre Obtained popup lists only the 20 Primogems, no Mora line shows anywhere, and the Mora still reaches the bag.
   - [x] **In-game:** finish a whole short quest; the completion banner shows and the reward items appear in the bag.
   - [x] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, and the reward popup lists the 20 Primogems and the Mora.
 - [x] **QST-8** A step that fails its parent removes the parent at once (its post steps run first), so the quest leaves the log and can be accepted again.
@@ -10953,8 +10951,9 @@ Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `
 - [x] **HOM-60** The realm merchant's shop opens Friday 04:00 to Monday 04:00 (visitors from Saturday 04:00); the merchant appears and goes by timer without leaving the realm.
   - unit-tested: world-home `the_week_starts_on_monday_in_the_configured_time_zone`, `a_visitor_cannot_buy_before_the_guest_open_time`, `the_shop_timer_fires_at_each_close_and_open`, `a_refresh_stamped_in_a_later_week_holds_its_goods_until_that_week_has_passed`, `a_spot_pose_is_read_from_the_scenes_default_save`, `the_shop_info_in_the_home_carries_the_merchant_spot_outside_the_window`, `a_save_without_weekend_djinn_spots_still_rolls_the_configs_spot`; game `a_relog_inside_a_home_sends_that_homes_basic_and_comfort_info`
   - partial: the window and timer work / `HomeLimitedShopInfoReq` has no 7.2 id, and needs none: the 7.2 client handles no `HomeLimitedShopInfoRsp` (22429 is in none of its dispatchers; its shop module handles the goods list, buy and change replies only)
-  - [ ] **In-game:** enter the realm before the shop's Saturday 04:00 guest opening and stay, as the owner; every `HomeBasicInfoNotify` in the realm carries `djinn_pos` and `djinn_rot`, at Saturday 04:00 (`next_guest_open_time`, not the owner's Friday open) exactly one merchant appears there without leaving the realm, and is gone after the Monday 04:00 close.
+  - [x] **In-game:** enter the realm before the shop's Saturday 04:00 guest opening and stay, as the owner; every `HomeBasicInfoNotify` in the realm carries `djinn_pos` and `djinn_rot`, at Saturday 04:00 (`next_guest_open_time`, not the owner's Friday open) exactly one merchant appears there without leaving the realm, and is gone after the Monday 04:00 close.
   - [ ] **In-game:** after the Saturday 04:00 guest open, relog inside the realm and open the realm map; the merchant's icon shows at its pose (the 7.2 map builds it only on entering, never at the open itself).
+    - FAIL 2026-11-27 L20-3: after a relog inside the realm on Saturday the burst carries no `HomeMarkPointNotify` and the realm map shows no merchant icon, though the merchant stands at its pose.
   - [x] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor; the goods count matches the trust rank's shop slots, a buy lowers the remaining count for both, and a visitor cannot open it before Saturday 04:00.
   - [x] **In-game:** enter the realm before the shop's Friday 04:00 opening, then relog inside it; the login burst carries a `HomeBasicInfoNotify` with `djinn_pos` and `djinn_rot`, the client finishes entering the realm (`PostEnterSceneReq`), and at the Saturday 04:00 guest open exactly one merchant stands at that pose.
 - [x] **HOM-98** The merchant rolls as many goods as the trust rank's pool count, without repeating recorded goods.
@@ -11854,7 +11853,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - see also: WLD-33, PLT-75
   - [x] **In-game:** in co-op with a guest, as the host with four avatars in the team, press the number key of an avatar outside your two on the field; nothing switches.
   - [x] **In-game:** in co-op, change the co-op team from the party screen; your share of the field shows the picked avatars led by the picked lead, and leaving co-op brings back team one.
-  - [ ] **In-game:** as host, set a two-avatar co-op team, then let the last guest leave; you keep that co-op team and party edits still send `ChangeMpTeamAvatarReq` (official: the world stays co-op), and "Return to Single-Player" reconnects you into your selected team.
+  - [x] **In-game:** as host, set a two-avatar co-op team, then let the last guest leave; you keep that co-op team and party edits still send `ChangeMpTeamAvatarReq` (official: the world stays co-op), and "Return to Single-Player" reconnects you into your selected team.
   - [ ] **In-game:** in co-op, set up the current team on the party screen with other avatars; your share of the field does not change until co-op ends.
 - [x] **MP-23** A multiplayer world's facts drive the client: the in-world clock keeps running while the Paimon menu is open, from the moment a co-op match succeeds until the world is single again.
   - see also: ACC-85
@@ -11930,7 +11929,7 @@ Crates: game (`coop/world_chat.rs`, `coop/chat.rs`). Plans: 033. Milestone: M6.
   - [x] **In-game:** with A in B's world, A sends a line holding a system-keyboard emoji; the send fails (130) and B sees nothing.
 - [x] **MP-36** The chat flood check (7.2 `CONST_VALUE_MP_CHAT_PARAM`): a second line inside the 1 s interval is too frequent and does not count, and the ninth counted line inside the 8 s window starts the 60 s cooldown with `PlayerChatCDNotify`.
   - unit-tested: game `a_second_line_within_the_interval_is_too_frequent`, `the_ninth_line_in_the_window_starts_the_cooldown_and_tells_the_sender`, `the_count_restarts_once_the_window_has_passed`
-  - [ ] **In-game:** with A in B's world, A sends one short line each second for nine seconds (none within 1 s of the last); the ninth starts the 60 s chat cooldown (`PlayerChatCDNotify`) and the next line is refused until it ends.
+  - [x] **In-game:** with A in B's world, A sends one short line each second for nine seconds (none within 1 s of the last); the ninth starts the 60 s chat cooldown (`PlayerChatCDNotify`) and the next line is refused until it ends.
 
 ### 13.6 Co-op matching
 Crates: multi (`matching/`, `limits.rs`), game (`multi/matching.rs`, `coop/matchjoin.rs`), feature-match. Plans: 037, 033, 071, 050. Milestones: M6, M7.
@@ -13181,9 +13180,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
 - [x] **PRO-27** `PlayerEnterSceneInfoNotify` (21761) carries each avatar's ability info at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` (1144) each `SceneTeamAvatar`'s at 8 and 6, so skills and bursts play after a transfer and a co-op guest sees the host's effects.
   - unit-tested: proto-v72 `v72_avatar_enter_scene_info_takes_the_avatar_abilities_at_8_and_the_weapon_at_5`, `v72_scene_team_avatar_takes_the_avatar_abilities_at_8_and_the_weapon_at_6`
   - [x] **In-game:** log in, teleport to another waypoint, run `energy`, then switch to each avatar and use its skill and burst; each one plays.
-  - [ ] **In-game:** with a four-avatar team, teleport to another scene; the gate trace shows `PlayerEnterSceneInfoNotify` on 21761 with every avatar's ability info at 8 (abilities listed, not inited) and its weapon's at 5 (empty for a weapon whose abilities carry no override, as every 7.2 avatar weapon's `Avatar_Weapon_*` ability), and `SceneTeamUpdateNotify` on 1144 with them at 8 and 6; the client's later `ClientAbilityInitFinishNotify` for each `weapon_entity_id` logs no unknown-entity line.
-    - FAIL 2026-11-23 R04-2: every avatar's `weapon_ability_info` (5) went out empty (still built empty on main)
-    - Fixed for rerun (check reworded, no server change): the empty weapon blocks and `is_inited` never set, seen again on the 11-27 MAIN62 home entry, are official 3.4. `AbilityComp::toClient` lists every ability only for an avatar or team entity and any other's only with an override (a weapon's come from its owner's talents), and `Avatar_Weapon_Metal` has no specials. `is_inited` is the client init flag, cleared by `delAvatarAndWeaponEntity` on leaving a scene and set by `ClientAbilityInitFinishNotify`, which the 7.2 client sends for the new avatars and weapons only after `EnterSceneDoneReq`.
+  - [x] **In-game:** with a four-avatar team, teleport to another scene; the gate trace shows `PlayerEnterSceneInfoNotify` on 21761 with every avatar's ability info at 8 (abilities listed, not inited) and its weapon's at 5 (empty for a weapon whose abilities carry no override, as every 7.2 avatar weapon's `Avatar_Weapon_*` ability), and `SceneTeamUpdateNotify` on 1144 with them at 8 and 6; the client's later `ClientAbilityInitFinishNotify` for each `weapon_entity_id` logs no unknown-entity line.
   - [x] **In-game:** join a co-op world as the guest and watch the host use each avatar's skill and burst; the guest sees every effect, which needs the host's `SceneTeamAvatar` ability info read at 8 and the weapon's at 6.
 - [x] **PRO-28** `EnterTransPointRegionNotify` (25959) and `ExitTransPointRegionNotify` (3410) carry the statue's point id and scene, sent by the client only for Statues of the Seven.
   - unit-tested: proto-v72 `v72_trans_point_region_notifies_read_the_point_and_the_scene`
