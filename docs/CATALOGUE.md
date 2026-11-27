@@ -480,8 +480,8 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
   - [x] **In-game:** send the server contact `give 203 1`; the reply refuses the grant and the Genesis Crystal counter is unchanged.
 - [x] **ACC-93** Currency caps: each currency past its cap answers its official retcode, resin is capped at its hard max, a merged count past u32 is lost by a plain grant and mailed whole by a grant that can mail.
   - unit-tested: player-core `each_currency_past_its_cap_answers_the_official_retcode`, `resin_is_capped_at_the_hard_max`, `a_currency_refuses_only_a_u32_overflow`, `a_merged_count_past_u32_is_lost_by_grant_and_mailed_whole_by_grant_or_mail`
-  - [ ] **In-game:** holding some Mora, send the server contact `give 202 4294967295`; the reply refuses with the Mora cap retcode and the Mora counter is unchanged.
     - FAIL 2026-11-27 L18-8: with `command.give` granted the reply is "error: count must be in 1..=1000000; usage: give <item_id> [count]", so the command refuses before the Mora cap; Mora unchanged, cap retcode never reached.
+  - [ ] **In-game:** with Mora raised to within 1000000 of 4294967295, send the server contact `give 202 1000000`; the reply refuses with the Mora cap retcode (627) and the Mora counter is unchanged.
 
 ### 1.13 Bag limits and overflow
 Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game (`preset.rs`). Plans: 055, 065. Milestones: M2, M6.
@@ -1820,10 +1820,10 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
     `a_drag_back_request_moves_the_avatar_to_its_server_position_in_place`,
     `a_drag_back_request_needs_enforcement_and_an_earlier_drag`
   - [x] **In-game:** with `enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`
-- [x] **WLD-359** The drag-back carries the 7.2 timing fields of `ForceDragAvatarNotify`.
     limits are 1, sprint straight on for 20 s; once the avatar is more than 20 m from where it
     started, about 10 s later the client sends `ForceDragBackTransferNotify` (29057) and the avatar
     is put back where it started after a short same-scene load.
+- [x] **WLD-359** The drag-back carries the 7.2 timing fields of `ForceDragAvatarNotify`.
   - unit-tested: proto-v72
     `v72_force_drag_avatar_notify_carries_the_drag_timing_at_8_11_and_13`
   - see also: WLD-53, PRO-162
@@ -7405,8 +7405,8 @@ Crates: game (seam `quest.rs`, `quest_entity.rs`, `quest_transmit.rs`), script-p
   - [x] **In-game:** type `quest accept 1100801 --force @<uid>`, then `quest finish 1100801 @<uid>` and the same for 1100802, 1100803, 1100804, 1100805, 1100816, 1100812, 1100806, 1100813, 1100815, 1100808, 1100814, 1100807, 1100809 and 1100810, in that order; then `tp -529 249 442 3 @<uid>`. Madame Ping (2093), created by the quest's `QuestCreateEntityReq` at `Q1100812Ping`, stands there, offers the 1100811 talk, and finishing it grants the Serenitea Pot.
 - [x] **QST-79** Quest monsters, gadgets and items the client creates must be listed under the quest in its parent's `Q<main>ShareConfig.lua` with the parent running; a chest gadget opens into the request's chest drop, an item lands as one owner-only `QUEST_ITEM` trifle that never expires, and a room scene places the entity in the request's room.
   - unit-tested: game `either_share_entry_may_list_the_entity_and_a_gadget_matches_its_chest_drop_too`, `scene_zero_names_the_current_dungeon_and_nothing_elsewhere`, `a_dungeon_is_reachable_only_from_inside_and_a_world_only_when_it_is_ones_own`
-  - [x] **In-game:** on main quest 355, reach step 35504 "Investigate what Paimon has found"; Dvalin's tear appears where Paimon points, and picking it up puts it in the bag and advances the quest to the next step.
-  - [x] **In-game:** on 35504, leave Dvalin's tear lying for over 10 minutes, then walk back to it; it is still there and picking it up advances the quest.
+  - [ ] **In-game:** on main quest 355, reach step 35504 "Investigate what Paimon has found"; Dvalin's tear appears where Paimon points, and picking it up puts it in the bag and advances the quest to the next step.
+  - [ ] **In-game:** on 35504, leave Dvalin's tear lying for over 10 minutes, then walk back to it; it is still there and picking it up advances the quest.
   - [ ] **In-game:** in quest 379, reach step 37902 in scene 1009; the Holy Lyre (70300200) the client creates stays next to the avatar with no `SceneEntityDisappearNotify` for it, and the lyre repair page of step 37903 advances.
   - [ ] **In-game:** in quest 380, reach step 38003 by the statue (scene 3 near x 2353, z -1732); the chest (70211021) spawns there, opening it puts Dvalin's tear (100158) in the bag, and 38003 finishes.
 - [x] **QST-80** Every quest entity a player created leaves when its creator disconnects or leaves the world, so a reconnect never doubles it.
@@ -7416,7 +7416,7 @@ Crates: game (seam `quest.rs`, `quest_entity.rs`, `quest_transmit.rs`), script-p
   - [ ] **In-game:** during 35101, only one Paimon is visible, and the quest marker shows over her when she stops.
 - [x] **QST-82** Quest teleports (`QuestTransmitReq`, official `onQuestTransmitReq`): the quest's parent must run, the point is its share config's transmit point, and the player is moved to its dummy point, out of a dungeon too; a point in the other world kind or a dungeon the player is not in answers `FAIL`.
   - unit-tested: game `a_transmit_point_is_found_by_id_under_the_quests_quest_data_only`, `only_a_running_parent_of_a_known_quest_may_transmit`, `a_dungeon_point_is_reachable_only_from_inside_that_dungeon_scene`
-  - [x] **In-game:** with quest 35722 running (`quest clear 357 @<uid>`, then `quest accept 35721 @<uid>` if it did not come back, then enter Stormterror's domain, dungeon 2004, from the entrance by the Mondstadt fountain), win the Stormterror fight by left-clicking wind blades at Dvalin until it leaves; the client sends `QuestTransmitReq` for 35722 point 1, gets `QuestTransmitRsp` retcode 0, loads into Mondstadt at `Q35707Player` (2308, 250, -764 in scene 3) instead of hanging in the sky, and quest 35725 finishes.
+  - [ ] **In-game:** with quest 35722 running (`quest clear 357 @<uid>`, then `quest accept 35721 @<uid>` if it did not come back, then enter Stormterror's domain, dungeon 2004, from the entrance by the Mondstadt fountain), win the Stormterror fight by left-clicking wind blades at Dvalin until it leaves; the client sends `QuestTransmitReq` for 35722 point 1, gets `QuestTransmitRsp` retcode 0, loads into Mondstadt at `Q35707Player` (2308, 250, -764 in scene 3) instead of hanging in the sky, and quest 35725 finishes.
 - [x] **QST-83** World events reach the quests as triggers: scene entries (a dungeon also as an entry, the own home too), settles per player, skills, scene range leaves, fired triggers, monster and gadget deaths, quest gadget interacts, vehicle boardings, gadget states, cleared groups, level tags, game hours and clock jumps, seal battles and card game exp overflows; the seam also installs the world reads the conds and contents use. Each route's check sits under its content (QST-42 to QST-57).
   - unit-tested: game `the_normal_attack_is_the_current_depot_s_first_skill`, `the_dummy_point_read_finds_the_scenes_named_point`, `a_fired_trigger_raises_its_trigger_excel_id`
 - [x] **QST-84** Group scripts read and move quests (script-player-quest): `GetQuestState` (the avatar's player), `GetQuestStateByUid` (a player in the frame's scene), `GetHostQuestState` (the scene owner, in the big world, rooms and single-player dungeons), `AddQuestProgress` (the scene owner only, -1 for an empty key) and `FinishRandTask` (-1 without a group or outside the big world, else 0).
@@ -8717,12 +8717,12 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     show each other online.
   - [ ] **In-game:** B rejects a request from A; it leaves B's request list and A is not added.
 - [x] **FEA-81** Friends' online state: the friend list request carries each friend's state, with days since logout counted in local midnights of the region's time zone (up to 31); an open 7.2 list polls `GetBeyondPlayerInfoReq` (reason 2) every 2 s and the reply carries each uid's online state, the contact always online. Official 3.4 pushes nothing on a logout.
-    - FAIL 2026-11-26 L16-8: list held open about 6 min after the friend was kicked; the 7.2 client sent no `GetPlayerFriendListReq` (only `GetBeyondPlayerInfoReq`) and the friend stayed Online.
   - unit-tested: feature-social `days_offline_count_local_midnights_up_to_31`, `days_offline_turn_at_the_region_midnight_not_utc_midnight`, `only_an_offline_friend_brief_carries_its_days_offline`, `only_an_offline_players_detail_carries_its_days_offline`, `online_states_keep_the_request_order_with_the_contact_online_and_unknown_uids_out`, `a_beyond_info_poll_asks_multi_and_answers_the_states_with_the_reason`, `a_beyond_info_poll_without_multi_answers_the_contact_alone`
   - see also: PRO-72
   - [ ] **In-game:** with A's friend list open and friend B online, log B out (or `open-shen-cli
     player kick`); within a few seconds the gate trace shows A's `GetBeyondPlayerInfoRsp` (22697)
     with B's `online_state` 0, and B's row shows offline without reopening the list.
+    - FAIL 2026-11-26 L16-8: list held open about 6 min after the friend was kicked; the 7.2 client sent no `GetPlayerFriendListReq` (only `GetBeyondPlayerInfoReq`) and the friend stayed Online.
     - FAIL 2026-11-26 L16-8: with the list open ~6 min after the kick, the 7.2 client sent no `GetPlayerFriendListReq` and B stayed Online; its 2 s `GetBeyondPlayerInfoReq` poll was answered with no player info (fixed for rerun: the reply now carries each uid's state).
     - FAIL 2026-11-26 L18-1: the poll reply now carries B offline from 2 s after the kick, but the open list kept B "Online" (35 s); reopening it showed "Today"/Offline. With the list open the other way round, B logging back in left the row Offline: the 7.2 list does not take a row's online state from the poll.
   - [ ] **In-game:** log a friend out, then open the list the next day; the friend shows offline for
@@ -9520,12 +9520,12 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
 - [x] **FEA-322** Quick use of a client-only gadget (open page, instrument, crystal, quick hit tree, take photo kinds) is accepted with no server effect and starts its group cooldown.
   - [ ] **In-game:** `give 220025 1`, slot it in quick use and use it; the use is accepted and its cooldown ring counts down.
 - [x] **FEA-187** The buff toy gives its buff where the buff's type says (official `addServerBuff`): an avatar buff to the current character, a team buff to the team; a buff with no row or another type is refused before its cooldown starts.
-    - FAIL 2026-11-26 L17-3: 220028 is the Waverider Repair Toolbox; used while seated, the server
-      pays it but rejects buff 600202 (a team buff) as not the avatar's type, so nothing heals.
   - unit-tested: feature-widget `a_buff_toy_gives_an_avatar_buff_to_the_avatar_and_a_team_buff_to_the_team`, `a_buff_toy_whose_buff_has_no_row_is_refused_before_its_group_starts`, `only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag`; resources `a_name_in_both_7_2_dumps_keeps_the_plain_copy`, `the_waverider_repair_heal_site_matches_the_7_2_client_invoke`
   - [ ] **In-game:** `give 220028 1`, ride a Waverider and let it take damage (ram the shore or a
     monster's hits), then while seated use the Waverider Repair Toolbox from the gadget bag; the
     Waverider's HP bar rises and the toolbox's cooldown starts.
+    - FAIL 2026-11-26 L17-3: 220028 is the Waverider Repair Toolbox; used while seated, the server
+      pays it but rejects buff 600202 (a team buff) as not the avatar's type, so nothing heals.
     - FAIL 2026-11-27 L18-7: the toolbox's buff 600202 reached all four team avatars and the 90 s cooldown started, but the boat stayed at 26394 / 26763 HP (no fight prop update for it) and the buff was removed 3 s later.
     - FAIL 2026-11-26 L18-7: buff 600202 reaches the four team avatars and the cooldown starts,
       but no `EntityFightPropUpdateNotify` follows and the boat bar stays at 26394 / 26763.
