@@ -629,8 +629,6 @@ fn main_2009_s_parent_finishes_on_its_seeded_rows() {
     assert_eq!(parent, Some(ParentQuestState::Finished));
 }
 
-/// Finishes each live step in data order, a shared talk right after its plot step:
-/// the rows accept the hidden partner only once the plot step has finished.
 /// The three most used recovered conds; the 7.2 data uses them only in talk begin conds.
 #[test]
 fn the_recovered_state_conds_read_every_pack_talk_cond_as_a_fresh_player_s_client_would() {
@@ -681,6 +679,8 @@ fn the_recovered_state_conds_read_every_pack_talk_cond_as_a_fresh_player_s_clien
     assert_eq!(checked.len(), 3, "{checked:?}");
 }
 
+/// Finishes each live step in data order, a shared talk right after its plot step:
+/// the rows accept the hidden partner only once the plot step has finished.
 fn play(
     world: &mut World,
     registry: &Registry,
