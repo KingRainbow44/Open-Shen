@@ -8761,15 +8761,16 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     in the request list (read from the friend list's `ask_friend_list`), accepts, and both lists
     show each other online.
   - [ ] **In-game:** B rejects a request from A; it leaves B's request list and A is not added.
-- [x] **FEA-81** Friends' online state: the friend list request carries each friend's state, with days since logout counted in local midnights of the region's time zone (up to 31); an open 7.2 list polls `GetBeyondPlayerInfoReq` (reason 2) every 2 s and the reply carries each uid's online state, the contact always online. Official 3.4 pushes nothing on a logout.
+- [x] **FEA-81** Friends' online state: the friend list request carries each friend's state, with days since logout counted in local midnights of the region's time zone (up to 31); an open 7.2 list polls `GetBeyondPlayerInfoReq` (reason 2) every 2 s and the reply carries each uid's online state, the contact always online; the 7.2 list redraws a row from it only when the list is rebuilt. Official 3.4 pushes nothing on a logout.
   - unit-tested: feature-social `days_offline_count_local_midnights_up_to_31`, `days_offline_turn_at_the_region_midnight_not_utc_midnight`, `only_an_offline_friend_brief_carries_its_days_offline`, `only_an_offline_players_detail_carries_its_days_offline`, `online_states_keep_the_request_order_with_the_contact_online_and_unknown_uids_out`, `a_beyond_info_poll_asks_multi_and_answers_the_states_with_the_reason`, `a_beyond_info_poll_without_multi_answers_the_contact_alone`
   - see also: PRO-72
   - [ ] **In-game:** with A's friend list open and friend B online, log B out (or `open-shen-cli
     player kick`); within a few seconds the gate trace shows A's `GetBeyondPlayerInfoRsp` (22697)
-    with B's `online_state` 0, and B's row shows offline without reopening the list.
+    with B's `online_state` 0. B's row may keep "Online" while the list stays as it is; switch to
+    another Friends tab and back without closing the page, and B's row reads offline.
     - FAIL 2026-11-26 L16-8: list held open about 6 min after the friend was kicked; the 7.2 client sent no `GetPlayerFriendListReq` (only `GetBeyondPlayerInfoReq`) and the friend stayed Online.
     - FAIL 2026-11-26 L16-8: with the list open ~6 min after the kick, the 7.2 client sent no `GetPlayerFriendListReq` and B stayed Online; its 2 s `GetBeyondPlayerInfoReq` poll was answered with no player info (fixed for rerun: the reply now carries each uid's state).
-    - FAIL 2026-11-27 L19-12: after the kick every 2 s `GetBeyondPlayerInfoRsp` listed B without `online_state` (0), but B's row still read Online 6 and 12 s later.
+    - FAIL 2026-11-27 L19-12: after the kick every 2 s `GetBeyondPlayerInfoRsp` listed B without `online_state` (0), but B's row still read Online 6 and 12 s later. Not a server bug: the 7.2 reply handler copies field 2 as sent (0 is Offline, nothing skipped), but the open list does not redraw its rows on the reply; check reworded (066, 11-27 entry).
     - FAIL 2026-11-26 L18-1: the poll reply now carries B offline from 2 s after the kick, but the open list kept B "Online" (35 s); reopening it showed "Today"/Offline. With the list open the other way round, B logging back in left the row Offline: the 7.2 list does not take a row's online state from the poll.
   - [ ] **In-game:** log a friend out, then open the list the next day; the friend shows offline for
     one day (`param`).

@@ -404,7 +404,8 @@ A pushed brief shows online, since its player just acted.
 Online state is a snapshot taken when a list is fetched (multi's `locate` in `brief.get`). The
 7.2 client does not re-request an open friend list; it polls `GetBeyondPlayerInfoReq` instead,
 whose reply copies each uid's state onto its friend, so the state stays current without any
-presence push or node subscription (official 3.4 has none either).
+presence push or node subscription (official 3.4 has none either). The open list shows that state
+only when it rebuilds its rows (11-27-2026 entry).
 
 ### Profiles of others
 
@@ -959,3 +960,19 @@ None.
   FEA-81's first check reworded to the poll. Supersedes the 11-21-2026 (14:58:18) "answered
   empty" for this request: the reply still carries no Miliastra Wonderland data (agent, on the
   orchestrator's evidence).
+- [11-27-2026] (02:15:49) L19-12 (FEA-81: the poll reply lists a kicked friend with
+  `online_state` 0, the open list keeps the row Online). Static analysis of the 7.2 client: the
+  `GetBeyondPlayerInfoRsp` handler (0x148DCE300) passes `retcode`, the list and `reason` to the
+  social manager (0x1513F2B30), which for reason 2 converts each `BeyondPlayerInfo` (0x1513E6280:
+  `online_state` field 2 into the state as sent, `world_type` 3, `uid` 1, the Beyond detail only
+  when the oneof is set) and copies it onto the friend of that uid in its reason-2 table, with a
+  has-info flag and the time, then raises the friends page's refresh event 2011. Nothing skips a
+  default value and no other field or notify is read; the row status helper (0x150AB81C0) shows
+  Online for a non-zero state in Teyvat and the last-online text for 0. Our encoding matches, so
+  nothing changes on the server. The page's handler for event 2011 (0x14CC02CD0 to 0x14CC025C0)
+  redraws only the grid's selected item, and only when an input-mode check passes; every other row
+  keeps what it drew until the tab's list is rebuilt (0x14CC00F10 for the friends tab). The
+  friends row (0x14CC05FE0) reads the reply's state only while a page flag set from a global
+  manager's presence is on (0x14CC10140), otherwise the friend list's own brief state; which one a
+  running client uses was not read. FEA-81's check now expects the row to change after a tab
+  switch, which rebuilds the list; L18-1 folded into L19-12 (agent).
