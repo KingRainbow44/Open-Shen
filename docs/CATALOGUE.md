@@ -641,8 +641,7 @@ Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), r
   - unit-tested: player-core `dropping_an_item_answers_success_and_keeps_it`
   - [ ] **In-game:** with the gate trace on, look for a 7.2 bag action that sends `DropItemReq` (3858); if one does, `DropItemRsp` answers retcode 0 and the item stays in the bag with its count.
 - [ ] **ACC-264** The artifact strongbox (`ReliquaryDecomposeReq`) turns artifacts into one of the chosen set.
-  - partial: none built / the 7.2 response is mapped (340), the request is not
-  - blocked: client recovery (7.2 `ReliquaryDecomposeReq`)
+  - partial: none built / both messages are mapped: the request is 24368 (`guid_list` 2, `config_id` 14, `target_count` 11), the response 340
   - blocked: server data (079 "Strongbox output pools")
 
 ### 1.20 Obtaining characters
@@ -773,8 +772,7 @@ Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056
   - unit-tested: player-core `the_wind_depot_is_the_candidate_whose_energy_skill_costs_wind`, `changing_to_wind_moves_the_current_avatar_and_tells_the_client`, `changing_element_tells_the_watchers_the_old_and_new_element`, `the_unlocked_depot_list_names_every_depot_the_avatar_has_used`, `a_depot_change_swaps_the_skill_depot_source`, `a_round_trip_keeps_every_depot_of_a_traveler`
   - [ ] **In-game:** on a fresh account reach the quest step that makes the traveler Anemo; the talents page shows the Anemo skills and the elemental skill on the field is Anemo.
 - [ ] **ACC-149** Resonating with another element at a Statue of The Seven (`AvatarChangeElementTypeReq`).
-  - partial: `change_element` is built / the request has no handler: its 7.2 response is not told apart from four retcode-only responses
-  - blocked: client recovery (7.2 `AvatarChangeElementTypeRsp`)
+  - partial: `change_element` is built / the request (9279) has no handler; the reply stays unmapped, since the scene module's four retcode-only replies (7958, 24165, 34656 toast a non-zero retcode, 21521 also sets a module flag on success) are not told apart, and the 7.2 sender sends 9279 without waiting for any reply, so the handler can answer through the depot notifies alone
   - [ ] **In-game:** resonate the traveler with a second element at a statue, then open the talents page; both elements' talents can be viewed and the second keeps its levels after a relog.
 - [ ] **ACC-150** The traveler's Pyro, Hydro and Cryo depots grant their element's abilities.
   - blocked: server data (079 "Traveler Pyro, Hydro and Cryo ability groups")
@@ -975,8 +973,9 @@ Crates: player-core (`team/resonance.rs`, `team/counters.rs`). Plans: 057. Miles
   - [ ] **In-game:** 2001 step 200102 with the traveler and one Anemo avatar in a team of four; the Anemo resonance shows once the traveler turns Anemo.
 - [ ] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client.
   - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`
-  - partial: `counter_levels` counts them / the counter notifies have no 7.2 id, and `TeamCounterAvatars::from_tables` is not inserted in `init_world`
-  - blocked: client recovery (7.2 team counter notifies)
+  - partial: `counter_levels` counts them and `TeamMoonPhaseChangeNotify` is mapped (29960: `moon_phase_type` 7, `moon_phase_level` 5, `is_activate_damselette_free_moon_phase` 6) / nothing sends it, the Hexenzirkel notify is unmapped, and `TeamCounterAvatars::from_tables` is not inserted in `init_world`
+  - blocked: client recovery (the 7.2 Hexenzirkel notify: 25838, handled by the same team counter module, carries one message of two uint32s at 1 and 4 that the client adds and compares against a config threshold, which 057's single level does not fit)
+  - [ ] **In-game:** with two moon phase avatars in the team, enter a scene; the gate trace shows `TeamMoonPhaseChangeNotify` on 29960 with type 10000 and a non-zero level, never not-in-version, and the party's moonsign shows.
 
 ### 1.35 Waypoints, areas, world scenes and forces
 Crates: player-core (`scene_progress/mod.rs`), game (seam `scene.rs`, `facts.rs`, console `unlockmap`). Plans: 057, 032, 034. Milestones: M4, M5.
@@ -6582,7 +6581,7 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), add suite 1 by hand with `suite 133004441 1 @<uid>` (its chest 441011 is in no suite, so normal play never adds it), then pick the option on gadget 441004 to start its `CHALLENGE_KILL_COUNT_FROZEN_LESS`; each freeze of the active avatar raises the frozen counter and the third one fails the challenge.
 - [ ] **DUN-8** `CHALLENGE_DIE_LESS_IN_TIME` at a difficulty selector: picking a difficulty adds its suite and father challenge.
   - partial: the condition is built / the server does not raise `EVENT_SELECT_DIFFICULTY`, which official 3.4 raises for this selector only from `StartArenaChallengeLevelReq` (arena challenge activity 5019, gallery 5001); the selector's `dynamic_load` groups load while activity 5019 runs (cond 5019001's `LOAD_DYNAMIC_GROUP`)
-  - blocked: client recovery (`StartArenaChallengeLevelReq` has no 7.2 command id)
+  - blocked: client recovery (which 7.2 arena level request starts a level: 1151 and 21238 each send only the arena challenge id and level, no gadget entity, and the two replies, 8517 and 28646, each only raise a client event; 22916 is the finish notify)
   - partial: the condition is built / the server does not raise `EVENT_SELECT_DIFFICULTY`, and the selector's `dynamic_load` groups are registered by nothing in 7.2; the 7.2 client has no `StartArenaChallengeLevelReq` or `Rsp` (7.1's 26836 and 21838 are gone), so the arena challenge path official 3.4 raises it from does not exist on 7.2 either
   - plan: 047, 046 (the event)
   - [ ] **In-game:** at group 133001575's difficulty selector (gadget 575010, scene 3, near x 1564, z -1642) pick difficulty 2, which adds group 133001576 suite 3 and father index 506 (challenge 110151); its `CHALLENGE_DIE_LESS_IN_TIME` child 110154 (index 110254) allows one death, so the first avatar death raises its counter to 1 and the second fails it. Needs schedule 5019001 (activity 5019) on the operator calendar, which loads groups 133001575 and 133001576. Blocked: the server does not raise `EVENT_SELECT_DIFFICULTY` until `StartArenaChallengeLevelReq` has a 7.2 command id.
@@ -8651,7 +8650,7 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
 
 - [x] **FEA-67** Opening the mailbox (`GetAllMailNotify` on 7.2, `GetAllMailReq` on base) lists the inbox or the collection tab from the cached mailbox multi holds, in pages of 100 under one transaction, expired mails left out; requests that arrive before the first fetch are answered when it returns (`SVR_ERROR` past eight waiting or on a failed fetch).
   - unit-tested: feature-mail `merge_replaces_a_mail_with_the_same_id`, `list_splits_inbox_from_collection`, `a_mail_expires_at_its_expire_time`, `pages_of_an_empty_list_are_one_empty_page`, `a_mail_request_before_the_first_fetch_is_answered_when_the_fetch_returns`, `a_failed_fetch_answers_waiting_requests_with_svr_error`, `the_paged_mailbox_sends_pages_of_one_hundred_under_one_transaction`, `a_mailbox_request_past_eight_waiting_is_refused_at_once`, `an_older_fetch_answering_last_is_dropped`
-  - partial: the paged 7.2 form is mapped / base `GetAllMailReq` has no 7.2 id (the client uses the notify)
+  - partial: the paged 7.2 form is mapped / base `GetAllMailReq` is 3607 on 7.2 (`is_collected` 6), but its sender has no caller in the 7.2 client, which uses the notify
   - see also: MP-45, MP-47, PRO-124, PRO-125
   - [x] **In-game:** with two 7.2 clients on two game servers, A sends B a mail with an item from
     Server chat (`mail Hello FromA 202:100 @<B>`); B opens the mailbox without a relog and the mail
@@ -10843,7 +10842,7 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
   - [ ] **In-game:** sow a field, then remove the seedling from the field's menu; the slot shows empty at once and can be sown again.
 - [ ] **HOM-51** The client asks for the plant data (`HomePlantInfoReq`).
   - partial: `HomePlantInfoNotify` is sent after init / the request has no 7.2 id
-  - blocked: client recovery (`HomePlantInfoReq` command id)
+  - blocked: prerequisite (the 7.2 client handles no `HomePlantInfoRsp`: 26057 is in none of its dispatchers, so it has no use for the request and reads the plant data from `HomePlantInfoNotify` (5720) alone)
 
 ### 11.9 Fish ponds
 Crates: world-home (`fish.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
@@ -10867,7 +10866,8 @@ Crates: world-home (`fish.rs`), game seam `home_world.rs`. Plans: 052. Milestone
 - [ ] **HOM-56** Fish tanks (373602, 373604) with their own capacities.
   - blocked: client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump)
 - [ ] **HOM-57** The fish farming reply and request (`HomeUpdateFishFarmingInfoRsp`, `HomeGetFishFarmingInfoReq`).
-  - blocked: client recovery (their command ids)
+  - blocked: prerequisite (the 7.2 client handles no `HomeGetFishFarmingInfoRsp`: 9614 is in none of its dispatchers, so `HomeGetFishFarmingInfoReq` has no use)
+  - blocked: client recovery (`HomeUpdateFishFarmingInfoRsp`: the home module's unmapped retcode-only replies 314, 23189 and 28284 are not told apart)
 
 ### 11.10 Picture frames and custom furniture
 Crates: world-home (`frames.rs`, `custom_tree.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
@@ -10885,7 +10885,7 @@ Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `
 
 - [x] **HOM-60** The realm merchant's shop opens Friday 04:00 to Monday 04:00 (visitors from Saturday 04:00); the merchant appears and goes by timer without leaving the realm.
   - unit-tested: world-home `the_week_starts_on_monday_in_the_configured_time_zone`, `a_visitor_cannot_buy_before_the_guest_open_time`, `the_shop_timer_fires_at_each_close_and_open`, `a_refresh_stamped_in_a_later_week_holds_its_goods_until_that_week_has_passed`, `a_spot_pose_is_read_from_the_scenes_default_save`, `the_shop_info_in_the_home_carries_the_merchant_spot_outside_the_window`
-  - partial: the window and timer work / `HomeLimitedShopInfoReq` has no 7.2 id
+  - partial: the window and timer work / `HomeLimitedShopInfoReq` has no 7.2 id, and needs none: the 7.2 client handles no `HomeLimitedShopInfoRsp` (22429 is in none of its dispatchers; its shop module handles the goods list, buy and change replies only)
   - [ ] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor; the goods count matches the trust rank's shop slots, a buy lowers the remaining count for both, and a visitor cannot open it before Saturday 04:00.
   - [ ] **In-game:** enter the realm before the shop's Friday 04:00 opening and stay; every `HomeBasicInfoNotify` in the realm carries `djinn_pos` and `djinn_rot`, at 04:00 exactly one merchant appears there without leaving the realm, and it is gone after the Monday 04:00 close.
     - FAIL 2026-11-26 L17-6: the merchant never showed in the realm; the realm's `HomeBasicInfoNotify` went out without `djinn_pos`/`djinn_rot`, while the copies sent in Teyvat carried them.
@@ -13872,7 +13872,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [ ] **PRO-159** Entering an activity dungeon has 7.2 commands: `StartEffigyChallengeReq`, `EffigyChallengeV2EnterDungeonReq`, `EnterTrialAvatarActivityDungeonReq` (its `Rsp` is 29493), `CrystalLinkEnterDungeonReq`, `EnterChessDungeonReq`, `StartArenaChallengeLevelReq`, `StartBuoyantCombatGalleryReq`, `ElectroherculesBattleSelectDifficultyReq` and `SelectAsterMidDifficultyReq`.
   - partial: `EnterTrialAvatarActivityDungeonReq` is 20741 (`trial_avatar_index_id` 3, `activity_id` 7, `enter_point_id` 10)
   - blocked: prerequisite (the 7.2 client lacks `StartEffigyChallengeReq`, `EffigyChallengeV2EnterDungeonReq`, `CrystalLinkEnterDungeonReq`, `EnterChessDungeonReq`, `StartBuoyantCombatGalleryReq`, `ElectroherculesBattleSelectDifficultyReq` and `SelectAsterMidDifficultyReq`)
-  - blocked: client recovery (`StartArenaChallengeLevelReq` cmd id)
+  - blocked: client recovery (`StartArenaChallengeLevelReq`: 1151 or 21238, see DUN-8)
   - [ ] **In-game:** with a character trial event scheduled, enter a trial from its page; the gate trace shows `EnterTrialAvatarActivityDungeonReq` (20741) decoded, never undecodable, and answered on 29493.
 - [ ] **PRO-160** The Effigy Challenge requests have 7.2 commands: `EffigyChallengeV2ChooseSkillReq`, `SelectEffigyChallengeConditionReq` and `TakeEffigyFirstPassRewardReq`.
   - blocked: prerequisite (the 7.2 client lacks the three requests)
