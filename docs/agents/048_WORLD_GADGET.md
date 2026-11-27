@@ -3888,3 +3888,20 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   overrides from its owner's talents) is not built; no 7.2 talent targets an avatar weapon
   ability. Test `a_fresh_weapon_without_overrides_enters_with_an_empty_weapon_block` pins it; it
   passes on main and fails when every weapon ability is listed. PRO-27's check reworded.
+- [11-27-2026] (07:01:39) In-game failure L20-4 (WLD-291 l1: after a hard restart the kept
+  Waverider at waypoint 1003 showed no board prompt, and a summon said "No space to summon") on
+  `fix/world-gadget-kept-boat-board`. No server change:
+  - The kept boat's appear matches, field for field, the one an earlier run boarded after a
+    restart: `owner_uid`, `cur_stamina` 240, no members, interact on, motion and abilities. The
+    owner part keeps only gadget id, position and rotation, so no seat or ride state survives.
+  - Client recovery (7.2, from the 7.1 client's vehicle interaction component, matched by its
+    fields): the prompt opens only when the local avatar enters the boat's `field` (`CircleR4`) in
+    a move, fall, jump, drop, fly or swim state. The prompt then needs a free seat in the member
+    list the client holds, the player's own boat or a seat option open to others, and the local
+    avatar not already on that entity. Only an `OUT` of the local player hides it, for the
+    component's delay.
+  - Every L20-4 try was a `tp` that placed the avatar 1.8 to 3.5 m from the boat, and it stayed
+    inside 4 m, so it never entered the field. The earlier run also got no prompt after a `tp` to
+    3.9 m and boarded once it swam in from 10 m. "No space to summon" with the own boat on the
+    spot is official (L16-1). The check now says to swim in from outside 4 m; WLD-291 l1 stays
+    unticked, not run.
