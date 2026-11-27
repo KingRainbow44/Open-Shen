@@ -822,6 +822,28 @@ mod tests {
     }
 
     #[test]
+    fn a_host_left_alone_in_co_op_mode_still_holds_back_single_mode_quests() {
+        let mut harness = Harness::with_live_quest();
+        accept_by_gm(&mut harness, SINGLE_QUEST);
+        let alone_in_co_op = WorldFacts {
+            scene_id: SceneId(3),
+            players: 1,
+            in_own_world: true,
+            is_host: true,
+            in_dungeon: false,
+            world_mp: true,
+        };
+        harness
+            .world
+            .entity_mut(harness.player)
+            .insert(alone_in_co_op);
+
+        harness.push(plot_of(SINGLE_QUEST, 1));
+
+        assert_eq!(progress(&harness, SINGLE_QUEST).0, [0]);
+    }
+
+    #[test]
     fn a_finished_quest_ignores_later_triggers() {
         let mut harness = Harness::with_live_quest();
         harness.push(plot_of(QUEST, 1));
