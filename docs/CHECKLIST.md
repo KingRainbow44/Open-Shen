@@ -46,9 +46,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   summon ("No space to summon"). The meet appear and the kept boat are official 3.4; the appear
   now carries the born pos and open AI, and a full logout saves the owner's boats (WLD-399). Rerun
   facing the water, the summon spot clear. Tests: WLD-291, WLD-399.
-- [ ] **L18-6** Hidden achievement 81078 (`VEHICLE_DASH` 2, 15) never completes: the 7.2 client
-  reports `SKIFF_DASH` only in the boat's own `ENTITY_MOVE`, while the watcher reads the rider
-  avatar's motion state. Tests: QST-171.
 - [ ] **L16-4** (fixed for rerun) A ridden Waverider was sent `SceneEntityDisappearNotify` MISS
   to its own rider about 200 m from the boarding point: the 7.2 client moves only the boat, and
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
