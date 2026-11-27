@@ -2855,14 +2855,18 @@ Crates: world-group (`trigger.rs`, `event.rs`, `variable.rs`, `timer.rs`). Plans
 Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
 - [x] **WLD-136** Sphere, cubic, cylinder and polygon regions raise one `ENTER_REGION` and one
   `LEAVE_REGION` per crossing for the current avatar; switching avatars or a team change inside
-  moves membership without an event. A same-scene goto leaves the avatar's regions and enters
-  those it lands in, and a region loaded around the avatar enters it once the avatar shows.
+  moves membership without an event. Hiding the avatar (a same-scene goto) leaves its regions at
+  once and showing it enters those it stands in, so the region's vision types come back; leaving
+  the scene leaves them too. A region loaded around the avatar enters it once the avatar shows.
   - unit-tested: world-group `sphere_cubic_cylinder_and_polygon_contain_their_points`,
     `entering_and_leaving_a_region_raise_one_event_each`,
     `switching_avatars_inside_a_region_moves_membership_without_an_event`,
     `a_team_change_dropping_the_current_avatar_moves_membership_without_an_event`,
     `an_empty_region_source_matches_only_avatars`,
     `a_same_scene_goto_inside_a_region_leaves_it_and_enters_it_again`,
+    `a_hide_and_show_within_one_region_pass_leaves_and_enters_again`,
+    `hiding_the_avatar_leaves_its_regions_before_the_next_pass`,
+    `leaving_the_scene_inside_a_region_raises_leave_region`,
     `a_region_loaded_around_a_hidden_avatar_waits_for_it_to_show`,
     `a_region_loaded_around_a_standing_avatar_enters_it_on_the_next_pass`
   - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
@@ -2873,6 +2877,11 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
   - [ ] **In-game:** stand in a region whose group logs its ENTER and LEAVE triggers and teleport
     to another spot inside it in the same scene; once the loading screen clears, the server log
     shows one LEAVE, then one ENTER.
+  - [ ] **In-game:** stand in a region with a `vision_type_list` whose objects show only inside it
+    and teleport to another spot inside it in the same scene; after the loading screen clears,
+    those objects show again.
+  - [ ] **In-game:** stand in a region whose group logs its LEAVE trigger, then teleport to another
+    scene; the server log shows one LEAVE for that region. Log out inside it; the same.
 - [x] **WLD-137** A region's trigger source picks which entities count (avatars by default, any with
   0, one entity type by number); a monster entering an avatar-only region raises nothing.
   - unit-tested: world-group `a_zero_region_source_matches_any_entity_type`,

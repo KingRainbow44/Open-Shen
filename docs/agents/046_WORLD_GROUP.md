@@ -2653,3 +2653,16 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `a_region_loaded_around_a_hidden_avatar_waits_for_it_to_show`, and the pin
   `a_region_loaded_around_a_standing_avatar_enters_it_on_the_next_pass`; the two avatar switch
   tests now show the new current avatar, as `switch_current` does. In-game: WLD-173's rerun note.
+- [11-27-2026] (13:35:14) Review fixes on `fix/world-group-region-enter-on-load`: a hide at
+  `EnterSceneReady` and the show at `EnterSceneDone` could fall between two region passes, so the
+  pass saw no change and the region vision types the view reset cleared never came back. The
+  avatar now leaves its regions the moment it disappears, as official `entityDisappear` runs
+  `checkRegion` LEAVE: `region::leave_on_disappear` on 040's `InfoHooks::avatar_hidden` (a hide
+  that keeps it in the scene) and `InfoHooks::avatar_left` (a cross-scene goto or a logout,
+  before it loses `InScene`), so leaving the scene now raises `LEAVE_REGION` too and the earlier
+  entry's left-as-built gap is closed. An avatar switch drops `CurrentAvatar` before the hide,
+  so the hook skips the old avatar and `VISION_REPLACE` still moves membership silently. Tests
+  (region.rs): `a_hide_and_show_within_one_region_pass_leaves_and_enters_again`,
+  `hiding_the_avatar_leaves_its_regions_before_the_next_pass`,
+  `leaving_the_scene_inside_a_region_raises_leave_region`, and the goto test now checks the
+  vision types and `PlayerEnteredRegion`; seen failing first. In-game: WLD-136.

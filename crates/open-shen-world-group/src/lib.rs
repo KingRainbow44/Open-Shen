@@ -135,10 +135,10 @@ fn init(world: &mut World, _: &WorldInit) {
     let mut hooks = world.resource_mut::<ViewHooks>();
     hooks.entered.push(group::on_members_entered_view);
     hooks.exited.push(group::on_members_left_view);
-    world
-        .resource_mut::<InfoHooks>()
-        .despawning
-        .push(load::on_scene_despawning);
+    let mut info_hooks = world.resource_mut::<InfoHooks>();
+    info_hooks.despawning.push(load::on_scene_despawning);
+    info_hooks.avatar_hidden.push(region::leave_on_disappear);
+    info_hooks.avatar_left.push(region::leave_on_disappear);
     let every = world.resource::<load::GroupLoadConfig>().pass_every;
     let spec = TimerSpec {
         clock: Clock::Wall,

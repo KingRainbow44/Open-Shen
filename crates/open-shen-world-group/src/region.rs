@@ -165,6 +165,25 @@ pub fn update_regions(
     }
 }
 
+/// Official `entityDisappear` leaves at once, so a show in the same pass enters again.
+pub(crate) fn leave_on_disappear(world: &mut World, avatar: Entity) {
+    let mut avatars = world.query::<MovedQuery>();
+    // A switch drops `CurrentAvatar` before the hide, so `switched_to` still hands over silently.
+    let Some(candidate) = avatars.get(world, avatar).ok().and_then(candidate) else {
+        return;
+    };
+
+    let mut regions = world.query::<(Entity, &RegionMembers)>();
+    let inside: Vec<Entity> = regions
+        .iter(world)
+        .filter(|(_, members)| members.0.contains(&avatar))
+        .map(|(region, _)| region)
+        .collect();
+    for region in inside {
+        apply_move(world, region, &candidate, RegionMove::Leave);
+    }
+}
+
 /// Official `setEyePoint` keeping a dummy copy of the big region, so an unload can't strand it.
 pub fn hold_eye_point(
     world: &mut World,
@@ -487,8 +506,8 @@ fn in_polygon(points: &[Vec2], x: f32, z: f32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_world_scene::aoi::holds_group_vision_type;
-    use open_shen_world_scene::entity::despawn_entities;
+    use open_shen_world_scene::aoi::{holds_group_vision_type, reset_view};
+    use open_shen_world_scene::entity::{despawn_entities, hide_avatar};
 
     use super::*;
     use crate::group::MemberKind;
@@ -538,7 +557,7 @@ mod tests {
 
     const GROUP: &str = r#"
 regions = {
-    { config_id = 1, shape = RegionShape.SPHERE, radius = 10, pos = { x = 500, y = 0, z = 500 } },
+    { config_id = 1, shape = RegionShape.SPHERE, radius = 10, pos = { x = 500, y = 0, z = 500 }, vision_type_list = { 9 } },
 }
 triggers = {
     { config_id = 11, name = "enter", event = EventType.EVENT_ENTER_REGION, source = "", action = "action_enter", trigger_count = 0 },
@@ -859,24 +878,96 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
         (harness, scene, avatar)
     }
 
-    #[test]
-    fn a_same_scene_goto_inside_a_region_leaves_it_and_enters_it_again() {
-        use open_shen_world_scene::aoi::Visibility;
-
+    /// The owner's avatar walked into group 7's region 1, the log drained.
+    fn inside_group_7() -> (Harness, Entity, Entity, Entity) {
         let (mut harness, scene, avatar) = group_world(Vec3::new(100.0, 0.0, 100.0));
+        let player = harness.player(OWNER);
         let group = harness.load(scene, 7);
         harness.walk(avatar, Vec3::new(505.0, 0.0, 500.0));
         harness.log();
 
-        harness.world.entity_mut(avatar).insert(Visibility::Hidden);
+        (harness, player, avatar, group)
+    }
+
+    /// `EnterSceneReady` of a same-scene goto: the avatar hides and the view resets.
+    fn goto_ready(harness: &mut Harness, player: Entity, avatar: Entity) {
+        hide_avatar(&mut harness.world, avatar, crate::spawn::MISS);
+        reset_view(&mut harness.world, player);
+    }
+
+    fn region_moves(harness: &Harness) -> Vec<RegionMove> {
+        harness
+            .events::<PlayerEnteredRegion>()
+            .into_iter()
+            .map(|entered| entered.movement)
+            .collect()
+    }
+
+    #[test]
+    fn a_same_scene_goto_inside_a_region_leaves_it_and_enters_it_again() {
+        let (mut harness, player, avatar, group) = inside_group_7();
+
+        goto_ready(&mut harness, player, avatar);
         harness.walk(avatar, Vec3::new(503.0, 0.0, 500.0));
         assert_eq!(group_7_log(&mut harness), ["7 leave 1"]);
         assert!(inside_of(&harness, group, 1).is_empty());
+        assert!(!holds_group_vision_type(&harness.world, player, 9));
 
         harness.world.entity_mut(avatar).insert(Visibility::Always);
         harness.tick();
         assert_eq!(group_7_log(&mut harness), ["7 enter 1 1"]);
         assert_eq!(inside_of(&harness, group, 1), [avatar]);
+        assert!(holds_group_vision_type(&harness.world, player, 9));
+        let moves = [RegionMove::Enter, RegionMove::Leave, RegionMove::Enter];
+        assert_eq!(region_moves(&harness), moves);
+    }
+
+    #[test]
+    fn a_hide_and_show_within_one_region_pass_leaves_and_enters_again() {
+        let (mut harness, player, avatar, group) = inside_group_7();
+
+        goto_ready(&mut harness, player, avatar);
+        harness.world.entity_mut(avatar).insert(Visibility::Always);
+        harness.tick();
+
+        assert_eq!(group_7_log(&mut harness), ["7 leave 1", "7 enter 1 1"]);
+        assert_eq!(inside_of(&harness, group, 1), [avatar]);
+        assert!(holds_group_vision_type(&harness.world, player, 9));
+        let moves = [RegionMove::Enter, RegionMove::Leave, RegionMove::Enter];
+        assert_eq!(region_moves(&harness), moves);
+    }
+
+    #[test]
+    fn hiding_the_avatar_leaves_its_regions_before_the_next_pass() {
+        let (mut harness, player, avatar, group) = inside_group_7();
+
+        hide_avatar(&mut harness.world, avatar, crate::spawn::MISS);
+        assert!(inside_of(&harness, group, 1).is_empty());
+        assert!(!holds_group_vision_type(&harness.world, player, 9));
+
+        harness.settle();
+        assert_eq!(group_7_log(&mut harness), ["7 leave 1"]);
+        let moves = [RegionMove::Enter, RegionMove::Leave];
+        assert_eq!(region_moves(&harness), moves);
+    }
+
+    #[test]
+    fn leaving_the_scene_inside_a_region_raises_leave_region() {
+        use open_shen_types::AvatarId;
+        use open_shen_world_scene::enter::leave_world;
+
+        let (mut harness, player, avatar, group) = inside_group_7();
+        let avatar_id = AvatarId(10000007);
+        let mut entry = harness.world.entity_mut(avatar);
+        entry.insert(Avatar { avatar_id });
+
+        leave_world(&mut harness.world, player);
+        harness.settle();
+
+        assert_eq!(group_7_log(&mut harness), ["7 leave 1"]);
+        assert!(inside_of(&harness, group, 1).is_empty());
+        let moves = [RegionMove::Enter, RegionMove::Leave];
+        assert_eq!(region_moves(&harness), moves);
     }
 
     #[test]
