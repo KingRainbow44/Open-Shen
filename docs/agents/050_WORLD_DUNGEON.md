@@ -326,8 +326,9 @@ check is `check_enter`.
 Co-op, as official `PlayerDungeonComp::enterDungeon`: `DUNGEON_PLOT` and `DUNGEON_DREAMLAND`
 dungeons are refused by type while the world has more than one player
 (`RETCODE_DUNGEON_CANNOT_ENTER_PLOT_IN_MP`); the plan's first player must be the world owner
-(`isInMyPlayerWorld`, `RETCODE_MP_IN_MP_MODE`); a plan of several players needs `isCanMulEnter`
-(`SingleMultiple`), else `RETCODE_FAIL`; one player may enter any involve type
+(`isInMyPlayerWorld`, `RETCODE_MP_IN_MP_MODE`; the 7.2 client never asks for a guest, since it
+offers a domain entrance in co-op only to the scene owner); a plan of several players needs
+`isCanMulEnter` (`SingleMultiple`), else `RETCODE_FAIL`; one player may enter any involve type
 (`isCanSingleEnter`). Refusing `OnlySingle` to a host with guests is stricter than official and
 sits behind `[game.dungeon] single_only_in_co_op`, off by default (`DungeonConfig`). An existing
 instance takes a new entry only while `Created` or `Running`. A `SingleMultiple` dungeon in co-op

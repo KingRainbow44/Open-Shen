@@ -284,7 +284,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.10** Item giving (5 tests): QST-106, QST-107, QST-108
 - [ ] **QST 9.11** Sumeru deduction pages (2 tests): QST-110, QST-111
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
-- [ ] **QST 9.13** Daily commissions (5 tests): QST-115, QST-116, QST-117, QST-118, QST-120
+- [ ] **QST 9.13** Daily commissions (6 tests): QST-115, QST-116, QST-117, QST-118, QST-120, QST-275
 - [ ] **QST 9.16** Story co-op (hangouts) (2 tests): QST-130, QST-131
 - [ ] **QST 9.17** Story quests and story keys (1 test): QST-136
 - [ ] **QST 9.19** Client-reported watchers (1 test): QST-147

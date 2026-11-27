@@ -18,8 +18,9 @@ use open_shen_proto::game::{self as wire, ActionReasonType};
 use open_shen_resources::formula::drop;
 use open_shen_resources::{
     DailyFinishType, DailyTaskAction, DailyTaskActionType, DailyTaskCondType,
-    DailyTaskConditionType, DailyTaskPoolRow, DailyTaskRow, DailyTaskSatisfiedCond, DailyTaskType,
-    MainQuestType, QuestCond, QuestCondType, QuestExec, ResourcePack, Table, TalkExec,
+    DailyTaskConditionType, DailyTaskPoolRow, DailyTaskRow, DailyTaskSatisfiedCond,
+    DailyTaskTables, DailyTaskType, MainQuestType, QuestCond, QuestCondType, QuestExec,
+    ResourcePack, Table, TalkExec,
 };
 use open_shen_types::{
     ConfigId, DropId, GadgetId, GroupId, ItemCount, MonsterId, PointId, QuestId, Retcode, RewardId,
@@ -180,8 +181,7 @@ fn split_ids(slot: &str) -> Vec<u32> {
 
 /// Official `tryRefresh`: `false` when a refresh already ran today.
 pub(crate) fn try_refresh(world: &mut World, player: Entity, tell: Tell) -> bool {
-    // A guest's commissions belong to their own world, not to this one.
-    if uid(world, player) != Some(world.resource::<WorldOwner>().uid) {
+    if !is_owner(world, player) {
         return false;
     }
     let Some(last) = world
@@ -223,6 +223,71 @@ fn do_refresh(world: &mut World, player: Entity, now: UnixMillis, tell: Tell) {
     if tell == Tell::Client {
         broadcast(world, player);
     }
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum SetTasksError {
+    #[error("no daily task {0}")]
+    Unknown(u32),
+    #[error("commissions are the world owner's and the player is a guest")]
+    NotOwnWorld,
+}
+
+/// The console's `dailytask set`: official GM `DAILYTASK CLEAR`, then `ADD` of each id.
+pub fn set_by_gm(world: &mut World, player: Entity, ids: &[u32]) -> Result<(), SetTasksError> {
+    if !is_owner(world, player) {
+        return Err(SetTasksError::NotOwnWorld);
+    }
+    let data = tables(world);
+    let player_level = level(world, player);
+    let held = gm_tasks(&data.quest().daily, ids, player_level)?;
+
+    clear(world, player);
+
+    let now = world.resource::<WallClock>().now();
+    if let Some(mut tasks) = world.get_mut::<DailyTasks>(player) {
+        tasks.tasks = held;
+        tasks.score_level = player_level;
+        // Official `CLEAR` zeroes it, so the next login would draw a new day over these.
+        tasks.last_refresh = now;
+    }
+
+    start(world, player);
+    broadcast(world, player);
+
+    Ok(())
+}
+
+/// The tasks with their level band's rewards; `Err` names the first id with no row.
+fn gm_tasks(
+    daily: &DailyTaskTables,
+    ids: &[u32],
+    player_level: u32,
+) -> Result<BTreeMap<u32, DailyTask>, SetTasksError> {
+    let mut held = BTreeMap::new();
+    for &id in ids {
+        if !daily.tasks.contains(id) {
+            return Err(SetTasksError::Unknown(id));
+        }
+        held.insert(id, issued(daily, id, player_level));
+    }
+
+    Ok(held)
+}
+
+/// A fresh `DailyTaskInfo`: no progress, the reward of the player's level band.
+fn issued(daily: &DailyTaskTables, id: u32, player_level: u32) -> DailyTask {
+    let reward = daily.task_reward(id, player_level).unwrap_or_default();
+    DailyTask {
+        drop_id: reward.drop_id,
+        preview_reward_id: reward.preview_reward_id,
+        ..DailyTask::default()
+    }
+}
+
+/// A guest's commissions belong to their own world, not to this one.
+fn is_owner(world: &World, player: Entity) -> bool {
+    uid(world, player) == Some(world.resource::<WorldOwner>().uid)
 }
 
 /// Official `clear`: scene groups go, quest tasks' parents are cancelled, vars stay.
@@ -316,13 +381,7 @@ fn generate_tasks(world: &mut World, player: Entity) -> bool {
         return false;
     };
     for id in &generated.tasks {
-        let reward = daily.task_reward(*id, player_level).unwrap_or_default();
-        let task = DailyTask {
-            drop_id: reward.drop_id,
-            preview_reward_id: reward.preview_reward_id,
-            ..DailyTask::default()
-        };
-        held.tasks.insert(*id, task);
+        held.tasks.insert(*id, issued(daily, *id, player_level));
     }
     held.random_city = generated.random_city;
     held.sure_pool = generated.sure_kept;
@@ -2296,5 +2355,98 @@ mod tests {
         assert!(wire::TaskVarNotify::try_from(sent[2].clone()).is_ok());
         let bar = wire::DailyAttendanceDataNotify::try_from(sent[3].clone()).unwrap();
         assert_eq!(bar.max_point, 1600);
+    }
+
+    #[test]
+    fn gm_tasks_hold_each_known_id_once_with_its_level_reward() {
+        let harness = Harness::new();
+        let data = tables(&harness.world);
+
+        let held = gm_tasks(
+            &data.quest().daily,
+            &[DAILY_QUEST, DAILY_SCENE, DAILY_QUEST],
+            30,
+        );
+
+        let held = held.unwrap();
+        let ids: Vec<u32> = held.keys().copied().collect();
+        assert_eq!(ids, [DAILY_SCENE, DAILY_QUEST]);
+        let task = held[&DAILY_QUEST];
+        assert_eq!(
+            (
+                task.drop_id,
+                task.preview_reward_id,
+                task.progress,
+                task.finished
+            ),
+            (DropId(MATERIAL.0), DAILY_PREVIEW, 0, false)
+        );
+    }
+
+    #[test]
+    fn gm_tasks_refuse_the_first_id_with_no_row() {
+        let harness = Harness::new();
+        let data = tables(&harness.world);
+
+        let held = gm_tasks(&data.quest().daily, &[DAILY_SCENE, 9998, 9999], 30);
+
+        assert_eq!(held, Err(SetTasksError::Unknown(9998)));
+    }
+
+    #[test]
+    fn a_gm_set_cancels_the_old_tasks_and_starts_the_new_ones() {
+        let mut harness = refreshed();
+
+        let set = set_by_gm(&mut harness.world, harness.player, &[DAILY_COMMON]);
+        harness.settle();
+
+        assert_eq!(set, Ok(()));
+        let held: Vec<u32> = tasks(&harness).tasks.keys().copied().collect();
+        assert_eq!(held, [DAILY_COMMON]);
+        assert!(harness.book().quest(DAILY_QUEST_STEP).is_none());
+        let intents = harness.intents();
+        assert!(
+            intents[0].starts_with("UnregisterDailyTaskGroups"),
+            "{intents:?}"
+        );
+        assert!(
+            intents[1].starts_with("RegisterDailyTaskGroups"),
+            "{intents:?}"
+        );
+        let owner = of::<wire::WorldOwnerDailyTaskNotify>(&harness.sent());
+        assert_eq!(owner[0].task_list.len(), 1);
+    }
+
+    #[test]
+    fn a_gm_set_quest_task_accepts_its_step_and_holds_past_a_same_day_login() {
+        let mut harness = city_harness();
+        let now = harness.world.resource::<WallClock>().now();
+
+        let set = set_by_gm(&mut harness.world, harness.player, &[DAILY_QUEST]);
+        harness.settle();
+        harness.login();
+
+        assert_eq!(set, Ok(()));
+        let held: Vec<u32> = tasks(&harness).tasks.keys().copied().collect();
+        assert_eq!(held, [DAILY_QUEST]);
+        assert_eq!(tasks(&harness).last_refresh, now);
+        assert_eq!(tasks(&harness).refresh_times, 0);
+        let accepted = harness.quest_states();
+        assert!(accepted.contains(&(DAILY_QUEST_STEP, QuestState::Unfinished)));
+    }
+
+    #[test]
+    fn a_gm_set_is_refused_for_an_unknown_id_or_a_guest_and_keeps_the_tasks() {
+        let mut harness = refreshed();
+        let player = harness.player;
+
+        let unknown = set_by_gm(&mut harness.world, player, &[DAILY_COMMON, 9999]);
+        harness.world.resource_mut::<WorldOwner>().uid = Uid(99);
+        let guest = set_by_gm(&mut harness.world, player, &[DAILY_COMMON]);
+
+        assert_eq!(unknown, Err(SetTasksError::Unknown(9999)));
+        assert_eq!(guest, Err(SetTasksError::NotOwnWorld));
+        let held: Vec<u32> = tasks(&harness).tasks.keys().copied().collect();
+        assert_eq!(held, [DAILY_SCENE, DAILY_QUEST]);
     }
 }

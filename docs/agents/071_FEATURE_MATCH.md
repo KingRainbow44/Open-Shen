@@ -132,7 +132,9 @@ pub fn on_team_started(world: &mut World, host: Uid);
 `MatchState` sits on the player who started the match; a guest in the host's world shares the
 host's unit (037: a unit is the host plus the guests in its world). A guest's
 `PlayerStartMatchReq` is refused with `MATCH_INCORRECT_SCENE`, as the official
-`checkMatchAvailability` refuses any player outside its own world.
+`checkMatchAvailability` refuses any player outside its own world. The 7.2 client never sends it
+for a domain: it offers a domain entrance in co-op only to the scene owner, so a guest never
+opens the domain page that starts the match.
 
 The roles follow the official pools (037). Dungeon and mp play: a unit of two or more players, or
 one that asked to host, hosts; a single player is offered to a host as a guest and confirms alone.

@@ -262,6 +262,12 @@ pub struct GenerateInput<'a> {
    `DAILY_TASK_SCORE` and sends `DailyTaskScoreRewardNotify`.
 6. `DailyTaskFilterCityReq { city_id }`: city not unlocked is `DAILY_TASK_FILTER_CITY_NOT_OPEN`.
    In co-op the host's tasks are shown to guests with `WorldOwnerDailyTaskNotify` (M6).
+7. GM: `pub fn set_by_gm(world, player, ids: &[u32]) -> Result<(), SetTasksError>`, official GM
+   `DAILYTASK CLEAR` then `ADD` of each id, for 034's console `dailytask set` (QST-275). Only in
+   the owner's own world; an id with no row refuses the whole call (`SetTasksError::Unknown`),
+   picked by the pure `gm_tasks(daily, ids, level)`. Then the refresh's clear, the ids held with
+   their level's reward, the refresh's start and broadcast, and `last_refresh` stamped now
+   (official `CLEAR` zeroes it, which would let the next login draw a new day over them).
 
 ### Encounter points (`daily/attendance.rs`)
 
