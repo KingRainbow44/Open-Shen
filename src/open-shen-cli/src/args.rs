@@ -98,6 +98,7 @@ pub enum AccountCommand {
         account_id: u32,
         #[arg(long, value_parser = parse_time)]
         until: Option<OffsetDateTime>,
+        /// The 7.2 client shows only its own codes, such as `FORBID_CHEATING_PLUGINS`.
         #[arg(long, default_value = "")]
         reason: String,
     },
@@ -208,6 +209,7 @@ pub enum PlayerCommand {
         uid: u32,
         #[arg(long, value_parser = parse_time)]
         until: Option<OffsetDateTime>,
+        /// The 7.2 client shows only its own codes, such as `FORBID_CHEATING_PLUGINS`.
         #[arg(long, default_value = "")]
         reason: String,
     },

@@ -270,10 +270,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L18-10** `player find --nickname` finds nothing for a live nickname, `find --uid` shows
   an empty name, and `player status U V` drops the known logged-out V instead of printing it
   offline. Tests: PLT-209.
-- [ ] **L18-11** A ban's black-uid prompt: the gate closes the session 20 ms after
-  `GetPlayerTokenRsp` retcode 21, so the client shows "Server connection lost" and the prompt
-  only on the next door click, and the prompt's reason reads "Account Banned (Default Reason)"
-  instead of the ban's text. Tests: PLT-211, PLT-301, ACC-8, PLT-29.
+- [ ] **L18-11** (fixed for rerun) A ban's black-uid prompt: the gate closes the session 20 ms
+  after `GetPlayerTokenRsp` retcode 21, so the client shows "Server connection lost" and the
+  prompt only on the next door click, and the prompt's reason reads "Account Banned (Default
+  Reason)" instead of the ban's text. Official 3.4 closes nothing after a refused token reply;
+  ours now waits for the client or the login deadline. The 7.2 client shows `msg` only as a
+  reason code, so the checks ban with `--reason FORBID_CHEATING_PLUGINS`. Tests: PLT-211, PLT-301,
+  ACC-8, PLT-29.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25

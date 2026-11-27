@@ -1,6 +1,6 @@
 //! `GetPlayerTokenReq`: sdk token check, dbgate uid lookup, the seed exchange and the key switch.
 
-use std::time::{Duration, Instant as StdInstant};
+use std::time::Duration;
 
 use metrics::counter;
 use open_shen_crypto::{KeyId, ServerSeed, SessionSeed, session_pad};
@@ -25,8 +25,6 @@ use crate::throttle::Throttle;
 pub(crate) const CLIENT_VERSION_RANDOM_KEY: &str = "c25-314dd05b0b5f";
 /// The sdk's fixed country until `sdk.country` exists.
 pub(crate) const COUNTRY_CODE: &str = "US";
-/// How long a refused client has to ack the refusal before KCP drops it.
-pub(crate) const REFUSAL_GRACE: Duration = Duration::from_secs(10);
 /// The pause before sdk is asked again; no responders fails at once.
 pub(crate) const SDK_RETRY_INTERVAL: Duration = Duration::from_secs(1);
 const MAX_ACCOUNT_UID: usize = 64;
@@ -179,8 +177,8 @@ impl Routing {
     ) -> Option<CloseReason> {
         let response = Box::new(refusal_response(refusal));
         send_response(out, response, client_seq, OutboundKey::Region);
-        out.close_after_flush(CloseReason::ServerKick, StdInstant::now() + REFUSAL_GRACE);
         self.phase = Phase::Rejected;
+        self.deadline = Some(Instant::now() + self.deps.login_deadline);
         None
     }
 }
@@ -328,8 +326,6 @@ pub(super) fn broker_failed(failed: &Throttle, error: &BrokerError) {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant as StdInstant;
-
     use open_shen_proto::game::GetPlayerTokenRsp;
     use open_shen_proto::{Message, Packet};
     use open_shen_transport::catalogue::{dbgate, node, sdk};
@@ -425,23 +421,20 @@ mod tests {
         (response, client_seq)
     }
 
-    async fn refusal(harness: &mut Harness) -> (Retcode, CloseReason, StdInstant) {
-        let (response, reason, at) = refused_response(harness).await;
-        (Retcode(response.retcode), reason, at)
+    async fn refusal(harness: &mut Harness) -> Retcode {
+        Retcode(refused_response(harness).await.retcode)
     }
 
-    async fn refused_response(
-        harness: &mut Harness,
-    ) -> (Box<GetPlayerTokenRsp>, CloseReason, StdInstant) {
+    /// The refusal, with no close queued behind it.
+    async fn refused_response(harness: &mut Harness) -> Box<GetPlayerTokenRsp> {
         let sent = harness.sent().await;
-        let [
-            Sent::Packet(Packet::GetPlayerTokenRsp(response), _),
-            Sent::CloseAfterFlush(reason, at),
-        ] = <[_; 2]>::try_from(sent).unwrap_or_else(|sent| panic!("{sent:?}"))
+        let [Sent::Packet(Packet::GetPlayerTokenRsp(response), _)] =
+            <[_; 1]>::try_from(sent).unwrap_or_else(|sent| panic!("{sent:?}"))
         else {
-            panic!("expected a refusal then a close after flush");
+            panic!("expected the refusal alone");
         };
-        (response, reason, at)
+        assert!(matches!(harness.routing.phase, Phase::Rejected));
+        response
     }
 
     /// A session through sdk's token check and dbgate's uid, both stubbed on the bus.
@@ -465,9 +458,7 @@ mod tests {
         assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
         assert_eq!(harness.step().await, None);
         assert!(!harness.has_pending());
-        let (response, reason, _) = refused_response(&mut harness).await;
-        assert_eq!(reason, CloseReason::ServerKick);
-        response
+        refused_response(&mut harness).await
     }
 
     #[tokio::test]
@@ -556,8 +547,7 @@ mod tests {
             "{waited:?}"
         );
         assert_eq!(harness.step_with(step), None);
-        let (retcode, reason, _) = refusal(&mut harness).await;
-        assert_eq!((retcode, reason), (Retcode::FAIL, CloseReason::ServerKick));
+        assert_eq!(refusal(&mut harness).await, Retcode::FAIL);
     }
 
     #[tokio::test(start_paused = true)]
@@ -609,7 +599,7 @@ mod tests {
         let mut harness = Harness::new(&deps);
         assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
         assert_eq!(harness.step().await, None);
-        let (retcode, _, _) = refusal(&mut harness).await;
+        let retcode = refusal(&mut harness).await;
         assert_eq!(retcode, Retcode::ACCOUNT_VEIRFY_ERROR);
     }
 
@@ -632,7 +622,7 @@ mod tests {
         let _dbgate = dbgate(&bus, Retcode::BLACK_UID).await;
         let mut harness = Harness::new(&deps);
         assert_eq!(token_flow(&mut harness, request("combo")).await, None);
-        let (response, _, _) = refused_response(&mut harness).await;
+        let response = refused_response(&mut harness).await;
         assert_eq!(Retcode(response.retcode), Retcode::BLACK_UID);
         assert_eq!(
             (response.black_uid_end_time, response.msg.as_str()),
@@ -648,7 +638,7 @@ mod tests {
         let _dbgate = dbgate(&bus, Retcode::ACCOUNT_NOT_EXIST).await;
         let mut harness = Harness::new(&deps);
         assert_eq!(token_flow(&mut harness, request("combo")).await, None);
-        let (retcode, _, _) = refusal(&mut harness).await;
+        let retcode = refusal(&mut harness).await;
         assert_eq!(retcode, Retcode::ACCOUNT_VEIRFY_ERROR);
     }
 
@@ -658,7 +648,7 @@ mod tests {
         let (deps, _events) = deps(&bus);
         let mut harness = Harness::new(&deps);
         assert_eq!(token_flow(&mut harness, request("combo")).await, None);
-        let (retcode, _, _) = refusal(&mut harness).await;
+        let retcode = refusal(&mut harness).await;
         assert_eq!(retcode, Retcode::FAIL);
     }
 
@@ -695,7 +685,7 @@ mod tests {
         known.client_rand_key = "not base64 at all!".into();
         let packet = Packet::GetPlayerTokenReq(known);
         assert_eq!(token_flow(&mut harness, packet).await, None);
-        let (retcode, _, _) = refusal(&mut harness).await;
+        let retcode = refusal(&mut harness).await;
         assert_eq!(retcode, Retcode::FAIL);
         assert_eq!(harness.handle().uid.get(), None);
     }
@@ -767,7 +757,7 @@ mod tests {
                 None
             );
             assert!(!harness.has_pending());
-            let (retcode, _, _) = refusal(&mut harness).await;
+            let retcode = refusal(&mut harness).await;
             assert_eq!(retcode, Retcode::FAIL);
         }
     }
@@ -785,34 +775,38 @@ mod tests {
             harness.client(Packet::GetPlayerTokenReq(zero), ClientSeq(1)),
             None
         );
-        let (retcode, _, _) = refusal(&mut harness).await;
+        let retcode = refusal(&mut harness).await;
         assert_eq!(retcode, Retcode::FAIL);
     }
 
     #[tokio::test]
-    async fn refused_session_closes_after_the_grace_period() {
+    async fn a_refused_session_stays_open_until_the_login_deadline() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let mut harness = Harness::new(&deps);
-        let before = StdInstant::now();
+        let before = Instant::now();
         assert_eq!(harness.client(request(""), ClientSeq(1)), None);
-        let (_, reason, at) = refusal(&mut harness).await;
-        assert_eq!(reason, CloseReason::ServerKick);
-        assert!(at >= before + REFUSAL_GRACE && at <= StdInstant::now() + REFUSAL_GRACE);
+        assert_eq!(refusal(&mut harness).await, Retcode::FAIL);
+
+        let deadline = harness
+            .routing
+            .deadline()
+            .expect("a refused session has a deadline");
+        assert!(deadline >= before + deps.login_deadline);
+        assert!(deadline <= Instant::now() + deps.login_deadline);
+        assert_eq!(
+            harness.routing.on_deadline(),
+            Some(CloseReason::LoginUnfinished)
+        );
     }
 
     #[tokio::test]
-    async fn a_refusal_closes_after_flush_not_at_once() {
+    async fn a_token_request_after_a_refusal_is_dropped() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let mut harness = Harness::new(&deps);
         assert_eq!(harness.client(request(""), ClientSeq(1)), None);
-        let sent = harness.sent().await;
-        assert!(!sent.iter().any(|sent| matches!(sent, Sent::Close)));
-        assert!(
-            sent.iter()
-                .any(|sent| matches!(sent, Sent::CloseAfterFlush(..)))
-        );
+        let _ = harness.sent().await;
         assert_eq!(harness.client(request("combo"), ClientSeq(2)), None);
         assert!(harness.sent().await.is_empty());
     }

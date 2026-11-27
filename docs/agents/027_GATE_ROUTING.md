@@ -140,7 +140,7 @@ pub(crate) struct Routing {
 pub(crate) enum Phase {
     AwaitToken,
     Verifying,
-    Rejected { until: Instant },        // a failure response is out; close at `until`
+    Rejected { until: Instant },        // a failure response is out; the client closes, or `until`
     AwaitLogin { account: AccountId, account_uid: String, token: String, keys: IssuedKeys,
         deadline: Instant },
     Opening { epoch: LoginEpoch, game: ServerId },
@@ -176,7 +176,7 @@ socket, other sessions, or this session's pings.
 ```
 AwaitToken --GetPlayerTokenReq--> Verifying
 Verifying --rsp sent, keys switched--> AwaitLogin
-Verifying --refused--> Rejected --until--> Closed (ServerKick)
+Verifying --refused--> Rejected --until--> Closed (LoginUnfinished)
 AwaitLogin --PlayerLoginReq, node OK, tunnel ready--> Routed
 AwaitLogin --PlayerLoginReq refused--> AwaitLogin (PlayerLoginRsp with a retcode)
 AwaitLogin --deadline--> Closed (LoginUnfinished)
@@ -274,11 +274,23 @@ Every refusal retcode below is the one the official gate, or the dbgate behind i
    field), phase `AwaitLogin` with the request's `account_token`, the `IssuedKeys` of the
    response and `deadline = now + login_deadline_ms`.
 
-A refusal sends `GetPlayerTokenRsp { retcode, msg }` under the region pad, then
-`out.close_after_flush(ServerKick, now + 10 s)` (026, 005), and moves to
-`Rejected { until: now + 10 s }`: the session closes once the client has acknowledged
-the response, or at the deadline (agent; Starlight (kitkat-multiverse) disconnects only after the
-refusal is flushed).
+A refusal sends `GetPlayerTokenRsp { retcode, msg }` under the region pad and moves to
+`Rejected { until: now + login_deadline_ms }`, closing nothing: the official gate
+(`onGetPlayerTokenRsp`, `onGetPlayerTokenReq`) sends a refused response and leaves the session to
+the client, and the 7.2 client shows its prompt only while the session is up (a close right after
+the response wins with "Server connection lost"). A session still open at `until` closes with
+`LoginUnfinished`, the bound an unfinished login has (own-infrastructure security; the official
+gate has none but KCP's idle close). A token request in `Rejected` is dropped.
+
+The 7.2 client shows `msg` only as a reason code: the prompt (`UI_BLACKUID_CONTENT`, "Reason for
+Ban: {2}") reads its manual text map entry `UI_BLACKUID_<msg>`, and an unknown `msg` shows
+`UI_BLACKUID_FORBID_LOGIN_DEDFAUT`, "Account Banned (Default Reason)" (client recovery: the
+client's `UI_BLACKUID_` literals and the manual text map). The codes it has text for are
+`FORBID_ACCOUNT_EXCHAGE`, `FORBID_PLAYER_DATA_ERROR`, `FORBID_CHAT_INVALID`,
+`FORBID_CHEATING_PLUGINS`, `FORBID_ABNORMAL_BEHAVIOR` and `FORBID_ACCOUNT_TRANSFER`; the last also
+has its own prompt body, `UI_BLACKUID_CONTENT_FORBID_ACCOUNT_TRANSFER`. The gate sends the ban's
+reason as it is, as official dbgate copies its black list row; an operator gives one of these
+codes as `--reason` (035) for the prompt to show it.
 
 Why the gate calls dbgate directly (agent, accepted): the official gate sent `GetPlayerTokenReq`
 to any game server, which forwarded it through node to dbgate, because node was the only router
@@ -590,7 +602,8 @@ Every other command passes through. Ordering the client depends on:
 - `GetPlayerTokenRsp` goes out under the region pad and every frame after it under the session
   pad, as the official gate does; the gate reads the client's frames under the region pad until
   its first frame under the session pad arrives (026).
-- A refusal or a game kick reaches the client before the KCP disconnect (`CloseAfterFlush`).
+- A game kick reaches the client before the KCP disconnect (`CloseAfterFlush`); a token refusal
+  leaves the session open (token flow).
 - `SessionOpen`, then `PlayerLoginReq`, then parked packets, in one batch (013 O2, O4).
 - After a transfer, nothing from the old game reaches the client (router drops frames whose game
   is not the session's).
@@ -628,8 +641,8 @@ Unit tests:
   `second_token_request_with_the_same_token_gets_the_success_again`,
   `a_repeated_success_carries_the_cached_seed_under_the_session_pad`,
   `second_token_request_with_another_token_is_refused_with_fail`,
-  `oversized_token_fields_are_refused`, `refused_session_closes_after_the_grace_period` (paused
-  time), `a_refusal_closes_after_flush_not_at_once`.
+  `oversized_token_fields_are_refused`, `a_refused_session_stays_open_until_the_login_deadline`,
+  `a_token_request_after_a_refusal_is_dropped`.
 - `login.rs` (in-process broker, stub node, in-process tunnel from 013):
   `granted_login_opens_the_session_then_forwards_the_login`,
   `session_open_carries_uid_account_epoch_and_ip`,
@@ -1012,3 +1025,13 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
 - [11-21-2026] (13:50:00) From 048's per-sender client mark: every `TunnelSessionOpen` carries
   `protocol_version`, the session's detected `Version::name`. Test
   `session_open_carries_the_sessions_protocol_version`.
+- [11-26-2026] (21:36:10) In-game fail L18-11: a token refusal no longer queues a close after flush,
+  which the 7.2 client acked at once and then showed "Server connection lost" over the black-uid
+  prompt. The official gate closes nothing after a refused `GetPlayerTokenRsp`; `Rejected` now
+  closes with `LoginUnfinished` at `login_deadline_ms` unless the client goes first, and
+  `REFUSAL_GRACE` is gone. The prompt's reason is the client's text for `UI_BLACKUID_<msg>`
+  (token flow), so a free-text `--reason` shows the default; the gate still sends the reason as
+  given, and the CLI's `--reason` help names a code. Tests
+  `a_refused_session_stays_open_until_the_login_deadline` and
+  `a_token_request_after_a_refusal_is_dropped` replace the two close-after-flush tests; 026's
+  token deadline tests now see the refusal leave the session open until the login deadline.
