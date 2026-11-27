@@ -396,7 +396,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`ActivityPlayOpenAnimNotify` has no 7.2 type): FEA-235
 - [ ] client recovery (`ActivityPlayOpenAnimNotify` cmd id): PRO-131
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): PRO-60
-- [ ] client recovery (`AvatarSkillDepotExcelConfigData` special proud skill open keys, `AvatarFlycloakExcelConfigData` id pair): PLT-282
+- [ ] client recovery (`AvatarFlycloakExcelConfigData` id pair, a runtime read of the client's class layout): PLT-282
 - [ ] client recovery (`BackRebornGalleryReq` 7.2 command id): WLD-330
 - [ ] client recovery (the draft's round count, pick numbers and candidate rule): GCG-104
 - [ ] client recovery (`ChapterStateNotify` `need_player_level`, `need_begin_time`): PRO-164

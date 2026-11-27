@@ -12954,8 +12954,8 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - blocked: prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from)
   - plan: 018
 - [ ] **PLT-282** `names/excel/` is seeded for the M1 and M2 tables from evidence.
-  - partial: every M1 and M2 key a plan reads or waits on and evidence locates is named (`unlockType`, `transformBaseCount`, `shareCDID`, the three special energy keys, `isDeleteMapMarkPoint`) / the special proud skill opens and the glider id pair are not
-  - blocked: client recovery (`AvatarSkillDepotExcelConfigData` special proud skill open keys, `AvatarFlycloakExcelConfigData` id pair)
+  - partial: every M1 and M2 key a plan reads or waits on and evidence locates is named (`unlockType`, `transformBaseCount`, `shareCDID`, the three special energy keys, `isDeleteMapMarkPoint`), and the special proud skill open keys are located by type (018, 11-27-2026; no source names their params) / the glider id pair is not
+  - blocked: client recovery (`AvatarFlycloakExcelConfigData` id pair, a runtime read of the client's class layout)
   - plan: 018
 - [x] **PLT-283** The obfuscated `RandomQuestEntranceExcelConfigData.filterList` keys are named (`filterType`, `filterFactor`, `filterParamList`).
   - plan: 018, 058
