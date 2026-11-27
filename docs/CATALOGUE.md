@@ -3825,6 +3825,10 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
     (`解谜低级蒙德`, drop 52010400); its 3 Anemo Sigils (305, `autoEnterBag` in the material excel, or
     `autoPick` in `Server/DropMaterial.json` on a pack without that column) go straight to the bag
     while the rest falls.
+  - [ ] **In-game:** on a pack built from the resource pack's seed with the 4.0 additions, pick a
+    Radiant Spincrystal whose drop is one of 141094 to 141098 (`autoEnterBag` only in the official
+    4.0 values); it vanishes at once and the spincrystal goes straight to the bag.
+    - blocked: prerequisite (a 7.2 spincrystal that drops 141094 to 141098; none located yet)
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a common
     chest whose script names `chest_drop_id = 1002000` (Mora only in the AstaPS-Resource seed); it
     opens and the Mora falls beside it, and picking it adds it to the bag. A Mondstadt common chest
@@ -4202,7 +4206,8 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     `auto_pick_marks_its_material_auto_enter_bag`; world-gadget
     `a_material_whose_column_says_no_auto_enter_bag_lands_on_the_ground`
   - partial: `autoEnterBag` built, read from the pack's material column (format 2.12, seeded by
-    the pack tool from the official 3.4 values, false on later materials), `Server/DropMaterial.json`
+    the pack tool from the official 3.4 values and the 8 later materials the official 4.0 values
+    mark, human answer 2026-11-26; false on other later materials), `Server/DropMaterial.json`
     only on a pack without it; 10 stands in for `MAX_SPLIT_COUNT` (048 task)
   - blocked: server data (079 "Drop landing and spread constants")
   - [ ] **In-game:** on a pack of format 2.12 or later, open the level 21 common Mondstadt chest at

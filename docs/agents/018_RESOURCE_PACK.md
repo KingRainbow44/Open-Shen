@@ -242,7 +242,7 @@ entry exists its consumer runs on its configured fallback.
 | `AvatarWeaponSkinExcelConfigData` | `FBONEHOCBGM` | `weaponSkinId` | added, located by value (the ids `ITEM_USE_ADD_WEAPON_SKIN` lists, and AstaPS-Resource's `weaponSkinId` on the same `itemId`); the 7.2 client's skin table loader keys its dictionary by this field | 056 |
 | `AvatarWeaponSkinExcelConfigData` | `OHIOEHOEJMI` | the use time type | to locate: the 7.2 client types it as the `USE_TIME_TYPE_*` enum (20 rows read `USE_TIME_TYPE_LEY_LINE`), but keeps no field names for the table, and AstaPS-Resource's dump leaves it obfuscated too; 056's skin expiry waits on it | 056 |
 | `AvatarWeaponSkinExcelConfigData` | `NJOCABMDBMO` | not the group id | to locate: values 1001, 1002 and 101, each 1001 or 1002 spanning two `AvatarWeaponSkinGroupExcelConfigData` groups, so group membership comes from the group table's own skin lists; no plan reads it | 056 |
-| `MaterialExcelConfigData` | none by the 3.4 name | `autoEnterBag` | not in the 7.2 data (no obfuscated material key matches it); the pack tool seeds the column from the official 3.4 values (format 2.12), and `Server/DropMaterial`'s `autoPick` stands in only on an older pack | 048 |
+| `MaterialExcelConfigData` | none by the 3.4 name | `autoEnterBag` | not in the 7.2 data (no obfuscated material key matches it); the pack tool seeds the column from the official 3.4 values and the 8 later materials the official 4.0 values mark (format 2.12), and `Server/DropMaterial`'s `autoPick` stands in only on an older pack | 048 |
 | `ForgeExcelConfigData`, `CombineExcelConfigData` | none by the 3.4 name | `unlockMethod`, `unlockParam` | not in the 7.2 data; the pack tool seeds both columns from the official 3.4 values (format 2.13), a row newer than 3.4 reading `FORMULA` when a 7.2 material's unlock item names it, `NONE` otherwise (`079#forge-and-combine-unlock-methods`) | 068 |
 | `DungeonChallengeConfigData` | none by the 3.4 name | `isSettleWhenAllRelatedPlayerExitSightAsChild` | not in the 7.2 data (the 7.2 table has no obfuscated key); the pack tool seeds the column from the official 3.4 values, true on challenges 235 and 236 (format 2.14, `079#challenge-settle-and-counting`) | 047 |
 | `GCGRuleExcelConfigData` | `NHAGNPBLKNA`, `EGFNJPBJFGM` | `initTimeOut`, `disconnectTimeOut` | added, located by value: 7.2 rule 1 matches AstaPS-Resource's rule 1 (100, `disconnectTimeOut` 120) | 037, 074 |
@@ -1283,3 +1283,10 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   are server data, the revive HP constant and the persistent dungeon subtype are named in 7.2,
   056 reads the Talent files without a name map, and the battle pass level band key
   (`DFNKAOGBKEB`) is post-3.4 with no recovered name.
+- [11-26-2026] (18:59:27) `autoEnterBag` seed widened (human answer 2026-11-26), resource pack
+  repository branch `feat/resources-apply-human-answers-20261126`, unmerged:
+  `seeds/MaterialAutoEnterBag.json` also lists the 8 materials the official 4.0 values mark and
+  the 3.4 values lack, all in the 7.2.0 table (quest items 102009 to 102011, spincrystals 141094 to
+  141098), 1,949 ids in all; no 3.4 id drops out. No format change: the column and its reader are
+  as before. One tool test pins the seed, seen failing on the 1,941-id seed first. WLD-222 gains an
+  unticked check, blocked until a spincrystal dropping one of them is located.
