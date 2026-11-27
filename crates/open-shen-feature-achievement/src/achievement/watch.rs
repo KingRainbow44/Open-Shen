@@ -98,16 +98,20 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
         .cloned()
         .unwrap_or_default();
     let rows = &data.achievement().achievements;
+    let stages = world.resource::<StageWatchers>();
+    let mut watchers = Vec::new();
     for row in rows.iter() {
         let id = AchievementId(row.id);
         if row.is_disuse || state.entries.contains_key(&id) {
             continue;
         }
-        let watcher = world.resource::<StageWatchers>().watcher(id);
+        let watcher = stages.watcher(id);
         if let Some(config) = watcher_config(rows, watcher) {
-            watcher::add(world, player, watcher_id(watcher), &config);
+            watchers.push((watcher_id(watcher), config));
         }
     }
+
+    watcher::add_all(world, player, watchers);
 }
 
 /// Finishes each open stage at its target, then sends those; a finished root's re-add sends none.
