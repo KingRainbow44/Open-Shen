@@ -9395,7 +9395,7 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
   - [x] **In-game:** cast with a second rod, relog and enter fishing again; that rod is preselected.
 - [x] **FEA-180** A catch talent for the pool's city adds its count to every reward line (the largest rolled count wins), falling back to the plain reward when the bag check fails.
   - unit-tested: feature-exploration `a_talent_for_the_pool_city_adds_its_count_to_every_line`, `the_largest_rolled_count_wins_and_only_in_its_cities`
-  - [ ] **In-game:** fish in Inazuma with the talent's avatar owned; some catches pay one extra
+  - [x] **In-game:** fish in Inazuma with the talent's avatar owned; some catches pay one extra
     fish.
 ### 10.16 Gadgets (widgets)
 Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/widget/capture.rs`, `seam/widget/detect.rs`), world-gadget. Plans: 072, 053, 059, 061, 034. Milestone: M8.
@@ -13603,7 +13603,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
 - [x] **PRO-119** Fishing decodes: `StartFishingReq` (28310, rod 7, pool 13), `FishCastRodReq` (1654, bait 3, rod 6, rod entity 4), `FishBattleEndRsp` (2697, drops 6, talent items 2) and `ExitFishingReq` (27833, empty) with `Rsp` (24435).
   - unit-tested: proto-v72 `v72_start_fishing_req_is_28310_with_the_rod_at_7_and_the_pool_at_13`, `v72_fish_cast_rod_req_takes_the_bait_at_3_the_rod_at_6_and_the_rod_entity_at_4`, `v72_fish_battle_end_rsp_lists_the_drops_at_6_and_the_talent_items_at_2`, `v72_exit_fishing_req_is_the_empty_class_at_27833`
   - [x] **In-game:** at a fishing spot, pick a bait and cast; the gate trace shows `StartFishingReq` on 28310 with the pool at 13 and `FishCastRodReq` on 1654 with the bait at 3, the rod at 6 and the rod entity at 4, the cast is answered with retcode 0 and the bait lands in the water.
-  - [ ] **In-game:** land a fish with an Inazuma talent avatar owned; `FishBattleEndRsp` on 2697 shows the catch, the drops from 6 and the talent's extra fish from 2 marked as extra.
+  - [x] **In-game:** land a fish with an Inazuma talent avatar owned; `FishBattleEndRsp` on 2697 shows the catch, the drops from 6 and the talent's extra fish from 2 marked as extra.
   - [x] **In-game:** leave the fishing spot with the exit button; the gate trace shows `ExitFishingReq` on 27833, answered by `ExitFishingRsp` on 24435, and the team comes back.
 - [x] **PRO-263** The rest of the forge messages decode on their 7.2 ids: `ForgeDataNotify` (27588), `ForgeFormulaDataNotify` (25150), `ForgeGetQueueDataRsp` (3970), `ForgeQueueDataNotify` (24138), `ForgeQueueManipulateReq` (2494), `ForgeQueueManipulateRsp` (3772), `ForgeStartRsp` (1759). Behaviour: FEA-113, FEA-98, FEA-114.
   - [ ] **In-game:** start a forge, then cancel it from the queue; the gate trace shows `ForgeStartRsp` (1759), `ForgeQueueDataNotify` (24138) and `ForgeQueueManipulateReq` (2494) answered on 3772, none undecodable, and the materials come back.
@@ -13615,7 +13615,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
 - [x] **PRO-266** The rest of the processing messages decode on their 7.2 ids: `CompoundDataNotify` (23233), `GetCompoundDataRsp` (23550), `PlayerCompoundMaterialBoostRsp` (23127), `PlayerCompoundMaterialReq` (22579), `PlayerCompoundMaterialRsp` (1895). Behaviour: FEA-107.
   - [ ] **In-game:** start processing at a cooking pot; the gate trace shows `PlayerCompoundMaterialReq` (22579) answered on 1895, `GetCompoundDataRsp` (23550) and `CompoundDataNotify` (23233), none undecodable.
 - [x] **PRO-267** The fishing records decode on their 7.2 ids: `PlayerFishingDataNotify` (4851). Behaviour: FEA-179.
-  - [ ] **In-game:** log in after catching a fish; the gate trace shows `PlayerFishingDataNotify` (4851), never undecodable, and the fishing handbook lists the catch.
+  - [x] **In-game:** log in after catching a fish; the gate trace shows `PlayerFishingDataNotify` (4851), never undecodable, and the fishing handbook lists the catch.
 
 ### 15.17 Shops, wishes, battle pass and top-up
 Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
